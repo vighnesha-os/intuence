@@ -75,6 +75,8 @@ fn mode_of(path: &str) -> &'static str {
         Some(("built", name)) if name.starts_with("manifest-") => "manifest-6",
         Some(("built", name)) if name.starts_with("sigblock-") => "sigblock",
         Some(("merkle", _)) => "merkle",
+        Some(("made", name)) if name.starts_with("nested-") => "nested",
+        Some(("made", _)) => "image",
         _ => panic!("{path} is in no corpus directory"),
     }
 }
@@ -82,7 +84,7 @@ fn mode_of(path: &str) -> &'static str {
 /// Every committed corpus file, as INDEX lists it: `(path, mode)`, sorted by path.
 fn corpus_files() -> Vec<(String, &'static str)> {
     let mut out = Vec::new();
-    for dir in ["built", "malicious", "merkle"] {
+    for dir in ["built", "made", "malicious", "merkle"] {
         let Ok(entries) = std::fs::read_dir(corpus().join(dir)) else {
             continue;
         };
@@ -131,15 +133,10 @@ fn inputs() -> Vec<(String, &'static str, Vec<u8>)> {
 }
 
 /// Each input in its own mode, every image also as `nested`, and every manifest in every
-/// `manifest-P`, so that each declared case and each other path is reached. The signed images
-/// [`signed_images`] makes are among them, since no committed image is both signed and
-/// accepted.
+/// `manifest-P`, so that each declared case and each other path is reached.
 fn renders() -> Vec<(String, String, Vec<u8>, String)> {
     let mut out = Vec::new();
-    let signed = signed_images()
-        .into_iter()
-        .map(|(name, bytes)| (name, "image", bytes));
-    for (name, mode, bytes) in inputs().into_iter().chain(signed) {
+    for (name, mode, bytes) in inputs() {
         let mut modes = vec![mode.to_string()];
         if mode == "image" {
             modes.push("nested".into());
@@ -494,7 +491,7 @@ fn unimplemented_appears_only_in_the_declared_cases() {
         }
     }
     // Each declared case is reached, so the check above has something to judge.
-    for case in ["U1", "U2"] {
+    for case in ["U1", "U2", "U3"] {
         assert!(
             seen.get(case).copied().unwrap_or(0) > 0,
             "{case} never reached: {seen:?}"
@@ -576,25 +573,30 @@ fn text(out: &mut Vec<u8>, t: &str) {
     out.extend_from_slice(t.as_bytes());
 }
 
-/// A signature block with one entry in the kernel role (4) and its suite (2), no chain, and a
-/// statement naming the KRN profile and `content_digest`, as ONBF §7.1 and the signature
-/// encodings S1 to S3 lay it out. Its signatures are filler: neither side verifies one.
-fn krn_block(content_digest: &[u8]) -> Vec<u8> {
+/// One signature entry, as ONBF §7.1 and the signature encodings S1 to S3 lay it out: `role`,
+/// the suite the role requires, a key ID of 32 bytes of `key`, a chain of `chain` empty maps,
+/// and a statement naming the KRN profile and `content_digest`. Its signatures are filler:
+/// neither side verifies one (VERDICT §4.3, B7).
+fn sig_entry(role: u64, key: u8, chain: u64, content_digest: &[u8]) -> Vec<u8> {
+    let suite = if role >= 4 { 2 } else { 1 };
     let mut e = Vec::new();
     head(&mut e, 5, 7);
-    for (key, value) in [(1, 4), (2, 2)] {
-        head(&mut e, 0, key);
-        head(&mut e, 0, value);
+    for (k, v) in [(1, role), (2, suite)] {
+        head(&mut e, 0, k);
+        head(&mut e, 0, v);
     }
     head(&mut e, 0, 3);
-    bytes(&mut e, &[0x11; 32]);
+    bytes(&mut e, &[key; 32]);
     head(&mut e, 0, 4);
-    head(&mut e, 4, 0);
+    head(&mut e, 4, chain);
+    for _ in 0..chain {
+        head(&mut e, 5, 0);
+    }
     head(&mut e, 0, 5);
     head(&mut e, 5, 7);
-    for (key, value) in [(0, 1), (1, 6)] {
-        head(&mut e, 0, key);
-        head(&mut e, 0, value);
+    for (k, v) in [(0, 1), (1, 6)] {
+        head(&mut e, 0, k);
+        head(&mut e, 0, v);
     }
     head(&mut e, 0, 2);
     bytes(&mut e, content_digest);
@@ -602,33 +604,157 @@ fn krn_block(content_digest: &[u8]) -> Vec<u8> {
     text(&mut e, "origin-test");
     head(&mut e, 0, 4);
     text(&mut e, "1.0.0");
-    for (key, value) in [(5, 4), (6, 0)] {
-        head(&mut e, 0, key);
-        head(&mut e, 0, value);
+    for (k, v) in [(5, role), (6, 0)] {
+        head(&mut e, 0, k);
+        head(&mut e, 0, v);
     }
     head(&mut e, 0, 6);
     bytes(&mut e, &[0x22; 64]);
     head(&mut e, 0, 7);
-    bytes(&mut e, &[0x33; 4627]);
+    bytes(&mut e, &vec![0x33; if suite == 2 { 4627 } else { 3309 }]);
+    e
+}
+
+/// A signature block of `entries`.
+fn sig_block(entries: &[Vec<u8>]) -> Vec<u8> {
     let mut block = b"ONBFSIG1".to_vec();
     block.extend(1u32.to_le_bytes());
-    block.extend(1u32.to_le_bytes());
-    block.extend((e.len() as u32).to_le_bytes());
-    block.extend(e);
+    block.extend((entries.len() as u32).to_le_bytes());
+    for e in entries {
+        block.extend((e.len() as u32).to_le_bytes());
+        block.extend(e);
+    }
     block
 }
 
-/// Signed KRN images: each accepted unsigned KRN image with [`krn_block`] attached, since no
-/// committed block holds one kernel entry with no chain.
-fn signed_images() -> Vec<(String, Vec<u8>)> {
-    accepted_images()
+/// A block of one entry in the kernel role (4), with no chain.
+fn krn_block(content_digest: &[u8]) -> Vec<u8> {
+    sig_block(&[sig_entry(4, 0x11, 0, content_digest)])
+}
+
+/// The entry line [`krn_block`] renders as, at index 0, by VERDICT §4.3's fields.
+fn krn_entry_line(content_digest: &[u8]) -> String {
+    let e = sig_entry(4, 0x11, 0, content_digest);
+    // The statement is the value under key 5: after the map's head, keys 1 to 4 and their
+    // values, and key 5's own byte.
+    let start = 1 + 2 + 2 + 1 + 2 + 32 + 1 + 1 + 1;
+    let len = 1 + 2 + 2 + 1 + 2 + 64 + 1 + 1 + 11 + 1 + 1 + 5 + 2 + 2;
+    format!(
+        "entry 0 role=4 suite=2 key_id={} profile=6 content_digest={} id={} version={} signing_time=0 statement={} sig_ed25519={} sig_mldsa={}",
+        hex(&[0x11; 32]),
+        hex(content_digest),
+        hex(b"origin-test"),
+        hex(b"1.0.0"),
+        sha256(&e[start..start + len]),
+        hex(&[0x22; 64]),
+        sha256(&[0x33; 4627])
+    )
+}
+
+/// The committed KRN images the fuzz writers made that the first side accepts: the base of
+/// the inputs [`made_files`] makes.
+fn base_images() -> Vec<Vec<u8>> {
+    corpus_files()
         .into_iter()
-        .filter(|(_, img)| le64(img, 32) == 0)
-        .map(|(name, img)| {
-            let block = krn_block(&img[48..112]);
-            (format!("{name}, signed"), with_block(&img, &block))
-        })
+        .filter(|(path, _)| path.starts_with("built/image-"))
+        .map(|(path, _)| std::fs::read(corpus().join(path)).unwrap())
+        .filter(|b| b.get(12..14) == Some(&[6, 0][..]) && le64(b, 32) == 0)
+        .filter(|b| render(b, "image").ends_with("result accepted\nend\n"))
         .collect()
+}
+
+/// An image of one MANIFEST section holding `{0: 1}`, in `profile`, unsigned: ONBF §4's
+/// smallest layout.
+fn manifest_only(profile: u16) -> Vec<u8> {
+    let manifest = [0xA1, 0x00, 0x01];
+    let mut img = vec![0u8; 4096 + manifest.len()];
+    img[0..8].copy_from_slice(&onbf_format::MAGIC);
+    img[8..10].copy_from_slice(&1u16.to_le_bytes());
+    img[12..14].copy_from_slice(&profile.to_le_bytes());
+    img[14..16].copy_from_slice(&128u16.to_le_bytes());
+    img[20..24].copy_from_slice(&1u32.to_le_bytes());
+    img[24..32].copy_from_slice(&128u64.to_le_bytes());
+    img[112..114].copy_from_slice(&1u16.to_le_bytes());
+    let e = 128;
+    img[e..e + 4].copy_from_slice(&1u32.to_le_bytes());
+    img[e + 4..e + 8].copy_from_slice(&1u32.to_le_bytes());
+    img[e + 8..e + 16].copy_from_slice(&4096u64.to_le_bytes());
+    for at in [e + 16, e + 24, e + 40] {
+        img[at..at + 8].copy_from_slice(&(manifest.len() as u64).to_le_bytes());
+    }
+    img[e + 52..e + 56].copy_from_slice(&NO_MERKLE.to_le_bytes());
+    img[e + 64..e + 96].copy_from_slice(&Sha256::digest(&manifest));
+    img[4096..].copy_from_slice(&manifest);
+    reseal_header(&mut img);
+    img
+}
+
+/// `img` with the first SEGMENT that has no hash blocks covered by its parent instead
+/// (integrity 3, a zero digest; C11), so only `nested` accepts it.
+fn covered_by_parent(img: &[u8]) -> Option<Vec<u8>> {
+    let i = (0..sections(img)).find(|&i| {
+        let (kind, .., integrity, merkle_index) = entry(img, i);
+        kind == 0x10 && integrity == 1 && merkle_index == NO_MERKLE
+    })?;
+    let mut t = img.to_vec();
+    let at = 128 + 128 * i;
+    t[at + 49] = 3;
+    t[at + 64..at + 96].fill(0);
+    reseal_header(&mut t);
+    Some(t)
+}
+
+/// The inputs this crate makes for the corpus (`made/`), from the base images, so that the
+/// comparison reaches what the fuzz writers' images do not (the review's finding M2):
+/// - `signed-NNNN`: each base image with [`krn_block`] attached;
+/// - `exe-NNNN` and `lib-NNNN`: each base image read as EXE and as LIB, the header resealed,
+///   kept where `structure` accepts it;
+/// - `profile-P`: [`manifest_only`] in every profile but KRN;
+/// - `nested-NNNN`: [`covered_by_parent`] of each base image, read in the mode `nested`.
+///
+/// Each group but `profile-P` keeps its first [`MADE_PER_GROUP`], to keep the corpus small.
+const MADE_PER_GROUP: usize = 2;
+
+fn made_files() -> Vec<(String, Vec<u8>)> {
+    let base: Vec<Vec<u8>> = base_images().into_iter().take(MADE_PER_GROUP).collect();
+    let mut out = Vec::new();
+    for (i, img) in base.iter().enumerate() {
+        out.push((
+            format!("signed-{:04}.onbf", i + 1),
+            with_block(img, &krn_block(&img[48..112])),
+        ));
+    }
+    for (stem, profile) in [("exe", 1u16), ("lib", 2)] {
+        let mut n = 0;
+        for img in base_images()
+            .iter()
+            .filter(|img| (0..sections(img)).any(|i| entry(img, i).0 == 0x11))
+        {
+            if n == MADE_PER_GROUP {
+                break;
+            }
+            let mut t = img.clone();
+            t[12..14].copy_from_slice(&profile.to_le_bytes());
+            reseal_header(&mut t);
+            if render(&t, "image").contains("\nstructure ok ") {
+                n += 1;
+                out.push((format!("{stem}-{n:04}.onbf"), t));
+            }
+        }
+    }
+    for profile in [1u16, 2, 3, 4, 5, 7, 8] {
+        out.push((format!("profile-{profile}.onbf"), manifest_only(profile)));
+    }
+    for (i, t) in base_images()
+        .iter()
+        .filter_map(|img| covered_by_parent(img))
+        .take(MADE_PER_GROUP)
+        .enumerate()
+    {
+        out.push((format!("nested-{:04}.onbf", i + 1), t));
+    }
+    out.sort();
+    out
 }
 
 fn le64(b: &[u8], at: usize) -> u64 {
@@ -703,17 +829,31 @@ fn manifest_index(img: &[u8]) -> usize {
     (0..sections(img)).find(|&i| entry(img, i).0 == 1).unwrap()
 }
 
+/// The value under `key` in the top-level map of the OCBOR-1 document `doc`: its offset and
+/// length, read with `onbf-format`'s own cursor (test code only).
+fn map_value(doc: &[u8], key: u64) -> Option<(usize, usize)> {
+    use onbf_format::ocbor::{Cursor, Item};
+    let mut c = Cursor::new(doc);
+    let Ok(Item::Map(n)) = c.next_item() else {
+        return None;
+    };
+    for _ in 0..n {
+        let Ok(Item::Unsigned(k)) = c.next_item() else {
+            return None;
+        };
+        let start = c.position();
+        let item = c.next_item().ok()?;
+        c.skip_contents(item).ok()?;
+        if k == key {
+            return Some((start, c.position() - start));
+        }
+    }
+    None
+}
+
 #[test]
 fn each_stage_refuses_a_change_planted_for_it() {
-    let signed = signed_images();
-    for (name, img) in &signed {
-        assert!(
-            render(img, "image").ends_with("result accepted\nend\n"),
-            "{name} is not accepted"
-        );
-    }
-    let mut images = accepted_images();
-    images.extend(signed);
+    let images = accepted_images();
     assert!(images.len() >= 8, "only {} accepted images", images.len());
     let mut planted = BTreeMap::<&str, usize>::new();
     for (name, img) in &images {
@@ -725,20 +865,51 @@ fn each_stage_refuses_a_change_planted_for_it() {
         let mut t = img.clone();
         t[48] ^= 1;
         refused_at(&t, "digest");
-        // sigblock: the block's magic, in a signed image.
+        // sigblock, in a signed image: the block's magic; then blocks the block verifier
+        // refuses for a KRN image: a second entry, and an entry with a chain (V2, V1).
         let sig_offset = le64(img, 32) as usize;
         if sig_offset != 0 {
             let mut t = img.clone();
             t[sig_offset] ^= 0x20;
             refused_at(&t, "sigblock");
+            // The image without its block: up to the end of its last section.
+            let end = (0..sections(img))
+                .map(|i| entry(img, i))
+                .map(|(_, off, size, ..)| off + size)
+                .max()
+                .unwrap();
+            let unsigned = &img[..end];
+            let digest = &img[48..112];
+            let two = sig_block(&[sig_entry(4, 0x11, 0, digest), sig_entry(5, 0x12, 0, digest)]);
+            let chained = sig_block(&[sig_entry(4, 0x11, 1, digest)]);
+            for block in [two, chained] {
+                assert!(
+                    render(&block, "sigblock").contains("\nsigblock ok "),
+                    "{name}"
+                );
+                refused_at(&with_block(unsigned, &block), "sigblock");
+            }
             *planted.entry("sigblock").or_default() += 1;
         }
-        // integrity: one byte of the manifest's content, its digest left as it was.
         let m = manifest_index(img);
         let (_, off, size, ..) = entry(img, m);
+        // integrity: one byte of the manifest's content, its digest left as it was.
         let mut t = img.clone();
         t[off + size - 1] ^= 1;
         refused_at(&t, "integrity");
+        // integrity: one byte of each SEGMENT's content, checked against its Merkle root, and
+        // one byte of each MERKLE section's store.
+        for i in 0..sections(img) {
+            let (kind, soff, ssize, ..) = entry(img, i);
+            if matches!(kind, 0x10 | 0xF0) && ssize > 0 {
+                let mut t = img.clone();
+                t[soff + ssize / 2] ^= 1;
+                refused_at(&t, "integrity");
+                *planted
+                    .entry(if kind == 0x10 { "segment" } else { "store" })
+                    .or_default() += 1;
+            }
+        }
         // ocbor: the manifest's outer map made indefinite-length, resealed.
         let mut t = img.clone();
         t[off] = 0xBF;
@@ -754,6 +925,37 @@ fn each_stage_refuses_a_change_planted_for_it() {
         t[off + 2] = 0x02;
         assert!(reseal(&mut t, m), "{name}");
         refused_at(&t, "manifest");
+        // manifest: `entry` (key 5) moved past every segment, in the same width, resealed: the
+        // cross-check X2.
+        let doc = &img[off..off + size];
+        let (at, len) = map_value(doc, 5).expect("a KRN manifest has `entry`");
+        // The largest value of the same encoded width, so the manifest's length is kept.
+        let (far, value): (Vec<u8>, u64) = match len {
+            1 => (vec![0x17], 23),
+            2 => (vec![0x18, 0xFF], 0xFF),
+            3 => (vec![0x19, 0xFF, 0xFF], 0xFFFF),
+            5 => (vec![0x1A, 0xFF, 0xFF, 0xFF, 0xFF], 0xFFFF_FFFF),
+            _ => (
+                vec![0x1B, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
+                u64::MAX,
+            ),
+        };
+        let in_code = (0..sections(img)).any(|i| {
+            let (kind, _, _, mem_offset, ..) = entry(img, i);
+            let e = 128 + 128 * i;
+            let flags = u32::from_le_bytes(img[e + 4..e + 8].try_into().unwrap());
+            let content = le64(img, e + 24);
+            kind == 0x10
+                && flags & 0x14 == 0x14
+                && (mem_offset..mem_offset + content).contains(&value)
+        });
+        if !in_code {
+            let mut t = img.clone();
+            t[off + at..off + at + len].copy_from_slice(&far);
+            assert!(reseal(&mut t, m), "{name}");
+            refused_at(&t, "manifest");
+            *planted.entry("entry").or_default() += 1;
+        }
         // relocs: the first RELR word moved off its 8-byte alignment, resealed.
         if let Some(r) = (0..sections(img)).find(|&i| entry(img, i).0 == 0x11) {
             let (_, off, ..) = entry(img, r);
@@ -766,12 +968,188 @@ fn each_stage_refuses_a_change_planted_for_it() {
         }
     }
     println!("planted in {} images: {planted:?}", images.len());
-    for stage in ["sigblock", "relocs"] {
+    for what in ["sigblock", "segment", "store", "entry", "relocs"] {
         assert!(
-            planted.get(stage).copied().unwrap_or(0) > 0,
-            "no image to plant {stage} in"
+            planted.get(what).copied().unwrap_or(0) > 0,
+            "no image to plant {what} in"
         );
     }
+}
+
+/// A section covered by its parent (integrity 3) is accepted only in the mode `nested`.
+#[test]
+fn only_nested_accepts_a_section_its_parent_covers() {
+    let mut checked = 0;
+    for (name, img) in accepted_images() {
+        let Some(t) = covered_by_parent(&img) else {
+            continue;
+        };
+        refused_at(&t, "structure");
+        let text = render(&t, "nested");
+        assert!(text.ends_with("result accepted\nend\n"), "{name}:\n{text}");
+        assert!(text.contains(" parent\n"), "{name}:\n{text}");
+        checked += 1;
+    }
+    assert!(checked > 0, "no image has a SEGMENT without hash blocks");
+}
+
+// ------------------------------------------------------------------ values
+
+/// The line of `text` that starts with `prefix`, if any.
+fn line<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    text.lines().find(|l| l.starts_with(prefix))
+}
+
+/// The `structure` line and every `section` line carry the header's and the table's own
+/// bytes, read here straight from the file by ONBF §4.2's and §4.3's offsets.
+#[test]
+fn structure_lines_carry_the_header_s_and_table_s_bytes() {
+    let mut checked = 0;
+    for (name, mode, bytes, text) in renders() {
+        let Some(l) = line(&text, "structure ok ") else {
+            continue;
+        };
+        let b = &bytes;
+        let u16_at = |at: usize| u16::from_le_bytes(b[at..at + 2].try_into().unwrap());
+        let u32_at = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+        let n = u32_at(20) as usize;
+        let want = format!(
+            "structure ok minor={} profile={} sections={n} sig_offset={} sig_size={} content_digest={}",
+            u16_at(10),
+            u16_at(12),
+            le64(b, 32),
+            le64(b, 40),
+            hex(&b[48..112])
+        );
+        assert_eq!(l, want, "{name} ({mode})");
+        for i in 0..n {
+            let e = 128 + 128 * i;
+            let want = format!(
+                "section {i} kind={} flags={} file_offset={} stored_size={} content_size={} mem_offset={} mem_size={} compression={} integrity={} merkle_index={} digest={}",
+                u32_at(e),
+                u32_at(e + 4),
+                le64(b, e + 8),
+                le64(b, e + 16),
+                le64(b, e + 24),
+                le64(b, e + 32),
+                le64(b, e + 40),
+                b[e + 48],
+                b[e + 49],
+                u32_at(e + 52),
+                hex(&b[e + 64..e + 96])
+            );
+            assert_eq!(
+                line(&text, &format!("section {i} ")),
+                Some(want.as_str()),
+                "{name}"
+            );
+        }
+        checked += 1;
+    }
+    assert!(checked > 50, "only {checked} accepted structures");
+}
+
+/// The signed inputs this crate makes render their block's entry as written.
+#[test]
+fn entry_lines_carry_the_block_s_values() {
+    let mut checked = 0;
+    for (path, _) in corpus_files() {
+        if !path.starts_with("made/signed-") {
+            continue;
+        }
+        let img = std::fs::read(corpus().join(&path)).unwrap();
+        let text = render(&img, "image");
+        let want = krn_entry_line(&img[48..112]);
+        assert_eq!(line(&text, "entry 0 "), Some(want.as_str()), "{path}");
+        assert!(line(&text, "entry 1 ").is_none(), "{path}");
+        checked += 1;
+    }
+    assert!(checked > 0);
+}
+
+/// Every KRN `manifest ok` line carries the manifest's own values, in VERDICT §4.7's order:
+/// decoded here with `onbf-format`'s own decoder, the one the stage runs, so this checks the
+/// line's fields, not the decoding.
+#[test]
+fn manifest_lines_carry_the_manifest_s_values() {
+    let mut checked = 0;
+    for (name, mode, bytes, text) in renders() {
+        let Some(l) = line(&text, "manifest ok ") else {
+            continue;
+        };
+        let doc = if mode.starts_with("manifest-") {
+            bytes.clone()
+        } else {
+            let (_, off, size, ..) = entry(&bytes, manifest_index(&bytes));
+            bytes[off..off + size].to_vec()
+        };
+        let m = KrnManifest::decode(&doc).unwrap();
+        let t = &m.toolchain;
+        let want = format!(
+            "manifest ok schema=1 build_id={} rustc={} rustc_commit={} llvm={} flags_digest={} cpu_features={} shstk={} ibt={} entry={} boot_info_abi={},{}",
+            hex(&m.build_id),
+            hex(t.rustc.as_bytes()),
+            hex(t.rustc_commit.as_bytes()),
+            hex(t.llvm.as_bytes()),
+            hex(&t.flags_digest),
+            m.cpu_features.0,
+            u8::from(m.cet.shstk),
+            u8::from(m.cet.ibt),
+            m.entry,
+            m.boot_info_abi.0,
+            m.boot_info_abi.1
+        );
+        assert_eq!(l, want, "{name} ({mode})");
+        // The fields are distinct, so a swap of two text fields shows: the toolchain's names
+        // are each the tool's.
+        assert_ne!(t.rustc, t.llvm, "{name}");
+        checked += 1;
+    }
+    assert!(checked > 10, "only {checked} manifests");
+}
+
+/// Every `relocs ok` line names the slots that VERDICT §4.8's R2 reads from the RELOCS words,
+/// read here by a decoder of this file's own.
+#[test]
+fn relocs_lines_carry_their_slots() {
+    let mut checked = 0;
+    for (name, mode, bytes, text) in renders() {
+        let Some(l) = line(&text, "relocs ok ") else {
+            continue;
+        };
+        let mut slots = Vec::new();
+        for i in (0..sections(&bytes)).filter(|&i| entry(&bytes, i).0 == 0x11) {
+            let (_, off, size, ..) = entry(&bytes, i);
+            let mut base = 0u64;
+            for w in bytes[off..off + size].as_chunks::<8>().0 {
+                let w = u64::from_le_bytes(*w);
+                if w & 1 == 0 {
+                    slots.push(w);
+                    base = w + 8;
+                } else {
+                    for k in 1..64 {
+                        if w >> k & 1 == 1 {
+                            slots.push(base + 8 * (k - 1));
+                        }
+                    }
+                    base += 8 * 63;
+                }
+            }
+        }
+        slots.sort();
+        let mut h = Sha256::new();
+        for s in &slots {
+            h.update(&s.to_le_bytes());
+        }
+        let want = format!(
+            "relocs ok slots={} slots_sha256={}",
+            slots.len(),
+            hex(&h.finalize())
+        );
+        assert_eq!(l, want, "{name} ({mode})");
+        checked += 1;
+    }
+    assert!(checked > 0);
 }
 
 /// U3's boundary: a KRN image whose segments span exactly 32 MiB is placed, and one page more
@@ -877,6 +1255,25 @@ fn the_merkle_inputs_are_merkle_txt_s() {
 }
 
 #[test]
+fn the_made_inputs_are_current() {
+    let want = made_files();
+    let mut found: Vec<String> = std::fs::read_dir(corpus().join("made"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    found.sort();
+    let names: Vec<String> = want.iter().map(|(n, _)| n.clone()).collect();
+    assert_eq!(found, names, "made/ is stale: rerun write_corpus_index");
+    for (name, bytes) in &want {
+        let on_disk = std::fs::read(corpus().join("made").join(name)).unwrap();
+        assert!(
+            on_disk == *bytes,
+            "made/{name} is stale: rerun write_corpus_index"
+        );
+    }
+}
+
+#[test]
 fn the_index_lists_every_corpus_file_with_its_mode() {
     let want: String = corpus_files()
         .iter()
@@ -906,6 +1303,14 @@ fn write_corpus_index() {
         }
     }
     std::fs::write(corpus().join("merkle-generated"), generated).unwrap();
+    let made = corpus().join("made");
+    if made.exists() {
+        std::fs::remove_dir_all(&made).unwrap();
+    }
+    std::fs::create_dir_all(&made).unwrap();
+    for (name, bytes) in made_files() {
+        std::fs::write(made.join(name), bytes).unwrap();
+    }
     let index: String = corpus_files()
         .iter()
         .map(|(path, mode)| format!("{mode} {path}\n"))
