@@ -58,6 +58,9 @@ const FILE_NAME: &str = "origin-xtask-turn.lock";
 const REPORT_EVERY: Duration = Duration::from_secs(60);
 /// How often a waiter looks at the queue and, once it is first, tries the lock again.
 const POLL: Duration = Duration::from_millis(200);
+/// Every ticket's number is below this. A file in the queue named by a larger one is none, so no
+/// name, however it got there, can stop tickets being handed out.
+const TICKETS: u64 = 1 << 63;
 /// How the name of a file in the queue starts while its ticket is being made, before it is
 /// renamed to its number.
 const MAKING: &str = ".new-";
@@ -269,6 +272,7 @@ fn numbered(dir: &Path) -> std::io::Result<Vec<u64>> {
             .file_name()
             .to_str()
             .and_then(|name| name.parse::<u64>().ok())
+            .filter(|&number| number < TICKETS)
         {
             numbers.push(number);
         }
@@ -298,12 +302,15 @@ fn take_ticket(lock: &Path, record: &str) -> std::io::Result<Ticket> {
         .trim()
         .parse::<u64>()
         .ok()
-        .filter(|&number| number < u64::MAX)
+        .filter(|&number| number < TICKETS)
         .unwrap_or(0);
     for found in numbered(&dir)? {
-        number = number.max(found.checked_add(1).ok_or_else(full)?);
+        number = number.max(found + 1);
     }
-    let next = number.checked_add(1).ok_or_else(full)?;
+    if number >= TICKETS {
+        return Err(full());
+    }
+    let next = number + 1;
     // A ticket half made is debris: tickets are made only under the guard, which this process
     // holds.
     for entry in std::fs::read_dir(&dir).map_err(about(&dir))? {
@@ -347,7 +354,7 @@ fn take_ticket(lock: &Path, record: &str) -> std::io::Result<Ticket> {
 
 /// The error of a counter at its largest value.
 fn full() -> std::io::Error {
-    std::io::Error::other("the queue's ticket counter is at its largest value")
+    std::io::Error::other("the queue's ticket counter is at its largest value, 2^63")
 }
 
 /// What the queue holds ahead of one ticket.
@@ -376,9 +383,9 @@ impl Ahead {
 /// The tickets in the queue `dir` below `mine`, each looked at: a live one counted, and a dead one,
 /// whose lock is free because its process has ended, removed.
 ///
-/// A queue that is gone (a copy's target directory cleaned, say) holds nobody, and a ticket that
-/// cannot be opened or locked is passed over: either costs the order, never the turn's being one
-/// at a time, which the lock file alone decides, and neither leaves this waiter waiting forever.
+/// A queue that is gone (its folder removed by hand, say) holds nobody, and a ticket that cannot be
+/// opened or locked is passed over: either costs the order, never the turn's being one at a time,
+/// which the lock file alone decides, and neither leaves this waiter waiting forever.
 fn ahead(dir: &Path, mine: u64) -> std::io::Result<Ahead> {
     let mut below = match numbered(dir) {
         Ok(numbers) => numbers,
@@ -1054,7 +1061,9 @@ mod tests {
         let ticket = take_ticket(&path, "").unwrap();
         assert_eq!(ticket.number, 7);
         drop(ticket);
-        // A counter that is not text, and one at the largest number, count as nothing.
+        // A file named by a number no ticket has is none, and a counter that is not text, or at
+        // the largest number, counts as nothing.
+        std::fs::write(dir.join((u64::MAX - 1).to_string()), "").unwrap();
         let largest = u64::MAX.to_string().into_bytes();
         for counter in [vec![0xff, 0xfe, b'9'], largest] {
             std::fs::write(counter_path(&path), counter).unwrap();
@@ -1298,7 +1307,7 @@ mod tests {
         let mut helpers = Helpers::default();
         // Each turn held longer than a poll, so that the next in the queue has looked at the lock
         // at least once before it is let go: a queue's first that blocked on the lock, rather
-        // than polling it, would then win every release (control K4).
+        // than polling it, would then win every release (control K4 of TASKS item 117's entry).
         let hold = [(HOLD_MS, (POLL.as_millis() + 100).to_string())];
         start_waiter(&mut helpers, &path, "old", "old", &hold);
         let news: Vec<String> = (0..20).map(|i| format!("n{i:02}")).collect();
@@ -1309,8 +1318,9 @@ mod tests {
         let order = turns_in_order(&path.with_extension("log"), 21, Duration::from_secs(30));
         let old = order.iter().position(|label| label == "old").unwrap();
         // Each release is close to an even race between the old waiter and the queue's first,
-        // whose polls began at random moments: losing all twenty by chance has a probability of
-        // about one in 2^20.
+        // whose polls began at random moments. A turn lasts one and a half polls, so one release
+        // leans a little on the last: losing all twenty by chance has a probability of about one
+        // in 100,000 (a simulation in the review of TASKS item 117).
         assert!(
             old < 20,
             "the old waiter came last, behind 20 releases: {order:?}"
