@@ -6502,3 +6502,24 @@ On `claude/s4-1-rust-ring3-fde097`, from the third batch at `e51e098`. Each find
   - **The gates:** `cargo xtask check` (rc 0, 1,108 s) and `boot-test` (rc 0, 69 s) at `6a7f7970`. All recorded in TASKS item 158's entry.
 - **Review:** one independent AI reviewer, two rounds, 13 findings, each answered in `fee1dc60` and `6a7f7970`. No person has reviewed it.
 - **Known limits:** in TASKS item 158's entry: macOS's awk alone has run the filter, the history keeps the old copies, and the toolchain check's evidence under `RUSTUP_TOOLCHAIN` was found and not fixed.
+
+## TASKS item 117: waiters for the machine's turn served in order (2026-11-28)
+
+- **What:** `developer-tools/xtask/src/turns.rs`: a queue of numbered tickets beside the turn lock (`origin-xtask-turn.ticket`, whose `flock` is the guard, and `origin-xtask-turn.queue/`, one locked file for each waiter), waiting by ticket, the report's addition and the turn lock's tests. Also `SELF_RUNS` in `developer-tools/xtask/src/host_tools.rs` and its test, which list the tests' one helper in place of the old test's name (decision item 310; ruling Q6).
+- **Authoring agent:** a Claude Code session (Claude Opus 5.5), lane C of batch 12 (`b12-lane-c-tools`).
+- **Specifications:** none beyond the tool's own. `flock`'s semantics as `std::fs::File::lock` and `try_lock` document them (Rust 1.100.0), and POSIX `rename`, read from the agent's knowledge of the standard.
+- **Architecture decision:** the coordinating session's rulings on the contract (`t117-contract.md`, Q1 to Q9, 2026-11-28).
+- **Open-source references consulted (§3, §6):** none.
+- **Dependencies:** none added.
+- **Toolchain:** Rust 1.100.0; macOS or Linux.
+- **Licensing:** MIT OR Apache-2.0.
+- **Test evidence:**
+  - 18 host tests, which start the test binary itself as waiters, holders and old waiters. The old waiter is a test-only copy of `d866e9a9`'s `take_at` and `wait`, word for word apart from the names (ruling Q7).
+  - Every wait in the tests has a bound (`db003749`), added after control K2's first run hung the debris test for 95 minutes.
+  - Controls K1 to K10, each planted in a copy of `db003749` under the session's scratch directory, never committed, each caught by its test.
+  - `cargo xtask check` (rc 0, 949 s) and `boot-test` (rc 0, 66 s) at `db003749`.
+  - Six releases of the machine's turn, sampled while old and new waiters waited together.
+
+  All recorded in TASKS item 117's entry.
+- **Review:** one independent AI reviewer, two rounds, eight findings and four more, each answered in `8bcb8200` and `0f0f83cb`. db003749 (the tests' bounds) was read by the coordinating session; it had no independent review of its own. No person has reviewed it.
+- **Known limits:** in TASKS item 117's entry: an old waiter that asks again within one poll can win every release; a stopped first waiter holds everyone behind it; macOS and Linux only.
