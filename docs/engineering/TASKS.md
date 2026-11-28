@@ -6999,7 +6999,7 @@ Each plant compiled and passed Clippy, and its hand-made input reached it before
 
 The only later change to the targets' code is one comment's section numbers. CI's `fuzz` matrix runs each for 180 s; it has not run them yet, since nothing here is pushed.
 
-**Gates.** `check` and `boot-test`, the keeper's included, by the coordinating session's ruling for both fixes. Their figures follow in the next commit.
+**Gates.** `check` and `boot-test`, the keeper's included, by the coordinating session's ruling for both fixes. On `d7dd44c25f3d502c38db4b5d3f017e3e85950582`, with a clean tree, on 2026-11-28: `check` passed in 1,001 s, with 68 test targets passing and none failing, and `boot-test` passed 11 of 11 scenarios in 47 s.
 
 **Limits.**
 - **T2 doesn't judge runs a module's own readers hand back without an offset,** such as an NHLT endpoint's configurations. The census hands the same configurations on with their offsets, and T2 judges those.
