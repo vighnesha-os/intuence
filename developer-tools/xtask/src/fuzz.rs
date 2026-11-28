@@ -72,7 +72,9 @@ const FINDINGS: [&str; 4] = ["crash-", "timeout-", "oom-", "leak-"];
 
 /// A fuzz target: its name, its largest input, its dictionary, if any, and its own control, if
 /// it has one: a bin of the target's harness with a planted failure, which must be found from
-/// the target's own seeds before the target runs (TASKS item 153).
+/// the target's own seeds before the target runs (TASKS item 153). The plant's panic message
+/// begins `planted (<control>)`, and the control's file calls the target's harness function
+/// with `_planted` added to its name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Target {
     name: &'static str,
@@ -364,10 +366,11 @@ fn seed_corpus(root: &Path, target: Target, corpus: &Path) -> Result<usize> {
 }
 
 /// A target's own control (TASKS item 153): `control`, the target's harness with a planted
-/// failure, must fail within [`CONTROL_SECONDS`] from the target's seeds, or the target does not
-/// reach the path the plant guards. What it found is then replayed on the target itself, which
-/// must pass it: so the failure was the plant's. If the target fails it too, that input is a
-/// finding of its own.
+/// failure, must crash within [`CONTROL_SECONDS`] from the target's seeds, or the target does not
+/// reach the path the plant guards. Its crash must fail the control again with the plant's own
+/// message, `planted (<control>)`, and the target itself must pass it: so the failure was the
+/// plant's. A crash the target fails too is a finding of its own, kept with the target's
+/// findings and minimized.
 fn target_control(root: &Path, target: Target, control: &str) -> Result {
     let work = target_dir().join("fuzz").join(control);
     let corpus = work.join("corpus");
@@ -381,44 +384,127 @@ fn target_control(root: &Path, target: Target, control: &str) -> Result {
         .arg("--")
         .arg(format!("-max_total_time={CONTROL_SECONDS}"))
         .arg(format!("-max_len={}", target.max_len))
+        .arg(format!("-timeout={TIMEOUT_SECONDS}"))
+        .arg(format!("-rss_limit_mb={RSS_LIMIT_MB}"))
         .arg("-seed=1")
         .arg(format!("-artifact_prefix={}/", artifacts.display()))
         .status()
         .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
     let found = findings(&artifacts);
-    let Some(input) = found.first().filter(|_| !status.success()) else {
-        return Err(format!(
-            "fuzz: the control {control} did not find its planted failure in {CONTROL_SECONDS} s \
-             (exit {status}): {} does not reach the path its plant guards",
-            target.name
-        ));
+    let crash = match control_crash(!status.success(), &found) {
+        Ok(crash) => crash.to_path_buf(),
+        Err(ControlMiss::NotACrash) => {
+            return Err(format!(
+                "fuzz: the control {control} stopped (exit {status}) on {}, not on a crash, so \
+                 not on its plant: an input of {}'s harness that goes to the coordinating \
+                 session",
+                artifacts.display(),
+                target.name
+            ));
+        }
+        Err(ControlMiss::NotReached) => {
+            return Err(format!(
+                "fuzz: the control {control} kept no crash in {CONTROL_SECONDS} s (exit \
+                 {status}): {} does not reach the path its plant guards, or the control did not \
+                 run",
+                target.name
+            ));
+        }
     };
+    let again = libfuzzer(root, control)
+        .arg(&crash)
+        .output()
+        .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
+    let shown = plant_shown(
+        !again.status.success(),
+        &String::from_utf8_lossy(&again.stderr),
+        control,
+    );
     let replay = libfuzzer(root, target.name)
-        .arg(input)
+        .arg(&crash)
         .status()
         .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
-    if replay.success() {
-        println!(
-            "xtask: fuzz: the control's failure was found, and {} passes the same input: it was \
-             the plant's",
+    match control_outcome(shown, replay.success()) {
+        ControlOutcome::ThePlants => {
+            println!(
+                "xtask: fuzz: the control's crash was found, it fails the control again with its \
+                 plant's message, and {} passes it: it was the plant's",
+                target.name
+            );
+            Ok(())
+        }
+        ControlOutcome::Unexplained => Err(format!(
+            "fuzz: the control {control}'s crash {} does not fail it again with its plant's \
+             message, and {} passes it: the control is not the target with its plant",
+            crash.display(),
             target.name
-        );
-        Ok(())
-    } else {
-        // Kept where the target's own findings are, so CI's job uploads it with them.
-        let kept_dir = target_dir()
-            .join("fuzz")
-            .join(target.name)
-            .join("artifacts");
-        fresh(&kept_dir)?;
-        let kept = kept_dir.join(input.file_name().unwrap_or_default());
-        fs::copy(input, &kept).map_err(|e| format!("fuzz: {}: {e}", kept.display()))?;
-        Err(format!(
-            "fuzz: FINDING in {}: the input its control {control} found fails the target too \
-             (exit {replay}). It goes to the coordinating session before any fix: {}",
-            target.name,
-            kept.display()
-        ))
+        )),
+        ControlOutcome::Finding => {
+            // Kept where the target's own findings are, so CI's job uploads it with them.
+            let kept_dir = target_dir()
+                .join("fuzz")
+                .join(target.name)
+                .join("artifacts");
+            fresh(&kept_dir)?;
+            let kept = kept_dir.join(crash.file_name().unwrap_or_default());
+            fs::copy(&crash, &kept).map_err(|e| format!("fuzz: {}: {e}", kept.display()))?;
+            Err(format!(
+                "fuzz: FINDING in {} (exit {replay}): the crash its control {control} found fails \
+                 the target too, or the target did not build. It goes to the coordinating session \
+                 before any fix; a parser's is a security finding. Kept in {}:\n{}",
+                target.name,
+                kept_dir.display(),
+                minimize(root, target, &kept)
+            ))
+        }
+    }
+}
+
+/// Why a target's control run showed no crash of its plant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ControlMiss {
+    /// It kept no crash: it did not reach its plant, or did not run.
+    NotReached,
+    /// It stopped on a timeout, a lack of memory or a leak: not a crash, so not the plant.
+    NotACrash,
+}
+
+/// The crash a target's control run kept, if the run failed on one.
+fn control_crash(run_failed: bool, found: &[PathBuf]) -> std::result::Result<&Path, ControlMiss> {
+    let crash = found.iter().find(|p| {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("crash-"))
+    });
+    match crash {
+        Some(crash) if run_failed => Ok(crash),
+        _ if run_failed && !found.is_empty() => Err(ControlMiss::NotACrash),
+        _ => Err(ControlMiss::NotReached),
+    }
+}
+
+/// Whether the control's replay of its crash failed with its plant's own message.
+fn plant_shown(failed: bool, stderr: &str, control: &str) -> bool {
+    failed && stderr.contains(&format!("planted ({control})"))
+}
+
+/// What a target's control showed, once its crash has been replayed on the control and on the
+/// target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ControlOutcome {
+    /// The crash was the plant's, and the target passes it.
+    ThePlants,
+    /// The target fails the crash too: a finding.
+    Finding,
+    /// The crash is not the plant's, yet the target passes it.
+    Unexplained,
+}
+
+const fn control_outcome(plant_shown: bool, target_passed: bool) -> ControlOutcome {
+    match (plant_shown, target_passed) {
+        (true, true) => ControlOutcome::ThePlants,
+        (_, false) => ControlOutcome::Finding,
+        (false, true) => ControlOutcome::Unexplained,
     }
 }
 
@@ -734,6 +820,41 @@ mod tests {
             .collect();
         assert!(check_seeds(&many).is_err());
         assert!(check_seeds(&[("elsewhere".into(), 1)]).is_err());
+    }
+
+    #[test]
+    fn a_target_s_control_is_judged_by_what_it_kept_and_replayed() {
+        let crash = PathBuf::from("a/crash-1");
+        let oom = PathBuf::from("a/oom-2");
+        let timeout = PathBuf::from("a/timeout-3");
+        // The run: a crash only if the run failed on one.
+        assert_eq!(
+            control_crash(true, &[crash.clone(), timeout.clone()]),
+            Ok(crash.as_path())
+        );
+        assert_eq!(
+            control_crash(true, std::slice::from_ref(&oom)),
+            Err(ControlMiss::NotACrash)
+        );
+        assert_eq!(control_crash(true, &[timeout]), Err(ControlMiss::NotACrash));
+        assert_eq!(control_crash(true, &[]), Err(ControlMiss::NotReached));
+        assert_eq!(control_crash(false, &[]), Err(ControlMiss::NotReached));
+        assert_eq!(control_crash(false, &[crash]), Err(ControlMiss::NotReached));
+        // The control's replay: failed, with its own plant's message.
+        let message = "panicked at harness/src/mldsa.rs:207:5:\nplanted (mldsa65_finds): z";
+        assert!(plant_shown(true, message, "mldsa65_finds"));
+        assert!(!plant_shown(false, message, "mldsa65_finds"));
+        assert!(!plant_shown(true, message, "other_finds"));
+        assert!(!plant_shown(
+            true,
+            "ML-DSA-65 refused a committed vector",
+            "mldsa65_finds"
+        ));
+        // The target's replay.
+        assert_eq!(control_outcome(true, true), ControlOutcome::ThePlants);
+        assert_eq!(control_outcome(true, false), ControlOutcome::Finding);
+        assert_eq!(control_outcome(false, false), ControlOutcome::Finding);
+        assert_eq!(control_outcome(false, true), ControlOutcome::Unexplained);
     }
 
     #[test]
