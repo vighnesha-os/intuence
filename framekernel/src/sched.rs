@@ -70,6 +70,7 @@ pub(crate) static BALANCE: PerCpu<Element> =
 /// Set by the boot processor once every AP's threads are queued.
 static GO: AtomicBool = AtomicBool::new(false);
 
+pub(crate) mod affinity;
 pub(crate) mod pull;
 
 use crate::cpu::{without_interrupts, without_interrupts_here};
@@ -650,8 +651,9 @@ fn reap_zombies(pinned: Pinned<'_>) -> usize {
             let number = t.zombies.iter_mut().find_map(Option::take)?;
             let record = threads::record(number)?;
             let state = core::mem::replace(&mut *record.state().lock(), threads::State::EMPTY);
-            // Its location was cleared at its exit, so the block takes it back.
-            threads::give_back(number);
+            // Its location was cleared at its exit, so the block takes it back, with what its
+            // hard affinity held (TASKS item 100).
+            affinity::give_back(number);
             Some(state)
         });
         let Some(threads::State {
@@ -1279,9 +1281,11 @@ pub(crate) enum Unmoved {
     Gone,
     /// The record holds another thread: the name's has been reaped.
     Stale,
-    /// Moves are withdrawn (pinned mode), or the thread may not move: not declared movable, or its
-    /// pin count is above 0 (ADR-0020 S2, S20).
+    /// Moves are withdrawn (pinned mode), or its pin count is above 0 (ADR-0020 S2, S20).
     Pinned,
+    /// Its hard affinity does not allow the destination (ADR-0020 S11; TASKS item 100): a kernel
+    /// thread spawned pinned to its processor among them.
+    Affinity,
     /// It is running, asleep, blocked or exiting: only a ready thread that is not running moves
     /// (the review of TASKS item 95, R95-5).
     NotReady,
@@ -1336,12 +1340,13 @@ pub(crate) fn describe_thread(thread: ThreadRef) -> alloc::string::String {
     };
     let at = record.location();
     let mut out = alloc::format!(
-        "record {} generation {} (named {}), movable {}, pins {}",
+        "record {} generation {} (named {}), movable {}, pins {}, hard {:?}",
         thread.record,
         record.generation(),
         thread.generation,
         record.movable(),
-        record.pins()
+        record.pins(),
+        crate::affinity::Hard::unpack(record.hard())
     );
     match at {
         Some(at) => {
@@ -1439,6 +1444,25 @@ pub(crate) fn held_on(thread: ThreadRef, cpu: CpuIndex) -> bool {
     })
 }
 
+/// Whether the thread `thread` names is blocked on processor `cpu`: alive at its generation, its
+/// location naming `cpu`, and that slot blocked, read under the queue's lock in one interrupts-off
+/// section. For the affinity proof (TASKS item 100), which asks an affinity change of a blocked
+/// thread. Read only; no scheduler path calls it.
+pub(crate) fn blocked_on(thread: ThreadRef, cpu: CpuIndex) -> bool {
+    let (Some(record), Some(queue)) = (threads::record(thread.record), QUEUES.get(cpu.get()))
+    else {
+        return false;
+    };
+    without_interrupts(|| {
+        let queue = queue.lock();
+        record.generation() == thread.generation
+            && record.location().is_some_and(|at| {
+                usize::try_from(at.cpu()).ok() == Some(cpu.get())
+                    && queue.is_blocked(usize::from(at.slot()))
+            })
+    })
+}
+
 /// Whether the user thread `thread` is blocked on processor `cpu`: a slot of that processor's run
 /// queue holds it and is blocked, read under the queue's lock. That is the one state in which a
 /// wake-up makes the thread ready and, from another processor, sends `cpu` a reschedule IPI
@@ -1447,7 +1471,8 @@ pub(crate) fn held_on(thread: ThreadRef, cpu: CpuIndex) -> bool {
 ///
 /// For a boot proof that starts a waker only once its peer has blocked, so that whether the
 /// wake-up crosses processors does not depend on the schedule (TASKS item 134; ADR-0013 R1(b)).
-/// It holds for a thread that stays on `cpu`: one not declared movable. Read only. The record's
+/// It holds for a thread that stays on `cpu`: since TASKS item 100, one its starter pinned there by
+/// hard affinity, which each caller names with its reason. Read only. The record's
 /// state is locked under the queue's lock, the order a spawn takes them in. No switch, wake-up or
 /// block calls it.
 pub(crate) fn user_thread_blocked(
@@ -1473,8 +1498,9 @@ pub(crate) fn user_thread_blocked(
     })
 }
 
-/// Moves `thread` to processor `to` (ADR-0020 S6; TASKS item 96): a movable thread, ready and not
-/// running, whose pin count is 0, between two processors that take part in moves (`online`).
+/// Moves `thread` to processor `to` (ADR-0020 S6; TASKS item 96): a thread whose hard affinity
+/// allows `to` (S11; TASKS item 100), ready and not running, whose pin count is 0, between two
+/// processors that take part in moves (`online`).
 ///
 /// **The order** (S6; the contract's §1.1), in one interrupts-off section whose token the move gate
 /// requires: the location read; both queue locks, in index order; the location read again (a move
@@ -1486,18 +1512,20 @@ pub(crate) fn user_thread_blocked(
 /// not this processor (the ruling's Q11). Under the gate it takes no lock and drops no stack.
 ///
 /// **Why the reads under the source's lock suffice** (the review of TASKS item 93, R93-7): the pin
-/// count and the movable flag are written only by the running thread and by its spawner before its
-/// first push, and the mover acts only on a thread ready and not running under that lock, whose
-/// last write came before the switch-out its scheduler made under the same lock.
+/// count is written only by the running thread, and the mover acts only on a thread ready and not
+/// running under that lock, whose last write came before the switch-out its scheduler made under
+/// the same lock. The hard affinity is written by the spawner before its first push, and
+/// afterwards only under the lock of the queue that holds the thread (`affinity`).
 ///
 /// **Pacing** (S1, S10; the coordinating session's rulings Q13 and Q18): a caller moves a thread at
 /// most once per tick of the processor it runs on. S1's bound of 64 follows on a wake-up rests on
 /// that rate: paced, a wake-up follows at most one move, about 2.5 µs with interrupts off; a
 /// caller that broke the rule could make one follow 64, about 160 µs, over B18's 50 µs. TASKS item
-/// 96 gives `migrate` no rate of its own; its only callers, the migration proofs, pace themselves:
-/// the boot flow moves a thread at most once per tick of its processor, and integrity's pulled
-/// phase's helper (TASKS item 155), pinned to a processor left to pull, makes at most one move
-/// back per tick of its own.
+/// 96 gives `migrate` no rate of its own; its callers pace themselves: the migration proofs' boot
+/// flow moves a thread at most once per tick of its processor, integrity's pulled phase's helper
+/// (TASKS item 155), pinned to a processor left to pull, makes at most one move back per tick of
+/// its own, and the affinity proof's boot flow asks each of its threads once (TASKS item 100).
+/// An affinity change's directed move (`affinity::set_affinity`) is paced by the same rule.
 ///
 /// An inconsistency met (S20, triggers 2 and 3) enters pinned mode, and its line is printed after
 /// the section; `NotRestored`, a frame that could not be put back, stops the kernel (the ruling's
@@ -1515,7 +1543,7 @@ pub(crate) fn migrate(
         let mut owed = None;
         let mut result = Err(Unmoved::Moving);
         for _ in 0..origin_frame::sync::threads::WAKE_TRIES {
-            match move_once(off, record, thread, to, online, &mut owed) {
+            match move_once(off, record, thread, to, online, &mut owed, None) {
                 Err(Unmoved::Moving) => {}
                 done => {
                     result = done;
@@ -1540,6 +1568,15 @@ pub(crate) fn migrate(
 }
 
 /// One try of [`migrate`]: `Moving` if the location changed between its read and the locks.
+///
+/// `changing`: for an affinity change's directed move (`affinity::set_affinity`; TASKS item 100),
+/// the new hard affinity, packed, and where to put the one it replaces. The move then does not ask
+/// the thread's present affinity, which it is changing; it raises the movable flag before the move,
+/// and after the move has succeeded, under both queue locks, reads the old affinity into the slot
+/// and stores the new one, so that a mover sees either the old affinity at the source or the new
+/// one at the destination (A3), and the changer gives back exactly what it replaced (the review of
+/// TASKS item 100, F3). A refused move changes neither but the flag, which only says the thread may
+/// have moved.
 fn move_once(
     off: origin_frame::trap::InterruptsOff<'_>,
     record: &'static Record<threads::State>,
@@ -1547,6 +1584,7 @@ fn move_once(
     to: CpuIndex,
     online: &crate::smp::Online,
     owed: &mut Option<(pinned::Trigger, CpuIndex)>,
+    changing: Option<(u32, &mut Option<u32>)>,
 ) -> Result<Moved, Unmoved> {
     let me = cpu::this_cpu(off.here()).index();
     let mut enter = |trigger| {
@@ -1598,8 +1636,12 @@ fn move_once(
     let Some(frame) = source.frame(slot) else {
         return Err(Unmoved::NotReady);
     };
-    // (c) Declared movable, and not pinned (S2; R93-7).
-    if !record.movable() || record.pins() != 0 {
+    // (c) Its hard affinity allows the destination (S11; TASKS item 100), or an affinity change
+    // is moving it into its new one, and it is not pinned by count (S2; R93-7).
+    if changing.is_none() && !affinity::allows(record, to) {
+        return Err(Unmoved::Affinity);
+    }
+    if record.pins() != 0 {
         return Err(Unmoved::Pinned);
     }
     // (d) Both processors take part (N9).
@@ -1610,7 +1652,14 @@ fn move_once(
     if !destination.has_room() {
         return Err(Unmoved::QueueFull);
     }
+    if changing.is_some() {
+        record.set_movable();
+    }
     let moved = carry(off, record, slot, frame, (from, source), (to, destination));
+    if let (Some((packed, replaced)), Some(Ok(_))) = (changing, &moved) {
+        *replaced = Some(record.hard());
+        record.set_hard(packed);
+    }
     drop((low, high));
     let ticks = rdtsc().saturating_sub(start);
     moved_or_why(moved, enter).map(|carried_wake| Moved {
@@ -1736,7 +1785,7 @@ pub(crate) fn on_exit(interrupted: u64, switch: &Switch) -> u64 {
                     drop(state.stack.take());
                     drop(state.fpu.take());
                     drop(state);
-                    threads::give_back(number);
+                    affinity::give_back(number);
                     if let Some(mark) = mark {
                         mark.left();
                     }
@@ -1817,24 +1866,42 @@ pub(crate) fn spawn(
 /// Creates a user thread in `user` on processor `cpu`: it enters ring 3 at `rip` with the
 /// stack pointer `rsp` and `rdi` in RDI, every other register zero, the first time it is
 /// scheduled (there is no kernel half to the thread until it enters the kernel).
+///
+/// `declared`: [`Declared::Balanced`], hard affinity any and taken by balancing, as every user
+/// thread is since TASKS item 100 (ADR-0020 S2: user threads were held pinned only until S3's
+/// conversion of the system-call paths, which TASKS item 93 made); or [`Declared::Pinned`], for a
+/// starter that pins it to `cpu` ([`crate::process::Placement`]). A balanced one spawned onto the
+/// spawner's own processor may wait there at once, so that processor looks for an idle one to
+/// kick, as [`spawn_balanced`] does.
 pub(crate) fn spawn_user(
     cpu: CpuIndex,
     user: ObjectRef<UserContext>,
     rip: u64,
     rsp: u64,
     rdi: u64,
+    declared: Declared,
 ) -> Result<usize, QueueError> {
-    spawn_with(
+    let slot = spawn_with_parts(
         cpu,
         ThreadStart::User { rip, rsp, rdi },
         crate::runqueue::DEFAULT_WEIGHT,
         Some(user),
-    )
+        declared,
+        FpuArea::new,
+        GuardedStack::publish_first_frame,
+    )?;
+    if declared == Declared::Balanced
+        && let Ok(index) = u32::try_from(cpu.get())
+    {
+        without_interrupts_here(|here| pull::made_ready_here(index, here));
+    }
+    Ok(slot)
 }
 
-/// As [`spawn`], declaring the thread movable (ADR-0020 S2, point 1; TASKS item 96, the coordinating
-/// session's ruling Q3): [`migrate`] may move it, while its pin count is 0. Nothing else declares a
-/// thread movable: in TASKS item 96 only the migration proofs' threads are.
+/// As [`spawn`], declaring the thread movable (ADR-0020 S2, point 1; TASKS item 96, the
+/// coordinating session's ruling Q3): its hard affinity is any, so [`migrate`] may move it while
+/// its pin count is 0, and it is not declared for balancing, so no pull takes it. The migration
+/// proofs' threads and the affinity proof's directed ones are spawned so (TASKS item 100).
 pub(crate) fn spawn_movable(
     cpu: CpuIndex,
     entry: extern "sysv64" fn(u64) -> !,
@@ -1853,8 +1920,10 @@ pub(crate) fn spawn_movable(
 
 /// As [`spawn_movable`], declaring the thread one that balancing may take (ADR-0020 S7; TASKS
 /// item 98, the coordinating session's ruling Q10): an idle processor may pull it, and the
-/// processor that holds it kicks one when it waits ([`pull`]). In TASKS item 98 only the proofs'
-/// own threads are; TASKS item 100's affinity replaces both declarations.
+/// processor that holds it kicks one when it waits ([`pull`]). Kernel threads so declared are the
+/// proofs' own; user threads are declared so by [`spawn_user`] (TASKS item 100). The declaration
+/// stays beside the hard affinity, which cannot say "moved by a directed move but never pulled"
+/// (the coordinating session's ruling Q4 on TASKS item 100's contract).
 ///
 /// Spawned onto the spawner's own processor, it may wait there at once, so that processor looks
 /// for an idle one to kick (k4).
@@ -1863,12 +1932,22 @@ pub(crate) fn spawn_balanced(
     entry: extern "sysv64" fn(u64) -> !,
     arg: u64,
 ) -> Result<usize, QueueError> {
+    spawn_declared_balanced(cpu, entry, arg, Declared::Balanced)
+}
+
+/// [`spawn_balanced`], with `declared` [`Declared::Balanced`] or [`Declared::BalancedIn`].
+fn spawn_declared_balanced(
+    cpu: CpuIndex,
+    entry: extern "sysv64" fn(u64) -> !,
+    arg: u64,
+    declared: Declared,
+) -> Result<usize, QueueError> {
     let slot = spawn_with_parts(
         cpu,
         ThreadStart::Kernel { entry, arg },
         crate::runqueue::DEFAULT_WEIGHT,
         None,
-        Declared::Balanced,
+        declared,
         FpuArea::new,
         GuardedStack::publish_first_frame,
     )?;
@@ -1878,14 +1957,38 @@ pub(crate) fn spawn_balanced(
     Ok(slot)
 }
 
-/// What a spawner declares of its thread (ADR-0020 S2 and S7): pinned to its processor, as every
-/// thread is unless declared otherwise; movable, by a directed move alone (TASKS item 96); or one
-/// that balancing may take, and so movable too (TASKS item 98).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Declared {
+/// What a spawner declares of its thread (ADR-0020 S2, S7 and S11), and the hard affinity it gives:
+/// pinned to its processor, `Pinned` of it, as every kernel thread is unless declared otherwise
+/// (the coordinating session's ruling Q13 on TASKS item 100); movable by a directed move alone,
+/// `Any` (TASKS item 96); or one that balancing may take as well, `Any` (TASKS item 98), as every
+/// user thread is since TASKS item 100 unless its starter pins it.
+///
+/// `BalancedIn`: one that balancing may take, whose hard affinity is the packed value given, an
+/// interned set its spawner took (`affinity::spawn_balanced_in`). The spawner keeps that hold until
+/// the spawn succeeds; then the thread holds it until its reap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Declared {
     Pinned,
     Movable,
     Balanced,
+    BalancedIn(u32),
+}
+
+impl Declared {
+    /// The hard affinity, packed, a thread spawned on CPU index `cpu` starts with; `None` for a
+    /// CPU index that does not pack.
+    fn hard(self, cpu: u32) -> Option<u32> {
+        match self {
+            Declared::Pinned => crate::affinity::Hard::Pinned(cpu).pack(),
+            Declared::Movable | Declared::Balanced => crate::affinity::Hard::Any.pack(),
+            Declared::BalancedIn(packed) => Some(packed),
+        }
+    }
+
+    /// Whether balancing may take it.
+    fn balanced(self) -> bool {
+        matches!(self, Declared::Balanced | Declared::BalancedIn(_))
+    }
 }
 
 /// As [`spawn`], with a scheduling weight (stride scheduling: the thread's share of its
@@ -1947,6 +2050,7 @@ fn spawn_with_parts(
 ) -> Result<usize, QueueError> {
     let queue = QUEUES.get(cpu.get()).ok_or(QueueError::Full)?;
     let index = u32::try_from(cpu.get()).map_err(|_| QueueError::Full)?;
+    let hard = declared.hard(index).ok_or(QueueError::Full)?;
     let mut stack = GuardedStack::new(THREAD_STACK).ok_or(QueueError::Full)?;
     let guard = stack.guard_addr();
     let frame_at = stack.build_first_frame(start).ok_or(QueueError::Full)?;
@@ -1966,21 +2070,27 @@ fn spawn_with_parts(
         let mut queue = queue.lock();
         // Resolved once, here, for the slot to hold (`threads::Placed`).
         let placed = threads::take(cpu).ok_or(QueueError::Full)?;
-        // Before the push, while no thread runs on the record (`origin_sync::threads`, "Movable").
+        // Before the push, while no thread runs on the record (`origin_sync::threads`, "Movable"
+        // and "Hard affinity").
         match declared {
             Declared::Pinned => {}
             Declared::Movable => placed.record().set_movable(),
-            Declared::Balanced => placed.record().set_balanced(),
+            Declared::Balanced | Declared::BalancedIn(_) => placed.record().set_balanced(),
         }
+        placed.record().set_hard(hard);
         let slot = match queue.push_weighted(frame_at, weight, Some(placed)) {
             Ok(slot) => slot,
             Err(refused) => {
+                // Never queued: a set it was given stays its spawner's to give back.
+                placed
+                    .record()
+                    .set_hard(origin_frame::sync::threads::HARD_UNSET);
                 threads::give_back(placed.number());
                 return Err(refused);
             }
         };
         // The queue's own copy of the declaration, which a move carries (TASKS item 98).
-        if declared == Declared::Balanced {
+        if declared.balanced() {
             queue.set_balanced(slot);
         }
         let record = placed.record();
@@ -3010,6 +3120,8 @@ pub(crate) fn prove(
     // Balancing is set up before any count is taken: what it allocates is kept for good (TASKS
     // item 98). No thread that balancing may take exists yet.
     pull::set_up(com1, online, tsc_hz);
+    // The interned sets of processors (TASKS item 100), kept for good as balancing's tables are.
+    affinity::set_up(QUEUES.indexes());
     // Give every online processor's boot/idle context an FPU area before the baseline is
     // measured, so the first switch on it can save its state and the leak check is fair.
     for &id in cpus {
@@ -3300,8 +3412,9 @@ pub(crate) fn prove(
         crate::ipc_proof::prove_kernel_bound(com1, cpus, bsp, tsc_hz),
     );
     // Moves between processors (TASKS item 96; the contract's §3, the ruling's Q10), last: their
-    // threads are the only movable ones, and every one has ended and been reaped before the next
-    // proof starts. The processors online and their FPU flags come with `online` (Q16).
+    // threads are the only kernel threads that move, and every one has ended and been reaped
+    // before the next proof starts. User threads have moved in the proofs before them since TASKS
+    // item 100. The processors online and their FPU flags come with `online` (Q16).
     proofs.record(
         Proof::MigrationIntegrity,
         crate::migration_proof::prove_integrity(flow, com1, online, tsc_hz),
@@ -3315,6 +3428,11 @@ pub(crate) fn prove(
     proofs.record(
         Proof::LoadBalancing,
         crate::balance_proof::prove(com1, online, tsc_hz),
+    );
+    // Hard affinity (TASKS item 100), after balancing, whose pull it asks to refuse.
+    proofs.record(
+        Proof::Affinity,
+        crate::affinity_proof::prove(com1, online, tsc_hz),
     );
 }
 

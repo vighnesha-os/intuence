@@ -119,6 +119,13 @@
 - **Who is movable.** Every thread is pinned unless so declared. In TASKS item 96 only the migration proofs' threads are.
 - **Later.** TASKS item 100's affinity replaces the flag (S11).
 
+**Note of 2026-11-28: user threads made movable, as built (TASKS item 100; the coordinating session's rulings Q2 to Q4 and Q13 on its contract, and its reading of the large-machine round; no decision changes).**
+- **User threads** are spawned with a hard affinity of any processor (S11) and declared for balancing, so the idle pull may take them (Q2). TASKS item 93 finished S3's conversion of the system-call paths; the independent review of TASKS item 100 listed every function a user thread runs in ring 0 and every per-processor access on those paths, and found none that a thread moved there could read from the wrong processor (`REVIEW_T100_2026-11-28.md`, section 2).
+- **Kernel threads** are spawned pinned to their processor by hard affinity, unless their spawner declares them movable (Q13).
+- **The movers decide by the hard affinity** and the pin count. The movable flag stays, as "may ever have left its processor": a spawner with a hard affinity of more than one processor sets it, and so does an affinity change before it moves a thread. It only rises while the thread lives.
+- **The balancing declaration stays its own** (Q4): hard affinity cannot say "moved by a directed move, never pulled", which the migration proofs' main phases need.
+- **Boot proofs that place user threads on purpose** start them pinned by hard affinity, each named in the code with its reason: the eight cases the round's reading ruled, the kernel bound's two cases that the build's boots and the review found, and sidt. Every other user thread is any.
+
 ### S3. The processor index is read only under a witness that the thread cannot move
 
 **Decision.** `cpu::this_cpu()` takes a witness, a zero-sized, non-`Send` type that only an interrupts-off section (`without_interrupts`'s closure), the trap entry, early boot and S2's pin guard can make, and that cannot outlive them. Every per-processor table lookup in thread context goes through it, so an index read before a possible preemption cannot be used after it. The 74 call sites are converted; a site without a witness does not compile.
@@ -337,6 +344,8 @@ Idle pull and kicks keep the machine **work-conserving**: no processor idles whi
 - **"Each held two"** (busy processors evening out once each holds one) is the periodic pull's, TASKS item 99's: the idle pull moves a thread only to a processor that has none. The diagnostic round saw 4, 8, 78 and 80 threads on 2, 4, 65 and 67 processors spread to one each, the rest staying where they started.
 - **Evidence and limits:** "load balancing" (Report) and the migration proofs' pulled phases (ADR-0013), on QEMU's software processor only; TASKS item 98's entry. No hardware figure (ADR-0018 V9).
 
+**Note of 2026-11-28 (TASKS item 100; the coordinating session's rulings Q4 and Q11): the balancing declaration stays beside the hard affinity.** S7.1's note of 2026-11-25 said TASKS item 100's affinity replaces the declaration. It does not: a thread is taken by balancing only if declared for it, and only to a processor its hard affinity allows. User threads are so declared since TASKS item 100. The pull counts the threads it passes over as outside their hard affinity. The kick does not read the affinity (Q11), so it may wake a processor that then takes nothing; a member of the thread's affinity then takes it at its own next tick, as for any kick not sent.
+
 ### S8. Scheduling domains from each processor's own reports
 
 **Decision.** At boot, each processor reads its own reports, and the kernel builds a tree of domains, narrowest first:
@@ -450,6 +459,16 @@ H starts at 1 ms; H, the periods and the thresholds are hypotheses to be set on 
 **Migration consequences.** An SDK surface later, through ADR-0011; nothing here is ABI.
 
 **Threats.** A program pinning its own threads harms only itself; affinity never adds share. A Refuse-class proof shows that no thread ever runs outside its hard set (S23).
+
+**Note of 2026-11-28: the hard affinity, as built (TASKS item 100; the coordinating session's rulings Q5, Q7 and Q12; no decision changes).**
+- **The value** is four bytes of the thread's record, in room it had: two bits of kind and thirty of payload. The kinds are one processor (a CPU index), a group (an index into the balancing plan's groups, every group of every level of S8's tree once, the whole machine among them), an interned set, and any (`framekernel::affinity`).
+- **The interned sets** are one table of 32 entries for the machine, each a bitmap of its processors and a count of the threads that hold it. Equal sets share an entry; a full table refuses a new set and nothing changes. The table costs 32 × 8 bytes for each 64 processors, and 128 bytes of counts.
+- **Who reads and writes it.** The spawner writes it before its push, and an affinity change afterwards, under the lock of the queue that holds the thread. `migrate` and the idle pull read it under the source's lock. A reap gives back the set a thread held.
+- **The directed move's destination** (Q7) is the member of the new affinity nearest the source in S8's tree, taking part in moves and with room in its queue and its table of contexts, the lowest index among equals.
+
+**Note of 2026-11-28 (TASKS item 100; the coordinating session's ruling Q6; a reading, not an amendment): "moves it at once" is read as "moves it at once, or refuses".** A change whose affinity holds the thread's processor is stored in place, whatever the thread's state. One that does not moves the thread at once by a directed move, which the changer makes, storing the new value inside the move's critical section so that a mover sees the old value at the old processor or the new at the new; or it is refused with nothing changed: the thread is running, blocked, asleep or exiting, pinned by count, moves are withdrawn, its frame is not yet published, or no member has room. A thread cannot change its own affinity so as to exclude the processor it runs on. If the SDK's surface (ADR-0011) wants a deferred change instead, which would need a check at the switch or a move at the next switch-out, it is put again.
+
+**Note of 2026-11-28 (TASKS item 100; the coordinating session's ruling Q8): soft affinity is deferred.** Nothing would set it until the SDK's surface or TASKS item 107's placement, so building it now would be code with no caller (CLAUDE.md §7). The matrix's row A20-S11 stays partial for it.
 
 ### Part C. Classes, priorities, accounting, quotas and inversion
 
@@ -705,6 +724,13 @@ Each has negative controls (`docs/engineering/M3_SCHEDULING_PLAN.md`).
 - **Delivery's path.** It counts the carried wake-ups whose receiver held a token it had not taken, before and after the move, and requires one (R96-2): 155 of 215 on the default machine, about 1300 to 1900 on the 67-processor machine.
 
 **Note of 2026-11-25 (TASKS item 98): the proofs of S7 and Amendment 1.** The two migration proofs gain a second, pulled phase each. Both fail, in their own class (integrity Refuse, delivery Withdraw), on every machine and never forgiven, if a bound was passed: more than one balancing interrupt from one processor in one of its ticks, more than one ask taken by one processor in one of its ticks, a pull sooner than the move's period, a cache-hot thread taken across caches, or integrity's three zeros (a second processor in a context, a canary changed, a thread run before its state existed); and if more than four processors were left to pull. Integrity's pulled phase also fails as "not exercised" if it saw no pull of a thread moved before, or no thread moved while it held its word, within 30 s. Delivery's says "not exercised" if no wake-up crossed a pull within 30 s, and withdraws nothing for it; `xtask` requires the crossing on every QEMU machine of two or more processors. "load balancing" (Report) runs after them. The sections' lengths are reported, never a condition (ADR-0013 R1 (b)). Integrity's capacity phase can fail on a correct kernel through the slot order its threads are in (TASKS item 129, ADR-0013's dated note of 2026-11-25).
+
+**Note of 2026-11-28 (TASKS item 100; the coordinating session's rulings Q9, Q10 and Q15, and its reading of the round): "affinity", as built, and integrity's word not extended.**
+- **The proof** runs after "load balancing" on every machine of two or more processors that take part in moves, in two phases. Directed: changes into one processor, a set and a group, a change in place, `migrate` refused outside, a blocked and a running thread's changes refused with nothing changed, an empty set refused. Pulls: threads declared for balancing in a set, which an idle processor outside it must pass over (on two and three processors, and four or more) and the set's other processor must take (four or more). It fails if any of its threads is switched in outside its hard affinity, a count that must stay 0.
+- **Who counts** (Q9): the proof's own threads, each after its own yields, blocks and interrupt windows, with interrupts off between them. Every other thread rests on the movers' checks, which the proof's controls break; that is the proof's limit.
+- **With moves withdrawn** the proof does not run and passes: no thread moves. Without balancing set up, its directed phase runs alone.
+- **Integrity's "running on" word,** which the note of 2026-11-22 said TASKS item 100 revisits (Q10), is not extended to every thread: it would put two compare-and-swaps on every switch (ADR-0018 V1), and user threads move through the same `carry`, `lend` and `adopt` the integrity threads exercise on every machine.
+- **The round** this decision asks of a task that makes user threads movable ran on 2026-11-28: 30 boots, `d866e9a9` against user threads made movable, on the 65- and 67-processor machines idle and beside load and on 2, 4 and 8 processors. Its two failures were cases resting on placement, now pinned; its timing figures were inside base's spread. The figures are in TASKS item 100's entry.
 
 ## Invariants, and what shows each holds
 

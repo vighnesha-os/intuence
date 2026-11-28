@@ -549,11 +549,12 @@ struct Moves {
 }
 
 /// The refusals the lines name, in order.
-const REASONS: [(Unmoved, &str); 11] = [
+const REASONS: [(Unmoved, &str); 12] = [
     (Unmoved::AlreadyThere, "already there"),
     (Unmoved::Gone, "gone"),
     (Unmoved::Stale, "stale"),
     (Unmoved::Pinned, "pinned"),
+    (Unmoved::Affinity, "outside its hard affinity"),
     (Unmoved::NotReady, "not ready"),
     (Unmoved::FpuFormat, "FPU format"),
     (Unmoved::QueueFull, "queue full"),
