@@ -4,9 +4,11 @@
 //! A fuzzed signature never verifies, so what is reached is everything before the arithmetic
 //! succeeds: the block's framing, each entry's OCBOR-1 map and statement, the key and digest
 //! checks of `onbf-verify`, and the signature verifiers' decoding of what they are given.
-//! The verifiers are also called directly on each entry's signature bytes, with the test
-//! kernel key, because `verify_entry` stops at the first signature that fails and so never
-//! hands a fuzzed ML-DSA signature to its verifier.
+//! The verifiers are also called directly on each entry's signature bytes, because
+//! `verify_entry` stops at the first signature that fails and so never hands a fuzzed ML-DSA
+//! signature to its verifier: Ed25519 and ML-DSA-87 with the test kernel key, and ML-DSA-65 with
+//! a real ML-DSA-65 test key (TASKS item 153). No committed ML-DSA-65 signature is over an ONBF
+//! statement, so no input here passes ML-DSA-65's comparison of c̃ under that key either.
 
 use arbitrary::{Result, Unstructured};
 use onbf_format::signature::{Entry, SignatureBlock, Suite};
