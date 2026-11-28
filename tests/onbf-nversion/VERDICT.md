@@ -7,7 +7,7 @@
 | Implements | ONBF §13 item 6: a second parser, written independently, must agree with the first on the whole corpus |
 | Written from | `docs/spec/ONBF.md`, `ONBF-errata.md`, `ONBF-manifest-keys.md` and `ONBF-signature-encoding.md` alone |
 | Binds | `onbf-second` (`tests/onbf-nversion/second`) and the first implementation's adapter (`tests/onbf-nversion/first`) |
-| Readings | `tests/onbf-nversion/READINGS.md`: A1 to A26, each with its clause and the reading applied |
+| Readings | `tests/onbf-nversion/READINGS.md`: A1 to A27, each with its clause and the reading applied |
 
 ## 1. What this is
 
@@ -354,4 +354,4 @@ Rendered: `merkle ok content_size=<n> levels=<L> blocks=<B> root=<hex> store_sha
 
 ## 8. Readings this document applies
 
-Each is a place where the specification leaves room. The owner settles them for ONBF v1.0. Until then, `onbf-second` follows the reading written here, and the comparison shows where the first implementation reads it otherwise. `tests/onbf-nversion/READINGS.md` gives each, A1 to A26, with the clause it comes from and the reading applied.
+Each is a place where the specification leaves room. The owner settles them for ONBF v1.0. Until then, `onbf-second` follows the reading written here, and the comparison shows where the first implementation reads it otherwise. `tests/onbf-nversion/READINGS.md` gives each, A1 to A27, with the clause it comes from and the reading applied.
