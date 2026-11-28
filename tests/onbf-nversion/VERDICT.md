@@ -46,8 +46,8 @@ pub fn render(input: &[u8], mode: &str) -> String
 
 | Mode | Input | Stages rendered |
 |---|---|---|
-| `image` | A top-level image. Integrity 3 is refused (C11). | all seven, in order (§4) |
-| `nested` | An image its caller declares nested in a verified parent, as a PKG's PAYLOAD (C11) | all seven |
+| `image` | A top-level image. Integrity 3 is refused (C11). | all six, in order (§4) |
+| `nested` | An image its caller declares nested in a verified parent, as a PKG's PAYLOAD (C11) | all six |
 | `manifest-P` | A bare OCBOR-1 manifest. `P` is a profile ID, 1–8, in decimal: the schema it is read against. | `manifest`, without its cross-checks |
 | `sigblock` | A bare signature block: the generic rules only, with no header to compare against and no V2 | `sigblock` |
 | `merkle` | The content of one section, 0 bytes or more | `merkle` |
@@ -87,9 +87,8 @@ The order is ONBF-R1's:
 2. the digest over them;
 3. the signature block;
 4. each section's own integrity;
-5. the manifest, which is read only after its digest has matched;
-6. the cross-checks;
-7. the relocations.
+5. the manifest, which is read only after its digest has matched, with its cross-checks against the table;
+6. the relocations.
 
 A side may check in any order *inside* a stage. It must not move a check to another stage.
 
