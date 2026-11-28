@@ -168,14 +168,16 @@ commands:
               (TASKS item 144): the control, then one target for a fixed time (default 60 s,
               at most 300 s unless CI is set; the long runs are CI's), or one input replayed.
               Not part of check, which replays kept crashes as host tests instead
-  kani [--harness <name> | --package <name>] | [--package <name>] --list
+  kani [--harness <name> | --package <name> | --job <name>]
+  kani [--package <name> | --job <name>] --list
               Kani's proofs (the frame allocator, the heap, the ONBF parsers and capability
               validation), then their negative controls, each applied to a scratch copy of the
               tree (CLAUDE.md §73; owner item 358). Needs Kani 0.68.0 (.github/ci/install-kani.sh).
-              CI's job `kani` runs it, one job for each package of the proof files, and not
-              check. With --harness, one harness and the controls that name it, while it is
-              being written; with --package, one package's harnesses and the controls on them;
-              with --list, what such a run would run, running nothing
+              CI's job `kani` runs it, one job for each job of the proof files (a package's, or
+              one proof file's for origin-frame), and not check. With --harness, one harness and
+              the controls that name it, while it is being written; with --package, one
+              package's harnesses and the controls on them; with --job, one CI job's; with
+              --list, what such a run would run, running nothing
   kani-gate   only what can be checked of the proofs without Kani: each harness has a
               control whose text is in its file once, and cfg(kani) is only on the proof
               modules' lines (part of check; quick)
@@ -4950,6 +4952,9 @@ fn main() -> ExitCode {
         }
         ["kani", "--list"] => kani::list(kani::Choice::All),
         ["kani", "--package", name, "--list"] => kani::list(kani::Choice::Package(name)),
+        // CI's jobs, one for each job of the proof files (TASKS item 154, ruling Q6).
+        ["kani", "--job", name] => in_turn("kani --job", || kani::run(kani::Choice::Job(name))),
+        ["kani", "--job", name, "--list"] => kani::list(kani::Choice::Job(name)),
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),
