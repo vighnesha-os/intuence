@@ -214,6 +214,8 @@ fn every_committed_mldsa65_vector_verifies_through_the_target() {
     let v = crate::mldsa::vectors();
     for (i, vector) in v.signatures.iter().enumerate() {
         let data = crate::mldsa::seed(vector);
+        // The target's own entry: its oracle passes the vector.
+        crate::mldsa::exercise(&data);
         assert_eq!(
             crate::mldsa::judge(&data, &v.signatures),
             Some(Ok(())),
