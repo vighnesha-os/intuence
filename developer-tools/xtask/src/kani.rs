@@ -14,14 +14,19 @@
 //!   run is the CI job `kani`'s (the coordinating session's ruling of 2026-11-26): it is not part
 //!   of `cargo xtask check`.
 //! - **`cargo xtask kani --package <name>`** runs one package's harnesses and each control on
-//!   them: CI's jobs, one for each package of [`PROOF_FILES`] (the coordinating session's ruling
-//!   of 2026-11-27, after the one job took 122 minutes against a rule of 120). Together they run
-//!   every harness and every control once, each control on all its harnesses, as the whole run
-//!   does: a control's harnesses are all in its file's package, which the gate checks.
+//!   them: CI's jobs from the coordinating session's ruling of 2026-11-27 (after the one job took
+//!   122 minutes against a rule of 120) until TASKS item 154. Together they run every harness and
+//!   every control once, each control on all its harnesses, as the whole run does: a control's
+//!   harnesses are all in its file's package, which the gate checks.
+//! - **`cargo xtask kani --job <name>`** runs one CI job's: the harnesses of the proof files
+//!   whose [`ProofFile::job`] it is, and each control on them. CI runs one job for each (the
+//!   ruling Q6 on TASKS item 154): each package's, but `origin-frame`'s, split by proof file.
+//!   Together they too run everything once; each job lies within one package, and the host test
+//!   `the_jobs_run_everything_once`, part of `check`, requires each control in one job.
 //! - **`cargo xtask kani --harness <name>`** runs one harness and the controls that name it: what
 //!   writing a harness needs on the development machine, in a turn.
-//! - **`--list`**, after nothing or `--package <name>`, prints what that run would run and the
-//!   counts, and runs nothing.
+//! - **`--list`**, after nothing, `--package <name>` or `--job <name>`, prints what that run
+//!   would run and the counts, and runs nothing.
 //! - **Each control** applies one deliberate bug to a scratch copy of the tree under the target
 //!   directory (the working tree is never touched), and requires each harness it names to fail
 //!   with one of the checks it names. A harness that cannot fail proves nothing. A control whose
@@ -30,8 +35,8 @@
 //!   define and the controls name agree, each harness has a control, each control's text is in
 //!   its file exactly once, the word `kani` appears outside xtask and the proof files only in
 //!   the parents' `#[cfg(kani)]` before `mod proofs;`, each proof file forbids `unsafe`, the CI
-//!   job installs this version, its matrix lists exactly the packages of [`PROOF_FILES`] and one
-//!   step runs one package for each job, and each control's harnesses are in its own package.
+//!   job installs this version, its matrix lists exactly the jobs of [`PROOF_FILES`] and one step
+//!   runs one of them for each CI job, and each control's harnesses are in its own package.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -60,6 +65,10 @@ struct ProofFile {
     module: &'static str,
     /// The file that declares it, with `#[cfg(kani)] mod proofs;`.
     parent: &'static str,
+    /// The CI job that runs it: one for each package, but `origin-frame`'s, which runs one for
+    /// each of its proof files (the coordinating session's ruling Q6 on TASKS item 154, after
+    /// that item put the package's job near 120 minutes on an EPYC 7763).
+    job: &'static str,
 }
 
 /// Every file of harnesses.
@@ -69,12 +78,14 @@ const PROOF_FILES: &[ProofFile] = &[
         file: "framekernel/frame/src/frames/proofs.rs",
         module: "frames::proofs",
         parent: "framekernel/frame/src/frames.rs",
+        job: "origin-frame-frames",
     },
     ProofFile {
         package: "origin-frame",
         file: "framekernel/frame/src/heap/proofs.rs",
         module: "heap::proofs",
         parent: "framekernel/frame/src/heap.rs",
+        job: "origin-frame-heap",
     },
     // TASKS item 143, step 3: one entry per parent module (the coordinating session's ruling of
     // 2026-11-26), since `check_padding` is private to `image.rs`.
@@ -83,12 +94,14 @@ const PROOF_FILES: &[ProofFile] = &[
         file: "runtime/onbf/format/src/proofs.rs",
         module: "proofs",
         parent: "runtime/onbf/format/src/lib.rs",
+        job: "onbf-format",
     },
     ProofFile {
         package: "onbf-format",
         file: "runtime/onbf/format/src/image/proofs.rs",
         module: "image::proofs",
         parent: "runtime/onbf/format/src/image.rs",
+        job: "onbf-format",
     },
     // TASKS item 143, step 4: capability validation, the kernel's two host-built checks.
     ProofFile {
@@ -96,12 +109,14 @@ const PROOF_FILES: &[ProofFile] = &[
         file: "framekernel/src/handles/proofs.rs",
         module: "handles::proofs",
         parent: "framekernel/src/handles.rs",
+        job: "framekernel",
     },
     ProofFile {
         package: "framekernel",
         file: "framekernel/src/mapping/proofs.rs",
         module: "mapping::proofs",
         parent: "framekernel/src/mapping.rs",
+        job: "framekernel",
     },
 ];
 
@@ -288,6 +303,46 @@ const CONTROLS: &[Control] = &[
         to: "            r.kind == RegionKind::Usable as u32\n",
         harnesses: &["frames::proofs::new_frees_exactly_the_owned_frames"],
         expect: &["cover: the bitmap holds a bit for every frame of the map"],
+    },
+    // TASKS item 154: `reclaim`'s harness. Each of the four breaks one clause of its
+    // postcondition (the coordinating session's ruling Q5).
+    Control {
+        name: "reclaim-takes-a-kind-twice",
+        file: FRAMES,
+        from: "        if raw == RegionKind::Usable as u32 || raw >= 32 || self.reclaimed & (1 << raw) != 0 {\n",
+        to: "        if raw == RegionKind::Usable as u32 || raw >= 32 {\n",
+        harnesses: &["frames::proofs::reclaim_takes_over_exactly_its_kind"],
+        expect: &["Usable or a kind already taken over changes nothing"],
+    },
+    Control {
+        name: "reclaim-without-ownership-check",
+        file: FRAMES,
+        from: "                if self.allocatable(frame) && !self.is_free(frame) {\n",
+        to: "                if !self.is_free(frame) {\n",
+        harnesses: &["frames::proofs::reclaim_takes_over_exactly_its_kind"],
+        expect: &[
+            "reclaim frees exactly the owned frames of its kind that were in use",
+            "ownership: every free frame is owned",
+        ],
+    },
+    Control {
+        name: "reclaim-counts-past-the-bitmap",
+        file: FRAMES,
+        from: "            for frame in first..first.saturating_add(r.pages).min(self.frames) {\n",
+        to: "            for frame in first..first.saturating_add(r.pages) {\n",
+        harnesses: &["frames::proofs::reclaim_takes_over_exactly_its_kind"],
+        expect: &["reclaim counts exactly the frames it frees"],
+    },
+    Control {
+        name: "reclaim-not-recorded",
+        file: FRAMES,
+        from: "        self.reclaimed |= 1 << raw;\n",
+        to: "",
+        harnesses: &["frames::proofs::reclaim_takes_over_exactly_its_kind"],
+        expect: &[
+            "reclaim takes over its kind",
+            "ownership: every free frame is owned",
+        ],
     },
     Control {
         name: "rotation-stub-walks-no-step",
@@ -1187,14 +1242,17 @@ fn apply(control: &Control, dir: &Path) -> Result {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Which proofs a run takes: all of them, one harness, or one package's (CI's jobs, one for each
-/// package of [`PROOF_FILES`]: the coordinating session's ruling of 2026-11-27, after the one
-/// job passed 120 minutes).
+/// Which proofs a run takes: all of them, one harness, one package's, or one CI job's. CI ran one
+/// job for each package of [`PROOF_FILES`] from the coordinating session's ruling of 2026-11-27,
+/// after the one job passed 120 minutes, and since its ruling Q6 on TASKS item 154 runs one for
+/// each [`ProofFile::job`].
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Choice<'a> {
     All,
     Harness(&'a str),
     Package(&'a str),
+    /// One CI job's proof files ([`ProofFile::job`]).
+    Job(&'a str),
 }
 
 impl Choice<'_> {
@@ -1204,8 +1262,24 @@ impl Choice<'_> {
             Self::All => true,
             Self::Harness(only) => only == name,
             Self::Package(only) => only == package,
+            Self::Job(only) => job_of(package, name) == Some(only),
         }
     }
+}
+
+/// The CI job of the harness `name` of `package`: that of the proof file whose module holds it.
+/// A harness is named by its module's path, `::`, and its own name ([`harness_names`]).
+fn job_of(package: &str, name: &str) -> Option<&'static str> {
+    PROOF_FILES
+        .iter()
+        .filter(|p| {
+            p.package == package
+                && name
+                    .strip_prefix(p.module)
+                    .is_some_and(|rest| rest.starts_with("::"))
+        })
+        .max_by_key(|p| p.module.len())
+        .map(|p| p.job)
 }
 
 /// The harnesses a run takes, each with its package.
@@ -1236,7 +1310,7 @@ fn selection<'a>(
     (harnesses, controls)
 }
 
-/// Refuses a choice that names no harness or no package of [`PROOF_FILES`].
+/// Refuses a choice that names no harness, no package or no job of [`PROOF_FILES`].
 fn check_choice(all: &[(&'static str, String)], choice: Choice<'_>) -> Result {
     match choice {
         Choice::All => Ok(()),
@@ -1246,11 +1320,13 @@ fn check_choice(all: &[(&'static str, String)], choice: Choice<'_>) -> Result {
         Choice::Package(package) => Err(format!(
             "kani: no proof file is in package {package} (PROOF_FILES)"
         )),
+        Choice::Job(job) if PROOF_FILES.iter().any(|p| p.job == job) => Ok(()),
+        Choice::Job(job) => Err(format!("kani: no proof file is in job {job} (PROOF_FILES)")),
     }
 }
 
-/// `cargo xtask kani [--package <name>] --list`: what such a run would run, and how much, with
-/// no Kani and no turn: so that the jobs' union can be counted against the whole.
+/// `cargo xtask kani [--package <name> | --job <name>] --list`: what such a run would run, and
+/// how much, with no Kani and no turn: so that the jobs' union can be counted against the whole.
 pub(crate) fn list(choice: Choice<'_>) -> Result {
     let all = defined(&repo_root())?;
     check_choice(&all, choice)?;
@@ -1270,7 +1346,8 @@ pub(crate) fn list(choice: Choice<'_>) -> Result {
     Ok(())
 }
 
-/// `cargo xtask kani [--harness <name> | --package <name>]`: the proofs, then their controls.
+/// `cargo xtask kani [--harness <name> | --package <name> | --job <name>]`: the proofs, then
+/// their controls.
 pub(crate) fn run(choice: Choice<'_>) -> Result {
     gate()?;
     check_version()?;
@@ -1485,11 +1562,11 @@ pub(crate) fn gate() -> Result {
     problems.extend(control_package_problems(&defined));
     if problems.is_empty() {
         println!(
-            "xtask: kani-gate: {} harnesses in {} proof files, {} controls, each harness controlled and each control in its own package; CI's matrix lists the {} packages; `kani` only on the proof modules' declarations",
+            "xtask: kani-gate: {} harnesses in {} proof files, {} controls, each harness controlled and each control in its own package; CI's matrix lists the {} jobs; `kani` only on the proof modules' declarations",
             names.len(),
             PROOF_FILES.len(),
             CONTROLS.len(),
-            proof_packages().len()
+            proof_jobs().len()
         );
         Ok(())
     } else {
@@ -1497,8 +1574,9 @@ pub(crate) fn gate() -> Result {
     }
 }
 
-/// The packages of [`PROOF_FILES`], each once, in the order the list first names them: CI's
-/// jobs, one for each.
+/// The packages of [`PROOF_FILES`], each once, in the order the list first names them: CI's jobs
+/// until TASKS item 154 split `origin-frame`'s; the host tests still run them as a partition.
+#[cfg(test)]
 fn proof_packages() -> Vec<&'static str> {
     let mut packages = Vec::new();
     for proof in PROOF_FILES {
@@ -1509,13 +1587,24 @@ fn proof_packages() -> Vec<&'static str> {
     packages
 }
 
+/// The jobs of [`PROOF_FILES`], each once, in the order the list first names them: CI's jobs.
+fn proof_jobs() -> Vec<&'static str> {
+    let mut jobs = Vec::new();
+    for proof in PROOF_FILES {
+        if !jobs.contains(&proof.job) {
+            jobs.push(proof.job);
+        }
+    }
+    jobs
+}
+
 /// What the CI job `kani` must hold, each once: Kani installed by [`INSTALL_SCRIPT`], a matrix
-/// that lists exactly [`proof_packages`], in that order, and the run of one package for each.
+/// that lists exactly [`proof_jobs`], in that order, and the run of one job for each.
 fn workflow_problems(workflow: &str) -> Vec<String> {
     let lines = [
         format!("        run: bash {INSTALL_SCRIPT}\n"),
-        format!("        package: [{}]\n", proof_packages().join(", ")),
-        "      - run: cargo --locked xtask kani --package ${{ matrix.package }}\n".to_owned(),
+        format!("        job: [{}]\n", proof_jobs().join(", ")),
+        "      - run: cargo --locked xtask kani --job ${{ matrix.job }}\n".to_owned(),
     ];
     let mut problems = Vec::new();
     for line in &lines {
@@ -1536,14 +1625,15 @@ fn workflow_problems(workflow: &str) -> Vec<String> {
         .count();
     if runs != 1 {
         problems.push(format!(
-            "{WORKFLOW}: one step runs `xtask kani`, one package for each job; found {runs}"
+            "{WORKFLOW}: one step runs `xtask kani`, one proof job for each CI job; found {runs}"
         ));
     }
     problems
 }
 
-/// Each control's harnesses must all be in the package of its file: a package's job runs the
-/// control on that package alone, so one that named another's harness would run it nowhere.
+/// Each control's harnesses must all be in the package of its file: a package's run, and each CI
+/// job (which lies within one package), runs the control on that package alone, so one that
+/// named another's harness would run it nowhere.
 fn control_package_problems(defined: &[(&'static str, String)]) -> Vec<String> {
     let mut problems = Vec::new();
     for control in CONTROLS {
@@ -1980,19 +2070,54 @@ warning: trailing semicolon in macro used in expression position
         );
     }
 
-    /// CI's jobs, one for each package, run together every harness and every control exactly
-    /// once, each control on all of its harnesses, and the whole run runs the same (the
-    /// coordinating session's ruling of 2026-11-27).
+    /// CI's jobs, one for each [`ProofFile::job`] (the coordinating session's ruling Q6 on
+    /// TASKS item 154), run together every harness and every control exactly once, each control
+    /// on all of its harnesses, and the whole run runs the same. So do the packages' runs, one
+    /// for each package, as CI ran from the ruling of 2026-11-27.
     #[test]
-    fn the_package_jobs_run_everything_once() {
+    fn the_jobs_run_everything_once() {
         let all = defined(&repo_root()).unwrap();
+        let by_job: Vec<Choice<'_>> = proof_jobs().into_iter().map(Choice::Job).collect();
+        let by_package: Vec<Choice<'_>> =
+            proof_packages().into_iter().map(Choice::Package).collect();
+        for parts in [by_job, by_package] {
+            once_together(&all, &parts);
+        }
+        // Each job's harnesses are those of its proof files, and of one package.
+        for job in proof_jobs() {
+            let (h, _) = selection(&all, Choice::Job(job));
+            let files: Vec<&ProofFile> = PROOF_FILES.iter().filter(|p| p.job == job).collect();
+            assert!(h.iter().all(|(p, n)| {
+                files
+                    .iter()
+                    .any(|f| f.package == *p && n.starts_with(&format!("{}::", f.module)))
+            }));
+            assert!(h.iter().all(|(p, _)| *p == files[0].package));
+        }
+        assert_eq!(
+            job_of(
+                "origin-frame",
+                "frames::proofs::reclaim_takes_over_exactly_its_kind"
+            ),
+            Some("origin-frame-frames")
+        );
+        assert_eq!(
+            job_of("onbf-format", "image::proofs::check_padding_is_exact"),
+            Some("onbf-format")
+        );
+        assert_eq!(job_of("origin-frame", "proofs::x"), None);
+        assert_eq!(job_of("origin-frame", "frames::proofsx::y"), None);
+    }
+
+    /// `parts`, run one after another, run every harness of `all` and every control exactly
+    /// once, each control on all of its harnesses, and the whole run runs the same.
+    fn once_together(all: &[(&'static str, String)], parts: &[Choice<'_>]) {
         let mut harnesses: Vec<&str> = Vec::new();
         let mut controls: Vec<(&str, Vec<&str>)> = Vec::new();
-        for package in proof_packages() {
-            check_choice(&all, Choice::Package(package)).unwrap();
-            let (h, c) = selection(&all, Choice::Package(package));
-            assert!(!h.is_empty(), "{package}'s job runs a harness");
-            assert!(h.iter().all(|(p, _)| *p == package));
+        for &part in parts {
+            check_choice(all, part).unwrap();
+            let (h, c) = selection(all, part);
+            assert!(!h.is_empty(), "{part:?} runs a harness");
             harnesses.extend(h.iter().map(|(_, n)| n.as_str()));
             controls.extend(c.iter().map(|(control, on)| (control.name, on.clone())));
         }
@@ -2010,7 +2135,7 @@ warning: trailing semicolon in macro used in expression position
             controls, wanted,
             "each control in exactly one job, on all its harnesses"
         );
-        let (h, c) = selection(&all, Choice::All);
+        let (h, c) = selection(all, Choice::All);
         assert_eq!(h.len(), all.len());
         assert_eq!(c.len(), CONTROLS.len());
         assert!(
@@ -2019,8 +2144,8 @@ warning: trailing semicolon in macro used in expression position
         );
     }
 
-    /// One harness takes the controls that name it, on it alone; a name or a package that is
-    /// not there is refused.
+    /// One harness takes the controls that name it, on it alone; a name, a package or a job
+    /// that is not there is refused.
     #[test]
     fn a_choice_takes_what_it_names() {
         let all = defined(&repo_root()).unwrap();
@@ -2040,23 +2165,40 @@ warning: trailing semicolon in macro used in expression position
         assert!(check_choice(&all, Choice::Harness("handles::proofs::nothing")).is_err());
         assert!(check_choice(&all, Choice::Package("origin-abi")).is_err());
         assert!(check_choice(&all, Choice::Package("framekernel")).is_ok());
+        assert!(check_choice(&all, Choice::Job("origin-frame")).is_err());
+        assert!(check_choice(&all, Choice::Job("origin-frame-heap")).is_ok());
     }
 
-    /// The tree's workflow and controls pass; a matrix that leaves a package out, a second run
-    /// of the proofs, or a control on another package's harness does not.
+    /// The tree's workflow and controls pass; a matrix that leaves a job out or names the old
+    /// package job, a second run of the proofs, or a control on another package's harness does
+    /// not.
     #[test]
-    fn the_matrix_is_proof_files_packages() {
+    fn the_matrix_is_proof_files_jobs() {
         let workflow = fs::read_to_string(repo_root().join(WORKFLOW)).unwrap();
         assert_eq!(workflow_problems(&workflow), Vec::<String>::new());
         assert_eq!(
-            proof_packages(),
-            ["origin-frame", "onbf-format", "framekernel"]
+            proof_jobs(),
+            [
+                "origin-frame-frames",
+                "origin-frame-heap",
+                "onbf-format",
+                "framekernel"
+            ]
         );
-        let line = "        package: [origin-frame, onbf-format, framekernel]\n";
-        let short = workflow.replace(line, "        package: [origin-frame, onbf-format]\n");
+        let line =
+            "        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel]\n";
+        let short = workflow.replace(
+            line,
+            "        job: [origin-frame-frames, onbf-format, framekernel]\n",
+        );
         assert_eq!(workflow_problems(&short).len(), 1);
+        let old = workflow.replace(
+            line,
+            "        job: [origin-frame, onbf-format, framekernel]\n",
+        );
+        assert_eq!(workflow_problems(&old).len(), 1);
         let whole = workflow.replace(
-            "      - run: cargo --locked xtask kani --package ${{ matrix.package }}\n",
+            "      - run: cargo --locked xtask kani --job ${{ matrix.job }}\n",
             "      - run: cargo --locked xtask kani\n",
         );
         assert_eq!(workflow_problems(&whole).len(), 1);

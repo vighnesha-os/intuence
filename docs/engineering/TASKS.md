@@ -6324,7 +6324,7 @@ Assigned by the coordinating session on 2026-11-26. Built on `claude/t143-kani-a
 **What is proved, and within which bounds.** Each module's documentation says it in full (row S73-12):
 - **The frame allocator:** a memory map of 3 regions of any kinds that `boot::summarize` accepts, and 2 reserved ranges of any base and size (the kernel passes two). Each step from any valid state of its size: `new` over 5 frames (2 for the nine ranges), `allocate`, `free` and `claim` over 128 and over 64, `allocate_run` over 8 with runs of at most 4, `free_run` over 16, two hand-outs over 8. Composed: the invariant holds after any sequence of those methods on an allocator `new` built over at most 5 frames. No sequence past 5 frames is proved.
 - **The heap:** a table of 2 slabs, each slab's bitmap whole; the page source's contract and `GlobalAlloc`'s caller's are assumed.
-- **Not proved:** `reclaim` (TASKS item 154); sizes past the bounds; `memory.rs` and `early.rs`' use of the two; concurrency; the machine code rustc 1.100.0 makes (Kani compiles with `nightly-2026-08-21`).
+- **Not proved:** `reclaim` (TASKS item 154; proved since, by that item's entry below); sizes past the bounds; `memory.rs` and `early.rs`' use of the two; concurrency; the machine code rustc 1.100.0 makes (Kani compiles with `nightly-2026-08-21`).
 
 **The commits,** on `98e28bf7`:
 - `9570ca05` F-1, a second `reclaim` of a kind; `c24fd771` F-2, an unaligned reserved range; each with its host test.
@@ -6366,8 +6366,8 @@ Every run is inside the local budget of 5 minutes and 8 GB. `two_hand_outs_never
 
 **Not shown:**
 - CI's job `kani` on a standard runner: not yet run on a pull request, so Q4's 15-minute and 8 GB rule is not yet checked there. Shown since: TASKS item 143's closing note, below.
-- `reclaim` (TASKS item 154), with R143-11's overcount for its contract.
-- `FrameError`'s documentation of frame 0 against the code (R143-10): a follow-up.
+- `reclaim` (TASKS item 154), with R143-11's overcount for its contract. Proved since: TASKS item 154, below, with the overcount fixed.
+- `FrameError`'s documentation of frame 0 against the code (R143-10): a follow-up. Reworded since: TASKS item 157, below.
 - No person has reviewed it.
 
 ### 143, step 3. Kani's proofs of `onbf-format`'s parts (ONBF §13 item 5; row S73-08)
@@ -6683,7 +6683,7 @@ Written on 2026-11-27 on `claude/t143-closing-note`, cut from `land/batch-11` at
 - **The next split:** if `origin-frame`'s job ever passes 120 minutes, the job is split by proof file, on the coordinating session's ruling first.
 
 **What TASKS item 143 proved**, each within the bounds stated beside its proofs:
-- the frame allocator's and the kernel heap's invariants, except `reclaim` (step 2; row S73-04);
+- the frame allocator's and the kernel heap's invariants, except `reclaim` (step 2; row S73-04; `reclaim` proved since by TASKS item 154);
 - parts of `onbf-format`, not the whole image (step 3; row S73-08);
 - the kernel's handle table and its map request's check (step 4; row S73-07).
 
@@ -6848,3 +6848,115 @@ No person has reviewed it.
 - the check looks for the account's name only after `/Users/`, `/home/`, `-Users-` and `-home-`;
 - macOS's firmlink spelling of the home folder, `/System/Volumes/Data/Users/<name>`, would be written `/System/Volumes/Data~`, which names nothing but reads oddly; no tool the script runs prints it;
 - found, not fixed: the check "rust-toolchain.toml selects Rust 1.100.0" passes when `RUSTUP_TOOLCHAIN` chooses the toolchain, as it does under any caller that Cargo started, so its evidence then shows the variable and not the file.
+
+### 154. Kani proves the frame allocator's `reclaim` (CLAUDE.md §73; rows S73-02 and S73-04; R143-11)
+
+Assigned by the coordinating session on 2026-11-28 as the first piece of batch 12's lane B, with TASKS item 157, under one contract (`t154-157-contract.md` in the coordination notes). Built on `claude/b12-lane-b-kani-cf74e4`, cut from `base/batch-12` (`main` at `d866e9a9`). The rulings, the same day:
+- **Q1 (item 157):** reword the documentation; frame 0 stays `OutOfRange`.
+- **Q2:** the walk changed (option (b)), proved for any kinds.
+- **Q3:** R143-11 fixed by stopping the walk at the bitmap's end, with two host tests.
+- **Q4:** 8 frames. **Q5:** four controls.
+- **Q6:** CI's `origin-frame` job split by proof file, in a commit of its own.
+- **Q7:** two independent AI reviews, the first of the allocator change alone.
+- **Q8:** an entry for each item.
+
+**Measured first.** Eight forms of a `reclaim` harness, in a scratch copy of `d866e9a9`, one turn on the development Mac (2026-11-28, 00:46 to 01:12 UTC, on AC power, no sleep), each with a 300 s cap. Every one starts from any valid state over one bitmap word, with 3 regions and 2 reserved ranges, at unwind 10.
+
+| Form of `reclaim` | Region kinds | Kind reclaimed | Frames | Result |
+|---|---|---|---|---|
+| filtered walk (as on `main`) | any | `LoaderReclaimable` | 5 | not finished at 300 s |
+| filtered walk | fixed: `Usable`, `LoaderReclaimable`, `AcpiReclaimable` | `LoaderReclaimable` | 5; 8 | verified, 43 s; 47 s, 1.20 GB |
+| filtered walk, stopped at the bitmap's end | any | any | 5 | not finished at 300 s |
+| plain walk, stopped at the bitmap's end | any | any | 5; 8 | verified, 174 s; 213 s, 3.4 GB |
+| plain walk, not stopped | any | `LoaderReclaimable` | 8 | verified, 211 s |
+| plain walk, not stopped | any | any | 8 | failed "reclaim counts exactly the frames it frees" (R143-11), 206 s |
+
+The filtered walk over the regions was the cost: with it, no form finished, and without it every form did. CBMC cannot tell how far a filtered walk has gone, so it unrolls the walk, the filter's own search and each region's frame walk to the bound. Item 143's figures agree (not finished after 600 s at unwind 9), though it put the cost down to walks nested inside walks at that bound, not to the filter.
+
+**What was built.**
+- `019684f7` TASKS item 157 (its entry, below).
+- `e7bfc8be` `reclaim`'s walk:
+  - a plain walk over the regions, with the kind tested inside;
+  - each region's frame walk ends at the bitmap's end (`.min(self.frames)`), so `reclaim` returns the frames it freed.
+
+  Before, a region of the kind at or past `covered_end` was counted though `set_free` left it alone (R143-11). The bitmap, the free count and the kinds taken over come out as before for every input. The kernel's one call reclaims `LoaderReclaimable`, which `covered_end` always covers, so its result and its boot line do not change. Two host tests:
+  - `reclaim_counts_only_the_frames_it_frees`, run against `main`'s loop first, where it failed (6 returned for 2 frames freed);
+  - `reclaim_walks_as_before`: the old body kept as a test-only function, against the new, over 20,000 seeded cases (`testing::cases`). It requires the same bitmap, free count and kinds, the same return except past the bitmap, where it checks the old form's excess frame by frame, and each of three draws at least 100 times. Against `main`'s loop it failed "it counts what it frees".
+- `c50396a9` `frames::proofs::reclaim_takes_over_exactly_its_kind` and its four controls (below); the module's table gains `reclaim`'s row, and its composed claim gains `reclaim`.
+- `6348f932` the answers to the first review (below).
+- `eb0f966c` CI's `origin-frame` job split by proof file (ruling Q6):
+  - each `ProofFile` names its job: `origin-frame-frames` and `origin-frame-heap`, and `onbf-format` and `framekernel` as before;
+  - `cargo xtask kani --job <name> [--list]`;
+  - the `kani` job's matrix of four jobs, and `kani-gate` holding the matrix to them;
+  - host tests that the jobs together, and the packages together, run every harness and control once.
+- The records' commit, with this entry.
+- `fe8c1def` the answers to the second review's findings in the code (R154-B1, B2, B4, B5), then the records' answers in the commit after it.
+
+**What is proved, and within which bounds** (the module's documentation, row S73-12). From any state that satisfies the invariant over 8 frames (one word, a map of 3 regions of any kinds that `boot::summarize` accepts, 2 reserved ranges of any base and size), for any of the 17 `RegionKind` values and any set of kinds already taken over:
+- `Usable`, or a kind taken over before, returns 0 and changes nothing (F-1);
+- any other kind is recorded as taken over, no frame is marked used, the free count grows by exactly the return value, and a frame Kani chooses freely is freed exactly if it was in use, lies below the bitmap's end and wholly in a region of the kind, and is owned once the kind is taken over;
+- the invariant holds after (accounting, ownership, cover).
+
+So the invariant holds after any sequence of `allocate`, `free`, `claim`, `allocate_run`, `free_run` and `reclaim` on an allocator `new` built over at most 5 frames, 3 regions and 2 reserved ranges.
+
+**The run.** On the development Mac (Apple M1 Max, 64 GB, on AC power, no sleep in `pmset -g log`), by `cargo xtask kani --harness frames::proofs::reclaim_takes_over_exactly_its_kind` with Kani 0.68.0 and CBMC 6.11.0, at `fe8c1def` on 2026-11-28 from 04:38 to 04:51 UTC, 784 s in all:
+
+| Run | Result | Verification | Peak |
+|---|---|---|---|
+| the harness | verified, 0 of 1,368 checks failed, 3 unreachable, 3 of 3 covers | 195 s | 3.46 GB |
+| `reclaim-takes-a-kind-twice` | caught: "Usable or a kind already taken over changes nothing" | 207 s | 3.45 GB |
+| `reclaim-without-ownership-check` | caught: "reclaim frees exactly the owned frames of its kind that were in use" | 41 s | 1.13 GB |
+| `reclaim-counts-past-the-bitmap` | caught: "reclaim counts exactly the frames it frees" | 194 s | 2.93 GB |
+| `reclaim-not-recorded` | caught: "reclaim takes over its kind" | 136 s | 3.45 GB |
+
+The first run, at `c50396a9` before R154-B1's assertion, from 02:10 to 02:25 UTC: the harness verified with 1,362 checks in 241 s (3.46 GB), and the same four controls were caught on the same checks in 232, 47, 202 and 143 s.
+
+The three unreachable checks are `set_free`'s branch that marks a frame used (its shift and its subtraction), which `reclaim` never takes, and one in core's formatting of a panic message, which no path reaches. Every run is inside the local budget of 5 minutes and 8 GB. The other 18 `origin-frame` harnesses were not run again: none of them calls `reclaim`, and no code they call changed.
+
+**CI's time, inferred and not measured.** `origin-frame`'s checks took 1.12 times the Mac's time on an EPYC 9V45 (item 143's closing note gives 3,980 s there; step 2's runs on the Mac took 3,541 s), and the note gives an EPYC 7763 at 1.34 times the 9V45's. This item's five new runs also build, under a minute in all, which the figures leave out.
+- **Unsplit:** with this item's 773 s of local verification, the job would have taken about 84 minutes on a 9V45 and about 111 on a 7763 (the closing note's 92, itself from the keeper's inference of about 90, plus about 19).
+- **Split:**
+  - `origin-frame-frames` (2,879 s locally: item 143's 2,106 and this item's 773): about 57 minutes on a 9V45 and 75 on a 7763;
+  - `origin-frame-heap` (1,435 s locally): about 30 and 39 minutes.
+
+  Each figure includes about 3 minutes of setup.
+- No job of the split has run on CI. The harness's 195 s puts it near 220 s on a 9V45 and 290 s on a 7763, inside Q4's 15 minutes; its largest run was 3.46 GB.
+
+**The reviews.** Both are in `docs/engineering/REVIEW_T154_2026-11-28.md`. **First, of the allocator change alone** (ruling Q7: the old and new `reclaim`, the host tests and the doc comments, given none of the author's argument): no High and no Medium; 3 Low, 4 Info. Answered at `6348f932`:
+- **R154-A1:** the comparison now hands out and gives back frames between reclaims;
+- **R154-A2:** it uses the crate's generator and names each failing case;
+- **R154-A3:** three draws are each counted;
+- **R154-A4** (before this change): `new` states its precondition, a map `summarize` accepts;
+- **R154-A5:** `allocatable`'s and `covered_end`'s doc comments;
+- **R154-A6:** `reclaim`'s doc comment;
+- **R154-A7:** no change needed.
+
+**Second, of the proofs, the controls, the split and the records:** no High and no Medium; 4 Low, 4 Info. Answered:
+- **R154-B1:** the harness asserts that `reclaim` changes no field but the bitmap, the free count and the kinds taken over, and reads the map and the ranges from copies made before the call; it was run again with its controls (the table above).
+- **R154-B2:** the same assertion carries the induction's premise for `reclaim`; item 143's harnesses do not assert it, which the module's documentation and these limits say.
+- **R154-B3:** the second part of the review file.
+- **R154-B4:** `kani.rs`'s documentation of the jobs, and row S73-07.
+- **R154-B5, B6:** the causal claims and the CI arithmetic's sources, here.
+- **R154-B7:** recorded in these limits.
+- **R154-B8:** item 143's dated lines point here.
+
+**No person has reviewed it.**
+
+**Not shown, and limits.**
+- **`new` keeps its filtered walk over the regions.** Item 143 held `new`'s proof, and so every composed sequence, to 5 frames for its cost, which it put down to that walk (`MAP`'s comment in the proof module). Whether a plain walk there would raise the bound is not measured. A candidate follow-up, unnumbered.
+- **No two-word `reclaim` harness.** Over two words a map's regions run to 128 frames, and CBMC would unroll each frame walk that far. One that held the regions of the kind to a few pages is not tried. `set_free` and `is_free` across a word's boundary are shown by the two-word `allocate`, `free` and `claim` harnesses.
+- **`covered_end` counts `Usable` and `LoaderReclaimable` only.** So memory of another kind above both, `AcpiReclaimable` for example, can never be reclaimed; `reclaim` now counts it as 0, since it frees none of it. A design limit, unchanged.
+- **Overlapping maps.** `new` accepts a map `summarize` refuses (R154-A4), and over overlapping regions `reclaim` could free a frame already handed out. The kernel checks the map first; `new`'s documentation now says so. Not refused in `new`: that would change behaviour, and is not this item's.
+- **`reclaim`'s `!self.is_free(frame)` test.** The host comparison cannot tell it from its absence, since over disjoint maps no frame of a kind not yet taken over is free. Kani's harness starts from states where such frames may be free, so its accounting check depends on that test. That reliance is argued, not planted as a control.
+- **Two of the controls' second expected checks cannot be reported** (R154-B7): Kani assumes each assertion after checking it, so the first that fails hides the later. Harmless. No control plants the removal of `reclaim`'s refusal of `Usable`; its harness's first assertion of the refusal branch would fail, which is argued, not planted.
+- **Item 143's harnesses do not assert that their step leaves the map, the reserved ranges, `frames` and the bitmap's length as they were** (R154-B2), which the composed claim rests on. It holds because only `new` assigns those fields, as a reading of `frames.rs` shows; `reclaim`'s harness asserts it. A candidate follow-up, unnumbered.
+- **CI** has not run the harness, its controls or the split jobs.
+- **Not proved:** sizes past the bounds, concurrency, `memory.rs`'s lock and call, and the machine code rustc 1.100.0 makes, as in item 143.
+- **No person has reviewed it.**
+
+### 157. `FrameError`'s documentation of frame 0 (TASKS item 143's review, R143-10)
+
+Built with TASKS item 154, under its contract and rulings (its entry, above). Ruling Q1: reword, and frame 0 stays `OutOfRange`.
+- **`019684f7`:** `OutOfRange` now names frame 0, which `free` and `free_run` refuse before any ownership check, and a run's three faults (it starts at frame 0, its end overflows, or it ends past the bitmap). `NotAllocatable` names the regions `reclaim` took over and points to `OutOfRange` for frame 0.
+- No code changed. So the host tests, and the harnesses `free_takes_back_only_what_was_handed_out`, its one-word form and `free_run_is_all_or_nothing`, which expect `OutOfRange` for frame 0, stand as they are, and were not run again.
+- Read by the first of item 154's two reviews (R154-A5's neighbouring doc comments followed). No person has reviewed it.
