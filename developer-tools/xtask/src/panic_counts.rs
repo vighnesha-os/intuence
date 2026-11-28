@@ -545,13 +545,12 @@ pub(crate) fn run() -> Result {
                     continue;
                 };
                 let message = value.get("message");
-                if message.and_then(|m| m.get("level")).and_then(Json::as_str) == Some("error") {
-                    if let Some(rendered) = message
+                if message.and_then(|m| m.get("level")).and_then(Json::as_str) == Some("error")
+                    && let Some(rendered) = message
                         .and_then(|m| m.get("rendered"))
                         .and_then(Json::as_str)
-                    {
-                        eprint!("{rendered}");
-                    }
+                {
+                    eprint!("{rendered}");
                 }
             }
             return Err(format!(
