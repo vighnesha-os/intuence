@@ -7,7 +7,7 @@
 | Implements | ONBF §13 item 6: a second parser, written independently, must agree with the first on the whole corpus |
 | Written from | `docs/spec/ONBF.md`, `ONBF-errata.md`, `ONBF-manifest-keys.md` and `ONBF-signature-encoding.md` alone |
 | Binds | `onbf-second` (`tests/onbf-nversion/second`) and the first implementation's adapter (`tests/onbf-nversion/first`) |
-| Readings | `tests/onbf-nversion/READINGS.md`: A1 to A27, each with its clause and the reading applied |
+| Readings | `tests/onbf-nversion/READINGS.md`: A1 to A29, each with its clause and the reading applied |
 
 ## 1. What this is
 
