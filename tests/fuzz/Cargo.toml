@@ -122,3 +122,26 @@ path = "targets/aml_built.rs"
 test = false
 doc = false
 bench = false
+
+# ACPI 6.6 §5.2's tables and the SPCR (TASKS item 153), fed to their parsers directly: a table
+# as raw bytes, one the harness writes from the fuzzer's choices, and an SPCR as raw bytes.
+[[bin]]
+name = "acpi_tables"
+path = "targets/acpi_tables.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "acpi_tables_built"
+path = "targets/acpi_tables_built.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "spcr"
+path = "targets/spcr.rs"
+test = false
+doc = false
+bench = false

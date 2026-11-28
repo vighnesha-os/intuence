@@ -13,6 +13,9 @@
 //!   ([`onbf::exercise`], [`onbf::exercise_loader`], [`ocbor::exercise`],
 //!   [`signature::exercise`], [`aml::exercise`]), and judge it: no panic, and, for what a
 //!   parser accepts, the rules of the specification that its public interface shows.
+//! - **ACPI's tables fed directly** (TASKS item 153): [`acpi::exercise`] runs every reader of
+//!   `origin-acpi-tables` on one table, written by [`acpi::table`] or as raw bytes, and
+//!   [`spcr::exercise`] runs the header check and `origin-spcr`'s parser, as their callers do.
 //!
 //! Written for Origin from `docs/spec/ONBF.md`, ACPI 6.6 chapter 20 and the crates' public
 //! interfaces. No other project's harnesses or grammars were read (CLAUDE.md §3).
@@ -21,10 +24,12 @@
 //! it reached did not fail (requirements matrix row S73-12).
 #![forbid(unsafe_code)]
 
+pub mod acpi;
 pub mod aml;
 pub mod ocbor;
 pub mod onbf;
 pub mod signature;
+pub mod spcr;
 
 /// Panics unless integer overflow panics in this build.
 ///

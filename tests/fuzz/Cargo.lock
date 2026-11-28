@@ -146,10 +146,12 @@ dependencies = [
  "onbf-format",
  "onbf-merkle",
  "onbf-verify",
+ "origin-acpi-tables",
  "origin-aml",
  "origin-boot-info",
  "origin-boot-uefi",
  "origin-crypto",
+ "origin-spcr",
 ]
 
 [[package]]
