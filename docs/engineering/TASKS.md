@@ -6189,6 +6189,72 @@ Assigned by the coordinating session on 2026-11-25, after the owner's "Accept al
 - The new files are not in the public file index (`developer-tools/public-index/files.json`), which is the owner's allowlist.
 - No person and no second agent has reviewed the harnesses, `fuzz.rs` or item 365's rule.
 
+### 153, the ML-DSA-65 target.
+
+Assigned by the coordinating session on 2026-11-28, as this session's second batch-12 item, after TASKS item 164's first side. Built on `claude/t153-mldsa`, cut from TASKS item 164's first side at `529a1795` (itself on `base/batch-12`, `main` at `d866e9a9`) at the coordinating session's word, so it lands after that side; not landed. The contract and its rulings are the coordination notes' `t153-mldsa-contract.md`: Q1 to Q7 accepted as recommended. It is the third of this line's targets only: the ACPI table parsers, the SPCR's parser and the kernel's device parsers are still to do, and the line's first question is still open.
+
+- **What it is:** one fuzz target, `mldsa65`, over `origin-crypto`'s ML-DSA-65 verifier (FIPS 204 Algorithm 3) under real test keys, with a control of its own, `mldsa65_finds`.
+- **The keys (ruling Q1, Q7):** the 13 ML-DSA-65 keys of `security/crypto/tests/vectors/mldsa-differential.txt`, and its 52 ML-DSA-65 signatures by them, read from that file with `include_str!`, so nothing is copied. `security/crypto/tools/mldsa_reference.py`, the project's own FIPS 204 implementation, generated each key from the seed the file lists and made each signature; OpenSSL's ML-DSA agreed with it byte for byte (`origin-crypto`'s provenance entry). They are test keys: their private halves derive from public text. No ML-DSA-65 signer was written in Rust.
+- **The input (ruling Q2):** key index (1 byte, modulo 13), context length (1 byte), the context, the 3,309-byte signature, and the message as the rest. A shorter input is skipped.
+- **The seeds (ruling Q3):** the 52 committed signatures in that layout, so the fuzzer starts at the end of the verifier: 209,975 bytes, the largest 7,662, written by `examples/seeds.rs` and checked current by a test.
+- **The oracle (ruling Q4):** the verifier accepts an input exactly when its key, context, message and signature are one of the 52 committed vectors. An acceptance of anything else is a finding (a forgery, or a verifier that accepts too much), and so are a committed vector refused and a panic.
+- **The control (ruling Q5):** `mldsa65_finds` is the target's own entry with a plant that fails on the first input that keeps a committed signature's c̃ under its key, changes its z or its hint, and still reaches the verifier's last check, the comparison of c̃. `cargo xtask fuzz` runs it after `smoke_finds`, from the target's own seeds, under the target's time and memory limits, with 120 s to find it:
+  - only a crash counts: a timeout, a lack of memory or a leak is reported as an input of the harness, not as the plant;
+  - the crash must fail the control again with the plant's own message, `planted (mldsa65_finds)`;
+  - the target must pass it. A crash the target fails too is a finding: kept with the target's findings, where CI's job uploads them, and minimized and printed in hex.
+- **The signature targets (ruling Q6):** a suite-1 entry's ML-DSA-65 check now uses key 0 of the vectors, a real key, where it used the first 1,952 bytes of the test kernel key's ML-DSA-87 half. Their reach is unchanged: no committed ML-DSA-65 signature is over an ONBF statement, so no input of theirs passes the comparison of c̃ under the real key either, as none could under the stand-in. Their seeds are unchanged.
+- **CI:** one more job in the `fuzz` matrix, `mldsa65`, 180 s after the harness's tests and both controls.
+- **Tests (in the harness, 6):**
+  - every committed vector verifies through the target's own entry, which returns its verdict, and its oracle passes it (T1);
+  - a byte changed in each vector's c̃, z and hint is refused through that entry (T2);
+  - the oracle fails on an acceptance outside its known set, and on a committed vector refused (T3);
+  - the control's plant is reachable, and the target passes the input that trips it;
+  - the seeds are the 52 vectors in order, and current (T4);
+  - through the signature targets' own check, each committed signature by key 0 is accepted, and with a byte of z changed it reaches the comparison of c̃ (T5).
+
+  `fuzz.rs`'s tests check:
+  - that a target's control has its `[[bin]]` and file, is not a target to fuzz, and plants the function the target's own file calls;
+  - each outcome of the control's judgement;
+  - that CI's fuzz matrix lists exactly the targets, in order;
+  - that every committed seed fits its target's largest input, which libFuzzer would otherwise cut.
+- **The trial** (2026-11-28, 08:20 to 08:23 UTC, on `5c324332`, in the gates turn on the development Mac; aarch64, Rust 1.100.0, cargo-fuzz 0.13.2, `--sanitizer none`). Each ran 60 s through `cargo xtask fuzz`, after the harness's 13 tests and the controls. Both found nothing. `mldsa65_finds` found its plant three executions after its seeds loaded. Its crash failed the control again with the plant's message, and `mldsa65` passed it.
+
+  | Target | Seeds' coverage | After 60 s | Corpus | Executions | libFuzzer's RSS |
+  |---|---|---|---|---|---|
+  | `mldsa65` | 160 | 203 | 134 | 2,311,501 | 30 MB |
+  | `signature` | 254 | 455 | 291 | 2,805,042 | 32 MB |
+
+  A first trial, at 04:54 to 04:58 UTC, ran on a tree not yet committed, so its revision is not known (review L3). It too found nothing, with `mldsa65` at 203 and `signature` at 485. `signature`'s figures differ from TASKS item 144's trial (182 and 391). The harness changed in between, by TASKS item 164's writers and by Q6's key, and no cause was established.
+- **The N-version corpus (ruling Q6):** in the gates turn, `the_nversion_built_inputs_are_current` passed at each commit that changes the harness and before each trial. So the writers still give TASKS item 164's committed `built/` files byte for byte. `git diff 529a1795 5c324332 -- tests/onbf-nversion` is empty, and the tree was clean after the turn.
+- **The controls** (the gates turn, in a scratch export of `5c324332`). Each plant compiled and passed Clippy, and was taken out again before the next:
+
+  | Plant | What it breaks | Caught by |
+  |---|---|---|
+  | P2 | the target's entry gives its oracle no known vectors (the contract's C2) | T1 |
+  | P2b | the oracle's test for a committed vector always false | T1 and T3 |
+  | P3 | a committed vector refused goes unreported | T3 |
+  | P4 | the control's plant can never fire | the plant-reachable test |
+  | P5 | one byte of a committed seed changed | T4 |
+  | P7 | the signature targets' suite-1 key back to zeros | T5 |
+  | P8 | `origin-crypto`'s verifier skips the comparison of c̃ | T2, T3, T5 and the plant-reachable test |
+  | P9 | the target's entry a no-op | T1, T2 and the plant-reachable test |
+  | P10 | the target's bin stops calling the harness | `fuzz.rs`'s test of the targets' files |
+  | P4x | the control's bin runs the plain target | `cargo xtask fuzz mldsa65`: the control "kept no crash in 120 s", exit 1 |
+  | P12 | the plant's message changed | `cargo xtask fuzz mldsa65`: the crash "does not fail it again with its plant's message", exit 1 |
+  | P6 | the control's crash replayed on the control in place of the target | `cargo xtask fuzz mldsa65`: "FINDING in mldsa65", exit 1, the input kept in `target/fuzz/mldsa65/artifacts` |
+
+- **The gates** (the same turn): each commit that changes the harness built, and passed its 11 to 13 tests and Clippy. Each commit that changes `fuzz.rs` (`b3bb5db0`, `78a0e79f`, `15f751fc`, `25ded0b9`) built, and passed `fuzz.rs`'s 7 to 10 tests and Clippy, in a second turn at 08:53 UTC. On `5c324332`, `cargo xtask check` passed in 961 s, and `cargo xtask boot-test` passed all 11 scenarios. No failed boot was kept, and the tree was unchanged.
+- **The review:** one independent AI review of `529a1795..53099837`, recorded in `docs/engineering/REVIEW_T153_2026-11-28.md`. It was a subagent given the diff, the contract and its rulings, but not the author's conclusions. It found 0 High, 2 Medium and 10 Low. Each was answered in a commit naming it, and L5 is recorded below as a limit. No reviewer has read the answers, and no person has reviewed the item.
+- **Not shown:**
+  - the CI job has not run: nothing was pushed. Only the development Mac ran it;
+  - fuzzing finds bugs and proves nothing (row S73-12), and 60 s is a trial;
+  - the control is easy to find: one changed bit of z usually keeps it within its bound. It shows the target reaches the verifier's last check from its seeds, and that the replays work; it does not show the fuzzer can go further;
+  - the oracle judges acceptance and refusal only. A verifier that refused for the wrong reason, say a bound on z off by one, would still refuse, and nothing here would see it; `origin-crypto`'s own tests pin each refusal to its error. The context is at most 255 bytes by the layout, so `ContextTooLong` is never reached;
+  - that the signature targets' `verifiers` hands its entry's statement and context to `suite1` is shown by reading the code: T5 calls `suite1` directly, since no committed ML-DSA-65 signature is over an ONBF statement;
+  - the oracle knows only the 52 committed signatures: any other acceptance under these keys would be a finding, and none is expected. Signatures by other keys are not reached;
+  - without a sanitizer, memory errors inside `std` and `alloc` go unseen; `origin-crypto` forbids `unsafe`;
+  - the new files are not in the public file index (`developer-tools/public-index/files.json`), which is the owner's allowlist.
+
 ### 155. Integrity's helper makes the moves back, at its own turns (ADR-0013 R1 (b); PR 67's CI at `1754fa08`)
 
 Numbered by the coordinating session on 2026-11-26, as a follow-up to TASKS item 152. Its line is in the coordinating session's records pull request. TASKS item 152's session diagnosed it (`ci1754-findings.md` in the coordinating session's notes) and built it the same day, on `claude/t155-helpers-move-back` cut from `land/batch-11` at `1754fa08`, which holds TASKS items 152 and 144; its `framekernel` is `6bd821b0`'s. Nothing is pushed: the keeper lands it.

@@ -98,6 +98,23 @@ test = false
 doc = false
 bench = false
 
+# The ML-DSA-65 verifier (FIPS 204) under the committed real test keys, and its control: the
+# same target with a planted failure, which `cargo xtask fuzz` runs first from the target's
+# seeds (TASKS item 153).
+[[bin]]
+name = "mldsa65"
+path = "targets/mldsa65.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mldsa65_finds"
+path = "targets/mldsa65_finds.rs"
+test = false
+doc = false
+bench = false
+
 # The UEFI loader's paths on a KRN image (ADR-0002): raw bytes, resealed, then verified and
 # placed.
 [[bin]]
