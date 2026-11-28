@@ -47,7 +47,99 @@ PIN_FILE="$SCRIPT_DIR/rustc-commit-hash"
 if [ -z "$REPORT" ]; then REPORT="$REPO/docs/toolchain/VERIFICATION.md"; fi
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/origin-verify.XXXXXX") || exit 2
 trap 'rm -rf "$WORK"' EXIT
+# One spelling of the run's directory, the physical one, is handed to every tool, so the
+# filter in `finish` has one form to find (macOS's TMPDIR ends in a slash and lies under a
+# symbolic link).
+WORK=$(cd "$WORK" && pwd -P) || exit 2
 cd "$REPO" || exit 2   # rustup reads rust-toolchain.toml from the current directory
+
+# ---------------------------------------------------------------- the account's paths (TASKS item 158)
+# The report is committed to a public repository, so it must not name the account that ran
+# the script. `finish` passes the whole report through `scrub`, which replaces, as literal
+# text and longest first: a path in the run's directory by its name there, a path in the
+# repository by its path from the repository's root, the temporary root by the word $TMPDIR
+# and the home folder by `~`. Each is taken in both spellings, as `pwd` and `pwd -P` give it,
+# since a child that asks for its working directory gets the physical one. An empty string, or
+# `/`, is never replaced (a container may set HOME=/). The filtered report is then checked
+# for what the filter should have removed (`leaks`); anything left is a FAIL.
+# physical DIR: DIR without symbolic links, or nothing if it is no directory
+physical() { (cd "$1" 2>/dev/null && pwd -P) || true; }
+# unslashed PATH: PATH without its trailing slashes (`/` stays `/`)
+unslashed() {
+  local p="$1"
+  while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p=${p%/}; done
+  printf '%s' "$p"
+}
+ACCOUNT=$(id -un 2>/dev/null || true)
+HOME_L=$(unslashed "${HOME:-}")
+HOME_P=$(physical "$HOME_L")
+TEMP_L=""; TEMP_P=""
+case "$(unslashed "${TMPDIR:-}")" in
+  ""|/|/tmp) ;;   # unset, or the shared root: it names no account
+  *) TEMP_L=$(unslashed "$TMPDIR"); TEMP_P=$(physical "$TEMP_L") ;;
+esac
+REPO_P=$(physical "$REPO")
+SCRUB_N=0
+# scrub_pair FROM TO: one literal replacement, handed to awk through the environment, so that
+# no character of a path has a meaning to awk
+scrub_pair() {
+  case "$1" in ""|/) return ;; esac
+  SCRUB_N=$((SCRUB_N + 1))
+  export "SCRUB_FROM_$SCRUB_N=$1" "SCRUB_TO_$SCRUB_N=$2"
+}
+scrub_pair "$WORK/" ""
+scrub_pair "$WORK" "."
+scrub_pair "$REPO/" ""
+scrub_pair "$REPO_P/" ""
+scrub_pair "$TEMP_L" '$TMPDIR'
+scrub_pair "$TEMP_P" '$TMPDIR'
+scrub_pair "$HOME_L" "~"
+scrub_pair "$HOME_P" "~"
+export SCRUB_N
+# scrub: standard input to standard output, every pair replaced, the longest FROM first
+scrub() {
+  awk '
+    BEGIN {
+      n = ENVIRON["SCRUB_N"] + 0
+      for (i = 1; i <= n; i++) { from[i] = ENVIRON["SCRUB_FROM_" i]; to[i] = ENVIRON["SCRUB_TO_" i] }
+      for (i = 2; i <= n; i++) {
+        f = from[i]; t = to[i]
+        for (j = i - 1; j >= 1 && length(from[j]) < length(f); j--) { from[j + 1] = from[j]; to[j + 1] = to[j] }
+        from[j + 1] = f; to[j + 1] = t
+      }
+    }
+    {
+      line = $0
+      for (i = 1; i <= n; i++) {
+        done = ""
+        while ((k = index(line, from[i])) > 0) {
+          done = done substr(line, 1, k - 1) to[i]
+          line = substr(line, k + length(from[i]))
+        }
+        line = done line
+      }
+      print line
+    }'
+}
+# leaks FILE: the kinds of the account's paths FILE still holds, comma-separated, or nothing.
+# It names the kind and never the text, so the FAIL's title is safe to print and to commit.
+leaks() {
+  local file="$1" kinds="" p
+  for p in "$HOME_L" "$HOME_P"; do
+    case "$p" in ""|/) continue ;; esac
+    if grep -qF -- "$p" "$file"; then kinds="${kinds:+$kinds, }home folder"; break; fi
+  done
+  for p in "$TEMP_L" "$TEMP_P" "$WORK"; do
+    [ -n "$p" ] || continue
+    if grep -qF -- "$p" "$file"; then kinds="${kinds:+$kinds, }temporary folder"; break; fi
+  done
+  if [ -n "$ACCOUNT" ]; then
+    for p in "/Users/$ACCOUNT" "/home/$ACCOUNT" "-Users-$ACCOUNT-"; do
+      if grep -qF -- "$p" "$file"; then kinds="${kinds:+$kinds, }account name"; break; fi
+    done
+  fi
+  printf '%s' "$kinds"
+}
 
 # In check mode rustup must not download anything on its own.
 if [ "$MODE" = "check" ]; then export RUSTUP_AUTO_INSTALL=0; fi
@@ -85,8 +177,15 @@ hex() { od -An -tx1 -j "$2" -N "$3" "$1" 2>/dev/null | tr -d ' \n'; }
 u32le() { od -An -tu4 -j "$2" -N 4 "$1" 2>/dev/null | tr -d ' \n'; }
 
 finish() {
-  local stamp
+  local stamp kinds
   stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  scrub < "$BODY" > "$WORK/body-filtered.md"
+  kinds=$(leaks "$WORK/body-filtered.md")
+  if [ -n "$kinds" ]; then
+    # The report is still written, so that a person sees what was left; the exit status is 1.
+    record FAIL "The report would name the account that ran this script: its $kinds (TASKS item 158)"
+    scrub < "$BODY" > "$WORK/body-filtered.md"
+  fi
   mkdir -p "$(dirname "$REPORT")"
   {
     echo "# Toolchain verification"
@@ -100,10 +199,14 @@ finish() {
     echo "| FAIL | $FAIL |"
     echo "| INFO | $INFO |"
     echo
-    cat "$BODY"
+    if [ -z "$kinds" ]; then
+      echo "Paths below are written relative to the repository's root or to the run's temporary directory, or under \`\$TMPDIR\` or \`~\` (the home folder). The script checked that the report names neither the account's home folder, nor its temporary folder, nor its name (TASKS item 158)."
+      echo
+    fi
+    cat "$WORK/body-filtered.md"
   } > "$REPORT"
   echo
-  echo "PASS $PASS, FAIL $FAIL, INFO $INFO. Report: $REPORT"
+  echo "PASS $PASS, FAIL $FAIL, INFO $INFO. Report: $REPORT" | scrub
   if [ "$FAIL" -eq 0 ]; then exit 0; else exit 1; fi
 }
 
