@@ -602,7 +602,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **After the call,** it reads the registers again, writes the firmware's values back, and names what it found.
     - **Then it resets the machine on purpose:** `ResetSystem` (item 344, ADR-0002 Amendment 3), then the FADT's reset register.
     - The kernel is not entered. One rental follows, on the owner's yes.
-117. **Waiters for the machine's turn served in order (TASKS item 95's and TASKS item 116's waits). Numbered by the coordinating session on 2026-11-21; not started.** `xtask`'s turn lock (`developer-tools/xtask/src/turns.rs`) is an `flock` that each waiter retries, so when a turn ends any waiter may take the next one, whoever came first. Sessions queued behind a long run therefore race, and the coordinating session has ordered turns by hand. Waiters are served in the order they asked, through a ticket kept beside the lock file, and a waiter that ends without its turn gives its place up. The holder's record and the once-a-minute report stay as they are, and a run's own children still go on inside its turn.
+117. **Waiters for the machine's turn served in order (TASKS item 95's and TASKS item 116's waits). Numbered by the coordinating session on 2026-11-21; built on 2026-11-28 on `claude/b12-lane-c-tools-f03f10`, to the contract the coordinating session ruled on (Q1 to Q9; its entry, below); not landed.** `xtask`'s turn lock (`developer-tools/xtask/src/turns.rs`) is an `flock` that each waiter retries, so when a turn ends any waiter may take the next one, whoever came first. Sessions queued behind a long run therefore race, and the coordinating session has ordered turns by hand. Waiters are served in the order they asked, through a ticket kept beside the lock file, and a waiter that ends without its turn gives its place up. The holder's record and the once-a-minute report stay as they are, and a run's own children still go on inside its turn.
 118. **`Contexts::running_home` inlined on the entry from ring 3 (TASKS item 95's review, DI-4). Numbered by the coordinating session on 2026-11-21; not started.** `check_landing` calls `running_home` on every entry from ring 3, and it is neither generic nor `#[inline]`, so it is one out-of-line call before `resume`. It is TASKS item 77's cost. TASKS item 95 gave `publish_leaving` and `record_leaving` the same treatment. The change is measured as TASKS item 95's was: B1 and the static counts on the switch path.
 119. **`onbf-sign`'s own command line refuses a bench kernel (TASKS item 112's follow-up, from its review's R112-5). Numbered by the coordinating session on 2026-11-21; not started.** `xtask`'s `sign_kernel` refuses any input whose bytes hold the bench marker, but `onbf-sign` run by hand signs it. The refusal moves into the `onbf-sign` library (TASKS item 60), so every caller refuses, with a host test and a negative control.
 120. **TASKS item 84's D1 and row A10-Am3 corrected: under OVMF the loader's lines reach COM2 as well as COM1 (TASKS item 112's follow-up). Numbered by the coordinating session on 2026-11-21; not started.** D1 says the loader's line "cannot reach COM2" under OVMF. TASKS item 112 found that the firmware's console, and with it the loader's lines, reach both ports. TASKS item 84's checks read only kernel lines on COM2, so they are unaffected. The records are corrected: D1, with a dated note citing TASKS item 112's boots, and A10-Am3's limitation, which is true but incomplete.
@@ -736,7 +736,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Also a reference model:** a walk written from the Intel SDM's and the AMD APM's paging chapters, as a host test, compared with `origin-paging`'s walk over generated tables (owner item 380's review).
 157. **`FrameError`'s documentation of frame 0 (TASKS item 143's review, R143-10). Numbered by the coordinating session on 2026-11-26; not started.**
     - **What:** `FrameError::NotAllocatable`'s documentation lists frame 0, but `free` and `free_run` return `OutOfRange` for it, and the host tests and item 143's harness follow the code. Reword the two variants' documentation, or move frame 0 to the `NotAllocatable` check with the host tests and the harness's expected result changed and its Kani proof run again. Nothing else in the allocator changes.
-158. **`verify.sh` stops naming the development Mac's account in its record (CLAUDE.md §6; the repository is public). Numbered by the coordinating session on 2026-11-26; not started.**
+158. **`verify.sh` stops naming the development Mac's account in its record (CLAUDE.md §6; the repository is public). Numbered by the coordinating session on 2026-11-26; built on 2026-11-28 on `claude/b12-lane-c-tools-f03f10`, to the contract the coordinating session ruled on (Q1 to Q6; its entry, below); not landed.**
     - **What:** `docs/toolchain/VERIFICATION.md` prints the rustup override's path under the account's home folder and the per-user temporary paths (`/var/folders/...`). `verify.sh` prints the path relative to the repository and a temporary file's name alone, as TASKS item 143 did for Kani's bundle (`~/.kani/...`), and the record is regenerated from a clean tree.
     - **Not in it:** the old copies in the repository's history. Rewriting published history is the owner's decision.
 159. **ONBF §13 item 5 for the whole image (CLAUDE.md §73; ONBF §13; rows S73-08 and S73-12). Numbered by the coordinating session on 2026-11-27; not started; after TASKS item 143's ONBF step.**
@@ -6960,3 +6960,121 @@ Built with TASKS item 154, under its contract and rulings (its entry, above). Ru
 - **`019684f7`:** `OutOfRange` now names frame 0, which `free` and `free_run` refuse before any ownership check, and a run's three faults (it starts at frame 0, its end overflows, or it ends past the bitmap). `NotAllocatable` names the regions `reclaim` took over and points to `OutOfRange` for frame 0.
 - No code changed. So the host tests, and the harnesses `free_takes_back_only_what_was_handed_out`, its one-word form and `free_run_is_all_or_nothing`, which expect `OutOfRange` for frame 0, stand as they are, and were not run again.
 - Read by the first of item 154's two reviews (R154-A5's neighbouring doc comments followed). No person has reviewed it.
+
+### 117. Waiters for the machine's turn served in order (TASKS item 95's and TASKS item 116's waits)
+
+Built on `claude/b12-lane-c-tools-f03f10`, on top of TASKS item 158 (`403a215d`) and its records commit (`3174b845`), as lane C's second piece of batch 12.
+
+**The contract and its rulings.** They are in the coordination notes (`t117-contract.md`, 2026-11-28). The coordinating session accepted the design and ruled Q1 to Q9, adding three things:
+- the test of the queue against an old waiter that asks again models one as sessions run it, with a pause between its turns as long as a `cargo xtask` start;
+- the ticket and guard files never reach a program a waiter starts, with a test;
+- a waiter that finds the queue empty tries the lock at once.
+
+The report's one addition, "; N waiting ahead, the first process P in W", is the coordinating session's ruling on Q3. The TASKS line had said the report stays as it is.
+
+**What was there before (`d866e9a9`).** A turn is an exclusive `flock` on `origin-xtask-turn.lock` in the common git directory. Every waiter called `try_lock` every 200 ms, so whoever polled first after a release took the turn, whenever it had asked.
+
+**What was built (`developer-tools/xtask/src/turns.rs`).**
+- **A queue beside the lock file.**
+  - `origin-xtask-turn.ticket` holds the next number. Its own `flock` is the guard, held only while one ticket is handed out.
+  - `origin-xtask-turn.queue/` holds one file for each waiting process, named by its ticket's number and holding the same record as the lock file.
+  - A ticket is made under another name, locked, then renamed, so no ticket is seen unlocked.
+  - A number is the larger of the counter and one more than the highest ticket. A counter that is not a number, not text, or not below 2^63 counts as nothing, and a file named by a number at or above 2^63 is no ticket.
+- **Waiting.** A waiter tries the lock only once no live ticket is below its own. It then tries it every 200 ms, as waiters did before, and tries at once if nobody is ahead. Once it holds the lock it writes the holder's record, with the time its turn began, then gives its ticket up.
+- **Giving a place up.** A ticket whose lock is free belongs to a process that has ended, however it ended. The next waiter to look removes it. Nothing rests on process IDs. `std` opens every file with `O_CLOEXEC`, so a program a waiter starts inherits no ticket.
+- **Failures cost the order, never the one-at-a-time.** A queue folder that is gone holds nobody, and a ticket that cannot be opened or locked is passed over. The queue's errors name their own files.
+- **The report.** It is the same line as before, once and then once a minute. Behind others it adds "; N waiting ahead, the first process P in W". If the lock file has no record while others are ahead, it says "no run has said that it holds it", not that an unnamed run does.
+- **Inside a parent's turn.** A child handed its parent's turn takes no ticket and waits on nothing, as before.
+- **The host-tools gate.** `SELF_RUNS` lists the tests' one helper, `start_helper_process`, in place of the old test's name, under decision item 310 (ruling Q6).
+
+**Old and new waiters together.** An `xtask` built from a tree without this change only polls the lock. At each release it races the queue's first waiter, and to it the whole queue counts as one waiter. Only the lock file's `flock` grants a turn, so turns stay one at a time. Every chain of waiting ends at the lock's holder, so there is no deadlock. The old processes disappear as branches take the change: each worktree builds its own `xtask`.
+
+**Tests** (`cargo test -p xtask turns`: 18, and the helper they start, which runs nothing alone; about 11 s). The multi-process tests start the test binary itself as waiters, holders and old waiters. They check from a shared log that no two turns overlap.
+- six waiters served in the order they asked;
+- waiters killed with SIGKILL and SIGINT, and a killed first waiter, give up their places;
+- a program a waiter started keeps no ticket alive;
+- old and new waiters together, each getting its turn;
+- an old waiter not shut out by twenty new ones;
+- the queue not shut out by an old waiter taking twenty turns with a 260 ms pause;
+- the report, with two waiting ahead and the first one's process;
+- a first waiter stopped with SIGSTOP, named while the machine stands free;
+- debris: a dead ticket, a half-made one, and counters that are not numbers, not text, or at the largest number;
+- today's tests kept, with timeouts.
+
+Every wait in these tests has a bound (db003749):
+- each take and each ticket in a test's own process runs in a thread of its own and fails after 5 s;
+- each wait for a helper process to end fails after 5 s;
+- each wait for a helper's line or for turns to end has its own limit, from 1 to 30 s;
+- the one unbounded wait is for a process already sent SIGKILL.
+
+The bounds were added because the first run of control K2 hung the debris test, which then had no bound, for 95 minutes, holding the machine until the turn was stopped. In the gates each control's test run is also killed, with its whole process group, after 120 s, and a control so killed would count as not caught.
+
+The old waiter is a test-only copy of `d866e9a9`'s `take_at` and `wait`, word for word apart from the names (ruling Q7). A diff of the two shows nothing else.
+
+**Evidence.** On the development Mac, Rust 1.100.0, on AC power, inside `cargo xtask exclusive`, at `db003749`, from 08:53:20 to 09:13:51 UTC:
+- `cargo fmt --check` and the document, requirements, provenance, progress, roadmap and host-tools gates: rc 0;
+- Clippy on `xtask`, all targets, `-D warnings`: rc 0;
+- `cargo test -p xtask`, three times: 499 passed and 2 ignored each time, in 13.1, 13.8 and 13.1 s;
+- the controls, below;
+- `cargo xtask check`: rc 0, 949 s;
+- `cargo xtask boot-test`: rc 0, 66 s;
+- `target/xtask/failed-boots`: absent.
+
+No `boot-matrix`: no kernel, loader or boot-runner code changed.
+
+An earlier turn, on `0f0f83cb` from 06:04:17 UTC, was stopped by its process group at the coordinating session's word, about 07:39 UTC, after control K2's test run had hung for 95 minutes. Its results are not counted.
+
+**Controls.** Each plant was applied to `turns.rs` in one copy of `db003749` in the session's scratch directory, which was removed afterwards. Each compiled and passed Clippy, and each test run was bounded at 120 s, which none reached. Unplanted (K0), all 18 tests passed.
+
+| | Plant | Must fail | Failed |
+|---|---|---|---|
+| K1 | A waiter tries the lock whoever is ahead | served in order | 3, that one among them |
+| K2 | A ticket whose lock is free is taken for a live one | killed or interrupted | 5, that one among them |
+| K3 | A child never runs in its parent's turn | a child of the holder | that one alone |
+| K4 | The first waiter blocks on the lock after its first report, in place of polling | an old waiter not shut out | 2, that one among them |
+| K5 | The first waiter removes its own ticket before it tries the lock | served in order | 7, that one among them |
+| K6 | The test's old waiter asks again with no pause, the limit recorded | the queue not shut out | that one alone |
+| K7 | A waiter hands its ticket to a program it starts | a program keeps no ticket | 4, that one among them |
+| K8 | The report always describes the lock file's record | a stopped first waiter named | that one alone |
+| K9 | A counter at or above 2^63 counts | debris | that one alone |
+| K10 | A file named by a number at or above 2^63 is a ticket | debris | that one alone |
+
+K8's first form kept the `if` with two equal branches, which Clippy refuses (`if_same_then_else`), though its test failed. It was rerun outside the turn, from about 09:14:30 to 09:15:03 UTC, in a fresh copy and during lane A's turn, in the form above: one line in place of the `if`'s five. Clippy passed and only its test failed.
+
+**Old and new waiters on the machine itself.** While the gates waited, lanes A, B and D and the keeper ran `xtask`s built before this change, and the gates' waiter was the only one with a ticket. A sampler read the lock file's record, the queue's folder and `ps` every 5 s, from 05:10 to 09:13 UTC, and logged each change. The new waiter was at six releases and won two:
+
+| Release (UTC) | Old waiters with it | Taken by |
+|---|---|---|
+| 05:51:18 | 4 | lane A's old waiter |
+| 06:04:17 | 3 | the new waiter (the turn later stopped) |
+| 08:14:24 | 3 | lane D's old waiter |
+| 08:40:29 | 4 | lane B's old waiter |
+| 08:52:57 | 4 | lane D's old waiter |
+| 08:53:20 | 3 or 4 | the new waiter |
+
+Losing a release to an old waiter is the transition limit recorded above. It happened four times, at 05:51:18, 08:14:24, 08:40:29 and 08:52:57 UTC. In an even race among the waiters present, the new one would expect about 1.3 wins in six. The releases at 07:39:21 and 09:13:51 had no new waiter in them, and old waiters of lanes B and A took them. Each lane's old waiters had turns.
+
+One old waiter of lane D, waiting since 05:13:40 UTC, lost all eight releases logged to 09:13:51. That is the race of old waiters as it was before this change, and it ends as each worktree builds its `xtask` from a tree with it.
+
+**Review.** One independent AI reviewer, given the diff, the requirement and the rulings, read it in two rounds. It read only, with small simulations of the poll race, and built and ran nothing.
+- **On `84c79a28` and `4465606d`:** no correctness bug in the queue, and eight findings, answered in `8bcb8200`:
+  1. the long-queue test's races were not even;
+  2. the report test had a race and could not tell the first ticket from the holder;
+  3. a waiter behind others blamed an unnamed run while the machine stood free;
+  4. some damaged counters stopped every waiter;
+  5. the queue's errors carried the lock file's name, and a queue folder that went away failed the wait;
+  6. tickets were opened read-only, which `flock` made of `fcntl` locks refuses;
+  7. wording;
+  8. the descriptors test judged before it killed its program.
+- **On `8bcb8200`:** seven answered and the first answered with a figure ten times too low. A file in the queue named by the largest number still stopped tickets being handed out. The `ahead()` documentation's example named a case that loses the one-at-a-time rule, and "control K4" did not say whose it was. Each was answered in `0f0f83cb`. The records the reviewer asked to land with the change are this entry.
+
+db003749 (the tests' bounds) was read by the coordinating session; it had no independent review of its own. No person has reviewed the change.
+
+**Limits:**
+- an old waiter that takes the lock again within one poll of letting it go can win every release, as before the queue; a session's next `cargo xtask` starts 0.25 to 0.28 s later on the development Mac, longer than a poll;
+- a waiter stopped (SIGSTOP, Ctrl-Z) at the head of the queue holds everyone behind it until it goes on or ends, while before the queue it would block nobody; the report names it;
+- a process stopped while it holds the counter's guard, for the microseconds that takes, stops every new waiter without a report;
+- a queue folder removed while others wait loses their order, not the one-at-a-time;
+- macOS and Linux only;
+- the long-queue test can fail by chance on a correct design, with a probability of about one in 100,000 by the review's simulation;
+- no matrix row cites the turn lock (ruling Q8).

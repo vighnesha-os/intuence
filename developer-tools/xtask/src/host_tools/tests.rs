@@ -246,8 +246,9 @@ fn a_first_party_program_by_name_or_path_is_caught() {
     }
 }
 
-/// The function of the turn lock's test, the one place `SELF_RUNS` lists since TASKS item 61.
-const LOCK_TEST: &str = "the_lock_goes_with_the_process_however_it_ends";
+/// The turn lock's tests' helper, the one place `SELF_RUNS` lists: since TASKS item 61 the only
+/// one, and since TASKS item 117 the helper every test of the turn lock's processes calls.
+const LOCK_TEST: &str = "start_helper_process";
 
 /// `boot-matrix` and its ten scenario commands, which re-ran `xtask` until TASKS item 61.
 const SCENARIO_COMMANDS: [&str; 11] = [
@@ -280,9 +281,9 @@ fn xtask_names_itself_only_where_the_list_allows() {
         hits[0].what.contains(&format!("`{LOCK_TEST}`")) && hits[0].what.contains("TASKS item 61"),
         "{hits:?}"
     );
-    // The list holds the turn lock's test alone, by decision item 310 (the review of 2026-11-14,
-    // finding F6, accepted by the owner): TASKS item 61 ended the allowances of items 300 (for
-    // `boot-matrix`), 310, 311 and 312 for the scenario commands.
+    // The list holds the turn lock's tests' helper alone, by decision item 310 (the review of
+    // 2026-11-14, finding F6, accepted by the owner): TASKS item 61 ended the allowances of items
+    // 300 (for `boot-matrix`), 310, 311 and 312 for the scenario commands.
     assert_eq!(SELF_RUNS, [("src/turns.rs", LOCK_TEST, ITEM_310_TEST)]);
     assert!(ITEM_310_TEST.contains("decision item 310"));
     // `boot-matrix` and every scenario command are refused where they re-run `xtask`.
