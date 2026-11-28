@@ -4955,8 +4955,8 @@ fn main() -> ExitCode {
             in_turn("kani --package", || kani::run(kani::Choice::Package(name)))
         }
         ["kani", "--list"] => kani::list(kani::Choice::All),
-        ["panic-counts"] => in_turn("panic-counts", panic_counts::run),
         ["kani", "--package", name, "--list"] => kani::list(kani::Choice::Package(name)),
+        ["panic-counts"] => in_turn("panic-counts", panic_counts::run),
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),

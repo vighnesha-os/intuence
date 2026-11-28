@@ -15,13 +15,25 @@
 //!   on Clippy's command line. Clippy then lints the workspace's packages the build depends on as
 //!   well, and Cargo replays what it found in those that are already checked: a finding is
 //!   counted only in the build whose package holds it.
-//! - **What it counts.** A finding is a lint, a file, a line and a column, at the span Clippy
-//!   marks primary, counted once however many builds report it. Inside a macro's expansion that
-//!   is wherever Clippy's primary span points; the report counts such findings and shows one.
-//! - **What fails it.** Any message but a counted lint's warning, the summary of a crate's
-//!   warnings, and the one warning `cargo xtask` expects of the kernel's target
-//!   (`expected_warning.rs`). The crates pass `check`'s `-D warnings`, so anything else means the
-//!   counts would not be what they say: an unknown lint, a build error, a counted lint denied.
+//! - **What it counts.** A finding is a lint and the whole span Clippy marks primary: its file,
+//!   where it starts and where it ends, counted once however many builds report it. The end is
+//!   part of it because two findings can start at one place (`t[i][j]`'s two indexings). Inside a
+//!   macro's expansion the primary span is wherever Clippy points: for a finding in the body of a
+//!   `macro_rules!` macro that is the body, so all its expansions share one span and count once;
+//!   for one in tokens the call passes in, it is normally those tokens at the call, outside any
+//!   expansion. The report counts the findings
+//!   whose primary span lies in an expansion and shows one. A file outside the repository is
+//!   written as `<outside the repository>/` and its name, never by an absolute path.
+//! - **What it leaves out.** Code under `cfg(test)`, and code under the bench and stack
+//!   measurement flags (`cfg(origin_bench*)`, `cfg(origin_stack_measure)`), which runs on real
+//!   machines in those builds but is not linted by `check` either. The kernel binary's own files
+//!   under `framekernel/frame/entry/` count as `framekernel`'s, since that package builds them.
+//! - **What fails it.** A build that fails, a counted lint denied included: Clippy's errors are
+//!   printed and the run stops. And any message but a counted lint's warning, the summary of a
+//!   crate's warnings, and the one warning `cargo xtask` expects on the kernel's target
+//!   (`expected_warning.rs`): the crates pass `check`'s `-D warnings`, so anything else, an
+//!   unknown lint for one, means the counts would not be what they say. A failed run removes the
+//!   last run's list of findings.
 //! - **What it writes.** The report on standard output, and every finding, one a line, to
 //!   `target/xtask/panic-counts.txt`. No file in the tree: counts go stale with every change,
 //!   and each stage recounts with this command. It is no gate and no part of `check`.
@@ -56,7 +68,7 @@ impl Stage {
             Self::First => "stage 1",
             Self::Second => "stage 2",
             Self::Counted if lint == "clippy::arithmetic_side_effects" => {
-                "counted only (TASKS item 22)"
+                "counted only, with TASKS item 22"
             }
             Self::Counted => "counted only",
         }
@@ -185,9 +197,12 @@ impl Configuration {
 }
 
 /// The text of the one warning `cargo xtask` expects, on every crate compiled for the kernel's
-/// target (`expected_warning.rs`, ADR-0017 Z10).
-const HARDEN_SLS: &str =
-    "unknown and unstable feature specified for `-Ctarget-feature`: `harden-sls-ret`";
+/// target (ADR-0017 Z10): the first line of `expected_warning.rs`'s block, without its
+/// `warning: `.
+fn harden_sls() -> &'static str {
+    let first = crate::expected_warning::BLOCK[0];
+    first.strip_prefix("warning: ").unwrap_or(first)
+}
 
 /// One finding, where Clippy's primary span puts it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -196,6 +211,11 @@ pub(crate) struct Finding {
     pub(crate) file: String,
     pub(crate) line: u64,
     pub(crate) column: u64,
+    /// Where the span ends. Two findings can start at one place, as `t[i][j]`'s two indexings
+    /// or a chain's two `unwrap()`s do, and Clippy marks each whole expression (TASKS item 160's
+    /// review, R160-1).
+    pub(crate) end_line: u64,
+    pub(crate) end_column: u64,
     /// Whether the primary span lies in a macro's expansion.
     pub(crate) expanded: bool,
 }
@@ -265,7 +285,11 @@ pub(crate) fn read(line: &str, configuration: &Configuration) -> Result<Message>
         let file = primary.get("file_name").and_then(Json::as_str);
         let line = primary.get("line_start").and_then(Json::as_u64);
         let column = primary.get("column_start").and_then(Json::as_u64);
-        let (Some(file), Some(line), Some(column)) = (file, line, column) else {
+        let end_line = primary.get("line_end").and_then(Json::as_u64);
+        let end_column = primary.get("column_end").and_then(Json::as_u64);
+        let (Some(file), Some(line), Some(column), Some(end_line), Some(end_column)) =
+            (file, line, column, end_line, end_column)
+        else {
             return Ok(Message::Unexpected(format!(
                 "{} with an incomplete span",
                 what()
@@ -274,19 +298,40 @@ pub(crate) fn read(line: &str, configuration: &Configuration) -> Result<Message>
         let expanded = !matches!(primary.get("expansion"), None | Some(Json::Null));
         return Ok(Message::Finding(Finding {
             lint,
-            file: file.to_string(),
+            file: place(file),
             line,
             column,
+            end_line,
+            end_column,
             expanded,
         }));
     }
-    if level == "warning" && text == HARDEN_SLS {
+    if level == "warning" && configuration.target == KERNEL_TARGET && text == harden_sls() {
         return Ok(Message::Ignored);
     }
     if level == "warning" && spans.is_empty() && is_summary(text) {
         return Ok(Message::Ignored);
     }
     Ok(Message::Unexpected(what()))
+}
+
+/// A finding's file as the report writes it: rustc names the workspace's files from its root,
+/// and anything else, a file under `target/` that the kernel includes or the standard library's
+/// source, by an absolute path. The report is recorded in a public repository, so such a path
+/// is written from the repository's root if it lies inside it, and otherwise as `<outside the
+/// repository>/` and its file name, never with a home folder (TASKS item 160's review, R160-6).
+pub(crate) fn place(file: &str) -> String {
+    let path = Path::new(file);
+    if !path.is_absolute() {
+        return file.to_string();
+    }
+    if let Ok(inside) = path.strip_prefix(crate::repo_root()) {
+        return inside.display().to_string();
+    }
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    format!("<outside the repository>/{name}")
 }
 
 /// Whether `text` is a crate's summary of its warnings: `1 warning emitted`, `N warnings
@@ -399,8 +444,9 @@ impl Counts {
             Some(f) => {
                 let _ = writeln!(
                     out,
-                    "Findings whose primary span lies in a macro's expansion: {}, counted where \
-                     that span points; for example `{}` at {}:{}:{}.",
+                    "Findings whose primary span lies in a macro's expansion: {}, each counted \
+                     once where that span points, however many times the macro is expanded; for \
+                     example `{}` at {}:{}:{}.",
                     expanded.len(),
                     short(f.lint),
                     f.file,
@@ -445,11 +491,13 @@ impl Counts {
                     .collect();
                 let _ = writeln!(
                     out,
-                    "{package}\t{}\t{}:{}:{}\t{}\t{}",
+                    "{package}\t{}\t{}:{}:{}-{}:{}\t{}\t{}",
                     f.lint,
                     f.file,
                     f.line,
                     f.column,
+                    f.end_line,
+                    f.end_column,
                     if f.expanded { "expanded" } else { "direct" },
                     labels.join("; ")
                 );
@@ -461,6 +509,13 @@ impl Counts {
 
 /// `cargo xtask panic-counts`.
 pub(crate) fn run() -> Result {
+    let file = target_dir().join("xtask").join("panic-counts.txt");
+    // A failed run leaves no earlier run's findings behind to be taken for its own.
+    match std::fs::remove_file(&file) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("cannot remove {}: {e}", file.display())),
+    }
     let mut counts = Counts::default();
     let mut unexpected = Vec::new();
     for (index, configuration) in CONFIGURATIONS.iter().enumerate() {
@@ -475,21 +530,40 @@ pub(crate) fn run() -> Result {
             .stderr(Stdio::inherit())
             .output()
             .map_err(|e| format!("cannot run Clippy for {}: {e}", configuration.label()))?;
-        if !output.status.success() {
-            return Err(format!(
-                "Clippy for {} failed ({}): the counts would be incomplete",
-                configuration.label(),
-                output.status
-            ));
-        }
         let stdout = String::from_utf8(output.stdout).map_err(|_| {
             format!(
                 "Clippy for {} wrote output that is not UTF-8",
                 configuration.label()
             )
         })?;
+        if !output.status.success() {
+            // With JSON messages the compiler's errors are on standard output: show them, so
+            // that a build error or a denied lint names its file and line (TASKS item 160's
+            // review, R160-3).
+            for line in stdout.lines() {
+                let Ok(value) = Json::parse(line) else {
+                    continue;
+                };
+                let message = value.get("message");
+                if message.and_then(|m| m.get("level")).and_then(Json::as_str) == Some("error") {
+                    if let Some(rendered) = message
+                        .and_then(|m| m.get("rendered"))
+                        .and_then(Json::as_str)
+                    {
+                        eprint!("{rendered}");
+                    }
+                }
+            }
+            return Err(format!(
+                "Clippy for {} failed ({}): the counts would be incomplete",
+                configuration.label(),
+                output.status
+            ));
+        }
         for line in stdout.lines().filter(|l| !l.trim().is_empty()) {
-            match read(line, configuration)? {
+            let message = read(line, configuration)
+                .map_err(|e| format!("Clippy for {}: {e}", configuration.label()))?;
+            match message {
                 Message::Finding(finding) => counts.add(index, configuration.package, finding),
                 Message::Ignored => {}
                 Message::Unexpected(what) => {
@@ -506,7 +580,6 @@ pub(crate) fn run() -> Result {
             unexpected.join("\n")
         ));
     }
-    let file = target_dir().join("xtask").join("panic-counts.txt");
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
@@ -532,7 +605,9 @@ pub(crate) enum Json {
     Object(Vec<(String, Json)>),
 }
 
-/// How deep [`Json::parse`] nests before it refuses: far deeper than Cargo's messages go.
+/// How deep [`Json::parse`] nests before it refuses. A message nested deeper, as a backtrace
+/// through a macro recursing near rustc's limit of 128 might be, stops the run with an error; it
+/// is never counted wrongly.
 const DEPTH: usize = 256;
 
 impl Json {

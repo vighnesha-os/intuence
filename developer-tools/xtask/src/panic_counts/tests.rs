@@ -135,6 +135,8 @@ fn a_finding_is_read_at_its_primary_span() {
             file: "framekernel/frame/src/a.rs".into(),
             line: 3,
             column: 9,
+            end_line: 3,
+            end_column: 30,
             expanded: false,
         })
     );
@@ -155,6 +157,8 @@ fn a_finding_is_read_at_its_primary_span() {
             file: "framekernel/frame/src/m.rs".into(),
             line: 12,
             column: 4,
+            end_line: 12,
+            end_column: 30,
             expanded: true,
         })
     );
@@ -240,12 +244,28 @@ fn every_other_message_fails_the_count() {
         read(unknown, frame).unwrap(),
         Message::Unexpected(_)
     ));
+    // A warning with no code and no span that is neither a summary nor the expected warning.
+    let uncoded = r#"{"reason":"compiler-message","manifest_path":"/w/framekernel/frame/Cargo.toml","message":{"code":null,"level":"warning","message":"unused doc comment","spans":[]}}"#;
+    assert!(matches!(
+        read(uncoded, frame).unwrap(),
+        Message::Unexpected(_)
+    ));
+    // The expected warning on the UEFI target, where it is not expected.
+    let loader = configuration(LOADER_PACKAGE);
+    let harden_uefi = format!(
+        r#"{{"reason":"compiler-message","manifest_path":"/w/boot/uefi/Cargo.toml","message":{{"code":null,"level":"warning","message":"{}","spans":[]}}}}"#,
+        harden_sls()
+    );
+    assert!(matches!(
+        read(&harden_uefi, loader).unwrap(),
+        Message::Unexpected(_)
+    ));
     // What is let through: other reasons, a summary, the expected warning.
     for ignored in [
         r#"{"reason":"compiler-artifact","package_id":"x","manifest_path":"/w/framekernel/frame/Cargo.toml"}"#.to_string(),
         r#"{"reason":"build-finished","success":true}"#.to_string(),
         r#"{"reason":"compiler-message","manifest_path":"/w/framekernel/frame/Cargo.toml","message":{"code":null,"level":"warning","message":"3 warnings emitted","spans":[]}}"#.to_string(),
-        format!(r#"{{"reason":"compiler-message","manifest_path":"/w/framekernel/paging/Cargo.toml","message":{{"code":null,"level":"warning","message":"{HARDEN_SLS}","spans":[]}}}}"#),
+        format!(r#"{{"reason":"compiler-message","manifest_path":"/w/framekernel/paging/Cargo.toml","message":{{"code":null,"level":"warning","message":"{}","spans":[]}}}}"#, harden_sls()),
     ] {
         assert_eq!(read(&ignored, frame).unwrap(), Message::Ignored, "{ignored}");
     }
@@ -278,17 +298,38 @@ fn only_a_crates_own_summary_is_let_through() {
 #[test]
 fn a_finding_two_builds_report_counts_once() {
     let mut counts = Counts::default();
-    let finding = |line| Finding {
+    let finding = |line, end_column| Finding {
         lint: "clippy::indexing_slicing",
         file: "framekernel/paging/src/a.rs".into(),
         line,
         column: 5,
+        end_line: line,
+        end_column,
         expanded: false,
     };
-    counts.add(2, "origin-paging", finding(10));
-    counts.add(3, "origin-paging", finding(10));
-    counts.add(3, "origin-paging", finding(11));
+    counts.add(2, "origin-paging", finding(10, 12));
+    counts.add(3, "origin-paging", finding(10, 12));
+    counts.add(3, "origin-paging", finding(11, 12));
     assert_eq!(counts.count("origin-paging", "clippy::indexing_slicing"), 2);
+    // `t[i][j]`: the outer and the inner indexing start at one place and end at two.
+    let mut nested = Counts::default();
+    nested.add(
+        0,
+        "framekernel",
+        Finding {
+            file: "framekernel/src/a.rs".into(),
+            ..finding(5, 16)
+        },
+    );
+    nested.add(
+        0,
+        "framekernel",
+        Finding {
+            file: "framekernel/src/a.rs".into(),
+            ..finding(5, 13)
+        },
+    );
+    assert_eq!(nested.count("framekernel", "clippy::indexing_slicing"), 2);
     assert_eq!(counts.count("origin-paging", "clippy::unwrap_used"), 0);
     assert_eq!(counts.count("framekernel", "clippy::indexing_slicing"), 0);
     assert_eq!(counts.reported(2, "clippy::indexing_slicing"), 1);
@@ -310,7 +351,7 @@ fn a_finding_two_builds_report_counts_once() {
     );
     let locations = counts.locations();
     assert_eq!(locations.lines().count(), 2);
-    assert!(locations.contains("origin-paging\tclippy::indexing_slicing\tframekernel/paging/src/a.rs:10:5\tdirect\torigin-paging for x86_64-unknown-none; origin-paging for x86_64-unknown-uefi"), "{locations}");
+    assert!(locations.contains("origin-paging\tclippy::indexing_slicing\tframekernel/paging/src/a.rs:10:5-10:12\tdirect\torigin-paging for x86_64-unknown-none; origin-paging for x86_64-unknown-uefi"), "{locations}");
 }
 
 #[test]
@@ -320,7 +361,7 @@ fn the_table_labels_each_lints_stage() {
     assert_eq!(
         header,
         "| Crate | `unwrap_used` (stage 1) | `expect_used` (stage 1) | `panic` (stage 1) | \
-         `indexing_slicing` (stage 2) | `arithmetic_side_effects` (counted only (TASKS item 22)) | \
+         `indexing_slicing` (stage 2) | `arithmetic_side_effects` (counted only, with TASKS item 22) | \
          `unreachable` (counted only) | `todo` (counted only) | `unimplemented` (counted only) | All |"
     );
     for package in CRATES {
@@ -442,6 +483,8 @@ fn captured_clippy_messages_are_read_as_cargo_wrote_them() {
                 file: "framekernel/frame/src/memory.rs".into(),
                 line: 232,
                 column: 13,
+                end_line: 232,
+                end_column: 75,
                 expanded: false,
             }),
             // A slice in origin-frame's own code.
@@ -450,6 +493,8 @@ fn captured_clippy_messages_are_read_as_cargo_wrote_them() {
                 file: "framekernel/frame/src/topology.rs".into(),
                 line: 936,
                 column: 12,
+                end_line: 936,
+                end_column: 21,
                 expanded: false,
             }),
             // Arithmetic in origin-paging, which origin-frame depends on: its own build counts it.
@@ -470,4 +515,28 @@ fn captured_clippy_messages_are_read_as_cargo_wrote_them() {
     assert_eq!(findings, 1);
     // A captured line cut short fails the count.
     assert!(read(&lines[0][..lines[0].len() / 2], frame).is_err());
+}
+
+#[test]
+fn the_expected_warning_is_expected_warnings_own() {
+    assert_eq!(
+        harden_sls(),
+        "unknown and unstable feature specified for `-Ctarget-feature`: `harden-sls-ret`"
+    );
+    assert_eq!(
+        crate::expected_warning::BLOCK[0],
+        format!("warning: {}", harden_sls())
+    );
+}
+
+#[test]
+fn a_path_outside_the_workspace_never_names_the_home_folder() {
+    assert_eq!(place("framekernel/src/a.rs"), "framekernel/src/a.rs");
+    let inside = crate::repo_root().join("framekernel/src/b.rs");
+    assert_eq!(place(&inside.display().to_string()), "framekernel/src/b.rs");
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/someone".into());
+    let outside =
+        format!("{home}/.rustup/toolchains/x/lib/rustlib/src/rust/library/core/src/option.rs");
+    assert_eq!(place(&outside), "<outside the repository>/option.rs");
+    assert_eq!(place("/"), "<outside the repository>/");
 }
