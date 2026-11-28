@@ -169,7 +169,12 @@ fn raise_pin(record: &Record<threads::State>) {
 
 /// The timer interrupted the context whose frame is at `interrupted`; returns the frame to
 /// resume. Processors without an active queue keep running what they were running.
+///
+/// First, with interrupts off and before the step takes this processor's queue lock, the periodic
+/// pull (ADR-0020 S7.3: "in the tick handler, before the queue's step"; TASKS item 99): it takes
+/// that lock and a victim's itself, in index order, and drops both before the step.
 pub(crate) fn on_tick(interrupted: u64, switch: &Switch) -> u64 {
+    pull::periodic(switch);
     with_queue(interrupted, switch, |q, here| {
         // The preemption proof's watch (TASKS item 66): the TSC only while it is armed. The read
         // back takes the trap entry's witness by value, which is zero-sized, so the closure is as
