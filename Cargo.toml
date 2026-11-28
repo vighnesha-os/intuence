@@ -46,6 +46,7 @@ members = [
     "tests/emulator/reserved-memory",
     "tests/kernel/first-program",
     "tests/kernel/pin-program",
+    "tests/onbf-nversion/first",
 ]
 # The fuzz workspace (TASKS item 144) is a workspace of its own, with its own lock, so that no
 # build of this workspace resolves `libfuzzer-sys` or `arbitrary` (CLAUDE.md §5).
