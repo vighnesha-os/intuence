@@ -46,6 +46,8 @@ members = [
     "tests/emulator/reserved-memory",
     "tests/kernel/first-program",
     "tests/kernel/pin-program",
+    # ONBF's second parser and its comparison with the first (ONBF §13 item 6; TASKS item 164).
+    "tests/onbf-nversion/second",
 ]
 # The fuzz workspace (TASKS item 144) is a workspace of its own, with its own lock, so that no
 # build of this workspace resolves `libfuzzer-sys` or `arbitrary` (CLAUDE.md §5).
@@ -78,6 +80,7 @@ default-members = [
     "runtime/version",
     "security/crypto",
     "security/random",
+    "tests/onbf-nversion/second",
 ]
 
 [workspace.package]
@@ -160,6 +163,11 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.onbf-sign]
+opt-level = 3
+
+# ONBF's second parser hashes every input it is given, and its comparison gives it tens of
+# thousands (TASKS item 164).
+[profile.dev.package.onbf-second]
 opt-level = 3
 
 # The mutation soaks walk tens of thousands of definitions.

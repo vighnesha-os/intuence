@@ -1,0 +1,1260 @@
+//! The second parser's own tests, from the specification: FIPS 180-4's known answers, then one
+//! accepting image of each kind and, for every numbered rule of VERDICT.md, an input that breaks
+//! that rule alone and must be refused under it.
+//!
+//! These prove the parser does what VERDICT.md says. Whether VERDICT.md reads the specification as
+//! the first implementation does is the comparator's question, not these tests'.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::panic,
+    clippy::type_complexity
+)]
+
+use crate::build::{self, EntrySpec, Part, cbor, put};
+use crate::container::{flag, kind, profile};
+use crate::render;
+use crate::sha2::{Sha256, Sha512, sha256, sha512};
+
+fn hex(b: &[u8]) -> String {
+    crate::bytes::hex(b)
+}
+
+// ---------------------------------------------------------------------------------------------
+// SHA-2 (FIPS 180-4). The values were computed with the host's `shasum` (Perl's Digest::SHA) on
+// 2026-11-28 and agree with FIPS 180-4's examples ("abc", the 448-bit and 896-bit messages, a
+// million "a"); the lengths around each padding boundary use the bytes (7i + 3) mod 256.
+
+const KAT_MESSAGES: [(&[u8], &str, &str); 4] = [
+    (
+        b"",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e",
+    ),
+    (
+        b"abc",
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+    ),
+    (
+        b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+        "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+        "204a8fc6dda82f0a0ced7beb8e08a41657c16ef468b228a8279be331a703c33596fd15c13b1b07f9aa1d3bea57789ca031ad85c7a71dd70354ec631238ca3445",
+    ),
+    (
+        b"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu",
+        "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1",
+        "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909",
+    ),
+];
+
+const KAT_LENGTHS: [(usize, &str, &str); 15] = [
+    (
+        1,
+        "084fed08b978af4d7d196a7446a86b58009e636b611db16211b65a9aadff29c5",
+        "e45bf5817ddf94aa2f7a407071f0eedc6beb98f768b4cd33d1176d44d1563a45a5d7212290eb7670c6786b13591aedac86478993895e8b24e612014abaa6ba04",
+    ),
+    (
+        55,
+        "e7313d333c272e639f790978283f9eb392e843d0f29b7016828bb1daa4aac70b",
+        "14fd424b1fcadee624da946ab03f7e1def7c0d6e00f689594319881a26ff30b875ba4c622ac13100c8cc784c9c2eb23159aecbb4a02e3999062f551193e2b256",
+    ),
+    (
+        56,
+        "4324d65f3c103567f5589c710bc08f8523f929a9272e3af36fc968e52abc6c27",
+        "480fa85be41ef55a41208ca28ffc8743c91cf7d24758defe6f95bfb16de614fc86b701034896b047dd571de4318853d80e0809df162f1752cb26da6ddb94a0dd",
+    ),
+    (
+        63,
+        "81c80242132f230c3bd41b3e63bbcff16107339549214a99614ff26664625055",
+        "ecd42a703a4e93e163d60d55e3785b1a763838b0351bc2e6f7c94b4bfb24f9aa15da5d744ebcebe11f0fc4315d45ba3a047b6e60e07448357f2795bf34b73502",
+    ),
+    (
+        64,
+        "39e3d7b6b5d075d37d053ad89b24b41bef4f3c29760c84447cab3f3be1882241",
+        "8f3cc30b3fb5bf963688a46488249248ac2c67f0f85a145233c6c1e3c16dcd1df634c07d1d31da02576f65b9cf64e1c3fdb318b689b8a14e2e9552bcf30fb133",
+    ),
+    (
+        65,
+        "aacca6ff74fdbb296d165a45cecfa04e5127bc008770fbbdd48006f2d2fae95e",
+        "22050d1b2c5bd016c4b04c3e84f513ffbbbc057f83dc9ab196fee6684e5ee19d98b84c6538b3c5e1fc67dbc484e9d0a198254e41d0fa0cf5106991e106632419",
+    ),
+    (
+        111,
+        "67d9492e628fd376e0b2efec8ca2b99b123e202cf620deb270728df979b2f73e",
+        "68cffa6d0d76f309c9ce0d35280939f8e25990c43b7b086ccdf709be35b07d4ddba599541ff2b1c19d34ea49aeafb9659adb7ac3c0b078bb30a22d57fc6687ef",
+    ),
+    (
+        112,
+        "96b928cff8528dbb99602c709a65b846cb6467acb8b722f0d758e4dc27bfc508",
+        "d0865c524d1dddf7c23b799c413f5adcd7caefd3f66a9b49750ec81066012c25a8bcf94ddea6dc525691673097ca40e0101e897fc97218cfdb0704084e2bef4b",
+    ),
+    (
+        119,
+        "9ce7368e4daf32341631b492e80359dc9f594b48453cd0dd5bf0b19279cc177e",
+        "236bdd7f38a611b5014b239245c381ae5d20a96f1e5b3178227c00056b7fa8c44ef54880085d82b7e20cd65f2bfda1326696c3f94a6a5bad0cb5ce289aa46167",
+    ),
+    (
+        120,
+        "7836b787757e95e58b3ca5aec90b1b004e8deba1e50e9675af9cabf1a13a04b5",
+        "4bd16fefaa35cc2df9fbb8ff379ec04a4070ffd5d4992574af239fa175534df87cbedceeb96be08e15090a78b83a328a2900c5411683ab47bab914591048548f",
+    ),
+    (
+        127,
+        "a8d23e75d936f303d248888d9b165ee543f4cbafcad3c9dd2a79bd84faa11d07",
+        "e0b6a20f1c0c88970a9340152cd5a1c1ecf3d3b8de55102741879438079473540133b812706e5dbec322c8c9523b6fc8c6d16ee626e87ad5fe3d2916afedc369",
+    ),
+    (
+        128,
+        "d2742f1f4ac6bb7ca2b239ee18402ba8b3f9f8e652d2a72973c2b9ba11c08cf6",
+        "99b16f17aa0b969a5b8f08f367719d516e330ccd2660b6f0688ec031dbc783de50a1cd185a2568dba75070a2403d17d4741d163578515dfd2ff756ddfe4d47b1",
+    ),
+    (
+        129,
+        "307f8fc2c1622b92762e818d39a185d4d667ad49a4b07ceae1f4afa008a93ec4",
+        "a1556e29185778aa5991e34b8884c840d589f0fbb4b8ed590e51e9ac4eb03a008125000db2671f8fe7f485b59a77b518670078ecb41a54b4cd02a7f1d2ca4c6d",
+    ),
+    (
+        1000,
+        "1e9bc38cbf860b9ec31918b065f9b52476c549a782e0e7990bed8ce3868d2371",
+        "00e36fccf193e59697a92b5ab24666ce6326d7fa16bf10832d0991ddc591112e9dfa6a636950ed9c4d67344a760654c2ff7785e1d60094d651038735b5dccabd",
+    ),
+    (
+        4097,
+        "225270fa091dc75bf959a0e3bbcb897fc3ae8e7fa128ae1394cf5614e15505f5",
+        "6ab0d4006246eac1d01876ab7337fa52cbe0b0f31708c15827feab8aaed85ec56f6839b9f155372bcdf0da5c0529bfe50deb836d4567a554af7d735513848518",
+    ),
+];
+
+#[test]
+fn sha2_known_answers() {
+    for (m, h256, h512) in KAT_MESSAGES {
+        assert_eq!(hex(&sha256(&[m])), h256);
+        assert_eq!(hex(&sha512(&[m])), h512);
+    }
+    for (n, h256, h512) in KAT_LENGTHS {
+        let m: Vec<u8> = (0..n).map(|i| ((i * 7 + 3) & 0xff) as u8).collect();
+        assert_eq!(hex(&sha256(&[&m])), h256, "SHA-256, {n} bytes");
+        assert_eq!(hex(&sha512(&[&m])), h512, "SHA-512, {n} bytes");
+    }
+}
+
+#[test]
+fn sha2_a_million_a() {
+    let m = vec![b'a'; 1_000_000];
+    assert_eq!(
+        hex(&sha256(&[&m])),
+        "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+    );
+    assert_eq!(
+        hex(&sha512(&[&m])),
+        "e718483d0ce769644e2e42c7bc15b4638e1f98b13b2044285632a803afa973ebde0ff244877ea60a4cb0432ce577c31beb009c5c2c49aa2e4eadb217ad8cc09b"
+    );
+}
+
+#[test]
+fn sha2_in_pieces_equals_at_once() {
+    let m: Vec<u8> = (0..1000u32).map(|i| (i % 251) as u8).collect();
+    for split in [0, 1, 63, 64, 65, 127, 128, 129, 999, 1000] {
+        let (a, b) = m.split_at(split);
+        let mut s = Sha256::new();
+        s.update(a);
+        s.update(b);
+        assert_eq!(s.finish(), sha256(&[&m]));
+        let mut s = Sha512::new();
+        s.update(a);
+        s.update(b);
+        assert_eq!(s.finish(), sha512(&[&m]));
+    }
+}
+
+/// The task's rule: no dependencies of any kind.
+#[test]
+fn the_crate_has_no_dependencies() {
+    let manifest = include_str!("../Cargo.toml");
+    for line in manifest.lines() {
+        let t = line.trim();
+        assert!(
+            !(t.starts_with('[') && t.contains("dependencies")),
+            "a dependency table: {t}"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Images.
+
+fn pattern(n: usize, seed: u8) -> Vec<u8> {
+    (0..n)
+        .map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed))
+        .collect()
+}
+
+fn toolchain() -> cbor::Enc {
+    cbor::map(&[
+        (0, cbor::text("rustc 1.100.0")),
+        (1, cbor::text("0123456789abcdef0123456789abcdef01234567")),
+        (2, cbor::text("LLVM 22.1.0")),
+        (3, cbor::bytes(&[7; 32])),
+    ])
+}
+
+fn krn_manifest_with(build_id: &[u8; 32], entry: u64, extra: &[(u64, cbor::Enc)]) -> Vec<u8> {
+    let mut pairs = vec![
+        (0, cbor::uint(1)),
+        (1, cbor::bytes(build_id)),
+        (2, toolchain()),
+        (3, cbor::uint(0)),
+        (
+            4,
+            cbor::map(&[(0, cbor::boolean(true)), (1, cbor::boolean(false))]),
+        ),
+        (5, cbor::uint(entry)),
+        (24, cbor::array(&[cbor::uint(0), cbor::uint(8)])),
+    ];
+    pairs.extend_from_slice(extra);
+    pairs.sort_by_key(|p| p.0);
+    cbor::map(&pairs).0
+}
+
+/// The relocation words of the slots 8192, 8200 and 8320: an address, then one bitmap.
+fn relocs() -> Vec<u8> {
+    let bitmap: u64 = 1 | (1 << 1) | (1 << 16);
+    [8192u64, bitmap]
+        .iter()
+        .flat_map(|w| w.to_le_bytes())
+        .collect()
+}
+
+/// A valid KRN image's sections: 0 MANIFEST, 1 SEGMENT RX (two data blocks, so a MERKLE), 2
+/// SEGMENT RW, 3 RELOCS, and the builder's 4 MERKLE.
+fn krn_parts_with(manifest_extra: &[(u64, cbor::Enc)]) -> Vec<Part> {
+    let text = pattern(5000, 1);
+    let data = pattern(100, 2);
+    let build_id = sha256(&[&text, &data]);
+    vec![
+        Part::plain(
+            kind::MANIFEST,
+            krn_manifest_with(&build_id, 16, manifest_extra),
+        ),
+        Part::segment(flag::READ | flag::EXECUTE, text, 0, 8192),
+        Part::segment(flag::READ | flag::WRITE, data, 8192, 4096),
+        Part::plain(kind::RELOCS, relocs()),
+    ]
+}
+
+fn krn() -> Vec<u8> {
+    build::image(profile::KRN, &krn_parts_with(&[]), None)
+}
+
+fn kernel_entry(digest: &[u8; 64]) -> EntrySpec {
+    EntrySpec {
+        role: 4,
+        suite: 2,
+        key_id: [9; 32],
+        profile: u64::from(profile::KRN),
+        content_digest: *digest,
+        id: "origin.framekernel".to_owned(),
+        version: "0.1.0-dev.3+build.7".to_owned(),
+        signing_time: 1_800_000_000,
+        sig_ed25519: vec![1; 64],
+        sig_mldsa: vec![2; 4627],
+    }
+}
+
+fn signed_krn_with(edit: &dyn Fn(&mut EntrySpec)) -> Vec<u8> {
+    let sign = |d: &[u8; 64]| {
+        let mut e = kernel_entry(d);
+        edit(&mut e);
+        build::sig_block(&[e.encode()])
+    };
+    build::image(profile::KRN, &krn_parts_with(&[]), Some(&sign))
+}
+
+fn line<'a>(verdict: &'a str, stage: &str) -> &'a str {
+    verdict
+        .lines()
+        .find(|l| l.split(' ').next() == Some(stage))
+        .unwrap_or_else(|| panic!("no {stage} line in\n{verdict}"))
+}
+
+fn assert_ok(file: &[u8], mode: &str) -> String {
+    let v = render(file, mode);
+    assert!(!v.contains(" refused"), "refused:\n{v}");
+    assert!(v.ends_with("end\n"));
+    v
+}
+
+fn assert_refused(file: &[u8], mode: &str, stage: &str, rule: &str) {
+    let v = render(file, mode);
+    assert_eq!(
+        line(&v, stage),
+        format!("{stage} refused # {rule}"),
+        "\n{v}"
+    );
+}
+
+/// The content digest recomputed after an edit of the header or table, so that the edit is
+/// judged by the rule it breaks and not by D1.
+fn reseal(file: &mut [u8]) {
+    let d = build::content_digest(file);
+    put(file, 48, &d);
+}
+
+fn entry_at(i: usize) -> usize {
+    128 + 128 * i
+}
+
+fn set32(file: &mut [u8], at: usize, v: u32) {
+    put(file, at, &v.to_le_bytes());
+}
+
+fn set64(file: &mut [u8], at: usize, v: u64) {
+    put(file, at, &v.to_le_bytes());
+}
+
+#[test]
+fn a_valid_kernel_image_is_accepted_whole() {
+    let v = assert_ok(&krn(), "image");
+    assert!(
+        line(&v, "structure")
+            .starts_with("structure ok minor=0 profile=6 sections=5 sig_offset=0 sig_size=0 ")
+    );
+    assert_eq!(line(&v, "digest"), "digest ok");
+    assert_eq!(line(&v, "sigblock"), "sigblock none");
+    assert_eq!(line(&v, "integrity"), "integrity ok");
+    assert!(v.contains("integrity 0 sha256\nintegrity 1 merkle levels=1 blocks=1\nintegrity 2 merkle levels=0 blocks=0\nintegrity 3 sha256\nintegrity 4 store\n"));
+    assert!(line(&v, "manifest").starts_with("manifest ok schema=1 build_id="));
+    assert!(
+        line(&v, "manifest").ends_with("cpu_features=0 shstk=1 ibt=0 entry=16 boot_info_abi=0,8")
+    );
+    assert!(line(&v, "relocs").starts_with("relocs ok slots=3 slots_sha256="));
+    assert!(v.starts_with("onbf-verdict 1\nmode image\nstructure ok"));
+}
+
+#[test]
+fn a_signed_kernel_image_is_accepted_whole() {
+    let file = signed_krn_with(&|_| {});
+    let v = assert_ok(&file, "image");
+    assert_eq!(line(&v, "sigblock"), "sigblock ok entries=1");
+    assert!(line(&v, "entry").starts_with("entry 0 role=4 suite=2 key_id="));
+}
+
+#[test]
+fn later_stages_are_skipped_after_a_refusal() {
+    let mut file = krn();
+    file[0] = 0;
+    let v = render(&file, "image");
+    assert_eq!(
+        v,
+        "onbf-verdict 1\nmode image\nstructure refused # H1\ndigest skipped\nsigblock skipped\nintegrity skipped\nmanifest skipped\nrelocs skipped\nend\n"
+    );
+}
+
+#[test]
+fn modes() {
+    assert_eq!(render(b"", "manifest-0"), "mode unknown\n");
+    assert_eq!(render(b"", "manifest-9"), "mode unknown\n");
+    assert_eq!(render(b"", "manifest-06"), "mode unknown\n");
+    assert_eq!(render(b"", "Image"), "mode unknown\n");
+    assert!(render(b"", "image").starts_with("onbf-verdict 1\nmode image\nstructure refused"));
+}
+
+// The header (§4.2).
+
+#[test]
+fn h1_length_and_magic() {
+    assert_refused(&krn()[..100], "image", "structure", "H1");
+    let mut f = krn();
+    f[1] = b'X';
+    assert_refused(&f, "image", "structure", "H1");
+}
+
+#[test]
+fn h2_major_and_any_minor() {
+    let mut f = krn();
+    put(&mut f, 8, &2u16.to_le_bytes());
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "H2");
+    let mut f = krn();
+    put(&mut f, 10, &7u16.to_le_bytes());
+    reseal(&mut f);
+    assert!(line(&assert_ok(&f, "image"), "structure").starts_with("structure ok minor=7 "));
+}
+
+#[test]
+fn h3_profile() {
+    for p in [0u16, 9, 0xffff] {
+        let mut f = krn();
+        put(&mut f, 12, &p.to_le_bytes());
+        reseal(&mut f);
+        assert_refused(&f, "image", "structure", "H3");
+    }
+}
+
+#[test]
+fn h4_fixed_fields_and_reserved_bytes() {
+    let edits: [(usize, &[u8]); 5] = [
+        (14, &[129, 0]),
+        (16, &[1]),
+        (24, &[0, 1]),
+        (112, &[2, 0]),
+        (127, &[1]),
+    ];
+    for (at, bytes) in edits {
+        let mut f = krn();
+        put(&mut f, at, bytes);
+        reseal(&mut f);
+        assert_refused(&f, "image", "structure", "H4");
+    }
+}
+
+#[test]
+fn h5_section_count_and_table() {
+    for n in [0u32, 257, 256] {
+        let mut f = krn();
+        set32(&mut f, 20, n);
+        if n == 256 {
+            f.truncate(128 + 128 * 200);
+        }
+        assert_refused(&f, "image", "structure", "H5");
+    }
+}
+
+#[test]
+fn h6_signature_block_location() {
+    let mut f = krn();
+    set64(&mut f, 40, 5);
+    assert_refused(&f, "image", "structure", "H6");
+    let mut f = krn();
+    set64(&mut f, 32, 8192);
+    set64(&mut f, 40, (1 << 20) + 1);
+    assert_refused(&f, "image", "structure", "H6");
+}
+
+// The section entries (§4.3, §4.4).
+
+#[test]
+fn e1_kinds_and_profiles() {
+    let mut f = krn();
+    set32(&mut f, entry_at(3), 0x99);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "E1");
+    // STRINGS is not a KRN kind (reading A12).
+    let mut f = krn();
+    set32(&mut f, entry_at(3), kind::STRINGS);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "E1");
+    // DWARF only in SYM (G1).
+    let mut f = krn();
+    set32(&mut f, entry_at(3), kind::DWARF);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "E1");
+}
+
+#[test]
+fn e2_flags() {
+    for flags in [
+        flag::REQUIRED | 1 << 6,
+        0,
+        flag::REQUIRED | flag::MAPPABLE | flag::READ | flag::WRITE | flag::EXECUTE,
+    ] {
+        let mut f = krn();
+        set32(&mut f, entry_at(1) + 4, flags);
+        reseal(&mut f);
+        assert_refused(&f, "image", "structure", "E2");
+    }
+}
+
+#[test]
+fn e3_permissions() {
+    let cases = [
+        (0, flag::REQUIRED | flag::READ),
+        (1, flag::REQUIRED | flag::READ | flag::EXECUTE),
+        (2, flag::REQUIRED | flag::MAPPABLE | flag::WRITE),
+        (
+            2,
+            flag::REQUIRED | flag::MAPPABLE | flag::READ | flag::RELRO,
+        ),
+        (
+            1,
+            flag::REQUIRED | flag::MAPPABLE | flag::READ | flag::EXECUTE | flag::RELRO,
+        ),
+    ];
+    for (i, flags) in cases {
+        let mut f = krn();
+        set32(&mut f, entry_at(i) + 4, flags);
+        reseal(&mut f);
+        assert_refused(&f, "image", "structure", "E3");
+    }
+}
+
+#[test]
+fn e4_mappable_kinds() {
+    let mut f = krn();
+    set32(&mut f, entry_at(3) + 4, flag::REQUIRED | flag::MAPPABLE);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "E4");
+}
+
+#[test]
+fn e5_compression() {
+    let mut f = krn();
+    f[entry_at(3) + 48] = 2;
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "E5");
+    for i in [0, 1, 4] {
+        let mut f = krn();
+        f[entry_at(i) + 48] = 1;
+        reseal(&mut f);
+        assert_refused(&f, "image", "structure", "E5");
+    }
+    let mut f = krn();
+    set64(&mut f, entry_at(3) + 24, 15);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "E5");
+}
+
+#[test]
+fn e6_empty_sections() {
+    let mut parts = krn_parts_with(&[]);
+    parts.push(Part::plain(kind::UNWIND, Vec::new()));
+    assert_refused(
+        &build::image(profile::KRN, &parts, None),
+        "image",
+        "structure",
+        "E6",
+    );
+    // An empty SEGMENT is bss, which needs memory.
+    let mut parts = krn_parts_with(&[]);
+    parts.push(Part::segment(
+        flag::READ | flag::WRITE,
+        Vec::new(),
+        1 << 20,
+        0,
+    ));
+    assert_refused(
+        &build::image(profile::KRN, &parts, None),
+        "image",
+        "structure",
+        "E6",
+    );
+    let mut parts = krn_parts_with(&[]);
+    parts.push(Part::segment(
+        flag::READ | flag::WRITE,
+        Vec::new(),
+        1 << 20,
+        4096,
+    ));
+    assert_ok(&build::image(profile::KRN, &parts, None), "image");
+}
+
+#[test]
+fn e7_sizes() {
+    let mut f = krn();
+    let big = (1u64 << 20) + 1;
+    set64(&mut f, entry_at(0) + 16, big);
+    set64(&mut f, entry_at(0) + 24, big);
+    set64(&mut f, entry_at(0) + 40, big);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "E7");
+}
+
+#[test]
+fn e8_memory() {
+    let cases = [(3, 32, 4096u64), (1, 32, 100), (2, 40, 0), (2, 40, 4097)];
+    for (i, field, v) in cases {
+        let mut f = krn();
+        set64(&mut f, entry_at(i) + field, v);
+        reseal(&mut f);
+        assert_refused(&f, "image", "structure", "E8");
+    }
+}
+
+#[test]
+fn e9_integrity() {
+    let cases = [(3, 4u8), (1, 0), (0, 1), (4, 0), (2, 3)];
+    for (i, v) in cases {
+        let mut f = krn();
+        f[entry_at(i) + 49] = v;
+        if v != 1 {
+            set32(&mut f, entry_at(i) + 52, u32::MAX);
+        }
+        reseal(&mut f);
+        let v = render(&f, "image");
+        assert!(
+            line(&v, "structure").starts_with("structure refused # E"),
+            "{v}"
+        );
+    }
+    // Integrity 3 is a nested image's alone (C11), and its digest is zero.
+    let mut parts = krn_parts_with(&[]);
+    parts[2].integrity = 3;
+    let f = build::image(profile::KRN, &parts, None);
+    assert_refused(&f, "image", "structure", "E9");
+    assert_ok(&f, "nested");
+}
+
+#[test]
+fn e10_merkle_index() {
+    let mut f = krn();
+    set32(&mut f, entry_at(1) + 52, 3);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "E10");
+    let mut f = krn();
+    set32(&mut f, entry_at(2) + 52, 4);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "E10");
+    let mut f = krn();
+    set32(&mut f, entry_at(3) + 52, 4);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "E10");
+    // A MERKLE section nobody names.
+    let mut f = krn();
+    set32(&mut f, entry_at(1) + 52, u32::MAX);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "E10");
+}
+
+#[test]
+fn e11_reserved_entry_bytes() {
+    for at in [50, 57, 96, 127] {
+        let mut f = krn();
+        f[entry_at(2) + at] = 1;
+        reseal(&mut f);
+        assert_refused(&f, "image", "structure", "E11");
+    }
+}
+
+// Across the table (§4.4, G4, reading A25).
+
+#[test]
+fn t1_one_manifest() {
+    let mut f = krn();
+    set32(&mut f, entry_at(3), kind::MANIFEST);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "T1");
+}
+
+#[test]
+fn t2_segments() {
+    let mut f = krn();
+    set64(&mut f, entry_at(2) + 32, 4096);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "T2");
+    let mut f = krn();
+    set64(&mut f, entry_at(2) + 32, (1 << 31) - 4096);
+    set64(&mut f, entry_at(2) + 40, 8192);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "T2");
+    let parts: Vec<Part> = std::iter::once(Part::plain(
+        kind::MANIFEST,
+        cbor::map(&[(0, cbor::uint(1))]).0,
+    ))
+    .chain((0..17).map(|i| Part::segment(flag::READ, vec![1; 10], 4096 * i, 4096)))
+    .collect();
+    assert_refused(
+        &build::image(profile::EXE, &parts, None),
+        "image",
+        "structure",
+        "T2",
+    );
+    assert_ok(&build::image(profile::EXE, &parts[..17], None), "image");
+    let parts = vec![Part::plain(
+        kind::MANIFEST,
+        krn_manifest_with(&[0; 32], 0, &[]),
+    )];
+    assert_refused(
+        &build::image(profile::KRN, &parts, None),
+        "image",
+        "structure",
+        "T2",
+    );
+}
+
+#[test]
+fn t3_single_kinds() {
+    let mut parts = krn_parts_with(&[]);
+    parts.push(Part::plain(kind::RELOCS, relocs()));
+    assert_refused(
+        &build::image(profile::KRN, &parts, None),
+        "image",
+        "structure",
+        "T3",
+    );
+}
+
+// Layout and padding (C1–C3).
+
+#[test]
+fn l1_to_l5_layout() {
+    let mut f = krn();
+    set64(&mut f, entry_at(0) + 8, 8192);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "L1");
+    let mut f = krn();
+    let at = u64::from_le_bytes(f[entry_at(3) + 8..entry_at(3) + 16].try_into().unwrap());
+    set64(&mut f, entry_at(3) + 8, at + 8);
+    reseal(&mut f);
+    assert_refused(&f, "image", "structure", "L2");
+    let mut f = krn();
+    f.push(0);
+    assert_refused(&f, "image", "structure", "L4");
+    let mut f = krn();
+    f[3000] = 1;
+    assert_refused(&f, "image", "structure", "L5");
+    let mut f = signed_krn_with(&|_| {});
+    let at = u64::from_le_bytes(f[32..40].try_into().unwrap());
+    set64(&mut f, 32, at + 8);
+    assert_refused(&f, "image", "structure", "L3");
+    let mut f = signed_krn_with(&|_| {});
+    f.push(0);
+    assert_refused(&f, "image", "structure", "L3");
+}
+
+// The content digest (§4.5).
+
+#[test]
+fn d1_content_digest() {
+    let mut f = krn();
+    f[60] ^= 1;
+    assert_refused(&f, "image", "digest", "D1");
+    // An edit of the table that breaks no rule is still caught here.
+    let mut f = krn();
+    f[entry_at(2) + 64] ^= 1;
+    assert_refused(&f, "image", "digest", "D1");
+    // The signature location is outside the digest (§4.5).
+    let f = signed_krn_with(&|_| {});
+    assert_eq!(build::content_digest(&f).as_slice(), &f[48..112]);
+}
+
+// Integrity (§4.3, §4.6).
+
+#[test]
+fn i0_and_i1_section_digests() {
+    let base = krn();
+    let manifest_at =
+        u64::from_le_bytes(base[entry_at(0) + 8..entry_at(0) + 16].try_into().unwrap()) as usize;
+    let mut f = base.clone();
+    f[entry_at(0) + 64] ^= 1;
+    reseal(&mut f);
+    assert_refused(&f, "image", "integrity", "I0");
+    let mut f = base.clone();
+    f[manifest_at + 3] ^= 1;
+    assert_refused(&f, "image", "integrity", "I0");
+    let mut f = base.clone();
+    f[8192 + 10] ^= 1;
+    assert_refused(&f, "image", "integrity", "I1");
+    let merkle_at =
+        u64::from_le_bytes(base[entry_at(4) + 8..entry_at(4) + 16].try_into().unwrap()) as usize;
+    let mut f = base;
+    f[merkle_at + 40] ^= 1;
+    assert_refused(&f, "image", "integrity", "I1");
+}
+
+#[test]
+fn merkle_shapes_follow_g3() {
+    use crate::merkle::{shape, tree};
+    let cases = [
+        (0, 0, 0),
+        (1, 0, 0),
+        (4096, 0, 0),
+        (4097, 1, 1),
+        (128 * 4096, 1, 1),
+        (128 * 4096 + 1, 2, 3),
+    ];
+    for (n, levels, blocks) in cases {
+        assert_eq!(shape(n), (levels, blocks), "{n} bytes");
+        let t = tree(&pattern(n as usize, 5));
+        assert_eq!((t.levels, t.blocks), (levels, blocks));
+        assert_eq!(t.store.len() as u64, blocks * 4096);
+    }
+    // §4.6 step 3 for empty content: the top is 32 zero bytes.
+    let empty = tree(&[]);
+    assert_eq!(
+        empty.root,
+        sha256(&[b"ONBF-MERKLE-1", &0u64.to_le_bytes(), &[0], &[0; 32]])
+    );
+    // One block: the top is the leaf hash itself.
+    let one = tree(b"x");
+    let mut block = [0u8; 4096];
+    block[0] = b'x';
+    let leaf = sha256(&[&[0], &0u64.to_le_bytes(), &block]);
+    assert_eq!(
+        one.root,
+        sha256(&[b"ONBF-MERKLE-1", &1u64.to_le_bytes(), &[0], &leaf])
+    );
+    // Two levels: the store starts with the one level-2 block (R3).
+    let two = tree(&pattern(128 * 4096 + 1, 5));
+    assert_eq!(two.store.len(), 3 * 4096);
+    let top_block = &two.store[..4096];
+    let top = sha256(&[&[1], &[2], &0u64.to_le_bytes(), top_block]);
+    assert_eq!(
+        two.root,
+        sha256(&[
+            b"ONBF-MERKLE-1",
+            &((128 * 4096 + 1) as u64).to_le_bytes(),
+            &[2],
+            &top
+        ])
+    );
+}
+
+#[test]
+fn merkle_mode() {
+    let v = render(&[], "merkle");
+    assert!(
+        v.contains("merkle ok content_size=0 levels=0 blocks=0 root="),
+        "{v}"
+    );
+    assert!(v.contains(" store_sha256=-\n"));
+    let v = render(&pattern(4097, 1), "merkle");
+    assert!(
+        v.contains("merkle ok content_size=4097 levels=1 blocks=1 root="),
+        "{v}"
+    );
+}
+
+// The signature block (§7.1; S1–S3; O1, V1, V2).
+
+#[test]
+fn b_rules_in_an_image() {
+    let cases: [(&str, &dyn Fn(&mut EntrySpec)); 12] = [
+        ("B4", &|e| e.role = 6),
+        ("B4", &|e| e.suite = 1),
+        ("B4", &|e| e.sig_mldsa = vec![2; 3309]),
+        ("B4", &|e| e.sig_ed25519 = vec![1; 63]),
+        ("B5", &|e| e.id = String::new()),
+        ("B5", &|e| e.id = "tab\there".to_owned()),
+        ("B5", &|e| e.version = "1.02.3".to_owned()),
+        ("B5", &|e| e.version = "1.2".to_owned()),
+        ("B5", &|e| e.version = "1.2.3-01".to_owned()),
+        ("B6", &|e| e.profile = 2),
+        ("B6", &|e| e.content_digest[0] ^= 1),
+        // V2: a KRN block's one entry is origin-kernel's.
+        ("B6", &|e| {
+            e.role = 5;
+        }),
+    ];
+    for (rule, edit) in cases {
+        let f = signed_krn_with(edit);
+        assert_refused(&f, "image", "sigblock", rule);
+    }
+    for ok in [
+        "1.0.0",
+        "0.0.0-alpha",
+        "1.2.3-x.7.z.92+exp.sha.5114f85",
+        "10.20.30+001",
+    ] {
+        let v = ok.to_owned();
+        assert_ok(&signed_krn_with(&move |e| e.version = v.clone()), "image");
+    }
+}
+
+fn standalone_block(edit: &dyn Fn(&mut Vec<(u64, cbor::Enc)>)) -> Vec<u8> {
+    let e = kernel_entry(&[3; 64]);
+    let statement = cbor::map(&[
+        (0, cbor::uint(1)),
+        (1, cbor::uint(6)),
+        (2, cbor::bytes(&e.content_digest)),
+        (3, cbor::text(&e.id)),
+        (4, cbor::text(&e.version)),
+        (5, cbor::uint(4)),
+        (6, cbor::uint(1)),
+    ]);
+    let mut pairs = vec![
+        (1, cbor::uint(4)),
+        (2, cbor::uint(2)),
+        (3, cbor::bytes(&[9; 32])),
+        (4, cbor::array(&[])),
+        (5, statement),
+        (6, cbor::bytes(&[1; 64])),
+        (7, cbor::bytes(&[2; 4627])),
+    ];
+    edit(&mut pairs);
+    build::sig_block(&[cbor::map(&pairs)])
+}
+
+#[test]
+fn b_rules_standalone() {
+    assert_ok(&standalone_block(&|_| {}), "sigblock");
+    // Two entries are fine outside a KRN (V2 is B6, which needs an image).
+    let one = kernel_entry(&[3; 64]).encode();
+    assert_ok(&build::sig_block(&[one.clone(), one.clone()]), "sigblock");
+    assert_refused(&build::sig_block(&[]), "sigblock", "sigblock", "B1");
+    let nine: Vec<cbor::Enc> = (0..9).map(|_| one.clone()).collect();
+    assert_refused(&build::sig_block(&nine), "sigblock", "sigblock", "B1");
+    let mut b = standalone_block(&|_| {});
+    b.push(0);
+    assert_refused(&b, "sigblock", "sigblock", "B2");
+    let mut b = standalone_block(&|_| {});
+    b[16] = b[16].wrapping_add(1);
+    assert_refused(&b, "sigblock", "sigblock", "B2");
+    // V1: a non-empty chain is refused, never ignored.
+    let b = standalone_block(&|p| p[3].1 = cbor::array(&[cbor::map(&[])]));
+    assert_refused(&b, "sigblock", "sigblock", "B4");
+    // Reading A7: key 8 is absent; reading A8: every key 1–7 is present.
+    let b = standalone_block(&|p| p.push((8, cbor::bytes(&[]))));
+    assert_refused(&b, "sigblock", "sigblock", "B3");
+    let b = standalone_block(&|p| {
+        p.remove(3);
+    });
+    assert_refused(&b, "sigblock", "sigblock", "B3");
+    // Keys from 1000 up are skipped.
+    let b = standalone_block(&|p| p.push((1000, cbor::text("later"))));
+    assert_ok(&b, "sigblock");
+}
+
+// The manifest (§5; the key registry; R4, R5; G1).
+
+fn krn_with_manifest(manifest: Vec<u8>) -> Vec<u8> {
+    let mut parts = krn_parts_with(&[]);
+    parts[0] = Part::plain(kind::MANIFEST, manifest);
+    build::image(profile::KRN, &parts, None)
+}
+
+#[test]
+fn krn_manifest_schema() {
+    let parts = krn_parts_with(&[]);
+    let build_id = sha256(&[&parts[1].stored, &parts[2].stored]);
+    let good = |extra: &[(u64, cbor::Enc)]| krn_manifest_with(&build_id, 16, extra);
+    assert_ok(
+        &krn_with_manifest(good(&[(1000, cbor::map(&[(5, cbor::uint(1))]))])),
+        "image",
+    );
+    assert_refused(
+        &krn_with_manifest(good(&[(7, cbor::uint(1))])),
+        "image",
+        "manifest",
+        "M",
+    );
+    let edits: [(u64, cbor::Enc); 9] = [
+        (0, cbor::uint(2)),
+        (3, cbor::uint(1 << 6)),
+        (
+            4,
+            cbor::map(&[(0, cbor::boolean(true)), (1, cbor::boolean(true))]),
+        ),
+        (4, cbor::map(&[(0, cbor::boolean(true))])),
+        (
+            24,
+            cbor::array(&[cbor::uint(0), cbor::uint(8), cbor::uint(1)]),
+        ),
+        (
+            2,
+            cbor::map(&[
+                (0, cbor::text("rustc")),
+                (1, cbor::text("0123456789ABCDEF0123456789abcdef01234567")),
+                (2, cbor::text("LLVM")),
+                (3, cbor::bytes(&[0; 32])),
+            ]),
+        ),
+        (
+            2,
+            cbor::map(&[
+                (0, cbor::text("")),
+                (1, cbor::text("0123456789abcdef0123456789abcdef01234567")),
+                (2, cbor::text("LLVM")),
+                (3, cbor::bytes(&[0; 32])),
+            ]),
+        ),
+        (
+            2,
+            cbor::map(&[
+                (0, cbor::text("rustc")),
+                (1, cbor::text("0123456789abcdef0123456789abcdef01234567")),
+                (2, cbor::text("LLVM")),
+            ]),
+        ),
+        (1, cbor::bytes(&[0; 31])),
+    ];
+    for (key, value) in edits {
+        let mut pairs = vec![
+            (0, cbor::uint(1)),
+            (1, cbor::bytes(&build_id)),
+            (2, toolchain()),
+            (3, cbor::uint(0)),
+            (
+                4,
+                cbor::map(&[(0, cbor::boolean(true)), (1, cbor::boolean(false))]),
+            ),
+            (5, cbor::uint(16)),
+            (24, cbor::array(&[cbor::uint(0), cbor::uint(8)])),
+        ];
+        for p in &mut pairs {
+            if p.0 == key {
+                p.1 = value.clone();
+            }
+        }
+        assert_refused(
+            &krn_with_manifest(cbor::map(&pairs).0),
+            "image",
+            "manifest",
+            "M",
+        );
+    }
+    // `shstk` may be false (reading A3).
+    let mut pairs = vec![
+        (0, cbor::uint(1)),
+        (1, cbor::bytes(&build_id)),
+        (2, toolchain()),
+        (3, cbor::uint(0)),
+    ];
+    pairs.push((
+        4,
+        cbor::map(&[(0, cbor::boolean(false)), (1, cbor::boolean(false))]),
+    ));
+    pairs.push((5, cbor::uint(16)));
+    pairs.push((24, cbor::array(&[cbor::uint(0), cbor::uint(8)])));
+    assert!(
+        line(
+            &assert_ok(&krn_with_manifest(cbor::map(&pairs).0), "image"),
+            "manifest"
+        )
+        .contains(" shstk=0 ")
+    );
+}
+
+#[test]
+fn x1_x2_kernel_cross_checks() {
+    let parts = krn_parts_with(&[]);
+    let build_id = sha256(&[&parts[1].stored, &parts[2].stored]);
+    assert_refused(
+        &krn_with_manifest(krn_manifest_with(&[0; 32], 16, &[])),
+        "image",
+        "manifest",
+        "X1",
+    );
+    // Reading A4: the entry lies in the RX segment's file-backed bytes, not its bss.
+    assert_ok(
+        &krn_with_manifest(krn_manifest_with(&build_id, 4999, &[])),
+        "image",
+    );
+    assert_refused(
+        &krn_with_manifest(krn_manifest_with(&build_id, 5000, &[])),
+        "image",
+        "manifest",
+        "X2",
+    );
+    assert_refused(
+        &krn_with_manifest(krn_manifest_with(&build_id, 8192, &[])),
+        "image",
+        "manifest",
+        "X2",
+    );
+}
+
+#[test]
+fn the_manifest_mode_has_no_cross_checks() {
+    let m = krn_manifest_with(&[0; 32], 1 << 40, &[]);
+    let v = assert_ok(&m, "manifest-6");
+    assert_eq!(v.lines().count(), 4, "{v}");
+    assert_refused(&m, "manifest-1", "manifest", "M");
+}
+
+fn sym(dwarf: &[(u64, &str)], sections: &[u32]) -> Vec<u8> {
+    let pairs: Vec<cbor::Enc> = dwarf
+        .iter()
+        .map(|(i, n)| cbor::array(&[cbor::uint(*i), cbor::text(n)]))
+        .collect();
+    let manifest = cbor::map(&[
+        (0, cbor::uint(1)),
+        (1, cbor::bytes(&[4; 32])),
+        (25, cbor::array(&pairs)),
+    ]);
+    let mut parts = vec![Part::plain(kind::MANIFEST, manifest.0)];
+    for (i, k) in sections.iter().enumerate() {
+        parts.push(Part::plain(*k, pattern(50 + i, 3)));
+    }
+    build::image(profile::SYM, &parts, None)
+}
+
+#[test]
+fn sym_images() {
+    let v = assert_ok(
+        &sym(
+            &[(1, ".debug_info"), (2, ".debug_line")],
+            &[kind::DWARF, kind::DWARF],
+        ),
+        "image",
+    );
+    assert!(v.contains("manifest ok schema=1 build_id="));
+    assert!(v.contains(" toolchain=none\ndwarf 1 2e64656275675f696e666f\ndwarf 2 "));
+    // X3 (reading A26): every DWARF section named, and only those.
+    let f = sym(&[(1, ".debug_info")], &[kind::DWARF, kind::DWARF]);
+    assert_refused(&f, "image", "manifest", "X3");
+    let f = sym(&[(0, ".debug_info")], &[kind::DWARF]);
+    assert_refused(&f, "image", "manifest", "X3");
+    for bad in [
+        &[(1, ".debug_info"), (2, ".debug_info")][..],
+        &[(2, ".debug_info"), (1, ".debug_line")],
+        &[(1, ".debug_types")],
+    ] {
+        let f = sym(bad, &[kind::DWARF, kind::DWARF]);
+        assert_refused(&f, "image", "manifest", "M");
+    }
+}
+
+#[test]
+fn a1_exe_and_lib_have_only_the_schema() {
+    let seg = Part::segment(flag::READ | flag::EXECUTE, vec![0x90; 20], 0, 4096);
+    for p in [profile::EXE, profile::LIB] {
+        let plain = Part::plain(kind::MANIFEST, cbor::map(&[(0, cbor::uint(1))]).0);
+        assert_ok(&build::image(p, &[plain, seg.clone()], None), "image");
+        let keyed = Part::plain(
+            kind::MANIFEST,
+            cbor::map(&[(0, cbor::uint(1)), (1, cbor::bytes(&[0; 32]))]).0,
+        );
+        assert_refused(
+            &build::image(p, &[keyed, seg.clone()], None),
+            "image",
+            "manifest",
+            "M",
+        );
+    }
+    for p in [profile::APP, profile::PKG, profile::DRV, profile::SYS] {
+        let plain = Part::plain(
+            kind::MANIFEST,
+            cbor::map(&[(0, cbor::uint(1)), (1000, cbor::uint(5))]).0,
+        );
+        assert_ok(&build::image(p, &[plain], None), "image");
+    }
+}
+
+// OCBOR-1 (§5, R5), through the manifest mode.
+
+#[test]
+fn ocbor_rules() {
+    let m = |b: &[u8]| render(b, "manifest-7");
+    assert!(m(&[0xa1, 0x00, 0x01]).contains("manifest ok schema=1"));
+    let refused: [(&[u8], &str); 13] = [
+        (&[0xa1, 0x00, 0x18, 0x01], "O3"),
+        (&[0xa1, 0x18, 0x00, 0x01], "O3"),
+        (&[0xa1, 0x00, 0x01, 0x00], "O1"),
+        (&[0xa1, 0x00], "O1"),
+        (&[0xa1, 0x00, 0xf9, 0x3c, 0x00], "O2"),
+        (&[0xa1, 0x00, 0xc1, 0x01], "O2"),
+        (&[0xa1, 0x00, 0xf7], "O2"),
+        (&[0xa1, 0x00, 0xf8, 0x20], "O2"),
+        (&[0xbf, 0x00, 0x01, 0xff], "O2"),
+        (&[0xa1, 0x00, 0x5f, 0xff], "O2"),
+        (&[0xa1, 0x20, 0x01], "O5"),
+        (&[0xa1, 0x00, 0x63, 0xff, 0xfe, 0xfd], "O4"),
+        (
+            &[0xa2, 0x19, 0x03, 0xe9, 0x00, 0x19, 0x03, 0xe8, 0x00],
+            "O5",
+        ),
+    ];
+    for (bytes, rule) in refused {
+        assert_eq!(
+            line(&m(bytes), "manifest"),
+            format!("manifest refused # {rule}"),
+            "{bytes:02x?}"
+        );
+    }
+    // Depth 16 is the limit, counting the outermost map as 1 (R5).
+    let deep = |depth: usize| {
+        let mut inner = cbor::array(&[]);
+        for _ in 1..depth {
+            inner = cbor::array(&[inner]);
+        }
+        cbor::map(&[(0, cbor::uint(1)), (1000, inner)]).0
+    };
+    assert_ok(&deep(15), "manifest-7");
+    assert_refused(&deep(16), "manifest-7", "manifest", "O6");
+    // Text of 65,536 bytes passes; one more is refused (reading A18).
+    let text = |n: usize| cbor::map(&[(0, cbor::uint(1)), (1000, cbor::text(&"a".repeat(n)))]).0;
+    assert_ok(&text(65_536), "manifest-7");
+    assert_refused(&text(65_537), "manifest-7", "manifest", "O4");
+    // 65,536 items in a container pass; one more is refused (R5).
+    let items = |n: usize| {
+        cbor::map(&[
+            (0, cbor::uint(1)),
+            (1000, cbor::array(&vec![cbor::uint(0); n])),
+        ])
+        .0
+    };
+    assert_ok(&items(65_536), "manifest-7");
+    assert_refused(&items(65_537), "manifest-7", "manifest", "O7");
+}
+
+// RELOCS (§6.1; P5, P7; reading A24).
+
+fn krn_with_relocs(words: &[u64], raw_tail: &[u8]) -> Vec<u8> {
+    let mut parts = krn_parts_with(&[]);
+    let mut content: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+    content.extend_from_slice(raw_tail);
+    parts[3] = Part::plain(kind::RELOCS, content);
+    build::image(profile::KRN, &parts, None)
+}
+
+#[test]
+fn relocs_rules() {
+    assert!(
+        line(
+            &assert_ok(&krn_with_relocs(&[8192], &[]), "image"),
+            "relocs"
+        )
+        .starts_with("relocs ok slots=1 ")
+    );
+    assert_refused(&krn_with_relocs(&[8192], &[0]), "image", "relocs", "R1");
+    assert_refused(&krn_with_relocs(&[0b11], &[]), "image", "relocs", "R2");
+    assert_refused(&krn_with_relocs(&[8196], &[]), "image", "relocs", "R3");
+    assert_refused(&krn_with_relocs(&[8192, 1], &[]), "image", "relocs", "R5");
+    // An address a bitmap could have reached is not the greedy encoding.
+    assert_refused(
+        &krn_with_relocs(&[8192, 8200], &[]),
+        "image",
+        "relocs",
+        "R5",
+    );
+    assert_refused(
+        &krn_with_relocs(&[8192, 8192 + 8 + 62 * 8], &[]),
+        "image",
+        "relocs",
+        "R5",
+    );
+    assert_ok(&krn_with_relocs(&[8192, 8192 + 8 + 63 * 8], &[]), "image");
+    // Targets only in a writable segment's memory (R6).
+    assert_refused(&krn_with_relocs(&[16], &[]), "image", "relocs", "R6");
+    assert_refused(&krn_with_relocs(&[12288 - 4], &[]), "image", "relocs", "R3");
+    assert_refused(&krn_with_relocs(&[12288], &[]), "image", "relocs", "R6");
+    assert_ok(&krn_with_relocs(&[12288 - 8], &[]), "image");
+    // The last bit of a bitmap is slot base + 8 × 62.
+    let v = assert_ok(&krn_with_relocs(&[8192, 1 | 1 << 63], &[]), "image");
+    assert!(line(&v, "relocs").starts_with("relocs ok slots=2 "));
+}
+
+// Robustness: nothing panics on any prefix of an image, or on any single-bit flip of its header,
+// table and signature-block framing.
+
+#[test]
+fn every_prefix_and_flip_is_rendered() {
+    let images = [
+        krn(),
+        signed_krn_with(&|_| {}),
+        sym(&[(1, ".debug_info")], &[kind::DWARF]),
+    ];
+    for f in &images {
+        for n in 0..f.len().min(2048) {
+            let v = render(&f[..n], "image");
+            assert!(v.ends_with("end\n"));
+        }
+        let table_end = 128 + 128 * u32::from_le_bytes(f[20..24].try_into().unwrap()) as usize;
+        for bit in 0..table_end * 8 {
+            let mut g = f.clone();
+            g[bit / 8] ^= 1 << (bit % 8);
+            assert!(render(&g, "image").ends_with("end\n"));
+            reseal(&mut g);
+            assert!(render(&g, "image").ends_with("end\n"));
+        }
+    }
+    let b = standalone_block(&|_| {});
+    for bit in 0..200 * 8 {
+        let mut g = b.clone();
+        g[bit / 8] ^= 1 << (bit % 8);
+        assert!(render(&g, "sigblock").ends_with("end\n"));
+    }
+}
