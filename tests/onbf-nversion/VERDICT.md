@@ -145,7 +145,7 @@ All of these read only the header, the table, the padding bytes and the file's l
 - E2. `flags` uses bits 0–5 only, has REQUIRED set (G5), and never has both WRITE and EXECUTE.
 - E3. READ, WRITE, EXECUTE and RELRO are allowed only on a SEGMENT (C6). A SEGMENT has MAPPABLE (C6), and its permissions are exactly one of R, RW, RW + RELRO and RX (§6.1), in every profile. *(Reading A22.)*
 - E4. MAPPABLE is allowed only on SEGMENT and IMAGE_FS. *(Reading A21.)*
-- E5. `compression` is 0 or 1. It is never 1 on a MAPPABLE section (§4.3), a MANIFEST (C12) or a MERKLE (C9). With 0, `stored_size` = `content_size`. With 1, `stored_size` ≥ 1.
+- E5. `compression` is 0 or 1. It is never 1 on a MAPPABLE section (§4.3), a MANIFEST (C12) or a MERKLE (C9). With 0, `stored_size` = `content_size`. With 1, `stored_size` ≥ 1. *(Reading A27.)*
 - E6. `content_size` = 0 only on a SEGMENT, which then has `mem_size` > 0 (C14).
 - E7. `content_size` ≤ 2^40 (Appendix A). A MANIFEST's `content_size` is at most 1,048,576 (C12).
 - E8. **Memory (C7, G4):**
@@ -184,7 +184,7 @@ structure ok minor=<format_minor> profile=<profile> sections=<section_count> sig
 section <i> kind=<n> flags=<n> file_offset=<n> stored_size=<n> content_size=<n> mem_offset=<n> mem_size=<n> compression=<n> integrity=<n> merkle_index=<n> digest=<hex>
 ```
 
-There is one `section` line per entry, in table order. `kind` and `flags` are decimal, like every integer.
+There is one `section` line per entry, in table order. `kind` and `flags` are decimal, like every integer. `content_digest=` is the header's stored field, not the digest the `digest` stage recomputes.
 
 ### 4.2 `digest`: the content digest (§4.5)
 
@@ -196,12 +196,12 @@ Rendered: `digest ok`.
 
 An unsigned image renders `sigblock none`. Otherwise the block is `file[signature_block_offset ..]`.
 
-- B1. The block starts with the 8 bytes `ONBFSIG1`, then a le32 version of 1, then a le32 `entry_count` of 1–8.
+- B1. The block is at most 1,048,576 bytes (Appendix A; in the image modes, H6 already holds it). It starts with the 8 bytes `ONBFSIG1`, then a le32 version of 1, then a le32 `entry_count` of 1–8.
 - B2. **Each entry** is a le32 `entry_size` followed by one OCBOR-1 map (this document's §4.6, rules O1–O8) of exactly `entry_size` bytes. The entries end exactly at the block's end. *(Reading A10: `entry_size` counts the map, not its own four bytes.)*
 - B3. **The entry map's keys:**
   - 1 `role`, 2 `suite`, 3 `key_id`, 4 `chain`, 5 `statement`, 6 `sig_ed25519` and 7 `sig_mldsa` are all present. *(Reading A8.)*
   - Key 8, `log_proof`, is absent. *(Reading A7: "reserved" in v1.)*
-  - Keys 9–999 are refused; keys ≥ 1000 are skipped (the registry's policy, which the signature encodings follow).
+  - Keys 0 and 9–999 are refused, by §5's rule for unassigned keys below 1000; keys ≥ 1000 are skipped (the registry's policy, which the signature encodings follow).
 - B4. **The entry's values:**
   - `role` is 1–5 (S1) and `suite` is 1–2 (S2).
   - `suite` is the one its role requires: 1 for roles 1–3, 2 for roles 4–5 (S2, §7.2). *(Reading A17.)*
@@ -257,6 +257,7 @@ The MANIFEST section's content, for every profile; in a `manifest-P` mode, the i
 - O6. **Depth** is at most 16. The outermost container is depth 1, and an empty container still counts (R5).
 - O7. Each container holds at most 65,536 items, counting elements in an array and pairs in a map (R5).
 - O8. A skipped value (under a key ≥ 1000) must still meet O2–O7, and counts toward the depth and item limits. *(Reading A9.)*
+- O9. The manifest is at most 1,048,576 bytes (§5). In the image modes E7 already holds it.
 
 Rendered: `ocbor ok`.
 
@@ -274,7 +275,7 @@ Rendered: `ocbor ok`.
   - `cet` is a map with both sub-keys *(reading A3)*: `shstk` is a boolean, and `ibt` is `false`.
   - In these nested maps, too, other keys below 1000 are refused and keys ≥ 1000 skipped.
 - **SYM (8).**
-  - Keys 0, 1 and 25 are required, and key 2 is optional, as in KRN. Every other key below 1000 is refused.
+  - Keys 0, 1 and 25 are required, and key 2 is optional, and when present is checked as KRN's. Every other key below 1000 is refused.
   - `dwarf_sections` is an array of two-element arrays `[unsigned integer, text]`, with strictly ascending indices. Each name is one of G1's eleven, and each name appears at most once.
 - **EXE, LIB, APP, PKG, DRV and SYS (1–5, 7).** Only key 0, and keys ≥ 1000. *(Reading A1, flagged below.)*
 
