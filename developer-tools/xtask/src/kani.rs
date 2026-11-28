@@ -289,6 +289,46 @@ const CONTROLS: &[Control] = &[
         harnesses: &["frames::proofs::new_frees_exactly_the_owned_frames"],
         expect: &["cover: the bitmap holds a bit for every frame of the map"],
     },
+    // TASKS item 154: `reclaim`'s harness. Each of the four breaks one clause of its
+    // postcondition (the coordinating session's ruling Q5).
+    Control {
+        name: "reclaim-takes-a-kind-twice",
+        file: FRAMES,
+        from: "        if raw == RegionKind::Usable as u32 || raw >= 32 || self.reclaimed & (1 << raw) != 0 {\n",
+        to: "        if raw == RegionKind::Usable as u32 || raw >= 32 {\n",
+        harnesses: &["frames::proofs::reclaim_takes_over_exactly_its_kind"],
+        expect: &["Usable or a kind already taken over changes nothing"],
+    },
+    Control {
+        name: "reclaim-without-ownership-check",
+        file: FRAMES,
+        from: "                if self.allocatable(frame) && !self.is_free(frame) {\n",
+        to: "                if !self.is_free(frame) {\n",
+        harnesses: &["frames::proofs::reclaim_takes_over_exactly_its_kind"],
+        expect: &[
+            "reclaim frees exactly the owned frames of its kind that were in use",
+            "ownership: every free frame is owned",
+        ],
+    },
+    Control {
+        name: "reclaim-counts-past-the-bitmap",
+        file: FRAMES,
+        from: "            for frame in first..first.saturating_add(r.pages).min(self.frames) {\n",
+        to: "            for frame in first..first.saturating_add(r.pages) {\n",
+        harnesses: &["frames::proofs::reclaim_takes_over_exactly_its_kind"],
+        expect: &["reclaim counts exactly the frames it frees"],
+    },
+    Control {
+        name: "reclaim-not-recorded",
+        file: FRAMES,
+        from: "        self.reclaimed |= 1 << raw;\n",
+        to: "",
+        harnesses: &["frames::proofs::reclaim_takes_over_exactly_its_kind"],
+        expect: &[
+            "reclaim takes over its kind",
+            "ownership: every free frame is owned",
+        ],
+    },
     Control {
         name: "rotation-stub-walks-no-step",
         file: "framekernel/frame/src/heap/proofs.rs",

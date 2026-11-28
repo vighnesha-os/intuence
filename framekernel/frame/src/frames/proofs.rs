@@ -26,7 +26,7 @@
 //! 2 of the 8 reserved slots are all `kani::any()`, and the other 6 are empty, as `new` leaves
 //! them), runs one method on arbitrary arguments, and proves the invariant holds after it,
 //! with the method's own postcondition. Every `&mut self` method of `FrameAllocator` is
-//! covered but `reclaim`:
+//! covered:
 //!
 //! | Method | Harness | Memory |
 //! |---|---|---|
@@ -36,7 +36,7 @@
 //! | `claim` | [`claim_takes_only_a_free_frame`] (two words), [`claim_takes_only_a_free_frame_one_word`] | 128 frames; 64 |
 //! | `allocate_run` | [`allocate_run_hands_out_a_free_aligned_run`] (one word) | 8 frames |
 //! | `free_run` | [`free_run_is_all_or_nothing`] (one word) | 16 frames |
-//! | `reclaim` | **not covered** (below) | |
+//! | `reclaim` | [`reclaim_takes_over_exactly_its_kind`] (one word; TASKS item 154) | 8 frames |
 //! | `set_free` (private; called only by the above) | through each of them | |
 //!
 //! [`two_hand_outs_never_overlap`] (8 frames) states "no frame is handed out twice" directly.
@@ -46,19 +46,25 @@
 //! `new` is proved over at most 5 frames with a bitmap of one word. Every step has a harness
 //! over one word whose bound is at least that, so, by induction on the number of calls, the
 //! invariant holds after any sequence of `allocate`, `free`, `claim`, `allocate_run` (runs of
-//! at most 4 frames) and `free_run` on an allocator `new` built over a map of at most 5
-//! frames, 3 regions and 2 reserved ranges. No sequence past 5 frames is proved. The
-//! two-word harnesses show their step across a word's boundary.
+//! at most 4 frames), `free_run` and `reclaim` (of any kind) on an allocator `new` built over
+//! a map of at most 5 frames, 3 regions and 2 reserved ranges. No sequence past 5 frames is
+//! proved. The two-word harnesses show their step across a word's boundary; `reclaim`'s has
+//! none (below).
 //!
-//! **`reclaim` is not proved.** It walks every frame of every region of the kind it takes
-//! over, and checks each with `allocatable`, which walks all 8 reserved slots: walks inside
-//! walks, each of which CBMC unrolls to the bound, and which need a bound of at least 9. At 9
-//! its harness had not finished after 600 seconds with a map of 3 regions or of 2; at 8 (267
-//! seconds, 7.5 GB) it fails the unwinding check (TASKS item 143, ruling FA-7). So a sequence
-//! that includes `reclaim` is covered only as far as `reclaim` keeps the invariant, which Kani
-//! does not show; its host tests check it on examples (F-1's among them). The states the
-//! other harnesses start from do include every set of kinds already reclaimed. TASKS item 154
-//! is a Kani proof of `reclaim`.
+//! **`reclaim`** (TASKS item 154) is proved for any of the 17 `RegionKind` values, `Usable`
+//! among them, from any state with any set of kinds already taken over, so its refusal of a
+//! kind taken over before (F-1) is proved too. Its walk over the regions was made a plain one
+//! for this: CBMC cannot tell how far a filtered walk has gone, so it unrolls the walk, the
+//! filter's own search and each region's frame walk to the bound, and the filtered form had not
+//! finished after 300 seconds over 5 frames (nor, in TASKS item 143, after 600 at unwind 9). Its
+//! frame walk now stops at the bitmap's end, so it returns the frames it freed; before, a
+//! region of the kind past the bitmap was counted though no frame of it was freed (R143-11),
+//! which the harness finds without the stop (control `reclaim-counts-past-the-bitmap`). It has
+//! no two-word harness: over two words a map's regions run to 128 frames, and CBMC would unroll
+//! each frame walk to that bound (one that held the regions of the kind to a few pages is not
+//! tried here); `set_free` and `is_free` across a word's boundary are shown by the two-word
+//! `allocate`, `free` and `claim` harnesses. `new` keeps its filtered walk over the regions,
+//! which is what holds its proof, and so the sequences above, to 5 frames.
 //!
 //! **Kani's own checks** hold in each harness too: no arithmetic overflow, no index out of
 //! bounds, no division by zero, no panic, and every loop unwound within its bound (the
@@ -69,8 +75,9 @@
 //! one that is absent), which `boot::summarize` accepts, and which lies within that memory; 2
 //! reserved ranges of any base and size, not necessarily frame aligned (a range of no pages
 //! stands for one that is absent, and the rest of the 8 slots are empty, as `new` leaves
-//! them); runs of at most 4 frames where a harness says so. The lengths are fixed, so that
-//! CBMC unrolls each walk no further than it runs.
+//! them); runs of at most 4 frames where a harness says so; for `reclaim`, any `RegionKind`
+//! and any set of kinds already taken over. The lengths are fixed, so that CBMC unrolls each
+//! walk no further than it runs.
 //!
 //! **Not proved:** sizes past the bounds; the kernel's use of the allocator (`memory.rs`'s
 //! lock, `GlobalAlloc`, the pointer conversion and `OwnedFrame`; `early.rs`' placement of the
@@ -718,6 +725,85 @@ fn free_run_is_all_or_nothing() {
                 "a refused free_run changes nothing",
             );
         }
+    }
+    check_whole(&a, frame);
+}
+
+/// Any `RegionKind`, `Usable` among them: each of its 17 values.
+fn any_kind() -> RegionKind {
+    let kind = RegionKind::from_raw(kani::any());
+    kani::assume(kind.is_some());
+    kind.unwrap_or(RegionKind::Usable)
+}
+
+/// `reclaim` of any kind, from any valid state over 8 frames with any set of kinds already
+/// taken over (TASKS item 154). `Usable`, or a kind already taken over, returns 0 and changes
+/// nothing (F-1). Any other kind is recorded as taken over; no frame is marked used; exactly the
+/// owned frames of the kind that were in use are freed, checked at a frame Kani chooses freely;
+/// and the return is how many it freed, so frames of the kind past the bitmap count for nothing
+/// (R143-11).
+#[kani::proof]
+#[kani::unwind(10)]
+fn reclaim_takes_over_exactly_its_kind() {
+    let mut m = Model::<1>::any(SMALL);
+    let frame: u64 = kani::any();
+    let mut a = any_state(&mut m, frame);
+    let before: [u64; 1] = snapshot(&a);
+    let free = a.free;
+    let reclaimed = a.reclaimed;
+    let kind = any_kind();
+    // Every `RegionKind` is below 32, so its bit is in `reclaimed`.
+    let raw = kind as u32;
+    let first = raw != RegionKind::Usable as u32 && reclaimed & (1 << raw) == 0;
+    let past = a
+        .regions
+        .iter()
+        .any(|r| r.kind == raw && r.pages != 0 && r.base + r.pages * FRAME > a.frames * FRAME);
+    let added = a.reclaim(kind);
+    if first {
+        kani::cover(added > 0, "some frame is reclaimed");
+        kani::cover(
+            past && added > 0,
+            "a region of the kind past the bitmap, beside frames it frees",
+        );
+        kani::assert(
+            a.reclaimed == reclaimed | 1 << raw,
+            "reclaim takes over its kind",
+        );
+        kani::assert(
+            a.bitmap
+                .iter()
+                .zip(before.iter())
+                .all(|(after, was)| after & !was == 0),
+            "reclaim marks no frame used",
+        );
+        kani::assert(
+            a.free == free + added,
+            "reclaim counts exactly the frames it frees",
+        );
+        // At the frame Kani chooses: it became free exactly if it was in use, lies inside the
+        // bitmap and wholly in a region of the kind, and is owned once the kind is taken over.
+        let start = frame.saturating_mul(FRAME);
+        let of_kind = a.regions.iter().any(|r| {
+            r.kind == raw
+                && start >= r.base
+                && start.saturating_add(FRAME)
+                    <= r.base.saturating_add(r.pages.saturating_mul(FRAME))
+        });
+        let became = clear(a.bitmap, frame) && !clear(&before, frame);
+        kani::assert(
+            became == (frame < a.frames && !clear(&before, frame) && of_kind && owns(&a, frame)),
+            "reclaim frees exactly the owned frames of its kind that were in use",
+        );
+    } else {
+        kani::cover(
+            raw != RegionKind::Usable as u32,
+            "a kind already taken over is refused",
+        );
+        kani::assert(
+            added == 0 && unchanged(&a, &before) && a.free == free && a.reclaimed == reclaimed,
+            "Usable or a kind already taken over changes nothing",
+        );
     }
     check_whole(&a, frame);
 }
