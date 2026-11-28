@@ -56,3 +56,8 @@ D164-9 ambiguity structure ok T2-krn
 D164-10 ambiguity structure ok T3
 # Reading A21: a MAPPABLE section other than SEGMENT and IMAGE_FS.
 D164-11 ambiguity structure ok E4
+# Signature encodings S3, key 1, and VERDICT B5: a statement's profile that is not one of §1's,
+# which the first side accepts where it reads a block. Stage placement: the first implementation
+# refuses it only where it binds a block to its image, by S3's equality with the header's profile,
+# and never in a bare block; where the range binds is reading A30.
+D164-12 ambiguity sigblock ok B5-profile

@@ -111,7 +111,8 @@ fn entry(raw: &[u8], item: &Item) -> Result<Entry, Refusal> {
     let st = Fields::check(st_item, &[0, 1, 2, 3, 4, 5, 6], &[], "B5")?;
     rule(st.req(0, "B5")?.uint() == Some(1), "B5")?;
     let st_profile = st.req(1, "B5")?.uint().ok_or(Refusal("B5"))?;
-    rule((1..=8).contains(&st_profile), "B5")?;
+    // S3 key 1, "the §1 profile ID", named apart from B5's other values.
+    rule((1..=8).contains(&st_profile), "B5-profile")?;
     let content_digest = st.req(2, "B5")?.bytes().ok_or(Refusal("B5"))?;
     rule(content_digest.len() == 64, "B5")?;
     let id = st.req(3, "B5")?.text().ok_or(Refusal("B5"))?;

@@ -567,7 +567,7 @@ fn entry_for(p: u16, digest: &[u8; 64]) -> EntrySpec {
 type EntryEdit = fn(&mut EntrySpec, &mut Vec<(u64, cbor::Enc)>, &mut Vec<(u64, cbor::Enc)>);
 
 /// Each variant edits the entry's fields, its statement's pairs and its own pairs.
-const SIGNED: [(&str, EntryEdit); 23] = [
+const SIGNED: [(&str, EntryEdit); 25] = [
     ("valid", |_, _, _| {}),
     ("role-release", |e, _, _| {
         e.role = 5;
@@ -606,6 +606,10 @@ const SIGNED: [(&str, EntryEdit); 23] = [
     ("statement-profile", |e, _, _| {
         e.profile = if e.profile == 2 { 1 } else { 2 }
     }),
+    // A statement profile that is no §1 profile, below and above the eight, in every image mode
+    // (the full form's two bare blocks, flipped to 14 and 22).
+    ("statement-profile-0", |e, _, _| e.profile = 0),
+    ("statement-profile-9", |e, _, _| e.profile = 9),
     ("statement-digest", |e, _, _| e.content_digest[7] ^= 1),
     ("a7-log-proof-present", |_, _, p| {
         p.push((8, cbor::bytes(&[])))

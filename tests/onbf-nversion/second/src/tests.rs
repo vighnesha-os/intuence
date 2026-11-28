@@ -901,23 +901,26 @@ fn b_rules_in_an_image() {
     }
 }
 
-fn standalone_block(edit: &dyn Fn(&mut Vec<(u64, cbor::Enc)>)) -> Vec<u8> {
+fn standalone_statement(profile: u64) -> cbor::Enc {
     let e = kernel_entry(&[3; 64]);
-    let statement = cbor::map(&[
+    cbor::map(&[
         (0, cbor::uint(1)),
-        (1, cbor::uint(6)),
+        (1, cbor::uint(profile)),
         (2, cbor::bytes(&e.content_digest)),
         (3, cbor::text(&e.id)),
         (4, cbor::text(&e.version)),
         (5, cbor::uint(4)),
         (6, cbor::uint(1)),
-    ]);
+    ])
+}
+
+fn standalone_block(edit: &dyn Fn(&mut Vec<(u64, cbor::Enc)>)) -> Vec<u8> {
     let mut pairs = vec![
         (1, cbor::uint(4)),
         (2, cbor::uint(2)),
         (3, cbor::bytes(&[9; 32])),
         (4, cbor::array(&[])),
-        (5, statement),
+        (5, standalone_statement(6)),
         (6, cbor::bytes(&[1; 64])),
         (7, cbor::bytes(&[2; 4627])),
     ];
@@ -943,6 +946,17 @@ fn b_rules_standalone() {
     // V1: a non-empty chain is refused, never ignored.
     let b = standalone_block(&|p| p[3].1 = cbor::array(&[cbor::map(&[])]));
     assert_refused(&b, "sigblock", "sigblock", "B4-chain");
+    // S3 key 1: a statement's profile is one of §1's eight, with or without an image.
+    for bad in [0, 9, 14] {
+        let b = standalone_block(&|p| p[4].1 = standalone_statement(bad));
+        assert_refused(&b, "sigblock", "sigblock", "B5-profile");
+    }
+    for good in 1..=8 {
+        assert_ok(
+            &standalone_block(&|p| p[4].1 = standalone_statement(good)),
+            "sigblock",
+        );
+    }
     // Reading A7: key 8 is absent; reading A8: every key 1–7 is present.
     let b = standalone_block(&|p| p.push((8, cbor::bytes(&[]))));
     assert_refused(&b, "sigblock", "sigblock", "B3");
