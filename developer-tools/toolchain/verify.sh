@@ -115,15 +115,18 @@ for p in "$TEMP_L" "$TEMP_P"; do
 done
 pattern B "$WORK" "temporary folder"
 pattern P "/var/folders/" "temporary folder"   # macOS's per-user folders, each named for its account
+# The name is searched for anywhere after these prefixes, a longer folder name included: the
+# search is never narrower than what the report must not hold.
 if [ -n "$ACCOUNT" ]; then
-  pattern B "/Users/$ACCOUNT" "name in a path"
-  pattern B "/home/$ACCOUNT" "name in a path"
-  pattern P "-Users-$ACCOUNT-" "name in a path"   # a path written as one name, as some tools do
-  pattern P "-home-$ACCOUNT-" "name in a path"
+  pattern P "/Users/$ACCOUNT" "name in a path"
+  pattern P "/home/$ACCOUNT" "name in a path"
+  pattern P "-Users-$ACCOUNT" "name in a path"   # a path written as one name, as some tools do
+  pattern P "-home-$ACCOUNT" "name in a path"
 fi
 # paths MODE: standard input to standard output. scrub: every R entry replaced, the longest
 # first. withhold: every line that holds a B or P entry replaced by a line that names the kind.
 # kinds: only the kinds found, comma-separated, never the text, so that they are safe to print.
+# Exit status 3 if the list is empty or cannot be read: the filter never passes text unread.
 PATHS_AWK='
 function hit(s, f, plain,   k, off, a) {
   off = 0
@@ -147,6 +150,7 @@ BEGIN {
     else { nf++; ff[nf] = text; fk[nf] = arg; fp[nf] = (kind == "P") }
   }
   close(list)
+  if (nr == 0) exit 3
   for (i = 2; i <= nr; i++) {
     f = rf[i]; t = rt[i]
     for (j = i - 1; j >= 1 && length(rf[j]) < length(f); j--) { rf[j + 1] = rf[j]; rt[j + 1] = rt[j] }
@@ -181,7 +185,7 @@ END {
     printf "%s", s
   }
 }'
-paths() { PATHS_MODE="$1" PATHS_LIST="$PATHS_LIST" awk "$PATHS_AWK"; }
+paths() { LC_ALL=C PATHS_MODE="$1" PATHS_LIST="$PATHS_LIST" awk "$PATHS_AWK"; }
 
 # In check mode rustup must not download anything on its own.
 if [ "$MODE" = "check" ]; then export RUSTUP_AUTO_INSTALL=0; fi
@@ -221,13 +225,24 @@ u32le() { od -An -tu4 -j "$2" -N 4 "$1" 2>/dev/null | tr -d ' \n'; }
 finish() {
   local stamp kinds
   stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  paths scrub < "$BODY" > "$WORK/body-filtered.md"
-  kinds=$(paths kinds < "$WORK/body-filtered.md")
-  if [ -n "$kinds" ]; then
-    # Exit status 1; the report is written with each line that names the account withheld,
-    # so that a person sees which section's evidence held it and nothing leaks.
-    record FAIL "The report would have named the account that ran this script (its $kinds): those lines are withheld (TASKS item 158)"
-    paths scrub < "$BODY" | paths withhold > "$WORK/body-filtered.md"
+  local filtered="$WORK/body-filtered.md" scrubbed="$WORK/body-scrubbed.md" ok=1
+  if paths scrub < "$BODY" > "$filtered" && kinds=$(paths kinds < "$filtered"); then
+    if [ -n "$kinds" ]; then
+      # Exit status 1; the report is written with each line that names the account withheld,
+      # so that a person sees which section's evidence held it and nothing leaks.
+      record FAIL "The report would have named the account that ran this script (its $kinds): those lines are withheld (TASKS item 158)"
+      paths scrub < "$BODY" > "$scrubbed" && paths withhold < "$scrubbed" > "$filtered" || ok=0
+    fi
+  else
+    ok=0
+  fi
+  if [ "$ok" -ne 1 ]; then
+    # The filter itself failed: no evidence is written, only the counts and this FAIL, whose
+    # title the script wrote and holds no path.
+    local title="The filter that keeps the account's paths out of this report failed, so no evidence is written (TASKS item 158)"
+    kinds="unknown"
+    record FAIL "$title"
+    printf '### FAIL: %s\n\n' "$title" > "$filtered"
   fi
   mkdir -p "$(dirname "$REPORT")"
   {
@@ -246,7 +261,7 @@ finish() {
       echo "Paths below are written relative to the repository's root or to the run's temporary directory, or under \`\$TMPDIR\` or \`~\` (the home folder). The script checked that the report names neither the account's home folder, nor its temporary folder, nor its name in a path (TASKS item 158)."
       echo
     fi
-    cat "$WORK/body-filtered.md"
+    cat "$filtered"
   } > "$REPORT"
   echo
   echo "PASS $PASS, FAIL $FAIL, INFO $INFO. Report: $REPORT" | paths scrub | paths withhold
