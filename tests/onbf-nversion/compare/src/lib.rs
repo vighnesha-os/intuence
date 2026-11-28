@@ -9,7 +9,9 @@
 //!
 //! This crate's author never read the first implementation or its adapter: the first side is
 //! only a function that returns text.
+#![forbid(unsafe_code)]
 
+pub mod cli;
 pub mod corpus;
 pub mod sweep;
 
@@ -138,6 +140,8 @@ pub struct Outcome {
     pub unimplemented: Vec<String>,
     /// Whether comparing stopped at an unimplemented stage the second side refused (§3.1).
     pub stopped: bool,
+    /// Whether both sides passed the content digest (`digest ok`).
+    pub past_digest: bool,
     pub disagreement: Option<Disagreement>,
 }
 
@@ -146,6 +150,12 @@ pub fn compare(input: &Input, first: &str, second: &str) -> Outcome {
     let a = parse(first);
     let b = parse(second);
     let mut out = Outcome::default();
+    let digest_ok = |p: &Parsed| {
+        p.stages
+            .iter()
+            .any(|s| s.name == "digest" && s.result == "ok")
+    };
+    out.past_digest = digest_ok(&a) && digest_ok(&b);
     let disagree = |stage: &str, class: Class, fa: Vec<String>, fb: Vec<String>| Disagreement {
         input: input.name.clone(),
         source: input.source,
@@ -241,9 +251,20 @@ pub struct Report {
     pub compared: BTreeMap<String, usize>,
     pub unimplemented: BTreeMap<String, usize>,
     pub stopped: usize,
+    /// Resealed inputs (VERDICT.md's sweeps whose content digest was recomputed) that both sides
+    /// passed the digest of: a reseal that stopped working would leave this at zero (control C-e).
+    pub resealed_past_digest: usize,
     pub disagreements: Vec<Disagreement>,
     pub panics: Vec<String>,
 }
+
+/// The sweeps whose inputs are resealed ([`sweep::reseal`]).
+const RESEALED: [&str; 4] = [
+    "+flip-resealed:",
+    "+field:",
+    "+content-resealed:",
+    "+manifest-flip:",
+];
 
 /// Renders every input on both sides and compares them. A panic on either side is a finding of
 /// its own (VERDICT.md §2).
@@ -275,6 +296,8 @@ pub fn run(inputs: &[Input], first: Render, second: Render) -> Report {
             *r.unimplemented.entry(s).or_default() += 1;
         }
         r.stopped += usize::from(o.stopped);
+        let resealed = RESEALED.iter().any(|k| input.name.contains(k));
+        r.resealed_past_digest += usize::from(resealed && o.past_digest);
         if let Some(d) = o.disagreement {
             r.disagreements.push(d);
         }
