@@ -6482,3 +6482,23 @@ On `claude/s4-1-rust-ring3-fde097`, from the third batch at `e51e098`. Each find
 - **Test evidence:** host tests of the guard (every opcode of the 256 on each kind of queue, both bounds, overflow, the namespace), of the protective MBR, of the mark in every GPT state against the image xtask builds, and of the byte check and the controls' markers; `boot-test`, `boot-matrix` and `boot-disk`'s controls D1 and D2, and the planted controls D1-before, D4-before, D3, D1-lie and D5, recorded in TASKS item 171's entry and ADR-0013's "Controls of TASKS item 171".
 - **Review:** one independent AI review, `docs/engineering/REVIEW_T171_2026-11-27.md`: 0 High, 2 Medium, 7 Low and 5 Informational, each answered there, the fixes in `9c39a646`. No person has reviewed it, and the answers have had no second reading.
 - **Known limits:** in TASKS item 171's entry: QEMU alone; the geometry condition kept; the GUID provisional; a real SSD counts an unexpected power loss after a boot and a power-off.
+
+## TASKS item 158: `verify.sh` names no path of the account that ran it (CLAUDE.md §6; 2026-11-28)
+
+- **What:** `developer-tools/toolchain/verify.sh`'s filter over the whole report in `finish` (`paths scrub`), the check after it (`paths kinds`), and the withholding of what it finds (`paths withhold`). Also the regenerated `docs/toolchain/VERIFICATION.md`, and line 67 of `docs/engineering/REVIEW_T63_B4_2026-11-18.md` shortened.
+- **Authoring agent:** a Claude Code session (Claude Opus 5.5), lane C of batch 12 (`b12-lane-c-tools`).
+- **Specifications:** none beyond the script's own; POSIX `awk` (`ENVIRON`, `getline` from a file, `index`, `substr`, `length`), read from the agent's knowledge of the standard.
+- **Architecture decision:** the coordinating session's rulings on the contract (`t158-contract.md`, Q1 to Q6, 2026-11-28).
+- **Open-source references consulted (§3, §6):** none.
+- **Dependencies:** none added; `awk`, `grep`, `id` and `mktemp` are POSIX utilities already used.
+- **Toolchain:** bash 3.2 (macOS's) or later; any POSIX `awk`.
+- **Licensing:** MIT OR Apache-2.0.
+- **Test evidence:**
+  - **Controls,** each in a copy of `6a7f7970` under the session's scratch directory, whose path carries the account's name, and never committed:
+    - K1: the search of R2 on `main`'s record and review finds their five lines.
+    - K2: with the filter planted as `cat`, the run gives rc 1. Its FAIL names "temporary folder, name in a path", four lines are withheld, and the search finds nothing.
+    - K3: with the check planted out, the run gives rc 0 and the search finds nothing.
+  - **The record:** regenerated at `6a7f7970` with nothing uncommitted and `RUSTUP_TOOLCHAIN` unset, PASS 22, FAIL 0, INFO 6. The search finds nothing in it.
+  - **The gates:** `cargo xtask check` (rc 0, 1,108 s) and `boot-test` (rc 0, 69 s) at `6a7f7970`. All recorded in TASKS item 158's entry.
+- **Review:** one independent AI reviewer, two rounds, 13 findings, each answered in `fee1dc60` and `6a7f7970`. No person has reviewed it.
+- **Known limits:** in TASKS item 158's entry: macOS's awk alone has run the filter, the history keeps the old copies, and the toolchain check's evidence under `RUSTUP_TOOLCHAIN` was found and not fixed.
