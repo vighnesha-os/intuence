@@ -22,10 +22,10 @@
 //!
 //! # The interned sets
 //!
-//! [`SETS`] entries, each a bitmap of the machine's processors and a count of the threads that
-//! hold it. Equal sets share an entry. An entry's bitmap is written only while no thread holds it,
-//! under the lock of its counts, and read by a mover only for a thread that holds it, under the lock
-//! of the run queue that holds that thread. The changer writes the bitmap, then the thread's hard
+//! [`SETS`] entries, each a bitmap of the machine's processors and a count of the threads that hold
+//! it. Equal sets share an entry. An entry's bitmap is written only while no thread holds it, under
+//! the lock of its counts, and read by a mover only for a thread that holds it, under the lock of
+//! the run queue that holds that thread. The changer writes the bitmap, then the thread's hard
 //! affinity under that queue's lock, so the mover's read comes after the write. A full table
 //! refuses a new set, and nothing changes.
 #![forbid(unsafe_code)]
@@ -152,11 +152,6 @@ impl Bits {
             .is_some_and(|cell| cell.load(Relaxed) & (1 << bit) != 0)
     }
 
-    /// The machine's processors, as it was made for.
-    pub fn processors(&self) -> u32 {
-        self.processors
-    }
-
     /// Word `word` of the set `wanted` would make.
     fn wanted_word(wanted: &[u32], word: usize) -> u64 {
         wanted
@@ -251,7 +246,8 @@ impl Counts {
         true
     }
 
-    /// How many threads hold entry `set`.
+    /// How many threads hold entry `set`: the tests' look at the counts.
+    #[cfg(test)]
     pub fn held(&self, set: u32) -> u32 {
         self.0.get(set as usize).copied().unwrap_or(0)
     }

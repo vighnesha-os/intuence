@@ -519,7 +519,8 @@ fn await_end(process: &Process, tsc_hz: u64, seconds: u64) -> bool {
 /// another processor makes it ready and sends the IPI on every schedule
 /// (`sched::user_thread_blocked`, which looks on `cpu` alone, so each caller starts the thread
 /// pinned there: TASKS item 100): nothing else wakes a thread whose wait has no deadline and
-/// whose object no one else signals, and a thread not declared movable stays on its processor.
+/// whose object no one else signals, and a thread pinned by its hard affinity stays on its
+/// processor.
 ///
 /// **For a process with one thread, whose first call is the wait** (the review of TASKS item
 /// 134, R134-1). The two reads are of different things: the count is the process's, of its
@@ -725,9 +726,10 @@ fn ping_pong(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) 
     let told = write_param(&ping, 0, ha) && write_param(&pong, 0, hb);
     let wakes_before = ipc::cross_cpu_wakes();
     let start = cpu::rdtsc();
-    // Pinned where they start (the coordinating session's ruling on TASKS item 100's round, 2026-11-28, case 4): the case's subject is wake-ups that cross
-    // processors, which two processes moved onto one processor would never make, and its
-    // round-trip figure stays comparable as a trend.
+    // Pinned where they start (the coordinating session's ruling on TASKS item 100's round,
+    // 2026-11-28, case 4): the case's subject is wake-ups that cross processors, which two
+    // processes moved onto one processor would never make, and its round-trip figure stays
+    // comparable as a trend.
     if !told
         || Process::start_thread_pinned(&pong, far, CODE, STACK + PAGE, 0).is_err()
         || Process::start_thread_pinned(&ping, bsp, CODE, STACK + PAGE, 0).is_err()
@@ -1637,10 +1639,10 @@ fn exit_closes(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64
             return false;
         };
         let wakes_before = ipc::cross_cpu_wakes();
-        // Both pinned where they start (the coordinating session's ruling on TASKS item 100's round, 2026-11-28, cases 2 and 5): the case's subject is a
-        // wake-up that crosses processors, which an ending process moved onto its peer's
-        // processor does not make (TASKS item 100's round, on-65-idle-2), and `blocked_in_wait`
-        // looks for the peer on `far` alone.
+        // Both pinned where they start (the coordinating session's ruling on TASKS item 100's
+        // round, 2026-11-28, cases 2 and 5): the case's subject is a wake-up that crosses
+        // processors, which an ending process moved onto its peer's processor does not make (TASKS
+        // item 100's round, on-65-idle-2), and `blocked_in_wait` looks for the peer on `far` alone.
         let Ok(peer) = Process::start_thread_pinned(&waiter, far, CODE, STACK + PAGE, SCRIPT)
         else {
             return false;
@@ -2232,7 +2234,17 @@ fn abi_and_entry(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     // With UMIP on, `sidt` from ring 3 faults: the kernel's descriptor-table addresses, which
     // reveal the KASLR slide, stay out of reach of programs.
     let sidt = proof_programs::sidt();
-    let Some(process) = start_program(com1, bsp, "sidt", Image::new(LIMITS, sidt), 0) else {
+    // Pinned to the boot processor (the review of TASKS item 100, F9, beside the coordinating
+    // session's ruling on TASKS item 100's round, 2026-11-28): the case judges by whether UMIP is
+    // on there (`cpu::umip_on`), so the program must run there.
+    let Some(process) = start_program_placed(
+        com1,
+        bsp,
+        "sidt",
+        Image::new(LIMITS, sidt),
+        0,
+        Placement::Pinned,
+    ) else {
         return false;
     };
     let ended = await_end(&process, tsc_hz, 5);
@@ -2255,9 +2267,10 @@ fn abi_and_entry(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     // A program that single-steps itself ends by #DB, which arrives on its own interrupt
     // stack: a debug exception can come with no usable kernel stack (see `cpu::init`).
     let step = proof_programs::step();
-    // Pinned to the boot processor (the coordinating session's ruling on TASKS item 100's round, 2026-11-28, case 1): the frame is judged against the boot
-    // processor's own debug stack. Judging it against the debug stack of whichever processor
-    // took the #DB would test every processor's IST, a better test and a candidate of its own.
+    // Pinned to the boot processor (the coordinating session's ruling on TASKS item 100's round,
+    // 2026-11-28, case 1): the frame is judged against the boot processor's own debug stack.
+    // Judging it against the debug stack of whichever processor took the #DB would test every
+    // processor's IST, a better test and a candidate of its own.
     let Some(process) = start_program_placed(
         com1,
         bsp,
@@ -2465,7 +2478,8 @@ fn process_terminated(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_
             return false;
         };
         let wakes_before = ipc::cross_cpu_wakes();
-        // Both pinned where they start (the coordinating session's ruling on TASKS item 100's round, 2026-11-28, cases 3 and 5), as `exit_closes`' are.
+        // Both pinned where they start (the coordinating session's ruling on TASKS item 100's
+        // round, 2026-11-28, cases 3 and 5), as `exit_closes`' are.
         let Ok(waiting) = Process::start_thread_pinned(&waiter, far, CODE, STACK + PAGE, SCRIPT)
         else {
             return false;

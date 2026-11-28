@@ -37,10 +37,9 @@
 //!
 //! A thread moves only if its spawner declared it **movable** ([`Record::set_movable`]; ADR-0020
 //! S2, point 1, and TASKS item 96, the coordinating session's ruling Q3). The spawner declares it
-//! after [`Block::take`] and before it queues the thread, while no thread runs on the record, and
-//! nothing changes it for the thread's life: [`Block::take`] resets it for the record's next
-//! thread. A thread not declared movable is pinned to the processor it was queued on, as every
-//! thread was before TASKS item 96.
+//! after [`Block::take`] and before it queues the thread, while no thread runs on the record;
+//! [`Block::take`] resets it for the record's next thread. A thread not declared movable is pinned
+//! to the processor it was queued on, as every thread was before TASKS item 96.
 //!
 //! Since TASKS item 100 the movers decide by the thread's **hard affinity** ([`Record::hard`];
 //! ADR-0020 S11), and the flag says only whether the thread may ever have left its processor. Its
@@ -316,7 +315,8 @@ impl<S> Record<S> {
     }
 
     /// Declares the thread one that balancing may take, and so movable (the module documentation,
-    /// "Movable"). Its spawner only, as [`Record::set_movable`].
+    /// "Movable"). Its spawner only, after [`Block::take`] and before it queues the thread; unlike
+    /// the movable flag, an affinity change never sets it.
     pub fn set_balanced(&self) {
         self.movable.store(true, Relaxed);
         self.balanced.store(true, Relaxed);

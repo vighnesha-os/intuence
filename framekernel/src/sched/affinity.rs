@@ -5,9 +5,9 @@
 //! # Who reads and writes it
 //!
 //! A thread's hard affinity is written by its spawner before its push, and afterwards only under
-//! the lock of the run queue that holds the thread, by an affinity change. The movers, [`super::migrate`]
-//! and the idle pull, read it under the source's lock ([`allows`]). Nothing reads it at a switch or
-//! a wake-up (S11's cost: none on a switch).
+//! the lock of the run queue that holds the thread, by an affinity change. The movers,
+//! [`super::migrate`] and the idle pull, read it under the source's lock ([`allows`]). Nothing
+//! reads it at a switch or a wake-up (S11's cost: none on a switch).
 //!
 //! # The table's lock
 //!
@@ -288,7 +288,11 @@ fn in_place(
 }
 
 /// [`set_affinity`]'s directed move: the new affinity's members, nearest `from` first, that take
-/// part in moves, each tried until one has room. The old value, packed, beside the answer.
+/// part in moves, each tried until one has room in its queue and its table of contexts. The old
+/// value, packed, beside the answer: read by the move under both queue locks, where it stores the
+/// new one (the review of TASKS item 100, F3). A move that finds the thread already where it would
+/// go, or moved meanwhile, answers `Moving`, so that [`set_affinity`] looks again and may find it
+/// inside its new affinity.
 #[expect(
     clippy::too_many_arguments,
     reason = "one directed move's whole context, as `move_once` takes it"
@@ -307,9 +311,6 @@ fn directed(
 
     let count = u32::try_from(super::QUEUES.indexes()).unwrap_or(u32::MAX);
     let levels = super::pull::levels_of(from as usize);
-    // Read before the move: the move stores the new value under both locks, and nothing else
-    // writes it meanwhile (this is the only change, and the spawner has pushed).
-    let old = record.hard();
     let mut answer = Err(Unchanged::Unmoved(Unmoved::QueueFull));
     for to in crate::affinity::nearest(from, levels, count) {
         let Some(to) = CpuIndex::new(to as usize) else {
@@ -321,9 +322,28 @@ fn directed(
         if !new_allows(index) || !online.takes_part_in_moves(to) {
             continue;
         }
-        match super::move_once(off, record, thread, to, online, owed, Some(packed)) {
-            Ok(_) => return Ok((Changed::Moved(to), old)),
-            Err(Unmoved::QueueFull) => {}
+        let mut replaced = None;
+        match super::move_once(
+            off,
+            record,
+            thread,
+            to,
+            online,
+            owed,
+            Some((packed, &mut replaced)),
+        ) {
+            Ok(_) => {
+                let Some(old) = replaced else {
+                    panic!("a directed move that succeeded did not say what it replaced");
+                };
+                return Ok((Changed::Moved(to), old));
+            }
+            // This member's queue or table is full: the next may have room.
+            Err(Unmoved::QueueFull | Unmoved::TableFull) => {}
+            Err(Unmoved::AlreadyThere) => {
+                answer = Err(Unchanged::Unmoved(Unmoved::Moving));
+                break;
+            }
             Err(why) => {
                 answer = Err(Unchanged::Unmoved(why));
                 break;
@@ -335,13 +355,17 @@ fn directed(
 
 /// As [`super::spawn_balanced`], the thread's hard affinity the set `cpus` (TASKS item 100's
 /// proof): its entry is taken first, and given back if the spawn is refused; once queued, the
-/// thread holds it until its reap.
+/// thread holds it until its reap. A spawn onto a processor outside `cpus` is refused (A2; the
+/// review of TASKS item 100, F5).
 pub(crate) fn spawn_balanced_in(
     cpu: CpuIndex,
     entry: extern "sysv64" fn(u64) -> !,
     arg: u64,
     cpus: &[u32],
 ) -> Result<usize, Unchanged> {
+    if !u32::try_from(cpu.get()).is_ok_and(|index| cpus.contains(&index)) {
+        return Err(Unchanged::Outside);
+    }
     let sets = SETS.get().ok_or(Unchanged::NoRoom)?;
     let set =
         without_interrupts(|| sets.counts.lock().take(&sets.bits, cpus)).map_err(
@@ -386,6 +410,16 @@ pub(crate) fn nearest_to(
     crate::affinity::nearest(from_index, super::pull::levels_of(from.get()), count)
         .filter_map(|cpu| CpuIndex::new(cpu as usize))
         .find(|&cpu| cpu != skip && online.takes_part_in_moves(cpu))
+}
+
+/// `thread`'s hard affinity as its record holds it, or `None` for a thread gone or a value with no
+/// meaning. Read without a lock, so only a hint while anything may change it: the affinity proof's
+/// check that a refused change changed nothing (the review of TASKS item 100, F6), made while no
+/// other change of that thread is under way.
+pub(crate) fn hard_of(thread: super::ThreadRef) -> Option<Hard> {
+    threads::record(thread.record)
+        .filter(|record| record.generation() == thread.generation)
+        .and_then(|record| Hard::unpack(record.hard()))
 }
 
 /// How many entries of the interned table some thread holds (A5's check: none once a proof's

@@ -1521,10 +1521,11 @@ pub(crate) fn user_thread_blocked(
 /// most once per tick of the processor it runs on. S1's bound of 64 follows on a wake-up rests on
 /// that rate: paced, a wake-up follows at most one move, about 2.5 µs with interrupts off; a
 /// caller that broke the rule could make one follow 64, about 160 µs, over B18's 50 µs. TASKS item
-/// 96 gives `migrate` no rate of its own; its only callers, the migration proofs, pace themselves:
-/// the boot flow moves a thread at most once per tick of its processor, and integrity's pulled
-/// phase's helper (TASKS item 155), pinned to a processor left to pull, makes at most one move
-/// back per tick of its own.
+/// 96 gives `migrate` no rate of its own; its callers pace themselves: the migration proofs' boot
+/// flow moves a thread at most once per tick of its processor, integrity's pulled phase's helper
+/// (TASKS item 155), pinned to a processor left to pull, makes at most one move back per tick of
+/// its own, and the affinity proof's boot flow asks each of its threads once (TASKS item 100).
+/// An affinity change's directed move (`affinity::set_affinity`) is paced by the same rule.
 ///
 /// An inconsistency met (S20, triggers 2 and 3) enters pinned mode, and its line is printed after
 /// the section; `NotRestored`, a frame that could not be put back, stops the kernel (the ruling's
@@ -1569,11 +1570,13 @@ pub(crate) fn migrate(
 /// One try of [`migrate`]: `Moving` if the location changed between its read and the locks.
 ///
 /// `changing`: for an affinity change's directed move (`affinity::set_affinity`; TASKS item 100),
-/// the new hard affinity, packed. The move then does not ask the thread's present affinity, which
-/// it is changing; it raises the movable flag before the move, and stores the new affinity after
-/// the move has succeeded, under both queue locks, so that a mover sees either the old affinity at
-/// the source or the new one at the destination (A3). A refused move changes neither but the flag,
-/// which only says the thread may have moved.
+/// the new hard affinity, packed, and where to put the one it replaces. The move then does not ask
+/// the thread's present affinity, which it is changing; it raises the movable flag before the move,
+/// and after the move has succeeded, under both queue locks, reads the old affinity into the slot
+/// and stores the new one, so that a mover sees either the old affinity at the source or the new
+/// one at the destination (A3), and the changer gives back exactly what it replaced (the review of
+/// TASKS item 100, F3). A refused move changes neither but the flag, which only says the thread may
+/// have moved.
 fn move_once(
     off: origin_frame::trap::InterruptsOff<'_>,
     record: &'static Record<threads::State>,
@@ -1581,7 +1584,7 @@ fn move_once(
     to: CpuIndex,
     online: &crate::smp::Online,
     owed: &mut Option<(pinned::Trigger, CpuIndex)>,
-    changing: Option<u32>,
+    changing: Option<(u32, &mut Option<u32>)>,
 ) -> Result<Moved, Unmoved> {
     let me = cpu::this_cpu(off.here()).index();
     let mut enter = |trigger| {
@@ -1653,7 +1656,8 @@ fn move_once(
         record.set_movable();
     }
     let moved = carry(off, record, slot, frame, (from, source), (to, destination));
-    if let (Some(packed), Some(Ok(_))) = (changing, &moved) {
+    if let (Some((packed, replaced)), Some(Ok(_))) = (changing, &moved) {
+        *replaced = Some(record.hard());
         record.set_hard(packed);
     }
     drop((low, high));
@@ -1894,9 +1898,10 @@ pub(crate) fn spawn_user(
     Ok(slot)
 }
 
-/// As [`spawn`], declaring the thread movable (ADR-0020 S2, point 1; TASKS item 96, the coordinating
-/// session's ruling Q3): [`migrate`] may move it, while its pin count is 0. Nothing else declares a
-/// thread movable: in TASKS item 96 only the migration proofs' threads are.
+/// As [`spawn`], declaring the thread movable (ADR-0020 S2, point 1; TASKS item 96, the
+/// coordinating session's ruling Q3): its hard affinity is any, so [`migrate`] may move it while
+/// its pin count is 0, and it is not declared for balancing, so no pull takes it. The migration
+/// proofs' threads and the affinity proof's directed ones are spawned so (TASKS item 100).
 pub(crate) fn spawn_movable(
     cpu: CpuIndex,
     entry: extern "sysv64" fn(u64) -> !,

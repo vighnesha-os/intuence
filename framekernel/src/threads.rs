@@ -317,10 +317,12 @@ pub(crate) fn give_back(number: u32) {
 /// an exit lists its zombie or gives its record back under both, and a reap takes a zombie off
 /// the list and gives its record back under the table's. The processors are read one after
 /// another, so a move during the reading could count its thread twice or not at all. A settle
-/// runs on the boot flow, the only caller of `sched::migrate`, so no directed move is under way
-/// then. An idle pull (TASKS item 98) could be: it takes only a thread declared for balancing,
-/// and every proof that spawns such threads waits for them all to end before it settles, so no
-/// thread a pull may take exists while a settle reads.
+/// runs on the boot flow, which makes the boot's directed moves itself (`sched::migrate`, an
+/// affinity change), so none is under way then. An idle pull (TASKS item 98) could be: it takes
+/// only a thread declared for balancing and ready, and every proof waits for such threads to end
+/// or to block before it settles, or starts them pinned: the balancing and migration proofs' own
+/// threads, and since TASKS item 100 user threads (the review of TASKS item 100, F4). So no thread
+/// a pull may take exists while a settle reads.
 pub(crate) fn unaccounted() -> u64 {
     let (mut held, mut threads) = (0u64, 0u64);
     for (cpu, processor) in THREADS.iter().enumerate() {

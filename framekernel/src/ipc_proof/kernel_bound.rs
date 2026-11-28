@@ -462,7 +462,11 @@ fn one_thread_at_a_time(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool 
         );
         return false;
     };
-    let first = Process::start_thread(&process, bsp, CODE, STACK + PAGE, SCRIPT).is_ok();
+    // Pinned to this processor (the review of TASKS item 100, F4): the settle below reads every
+    // processor's threads one after another, and a pull of this thread between two reads, while it
+    // is counted waiting but not yet blocked, would count it twice or not at all
+    // (`threads::unaccounted`).
+    let first = Process::start_thread_pinned(&process, bsp, CODE, STACK + PAGE, SCRIPT).is_ok();
     sched::yield_until(
         || process.waiting.load(core::sync::atomic::Ordering::Acquire) > 0,
         tsc_hz,
@@ -553,9 +557,10 @@ fn objects_go_with_the_space(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> 
     };
     let both = ROOT.left();
     let freed = userspace::spaces_freed();
-    // Pinned to this processor (found by TASKS item 100's first boots, beside the coordinating session's ruling on TASKS item 100's round, 2026-11-28): P's thread
-    // must end here, where only this proof reaps it. Moved elsewhere, it is reaped there at once,
-    // and its space goes before the payment is judged out.
+    // Pinned to this processor (found by TASKS item 100's first boots, beside the coordinating
+    // session's ruling on TASKS item 100's round, 2026-11-28): P's thread must end here, where only
+    // this proof reaps it. Moved elsewhere, it is reaped there at once, and its space goes before
+    // the payment is judged out.
     let started = Process::start_thread_pinned(&process, bsp, CODE, STACK + PAGE, SCRIPT).is_ok();
     // Yield to P's thread without reaping it: `sched::yield_until` would reap.
     let start = cpu::rdtsc();

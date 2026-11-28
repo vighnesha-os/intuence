@@ -478,7 +478,6 @@ const _: () = {
     assert!(record >= 16 && record <= 1024 && record % 8 == 0 && align <= 8);
 };
 
-/// One process.
 /// Where a user thread may run (ADR-0020 S2 and S11; TASKS item 100).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Placement {
@@ -490,6 +489,7 @@ pub(crate) enum Placement {
     Pinned,
 }
 
+/// One process.
 pub(crate) struct Process {
     /// Unique for the boot and never reused (ADR-0005 C1). Grants nothing.
     id: u64,

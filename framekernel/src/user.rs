@@ -210,9 +210,9 @@ fn concurrent(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     // stack, and halts if not (TASKS item 77): the count shows the check ran here.
     let landed = crate::cpu::landings_checked();
     let top = STACK + PAGE;
-    // Both pinned to the boot processor (the coordinating session's ruling on TASKS item 100's round, 2026-11-28, case 7): the case shows TSS.RSP0
-    // following the switches between two user threads on one processor, which two threads run
-    // in parallel never make.
+    // Both pinned to the boot processor (the coordinating session's ruling on TASKS item 100's
+    // round, 2026-11-28, case 7): the case shows TSS.RSP0 following the switches between two user
+    // threads on one processor, which two threads run in parallel never make.
     let (Some(a), Some(b)) = (
         start_pinned(&spinner(1, top), bsp),
         start_pinned(&spinner(2, top), bsp),

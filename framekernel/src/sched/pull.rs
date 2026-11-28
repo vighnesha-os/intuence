@@ -37,17 +37,16 @@
 //!
 //! # What a pull takes
 //!
-//! A thread that is, under its source's lock: declared for balancing; ready and not running;
-//! not pinned by count; one whose hard affinity allows the puller (ADR-0020 S11; TASKS item 100,
-//! the coordinating session's ruling Q11: the kick does not read the affinity, so a kick may wake
-//! a processor that then takes nothing); settled for the level the pull is made at (S10's move rate,
+//! A thread that is, under its source's lock: declared for balancing; ready and not running; not
+//! pinned by count; one whose hard affinity allows the puller (ADR-0020 S11; TASKS item 100, the
+//! coordinating session's ruling Q11: the kick does not read the affinity, so a kick may wake a
+//! processor that then takes nothing); settled for the level the pull is made at (S10's move rate,
 //! `RunQueue::settled`); not cache-hot, unless the puller shares the source's last-level cache
 //! (S10, `RunQueue::cold`); and published in the source's table of contexts
 //! (`cpu::frame_published`), so that a move is begun only for a frame that can be lent. Both
-//! processors take part in moves (N9), the puller's capacity is above 0 (S9's "avoid"), its
-//! queue has room (N13) and nothing of its own to run, and moves are not withdrawn (S20). Of
-//! those threads, one that is not cache-hot before one that is, then the lowest pass
-//! (`balance::pick`).
+//! processors take part in moves (N9), the puller's capacity is above 0 (S9's "avoid"), its queue
+//! has room (N13) and nothing of its own to run, and moves are not withdrawn (S20). Of those
+//! threads, one that is not cache-hot before one that is, then the lowest pass (`balance::pick`).
 //!
 //! # The ask (ADR-0020 Amendment 1; owner item 355)
 //!

@@ -13,29 +13,39 @@
 //!   fourth's becomes the set of `src` and `bsp`, which holds its processor: changed in place. Then
 //!   `migrate` is asked to move the first two back to `src`, and must refuse
 //!   ([`sched::Unmoved::Affinity`]): they wait on `bsp` while the boot flow runs there, so each is
-//!   ready when asked. A fifth thread blocks: a change that would move it is refused as not ready.
-//!   The sixth asks a change of itself, which would move it off the processor it runs on, and must
-//!   be refused as not ready. An empty set is refused. Last, the first two are changed to any
-//!   processor, in place, which gives the second's set back.
-//! - **Pulls** (every machine). Threads declared for balancing, each with a hard affinity of a set,
-//!   spawned together on one processor of that set, so that idle processors look at them. On two
-//!   processors the set is `{bsp}` and they start there: the one other processor, the only one
-//!   that pulls (the boot processor never does), must pass every one over. On three or more the
-//!   set is `src` and the next processor, and they start on `src`: that one must take at least one,
-//!   and every processor outside the set that pulls must pass them over. A pass-over is counted by
-//!   the pull ("outside their hard affinity", in `pull::COUNTS`); it is required wherever a
-//!   processor outside the set pulls, which the three-processor machine has none of.
+//!   ready when asked. A fifth thread blocks: a change that would move it is refused as not ready,
+//!   and leaves its affinity as it was. The sixth asks a change of itself, which would move it off
+//!   the processor it runs on, and must be refused as not ready, its affinity unchanged. An empty
+//!   set is refused. Last, the first two are changed to any processor, in place, which gives the
+//!   second's set back.
+//! - **Pulls** (every machine with balancing set up). Threads declared for balancing, each with a
+//!   hard affinity of a set, spawned together on one processor of that set, so that idle
+//!   processors look at them. The boot processor never pulls (TASKS item 98's Q11).
+//!   - On two processors the set is `{bsp}` and they start there: the other processor must pass
+//!     them over.
+//!   - On three the set is `{src}` and they start there: the third processor must pass them over.
+//!   - On four or more the set is `src` and the processor nearest it, `next`, and they start on
+//!     `src`: `next` must take at least one, and the processors outside the set must pass them
+//!     over.
+//!
+//!   A pass-over is counted by the pull ("outside their hard affinity", in `pull::COUNTS`), and at
+//!   least one is required: one count over the machine, not one from each processor outside the
+//!   set.
 //!
 //! **The count** (the coordinating session's ruling Q9). Each thread runs its loop with interrupts
 //! off, so that nothing but its own yields, blocks and interrupt windows switches it out; after
 //! each of those it reads, in that section, the processor it runs on and asks whether its own hard
 //! affinity allows it (`sched::affinity::allows_running`). A switch-in outside is counted. The
-//! switch path pays nothing.
+//! switch path pays nothing. The blocked thread checks once, after its wake-up.
 //!
 //! **Passes when:** no switch-in outside; every move and refusal above met, each waited for with a
-//! budget of seconds (ADR-0013 R1 (b)); the pass-overs and the pull into the set where required;
+//! budget of seconds (ADR-0013 R1 (b)); the pass-over and the pull into the set where required;
 //! the heap, the free frames and the stacks back where they were, no interned set still held
 //! (A5), and the machine settled before and after.
+//!
+//! **Not run, and passed,** where fewer than two processors take part in moves, and where moves are
+//! withdrawn (pinned mode, S20): no thread moves there, so none runs outside its hard affinity,
+//! and a Withdraw proof's failure does not become this one's (the review's F2).
 //!
 //! **What it does not show** (Q9): switch-ins of threads other than its own, which rest on the
 //! movers' checks that its controls break; and anything about soft affinity, which is not built
@@ -50,6 +60,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use origin_frame::sync::SpinLock;
 
+use crate::affinity::Hard;
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex};
 use crate::sched::affinity::{self as affinity, Changed, Unchanged, Wanted};
@@ -149,6 +160,8 @@ extern "sysv64" fn affinity_thread(index: u64) -> ! {
             shared
                 .gate
                 .wait_until(|| shared.stop.load(Ordering::Acquire));
+            // Where its refused change left it (the review of TASKS item 100, F6).
+            cpu::without_interrupts(|| check(&shared, named));
         }
         Role::Yielder | Role::SelfChanger => cpu::without_interrupts(|| {
             check(&shared, named);
@@ -157,7 +170,9 @@ extern "sysv64" fn affinity_thread(index: u64) -> ! {
             {
                 let answer =
                     affinity::set_affinity(me, Wanted::Pinned(shared.target), &shared.online);
-                let refused = answer == Err(Unchanged::Unmoved(Unmoved::NotReady));
+                // Refused, and nothing changed (the review of TASKS item 100, F6).
+                let refused = answer == Err(Unchanged::Unmoved(Unmoved::NotReady))
+                    && affinity::hard_of(me) == Some(Hard::Any);
                 shared
                     .self_answer
                     .store(if refused { 1 } else { 2 }, Ordering::Release);
@@ -289,7 +304,10 @@ fn directed(online: &Online, src: CpuIndex, bsp: CpuIndex, tsc_hz: u64) -> Optio
                 && thread(0).is_some_and(|t| sched::queued_on(t, bsp));
             let set = moved_into(&change(1, Wanted::Set(&[bsp_index])), &|to| to == bsp)
                 && thread(1).is_some_and(|t| sched::queued_on(t, bsp));
-            let group = (0..online.cpus().len())
+            let group = online
+                .cpus()
+                .iter()
+                .map(|cpu| cpu.get())
                 .filter(|&cpu| cpu != src.get())
                 .find_map(|cpu| pull::group_without(cpu, src_index))
                 .map(|g| {
@@ -330,6 +348,7 @@ fn directed(online: &Online, src: CpuIndex, bsp: CpuIndex, tsc_hz: u64) -> Optio
                 sched::blocked_on(t, src)
                     && affinity::set_affinity(t, Wanted::Pinned(bsp), online)
                         == Err(Unchanged::Unmoved(Unmoved::NotReady))
+                    && affinity::hard_of(t) == Some(Hard::Any)
             });
             sched::yield_until(
                 || shared.self_answer.load(Ordering::Acquire) != 0,
@@ -411,7 +430,10 @@ fn pulls(online: &Online, cpus: &[CpuIndex], tsc_hz: u64) -> Option<Pulls> {
     let index = |cpu: CpuIndex| u32::try_from(cpu.get()).unwrap_or(u32::MAX);
     let (start, partner, set) = match cpus {
         [bsp, _] => (*bsp, None, alloc::vec![index(*bsp)]),
-        [bsp, src, _, ..] => {
+        // On three, the set of the source alone, so that the third processor, which pulls,
+        // passes them over (the review of TASKS item 100, F6).
+        [_, src, _] => (*src, None, alloc::vec![index(*src)]),
+        [bsp, src, _, _, ..] => {
             let next = affinity::nearest_to(*src, *bsp, online)?;
             (*src, Some(next), alloc::vec![index(*src), index(next)])
         }
@@ -515,7 +537,6 @@ fn named(set: &[u32]) -> String {
 /// The proof (the module documentation). The boot flow, after "load balancing".
 pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
     let cpus = taking_part(online);
-    let withdrawn = sched::pinned::withdrawn();
     let (Some(&bsp), Some(&src)) = (cpus.first(), cpus.get(1)) else {
         let _ = writeln!(
             com1,
@@ -524,13 +545,15 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         );
         return true;
     };
-    if withdrawn || !pull::is_set_up() {
+    // With moves withdrawn (pinned mode, S20), no thread moves, so none can run outside its hard
+    // affinity: the proof does not run, and passes, so that a Withdraw proof's failure does not
+    // become this Refuse proof's (the review of TASKS item 100, F2).
+    if sched::pinned::withdrawn() {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: affinity: moves withdrawn {withdrawn}, balancing set up {}: not run: scheduler failed",
-            pull::is_set_up()
+            "origin-kernel: scheduler: affinity: moves withdrawn: not run; no thread moves, so none runs outside its hard affinity"
         );
-        return false;
+        return true;
     }
     let settled = sched::settle(tsc_hz);
     let counts = || {
@@ -602,16 +625,24 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         }
     }
 
-    let pulls = pulls(online, &cpus, tsc_hz);
-    let pulls_ok = pulls.as_ref().is_some_and(|p| {
-        p.spawned == p.threads as u64
-            && p.started == p.spawned
-            && p.ended == p.spawned
-            && (!p.outsider || p.passed_over > 0)
-            && (p.partner.is_none() || p.on_partner > 0)
-            && p.outside == 0
-            && p.checked > 0
-    });
+    // Without balancing set up (no domains), no processor pulls: the directed phase still runs
+    // (the review of TASKS item 100, F2).
+    let balancing = pull::is_set_up();
+    let pulls = if balancing {
+        pulls(online, &cpus, tsc_hz)
+    } else {
+        None
+    };
+    let pulls_ok = !balancing
+        || pulls.as_ref().is_some_and(|p| {
+            p.spawned == p.threads as u64
+                && p.started == p.spawned
+                && p.ended == p.spawned
+                && (!p.outsider || p.passed_over > 0)
+                && (p.partner.is_none() || p.on_partner > 0)
+                && p.outside == 0
+                && p.checked > 0
+        });
     match &pulls {
         Some(p) => {
             let partner = match p.partner {
@@ -641,6 +672,12 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
                 p.outside,
                 p.checked,
                 if pulls_ok { "" } else { ": scheduler failed" }
+            );
+        }
+        None if !balancing => {
+            let _ = writeln!(
+                com1,
+                "origin-kernel: scheduler: affinity: pulls: balancing is not set up, so no processor pulls: not run"
             );
         }
         None => {
