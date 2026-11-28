@@ -9,8 +9,8 @@
 //!   here, from the allocator's documentation, not from its code: a frame lies wholly in a
 //!   region the allocator owns (`Usable`, or a kind `reclaim` took over), is not frame 0, and
 //!   holds no byte of a reserved range;
-//! - *cover:* `frames` is the end of the memory map's highest region of a kind the allocator
-//!   may ever own, in frames ([`map_end`], also written here from the documentation of
+//! - *cover:* `frames` is the end of the memory map's highest `Usable` or `LoaderReclaimable`
+//!   region, in frames ([`map_end`], also written here from the documentation of
 //!   `covered_end` and not from its code), and the bitmap holds a bit for each.
 //!
 //! Accounting is checked over the whole bitmap. Ownership is a statement about every frame,
@@ -229,9 +229,9 @@ fn owned_if_free(a: &FrameAllocator<'_>, words: &[u64], frame: u64) -> bool {
 }
 
 /// FI-3's end, written from `covered_end`'s documentation and not its code: the end of the
-/// highest region of a kind the allocator may ever own, `Usable` or `LoaderReclaimable` (which
-/// `reclaim` may return), or 0 when there is none. Every map here is one `boot::summarize`
-/// accepts within the harness's memory, so no end overflows.
+/// highest `Usable` or `LoaderReclaimable` region (the kind `reclaim` returns in practice), or 0
+/// when there is none. Every map here is one `boot::summarize` accepts within the harness's
+/// memory, so no end overflows.
 fn map_end(regions: &[MemoryRegion]) -> u64 {
     let mut end = 0;
     for r in regions {
