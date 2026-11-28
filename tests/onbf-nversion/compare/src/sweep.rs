@@ -651,7 +651,7 @@ fn attach(base: &[u8], block: &[u8]) -> Vec<u8> {
     f
 }
 
-fn signed(base: &Input, out: &mut dyn FnMut(Input)) {
+fn signed(base: &Input, out: &mut dyn FnMut(&Input)) {
     if le64(&base.bytes, 32) != 0 || base.bytes.len() < 128 {
         return;
     }
@@ -659,7 +659,7 @@ fn signed(base: &Input, out: &mut dyn FnMut(Input)) {
     let digest: [u8; 64] = base.bytes[48..112].try_into().unwrap_or([0; 64]);
     for (name, edit) in SIGNED {
         let block = build::sig_block(&[entry_bytes(p, &digest, edit)]);
-        out(input(
+        out(&input(
             format!("{}+signed:{name}", base.name),
             &base.mode,
             attach(&base.bytes, &block),
@@ -683,7 +683,7 @@ fn signed(base: &Input, out: &mut dyn FnMut(Input)) {
         }),
     ];
     for (name, block) in blocks {
-        out(input(
+        out(&input(
             format!("{}+signed:{name}", base.name),
             &base.mode,
             attach(&base.bytes, &block),
@@ -694,26 +694,38 @@ fn signed(base: &Input, out: &mut dyn FnMut(Input)) {
 // ---------------------------------------------------------------------------------------------
 // Sweeps over images.
 
-fn flips(base: &Input, out: &mut dyn FnMut(Input)) {
+/// Every bit of the header and table flipped, raw; and, when `resealed`, each again with the
+/// content digest recomputed. A raw flip is refused by `structure` or `digest` without a section
+/// being hashed, so the raw flips are cheap enough for the fast form (control C-a). One working
+/// copy is flipped and put back for each bit, so a large base is never copied per bit.
+fn flips(base: &Input, out: &mut dyn FnMut(&Input), resealed: bool) {
     let end = table_end(&base.bytes);
+    let mut work = input(String::new(), &base.mode, base.bytes.clone());
+    let len = base.bytes.len();
     for bit in 0..end * 8 {
-        let mut f = base.bytes.clone();
-        f[bit / 8] ^= 1 << (bit % 8);
-        out(input(
-            format!("{}+flip:{bit}", base.name),
-            &base.mode,
-            f.clone(),
-        ));
+        let (at, mask) = (bit / 8, 1u8 << (bit % 8));
+        work.bytes[at] ^= mask;
+        work.name = format!("{}+flip:{bit}", base.name);
+        out(&work);
         // The digest field itself is what a reseal rewrites.
-        if !(48 * 8..112 * 8).contains(&bit) {
-            reseal(&mut f);
-            out(input(
-                format!("{}+flip-resealed:{bit}", base.name),
-                &base.mode,
-                f,
-            ));
+        if resealed && !(48 * 8..112 * 8).contains(&bit) {
+            // A reseal rewrites the digest, and patches the block the flipped header points at:
+            // everything from there to the end goes back, with the header and table.
+            let from = (le64(&work.bytes, 32) as usize)
+                .min(le64(&base.bytes, 32) as usize)
+                .min(len);
+            reseal(&mut work.bytes);
+            work.name = format!("{}+flip-resealed:{bit}", base.name);
+            out(&work);
+            work.bytes[..end].copy_from_slice(&base.bytes[..end]);
+            if from > 0 {
+                work.bytes[from..].copy_from_slice(&base.bytes[from..]);
+            }
+        } else {
+            work.bytes[at] ^= mask;
         }
     }
+    debug_assert_eq!(work.bytes, base.bytes);
 }
 
 /// Boundary values for a field of `width` bytes that holds `v`.
@@ -815,7 +827,7 @@ fn read(f: &[u8], at: usize, width: usize) -> u64 {
     u64::from_le_bytes(b)
 }
 
-fn fields(base: &Input, out: &mut dyn FnMut(Input)) {
+fn fields(base: &Input, out: &mut dyn FnMut(&Input)) {
     let f = &base.bytes;
     let count = (table_end(f).saturating_sub(128)) / 128;
     let mut targets: Vec<(String, usize, usize)> = HEADER_FIELDS
@@ -832,7 +844,7 @@ fn fields(base: &Input, out: &mut dyn FnMut(Input)) {
             let mut g = f.clone();
             put(&mut g, at, &v.to_le_bytes()[..width]);
             reseal(&mut g);
-            out(input(
+            out(&input(
                 format!("{}+field:{name}={v}", base.name),
                 &base.mode,
                 g,
@@ -841,7 +853,7 @@ fn fields(base: &Input, out: &mut dyn FnMut(Input)) {
     }
 }
 
-fn cuts(base: &Input, out: &mut dyn FnMut(Input)) {
+fn cuts(base: &Input, out: &mut dyn FnMut(&Input)) {
     let f = &base.bytes;
     let len = f.len();
     let mut at: Vec<usize> = vec![0, 8, 127, 128, len.saturating_sub(1), len.saturating_sub(8)];
@@ -867,7 +879,7 @@ fn cuts(base: &Input, out: &mut dyn FnMut(Input)) {
     at.sort_unstable();
     at.dedup();
     for n in at.into_iter().filter(|n| *n < len) {
-        out(input(
+        out(&input(
             format!("{}+cut:{n}", base.name),
             &base.mode,
             f[..n].to_vec(),
@@ -881,12 +893,16 @@ fn cuts(base: &Input, out: &mut dyn FnMut(Input)) {
     ] {
         let mut g = f.clone();
         g.extend_from_slice(&tail);
-        out(input(format!("{}+append:{name}", base.name), &base.mode, g));
+        out(&input(
+            format!("{}+append:{name}", base.name),
+            &base.mode,
+            g,
+        ));
     }
 }
 
 /// One byte of each section's content flipped, raw and resealed; and every bit of the manifest.
-fn contents(base: &Input, out: &mut dyn FnMut(Input), level: Level) {
+fn contents(base: &Input, out: &mut dyn FnMut(&Input), level: Level) {
     let nested = base.mode == "nested";
     let Ok(img) = container::parse(&base.bytes, nested) else {
         return;
@@ -898,13 +914,13 @@ fn contents(base: &Input, out: &mut dyn FnMut(Input), level: Level) {
         let at = (s.file_offset + s.stored_size / 2) as usize;
         let mut raw = base.bytes.clone();
         raw[at] ^= 0x01;
-        out(input(
+        out(&input(
             format!("{}+content:{i}", base.name),
             &base.mode,
             raw.clone(),
         ));
         if s.compression == 0 && reseal_section(&mut raw, &img, i) {
-            out(input(
+            out(&input(
                 format!("{}+content-resealed:{i}", base.name),
                 &base.mode,
                 raw,
@@ -916,7 +932,7 @@ fn contents(base: &Input, out: &mut dyn FnMut(Input), level: Level) {
                 let at = s.file_offset as usize + bit / 8;
                 g[at] ^= 1 << (bit % 8);
                 if reseal_section(&mut g, &img, i) {
-                    out(input(
+                    out(&input(
                         format!("{}+manifest-flip:{bit}", base.name),
                         &base.mode,
                         g,
@@ -954,24 +970,24 @@ fn reseal_section(f: &mut [u8], img: &container::Image, i: usize) -> bool {
 }
 
 /// Every bit of a bare input flipped, and each of its first `deletions` bytes deleted.
-fn bare(base: &Input, out: &mut dyn FnMut(Input), bytes: usize, deletions: usize) {
+fn bare(base: &Input, out: &mut dyn FnMut(&Input), bytes: usize, deletions: usize) {
     let n = base.bytes.len().min(bytes);
     for bit in 0..n * 8 {
         let mut g = base.bytes.clone();
         g[bit / 8] ^= 1 << (bit % 8);
-        out(input(format!("{}+flip:{bit}", base.name), &base.mode, g));
+        out(&input(format!("{}+flip:{bit}", base.name), &base.mode, g));
     }
     for at in 0..base.bytes.len().min(deletions) {
         let mut g = base.bytes.clone();
         g.remove(at);
-        out(input(format!("{}+delete:{at}", base.name), &base.mode, g));
+        out(&input(format!("{}+delete:{at}", base.name), &base.mode, g));
     }
 }
 
 /// The sweep over `corpus` at `level`, the writer's images included. Each input is given to `out`
 /// as it is made and never kept, so the sweep holds one mutant at a time, however large its bases
 /// (the review of TASKS item 164, R164-1).
-pub fn each(corpus: &[Input], level: Level, out: &mut dyn FnMut(Input)) {
+pub fn each(corpus: &[Input], level: Level, out: &mut dyn FnMut(&Input)) {
     let made = made();
     for base in corpus.iter().chain(&made) {
         match base.mode.as_str() {
@@ -980,14 +996,20 @@ pub fn each(corpus: &[Input], level: Level, out: &mut dyn FnMut(Input)) {
                 cuts(base, &mut *out);
                 contents(base, &mut *out, level);
                 if level == Level::Full {
-                    flips(base, &mut *out);
+                    flips(base, &mut *out, true);
                     fields(base, &mut *out);
+                } else if onbf_second::render(&base.bytes, &base.mode)
+                    .ends_with("\nresult accepted\nend\n")
+                {
+                    // The fast form flips the header and table of each valid base, raw only, so
+                    // that `check` catches a structure defect too (control C-a).
+                    flips(base, &mut *out, false);
                 }
             }
             "manifest-6" if base.source == "seed" => {
                 for p in 1..=8 {
                     if p != 6 {
-                        out(input(
+                        out(&input(
                             format!("{}+as-profile:{p}", base.name),
                             &format!("manifest-{p}"),
                             base.bytes.clone(),
@@ -1002,7 +1024,7 @@ pub fn each(corpus: &[Input], level: Level, out: &mut dyn FnMut(Input)) {
             _ => {}
         }
     }
-    for m in made {
+    for m in &made {
         out(m);
     }
 }

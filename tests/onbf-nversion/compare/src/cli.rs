@@ -157,7 +157,7 @@ pub fn cli(given: &[String]) -> Result<Finished, String> {
         for i in &base {
             show(i);
         }
-        sweep::each(&base, a.level, &mut |i| show(&i));
+        sweep::each(&base, a.level, &mut |i| show(i));
         return Ok(Finished {
             agreed: true,
             report: text,
@@ -171,7 +171,7 @@ pub fn cli(given: &[String]) -> Result<Finished, String> {
     for i in &base {
         runner.one(i);
     }
-    sweep::each(&base, a.level, &mut |i| runner.one(&i));
+    sweep::each(&base, a.level, &mut |i| runner.one(i));
     drop(quiet);
     let report = runner.report;
     let elapsed = start.elapsed();
