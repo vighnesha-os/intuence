@@ -405,11 +405,19 @@ fn target_control(root: &Path, target: Target, control: &str) -> Result {
         );
         Ok(())
     } else {
+        // Kept where the target's own findings are, so CI's job uploads it with them.
+        let kept_dir = target_dir()
+            .join("fuzz")
+            .join(target.name)
+            .join("artifacts");
+        fresh(&kept_dir)?;
+        let kept = kept_dir.join(input.file_name().unwrap_or_default());
+        fs::copy(input, &kept).map_err(|e| format!("fuzz: {}: {e}", kept.display()))?;
         Err(format!(
             "fuzz: FINDING in {}: the input its control {control} found fails the target too \
              (exit {replay}). It goes to the coordinating session before any fix: {}",
             target.name,
-            input.display()
+            kept.display()
         ))
     }
 }
