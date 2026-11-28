@@ -9,6 +9,8 @@
 #                                                       so a run leaves its checkout unchanged)
 #
 # Every result written to the report comes from a command this script ran on this machine.
+# The script unsets RUSTUP_TOOLCHAIN before its first rustup call and reports what it held, so
+# every check judges the toolchain rust-toolchain.toml selects, under Cargo too (TASKS item 175).
 # Exit status: 0 if no check failed, 1 if any failed, 2 on usage errors.
 # Written for the bash 3.2 that ships with macOS; also runs on Linux bash.
 #
@@ -84,6 +86,10 @@ case "$(unslashed "${TMPDIR:-}")" in
   *) TEMP_L=$(unslashed "$TMPDIR"); TEMP_P=$(physical "$TEMP_L") ;;
 esac
 REPO_P=$(physical "$REPO")
+# The root as the system's getcwd() gives it, which is what rustup and Cargo name. bash's own
+# `pwd -P` resolves symbolic links but keeps the spelling it was given, and macOS's file system
+# takes /users/NAME for /Users/Name and firmlinked paths too (TASKS item 175's review).
+REPO_CWD=$( (cd "$REPO" 2>/dev/null && /bin/pwd -P) 2>/dev/null || true)
 # The list `paths` reads, three lines an entry: R, a text and what replaces it; or B (the text
 # as a whole path) or P (the text anywhere), a text and the kind it names. A file, not awk's
 # arguments or the environment of every tool, so that no character of a path means anything
@@ -101,6 +107,8 @@ pattern R "$REPO/" ""
 pattern R "$REPO_P/" ""
 pattern R "$REPO" "."
 pattern R "$REPO_P" "."
+pattern R "$REPO_CWD/" ""
+pattern R "$REPO_CWD" "."
 for p in "$TEMP_L" "$TEMP_P"; do
   pattern R "$p" '$TMPDIR'
   case "$p" in /*/T) pattern R "${p%/T}" '$TMPDIR/..' ;; esac
@@ -189,6 +197,29 @@ paths() { LC_ALL=C PATHS_MODE="$1" PATHS_LIST="$PATHS_LIST" awk "$PATHS_AWK"; }
 
 # In check mode rustup must not download anything on its own.
 if [ "$MODE" = "check" ]; then export RUSTUP_AUTO_INSTALL=0; fi
+
+# ---------------------------------------------------------------- RUSTUP_TOOLCHAIN (TASKS item 175)
+# rustup takes RUSTUP_TOOLCHAIN before a directory override or rust-toolchain.toml. Its proxy
+# for `cargo` sets the variable in Cargo's environment, and Cargo hands it to every program it
+# starts, so under `cargo xtask` it names the toolchain Cargo was started with. This script
+# verifies what the repository pins (CLAUDE.md §9). So, in both modes and before its first
+# rustup call, it keeps the value and unsets the variable: from here on rustup's proxies choose
+# as they would without it, by rust-toolchain.toml unless a directory override comes first,
+# which the toolchain check below fails. Other variables that choose or change a compiler
+# (RUSTC, CARGO, RUSTFLAGS and the like) are not judged here (TASKS item 175's limits).
+# The value is reported in the toolchain check's evidence and never failed on. That evidence
+# passes through the filter like all evidence, which shortens a path. A value that still names
+# the account after the filter, as a custom toolchain's name may, is not written.
+if [ -n "${RUSTUP_TOOLCHAIN+set}" ]; then
+  CALLER_TOOLCHAIN="RUSTUP_TOOLCHAIN: '$RUSTUP_TOOLCHAIN' when the script started; unset, so this check and every later one judge rust-toolchain.toml"
+  case "$(printf '%s\n' "$RUSTUP_TOOLCHAIN" | paths scrub)" in
+    *"$ACCOUNT"*)
+      [ -n "$ACCOUNT" ] && CALLER_TOOLCHAIN="RUSTUP_TOOLCHAIN: set when the script started, to a value that names the account and is not written; unset, so this check and every later one judge rust-toolchain.toml" ;;
+  esac
+else
+  CALLER_TOOLCHAIN="RUSTUP_TOOLCHAIN: not set"
+fi
+unset RUSTUP_TOOLCHAIN
 
 PASS=0; FAIL=0; INFO=0
 BODY="$WORK/body.md"
@@ -317,9 +348,38 @@ else
   record FAIL "The pin is written the same in rust-toolchain.toml, Cargo.toml and this script" "$out"
 fi
 
+# rustup names the toolchain it chose and why, as one line. The check passes only if that line
+# is the pinned toolchain chosen by this repository's own rust-toolchain.toml. A directory
+# override, the default, a file in another directory or the variable fails it, even when the
+# toolchain they choose is the pinned one. rustup names the file by its absolute path, as
+# getcwd() gives it, so each spelling of the repository's root is taken. Anything rustup writes
+# besides its one line, a warning included, fails the check, and the evidence shows it. The line
+# is compared here in full and written only as evidence, through the filter, which shortens
+# the path to the repository's own.
+active="$WORK/active-line.txt"
+rustup show active-toolchain > "$active" 2>&1
 out="$WORK/active.txt"
-rustup show active-toolchain > "$out" 2>&1
-if grep -q "^${EXPECTED}-" "$out"; then
+{ echo "$CALLER_TOOLCHAIN"; cat "$active"; } > "$out"
+chosen_by_file() {
+  local line root tail name
+  line=$(cat "$active")
+  for root in "$REPO" "$REPO_P" "$REPO_CWD"; do
+    [ -n "$root" ] || continue
+    tail=" (overridden by '$root/rust-toolchain.toml')"
+    case "$line" in
+      "$EXPECTED"-*"$tail")
+        name=${line%"$tail"}
+        # One toolchain name: no space, quote or line break hidden in what `*` took. The
+        # characters are listed, not given as ranges, so that no locale widens them.
+        case "$name" in
+          *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-]*) ;;
+          *) return 0 ;;
+        esac ;;
+    esac
+  done
+  return 1
+}
+if chosen_by_file; then
   record PASS "rust-toolchain.toml selects Rust $EXPECTED in this repository" "$out"
 else
   record FAIL "rust-toolchain.toml selects Rust $EXPECTED in this repository" "$out"
