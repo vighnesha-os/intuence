@@ -1,0 +1,313 @@
+# ONBF N-version verdicts (TASKS item 164)
+
+| | |
+|---|---|
+| Document | `tests/onbf-nversion/VERDICT.md` |
+| Version | 1 (draft, 2026-11-28; for the coordinating session's ruling) |
+| Implements | ONBF §13 item 6: a second parser, written independently, must agree with the first on the whole corpus |
+| Written from | `docs/spec/ONBF.md`, `ONBF-errata.md`, `ONBF-manifest-keys.md` and `ONBF-signature-encoding.md` alone |
+| Binds | `onbf-second` (`tests/onbf-nversion/second`) and the first implementation's adapter (`tests/onbf-nversion/first`) |
+
+## 1. What this is
+
+ONBF has two parsers:
+- the first is `onbf-format`, with `onbf-merkle`, `onbf-verify` and `origin-crypto`;
+- the second is `onbf-second`, written from the four specification documents by a session that never read the first.
+
+Each side **renders** what it makes of an input as text in the form below. The comparator (`tests/onbf-nversion/compare`) requires the two renderings to be identical. Two correct parsers can never disagree about a file (ONBF-R6), so every difference is a specification bug, settled by the owner in the errata (§13 item 6).
+
+**This document is the only interface between the two sides.**
+- Each side is written from the specification and this document.
+- The adapter's author does not read `onbf-second`.
+- `onbf-second`'s author does not read the first implementation or the adapter.
+
+**Reasons are not compared.** The first side renders no reason at all, so that its error taxonomy never reaches the second side's author. The second side may end a `refused` line with ` # ` and a reason, which the comparator strips before comparing.
+
+**The adapter renders what the first implementation does.**
+- It never adds a check to match this document, and never drops one.
+- Where the first implementation makes a check this document does not list, or lacks one it does, the comparison shows the difference. That is its purpose.
+- The adapter may compute what a rendering needs and the first implementation does not return, such as a SHA-256 of bytes the first implementation accepted. It does so with the first implementation's own code (`origin-crypto`).
+- Where the first implementation cannot make a stage's checks apart from another stage's, the stage is `unimplemented` (§3.1). The adapter's author tells the coordinating session which stages those are, and why.
+
+## 2. The interface
+
+Each side is a library crate with one entry point:
+
+```rust
+pub fn render(input: &[u8], mode: &str) -> String
+```
+
+- The first side is the package `onbf-first`, in `tests/onbf-nversion/first`.
+- The second side is `onbf-second`.
+- `render` never panics, never reads or writes a file, and is deterministic. A panic is a finding of its own.
+- An unknown `mode` returns the single line `mode unknown`.
+
+### 2.1 Modes
+
+| Mode | Input | Stages rendered |
+|---|---|---|
+| `image` | A top-level image. Integrity 3 is refused (C11). | all seven, in order (§4) |
+| `nested` | An image its caller declares nested in a verified parent, as a PKG's PAYLOAD (C11) | all seven |
+| `manifest-P` | A bare OCBOR-1 manifest. `P` is a profile ID, 1–8, in decimal: the schema it is read against. | `manifest`, without its cross-checks |
+| `sigblock` | A bare signature block: the generic rules only, with no header to compare against and no V2 | `sigblock` |
+| `merkle` | The content of one section, 0 bytes or more | `merkle` |
+
+## 3. The text
+
+- ASCII, one record per line, each ending in LF, with no trailing spaces.
+- The first line is `onbf-verdict 1` and the second is `mode <mode>`. The stage lines follow in the order §4 gives, and the last line is `end`.
+- **Integers** are unsigned decimal with no leading zeros.
+- **Byte strings** are lowercase hex, two digits a byte. An empty string is `-`.
+- **Text strings** are rendered as the lowercase hex of their UTF-8 bytes, so no input text ever lands in the verdict.
+- `sha256(x)` means the lowercase hex of SHA-256 over `x`.
+- Fields are `name=value`, in exactly the order given below, separated by one space.
+
+### 3.1 Stage lines
+
+Each stage renders exactly one result line, `<stage> <result>`:
+
+| Result | Meaning |
+|---|---|
+| `ok`, followed by its fields | Every check of the stage passed. Its detail lines follow it. |
+| `none` | `sigblock` and `relocs` only: the image has none (unsigned; no RELOCS section). It counts as `ok`. |
+| `refused` | Some check of the stage failed. No detail lines follow. |
+| `skipped` | An earlier stage was `refused`. |
+| `unimplemented` | **First side only:** the first implementation has no check that can be separated as this stage. |
+
+- A stage runs only when every earlier stage was `ok`, `none` or `unimplemented`.
+- A side that renders `unimplemented` carries on to the next stage as if the stage had passed.
+- Where the first side says `unimplemented`, the comparator compares nothing for that stage. If the second side refused it, the comparator stops comparing that input there, and reports both of these as counts.
+
+**What a refusal means.** A check fails when the input breaks a rule: a value outside its range, a size that does not fit, a digest that does not match, an arithmetic overflow, or bytes that run out. A failed check is a refusal, never a panic and never a partial result (ONBF §12).
+
+## 4. Stages in the modes `image` and `nested`
+
+The order is ONBF-R1's:
+1. the fixed header and table;
+2. the digest over them;
+3. the signature block;
+4. each section's own integrity;
+5. the manifest, which is read only after its digest has matched;
+6. the cross-checks;
+7. the relocations.
+
+A side may check in any order *inside* a stage. It must not move a check to another stage.
+
+### 4.1 `structure`: the header, the section table, the layout and the padding
+
+All of these read only the header, the table, the padding bytes and the file's length.
+
+**Header (§4.2):**
+- H1. The file holds at least 128 bytes, and bytes 0–7 are the magic.
+- H2. `format_major` is 1. Any `format_minor` is accepted (C5).
+- H3. `profile` is 1–8.
+- H4. `header_size` = 128, `header_flags` = 0, `section_table_offset` = 128, `arch` = 1, and bytes 114–127 are zero.
+- H5. `section_count` is 1–256, and the table (`128 + 128 × section_count` bytes) fits in the file.
+- H6. `signature_block_offset` = 0 requires `signature_block_size` = 0. A non-zero offset requires a size of 1 to 1,048,576 (C4).
+
+**Each section entry (§4.3, §4.4):**
+- E1. `kind` is in §4.4's table (with errata G1's `0x00F2`); any other kind is refused (C13). The kind is allowed in the header's profile by §4.4's Profiles column, read as a list of what is allowed. MERKLE is allowed in every profile; DWARF only in SYM (G1). *(Reading A12.)*
+- E2. `flags` uses bits 0–5 only, has REQUIRED set (G5), and never has both WRITE and EXECUTE.
+- E3. READ, WRITE, EXECUTE and RELRO are allowed only on a SEGMENT (C6). A SEGMENT has MAPPABLE (C6), and its permissions are exactly one of R, RW, RW + RELRO and RX (§6.1), in every profile. *(Reading A22.)*
+- E4. MAPPABLE is allowed only on SEGMENT and IMAGE_FS. *(Reading A21.)*
+- E5. `compression` is 0 or 1. It is never 1 on a MAPPABLE section (§4.3), a MANIFEST (C12) or a MERKLE (C9). With 0, `stored_size` = `content_size`. With 1, `stored_size` ≥ 1.
+- E6. `content_size` = 0 only on a SEGMENT, which then has `mem_size` > 0 (C14).
+- E7. `content_size` ≤ 2^40 (Appendix A). A MANIFEST's `content_size` is at most 1,048,576 (C12).
+- E8. **Memory (C7, G4):**
+  - A section other than a SEGMENT has `mem_offset` = 0 and `mem_size` = `content_size`. *(Reading A20: MERKLE included.)*
+  - A SEGMENT has `mem_offset` and `mem_size` multiples of 4096, `mem_size` ≥ `content_size`, and `mem_offset + mem_size` without overflow.
+- E9. **Integrity:** `integrity` is 0–3.
+  - A MAPPABLE section uses 1 or 3 (C8). A MANIFEST uses 0 (C12).
+  - A MERKLE section uses 2, and no other kind uses 2 (§4.3, C9). Under 2 the `digest` is all zero (C9).
+  - Integrity 3 is allowed only in the mode `nested`, and its `digest` is all zero (C11). *(Reading A15.)*
+- E10. **`merkle_index` (C9, C10):**
+  - Under integrity 1, a tree with no hash blocks (§4.6: content of at most 4096 bytes) has `merkle_index` = `0xFFFF_FFFF`.
+  - Otherwise, under integrity 1, it names a MERKLE section whose `stored_size` is the tree's hash-block count × 4096 (§5).
+  - Under any other integrity, `merkle_index` = `0xFFFF_FFFF`. *(Reading A19.)*
+  - Every MERKLE section is named by exactly one section. *(Reading A13: by its `merkle_index`, from anywhere in the table.)*
+- E11. Entry bytes 50–51, 56–63 and 96–127 are zero.
+
+**Across the table:**
+- T1. There is exactly one MANIFEST (§4.4).
+- T2. **SEGMENTs (G4, §6.1):**
+  - They appear in ascending memory order: each SEGMENT's `mem_offset` is at least the previous SEGMENT's `mem_offset + mem_size`.
+  - In EXE, LIB and KRN, every SEGMENT ends at or below 2^31.
+  - EXE and LIB hold 1–16 SEGMENTs. KRN holds at least one. *(Reading A11.)*
+- T3. At most one section each of STRINGS, RESOURCES, RELOCS, IMPORTS, EXPORTS, TLS, UNWIND, IMAGE_FS and DEBUG_LINK. Any number of SEGMENT, MERKLE, PAYLOAD, FIRMWARE and DWARF sections, within the other limits. *(Reading A25.)*
+
+**Layout and padding (C1–C3):**
+- L1. The first section starts at `align_up(table_end, 4096)`, where `table_end = 128 + 128 × section_count`.
+- L2. Each later section starts at `align_up(end of the previous section, a)`. Here `a` is 4096 for a MAPPABLE section and 8 otherwise, and a section's end is `file_offset + stored_size`.
+- L3. **A signed image** has `signature_block_offset = align_up(end of the last section, 8)`, and the block ends exactly at the end of the file (C3).
+- L4. **An unsigned image** ends exactly at the end of its last section. *(Reading A23.)*
+- L5. Every byte between the table's end and the first section, between sections, and between the last section and the signature block is zero (C2).
+
+**Rendered on `ok`:**
+
+```text
+structure ok minor=<format_minor> profile=<profile> sections=<section_count> sig_offset=<n> sig_size=<n> content_digest=<hex>
+section <i> kind=<n> flags=<n> file_offset=<n> stored_size=<n> content_size=<n> mem_offset=<n> mem_size=<n> compression=<n> integrity=<n> merkle_index=<n> digest=<hex>
+```
+
+There is one `section` line per entry, in table order. `kind` and `flags` are decimal, like every integer.
+
+### 4.2 `digest`: the content digest (§4.5)
+
+- D1. SHA-512 over `header[0..32] ‖ header[112..128] ‖ section table` equals `content_digest`.
+
+Rendered: `digest ok`.
+
+### 4.3 `sigblock`: the signature block (§7.1; signature encodings S1–S3; errata O1, V1, V2)
+
+An unsigned image renders `sigblock none`. Otherwise the block is `file[signature_block_offset ..]`.
+
+- B1. The block starts with the 8 bytes `ONBFSIG1`, then a le32 version of 1, then a le32 `entry_count` of 1–8.
+- B2. **Each entry** is a le32 `entry_size` followed by one OCBOR-1 map (§5 here) of exactly `entry_size` bytes. The entries end exactly at the block's end. *(Reading A10: `entry_size` counts the map, not its own four bytes.)*
+- B3. **The entry map's keys:**
+  - 1 `role`, 2 `suite`, 3 `key_id`, 4 `chain`, 5 `statement`, 6 `sig_ed25519` and 7 `sig_mldsa` are all present. *(Reading A8.)*
+  - Key 8, `log_proof`, is absent. *(Reading A7: "reserved" in v1.)*
+  - Keys 9–999 are refused; keys ≥ 1000 are skipped (the registry's policy, which the signature encodings follow).
+- B4. **The entry's values:**
+  - `role` is 1–5 (S1) and `suite` is 1–2 (S2).
+  - `suite` is the one its role requires: 1 for roles 1–3, 2 for roles 4–5 (S2, §7.2). *(Reading A17.)*
+  - `key_id` is a 32-byte string. `chain` is an array, and it is empty: a non-empty chain is refused (V1).
+  - `sig_ed25519` is 64 bytes, and `sig_mldsa` is 3,309 bytes under suite 1 or 4,627 under suite 2.
+- B5. **The statement** is a map whose keys are 0–6, all present; keys 7–999 are refused and keys ≥ 1000 skipped.
+  - `format` = 1; `profile` is 1–8; `content_digest` is a 64-byte string.
+  - `id` is non-empty text of printable ASCII, 0x20–0x7E (O1).
+  - `version` is text matching SemVer 2.0.0's grammar. *(Reading A6.)*
+  - `role` equals the entry's `role`; `claimed_signing_time` is an unsigned integer.
+- B6. **Image modes only:**
+  - each statement's `profile` equals the header's `profile`, and its `content_digest` equals the header's `content_digest`;
+  - a KRN block has exactly one entry, with role 4 (V2).
+- B7. No signature is verified, on either side: that is `origin-crypto`'s work (§13 items 1–2). This stage renders what the block *says*.
+
+**Rendered on `ok`:**
+
+```text
+sigblock ok entries=<entry_count>
+entry <i> role=<n> suite=<n> key_id=<hex> profile=<n> content_digest=<hex> id=<hex> version=<hex> signing_time=<n> statement=<sha256(statement bytes)> sig_ed25519=<hex> sig_mldsa=<sha256(sig_mldsa)>
+```
+
+The statement bytes are the exact encoded bytes of the value under key 5. There is one `entry` line per entry, in order.
+
+### 4.4 `integrity`: each section's own digest or Merkle root
+
+Each section, in table order:
+
+| `integrity` | Compression | Check | Rendered |
+|---|---|---|---|
+| 0 | 0 | SHA-256 of the content equals `digest` | `integrity <i> sha256` |
+| 0 or 1 | 1 | none: decompression is out of scope (§6) | `integrity <i> unchecked` |
+| 1 | 0 | The Merkle root of §4.6 over the content (`content_size` bytes; reading A14) equals `digest`. When the tree has hash blocks, the MERKLE section that `merkle_index` names holds exactly those blocks, highest level first (R3). | `integrity <i> merkle levels=<L> blocks=<B>` |
+| 2 | 0 | none of its own: checked through the section that names it | `integrity <i> store` |
+| 3 | — | none: covered by the parent (C11) | `integrity <i> parent` |
+
+Rendered: `integrity ok`, then one `integrity <i> …` line per section.
+
+### 4.5 `manifest`: the MANIFEST section's content, then its cross-checks
+
+**OCBOR-1 (§5, R5)**, which also binds the signature block's entry maps and statements:
+- O1. The input is exactly one data item, with nothing after it.
+- O2. **Allowed:** major types 0–5 with definite lengths, and the simple values 20, 21 and 22 (`false`, `true`, `null`) in their one-byte form. **Refused:** floats, tags, `undefined`, indefinite lengths, additional-information values 28–31, and two-byte simple values.
+- O3. Every integer, length and count uses its shortest form (RFC 8949 §4.2.1).
+- O4. Text is valid UTF-8, at most 65,536 bytes. *(Reading A18.)* NFC is not checked: KRN's and SYM's text is ASCII by R4 and G1, and the other profiles have no text fields.
+- O5. **Map keys** are unsigned integers, in strictly ascending order. This holds for every map, including those inside skipped extension values. *(Reading A9.)*
+- O6. **Depth** is at most 16. The outermost container is depth 1, and an empty container still counts (R5).
+- O7. Each container holds at most 65,536 items, counting elements in an array and pairs in a map (R5).
+- O8. A skipped value (under a key ≥ 1000) must still meet O2–O7, and counts toward the depth and item limits. *(Reading A9.)*
+
+**The schema (key registry; K1–K3; R4; G1):** the top level is a map whose key 0, `schema`, is 1 (K2).
+
+- **KRN (6).**
+  - Keys 0, 1, 2, 3, 4, 5 and 24 are required. Every other key below 1000 is refused.
+  - `build_id` is 32 bytes and `cpu_features` an unsigned integer with bits 6–63 clear (K3). `entry` is an unsigned integer, and `boot_info_abi` an array of exactly two unsigned integers.
+  - `toolchain` is a map with all four sub-keys *(reading A2)*:
+    - `rustc` and `llvm` are non-empty printable ASCII (R4);
+    - `rustc_commit` is exactly 40 lowercase hex digits;
+    - `flags_digest` is 32 bytes.
+  - `cet` is a map with both sub-keys *(reading A3)*: `shstk` is a boolean, and `ibt` is `false`.
+  - In these nested maps, too, other keys below 1000 are refused and keys ≥ 1000 skipped.
+- **SYM (8).**
+  - Keys 0, 1 and 25 are required, and key 2 is optional, as in KRN. Every other key below 1000 is refused.
+  - `dwarf_sections` is an array of two-element arrays `[unsigned integer, text]`, with strictly ascending indices. Each name is one of G1's eleven, and each name appears at most once.
+- **EXE, LIB, APP, PKG, DRV and SYS (1–5, 7).** Only key 0, and keys ≥ 1000. *(Reading A1, flagged below.)*
+
+**Reading A1: an inconsistency in the key registry, flagged for the owner.**
+- The registry's "Top-level keys" table lists EXE and LIB under keys 1–5 (and keys 6–23 as reserved for EXE and LIB fields).
+- Its "Profile requirements" table gives EXE and LIB only key 0, with no optional keys ("—").
+- Both cannot hold. This document reads the second table, so an EXE or LIB manifest with key 1 is refused. The owner's ruling may change this line.
+
+**Cross-checks (`image` and `nested` only; none in `manifest-P`):**
+- X1. KRN: `build_id` equals SHA-256 over the contents of every SEGMENT, concatenated in table order (key registry, key 1). *(Reading A5.)*
+- X2. KRN: `entry` lies in `[mem_offset, mem_offset + content_size)` of a SEGMENT with READ and EXECUTE. *(Reading A4: the file-backed bytes, as P3 rules for the ELF input.)*
+- X3. SYM: every `dwarf_sections` index names a DWARF section, and every DWARF section is named. *(Reading A26.)*
+
+**Rendered on `ok`:**
+
+```text
+manifest ok schema=1                                    EXE, LIB, APP, PKG, DRV, SYS
+manifest ok schema=1 build_id=<hex> rustc=<hex> rustc_commit=<hex> llvm=<hex> flags_digest=<hex> cpu_features=<n> shstk=<0|1> ibt=0 entry=<n> boot_info_abi=<major>,<minor>    KRN
+manifest ok schema=1 build_id=<hex> toolchain=none      SYM without key 2
+manifest ok schema=1 build_id=<hex> rustc=<hex> rustc_commit=<hex> llvm=<hex> flags_digest=<hex>    SYM with key 2
+dwarf <index> <name as hex>                             SYM: one line per pair, in order
+```
+
+Extension keys (≥ 1000) are not rendered, on either side.
+
+### 4.6 `relocs`: the RELOCS section's content (§6.1; errata P5, P7)
+
+Without a RELOCS section, the line is `relocs none`. With a compressed RELOCS section, it is `relocs unchecked`.
+
+ONBF names the encoding only as "RELR-style": "an address word followed by bitmap words that cover the next 63 slots" (§6.1), in "the greedy SHT_RELR encoding" (P7). *Reading A24, a gap the coordinating session records:*
+
+- R1. The content is a sequence of le64 words, so `content_size` is a multiple of 8.
+- R2. **Words.** A word with bit 0 clear is an *address*: a slot at that RVA. The next base is the address + 8. A word with bit 0 set is a *bitmap*: each set bit `k` of 1–63 is a slot at `base + 8 × (k − 1)`, and the next base is `base + 8 × 63`. The first word is an address.
+- R3. **Address words** are multiples of 8. All arithmetic is checked; an overflow is refused.
+- R4. **Slots strictly ascend** (P5). An address word after the first is at least the running base.
+- R5. **Greedy (P7):**
+  - No bitmap word is empty (exactly 1).
+  - An address word after the first is at least the running base + 8 × 63, so that no bitmap could have covered it.
+- R6. **Targets (§6.1).** Every slot's eight bytes lie inside `[mem_offset, mem_offset + mem_size)` of one SEGMENT with WRITE (RW, with or without RELRO). Its 8-byte alignment follows from R2 and R3.
+
+Rendered: `relocs ok slots=<count> slots_sha256=<sha256 of every slot RVA as le64, in ascending order>`.
+
+## 5. The modes `merkle`, `manifest-P` and `sigblock`
+
+**`merkle`:** the input is a section's content, `n` bytes, and the stage computes §4.6's tree over it.
+
+- `d = ceil(n / 4096)` data blocks, with no data block for `n = 0`. At most one data block means no hash blocks and `levels` = 0. Otherwise, each level packs the previous level's hashes 128 to a block, until one hash is left. `levels` is the number of hash-block levels (G3), and `blocks` their total.
+- Leaves are `SHA-256(0x00 ‖ le64(i) ‖ block_i)`. Nodes are `SHA-256(0x01 ‖ le8(L) ‖ le64(j) ‖ hash_block_j)`, with L the level being produced (G2). Padding is hashed as part of each full block (R2).
+- The root is `SHA-256("ONBF-MERKLE-1" ‖ le64(n) ‖ le8(levels) ‖ top)` (R1). For empty content, `top` is 32 zero bytes.
+- The store is every hash block, highest level first, ascending within a level (R3).
+
+Rendered: `merkle ok content_size=<n> levels=<L> blocks=<B> root=<hex> store_sha256=<sha256(store), or - when B = 0>`.
+
+**`manifest-P` and `sigblock`:** §4.5 without the cross-checks, and §4.3 without B6, each the only stage rendered.
+
+## 6. Out of scope, on both sides
+
+- Ed25519 and ML-DSA verification, trust stores and certificate chains, beyond V1's refusal of a non-empty chain.
+- zstd: the integrity of compressed sections, and so the decompression-bomb case.
+- NFC normalization.
+- The contents of IMAGE_FS, PAYLOAD (beyond its rendering as an input in `nested` mode), IMPORTS, EXPORTS, TLS, UNWIND, DEBUG_LINK, STRINGS, RESOURCES, FIRMWARE and DWARF, which the specification gives no byte layout.
+- What belongs to a caller's policy: developer mode, trusted time, which `boot_info_abi` major a loader provides, and the key `id` of V3.
+
+## 7. The corpus files
+
+- Every corpus file is listed in `tests/onbf-nversion/corpus/INDEX`, one per line, as `<mode> <path relative to corpus/>`, sorted by path.
+- The comparator also reads the fuzz seeds:
+  - `tests/fuzz/seeds/onbf_image` as `image`;
+  - `tests/fuzz/seeds/ocbor` as `manifest-6`;
+  - `tests/fuzz/seeds/signature` as `sigblock`.
+- It also reads the images `cargo xtask build` writes, and it generates its mutation sweeps from all of these at run time.
+
+## 8. Readings this document applies
+
+Each is a place where the specification leaves room. The owner settles them for ONBF v1.0. Until then, `onbf-second` follows the reading written here, and the comparison shows where the first implementation reads it otherwise:
+- A1, A2, A3, A4, A5, A6, A7, A8 and A9;
+- A10, A11, A12, A13, A14 and A15;
+- A16, which is §4.3's `sigblock none`: an unsigned image is the caller's policy, not the parser's;
+- A17, A18, A19, A20, A21, A22, A23, A24, A25 and A26.
+
+The full list, with the clause each reading comes from, is kept with TASKS item 164's hand-over.
