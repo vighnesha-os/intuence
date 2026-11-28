@@ -861,17 +861,18 @@ fn cuts(base: &Input, out: &mut dyn FnMut(&Input)) {
     at.extend([end.saturating_sub(1), end, end + 1]);
     for i in 0..(end.saturating_sub(128)) / 128 {
         let e = 128 + 128 * i;
+        // A corpus member's offsets may be anything, up to u64::MAX.
         let off = read(f, e + 8, 8) as usize;
         let stored = read(f, e + 16, 8) as usize;
         let stop = off.saturating_add(stored);
         for p in [
             off.saturating_sub(1),
             off,
-            off + 1,
+            off.saturating_add(1),
             stop.saturating_sub(1),
             stop,
-            stop + 1,
-            stop + 8,
+            stop.saturating_add(1),
+            stop.saturating_add(8),
         ] {
             at.push(p);
         }

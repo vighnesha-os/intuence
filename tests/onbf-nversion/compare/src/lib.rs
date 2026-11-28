@@ -428,8 +428,8 @@ impl Runner {
         let (first, second) = (self.first, self.second);
         r.inputs += 1;
         *r.by_source.entry(input.source).or_default() += 1;
-        let a = std::panic::catch_unwind(|| first(&input.bytes, &input.mode));
-        let b = std::panic::catch_unwind(|| second(&input.bytes, &input.mode));
+        let a = guarded(first, input);
+        let b = guarded(second, input);
         let (a, b) = match (a, b) {
             (Ok(a), Ok(b)) => (a, b),
             (a, b) => {
@@ -461,6 +461,27 @@ impl Runner {
             r.disagreements.push(d);
         }
     }
+}
+
+thread_local! {
+    /// Whether this thread is inside a side's `render`, where a panic is a finding the runner
+    /// catches and reports, so its hook's text is kept out of the report.
+    static RENDERING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether this thread is inside a side's `render` ([`Runner::one`]). A panic hook prints a
+/// panic only outside one: a panic in the comparison's own code is not caught, and must say where
+/// it is.
+pub fn rendering() -> bool {
+    RENDERING.with(std::cell::Cell::get)
+}
+
+/// One side's `render` of `input`, with a panic caught.
+fn guarded(side: Render, input: &Input) -> std::thread::Result<String> {
+    RENDERING.with(|r| r.set(true));
+    let v = std::panic::catch_unwind(|| side(&input.bytes, &input.mode));
+    RENDERING.with(|r| r.set(false));
+    v
 }
 
 /// [`Runner`] over a list of inputs.

@@ -16,6 +16,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
 use crate::sweep::{self, Level};
@@ -32,28 +33,40 @@ pub fn first_side_landed() -> bool {
     first_side().is_some()
 }
 
-/// Keeps the default panic hook's text out of the report while the sides render, and puts the
-/// caller's hook back however the run ends (the review's R164-8).
+/// Keeps the caller's panic hook's text out of the report while a side renders, where the runner
+/// catches the panic and reports it, and lets the hook print any other panic: one in the
+/// comparison's own code is not caught, and must say where it is. Puts the caller's hook back
+/// however the run ends (the review's R164-8).
 /// A panic hook, as `std::panic::take_hook` returns it.
-type Hook = Box<dyn Fn(&std::panic::PanicHookInfo<'_>) + Sync + Send + 'static>;
+type Hook = dyn Fn(&std::panic::PanicHookInfo<'_>) + Sync + Send + 'static;
 
-struct QuietPanics(Option<Hook>);
+struct QuietPanics(Option<Arc<Box<Hook>>>);
 
 impl QuietPanics {
     fn new() -> Self {
-        let previous = std::panic::take_hook();
-        std::panic::set_hook(Box::new(|_| {}));
+        let previous = Arc::new(std::panic::take_hook());
+        let inner = Arc::clone(&previous);
+        std::panic::set_hook(Box::new(move |info| {
+            if !crate::rendering() {
+                inner(info);
+            }
+        }));
         Self(Some(previous))
     }
 }
 
 impl Drop for QuietPanics {
     fn drop(&mut self) {
-        // `set_hook` may not be called while the thread panics.
+        // `set_hook` and `take_hook` may not be called while the thread panics: the forwarding
+        // hook then stays, and still prints every panic outside a render.
         if let Some(previous) = self.0.take()
             && !std::thread::panicking()
         {
-            std::panic::set_hook(previous);
+            drop(std::panic::take_hook());
+            std::panic::set_hook(match Arc::try_unwrap(previous) {
+                Ok(hook) => hook,
+                Err(shared) => Box::new(move |info| shared(info)),
+            });
         }
     }
 }
