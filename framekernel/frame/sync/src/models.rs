@@ -4787,6 +4787,7 @@ fn balance_neither_misses(stale: bool) {
                 runnable: 2,
                 waiting: 1,
                 load: 16,
+                lightest: 8,
             };
             balance::publish_then_find_idle(
                 0,

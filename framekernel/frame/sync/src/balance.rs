@@ -1,5 +1,5 @@
 //! What the processors publish to each other for load balancing (ADR-0020 S7; TASKS item 98): each
-//! processor's own element, two masks of hints, and the two searches that read them.
+//! processor's own element, three masks of hints, and the searches that read them.
 //!
 //! Balancing in version 1 is by pulls: a processor about to idle takes a thread from a processor
 //! that has one waiting (the idle pull), and a processor that has one waiting tells an idle one
@@ -16,16 +16,23 @@
 //!   it when it starts a thread ([`Element::leave_idle`]).
 //! - **`load`**: written by whoever holds this processor's run-queue lock, at a census of the
 //!   queue ([`Element::publish`]): how many contexts are runnable, how many threads balancing may
-//!   take are ready and not running, and the weights' sum scaled by the processor's capacity.
+//!   take are ready and not running, the weights' sum scaled by the processor's capacity, and the
+//!   lightest weight among those waiting.
 //!
 //! # The hints
 //!
-//! Two [`Hints`] ([`Masks`]), one bit a processor: who may be idle, and who may have a thread waiting
-//! (crowded). They let a search skip every processor that has nothing to say with a few loads.
-//! They are written lazily: a bit is set only if it is clear, and cleared only by its processor's
-//! tick, when it is wrong ([`Element::settle`]). So a processor that idles and wakes many times a
-//! tick writes a line the others share at most twice a tick. A set bit promises nothing: a search
-//! confirms it in the element.
+//! Three [`Hints`] ([`Masks`]), one bit a processor: who may be idle, who may have a thread waiting
+//! (crowded), and which idle processors hold the periodic pull back (`held_back`). They let a
+//! search skip every processor that has nothing to say with a few loads. They are written lazily:
+//! a bit is set only if it is clear. `idle` and `crowded` are cleared only by their processor's
+//! tick, when they are wrong ([`Element::settle`]), so a processor that idles and wakes many
+//! times a tick writes a line the others share at most twice a tick. A set bit promises nothing:
+//! a search confirms it in the element.
+//!
+//! `held_back` is set and cleared by its processor's idle pass (the kernel's `sched::pull`, "The
+//! periodic pull"), and cleared by its tick too once the processor is not idle. A busy processor
+//! reads it with one load of each word and makes no periodic pull while any bit is set: it is a
+//! hint as the others are, and a stale read costs one look more or one fewer.
 //!
 //! # Neither misses the other
 //!
@@ -79,6 +86,10 @@ pub struct Load {
     pub waiting: u8,
     /// The runnable contexts' weights, times 1024 over the processor's capacity (ADR-0020 S9).
     pub load: u32,
+    /// The lightest weight among the threads counted in `waiting`, unscaled; 0 when none waits.
+    /// A periodic look needs the waiting thread's weight to apply S7.3's rule, and the lightest
+    /// is the one a move needs the smallest difference for ([`busiest`]).
+    pub lightest: u16,
 }
 
 // Only its name: the kernel's no-panic check refuses formatting beyond `write_str` in this crate's
@@ -92,9 +103,12 @@ impl core::fmt::Debug for Load {
 
 impl Load {
     /// One word: the load in bits 0 to 31, the runnable count in bits 32 to 39, the waiting count
-    /// in bits 40 to 47.
+    /// in bits 40 to 47, the lightest waiting weight in bits 48 to 63.
     const fn pack(self) -> u64 {
-        (self.load as u64) | ((self.runnable as u64) << 32) | ((self.waiting as u64) << 40)
+        (self.load as u64)
+            | ((self.runnable as u64) << 32)
+            | ((self.waiting as u64) << 40)
+            | ((self.lightest as u64) << 48)
     }
 
     const fn unpack(word: u64) -> Self {
@@ -103,6 +117,7 @@ impl Load {
             load: word as u32,
             runnable: (word >> 32) as u8,
             waiting: (word >> 40) as u8,
+            lightest: (word >> 48) as u16,
         }
     }
 
@@ -177,11 +192,12 @@ impl Element {
     }
 
     /// Clears the hints of processor `cpu` that are wrong: `crowded` if its last census found no
-    /// thread waiting, `idle` if it is not idle. Its own processor only, at its tick, holding its
-    /// queue's lock: at most one write of each mask a tick.
+    /// thread waiting, `idle` and `held_back` if it is not idle. Its own processor only, at its
+    /// tick, holding its queue's lock: at most one write of each mask a tick.
     pub fn settle(&self, cpu: usize, masks: &Masks) {
         if !self.idle.load(Relaxed) {
             masks.idle.clear(cpu);
+            masks.held_back.clear(cpu);
         }
         if Load::unpack(self.load.load(Relaxed)).waiting == 0 {
             masks.crowded.clear(cpu);
@@ -272,12 +288,17 @@ impl Hints {
     }
 }
 
-/// The machine's two masks of hints: who may be idle, and who may have a thread waiting.
+/// The machine's three masks of hints: who may be idle, who may have a thread waiting, and who
+/// holds the periodic pull back.
 pub struct Masks {
     /// The processors whose idle flow may be halted.
     pub idle: Hints,
     /// The processors that may have a thread balancing may take, ready and not running.
     pub crowded: Hints,
+    /// The idle processors whose passes last found nothing to take for a reason the periodic
+    /// pull's moves create: a waiting thread refused as cache-hot (ADR-0020 S7's note of
+    /// 2026-11-28). While any bit is set, no processor makes a periodic pull.
+    pub held_back: Hints,
 }
 
 impl core::fmt::Debug for Masks {
@@ -287,13 +308,14 @@ impl core::fmt::Debug for Masks {
 }
 
 impl Masks {
-    /// Both masks for `processors` processors, every bit clear; `None` if the memory cannot be
-    /// had. Inlined, as [`Hints::new`] is, and for the same reason.
+    /// The three masks for `processors` processors, every bit clear; `None` if the memory cannot
+    /// be had. Inlined, as [`Hints::new`] is, and for the same reason.
     #[inline]
     pub fn new(processors: usize) -> Option<Self> {
         Some(Self {
             idle: Hints::new(processors)?,
             crowded: Hints::new(processors)?,
+            held_back: Hints::new(processors)?,
         })
     }
 }
@@ -424,12 +446,14 @@ pub fn choose<'a>(
     None
 }
 
-/// The processor a busy processor `me`, whose own load is `mine`, looks at for its periodic pull
-/// (ADR-0020 S7.3): at the narrowest of its levels that `due` marks and that has one, the crowded
-/// processor with a surplus ([`Load::has_surplus`]) and the highest load, among the level's group
-/// outside `me`'s narrower group (its sibling groups), whose load exceeds `mine` by more than
-/// `least`, the smallest weight a thread can have, scaled as loads are. A pair closer than that
-/// cannot be evened by a move, so it is not worth a look under the locks.
+/// The processor a busy processor `me` looks at for its periodic pull (ADR-0020 S7.3): at the
+/// narrowest of its levels that `due` marks and that has one, the crowded processor with a
+/// surplus ([`Load::has_surplus`]) and the highest load, among the level's group outside `me`'s
+/// narrower group (its sibling groups), whose published word `worth(load, level)` accepts. The
+/// caller's `worth` is S7.3's rule applied to that word: whether the load exceeds its own by more
+/// than the lightest waiting thread's weight ([`Load::lightest`]), scaled by its capacity, or by
+/// half as much again at a level that crosses a node. A source no move could even out is then
+/// never looked at under the locks.
 ///
 /// `levels` are `me`'s groups, narrowest first, as [`choose`] takes them. A narrower level's
 /// processors are not looked at again at a wider one: S10's periods divide each other, so a due
@@ -437,21 +461,18 @@ pub fn choose<'a>(
 /// `allowed(cpu, level)` is the caller's own refusals. A tie goes as [`choose`]'s does.
 ///
 /// The published words are hints; the caller decides again under both queue locks.
-#[allow(clippy::too_many_arguments)]
 pub fn busiest<'a>(
     me: u32,
-    mine: u32,
-    least: u32,
     crowded: &Hints,
     levels: &[&[u32]],
     due: impl Fn(usize) -> bool,
     element: impl Fn(u32) -> Option<&'a Element>,
     allowed: impl Fn(u32, usize) -> bool,
+    worth: impl Fn(Load, usize) -> bool,
 ) -> Option<Victim> {
     if !crowded.any() {
         return None;
     }
-    let floor = u64::from(mine) + u64::from(least);
     for (level, members) in levels.iter().enumerate() {
         if !due(level) {
             continue;
@@ -472,7 +493,7 @@ pub fn busiest<'a>(
             let Some(load) = element(cpu).map(Element::load) else {
                 continue;
             };
-            if !load.has_surplus() || u64::from(load.load) <= floor {
+            if !load.has_surplus() || !worth(load, level) {
                 continue;
             }
             let after = cpu.wrapping_sub(me).wrapping_sub(1);
@@ -561,14 +582,31 @@ pub fn take_within<T>(lock: &SpinLock<T>, tries: u32) -> Option<SpinGuard<'_, T>
 mod tests {
     use super::*;
 
+    /// Each waiting thread of the default weight, 8, unless `lightened` names a processor and the
+    /// lightest weight among its waiting threads.
     fn loaded(elements: &[Element], crowded: &Hints, loads: &[(u8, u8, u32)]) {
+        lightened(elements, crowded, loads, None);
+    }
+
+    fn lightened(
+        elements: &[Element],
+        crowded: &Hints,
+        loads: &[(u8, u8, u32)],
+        light: Option<(usize, u16)>,
+    ) {
         for (cpu, &(runnable, waiting, load)) in loads.iter().enumerate() {
+            let lightest = match light {
+                Some((at, weight)) if at == cpu => weight,
+                _ if waiting == 0 => 0,
+                _ => 8,
+            };
             elements[cpu].publish(
                 cpu,
                 Load {
                     runnable,
                     waiting,
                     load,
+                    lightest,
                 },
                 crowded,
             );
@@ -590,11 +628,13 @@ mod tests {
                 runnable: 16,
                 waiting: 15,
                 load: u32::MAX,
+                lightest: u16::MAX,
             },
             Load {
                 runnable: 2,
                 waiting: 1,
                 load: 16 * 1024,
+                lightest: 1024,
             },
         ] {
             assert_eq!(Load::unpack(load.pack()), load);
@@ -605,6 +645,7 @@ mod tests {
                 runnable,
                 waiting,
                 load: 8,
+                lightest: 8,
             }
             .has_surplus()
         };
@@ -676,8 +717,25 @@ mod tests {
         assert!(!rate.spent());
     }
 
+    /// ADR-0020 S7.3's rule as the kernel applies it to a published word, at equal capacity: the
+    /// source's load exceeds `mine` by more than its lightest waiting thread's weight, or by half
+    /// as much again at the level `crossing`, if any.
+    fn rule(mine: u32, crossing: Option<usize>) -> impl Fn(Load, usize) -> bool {
+        move |load: Load, level: usize| {
+            let weight = u64::from(load.lightest);
+            let threshold = if crossing == Some(level) {
+                weight * 3 / 2
+            } else {
+                weight
+            };
+            load.load
+                .checked_sub(mine)
+                .is_some_and(|difference| u64::from(difference) > threshold)
+        }
+    }
+
     /// ADR-0020 S7.3: at the narrowest due level, the heaviest sibling with a surplus, and only if
-    /// it is heavier than the busy processor by more than the lightest thread.
+    /// a move of its lightest waiting thread would lower the larger of the two loads.
     #[test]
     fn a_busy_processor_looks_at_its_heaviest_sibling_at_the_narrowest_due_level() {
         let (elements, masks) = machine(8);
@@ -690,7 +748,7 @@ mod tests {
         let every = |_: usize| true;
         let w = 8;
         assert_eq!(
-            busiest(1, w, 1, crowded, &levels, every, element, any),
+            busiest(1, crowded, &levels, every, element, any, rule(w, None)),
             None
         );
         // Processor 1 runs one thread (load 8). Processor 3 holds three, processor 6 five.
@@ -710,32 +768,98 @@ mod tests {
         );
         // The nearer level that has one wins over a heavier processor farther away.
         assert_eq!(
-            busiest(1, w, 1, crowded, &levels, every, element, any),
+            busiest(1, crowded, &levels, every, element, any, rule(w, None)),
             Some(Victim { cpu: 3, level: 1 })
         );
         // With the node level not due (only the core is), nothing; with only the machine's
         // level due, processor 6, though 3 is heavier than 1 too: it was weighed at the node.
         assert_eq!(
-            busiest(1, w, 1, crowded, &levels, |l| l == 0, element, any),
+            busiest(1, crowded, &levels, |l| l == 0, element, any, rule(w, None)),
             None
         );
         assert_eq!(
-            busiest(1, w, 1, crowded, &levels, |l| l == 2, element, any),
+            busiest(1, crowded, &levels, |l| l == 2, element, any, rule(w, None)),
             Some(Victim { cpu: 6, level: 2 })
         );
-        // A processor heavier by no more than the lightest thread is not looked at.
+        // A source heavier by no more than its lightest waiting thread is not looked at.
         assert_eq!(
-            busiest(1, 24, 1, crowded, &levels, every, element, any),
+            busiest(1, crowded, &levels, every, element, any, rule(24, None)),
             Some(Victim { cpu: 6, level: 2 })
         );
         assert_eq!(
-            busiest(1, 39, 1, crowded, &levels, every, element, any),
+            busiest(1, crowded, &levels, every, element, any, rule(39, None)),
             None
         );
         // What the caller refuses is passed over.
         assert_eq!(
-            busiest(1, w, 1, crowded, &levels, every, element, |cpu, _| cpu != 3),
+            busiest(
+                1,
+                crowded,
+                &levels,
+                every,
+                element,
+                |cpu, _| cpu != 3,
+                rule(w, None)
+            ),
             Some(Victim { cpu: 6, level: 2 })
+        );
+        // Two threads of equal weight against one: no move evens them, so no look (the round's
+        // stop of 2026-11-28, where such looks held the locks on nearly every busy tick).
+        loaded(
+            &elements,
+            crowded,
+            &[(0, 0, 0), (1, 0, 8), (0, 0, 0), (2, 1, 16)],
+        );
+        assert_eq!(
+            busiest(1, crowded, &levels, |l| l == 1, element, any, rule(w, None)),
+            None
+        );
+        // The lightest waiting thread decides: one of 4 waiting beside one of 16 running is worth
+        // a look (20 - 8 > 4); one of 12 is not (12 is not more than 12).
+        lightened(
+            &elements,
+            crowded,
+            &[(0, 0, 0), (1, 0, 8), (0, 0, 0), (2, 1, 20)],
+            Some((3, 4)),
+        );
+        assert_eq!(
+            busiest(1, crowded, &levels, |l| l == 1, element, any, rule(w, None)),
+            Some(Victim { cpu: 3, level: 1 })
+        );
+        lightened(
+            &elements,
+            crowded,
+            &[(0, 0, 0), (1, 0, 8), (0, 0, 0), (2, 1, 20)],
+            Some((3, 12)),
+        );
+        assert_eq!(
+            busiest(1, crowded, &levels, |l| l == 1, element, any, rule(w, None)),
+            None
+        );
+        // The level is the caller's to weigh: at a level that crosses a node, half as much again.
+        lightened(
+            &elements,
+            crowded,
+            &[(0, 0, 0), (1, 0, 8), (0, 0, 0), (2, 1, 20)],
+            Some((3, 8)),
+        );
+        assert_eq!(
+            busiest(1, crowded, &levels, |l| l == 1, element, any, rule(w, None)),
+            Some(Victim { cpu: 3, level: 1 }),
+            "12 is more than 8"
+        );
+        assert_eq!(
+            busiest(
+                1,
+                crowded,
+                &levels,
+                |l| l == 1,
+                element,
+                any,
+                rule(w, Some(1))
+            ),
+            None,
+            "12 is not more than 12"
         );
         // A processor with no surplus (one runnable context) is not a source, however heavy.
         loaded(
@@ -744,7 +868,7 @@ mod tests {
             &[(0, 0, 0), (1, 0, 8), (0, 0, 0), (1, 1, 99)],
         );
         assert_eq!(
-            busiest(1, w, 1, crowded, &levels, |l| l == 1, element, any),
+            busiest(1, crowded, &levels, |l| l == 1, element, any, rule(w, None)),
             None
         );
         // Itself, never; and a tie goes to the first after `me`, going round.
@@ -754,16 +878,51 @@ mod tests {
             &[(3, 2, 24), (3, 2, 99), (3, 2, 24), (3, 2, 24)],
         );
         assert_eq!(
-            busiest(1, w, 1, crowded, &levels, |l| l == 1, element, any),
+            busiest(1, crowded, &levels, |l| l == 1, element, any, rule(w, None)),
             Some(Victim { cpu: 2, level: 1 })
         );
         // Processor 2, whose core is {2, 3}: of 0 and 1, equally loaded, 0 comes first after it.
         loaded(&elements, crowded, &[(3, 2, 24), (3, 2, 24)]);
         let levels2: [&[u32]; 3] = [&[2, 3], &[0, 1, 2, 3], &all];
         assert_eq!(
-            busiest(2, w, 1, crowded, &levels2, |l| l == 1, element, any),
+            busiest(
+                2,
+                crowded,
+                &levels2,
+                |l| l == 1,
+                element,
+                any,
+                rule(w, None)
+            ),
             Some(Victim { cpu: 0, level: 1 })
         );
+    }
+
+    /// The hold on the periodic pull: set by an idle processor's pass, kept by its tick while it
+    /// is idle, and cleared by its tick once it runs a thread.
+    #[test]
+    fn a_processor_s_hold_is_cleared_by_its_tick_once_it_is_not_idle() {
+        let (elements, masks) = machine(4);
+        let element = |cpu: u32| elements.get(cpu as usize);
+        let all: Vec<u32> = (0..4).collect();
+        let near: [&[u32]; 1] = [&all];
+        assert_eq!(
+            idle_then_choose(3, &elements[3], &masks, &near, element, |_, _| true),
+            None
+        );
+        masks.held_back.set(3);
+        elements[3].settle(3, &masks);
+        assert!(
+            masks.held_back.test(3),
+            "an idle processor's tick leaves it"
+        );
+        elements[3].leave_idle();
+        assert!(masks.held_back.test(3), "until its tick");
+        elements[3].settle(3, &masks);
+        assert!(!masks.held_back.any());
+        // A processor that never went idle has none to clear, and its tick writes nothing.
+        elements[1].settle(1, &masks);
+        assert!(!masks.held_back.any() && !masks.idle.test(1));
     }
 
     /// ADR-0020 S7.1: the narrowest level first; within it, the highest load with a surplus.
@@ -868,6 +1027,7 @@ mod tests {
                 runnable: 3,
                 waiting: 2,
                 load: 24,
+                lightest: 8,
             }
             .pack(),
             Release,
@@ -914,6 +1074,7 @@ mod tests {
                 runnable: 2,
                 waiting: 1,
                 load: 16,
+                lightest: 8,
             },
             &masks,
             &levels,

@@ -82,10 +82,14 @@
 //! At a busy processor's tick, before its queue's step, with interrupts off (the timer's trap),
 //! and before the queue's lock is taken for the step (the coordinating session's rulings Q2 to Q4
 //! on the item's contract). The processor counts its own ticks; at each, its levels whose period
-//! divides the count are due (`balance::due`). If any processor is crowded, it reads its own
-//! census under its own lock, and, if it runs something, chooses at the narrowest due level that
-//! has one the heaviest crowded processor of its sibling groups whose load exceeds its own by
-//! more than the lightest thread (`origin_sync::balance::busiest`). Then one look under both
+//! divides the count are due (`balance::due`). If any processor is crowded and none holds the
+//! pull back (below), it reads its own census under its own lock, and, if it runs something,
+//! chooses at the narrowest due level that has one the heaviest crowded processor of its sibling
+//! groups whose published word S7.3's rule accepts: a load above its own by more than the
+//! lightest waiting thread's weight, scaled by its capacity, or by one and a half times that at
+//! a level that crosses a node (`origin_sync::balance::busiest`, with `Load::lightest`). A source
+//! no move could even out is never looked at under the locks (the coordinating session's ruling
+//! (c) on the round's stop of 2026-11-28). Then one look under both
 //! locks, taken as a pull takes them (one try each, in index order): it takes one thread the idle
 //! pull would take, but only one that is not cache-hot, at any level (S10), and only if moving it
 //! lowers the larger of the two loads, past one and a half times its weight where the move leaves
@@ -94,6 +98,20 @@
 //! So a busy processor evens out with its siblings to within one thread's weight, and no closer:
 //! two threads beside one are left as they are, since moving one would only swap which processor
 //! is the heavier (S7's note of 2026-11-28; the coordinating session's ruling Q1 on the contract).
+//!
+//! **The hold.** S7 has the periodic pull keep the machine fair "where every processor is busy",
+//! and that is read as its precondition, refined (S7's note of 2026-11-28; the coordinating
+//! session's ruling (b) on the round's stop). An idle processor holds every periodic pull back
+//! while its passes find nothing to take for a reason the periodic pull's moves create: a waiting
+//! thread refused as cache-hot, across a last-level cache. The periodic pull turns one long queue
+//! into many processors of two threads, and the waiting one of two that alternate is never judged
+//! cold (R98-1, above), so without the hold a processor beyond the cache could idle for good
+//! beside them (the round of 2026-11-28, on the 67-processor machine's second package). An idle
+//! processor whose passes find no crowded processor, or only threads its hard affinity or a pin
+//! keeps out, does not hold it back: the periodic pull's moves did not make that, and its next
+//! pass after a spawn, a wake-up or an affinity change judges again. The hold is one bit a
+//! processor (`Masks::held_back`), written by its own pass ([`hold`]), and cleared by its tick
+//! once it runs a thread (`Element::settle`); a busy tick reads its words before anything else.
 //!
 //! A move leaves a NUMA node only by this pull at a level that crosses one, past its larger
 //! threshold, or by the idle pull's outward search when no nearer level had a crowded processor
@@ -393,6 +411,9 @@ fn count(counter: &AtomicU64, by: u64) {
 /// raised with a relaxed add, and read for a report line ([`report`]).
 #[derive(Debug)]
 pub(crate) struct Periodic {
+    /// Ticks of processors not idle on which no look was made because an idle processor held the
+    /// periodic pull back (`Masks::held_back`; the module documentation, "The hold").
+    pub(crate) held: AtomicU64,
     /// Busy processors' ticks that looked for a victim, and of them those that found one worth a
     /// look under the locks; looks given up because a queue lock was held; looks that took
     /// nothing.
@@ -430,6 +451,7 @@ pub(crate) struct Periodic {
 
 /// The periodic pull's counts ([`Periodic`]).
 pub(crate) static PERIODIC: Periodic = Periodic {
+    held: AtomicU64::new(0),
     ticks: AtomicU64::new(0),
     chosen: AtomicU64::new(0),
     contended: AtomicU64::new(0),
@@ -556,13 +578,18 @@ pub(crate) fn report(com1: &mut Console, tsc_hz: u64) {
         of(&c.moving_sections),
     );
     let p = &PERIODIC;
+    let all_ticks: u64 = SETUP
+        .get()
+        .map_or(0, |setup| setup.ticks.iter().map(of).sum());
     let work_ticks = of(&p.work_ticks);
     let average = u128::from(of(&p.work)) * 1_000_000_000
         / u128::from(tsc_hz.max(1))
         / u128::from(work_ticks.max(1));
     let _ = writeln!(
         com1,
-        "origin-kernel: balancing: periodic pull since boot: busy ticks that looked {}, with a victim worth a look {}; pulls {} ({} leaving a node, {} cache-hot); looks that took nothing {}, skipped as busy (a queue lock held) {}, stopped {}; moves refused {}; threads passed over: the move would not lower the larger load {}, pinned {}, outside their hard affinity {}, moved too recently {}, cache-hot {}, not published {}; the idle pull's moves that left a node {}; its work on a busy processor's tick (budget B22, a trend): {} ns on average over {} ticks, the longest {} ns",
+        "origin-kernel: balancing: periodic pull since boot: ticks {} on the processors taking part, {} of them held back by an idle processor; busy ticks that looked {}, with a victim worth a look {}; pulls {} ({} leaving a node, {} cache-hot); looks that took nothing {}, skipped as busy (a queue lock held) {}, stopped {}; moves refused {}; threads passed over: the move would not lower the larger load {}, pinned {}, outside their hard affinity {}, moved too recently {}, cache-hot {}, not published {}; the idle pull's moves that left a node {}; its work on a busy processor's tick (budget B22, a trend): {} ns on average over {} ticks, the longest {} ns",
+        all_ticks,
+        of(&p.held),
         of(&p.ticks),
         of(&p.chosen),
         of(&p.pulls),
@@ -585,13 +612,49 @@ pub(crate) fn report(com1: &mut Console, tsc_hz: u64) {
     );
 }
 
-/// The census of processor `cpu`'s queue as it is published: its counts, and its weights scaled
-/// by the processor's capacity as it is now (ADR-0020 S9).
+/// The census of processor `cpu`'s queue as it is weighed: its counts, and its weights scaled by
+/// the processor's capacity as it is now (ADR-0020 S9). The lightest waiting weight is left 0:
+/// what a queue publishes is [`published_load`], which reads it from the queue.
 fn load_of(cpu: usize, census: &Census) -> Load {
     Load {
         runnable: u8::try_from(census.runnable).unwrap_or(u8::MAX),
         waiting: u8::try_from(census.waiting.count_ones()).unwrap_or(u8::MAX),
         load: balance::scaled(census.weight, crate::capacity::current(cpu)),
+        lightest: 0,
+    }
+}
+
+/// What processor `cpu`'s queue publishes: [`load_of`] its census, with the lightest weight among
+/// its waiting threads, which a periodic look reads before any lock (`Load::lightest`). Out of
+/// the switch's way: a balancing path's census only.
+fn published_load(cpu: usize, queue: &RunQueue<Placed>, census: &Census) -> Load {
+    let mut waiting = census.waiting;
+    let mut lightest = 0u32;
+    while waiting != 0 {
+        let slot = waiting.trailing_zeros() as usize;
+        waiting &= waiting - 1;
+        let weight = queue.weight(slot);
+        lightest = if lightest == 0 {
+            weight
+        } else {
+            lightest.min(weight)
+        };
+    }
+    Load {
+        lightest: u16::try_from(lightest).unwrap_or(u16::MAX),
+        ..load_of(cpu, census)
+    }
+}
+
+/// Writes this processor's hold on the periodic pull (`Masks::held_back`; the module
+/// documentation, "The hold") as its idle pass found it: `Some(true)`, held; `Some(false)`,
+/// released; `None`, as it was. Its own idle flow only. Each mask's word is written only if the
+/// bit changes.
+fn hold(setup: &Setup, cpu: usize, found: Option<bool>) {
+    match found {
+        Some(true) => setup.masks.held_back.set(cpu),
+        Some(false) => setup.masks.held_back.clear(cpu),
+        None => {}
     }
 }
 
@@ -692,16 +755,21 @@ fn pass(
         || crate::capacity::current(index) == 0
         || pinned::withdrawn()
     {
+        hold(setup, index, Some(false));
         halt();
         return false;
     }
     count(&COUNTS.passes, 1);
     let mut tried = [u32::MAX; TRIES];
     let (mut looked, mut cleared) = (0, false);
+    // What this pass's looks found for the hold ([`hold`]).
+    let mut found = None;
     // The processor this pass asked, if it asked one: the last section looks at it again.
     let mut asked: Option<u32> = None;
     // A look at the victim `choose` finds, in a section of its own.
-    let look = |tried: &[u32; TRIES], owed: &mut Option<(pinned::Trigger, CpuIndex)>| {
+    let look = |tried: &[u32; TRIES],
+                owed: &mut Option<(pinned::Trigger, CpuIndex)>,
+                found: &mut Option<bool>| {
         cpu::without_interrupts_off(|off| {
             let began = rdtsc();
             let allowed = |cpu: u32, _: usize| {
@@ -713,13 +781,13 @@ fn pass(
                 return Step::None;
             };
             let mut carried = 0;
-            let pulled = pull_from(off, me, victim, setup, owed, &mut carried);
+            let pulled = pull_from(off, me, victim, setup, owed, &mut carried, found);
             sectioned(rdtsc().saturating_sub(began), carried);
             Step::Looked(victim.cpu, pulled)
         })
     };
     while looked < TRIES {
-        let (cpu, pulled) = match look(&tried, owed) {
+        let (cpu, pulled) = match look(&tried, owed, &mut found) {
             Step::Looked(cpu, pulled) => (cpu, pulled),
             Step::None => {
                 // Every crowded processor left is one this flow passes over: they all get
@@ -730,6 +798,10 @@ fn pass(
                     continue;
                 }
                 count(&COUNTS.no_victim, u64::from(looked == 0));
+                // No crowded processor at all: nothing here for the periodic pull to have made.
+                if looked == 0 {
+                    found.get_or_insert(false);
+                }
                 break;
             }
         };
@@ -738,8 +810,15 @@ fn pass(
         }
         looked += 1;
         match settle_look(cpu, pulled, own, held) {
-            Then::Run => return finish(start, true, owed),
-            Then::Halt => return finish(start, false, owed),
+            // Running a thread, or halting with moves withdrawn or no room: no hold either way.
+            Then::Run => {
+                hold(setup, index, Some(false));
+                return finish(start, true, owed);
+            }
+            Then::Halt => {
+                hold(setup, index, Some(false));
+                return finish(start, false, owed);
+            }
             Then::Next => {}
             Then::Ask(cpu, apic_id) => {
                 // The section has ended: the ask goes out with interrupts on, and this processor
@@ -753,7 +832,7 @@ fn pass(
     // The last section, twice at most: a second only after the first asked a processor, whose
     // answer the second then looks for.
     for _ in 0..2 {
-        match last(me, setup, start, &tried, asked, owed) {
+        match last(me, setup, start, &tried, asked, owed, &mut found) {
             Last::Run => return true,
             Last::Idled => return false,
             Last::Ask(cpu, apic_id) => {
@@ -835,6 +914,7 @@ fn last(
     tried: &[u32; TRIES],
     asked: Option<u32>,
     owed: &mut Option<(pinned::Trigger, CpuIndex)>,
+    holding: &mut Option<bool>,
 ) -> Last {
     let index = me.index().get();
     let (Some(own), Some(levels), Some(held), Ok(mine)) = (
@@ -857,7 +937,7 @@ fn last(
                 published::idle_then_choose(mine, own, &setup.masks, levels, element, allowed);
             let mut carried = 0;
             let then = found.map(|victim| {
-                let pulled = pull_from(off, me, victim, setup, owed, &mut carried);
+                let pulled = pull_from(off, me, victim, setup, owed, &mut carried, holding);
                 settle_look(victim.cpu, pulled, own, held)
             });
             sectioned(rdtsc().saturating_sub(began), carried);
@@ -866,6 +946,11 @@ fn last(
         COUNTS
             .longest_pass
             .fetch_max(rdtsc().saturating_sub(start), Relaxed);
+        // The hold, written before the halt so that it stands while this processor idles.
+        match then {
+            Some(Then::Run | Then::Halt) => hold(setup, index, Some(false)),
+            _ => hold(setup, index, *holding),
+        }
         match then {
             Some(Then::Run) => Last::Run,
             Some(Then::Ask(cpu, apic_id)) => Last::Ask(cpu, apic_id),
@@ -924,6 +1009,8 @@ fn take<T>(lock: &SpinLock<T>) -> Option<SpinGuard<'_, T>> {
 }
 
 /// Pulls one thread from `victim` to this processor, if it holds one this processor may take.
+/// What a look that takes nothing finds for the periodic pull's hold goes into `holding`
+/// ([`hold`]).
 fn pull_from(
     off: InterruptsOff<'_>,
     me: ThisCpu<'_>,
@@ -931,6 +1018,7 @@ fn pull_from(
     setup: &Setup,
     owed: &mut Option<(pinned::Trigger, CpuIndex)>,
     carried: &mut u64,
+    holding: &mut Option<bool>,
 ) -> Pull {
     let to = me.index();
     let (Some(from), Some(step)) = (
@@ -1023,6 +1111,15 @@ fn pull_from(
     let Some((candidate, placed, frame)) = chosen else {
         // What the victim's queue holds now, so that a word gone stale stops naming it.
         publish(from.get(), source, setup);
+        // The hold (the module documentation, "The hold"): a thread refused as cache-hot holds
+        // the periodic pull back; one that found nothing but threads pins or the hard affinity
+        // keep out releases it, unless an earlier look of this pass held it. One moved too
+        // recently, or not published (the ask's), changes nothing.
+        if hot != 0 {
+            *holding = Some(true);
+        } else if unsettled == 0 && unpublished == 0 {
+            holding.get_or_insert(false);
+        }
         if unpublished == 0 {
             return Pull::Nothing;
         }
@@ -1152,7 +1249,8 @@ fn screen(
 /// lock, inside the timer's trap, so with interrupts off throughout. At most one look and one move.
 ///
 /// Most ticks end at the first tests: balancing not set up, no processor crowded, this one taking
-/// no part in moves, moves withdrawn, its capacity 0, or its queue not active. Then one lock of
+/// no part in moves, moves withdrawn, an idle processor holding the pull back (the module
+/// documentation, "The hold"), its capacity 0, or its queue not active. Then one lock of
 /// its own queue for its census; an idle processor stops there, since its tick is its idle pass
 /// (S7.1). Its work from that lock on is kept against budget B22 ([`Periodic::work`]).
 pub(super) fn periodic(switch: &Switch) {
@@ -1178,6 +1276,14 @@ pub(super) fn periodic(switch: &Switch) {
     {
         return;
     }
+    // The hold (the module documentation, "The hold"): an idle processor that finds only threads
+    // refused as cache-hot keeps every periodic pull back. Counted on the ticks of a processor
+    // that is not idle.
+    if setup.masks.held_back.any() {
+        let busy = BALANCE.this(me).is_some_and(|own| !own.is_idle());
+        count(&PERIODIC.held, u64::from(busy));
+        return;
+    }
     let capacity = crate::capacity::current(index);
     let active = ACTIVE.this(me).is_some_and(|active| active.load(Acquire));
     let (Some(queue), true, true) = (QUEUES.this(me), active, capacity != 0) else {
@@ -1198,15 +1304,26 @@ pub(super) fn periodic(switch: &Switch) {
             .step(index, level)
             .is_some_and(|step| balance::due(now, step.period))
     };
+    // S7.3's rule on the published word, with its lightest waiting thread: the rule `look`
+    // applies again under the locks with the thread it would take.
+    let worth = |load: Load, level: usize| {
+        setup.plan.step(index, level).is_some_and(|step| {
+            balance::worth_pulling(
+                own.load,
+                load.load,
+                balance::scaled(u32::from(load.lightest), capacity),
+                step.crosses_node,
+            )
+        })
+    };
     let victim = published::busiest(
         mine,
-        own.load,
-        balance::scaled(1, capacity),
         &setup.masks.crowded,
         levels,
         due,
         element,
         |cpu, _| setup.takes_part(cpu as usize),
+        worth,
     );
     let mut owed = None;
     if let Some(victim) = victim {
@@ -1351,7 +1468,11 @@ fn look(
 /// Publishes processor `cpu`'s census, taken under its queue's lock, which the caller holds.
 fn publish(cpu: usize, queue: &RunQueue<Placed>, setup: &Setup) {
     if let Some(own) = BALANCE.get(cpu) {
-        own.publish(cpu, load_of(cpu, &queue.census()), &setup.masks.crowded);
+        own.publish(
+            cpu,
+            published_load(cpu, queue, &queue.census()),
+            &setup.masks.crowded,
+        );
     }
 }
 
@@ -1391,7 +1512,11 @@ fn ticked(queue: &RunQueue<Placed>, here: Here<'_>) {
     };
     let index = me.index().get();
     if own.load().waiting != 0 && !queue.any_balanced() {
-        own.publish(index, load_of(index, &queue.census()), &setup.masks.crowded);
+        own.publish(
+            index,
+            published_load(index, queue, &queue.census()),
+            &setup.masks.crowded,
+        );
     }
     own.settle(index, &setup.masks);
 }
@@ -1512,7 +1637,7 @@ fn kick(queue: &mut RunQueue<Placed>, here: Here<'_>, was: usize) -> bool {
     };
     cpu::publish_leaving_here(here);
     let census = queue.census();
-    let load = load_of(index, &census);
+    let load = published_load(index, queue, &census);
     let out = if queue.current() == was || was >= CAPACITY {
         0
     } else {
