@@ -246,8 +246,9 @@ fn a_first_party_program_by_name_or_path_is_caught() {
     }
 }
 
-/// The function of the turn lock's test, the one place `SELF_RUNS` lists since TASKS item 61.
-const LOCK_TEST: &str = "the_lock_goes_with_the_process_however_it_ends";
+/// The turn lock's tests' helper, the one place `SELF_RUNS` lists: since TASKS item 61 the only
+/// one, and since TASKS item 117 the helper every test of the turn lock's processes calls.
+const LOCK_TEST: &str = "start_helper_process";
 
 /// `boot-matrix` and its ten scenario commands, which re-ran `xtask` until TASKS item 61.
 const SCENARIO_COMMANDS: [&str; 11] = [

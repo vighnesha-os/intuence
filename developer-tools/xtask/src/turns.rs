@@ -525,17 +525,324 @@ pub(crate) fn exclusive(command: &[String]) -> Result<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::BufRead;
+    use std::process::{Child, Stdio};
     use std::sync::mpsc;
 
-    /// A lock file of its own for one test, under the target directory.
+    /// A lock file of its own for one test, under the target directory, with no queue, counter
+    /// or log beside it yet.
     fn lock_file(name: &str) -> PathBuf {
         let dir = crate::target_dir().join("xtask").join("turn-tests");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
         let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(counter_path(&path));
+        let _ = std::fs::remove_file(path.with_extension("log"));
+        let _ = std::fs::remove_dir_all(queue_dir(&path));
         path
     }
+
+    // ---------------------------------------------------------------- helper processes
+
+    /// The settings a helper process reads from its environment.
+    const LOCK: &str = "ORIGIN_TURN_TEST_LOCK";
+    const MODE: &str = "ORIGIN_TURN_TEST_MODE";
+    const LABEL: &str = "ORIGIN_TURN_TEST_LABEL";
+    const HOLD_MS: &str = "ORIGIN_TURN_TEST_HOLD_MS";
+    const TURNS: &str = "ORIGIN_TURN_TEST_TURNS";
+    const PAUSE_MS: &str = "ORIGIN_TURN_TEST_PAUSE_MS";
+
+    /// How long one `cargo xtask` process takes to start on the development Mac, measured
+    /// 2026-11-28 (0.25 to 0.28 s over six runs): the least time an old waiter in a session
+    /// leaves between letting the lock go and asking for it again.
+    const SESSION_RETAKE_MS: u64 = 260;
+
+    /// The processes a test started, each killed when the test ends, however it ends.
+    #[derive(Debug, Default)]
+    struct Helpers(Vec<Child>);
+
+    impl Drop for Helpers {
+        fn drop(&mut self) {
+            for child in &mut self.0 {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+
+    /// Starts this test binary again, running the ignored test [`helper`] with `settings` in its
+    /// environment and its output in `out`. Every test that needs a process of its own starts it
+    /// here, the one place `xtask` names itself in a test (the host-tools gate's `SELF_RUNS`,
+    /// decision item 310).
+    fn start_helper_process(settings: &[(&str, String)], out: &Path) -> Child {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "turns::tests::helper",
+                "--exact",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .stdin(Stdio::null())
+            .stdout(File::create(out).unwrap());
+        for (name, value) in settings {
+            command.env(name, value);
+        }
+        command.spawn().unwrap()
+    }
+
+    /// Starts a waiter of `mode` (`new` or `old`) named `label` on the lock at `path`, and waits
+    /// until it has said that it waits: a new one then holds its ticket, an old one polls.
+    fn start_waiter(
+        helpers: &mut Helpers,
+        path: &Path,
+        mode: &str,
+        label: &str,
+        extra: &[(&str, String)],
+    ) -> PathBuf {
+        let out = path.with_extension(format!("{label}.out"));
+        let mut settings = vec![
+            (LOCK, path.display().to_string()),
+            (MODE, mode.to_string()),
+            (LABEL, label.to_string()),
+        ];
+        settings.extend(extra.iter().cloned());
+        helpers.0.push(start_helper_process(&settings, &out));
+        wait_for_line(
+            &out,
+            "xtask: waiting for the machine",
+            Duration::from_secs(10),
+        );
+        out
+    }
+
+    /// Waits up to `limit` for `file` to hold a line that starts with `prefix`, and gives it.
+    fn wait_for_line(file: &Path, prefix: &str, limit: Duration) -> String {
+        let started = Instant::now();
+        loop {
+            let text = std::fs::read_to_string(file).unwrap_or_default();
+            if let Some(line) = text.lines().find(|line| line.starts_with(prefix)) {
+                return line.to_string();
+            }
+            assert!(
+                started.elapsed() < limit,
+                "{} never said `{prefix}`: {text}",
+                file.display()
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// The order in which the turns in `log` began, once `count` of them have ended; a panic
+    /// after `limit`, or if two turns overlap.
+    fn turns_in_order(log: &Path, count: usize, limit: Duration) -> Vec<String> {
+        let started = Instant::now();
+        let text = loop {
+            let text = std::fs::read_to_string(log).unwrap_or_default();
+            if text
+                .lines()
+                .filter(|line| line.starts_with("exit "))
+                .count()
+                >= count
+            {
+                break text;
+            }
+            assert!(
+                started.elapsed() < limit,
+                "{count} turns did not end within {limit:?}: {text}"
+            );
+            thread::sleep(Duration::from_millis(20));
+        };
+        let mut inside: Option<&str> = None;
+        let mut order = Vec::new();
+        for line in text.lines() {
+            if let Some(label) = line.strip_prefix("enter ") {
+                assert!(
+                    inside.is_none(),
+                    "{label} began inside {inside:?}'s turn: {text}"
+                );
+                inside = Some(label);
+                order.push(label.to_string());
+            } else if let Some(label) = line.strip_prefix("exit ") {
+                assert_eq!(inside, Some(label), "{text}");
+                inside = None;
+            }
+        }
+        order
+    }
+
+    /// Appends one line to the log at `path`, in one write.
+    fn log_line(path: &Path, line: &str) {
+        OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .unwrap()
+            .write_all(format!("{line}\n").as_bytes())
+            .unwrap();
+    }
+
+    /// Sends `signal` to the process `pid`.
+    fn signal(pid: u32, signal: &str) {
+        let status = Command::new("kill")
+            .args([&format!("-{signal}"), &pid.to_string()])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    /// The live tickets in the queue beside `path`, as a waiter would count them.
+    fn live_tickets(path: &Path) -> usize {
+        ahead(&queue_dir(path), u64::MAX).unwrap().count
+    }
+
+    /// The process every multi-process test below starts. `new` and `old` take `TURNS` turns (one
+    /// unless set), with this run's waiter or with the one built before the queue, each turn
+    /// logged and held `HOLD_MS`, with `PAUSE_MS` between them. `hold` takes the lock and keeps it
+    /// until killed. `starts` is a new waiter that starts a program once it holds its ticket.
+    #[test]
+    #[ignore = "a helper the tests below run in processes of their own"]
+    fn helper() {
+        let Some(path) = std::env::var_os(LOCK) else {
+            return;
+        };
+        let path = PathBuf::from(path);
+        let setting = |name: &str| std::env::var(name).unwrap_or_default();
+        let number = |name: &str, default: u64| setting(name).parse().unwrap_or(default);
+        let label = setting(LABEL);
+        let log = path.with_extension("log");
+        let mut out = std::io::stdout();
+        // The test harness has printed `test turns::tests::helper ... ` with no line end: end
+        // that line, so that every line this process says starts a line of its own.
+        println!();
+        match setting(MODE).as_str() {
+            "hold" => {
+                let _turn = take_at(&path, "boot-test", None, &mut Vec::new()).unwrap();
+                println!("holding");
+                out.flush().unwrap();
+                thread::sleep(Duration::from_secs(120));
+            }
+            "starts" => {
+                let waiting = path.clone();
+                thread::spawn(move || {
+                    let _ = take_at(&waiting, "boot-test", None, &mut std::io::stdout());
+                });
+                let me = std::process::id();
+                let dir = queue_dir(&path);
+                while live_tickets(&path) == 0
+                    || !numbered(&dir).unwrap().iter().any(|n| {
+                        let mut file = File::open(dir.join(n.to_string())).unwrap();
+                        Holder::read(&mut file).pid == Some(me)
+                    })
+                {
+                    thread::sleep(Duration::from_millis(20));
+                }
+                let mut child = Command::new("sleep").arg("60").spawn().unwrap();
+                println!("started {}", child.id());
+                out.flush().unwrap();
+                // The test kills this process first, while the program still runs.
+                let _ = child.wait();
+            }
+            mode => {
+                let hold = Duration::from_millis(number(HOLD_MS, 0));
+                let pause = Duration::from_millis(number(PAUSE_MS, 0));
+                for _ in 0..number(TURNS, 1) {
+                    let turn = if mode == "old" {
+                        old_take_at(&path, &label, None, &mut out).unwrap()
+                    } else {
+                        take_at(&path, &label, None, &mut out).unwrap()
+                    };
+                    out.flush().unwrap();
+                    log_line(&log, &format!("enter {label}"));
+                    thread::sleep(hold);
+                    log_line(&log, &format!("exit {label}"));
+                    drop(turn);
+                    thread::sleep(pause);
+                }
+            }
+        }
+    }
+
+    /// The waiter of every `xtask` built before TASKS item 117, word for word from `d866e9a9`
+    /// under other names (ruling Q7): it only polls the lock, and knows nothing of the queue.
+    fn old_take_at(
+        path: &Path,
+        command: &str,
+        inherited: Option<&str>,
+        out: &mut dyn Write,
+    ) -> Result<Turn> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+        let mut file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                // Inside the turn of the process that holds it: a child of that run.
+                let parent = inherited.and_then(|value| value.parse::<u32>().ok());
+                if let Some(parent) = parent
+                    && Holder::read(&mut file).pid == Some(parent)
+                {
+                    let _ = TURN_OF.set(parent);
+                    return Ok(Turn { file: None });
+                }
+                old_wait(&mut file, out).map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+            Err(TryLockError::Error(e)) => return Err(format!("{}: {e}", path.display())),
+        }
+        let record = Holder::this(command).record();
+        file.set_len(0)
+            .and_then(|()| file.seek(SeekFrom::Start(0)))
+            .and_then(|_| file.write_all(record.as_bytes()))
+            .and_then(|()| file.flush())
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        let _ = TURN_OF.set(std::process::id());
+        Ok(Turn { file: Some(file) })
+    }
+    fn old_wait(file: &mut File, out: &mut dyn Write) -> std::io::Result<()> {
+        let started = Instant::now();
+        let mut last_said: Option<Instant> = None;
+        loop {
+            match file.try_lock() {
+                Ok(()) => {
+                    if last_said.is_some() {
+                        let _ = writeln!(
+                            out,
+                            "xtask: the machine is free after {} s of waiting: going on",
+                            started.elapsed().as_secs()
+                        );
+                    }
+                    return Ok(());
+                }
+                Err(TryLockError::WouldBlock) => {}
+                Err(TryLockError::Error(e)) => return Err(e),
+            }
+            if last_said.is_none_or(|said| said.elapsed() >= REPORT_EVERY) {
+                let holder = Holder::read(file);
+                let _ = writeln!(
+                    out,
+                    "xtask: {} for the machine: {}",
+                    if last_said.is_none() {
+                        "waiting".to_string()
+                    } else {
+                        format!("still waiting, {} min,", started.elapsed().as_secs() / 60)
+                    },
+                    holder.describe(now())
+                );
+                let _ = out.flush();
+                last_said = Some(Instant::now());
+            }
+            thread::sleep(POLL);
+        }
+    }
+
+    // ---------------------------------------------------------------- the record and the clock
 
     #[test]
     fn a_record_says_who_holds_the_lock_and_reads_back_the_same() {
@@ -565,6 +872,8 @@ mod tests {
         assert_eq!(utc(4_107_542_400), "2100-03-01 00:00:00 UTC");
         assert_eq!(utc(1_798_761_599), "2026-12-31 23:59:59 UTC");
     }
+
+    // ---------------------------------------------------------------- one process
 
     #[test]
     fn a_second_taker_waits_says_whom_for_and_goes_on_when_the_first_is_done() {
@@ -596,10 +905,13 @@ mod tests {
             )),
             "{said}"
         );
+        // Nobody else was queued, so the report is today's, word for word.
+        assert!(!said.contains("waiting ahead"), "{said}");
         assert!(said.contains("the machine is free after"), "{said}");
-        // The new holder's record replaced the old one.
+        // The new holder's record replaced the old one; its ticket is gone from the queue.
         let mut file = File::open(&path).unwrap();
         assert_eq!(Holder::read(&mut file).command, "check");
+        assert!(numbered(&queue_dir(&path)).unwrap().is_empty());
     }
 
     #[test]
@@ -611,68 +923,102 @@ mod tests {
         assert!(said.is_empty(), "a free lock was waited for");
     }
 
-    /// The child process of the next test: takes the lock named by the environment, says so,
-    /// and waits to be killed.
     #[test]
-    #[ignore = "a helper the next test runs in a process of its own"]
-    fn hold_the_lock_until_killed() {
-        let Some(path) = std::env::var_os("ORIGIN_TURN_TEST_LOCK") else {
-            return;
+    fn a_waiter_behind_others_says_how_many_and_who_is_first() {
+        let path = lock_file("report.lock");
+        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let spawn = |command: &'static str| {
+            let path = path.clone();
+            thread::spawn(move || {
+                let mut said = Vec::new();
+                let turn = take_at(&path, command, None, &mut said).unwrap();
+                drop(turn);
+                String::from_utf8(said).unwrap()
+            })
         };
-        let _turn = take_at(Path::new(&path), "boot-test", None, &mut Vec::new()).unwrap();
-        println!("holding");
-        std::io::stdout().flush().unwrap();
-        thread::sleep(Duration::from_secs(120));
+        let first = spawn("check");
+        let started = Instant::now();
+        while live_tickets(&path) < 1 {
+            assert!(started.elapsed() < Duration::from_secs(5));
+            thread::sleep(Duration::from_millis(10));
+        }
+        let second = spawn("loom");
+        while live_tickets(&path) < 2 {
+            assert!(started.elapsed() < Duration::from_secs(5));
+            thread::sleep(Duration::from_millis(10));
+        }
+        drop(holder);
+        let me = std::process::id();
+        let first = first.join().unwrap();
+        let second = second.join().unwrap();
+        assert!(!first.contains("waiting ahead"), "{first}");
+        let line = second.lines().next().unwrap();
+        assert!(
+            line.starts_with(&format!(
+                "xtask: waiting for the machine: process {me}, `cargo xtask boot-matrix` in "
+            )) && line.contains(&format!("; 1 waiting ahead, the first process {me} in ")),
+            "{second}"
+        );
     }
 
     #[test]
-    fn the_lock_goes_with_the_process_however_it_ends() {
-        let path = lock_file("goes-with-the-process.lock");
-        let mut child = Command::new(std::env::current_exe().unwrap())
-            .args([
-                "turns::tests::hold_the_lock_until_killed",
-                "--exact",
-                "--ignored",
-                "--nocapture",
-                "--test-threads=1",
-            ])
-            .env("ORIGIN_TURN_TEST_LOCK", &path)
-            .stdout(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        let stdout = child.stdout.take().unwrap();
-        let holding = std::io::BufReader::new(stdout)
-            .lines()
-            .map_while(std::result::Result::ok)
-            .any(|line| line.contains("holding"));
-        assert!(holding, "the child never took the lock");
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(&path)
-            .unwrap();
-        assert!(
-            matches!(file.try_lock(), Err(TryLockError::WouldBlock)),
-            "the child's lock was not held"
-        );
-        // Killed: no destructor runs, and the system still lets go of the lock.
-        child.kill().unwrap();
-        child.wait().unwrap();
+    fn debris_in_the_queue_is_swept_and_no_number_is_given_twice() {
+        let path = lock_file("debris.lock");
+        let dir = queue_dir(&path);
+        std::fs::create_dir_all(&dir).unwrap();
+        // A ticket whose process died, one half made, and a counter that is not a number.
+        std::fs::write(dir.join("5"), "pid 1\n").unwrap();
+        std::fs::write(dir.join(format!("{MAKING}1")), "").unwrap();
+        std::fs::write(counter_path(&path), "not a number").unwrap();
         let mut said = Vec::new();
-        let _turn = take_at(&path, "boot-test", None, &mut said).unwrap();
-        assert!(said.is_empty(), "the dead process's lock was waited for");
+        let turn = take_at(&path, "check", None, &mut said).unwrap();
+        assert!(said.is_empty(), "a dead ticket was waited for: {said:?}");
+        assert!(
+            std::fs::read_dir(&dir).unwrap().next().is_none(),
+            "debris was left"
+        );
+        assert_eq!(std::fs::read_to_string(counter_path(&path)).unwrap(), "7");
+        drop(turn);
+        // The counter is right again, and the next number comes after it.
+        let ticket = take_ticket(&path, "").unwrap();
+        assert_eq!(ticket.number, 7);
     }
 
     #[test]
     fn a_child_of_the_holder_runs_in_its_turn_and_any_other_waits() {
         let path = lock_file("children.lock");
         let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        // Another run queued, so that a child that queued too would wait behind it.
+        let (queued, is_queued) = mpsc::channel();
+        let other = {
+            let path = path.clone();
+            thread::spawn(move || {
+                let turn = take_at(&path, "check", None, &mut Vec::new());
+                queued.send(()).unwrap();
+                turn
+            })
+        };
+        let started = Instant::now();
+        while live_tickets(&path) < 1 {
+            assert!(started.elapsed() < Duration::from_secs(5));
+            thread::sleep(Duration::from_millis(10));
+        }
+        // A child of the holder: no wait, no ticket and no second lock.
         let me = std::process::id().to_string();
-        // A child of the holder: no wait, and no second lock.
-        let mut said = Vec::new();
-        let inside = take_at(&path, "boot-test", Some(&me), &mut said).unwrap();
-        assert!(inside.file.is_none() && said.is_empty());
-        drop(inside);
+        let (done, finished) = mpsc::channel();
+        {
+            let path = path.clone();
+            thread::spawn(move || {
+                let mut said = Vec::new();
+                let inside = take_at(&path, "boot-test", Some(&me), &mut said).unwrap();
+                done.send((inside.file.is_none(), said)).unwrap();
+            });
+        }
+        let (inside, said) = finished
+            .recv_timeout(Duration::from_secs(5))
+            .expect("a child of the holder waited for its turn");
+        assert!(inside && said.is_empty());
+        assert_eq!(live_tickets(&path), 1, "the child took a ticket");
         // Dropping the child's turn left the holder's lock alone.
         let file = OpenOptions::new()
             .read(true)
@@ -681,7 +1027,10 @@ mod tests {
             .unwrap();
         assert!(matches!(file.try_lock(), Err(TryLockError::WouldBlock)));
         drop(file);
+        assert!(is_queued.try_recv().is_err());
         drop(holder);
+        is_queued.recv_timeout(Duration::from_secs(5)).unwrap();
+        drop(other.join().unwrap().unwrap());
         // A variable that names another process, or nothing, waits like everyone else.
         for stale in ["1", "not a pid"] {
             let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
@@ -722,5 +1071,202 @@ mod tests {
     #[test]
     fn exclusive_needs_a_command_and_gives_back_its_exit_code() {
         assert!(exclusive(&[]).is_err());
+    }
+
+    // ---------------------------------------------------------------- several processes
+
+    #[test]
+    fn the_lock_goes_with_the_process_however_it_ends() {
+        let path = lock_file("goes-with-the-process.lock");
+        let out = path.with_extension("hold.out");
+        let mut helpers = Helpers::default();
+        helpers.0.push(start_helper_process(
+            &[
+                (LOCK, path.display().to_string()),
+                (MODE, "hold".to_string()),
+            ],
+            &out,
+        ));
+        wait_for_line(&out, "holding", Duration::from_secs(10));
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)
+            .unwrap();
+        assert!(
+            matches!(file.try_lock(), Err(TryLockError::WouldBlock)),
+            "the child's lock was not held"
+        );
+        // Killed: no destructor runs, and the system still lets go of the lock.
+        drop(helpers);
+        let mut said = Vec::new();
+        let _turn = take_at(&path, "boot-test", None, &mut said).unwrap();
+        assert!(said.is_empty(), "the dead process's lock was waited for");
+    }
+
+    #[test]
+    fn waiters_in_several_processes_are_served_in_the_order_they_asked() {
+        let path = lock_file("order.lock");
+        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let mut helpers = Helpers::default();
+        let labels = ["a", "b", "c", "d", "e", "f"];
+        for label in labels {
+            start_waiter(&mut helpers, &path, "new", label, &[(HOLD_MS, "30".into())]);
+        }
+        drop(holder);
+        let order = turns_in_order(&path.with_extension("log"), 6, Duration::from_secs(15));
+        assert_eq!(order, labels);
+    }
+
+    #[test]
+    fn a_waiter_killed_or_interrupted_gives_up_its_place() {
+        let path = lock_file("killed.lock");
+        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let mut helpers = Helpers::default();
+        for label in ["a", "b", "c", "d"] {
+            start_waiter(&mut helpers, &path, "new", label, &[]);
+        }
+        assert_eq!(live_tickets(&path), 4);
+        // b killed outright, c interrupted as Ctrl-C would.
+        helpers.0[1].kill().unwrap();
+        helpers.0[1].wait().unwrap();
+        signal(helpers.0[2].id(), "INT");
+        helpers.0[2].wait().unwrap();
+        drop(holder);
+        let order = turns_in_order(&path.with_extension("log"), 2, Duration::from_secs(5));
+        assert_eq!(order, ["a", "d"]);
+        for child in &mut helpers.0 {
+            child.wait().unwrap();
+        }
+        assert!(
+            numbered(&queue_dir(&path)).unwrap().is_empty(),
+            "a dead ticket was left in the queue"
+        );
+    }
+
+    #[test]
+    fn the_first_waiter_killed_while_it_tries_the_lock_gives_up_its_place() {
+        let path = lock_file("first-killed.lock");
+        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let mut helpers = Helpers::default();
+        for label in ["a", "b"] {
+            start_waiter(&mut helpers, &path, "new", label, &[]);
+        }
+        // a is first, so it is trying the lock every poll; b waits behind it.
+        helpers.0[0].kill().unwrap();
+        helpers.0[0].wait().unwrap();
+        drop(holder);
+        let order = turns_in_order(&path.with_extension("log"), 1, Duration::from_secs(5));
+        assert_eq!(order, ["b"]);
+    }
+
+    #[test]
+    fn a_program_started_by_a_waiter_keeps_no_ticket_alive() {
+        let path = lock_file("descriptors.lock");
+        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let out = path.with_extension("starts.out");
+        let mut helpers = Helpers::default();
+        helpers.0.push(start_helper_process(
+            &[
+                (LOCK, path.display().to_string()),
+                (MODE, "starts".to_string()),
+            ],
+            &out,
+        ));
+        let line = wait_for_line(&out, "started ", Duration::from_secs(10));
+        let program: u32 = line.trim_start_matches("started ").parse().unwrap();
+        assert_eq!(live_tickets(&path), 1);
+        // The waiter killed, the program it started still running.
+        drop(helpers);
+        let alive = Command::new("kill")
+            .args(["-0", &program.to_string()])
+            .status()
+            .unwrap()
+            .success();
+        let left = live_tickets(&path);
+        signal(program, "KILL");
+        assert!(alive, "the program the waiter started was not running");
+        assert_eq!(
+            left, 0,
+            "a program the waiter started kept its ticket alive"
+        );
+        drop(holder);
+    }
+
+    #[test]
+    fn old_and_new_waiters_together_each_get_their_turn_one_at_a_time() {
+        let path = lock_file("old-and-new.lock");
+        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let mut helpers = Helpers::default();
+        let hold = [(HOLD_MS, "30".to_string())];
+        start_waiter(&mut helpers, &path, "old", "old", &hold);
+        start_waiter(&mut helpers, &path, "new", "n1", &hold);
+        start_waiter(&mut helpers, &path, "new", "n2", &hold);
+        drop(holder);
+        let order = turns_in_order(&path.with_extension("log"), 3, Duration::from_secs(5));
+        let at = |label: &str| order.iter().position(|l| l == label).unwrap();
+        assert!(at("n1") < at("n2"), "{order:?}");
+    }
+
+    #[test]
+    fn an_old_waiter_is_not_shut_out_by_a_long_queue() {
+        let path = lock_file("old-against-queue.lock");
+        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let mut helpers = Helpers::default();
+        let hold = [(HOLD_MS, "50".to_string())];
+        start_waiter(&mut helpers, &path, "old", "old", &hold);
+        let news: Vec<String> = (0..20).map(|i| format!("n{i:02}")).collect();
+        for label in &news {
+            start_waiter(&mut helpers, &path, "new", label, &hold);
+        }
+        drop(holder);
+        let order = turns_in_order(&path.with_extension("log"), 21, Duration::from_secs(30));
+        let old = order.iter().position(|label| label == "old").unwrap();
+        // Each release is an even race between the old waiter and the queue's first: losing all
+        // twenty by chance has a probability of one in 2^20.
+        assert!(
+            old < 20,
+            "the old waiter came last, behind 20 releases: {order:?}"
+        );
+        let new_order: Vec<&String> = order.iter().filter(|label| *label != "old").collect();
+        assert!(new_order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
+    }
+
+    #[test]
+    fn the_queue_is_not_shut_out_by_an_old_waiter_that_asks_again_as_sessions_do() {
+        let path = lock_file("queue-against-old.lock");
+        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let mut helpers = Helpers::default();
+        start_waiter(
+            &mut helpers,
+            &path,
+            "old",
+            "old",
+            &[
+                (HOLD_MS, "50".to_string()),
+                (TURNS, "20".to_string()),
+                (PAUSE_MS, SESSION_RETAKE_MS.to_string()),
+            ],
+        );
+        start_waiter(&mut helpers, &path, "new", "new", &[]);
+        drop(holder);
+        let log = path.with_extension("log");
+        let started = Instant::now();
+        let order = loop {
+            let text = std::fs::read_to_string(&log).unwrap_or_default();
+            if text.lines().any(|line| line == "exit new") {
+                break turns_in_order(&log, 1, Duration::ZERO);
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "the new waiter never had its turn: {text}"
+            );
+            thread::sleep(Duration::from_millis(20));
+        };
+        let before = order.iter().take_while(|label| *label != "new").count();
+        assert!(
+            before < 20,
+            "the old waiter took all its 20 turns before the queue had one: {order:?}"
+        );
     }
 }
