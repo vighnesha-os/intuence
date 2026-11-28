@@ -380,6 +380,9 @@ jobs:
           - signature_built
           - aml
           - aml_built
+          - acpi_tables
+          - acpi_tables_built
+          - spcr
     env:
       TARGET: ${{ matrix.target }}
     steps:

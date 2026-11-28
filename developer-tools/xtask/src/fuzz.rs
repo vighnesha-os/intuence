@@ -78,7 +78,7 @@ struct Target {
 }
 
 /// Every target but the smoke targets, in the order CI lists them.
-const TARGETS: [Target; 9] = [
+const TARGETS: [Target; 12] = [
     target("onbf_image", 128 * 1024),
     target("onbf_image_built", 64 * 1024),
     target("loader_place", 128 * 1024),
@@ -92,6 +92,14 @@ const TARGETS: [Target; 9] = [
         dict: Some("dicts/aml.dict"),
     },
     target("aml_built", 16 * 1024),
+    // ACPI 6.6 §5.2's tables and the SPCR, fed to their parsers directly (TASKS item 153).
+    Target {
+        name: "acpi_tables",
+        max_len: 64 * 1024,
+        dict: Some("dicts/acpi.dict"),
+    },
+    target("acpi_tables_built", 16 * 1024),
+    target("spcr", 4 * 1024),
 ];
 
 const fn target(name: &'static str, max_len: usize) -> Target {
