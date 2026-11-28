@@ -64,12 +64,13 @@ const _: () = assert!(
 // A record's location names its slot in 16 bits (`origin_sync::threads::Location`).
 const _: () = assert!(CAPACITY <= u16::MAX as usize, "a slot fits a location");
 
-// A record is two 64-byte lines, as TASKS item 92 measured it: its pin count (TASKS item 93) and
-// its movable flag (TASKS item 96) took room that was there, and did not grow it (the
-// coordinating session's rulings Q9 of TASKS item 93 and Q3 of TASKS item 96).
+// A record is two 64-byte lines, as TASKS item 92 measured it: its pin count (TASKS item 93), its
+// movable flag (TASKS item 96), its balancing flag (TASKS item 98) and its hard affinity (TASKS
+// item 100) took room that was there, and did not grow it (the coordinating session's rulings Q9
+// of TASKS item 93, Q3 of TASKS item 96 and Q5 of TASKS item 100).
 const _: () = assert!(
     core::mem::size_of::<Record<State>>() == 128,
-    "a record is 128 bytes, its pin count and movable flag included"
+    "a record is 128 bytes, its pin count, flags and hard affinity included"
 );
 
 /// What a record holds: everything a thread owns from its spawn to its reap.
