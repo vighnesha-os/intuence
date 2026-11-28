@@ -6791,3 +6791,135 @@ Development Mac, Rust 1.100.0, QEMU 11.1.3 TCG with OVMF, on AC power, each insi
 - A boot followed by a power-off makes a real SSD count an unexpected power loss (Base 2.4's SMART field, formerly "Unsafe Shutdowns"): the kernel resets the controller at bind and sends no normal shutdown, which is row S33-12, not built (ruling Q12). No user data changes, but the count does.
 - Only block devices were audited. CMOS and what AML methods write were not; neither the loader nor the kernel calls `SetVariable`.
 - One AI reviewer read the change (`docs/engineering/REVIEW_T171_2026-11-27.md`); no person has.
+
+### 164. ONBF's second parser, and the comparison of the two (ONBF §13 item 6; CLAUDE.md §73)
+
+Built by batch 12's lane D on `claude/b12-lane-d-adversarial-fc14bc`, cut from `main` at `d866e9a9`. The coordinating session merged the first side's branch in at `680bdeda`; the first side's own sub-entry is "164, the first side".
+
+**The contract and its rulings.** They are in the coordination notes:
+- `t164-contract.md`, with Q1 to Q12 ruled on 2026-11-28;
+- the interface, `tests/onbf-nversion/VERDICT.md`, ruled final at `f9eae6b2`. Later changes came by ruling only: the review's findings at `4b60ad1d`, and `238807bc`, the revision the first side built to;
+- the readings, `tests/onbf-nversion/READINGS.md`, A1 to A30;
+- the triage, `t164-triage.md`;
+- the format of `known-disagreements`, one entry per cause, ruled the same day.
+
+**The clean room.** This side was written from the four ONBF documents alone, and its session opened none of the first implementation's code. Its provenance entry says what it never opened, what it read as data, and what leaked anyway.
+
+**What was built.**
+- **`onbf-second`** (`tests/onbf-nversion/second`).
+  - The second parser, `std` only, with no dependencies.
+  - Its own SHA-256 and SHA-512, Merkle tree, OCBOR-1 decoder and a writer of images of every profile.
+  - It renders VERDICT.md's stages and modes, with its own refusal rule after ` # `.
+- **`onbf-nversion`** (`tests/onbf-nversion/compare`).
+  - Renders every input on both sides and compares them stage by stage, with reasons stripped. Mutants are made, compared and dropped one at a time.
+  - Its inputs: the fuzz seeds, `corpus/INDEX`'s files, the images the build writes, and sweeps over them:
+    - each header and table bit, raw and resealed;
+    - field boundaries;
+    - cuts and appends;
+    - contents and manifests, resealed;
+    - signature blocks, valid and broken;
+    - the bare modes;
+    - writer-made images, each probing one reading.
+  - It fails on:
+    - any disagreement no listed cause covers, or that two cover;
+    - a listed cause that no longer occurs;
+    - a panic on either side;
+    - a stage reached less often than its minimum;
+    - fewer resealed inputs past the digest than the minimum;
+    - fewer than 32 seed files.
+- **`cargo xtask onbf-nversion`**, a library call with no child program.
+  - The fast form runs in `cargo xtask check`.
+  - `--full` is CI's `onbf-nversion` job.
+- **`known-disagreements`**, holding D164-1 to D164-12.
+
+**What the comparison found.** Counts are of inputs, in the fast form and then in the full form.
+
+| # | Cause | Clause | Triage | Fast | Full |
+|---|---|---|---|---|---|
+| D164-1 | The first side takes `build_id` unchecked | Key registry, key 1 (reading A5) | ambiguity | 98 | 12,057 |
+| D164-2 | Relocation slots that go back, accepted | P5, R4 (A24's encoding gap) | ambiguity | 8 | 1,263 |
+| D164-3 | RELR that is not greedy, accepted | P7, R5 (reading A24) | ambiguity | 8 | 1,198 |
+| D164-4 | A slot in a SEGMENT's zero-filled tail, refused | §6.1, R6 (reading A24) | ambiguity | 4 | 598 |
+| D164-5 | A non-empty `chain`, accepted at parse | V1, B4 (reading A28) | ambiguity: stage placement | 39 | 73,184 |
+| D164-6 | A key ≥ 1000 in an entry or its statement, refused | The signature encodings' extension rule (K1–K4), B3, B5 | first side | 136 | 136 |
+| D164-7 | Two entries with the same role and key ID, refused | No clause; §7.1, B1 (reading A29) | ambiguity: an addition | 46 | 46 |
+| D164-8 | An EXE or LIB with no SEGMENT, accepted | §6.1, T2 | first side | 73 | 2,277 |
+| D164-9 | A KRN with no SEGMENT, passed at `structure` | Reading A11 | ambiguity: stage placement | 38 | 1,142 |
+| D164-10 | Two sections of a kind limited to one, passed at `structure` | Reading A25 | ambiguity | 92 | 8,270 |
+| D164-11 | MAPPABLE on a kind other than SEGMENT and IMAGE_FS, accepted | Reading A21 | ambiguity | 35 | 2,686 |
+| D164-12 | A statement profile outside 1–8, accepted where a block is read | The signature encodings, S3 key 1; B5 (reading A30) | ambiguity: stage placement | 136 | 138 |
+
+The fast form: 261,880 inputs, 713 disagreements. The full form, in the gates turn: 2,798,671 inputs, 102,995 disagreements, every one under exactly one cause. An earlier full form (2026-11-28, 09:15Z, 2,798,519 inputs) found two that no cause covered: bare signature blocks whose statement names profile 14 or 22. They are D164-12. A probe, a statement profile of 0 or 9 in every image mode, showed the same and is in both forms' counts. The probe's variants also add a few inputs to D164-8 to D164-11.
+
+- **The classes** are the coordinating session's, from the first side's author's answers (2026-11-28).
+  - D164-6 and D164-8 are defects in the first side, each with an item of its own.
+  - D164-5, D164-9 and D164-12 are stage placement: the first implementation refuses those inputs at a later stage, where it verifies a block, reads an entry or binds a block to its image. Where the rule binds is the owner's (A28, A11's stage and A30). A bare block has no image, so D164-12 is also a difference in outcome there.
+  - The rest go to the owner as readings, A29 as an addition.
+- **What the probes showed.**
+  - D164-4 occurred on every KRN the writer made, until their slots were moved into the file-backed bytes; then only the probe that puts a slot in the tail remained. The recommendation, the file-backed bytes as A4 reads `entry`, goes to the owner with A24. The second side keeps VERDICT R6 until then.
+  - D164-6 holds for an entry key and a statement key alike.
+  - D164-7 holds only for two entries with the same role and key ID, as the first side's author described. Two different entries, the same key in two roles, and two keys in one role are all accepted.
+- **The seeds.** Every signature fuzz seed and every built signature block carries a non-empty chain. The corpus therefore holds no block that is valid under V1: a coverage finding against TASKS item 144's seeds, passed to the first side's author.
+
+**The comparator's own defects, found by its first real run.** The run of 2026-11-28 at 04:53Z exited 101 in both forms and compared nothing:
+- `sweep::cuts` overflowed on a corpus member's offset near u64::MAX;
+- the quiet panic hook swallowed the message.
+Both were fixed in `ea13881a`, before any disagreement was triaged.
+
+**The readings** (READINGS.md), as the comparison shows them:
+
+| Reading | Shown by | Result |
+|---|---|---|
+| A1 | `a1-exe-build-id`, `a1-lib-keys-1-to-5` | Not compared: EXE's and LIB's manifests are U2 |
+| A2, A3 | `a2-toolchain-three-keys`, `a3-cet-one-key` | Agreed: both refuse at `manifest` |
+| A4 | `a4-entry-in-bss` (both refuse), `a4-entry-last-byte` (both accept) | Agreed |
+| A5 | D164-1 | Differs |
+| A6, A7, A17 | The signed variants `version-*`, `a7-log-proof-present`, `a17-suite-wrong-for-role` | Agreed: no cause but the eleven |
+| A8 | The empty chain, which both accept | Agreed in part: no input drops one of keys 1–7 |
+| A9, A18 | The `a9-*` and `a18-*` manifests | Agreed at `ocbor`; `manifest` for P ≠ 6 is U2 |
+| A10, A23 | Trailing bytes and appends | Agreed |
+| A11 | D164-9 | Differs |
+| A12 | `a12-strings-in-krn` | Agreed: both refuse at `structure` |
+| A13 | No input places a MERKLE before its referrer | Not probed |
+| A14 | Every SEGMENT whose memory exceeds its content, under integrity 1 | Agreed |
+| A15 | `krn-parent-covered`, nested and at the top | Agreed |
+| A16 | Every unsigned image | Agreed |
+| A19, A20, A22 | Field boundaries and flips of `merkle_index`, `mem_size` and the permission bits | Agreed |
+| A21 | D164-11 | Differs |
+| A24 | D164-3 (greedy) and D164-4 (the zero-filled tail) differ. The word encoding, R3's alignment and R6's other targets (`a24-relocs-in-text`, `-last-bit`, `-far`) agree | Differs in part |
+| A25 | D164-10 | Differs |
+| A26 | `a26-sym-unnamed-dwarf` | Not compared: SYM's manifest is U2 |
+| A27 | No input is compressed with no stored bytes | Not probed |
+| A28 | D164-5 | Differs: placed at parse here, at verification there |
+| A29 | D164-7 | Differs: no rule here; the first implementation refuses a repeated role and key ID |
+| A30 | D164-12 | Differs: refused at parse here, where a block is bound to its image there |
+
+A reading both sides share still needs the owner's word (READINGS.md). The coordinating session puts one errata batch to the owner.
+
+**The controls** (2026-11-28, in the gates turn). Each is a plant in a scratch copy of `1182756c`, never committed. A stand-in, an unplanted copy of `onbf-second`, takes the first side's place, and the copy's `known-disagreements` holds none of the real causes. Every copy compiled and passed Clippy, and its plant was on the path the run takes.
+- **C-0**, no plant: agrees, in the fast form and the full.
+- **C-a**, the second side's H4 check removed: 4,936 disagreements, none listed.
+- **C-b**, one SHA-256 round constant changed: 850 disagreements, none listed. `ocbor`, `manifest`, `relocs` and `merkle` are reached fewer times than their minimums.
+- **C-c**, the comparator blanking the first side's text: every stage is compared on no input.
+- **C-d**, the fuzz seeds removed: "0 seed files, not 32".
+- **C-e**, the sweep no longer resealing: 2 resealed inputs past the digest, fewer than 40.
+- **C-f**, the stand-in's result inverted: all 261,880 inputs disagree.
+- **C-g**, the stand-in rendering `ocbor` unimplemented: `ocbor`, `manifest` and `relocs` below their minimums, and 810 disagreements, none listed.
+- **C-h**, the stand-in rendering `binding` unimplemented, U1's case: agrees, in both forms.
+- **C-i**, a listed cause that never occurs: refused as "listed, and no longer occurs".
+- **C-j**, C-a's plant with one cause that covers it: agrees. Under it are 4,936 inputs in the fast form and 18,693 in the full.
+- **C-k**, C-a's plant with two causes that cover it: 4,928 inputs fall under more than one cause, and the run fails.
+
+**The gates** (2026-11-28, from 11:49Z, at `1182756c`, the provenance rows' changes uncommitted):
+- `cargo xtask boot-test`: passed, 48 s.
+- `cargo xtask onbf-nversion --full`: agreed, in 379 s at a peak of 790 MiB.
+- `cargo xtask check`: failed on the provenance gate. The first side's merge, `680bdeda`, had taken the first side's `xtask` row, which does not name `onbf-nversion` as a dependency. The row is restored in this entry's commit, and `check` runs again on it before hand-over.
+- **The fast form's time:** 13.2 s, run alone at `0b17bc80`'s tree. That is over the 10 s it may add to `check`. The coordinating session accepted it; the second side against itself (`--self`) takes 6.8 s.
+
+**Limits.**
+- **What the first side covers.** It renders `binding` unimplemented everywhere (U1), the manifest of every profile but KRN (U2), and EXE's and LIB's relocations and KRN's past 32 MiB (U3). What it would say there is not compared, and those inputs' results are counted as uncompared.
+- **Not probed:** A13, A27, A8's required keys, and A1 and A26, whose manifests are U2.
+- **Independence.** The same model family wrote `onbf-format`, so the two parsers are independent in context, not in mind.
+- **Host only.** Nothing here ran in Origin OS.
+- **Review.** One AI review read this side (R164-1 to R164-10); no person has.
+- **ONBF §13 item 6** (M6-7 obligation 6) is met within these limits once `known-disagreements` is empty: each cause fixed on its side, or settled by the owner's errata.
