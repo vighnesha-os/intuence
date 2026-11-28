@@ -40,6 +40,11 @@
 
 use super::*;
 
+/// The stand-in for core's `try_update` that the proofs of `protect` run, built here so that a
+/// host test can hold it against core's.
+#[path = "proofs/try_update_once.rs"]
+mod try_update_once;
+
 /// Whose rules the model follows where the manuals differ.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Vendor {
@@ -807,6 +812,40 @@ mod tests {
             }
         }
         assert!(compared > 600, "{compared}");
+    }
+
+    /// The proofs' one-step `try_update` gives what core's gives, and leaves the same value, for
+    /// closures that give `Some` and closures that give `None` (TASKS item 156's ruling on H5).
+    #[test]
+    fn the_one_step_try_update_matches_cores() {
+        let mut rng = Rng(0xA076_1D64_78BD_642F);
+        let mut branches = [0u32; 2];
+        for _ in 0..10_000 {
+            let (start, key, mask) = (rng.next(), rng.next(), rng.next());
+            let f = |v: u64| {
+                if (v ^ key) & 1 == 0 {
+                    Some(v ^ mask)
+                } else {
+                    None
+                }
+            };
+            let (core_atomic, ours) = (AtomicU64::new(start), AtomicU64::new(start));
+            let theirs = core_atomic.try_update(Ordering::Relaxed, Ordering::Relaxed, f);
+            let mine = super::try_update_once::try_update_once(
+                &ours,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+                f,
+            );
+            assert_eq!(theirs, mine, "from {start:#x}");
+            assert_eq!(
+                core_atomic.load(Ordering::Relaxed),
+                ours.load(Ordering::Relaxed),
+                "from {start:#x}"
+            );
+            branches[usize::from(theirs.is_err())] += 1;
+        }
+        assert!(branches.iter().all(|&n| n > 1000), "{branches:?}");
     }
 
     /// Counts, for each table frame, how many links in the space from `root` point at it.
