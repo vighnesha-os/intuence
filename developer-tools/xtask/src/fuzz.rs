@@ -782,13 +782,35 @@ mod tests {
                 );
             }
         }
-        // A target's own control has a [[bin]] and a file of its own.
-        for control in TARGETS.iter().filter_map(|t| t.control) {
+        // A target's own control has a [[bin]] and a file of its own, is not a target to fuzz,
+        // and calls the target's harness function with `_planted` added: so the target's file
+        // must call that function itself, or its run would fuzz something else.
+        for t in TARGETS {
+            let Some(control) = t.control else {
+                continue;
+            };
             assert!(
                 fuzz.contains(&format!(
                     "name = \"{control}\"\npath = \"targets/{control}.rs\""
                 )),
                 "tests/fuzz/Cargo.toml has no [[bin]] for the control {control}"
+            );
+            let targets = root.join(FUZZ_DIR).join("targets");
+            let planted = fs::read_to_string(targets.join(format!("{control}.rs"))).unwrap();
+            let own = fs::read_to_string(targets.join(format!("{}.rs", t.name))).unwrap();
+            assert!(
+                parse(&[control], false).is_err(),
+                "the control {control} is not a target to fuzz"
+            );
+            let call = planted
+                .lines()
+                .find(|l| l.contains("_planted("))
+                .map(|l| l.trim().trim_end_matches(';').replace("_planted(", "("))
+                .unwrap_or_else(|| panic!("{control} calls no `_planted` function"));
+            assert!(
+                own.contains(&call),
+                "{} does not call `{call}`, the function its control plants",
+                t.name
             );
         }
         // Every [[bin]] but the smoke targets and the targets' controls is a target here.
@@ -820,6 +842,44 @@ mod tests {
             .collect();
         assert!(check_seeds(&many).is_err());
         assert!(check_seeds(&[("elsewhere".into(), 1)]).is_err());
+    }
+
+    #[test]
+    fn every_seed_fits_its_target_s_largest_input() {
+        // libFuzzer cuts a seed longer than `-max_len` without a word, so a committed input
+        // would stop being itself.
+        let root = repo_root();
+        for t in TARGETS {
+            let dir = root.join(SEEDS_DIR).join(t.name);
+            for file in fs::read_dir(&dir).unwrap().flatten() {
+                let len = file.metadata().unwrap().len();
+                assert!(
+                    usize::try_from(len).is_ok_and(|n| n <= t.max_len),
+                    "{} is {len} bytes, past {}'s max_len of {}",
+                    file.path().display(),
+                    t.name,
+                    t.max_len
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ci_fuzzes_every_target_and_nothing_else() {
+        let ci = fs::read_to_string(repo_root().join(".github/workflows/ci.yml")).unwrap();
+        let job = ci
+            .split("\n  fuzz:\n")
+            .nth(1)
+            .expect("ci.yml has a job `fuzz`");
+        let listed: Vec<&str> = job
+            .split("\n        target:\n")
+            .nth(1)
+            .expect("the job `fuzz` has a matrix of targets")
+            .lines()
+            .map_while(|l| l.strip_prefix("          - "))
+            .collect();
+        let names: Vec<&str> = TARGETS.iter().map(|t| t.name).collect();
+        assert_eq!(listed, names, "CI's fuzz matrix is not TARGETS, in order");
     }
 
     #[test]
