@@ -136,6 +136,13 @@ pub struct Disagreement {
     pub class: Class,
     pub first: Vec<String>,
     pub second: Vec<String>,
+    /// The first side's result at `stage` (`ok`, `refused` and so on; `accepted` or `refused` at
+    /// `result`), or `-` where it has none. With [`Self::second_rule`], what a cause in
+    /// `known-disagreements` is matched by.
+    pub first_result: String,
+    /// The rule the second side's own text gives for refusing at `stage` (at `result`, for its
+    /// first refused stage), which the comparison itself strips; `-` where it did not refuse.
+    pub second_rule: String,
 }
 
 /// The declared cases in which the first side may render a stage `unimplemented` (VERDICT.md
@@ -200,6 +207,16 @@ fn accepted(p: &Parsed) -> bool {
     p.result.as_deref() == Some("result accepted")
 }
 
+/// The rule `verdict` gives for refusing at `stage` (`<stage> refused # <rule>`), or at its first
+/// refused stage when `stage` is `result`.
+fn rule(verdict: &str, stage: &str) -> Option<String> {
+    verdict.lines().find_map(|l| {
+        let (head, reason) = l.split_once(" refused # ")?;
+        (head == stage || (stage == "result" && STAGES.contains(&head)))
+            .then(|| reason.split(' ').next().unwrap_or("").to_owned())
+    })
+}
+
 fn refused_at(p: &Parsed) -> Option<&str> {
     p.stages
         .iter()
@@ -237,14 +254,27 @@ pub fn compare(input: &Input, first: &str, second: &str) -> Outcome {
     };
     out.past_digest = digest_ok(&a) && digest_ok(&b);
     let ctx = context(&b).or_else(|| context(&a)).unwrap_or_default();
-    let disagree = |stage: &str, class: Class, fa: Vec<String>, fb: Vec<String>| Disagreement {
-        input: input.name.clone(),
-        source: input.source,
-        mode: input.mode.clone(),
-        stage: stage.to_owned(),
-        class,
-        first: fa,
-        second: fb,
+    let disagree = |stage: &str, class: Class, fa: Vec<String>, fb: Vec<String>| {
+        let staged = STAGES.contains(&stage) || stage == "result";
+        let first_result = fa
+            .first()
+            .and_then(|l| l.split(' ').nth(1))
+            .filter(|_| staged)
+            .unwrap_or("-")
+            .to_owned();
+        Disagreement {
+            input: input.name.clone(),
+            source: input.source,
+            mode: input.mode.clone(),
+            stage: stage.to_owned(),
+            class,
+            first: fa,
+            second: fb,
+            first_result,
+            second_rule: rule(second, stage)
+                .filter(|_| staged)
+                .unwrap_or_else(|| "-".to_owned()),
+        }
     };
     if a.preamble != b.preamble
         || !a.trailer.is_empty()
@@ -323,17 +353,46 @@ pub fn compare(input: &Input, first: &str, second: &str) -> Outcome {
 /// How a listed disagreement was triaged (VERDICT.md §1): `open` until it is.
 pub const TRIAGE: [&str; 4] = ["open", "ambiguity", "first-side", "second-side"];
 
-/// One listed disagreement (contract Q6): the coordinating session's `D164-n`, its triage, the
-/// stage (or `result`) and the input's name.
+/// One listed cause (contract Q6, as the coordinating session ruled it on 2026-11-28): its
+/// `D164-n`, its triage, and the disagreements it covers, by stage, the first side's result there,
+/// the second side's rule there and, optionally, a part of the input's name.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Known {
     pub id: String,
     pub triage: String,
     pub stage: String,
-    pub input: String,
+    pub first: String,
+    pub rule: String,
+    pub name: Option<String>,
 }
 
-/// Reads `known-disagreements`: `D164-<n> <triage> <stage> <input>` a line; `#` starts a comment.
+impl Known {
+    /// Whether `d` is one of this cause's disagreements.
+    pub fn matches(&self, d: &Disagreement) -> bool {
+        d.stage == self.stage
+            && d.first_result == self.first
+            && d.second_rule == self.rule
+            && self
+                .name
+                .as_ref()
+                .is_none_or(|n| d.input.contains(n.as_str()))
+    }
+}
+
+/// What the first side's result at a stage may be in a listed cause.
+const FIRST_RESULTS: [&str; 8] = [
+    "ok",
+    "refused",
+    "skipped",
+    "unimplemented",
+    "none",
+    "unchecked",
+    "accepted",
+    "-",
+];
+
+/// Reads `known-disagreements`: `D164-<n> <triage> <stage> <first> <rule> [<name>]` a line; `#`
+/// starts a comment.
 pub fn known(text: &str) -> Result<Vec<Known>, String> {
     let mut out = Vec::new();
     for (n, line) in text.lines().enumerate() {
@@ -341,19 +400,22 @@ pub fn known(text: &str) -> Result<Vec<Known>, String> {
         if line.is_empty() {
             continue;
         }
-        let mut words = line.splitn(4, ' ');
-        let (id, triage, stage, input) = (words.next(), words.next(), words.next(), words.next());
-        match (id, triage, stage, input) {
-            (Some(id), Some(triage), Some(stage), Some(input))
+        let words: Vec<&str> = line.split_whitespace().collect();
+        match words.as_slice() {
+            [id, triage, stage, first, rule, name @ ..]
                 if id.starts_with("D164-")
-                    && TRIAGE.contains(&triage)
-                    && (STAGES.contains(&stage) || stage == "result") =>
+                    && TRIAGE.contains(triage)
+                    && (STAGES.contains(stage) || *stage == "result")
+                    && FIRST_RESULTS.contains(first)
+                    && name.len() <= 1 =>
             {
                 out.push(Known {
-                    id: id.to_owned(),
-                    triage: triage.to_owned(),
-                    stage: stage.to_owned(),
-                    input: input.to_owned(),
+                    id: (*id).to_owned(),
+                    triage: (*triage).to_owned(),
+                    stage: (*stage).to_owned(),
+                    first: (*first).to_owned(),
+                    rule: (*rule).to_owned(),
+                    name: name.first().map(|n| (*n).to_owned()),
                 });
             }
             _ => return Err(format!("known-disagreements line {}: `{line}`", n + 1)),

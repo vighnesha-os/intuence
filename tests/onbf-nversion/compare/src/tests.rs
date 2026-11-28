@@ -214,18 +214,75 @@ fn parse_keeps_the_result_apart() {
 }
 
 #[test]
-fn known_disagreements_carry_their_triage() {
+fn known_disagreements_carry_their_triage_and_selector() {
     let k = known(
-        "# a comment\nD164-1 open manifest made/exe\nD164-2 ambiguity result corpus/x+flip:3\n",
+        "# a comment\nD164-1 open manifest ok X1\nD164-2 ambiguity sigblock refused - extension-key\n",
     )
     .unwrap();
     assert_eq!(k.len(), 2);
     assert_eq!(
-        (k[1].triage.as_str(), k[1].stage.as_str()),
-        ("ambiguity", "result")
+        (
+            k[1].triage.as_str(),
+            k[1].stage.as_str(),
+            k[1].name.as_deref()
+        ),
+        ("ambiguity", "sigblock", Some("extension-key"))
     );
-    assert!(known("D164-1 manifest made/exe\n").is_err());
-    assert!(known("D164-1 maybe manifest made/exe\n").is_err());
+    assert!(known("D164-1 manifest ok X1\n").is_err());
+    assert!(known("D164-1 maybe manifest ok X1\n").is_err());
+    assert!(known("D164-1 open manifest fine X1\n").is_err());
+    assert!(known("D164-1 open manifest ok X1 a b\n").is_err());
+}
+
+#[test]
+fn a_cause_matches_by_stage_first_result_second_rule_and_name() {
+    let a = v(
+        "image",
+        "structure ok profile=6\nmanifest ok schema=1\n",
+        "accepted",
+    );
+    let b = v(
+        "image",
+        "structure ok profile=6\nmanifest refused # X1\n",
+        "refused",
+    );
+    let d = compare(&input("image"), &a, &b)
+        .disagreement
+        .expect("a disagreement");
+    assert_eq!(
+        (d.first_result.as_str(), d.second_rule.as_str()),
+        ("ok", "X1")
+    );
+    let k = known(
+        "D164-1 ambiguity manifest ok X1\nD164-2 ambiguity manifest ok X2\nD164-3 ambiguity manifest ok X1 other\nD164-4 ambiguity manifest refused X1\n",
+    )
+    .unwrap();
+    let hits: Vec<bool> = k.iter().map(|k| k.matches(&d)).collect();
+    assert_eq!(hits, [true, false, false, false]);
+    // Where the second side passed the stage, its rule is `-`.
+    let d = compare(&input("image"), &b, &a)
+        .disagreement
+        .expect("a disagreement");
+    assert_eq!(
+        (d.first_result.as_str(), d.second_rule.as_str()),
+        ("refused", "-")
+    );
+    // At `result`, the rule is the second side's first refused stage's.
+    let d = compare(
+        &input("merkle"),
+        &v("merkle", "merkle ok content_size=0\n", "accepted"),
+        &v("merkle", "merkle ok content_size=0\n", "refused"),
+    )
+    .disagreement
+    .expect("a disagreement");
+    assert_eq!(
+        (
+            d.stage.as_str(),
+            d.first_result.as_str(),
+            d.second_rule.as_str()
+        ),
+        ("result", "accepted", "-")
+    );
 }
 
 #[test]

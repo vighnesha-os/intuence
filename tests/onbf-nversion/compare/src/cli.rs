@@ -13,7 +13,6 @@
 //! - `--self`: compare the second side with itself, which checks the run's own wiring, sizes and
 //!   time, and nothing about the specification.
 
-use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -193,15 +192,6 @@ pub fn cli(given: &[String]) -> Result<Finished, String> {
         &std::fs::read_to_string(root.join("tests/onbf-nversion/known-disagreements"))
             .map_err(|e| format!("known-disagreements: {e}"))?,
     )?;
-    let found: BTreeSet<(String, String)> = report
-        .disagreements
-        .iter()
-        .map(|d| (d.stage.clone(), d.input.clone()))
-        .collect();
-    let listed_set: BTreeSet<(String, String)> = listed
-        .iter()
-        .map(|k| (k.stage.clone(), k.input.clone()))
-        .collect();
 
     let mut ok = true;
     let _ = writeln!(
@@ -332,32 +322,66 @@ pub fn cli(given: &[String]) -> Result<Finished, String> {
         let _ = writeln!(text, "  FAIL: {p}");
         ok = false;
     }
+    // Each disagreement is listed under exactly one cause, and each cause still occurs.
     let mut unlisted = 0;
+    let mut doubly = 0;
+    let mut matched = vec![0usize; listed.len()];
     let mut lines = Vec::new();
     for d in &report.disagreements {
-        let listed = listed_set.contains(&(d.stage.clone(), d.input.clone()));
-        unlisted += usize::from(!listed);
+        let hits: Vec<usize> = (0..listed.len())
+            .filter(|&i| listed[i].matches(d))
+            .collect();
+        for &i in &hits {
+            matched[i] += 1;
+        }
+        unlisted += usize::from(hits.is_empty());
+        doubly += usize::from(hits.len() > 1);
+        let label = match hits.as_slice() {
+            [] => "DISAGREEMENT".to_owned(),
+            [i] => format!("listed {}", listed[*i].id),
+            _ => "DISAGREEMENT under several causes".to_owned(),
+        };
         lines.push(format!(
-            "{} {:?} at {} on {} ({}, {})\n  first:  {}\n  second: {}",
-            if listed { "listed" } else { "DISAGREEMENT" },
+            "{label} {:?} at {} on {} ({}, {}) [first {}, second {}]\n  first:  {}\n  second: {}",
             d.class,
             d.stage,
             d.input,
             d.mode,
             d.source,
+            d.first_result,
+            d.second_rule,
             d.first.join("\n          "),
             d.second.join("\n          ")
         ));
     }
-    for k in &listed {
-        if !found.contains(&(k.stage.clone(), k.input.clone())) {
-            let _ = writeln!(
-                text,
-                "  FAIL: {} is listed and no longer disagrees: remove it ({} on {})",
-                k.id, k.stage, k.input
-            );
-            ok = false;
-        }
+    for (k, n) in listed.iter().zip(&matched) {
+        let _ = writeln!(
+            text,
+            "  {} {} at {} (first {}, second {}{}): {n}{}",
+            k.id,
+            k.triage,
+            k.stage,
+            k.first,
+            k.rule,
+            k.name
+                .as_ref()
+                .map(|n| format!(", inputs named *{n}*"))
+                .unwrap_or_default(),
+            // --self compares nothing with the first side, so no listed cause can occur.
+            if *n == 0 && !a.itself {
+                "  FAIL: listed, and no longer occurs: remove it"
+            } else {
+                ""
+            }
+        );
+        ok &= *n > 0 || a.itself;
+    }
+    if doubly > 0 {
+        let _ = writeln!(
+            text,
+            "  FAIL: {doubly} disagreements fall under more than one listed cause"
+        );
+        ok = false;
     }
     let _ = writeln!(
         text,

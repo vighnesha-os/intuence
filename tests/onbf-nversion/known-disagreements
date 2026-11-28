@@ -1,12 +1,51 @@
-# ONBF's two parsers: the disagreements the coordinating session has numbered and not yet seen
-# settled (TASKS item 164; contract Q6; VERDICT.md §1). One a line:
+# ONBF's two parsers: the causes of disagreement the coordinating session has numbered and not
+# yet seen settled (TASKS item 164; contract Q6, as ruled on 2026-11-28; VERDICT.md §1). One cause
+# a line:
 #
-#   D164-<n> <triage> <stage> <input name>
+#   D164-<n> <triage> <stage> <first> <rule> [<name>]
 #
-# <triage> is what the difference is: `ambiguity` (for the owner's errata), `first-side` (a
-# defect in the first side, fixed there), `second-side` (a defect in onbf-second, fixed here),
-# or `open` until it is known. <stage> is a VERDICT stage, or `result`.
+# A cause covers each disagreement:
+# - at <stage>, a VERDICT stage or `result`;
+# - where the first side's result there is <first>: `ok`, `refused` and so on, `accepted` or
+#   `refused` at `result`, or `-` for none;
+# - where the second side's own refusal rule there is <rule>, or `-` where it did not refuse;
+# - and, when <name> is given, whose input's name contains <name>.
 #
-# `cargo xtask onbf-nversion` fails on any disagreement not listed here, and on any listed one
-# that no longer disagrees. Each entry stays until its fix or the owner's ruling is applied, then
-# goes.
+# <rule> is the reason the second side's own text gives (`... refused # <rule>`). The comparison of
+# verdicts strips it, and only this file reads it.
+#
+# <triage> is what the cause is:
+# - `ambiguity`, for the owner's errata;
+# - `first-side`, a defect in the first side, fixed there;
+# - `second-side`, a defect in onbf-second, fixed here;
+# - `open`, until it is known.
+#
+# `cargo xtask onbf-nversion` fails on any disagreement that no cause covers, or that more than one
+# covers, and on any listed cause that no longer occurs. Each cause stays until its fix, or the
+# owner's ruling, is applied; then it goes. The triage behind each cause is in TASKS.md's item 164.
+
+# Reading A5: the first side takes `build_id` without checking it against the SEGMENTs.
+D164-1 ambiguity manifest ok X1
+# P5 and R4: relocation slots that go back. Proposed first-side; open on the first side's answer.
+D164-2 open relocs ok R4
+# P7 and R5: RELR that is not the greedy encoding. Proposed first-side; open as D164-2.
+D164-3 open relocs ok R5
+# Reading A24 and R6: a slot in a SEGMENT's zero-filled tail, which the first side refuses. The
+# recommendation (the file-backed bytes) goes to the owner with A24.
+D164-4 ambiguity relocs refused - a24-relocs-in-bss
+# V1 and B4: a non-empty `chain`. Proposed first-side; open as D164-2.
+D164-5 open sigblock ok B4-chain
+# B3 and B5: a key of 1000 or more in an entry or its statement, which the first side refuses.
+# Proposed first-side; open as D164-2.
+D164-6 open sigblock refused - extension-key
+# §7.1 and B1: a block of 2–8 entries outside KRN, which the first side refuses. Proposed
+# first-side; open as D164-2.
+D164-7 open sigblock refused - -entries
+# §6.1 and T2: an EXE or LIB with no SEGMENT. Proposed first-side; open as D164-2.
+D164-8 open structure ok T2-count
+# Reading A11: a KRN with no SEGMENT, which the first side refuses only at a later stage.
+D164-9 ambiguity structure ok T2-krn
+# Reading A25: more than one section of a kind the reading limits to one.
+D164-10 ambiguity structure ok T3
+# Reading A21: a MAPPABLE section other than SEGMENT and IMAGE_FS.
+D164-11 ambiguity structure ok E4
