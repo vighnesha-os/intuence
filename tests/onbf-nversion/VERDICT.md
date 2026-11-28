@@ -69,6 +69,7 @@ Every mode ends with the `result` line (§3.2).
 - **Text strings** are rendered as the lowercase hex of their UTF-8 bytes, so no input text ever lands in the verdict.
 - `sha256(x)` means the lowercase hex of SHA-256 over `x`.
 - Fields are `name=value`, in exactly the order given below, separated by one space.
+- Every index (`section <i>`, `entry <i>`, `integrity <i>`, `dwarf <index>`) counts from 0, in table or block order, as `merkle_index` does.
 
 ### 3.1 Stage lines
 
@@ -92,7 +93,7 @@ Each stage renders exactly one result line, `<stage> <result>`:
 ### 3.2 The result line
 
 Every verdict ends with `result accepted` or `result refused`, just before `end`. The comparator compares it on every input, whatever the stage lines say.
-- **On the first side,** it is the first implementation's verdict on the input as a whole, from its own pipeline. It does not depend on the stage lines, so it means something even where most stages are `unimplemented`.
+- **On the first side,** it is `accepted` when no stage is `refused`: every stage is `ok`, `none`, `unchecked` or `unimplemented`. The guard against a stage left vacuous is §3.3's declared list, not this line.
 - **On the second side,** it is `accepted` when no stage is `refused`: every stage is `ok`, `none` or `unchecked`.
 
 ### 3.3 The cases the first side may render `unimplemented`
