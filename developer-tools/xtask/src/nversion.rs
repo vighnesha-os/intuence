@@ -21,11 +21,6 @@ use crate::{
 /// The two crates of TASKS item 164.
 pub(crate) const PACKAGES: [&str; 2] = ["onbf-second", "onbf-nversion"];
 
-/// Whether the first side's adapter (`tests/onbf-nversion/first`) has landed. Until it has, the
-/// comparison can only check itself against the second side (`--self`): its wiring, its sizes and
-/// its time, and nothing about the specification.
-const FIRST_SIDE_LANDED: bool = false;
-
 /// Where the comparison reads the build's images and writes its findings.
 fn out_dir() -> PathBuf {
     target_dir().join("onbf-nversion")
@@ -86,7 +81,10 @@ pub(crate) fn run(full: bool) -> Result {
     if full {
         args.push("--full".to_owned());
     }
-    if !FIRST_SIDE_LANDED {
+    // Until the first side's adapter (`tests/onbf-nversion/first`) has landed, the comparison can
+    // only check itself against the second side (`--self`): its wiring, its sizes and its time,
+    // and nothing about the specification. The library holds the one switch (review R164-7).
+    if !onbf_nversion::cli::first_side_landed() {
         args.push("--self".to_owned());
     }
     let done = onbf_nversion::cli::cli(&args)?;

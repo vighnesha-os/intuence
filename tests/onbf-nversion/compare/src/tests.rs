@@ -227,3 +227,17 @@ fn known_disagreements_carry_their_triage() {
     assert!(known("D164-1 manifest made/exe\n").is_err());
     assert!(known("D164-1 maybe manifest made/exe\n").is_err());
 }
+
+#[test]
+fn a_verdict_without_its_end_or_with_a_cr_is_malformed() {
+    let good = v("merkle", "merkle ok content_size=0\n", "accepted");
+    let no_end = good.trim_end_matches("end\n").to_owned();
+    let crlf = good.replace('\n', "\r\n");
+    let two_ends = good.replace("merkle ok", "end\nmerkle ok");
+    for bad in [no_end, crlf, two_ends] {
+        let d = compare(&input("merkle"), &bad, &good)
+            .disagreement
+            .expect("malformed");
+        assert_eq!(d.class, Class::Form, "{bad:?}");
+    }
+}

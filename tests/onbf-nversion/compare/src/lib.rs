@@ -60,6 +60,9 @@ pub struct Parsed {
     pub result: Option<String>,
     /// Lines after the `result` line other than `end`: none in a well-formed verdict.
     pub trailer: Vec<String>,
+    /// Whether the verdict ends with its one `end` line, holds no CR, and has that `end` nowhere
+    /// else (VERDICT.md §3; the review's R164-8).
+    pub well_formed: bool,
 }
 
 const RESULTS: [&str; 6] = [
@@ -72,11 +75,13 @@ const RESULTS: [&str; 6] = [
 ];
 
 pub fn parse(verdict: &str) -> Parsed {
+    let ends = verdict.ends_with("\nend\n") && verdict.lines().filter(|l| *l == "end").count() == 1;
     let mut p = Parsed {
         preamble: Vec::new(),
         stages: Vec::new(),
         result: None,
         trailer: Vec::new(),
+        well_formed: ends && !verdict.contains('\r'),
     };
     for raw in verdict.lines() {
         // A reason after ` # ` is never compared.
@@ -241,7 +246,12 @@ pub fn compare(input: &Input, first: &str, second: &str) -> Outcome {
         first: fa,
         second: fb,
     };
-    if a.preamble != b.preamble || !a.trailer.is_empty() || !b.trailer.is_empty() {
+    if a.preamble != b.preamble
+        || !a.trailer.is_empty()
+        || !b.trailer.is_empty()
+        || !a.well_formed
+        || !b.well_formed
+    {
         let fa = a.preamble.iter().chain(&a.trailer).cloned().collect();
         let fb = b.preamble.iter().chain(&b.trailer).cloned().collect();
         out.disagreement = Some(disagree("preamble", Class::Form, fa, fb));
@@ -394,11 +404,28 @@ const RESEALED: [&str; 4] = [
     "+manifest-flip:",
 ];
 
-/// Renders every input on both sides and compares them. A panic on either side is a finding of
-/// its own (VERDICT.md §2).
-pub fn run(inputs: &[Input], first: Render, second: Render) -> Report {
-    let mut r = Report::default();
-    for input in inputs {
+/// Renders inputs on both sides and compares them, one at a time, keeping only the counts and
+/// the disagreements (the review's R164-1). A panic on either side is a finding of its own
+/// (VERDICT.md §2).
+#[derive(Debug)]
+pub struct Runner {
+    first: Render,
+    second: Render,
+    pub report: Report,
+}
+
+impl Runner {
+    pub fn new(first: Render, second: Render) -> Self {
+        Self {
+            first,
+            second,
+            report: Report::default(),
+        }
+    }
+
+    pub fn one(&mut self, input: &Input) {
+        let r = &mut self.report;
+        let (first, second) = (self.first, self.second);
         r.inputs += 1;
         *r.by_source.entry(input.source).or_default() += 1;
         let a = std::panic::catch_unwind(|| first(&input.bytes, &input.mode));
@@ -413,7 +440,7 @@ pub fn run(inputs: &[Input], first: Render, second: Render) -> Report {
                 };
                 r.panics
                     .push(format!("{} ({}): {side} panicked", input.name, input.mode));
-                continue;
+                return;
             }
         };
         let o = compare(input, &a, &b);
@@ -434,7 +461,15 @@ pub fn run(inputs: &[Input], first: Render, second: Render) -> Report {
             r.disagreements.push(d);
         }
     }
-    r
+}
+
+/// [`Runner`] over a list of inputs.
+pub fn run(inputs: &[Input], first: Render, second: Render) -> Report {
+    let mut runner = Runner::new(first, second);
+    for input in inputs {
+        runner.one(input);
+    }
+    runner.report
 }
 
 #[cfg(test)]

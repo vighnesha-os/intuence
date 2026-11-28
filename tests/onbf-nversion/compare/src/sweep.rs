@@ -548,8 +548,11 @@ const SIGNED: [(&str, EntryEdit); 22] = [
         e.sig_mldsa = vec![0x22; 4627];
     }),
     ("role-zero", |e, _, _| e.role = 0),
-    ("suite-wrong-for-role", |e, _, _| {
-        e.suite = if e.suite == 1 { 2 } else { 1 }
+    // Reading A17 alone: the other suite, with that suite's signature length, so B4's length rule
+    // passes and only the role-to-suite rule can refuse it (the review's R164-3).
+    ("a17-suite-wrong-for-role", |e, _, _| {
+        e.suite = if e.suite == 1 { 2 } else { 1 };
+        e.sig_mldsa = vec![0x22; if e.suite == 1 { 3309 } else { 4627 }];
     }),
     ("mldsa-length", |e, _, _| e.sig_mldsa.push(0)),
     ("ed25519-length", |e, _, _| {
@@ -624,7 +627,7 @@ fn attach(base: &[u8], block: &[u8]) -> Vec<u8> {
     f
 }
 
-fn signed(base: &Input, out: &mut Vec<Input>) {
+fn signed(base: &Input, out: &mut dyn FnMut(Input)) {
     if le64(&base.bytes, 32) != 0 || base.bytes.len() < 128 {
         return;
     }
@@ -632,7 +635,7 @@ fn signed(base: &Input, out: &mut Vec<Input>) {
     let digest: [u8; 64] = base.bytes[48..112].try_into().unwrap_or([0; 64]);
     for (name, edit) in SIGNED {
         let block = build::sig_block(&[entry_bytes(p, &digest, edit)]);
-        out.push(input(
+        out(input(
             format!("{}+signed:{name}", base.name),
             &base.mode,
             attach(&base.bytes, &block),
@@ -656,7 +659,7 @@ fn signed(base: &Input, out: &mut Vec<Input>) {
         }),
     ];
     for (name, block) in blocks {
-        out.push(input(
+        out(input(
             format!("{}+signed:{name}", base.name),
             &base.mode,
             attach(&base.bytes, &block),
@@ -667,12 +670,12 @@ fn signed(base: &Input, out: &mut Vec<Input>) {
 // ---------------------------------------------------------------------------------------------
 // Sweeps over images.
 
-fn flips(base: &Input, out: &mut Vec<Input>) {
+fn flips(base: &Input, out: &mut dyn FnMut(Input)) {
     let end = table_end(&base.bytes);
     for bit in 0..end * 8 {
         let mut f = base.bytes.clone();
         f[bit / 8] ^= 1 << (bit % 8);
-        out.push(input(
+        out(input(
             format!("{}+flip:{bit}", base.name),
             &base.mode,
             f.clone(),
@@ -680,7 +683,7 @@ fn flips(base: &Input, out: &mut Vec<Input>) {
         // The digest field itself is what a reseal rewrites.
         if !(48 * 8..112 * 8).contains(&bit) {
             reseal(&mut f);
-            out.push(input(
+            out(input(
                 format!("{}+flip-resealed:{bit}", base.name),
                 &base.mode,
                 f,
@@ -788,7 +791,7 @@ fn read(f: &[u8], at: usize, width: usize) -> u64 {
     u64::from_le_bytes(b)
 }
 
-fn fields(base: &Input, out: &mut Vec<Input>) {
+fn fields(base: &Input, out: &mut dyn FnMut(Input)) {
     let f = &base.bytes;
     let count = (table_end(f).saturating_sub(128)) / 128;
     let mut targets: Vec<(String, usize, usize)> = HEADER_FIELDS
@@ -805,7 +808,7 @@ fn fields(base: &Input, out: &mut Vec<Input>) {
             let mut g = f.clone();
             put(&mut g, at, &v.to_le_bytes()[..width]);
             reseal(&mut g);
-            out.push(input(
+            out(input(
                 format!("{}+field:{name}={v}", base.name),
                 &base.mode,
                 g,
@@ -814,7 +817,7 @@ fn fields(base: &Input, out: &mut Vec<Input>) {
     }
 }
 
-fn cuts(base: &Input, out: &mut Vec<Input>) {
+fn cuts(base: &Input, out: &mut dyn FnMut(Input)) {
     let f = &base.bytes;
     let len = f.len();
     let mut at: Vec<usize> = vec![0, 8, 127, 128, len.saturating_sub(1), len.saturating_sub(8)];
@@ -840,7 +843,7 @@ fn cuts(base: &Input, out: &mut Vec<Input>) {
     at.sort_unstable();
     at.dedup();
     for n in at.into_iter().filter(|n| *n < len) {
-        out.push(input(
+        out(input(
             format!("{}+cut:{n}", base.name),
             &base.mode,
             f[..n].to_vec(),
@@ -854,12 +857,12 @@ fn cuts(base: &Input, out: &mut Vec<Input>) {
     ] {
         let mut g = f.clone();
         g.extend_from_slice(&tail);
-        out.push(input(format!("{}+append:{name}", base.name), &base.mode, g));
+        out(input(format!("{}+append:{name}", base.name), &base.mode, g));
     }
 }
 
 /// One byte of each section's content flipped, raw and resealed; and every bit of the manifest.
-fn contents(base: &Input, out: &mut Vec<Input>, level: Level) {
+fn contents(base: &Input, out: &mut dyn FnMut(Input), level: Level) {
     let nested = base.mode == "nested";
     let Ok(img) = container::parse(&base.bytes, nested) else {
         return;
@@ -871,13 +874,13 @@ fn contents(base: &Input, out: &mut Vec<Input>, level: Level) {
         let at = (s.file_offset + s.stored_size / 2) as usize;
         let mut raw = base.bytes.clone();
         raw[at] ^= 0x01;
-        out.push(input(
+        out(input(
             format!("{}+content:{i}", base.name),
             &base.mode,
             raw.clone(),
         ));
         if s.compression == 0 && reseal_section(&mut raw, &img, i) {
-            out.push(input(
+            out(input(
                 format!("{}+content-resealed:{i}", base.name),
                 &base.mode,
                 raw,
@@ -889,7 +892,7 @@ fn contents(base: &Input, out: &mut Vec<Input>, level: Level) {
                 let at = s.file_offset as usize + bit / 8;
                 g[at] ^= 1 << (bit % 8);
                 if reseal_section(&mut g, &img, i) {
-                    out.push(input(
+                    out(input(
                         format!("{}+manifest-flip:{bit}", base.name),
                         &base.mode,
                         g,
@@ -927,40 +930,40 @@ fn reseal_section(f: &mut [u8], img: &container::Image, i: usize) -> bool {
 }
 
 /// Every bit of a bare input flipped, and each of its first `deletions` bytes deleted.
-fn bare(base: &Input, out: &mut Vec<Input>, bytes: usize, deletions: usize) {
+fn bare(base: &Input, out: &mut dyn FnMut(Input), bytes: usize, deletions: usize) {
     let n = base.bytes.len().min(bytes);
     for bit in 0..n * 8 {
         let mut g = base.bytes.clone();
         g[bit / 8] ^= 1 << (bit % 8);
-        out.push(input(format!("{}+flip:{bit}", base.name), &base.mode, g));
+        out(input(format!("{}+flip:{bit}", base.name), &base.mode, g));
     }
     for at in 0..base.bytes.len().min(deletions) {
         let mut g = base.bytes.clone();
         g.remove(at);
-        out.push(input(format!("{}+delete:{at}", base.name), &base.mode, g));
+        out(input(format!("{}+delete:{at}", base.name), &base.mode, g));
     }
 }
 
-/// The sweep over `corpus` at `level`, the writer's images included.
-pub fn all(corpus: &[Input], level: Level) -> Vec<Input> {
+/// The sweep over `corpus` at `level`, the writer's images included. Each input is given to `out`
+/// as it is made and never kept, so the sweep holds one mutant at a time, however large its bases
+/// (the review of TASKS item 164, R164-1).
+pub fn each(corpus: &[Input], level: Level, out: &mut dyn FnMut(Input)) {
     let made = made();
-    let mut out = Vec::new();
-    let bases: Vec<&Input> = corpus.iter().chain(&made).collect();
-    for base in &bases {
+    for base in corpus.iter().chain(&made) {
         match base.mode.as_str() {
             "image" | "nested" => {
-                signed(base, &mut out);
-                cuts(base, &mut out);
-                contents(base, &mut out, level);
+                signed(base, &mut *out);
+                cuts(base, &mut *out);
+                contents(base, &mut *out, level);
                 if level == Level::Full {
-                    flips(base, &mut out);
-                    fields(base, &mut out);
+                    flips(base, &mut *out);
+                    fields(base, &mut *out);
                 }
             }
             "manifest-6" if base.source == "seed" => {
                 for p in 1..=8 {
                     if p != 6 {
-                        out.push(input(
+                        out(input(
                             format!("{}+as-profile:{p}", base.name),
                             &format!("manifest-{p}"),
                             base.bytes.clone(),
@@ -968,13 +971,14 @@ pub fn all(corpus: &[Input], level: Level) -> Vec<Input> {
                     }
                 }
                 if level == Level::Full {
-                    bare(base, &mut out, usize::MAX, usize::MAX);
+                    bare(base, &mut *out, usize::MAX, usize::MAX);
                 }
             }
-            "sigblock" if level == Level::Full => bare(base, &mut out, 640, 200),
+            "sigblock" if level == Level::Full => bare(base, &mut *out, 640, 200),
             _ => {}
         }
     }
-    out.extend(made);
-    out
+    for m in made {
+        out(m);
+    }
 }

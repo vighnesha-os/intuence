@@ -19,11 +19,43 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use crate::sweep::{self, Level};
-use crate::{Input, Render, corpus, known, run};
+use crate::{Input, Render, Runner, corpus, known};
 
 /// The first side, once its adapter has landed (contract Q1). Until then, only `--self` runs.
 fn first_side() -> Option<Render> {
     None
+}
+
+/// Whether the first side has landed: the one switch, which `cargo xtask onbf-nversion` reads too
+/// (the review's R164-7).
+pub fn first_side_landed() -> bool {
+    first_side().is_some()
+}
+
+/// Keeps the default panic hook's text out of the report while the sides render, and puts the
+/// caller's hook back however the run ends (the review's R164-8).
+/// A panic hook, as `std::panic::take_hook` returns it.
+type Hook = Box<dyn Fn(&std::panic::PanicHookInfo<'_>) + Sync + Send + 'static>;
+
+struct QuietPanics(Option<Hook>);
+
+impl QuietPanics {
+    fn new() -> Self {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        Self(Some(previous))
+    }
+}
+
+impl Drop for QuietPanics {
+    fn drop(&mut self) {
+        // `set_hook` may not be called while the thread panics.
+        if let Some(previous) = self.0.take()
+            && !std::thread::panicking()
+        {
+            std::panic::set_hook(previous);
+        }
+    }
 }
 
 /// The least each stage must be reached, compared or marked `unimplemented`, so that a sweep that
@@ -107,34 +139,41 @@ pub fn cli(given: &[String]) -> Result<Finished, String> {
     if let Some(dir) = &a.images {
         base.extend(corpus::images(dir)?);
     }
-    let mut inputs: Vec<Input> = base.clone();
-    inputs.extend(sweep::all(&base, a.level));
-    let generated = start.elapsed();
     let mut text = String::new();
 
     if let Some(name) = &a.show {
-        for i in inputs.iter().filter(|i| i.name.contains(name.as_str())) {
-            let _ = write!(
-                text,
-                "== {} ({})\n-- first\n{}-- second\n{}",
-                i.name,
-                i.mode,
-                first(&i.bytes, &i.mode),
-                onbf_second::render(&i.bytes, &i.mode)
-            );
+        let mut show = |i: &Input| {
+            if i.name.contains(name.as_str()) {
+                let _ = write!(
+                    text,
+                    "== {} ({})\n-- first\n{}-- second\n{}",
+                    i.name,
+                    i.mode,
+                    first(&i.bytes, &i.mode),
+                    onbf_second::render(&i.bytes, &i.mode)
+                );
+            }
+        };
+        for i in &base {
+            show(i);
         }
+        sweep::each(&base, a.level, &mut |i| show(&i));
         return Ok(Finished {
             agreed: true,
             report: text,
         });
     }
 
-    // Panics are findings, caught by `run`; keep the default hook's text out of the report, and
-    // put the caller's hook back after.
-    let hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(|_| {}));
-    let report = run(&inputs, first, onbf_second::render);
-    std::panic::set_hook(hook);
+    // Panics are findings, caught by the runner. Each mutant is made, compared and dropped in
+    // turn, so the run holds one at a time (the review's R164-1).
+    let quiet = QuietPanics::new();
+    let mut runner = Runner::new(first, onbf_second::render);
+    for i in &base {
+        runner.one(i);
+    }
+    sweep::each(&base, a.level, &mut |i| runner.one(&i));
+    drop(quiet);
+    let report = runner.report;
     let elapsed = start.elapsed();
 
     let listed = known(
@@ -154,7 +193,7 @@ pub fn cli(given: &[String]) -> Result<Finished, String> {
     let mut ok = true;
     let _ = writeln!(
         text,
-        "onbf-nversion: {} inputs ({}), {} level, sweep built in {:.1} s, compared in {:.1} s{}",
+        "onbf-nversion: {} inputs ({}), {} level, made and compared in {:.1} s{}",
         report.inputs,
         report
             .by_source
@@ -167,8 +206,7 @@ pub fn cli(given: &[String]) -> Result<Finished, String> {
         } else {
             "fast"
         },
-        generated.as_secs_f64(),
-        (elapsed - generated).as_secs_f64(),
+        elapsed.as_secs_f64(),
         if a.itself {
             ", the second side against itself (--self)"
         } else {
@@ -327,11 +365,17 @@ pub fn cli(given: &[String]) -> Result<Finished, String> {
         let _ = writeln!(text, "  every disagreement: {}", out.display());
     }
     ok &= unlisted == 0;
-    let _ = writeln!(
-        text,
-        "onbf-nversion: {}",
-        if ok { "agreed" } else { "FAILED" }
-    );
+    let verdict = if ok { "agreed" } else { "FAILED" };
+    if a.itself {
+        // A self-check compares the second side with itself: it shows the run works, and
+        // nothing about the specification (the review's R164-7).
+        let _ = writeln!(
+            text,
+            "onbf-nversion: self-check only, nothing compared with the first implementation: {verdict}"
+        );
+    } else {
+        let _ = writeln!(text, "onbf-nversion: {verdict}");
+    }
     Ok(Finished {
         agreed: ok,
         report: text,
