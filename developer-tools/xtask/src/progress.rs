@@ -38,8 +38,10 @@
 //! gate refuses a badge that is not the one the tree generates, byte for byte, and a README that no
 //! longer shows it. The image is written here from SVG 1.1 (Second Edition, W3C, 16 August 2011,
 //! read on 2026-11-28): `text` with `textLength` and `lengthAdjust` (§10.4), `title` (§5.4) and
-//! the path's elliptical arc (§8.3.8). It refers to nothing outside itself and runs nothing, and
-//! no outside service makes or serves it.
+//! the path's elliptical arc (§8.3.8). Its `role` and `aria-label` are WAI-ARIA's, which SVG 1.1
+//! does not define: a browser uses them for an SVG drawn into a page, while the README's `<img>`
+//! uses its own alt text. It refers to nothing outside itself and runs nothing, and no outside
+//! service makes or serves it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -227,9 +229,10 @@ fn requirements_of(n: usize) -> String {
     format!("{} requirement{}", count(n), if n == 1 { "" } else { "s" })
 }
 
-/// The page's first figure: done's share and the count of requirements (TASKS item 183). The
-/// page's first line and the badge are both made from it, by [`Figure::of`] alone, so they cannot
-/// disagree.
+/// The page's first figure: done's share and the count of requirements (TASKS item 183). The page
+/// makes it, by [`Figure::of`], writes its first line from it and hands it to the badge
+/// ([`Written`]), so the two cannot disagree.
+#[derive(Debug)]
 struct Figure {
     /// Done's share as [`tenths`] writes it, or "-" when no requirement is counted.
     share: String,
@@ -269,16 +272,24 @@ const VALUE_FILL: &str = "#007ec6";
 const PAD: usize = 60;
 
 /// An estimate of `text`'s width in 11-pixel Verdana, in tenths of a pixel: narrow punctuation
-/// and thin letters, wide `%`, `m` and `w`, and every other character the average. Each text is
-/// given its estimate as its `textLength`, so it fills its part whatever font the viewer has.
+/// and `i`, `l` and `j`, the thin `f`, `r` and `t`, the wide `%`, `m` and `w`, and every other
+/// character the average. Each text is given its estimate as its `textLength`, so it fills its
+/// estimate whatever font the viewer has. Against Verdana's own advance widths, today's two texts
+/// come within about 2% (the review of TASKS item 183, R183-4).
 fn text_width(text: &str) -> usize {
     text.chars()
         .map(|c| match c {
             ' ' | '.' | ',' | ':' | ';' | '\'' | '!' | '|' | 'i' | 'l' | 'j' => 38,
+            'f' | 'r' | 't' => 45,
             '%' | 'm' | 'w' | 'M' | 'W' => 110,
             _ => 68,
         })
         .sum()
+}
+
+/// `tenths` of a pixel rounded up to a whole pixel, so that the two parts meet on a pixel's edge.
+fn whole_pixels(tenths: usize) -> usize {
+    tenths.div_ceil(10) * 10
 }
 
 /// `tenths` of a pixel as the badge writes a length: "113.8", or "120" when it is whole.
@@ -307,13 +318,14 @@ fn escaped(text: &str) -> String {
 }
 
 /// A badge 20 pixels high: `label` on grey, then `value` on blue, with rounded corners, and
-/// `title` as what reads it aloud. Each part is its text's estimated width and the padding on
-/// each side. The whole is drawn in blue with its corners rounded, and the label's part in grey
-/// over it with its left corners rounded, so the image needs no reference to a clipping path.
+/// `title` as the text a screen reader reads. Each part is its text's estimated width, rounded up
+/// to a whole pixel, and the padding on each side. The two parts are two paths that meet and do
+/// not overlap, the grey one with its left corners rounded and the blue one with its right, so the
+/// image needs no clipping path and no colour shows through another's edge.
 fn badge(label: &str, value: &str, title: &str) -> String {
     let (label_text, value_text) = (text_width(label), text_width(value));
-    let left = label_text + 2 * PAD;
-    let whole = left + value_text + 2 * PAD;
+    let left = whole_pixels(label_text) + 2 * PAD;
+    let whole = left + whole_pixels(value_text) + 2 * PAD;
     let title = escaped(title);
     let mut svg = String::new();
     let s = &mut svg;
@@ -325,13 +337,15 @@ fn badge(label: &str, value: &str, title: &str) -> String {
     let _ = writeln!(s, "<title>{title}</title>");
     let _ = writeln!(
         s,
-        r##"<rect width="{}" height="20" rx="3" fill="{VALUE_FILL}"/>"##,
-        px(whole)
+        r##"<path d="M3 0H{l}V20H3A3 3 0 0 1 0 17V3A3 3 0 0 1 3 0Z" fill="{LABEL_FILL}"/>"##,
+        l = px(left)
     );
     let _ = writeln!(
         s,
-        r##"<path d="M3 0H{}V20H3A3 3 0 0 1 0 17V3A3 3 0 0 1 3 0Z" fill="{LABEL_FILL}"/>"##,
-        px(left)
+        r##"<path d="M{l} 0H{r}A3 3 0 0 1 {w} 3V17A3 3 0 0 1 {r} 20H{l}Z" fill="{VALUE_FILL}"/>"##,
+        l = px(left),
+        r = px(whole - 30),
+        w = px(whole)
     );
     let _ = writeln!(
         s,
@@ -351,9 +365,8 @@ fn badge(label: &str, value: &str, title: &str) -> String {
     svg
 }
 
-/// The badge for the requirements of `all`: the page's first figure ([`Figure::of`]).
-fn badge_of(all: Tally) -> String {
-    let figure = Figure::of(all);
+/// The badge of the page's first figure.
+fn badge_of(figure: &Figure) -> String {
     badge(BADGE_LABEL, &figure.short(), &figure.sentence())
 }
 
@@ -406,8 +419,15 @@ struct Inputs<'a> {
     specs: &'a [Spec],
 }
 
+/// The page and the figure its first line gives.
+#[derive(Debug)]
+struct Written {
+    page: String,
+    figure: Figure,
+}
+
 /// The page, or everything that keeps it from being written.
-fn page(inputs: &Inputs<'_>) -> std::result::Result<String, Vec<String>> {
+fn page(inputs: &Inputs<'_>) -> std::result::Result<Written, Vec<String>> {
     let rows = inputs.rows;
     let mut problems = Vec::new();
     let all = Tally::of(rows);
@@ -425,10 +445,11 @@ fn page(inputs: &Inputs<'_>) -> std::result::Result<String, Vec<String>> {
     // 1. The title and one line.
     let _ = writeln!(w, "# Origin OS progress");
     let _ = writeln!(w);
+    let figure = Figure::of(all);
     let _ = writeln!(
         w,
         "**{}.** Done is the only state that counts as complete.",
-        Figure::of(all).sentence()
+        figure.sentence()
     );
     let _ = writeln!(w);
     let _ = writeln!(
@@ -844,7 +865,7 @@ fn page(inputs: &Inputs<'_>) -> std::result::Result<String, Vec<String>> {
     );
 
     if problems.is_empty() {
-        Ok(out)
+        Ok(Written { page: out, figure })
     } else {
         Err(problems)
     }
@@ -864,7 +885,7 @@ fn generate() -> Result<Generated> {
     let adrs = requirements::adr_titles(&read.adrs);
     let roadmap = roadmap::read()?;
     let specs = specifications::read(&rows)?;
-    let page = page(&Inputs {
+    let written = page(&Inputs {
         rows: &rows,
         titles: &titles,
         adrs: &adrs,
@@ -873,8 +894,8 @@ fn generate() -> Result<Generated> {
     })
     .map_err(|problems| format!("{PAGE} cannot be generated:\n  {}", problems.join("\n  ")))?;
     Ok(Generated {
-        page,
-        badge: badge_of(Tally::of(&rows)),
+        badge: badge_of(&written.figure),
+        page: written.page,
     })
 }
 
@@ -932,14 +953,47 @@ fn compare_badge(committed: Option<&[u8]>, generated: &str) -> std::result::Resu
     }
 }
 
-/// Whether the README still shows the badge, by [`README_LINE`] (ruling Q5). Only that one
-/// line is looked for.
+/// Whether an HTML comment is still open at the end of `line`, given whether one was open at its
+/// start.
+fn comment_open_after(line: &str, mut open: bool) -> bool {
+    let mut rest = line;
+    loop {
+        let (mark, then) = if open { ("-->", false) } else { ("<!--", true) };
+        match rest.find(mark) {
+            Some(at) => {
+                rest = &rest[at + mark.len()..];
+                open = then;
+            }
+            None => return open,
+        }
+    }
+}
+
+/// Whether the README still shows the badge, by [`README_LINE`] (ruling Q5): the line itself,
+/// outside any HTML comment and any fenced code block, where GitHub would not draw it (the
+/// review of TASKS item 183, R183-1). Only that one line is looked for.
 fn shows_the_badge(readme: Option<&str>) -> std::result::Result<(), String> {
-    if readme.is_some_and(|readme| readme.lines().any(|line| line == README_LINE)) {
-        return Ok(());
+    let (mut fence, mut comment) = (None, false);
+    for line in readme.unwrap_or_default().lines() {
+        let start = line.trim_start();
+        if !comment && let Some(mark) = ["```", "~~~"].into_iter().find(|m| start.starts_with(m)) {
+            match fence {
+                None => fence = Some(mark),
+                Some(open) if open == mark => fence = None,
+                Some(_) => {}
+            }
+            continue;
+        }
+        if fence.is_some() {
+            continue;
+        }
+        if !comment && line == README_LINE {
+            return Ok(());
+        }
+        comment = comment_open_after(line, comment);
     }
     Err(format!(
-        "{README} does not show the requirements badge: restore this line in its centred block of badges, after the OctoCounts badge:\n{README_LINE}"
+        "{README} does not show the requirements badge: restore this line in its centred block of badges, after the OctoCounts badge, outside any comment or code block:\n{README_LINE}"
     ))
 }
 
@@ -1062,10 +1116,10 @@ mod tests {
 
     const ROADMAP: &str = "# Roadmap\n\n## M0. First\n\n**Accepted.** **State, 2026-11-12: built, not done.**\n\n| Test | Passes when | Rows |\n|---|---|---|\n| M0-1 | it does | S8-01 to S8-03 |\n\n## M1. Second\n\n**Marked against the tests, 2026-11-12: not started.**\n\n| Rows | Subject |\n|---|---|\n| S8-04, S8-05, A17-Z1 | more |\n\n## Rows in no milestone\n\n| Rows | Why |\n|---|---|\n| S1-01, H-01, F-01 | a reason |\n";
 
-    fn generated(
+    fn written(
         roadmap: &str,
         titles: &BTreeMap<u8, String>,
-    ) -> std::result::Result<String, Vec<String>> {
+    ) -> std::result::Result<Written, Vec<String>> {
         page(&Inputs {
             rows: &rows(),
             titles,
@@ -1073,6 +1127,13 @@ mod tests {
             roadmap,
             specs: &[],
         })
+    }
+
+    fn generated(
+        roadmap: &str,
+        titles: &BTreeMap<u8, String>,
+    ) -> std::result::Result<String, Vec<String>> {
+        written(roadmap, titles).map(|written| written.page)
     }
 
     #[test]
@@ -1792,30 +1853,26 @@ mod tests {
             assert_eq!(attribute(svg, "aria-label"), Some(said.as_str()));
             assert!(svg.contains(&format!("<title>{said}</title>")), "{svg}");
         };
-        let page = generated(ROADMAP, &titles()).expect("the fixture's page");
-        check(&page, &badge_of(Tally::of(&rows())));
+        let fixture = written(ROADMAP, &titles()).expect("the fixture's page");
+        check(&fixture.page, &badge_of(&fixture.figure));
         let tree = generate().expect("the page and badge of this tree");
         check(&tree.page, &tree.badge);
-        // Done 1 of 10, built 3: the badge's figure must be done's, 10.0%.
-        let all = Tally {
+        // Done 1 of 10, built 3: the figure must be done's, 10.0%.
+        let figure = Figure::of(Tally {
             done: 1,
             built: 3,
             in_progress: 2,
             not_started: 4,
-        };
-        let svg = badge_of(all);
-        assert_eq!(texts(&svg)[1], "10.0% of 10");
-        assert_eq!(
-            Figure::of(all).sentence(),
-            "10.0% of 10 requirements are done"
-        );
+        });
+        assert_eq!(texts(&badge_of(&figure))[1], "10.0% of 10");
+        assert_eq!(figure.sentence(), "10.0% of 10 requirements are done");
     }
 
     /// T2 (B3): the badge refers to nothing outside itself and runs nothing, its tags balance,
     /// each text has its `textLength` and `lengthAdjust`, and what reads it aloud says the figure.
     #[test]
     fn the_badge_holds_only_itself() {
-        let svg = badge_of(Tally::of(&rows()));
+        let svg = badge_of(&written(ROADMAP, &titles()).expect("the fixture").figure);
         let rest = svg.replacen(r#"xmlns="http://www.w3.org/2000/svg""#, "", 1);
         for banned in [
             "<script",
@@ -1890,33 +1947,45 @@ mod tests {
     #[test]
     fn each_text_fits_its_part() {
         assert_eq!(text_width("i%a"), 38 + 110 + 68);
+        assert_eq!(text_width("rft"), 3 * 45);
         assert_eq!(text_width(""), 0);
         assert_eq!(
             (px(1138), px(1200), px(5)),
             ("113.8".into(), "120".into(), "0.5".into())
         );
+        assert_eq!(
+            (whole_pixels(1131), whole_pixels(1130), whole_pixels(0)),
+            (1140, 1130, 0)
+        );
         let (label, value) = (BADGE_LABEL, "18.2% of 11");
         let svg = badge(label, value, "t");
-        let left = text_width(label) + 2 * PAD;
-        let whole = left + text_width(value) + 2 * PAD;
+        let left = whole_pixels(text_width(label)) + 2 * PAD;
+        let whole = left + whole_pixels(text_width(value)) + 2 * PAD;
+        assert!(left.is_multiple_of(10) && whole.is_multiple_of(10));
         let root = tags(&svg)[0];
         assert_eq!(attribute(root, "width"), Some(px(whole).as_str()));
         assert_eq!(
             attribute(root, "viewBox"),
             Some(format!("0 0 {} 20", px(whole)).as_str())
         );
-        let named = |name: &str| -> &str {
-            tags(&svg)
-                .into_iter()
-                .find(|tag| tag.starts_with(&format!("{name} ")))
-                .expect("the tag")
-        };
-        let rect = named("rect");
-        assert_eq!(attribute(rect, "width"), Some(px(whole).as_str()));
-        let path = named("path");
-        assert!(
-            attribute(path, "d").is_some_and(|d| d.starts_with(&format!("M3 0H{}V20", px(left)))),
-            "{path}"
+        // The grey part from 0 to `left`, the blue one from `left` to the end: they meet and do
+        // not overlap.
+        let paths: Vec<&str> = tags(&svg)
+            .into_iter()
+            .filter(|tag| tag.starts_with("path "))
+            .filter_map(|tag| attribute(tag, "d"))
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                format!("M3 0H{}V20H3A3 3 0 0 1 0 17V3A3 3 0 0 1 3 0Z", px(left)),
+                format!(
+                    "M{l} 0H{r}A3 3 0 0 1 {w} 3V17A3 3 0 0 1 {r} 20H{l}Z",
+                    l = px(left),
+                    r = px(whole - 30),
+                    w = px(whole)
+                )
+            ]
         );
         let texts: Vec<&str> = tags(&svg)
             .into_iter()
@@ -1939,12 +2008,31 @@ mod tests {
         assert!(width(&wider) > width(&svg), "{wider}");
     }
 
-    /// T5 (B4): one tree gives one badge.
+    /// T5 (B4): one figure gives one badge, these bytes, on any host (the review of TASKS item 183,
+    /// R183-6: a test that only compared two runs in one process could not fail).
     #[test]
-    fn one_tree_gives_one_badge() {
-        assert_eq!(badge_of(Tally::of(&rows())), badge_of(Tally::of(&rows())));
-        let (first, second) = (generate().expect("first"), generate().expect("second"));
-        assert_eq!(first.badge, second.badge);
+    fn one_figure_gives_one_badge() {
+        let figure = Figure {
+            share: "18.2%".into(),
+            rows: 11,
+        };
+        assert_eq!(
+            badge_of(&figure),
+            concat!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="199" height="20" viewBox="0 0 199 20" role="img" aria-label="18.2% of 11 requirements are done">"#,
+                "\n<title>18.2% of 11 requirements are done</title>\n",
+                r##"<path d="M3 0H119V20H3A3 3 0 0 1 0 17V3A3 3 0 0 1 3 0Z" fill="#555"/>"##,
+                "\n",
+                r##"<path d="M119 0H196A3 3 0 0 1 199 3V17A3 3 0 0 1 196 20H119Z" fill="#007ec6"/>"##,
+                "\n",
+                r##"<g fill="#fff" font-family="Verdana, 'DejaVu Sans', sans-serif" font-size="11">"##,
+                "\n",
+                r#"<text x="6" y="14" textLength="106.9" lengthAdjust="spacingAndGlyphs">requirements done</text>"#,
+                "\n",
+                r#"<text x="125" y="14" textLength="67.7" lengthAdjust="spacingAndGlyphs">18.2% of 11</text>"#,
+                "\n</g>\n</svg>\n"
+            )
+        );
     }
 
     /// T6 (B2): the gate refuses a missing or stale badge and a README that no longer shows it,
@@ -1989,6 +2077,32 @@ mod tests {
             );
             assert!(refused.ends_with(&format!(":\n{README_LINE}")), "{refused}");
         }
+        // Hidden where GitHub would not draw it: in a comment, or in a fenced code block.
+        for hidden in [
+            format!("<!--\n{README_LINE}\n-->\n"),
+            format!("<!-- old badges:\n<p>\n{README_LINE}\n</p> -->\n"),
+            format!("```html\n{README_LINE}\n```\n"),
+            format!("~~~\n```\n{README_LINE}\n~~~\n"),
+        ] {
+            let refused = judge(page, badge, Some(&hidden), &generated).expect_err("hidden");
+            assert!(
+                refused.contains("outside any comment or code block"),
+                "{refused}"
+            );
+        }
+        // Shown after a comment that closed, and after a code block that ended.
+        for shown in [
+            format!("<!-- a note --> <!--\nmore\n-->\n{README_LINE}\n"),
+            format!("```\n<!--\n```\n{README_LINE}\n"),
+        ] {
+            assert_eq!(
+                judge(page, badge, Some(&shown), &generated),
+                Ok(()),
+                "{shown}"
+            );
+        }
+        // The line names the badge and the page by the paths the gate writes and reads (R183-2).
+        assert!(README_LINE.contains(&format!(r#"<a href="{PAGE}"><img src="{BADGE}" "#)));
         // A stale page is still refused first, as before.
         let stale_page = judge(Some("# Other\n"), badge, readme, &generated).expect_err("page");
         assert!(
