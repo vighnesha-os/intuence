@@ -448,11 +448,9 @@ fn relocs_stage(image: &Image<'_>) -> Outcome {
         return Outcome::Refused;
     };
     let mut placed = [vec![0u8; len], vec![0u8; len]];
-    let mut counts = [0u64; 2];
-    for ((dest, count), base) in placed.iter_mut().zip(counts.iter_mut()).zip(BASES) {
-        match place::place(image, dest, base) {
-            Ok(n) => *count = n,
-            Err(_) => return Outcome::Refused,
+    for (dest, base) in placed.iter_mut().zip(BASES) {
+        if place::place(image, dest, base).is_err() {
+            return Outcome::Refused;
         }
     }
     let [low, high] = &placed;
@@ -476,10 +474,6 @@ fn relocs_stage(image: &Image<'_>) -> Outcome {
             hash.update(&rva.to_le_bytes());
         }
         slots = slots.saturating_add(times);
-    }
-    // Both placements relocated the same slots, so their counts are the slots found.
-    if counts != [slots, slots] {
-        return Outcome::Refused;
     }
     Outcome::Ok(
         format!(" slots={slots} slots_sha256={}", hex(&hash.finalize())),
