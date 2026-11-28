@@ -1,11 +1,12 @@
 //! RELOCS (ONBF §6.1, "RELR-style: an address word followed by bitmap words that cover the next
 //! 63 slots"; errata P5, and P7's "greedy SHT_RELR encoding"): the `relocs` stage of
-//! `VERDICT.md` §4.6. Reading A24 fills what ONBF does not state: the words are le64; bit 0
+//! `VERDICT.md` §4.8. Reading A24 fills what ONBF does not state: the words are le64; bit 0
 //! tells an address (clear) from a bitmap (set); and "greedy" means no empty bitmap and no address
 //! word where a bitmap could have reached.
 
 use crate::Refusal;
 use crate::container::{Image, flag, kind};
+use crate::sha2::Sha256;
 
 /// Slots a bitmap word covers.
 const BITS: u64 = 63;
@@ -15,11 +16,71 @@ fn rule(ok: bool, r: &'static str) -> Result<(), Refusal> {
     if ok { Ok(()) } else { Err(Refusal(r)) }
 }
 
-/// The slots `content` relocates, in ascending order, checked against `image`'s segments.
-pub(crate) fn slots(content: &[u8], image: &Image) -> Result<Vec<u64>, Refusal> {
+/// What a RELOCS section relocates: how many slots, and SHA-256 over every slot RVA as le64, in
+/// order (VERDICT.md §4.8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Slots {
+    pub(crate) count: u64,
+    pub(crate) sha256: [u8; 32],
+}
+
+/// Takes the slots one at a time as they are decoded: R4 and R6 are checked on each, and nothing
+/// is kept but the count and the hash, so the work is linear in the content and its memory is
+/// fixed (the review of TASKS item 164, R164-9).
+struct Walker {
+    /// The writable segments' memory, `[start, end)`, ascending and disjoint (T2).
+    writable: Vec<(u64, u64)>,
+    cursor: usize,
+    last: Option<u64>,
+    count: u64,
+    hash: Sha256,
+}
+
+impl Walker {
+    fn take(&mut self, slot: u64) -> Result<(), Refusal> {
+        // R4 (P5): strictly ascending.
+        if let Some(last) = self.last {
+            rule(slot > last, "R4")?;
+        }
+        self.last = Some(slot);
+        // R6 (§6.1): the slot's eight bytes inside one writable SEGMENT. Slots ascend, so a
+        // segment that ends before this slot does can hold no later one either.
+        let end = slot.checked_add(WORD).ok_or(Refusal("R6"))?;
+        while self
+            .writable
+            .get(self.cursor)
+            .is_some_and(|&(_, limit)| limit < end)
+        {
+            self.cursor = self.cursor.saturating_add(1);
+        }
+        let inside = self
+            .writable
+            .get(self.cursor)
+            .is_some_and(|&(start, limit)| slot >= start && end <= limit);
+        rule(inside, "R6")?;
+        self.count = self.count.saturating_add(1);
+        self.hash.update(&slot.to_le_bytes());
+        Ok(())
+    }
+}
+
+/// The slots `content` relocates, checked against `image`'s segments.
+pub(crate) fn slots(content: &[u8], image: &Image) -> Result<Slots, Refusal> {
     // R1
     rule((content.len() as u64).is_multiple_of(WORD), "R1")?;
-    let mut slots: Vec<u64> = Vec::new();
+    let writable = image
+        .sections
+        .iter()
+        .filter(|s| s.kind == kind::SEGMENT && s.has(flag::WRITE))
+        .map(|s| (s.mem_offset, s.mem_offset.saturating_add(s.mem_size)))
+        .collect();
+    let mut walk = Walker {
+        writable,
+        cursor: 0,
+        last: None,
+        count: 0,
+        hash: Sha256::new(),
+    };
     // The running base: where the next bitmap's bit 1 lands. `None` before the first address.
     let mut base: Option<u64> = None;
     for chunk in content.as_chunks::<8>().0 {
@@ -35,7 +96,7 @@ pub(crate) fn slots(content: &[u8], image: &Image) -> Result<Vec<u64>, Refusal> 
                     .ok_or(Refusal("R3"))?;
                 rule(word >= reach, "R5")?;
             }
-            slots.push(word);
+            walk.take(word)?;
             base = Some(word.checked_add(WORD).ok_or(Refusal("R3"))?);
         } else {
             // A bitmap word (R2, R5).
@@ -45,7 +106,7 @@ pub(crate) fn slots(content: &[u8], image: &Image) -> Result<Vec<u64>, Refusal> 
             for (slot, k) in (1..=BITS).enumerate() {
                 if word >> k & 1 == 1 {
                     let offset = (slot as u64).checked_mul(WORD).ok_or(Refusal("R3"))?;
-                    slots.push(running.checked_add(offset).ok_or(Refusal("R3"))?);
+                    walk.take(running.checked_add(offset).ok_or(Refusal("R3"))?)?;
                 }
             }
             base = Some(
@@ -55,20 +116,8 @@ pub(crate) fn slots(content: &[u8], image: &Image) -> Result<Vec<u64>, Refusal> 
             );
         }
     }
-    // R4: strictly ascending (follows from R2 and R5, checked here as stated).
-    rule(slots.windows(2).all(|w| matches!(w, [a, b] if a < b)), "R4")?;
-    // R6 (§6.1): every slot's eight bytes inside one writable SEGMENT.
-    for slot in &slots {
-        let end = slot.checked_add(WORD).ok_or(Refusal("R6"))?;
-        let inside = image.sections.iter().any(|s| {
-            s.kind == kind::SEGMENT
-                && s.has(flag::WRITE)
-                && *slot >= s.mem_offset
-                && s.mem_offset
-                    .checked_add(s.mem_size)
-                    .is_some_and(|limit| end <= limit)
-        });
-        rule(inside, "R6")?;
-    }
-    Ok(slots)
+    Ok(Slots {
+        count: walk.count,
+        sha256: walk.hash.finish(),
+    })
 }

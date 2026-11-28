@@ -216,15 +216,11 @@ fn image(out: &mut String, file: &[u8], nested: bool) {
         Some(s) if s.compression != 0 => out.push_str("relocs unchecked\n"),
         Some(s) => match container::stored(file, s).and_then(|c| relocs::slots(c, &img)) {
             Ok(slots) => {
-                let mut bytes = Vec::with_capacity(slots.len().saturating_mul(8));
-                for s in &slots {
-                    bytes.extend_from_slice(&s.to_le_bytes());
-                }
                 let _ = writeln!(
                     out,
                     "relocs ok slots={} slots_sha256={}",
-                    slots.len(),
-                    hex(&sha256(&[&bytes]))
+                    slots.count,
+                    hex(&slots.sha256)
                 );
             }
             Err(r) => refused(out, "relocs", r),
