@@ -2973,9 +2973,19 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
                 "origin-kernel: scheduler: load balancing: two alone: ".into(),
                 "origin-kernel: scheduler: load balancing: kick: ".into(),
                 "origin-kernel: scheduler: load balancing: spread true, two alone true, kick true; heap, frames and stacks back true; settled true and true".into(),
+                // "thread affinity" (Refuse; ADR-0020 S11, S23; TASKS item 100): its two phases
+                // and its verdict, required on every machine of two or more processors (ADR-0013
+                // R8). A failure also ends its line ": scheduler failed".
+                "origin-kernel: scheduler: affinity: directed: ".into(),
+                "origin-kernel: scheduler: affinity: pulls: ".into(),
+                "origin-kernel: scheduler: affinity: directed true, pulls true; heap, frames and stacks back true; interned sets held afterwards none true; settled true and true".into(),
             ]
         } else {
-            vec!["origin-kernel: scheduler: load balancing: ".into(), ": not run".into()]
+            vec![
+                "origin-kernel: scheduler: load balancing: ".into(),
+                ": not run".into(),
+                "origin-kernel: scheduler: affinity: fewer than two processors take part in moves (1): not run".into(),
+            ]
         })
         .chain([
             // ADR-0017 Z3: the scheduler noted each change of process, with one barrier for

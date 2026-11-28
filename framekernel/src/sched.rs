@@ -1444,6 +1444,25 @@ pub(crate) fn held_on(thread: ThreadRef, cpu: CpuIndex) -> bool {
     })
 }
 
+/// Whether the thread `thread` names is blocked on processor `cpu`: alive at its generation, its
+/// location naming `cpu`, and that slot blocked, read under the queue's lock in one interrupts-off
+/// section. For the affinity proof (TASKS item 100), which asks an affinity change of a blocked
+/// thread. Read only; no scheduler path calls it.
+pub(crate) fn blocked_on(thread: ThreadRef, cpu: CpuIndex) -> bool {
+    let (Some(record), Some(queue)) = (threads::record(thread.record), QUEUES.get(cpu.get()))
+    else {
+        return false;
+    };
+    without_interrupts(|| {
+        let queue = queue.lock();
+        record.generation() == thread.generation
+            && record.location().is_some_and(|at| {
+                usize::try_from(at.cpu()).ok() == Some(cpu.get())
+                    && queue.is_blocked(usize::from(at.slot()))
+            })
+    })
+}
+
 /// Whether the user thread `thread` is blocked on processor `cpu`: a slot of that processor's run
 /// queue holds it and is blocked, read under the queue's lock. That is the one state in which a
 /// wake-up makes the thread ready and, from another processor, sends `cpu` a reschedule IPI
@@ -1523,7 +1542,7 @@ pub(crate) fn migrate(
         let mut owed = None;
         let mut result = Err(Unmoved::Moving);
         for _ in 0..origin_frame::sync::threads::WAKE_TRIES {
-            match move_once(off, record, thread, to, online, &mut owed) {
+            match move_once(off, record, thread, to, online, &mut owed, None) {
                 Err(Unmoved::Moving) => {}
                 done => {
                     result = done;
@@ -1548,6 +1567,13 @@ pub(crate) fn migrate(
 }
 
 /// One try of [`migrate`]: `Moving` if the location changed between its read and the locks.
+///
+/// `changing`: for an affinity change's directed move (`affinity::set_affinity`; TASKS item 100),
+/// the new hard affinity, packed. The move then does not ask the thread's present affinity, which
+/// it is changing; it raises the movable flag before the move, and stores the new affinity after
+/// the move has succeeded, under both queue locks, so that a mover sees either the old affinity at
+/// the source or the new one at the destination (A3). A refused move changes neither but the flag,
+/// which only says the thread may have moved.
 fn move_once(
     off: origin_frame::trap::InterruptsOff<'_>,
     record: &'static Record<threads::State>,
@@ -1555,6 +1581,7 @@ fn move_once(
     to: CpuIndex,
     online: &crate::smp::Online,
     owed: &mut Option<(pinned::Trigger, CpuIndex)>,
+    changing: Option<u32>,
 ) -> Result<Moved, Unmoved> {
     let me = cpu::this_cpu(off.here()).index();
     let mut enter = |trigger| {
@@ -1606,9 +1633,9 @@ fn move_once(
     let Some(frame) = source.frame(slot) else {
         return Err(Unmoved::NotReady);
     };
-    // (c) Its hard affinity allows the destination (S11; TASKS item 100), and it is not pinned by
-    // count (S2; R93-7).
-    if !affinity::allows(record, to) {
+    // (c) Its hard affinity allows the destination (S11; TASKS item 100), or an affinity change
+    // is moving it into its new one, and it is not pinned by count (S2; R93-7).
+    if changing.is_none() && !affinity::allows(record, to) {
         return Err(Unmoved::Affinity);
     }
     if record.pins() != 0 {
@@ -1622,7 +1649,13 @@ fn move_once(
     if !destination.has_room() {
         return Err(Unmoved::QueueFull);
     }
+    if changing.is_some() {
+        record.set_movable();
+    }
     let moved = carry(off, record, slot, frame, (from, source), (to, destination));
+    if let (Some(packed), Some(Ok(_))) = (changing, &moved) {
+        record.set_hard(packed);
+    }
     drop((low, high));
     let ticks = rdtsc().saturating_sub(start);
     moved_or_why(moved, enter).map(|carried_wake| Moved {
@@ -1894,12 +1927,22 @@ pub(crate) fn spawn_balanced(
     entry: extern "sysv64" fn(u64) -> !,
     arg: u64,
 ) -> Result<usize, QueueError> {
+    spawn_declared_balanced(cpu, entry, arg, Declared::Balanced)
+}
+
+/// [`spawn_balanced`], with `declared` [`Declared::Balanced`] or [`Declared::BalancedIn`].
+fn spawn_declared_balanced(
+    cpu: CpuIndex,
+    entry: extern "sysv64" fn(u64) -> !,
+    arg: u64,
+    declared: Declared,
+) -> Result<usize, QueueError> {
     let slot = spawn_with_parts(
         cpu,
         ThreadStart::Kernel { entry, arg },
         crate::runqueue::DEFAULT_WEIGHT,
         None,
-        Declared::Balanced,
+        declared,
         FpuArea::new,
         GuardedStack::publish_first_frame,
     )?;
@@ -1914,11 +1957,16 @@ pub(crate) fn spawn_balanced(
 /// (the coordinating session's ruling Q13 on TASKS item 100); movable by a directed move alone,
 /// `Any` (TASKS item 96); or one that balancing may take as well, `Any` (TASKS item 98), as every
 /// user thread is since TASKS item 100 unless its starter pins it.
+///
+/// `BalancedIn`: one that balancing may take, whose hard affinity is the packed value given, an
+/// interned set its spawner took (`affinity::spawn_balanced_in`). The spawner keeps that hold until
+/// the spawn succeeds; then the thread holds it until its reap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Declared {
     Pinned,
     Movable,
     Balanced,
+    BalancedIn(u32),
 }
 
 impl Declared {
@@ -1928,12 +1976,13 @@ impl Declared {
         match self {
             Declared::Pinned => crate::affinity::Hard::Pinned(cpu).pack(),
             Declared::Movable | Declared::Balanced => crate::affinity::Hard::Any.pack(),
+            Declared::BalancedIn(packed) => Some(packed),
         }
     }
 
     /// Whether balancing may take it.
     fn balanced(self) -> bool {
-        matches!(self, Declared::Balanced)
+        matches!(self, Declared::Balanced | Declared::BalancedIn(_))
     }
 }
 
@@ -2021,13 +2070,13 @@ fn spawn_with_parts(
         match declared {
             Declared::Pinned => {}
             Declared::Movable => placed.record().set_movable(),
-            Declared::Balanced => placed.record().set_balanced(),
+            Declared::Balanced | Declared::BalancedIn(_) => placed.record().set_balanced(),
         }
         placed.record().set_hard(hard);
         let slot = match queue.push_weighted(frame_at, weight, Some(placed)) {
             Ok(slot) => slot,
             Err(refused) => {
-                // Never queued, and it holds no set: spawns give only one processor or any.
+                // Never queued: a set it was given stays its spawner's to give back.
                 placed
                     .record()
                     .set_hard(origin_frame::sync::threads::HARD_UNSET);
@@ -3374,6 +3423,11 @@ pub(crate) fn prove(
     proofs.record(
         Proof::LoadBalancing,
         crate::balance_proof::prove(com1, online, tsc_hz),
+    );
+    // Hard affinity (TASKS item 100), after balancing, whose pull it asks to refuse.
+    proofs.record(
+        Proof::Affinity,
+        crate::affinity_proof::prove(com1, online, tsc_hz),
     );
 }
 

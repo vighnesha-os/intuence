@@ -126,13 +126,17 @@ proofs! {
     ThreadsReaped "thread reaping" => Report;
     MeasuredStackThread "measured stack in a thread" => Report;
     KernelBound "the kernel-wide bound" => Refuse;
-    // Moves between processors (ADR-0020 S6, S20, S23; TASKS item 96), after every proof above,
-    // whose threads never move.
+    // Moves between processors (ADR-0020 S6, S20, S23; TASKS item 96), after every proof above.
+    // Since TASKS item 100 those proofs' user threads may move too, but for the ones each names
+    // pinned.
     MigrationIntegrity "thread migration: integrity" => Refuse;
     MigrationDelivery "thread migration: delivery" => Withdraw("no thread moves");
     // What the idle pull, the idle kick and the ask do with threads declared for balancing
     // (ADR-0020 S7, Amendment 1; TASKS item 98, the ruling R2): after the migration proofs.
     LoadBalancing "load balancing" => Report;
+    // Hard affinity (ADR-0020 S11, S23; TASKS item 100): no thread of the proof switched in outside
+    // its hard affinity, directed moves into a new one, the movers' refusals.
+    Affinity "thread affinity" => Refuse;
     Ibpb "IBPB at each change of process" => Refuse;
     HardwareCapacity "hardware capacity" => Report;
     // Devices.

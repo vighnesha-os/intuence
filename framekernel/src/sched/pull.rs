@@ -387,13 +387,34 @@ pub(crate) fn is_set_up() -> bool {
 /// Whether the balancing plan's group `group` holds CPU index `to` (`balance::Plan::groups`): what
 /// a hard affinity of a group allows (`crate::affinity::Hard::Group`). False for a group the plan
 /// does not have, or with balancing not set up.
-pub(super) fn group_holds(group: u32, to: u32) -> bool {
+pub(crate) fn group_holds(group: u32, to: u32) -> bool {
     SETUP.get().is_some_and(|setup| {
         setup
             .plan
             .groups
             .get(group as usize)
             .is_some_and(|members| members.binary_search(&to).is_ok())
+    })
+}
+
+/// Processor `cpu`'s groups, narrowest first, and the plan's groups' count, for an affinity
+/// change's choice of processor (`crate::affinity::nearest`): no groups with balancing not set up.
+pub(super) fn levels_of(cpu: usize) -> &'static [&'static [u32]] {
+    SETUP
+        .get()
+        .and_then(|setup| setup.levels.get(cpu))
+        .map_or(&[], Vec::as_slice)
+}
+
+/// The index of the plan's narrowest group of processor `cpu` that holds at least two processors
+/// and leaves out `without`, if there is one: what a proof names as a group affinity.
+pub(crate) fn group_without(cpu: usize, without: u32) -> Option<u32> {
+    let setup = SETUP.get()?;
+    setup.plan.near.get(cpu)?.iter().find_map(|step| {
+        let members = setup.plan.groups.get(step.group)?;
+        (members.len() >= 2 && members.binary_search(&without).is_err())
+            .then(|| u32::try_from(step.group).ok())
+            .flatten()
     })
 }
 
