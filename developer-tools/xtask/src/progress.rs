@@ -266,8 +266,11 @@ impl Figure {
 const BADGE_LABEL: &str = "requirements done";
 /// The colour under the label.
 const LABEL_FILL: &str = "#555";
-/// The colour under the figure: one blue, whatever the share (ruling Q1).
-const VALUE_FILL: &str = "#007ec6";
+/// The colour under the figure: one blue, whatever the share (ruling Q1). The coordinating
+/// session amended Q1's `#007ec6` to this darker blue on the review's finding R183-10: white on it
+/// is 4.68:1, above WCAG AA's 4.5:1 for 11-pixel text, where on `#007ec6` it was 4.38:1. White on
+/// the label's grey is 7.46:1.
+const VALUE_FILL: &str = "#0079bf";
 /// The space on each side of each text, in tenths of a pixel.
 const PAD: usize = 60;
 
@@ -2023,7 +2026,7 @@ mod tests {
                 "\n<title>18.2% of 11 requirements are done</title>\n",
                 r##"<path d="M3 0H119V20H3A3 3 0 0 1 0 17V3A3 3 0 0 1 3 0Z" fill="#555"/>"##,
                 "\n",
-                r##"<path d="M119 0H196A3 3 0 0 1 199 3V17A3 3 0 0 1 196 20H119Z" fill="#007ec6"/>"##,
+                r##"<path d="M119 0H196A3 3 0 0 1 199 3V17A3 3 0 0 1 196 20H119Z" fill="#0079bf"/>"##,
                 "\n",
                 r##"<g fill="#fff" font-family="Verdana, 'DejaVu Sans', sans-serif" font-size="11">"##,
                 "\n",
