@@ -23,7 +23,7 @@
 //! matched with their colour codes removed and printed as they came.
 
 /// The warning's lines, without colour codes, as the compiler prints them.
-const BLOCK: [&str; 7] = [
+pub(crate) const BLOCK: [&str; 7] = [
     "warning: unknown and unstable feature specified for `-Ctarget-feature`: `harden-sls-ret`",
     "  |",
     "  = note: it is still passed through to the codegen backend, but use of this feature might be unsound and the behavior of this feature can change in the future",
