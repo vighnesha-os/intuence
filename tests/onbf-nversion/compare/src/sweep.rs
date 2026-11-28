@@ -467,6 +467,30 @@ pub fn made() -> Vec<Input> {
     };
     out.push(bare("r5-depth-16", "manifest-7", deep(15)));
     out.push(bare("r5-depth-17", "manifest-7", deep(16)));
+    // The bare modes' 1 MiB caps, at and past them (VERDICT.md O9 and B1; review R164-4).
+    let sized = |total: usize| {
+        cbor::map(&[
+            (0, cbor::uint(1)),
+            (1000, cbor::bytes(&vec![0; total - 11])),
+        ])
+        .0
+    };
+    out.push(bare("o9-manifest-1-mib", "manifest-7", sized(1 << 20)));
+    out.push(bare(
+        "o9-manifest-1-mib-and-1",
+        "manifest-7",
+        sized((1 << 20) + 1),
+    ));
+    let mut entry = entry_pairs(
+        &entry_for(profile::KRN, &[0; 64]),
+        statement_pairs(&entry_for(profile::KRN, &[0; 64])),
+    );
+    entry.push((1000, cbor::bytes(&vec![0; 1 << 20])));
+    out.push(bare(
+        "b1-block-over-1-mib",
+        "sigblock",
+        build::sig_block(&[cbor::map(&entry)]),
+    ));
     // Merkle trees of every shape up to two levels (G3), as VERDICT.md §7's "content n".
     for n in [
         0,
