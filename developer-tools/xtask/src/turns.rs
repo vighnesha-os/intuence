@@ -1213,7 +1213,10 @@ mod tests {
         let path = lock_file("old-against-queue.lock");
         let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
         let mut helpers = Helpers::default();
-        let hold = [(HOLD_MS, "50".to_string())];
+        // Each turn held longer than a poll, so that the next in the queue has looked at the lock
+        // at least once before it is let go: a queue's first that blocked on the lock, rather
+        // than polling it, would then win every release (control K4).
+        let hold = [(HOLD_MS, (POLL.as_millis() + 100).to_string())];
         start_waiter(&mut helpers, &path, "old", "old", &hold);
         let news: Vec<String> = (0..20).map(|i| format!("n{i:02}")).collect();
         for label in &news {
