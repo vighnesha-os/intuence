@@ -9,6 +9,8 @@
 #                                                       so a run leaves its checkout unchanged)
 #
 # Every result written to the report comes from a command this script ran on this machine.
+# The script unsets RUSTUP_TOOLCHAIN before its first rustup call and reports what it held, so
+# every check judges the toolchain rust-toolchain.toml selects, under Cargo too (TASKS item 175).
 # Exit status: 0 if no check failed, 1 if any failed, 2 on usage errors.
 # Written for the bash 3.2 that ships with macOS; also runs on Linux bash.
 #
@@ -190,6 +192,21 @@ paths() { LC_ALL=C PATHS_MODE="$1" PATHS_LIST="$PATHS_LIST" awk "$PATHS_AWK"; }
 # In check mode rustup must not download anything on its own.
 if [ "$MODE" = "check" ]; then export RUSTUP_AUTO_INSTALL=0; fi
 
+# ---------------------------------------------------------------- RUSTUP_TOOLCHAIN (TASKS item 175)
+# rustup takes RUSTUP_TOOLCHAIN before a directory override or rust-toolchain.toml, and Cargo's
+# proxy sets it for every program Cargo starts, so under `cargo xtask` it names the toolchain
+# Cargo was started with. This script verifies what the repository pins (CLAUDE.md §9). So,
+# in both modes and before its first rustup call, it keeps the value and unsets the variable:
+# every rustup, rustc and cargo call below resolves the toolchain through rust-toolchain.toml.
+# The value is reported in the toolchain check's evidence, which passes through the filter
+# like all evidence, and is never failed on.
+if [ -n "${RUSTUP_TOOLCHAIN+set}" ]; then
+  CALLER_TOOLCHAIN="RUSTUP_TOOLCHAIN: '$RUSTUP_TOOLCHAIN' when the script started; unset, so this check and every later one judge rust-toolchain.toml"
+else
+  CALLER_TOOLCHAIN="RUSTUP_TOOLCHAIN: not set"
+fi
+unset RUSTUP_TOOLCHAIN
+
 PASS=0; FAIL=0; INFO=0
 BODY="$WORK/body.md"
 : > "$BODY"
@@ -317,9 +334,33 @@ else
   record FAIL "The pin is written the same in rust-toolchain.toml, Cargo.toml and this script" "$out"
 fi
 
+# rustup names the toolchain it chose and why, as one line. The check passes only if that line
+# is the pinned toolchain chosen by this repository's own rust-toolchain.toml. A directory
+# override, the default, a file in another directory or the variable fails it, even when the
+# toolchain they choose is the pinned one. rustup names the file by its absolute path, as its
+# working directory gives it, so both spellings of the repository's root are taken. The line
+# is compared here in full and written only as evidence, through the filter, which shortens
+# the path to the repository's own.
+active="$WORK/active-line.txt"
+rustup show active-toolchain > "$active" 2>&1
 out="$WORK/active.txt"
-rustup show active-toolchain > "$out" 2>&1
-if grep -q "^${EXPECTED}-" "$out"; then
+{ echo "$CALLER_TOOLCHAIN"; cat "$active"; } > "$out"
+chosen_by_file() {
+  local line root tail name
+  line=$(cat "$active")
+  for root in "$REPO" "$(physical "$REPO")"; do
+    [ -n "$root" ] || continue
+    tail=" (overridden by '$root/rust-toolchain.toml')"
+    case "$line" in
+      "$EXPECTED"-*"$tail")
+        name=${line%"$tail"}
+        # One toolchain name: no space, quote or line break hidden in what `*` took.
+        case "$name" in *[!A-Za-z0-9._-]*) ;; *) return 0 ;; esac ;;
+    esac
+  done
+  return 1
+}
+if chosen_by_file; then
   record PASS "rust-toolchain.toml selects Rust $EXPECTED in this repository" "$out"
 else
   record FAIL "rust-toolchain.toml selects Rust $EXPECTED in this repository" "$out"
