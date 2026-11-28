@@ -6815,8 +6815,9 @@ Built on 2026-11-28 by lane A of batch 12, on `claude/b12-lane-a-t101`, cut from
 - **The requirements matrix.**
   - ADR-0020's rows S1 to S6, S8, S9, S17, S20 and S23, and directive rows S24-11, S26-15, S27-01 to S27-06 and S27-10, are brought to what TASKS items 92 to 98, 100 and 106 built.
   - Each has a criterion of its own, shortened from its building item's contract (Q2), and evidence the gate finds. Each also has `emu` and `agent`, and limitations that name what is not built, in the decision's own words.
-  - S3, S4, S5, S6 and S8 are `built`. The rest are `partial`; no row is `done`, since each row's scope is hardware.
-  - The README's list of review records gains `REVIEW_T92` to `REVIEW_T98` and `REVIEW_T106`, each with its rows (Q3). A20-S7, S10 and Am1 already said `agent` on `REVIEW_T98`'s strength.
+  - A20-S5 and S8 are `built`. The rest are `partial`, S3, S4 and S6 among them after the review (F1, F3, F5); no row is `done`, since each row's scope is hardware.
+  - The README's list of review records gains `REVIEW_T92` to `REVIEW_T98` and `REVIEW_T106`, each with its rows (Q3), and `REVIEW_T100`'s entry gains A20-S23. A20-S7, S10 and Am1 already said `agent` on `REVIEW_T98`'s strength. S24-11, S27-01 and S27-02 say `none`: their thread and core reading in `topology.rs` has had no review (F4).
+  - Three rows outside the plan's list had stale sentences, now true: A20-S10's "QEMU reports no cache" (F2), S24-12's "no scheduler uses the map" and S24-13's "nothing uses them" (F14).
 - **The budgets.**
   - B20, B21 and B24 each gain a trend line from TASKS item 100's three gate runs of `boot-matrix`. These were measured at `210893ad`, not `main`, and judge nothing (ADR-0018 V9; Q9).
   - CL48 takes B20's figures in place of "Unmeasured, owed".
@@ -6824,12 +6825,13 @@ Built on 2026-11-28 by lane A of batch 12, on `claude/b12-lane-a-t101`, cut from
   - No budget's figure or status changes.
 - **ADR-0013.**
   - "Affinity"'s row moves into the Refuse table, where `bootproof.rs` and S23 put it. TASKS item 100 had put it under Report.
-  - The topology row no longer says the scheduler uses none of it.
+  - The topology row no longer says the scheduler uses none of it, and says no search reads the SLIT's order yet (F12).
+  - The note on the Refuse proofs' runs says the rows added since were not in them (F18).
 - **`ROADMAP.md`:** M3's state, 2026-11-28. M3-1 stays partial.
 - **Provenance:** the `framekernel`, `origin-frame` and `origin-sync` rows now name TASKS item 98's review, which they left out, and there is an entry for this item.
 
 **What stays, and why** (each ruled on the contract):
-- **A20-S2 stays `partial` (Q4).** Two of its clauses are shown: pinned by default, by host tests of the record, and movable by declaration, by "affinity" and the proofs that run user threads movable. "Some never move" is not shown:
+- **A20-S2 stays `partial` (Q4).** Two of its clauses are shown: pinned by default, by the host tests of the hard affinity (`affinity.rs`, `origin_sync::threads`), and movable by declaration, by "affinity" and the proofs that run user threads movable. "Some never move" is not shown:
   - nothing judges a pin count's refusal; the migration lines and the balancing counts print it;
   - the boot and idle flows have no record a mover could be handed;
   - a per-processor worker is never offered to the pull, whose census names balanced threads only;
@@ -6862,12 +6864,17 @@ Built on 2026-11-28 by lane A of batch 12, on `claude/b12-lane-a-t101`, cut from
   - `a_build_row_in_no_milestone_is_refused`
   - `the_tree_passes`
 
+**Review.** One independent AI reviewer was given the change and the tree, not the author's reasoning (`docs/engineering/REVIEW_T101_2026-11-28.md`). It found 4 important findings, 11 minor and 3 nits, each answered there.
+- **Four rows overclaimed.** A20-S3, S4 and S6 had been called `built` though a clause of each is not met as decided: the witness, the scan's wait and the move rate (F1, F3, F5). Three rows claimed a review that does not cover their thread and core reading (F4).
+- **One limitation was false in three rows:** "QEMU reports no cache" (F2).
+- **What it confirmed:** the trend figures, boot by boot, and that no budget's status and no numbered line changed.
+
 **Limits and candidates.**
 - **The rows rest on what each item recorded.** This item ran nothing new but the gates, and read B20, B21 and B24 from TASKS item 100's logs.
 - **No review covers TASKS item 96's floor fix** (form B, `f38c92a7`), which came after `REVIEW_T96`'s range. A20-S6's limitation says so.
 - **`xtask`'s provenance row names no review of TASKS items 93, 96, 98 or 100,** though each changed xtask: a candidate, left as it is.
 - **"Load balancing" prints B24's times and shares, and judges neither:** A20-S23's limitation.
-- **One AI review, answered** (below). No person has reviewed it.
+- **One AI review, answered** (`REVIEW_T101_2026-11-28.md`). No person has reviewed it.
 
 | Field | |
 |---|---|
