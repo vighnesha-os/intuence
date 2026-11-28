@@ -62,5 +62,56 @@ pub fn fixed_bytes(seed: u64, n: usize) -> Vec<u8> {
     out
 }
 
+/// ONBF's N-version corpus (TASKS item 164) exports what the `*_built` targets' writers make
+/// from their committed seeds, so that both parsers read those inputs too: each target, the
+/// stem its files are named with, and their extension. The stem says the mode they are read
+/// in: `image`, `manifest` (`manifest-6`) and `sigblock`.
+pub const NVERSION_BUILT: [(&str, &str, &str); 3] = [
+    ("onbf_image_built", "image", "onbf"),
+    ("ocbor_built", "manifest", "ocbor"),
+    ("signature_built", "sigblock", "sig"),
+];
+
+/// What `target`'s writer makes of `seed`, if it finishes.
+pub fn nversion_written(target: &str, seed: &[u8]) -> Option<Vec<u8>> {
+    match target {
+        "onbf_image_built" => onbf::written(seed),
+        "ocbor_built" => ocbor::written(seed),
+        "signature_built" => signature::written(seed).map(|(_, _, block)| block),
+        _ => None,
+    }
+}
+
+/// The committed seeds, one directory per target.
+pub fn seeds_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../seeds")
+}
+
+/// Where the N-version corpus keeps the written inputs.
+pub fn nversion_built_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../onbf-nversion/corpus/built")
+}
+
+/// The written inputs of the seeds under `seeds`, as `<stem>-NNNN.<extension>`, numbered from 1
+/// in each target's seeds' order. `examples/seeds.rs` writes them into [`nversion_built_dir`],
+/// and the harness's test `the_nversion_built_inputs_are_current` checks them.
+pub fn nversion_built(seeds: &std::path::Path) -> std::io::Result<Vec<(String, Vec<u8>)>> {
+    let mut out = Vec::new();
+    for (target, stem, extension) in NVERSION_BUILT {
+        let mut paths = std::fs::read_dir(seeds.join(target))?
+            .map(|e| e.map(|e| e.path()))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        paths.sort();
+        let mut n = 0u32;
+        for path in paths {
+            if let Some(bytes) = nversion_written(target, &std::fs::read(&path)?) {
+                n += 1;
+                out.push((format!("{stem}-{n:04}.{extension}"), bytes));
+            }
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests;

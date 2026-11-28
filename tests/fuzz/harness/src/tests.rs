@@ -172,3 +172,35 @@ fn written_aml_loads() {
         "the AML writer's blocks are mostly refused: {loaded} of {RUNS}"
     );
 }
+
+/// ONBF's N-version corpus (TASKS item 164) holds exactly what the `*_built` writers make of
+/// the committed seeds. Rerun `examples/seeds.rs` when this fails.
+#[test]
+fn the_nversion_built_inputs_are_current() {
+    let want = crate::nversion_built(&crate::seeds_dir()).expect("the committed seeds are read");
+    let dir = crate::nversion_built_dir();
+    let mut found: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .map(|e| {
+            e.expect("a directory entry")
+                .file_name()
+                .into_string()
+                .expect("a UTF-8 name")
+        })
+        .collect();
+    found.sort();
+    let mut names: Vec<String> = want.iter().map(|(n, _)| n.clone()).collect();
+    names.sort();
+    assert_eq!(
+        found, names,
+        "the written inputs are not the seeds': rerun examples/seeds.rs"
+    );
+    for (name, bytes) in &want {
+        let on_disk = std::fs::read(dir.join(name)).expect("a written input is read");
+        assert!(
+            on_disk == *bytes,
+            "{name} is stale: rerun examples/seeds.rs"
+        );
+    }
+    assert_eq!(want.len(), 24, "each of the three writers has eight seeds");
+}
