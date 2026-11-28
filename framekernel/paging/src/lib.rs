@@ -16,6 +16,13 @@
 //! that is both writable and executable, and every leaf that is not executable sets NX.
 //! Intermediate entries are permissive (present and writable, and user when a user leaf
 //! lies below), so the leaf alone decides access.
+//!
+//! TASKS item 156 proves with Kani (`proofs.rs`, within the bounds it states) `translate`,
+//! `TablePool`'s contract, `map_large`, `unmap`, `protect`, `map_user`'s refusal of the kernel
+//! half and `index`. `map` for 4 KiB pages, its refusal when a table is refused, and
+//! `split_large` are not proved by Kani: they rest on this crate's host tests and on
+//! `reference.rs`'s, which hold the builder's tables against a walk written from the vendors'
+//! manuals.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -895,6 +902,9 @@ impl AddressSpace {
         Ok(value & ADDRESS & !(size - 1))
     }
 }
+
+#[cfg(kani)]
+mod proofs;
 
 #[cfg(test)]
 mod reference;

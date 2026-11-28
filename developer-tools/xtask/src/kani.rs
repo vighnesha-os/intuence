@@ -127,6 +127,17 @@ const PROOF_FILES: &[ProofFile] = &[
         job: "framekernel",
         kani_args: &[],
     },
+    // TASKS item 156: the page-table entries and the address-space builder. Reachability checks
+    // are off (ruling Q8): with them, `translate`'s harness alone passes 5 minutes. Each harness's
+    // cover properties and controls show instead that no assumption made it vacuous.
+    ProofFile {
+        package: "origin-paging",
+        file: "framekernel/paging/src/proofs.rs",
+        module: "proofs",
+        parent: "framekernel/paging/src/lib.rs",
+        job: "origin-paging",
+        kani_args: &["--no-assertion-reach-checks"],
+    },
 ];
 
 /// The line a parent declares its proof module with, after `#[cfg(kani)]`.
@@ -157,6 +168,7 @@ const IMAGE: &str = "runtime/onbf/format/src/image.rs";
 const ONBF_PROOFS: &str = "runtime/onbf/format/src/proofs.rs";
 const HANDLES: &str = "framekernel/src/handles.rs";
 const MAPPING: &str = "framekernel/src/mapping.rs";
+const PAGING: &str = "framekernel/paging/src/lib.rs";
 
 /// The controls. Each harness of [`PROOF_FILES`] is named by at least one.
 const CONTROLS: &[Control] = &[
@@ -864,6 +876,103 @@ const CONTROLS: &[Control] = &[
         to: "    if pages == 0 {\n        return Err(Error::InvalidArgs);\n    }\n",
         harnesses: &["mapping::proofs::check_every_request"],
         expect: &["check is exactly what C6 to C8 and D2 allow, in the module's order"],
+    },
+    // TASKS item 156: `origin-paging`. Each of `map_large`, `unmap` and `protect` has a control
+    // for the frame its harnesses check and one for the path.
+    Control {
+        name: "translate-global-only-for-4-kib",
+        file: PAGING,
+        from: "            global: value & GLOBAL != 0,\n            uncached:",
+        to: "            global: value & GLOBAL != 0 && level == 0,\n            uncached:",
+        harnesses: &["proofs::translate_is_the_leaf_view"],
+        expect: &["translate is the leaf view"],
+    },
+    Control {
+        name: "pool-zeroes-all-but-the-last-entry",
+        file: PAGING,
+        from: "        for entry in table {\n            entry.store(0, Ordering::Relaxed);\n",
+        to: "        for entry in &table[..ENTRIES - 1] {\n            entry.store(0, Ordering::Relaxed);\n",
+        harnesses: &["proofs::the_pool_keeps_the_contract"],
+        expect: &["a table handed out is zeroed"],
+    },
+    Control {
+        name: "map-clears-the-next-entry",
+        file: PAGING,
+        from: "        leaf.store(phys | attributes.bits() | large, Ordering::Relaxed);\n",
+        to: "        leaf.store(phys | attributes.bits() | large, Ordering::Relaxed);\n        slot(mem, table, virt ^ size, level)?.store(0, Ordering::Relaxed);\n",
+        harnesses: &["proofs::map_large_writes_its_walk"],
+        expect: &["map writes no entry of a held table off its walk"],
+    },
+    Control {
+        name: "map-leaf-without-user",
+        file: PAGING,
+        from: "        let user = if self.user { USER } else { 0 };",
+        to: "        let user = 0;",
+        harnesses: &["proofs::map_large_writes_its_walk"],
+        expect: &["the leaf is the frame and the attributes asked"],
+    },
+    Control {
+        name: "map-links-without-writable",
+        file: PAGING,
+        from: "        let link = new | PRESENT | WRITABLE | if user { USER } else { 0 };",
+        to: "        let link = new | PRESENT | if user { USER } else { 0 };",
+        harnesses: &[
+            "proofs::map_large_writes_its_walk",
+            "proofs::map_large_refusing_tables",
+        ],
+        expect: &[
+            "each table handed out is linked in, in order",
+            "a refusal writes its walk's last entry only to link a table it was handed",
+            "a refusal writes no leaf",
+        ],
+    },
+    Control {
+        name: "unmap-clears-the-next-leaf",
+        file: PAGING,
+        from: "        let value = entry.swap(0, Ordering::Relaxed);\n",
+        to: "        let value = entry.swap(0, Ordering::Relaxed);\n        if let Some((next, _)) = self.leaf(mem, virt ^ size) {\n            next.store(0, Ordering::Relaxed);\n        }\n",
+        harnesses: &["proofs::unmap_removes_its_leaf"],
+        expect: &["unmap writes no entry off its walk"],
+    },
+    Control {
+        name: "unmap-returns-the-entry-unmasked",
+        file: PAGING,
+        from: "        Ok(value & ADDRESS & !(size - 1))",
+        to: "        Ok(value & ADDRESS)",
+        harnesses: &["proofs::unmap_removes_its_leaf"],
+        expect: &["unmap returns the frame"],
+    },
+    Control {
+        name: "protect-changes-the-next-leaf",
+        file: PAGING,
+        from: "        Ok(changed)\n",
+        to: "        if let Some((next, _)) = self.leaf(mem, virt ^ PAGE) {\n            next.fetch_xor(WRITABLE, Ordering::Relaxed);\n        }\n        Ok(changed)\n",
+        harnesses: &["proofs::protect_changes_only_the_rights"],
+        expect: &["protect writes no entry off its walk"],
+    },
+    Control {
+        name: "protect-keeps-no-execute",
+        file: PAGING,
+        from: "            let next = (value & !(WRITABLE | NO_EXECUTE)) | bits;",
+        to: "            let next = (value & !WRITABLE) | bits;",
+        harnesses: &["proofs::protect_changes_only_the_rights"],
+        expect: &["protect changes only the rights, to those asked"],
+    },
+    Control {
+        name: "map-user-takes-the-kernel-half",
+        file: PAGING,
+        from: "        if virt >= 1 << 47 {\n            return Err(MapError::NonCanonical(virt));",
+        to: "        if virt == 1 << 47 {\n            return Err(MapError::NonCanonical(virt));",
+        harnesses: &["proofs::map_user_refuses_the_kernel_half"],
+        expect: &["the kernel half is refused"],
+    },
+    Control {
+        name: "index-reads-a-bit-too-low",
+        file: PAGING,
+        from: "    ((virt >> (12 + 9 * level)) & 0x1FF) as usize",
+        to: "    ((virt >> (11 + 9 * level)) & 0x1FF) as usize",
+        harnesses: &["proofs::index_selects_its_levels_nine_bits"],
+        expect: &["an index changes with its level's nine bits and with no others"],
     },
 ];
 
@@ -2233,19 +2342,19 @@ warning: trailing semicolon in macro used in expression position
                 "origin-frame-frames",
                 "origin-frame-heap",
                 "onbf-format",
-                "framekernel"
+                "framekernel",
+                "origin-paging"
             ]
         );
-        let line =
-            "        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel]\n";
+        let line = "        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel, origin-paging]\n";
         let short = workflow.replace(
             line,
-            "        job: [origin-frame-frames, onbf-format, framekernel]\n",
+            "        job: [origin-frame-frames, onbf-format, framekernel, origin-paging]\n",
         );
         assert_eq!(workflow_problems(&short).len(), 1);
         let old = workflow.replace(
             line,
-            "        job: [origin-frame, onbf-format, framekernel]\n",
+            "        job: [origin-frame, onbf-format, framekernel, origin-paging]\n",
         );
         assert_eq!(workflow_problems(&old).len(), 1);
         let whole = workflow.replace(
