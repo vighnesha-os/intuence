@@ -6779,9 +6779,12 @@ Built by lane A of batch 12 on `claude/b12-lane-a-m3-7b92d7`, cut from `main` at
 
 **Commits:** `b8dfa778` (the record), `ca84ac9f` (the value), `d5e0526a` (the movers and the spawns), `e57701d1` (user threads movable and the pins), `47cd3226` (changes and the proof), `ae9dc2ff` (the review's answers), `c5d7bc18` (a lint). Each builds (turn 1, 05:51 UTC).
 
-**Controls** (C100-1 to C100-7, in ADR-0013's "The controls of TASKS item 100"): the pull's check, `migrate`'s check and the directed move each caught by "affinity"; the table's hold caught by its host tests; the "off" kernel showing user threads move; and the coordinating session's "shake", which moved user threads at every tick and found no case resting on placement that the pins miss. C100-4, a store made outside the move's critical section, is not shown.
+**Controls** (C100-1 to C100-7b, in ADR-0013's "The controls of TASKS item 100"): the pull's check, `migrate`'s check and the directed move each caught by "affinity"; the table's hold caught by its host tests; the "off" kernel showing user threads move; and the coordinating session's "shake", which moved user threads at every tick (C100-7) and then also right after each wake-up (C100-7b, on 2 and 4 processors, twice each), and found no case resting on placement that the pins miss. C100-4, a store made outside the move's critical section, is not shown.
 
-**Cost** (CL53): the check is one read and a decision per candidate and per move; the switch path and `wake` are instruction for instruction the same as at `d866e9a9`. B1 on the default machine, three alternating pairs: inside base's range. The IPC round trip read below base's range, on the fast side: base 70,971, 128,073 and 121,169 ns against the tip's 70,829, 70,489 and 68,790 (Q16's stop, reported to the coordinating session).
+**Cost** (CL53): the check is one read and a decision per candidate and per move; the switch path and `wake` are instruction for instruction the same as at `d866e9a9`. B1 on the default machine, three alternating pairs: inside base's range; so is the wait-queue ping-pong. **The IPC round trip, a trend** (ADR-0018 V9; the coordinating session's ruling on Q16's stop, 2026-11-28): it is bimodal, and judges nothing.
+- **Base:** 70,971 ns with 2,039 crossed wake-ups (the fast mode), and 128,073 ns with 2,945 and 121,169 ns with 2,833 (the slow mode). In the slow mode a woken process blocks again before the message, about 1.45 crossings a message.
+- **The tip:** 70,829 ns with 2,017, 70,489 ns with 2,028, and 68,790 ns with 2,018: all three in the fast mode, near the minimum of 2,000. So was every "on" boot of the round.
+- **Both kernels** run the ping-pong's two processes pinned. The tip's code sits 32 bytes on from base's from `Process::start_thread_as` up. No cause is shown.
 
 **Review.** One independent AI reviewer, given the code and the properties, not the author's argument (`docs/engineering/REVIEW_T100_2026-11-28.md`): 3 important findings, 5 minor and the nits, each answered there. Its section 2 is the plan's list of every system-call path a user thread runs in ring 0, each judged for a thread moved there: none acts on another processor's state. No person has reviewed it.
 
@@ -6791,6 +6794,7 @@ Built by lane A of batch 12 on `claude/b12-lane-a-m3-7b92d7`, cut from `main` at
 - Switch-ins outside a hard affinity are counted for the proof's own threads only (Q9).
 - The single-step case judges the boot processor's debug stack. Judging it against the stack of whichever processor took the #DB would test every processor's IST: a candidate.
 - On a machine where the source's nearest processor shares no last-level cache, the pull phase's always-hot threads could not be taken into the set; no such machine is in the matrix or the declared scope.
+- **A candidate follow-up, beside TASKS item 136:** why base's IPC ping-pong falls into its slow mode, a woken process blocking again before its message, in 2 of 3 boots, at a cost of about 70 % on the round trip. For the coordinating session to number or not.
 
 | Field | |
 |---|---|
