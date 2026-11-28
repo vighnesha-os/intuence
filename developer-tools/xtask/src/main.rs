@@ -25,6 +25,7 @@ mod lex;
 mod listed_names;
 mod loom;
 mod mnemonics;
+mod panic_counts;
 mod per_cpu;
 mod progress;
 mod provenance;
@@ -176,6 +177,10 @@ commands:
               check. With --harness, one harness and the controls that name it, while it is
               being written; with --package, one package's harnesses and the controls on them;
               with --list, what such a run would run, running nothing
+  panic-counts each panic lint's findings in framekernel, origin-frame, origin-paging and the
+              loader, outside their tests, on each machine-target build check lints; prints
+              the table and writes every finding to target/xtask/panic-counts.txt (TASKS
+              item 160; on demand: not part of check)
   kani-gate   only what can be checked of the proofs without Kani: each harness has a
               control whose text is in its file once, and cfg(kani) is only on the proof
               modules' lines (part of check; quick)
@@ -4950,6 +4955,7 @@ fn main() -> ExitCode {
             in_turn("kani --package", || kani::run(kani::Choice::Package(name)))
         }
         ["kani", "--list"] => kani::list(kani::Choice::All),
+        ["panic-counts"] => in_turn("panic-counts", panic_counts::run),
         ["kani", "--package", name, "--list"] => kani::list(kani::Choice::Package(name)),
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
