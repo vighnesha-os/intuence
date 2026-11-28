@@ -177,6 +177,11 @@ opt-level = 3
 [profile.dev.package.onbf-nversion]
 opt-level = 3
 
+# The first side renders the same inputs: unoptimised, the fast form's comparison took 15.3 s on
+# 2026-11-28, over the 10 s it may add to `cargo xtask check` (TASKS item 164).
+[profile.dev.package.onbf-first]
+opt-level = 3
+
 # The mutation soaks walk tens of thousands of definitions.
 [profile.dev.package.oidl]
 opt-level = 2

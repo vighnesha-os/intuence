@@ -21,9 +21,9 @@ use std::time::Instant;
 use crate::sweep::{self, Level};
 use crate::{Input, Render, Runner, corpus, known};
 
-/// The first side, once its adapter has landed (contract Q1). Until then, only `--self` runs.
+/// The first side: its adapter's `render` (VERDICT.md §2; contract Q1).
 fn first_side() -> Option<Render> {
-    None
+    Some(onbf_first::render)
 }
 
 /// Whether the first side has landed: the one switch, which `cargo xtask onbf-nversion` reads too

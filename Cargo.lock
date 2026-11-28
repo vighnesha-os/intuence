@@ -66,6 +66,7 @@ dependencies = [
 name = "onbf-nversion"
 version = "0.0.0"
 dependencies = [
+ "onbf-first",
  "onbf-second",
 ]
 

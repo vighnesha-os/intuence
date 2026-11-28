@@ -7,9 +7,10 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-# The second parser, and the writer and hashes its sweeps reseal with. The first side's adapter
-# (`onbf-first`, tests/onbf-nversion/first) is added when it lands; this crate's author never
-# opens it (VERDICT.md §1).
+# The first side's adapter (VERDICT.md §2), written by another session: this crate's author never
+# opens it, and calls only its `render` (VERDICT.md §1).
+onbf-first = { path = "../first" }
+# The second parser, and the writer and hashes its sweeps reseal with.
 onbf-second = { path = "../second" }
 
 [lints]
