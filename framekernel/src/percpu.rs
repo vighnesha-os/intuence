@@ -12,6 +12,7 @@ pub(crate) fn size_per_cpu(sizing: &mut Sizing) {
     sizing.table(&crate::sched::QUEUES);
     sizing.table(&crate::sched::ACTIVE);
     sizing.table(&crate::sched::BALANCE);
+    sizing.table(&crate::sched::PERIODIC_HERE);
     sizing.table(&crate::threads::THREADS);
     sizing.table(&crate::sched::EXITS);
     sizing.table(&crate::sched::PROGRESS);

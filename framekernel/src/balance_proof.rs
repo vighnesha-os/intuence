@@ -4,9 +4,11 @@
 //! balancing, on whatever machine the kernel boots. It runs after the migration proofs, whose
 //! pulled phases hold the balancer's bounds.
 //!
-//! Six cases, each with threads declared for balancing (`sched::spawn_balanced`, or
+//! Nine cases, each with threads declared for balancing (`sched::spawn_balanced`, or
 //! `sched::affinity::spawn_balanced_in` for the cases of a pair), each ended and reaped before the
-//! next:
+//! next. Each ends held, failed or not run, and its line says why it was not run; the verdict
+//! names each so, and a case not run never counts as a judged pass (the coordinating session's
+//! ruling R99-1 on TASKS item 99's review):
 //!
 //! - **Spread.** Threads that never yield, started on the first processor that takes part: two
 //!   for each such processor, as many as its queue holds at a time. **Condition:** every
@@ -16,11 +18,14 @@
 //!   processor.
 //! - **Each held two** (TASKS item 99; the plan's "each held two", budget B24), the spread's
 //!   threads from there on. **Condition:** every processor that takes part holds a number of them
-//!   within one of their mean, within [`PATIENCE`] of when every processor held one: two, one more
-//!   or less, where the spread started two for each processor; one or two on the large machines,
-//!   where the queue's room started fewer. No processor is idle by then, so only the periodic
-//!   pull can even busy ones out. Reported: how long it took (B24's 100 ms, a trend) and how they
-//!   lie then.
+//!   within one of their mean, and no two processors hold more than one apart, the boot flow
+//!   counted as one more on the boot processor, within [`PATIENCE`] of when every processor held
+//!   one (R99-2): with equal weights and equal capacity, S7.3's resting state. That is two each,
+//!   or one or two on the large machines, where the queue's room started fewer. No processor is
+//!   idle by then, so only the periodic pull can even busy ones out. Judged only where every
+//!   processor that takes part has the same capacity at its start and at its end, since S7.3
+//!   evens out load scaled by capacity and the case counts threads (R99-1): otherwise not run.
+//!   Reported: how long it took (B24's 100 ms, a trend), how they lie then, and the capacities.
 //! - **Two alone** (three or more processors take part). Two such threads on one application
 //!   processor, pinned by count until both have run there, then left to balancing. **Condition:**
 //!   another processor takes one, within [`PATIENCE`]: the case only the ask makes pass (ADR-0020
@@ -40,16 +45,18 @@
 //!   from each wake-up to its thread running, on the monotonic clock (budget B21's path).
 //!
 //! The cases of a pair (TASKS item 99, ADR-0020 S7.3; the coordinating session's rulings Q1 and
-//! Q8 on its contract, and (b) on its round's stop, 2026-11-28). Each needs three processors
-//! taking part and runs on two of them, `a` and `b` ([`pair`]), neither of them the first, which
-//! runs the boot flow: the boot context cannot sleep or block (`RunQueue::sleep` refuses it), so
-//! while it waits its processor neither makes an idle pass nor counts as busy for the periodic
-//! pull. `a` is the second processor that takes part, and `b` the first of the others reached at
-//! `a`'s widest level or at its narrowest, as the case says. The case's threads never yield and
-//! have the hard affinity `{a, b}`, so no other processor takes one, and neither of the pair is
-//! ever idle once `b`'s thread runs, which is spawned first: a move between them is a periodic
-//! pull's. On a machine of two processors each says so and passes; there, "each held two" is the
-//! periodic pull's only case.
+//! Q8 on its contract, and (b) on its round's stop, 2026-11-28; and R99-1 to R99-7 on its review).
+//! Each needs three processors taking part and runs on two of them, `a` and `b` ([`pair`]),
+//! neither of them the boot processor, which runs the boot flow: the boot context cannot sleep or
+//! block (`RunQueue::sleep` refuses it), and the boot processor never makes an idle pass. It does
+//! make periodic pulls, its census counting the boot flow (R99-3): it may look at `a`, and finds
+//! only threads outside their affinity there. `a` is the second processor that takes part, and
+//! `b` the first of the others reached at `a`'s widest level or at its narrowest, as the case
+//! says. The case's threads have the hard affinity `{a, b}`, so no other processor takes one, and
+//! neither of the pair is ever idle once `b`'s thread runs, which never yields and is spawned
+//! first: a move between them is a periodic pull's. Each is judged only where `a` and `b` have the
+//! same capacity at its start and at its end (R99-1), and is otherwise not run. On a machine of
+//! two processors each is not run; there, "each held two" is the periodic pull's only case.
 //!
 //! - **Uneven by two.** Three threads on `a` and one on `b`, where `b` is reached at `a`'s widest
 //!   level: in another NUMA node where the machine has two, so a move is made at the node level,
@@ -57,21 +64,39 @@
 //!   holds two, within [`PATIENCE`], and the periodic pull made a move meanwhile. Reported: how long
 //!   it took, and the shares over [`SHARE_SECONDS`] after it, a trend.
 //! - **Beside idle processors** (the case the ruling (b) asked for). As uneven by two, with `b`
-//!   the nearest: every other processor that takes part is
-//!   idle and no thread's affinity allows it, so its idle passes find only threads their hard
-//!   affinity keeps out, and an idle processor holds the periodic pull back only while its
-//!   passes meet a thread refused as cache-hot (`sched::pull`, "The hold"). **Condition:** as
-//!   uneven by two's. Reported: how many processors are idle beside the pair, how many of them
-//!   share no last-level cache with it, and the ticks held back meanwhile.
+//!   the nearest: every other processor that takes part, the boot processor aside, is idle and no
+//!   thread's affinity allows it, so its idle passes find only threads their hard affinity keeps
+//!   out, and an idle processor holds the periodic pull back only while its passes meet a thread
+//!   refused as cache-hot (`sched::pull`, "The hold"). **Condition:** as uneven by two's. Not run
+//!   where no processor but the boot processor stands beside the pair (three processors).
+//!   Reported: how many processors are idle beside the pair, how many of them share no last-level
+//!   cache with it, and the ticks held back meanwhile.
 //! - **Uneven by one** (the plan's "3 threads on 2 processors"). Two threads on `a` and one on
-//!   `b`, the nearest, so the level crosses no node and its threshold is the weight itself.
-//!   **Condition:** over [`SHARE_SECONDS`] of ticks, no thread moved between them: the difference
-//!   is one thread's weight, which S7.3's rule does not move (S7's note of 2026-11-28: fairness
-//!   holds to within one thread's weight). Reported: the shares, a trend, about 500, 500 and 1000
-//!   per mille.
+//!   `b`, the nearest, so the level's period is one tick and its threshold, where it crosses no
+//!   node, the weight itself. **Condition:** over [`SHARE_SECONDS`], no thread moved between them,
+//!   and the periodic pull found no victim worth a look anywhere (R99-5): every thread here weighs
+//!   8, and the difference is one thread's weight, which S7.3's rule neither moves nor looks at
+//!   (S7's note of 2026-11-28: fairness holds to within one thread's weight). A pair's waiting
+//!   thread is never judged cold (R98-1), so without the second condition a wrong threshold would
+//!   pass. Reported: the shares, a trend, about 500, 500 and 1000 per mille.
+//! - **Three and two.** Three threads started on `a` while `b`, the nearest, is idle, so that `b`'s
+//!   idle pull takes one, and then two more on `b`: they lie two and three, a difference of one
+//!   weight again, now with a waiting thread on `b` judged cold at each of its ticks, so that
+//!   S7.3's rule alone keeps the pair as it is. Uneven by one cannot show the rule since R99-2:
+//!   its pair's waiting thread is never cold, and the cold bit keeps every look away.
+//!   **Condition:** over [`SHARE_SECONDS`], no thread moved between them, and they lie two and
+//!   three at its start and its end. Looks are not judged: the boot processor, running only the boot
+//!   flow, may look at `b`, and finds only threads outside their affinity.
+//! - **Hot only** (R99-7). Three threads on `a` that yield at once, again and again, and one that
+//!   never yields on `b`, the nearest. Every thread on `a` ran within the cache-hot window at each
+//!   of `a`'s ticks, so none is judged cold, and the periodic pull may take none. **Condition:**
+//!   no periodic pull of a cache-hot thread over [`SHARE_SECONDS`]. With all three of the periodic
+//!   pull's cold checks taken out (the published word's cold bit, the screen's and `pick`'s),
+//!   `b` takes one.
 //!
 //! The verdict also requires that no periodic pull since the boot took a cache-hot thread
-//! (`pull::PERIODIC`'s `hot_taken`; S10: "periodic pulls take threads that are not").
+//! (`pull::PERIODIC`'s `hot_taken`; S10: "periodic pulls take threads that are not"), and that the
+//! migration proofs gave the periodic pull back (`pull::periodic_withheld`, R99-4).
 //!
 //! With fewer than two processors taking part, or with moves withdrawn, it says so and passes. A
 //! failure ends its line ": scheduler failed", as the migration proofs' do; no machine forgives it.
@@ -369,13 +394,14 @@ impl Periodically {
     fn read() -> Self {
         let p = &pull::PERIODIC;
         let r = |a: &AtomicU64| a.load(Ordering::Relaxed);
+        let own = pull::own_sums();
         Self {
-            looked: r(&p.ticks),
+            looked: own.looked,
             chosen: r(&p.chosen),
             contended: r(&p.contended),
             pulls: r(&p.pulls),
             across: r(&p.pulls_across_nodes),
-            held: r(&p.held),
+            held: own.held,
         }
     }
 
@@ -454,11 +480,94 @@ fn after_ms(ticks: Option<u64>, tsc_hz: u64) -> String {
     )
 }
 
+/// How a case ended: judged and held, judged and failed, or not run, which its line says with why
+/// (too few processors, no idle processor beside the pair, or capacities that differ) and which the
+/// verdict counts as not run, never as a judged pass (the coordinating session's ruling R99-1 on
+/// TASKS item 99's review).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Held,
+    Failed,
+    NotRun,
+}
+
+impl Outcome {
+    fn judged(ok: bool) -> Self {
+        if ok { Outcome::Held } else { Outcome::Failed }
+    }
+
+    /// Whether the proof passes for it: a case not run does not fail it.
+    fn passes(self) -> bool {
+        self != Outcome::Failed
+    }
+
+    /// The case's word in the verdict.
+    fn word(self) -> &'static str {
+        match self {
+            Outcome::Held => "true",
+            Outcome::Failed => "false",
+            Outcome::NotRun => "not run",
+        }
+    }
+}
+
+/// Each of `cpus`'s capacity now (ADR-0020 S9): S7.3 evens out load scaled by capacity, and the
+/// cases count threads, so a case is judged only where the processors it weighs are equal
+/// (R99-1; the review's F1). Under QEMU every processor reports the full 1024.
+fn capacities(cpus: &[CpuIndex]) -> Vec<u16> {
+    cpus.iter()
+        .map(|cpu| crate::capacity::current(cpu.get()))
+        .collect()
+}
+
+fn all_equal(capacities: &[u16]) -> bool {
+    capacities.windows(2).all(|pair| pair[0] == pair[1])
+}
+
+/// The capacities on a line: "all N" where they are equal, or each one.
+fn said(capacities: &[u16]) -> String {
+    match capacities.first() {
+        Some(&first) if all_equal(capacities) => alloc::format!("all {first}"),
+        _ => alloc::format!("{capacities:?}"),
+    }
+}
+
+/// The hot-only case's thread: yields at once, again and again, so that it and the other two
+/// beside it each ran within the cache-hot window at every tick of their processor, and none of
+/// them is ever judged cold there.
+extern "sysv64" fn yielder(index: u64) -> ! {
+    let Some(shared) = shared() else {
+        sched::finish(|| {});
+    };
+    let Some(me) = shared
+        .threads
+        .get(usize::try_from(index).unwrap_or(usize::MAX))
+    else {
+        sched::finish(|| {});
+    };
+    let named = sched::current_thread();
+    cpu::without_interrupts(|| *me.name.lock() = named);
+    shared.started.fetch_add(1, Ordering::AcqRel);
+    let (mut cpu, _) = here_and_now();
+    while !shared.stop.load(Ordering::Relaxed) {
+        sched::yield_now();
+        let (at, _) = here_and_now();
+        if at != cpu {
+            me.moved.fetch_add(1, Ordering::Relaxed);
+            cpu = at;
+        }
+    }
+    sched::finish(move || {
+        shared.ended.fetch_add(1, Ordering::AcqRel);
+        drop(shared);
+    })
+}
+
 /// The spread case and each held two: whether every processor that takes part held one of its
-/// threads, and whether each then held a number within one of their mean.
-fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, bool) {
+/// threads, and how each held two ended ([`Outcome`]).
+fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, Outcome) {
     let Some(&first) = cpus.first() else {
-        return (false, false);
+        return (false, Outcome::Failed);
     };
     // Two for each processor, but no more than can wait on the first processor's queue once every
     // other has taken one.
@@ -493,7 +602,11 @@ fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, bool) {
     }
     let lie = held(&shared, cpus);
     // Each held two (TASKS item 99): from when every processor held one, until every processor
-    // holds a number within one of the mean, every thread counted.
+    // holds a number within one of the mean, every thread counted, and no two processors hold
+    // more than one apart, the boot flow counted as one more on its processor, as its census
+    // counts it (the coordinating session's ruling R99-2 on the review): S7.3's resting state
+    // with equal weights and equal capacity, once the cold bit leaves out a source whose waiting
+    // threads are all cache-hot.
     let count = cpus.len();
     let within = |lie: &[usize]| {
         lie.iter().sum::<usize>() == spawned
@@ -501,6 +614,15 @@ fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, bool) {
                 .iter()
                 .all(|&n| count * n + count >= spawned && count * n <= spawned + count)
     };
+    let close = |lie: &[usize]| {
+        let with_boot = cpus
+            .iter()
+            .zip(lie)
+            .map(|(&cpu, &n)| n + usize::from(cpu == CpuIndex::BOOT));
+        let (lo, hi) = with_boot.fold((usize::MAX, 0), |(lo, hi), n| (lo.min(n), hi.max(n)));
+        hi.saturating_sub(lo) <= 1
+    };
+    let capacities_at_start = capacities(cpus);
     let (lowest_wanted, highest_wanted) = (
         spawned.saturating_sub(count).div_ceil(count),
         (spawned + count) / count,
@@ -512,7 +634,7 @@ fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, bool) {
     while every.is_some() {
         lie_even = held(&shared, cpus);
         let elapsed = rdtsc().wrapping_sub(even_start);
-        if within(&lie_even) {
+        if within(&lie_even) && close(&lie_even) {
             evened = Some(elapsed);
             break;
         }
@@ -523,6 +645,8 @@ fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, bool) {
         cpu::interrupt_window();
     }
     let periodic_even = Periodically::read().since(periodic_before);
+    let capacities_at_end = capacities(cpus);
+    let equal = all_equal(&capacities_at_start) && all_equal(&capacities_at_end);
     // Shares over a window on the boot processor's clock.
     let at_start: Vec<u64> = shared
         .threads
@@ -566,30 +690,43 @@ fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, bool) {
         after.since(before),
         if ok { "" } else { ": scheduler failed" }
     );
-    let even_ok = ok && evened.is_some();
+    let even = if !equal {
+        Outcome::NotRun
+    } else {
+        Outcome::judged(ok && evened.is_some())
+    };
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: each held two: {spawned} threads on {count} processors, every processor holding {lowest_wanted} to {highest_wanted} of them (within one of their mean), every thread counted: {}, from when every processor held one (budget B24's 100 ms, a trend); held by processor then {lie_even:?}; {}{}",
-        if every.is_some() {
+        "origin-kernel: scheduler: load balancing: each held two: {spawned} threads on {count} processors, every processor holding {lowest_wanted} to {highest_wanted} of them (within one of their mean) and no two more than one apart, the boot flow counted on CPU {}; capacities {} at its start and {} at its end; reached: {}, from when every processor held one (budget B24's 100 ms, a trend); held by processor then {lie_even:?}; {}{}",
+        CpuIndex::BOOT,
+        said(&capacities_at_start),
+        said(&capacities_at_end),
+        if !equal {
+            String::from("capacities differ: not judged, as not run")
+        } else if every.is_some() {
             after_ms(evened, tsc_hz)
         } else {
             String::from("not judged: not every processor held one")
         },
         periodic_even,
-        if even_ok { "" } else { ": scheduler failed" }
+        if even.passes() {
+            ""
+        } else {
+            ": scheduler failed"
+        }
     );
-    (ok, even_ok)
+    (ok, even)
 }
 
 /// The two-alone case: whether another processor took one of the two.
-fn two_alone(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> bool {
+fn two_alone(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> Outcome {
     let (Some(&on), true) = (cpus.get(1), cpus.len() >= 3) else {
         let _ = writeln!(
             com1,
             "origin-kernel: scheduler: load balancing: two alone: needs three processors taking part ({}): not run",
             cpus.len()
         );
-        return true;
+        return Outcome::NotRun;
     };
     let shared = new_shared(2, tsc_hz);
     shared.unpin.store(false, Ordering::Release);
@@ -625,7 +762,7 @@ fn two_alone(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> bool {
         after.since(before),
         if ok { "" } else { ": scheduler failed" }
     );
-    ok
+    Outcome::judged(ok)
 }
 
 /// The kick case: whether every wake-up made on the waker's processor sent its kick, and one of
@@ -704,6 +841,8 @@ enum Pair {
     UnevenByTwo,
     Beside,
     UnevenByOne,
+    ThreeAndTwo,
+    HotOnly,
 }
 
 impl Pair {
@@ -713,14 +852,32 @@ impl Pair {
             Pair::UnevenByTwo => "uneven by two",
             Pair::Beside => "beside idle processors",
             Pair::UnevenByOne => "uneven by one",
+            Pair::ThreeAndTwo => "three and two",
+            Pair::HotOnly => "hot only",
         }
     }
 
-    /// The threads it starts on `a`; one more starts on `b`.
+    /// The threads it starts on `a`.
     fn on_a(self) -> usize {
         match self {
-            Pair::UnevenByTwo | Pair::Beside => 3,
+            Pair::UnevenByTwo | Pair::Beside | Pair::HotOnly | Pair::ThreeAndTwo => 3,
             Pair::UnevenByOne => 2,
+        }
+    }
+
+    /// The threads it starts on `b`, which never yield.
+    fn on_b(self) -> usize {
+        match self {
+            Pair::ThreeAndTwo => 2,
+            _ => 1,
+        }
+    }
+
+    /// What its threads on `a` run: never yielding, or, for hot only, yielding at once.
+    fn on_a_runs(self) -> extern "sysv64" fn(u64) -> ! {
+        match self {
+            Pair::HotOnly => yielder,
+            _ => hog,
         }
     }
 }
@@ -800,9 +957,9 @@ fn shares_over_a_window(shared: &Shared, tsc_hz: u64) -> Vec<u64> {
         .collect()
 }
 
-/// A case of a pair: whether its condition held (the module documentation, "The cases of a
+/// A case of a pair: how it ended ([`Outcome`]; the module documentation, "The cases of a
 /// pair").
-fn pair_case(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64, case: Pair) -> bool {
+fn pair_case(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64, case: Pair) -> Outcome {
     let name = case.name();
     if cpus.len() < 3 {
         let _ = writeln!(
@@ -810,35 +967,66 @@ fn pair_case(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64, case: Pair) -> 
             "origin-kernel: scheduler: load balancing: {name}: needs three processors taking part ({}): not run",
             cpus.len()
         );
-        return true;
+        return Outcome::NotRun;
     }
     let Some((a, b, step, size)) = pair(cpus, case == Pair::UnevenByTwo) else {
         let _ = writeln!(
             com1,
             "origin-kernel: scheduler: load balancing: {name}: no pair of processors found: scheduler failed"
         );
-        return false;
+        return Outcome::Failed;
     };
     let (Ok(a_index), Ok(b_index)) = (u32::try_from(a.get()), u32::try_from(b.get())) else {
-        return false;
+        return Outcome::Failed;
     };
+    // Beside idle processors: the processors beside the pair that can idle, the boot processor
+    // aside, since its boot flow runs the proof and it never makes an idle pass (R99-3; the
+    // review's F2). Without one, the case has nothing to show.
+    let beside: Vec<CpuIndex> = cpus
+        .iter()
+        .copied()
+        .filter(|&cpu| cpu != a && cpu != b && cpu != CpuIndex::BOOT)
+        .collect();
+    if case == Pair::Beside && beside.is_empty() {
+        let _ = writeln!(
+            com1,
+            "origin-kernel: scheduler: load balancing: {name}: no idle processor beside the pair (CPU {a} and CPU {b}; the boot processor runs the boot flow): not run"
+        );
+        return Outcome::NotRun;
+    }
+    let capacities_at_start = capacities(&[a, b]);
     let set = [a_index.min(b_index), a_index.max(b_index)];
-    let on_a = case.on_a();
-    let shared = new_shared(on_a + 1, tsc_hz);
+    let (on_a, on_b) = (case.on_a(), case.on_b());
+    let shared = new_shared(on_a + on_b, tsc_hz);
     let before = counted();
     let periodic_before = Periodically::read();
-    // `b`'s thread first, so that `b` is busy before `a` holds one that waits.
-    let first = affinity::spawn_balanced_in(b, hog, 0, &set).is_ok()
-        && wait_until(|| shared.started.load(Ordering::Acquire) >= 1, tsc_hz).is_some();
-    let spawned = first
-        && (1..=on_a).all(|i| {
-            affinity::spawn_balanced_in(a, hog, u64::try_from(i).unwrap_or(u64::MAX), &set).is_ok()
-        });
-    let total = u64::try_from(on_a + 1).unwrap_or(u64::MAX);
-    let started =
-        spawned && wait_until(|| shared.started.load(Ordering::Acquire) == total, tsc_hz).is_some();
     let pair_cpus = [a, b];
+    let spawn_on = |cpu: CpuIndex, entry: extern "sysv64" fn(u64) -> !, from: usize, to: usize| {
+        (from..to).all(|i| {
+            affinity::spawn_balanced_in(cpu, entry, u64::try_from(i).unwrap_or(u64::MAX), &set)
+                .is_ok()
+        })
+    };
+    let started_at_least = |n: usize| {
+        let n = u64::try_from(n).unwrap_or(u64::MAX);
+        wait_until(|| shared.started.load(Ordering::Acquire) >= n, tsc_hz).is_some()
+    };
+    let spawned = if case == Pair::ThreeAndTwo {
+        // `a`'s three first, while `b` is idle: `b`'s idle pull takes one of them, and then two
+        // more start on `b`, so that they lie two and three with a cold thread waiting on `b`.
+        spawn_on(a, hog, 0, on_a)
+            && started_at_least(on_a)
+            && wait_until(|| held(&shared, &pair_cpus) == [2, 1], tsc_hz).is_some()
+            && spawn_on(b, hog, on_a, on_a + on_b)
+    } else {
+        // `b`'s thread first, so that `b` is busy before `a` holds one that waits.
+        spawn_on(b, hog, 0, on_b)
+            && started_at_least(on_b)
+            && spawn_on(a, case.on_a_runs(), on_b, on_a + on_b)
+    };
+    let started = spawned && started_at_least(on_a + on_b);
     let lie_start = held(&shared, &pair_cpus);
+    let hot_before = pull::PERIODIC.hot_taken.load(Ordering::Relaxed);
     let moved_before: u64 = shared
         .threads
         .iter()
@@ -853,8 +1041,10 @@ fn pair_case(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64, case: Pair) -> 
             };
             (evened, shares_over_a_window(&shared, tsc_hz))
         }
-        // The window is the case's 200 ticks: the condition is read at its end.
-        Pair::UnevenByOne => (None, shares_over_a_window(&shared, tsc_hz)),
+        // The window is the case's: its conditions are read at its end.
+        Pair::UnevenByOne | Pair::ThreeAndTwo | Pair::HotOnly => {
+            (None, shares_over_a_window(&shared, tsc_hz))
+        }
     };
     let lie_after = held(&shared, &pair_cpus);
     let moved = shared
@@ -864,9 +1054,15 @@ fn pair_case(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64, case: Pair) -> 
         .sum::<u64>()
         .wrapping_sub(moved_before);
     let periodic = Periodically::read().since(periodic_before);
+    let hot_taken = pull::PERIODIC
+        .hot_taken
+        .load(Ordering::Relaxed)
+        .wrapping_sub(hot_before);
+    let capacities_at_end = capacities(&[a, b]);
     let after = counted();
     let ended = end(&shared, tsc_hz);
     drop(shared);
+    let equal = all_equal(&capacities_at_start) && all_equal(&capacities_at_end);
     let (judged, ok) = match case {
         Pair::UnevenByTwo | Pair::Beside => {
             let ok = started && evened.is_some() && periodic.pulls >= 1 && ended;
@@ -878,39 +1074,82 @@ fn pair_case(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64, case: Pair) -> 
                 ok,
             )
         }
+        // R99-5: every thread here weighs 8, so S7.3's rule on the published word finds no
+        // victim worth a look on any busy processor: 16 less 8 is not more than 8. A move, or a
+        // look, is the rule's fault, whatever the cold rule would then refuse.
         Pair::UnevenByOne => {
-            let ok = started && lie_start == [2, 1] && lie_after == [2, 1] && moved == 0 && ended;
+            let ok = started
+                && lie_start == [2, 1]
+                && lie_after == [2, 1]
+                && moved == 0
+                && periodic.chosen == 0
+                && ended;
             (
                 alloc::format!(
-                    "over {} ticks the threads saw themselves on another processor {moved} times (S7.3's rule moves none: the difference is one thread's weight); held then {lie_start:?}, at the end {lie_after:?}",
-                    SHARE_SECONDS * crate::timer::HZ
+                    "over {SHARE_SECONDS} s ({} ticks at {} Hz) the threads saw themselves on another processor {moved} times, and the periodic pull found a victim worth a look {} times (S7.3's rule moves none and looks at none: the difference is one thread's weight); held then {lie_start:?}, at the end {lie_after:?}",
+                    SHARE_SECONDS * crate::timer::HZ,
+                    crate::timer::HZ,
+                    periodic.chosen
+                ),
+                ok,
+            )
+        }
+        // As uneven by one, with a waiting thread on `b` judged cold at each of its ticks: S7.3's
+        // rule alone keeps the difference of one weight as it is, where uneven by one's pair has
+        // the cold rule too (R98-1) and its cold bit keeps every look away. The boot processor may
+        // look at `a`, and finds only threads outside their affinity: only moves are judged.
+        Pair::ThreeAndTwo => {
+            let ok = started && lie_start == [2, 3] && lie_after == [2, 3] && moved == 0 && ended;
+            (
+                alloc::format!(
+                    "CPU {b}, idle, took one of the three started on CPU {a}, and then two more started on CPU {b}; over {SHARE_SECONDS} s the threads saw themselves on another processor {moved} times (S7.3's rule moves none: the difference is one thread's weight, and a waiting thread on CPU {b} is cold); held then {lie_start:?}, at the end {lie_after:?}"
+                ),
+                ok,
+            )
+        }
+        // R99-7: every thread on `a` ran within the window at each of its ticks, so the periodic
+        // pull has no thread it may take there; one taken is a fault in its cold rule.
+        Pair::HotOnly => {
+            let ok = started && hot_taken == 0 && ended;
+            (
+                alloc::format!(
+                    "every thread on CPU {a} yields at once, so none is judged cold there; periodic pulls of a cache-hot thread meanwhile {hot_taken}; held then {lie_start:?}, at the end {lie_after:?}"
                 ),
                 ok,
             )
         }
     };
-    let beside = if case == Pair::Beside {
-        let outside: Vec<CpuIndex> = cpus
-            .iter()
-            .copied()
-            .filter(|&cpu| cpu != a && cpu != b)
-            .collect();
-        let across = outside
+    let beside_said = if case == Pair::Beside {
+        let across = beside
             .iter()
             .filter(|cpu| {
                 pull::reach(cpu.get(), a_index).is_some_and(|(step, _)| !step.shares_cache)
             })
             .count();
         alloc::format!(
-            "; {} processors take part beside the pair, which no case thread's affinity allows, {across} of them sharing no last-level cache with it",
-            outside.len()
+            "; {} idle processors beside the pair (the boot processor not counted), which no case thread's affinity allows, {across} of them sharing no last-level cache with it",
+            beside.len()
         )
     } else {
         String::new()
     };
+    let outcome = if equal {
+        Outcome::judged(ok)
+    } else {
+        Outcome::NotRun
+    };
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: {name}: {on_a} threads that never yield on CPU {a} and one on CPU {b}, each allowed those two alone; a move between them made at a level of {size} processors, {}, {}, every {} ticks{beside}; spawned {spawned}, started {started}; {judged}; shares of a processor over {SHARE_SECONDS} s {shares:?} per mille (a trend); {periodic}; the idle pull meanwhile: {}; ended {ended}{}",
+        "origin-kernel: scheduler: load balancing: {name}: {on_a} threads that {} on CPU {a} and {on_b} that never yield on CPU {b}, each allowed those two alone; capacities {} and {} at its start, {} and {} at its end; a move between them made at a level of {size} processors, {}, {}, every {} ticks{beside_said}; spawned {spawned}, started {started}; {}; shares of a processor over {SHARE_SECONDS} s {shares:?} per mille (a trend); {periodic}; the idle pull meanwhile: {}; ended {ended}{}",
+        if case == Pair::HotOnly {
+            "yield at once"
+        } else {
+            "never yield"
+        },
+        capacities_at_start[0],
+        capacities_at_start[1],
+        capacities_at_end[0],
+        capacities_at_end[1],
         if step.crosses_node {
             "crossing a NUMA node"
         } else {
@@ -922,10 +1161,19 @@ fn pair_case(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64, case: Pair) -> 
             "sharing no last-level cache"
         },
         step.period,
+        if equal {
+            judged
+        } else {
+            String::from("capacities differ: not judged, as not run")
+        },
         after.since(before),
-        if ok { "" } else { ": scheduler failed" }
+        if outcome.passes() {
+            ""
+        } else {
+            ": scheduler failed"
+        }
     );
-    ok
+    outcome
 }
 
 /// The proof, after the migration proofs: `true` if every case's conditions held.
@@ -951,37 +1199,54 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         )
     };
     let before = counts();
-    let (spread_ok, even_ok) = spread(com1, &cpus, tsc_hz);
+    // The migration proofs withhold the periodic pull for their pulled phases and must have given
+    // it back (R99-4): every case below needs it.
+    let withheld = pull::periodic_withheld();
+    let (spread_ok, even) = spread(com1, &cpus, tsc_hz);
     let _ = sched::settle(tsc_hz);
-    let alone_ok = two_alone(com1, &cpus, tsc_hz);
+    let alone = two_alone(com1, &cpus, tsc_hz);
     let _ = sched::settle(tsc_hz);
     let kick_ok = kick(com1, &cpus, tsc_hz);
-    let mut pairs_ok = [true; 3];
-    for (case, ok) in [Pair::UnevenByTwo, Pair::Beside, Pair::UnevenByOne]
-        .into_iter()
-        .zip(&mut pairs_ok)
+    let mut pairs = [Outcome::NotRun; 5];
+    for (case, outcome) in [
+        Pair::UnevenByTwo,
+        Pair::Beside,
+        Pair::UnevenByOne,
+        Pair::ThreeAndTwo,
+        Pair::HotOnly,
+    ]
+    .into_iter()
+    .zip(&mut pairs)
     {
         let _ = sched::settle(tsc_hz);
-        *ok = pair_case(com1, &cpus, tsc_hz, case);
+        *outcome = pair_case(com1, &cpus, tsc_hz, case);
     }
-    let [by_two_ok, beside_ok, by_one_ok] = pairs_ok;
+    let [by_two, beside, by_one, three_two, hot_only] = pairs;
     let settled_after = sched::settle(tsc_hz);
     sched::yield_until(|| counts() == before, tsc_hz, 2);
     let back = counts() == before;
     // S10: "periodic pulls take threads that are not" cache-hot, at any level.
     let hot_taken = pull::PERIODIC.hot_taken.load(Ordering::Relaxed);
     let ok = spread_ok
-        && even_ok
-        && alone_ok
+        && even.passes()
+        && alone.passes()
         && kick_ok
-        && pairs_ok.iter().all(|&ok| ok)
+        && pairs.iter().all(|outcome| outcome.passes())
         && hot_taken == 0
+        && !withheld
         && back
         && settled.is_ok()
         && settled_after.is_ok();
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: spread {spread_ok}, each held two {even_ok}, two alone {alone_ok}, kick {kick_ok}, uneven by two {by_two_ok}, beside idle processors {beside_ok}, uneven by one {by_one_ok}; periodic pulls of a cache-hot thread since boot {hot_taken}; heap, frames and stacks back {back}; settled {} and {}{}",
+        "origin-kernel: scheduler: load balancing: spread {spread_ok}, each held two {}, two alone {}, kick {kick_ok}, uneven by two {}, beside idle processors {}, uneven by one {}, three and two {}, hot only {}; periodic pulls of a cache-hot thread since boot {hot_taken}; the periodic pull withheld at the start {withheld}; heap, frames and stacks back {back}; settled {} and {}{}",
+        even.word(),
+        alone.word(),
+        by_two.word(),
+        beside.word(),
+        by_one.word(),
+        three_two.word(),
+        hot_only.word(),
         settled.is_ok(),
         settled_after.is_ok(),
         if ok { "" } else { ": scheduler failed" }

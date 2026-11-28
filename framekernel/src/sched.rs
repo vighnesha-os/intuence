@@ -67,6 +67,13 @@ pub(crate) static ACTIVE: PerCpu<AtomicBool> =
 /// processor. [`pull`] writes and reads it.
 pub(crate) static BALANCE: PerCpu<Element> =
     PerCpu::new("framekernel::sched::BALANCE", Element::new(), Element::new);
+/// The periodic pull's own counts and tick count, one cache line a processor that only that
+/// processor writes ([`pull::Own`]; TASKS item 99, the coordinating session's ruling R99-6).
+pub(crate) static PERIODIC_HERE: PerCpu<pull::Own> = PerCpu::new(
+    "framekernel::sched::PERIODIC_HERE",
+    pull::Own::new(),
+    pull::Own::new,
+);
 /// Set by the boot processor once every AP's threads are queued.
 static GO: AtomicBool = AtomicBool::new(false);
 

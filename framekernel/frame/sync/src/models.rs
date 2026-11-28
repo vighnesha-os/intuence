@@ -4788,6 +4788,7 @@ fn balance_neither_misses(stale: bool) {
                 waiting: 1,
                 load: 16,
                 lightest: 8,
+                cold: true,
             };
             balance::publish_then_find_idle(
                 0,

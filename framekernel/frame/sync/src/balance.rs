@@ -16,8 +16,8 @@
 //!   it when it starts a thread ([`Element::leave_idle`]).
 //! - **`load`**: written by whoever holds this processor's run-queue lock, at a census of the
 //!   queue ([`Element::publish`]): how many contexts are runnable, how many threads balancing may
-//!   take are ready and not running, the weights' sum scaled by the processor's capacity, and the
-//!   lightest weight among those waiting.
+//!   take are ready and not running, the weights' sum scaled by the processor's capacity, the
+//!   lightest weight among those waiting, and whether one of them was judged cold.
 //!
 //! # The hints
 //!
@@ -65,6 +65,9 @@
 //!   upcalls, interrupts off.
 //! - [`Element::publish`], [`publish_then_find_idle`]: a holder of that processor's run-queue
 //!   lock, interrupts off.
+//! - [`busiest`]: a busy processor at its tick, for its periodic pull, interrupts off.
+//! - `Masks::held_back`: set and cleared by a processor's own idle pass, cleared too by
+//!   [`Element::settle`]; read by any busy processor at its tick.
 //! - [`Element::load`], [`Element::is_idle`], [`Hints::test`]: any processor.
 //! - [`Rate::take`], [`Rate::tick`]: the processor itself, interrupts off.
 #![forbid(unsafe_code)]
@@ -88,8 +91,14 @@ pub struct Load {
     pub load: u32,
     /// The lightest weight among the threads counted in `waiting`, unscaled; 0 when none waits.
     /// A periodic look needs the waiting thread's weight to apply S7.3's rule, and the lightest
-    /// is the one a move needs the smallest difference for ([`busiest`]).
+    /// is the one a move needs the smallest difference for ([`busiest`]). At most
+    /// [`Load::LIGHTEST_MOST`]; more is published as that.
     pub lightest: u16,
+    /// Whether a thread counted in `waiting` was judged not cache-hot at its processor's last
+    /// judgement (the kernel's `RunQueue::cold`): a periodic pull takes only such a thread, and
+    /// does not look at a source without one (ADR-0020 S10; the coordinating session's ruling
+    /// R99-2 on TASKS item 99's review).
+    pub cold: bool,
 }
 
 // Only its name: the kernel's no-panic check refuses formatting beyond `write_str` in this crate's
@@ -102,13 +111,24 @@ impl core::fmt::Debug for Load {
 }
 
 impl Load {
+    /// The largest lightest weight a word holds: fifteen bits, past the kernel's largest weight,
+    /// 1024.
+    pub const LIGHTEST_MOST: u16 = 0x7fff;
+
     /// One word: the load in bits 0 to 31, the runnable count in bits 32 to 39, the waiting count
-    /// in bits 40 to 47, the lightest waiting weight in bits 48 to 63.
+    /// in bits 40 to 47, the lightest waiting weight in bits 48 to 62 (at most
+    /// [`Load::LIGHTEST_MOST`]), and the cold bit in bit 63.
     const fn pack(self) -> u64 {
+        let lightest = if self.lightest > Self::LIGHTEST_MOST {
+            Self::LIGHTEST_MOST
+        } else {
+            self.lightest
+        };
         (self.load as u64)
             | ((self.runnable as u64) << 32)
             | ((self.waiting as u64) << 40)
-            | ((self.lightest as u64) << 48)
+            | ((lightest as u64) << 48)
+            | ((self.cold as u64) << 63)
     }
 
     const fn unpack(word: u64) -> Self {
@@ -117,7 +137,8 @@ impl Load {
             load: word as u32,
             runnable: (word >> 32) as u8,
             waiting: (word >> 40) as u8,
-            lightest: (word >> 48) as u16,
+            lightest: ((word >> 48) as u16) & Self::LIGHTEST_MOST,
+            cold: word >> 63 != 0,
         }
     }
 
@@ -607,6 +628,7 @@ mod tests {
                     waiting,
                     load,
                     lightest,
+                    cold: waiting != 0,
                 },
                 crowded,
             );
@@ -628,17 +650,39 @@ mod tests {
                 runnable: 16,
                 waiting: 15,
                 load: u32::MAX,
-                lightest: u16::MAX,
+                lightest: Load::LIGHTEST_MOST,
+                cold: true,
             },
             Load {
                 runnable: 2,
                 waiting: 1,
                 load: 16 * 1024,
                 lightest: 1024,
+                cold: true,
+            },
+            Load {
+                runnable: 3,
+                waiting: 2,
+                load: 24,
+                lightest: 8,
+                cold: false,
             },
         ] {
             assert_eq!(Load::unpack(load.pack()), load);
         }
+        // The cold bit is bit 63 alone, and a lightest weight past fifteen bits is published as
+        // the most a word holds, never into the cold bit.
+        let cold = Load {
+            cold: true,
+            ..Load::default()
+        };
+        assert_eq!(cold.pack(), 1 << 63);
+        let heavy = Load {
+            lightest: u16::MAX,
+            ..Load::default()
+        };
+        assert_eq!(Load::unpack(heavy.pack()).lightest, Load::LIGHTEST_MOST);
+        assert!(!Load::unpack(heavy.pack()).cold);
         // One runnable context is never a surplus, and neither are two with none to take.
         let surplus = |runnable, waiting| {
             Load {
@@ -646,6 +690,7 @@ mod tests {
                 waiting,
                 load: 8,
                 lightest: 8,
+                cold: true,
             }
             .has_surplus()
         };
@@ -1028,6 +1073,7 @@ mod tests {
                 waiting: 2,
                 load: 24,
                 lightest: 8,
+                cold: true,
             }
             .pack(),
             Release,
@@ -1075,6 +1121,7 @@ mod tests {
                 waiting: 1,
                 load: 16,
                 lightest: 8,
+                cold: true,
             },
             &masks,
             &levels,

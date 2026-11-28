@@ -799,7 +799,7 @@ fn nvme_queued_for(cpus: u32, pairs: u32) -> u32 {
 
 /// The per-CPU tables the kernel sizes at discovery, the framework's and the kernel crate's
 /// (ADR-0008 Amendment 1, D1; `per_cpu` checks that each is sized).
-const PER_CPU_TABLES: u32 = 30;
+const PER_CPU_TABLES: u32 = 31;
 
 /// The cores of each package of the 288-processor run (`ORIGIN_QEMU_TOPOLOGY=many`, outside the
 /// gate since decision item 294).
@@ -2606,6 +2606,17 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
         .push("failed to remap interrupt from devid 0x10");
 }
 
+/// "load balancing"'s verdict line on a machine of `cpus` processors, every one taking part, as a
+/// passing kernel writes it: the cases a machine that small cannot run say "not run" (TASKS item
+/// 99; the coordinating session's ruling R99-1 on its review).
+fn balancing_verdict(cpus: u32) -> String {
+    let three = if cpus >= 3 { "true" } else { "not run" };
+    let beside = if cpus >= 4 { "true" } else { "not run" };
+    format!(
+        "origin-kernel: scheduler: load balancing: spread true, each held two true, two alone {three}, kick true, uneven by two {three}, beside idle processors {beside}, uneven by one {three}, three and two {three}, hot only {three}; periodic pulls of a cache-hot thread since boot 0; the periodic pull withheld at the start false; heap, frames and stacks back true; settled true and true"
+    )
+}
+
 fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
     use origin_version::{BUILD, PRODUCT, VERSION};
     let cpus = machine.cpus();
@@ -2967,11 +2978,16 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
                 " with their token untaken ".into(),
                 ": exercised, after ".into(),
                 // "load balancing" (Report; TASKS item 98, the ruling R2): its cases, and its
-                // verdict, every condition held. Two alone and the three cases of a pair need
-                // three processors taking part and say so otherwise. Each held two and the cases
-                // of a pair are the periodic pull's (TASKS item 99, the coordinating session's
-                // rulings Q1 and Q8, and (b) on its round's stop), and the verdict counts its
-                // pulls of a cache-hot thread, none (S10).
+                // verdict, every condition held. Two alone and the five cases of a pair need
+                // three processors taking part and are not run otherwise, and "beside idle
+                // processors" needs a fourth, idle beside the pair: the verdict names a case not
+                // run so, never as a pass (the coordinating session's ruling R99-1 on TASKS item
+                // 99's review). QEMU's processors all report the same capacity, so no case here
+                // is left unjudged for capacities that differ. Each held two and the cases of a
+                // pair are the periodic pull's (TASKS item 99, the coordinating session's rulings
+                // Q1 and Q8, (b) on its round's stop, and R99-1 to R99-7 on its review), and the
+                // verdict counts its pulls of a cache-hot thread, none (S10), and finds it not
+                // withheld (R99-4).
                 "origin-kernel: scheduler: load balancing: spread: ".into(),
                 "origin-kernel: scheduler: load balancing: each held two: ".into(),
                 "origin-kernel: scheduler: load balancing: two alone: ".into(),
@@ -2979,7 +2995,9 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
                 "origin-kernel: scheduler: load balancing: uneven by two: ".into(),
                 "origin-kernel: scheduler: load balancing: beside idle processors: ".into(),
                 "origin-kernel: scheduler: load balancing: uneven by one: ".into(),
-                "origin-kernel: scheduler: load balancing: spread true, each held two true, two alone true, kick true, uneven by two true, beside idle processors true, uneven by one true; periodic pulls of a cache-hot thread since boot 0; heap, frames and stacks back true; settled true and true".into(),
+                "origin-kernel: scheduler: load balancing: three and two: ".into(),
+                "origin-kernel: scheduler: load balancing: hot only: ".into(),
+                balancing_verdict(cpus),
                 // "thread affinity" (Refuse; ADR-0020 S11, S23; TASKS item 100): its two phases
                 // and its verdict, required on every machine of two or more processors (ADR-0013
                 // R8). A failure also ends its line ": scheduler failed".

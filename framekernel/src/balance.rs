@@ -54,6 +54,7 @@
 use alloc::vec::Vec;
 
 use origin_frame::domains::{Kind, Tree};
+use origin_frame::sync::balance::Load;
 
 /// The cache-hot window H, in microseconds (ADR-0020 S10: "H starts at 1 ms", a hypothesis).
 pub const HOT_MICROS: u64 = 1000;
@@ -290,6 +291,40 @@ pub fn worth_pulling(mine: u32, theirs: u32, weight: u32, crosses_node: bool) ->
 /// 16, each divide the next, so a level that is due has every narrower level due too.
 pub const fn due(tick: u64, period: u64) -> bool {
     period != 0 && tick.is_multiple_of(period)
+}
+
+/// What a queue publishes of its waiting threads (`origin_sync::balance::Load`), from the slots
+/// that wait (`waiting`, a bit a slot), those its processor judged not cache-hot (`cold`, as
+/// `RunQueue::cold` gives them) and each slot's weight: the lightest waiting weight, 0 when none
+/// waits, and whether a waiting thread is cold, `cold & waiting != 0` (the coordinating
+/// session's ruling R99-2 on TASKS item 99's review). A slot judged cold that does not wait counts
+/// for neither.
+pub fn waiting_summary(waiting: u16, cold: u16, weight: impl Fn(usize) -> u32) -> (u32, bool) {
+    let mut left = waiting;
+    let mut lightest = 0u32;
+    while left != 0 {
+        let slot = left.trailing_zeros() as usize;
+        left &= left - 1;
+        let w = weight(slot);
+        lightest = if lightest == 0 { w } else { lightest.min(w) };
+    }
+    (lightest, cold & waiting != 0)
+}
+
+/// The periodic pull's rule on a source's published word, before any lock (ADR-0020 S7.3 and
+/// S10; the coordinating session's rulings (c) on the round's stop and R99-2 on the review):
+/// worth a look only if a waiting thread there was judged cold, since the periodic pull takes no
+/// other, and if a move of its lightest waiting thread, scaled by the puller's `capacity`, would
+/// lower the larger of the two loads ([`worth_pulling`]). `mine` is the puller's own load. The
+/// rule is applied again under both locks, with the thread the look would take.
+pub fn worth_a_look(mine: u32, theirs: Load, capacity: u16, crosses_node: bool) -> bool {
+    theirs.cold
+        && worth_pulling(
+            mine,
+            theirs.load,
+            scaled(u32::from(theirs.lightest), capacity),
+            crosses_node,
+        )
 }
 
 #[cfg(test)]
@@ -587,6 +622,42 @@ mod tests {
 
     /// S7.3 and S10: a level is looked at on its period; S10's periods divide each other, so a
     /// due level has every narrower one due.
+    #[test]
+    fn a_queue_publishes_its_lightest_waiting_weight_and_whether_one_waiting_is_cold() {
+        let weights = [8, 21, 4, 17, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8];
+        let weight = |slot: usize| weights[slot];
+        // Nothing waits: no weight, and a slot judged cold that does not wait says nothing.
+        assert_eq!(waiting_summary(0, 0b1110, weight), (0, false));
+        // Slots 1 and 3 wait: the lighter is 17; neither was judged cold.
+        assert_eq!(waiting_summary(0b1010, 0b0100, weight), (17, false));
+        // Slot 3 judged cold and waiting: the bit is set, whatever slot 2 is.
+        assert_eq!(waiting_summary(0b1010, 0b1100, weight), (17, true));
+        assert_eq!(waiting_summary(0b1110, 0b1000, weight), (4, true));
+    }
+
+    /// R99-2: the pre-lock rule looks at a source only if a waiting thread there was judged cold,
+    /// and then by S7.3's rule on its lightest one.
+    #[test]
+    fn the_periodic_pull_skips_a_source_with_no_waiting_thread_judged_cold() {
+        let load = |load, lightest, cold| Load {
+            runnable: 3,
+            waiting: 2,
+            load,
+            lightest,
+            cold,
+        };
+        // Three threads against one: worth a look with a cold thread, and not without one.
+        assert!(worth_a_look(8, load(24, 8, true), 1024, false));
+        assert!(!worth_a_look(8, load(24, 8, false), 1024, false));
+        // With a cold thread, still S7.3's rule: one weight more is not worth it, and across a
+        // node one and a half is not either.
+        assert!(!worth_a_look(8, load(16, 8, true), 1024, false));
+        assert!(!worth_a_look(0, load(12, 8, true), 1024, true));
+        assert!(worth_a_look(0, load(13, 8, true), 1024, true));
+        // The weight is scaled by the puller's capacity.
+        assert!(!worth_a_look(16, load(30, 8, true), 512, false));
+    }
+
     #[test]
     fn a_level_is_due_on_its_period_and_its_narrower_levels_with_it() {
         let ticks: Vec<u64> = (1..=32).filter(|&t| due(t, 16)).collect();
