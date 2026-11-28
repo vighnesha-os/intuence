@@ -6523,3 +6523,23 @@ On `claude/s4-1-rust-ring3-fde097`, from the third batch at `e51e098`. Each find
   All recorded in TASKS item 117's entry.
 - **Review:** one independent AI reviewer, two rounds, eight findings and four more, each answered in `8bcb8200` and `0f0f83cb`. db003749 (the tests' bounds) was read by the coordinating session; it had no independent review of its own. No person has reviewed it.
 - **Known limits:** in TASKS item 117's entry: an old waiter that asks again within one poll can win every release; a stopped first waiter holds everyone behind it; macOS and Linux only.
+
+## TASKS item 183: a requirements-done badge in the README (2026-11-28)
+
+- **What:** `developer-tools/xtask/src/progress.rs`: the progress page's first figure made once and handed to the page and to an SVG badge, `assets/badges/requirements-done.svg`, which `cargo xtask progress` writes and the progress gate compares byte for byte; the gate's check that `README.md` shows the badge outside a comment and a code block; and their tests. Also the badge's line in `README.md`, the badge itself, and two help lines in `developer-tools/xtask/src/main.rs`.
+- **Authoring agent:** a Claude Code session (Claude Opus 5.5), lane C of batch 12 (`b12-lane-c-tools`).
+- **Specifications:** SVG 1.1 (Second Edition, W3C Recommendation, 16 August 2011), read on 2026-11-28: `text` with `textLength` and `lengthAdjust` (§10.4), `title` (§5.4) and the path's elliptical arc (§8.3.8). `role` and `aria-label` are WAI-ARIA's, used from the agent's knowledge of it and not read for this item. The contrast ratios are WCAG 2's formula, computed for this item.
+- **Architecture decision:** the coordinating session's rulings on the contract (`t183-contract.md`, Q1 to Q7, 2026-11-28), with Q1's colour amended to `#0079bf` on the review's finding R183-10.
+- **Open-source references consulted (§3, §6):** none. Nothing is taken from any badge maker.
+- **Dependencies:** none added.
+- **Toolchain:** Rust 1.100.0.
+- **Licensing:** MIT OR Apache-2.0. The badge is generated from the repository's own figures and carries no font or other asset.
+- **Test evidence:**
+  - 27 host tests of the progress page, six of them new: the badge carries the page's figure, holds only itself, escapes what it is given, fits its texts, matches fixed bytes for a fixed figure, and the gate refuses a missing or stale badge and a README without its line.
+  - Controls KB1 to KB5, each planted in a copy of `8cfa6c4d` under the session's scratch directory, never committed, each caught by its test.
+  - `cargo xtask check` (rc 0, 957 s) and `boot-test` (rc 0, 68 s) at `8cfa6c4d`.
+  - A render by macOS's Quick Look, seen.
+
+  All recorded in TASKS item 183's entry.
+- **Review:** one independent AI reviewer, eleven findings, each answered in `9d38c899`, `fb446556` and `8cfa6c4d` or recorded in TASKS item 183's entry. No person has reviewed it.
+- **Known limits:** in TASKS item 183's entry: the text widths are an estimate that `textLength` enforces; a CRLF checkout fails the gate, as it does on the page; no matrix row cites the badge (ruling Q7).
