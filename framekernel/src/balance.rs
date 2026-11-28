@@ -3,7 +3,7 @@
 //! last-level cache; and the choice among the threads a pull may take.
 //!
 //! Pure: built once from the scheduling domains (`origin_frame::domains`), no `unsafe`, tested on
-//! the host. `sched`'s idle pull and idle kick read it.
+//! the host. `sched`'s idle pull, idle kick and periodic pull read it.
 //!
 //! # Levels
 //!
@@ -37,6 +37,13 @@
 //! Only a processor that shares the source's last-level cache may pull a cache-hot thread. Two
 //! processors share it when one group of the tree's last-level-cache level holds both, so a
 //! level shares it when it is that level or a narrower one.
+//!
+//! # Crossing a node (S7.3, S10)
+//!
+//! A level's step says whether a move made at it leaves a NUMA node, as its period says what the
+//! move crosses: it does when a narrower level is a node level, or when every processor is a node
+//! of its own. The periodic pull's threshold is half as large again at such a level
+//! ([`worth_pulling`]).
 //!
 //! Where no processor reports a cache at all, the package stands in (the coordinating session's
 //! ruling Q8 on TASKS item 98's contract): met only on an emulated AMD guest, whose software
@@ -93,6 +100,9 @@ pub struct Step {
     pub period: u64,
     /// Whether every processor of the group shares this processor's last-level cache.
     pub shares_cache: bool,
+    /// Whether a move made at this level leaves a NUMA node (the module documentation, "Crossing
+    /// a node").
+    pub crosses_node: bool,
 }
 
 /// Where sharing the last-level cache is read from.
@@ -152,6 +162,9 @@ impl Plan {
         if many && nodes == cpus.len() {
             period = period.max(crossing_period(Kind::Node));
         }
+        // Each processor a node of its own: every move leaves one. Otherwise a move leaves a node
+        // once a narrower level is a node level.
+        let mut crosses_node = many && nodes > 1 && nodes == cpus.len();
         for (level, shape) in shapes.iter().enumerate() {
             // A move made at this level crosses every narrower one; the next level's moves cross
             // this one too.
@@ -159,6 +172,8 @@ impl Plan {
             let leaving = shape.kinds.iter().map(|&kind| crossing_period(kind)).max();
             period = period.max(leaving.unwrap_or(1));
             let period = step_period;
+            let step_crosses = crosses_node;
+            crosses_node |= nodes > 1 && shape.kinds.contains(&Kind::Node);
             let shares_cache = cache_level.is_some_and(|cache| level <= cache);
             for members in &shape.groups {
                 let group = groups.len();
@@ -169,6 +184,7 @@ impl Plan {
                             group,
                             period,
                             shares_cache,
+                            crosses_node: step_crosses,
                         });
                     }
                 }
@@ -189,6 +205,7 @@ impl Plan {
                         group,
                         period,
                         shares_cache: false,
+                        crosses_node,
                     });
                 }
             }
@@ -244,6 +261,35 @@ pub fn pick(candidates: impl Iterator<Item = Candidate>, hot_allowed: bool) -> O
 pub fn scaled(weight: u32, capacity: u16) -> u32 {
     let scaled = u64::from(weight) * 1024 / u64::from(capacity.max(1));
     u32::try_from(scaled).unwrap_or(u32::MAX)
+}
+
+/// Whether the periodic pull should take a thread whose weight, scaled by the puller's capacity,
+/// is `weight`, from a processor whose load is `theirs` to one whose load is `mine` (ADR-0020
+/// S7.3): if moving it lowers the larger of the two loads, that is, if the difference exceeds the
+/// thread's weight, and at a level whose moves leave a node (`crosses_node`) one and a half times
+/// it.
+///
+/// After the move the larger load is the greater of `theirs` less the thread's weight there and
+/// `mine` plus its weight here. Both are below `theirs` exactly when `mine` plus its weight here
+/// is, which is the difference exceeding `weight`. An even pair, or one uneven by exactly one
+/// thread, is left as it is: a move would only swap which processor is the heavier.
+pub fn worth_pulling(mine: u32, theirs: u32, weight: u32, crosses_node: bool) -> bool {
+    let Some(difference) = theirs.checked_sub(mine) else {
+        return false;
+    };
+    let threshold = if crosses_node {
+        u64::from(weight) * 3 / 2
+    } else {
+        u64::from(weight)
+    };
+    u64::from(difference) > threshold
+}
+
+/// Whether a level whose period is `period` ticks is looked at by the periodic pull at the
+/// processor's tick `tick` (ADR-0020 S7.3: "on that level's period"). S10's periods, 1, 4 and
+/// 16, each divide the next, so a level that is due has every narrower level due too.
+pub const fn due(tick: u64, period: u64) -> bool {
+    period != 0 && tick.is_multiple_of(period)
 }
 
 #[cfg(test)]
@@ -314,7 +360,8 @@ mod tests {
             Some(Step {
                 group: 1,
                 period: 1,
-                shares_cache: true
+                shares_cache: true,
+                crosses_node: false,
             })
         );
         assert_eq!(
@@ -322,7 +369,8 @@ mod tests {
             Some(Step {
                 group: 2,
                 period: 16,
-                shares_cache: false
+                shares_cache: false,
+                crosses_node: true,
             })
         );
     }
@@ -363,7 +411,8 @@ mod tests {
             Some(Step {
                 group: 0,
                 period: 16,
-                shares_cache: false
+                shares_cache: false,
+                crosses_node: false,
             })
         );
         // Index 2 did not start: it searches nothing, and nobody's level names it.
@@ -385,7 +434,8 @@ mod tests {
             Some(Step {
                 group: 0,
                 period: 16,
-                shares_cache: true
+                shares_cache: true,
+                crosses_node: true,
             })
         );
         // With one node, or none placed, the move leaves only a core.
@@ -442,6 +492,116 @@ mod tests {
         assert_eq!(pick(hot.into_iter(), true), Some(c(1, 20, false)));
         assert_eq!(pick(hot.into_iter(), false), None);
         assert_eq!(pick(core::iter::empty(), true), None);
+    }
+
+    /// S7.3 and S10: a move made at a level leaves a node once a narrower level is a node level,
+    /// or when every processor is a node of its own; on a machine of one node, or none placed,
+    /// never.
+    #[test]
+    fn a_step_crosses_a_node_only_above_a_node_level() {
+        let crossing = |plan: &Plan, cpu: usize, levels: usize| -> Vec<bool> {
+            (0..levels)
+                .map(|l| plan.step(cpu, l).unwrap().crosses_node)
+                .collect()
+        };
+        // The SMT machine: core, node, then the cache that is the machine.
+        let smt = [
+            shape(
+                &[Kind::Core, Kind::Cluster],
+                &[&[0, 1], &[2, 3], &[4, 5], &[6, 7]],
+            ),
+            shape(&[Kind::Node], &[&[0, 1, 2, 3], &[4, 5, 6, 7]]),
+            shape(
+                &[Kind::LastCache, Kind::Package],
+                &[&[0, 1, 2, 3, 4, 5, 6, 7]],
+            ),
+        ];
+        let plan = Plan::build(&smt, &all(8), 8, true, 2);
+        assert_eq!(crossing(&plan, 5, 3), [false, false, true]);
+        // The two-package machine: each package a node, then the machine added.
+        let packages = [shape(
+            &[Kind::LastCache, Kind::Package, Kind::Node],
+            &[&[0, 1, 2, 3], &[4, 5, 6, 7]],
+        )];
+        let plan = Plan::build(&packages, &all(8), 8, true, 2);
+        assert_eq!(crossing(&plan, 6, 2), [false, true]);
+        // Two processors, each a node of its own: the one level is crossed.
+        let pair = [shape(&[Kind::LastCache, Kind::Package], &[&[0, 1]])];
+        assert_eq!(
+            crossing(&Plan::build(&pair, &all(2), 2, true, 2), 1, 1),
+            [true]
+        );
+        assert_eq!(
+            crossing(&Plan::build(&pair, &all(2), 2, true, 1), 1, 1),
+            [false]
+        );
+        assert_eq!(
+            crossing(&Plan::build(&pair, &all(2), 2, true, 0), 1, 1),
+            [false]
+        );
+        // A node level of one node (every processor in it) and a flat machine with no SRAT.
+        let one = [
+            shape(&[Kind::Core], &[&[0, 1], &[2, 3]]),
+            shape(&[Kind::Node, Kind::Package], &[&[0, 1, 2, 3]]),
+        ];
+        assert_eq!(
+            crossing(&Plan::build(&one, &all(4), 4, true, 1), 0, 2),
+            [false, false]
+        );
+        assert_eq!(
+            crossing(&Plan::build(&[], &[0, 1, 3], 4, false, 0), 3, 1),
+            [false]
+        );
+    }
+
+    /// S7.3: a pull only if the move lowers the larger of the two loads, past one and a half
+    /// times the thread's weight at a level that leaves a node.
+    #[test]
+    fn a_periodic_pull_needs_more_than_the_thread_s_weight_and_half_again_across_a_node() {
+        let w = scaled(8, 1024);
+        // Three threads against one: a difference of two weights, worth a move at any level.
+        assert!(worth_pulling(w, 3 * w, w, false));
+        assert!(worth_pulling(w, 3 * w, w, true));
+        // Two against one: a difference of one weight is not, at any level (a move would only
+        // swap which is the heavier).
+        assert!(!worth_pulling(w, 2 * w, w, false));
+        assert!(!worth_pulling(w, 2 * w, w, true));
+        // One more than the weight: worth it inside a node, not across one.
+        assert!(worth_pulling(0, w + 1, w, false));
+        assert!(!worth_pulling(0, w + 1, w, true));
+        // Across a node, the edge is one and a half times it.
+        assert!(!worth_pulling(0, w * 3 / 2, w, true));
+        assert!(worth_pulling(0, w * 3 / 2 + 1, w, true));
+        // An odd weight rounds its half down: 5 × 3 / 2 is 7, so 8 is past it.
+        assert!(!worth_pulling(0, 7, 5, true));
+        assert!(worth_pulling(0, 8, 5, true));
+        // Never from a lighter or an equal processor, and nothing wraps.
+        assert!(!worth_pulling(3 * w, w, w, false));
+        assert!(!worth_pulling(w, w, 0, false));
+        assert!(worth_pulling(0, u32::MAX, u32::MAX - 1, false));
+        assert!(!worth_pulling(0, u32::MAX, u32::MAX, false));
+        // Scaled by capacity: the same thread is heavier on a slower puller.
+        assert!(worth_pulling(16, 30, scaled(8, 1024), false));
+        assert!(!worth_pulling(16, 30, scaled(8, 512), false));
+    }
+
+    /// S7.3 and S10: a level is looked at on its period; S10's periods divide each other, so a
+    /// due level has every narrower one due.
+    #[test]
+    fn a_level_is_due_on_its_period_and_its_narrower_levels_with_it() {
+        let ticks: Vec<u64> = (1..=32).filter(|&t| due(t, 16)).collect();
+        assert_eq!(ticks, [16, 32]);
+        assert_eq!((1..=8).filter(|&t| due(t, 4)).count(), 2);
+        assert!((1..=8).all(|t| due(t, 1)));
+        assert!(!due(5, 0), "a period of 0 is never due");
+        for tick in 0..64 {
+            if due(tick, 16) {
+                assert!(due(tick, 4) && due(tick, 1));
+            }
+            if due(tick, 4) {
+                assert!(due(tick, 1));
+            }
+        }
     }
 
     /// S9: load is weight over capacity, and capacity 0 is the heaviest there is.
