@@ -146,7 +146,10 @@ fn compressed(kind: u32, stored: Vec<u8>, content_size: u64) -> Part {
 /// entry and build ID right; `entry` and `toolchain_keys`/`cet_keys` probe readings A2–A4.
 fn krn_parts(entry: u64, build_id_ok: bool, toolchain_keys: usize, cet_keys: usize) -> Vec<Part> {
     let text = pattern(6000, 1);
-    let data = pattern(200, 2);
+    // 1,024 bytes, so every slot of the RELOCS below and of the A24 probes built from these parts
+    // lies in the file-backed bytes, except `a24-relocs-in-bss`'s: only that probe rests on
+    // whether a slot may lie in the zero-filled tail (D164-4).
+    let data = pattern(1024, 2);
     let id = if build_id_ok {
         sha256(&[&text, &data])
     } else {
@@ -564,7 +567,7 @@ fn entry_for(p: u16, digest: &[u8; 64]) -> EntrySpec {
 type EntryEdit = fn(&mut EntrySpec, &mut Vec<(u64, cbor::Enc)>, &mut Vec<(u64, cbor::Enc)>);
 
 /// Each variant edits the entry's fields, its statement's pairs and its own pairs.
-const SIGNED: [(&str, EntryEdit); 22] = [
+const SIGNED: [(&str, EntryEdit); 23] = [
     ("valid", |_, _, _| {}),
     ("role-release", |e, _, _| {
         e.role = 5;
@@ -608,9 +611,12 @@ const SIGNED: [(&str, EntryEdit); 22] = [
         p.push((8, cbor::bytes(&[])))
     }),
     ("key-9", |_, _, p| p.push((9, cbor::uint(0)))),
-    ("extension-key-1000", |_, s, p| {
-        p.push((1000, cbor::text("later")));
-        s.push((1000, cbor::uint(1)));
+    // An extension key in the entry, then in the statement: B3 and B5 apart (D164-6).
+    ("entry-extension-key-1000", |_, _, p| {
+        p.push((1000, cbor::text("later")))
+    }),
+    ("statement-extension-key-1000", |_, s, _| {
+        s.push((1000, cbor::uint(1)))
     }),
     ("statement-key-7", |_, s, _| s.push((7, cbor::uint(0)))),
     ("v1-chain-not-empty", |_, _, p| {
@@ -666,8 +672,29 @@ fn signed(base: &Input, out: &mut dyn FnMut(&Input)) {
         ));
     }
     let one = entry_bytes(p, &digest, SIGNED[0].1);
-    let blocks: [(&str, Vec<u8>); 6] = [
+    // A notary's entry beside the publisher's: two entries that differ, so a count rule and a
+    // rule against copies show apart (D164-7). Then the same key in another role, and another
+    // key in the same role, which tell what makes two entries copies.
+    let notary = entry_bytes(p, &digest, |e, _, _| {
+        e.role = 2;
+        e.key_id = [0x4c; 32];
+    });
+    let same_key = entry_bytes(p, &digest, |e, _, _| e.role = 2);
+    let same_role = entry_bytes(p, &digest, |e, _, _| e.key_id = [0x4c; 32]);
+    let blocks: [(&str, Vec<u8>); 9] = [
         ("two-entries", build::sig_block(&[one.clone(), one.clone()])),
+        (
+            "two-different-entries",
+            build::sig_block(&[one.clone(), notary]),
+        ),
+        (
+            "two-entries-same-key",
+            build::sig_block(&[one.clone(), same_key]),
+        ),
+        (
+            "two-entries-same-role",
+            build::sig_block(&[one.clone(), same_role]),
+        ),
         ("eight-entries", build::sig_block(&vec![one.clone(); 8])),
         ("nine-entries", build::sig_block(&vec![one.clone(); 9])),
         ("no-entries", build::sig_block(&[])),
