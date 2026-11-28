@@ -225,7 +225,12 @@ impl<'a> FrameAllocator<'a> {
 
     /// Takes over every region of `kind` (in practice `LoaderReclaimable`, once nothing the
     /// loader or the firmware left there is in use): its frames become free, except frame 0
-    /// and the reserved ranges. Returns how many frames were added.
+    /// and the reserved ranges. Returns how many frames it freed.
+    ///
+    /// The bitmap covers memory up to [`covered_end`] only, so the frames of a region of
+    /// `kind` that lies past it are never free and are not counted (TASKS item 154, R143-11):
+    /// a kind other than `LoaderReclaimable` gains nothing above the highest `Usable` or
+    /// `LoaderReclaimable` region.
     ///
     /// Once only for each kind: a kind already taken over returns 0 and changes nothing. Its
     /// frames are this allocator's from the first call on, so a frame of it that is in use
@@ -238,9 +243,15 @@ impl<'a> FrameAllocator<'a> {
         self.reclaimed |= 1 << raw;
         let regions = self.regions;
         let mut added = 0;
-        for r in regions.iter().filter(|r| r.kind == raw) {
+        // A plain walk over the regions, the kind tested inside it, so that a bounded proof can
+        // follow it: Kani could not bound the filtered walk this replaced (TASKS item 154).
+        for r in regions {
+            if r.kind != raw {
+                continue;
+            }
             let first = r.base / FRAME;
-            for frame in first..first.saturating_add(r.pages) {
+            // Frames past the bitmap are never free, so the walk stops at its end.
+            for frame in first..first.saturating_add(r.pages).min(self.frames) {
                 if self.allocatable(frame) && !self.is_free(frame) {
                     self.set_free(frame, true);
                     added += 1;
@@ -616,5 +627,165 @@ mod tests {
         // Freeing the other allocation restores the original count exactly.
         assert_eq!(a.free(y), Ok(()));
         assert_eq!(a.free_frames(), before);
+    }
+
+    /// `reclaim` counts only the frames it frees (TASKS item 154, R143-11). The bitmap covers
+    /// frames 0 to 4 (the LoaderReclaimable region ends at 0x5000), so of the two
+    /// AcpiReclaimable regions the first lies inside it and the second wholly past it: the
+    /// second's frames are never free, and are not counted.
+    #[test]
+    fn reclaim_counts_only_the_frames_it_frees() {
+        let regions = [
+            region(0x1000, 1, RegionKind::Usable),
+            region(0x2000, 2, RegionKind::AcpiReclaimable),
+            region(0x4000, 1, RegionKind::LoaderReclaimable),
+            region(0x10_0000, 4, RegionKind::AcpiReclaimable),
+        ];
+        let mut bitmap = vec![0u64; words_for(covered_end(&regions)) as usize];
+        let mut a = FrameAllocator::new(&mut bitmap, &regions, &[]).unwrap();
+        let free = a.free_frames();
+        assert_eq!(
+            a.reclaim(RegionKind::AcpiReclaimable),
+            2,
+            "frames 2 and 3 alone"
+        );
+        assert_eq!(a.free_frames(), free + 2);
+        assert!(a.frame_is_free(0x2000) && a.frame_is_free(0x3000));
+        assert!(!a.frame_is_free(0x10_0000), "past the bitmap: never free");
+        let mut handed = HashSet::new();
+        while let Some(f) = a.allocate() {
+            assert!(handed.insert(f));
+        }
+        assert_eq!(handed, HashSet::from([0x1000, 0x2000, 0x3000]));
+    }
+
+    /// `reclaim` as it stood before TASKS item 154: the same body, with `self` as `a`. The
+    /// regions are filtered by kind and every frame of each is walked, so the frames of a
+    /// region past the bitmap are counted though `set_free` leaves them alone (R143-11).
+    fn reclaim_before_154(a: &mut FrameAllocator<'_>, kind: RegionKind) -> u64 {
+        let raw = kind as u32;
+        if raw == RegionKind::Usable as u32 || raw >= 32 || a.reclaimed & (1 << raw) != 0 {
+            return 0;
+        }
+        a.reclaimed |= 1 << raw;
+        let regions = a.regions;
+        let mut added = 0;
+        for r in regions.iter().filter(|r| r.kind == raw) {
+            let first = r.base / FRAME;
+            for frame in first..first.saturating_add(r.pages) {
+                if a.allocatable(frame) && !a.is_free(frame) {
+                    a.set_free(frame, true);
+                    added += 1;
+                }
+            }
+        }
+        added
+    }
+
+    /// A small seeded generator (xorshift64*), so that every run draws the same cases.
+    struct Draw(u64);
+
+    impl Draw {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 >> 12;
+            self.0 ^= self.0 << 25;
+            self.0 ^= self.0 >> 27;
+            self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        }
+
+        fn below(&mut self, n: u64) -> u64 {
+            self.next() % n
+        }
+    }
+
+    /// TASKS item 154: `reclaim`'s walk, a plain one over the regions that stops at the
+    /// bitmap's end, against the form before it, from the same states. Over 20,000 drawn cases
+    /// (maps of up to 4 sorted, disjoint regions of six kind values, one past 31; up to 2
+    /// reserved ranges, some unaligned; frames handed out and kinds taken over first), the two
+    /// leave the same bitmap, free count and kinds taken over. Their returns are equal but where
+    /// a region of the kind lies past the bitmap: there the old form also counted that region's
+    /// allocatable frames, and the new returns exactly the frames it freed.
+    #[test]
+    fn reclaim_walks_as_before() {
+        const KINDS: [u32; 6] = [1, 2, 3, 9, 12, 40];
+        const RECLAIMED: [RegionKind; 6] = [
+            RegionKind::Usable,
+            RegionKind::Reserved,
+            RegionKind::AcpiReclaimable,
+            RegionKind::LoaderReclaimable,
+            RegionKind::Unusable,
+            RegionKind::FirmwareOther,
+        ];
+        let mut draw = Draw(0x9E37_79B9_7F4A_7C15);
+        let (mut past, mut same, mut freed) = (0, 0, 0);
+        for _ in 0..20_000 {
+            let mut regions = Vec::new();
+            let mut at = 0;
+            for _ in 0..draw.below(5) {
+                at += draw.below(24);
+                let pages = draw.below(40);
+                let mut r = region(at * FRAME, pages, RegionKind::Reserved);
+                r.kind = KINDS[draw.below(6) as usize];
+                regions.push(r);
+                at += pages;
+            }
+            let reserved: Vec<(u64, u64)> = (0..draw.below(3))
+                .map(|_| {
+                    let unaligned = if draw.below(2) == 0 {
+                        0
+                    } else {
+                        draw.below(FRAME)
+                    };
+                    (draw.below(260) * FRAME + unaligned, draw.below(6))
+                })
+                .collect();
+            let words = words_for(covered_end(&regions)) as usize;
+            let (mut old_bits, mut new_bits) = (vec![0; words], vec![0; words]);
+            let mut old = FrameAllocator::new(&mut old_bits, &regions, &reserved).unwrap();
+            let mut new = FrameAllocator::new(&mut new_bits, &regions, &reserved).unwrap();
+            for _ in 0..draw.below(8) {
+                assert_eq!(old.allocate(), new.allocate());
+            }
+            for _ in 0..=draw.below(3) {
+                let kind = RECLAIMED[draw.below(6) as usize];
+                let free = new.free_frames();
+                let first = kind != RegionKind::Usable && new.reclaimed & (1 << kind as u32) == 0;
+                let (was, now) = (reclaim_before_154(&mut old, kind), new.reclaim(kind));
+                assert_eq!(old.bitmap, new.bitmap, "the same frames freed");
+                assert_eq!((old.free, old.reclaimed), (new.free, new.reclaimed));
+                assert_eq!(new.free_frames(), free + now, "it counts what it frees");
+                // What the old form counted past the bitmap: each frame there of a region of
+                // the kind that is not frame 0 and holds no reserved byte, on a first reclaim.
+                let extra = if !first {
+                    0
+                } else {
+                    regions
+                        .iter()
+                        .filter(|r| r.kind == kind as u32)
+                        .flat_map(|r| r.base / FRAME..r.base / FRAME + r.pages)
+                        .filter(|&f| {
+                            f >= new.frames
+                                && f != 0
+                                && !reserved
+                                    .iter()
+                                    .any(|&(base, pages)| reserved_frames(base, pages).contains(&f))
+                        })
+                        .count() as u64
+                };
+                assert_eq!(was, now + extra);
+                if extra > 0 {
+                    past += 1;
+                } else {
+                    same += 1;
+                }
+                if now > 0 {
+                    freed += 1;
+                }
+            }
+        }
+        assert!(
+            past >= 100 && same >= 100 && freed >= 100,
+            "both cases drawn: {past} past the bitmap, {same} the same, {freed} freeing"
+        );
     }
 }
