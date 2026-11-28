@@ -25,6 +25,7 @@ mod lex;
 mod listed_names;
 mod loom;
 mod mnemonics;
+mod nversion;
 mod per_cpu;
 mod progress;
 mod provenance;
@@ -168,6 +169,13 @@ commands:
               (TASKS item 144): the control, then one target for a fixed time (default 60 s,
               at most 300 s unless CI is set; the long runs are CI's), or one input replayed.
               Not part of check, which replays kept crashes as host tests instead
+  onbf-nversion [--full]
+              ONBF's two parsers compared (ONBF §13 item 6; TASKS item 164): Clippy and the
+              tests of onbf-second and onbf-nversion, the kernel image built, packed and signed
+              as the boots do, then every input of the corpus, those images and the mutation
+              sweeps rendered on both sides (tests/onbf-nversion/VERDICT.md). Fails on any
+              disagreement known-disagreements does not list. check runs the fast form; CI's
+              job onbf-nversion runs --full
   kani [--harness <name> | --package <name>] | [--package <name>] --list
               Kani's proofs (the frame allocator, the heap, the ONBF parsers and capability
               validation), then their negative controls, each applied to a scratch copy of the
@@ -5012,6 +5020,8 @@ fn main() -> ExitCode {
         ["run"] => in_turn_with_settings("run", run),
         ["loom"] => in_turn("loom", loom::run),
         ["fuzz", rest @ ..] => in_turn("fuzz", || fuzz::run(rest)),
+        ["onbf-nversion"] => in_turn("onbf-nversion", || nversion::run(false)),
+        ["onbf-nversion", "--full"] => in_turn("onbf-nversion --full", || nversion::run(true)),
         ["reproducible-gate"] => in_turn("reproducible-gate", reproducible::gate),
         ["exclusive", "--", command @ ..] => {
             let command: Vec<String> = command.iter().map(|s| (*s).to_string()).collect();
@@ -6767,6 +6777,8 @@ fn check() -> Result {
     signing_has_no_secret_branches()?;
     reproducible::gate()?;
     loom::run()?;
+    // ONBF's two parsers compared, fast form (TASKS item 164): the full sweep is CI's job.
+    nversion::run(false)?;
     println!("xtask: check passed");
     Ok(())
 }

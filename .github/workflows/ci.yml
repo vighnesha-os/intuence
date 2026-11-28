@@ -404,3 +404,31 @@ jobs:
           overwrite: true
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh
+
+  # TASKS item 164 (ONBF §13 item 6): ONBF's two parsers compared, on the whole corpus and the
+  # full mutation sweep (tests/onbf-nversion/VERDICT.md). `cargo xtask check` runs the fast form;
+  # this job runs `--full`, and keeps the list of disagreements when it fails. A disagreement is a
+  # specification bug, for the owner's errata, unless known-disagreements lists it.
+  onbf-nversion:
+    name: ONBF's two parsers compared (onbf-nversion --full)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      - run: cargo --locked xtask onbf-nversion --full
+      - name: Keep the disagreements
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onbf-nversion-disagreements
+          path: target/onbf-nversion/disagreements-full.txt
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh

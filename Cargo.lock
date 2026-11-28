@@ -240,6 +240,7 @@ dependencies = [
  "oidl",
  "onbf-format",
  "onbf-merkle",
+ "onbf-nversion",
  "onbf-pack",
  "origin-boot-info",
  "origin-crypto",
