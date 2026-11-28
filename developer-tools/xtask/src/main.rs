@@ -2966,13 +2966,20 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             vec![
                 " with their token untaken ".into(),
                 ": exercised, after ".into(),
-                // "load balancing" (Report; TASKS item 98, the ruling R2): its three cases, and its
-                // verdict, every condition held. Two alone needs three processors taking part and
-                // says so otherwise.
+                // "load balancing" (Report; TASKS item 98, the ruling R2): its cases, and its
+                // verdict, every condition held. Two alone and the three cases of a pair need
+                // three processors taking part and say so otherwise. Each held two and the cases
+                // of a pair are the periodic pull's (TASKS item 99, the coordinating session's
+                // rulings Q1 and Q8, and (b) on its round's stop), and the verdict counts its
+                // pulls of a cache-hot thread, none (S10).
                 "origin-kernel: scheduler: load balancing: spread: ".into(),
+                "origin-kernel: scheduler: load balancing: each held two: ".into(),
                 "origin-kernel: scheduler: load balancing: two alone: ".into(),
                 "origin-kernel: scheduler: load balancing: kick: ".into(),
-                "origin-kernel: scheduler: load balancing: spread true, two alone true, kick true; heap, frames and stacks back true; settled true and true".into(),
+                "origin-kernel: scheduler: load balancing: uneven by two: ".into(),
+                "origin-kernel: scheduler: load balancing: beside idle processors: ".into(),
+                "origin-kernel: scheduler: load balancing: uneven by one: ".into(),
+                "origin-kernel: scheduler: load balancing: spread true, each held two true, two alone true, kick true, uneven by two true, beside idle processors true, uneven by one true; periodic pulls of a cache-hot thread since boot 0; heap, frames and stacks back true; settled true and true".into(),
                 // "thread affinity" (Refuse; ADR-0020 S11, S23; TASKS item 100): its two phases
                 // and its verdict, required on every machine of two or more processors (ADR-0013
                 // R8). A failure also ends its line ": scheduler failed".

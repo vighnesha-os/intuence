@@ -533,6 +533,21 @@ pub(crate) fn group_without(cpu: usize, without: u32) -> Option<u32> {
     })
 }
 
+/// The step a move from processor `from` to processor `to` is made at, the narrowest of `to`'s
+/// levels whose group holds `from`, with that group's size: what the load-balancing proof's
+/// cases of a pair choose their pair by (TASKS item 99). `None` with balancing not set up, or
+/// where no level of `to` holds `from`.
+pub(crate) fn reach(to: usize, from: u32) -> Option<(balance::Step, usize)> {
+    let setup = SETUP.get()?;
+    setup.plan.near.get(to)?.iter().find_map(|step| {
+        let members = setup.plan.groups.get(step.group)?;
+        members
+            .binary_search(&from)
+            .is_ok()
+            .then_some((*step, members.len()))
+    })
+}
+
 /// One line of every count since the boot began, report only: what a boot's reader needs to
 /// see why pulls were or were not made (the review's D98-6). Written after each pulled phase of
 /// the migration proofs. `tsc_hz` turns the longest pass into nanoseconds.
