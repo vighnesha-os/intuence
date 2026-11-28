@@ -25,14 +25,18 @@ pub enum FrameError {
     },
     /// An address is not 4 KiB aligned.
     Misaligned(u64),
-    /// An address is beyond the memory the bitmap covers.
+    /// An address is frame 0, which is never handed out (so no allocation is the null address)
+    /// and is refused before its ownership is checked, or lies beyond the memory the bitmap
+    /// covers. For a run: its first address, when the run starts at frame 0, its end overflows,
+    /// or it ends past the bitmap.
     OutOfRange(u64),
     /// The frame is already free.
     DoubleFree(u64),
     /// A run of zero frames was asked for.
     EmptyRun,
-    /// The frame was never allocatable (outside every `Usable` region, frame 0, or
-    /// reserved), so freeing it would hand out memory the allocator does not own.
+    /// The frame lies inside the bitmap but was never allocatable (outside every `Usable`
+    /// region and every region [`FrameAllocator::reclaim`] took over, or reserved), so freeing
+    /// it would hand out memory the allocator does not own. Frame 0 is [`Self::OutOfRange`].
     NotAllocatable(u64),
     /// More reserved ranges than [`MAX_RESERVED`].
     TooManyReserved,
