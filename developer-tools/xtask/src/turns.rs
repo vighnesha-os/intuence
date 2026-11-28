@@ -255,11 +255,17 @@ impl Drop for Ticket {
     }
 }
 
+/// An error of the file at `path`, saying which file it is.
+fn about(path: &Path) -> impl Fn(std::io::Error) -> std::io::Error + '_ {
+    move |e| std::io::Error::new(e.kind(), format!("{}: {e}", path.display()))
+}
+
 /// The numbers of the tickets in the queue `dir`.
 fn numbered(dir: &Path) -> std::io::Result<Vec<u64>> {
     let mut numbers = Vec::new();
-    for entry in std::fs::read_dir(dir)? {
-        if let Some(number) = entry?
+    for entry in std::fs::read_dir(dir).map_err(about(dir))? {
+        if let Some(number) = entry
+            .map_err(about(dir))?
             .file_name()
             .to_str()
             .and_then(|name| name.parse::<u64>().ok())
@@ -273,27 +279,35 @@ fn numbered(dir: &Path) -> std::io::Result<Vec<u64>> {
 /// Gives this process a ticket at the back of the queue beside `lock`, with `record` in it.
 fn take_ticket(lock: &Path, record: &str) -> std::io::Result<Ticket> {
     let dir = queue_dir(lock);
-    std::fs::create_dir_all(&dir)?;
+    let counted = counter_path(lock);
+    std::fs::create_dir_all(&dir).map_err(about(&dir))?;
     let mut counter = OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(counter_path(lock))?;
+        .open(&counted)
+        .map_err(about(&counted))?;
     // The guard, held only while one ticket is handed out, and let go when `counter` is dropped.
-    counter.lock()?;
-    let mut text = String::new();
-    counter.read_to_string(&mut text)?;
-    // Never a number in use, whatever the counter holds.
-    let mut number = text.trim().parse::<u64>().unwrap_or(0);
+    counter.lock().map_err(about(&counted))?;
+    let mut text = Vec::new();
+    counter.read_to_end(&mut text).map_err(about(&counted))?;
+    // Never a number in use, whatever the counter holds: one that is not a number, or that
+    // cannot be counted on from, counts as nothing, and the tickets in the queue decide.
+    let mut number = String::from_utf8_lossy(&text)
+        .trim()
+        .parse::<u64>()
+        .ok()
+        .filter(|&number| number < u64::MAX)
+        .unwrap_or(0);
     for found in numbered(&dir)? {
         number = number.max(found.checked_add(1).ok_or_else(full)?);
     }
     let next = number.checked_add(1).ok_or_else(full)?;
     // A ticket half made is debris: tickets are made only under the guard, which this process
     // holds.
-    for entry in std::fs::read_dir(&dir)? {
-        let entry = entry?;
+    for entry in std::fs::read_dir(&dir).map_err(about(&dir))? {
+        let entry = entry.map_err(about(&dir))?;
         if entry.file_name().to_string_lossy().starts_with(MAKING) {
             let _ = std::fs::remove_file(entry.path());
         }
@@ -318,14 +332,16 @@ fn take_ticket(lock: &Path, record: &str) -> std::io::Result<Ticket> {
         Ok(file) => file,
         Err(e) => {
             let _ = std::fs::remove_file(&making);
-            return Err(e);
+            return Err(about(&making)(e));
         }
     };
     let ticket = Ticket { number, path, file };
-    counter.set_len(0)?;
-    counter.seek(SeekFrom::Start(0))?;
-    counter.write_all(next.to_string().as_bytes())?;
-    counter.flush()?;
+    counter
+        .set_len(0)
+        .and_then(|()| counter.seek(SeekFrom::Start(0)))
+        .and_then(|_| counter.write_all(next.to_string().as_bytes()))
+        .and_then(|()| counter.flush())
+        .map_err(about(&counted))?;
     Ok(ticket)
 }
 
@@ -359,17 +375,25 @@ impl Ahead {
 
 /// The tickets in the queue `dir` below `mine`, each looked at: a live one counted, and a dead one,
 /// whose lock is free because its process has ended, removed.
+///
+/// A queue that is gone (a copy's target directory cleaned, say) holds nobody, and a ticket that
+/// cannot be opened or locked is passed over: either costs the order, never the turn's being one
+/// at a time, which the lock file alone decides, and neither leaves this waiter waiting forever.
 fn ahead(dir: &Path, mine: u64) -> std::io::Result<Ahead> {
-    let mut below = numbered(dir)?;
+    let mut below = match numbered(dir) {
+        Ok(numbers) => numbers,
+        Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e),
+    };
     below.retain(|&number| number < mine);
     below.sort_unstable();
     let mut ahead = Ahead::default();
     for number in below {
         let path = dir.join(number.to_string());
-        let mut file = match File::open(&path) {
-            Ok(file) => file,
-            Err(e) if e.kind() == ErrorKind::NotFound => continue,
-            Err(e) => return Err(e),
+        // Open to write as well as read: where `flock` is made of `fcntl` locks (NFS on Linux),
+        // an exclusive lock needs a descriptor that may write.
+        let Ok(mut file) = OpenOptions::new().read(true).write(true).open(&path) else {
+            continue;
         };
         match file.try_lock() {
             // The system let its lock go: the process ended without its turn.
@@ -382,7 +406,7 @@ fn ahead(dir: &Path, mine: u64) -> std::io::Result<Ahead> {
                 }
                 ahead.count += 1;
             }
-            Err(TryLockError::Error(e)) => return Err(e),
+            Err(TryLockError::Error(_)) => {}
         }
     }
     Ok(ahead)
@@ -435,8 +459,8 @@ fn take_at(
         }
     }
     // The ticket's record says when this process asked; the lock file's, when its turn began.
-    let ticket = take_ticket(path, &Holder::this(command).record()).map_err(failed)?;
-    wait(&mut file, &queue_dir(path), ticket.number, out).map_err(failed)?;
+    let ticket = take_ticket(path, &Holder::this(command).record()).map_err(|e| e.to_string())?;
+    wait(&mut file, path, ticket.number, out).map_err(|e| e.to_string())?;
     let record = Holder::this(command).record();
     file.set_len(0)
         .and_then(|()| file.seek(SeekFrom::Start(0)))
@@ -449,14 +473,16 @@ fn take_at(
     Ok(Turn { file: Some(file) })
 }
 
-/// Waits until no live ticket in the queue `dir` is below `mine`, then for the lock, trying it
-/// every [`POLL`] as every waiter did before the queue. It says who has the machine once and then
-/// about once a minute. With nobody ahead it tries the lock at once.
-fn wait(file: &mut File, dir: &Path, mine: u64, out: &mut dyn Write) -> std::io::Result<()> {
+/// Waits until no live ticket in the queue beside the lock file `path` (open as `file`) is below
+/// `mine`, then for the lock, trying it every [`POLL`] as every waiter did before the queue. It
+/// says who has the machine once and then about once a minute. With nobody ahead it tries the
+/// lock at once.
+fn wait(file: &mut File, path: &Path, mine: u64, out: &mut dyn Write) -> std::io::Result<()> {
+    let dir = queue_dir(path);
     let started = Instant::now();
     let mut last_said: Option<Instant> = None;
     loop {
-        let ahead = ahead(dir, mine)?;
+        let ahead = ahead(&dir, mine)?;
         if ahead.count == 0 {
             match file.try_lock() {
                 Ok(()) => {
@@ -470,11 +496,18 @@ fn wait(file: &mut File, dir: &Path, mine: u64, out: &mut dyn Write) -> std::io:
                     return Ok(());
                 }
                 Err(TryLockError::WouldBlock) => {}
-                Err(TryLockError::Error(e)) => return Err(e),
+                Err(TryLockError::Error(e)) => return Err(about(path)(e)),
             }
         }
         if last_said.is_none_or(|said| said.elapsed() >= REPORT_EVERY) {
             let holder = Holder::read(file);
+            // Behind others this waiter has not tried the lock, so an empty record may be a free
+            // machine that the first in the queue has yet to take, or one that first stopped.
+            let who = if ahead.count > 0 && holder.pid.is_none() {
+                "no run has said that it holds it".to_string()
+            } else {
+                holder.describe(now())
+            };
             let _ = writeln!(
                 out,
                 "xtask: {} for the machine: {}{}",
@@ -483,7 +516,7 @@ fn wait(file: &mut File, dir: &Path, mine: u64, out: &mut dyn Write) -> std::io:
                 } else {
                     format!("still waiting, {} min,", started.elapsed().as_secs() / 60)
                 },
-                holder.describe(now()),
+                who,
                 ahead.describe()
             );
             let _ = out.flush();
@@ -525,6 +558,7 @@ pub(crate) fn exclusive(command: &[String]) -> Result<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::hash::{BuildHasher, Hasher};
     use std::process::{Child, Stdio};
     use std::sync::mpsc;
 
@@ -551,9 +585,9 @@ mod tests {
     const TURNS: &str = "ORIGIN_TURN_TEST_TURNS";
     const PAUSE_MS: &str = "ORIGIN_TURN_TEST_PAUSE_MS";
 
-    /// How long one `cargo xtask` process takes to start on the development Mac, measured
-    /// 2026-11-28 (0.25 to 0.28 s over six runs): the least time an old waiter in a session
-    /// leaves between letting the lock go and asking for it again.
+    /// About how long one `cargo xtask` process takes to start on the development Mac, measured
+    /// 2026-11-28 (0.25 to 0.28 s over six runs), and so about the least time an old waiter in a
+    /// session leaves between letting the lock go and asking for it again.
     const SESSION_RETAKE_MS: u64 = 260;
 
     /// The processes a test started, each killed when the test ends, however it ends.
@@ -746,6 +780,14 @@ mod tests {
             mode => {
                 let hold = Duration::from_millis(number(HOLD_MS, 0));
                 let pause = Duration::from_millis(number(PAUSE_MS, 0));
+                // Polls that begin at a random moment within one poll, as sessions' do. Waiters
+                // started one after another would otherwise poll at moments that the test's
+                // spacing sets, and the same one could win every release (the review of TASKS
+                // item 117, finding 1).
+                let mut random = std::collections::hash_map::RandomState::new().build_hasher();
+                random.write_u32(std::process::id());
+                let poll = u64::try_from(POLL.as_millis()).unwrap();
+                thread::sleep(Duration::from_millis(random.finish() % poll));
                 for _ in 0..number(TURNS, 1) {
                     let turn = if mode == "old" {
                         old_take_at(&path, &label, None, &mut out).unwrap()
@@ -927,38 +969,67 @@ mod tests {
     fn a_waiter_behind_others_says_how_many_and_who_is_first() {
         let path = lock_file("report.lock");
         let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
-        let spawn = |command: &'static str| {
-            let path = path.clone();
-            thread::spawn(move || {
-                let mut said = Vec::new();
-                let turn = take_at(&path, command, None, &mut said).unwrap();
-                drop(turn);
-                String::from_utf8(said).unwrap()
+        let mut helpers = Helpers::default();
+        let said: Vec<String> = ["a", "b", "c"]
+            .iter()
+            .map(|label| {
+                let out = start_waiter(&mut helpers, &path, "new", label, &[]);
+                wait_for_line(
+                    &out,
+                    "xtask: waiting for the machine",
+                    Duration::from_secs(1),
+                )
             })
-        };
-        let first = spawn("check");
-        let started = Instant::now();
-        while live_tickets(&path) < 1 {
-            assert!(started.elapsed() < Duration::from_secs(5));
-            thread::sleep(Duration::from_millis(10));
-        }
-        let second = spawn("loom");
-        while live_tickets(&path) < 2 {
-            assert!(started.elapsed() < Duration::from_secs(5));
-            thread::sleep(Duration::from_millis(10));
-        }
+            .collect();
+        // The holder is this process; the first in the queue is a, a process of its own.
+        let (me, a) = (std::process::id(), helpers.0[0].id());
+        let holder_said =
+            format!("xtask: waiting for the machine: process {me}, `cargo xtask boot-matrix` in ");
+        assert!(
+            said.iter().all(|line| line.starts_with(&holder_said)),
+            "{said:?}"
+        );
+        assert!(!said[0].contains("waiting ahead"), "{said:?}");
+        assert!(
+            said[1].contains(&format!("; 1 waiting ahead, the first process {a} in ")),
+            "{said:?}"
+        );
+        assert!(
+            said[2].contains(&format!("; 2 waiting ahead, the first process {a} in ")),
+            "{said:?}"
+        );
         drop(holder);
-        let me = std::process::id();
-        let first = first.join().unwrap();
-        let second = second.join().unwrap();
-        assert!(!first.contains("waiting ahead"), "{first}");
-        let line = second.lines().next().unwrap();
+    }
+
+    #[test]
+    fn a_first_waiter_that_stopped_is_named_while_the_machine_stands_free() {
+        let path = lock_file("stopped.lock");
+        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let mut helpers = Helpers::default();
+        start_waiter(&mut helpers, &path, "new", "a", &[]);
+        let a = helpers.0[0].id();
+        // a stopped (Ctrl-Z) at the head of the queue, and the machine let go: the limit this
+        // design accepts, which the report must not blame on some other run.
+        signal(a, "STOP");
+        drop(holder);
+        let out = start_waiter(&mut helpers, &path, "new", "b", &[]);
+        let line = wait_for_line(
+            &out,
+            "xtask: waiting for the machine",
+            Duration::from_secs(1),
+        );
         assert!(
             line.starts_with(&format!(
-                "xtask: waiting for the machine: process {me}, `cargo xtask boot-matrix` in "
-            )) && line.contains(&format!("; 1 waiting ahead, the first process {me} in ")),
-            "{second}"
+                "xtask: waiting for the machine: no run has said that it holds it; 1 waiting \
+                 ahead, the first process {a} in "
+            )),
+            "{line}"
         );
+        // a killed, b goes on.
+        helpers.0[0].kill().unwrap();
+        helpers.0[0].wait().unwrap();
+        let order = turns_in_order(&path.with_extension("log"), 1, Duration::from_secs(5));
+        assert_eq!(order, ["b"]);
     }
 
     #[test]
@@ -982,6 +1053,16 @@ mod tests {
         // The counter is right again, and the next number comes after it.
         let ticket = take_ticket(&path, "").unwrap();
         assert_eq!(ticket.number, 7);
+        drop(ticket);
+        // A counter that is not text, and one at the largest number, count as nothing.
+        let largest = u64::MAX.to_string().into_bytes();
+        for counter in [vec![0xff, 0xfe, b'9'], largest] {
+            std::fs::write(counter_path(&path), counter).unwrap();
+            let ticket = take_ticket(&path, "").unwrap();
+            assert_eq!(ticket.number, 0);
+            drop(ticket);
+            assert_eq!(std::fs::read_to_string(counter_path(&path)).unwrap(), "1");
+        }
     }
 
     #[test]
@@ -1175,7 +1256,7 @@ mod tests {
         ));
         let line = wait_for_line(&out, "started ", Duration::from_secs(10));
         let program: u32 = line.trim_start_matches("started ").parse().unwrap();
-        assert_eq!(live_tickets(&path), 1);
+        let waiting = live_tickets(&path);
         // The waiter killed, the program it started still running.
         drop(helpers);
         let alive = Command::new("kill")
@@ -1184,7 +1265,9 @@ mod tests {
             .unwrap()
             .success();
         let left = live_tickets(&path);
+        // Killed before anything is judged, so that no failure leaves it running.
         signal(program, "KILL");
+        assert_eq!(waiting, 1, "the waiter held no ticket");
         assert!(alive, "the program the waiter started was not running");
         assert_eq!(
             left, 0,
@@ -1225,8 +1308,9 @@ mod tests {
         drop(holder);
         let order = turns_in_order(&path.with_extension("log"), 21, Duration::from_secs(30));
         let old = order.iter().position(|label| label == "old").unwrap();
-        // Each release is an even race between the old waiter and the queue's first: losing all
-        // twenty by chance has a probability of one in 2^20.
+        // Each release is close to an even race between the old waiter and the queue's first,
+        // whose polls began at random moments: losing all twenty by chance has a probability of
+        // about one in 2^20.
         assert!(
             old < 20,
             "the old waiter came last, behind 20 releases: {order:?}"

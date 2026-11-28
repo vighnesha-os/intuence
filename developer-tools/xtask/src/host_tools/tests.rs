@@ -281,9 +281,9 @@ fn xtask_names_itself_only_where_the_list_allows() {
         hits[0].what.contains(&format!("`{LOCK_TEST}`")) && hits[0].what.contains("TASKS item 61"),
         "{hits:?}"
     );
-    // The list holds the turn lock's test alone, by decision item 310 (the review of 2026-11-14,
-    // finding F6, accepted by the owner): TASKS item 61 ended the allowances of items 300 (for
-    // `boot-matrix`), 310, 311 and 312 for the scenario commands.
+    // The list holds the turn lock's tests' helper alone, by decision item 310 (the review of
+    // 2026-11-14, finding F6, accepted by the owner): TASKS item 61 ended the allowances of items
+    // 300 (for `boot-matrix`), 310, 311 and 312 for the scenario commands.
     assert_eq!(SELF_RUNS, [("src/turns.rs", LOCK_TEST, ITEM_310_TEST)]);
     assert!(ITEM_310_TEST.contains("decision item 310"));
     // `boot-matrix` and every scenario command are refused where they re-run `xtask`.
