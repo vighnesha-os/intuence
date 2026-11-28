@@ -29,20 +29,26 @@ fn first_side() -> Option<Render> {
 /// The least each stage must be reached, compared or marked `unimplemented`, so that a sweep that
 /// silently stops reaching a stage fails the run (control C-e). Fast form, then full; see
 /// [`RESEALED_FULL`] for where the figures come from.
-const MINIMUM: [(&str, usize, usize); 6] = [
+const MINIMUM: [(&str, usize, usize); 9] = [
     ("structure", 1000, 175_000),
     ("digest", 350, 35_000),
     ("sigblock", 350, 30_000),
+    ("binding", 350, 30_000),
     ("integrity", 130, 20_000),
+    ("ocbor", 130, 12_000),
     ("manifest", 100, 12_000),
     ("relocs", 50, 3_000),
+    ("merkle", 5, 5),
 ];
+/// The stages a declared case covers wholly (VERDICT.md §3.3, U1): every other stage must be
+/// really compared on at least one input.
+const WHOLLY_DECLARED: [&str; 1] = ["binding"];
 /// The least the resealed inputs must pass the content digest, fast form and full (control C-e).
 /// Each minimum here is about a quarter of what the sweep reached on 2026-11-28 (contract §5).
 const RESEALED_FAST: usize = 40;
 const RESEALED_FULL: usize = 20_000;
-/// The fuzz seeds, read in three modes: eight of each (TASKS item 144).
-const SEEDS: usize = 24;
+/// The fuzz seeds, read from four directories: eight in each (TASKS item 144; VERDICT.md §7).
+const SEEDS: usize = 32;
 
 struct Args {
     level: Level,
@@ -97,6 +103,7 @@ pub fn cli(given: &[String]) -> Result<Finished, String> {
     let mut base = corpus::seeds(&root)?;
     let seeds = base.len();
     base.extend(corpus::index(&root)?);
+    base.extend(corpus::merkle_generated(&root)?);
     if let Some(dir) = &a.images {
         base.extend(corpus::images(dir)?);
     }
@@ -170,23 +177,77 @@ pub fn cli(given: &[String]) -> Result<Finished, String> {
     );
     for (stage, low_fast, low_full) in MINIMUM {
         let compared = report.compared.get(stage).copied().unwrap_or(0);
-        let unimplemented = report.unimplemented.get(stage).copied().unwrap_or(0);
+        let reached = report.reached(stage);
         let low = if a.level == Level::Full {
             low_full
         } else {
             low_fast
         };
-        let short = compared + unimplemented < low;
+        let cases: Vec<String> = report
+            .unimplemented
+            .iter()
+            .filter(|((s, _), _)| s == stage)
+            .map(|((_, case), n)| format!("{case} {n}"))
+            .collect();
+        let mut fail = Vec::new();
+        if reached < low {
+            fail.push(format!("reached fewer than {low}"));
+        }
+        // VERDICT.md §3.3: every stage outside the declared list really compared at least once.
+        if compared == 0 && !WHOLLY_DECLARED.contains(&stage) {
+            fail.push("compared on no input".to_owned());
+        }
         let _ = writeln!(
             text,
-            "  {stage:<10} compared {compared:>7}, unimplemented on the first side {unimplemented:>7}{}",
-            if short {
-                format!("  FAIL: fewer than {low}")
+            "  {stage:<10} really compared {compared:>7}, uncompared (first side unimplemented) {}{}",
+            if cases.is_empty() {
+                "0".to_owned()
             } else {
+                cases.join(", ")
+            },
+            if fail.is_empty() {
                 String::new()
+            } else {
+                format!("  FAIL: {}", fail.join("; "))
             }
         );
-        ok &= !short;
+        ok &= fail.is_empty();
+    }
+    let uncompared: Vec<String> = report
+        .result_uncompared
+        .iter()
+        .map(|(c, n)| format!("{c} {n}"))
+        .collect();
+    let _ = writeln!(
+        text,
+        "  result     really compared {:>7}, uncompared through a declared case {}{}",
+        report.result_compared,
+        if uncompared.is_empty() {
+            "0".to_owned()
+        } else {
+            uncompared.join(", ")
+        },
+        if report.result_compared == 0 {
+            "  FAIL: compared on no input"
+        } else {
+            ""
+        }
+    );
+    ok &= report.result_compared > 0;
+    let named: Vec<&str> = crate::CASES
+        .iter()
+        .copied()
+        .filter(|c| {
+            report.unimplemented.keys().any(|(_, k)| k == c)
+                || report.result_uncompared.contains_key(c)
+        })
+        .collect();
+    if !named.is_empty() {
+        let _ = writeln!(
+            text,
+            "  uncompared cases, limits on what TASKS item 164 shows (VERDICT.md §3.3): {}",
+            named.join(", ")
+        );
     }
     let low = if a.level == Level::Full {
         RESEALED_FULL

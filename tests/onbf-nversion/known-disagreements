@@ -1,7 +1,12 @@
 # ONBF's two parsers: the disagreements the coordinating session has numbered and not yet seen
-# ruled (TASKS item 164; contract Q6). One a line:
+# settled (TASKS item 164; contract Q6; VERDICT.md §1). One a line:
 #
-#   D164-<n> <stage> <input name>
+#   D164-<n> <triage> <stage> <input name>
+#
+# <triage> is what the difference is: `ambiguity` (for the owner's errata), `first-side` (a
+# defect in the first side, fixed there), `second-side` (a defect in onbf-second, fixed here),
+# or `open` until it is known. <stage> is a VERDICT stage, or `result`.
 #
 # `cargo xtask onbf-nversion` fails on any disagreement not listed here, and on any listed one
-# that no longer disagrees. Each entry stays until the owner's ruling is applied, then goes.
+# that no longer disagrees. Each entry stays until its fix or the owner's ruling is applied, then
+# goes.

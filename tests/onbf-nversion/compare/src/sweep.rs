@@ -467,6 +467,25 @@ pub fn made() -> Vec<Input> {
     };
     out.push(bare("r5-depth-16", "manifest-7", deep(15)));
     out.push(bare("r5-depth-17", "manifest-7", deep(16)));
+    // Merkle trees of every shape up to two levels (G3), as VERDICT.md §7's "content n".
+    for n in [
+        0,
+        1,
+        4095,
+        4096,
+        4097,
+        8192,
+        128 * 4096,
+        128 * 4096 + 1,
+        129 * 4096,
+        300 * 4096 + 7,
+    ] {
+        out.push(bare(
+            &format!("merkle-{n}"),
+            "merkle",
+            crate::corpus::content(n),
+        ));
+    }
     out
 }
 

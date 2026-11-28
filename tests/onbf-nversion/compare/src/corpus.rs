@@ -12,8 +12,9 @@ pub fn root() -> PathBuf {
 }
 
 /// The fuzz seeds TASKS item 144 committed, each directory read in one mode (VERDICT.md §7).
-pub const SEED_DIRS: [(&str, &str); 3] = [
+pub const SEED_DIRS: [(&str, &str); 4] = [
     ("tests/fuzz/seeds/onbf_image", "image"),
+    ("tests/fuzz/seeds/loader_place", "image"),
     ("tests/fuzz/seeds/ocbor", "manifest-6"),
     ("tests/fuzz/seeds/signature", "sigblock"),
 ];
@@ -83,6 +84,38 @@ pub fn index(root: &Path) -> Result<Vec<Input>, String> {
             source: "corpus",
             mode: mode.to_owned(),
             bytes: read(&dir.join(path))?,
+        });
+    }
+    Ok(out)
+}
+
+/// "Content n" (VERDICT.md §7): `n` bytes, byte `i` being `(i + n) mod 251`.
+pub fn content(n: usize) -> Vec<u8> {
+    (0..n).map(|i| ((i % 251 + n % 251) % 251) as u8).collect()
+}
+
+/// The Merkle inputs `corpus/merkle-generated` lists by size, one a line, if the file exists
+/// (VERDICT.md §7; the first side's session writes it).
+pub fn merkle_generated(root: &Path) -> Result<Vec<Input>, String> {
+    let path = root.join("tests/onbf-nversion/corpus/merkle-generated");
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut out = Vec::new();
+    for (k, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let n: usize = line
+            .parse()
+            .map_err(|_| format!("corpus/merkle-generated line {}: `{line}`", k + 1))?;
+        out.push(Input {
+            name: format!("corpus/merkle-generated/{n}"),
+            source: "corpus",
+            mode: "merkle".to_owned(),
+            bytes: content(n),
         });
     }
     Ok(out)

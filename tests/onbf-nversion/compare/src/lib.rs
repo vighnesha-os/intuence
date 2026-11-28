@@ -30,11 +30,13 @@ pub struct Input {
 }
 
 /// The stages a verdict may hold, in order (VERDICT.md §3, §4, §5).
-pub const STAGES: [&str; 7] = [
+pub const STAGES: [&str; 9] = [
     "structure",
     "digest",
     "sigblock",
+    "binding",
     "integrity",
+    "ocbor",
     "manifest",
     "relocs",
     "merkle",
@@ -48,11 +50,16 @@ pub struct Stage {
     pub lines: Vec<String>,
 }
 
-/// A verdict cut into its stages, with refusal reasons stripped (VERDICT.md §1).
+/// A verdict cut into its stages and its `result` line, with refusal reasons stripped
+/// (VERDICT.md §1, §3.2).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parsed {
     pub preamble: Vec<String>,
     pub stages: Vec<Stage>,
+    /// `accepted` or `refused`; anything else is kept as written, and so differs.
+    pub result: Option<String>,
+    /// Lines after the `result` line other than `end`: none in a well-formed verdict.
+    pub trailer: Vec<String>,
 }
 
 const RESULTS: [&str; 6] = [
@@ -65,8 +72,12 @@ const RESULTS: [&str; 6] = [
 ];
 
 pub fn parse(verdict: &str) -> Parsed {
-    let mut preamble = Vec::new();
-    let mut stages: Vec<Stage> = Vec::new();
+    let mut p = Parsed {
+        preamble: Vec::new(),
+        stages: Vec::new(),
+        result: None,
+        trailer: Vec::new(),
+    };
     for raw in verdict.lines() {
         // A reason after ` # ` is never compared.
         let line = match raw.split_once(" # ") {
@@ -76,21 +87,25 @@ pub fn parse(verdict: &str) -> Parsed {
         let mut words = line.split(' ');
         let first = words.next().unwrap_or("");
         let second = words.next().unwrap_or("");
-        if STAGES.contains(&first) && RESULTS.contains(&second) {
-            stages.push(Stage {
+        if p.result.is_some() {
+            if line != "end" {
+                p.trailer.push(line.to_owned());
+            }
+        } else if first == "result" {
+            p.result = Some(line.to_owned());
+        } else if STAGES.contains(&first) && RESULTS.contains(&second) {
+            p.stages.push(Stage {
                 name: first.to_owned(),
                 result: second.to_owned(),
                 lines: vec![line.to_owned()],
             });
-        } else if let Some(stage) = stages.last_mut() {
-            if line != "end" {
-                stage.lines.push(line.to_owned());
-            }
+        } else if let Some(stage) = p.stages.last_mut() {
+            stage.lines.push(line.to_owned());
         } else {
-            preamble.push(line.to_owned());
+            p.preamble.push(line.to_owned());
         }
     }
-    Parsed { preamble, stages }
+    p
 }
 
 /// How a disagreement shows (for triage only: every one is a disagreement).
@@ -102,7 +117,8 @@ pub enum Class {
     Stage,
     /// The same stage outcomes, with different fields.
     Fields,
-    /// The preamble differs: the mode, or a malformed verdict.
+    /// The preamble differs (the mode, or a malformed verdict), or the first side rendered
+    /// `unimplemented` outside VERDICT.md §3.3's declared list.
     Form,
 }
 
@@ -117,11 +133,66 @@ pub struct Disagreement {
     pub second: Vec<String>,
 }
 
+/// The declared cases in which the first side may render a stage `unimplemented` (VERDICT.md
+/// §3.3), by name.
+pub const CASES: [&str; 3] = ["U1", "U2", "U3"];
+
+/// What VERDICT.md §3.3's cases need to know of an input: its profile and, for a KRN image, how
+/// far its segments span.
+#[derive(Clone, Copy, Debug, Default)]
+struct Context {
+    profile: Option<u16>,
+    span: u64,
+}
+
+/// The profile and segment span a verdict's `structure` lines state, if they do.
+fn context(p: &Parsed) -> Option<Context> {
+    let s = p
+        .stages
+        .iter()
+        .find(|s| s.name == "structure" && s.result == "ok")?;
+    let field = |line: &str, name: &str| -> Option<u64> {
+        line.split(' ')
+            .find_map(|w| w.strip_prefix(name)?.strip_prefix('=')?.parse().ok())
+    };
+    let profile = s
+        .lines
+        .first()
+        .and_then(|l| field(l, "profile"))
+        .and_then(|v| u16::try_from(v).ok());
+    let mut span = 0u64;
+    for l in s.lines.iter().skip(1) {
+        if field(l, "kind") == Some(0x10) {
+            let end = field(l, "mem_offset")
+                .unwrap_or(0)
+                .saturating_add(field(l, "mem_size").unwrap_or(0));
+            span = span.max(end);
+        }
+    }
+    Some(Context { profile, span })
+}
+
+/// The declared case, if any, under which the first side may render `stage` unimplemented on an
+/// input in `mode` (VERDICT.md §3.3).
+fn declared(stage: &str, mode: &str, ctx: Context) -> Option<&'static str> {
+    let profile = mode
+        .strip_prefix("manifest-")
+        .and_then(|p| p.parse::<u16>().ok())
+        .or(ctx.profile);
+    match stage {
+        // U1: every profile.
+        "binding" => Some("U1"),
+        // U2: every profile but KRN, and every manifest-P but 6.
+        "manifest" if profile.is_some_and(|p| p != 6) => Some("U2"),
+        // U3: EXE and LIB, and KRN images whose segments span more than 32 MiB.
+        "relocs" if matches!(profile, Some(1 | 2)) => Some("U3"),
+        "relocs" if profile == Some(6) && ctx.span > 1 << 25 => Some("U3"),
+        _ => None,
+    }
+}
+
 fn accepted(p: &Parsed) -> bool {
-    !p.stages.is_empty()
-        && p.stages
-            .iter()
-            .all(|s| s.result != "refused" && s.result != "skipped")
+    p.result.as_deref() == Some("result accepted")
 }
 
 fn refused_at(p: &Parsed) -> Option<&str> {
@@ -136,16 +207,20 @@ fn refused_at(p: &Parsed) -> Option<&str> {
 pub struct Outcome {
     /// Stages compared, by name: those that ran on both sides and agreed.
     pub compared: Vec<String>,
-    /// Stages the first side marked `unimplemented`.
-    pub unimplemented: Vec<String>,
+    /// Stages the first side marked `unimplemented`, each under its declared case.
+    pub unimplemented: Vec<(String, &'static str)>,
     /// Whether comparing stopped at an unimplemented stage the second side refused (§3.1).
     pub stopped: bool,
+    /// Whether the two `result` lines were compared and agreed.
+    pub result_compared: bool,
+    /// The declared cases a difference in `result` came from alone: counted as uncompared.
+    pub result_uncompared: Vec<&'static str>,
     /// Whether both sides passed the content digest (`digest ok`).
     pub past_digest: bool,
     pub disagreement: Option<Disagreement>,
 }
 
-/// Compares the two sides' verdicts on one input (VERDICT.md §3.1).
+/// Compares the two sides' verdicts on one input (VERDICT.md §3.1–§3.3).
 pub fn compare(input: &Input, first: &str, second: &str) -> Outcome {
     let a = parse(first);
     let b = parse(second);
@@ -156,6 +231,7 @@ pub fn compare(input: &Input, first: &str, second: &str) -> Outcome {
             .any(|s| s.name == "digest" && s.result == "ok")
     };
     out.past_digest = digest_ok(&a) && digest_ok(&b);
+    let ctx = context(&b).or_else(|| context(&a)).unwrap_or_default();
     let disagree = |stage: &str, class: Class, fa: Vec<String>, fb: Vec<String>| Disagreement {
         input: input.name.clone(),
         source: input.source,
@@ -165,17 +241,38 @@ pub fn compare(input: &Input, first: &str, second: &str) -> Outcome {
         first: fa,
         second: fb,
     };
-    if a.preamble != b.preamble {
-        out.disagreement = Some(disagree("preamble", Class::Form, a.preamble, b.preamble));
+    if a.preamble != b.preamble || !a.trailer.is_empty() || !b.trailer.is_empty() {
+        let fa = a.preamble.iter().chain(&a.trailer).cloned().collect();
+        let fb = b.preamble.iter().chain(&b.trailer).cloned().collect();
+        out.disagreement = Some(disagree("preamble", Class::Form, fa, fb));
         return out;
     }
+    let class = || {
+        if accepted(&a) != accepted(&b) {
+            Class::Outcome
+        } else if refused_at(&a) != refused_at(&b) {
+            Class::Stage
+        } else {
+            Class::Fields
+        }
+    };
     let mut i = 0;
     loop {
         let (sa, sb) = (a.stages.get(i), b.stages.get(i));
         match (sa, sb) {
             (None, None) => break,
             (Some(sa), Some(sb)) if sa.name == sb.name && sa.result == "unimplemented" => {
-                out.unimplemented.push(sa.name.clone());
+                let Some(case) = declared(&sa.name, &input.mode, ctx) else {
+                    // §3.3: an `unimplemented` outside the declared list fails the run.
+                    out.disagreement = Some(disagree(
+                        &sa.name,
+                        Class::Form,
+                        sa.lines.clone(),
+                        sb.lines.clone(),
+                    ));
+                    return out;
+                };
+                out.unimplemented.push((sa.name.clone(), case));
                 if sb.result == "refused" {
                     out.stopped = true;
                     break;
@@ -189,34 +286,44 @@ pub fn compare(input: &Input, first: &str, second: &str) -> Outcome {
             }
             _ => {
                 let stage = sa.or(sb).map_or("end", |s| s.name.as_str()).to_owned();
-                let class = if accepted(&a) != accepted(&b) {
-                    Class::Outcome
-                } else if refused_at(&a) != refused_at(&b) {
-                    Class::Stage
-                } else {
-                    Class::Fields
-                };
                 let fa = sa.map(|s| s.lines.clone()).unwrap_or_default();
                 let fb = sb.map(|s| s.lines.clone()).unwrap_or_default();
-                out.disagreement = Some(disagree(&stage, class, fa, fb));
-                break;
+                out.disagreement = Some(disagree(&stage, class(), fa, fb));
+                return out;
             }
         }
         i += 1;
     }
+    // §3.2 and §3.3: the result line, on every input.
+    if a.result == b.result {
+        out.result_compared = true;
+    } else if !out.unimplemented.is_empty() {
+        let mut cases: Vec<&'static str> = out.unimplemented.iter().map(|(_, c)| *c).collect();
+        cases.sort_unstable();
+        cases.dedup();
+        out.result_uncompared = cases;
+    } else {
+        let fa = a.result.iter().cloned().collect();
+        let fb = b.result.iter().cloned().collect();
+        out.disagreement = Some(disagree("result", Class::Outcome, fa, fb));
+    }
     out
 }
 
-/// One listed disagreement (contract Q6): the coordinating session's `D164-n`, the stage and the
-/// input's name.
+/// How a listed disagreement was triaged (VERDICT.md §1): `open` until it is.
+pub const TRIAGE: [&str; 4] = ["open", "ambiguity", "first-side", "second-side"];
+
+/// One listed disagreement (contract Q6): the coordinating session's `D164-n`, its triage, the
+/// stage (or `result`) and the input's name.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Known {
     pub id: String,
+    pub triage: String,
     pub stage: String,
     pub input: String,
 }
 
-/// Reads `known-disagreements`: `D164-<n> <stage> <input>` a line; `#` starts a comment.
+/// Reads `known-disagreements`: `D164-<n> <triage> <stage> <input>` a line; `#` starts a comment.
 pub fn known(text: &str) -> Result<Vec<Known>, String> {
     let mut out = Vec::new();
     for (n, line) in text.lines().enumerate() {
@@ -224,14 +331,17 @@ pub fn known(text: &str) -> Result<Vec<Known>, String> {
         if line.is_empty() {
             continue;
         }
-        let mut words = line.splitn(3, ' ');
-        let (id, stage, input) = (words.next(), words.next(), words.next());
-        match (id, stage, input) {
-            (Some(id), Some(stage), Some(input))
-                if id.starts_with("D164-") && STAGES.contains(&stage) =>
+        let mut words = line.splitn(4, ' ');
+        let (id, triage, stage, input) = (words.next(), words.next(), words.next(), words.next());
+        match (id, triage, stage, input) {
+            (Some(id), Some(triage), Some(stage), Some(input))
+                if id.starts_with("D164-")
+                    && TRIAGE.contains(&triage)
+                    && (STAGES.contains(&stage) || stage == "result") =>
             {
                 out.push(Known {
                     id: id.to_owned(),
+                    triage: triage.to_owned(),
                     stage: stage.to_owned(),
                     input: input.to_owned(),
                 });
@@ -247,15 +357,33 @@ pub fn known(text: &str) -> Result<Vec<Known>, String> {
 pub struct Report {
     pub inputs: usize,
     pub by_source: BTreeMap<&'static str, usize>,
-    /// Inputs compared at each stage.
+    /// Inputs really compared at each stage: run on both sides, and equal.
     pub compared: BTreeMap<String, usize>,
-    pub unimplemented: BTreeMap<String, usize>,
+    /// Inputs a stage was marked `unimplemented` on, by stage and declared case.
+    pub unimplemented: BTreeMap<(String, &'static str), usize>,
     pub stopped: usize,
+    /// Inputs whose `result` lines were compared and agreed.
+    pub result_compared: usize,
+    /// Inputs whose `result` lines differed only through a declared case, by case.
+    pub result_uncompared: BTreeMap<&'static str, usize>,
     /// Resealed inputs (VERDICT.md's sweeps whose content digest was recomputed) that both sides
     /// passed the digest of: a reseal that stopped working would leave this at zero (control C-e).
     pub resealed_past_digest: usize,
     pub disagreements: Vec<Disagreement>,
     pub panics: Vec<String>,
+}
+
+impl Report {
+    /// Inputs a stage was compared on, or marked `unimplemented` on under any case.
+    pub fn reached(&self, stage: &str) -> usize {
+        let unimplemented: usize = self
+            .unimplemented
+            .iter()
+            .filter(|((s, _), _)| s == stage)
+            .map(|(_, n)| *n)
+            .sum();
+        self.compared.get(stage).copied().unwrap_or(0) + unimplemented
+    }
 }
 
 /// The sweeps whose inputs are resealed ([`sweep::reseal`]).
@@ -292,10 +420,14 @@ pub fn run(inputs: &[Input], first: Render, second: Render) -> Report {
         for s in o.compared {
             *r.compared.entry(s).or_default() += 1;
         }
-        for s in o.unimplemented {
-            *r.unimplemented.entry(s).or_default() += 1;
+        for (s, case) in o.unimplemented {
+            *r.unimplemented.entry((s, case)).or_default() += 1;
         }
         r.stopped += usize::from(o.stopped);
+        r.result_compared += usize::from(o.result_compared);
+        for case in o.result_uncompared {
+            *r.result_uncompared.entry(case).or_default() += 1;
+        }
         let resealed = RESEALED.iter().any(|k| input.name.contains(k));
         r.resealed_past_digest += usize::from(resealed && o.past_digest);
         if let Some(d) = o.disagreement {
@@ -304,3 +436,6 @@ pub fn run(inputs: &[Input], first: Render, second: Render) -> Report {
     }
     r
 }
+
+#[cfg(test)]
+mod tests;
