@@ -6189,15 +6189,34 @@ Assigned by the coordinating session on 2026-11-28, as this session's second bat
   - each outcome of the control's judgement;
   - that CI's fuzz matrix lists exactly the targets, in order;
   - that every committed seed fits its target's largest input, which libFuzzer would otherwise cut.
-- **The trial** (2026-11-28, 04:54 to 04:58 UTC, in one turn on the development Mac; aarch64, Rust 1.100.0, cargo-fuzz 0.13.2, `--sanitizer none`). Each ran 60 s through `cargo xtask fuzz`, after the harness's 13 tests and the controls. Both found nothing. `mldsa65_finds` found its plant within three executions after its seeds loaded, by one flipped bit, and `mldsa65` passed that input.
+- **The trial** (2026-11-28, 08:20 to 08:23 UTC, on `5c324332`, in the gates turn on the development Mac; aarch64, Rust 1.100.0, cargo-fuzz 0.13.2, `--sanitizer none`). Each ran 60 s through `cargo xtask fuzz`, after the harness's 13 tests and the controls. Both found nothing. `mldsa65_finds` found its plant three executions after its seeds loaded. Its crash failed the control again with the plant's message, and `mldsa65` passed it.
 
   | Target | Seeds' coverage | After 60 s | Corpus | Executions | libFuzzer's RSS |
   |---|---|---|---|---|---|
-  | `mldsa65` | 160 | 203 | 134 | 2,283,502 | 30 MB |
-  | `signature` | 254 | 485 | 314 | 3,046,619 | 33 MB |
+  | `mldsa65` | 160 | 203 | 134 | 2,311,501 | 30 MB |
+  | `signature` | 254 | 455 | 291 | 2,805,042 | 32 MB |
 
-  `signature`'s figures differ from TASKS item 144's trial (182 and 391). The harness changed in between, by TASKS item 164's writers and by Q6's key, and no cause was established.
-- **The N-version corpus:** after the seeds were written again, `the_nversion_built_inputs_are_current` passed and `tests/onbf-nversion` was unchanged: only `tests/fuzz/seeds/mldsa65` was new.
+  A first trial, at 04:54 to 04:58 UTC, ran on a tree not yet committed, so its revision is not known (review L3). It too found nothing, with `mldsa65` at 203 and `signature` at 485. `signature`'s figures differ from TASKS item 144's trial (182 and 391). The harness changed in between, by TASKS item 164's writers and by Q6's key, and no cause was established.
+- **The N-version corpus (ruling Q6):** in the gates turn, `the_nversion_built_inputs_are_current` passed at each commit that changes the harness and before each trial. So the writers still give TASKS item 164's committed `built/` files byte for byte. `git diff 529a1795 5c324332 -- tests/onbf-nversion` is empty, and the tree was clean after the turn.
+- **The controls** (the gates turn, in a scratch export of `5c324332`). Each plant compiled and passed Clippy, and was taken out again before the next:
+
+  | Plant | What it breaks | Caught by |
+  |---|---|---|
+  | P2 | the target's entry gives its oracle no known vectors (the contract's C2) | T1 |
+  | P2b | the oracle's test for a committed vector always false | T1 and T3 |
+  | P3 | a committed vector refused goes unreported | T3 |
+  | P4 | the control's plant can never fire | the plant-reachable test |
+  | P5 | one byte of a committed seed changed | T4 |
+  | P7 | the signature targets' suite-1 key back to zeros | T5 |
+  | P8 | `origin-crypto`'s verifier skips the comparison of c̃ | T2, T3, T5 and the plant-reachable test |
+  | P9 | the target's entry a no-op | T1, T2 and the plant-reachable test |
+  | P10 | the target's bin stops calling the harness | `fuzz.rs`'s test of the targets' files |
+  | P4x | the control's bin runs the plain target | `cargo xtask fuzz mldsa65`: the control "kept no crash in 120 s", exit 1 |
+  | P12 | the plant's message changed | `cargo xtask fuzz mldsa65`: the crash "does not fail it again with its plant's message", exit 1 |
+  | P6 | the control's crash replayed on the control in place of the target | `cargo xtask fuzz mldsa65`: "FINDING in mldsa65", exit 1, the input kept in `target/fuzz/mldsa65/artifacts` |
+
+- **The gates** (the same turn): each commit that changes the harness built, and passed its 11 to 13 tests and Clippy. Each commit that changes `fuzz.rs` (`b3bb5db0`, `78a0e79f`, `15f751fc`, `25ded0b9`) built, and passed `fuzz.rs`'s 7 to 10 tests and Clippy, in a second turn at 08:53 UTC. On `5c324332`, `cargo xtask check` passed in 961 s, and `cargo xtask boot-test` passed all 11 scenarios. No failed boot was kept, and the tree was unchanged.
+- **The review:** one independent AI review of `529a1795..53099837`, recorded in `docs/engineering/REVIEW_T153_2026-11-28.md`. It was a subagent given the diff, the contract and its rulings, but not the author's conclusions. It found 0 High, 2 Medium and 10 Low. Each was answered in a commit naming it, and L5 is recorded below as a limit. No reviewer has read the answers, and no person has reviewed the item.
 - **Not shown:**
   - the CI job has not run: nothing was pushed. Only the development Mac ran it;
   - fuzzing finds bugs and proves nothing (row S73-12), and 60 s is a trial;
