@@ -858,6 +858,45 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **What is printed instead:** each identifier is withheld, or shown only where it is a fixed test value under QEMU, as item 171 did.
       - **The check:** xtask gives QEMU's machines known test values (SMBIOS serials, the network adapter's address) and fails any boot whose log holds one, as it does today for the NVMe test serial.
     - **The firmware's lines before the loader:** Origin cannot change them. The records say so, and logs from machines Origin does not own stay outside the public repository (owner item 381).
+175. **`verify.sh`'s toolchain check reads `rust-toolchain.toml`, not `RUSTUP_TOOLCHAIN` (TASKS item 158's finding; CLAUDE.md §8, §9). Numbered by the coordinating session on 2026-11-28; batch 12, lane C.**
+    - **Why:** the check "rust-toolchain.toml selects Rust 1.100.0" also passes when the `RUSTUP_TOOLCHAIN` variable picks the toolchain, as Cargo sets it for the commands that `cargo xtask exclusive` runs. Its evidence then names the variable, not the file.
+    - **What:** the check judges what `rust-toolchain.toml` says, and reports or fails when the variable overrides it. The record is regenerated.
+176. **`FrameAllocator::new` walks its regions plainly, to raise its Kani bound (TASKS item 154's limit; CLAUDE.md §73). Numbered by the coordinating session on 2026-11-28; batch 13.**
+    - **Why:** `new`'s filtered walk over the regions holds its Kani proof to 5 frames. TASKS item 154 made `reclaim`'s walk plain, and its proof then fit at 8.
+    - **What:** the same change to `new`, measured first, with its behaviour kept (host tests of the old form against the new). The bound is raised as far as TASKS item 143's budget allows.
+177. **TASKS item 143's harnesses assert the frame conditions the composed induction rests on (TASKS item 154's review, R154-B2; CLAUDE.md §73). Numbered by the coordinating session on 2026-11-28; batch 12, lane B.**
+    - **Why:** the module's composed claim, that the invariant holds after any sequence of the allocator's operations, rests on each harness leaving the fields that only `new` sets unchanged. TASKS item 154's harness asserts that for `reclaim`. Item 143's harnesses do not, so the premise holds only by a reading of `frames.rs`.
+    - **What:** each of item 143's `origin-frame` harnesses asserts those conditions, each with a control.
+178. **`FrameAllocator::new` refuses a memory map whose regions overlap (TASKS item 154's review, R154-A4). Numbered by the coordinating session on 2026-11-28; batch 13.**
+    - **Why:** `new` assumes a map that `summarize` accepts, and given overlapping regions it would not refuse them. The kernel checks the map before `new` today, so the boot path cannot reach the gap.
+    - **What:** `new` refuses overlapping regions itself, with a host test and a Kani harness or control. It is a change of behaviour, and is reviewed as one.
+179. **Really signed fuzz seeds, and an acceptance oracle, for the `signature`, `loader_place` and `onbf_image` targets (TASKS item 164's triage; CLAUDE.md §72). Numbered by the coordinating session on 2026-11-28; batch 13; after TASKS item 164 is on `main`.**
+    - **Why:** every committed signature seed holds at least one entry with a non-empty chain. None is a one-entry, kernel-role block with an empty chain, the only form errata V1 lets past, and no seed carries a signature by a trusted key. So no fuzz target reaches the accepted path of a signed block, or the loader's signed path.
+    - **What:**
+      - seeds signed with the test kernel key, deterministically, by the project's host-only signer when the seeds are written;
+      - an oracle that treats any acceptance outside the committed seeds as a finding;
+      - a control, for example the verifier's Ed25519 result ignored.
+    - **The writers stay as they are** until TASKS item 164 is on `main`, so that its corpus does not change under it.
+180. **The loader's placement refuses the RELOCS the packer's verify refuses (TASKS item 164's triage; ONBF §6.1; errata P5, P7; CLAUDE.md §2 P0). Numbered by the coordinating session on 2026-11-28; batch 13.**
+    - **Why:** the UEFI loader's placement accepts:
+      - RELOCS whose slots do not ascend, or that name a slot twice, which gets the base added twice;
+      - an encoding that is not greedy;
+      - a second RELOCS section.
+
+      Only the packer's verify refuses them, on the build host. A signed image needs a trusted key to reach the loader, and an unsigned one needs developer mode, but the loader should not depend on the packer for these.
+    - **What:** the placement refuses each, with host tests and a planted control for each rule. Whether the loader also checks `build_id` follows the owner's ruling on reading A5.
+181. **The signature block's entry and statement maps follow the signature encodings' extension rule (TASKS item 164's triage, D164-6). Numbered by the coordinating session on 2026-11-28; after the owner's ruling.**
+    - **Why:** the signature encodings say that keys of 1000 and above are extensions, which readers skip. `onbf-format` refuses any key outside 1–7 in an entry, and outside 0–6 in a statement.
+    - **What:** either the parser skips extension keys, still validating them as OCBOR-1, or the owner amends the encodings to strict. The owner's ruling decides which.
+182. **EXE and LIB images hold 1 to 16 SEGMENT sections (TASKS item 164's triage, D164-8; ONBF §6.1). Numbered by the coordinating session on 2026-11-28; batch 13.**
+    - **Why:** §6.1 says an EXE or LIB holds 1–16 SEGMENT sections. `onbf-format` sets no minimum, and accepts one with none. Nothing reads EXE or LIB images yet.
+    - **What:** the parser refuses an EXE or LIB with no SEGMENT. With it come a host test, a malicious-corpus case, and the removal of the N-version comparison's D164-8 entry.
+183. **A requirements-done badge in the README (the owner's request, 2026-11-28; CLAUDE.md §1, §7). Numbered by the coordinating session on 2026-11-28; batch 12, lane C; built on 2026-11-28 on `claude/b12-lane-c-tools-f03f10`, to the contract the coordinating session ruled on (Q1 to Q7; its entry, below); not landed.**
+    - **What:**
+      - `cargo xtask progress` also writes an SVG badge into the repository, carrying the progress page's first figure: the share of requirements done, and their count.
+      - The README shows it beside the CI and OctoCounts badges.
+      - The progress gate refuses a badge that is not the one the tree generates, as it does a stale page.
+      - No outside service is involved.
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
@@ -7438,3 +7477,99 @@ A reading both sides share still needs the owner's word (READINGS.md). The coord
 - **Host only.** Nothing here ran in Origin OS.
 - **Review.** One AI review read this side (R164-1 to R164-10); no person has.
 - **ONBF §13 item 6** (M6-7 obligation 6) is met within these limits once `known-disagreements` is empty: each cause fixed on its side, or settled by the owner's errata.
+
+### 183. A requirements-done badge in the README (the owner's request, 2026-11-28)
+
+Built on `claude/b12-lane-c-tools-f03f10` as lane C's third piece of batch 12, after TASKS item 117's records (`53664f31`). `main` at `9206778c` was merged in first (`ab67e6c6`), without conflict, for PR 85's OctoCounts badge and PR 86's TASKS lines.
+
+**The contract and its rulings.** They are in the coordination notes (`t183-contract.md`, 2026-11-28). The coordinating session ruled Q1 to Q7 as recommended:
+- Q1: one fixed blue, `#007ec6`, whatever the share. On the review's finding R183-10 the coordinating session amended it to `#0079bf`: white on `#007ec6` measures 4.38:1, under WCAG AA's 4.5:1 for 11-pixel text, and on `#0079bf` 4.68:1. White on the label's grey, `#555`, is 7.46:1;
+- Q2: the badge at `assets/badges/requirements-done.svg`;
+- Q3: third in the README's centred block of badges;
+- Q4: a fixed alt text, linked to `PROGRESS.md`, with the image's own `<title>`, `role="img"` and `aria-label` saying the figure;
+- Q5: the gate refuses a README without the badge, and names the line to restore;
+- Q6: one help line in `main.rs`. On the review's finding R183-3 the coordinating session allowed a second, `progress-gate`'s;
+- Q7: no matrix row.
+
+**What was built (`developer-tools/xtask/src/progress.rs`).**
+- **One figure, made once.** `Figure::of` gives done's share and the count of requirements from the overall tally. The page makes it, writes its first line from it and hands it to the badge, so the two agree by construction. The page's first line is unchanged, byte for byte, and so is `PROGRESS.md`.
+- **The badge.** "requirements done" on grey (`#555`), then the figure ("3.4% of 1,686" today) on blue (`#0079bf`), 20 pixels high with rounded corners, in white 11-pixel Verdana (or DejaVu Sans, or any sans-serif).
+  - Each part is its text's estimated width, rounded up to a whole pixel, and 6 pixels on each side. The estimate has four classes: narrow punctuation with `i`, `l` and `j`; the thin `f`, `r` and `t`; the wide `%`, `m` and `w`; and every other character at the average. Against Verdana's own advance widths, today's two texts come within about 2%. Each text is given its estimate as its `textLength`, with `lengthAdjust="spacingAndGlyphs"`, so it fills its estimate whatever font the viewer has.
+  - The two parts are two paths that meet on a whole pixel and do not overlap: the grey one with its left corners rounded, the blue one with its right. The image needs no clipping path and no reference, and no colour shows at the other's corners.
+  - It holds nothing else: no script, link, style, external reference, embedded font, clock, path or hash. All its text is XML-escaped.
+  - It was written for this item from SVG 1.1 (Second Edition, W3C, 16 August 2011, read on 2026-11-28): `text` with `textLength` and `lengthAdjust` (§10.4), `title` (§5.4) and the path's elliptical arc (§8.3.8). Nothing is taken from any badge maker.
+- **Writing.** `cargo xtask progress` writes the page and the badge, and makes `assets/badges/` if it is missing.
+- **The gate.** The progress gate generates both and compares each, byte for byte, with the committed file. It refuses a missing or stale badge, as it does a stale page: "`assets/badges/requirements-done.svg` is not the badge this tree generates: run `cargo xtask progress` and commit it". It also refuses a README that no longer holds the badge's line outside an HTML comment and a fenced code block, where GitHub would not draw it, and names that line.
+
+**The README.** One line, third in the centred block after OctoCounts', links the badge to `PROGRESS.md` with the alt text "Requirements done: the share and count are on the progress page". The path is relative, so GitHub serves the image from the repository itself, with no outside service.
+
+**The help.** `progress`'s first help line says it writes `PROGRESS.md` "and its badge" (ruling Q6). `progress-gate`'s says the committed page and its badge are the ones the tree generates, byte for byte, and that `README.md` shows the badge (R183-3).
+
+**The badge, as generated today** (625 bytes):
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" width="210" height="20" viewBox="0 0 210 20" role="img" aria-label="3.4% of 1,686 requirements are done">
+<title>3.4% of 1,686 requirements are done</title>
+<path d="M3 0H119V20H3A3 3 0 0 1 0 17V3A3 3 0 0 1 3 0Z" fill="#555"/>
+<path d="M119 0H207A3 3 0 0 1 210 3V17A3 3 0 0 1 207 20H119Z" fill="#0079bf"/>
+<g fill="#fff" font-family="Verdana, 'DejaVu Sans', sans-serif" font-size="11">
+<text x="6" y="14" textLength="106.9" lengthAdjust="spacingAndGlyphs">requirements done</text>
+<text x="125" y="14" textLength="78.3" lengthAdjust="spacingAndGlyphs">3.4% of 1,686</text>
+</g>
+</svg>
+```
+
+**Tests** (`cargo test -p xtask progress`: 27, six of them new):
+- T1, the badge carries the page's first figure: for the fixture, for the tree, and for a tally whose built share differs from done's;
+- T2, the badge holds only itself: no `<script`, `href`, `url(`, `<image`, `<foreignObject`, `<style`, `@import` or event attribute, no `http` but the namespace; its tags balance; each text has `textLength` and `lengthAdjust`; its `role`, `aria-label`, `<title>` and figure;
+- T3, what it is given is escaped, in its texts and its attributes;
+- T4, each text fits its part: each part is its estimate and the padding, the whole is their sum, and a longer figure gives a wider badge;
+- T5, one figure gives one badge: the badge of "18.2% of 11", compared with its bytes written out;
+- T6, the gate refuses a missing badge, a stale one, and a README without its line or with it only inside a comment or a code block, each with what to do; it accepts the line after a comment or a code block has closed; and the line names the paths the gate writes and reads.
+
+**Evidence.** On the development Mac, Rust 1.100.0, on AC power, inside `cargo xtask exclusive`, tree clean, at `8cfa6c4d`. The turn waited 14,550 s and ran from 13:42:57 to 14:01:24 UTC:
+- `cargo xtask progress` rewrote nothing: `git diff` was empty after it;
+- Clippy on `xtask`, all targets, `-D warnings`: rc 0;
+- `cargo test -p xtask progress`: 27 passed;
+- the same Clippy and the same tests on a copy of `9d38c899`, the review's answers before the colour and the second help line: rc 0, 27 passed;
+- `cargo fmt --check` and the document, requirements, provenance, progress, roadmap and host-tools gates: rc 0;
+- `cargo test -p xtask`: 505 passed and 2 ignored, in 13.1 s;
+- the controls, below;
+- `cargo xtask check`: rc 0, 957 s;
+- `cargo xtask boot-test`: rc 0, 68 s;
+- `target/xtask/failed-boots`: absent before and after.
+
+Each test run was bounded, and none reached its bound. No `boot-matrix`: no kernel, loader or boot-runner code changed.
+
+**Controls.** Each plant was applied by a script to `progress.rs` in one copy of `8cfa6c4d` in the session's scratch directory, which was removed afterwards. The script refuses a plant that misses. Each planted copy passed Clippy, and each test run was bounded at 120 s. Unplanted (KB0), all 27 tests passed.
+
+| | Plant | Must fail | Failed |
+|---|---|---|---|
+| KB1 | The badge is made from the built share, not the page's figure | the badge carries the page's first figure | 2, that one and the tree's |
+| KB2 | The gate ignores the badge's comparison | a missing or stale badge and a README without it are refused | that one alone |
+| KB3 | Nothing is escaped | the badge escapes what it is given | that one alone |
+| KB4 | No `textLength` on the texts | the badge holds only itself | 4, that one among them |
+| KB5 | The gate judges a README that always holds the line | a missing or stale badge and a README without it are refused | that one alone |
+
+**Visual check (evidence, not a gate).** macOS's Quick Look (`qlmanage -t`) rendered the generated file to a PNG, inside the turn. It shows the grey label and the blue figure, both in white text that fills its part, with the corners rounded. The built-in browser opened the file too, but as a static snapshot its tools cannot read, and it does not open a `data:` page, so Quick Look's render is the one seen. GitHub's own rendering is seen only once a branch is pushed.
+
+**Review.** One independent AI reviewer, given the diff, the requirement and the rulings, read `c8cac468` and `aa73e3c8` once. It worked read-only: it rebuilt the badge in Python from the page's figure, matching it byte for byte, and measured Verdana's advance widths. It found nothing that lets a stale or missing badge pass the gate and no way for the figure to differ from the page's, and made eleven findings. Each is answered in `9d38c899`, `fb446556` and `8cfa6c4d`, or here:
+1. a README line inside a comment or a code block passed: now refused;
+2. the README's line repeated the paths: a test ties it to them;
+3. `progress-gate`'s help named only the page: changed, by the coordinating session's word (Q6);
+4. the label's estimate was 9% wider than Verdana: `f`, `r` and `t` are thin now, within about 2%;
+5. blue showed at the grey part's anti-aliased corners: two paths that do not overlap, on whole pixels;
+6. T5 could not fail: it compares fixed bytes now;
+7. the page and the badge agreed only because they read the same rows: the page hands the badge its figure;
+8. `role` and `aria-label` are WAI-ARIA's, not SVG 1.1's: the documentation says so; the provenance entry is this item's records;
+9. no `.gitattributes`, so a Windows checkout with `core.autocrlf` would refuse the badge, as it already refuses the page: not changed; no CI job runs `check` on Windows (a limit);
+10. white on `#007ec6` was 4.38:1: the coordinating session amended Q1 to `#0079bf` (4.68:1);
+11. wording: "the text a screen reader reads"; "is not in the tree" also for a file that cannot be read, as the page's message, and "1 requirement are done" for a single requirement, the page's own wording: not changed.
+
+No person has reviewed it.
+
+**Limits:**
+- the widths are an estimate; `textLength` makes each text fill it, so a font much narrower or wider than Verdana is stretched or squeezed to fit;
+- a checkout that turns line endings into CRLF (Windows with `core.autocrlf`) fails the gate on the badge, as it does on the page; there is no `.gitattributes`;
+- the badge is seen on GitHub only through the README's `<img>`, where its title and `aria-label` are not read aloud; the alt text is;
+- no matrix row cites the badge (ruling Q7).
