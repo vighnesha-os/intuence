@@ -352,7 +352,9 @@ jobs:
   # VERIFICATION.md). The fuzzing runs are CI's, each target for a fixed time in a job of its
   # own (the coordinating session's ruling of 2026-11-26); `check` replays kept crashes as host
   # tests instead. Each job first runs the harness's own tests and the control `smoke_finds`,
-  # which must find its planted crash, or the build's coverage guidance is not working.
+  # which must find its planted crash, or the build's coverage guidance is not working. A
+  # target with a control of its own (`mldsa65`'s `mldsa65_finds`, TASKS item 153) runs that
+  # next, from its seeds, and must find its planted failure too.
   #
   # A crash or a timeout fails the job. It is a finding for the coordinating session, and the
   # pull request does not merge until that session has read it; the minimized input is kept for
@@ -380,6 +382,7 @@ jobs:
           - signature_built
           - aml
           - aml_built
+          - mldsa65
     env:
       TARGET: ${{ matrix.target }}
     steps:
