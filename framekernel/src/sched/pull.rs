@@ -38,7 +38,9 @@
 //! # What a pull takes
 //!
 //! A thread that is, under its source's lock: declared for balancing; ready and not running;
-//! not pinned by count; settled for the level the pull is made at (S10's move rate,
+//! not pinned by count; one whose hard affinity allows the puller (ADR-0020 S11; TASKS item 100,
+//! the coordinating session's ruling Q11: the kick does not read the affinity, so a kick may wake
+//! a processor that then takes nothing); settled for the level the pull is made at (S10's move rate,
 //! `RunQueue::settled`); not cache-hot, unless the puller shares the source's last-level cache
 //! (S10, `RunQueue::cold`); and published in the source's table of contexts
 //! (`cpu::frame_published`), so that a move is begun only for a frame that can be lent. Both
@@ -265,8 +267,10 @@ pub(crate) struct Counts {
     /// was held.
     pub(crate) nothing: AtomicU64,
     pub(crate) contended: AtomicU64,
-    /// Threads passed over, by reason, each time one was looked at.
+    /// Threads passed over, by reason, each time one was looked at: pinned by count; outside their
+    /// hard affinity (TASKS item 100); moved too recently; cache-hot; not published.
     pub(crate) pinned: AtomicU64,
+    pub(crate) outside: AtomicU64,
     pub(crate) unsettled: AtomicU64,
     pub(crate) hot: AtomicU64,
     pub(crate) unpublished: AtomicU64,
@@ -322,6 +326,7 @@ pub(crate) static COUNTS: Counts = Counts {
     nothing: AtomicU64::new(0),
     contended: AtomicU64::new(0),
     pinned: AtomicU64::new(0),
+    outside: AtomicU64::new(0),
     unsettled: AtomicU64::new(0),
     hot: AtomicU64::new(0),
     unpublished: AtomicU64::new(0),
@@ -379,6 +384,19 @@ pub(crate) fn is_set_up() -> bool {
     SETUP.get().is_some()
 }
 
+/// Whether the balancing plan's group `group` holds CPU index `to` (`balance::Plan::groups`): what
+/// a hard affinity of a group allows (`crate::affinity::Hard::Group`). False for a group the plan
+/// does not have, or with balancing not set up.
+pub(super) fn group_holds(group: u32, to: u32) -> bool {
+    SETUP.get().is_some_and(|setup| {
+        setup
+            .plan
+            .groups
+            .get(group as usize)
+            .is_some_and(|members| members.binary_search(&to).is_ok())
+    })
+}
+
 /// One line of every count since the boot began, report only: what a boot's reader needs to
 /// see why pulls were or were not made (the review's D98-6). Written after each pulled phase of
 /// the migration proofs. `tsc_hz` turns the longest pass into nanoseconds.
@@ -389,7 +407,7 @@ pub(crate) fn report(com1: &mut Console, tsc_hz: u64) {
         |counter: &AtomicU64| u128::from(of(counter)) * 1_000_000_000 / u128::from(tsc_hz.max(1));
     let _ = writeln!(
         com1,
-        "origin-kernel: balancing: counts since boot: idle passes {}, {} with no crowded processor to look at, {} with a thread of their own ready; pulls {} ({} cache-hot, {} carrying a pending wake-up, {} of a thread moved before); looks that took nothing {}, skipped as busy (its queue lock held) {}; threads passed over: pinned {}, moved too recently {}, cache-hot {}, not published {}; moves refused {}, passes stopped {}; kicks {} at ticks, {} at reschedule upcalls, {} at wake-ups or spawns, not sent: {} over the rate, {} with nobody idle; asks {} sent, not sent: {} with the source asked already, {} over the rate; longest idle pass {} ns; its interrupts-off sections: the longest without a move {} ns, with one {} ns, the move itself {} ns; sections over B18's 50 us: {} of {} without a move, {} of {} with one",
+        "origin-kernel: balancing: counts since boot: idle passes {}, {} with no crowded processor to look at, {} with a thread of their own ready; pulls {} ({} cache-hot, {} carrying a pending wake-up, {} of a thread moved before); looks that took nothing {}, skipped as busy (its queue lock held) {}; threads passed over: pinned {}, outside their hard affinity {}, moved too recently {}, cache-hot {}, not published {}; moves refused {}, passes stopped {}; kicks {} at ticks, {} at reschedule upcalls, {} at wake-ups or spawns, not sent: {} over the rate, {} with nobody idle; asks {} sent, not sent: {} with the source asked already, {} over the rate; longest idle pass {} ns; its interrupts-off sections: the longest without a move {} ns, with one {} ns, the move itself {} ns; sections over B18's 50 us: {} of {} without a move, {} of {} with one",
         of(&c.passes),
         of(&c.no_victim),
         of(&c.own),
@@ -400,6 +418,7 @@ pub(crate) fn report(com1: &mut Console, tsc_hz: u64) {
         of(&c.nothing),
         of(&c.contended),
         of(&c.pinned),
+        of(&c.outside),
         of(&c.unsettled),
         of(&c.hot),
         of(&c.unpublished),
@@ -819,13 +838,19 @@ fn pull_from(
         return Pull::Stop;
     }
     let (waiting, cold) = (source.census().waiting, source.cold());
-    let (mut pinned_by_count, mut unsettled, mut hot, mut unpublished) = (0, 0, 0, 0);
+    let (mut pinned_by_count, mut outside, mut unsettled, mut hot, mut unpublished) =
+        (0, 0, 0, 0, 0);
     let candidates = (1..CAPACITY)
         .filter(|&slot| waiting & (1 << slot) != 0)
         .filter_map(|slot| {
             let placed = source.record(slot)?;
             if placed.record().pins() != 0 {
                 pinned_by_count += 1;
+                return None;
+            }
+            // Under the source's lock (`super::affinity`, "Who reads and writes it").
+            if !super::affinity::allows(placed.record(), to) {
+                outside += 1;
                 return None;
             }
             if !source.settled(slot, step.period) {
@@ -849,6 +874,7 @@ fn pull_from(
         });
     let picked = balance::pick(candidates, step.shares_cache);
     count(&COUNTS.pinned, pinned_by_count);
+    count(&COUNTS.outside, outside);
     count(&COUNTS.unsettled, unsettled);
     count(&COUNTS.hot, hot);
     count(&COUNTS.unpublished, unpublished);

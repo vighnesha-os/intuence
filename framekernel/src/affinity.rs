@@ -85,12 +85,18 @@ impl Hard {
     }
 
     /// Whether it allows CPU index `to`. `group_holds(group, to)`: whether the plan's group holds
-    /// `to`, false for a group the plan does not have; `sets`: the interned table's bitmaps.
-    pub fn allows(self, to: u32, group_holds: impl FnOnce(u32, u32) -> bool, sets: &Bits) -> bool {
+    /// `to`, false for a group the plan does not have; `set_holds(set, to)`: whether the interned
+    /// table's entry holds it ([`Bits::holds`]), false where there is no table.
+    pub fn allows(
+        self,
+        to: u32,
+        group_holds: impl FnOnce(u32, u32) -> bool,
+        set_holds: impl FnOnce(u32, u32) -> bool,
+    ) -> bool {
         match self {
             Hard::Pinned(cpu) => cpu == to,
             Hard::Group(group) => group_holds(group, to),
-            Hard::Set(set) => sets.holds(set, to),
+            Hard::Set(set) => set_holds(set, to),
             Hard::Any => true,
         }
     }
@@ -332,28 +338,29 @@ mod tests {
         let mut counts = Counts::new();
         let set = counts.take(&bits, &[1, 64, 129]).expect("a set");
         let groups: [&[u32]; 2] = [&[0, 1], &[2, 3, 4]];
+        let in_set = |set: u32, to: u32| bits.holds(set, to);
         let holds = |group: u32, to: u32| {
             groups
                 .get(group as usize)
                 .is_some_and(|members| members.contains(&to))
         };
         for to in 0..130 {
-            assert_eq!(Hard::Pinned(7).allows(to, holds, &bits), to == 7);
+            assert_eq!(Hard::Pinned(7).allows(to, holds, in_set), to == 7);
             assert_eq!(
-                Hard::Group(1).allows(to, holds, &bits),
+                Hard::Group(1).allows(to, holds, in_set),
                 (2..=4).contains(&to)
             );
             assert_eq!(
-                Hard::Set(set).allows(to, holds, &bits),
+                Hard::Set(set).allows(to, holds, in_set),
                 [1, 64, 129].contains(&to)
             );
-            assert!(Hard::Any.allows(to, holds, &bits));
+            assert!(Hard::Any.allows(to, holds, in_set));
         }
         // A group the plan does not have, and a processor past the machine, allow nothing.
-        assert!(!Hard::Group(9).allows(2, holds, &bits));
-        assert!(!Hard::Set(set).allows(130, holds, &bits));
+        assert!(!Hard::Group(9).allows(2, holds, in_set));
+        assert!(!Hard::Set(set).allows(130, holds, in_set));
         assert!(
-            !Hard::Set(set + 1).allows(1, holds, &bits),
+            !Hard::Set(set + 1).allows(1, holds, in_set),
             "an entry no thread holds is clear"
         );
         assert!(!Hard::Pinned(0).may_move());
