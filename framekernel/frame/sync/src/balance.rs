@@ -424,6 +424,72 @@ pub fn choose<'a>(
     None
 }
 
+/// The processor a busy processor `me`, whose own load is `mine`, looks at for its periodic pull
+/// (ADR-0020 S7.3): at the narrowest of its levels that `due` marks and that has one, the crowded
+/// processor with a surplus ([`Load::has_surplus`]) and the highest load, among the level's group
+/// outside `me`'s narrower group (its sibling groups), whose load exceeds `mine` by more than
+/// `least`, the smallest weight a thread can have, scaled as loads are. A pair closer than that
+/// cannot be evened by a move, so it is not worth a look under the locks.
+///
+/// `levels` are `me`'s groups, narrowest first, as [`choose`] takes them. A narrower level's
+/// processors are not looked at again at a wider one: S10's periods divide each other, so a due
+/// level has every narrower one due, and a processor of the narrower group was weighed there.
+/// `allowed(cpu, level)` is the caller's own refusals. A tie goes as [`choose`]'s does.
+///
+/// The published words are hints; the caller decides again under both queue locks.
+#[allow(clippy::too_many_arguments)]
+pub fn busiest<'a>(
+    me: u32,
+    mine: u32,
+    least: u32,
+    crowded: &Hints,
+    levels: &[&[u32]],
+    due: impl Fn(usize) -> bool,
+    element: impl Fn(u32) -> Option<&'a Element>,
+    allowed: impl Fn(u32, usize) -> bool,
+) -> Option<Victim> {
+    if !crowded.any() {
+        return None;
+    }
+    let floor = u64::from(mine) + u64::from(least);
+    for (level, members) in levels.iter().enumerate() {
+        if !due(level) {
+            continue;
+        }
+        let narrower: &[u32] = match level.checked_sub(1) {
+            Some(below) => levels.get(below).copied().unwrap_or(&[]),
+            None => &[],
+        };
+        let mut best: Option<(u32, u32, u32)> = None;
+        for &cpu in members.iter() {
+            if cpu == me
+                || !crowded.test(cpu as usize)
+                || narrower.binary_search(&cpu).is_ok()
+                || !allowed(cpu, level)
+            {
+                continue;
+            }
+            let Some(load) = element(cpu).map(Element::load) else {
+                continue;
+            };
+            if !load.has_surplus() || u64::from(load.load) <= floor {
+                continue;
+            }
+            let after = cpu.wrapping_sub(me).wrapping_sub(1);
+            let better = best.is_none_or(|(_, most, nearest)| {
+                load.load > most || (load.load == most && after < nearest)
+            });
+            if better {
+                best = Some((cpu, load.load, after));
+            }
+        }
+        if let Some((cpu, _, _)) = best {
+            return Some(Victim { cpu, level });
+        }
+    }
+    None
+}
+
 /// The idle flow's step before it halts (the module documentation, "Neither misses the other"):
 /// publishes that processor `me` is idle, **then** chooses a processor to pull from ([`choose`]).
 /// `None`: nothing to pull, and from here on a processor that becomes crowded finds `me` idle and
@@ -608,6 +674,96 @@ mod tests {
         rate.tick();
         rate.tick();
         assert!(!rate.spent());
+    }
+
+    /// ADR-0020 S7.3: at the narrowest due level, the heaviest sibling with a surplus, and only if
+    /// it is heavier than the busy processor by more than the lightest thread.
+    #[test]
+    fn a_busy_processor_looks_at_its_heaviest_sibling_at_the_narrowest_due_level() {
+        let (elements, masks) = machine(8);
+        let crowded = &masks.crowded;
+        let element = |cpu: u32| elements.get(cpu as usize);
+        let all: Vec<u32> = (0..8).collect();
+        // Processor 1's core is {0, 1}, its node {0..4}, the machine {0..8}.
+        let levels: [&[u32]; 3] = [&[0, 1], &[0, 1, 2, 3], &all];
+        let any = |_: u32, _: usize| true;
+        let every = |_: usize| true;
+        let w = 8;
+        assert_eq!(
+            busiest(1, w, 1, crowded, &levels, every, element, any),
+            None
+        );
+        // Processor 1 runs one thread (load 8). Processor 3 holds three, processor 6 five.
+        loaded(
+            &elements,
+            crowded,
+            &[
+                (0, 0, 0),
+                (1, 0, 8),
+                (0, 0, 0),
+                (3, 2, 24),
+                (0, 0, 0),
+                (0, 0, 0),
+                (5, 4, 40),
+                (0, 0, 0),
+            ],
+        );
+        // The nearer level that has one wins over a heavier processor farther away.
+        assert_eq!(
+            busiest(1, w, 1, crowded, &levels, every, element, any),
+            Some(Victim { cpu: 3, level: 1 })
+        );
+        // With the node level not due (only the core is), nothing; with only the machine's
+        // level due, processor 6, though 3 is heavier than 1 too: it was weighed at the node.
+        assert_eq!(
+            busiest(1, w, 1, crowded, &levels, |l| l == 0, element, any),
+            None
+        );
+        assert_eq!(
+            busiest(1, w, 1, crowded, &levels, |l| l == 2, element, any),
+            Some(Victim { cpu: 6, level: 2 })
+        );
+        // A processor heavier by no more than the lightest thread is not looked at.
+        assert_eq!(
+            busiest(1, 24, 1, crowded, &levels, every, element, any),
+            Some(Victim { cpu: 6, level: 2 })
+        );
+        assert_eq!(
+            busiest(1, 39, 1, crowded, &levels, every, element, any),
+            None
+        );
+        // What the caller refuses is passed over.
+        assert_eq!(
+            busiest(1, w, 1, crowded, &levels, every, element, |cpu, _| cpu != 3),
+            Some(Victim { cpu: 6, level: 2 })
+        );
+        // A processor with no surplus (one runnable context) is not a source, however heavy.
+        loaded(
+            &elements,
+            crowded,
+            &[(0, 0, 0), (1, 0, 8), (0, 0, 0), (1, 1, 99)],
+        );
+        assert_eq!(
+            busiest(1, w, 1, crowded, &levels, |l| l == 1, element, any),
+            None
+        );
+        // Itself, never; and a tie goes to the first after `me`, going round.
+        loaded(
+            &elements,
+            crowded,
+            &[(3, 2, 24), (3, 2, 99), (3, 2, 24), (3, 2, 24)],
+        );
+        assert_eq!(
+            busiest(1, w, 1, crowded, &levels, |l| l == 1, element, any),
+            Some(Victim { cpu: 2, level: 1 })
+        );
+        // Processor 2, whose core is {2, 3}: of 0 and 1, equally loaded, 0 comes first after it.
+        loaded(&elements, crowded, &[(3, 2, 24), (3, 2, 24)]);
+        let levels2: [&[u32]; 3] = [&[2, 3], &[0, 1, 2, 3], &all];
+        assert_eq!(
+            busiest(2, w, 1, crowded, &levels2, |l| l == 1, element, any),
+            Some(Victim { cpu: 0, level: 1 })
+        );
     }
 
     /// ADR-0020 S7.1: the narrowest level first; within it, the highest load with a surplus.
