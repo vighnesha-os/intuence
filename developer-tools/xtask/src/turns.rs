@@ -737,6 +737,64 @@ mod tests {
         ahead(&queue_dir(path), u64::MAX).unwrap().count
     }
 
+    /// How long a take or a ticket in a test's own process may wait before the test fails. Each
+    /// goes through [`take_within`] or [`ticket_within`], so that a planted fault fails a test
+    /// within seconds rather than hanging it (control K2 of TASKS item 117's entry hung the
+    /// debris test, which took its turn with no bound).
+    const TAKE_LIMIT: Duration = Duration::from_secs(5);
+
+    /// Runs `work` in a thread of its own and gives what it returns; a panic, naming `what`, if
+    /// that takes longer than [`TAKE_LIMIT`]. A thread still waiting then stays blocked on its
+    /// test's own lock file until the test binary ends, and holds up no other test.
+    fn within<T: Send + 'static>(what: &str, work: impl FnOnce() -> T + Send + 'static) -> T {
+        let (sent, done) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = sent.send(work());
+        });
+        done.recv_timeout(TAKE_LIMIT)
+            .unwrap_or_else(|_| panic!("{what} did not end within {TAKE_LIMIT:?}"))
+    }
+
+    /// Takes the turn at `path` as `take_at` does, within [`TAKE_LIMIT`], and gives the turn and
+    /// what the taker said.
+    fn take_within(path: &Path, command: &str, inherited: Option<&str>) -> (Turn, String) {
+        let (path, command) = (path.to_path_buf(), command.to_string());
+        let inherited = inherited.map(str::to_string);
+        let what = format!("taking the turn at {} for `{command}`", path.display());
+        let (turn, said) = within(&what, move || {
+            let mut said = Vec::new();
+            let turn = take_at(&path, &command, inherited.as_deref(), &mut said);
+            (turn, said)
+        });
+        (turn.unwrap(), String::from_utf8(said).unwrap())
+    }
+
+    /// Takes a ticket in the queue beside `path`, within [`TAKE_LIMIT`].
+    fn ticket_within(path: &Path) -> Ticket {
+        let path = path.to_path_buf();
+        let what = format!("taking a ticket beside {}", path.display());
+        within(&what, move || take_ticket(&path, "")).unwrap()
+    }
+
+    /// Waits up to [`TAKE_LIMIT`] for `child` to end.
+    fn wait_for_exit(child: &mut Child) {
+        let started = Instant::now();
+        while child.try_wait().unwrap().is_none() {
+            assert!(
+                started.elapsed() < TAKE_LIMIT,
+                "process {} did not end within {TAKE_LIMIT:?}",
+                child.id()
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Kills `child` outright and waits for it to end.
+    fn kill(child: &mut Child) {
+        child.kill().unwrap();
+        wait_for_exit(child);
+    }
+
     /// The process every multi-process test below starts. `new` and `old` take `TURNS` turns (one
     /// unless set), with this run's waiter or with the one built before the queue, each turn
     /// logged and held `HOLD_MS`, with `PAUSE_MS` between them. `hold` takes the lock and keeps it
@@ -927,7 +985,7 @@ mod tests {
     #[test]
     fn a_second_taker_waits_says_whom_for_and_goes_on_when_the_first_is_done() {
         let path = lock_file("second-waits.lock");
-        let first = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let first = take_within(&path, "boot-matrix", None).0;
         let (done, finished) = mpsc::channel();
         let waiter = {
             let path = path.clone();
@@ -966,16 +1024,15 @@ mod tests {
     #[test]
     fn the_lock_goes_with_the_turn() {
         let path = lock_file("goes-with-the-turn.lock");
-        drop(take_at(&path, "loom", None, &mut Vec::new()).unwrap());
-        let mut said = Vec::new();
-        let _again = take_at(&path, "loom", None, &mut said).unwrap();
+        drop(take_within(&path, "loom", None).0);
+        let (_again, said) = take_within(&path, "loom", None);
         assert!(said.is_empty(), "a free lock was waited for");
     }
 
     #[test]
     fn a_waiter_behind_others_says_how_many_and_who_is_first() {
         let path = lock_file("report.lock");
-        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let holder = take_within(&path, "boot-matrix", None).0;
         let mut helpers = Helpers::default();
         let said: Vec<String> = ["a", "b", "c"]
             .iter()
@@ -1011,7 +1068,7 @@ mod tests {
     #[test]
     fn a_first_waiter_that_stopped_is_named_while_the_machine_stands_free() {
         let path = lock_file("stopped.lock");
-        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let holder = take_within(&path, "boot-matrix", None).0;
         let mut helpers = Helpers::default();
         start_waiter(&mut helpers, &path, "new", "a", &[]);
         let a = helpers.0[0].id();
@@ -1033,8 +1090,7 @@ mod tests {
             "{line}"
         );
         // a killed, b goes on.
-        helpers.0[0].kill().unwrap();
-        helpers.0[0].wait().unwrap();
+        kill(&mut helpers.0[0]);
         let order = turns_in_order(&path.with_extension("log"), 1, Duration::from_secs(5));
         assert_eq!(order, ["b"]);
     }
@@ -1048,9 +1104,8 @@ mod tests {
         std::fs::write(dir.join("5"), "pid 1\n").unwrap();
         std::fs::write(dir.join(format!("{MAKING}1")), "").unwrap();
         std::fs::write(counter_path(&path), "not a number").unwrap();
-        let mut said = Vec::new();
-        let turn = take_at(&path, "check", None, &mut said).unwrap();
-        assert!(said.is_empty(), "a dead ticket was waited for: {said:?}");
+        let (turn, said) = take_within(&path, "check", None);
+        assert!(said.is_empty(), "a dead ticket was waited for: {said}");
         assert!(
             std::fs::read_dir(&dir).unwrap().next().is_none(),
             "debris was left"
@@ -1058,7 +1113,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(counter_path(&path)).unwrap(), "7");
         drop(turn);
         // The counter is right again, and the next number comes after it.
-        let ticket = take_ticket(&path, "").unwrap();
+        let ticket = ticket_within(&path);
         assert_eq!(ticket.number, 7);
         drop(ticket);
         // A file named by a number no ticket has is none, and a counter that is not text, or at
@@ -1067,7 +1122,7 @@ mod tests {
         let largest = u64::MAX.to_string().into_bytes();
         for counter in [vec![0xff, 0xfe, b'9'], largest] {
             std::fs::write(counter_path(&path), counter).unwrap();
-            let ticket = take_ticket(&path, "").unwrap();
+            let ticket = ticket_within(&path);
             assert_eq!(ticket.number, 0);
             drop(ticket);
             assert_eq!(std::fs::read_to_string(counter_path(&path)).unwrap(), "1");
@@ -1077,7 +1132,7 @@ mod tests {
     #[test]
     fn a_child_of_the_holder_runs_in_its_turn_and_any_other_waits() {
         let path = lock_file("children.lock");
-        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let holder = take_within(&path, "boot-matrix", None).0;
         // Another run queued, so that a child that queued too would wait behind it.
         let (queued, is_queued) = mpsc::channel();
         let other = {
@@ -1123,7 +1178,7 @@ mod tests {
         drop(other.join().unwrap().unwrap());
         // A variable that names another process, or nothing, waits like everyone else.
         for stale in ["1", "not a pid"] {
-            let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+            let holder = take_within(&path, "boot-matrix", None).0;
             let (done, finished) = mpsc::channel();
             let waiter = {
                 let path = path.clone();
@@ -1147,7 +1202,7 @@ mod tests {
     #[test]
     fn a_turn_is_passed_to_children_as_its_holders_process_id() {
         let path = lock_file("passed-on.lock");
-        let _turn = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let _turn = take_within(&path, "boot-matrix", None).0;
         let mut command = Command::new("true");
         pass(&mut command);
         let passed: Vec<_> = command
@@ -1189,15 +1244,14 @@ mod tests {
         );
         // Killed: no destructor runs, and the system still lets go of the lock.
         drop(helpers);
-        let mut said = Vec::new();
-        let _turn = take_at(&path, "boot-test", None, &mut said).unwrap();
+        let (_turn, said) = take_within(&path, "boot-test", None);
         assert!(said.is_empty(), "the dead process's lock was waited for");
     }
 
     #[test]
     fn waiters_in_several_processes_are_served_in_the_order_they_asked() {
         let path = lock_file("order.lock");
-        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let holder = take_within(&path, "boot-matrix", None).0;
         let mut helpers = Helpers::default();
         let labels = ["a", "b", "c", "d", "e", "f"];
         for label in labels {
@@ -1211,22 +1265,21 @@ mod tests {
     #[test]
     fn a_waiter_killed_or_interrupted_gives_up_its_place() {
         let path = lock_file("killed.lock");
-        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let holder = take_within(&path, "boot-matrix", None).0;
         let mut helpers = Helpers::default();
         for label in ["a", "b", "c", "d"] {
             start_waiter(&mut helpers, &path, "new", label, &[]);
         }
         assert_eq!(live_tickets(&path), 4);
         // b killed outright, c interrupted as Ctrl-C would.
-        helpers.0[1].kill().unwrap();
-        helpers.0[1].wait().unwrap();
+        kill(&mut helpers.0[1]);
         signal(helpers.0[2].id(), "INT");
-        helpers.0[2].wait().unwrap();
+        wait_for_exit(&mut helpers.0[2]);
         drop(holder);
         let order = turns_in_order(&path.with_extension("log"), 2, Duration::from_secs(5));
         assert_eq!(order, ["a", "d"]);
         for child in &mut helpers.0 {
-            child.wait().unwrap();
+            wait_for_exit(child);
         }
         assert!(
             numbered(&queue_dir(&path)).unwrap().is_empty(),
@@ -1237,14 +1290,13 @@ mod tests {
     #[test]
     fn the_first_waiter_killed_while_it_tries_the_lock_gives_up_its_place() {
         let path = lock_file("first-killed.lock");
-        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let holder = take_within(&path, "boot-matrix", None).0;
         let mut helpers = Helpers::default();
         for label in ["a", "b"] {
             start_waiter(&mut helpers, &path, "new", label, &[]);
         }
         // a is first, so it is trying the lock every poll; b waits behind it.
-        helpers.0[0].kill().unwrap();
-        helpers.0[0].wait().unwrap();
+        kill(&mut helpers.0[0]);
         drop(holder);
         let order = turns_in_order(&path.with_extension("log"), 1, Duration::from_secs(5));
         assert_eq!(order, ["b"]);
@@ -1253,7 +1305,7 @@ mod tests {
     #[test]
     fn a_program_started_by_a_waiter_keeps_no_ticket_alive() {
         let path = lock_file("descriptors.lock");
-        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let holder = take_within(&path, "boot-matrix", None).0;
         let out = path.with_extension("starts.out");
         let mut helpers = Helpers::default();
         helpers.0.push(start_helper_process(
@@ -1288,7 +1340,7 @@ mod tests {
     #[test]
     fn old_and_new_waiters_together_each_get_their_turn_one_at_a_time() {
         let path = lock_file("old-and-new.lock");
-        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let holder = take_within(&path, "boot-matrix", None).0;
         let mut helpers = Helpers::default();
         let hold = [(HOLD_MS, "30".to_string())];
         start_waiter(&mut helpers, &path, "old", "old", &hold);
@@ -1303,7 +1355,7 @@ mod tests {
     #[test]
     fn an_old_waiter_is_not_shut_out_by_a_long_queue() {
         let path = lock_file("old-against-queue.lock");
-        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let holder = take_within(&path, "boot-matrix", None).0;
         let mut helpers = Helpers::default();
         // Each turn held longer than a poll, so that the next in the queue has looked at the lock
         // at least once before it is let go: a queue's first that blocked on the lock, rather
@@ -1332,7 +1384,7 @@ mod tests {
     #[test]
     fn the_queue_is_not_shut_out_by_an_old_waiter_that_asks_again_as_sessions_do() {
         let path = lock_file("queue-against-old.lock");
-        let holder = take_at(&path, "boot-matrix", None, &mut Vec::new()).unwrap();
+        let holder = take_within(&path, "boot-matrix", None).0;
         let mut helpers = Helpers::default();
         start_waiter(
             &mut helpers,
