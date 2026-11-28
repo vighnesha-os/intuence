@@ -6757,3 +6757,66 @@ Development Mac, Rust 1.100.0, QEMU 11.1.3 TCG with OVMF, on AC power, each insi
 - A boot followed by a power-off makes a real SSD count an unexpected power loss (Base 2.4's SMART field, formerly "Unsafe Shutdowns"): the kernel resets the controller at bind and sends no normal shutdown, which is row S33-12, not built (ruling Q12). No user data changes, but the count does.
 - Only block devices were audited. CMOS and what AML methods write were not; neither the loader nor the kernel calls `SetVariable`.
 - One AI reviewer read the change (`docs/engineering/REVIEW_T171_2026-11-27.md`); no person has.
+
+### 158. `verify.sh` names no path of the account that ran it (CLAUDE.md §6; the repository is public)
+
+Built on `claude/b12-lane-c-tools-f03f10`, cut from `base/batch-12` (`main` at `d866e9a9`), as lane C's first piece of batch 12.
+
+**The contract and its rulings.** They are in the coordination notes (`t158-contract.md`, 2026-11-28): Q1 to Q6 ruled as recommended. With Q3, a clean report says under its counts that it was filtered and checked. The T63 B4 review's scratch path was brought into the item.
+
+**What was there before.** `main`'s record named the account four times:
+- rustup's override line gave `rust-toolchain.toml`'s path under the home folder (line 46);
+- the FFI-bool checks gave each object's path in the per-user temporary folder (lines 168, 183 and 198).
+
+A failing run could keep more as evidence: Cargo's and rustc's absolute paths, and the toolchain's under `~/.rustup`.
+
+**What was built (`developer-tools/toolchain/verify.sh`).**
+- **One filter, in `finish`, over the whole report.** It makes literal replacements, longest first:
+  - the run's directory: a file there is named alone;
+  - the repository: paths are written from its root, and the root itself as `.`;
+  - `$TMPDIR`: written as that word, and macOS's per-user folder above it as `$TMPDIR/..`;
+  - the home folder: written as `~`.
+
+  Each is taken in its `pwd` and its `pwd -P` spelling. A match counts only where the path ends, so `/home/runner` leaves `/home/runneradmin` alone. The run's directory is made physical when it is created, so every tool is handed one spelling of it.
+- **The check after it.** It looks for the home folder, the temporary folder (and any `/var/folders/` path), and the account's name anywhere after `/Users/`, `/home/`, `-Users-` or `-home-`. Anything found is a FAIL, exit 1, whose title names only the kind. Each line that holds it is withheld, so not even a failed run writes it into the repository or into CI's public summary.
+- **It fails closed.** The filter's `awk` exits 3 on an empty or unreadable list, and `finish` checks every call. On a failure the report holds only the counts and that FAIL.
+- **The patterns.** They are a file in the run's directory, which `awk` alone reads, under `LC_ALL=C`. No other program is handed them.
+- **The last line on standard output** passes the same filter.
+- The decisions of every check are unchanged: the filter reads only what is written.
+
+**The record, `docs/toolchain/VERIFICATION.md`.** Regenerated at `6a7f7970`, with nothing uncommitted, inside the turn lock, and with `RUSTUP_TOOLCHAIN` unset. Under `cargo xtask exclusive`, Cargo sets that variable for its children, and rustup then reports the variable, not `rust-toolchain.toml`. The result is PASS 22, FAIL 0, INFO 6, as on 2026-11-26. Against `main`'s copy only these change: the paths, the time, the revision, the fuzzer's run count and process ID, and the new sentence under the counts.
+
+**The T63 B4 review.** Line 67 of `docs/engineering/REVIEW_T63_B4_2026-11-18.md` named its scratch copy by a path that carried the account's name. It now reads `<scratchpad>/b4-copy`, with a note of the change.
+
+**Evidence.** On the development Mac, Rust 1.100.0, on AC power, inside `cargo xtask exclusive`, at `6a7f7970`:
+- **R2:** a search of the new record and the review is case-insensitive, for `/Users/`, `/home/`, `/var/folders`, `/private/`, `-Users-`, the home folder and the account's name. It finds no line.
+- **K1:** the same search on `main`'s copies finds the five lines (the record's 46, 168, 183 and 198; the review's 67).
+- **K2:** the filter planted as `cat`, in a copy of the commit under the session's scratch directory, whose path carries the account's name.
+  - The run gives rc 1, PASS 22, FAIL 1, INFO 6.
+  - The FAIL names "temporary folder, name in a path", four lines are withheld, and rustup's line is among them.
+  - The search finds nothing in that report, and it has no sentence under the counts.
+- **K3:** the check planted out and the filter kept, in a copy like K2's. The run gives rc 0 and 22/0/6, the search finds nothing, and the sentence is there.
+- **The gates:**
+  - `cargo fmt --check` and the document, requirements, provenance, progress, roadmap and host-tools gates: rc 0, on both turns;
+  - `cargo xtask check`: rc 0, 1,108 s;
+  - `cargo xtask boot-test`: rc 0, 69 s;
+  - `target/xtask/failed-boots`: absent.
+
+  No `boot-matrix`: no kernel, loader or boot-runner code changed.
+- **Two turns.** The first, 01:11 to 01:32 UTC, ran everything, but its record and K2 ran with `RUSTUP_TOOLCHAIN` set, so rustup's line never reached the filter. The second, 02:08 to 02:09 UTC, reran the record, R2, K1, K2, K3 and the quick gates with it unset.
+- **Standalone runs of `finish`** on a clean body, a leaking one and an unreadable list gave rc 0 with the sentence, rc 1 with the lines withheld, and rc 1 with no evidence.
+
+**On CI** (reasoned, not run). The runner has `HOME=/home/runner`, account `runner`, no `TMPDIR` (the run's directory is under `/tmp`), and the checkout is under `/home/runner/work`. The filter writes rustup's line as `'rust-toolchain.toml'`, the objects by name, and anything else under the home folder under `~`. The check would trip only on a path that starts `/home/runner` and goes on in a longer name, such as `/home/runneradmin`, which nothing the job runs prints. The job's summary is the filtered report.
+
+**Review.** One independent AI reviewer, given the diff and the requirement and not the contract's conclusions, read it in two rounds.
+- **On `250091d3`:** nine findings. The leaked text was still written, other per-user folders were missed, matches had no path boundary, `physical ""`, the bare root, `-home-`, the patterns in every tool's environment, the wording, and the record not yet regenerated. Each was answered in `fee1dc60`. The boundary is checked after a match and not before it, so that `-L/Users/<name>/…` is still filtered, and the reviewer agreed.
+- **On `fee1dc60`:** four findings. The filter failed open, the name's search was narrower than the requirement, the encoded name with no dash after it, and `LC_ALL`. Each was answered in `6a7f7970`.
+
+No person has reviewed it.
+
+**Limits:**
+- the old copies stay in the repository's history; rewriting it is the owner's decision;
+- the filter's `awk` has run only under macOS's awk 20200816; it uses POSIX features alone, but CI's `awk` (mawk or gawk) first runs it when the toolchain job does;
+- the check looks for the account's name only after `/Users/`, `/home/`, `-Users-` and `-home-`;
+- macOS's firmlink spelling of the home folder, `/System/Volumes/Data/Users/<name>`, would be written `/System/Volumes/Data~`, which names nothing but reads oddly; no tool the script runs prints it;
+- found, not fixed: the check "rust-toolchain.toml selects Rust 1.100.0" passes when `RUSTUP_TOOLCHAIN` chooses the toolchain, as it does under any caller that Cargo started, so its evidence then shows the variable and not the file.
