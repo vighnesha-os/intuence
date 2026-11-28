@@ -283,7 +283,7 @@ fn line<'a>(verdict: &'a str, stage: &str) -> &'a str {
 fn assert_ok(file: &[u8], mode: &str) -> String {
     let v = render(file, mode);
     assert!(!v.contains(" refused"), "refused:\n{v}");
-    assert!(v.ends_with("end\n"));
+    assert!(v.ends_with("\nresult accepted\nend\n"), "{v}");
     v
 }
 
@@ -293,6 +293,35 @@ fn assert_refused(file: &[u8], mode: &str, stage: &str, rule: &str) {
         line(&v, stage),
         format!("{stage} refused # {rule}"),
         "\n{v}"
+    );
+    assert!(v.ends_with("\nresult refused\nend\n"), "{v}");
+}
+
+#[test]
+fn every_verdict_ends_with_its_result() {
+    for (input, mode) in [
+        (&krn()[..], "image"),
+        (&[][..], "merkle"),
+        (&[0xa1, 0x00, 0x01][..], "manifest-1"),
+    ] {
+        assert!(render(input, mode).ends_with("\nresult accepted\nend\n"));
+    }
+    let v = render(&[0xa1, 0x00, 0x18, 0x01], "manifest-6");
+    assert!(
+        v.ends_with("ocbor refused # O3\nmanifest skipped\nresult refused\nend\n"),
+        "{v}"
+    );
+    // A compressed RELOCS is not checked, and refuses nothing (VERDICT.md §3.1, §3.2).
+    let mut parts = krn_parts_with(&[]);
+    let mut p = Part::plain(kind::RELOCS, relocs());
+    p.compression = 1;
+    p.content_size = 64;
+    p.mem_size = 64;
+    parts[3] = p;
+    let v = render(&build::image(profile::KRN, &parts, None), "image");
+    assert!(
+        v.ends_with("relocs unchecked\nresult accepted\nend\n"),
+        "{v}"
     );
 }
 
@@ -324,7 +353,9 @@ fn a_valid_kernel_image_is_accepted_whole() {
     );
     assert_eq!(line(&v, "digest"), "digest ok");
     assert_eq!(line(&v, "sigblock"), "sigblock none");
+    assert_eq!(line(&v, "binding"), "binding none");
     assert_eq!(line(&v, "integrity"), "integrity ok");
+    assert_eq!(line(&v, "ocbor"), "ocbor ok");
     assert!(v.contains("integrity 0 sha256\nintegrity 1 merkle levels=1 blocks=1\nintegrity 2 merkle levels=0 blocks=0\nintegrity 3 sha256\nintegrity 4 store\n"));
     assert!(line(&v, "manifest").starts_with("manifest ok schema=1 build_id="));
     assert!(
@@ -340,6 +371,7 @@ fn a_signed_kernel_image_is_accepted_whole() {
     let v = assert_ok(&file, "image");
     assert_eq!(line(&v, "sigblock"), "sigblock ok entries=1");
     assert!(line(&v, "entry").starts_with("entry 0 role=4 suite=2 key_id="));
+    assert_eq!(line(&v, "binding"), "binding ok");
 }
 
 #[test]
@@ -349,7 +381,7 @@ fn later_stages_are_skipped_after_a_refusal() {
     let v = render(&file, "image");
     assert_eq!(
         v,
-        "onbf-verdict 1\nmode image\nstructure refused # H1\ndigest skipped\nsigblock skipped\nintegrity skipped\nmanifest skipped\nrelocs skipped\nend\n"
+        "onbf-verdict 1\nmode image\nstructure refused # H1\ndigest skipped\nsigblock skipped\nbinding skipped\nintegrity skipped\nocbor skipped\nmanifest skipped\nrelocs skipped\nresult refused\nend\n"
     );
 }
 
@@ -831,8 +863,8 @@ fn b_rules_in_an_image() {
         ("B5", &|e| e.version = "1.02.3".to_owned()),
         ("B5", &|e| e.version = "1.2".to_owned()),
         ("B5", &|e| e.version = "1.2.3-01".to_owned()),
-        ("B6", &|e| e.profile = 2),
-        ("B6", &|e| e.content_digest[0] ^= 1),
+        ("N1", &|e| e.profile = 2),
+        ("N2", &|e| e.content_digest[0] ^= 1),
         // V2: a KRN block's one entry is origin-kernel's.
         ("B6", &|e| {
             e.role = 5;
@@ -840,7 +872,13 @@ fn b_rules_in_an_image() {
     ];
     for (rule, edit) in cases {
         let f = signed_krn_with(edit);
-        assert_refused(&f, "image", "sigblock", rule);
+        // N1 and N2 are the `binding` stage's (VERDICT.md §4.4).
+        let stage = if rule.starts_with('N') {
+            "binding"
+        } else {
+            "sigblock"
+        };
+        assert_refused(&f, "image", stage, rule);
     }
     for ok in [
         "1.0.0",
@@ -1050,7 +1088,7 @@ fn x1_x2_kernel_cross_checks() {
 fn the_manifest_mode_has_no_cross_checks() {
     let m = krn_manifest_with(&[0; 32], 1 << 40, &[]);
     let v = assert_ok(&m, "manifest-6");
-    assert_eq!(v.lines().count(), 4, "{v}");
+    assert_eq!(v.lines().count(), 6, "{v}");
     assert_refused(&m, "manifest-1", "manifest", "M");
 }
 
@@ -1149,8 +1187,8 @@ fn ocbor_rules() {
     ];
     for (bytes, rule) in refused {
         assert_eq!(
-            line(&m(bytes), "manifest"),
-            format!("manifest refused # {rule}"),
+            line(&m(bytes), "ocbor"),
+            format!("ocbor refused # {rule}"),
             "{bytes:02x?}"
         );
     }
@@ -1163,11 +1201,11 @@ fn ocbor_rules() {
         cbor::map(&[(0, cbor::uint(1)), (1000, inner)]).0
     };
     assert_ok(&deep(15), "manifest-7");
-    assert_refused(&deep(16), "manifest-7", "manifest", "O6");
+    assert_refused(&deep(16), "manifest-7", "ocbor", "O6");
     // Text of 65,536 bytes passes; one more is refused (reading A18).
     let text = |n: usize| cbor::map(&[(0, cbor::uint(1)), (1000, cbor::text(&"a".repeat(n)))]).0;
     assert_ok(&text(65_536), "manifest-7");
-    assert_refused(&text(65_537), "manifest-7", "manifest", "O4");
+    assert_refused(&text(65_537), "manifest-7", "ocbor", "O4");
     // 65,536 items in a container pass; one more is refused (R5).
     let items = |n: usize| {
         cbor::map(&[
@@ -1177,7 +1215,7 @@ fn ocbor_rules() {
         .0
     };
     assert_ok(&items(65_536), "manifest-7");
-    assert_refused(&items(65_537), "manifest-7", "manifest", "O7");
+    assert_refused(&items(65_537), "manifest-7", "ocbor", "O7");
 }
 
 // RELOCS (§6.1; P5, P7; reading A24).

@@ -7,19 +7,21 @@ use crate::bytes::hex;
 use crate::container::{self, Image, kind};
 use crate::manifest::{self, Manifest, Toolchain};
 use crate::merkle;
+use crate::ocbor;
 use crate::relocs;
 use crate::sha2::sha256;
 use crate::sigblock::{self, Context, Entry};
 
 /// The stages of the image modes, in order (VERDICT.md §4).
-const STAGES: [&str; 7] = [
+const STAGES: [&str; 8] = [
     "structure",
     "digest",
     "sigblock",
+    "binding",
     "integrity",
+    "ocbor",
     "manifest",
     "relocs",
-    "end",
 ];
 
 /// The verdict on `input` in `mode` (VERDICT.md §2).
@@ -33,9 +35,18 @@ pub fn render(input: &[u8], mode: &str) -> String {
     let _ = writeln!(out, "mode {mode}");
     match kind {
         Mode::Image { nested } => image(&mut out, input, nested),
-        Mode::Manifest(p) => match manifest::parse(input, p) {
-            Ok(m) => manifest_lines(&mut out, &m),
-            Err(r) => refused(&mut out, "manifest", r),
+        Mode::Manifest(p) => match ocbor::decode(input) {
+            Ok(top) => {
+                out.push_str("ocbor ok\n");
+                match manifest::schema(&top, p) {
+                    Ok(m) => manifest_lines(&mut out, &m),
+                    Err(r) => refused(&mut out, "manifest", r),
+                }
+            }
+            Err(r) => {
+                refused(&mut out, "ocbor", r);
+                out.push_str("manifest skipped\n");
+            }
         },
         Mode::Sigblock => match sigblock::parse(input, None) {
             Ok(entries) => sigblock_lines(&mut out, &entries),
@@ -58,6 +69,13 @@ pub fn render(input: &[u8], mode: &str) -> String {
             );
         }
     }
+    // The result line (VERDICT.md §3.2): accepted when no stage was refused.
+    let refused_any = out.lines().any(|l| l.split(' ').nth(1) == Some("refused"));
+    out.push_str(if refused_any {
+        "result refused\n"
+    } else {
+        "result accepted\n"
+    });
     out.push_str("end\n");
     out
 }
@@ -94,9 +112,6 @@ fn refused(out: &mut String, stage: &str, r: Refusal) {
 fn skip_after(out: &mut String, from: &str) {
     let mut after = false;
     for s in STAGES {
-        if s == "end" {
-            break;
-        }
         if after {
             let _ = writeln!(out, "{s} skipped");
         }
@@ -128,21 +143,31 @@ fn image(out: &mut String, file: &[u8], nested: bool) {
             return skip_after(out, "digest");
         }
     }
-    // sigblock
+    // sigblock, then binding
     let h = &img.header;
     if h.sig_offset == 0 {
-        out.push_str("sigblock none\n");
+        out.push_str("sigblock none\nbinding none\n");
     } else {
         let block = crate::bytes::range(file, h.sig_offset, h.sig_size, "L3");
+        let entries = match block.and_then(|b| sigblock::parse(b, Some(h.profile))) {
+            Ok(entries) => {
+                sigblock_lines(out, &entries);
+                entries
+            }
+            Err(r) => {
+                refused(out, "sigblock", r);
+                return skip_after(out, "sigblock");
+            }
+        };
         let ctx = Context {
             profile: h.profile,
             content_digest: &h.content_digest,
         };
-        match block.and_then(|b| sigblock::parse(b, Some(ctx))) {
-            Ok(entries) => sigblock_lines(out, &entries),
+        match sigblock::binding(&entries, ctx) {
+            Ok(()) => out.push_str("binding ok\n"),
             Err(r) => {
-                refused(out, "sigblock", r);
-                return skip_after(out, "sigblock");
+                refused(out, "binding", r);
+                return skip_after(out, "binding");
             }
         }
     }
@@ -157,15 +182,27 @@ fn image(out: &mut String, file: &[u8], nested: bool) {
             return skip_after(out, "integrity");
         }
     }
-    // manifest, with its cross-checks
-    let parsed = img
+    // ocbor: the manifest's encoding
+    let top = img
         .sections
         .iter()
         .find(|s| s.kind == kind::MANIFEST)
         .ok_or(Refusal("T1"))
         .and_then(|s| container::stored(file, s))
-        .and_then(|c| manifest::parse(c, h.profile))
-        .and_then(|m| manifest::cross(file, &img, &m).map(|()| m));
+        .and_then(ocbor::decode);
+    let top = match top {
+        Ok(top) => {
+            out.push_str("ocbor ok\n");
+            top
+        }
+        Err(r) => {
+            refused(out, "ocbor", r);
+            return skip_after(out, "ocbor");
+        }
+    };
+    // manifest: its schema, with its cross-checks
+    let parsed =
+        manifest::schema(&top, h.profile).and_then(|m| manifest::cross(file, &img, &m).map(|()| m));
     match parsed {
         Ok(m) => manifest_lines(out, &m),
         Err(r) => {

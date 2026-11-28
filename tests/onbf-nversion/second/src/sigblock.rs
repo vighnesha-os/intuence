@@ -12,7 +12,7 @@ const MLDSA65_SIG: usize = 3309;
 const MLDSA87_SIG: usize = 4627;
 const ROLE_KERNEL: u64 = 4;
 
-/// What an image's header says, for B6.
+/// What an image's header says, for the `binding` stage (N1, N2).
 #[derive(Clone, Copy, Debug)]
 pub struct Context<'a> {
     pub profile: u16,
@@ -39,8 +39,9 @@ fn rule(ok: bool, r: &'static str) -> Result<(), Refusal> {
     if ok { Ok(()) } else { Err(Refusal(r)) }
 }
 
-/// The block's entries, or a refusal.
-pub fn parse(block: &[u8], context: Option<Context<'_>>) -> Result<Vec<Entry>, Refusal> {
+/// The block's entries, or a refusal. `image_profile` is the header's profile in the image modes,
+/// for B6; `None` for a bare block.
+pub fn parse(block: &[u8], image_profile: Option<u16>) -> Result<Vec<Entry>, Refusal> {
     // B1
     let magic: [u8; 8] = array(block, 0, "B1")?;
     rule(&magic == MAGIC, "B1")?;
@@ -60,21 +61,26 @@ pub fn parse(block: &[u8], context: Option<Context<'_>>) -> Result<Vec<Entry>, R
         entries.push(entry(raw, &item)?);
     }
     rule(pos == block.len() as u64, "B2")?;
-    // B6
-    if let Some(ctx) = context {
-        for e in &entries {
-            rule(e.profile == u64::from(ctx.profile), "B6")?;
-            rule(
-                e.content_digest.as_slice() == ctx.content_digest.as_slice(),
-                "B6",
-            )?;
-        }
-        if ctx.profile == profile::KRN {
-            rule(entries.len() == 1, "B6")?;
-            rule(entries.iter().all(|e| e.role == ROLE_KERNEL), "B6")?;
-        }
+    // B6 (V2)
+    if image_profile == Some(profile::KRN) {
+        rule(entries.len() == 1, "B6")?;
+        rule(entries.iter().all(|e| e.role == ROLE_KERNEL), "B6")?;
     }
     Ok(entries)
+}
+
+/// The `binding` stage (VERDICT.md §4.4): every statement bound to the header.
+pub fn binding(entries: &[Entry], ctx: Context<'_>) -> Result<(), Refusal> {
+    for e in entries {
+        // N1
+        rule(e.profile == u64::from(ctx.profile), "N1")?;
+        // N2
+        rule(
+            e.content_digest.as_slice() == ctx.content_digest.as_slice(),
+            "N2",
+        )?;
+    }
+    Ok(())
 }
 
 fn entry(raw: &[u8], item: &Item) -> Result<Entry, Refusal> {

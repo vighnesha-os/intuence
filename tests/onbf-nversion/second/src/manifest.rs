@@ -3,7 +3,7 @@
 
 use crate::Refusal;
 use crate::container::{Image, flag, kind, profile, stored};
-use crate::ocbor::{self, Fields, Item};
+use crate::ocbor::{Fields, Item};
 use crate::sha2::Sha256;
 
 /// Errata G1's eleven DWARF section names.
@@ -94,12 +94,12 @@ fn toolchain(item: &Item) -> Result<Toolchain, Refusal> {
     })
 }
 
-/// The manifest of an image of profile `p`, decoded and checked against its schema.
-pub fn parse(content: &[u8], p: u16) -> Result<Manifest, Refusal> {
-    let top = ocbor::decode(content)?;
+/// The `manifest` stage's schema (VERDICT.md §4.7): the decoded manifest `top` of an image of
+/// profile `p`, checked against its schema. The `ocbor` stage decoded it.
+pub(crate) fn schema(top: &Item, p: u16) -> Result<Manifest, Refusal> {
     match p {
         profile::KRN => {
-            let f = Fields::check(&top, &[0, 1, 2, 3, 4, 5, 24], &[], "M")?;
+            let f = Fields::check(top, &[0, 1, 2, 3, 4, 5, 24], &[], "M")?;
             rule(f.req(0, "M")?.uint() == Some(1), "M")?;
             let cpu_features = f.req(3, "M")?.uint().ok_or(Refusal("M"))?;
             rule(cpu_features & !CPU_FEATURE_BITS == 0, "M")?;
@@ -125,7 +125,7 @@ pub fn parse(content: &[u8], p: u16) -> Result<Manifest, Refusal> {
             }))
         }
         profile::SYM => {
-            let f = Fields::check(&top, &[0, 1, 25], &[2], "M")?;
+            let f = Fields::check(top, &[0, 1, 25], &[2], "M")?;
             rule(f.req(0, "M")?.uint() == Some(1), "M")?;
             let toolchain = f.get(2).map(toolchain).transpose()?;
             let mut dwarf: Vec<(u64, String)> = Vec::new();
@@ -148,7 +148,7 @@ pub fn parse(content: &[u8], p: u16) -> Result<Manifest, Refusal> {
             }))
         }
         _ => {
-            let f = Fields::check(&top, &[0], &[], "M")?;
+            let f = Fields::check(top, &[0], &[], "M")?;
             rule(f.req(0, "M")?.uint() == Some(1), "M")?;
             Ok(Manifest::Schema)
         }
