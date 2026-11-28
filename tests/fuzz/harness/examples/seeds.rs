@@ -18,7 +18,7 @@ use onbf_format::{Image, KrnManifest, ParseOptions};
 use origin_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
 use origin_boot_uefi::{kernel, trust::STORE};
 use origin_fuzz_harness::aml::{FuzzHost, RAW_PREFIX};
-use origin_fuzz_harness::{aml, fixed_bytes, ocbor, onbf, signature};
+use origin_fuzz_harness::{aml, fixed_bytes, mldsa, ocbor, onbf, signature};
 use std::path::{Path, PathBuf};
 
 /// Seeds per target.
@@ -153,6 +153,23 @@ fn main() {
         }
     }
 
+    // `mldsa65` (TASKS item 153): every committed ML-DSA-65 signature, in the target's layout,
+    // so the fuzzer starts at the end of the verifier. They are not written through `Seeds`,
+    // whose count suits writers that draw: these are the 52 vectors themselves.
+    let dir65 = root.join("mldsa65");
+    if dir65.exists() {
+        std::fs::remove_dir_all(&dir65).expect("the old seeds can be removed");
+    }
+    std::fs::create_dir_all(&dir65).expect("the seed directory can be made");
+    for (i, v) in mldsa::vectors().signatures.iter().enumerate() {
+        std::fs::write(dir65.join(format!("seed-{i:02}")), mldsa::seed(v))
+            .expect("a seed can be written");
+    }
+    println!(
+        "{}: {} seeds",
+        dir65.display(),
+        mldsa::vectors().signatures.len()
+    );
     for s in [
         &image,
         &image_built,

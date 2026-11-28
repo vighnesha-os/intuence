@@ -20,9 +20,10 @@
 //! §5), that the seeds are within their caps, and that cargo-fuzz is the recorded release; it
 //! fetches the fuzz workspace's crates against its lock file, runs the harness's own tests
 //! (what each writer writes reaches acceptance), runs the control [`CONTROL`], which must be
-//! found, and then the target for the time asked, from a scratch corpus seeded from
-//! `tests/fuzz/seeds/<target>`. A crash or a timeout is minimized, printed as hex, and fails
-//! the run: it is a finding, for the coordinating session.
+//! found, then the target's own control if it has one (`target_control`), and then the target
+//! for the time asked, from a scratch corpus seeded from `tests/fuzz/seeds/<target>`. A crash
+//! or a timeout is minimized, printed as hex, and fails the run: it is a finding, for the
+//! coordinating session.
 //!
 //! **The seeds** are written by the harness's own writers (`tests/fuzz/harness/examples/seeds.rs`,
 //! run by hand: `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness
@@ -69,16 +70,19 @@ const HOST_ONLY: [&str; 2] = ["libfuzzer-sys", "arbitrary"];
 /// The names of what libFuzzer writes for a failing input.
 const FINDINGS: [&str; 4] = ["crash-", "timeout-", "oom-", "leak-"];
 
-/// A fuzz target: its name, its largest input, and its dictionary, if any.
+/// A fuzz target: its name, its largest input, its dictionary, if any, and its own control, if
+/// it has one: a bin of the target's harness with a planted failure, which must be found from
+/// the target's own seeds before the target runs (TASKS item 153).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Target {
     name: &'static str,
     max_len: usize,
     dict: Option<&'static str>,
+    control: Option<&'static str>,
 }
 
 /// Every target but the smoke targets, in the order CI lists them.
-const TARGETS: [Target; 9] = [
+const TARGETS: [Target; 10] = [
     target("onbf_image", 128 * 1024),
     target("onbf_image_built", 64 * 1024),
     target("loader_place", 128 * 1024),
@@ -90,8 +94,17 @@ const TARGETS: [Target; 9] = [
         name: "aml",
         max_len: 64 * 1024,
         dict: Some("dicts/aml.dict"),
+        control: None,
     },
     target("aml_built", 16 * 1024),
+    // ML-DSA-65's verifier under the committed real test keys (TASKS item 153); its largest
+    // seed is 7,662 bytes.
+    Target {
+        name: "mldsa65",
+        max_len: 8 * 1024,
+        dict: None,
+        control: Some("mldsa65_finds"),
+    },
 ];
 
 const fn target(name: &'static str, max_len: usize) -> Target {
@@ -99,6 +112,7 @@ const fn target(name: &'static str, max_len: usize) -> Target {
         name,
         max_len,
         dict: None,
+        control: None,
     }
 }
 
@@ -189,6 +203,9 @@ pub(crate) fn run(args: &[&str]) -> Result {
         Request::List => Ok(()),
         Request::Run { target, seconds } => {
             control(&root)?;
+            if let Some(own) = target.control {
+                target_control(&root, target, own)?;
+            }
             fuzz(&root, target, seconds)
         }
         Request::Replay { target, input } => {
@@ -331,13 +348,8 @@ fn control(root: &Path) -> Result {
     }
 }
 
-/// One fixed-time run of `target`, from a scratch corpus seeded from its committed seeds.
-fn fuzz(root: &Path, target: Target, seconds: u64) -> Result {
-    let work = target_dir().join("fuzz").join(target.name);
-    let corpus = work.join("corpus");
-    let artifacts = work.join("artifacts");
-    fresh(&corpus)?;
-    fresh(&artifacts)?;
+/// Copies `target`'s committed seeds into `corpus`, and returns how many there were.
+fn seed_corpus(root: &Path, target: Target, corpus: &Path) -> Result<usize> {
     let seeds = root.join(SEEDS_DIR).join(target.name);
     let mut seeded = 0;
     for entry in fs::read_dir(&seeds).into_iter().flatten().flatten() {
@@ -348,6 +360,69 @@ fn fuzz(root: &Path, target: Target, seconds: u64) -> Result {
             seeded += 1;
         }
     }
+    Ok(seeded)
+}
+
+/// A target's own control (TASKS item 153): `control`, the target's harness with a planted
+/// failure, must fail within [`CONTROL_SECONDS`] from the target's seeds, or the target does not
+/// reach the path the plant guards. What it found is then replayed on the target itself, which
+/// must pass it: so the failure was the plant's. If the target fails it too, that input is a
+/// finding of its own.
+fn target_control(root: &Path, target: Target, control: &str) -> Result {
+    let work = target_dir().join("fuzz").join(control);
+    let corpus = work.join("corpus");
+    let artifacts = work.join("artifacts");
+    fresh(&corpus)?;
+    fresh(&artifacts)?;
+    seed_corpus(root, target, &corpus)?;
+    println!("xtask: fuzz: the control {control} must find its planted failure");
+    let status = libfuzzer(root, control)
+        .arg(&corpus)
+        .arg("--")
+        .arg(format!("-max_total_time={CONTROL_SECONDS}"))
+        .arg(format!("-max_len={}", target.max_len))
+        .arg("-seed=1")
+        .arg(format!("-artifact_prefix={}/", artifacts.display()))
+        .status()
+        .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
+    let found = findings(&artifacts);
+    let Some(input) = found.first().filter(|_| !status.success()) else {
+        return Err(format!(
+            "fuzz: the control {control} did not find its planted failure in {CONTROL_SECONDS} s \
+             (exit {status}): {} does not reach the path its plant guards",
+            target.name
+        ));
+    };
+    let replay = libfuzzer(root, target.name)
+        .arg(input)
+        .status()
+        .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
+    if replay.success() {
+        println!(
+            "xtask: fuzz: the control's failure was found, and {} passes the same input: it was \
+             the plant's",
+            target.name
+        );
+        Ok(())
+    } else {
+        Err(format!(
+            "fuzz: FINDING in {}: the input its control {control} found fails the target too \
+             (exit {replay}). It goes to the coordinating session before any fix: {}",
+            target.name,
+            input.display()
+        ))
+    }
+}
+
+/// One fixed-time run of `target`, from a scratch corpus seeded from its committed seeds.
+fn fuzz(root: &Path, target: Target, seconds: u64) -> Result {
+    let work = target_dir().join("fuzz").join(target.name);
+    let corpus = work.join("corpus");
+    let artifacts = work.join("artifacts");
+    fresh(&corpus)?;
+    fresh(&artifacts)?;
+    let seeds = root.join(SEEDS_DIR).join(target.name);
+    let seeded = seed_corpus(root, target, &corpus)?;
     println!(
         "xtask: fuzz: {} for {seconds} s from {seeded} seeds ({})",
         target.name,
@@ -613,10 +688,22 @@ mod tests {
                 );
             }
         }
-        // Every [[bin]] but the smoke targets is a target here.
+        // A target's own control has a [[bin]] and a file of its own.
+        for control in TARGETS.iter().filter_map(|t| t.control) {
+            assert!(
+                fuzz.contains(&format!(
+                    "name = \"{control}\"\npath = \"targets/{control}.rs\""
+                )),
+                "tests/fuzz/Cargo.toml has no [[bin]] for the control {control}"
+            );
+        }
+        // Every [[bin]] but the smoke targets and the targets' controls is a target here.
         for line in fuzz.lines().filter_map(|l| l.strip_prefix("name = \"")) {
             let name = line.trim_end_matches('"');
-            if name.starts_with("origin-fuzz") || name.starts_with("smoke_") {
+            if name.starts_with("origin-fuzz")
+                || name.starts_with("smoke_")
+                || TARGETS.iter().any(|t| t.control == Some(name))
+            {
                 continue;
             }
             assert!(

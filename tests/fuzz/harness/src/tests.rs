@@ -287,6 +287,35 @@ fn the_mldsa65_control_s_plant_is_reachable() {
     assert!(caught.is_err(), "the plant did not fire");
 }
 
+/// T4: the committed `mldsa65` seeds are the 52 vectors in the target's layout, in order.
+#[test]
+fn the_mldsa65_seeds_are_current() {
+    let dir = crate::seeds_dir().join("mldsa65");
+    let v = crate::mldsa::vectors();
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("the mldsa65 seeds")
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("a UTF-8 name")
+        })
+        .collect();
+    names.sort();
+    let want: Vec<String> = (0..v.signatures.len())
+        .map(|i| format!("seed-{i:02}"))
+        .collect();
+    assert_eq!(names, want, "rerun examples/seeds.rs");
+    for (i, vector) in v.signatures.iter().enumerate() {
+        let on_disk = std::fs::read(dir.join(&want[i])).expect("a seed");
+        assert!(
+            on_disk == crate::mldsa::seed(vector),
+            "seed {i} is stale: rerun examples/seeds.rs"
+        );
+        assert!(on_disk.len() <= crate::mldsa::LARGEST_SEED);
+    }
+}
+
 /// T5: the signature targets verify a suite-1 entry against a real ML-DSA-65 key: through
 /// `signature.rs`'s own check, a committed signature by key 0 is accepted, and with one byte of
 /// its z changed it reaches the verifier's last check, the comparison of c̃.
