@@ -1296,3 +1296,23 @@ fn every_prefix_and_flip_is_rendered() {
         assert!(render(&g, "sigblock").ends_with("end\n"));
     }
 }
+
+// The 1 MiB caps of the bare modes (VERDICT.md O9 and B1; the review's R164-4).
+
+#[test]
+fn o9_and_b1_cap_the_bare_modes_at_one_mib() {
+    // {0: 1, 1000: bytes(n)} is 11 + n bytes once n needs a four-byte length.
+    let manifest = |total: usize| {
+        cbor::map(&[
+            (0, cbor::uint(1)),
+            (1000, cbor::bytes(&vec![0; total - 11])),
+        ])
+        .0
+    };
+    assert_eq!(manifest(1 << 20).len(), 1 << 20);
+    assert_ok(&manifest(1 << 20), "manifest-7");
+    assert_refused(&manifest((1 << 20) + 1), "manifest-7", "ocbor", "O9");
+    let big = standalone_block(&|p| p.push((1000, cbor::bytes(&vec![0; 1 << 20]))));
+    assert!(big.len() > 1 << 20);
+    assert_refused(&big, "sigblock", "sigblock", "B1");
+}

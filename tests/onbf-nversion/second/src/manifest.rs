@@ -3,7 +3,7 @@
 
 use crate::Refusal;
 use crate::container::{Image, flag, kind, profile, stored};
-use crate::ocbor::{Fields, Item};
+use crate::ocbor::{self, Fields, Item};
 use crate::sha2::Sha256;
 
 /// Errata G1's eleven DWARF section names.
@@ -92,6 +92,15 @@ fn toolchain(item: &Item) -> Result<Toolchain, Refusal> {
         llvm: llvm.to_owned(),
         flags_digest: bytes32(f.req(3, "M")?)?,
     })
+}
+
+/// The largest manifest, in bytes (§5; VERDICT.md O9).
+const MAX_MANIFEST: usize = 1 << 20;
+
+/// The `ocbor` stage (VERDICT.md §4.6): a manifest of at most 1 MiB (O9), decoded under O1–O8.
+pub(crate) fn decode(content: &[u8]) -> Result<Item, Refusal> {
+    rule(content.len() <= MAX_MANIFEST, "O9")?;
+    ocbor::decode(content)
 }
 
 /// The `manifest` stage's schema (VERDICT.md §4.7): the decoded manifest `top` of an image of

@@ -11,6 +11,8 @@ const MAGIC: &[u8; 8] = b"ONBFSIG1";
 const MLDSA65_SIG: usize = 3309;
 const MLDSA87_SIG: usize = 4627;
 const ROLE_KERNEL: u64 = 4;
+/// Appendix A: a signature block is at most 1 MiB.
+const MAX_BLOCK: usize = 1 << 20;
 
 /// What an image's header says, for the `binding` stage (N1, N2).
 #[derive(Clone, Copy, Debug)]
@@ -42,7 +44,8 @@ fn rule(ok: bool, r: &'static str) -> Result<(), Refusal> {
 /// The block's entries, or a refusal. `image_profile` is the header's profile in the image modes,
 /// for B6; `None` for a bare block.
 pub fn parse(block: &[u8], image_profile: Option<u16>) -> Result<Vec<Entry>, Refusal> {
-    // B1
+    // B1: at most 1 MiB (Appendix A), then the framing.
+    rule(block.len() <= MAX_BLOCK, "B1")?;
     let magic: [u8; 8] = array(block, 0, "B1")?;
     rule(&magic == MAGIC, "B1")?;
     rule(le32(block, 8, "B1")? == 1, "B1")?;

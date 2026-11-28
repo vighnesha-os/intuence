@@ -7,7 +7,6 @@ use crate::bytes::hex;
 use crate::container::{self, Image, kind};
 use crate::manifest::{self, Manifest, Toolchain};
 use crate::merkle;
-use crate::ocbor;
 use crate::relocs;
 use crate::sha2::sha256;
 use crate::sigblock::{self, Context, Entry};
@@ -35,7 +34,7 @@ pub fn render(input: &[u8], mode: &str) -> String {
     let _ = writeln!(out, "mode {mode}");
     match kind {
         Mode::Image { nested } => image(&mut out, input, nested),
-        Mode::Manifest(p) => match ocbor::decode(input) {
+        Mode::Manifest(p) => match manifest::decode(input) {
             Ok(top) => {
                 out.push_str("ocbor ok\n");
                 match manifest::schema(&top, p) {
@@ -189,7 +188,7 @@ fn image(out: &mut String, file: &[u8], nested: bool) {
         .find(|s| s.kind == kind::MANIFEST)
         .ok_or(Refusal("T1"))
         .and_then(|s| container::stored(file, s))
-        .and_then(ocbor::decode);
+        .and_then(manifest::decode);
     let top = match top {
         Ok(top) => {
             out.push_str("ocbor ok\n");
