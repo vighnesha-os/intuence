@@ -1,7 +1,8 @@
-//! x86-64 4-level paging (Intel SDM Vol. 3A §4.5 and Tables 4-14 to 4-20; AMD64 APM Vol. 2
-//! §5.3): page-table entries and an address-space builder (CLAUDE.md §28: virtual memory,
-//! page tables). Shared by the UEFI loader, which builds the kernel's first higher-half
-//! tables (ADR-0004 H4), and the Framekernel.
+//! x86-64 4-level paging (Intel SDM 325384-093 Vol. 3A §5.5.4 and Tables 5-15 to 5-20; AMD64
+//! APM Vol. 2, 24593 rev. 3.46, §5.3 and Figures 5-20 to 5-34): page-table entries and an
+//! address-space builder (CLAUDE.md §28: virtual memory, page tables). Shared by the UEFI
+//! loader, which builds the kernel's first higher-half tables (ADR-0004 H4), and the
+//! Framekernel.
 //!
 //! The walk reaches table frames through [`TableMemory`], a safe interface that returns
 //! `None` for any address it does not hold, so this module needs no `unsafe` and is tested
@@ -41,7 +42,7 @@ const GLOBAL: u64 = 1 << 8;
 /// Set by the processor in any entry a walk has used; software neither needs nor keeps it.
 const ACCESSED: u64 = 1 << 5;
 /// Page-level write-through and cache-disable: with PAT bit 0, they select PAT entry
-/// `PCD << 1 | PWT` (Intel SDM Vol. 3A §11.12.3).
+/// `PCD << 1 | PWT` (Intel SDM 325384-093 Vol. 3A §14.12.3 and Table 14-11).
 const PWT: u64 = 1 << 3;
 const PCD: u64 = 1 << 4;
 /// The PAT bit of a 4 KiB leaf, and of a 2 MiB leaf (where bit 7 means "large").
@@ -266,6 +267,10 @@ pub struct TablePool<'a> {
 
 impl<'a> TablePool<'a> {
     /// A pool over `tables`, the frames at `base`, `base + PAGE`, and so on.
+    ///
+    /// `base + tables.len() * PAGE` must not pass 2^64: `allocate_table` adds to `base`
+    /// unchecked, and the kernel builds with overflow checks on. The callers pass frame
+    /// addresses from the firmware's memory map, below 2^52.
     pub const fn new(tables: &'a [Table], base: u64) -> Self {
         Self {
             first: Run::new(tables, base),
@@ -664,6 +669,11 @@ impl AddressSpace {
     }
 
     /// Maps the 4 KiB page at `virt` to `phys`.
+    ///
+    /// `phys` must lie below the processor's MAXPHYADDR: this checks only 2^52, the
+    /// architectural limit, and a processor with fewer physical address bits treats the bits
+    /// above its own as reserved, so a walk to such a page faults. The callers map only
+    /// frames the firmware reported.
     pub fn map(
         &mut self,
         mem: &mut impl TableMemory,
@@ -674,7 +684,8 @@ impl AddressSpace {
         self.map_at(mem, virt, phys, attributes, 0)
     }
 
-    /// Maps the 2 MiB page at `virt` to `phys`.
+    /// Maps the 2 MiB page at `virt` to `phys`, which must lie below the processor's
+    /// MAXPHYADDR as for [`map`](Self::map).
     pub fn map_large(
         &mut self,
         mem: &mut impl TableMemory,
@@ -762,7 +773,17 @@ impl AddressSpace {
         None
     }
 
-    /// How the processor would translate `virt` with these tables.
+    /// How the processor would translate `virt` with tables this crate builds.
+    ///
+    /// On those tables the leaf's rights are the effective rights: every link the builder
+    /// makes is present and writable, user where a user leaf lies below, never NX, and never
+    /// PS. TASKS item 156's Kani proofs check this for the links `map`, `map_large` and
+    /// `split_large` make, and its reference test for every builder operation.
+    ///
+    /// On tables built otherwise it can differ from the processor. It reports the leaf's
+    /// rights where a link narrows them. It does not check reserved bits, a PML4E's PS among
+    /// them, which it follows as a link. It does not read the PAT bit, and reports PCD and PWT
+    /// only as both set or not.
     pub fn translate(&self, mem: &impl TableMemory, virt: u64) -> Option<Translation> {
         let (entry, level) = self.leaf(mem, virt)?;
         let value = entry.load(Ordering::Relaxed);
