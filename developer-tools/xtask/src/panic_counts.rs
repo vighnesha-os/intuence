@@ -21,13 +21,14 @@
 //!   macro's expansion the primary span is wherever Clippy points: for a finding in the body of a
 //!   `macro_rules!` macro that is the body, so all its expansions share one span and count once;
 //!   for one in tokens the call passes in, it is normally those tokens at the call, outside any
-//!   expansion. The report counts the findings
-//!   whose primary span lies in an expansion and shows one. A file outside the repository is
-//!   written as `<outside the repository>/` and its name, never by an absolute path.
-//! - **What it leaves out.** Code under `cfg(test)`, and code under the bench and stack
-//!   measurement flags (`cfg(origin_bench*)`, `cfg(origin_stack_measure)`), which runs on real
-//!   machines in those builds but is not linted by `check` either. The kernel binary's own files
-//!   under `framekernel/frame/entry/` count as `framekernel`'s, since that package builds them.
+//!   expansion. The report counts the findings whose primary span lies in an expansion and shows
+//!   one. A file outside the repository is written as `<outside the repository>/` and its name,
+//!   never by an absolute path.
+//! - **What it leaves out.** Code under `cfg(test)`, and code under the bench builds' flags and
+//!   the stack measurement's (TASKS items 112 and 127; only the files xtask's `bench.rs` lists
+//!   may name them), which runs on real machines in those builds but is not linted by `check`
+//!   either. The kernel binary's own files under `framekernel/frame/entry/` count as
+//!   `framekernel`'s, since that package builds them.
 //! - **What fails it.** A build that fails, a counted lint denied included: Clippy's errors are
 //!   printed and the run stops. And any message but a counted lint's warning, the summary of a
 //!   crate's warnings, and the one warning `cargo xtask` expects on the kernel's target
