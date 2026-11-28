@@ -2634,7 +2634,8 @@ fn memory_goes_with_the_last_thread(
     else {
         return false;
     };
-    // The second thread ends and is reaped here while the first still runs in the space.
+    // The second thread ends and is reaped, here or wherever it ran last (it may move since TASKS
+    // item 100), while the first still runs in the space.
     sched::yield_until(|| second.termination().raised(), tsc_hz, 5);
     let second_ended = second.termination().raised();
     sched::reap();

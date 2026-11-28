@@ -689,9 +689,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         }
     }
 
-    // What the phases found is dropped before the heap is counted again: the pull phase's set is
-    // on it.
-    drop(directed);
+    // What the pull phase found is dropped before the heap is counted again: its set is on it.
     drop(pulls);
     let settled_after = sched::settle(tsc_hz);
     sched::yield_until(|| counts() == before, tsc_hz, 2);
