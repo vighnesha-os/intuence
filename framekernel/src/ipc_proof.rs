@@ -47,7 +47,8 @@ use crate::handles::{GENERATION_BITS, Need};
 use crate::ipc::{self, Object};
 use crate::launch::{self, Given};
 use crate::process::{
-    BOOT_PROOF_PRINCIPAL, Ending, Limits, MemoryLimits, ObjectLimits, Process, ThreadObject,
+    BOOT_PROOF_PRINCIPAL, Ending, Limits, MemoryLimits, ObjectLimits, Placement, Process,
+    ThreadObject,
 };
 use crate::runqueue::QueueError;
 use crate::{memory, sched, syscall, time};
@@ -516,7 +517,8 @@ fn await_end(process: &Process, tsc_hz: u64, seconds: u64) -> bool {
 /// In both the thread wakes and nothing is lost, and no IPI crosses processors, so a count of
 /// crossings would be 0 with nothing wrong. Once the thread is blocked on `cpu`, a wake-up from
 /// another processor makes it ready and sends the IPI on every schedule
-/// (`sched::user_thread_blocked`): nothing else wakes a thread whose wait has no deadline and
+/// (`sched::user_thread_blocked`, which looks on `cpu` alone, so each caller starts the thread
+/// pinned there: TASKS item 100): nothing else wakes a thread whose wait has no deadline and
 /// whose object no one else signals, and a thread not declared movable stays on its processor.
 ///
 /// **For a process with one thread, whose first call is the wait** (the review of TASKS item
@@ -723,9 +725,12 @@ fn ping_pong(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) 
     let told = write_param(&ping, 0, ha) && write_param(&pong, 0, hb);
     let wakes_before = ipc::cross_cpu_wakes();
     let start = cpu::rdtsc();
+    // Pinned where they start (the coordinating session's ruling on TASKS item 100's round, 2026-11-28, case 4): the case's subject is wake-ups that cross
+    // processors, which two processes moved onto one processor would never make, and its
+    // round-trip figure stays comparable as a trend.
     if !told
-        || Process::start_thread(&pong, far, CODE, STACK + PAGE, 0).is_err()
-        || Process::start_thread(&ping, bsp, CODE, STACK + PAGE, 0).is_err()
+        || Process::start_thread_pinned(&pong, far, CODE, STACK + PAGE, 0).is_err()
+        || Process::start_thread_pinned(&ping, bsp, CODE, STACK + PAGE, 0).is_err()
     {
         return false;
     }
@@ -1632,7 +1637,12 @@ fn exit_closes(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64
             return false;
         };
         let wakes_before = ipc::cross_cpu_wakes();
-        let Ok(peer) = Process::start_thread(&waiter, far, CODE, STACK + PAGE, SCRIPT) else {
+        // Both pinned where they start (the coordinating session's ruling on TASKS item 100's round, 2026-11-28, cases 2 and 5): the case's subject is a
+        // wake-up that crosses processors, which an ending process moved onto its peer's
+        // processor does not make (TASKS item 100's round, on-65-idle-2), and `blocked_in_wait`
+        // looks for the peer on `far` alone.
+        let Ok(peer) = Process::start_thread_pinned(&waiter, far, CODE, STACK + PAGE, SCRIPT)
+        else {
             return false;
         };
         // The peer must be blocked in `wait_one` before the other process starts (TASKS item
@@ -1640,7 +1650,7 @@ fn exit_closes(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64
         // schedule. If it never blocks, that is the case's failure, said on its line; the other
         // process is started all the same, so that both end and nothing of them stays.
         let peer_blocked = blocked_in_wait(&waiter, &peer, far, tsc_hz);
-        if Process::start_thread(&ender, bsp, CODE, STACK + PAGE, SCRIPT).is_err() {
+        if Process::start_thread_pinned(&ender, bsp, CODE, STACK + PAGE, SCRIPT).is_err() {
             return false;
         }
         let ended = await_end(&ender, tsc_hz, 10) && await_end(&waiter, tsc_hz, 10);
@@ -2066,6 +2076,18 @@ fn start_program(
     image: Option<Image>,
     rdi: u64,
 ) -> Option<ObjectRef<Process>> {
+    start_program_placed(com1, bsp, program, image, rdi, Placement::Movable)
+}
+
+/// As [`start_program`], its thread placed as `placement` says (TASKS item 100).
+fn start_program_placed(
+    com1: &mut Console,
+    bsp: CpuIndex,
+    program: &str,
+    image: Option<Image>,
+    rdi: u64,
+    placement: Placement,
+) -> Option<ObjectRef<Process>> {
     let Some(image) = image else {
         not_run(com1, program, NotRun::Image);
         return None;
@@ -2074,7 +2096,11 @@ fn start_program(
         not_run(com1, program, NotRun::Process);
         return None;
     };
-    if let Err(error) = Process::start_thread(&process, bsp, CODE, STACK + PAGE, rdi) {
+    let started = match placement {
+        Placement::Movable => Process::start_thread(&process, bsp, CODE, STACK + PAGE, rdi),
+        Placement::Pinned => Process::start_thread_pinned(&process, bsp, CODE, STACK + PAGE, rdi),
+    };
+    if let Err(error) = started {
         not_run(com1, program, NotRun::Thread(error));
         return None;
     }
@@ -2229,7 +2255,17 @@ fn abi_and_entry(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     // A program that single-steps itself ends by #DB, which arrives on its own interrupt
     // stack: a debug exception can come with no usable kernel stack (see `cpu::init`).
     let step = proof_programs::step();
-    let Some(process) = start_program(com1, bsp, "single-step", Image::new(LIMITS, step), 0) else {
+    // Pinned to the boot processor (the coordinating session's ruling on TASKS item 100's round, 2026-11-28, case 1): the frame is judged against the boot
+    // processor's own debug stack. Judging it against the debug stack of whichever processor
+    // took the #DB would test every processor's IST, a better test and a candidate of its own.
+    let Some(process) = start_program_placed(
+        com1,
+        bsp,
+        "single-step",
+        Image::new(LIMITS, step),
+        0,
+        Placement::Pinned,
+    ) else {
         return false;
     };
     let ended = await_end(&process, tsc_hz, 5);
@@ -2429,14 +2465,16 @@ fn process_terminated(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_
             return false;
         };
         let wakes_before = ipc::cross_cpu_wakes();
-        let Ok(waiting) = Process::start_thread(&waiter, far, CODE, STACK + PAGE, SCRIPT) else {
+        // Both pinned where they start (the coordinating session's ruling on TASKS item 100's round, 2026-11-28, cases 3 and 5), as `exit_closes`' are.
+        let Ok(waiting) = Process::start_thread_pinned(&waiter, far, CODE, STACK + PAGE, SCRIPT)
+        else {
             return false;
         };
         // As `exit_closes` (TASKS item 134): the waiter must be blocked in `wait_one` before the
         // process it waits on starts, so that `TERMINATED`'s wake-up, raised where that process's
         // last thread is reaped, on the boot processor, crosses processors on every schedule.
         let waiter_blocked = blocked_in_wait(&waiter, &waiting, far, tsc_hz);
-        if Process::start_thread(&ender, bsp, CODE, STACK + PAGE, SCRIPT).is_err() {
+        if Process::start_thread_pinned(&ender, bsp, CODE, STACK + PAGE, SCRIPT).is_err() {
             return false;
         }
         let done = await_end(&ender, tsc_hz, 10) && await_end(&waiter, tsc_hz, 10);

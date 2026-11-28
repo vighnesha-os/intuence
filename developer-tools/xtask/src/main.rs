@@ -4727,7 +4727,7 @@ fn events_ports_markers() -> Vec<String> {
         "origin-kernel: ports: a process given no quota can make no event and no port: true".into(),
         "origin-kernel: ports: a thread in port_wait through a handle another thread closes ends canceled, while a duplicate keeps the port open and empty: true".into(),
         "origin-kernel: ports: a binder that exits while another process holds the port leaves its 2 bindings as canceled packets, still charged to it (2 after its exit, 0 once the holder read them): true".into(),
-        "origin-kernel: ports: 30 round trips between ".into(),
+        "origin-kernel: ports: 30 round trips by two processes started on ".into(),
         " us each (QEMU, through the script interpreter, no budget): true".into(),
         "origin-kernel: ports: a bind, a signal that delivers it, a take and a clear took ".into(),
         " ns together (QEMU, the kernel's own calls, 1000 times, no budget): true".into(),

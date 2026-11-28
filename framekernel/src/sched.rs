@@ -1452,7 +1452,8 @@ pub(crate) fn held_on(thread: ThreadRef, cpu: CpuIndex) -> bool {
 ///
 /// For a boot proof that starts a waker only once its peer has blocked, so that whether the
 /// wake-up crosses processors does not depend on the schedule (TASKS item 134; ADR-0013 R1(b)).
-/// It holds for a thread that stays on `cpu`: one not declared movable. Read only. The record's
+/// It holds for a thread that stays on `cpu`: since TASKS item 100, one its starter pinned there by
+/// hard affinity, which each caller names with its reason. Read only. The record's
 /// state is locked under the queue's lock, the order a spawn takes them in. No switch, wake-up or
 /// block calls it.
 pub(crate) fn user_thread_blocked(
@@ -1828,19 +1829,36 @@ pub(crate) fn spawn(
 /// Creates a user thread in `user` on processor `cpu`: it enters ring 3 at `rip` with the
 /// stack pointer `rsp` and `rdi` in RDI, every other register zero, the first time it is
 /// scheduled (there is no kernel half to the thread until it enters the kernel).
+///
+/// `declared`: [`Declared::Balanced`], hard affinity any and taken by balancing, as every user
+/// thread is since TASKS item 100 (ADR-0020 S2: user threads were held pinned only until S3's
+/// conversion of the system-call paths, which TASKS item 93 made); or [`Declared::Pinned`], for a
+/// starter that pins it to `cpu` ([`crate::process::Placement`]). A balanced one spawned onto the
+/// spawner's own processor may wait there at once, so that processor looks for an idle one to
+/// kick, as [`spawn_balanced`] does.
 pub(crate) fn spawn_user(
     cpu: CpuIndex,
     user: ObjectRef<UserContext>,
     rip: u64,
     rsp: u64,
     rdi: u64,
+    declared: Declared,
 ) -> Result<usize, QueueError> {
-    spawn_with(
+    let slot = spawn_with_parts(
         cpu,
         ThreadStart::User { rip, rsp, rdi },
         crate::runqueue::DEFAULT_WEIGHT,
         Some(user),
-    )
+        declared,
+        FpuArea::new,
+        GuardedStack::publish_first_frame,
+    )?;
+    if declared == Declared::Balanced
+        && let Ok(index) = u32::try_from(cpu.get())
+    {
+        without_interrupts_here(|here| pull::made_ready_here(index, here));
+    }
+    Ok(slot)
 }
 
 /// As [`spawn`], declaring the thread movable (ADR-0020 S2, point 1; TASKS item 96, the coordinating
@@ -1864,10 +1882,10 @@ pub(crate) fn spawn_movable(
 
 /// As [`spawn_movable`], declaring the thread one that balancing may take (ADR-0020 S7; TASKS
 /// item 98, the coordinating session's ruling Q10): an idle processor may pull it, and the
-/// processor that holds it kicks one when it waits ([`pull`]). Only the proofs' own threads are
-/// declared so. The declaration stays beside the hard affinity, which cannot say "moved by a
-/// directed move but never pulled" (the coordinating session's ruling Q4 on TASKS item 100's
-/// contract).
+/// processor that holds it kicks one when it waits ([`pull`]). Kernel threads so declared are the
+/// proofs' own; user threads are declared so by [`spawn_user`] (TASKS item 100). The declaration
+/// stays beside the hard affinity, which cannot say "moved by a directed move but never pulled"
+/// (the coordinating session's ruling Q4 on TASKS item 100's contract).
 ///
 /// Spawned onto the spawner's own processor, it may wait there at once, so that processor looks
 /// for an idle one to kick (k4).
@@ -1894,7 +1912,8 @@ pub(crate) fn spawn_balanced(
 /// What a spawner declares of its thread (ADR-0020 S2, S7 and S11), and the hard affinity it gives:
 /// pinned to its processor, `Pinned` of it, as every kernel thread is unless declared otherwise
 /// (the coordinating session's ruling Q13 on TASKS item 100); movable by a directed move alone,
-/// `Any` (TASKS item 96); or one that balancing may take as well, `Any` (TASKS item 98).
+/// `Any` (TASKS item 96); or one that balancing may take as well, `Any` (TASKS item 98), as every
+/// user thread is since TASKS item 100 unless its starter pins it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Declared {
     Pinned,
@@ -3339,8 +3358,9 @@ pub(crate) fn prove(
         crate::ipc_proof::prove_kernel_bound(com1, cpus, bsp, tsc_hz),
     );
     // Moves between processors (TASKS item 96; the contract's §3, the ruling's Q10), last: their
-    // threads are the only movable ones, and every one has ended and been reaped before the next
-    // proof starts. The processors online and their FPU flags come with `online` (Q16).
+    // threads are the only kernel threads that move, and every one has ended and been reaped
+    // before the next proof starts. User threads have moved in the proofs before them since TASKS
+    // item 100. The processors online and their FPU flags come with `online` (Q16).
     proofs.record(
         Proof::MigrationIntegrity,
         crate::migration_proof::prove_integrity(flow, com1, online, tsc_hz),

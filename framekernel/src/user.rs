@@ -86,10 +86,17 @@ fn build(program: &[u8]) -> Option<Process> {
     Some(p)
 }
 
-/// Starts `program` on `cpu` and returns its process.
+/// Starts `program` on `cpu` and returns its process. Its thread may then run on any processor.
 fn start(program: &[u8], cpu: CpuIndex) -> Option<ObjectRef<Process>> {
     let process = ObjectRef::try_new(build(program)?).ok()?;
     Process::start_thread(&process, cpu, CODE, STACK + PAGE, 0).ok()?;
+    Some(process)
+}
+
+/// As [`start`], its thread pinned to `cpu` by its hard affinity (TASKS item 100).
+fn start_pinned(program: &[u8], cpu: CpuIndex) -> Option<ObjectRef<Process>> {
+    let process = ObjectRef::try_new(build(program)?).ok()?;
+    Process::start_thread_pinned(&process, cpu, CODE, STACK + PAGE, 0).ok()?;
     Some(process)
 }
 
@@ -203,7 +210,13 @@ fn concurrent(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     // stack, and halts if not (TASKS item 77): the count shows the check ran here.
     let landed = crate::cpu::landings_checked();
     let top = STACK + PAGE;
-    let (Some(a), Some(b)) = (start(&spinner(1, top), bsp), start(&spinner(2, top), bsp)) else {
+    // Both pinned to the boot processor (the coordinating session's ruling on TASKS item 100's round, 2026-11-28, case 7): the case shows TSS.RSP0
+    // following the switches between two user threads on one processor, which two threads run
+    // in parallel never make.
+    let (Some(a), Some(b)) = (
+        start_pinned(&spinner(1, top), bsp),
+        start_pinned(&spinner(2, top), bsp),
+    ) else {
         return false;
     };
     sched::yield_until(|| a.ending().is_some() && b.ending().is_some(), tsc_hz, 10);

@@ -1050,7 +1050,12 @@ pub(crate) fn prove_entry_flags(
             args: &[b"flags"],
             env: &[],
         };
-        let launched = launch::start_program(loaded, given, cpu).ok()?;
+        // Pinned to the processor it is read on (the coordinating session's ruling on TASKS item 100's round, 2026-11-28, case 8): the line says
+        // one reading is the boot processor's and the other another's, and a program started on
+        // one may otherwise run its first instruction on a third.
+        let launched =
+            launch::start_program_with(loaded, given, cpu, crate::process::Placement::Pinned)
+                .ok()?;
         await_end(&launched.process, tsc_hz, 5);
         let reports = launched.process.reports();
         (launched.process.ending() == Some(Ending::Exited(FLAGS_REPORTED)) && reports.len() == 1)

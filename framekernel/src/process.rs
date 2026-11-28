@@ -479,6 +479,17 @@ const _: () = {
 };
 
 /// One process.
+/// Where a user thread may run (ADR-0020 S2 and S11; TASKS item 100).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Placement {
+    /// Any processor, and balancing may take it: every user thread's, unless its starter pins it.
+    Movable,
+    /// Only the processor it is started on, by hard affinity: for a boot proof whose condition
+    /// rests on its thread's processor, each caller naming why (the coordinating session's ruling
+    /// on TASKS item 100's round, 2026-11-28).
+    Pinned,
+}
+
 pub(crate) struct Process {
     /// Unique for the boot and never reused (ADR-0005 C1). Grants nothing.
     id: u64,
@@ -838,6 +849,8 @@ impl Process {
     /// Starts a thread of this process on processor `cpu`, at the user address `rip` with
     /// the stack pointer `rsp` and `rdi` as its RDI; every other register is zero. Gives back
     /// the thread, as handles name it. Refused once the process has ended.
+    ///
+    /// The thread starts on `cpu` and may then run on any processor ([`Placement::Movable`]).
     pub(crate) fn start_thread(
         process: &ObjectRef<Self>,
         cpu: CpuIndex,
@@ -846,11 +859,24 @@ impl Process {
         rdi: u64,
     ) -> Result<ObjectRef<ThreadObject>, QueueError> {
         let thread = ObjectRef::try_new(ThreadObject::new()).map_err(|_| QueueError::Full)?;
-        Self::start_thread_as(process, cpu, rip, rsp, rdi, thread)
+        Self::start_thread_as(process, cpu, rip, rsp, rdi, thread, Placement::Movable)
+    }
+
+    /// As [`Process::start_thread`], the thread pinned to `cpu` by its hard affinity
+    /// ([`Placement::Pinned`]). Each caller names why its case rests on where the thread runs.
+    pub(crate) fn start_thread_pinned(
+        process: &ObjectRef<Self>,
+        cpu: CpuIndex,
+        rip: u64,
+        rsp: u64,
+        rdi: u64,
+    ) -> Result<ObjectRef<ThreadObject>, QueueError> {
+        let thread = ObjectRef::try_new(ThreadObject::new()).map_err(|_| QueueError::Full)?;
+        Self::start_thread_as(process, cpu, rip, rsp, rdi, thread, Placement::Pinned)
     }
 
     /// As [`Process::start_thread`], as the thread `thread`, made before it runs: the launch
-    /// path names it in the start record first.
+    /// path names it in the start record first. `placement`: where it may run.
     pub(crate) fn start_thread_as(
         process: &ObjectRef<Self>,
         cpu: CpuIndex,
@@ -858,6 +884,7 @@ impl Process {
         rsp: u64,
         rdi: u64,
         thread: ObjectRef<ThreadObject>,
+        placement: Placement,
     ) -> Result<ObjectRef<ThreadObject>, QueueError> {
         // Counted before it takes anything, and before it can run, so that its own end always
         // finds itself counted. While it is counted the process cannot end, and its last reaping
@@ -880,7 +907,11 @@ impl Process {
             return Err(QueueError::Full);
         };
         let thread = user.thread.clone();
-        match sched::spawn_user(cpu, user, rip, rsp, rdi) {
+        let declared = match placement {
+            Placement::Movable => sched::Declared::Balanced,
+            Placement::Pinned => sched::Declared::Pinned,
+        };
+        match sched::spawn_user(cpu, user, rip, rsp, rdi, declared) {
             Ok(_) => Ok(thread),
             Err(e) => {
                 // The scheduler has dropped the context, and this thread's reference with it.

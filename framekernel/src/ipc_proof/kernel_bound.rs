@@ -553,7 +553,10 @@ fn objects_go_with_the_space(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> 
     };
     let both = ROOT.left();
     let freed = userspace::spaces_freed();
-    let started = Process::start_thread(&process, bsp, CODE, STACK + PAGE, SCRIPT).is_ok();
+    // Pinned to this processor (found by TASKS item 100's first boots, beside the coordinating session's ruling on TASKS item 100's round, 2026-11-28): P's thread
+    // must end here, where only this proof reaps it. Moved elsewhere, it is reaped there at once,
+    // and its space goes before the payment is judged out.
+    let started = Process::start_thread_pinned(&process, bsp, CODE, STACK + PAGE, SCRIPT).is_ok();
     // Yield to P's thread without reaping it: `sched::yield_until` would reap.
     let start = cpu::rdtsc();
     while process.ending().is_none() && cpu::rdtsc().wrapping_sub(start) < tsc_hz * 5 {
