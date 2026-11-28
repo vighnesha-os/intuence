@@ -11216,6 +11216,84 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         );
     }
 
+    /// TASKS item 153 made `divisor_for` judge its 2 % on the exact rate, where it had judged the
+    /// rate rounded down to a whole baud. That moves only the decision at the 2 % edge, and this
+    /// shows it moves no divisor a boot programs, in place of `boot-matrix` (the coordinating
+    /// session's ruling). QEMU's firmware publishes no SPCR, so every SPCR a boot sees, in
+    /// `boot-console`, `boot-test`, `boot-matrix` and the bench scenarios, is one of these
+    /// `spcr_table`s: revision 2, a configured 115,200 baud, no clock. The one pair they bring
+    /// to `divisor_for` is 115,200 baud on the PC's 1.8432 MHz clock (the SPCR's rule for a UART
+    /// in I/O space whose latch the firmware left at 0); the other configured rates are checked
+    /// too.
+    #[test]
+    fn the_boots_spcr_divisors_are_unchanged_by_the_exact_rule() {
+        use framekernel::serial::{INPUT_CLOCK_HZ, LineSetup, divisor_for};
+        use framekernel::spcr::{self, UartAddress};
+        /// `divisor_for` as it was before TASKS item 153.
+        fn before(baud: u32, clock_hz: u32) -> Option<u16> {
+            let per_tick = u64::from(baud).checked_mul(16)?;
+            if per_tick == 0 || clock_hz == 0 {
+                return None;
+            }
+            let clock = u64::from(clock_hz);
+            let divisor = (clock + per_tick / 2) / per_tick;
+            if divisor == 0 || divisor > u64::from(u16::MAX) {
+                return None;
+            }
+            let actual = clock / (16 * divisor);
+            (actual.abs_diff(u64::from(baud)) * 50 <= u64::from(baud)).then_some(divisor as u16)
+        }
+        let mut ram = [0u8; 12];
+        ram[1] = 32;
+        ram[3] = 3;
+        ram[4..12].copy_from_slice(&0x0100_0000u64.to_le_bytes());
+        let fixtures = [
+            (
+                "COM2, boot-console's and the bench's",
+                spcr_table(0, gas_io(SPCR_PORT), 7),
+            ),
+            ("COM1", spcr_table(0, gas_io(0x3F8), 7)),
+            ("COM4", spcr_table(0, gas_io(0x2E8), 7)),
+            ("COM2, padded past what the loader reads", long_spcr_table()),
+            ("registers in RAM", spcr_table(0x12, ram, 7)),
+        ];
+        let mut pairs = 0;
+        for (name, table) in &fixtures {
+            let parsed = spcr::parse(table).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            assert_eq!(
+                (parsed.baud, parsed.clock_hz),
+                (Some(115_200), None),
+                "{name}"
+            );
+            for latch in [0, 1, 12] {
+                let setup = parsed.line_setup(latch);
+                let asked = match parsed.address {
+                    UartAddress::Port(_) if latch == 0 => Some(INPUT_CLOCK_HZ),
+                    _ => None,
+                };
+                match asked {
+                    Some(hz) => {
+                        assert_eq!(divisor_for(115_200, hz), before(115_200, hz), "{name}");
+                        assert_eq!(setup, LineSetup::Divisor(1), "{name}, latch {latch}");
+                        pairs += 1;
+                    }
+                    None => assert_eq!(setup, LineSetup::Keep, "{name}, latch {latch}"),
+                }
+            }
+        }
+        assert_eq!(
+            pairs, 4,
+            "the fixtures in I/O space, each with the latch at 0"
+        );
+        for baud in [9_600, 19_200, 57_600, 115_200] {
+            assert_eq!(
+                divisor_for(baud, INPUT_CLOCK_HZ),
+                before(baud, INPUT_CLOCK_HZ),
+                "{baud} baud"
+            );
+        }
+    }
+
     fn long_lines() -> String {
         LONG_LINES
             .iter()
