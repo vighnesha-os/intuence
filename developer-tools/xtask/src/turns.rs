@@ -19,12 +19,28 @@
 //!   a minute.
 //! - **Anything can take a turn:** `cargo xtask exclusive -- <command> [args...]` runs a command
 //!   under the lock, so scripts that call cargo directly can wait their turn too.
+//! - **Waiters are served in the order they asked** (TASKS item 117). Beside the lock file are a
+//!   counter, `origin-xtask-turn.ticket`, and a queue, `origin-xtask-turn.queue/`, which holds a
+//!   file for each waiting process. Each file is named by its ticket's number, and the waiter
+//!   keeps it locked for as long as it waits. A waiter tries the lock only once no live ticket is
+//!   below its own. It then tries it every [`POLL`], as every waiter did before the queue, and
+//!   once it holds it, gives its ticket up. A waiter that finds nobody ahead tries the lock at
+//!   once, so an idle machine costs nothing.
+//! - **A waiter that ends without its turn gives up its place.** A ticket whose lock is free
+//!   belongs to a process that has ended, however it ended, and the next waiter to look removes
+//!   it. Nothing rests on process IDs, which the system reuses.
+//! - **Waiters built before the queue** (an `xtask` from a tree without TASKS item 117) only poll
+//!   the lock. They and the queue's first waiter race for it at each release, so to them the
+//!   whole queue counts as one waiter: no deadlock, and neither kind is shut out. An old process
+//!   that takes the lock again within one poll of letting it go can win every time, as it could
+//!   before the queue. A session's next `cargo xtask` starts later than that (TASKS item 117's
+//!   entry has the figures).
 //!
 //! On CI each job has its runner to itself, so the lock is never contended there.
 
 use std::fmt::Write as _;
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
@@ -40,8 +56,11 @@ pub(crate) const HELD: &str = "ORIGIN_XTASK_LOCK_HELD";
 const FILE_NAME: &str = "origin-xtask-turn.lock";
 /// How often a waiter says that it is still waiting.
 const REPORT_EVERY: Duration = Duration::from_secs(60);
-/// How often a waiter tries the lock again.
+/// How often a waiter looks at the queue and, once it is first, tries the lock again.
 const POLL: Duration = Duration::from_millis(200);
+/// How the name of a file in the queue starts while its ticket is being made, before it is
+/// renamed to its number.
+const MAKING: &str = ".new-";
 
 /// The process whose turn this process runs in, once it has one: itself, or the parent that
 /// passed [`HELD`]. What [`pass`] hands on.
@@ -206,6 +225,169 @@ fn lock_path() -> PathBuf {
     }
 }
 
+/// The counter beside the lock file `lock`: the next ticket's number. Its own lock is the guard
+/// under which tickets are handed out.
+fn counter_path(lock: &Path) -> PathBuf {
+    lock.with_extension("ticket")
+}
+
+/// The queue beside the lock file `lock`: one file for each waiting process, named by its ticket.
+fn queue_dir(lock: &Path) -> PathBuf {
+    lock.with_extension("queue")
+}
+
+/// A place in the queue: this process's file there, locked for as long as it waits.
+///
+/// `std` opens every file with `O_CLOEXEC`, so no program this process starts inherits the
+/// descriptor or the lock with it, and the lock ends with this process, however it ends. The same
+/// holds for the counter's lock and for the lock file itself.
+#[derive(Debug)]
+struct Ticket {
+    number: u64,
+    path: PathBuf,
+    file: File,
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+        let _ = self.file.unlock();
+    }
+}
+
+/// The numbers of the tickets in the queue `dir`.
+fn numbered(dir: &Path) -> std::io::Result<Vec<u64>> {
+    let mut numbers = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        if let Some(number) = entry?
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse::<u64>().ok())
+        {
+            numbers.push(number);
+        }
+    }
+    Ok(numbers)
+}
+
+/// Gives this process a ticket at the back of the queue beside `lock`, with `record` in it.
+fn take_ticket(lock: &Path, record: &str) -> std::io::Result<Ticket> {
+    let dir = queue_dir(lock);
+    std::fs::create_dir_all(&dir)?;
+    let mut counter = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(counter_path(lock))?;
+    // The guard, held only while one ticket is handed out, and let go when `counter` is dropped.
+    counter.lock()?;
+    let mut text = String::new();
+    counter.read_to_string(&mut text)?;
+    // Never a number in use, whatever the counter holds.
+    let mut number = text.trim().parse::<u64>().unwrap_or(0);
+    for found in numbered(&dir)? {
+        number = number.max(found.checked_add(1).ok_or_else(full)?);
+    }
+    let next = number.checked_add(1).ok_or_else(full)?;
+    // A ticket half made is debris: tickets are made only under the guard, which this process
+    // holds.
+    for entry in std::fs::read_dir(&dir)? {
+        let entry = entry?;
+        if entry.file_name().to_string_lossy().starts_with(MAKING) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    // Made under another name, locked, then renamed: nobody sees a ticket that is not locked.
+    let making = dir.join(format!("{MAKING}{}", std::process::id()));
+    let path = dir.join(number.to_string());
+    let made = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&making)
+        .and_then(|mut file| {
+            file.lock()?;
+            file.write_all(record.as_bytes())?;
+            file.flush()?;
+            std::fs::rename(&making, &path)?;
+            Ok(file)
+        });
+    let file = match made {
+        Ok(file) => file,
+        Err(e) => {
+            let _ = std::fs::remove_file(&making);
+            return Err(e);
+        }
+    };
+    let ticket = Ticket { number, path, file };
+    counter.set_len(0)?;
+    counter.seek(SeekFrom::Start(0))?;
+    counter.write_all(next.to_string().as_bytes())?;
+    counter.flush()?;
+    Ok(ticket)
+}
+
+/// The error of a counter at its largest value.
+fn full() -> std::io::Error {
+    std::io::Error::other("the queue's ticket counter is at its largest value")
+}
+
+/// What the queue holds ahead of one ticket.
+#[derive(Debug, Default)]
+struct Ahead {
+    /// The live tickets below it.
+    count: usize,
+    /// The record in the first of them.
+    first: Holder,
+}
+
+impl Ahead {
+    /// What a waiter adds to its report: nothing if nobody is ahead of it.
+    fn describe(&self) -> String {
+        match (self.count, self.first.pid) {
+            (0, _) => String::new(),
+            (count, Some(pid)) => format!(
+                "; {count} waiting ahead, the first process {pid} in {}",
+                self.first.worktree
+            ),
+            (count, None) => format!("; {count} waiting ahead"),
+        }
+    }
+}
+
+/// The tickets in the queue `dir` below `mine`, each looked at: a live one counted, and a dead one,
+/// whose lock is free because its process has ended, removed.
+fn ahead(dir: &Path, mine: u64) -> std::io::Result<Ahead> {
+    let mut below = numbered(dir)?;
+    below.retain(|&number| number < mine);
+    below.sort_unstable();
+    let mut ahead = Ahead::default();
+    for number in below {
+        let path = dir.join(number.to_string());
+        let mut file = match File::open(&path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        };
+        match file.try_lock() {
+            // The system let its lock go: the process ended without its turn.
+            Ok(()) => {
+                let _ = std::fs::remove_file(&path);
+            }
+            Err(TryLockError::WouldBlock) => {
+                if ahead.count == 0 {
+                    ahead.first = Holder::read(&mut file);
+                }
+                ahead.count += 1;
+            }
+            Err(TryLockError::Error(e)) => return Err(e),
+        }
+    }
+    Ok(ahead)
+}
+
 /// Takes this process's turn on the machine for `command`, waiting for it if another run
 /// has it, or goes on inside its parent's turn (see the module documentation).
 pub(crate) fn take(command: &str) -> Result<Turn> {
@@ -225,6 +407,7 @@ fn take_at(
     inherited: Option<&str>,
     out: &mut dyn Write,
 ) -> Result<Turn> {
+    let failed = |e: std::io::Error| format!("{}: {e}", path.display());
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
@@ -234,62 +417,74 @@ fn take_at(
         .create(true)
         .truncate(false)
         .open(path)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-    match file.try_lock() {
-        Ok(()) => {}
-        Err(TryLockError::WouldBlock) => {
-            // Inside the turn of the process that holds it: a child of that run.
-            let parent = inherited.and_then(|value| value.parse::<u32>().ok());
-            if let Some(parent) = parent
-                && Holder::read(&mut file).pid == Some(parent)
-            {
-                let _ = TURN_OF.set(parent);
-                return Ok(Turn { file: None });
+        .map_err(failed)?;
+    // Inside the turn of the process that holds it: a child of that run, which takes no ticket.
+    // Without the variable the lock is not touched before a ticket is held, so nobody steps past
+    // the queue in the moment after a turn ends.
+    if let Some(parent) = inherited.and_then(|value| value.parse::<u32>().ok()) {
+        match file.try_lock() {
+            // Free, so there is no parent's turn to run in: let it go again and queue like anyone.
+            Ok(()) => file.unlock().map_err(failed)?,
+            Err(TryLockError::WouldBlock) => {
+                if Holder::read(&mut file).pid == Some(parent) {
+                    let _ = TURN_OF.set(parent);
+                    return Ok(Turn { file: None });
+                }
             }
-            wait(&mut file, out).map_err(|e| format!("{}: {e}", path.display()))?;
+            Err(TryLockError::Error(e)) => return Err(failed(e)),
         }
-        Err(TryLockError::Error(e)) => return Err(format!("{}: {e}", path.display())),
     }
+    // The ticket's record says when this process asked; the lock file's, when its turn began.
+    let ticket = take_ticket(path, &Holder::this(command).record()).map_err(failed)?;
+    wait(&mut file, &queue_dir(path), ticket.number, out).map_err(failed)?;
     let record = Holder::this(command).record();
     file.set_len(0)
         .and_then(|()| file.seek(SeekFrom::Start(0)))
         .and_then(|_| file.write_all(record.as_bytes()))
         .and_then(|()| file.flush())
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+        .map_err(failed)?;
+    // The turn is held and its record written: the next waiter in the queue may try for it.
+    drop(ticket);
     let _ = TURN_OF.set(std::process::id());
     Ok(Turn { file: Some(file) })
 }
 
-/// Waits for the lock, saying who has it once and then about once a minute.
-fn wait(file: &mut File, out: &mut dyn Write) -> std::io::Result<()> {
+/// Waits until no live ticket in the queue `dir` is below `mine`, then for the lock, trying it
+/// every [`POLL`] as every waiter did before the queue. It says who has the machine once and then
+/// about once a minute. With nobody ahead it tries the lock at once.
+fn wait(file: &mut File, dir: &Path, mine: u64, out: &mut dyn Write) -> std::io::Result<()> {
     let started = Instant::now();
     let mut last_said: Option<Instant> = None;
     loop {
-        match file.try_lock() {
-            Ok(()) => {
-                if last_said.is_some() {
-                    let _ = writeln!(
-                        out,
-                        "xtask: the machine is free after {} s of waiting: going on",
-                        started.elapsed().as_secs()
-                    );
+        let ahead = ahead(dir, mine)?;
+        if ahead.count == 0 {
+            match file.try_lock() {
+                Ok(()) => {
+                    if last_said.is_some() {
+                        let _ = writeln!(
+                            out,
+                            "xtask: the machine is free after {} s of waiting: going on",
+                            started.elapsed().as_secs()
+                        );
+                    }
+                    return Ok(());
                 }
-                return Ok(());
+                Err(TryLockError::WouldBlock) => {}
+                Err(TryLockError::Error(e)) => return Err(e),
             }
-            Err(TryLockError::WouldBlock) => {}
-            Err(TryLockError::Error(e)) => return Err(e),
         }
         if last_said.is_none_or(|said| said.elapsed() >= REPORT_EVERY) {
             let holder = Holder::read(file);
             let _ = writeln!(
                 out,
-                "xtask: {} for the machine: {}",
+                "xtask: {} for the machine: {}{}",
                 if last_said.is_none() {
                     "waiting".to_string()
                 } else {
                     format!("still waiting, {} min,", started.elapsed().as_secs() / 60)
                 },
-                holder.describe(now())
+                holder.describe(now()),
+                ahead.describe()
             );
             let _ = out.flush();
             last_said = Some(Instant::now());
