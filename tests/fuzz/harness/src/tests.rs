@@ -207,20 +207,14 @@ fn the_nversion_built_inputs_are_current() {
 
 // ------------------------------------------------------------------ mldsa65 (TASKS item 153)
 
-/// T1: every committed ML-DSA-65 vector verifies through the target's own entry, and the
-/// oracle passes it.
+/// T1: every committed ML-DSA-65 vector verifies through the target's own entry, and its oracle
+/// passes it.
 #[test]
 fn every_committed_mldsa65_vector_verifies_through_the_target() {
     let v = crate::mldsa::vectors();
     for (i, vector) in v.signatures.iter().enumerate() {
         let data = crate::mldsa::seed(vector);
-        // The target's own entry: its oracle passes the vector.
-        crate::mldsa::exercise(&data);
-        assert_eq!(
-            crate::mldsa::judge(&data, &v.signatures),
-            Some(Ok(())),
-            "vector {i}"
-        );
+        assert_eq!(crate::mldsa::exercise(&data), Some(Ok(())), "vector {i}");
     }
     println!(
         "mldsa65: {} committed signatures verified",
@@ -228,8 +222,8 @@ fn every_committed_mldsa65_vector_verifies_through_the_target() {
     );
 }
 
-/// T2: a byte changed in c̃, in z and in the hint of each vector is refused, and the oracle
-/// passes the refusal.
+/// T2: a byte changed in c̃, in z and in the hint of each vector is refused through the target's
+/// own entry, and its oracle passes the refusal.
 #[test]
 fn a_changed_mldsa65_signature_is_refused() {
     let v = crate::mldsa::vectors();
@@ -244,7 +238,7 @@ fn a_changed_mldsa65_signature_is_refused() {
         ] {
             let mut t = data.clone();
             t[at] ^= 0x01;
-            let verdict = crate::mldsa::judge(&t, &v.signatures);
+            let verdict = crate::mldsa::exercise(&t);
             assert!(matches!(verdict, Some(Err(_))), "byte {at}: {verdict:?}");
         }
     }
@@ -281,10 +275,9 @@ fn the_mldsa65_control_s_plant_is_reachable() {
     let z = 2 + vector.context.len() + crate::mldsa::CHALLENGE_BYTES;
     data[z] ^= 0x01;
     assert_eq!(
-        crate::mldsa::judge(&data, &v.signatures),
+        crate::mldsa::exercise(&data),
         Some(Err(origin_crypto::MlDsaError::ChallengeMismatch))
     );
-    crate::mldsa::exercise(&data);
     let caught = std::panic::catch_unwind(|| crate::mldsa::exercise_planted(&data));
     assert!(caught.is_err(), "the plant did not fire");
 }

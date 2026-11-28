@@ -36,8 +36,8 @@ const VECTORS: &str =
 /// Algorithm 26); z and the hint follow it.
 pub const CHALLENGE_BYTES: usize = 48;
 
-/// The largest input a vector gives: the two length bytes, a 255-byte context, the signature
-/// and a 4,096-byte message.
+/// The largest input a vector gives: the key index and the context's length, a 255-byte context,
+/// the signature and a 4,096-byte message.
 pub const LARGEST_SEED: usize = 2 + 255 + MLDSA65_SIGNATURE_BYTES + 4096;
 
 /// One committed ML-DSA-65 signature: by which key, under which context, on which message.
@@ -182,18 +182,21 @@ pub fn judge(data: &[u8], known: &[Vector]) -> Option<Result<(), MlDsaError>> {
     }
 }
 
-/// The `mldsa65` target.
-pub fn exercise(data: &[u8]) {
-    let _ = judge(data, &vectors().signatures);
+/// The `mldsa65` target: [`judge`] against the 52 committed vectors. It returns the verdict, so
+/// the tests and the control see what the target itself does.
+pub fn exercise(data: &[u8]) -> Option<Result<(), MlDsaError>> {
+    judge(data, &vectors().signatures)
 }
 
-/// The control `mldsa65_finds`: the same target, with a plant that fails on the first input
-/// that keeps a committed signature's c̃ under its key, changes its z or its hint, and still
-/// reaches the verifier's last check, `ChallengeMismatch`. To get there the fuzzer has to keep
-/// the hint's encoding valid and every coefficient of z within its bound. `cargo xtask fuzz`
-/// runs it before the target, and replays what it finds on the target, which must pass it.
+/// The control `mldsa65_finds`: the target's own [`exercise`], with a plant that fails on the
+/// first input that keeps a committed signature's c̃ under its key, changes its z or its hint,
+/// and still reaches the verifier's last check, `ChallengeMismatch`. To get there an input must
+/// keep the hint's encoding valid and every coefficient of z within its bound; one changed bit
+/// of z usually does both, so the plant is found quickly. It shows the target reaches the last
+/// check from its seeds, not that the fuzzer goes further. `cargo xtask fuzz` runs it before the
+/// target, and replays what it finds on the target, which must pass it.
 pub fn exercise_planted(data: &[u8]) {
-    if judge(data, &vectors().signatures) != Some(Err(MlDsaError::ChallengeMismatch)) {
+    if exercise(data) != Some(Err(MlDsaError::ChallengeMismatch)) {
         return;
     }
     let Some(input) = split(data) else {
