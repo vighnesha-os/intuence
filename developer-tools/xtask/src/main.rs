@@ -224,8 +224,9 @@ commands:
               the four states, overall, by milestone and by feature area, with the sections,
               the ADRs, the standing rules and the exact counts as details. Run it when a
               row's state changes (TASKS items 43 and 137; quick)
-  progress-gate only the gate on PROGRESS.md: the committed page is the one the
-              tree generates, byte for byte (part of check; quick)
+  progress-gate only the gate on PROGRESS.md: the committed page and its badge are
+              the ones the tree generates, byte for byte, and README.md shows the badge
+              (part of check; quick)
   cost-gate   only the gate on the cost ledger in docs/engineering/PERFORMANCE_BUDGETS.md:
               each row's decision and figure, the list of ADR-0001 to ADR-0017, and a
               Performance cost statement in every ADR or amendment accepted after
