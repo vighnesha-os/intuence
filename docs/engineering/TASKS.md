@@ -6792,6 +6792,7 @@ Built by lane A of batch 12 on `claude/b12-lane-a-m3-7b92d7`, cut from `main` at
 - QEMU's software processor only; no hardware figure.
 - Soft affinity is not built (Q8), and there is no SDK surface (ADR-0011).
 - Switch-ins outside a hard affinity are counted for the proof's own threads only (Q9).
+- `set_affinity`'s decision has no host test over a model queue (the contract's §4). The boot proof shows each of its outcomes on every machine of two or more processors, and C100-3 breaks the directed move. C100-4's store order rests on `move_once`'s structure and the review's F3.
 - The single-step case judges the boot processor's debug stack. Judging it against the stack of whichever processor took the #DB would test every processor's IST: a candidate.
 - On a machine where the source's nearest processor shares no last-level cache, the pull phase's always-hot threads could not be taken into the set; no such machine is in the matrix or the declared scope.
 - **A candidate follow-up, beside TASKS item 136:** why base's IPC ping-pong falls into its slow mode, a woken process blocking again before its message, in 2 of 3 boots, at a cost of about 70 % on the round trip. For the coordinating session to number or not.
