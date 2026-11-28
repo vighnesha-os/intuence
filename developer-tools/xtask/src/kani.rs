@@ -14,14 +14,19 @@
 //!   run is the CI job `kani`'s (the coordinating session's ruling of 2026-11-26): it is not part
 //!   of `cargo xtask check`.
 //! - **`cargo xtask kani --package <name>`** runs one package's harnesses and each control on
-//!   them: CI's jobs, one for each package of [`PROOF_FILES`] (the coordinating session's ruling
-//!   of 2026-11-27, after the one job took 122 minutes against a rule of 120). Together they run
-//!   every harness and every control once, each control on all its harnesses, as the whole run
-//!   does: a control's harnesses are all in its file's package, which the gate checks.
+//!   them: CI's jobs from the coordinating session's ruling of 2026-11-27 (after the one job took
+//!   122 minutes against a rule of 120) until TASKS item 154. Together they run every harness and
+//!   every control once, each control on all its harnesses, as the whole run does: a control's
+//!   harnesses are all in its file's package, which the gate checks.
+//! - **`cargo xtask kani --job <name>`** runs one CI job's: the harnesses of the proof files
+//!   whose [`ProofFile::job`] it is, and each control on them. CI runs one job for each (the
+//!   ruling Q6 on TASKS item 154): each package's, but `origin-frame`'s, split by proof file.
+//!   Together they too run everything once; each job lies within one package, and the host test
+//!   `the_jobs_run_everything_once`, part of `check`, requires each control in one job.
 //! - **`cargo xtask kani --harness <name>`** runs one harness and the controls that name it: what
 //!   writing a harness needs on the development machine, in a turn.
-//! - **`--list`**, after nothing or `--package <name>`, prints what that run would run and the
-//!   counts, and runs nothing.
+//! - **`--list`**, after nothing, `--package <name>` or `--job <name>`, prints what that run
+//!   would run and the counts, and runs nothing.
 //! - **Each control** applies one deliberate bug to a scratch copy of the tree under the target
 //!   directory (the working tree is never touched), and requires each harness it names to fail
 //!   with one of the checks it names. A harness that cannot fail proves nothing. A control whose
@@ -30,8 +35,8 @@
 //!   define and the controls name agree, each harness has a control, each control's text is in
 //!   its file exactly once, the word `kani` appears outside xtask and the proof files only in
 //!   the parents' `#[cfg(kani)]` before `mod proofs;`, each proof file forbids `unsafe`, the CI
-//!   job installs this version, its matrix lists exactly the packages of [`PROOF_FILES`] and one
-//!   step runs one package for each job, and each control's harnesses are in its own package.
+//!   job installs this version, its matrix lists exactly the jobs of [`PROOF_FILES`] and one step
+//!   runs one of them for each CI job, and each control's harnesses are in its own package.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -1626,8 +1631,9 @@ fn workflow_problems(workflow: &str) -> Vec<String> {
     problems
 }
 
-/// Each control's harnesses must all be in the package of its file: a package's job runs the
-/// control on that package alone, so one that named another's harness would run it nowhere.
+/// Each control's harnesses must all be in the package of its file: a package's run, and each CI
+/// job (which lies within one package), runs the control on that package alone, so one that
+/// named another's harness would run it nowhere.
 fn control_package_problems(defined: &[(&'static str, String)]) -> Vec<String> {
     let mut problems = Vec::new();
     for control in CONTROLS {

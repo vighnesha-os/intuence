@@ -49,7 +49,9 @@
 //! at most 4 frames), `free_run` and `reclaim` (of any kind) on an allocator `new` built over
 //! a map of at most 5 frames, 3 regions and 2 reserved ranges. No sequence past 5 frames is
 //! proved. The two-word harnesses show their step across a word's boundary; `reclaim`'s has
-//! none (below).
+//! none (below). The induction also rests on each step leaving the map, the reserved ranges,
+//! `frames` and the bitmap's length as `new` set them: only `new` assigns those fields, as a
+//! reading of `frames.rs` shows. `reclaim`'s harness asserts it; item 143's harnesses do not.
 //!
 //! **`reclaim`** (TASKS item 154) is proved for any of the 17 `RegionKind` values, `Usable`
 //! among them, from any state with any set of kinds already taken over, so its refusal of a
@@ -64,7 +66,8 @@
 //! each frame walk to that bound (one that held the regions of the kind to a few pages is not
 //! tried here); `set_free` and `is_free` across a word's boundary are shown by the two-word
 //! `allocate`, `free` and `claim` harnesses. `new` keeps its filtered walk over the regions,
-//! which is what holds its proof, and so the sequences above, to 5 frames.
+//! whose cost held its proof, and so the sequences above, to 5 frames in TASKS item 143
+//! ([`MAP`]); whether a plain walk there would raise that bound is not measured.
 //!
 //! **Kani's own checks** hold in each harness too: no arithmetic overflow, no index out of
 //! bounds, no division by zero, no panic, and every loop unwound within its bound (the
@@ -751,6 +754,7 @@ fn reclaim_takes_over_exactly_its_kind() {
     let before: [u64; 1] = snapshot(&a);
     let free = a.free;
     let reclaimed = a.reclaimed;
+    let (regions, reserved, frames, next) = (a.regions, a.reserved, a.frames, a.next);
     let kind = any_kind();
     // Every `RegionKind` is below 32, so its bit is in `reclaimed`.
     let raw = kind as u32;
@@ -760,6 +764,16 @@ fn reclaim_takes_over_exactly_its_kind() {
         .iter()
         .any(|r| r.kind == raw && r.pages != 0 && r.base + r.pages * FRAME > a.frames * FRAME);
     let added = a.reclaim(kind);
+    // The fields only `new` sets stay as they were, so the next step starts from a state of the
+    // same map, ranges and size (the induction's premise; R154-B1, B2).
+    kani::assert(
+        core::ptr::eq(a.regions, regions)
+            && a.reserved == reserved
+            && a.frames == frames
+            && a.next == next
+            && a.bitmap.len() == 1,
+        "reclaim changes nothing but the bitmap, the free count and the kinds taken over",
+    );
     if first {
         kani::cover(added > 0, "some frame is reclaimed");
         kani::cover(
@@ -784,7 +798,7 @@ fn reclaim_takes_over_exactly_its_kind() {
         // At the frame Kani chooses: it became free exactly if it was in use, lies inside the
         // bitmap and wholly in a region of the kind, and is owned once the kind is taken over.
         let start = frame.saturating_mul(FRAME);
-        let of_kind = a.regions.iter().any(|r| {
+        let of_kind = regions.iter().any(|r| {
             r.kind == raw
                 && start >= r.base
                 && start.saturating_add(FRAME)
@@ -792,7 +806,11 @@ fn reclaim_takes_over_exactly_its_kind() {
         });
         let became = clear(a.bitmap, frame) && !clear(&before, frame);
         kani::assert(
-            became == (frame < a.frames && !clear(&before, frame) && of_kind && owns(&a, frame)),
+            became
+                == (frame < frames
+                    && !clear(&before, frame)
+                    && of_kind
+                    && owned(regions, a.reclaimed, &reserved[..RESERVED], frame)),
             "reclaim frees exactly the owned frames of its kind that were in use",
         );
     } else {
