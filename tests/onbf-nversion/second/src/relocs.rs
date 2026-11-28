@@ -89,7 +89,9 @@ pub(crate) fn slots(content: &[u8], image: &Image) -> Result<Slots, Refusal> {
             // An address word (R2, R3).
             rule(word.is_multiple_of(WORD), "R3")?;
             if let Some(running) = base {
-                // R4 and R5: past every earlier slot, and out of a bitmap's reach.
+                // R4, then R5: past every earlier slot, and out of a bitmap's reach. R4 is
+                // named first, so a slot that goes back is never reported as only not greedy.
+                rule(word >= running, "R4")?;
                 let reach = BITS
                     .checked_mul(WORD)
                     .and_then(|r| running.checked_add(r))

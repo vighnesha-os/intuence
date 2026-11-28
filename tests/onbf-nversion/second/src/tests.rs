@@ -691,9 +691,19 @@ fn t2_segments() {
         &build::image(profile::EXE, &parts, None),
         "image",
         "structure",
-        "T2",
+        "T2-count",
     );
     assert_ok(&build::image(profile::EXE, &parts[..17], None), "image");
+    // EXE and LIB hold at least one SEGMENT (§6.1).
+    for p in [profile::EXE, profile::LIB] {
+        assert_refused(
+            &build::image(p, &parts[..1], None),
+            "image",
+            "structure",
+            "T2-count",
+        );
+    }
+    // KRN's lower bound is reading A11, and named apart.
     let parts = vec![Part::plain(
         kind::MANIFEST,
         krn_manifest_with(&[0; 32], 0, &[]),
@@ -702,7 +712,7 @@ fn t2_segments() {
         &build::image(profile::KRN, &parts, None),
         "image",
         "structure",
-        "T2",
+        "T2-krn",
     );
 }
 
@@ -932,7 +942,7 @@ fn b_rules_standalone() {
     assert_refused(&b, "sigblock", "sigblock", "B2");
     // V1: a non-empty chain is refused, never ignored.
     let b = standalone_block(&|p| p[3].1 = cbor::array(&[cbor::map(&[])]));
-    assert_refused(&b, "sigblock", "sigblock", "B4");
+    assert_refused(&b, "sigblock", "sigblock", "B4-chain");
     // Reading A7: key 8 is absent; reading A8: every key 1–7 is present.
     let b = standalone_block(&|p| p.push((8, cbor::bytes(&[]))));
     assert_refused(&b, "sigblock", "sigblock", "B3");
@@ -1255,6 +1265,13 @@ fn relocs_rules() {
         "R5",
     );
     assert_ok(&krn_with_relocs(&[8192, 8192 + 8 + 63 * 8], &[]), "image");
+    // A slot below the running base goes back, and is named R4 (P5), not R5.
+    assert_refused(
+        &krn_with_relocs(&[8192, 8192 + 8 + 63 * 8, 8400], &[]),
+        "image",
+        "relocs",
+        "R4",
+    );
     // Targets only in a writable segment's memory (R6).
     assert_refused(&krn_with_relocs(&[16], &[]), "image", "relocs", "R6");
     assert_refused(&krn_with_relocs(&[12288 - 4], &[]), "image", "relocs", "R3");

@@ -97,7 +97,8 @@ fn entry(raw: &[u8], item: &Item) -> Result<Entry, Refusal> {
     let key_id = f.req(3, "B4")?.bytes().ok_or(Refusal("B4"))?;
     rule(key_id.len() == 32, "B4")?;
     let chain = f.req(4, "B4")?.array().ok_or(Refusal("B4"))?;
-    rule(chain.is_empty(), "B4")?;
+    // V1, named apart from B4's other values: a non-empty chain is refused, never ignored.
+    rule(chain.is_empty(), "B4-chain")?;
     let sig_ed25519 = f.req(6, "B4")?.bytes().ok_or(Refusal("B4"))?;
     rule(sig_ed25519.len() == 64, "B4")?;
     let sig_mldsa = f.req(7, "B4")?.bytes().ok_or(Refusal("B4"))?;

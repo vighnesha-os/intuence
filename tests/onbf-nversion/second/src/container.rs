@@ -341,8 +341,9 @@ fn table(header: &Header, sections: &[Section]) -> Result<(), Refusal> {
         segments = segments.saturating_add(1);
     }
     match p {
-        profile::EXE | profile::LIB => rule((1..=16).contains(&segments), "T2")?,
-        profile::KRN => rule(segments >= 1, "T2")?,
+        profile::EXE | profile::LIB => rule((1..=16).contains(&segments), "T2-count")?,
+        // Named apart from EXE's and LIB's count: KRN's lower bound is reading A11, not a clause.
+        profile::KRN => rule(segments >= 1, "T2-krn")?,
         _ => {}
     }
     // T3 (reading A25)
