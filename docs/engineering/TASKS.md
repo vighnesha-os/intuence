@@ -6806,3 +6806,75 @@ Built by lane A of batch 12 on `claude/b12-lane-a-m3-7b92d7`, cut from `main` at
 | Security invariants | A1 to A8 of the contract; see the review's "What I checked and found right". |
 | Performance constraints | CL53; the switch path and `wake` held equal; B1 held within base's range. |
 | Acceptance | The round sent and read; "affinity" and the user-isolation proof pass on every machine, with every other proof, in `boot-matrix`; the controls caught or recorded; the review's list of the system-call paths. |
+
+### 101. The records for batch 9 (plan P10)
+
+Built on 2026-11-28 by lane A of batch 12, on `claude/b12-lane-a-t101`, cut from TASKS item 100's cleared tip `6c702831`. The contract is in the coordinating session's notes (`t101-contract.md`), and its rulings Q1 to Q9 came the same day. Records only: no code, proof, test or gate changed.
+
+**What the records now say.**
+- **The requirements matrix.**
+  - ADR-0020's rows S1 to S6, S8, S9, S17, S20 and S23, and directive rows S24-11, S26-15, S27-01 to S27-06 and S27-10, are brought to what TASKS items 92 to 98, 100 and 106 built.
+  - Each has a criterion of its own, shortened from its building item's contract (Q2), and evidence the gate finds. Each also has `emu` and `agent`, and limitations that name what is not built, in the decision's own words.
+  - S3, S4, S5, S6 and S8 are `built`. The rest are `partial`; no row is `done`, since each row's scope is hardware.
+  - The README's list of review records gains `REVIEW_T92` to `REVIEW_T98` and `REVIEW_T106`, each with its rows (Q3). A20-S7, S10 and Am1 already said `agent` on `REVIEW_T98`'s strength.
+- **The budgets.**
+  - B20, B21 and B24 each gain a trend line from TASKS item 100's three gate runs of `boot-matrix`. These were measured at `210893ad`, not `main`, and judge nothing (ADR-0018 V9; Q9).
+  - CL48 takes B20's figures in place of "Unmeasured, owed".
+  - CL49 and CL52 gain the later items' evidence.
+  - No budget's figure or status changes.
+- **ADR-0013.**
+  - "Affinity"'s row moves into the Refuse table, where `bootproof.rs` and S23 put it. TASKS item 100 had put it under Report.
+  - The topology row no longer says the scheduler uses none of it.
+- **`ROADMAP.md`:** M3's state, 2026-11-28. M3-1 stays partial.
+- **Provenance:** the `framekernel`, `origin-frame` and `origin-sync` rows now name TASKS item 98's review, which they left out, and there is an entry for this item.
+
+**What stays, and why** (each ruled on the contract):
+- **A20-S2 stays `partial` (Q4).** Two of its clauses are shown: pinned by default, by host tests of the record, and movable by declaration, by "affinity" and the proofs that run user threads movable. "Some never move" is not shown:
+  - nothing judges a pin count's refusal; the migration lines and the balancing counts print it;
+  - the boot and idle flows have no record a mover could be handed;
+  - a per-processor worker is never offered to the pull, whose census names balanced threads only;
+  - an ending thread's pin and a zombie's refusal rest on the code.
+- **A20-S18 stays `not-started` (Q5).** No test, model or proof shows a wholly idle core chosen over an idle sibling of a busy core. The code does the opposite:
+  - both searches go narrowest level first, and the core level is the narrowest;
+  - `nearest_idle` (`framekernel/frame/sync/src/balance.rs`), which the kick calls, returns a crowded processor's own idle sibling first;
+  - `choose` has an idle processor pull from its own core's sibling first, as `the_victim_is_the_highest_load_at_the_narrowest_level_that_has_one` asserts ("Its own core's sibling, once it has a surplus, wins over both");
+  - no item of the M3 plan builds S18.
+
+  S24-11's and S27-02's limitations say so.
+- **A20-S22 stays as it is (Q6).** `cargo xtask cost-gate` (`developer-tools/xtask/src/costs.rs`, `gate` and `problems`) reads only the section `## The cost ledger` of `PERFORMANCE_BUDGETS.md` (its constant `SECTION`). That section holds the ledger and the list of ADRs, with each ADR's "Performance cost" statement. B20 to B26 are under `## The budgets`, which no gate reads, so nothing in the tree checks S22's rule.
+- **S12 to S16, S19 and S21** are not built, and their rows stay. So do A20-S7, S10, S11, Am1, S25-09, S26-07 and S26-08, which items 98 and 100 wrote.
+
+**The negative evidence (Q8).** No control was planted; the gates' own host tests, run by `check`, refuse what these records could get wrong:
+- `requirements.rs`:
+  - `evidence_and_implementations_must_be_in_the_tree`
+  - `a_state_needs_what_it_claims`
+  - `evidence_at_or_above_the_scope_can_be_done`
+  - `the_rows_that_move_the_figure_are_listed`
+  - `the_matrix_in_this_tree_passes`
+- `costs.rs`:
+  - `a_figure_with_no_environment_is_refused`
+  - `unmeasured_and_owed_counts_as_the_owed_form`
+  - `the_checkout_passes`
+- `provenance.rs`:
+  - `an_empty_field_is_refused_in_every_column`
+  - `the_tree_passes`
+- `roadmap.rs`:
+  - `a_build_row_in_no_milestone_is_refused`
+  - `the_tree_passes`
+
+**Limits and candidates.**
+- **The rows rest on what each item recorded.** This item ran nothing new but the gates, and read B20, B21 and B24 from TASKS item 100's logs.
+- **No review covers TASKS item 96's floor fix** (form B, `f38c92a7`), which came after `REVIEW_T96`'s range. A20-S6's limitation says so.
+- **`xtask`'s provenance row names no review of TASKS items 93, 96, 98 or 100,** though each changed xtask: a candidate, left as it is.
+- **"Load balancing" prints B24's times and shares, and judges neither:** A20-S23's limitation.
+- **One AI review, answered** (below). No person has reviewed it.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 101 (plan P10) |
+| Objective | Batch 9's rows, budgets, roadmap state and provenance say what is built and measured, and nothing more. |
+| Source ownership | Lane A of batch 12: `docs/requirements/adr-0020.md`, the named rows of `directive-06`, the requirements README's review list, the named rows of `PERFORMANCE_BUDGETS.md`, ADR-0013's two rows, `ROADMAP.md`'s M3 state, the provenance rows and entry, this entry and `PROGRESS.md`. |
+| Architecture contract | ADR-0020 S1 to S23 and Amendment 1; ADR-0013 R1 and R8; ADR-0018 V1 and V9; the requirements README (decision items 191 to 196 and 221 to 223). No ABI or format change. |
+| Security invariants | No row claims more than its evidence shows, limitations included; every path and reference exists; no numbered line of this file changes; no budget's figure or status changes. |
+| Performance constraints | None set; the trend lines judge nothing. |
+| Acceptance | `cargo xtask check` passes, its gates included, with `boot-test` in the same turn; the independent review finds no row claiming more than the tree shows. |
