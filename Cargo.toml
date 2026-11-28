@@ -46,8 +46,10 @@ members = [
     "tests/emulator/reserved-memory",
     "tests/kernel/first-program",
     "tests/kernel/pin-program",
-    # ONBF's second parser and its comparison with the first (ONBF §13 item 6; TASKS item 164).
+    # ONBF's N-version check: the comparison, the first implementation's side and the second
+    # parser (ONBF §13 item 6; TASKS item 164).
     "tests/onbf-nversion/compare",
+    "tests/onbf-nversion/first",
     "tests/onbf-nversion/second",
 ]
 # The fuzz workspace (TASKS item 144) is a workspace of its own, with its own lock, so that no

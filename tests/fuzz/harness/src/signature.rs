@@ -303,15 +303,24 @@ pub fn raw(data: &[u8]) {
     exercise(data, &RAW_DIGEST, 6);
 }
 
+/// What the `signature_built` target writes from `data`'s choices: the content digest and
+/// profile a block is written against, and the block, if the writer finishes. ONBF's
+/// N-version corpus (TASKS item 164) exports the block.
+pub fn written(data: &[u8]) -> Option<([u8; 64], u64, Vec<u8>)> {
+    let mut u = Unstructured::new(data);
+    let digest: [u8; 64] = u.arbitrary().ok()?;
+    let profile = if u.ratio(7, 8).ok()? {
+        6
+    } else {
+        u.arbitrary().ok()?
+    };
+    let b = block(&mut u, &digest, profile).ok()?;
+    Some((digest, profile, b))
+}
+
 /// The `signature_built` target: a block written from `data`'s choices, then its readers.
 pub fn built(data: &[u8]) {
-    let mut u = Unstructured::new(data);
-    let written = (|| {
-        let digest: [u8; 64] = u.arbitrary()?;
-        let profile = if u.ratio(7, 8)? { 6 } else { u.arbitrary()? };
-        Ok::<_, arbitrary::Error>((digest, profile, block(&mut u, &digest, profile)?))
-    })();
-    if let Ok((digest, profile, b)) = written {
+    if let Some((digest, profile, b)) = written(data) {
         exercise(&b, &digest, profile);
     }
 }

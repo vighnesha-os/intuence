@@ -311,18 +311,24 @@ pub fn exercise(bytes: &[u8]) {
     let _ = KrnManifest::decode(bytes);
 }
 
-/// The `ocbor_built` target: a document written from `data`'s choices, half of the time a KRN
-/// manifest, then every reader of it.
-pub fn built(data: &[u8]) {
+/// The document the `ocbor_built` target writes from `data`'s choices, half of the time a KRN
+/// manifest, if the writer finishes. ONBF's N-version corpus (TASKS item 164) exports it too.
+pub fn written(data: &[u8]) -> Option<Vec<u8>> {
     let mut u = Unstructured::new(data);
     let mut doc = Vec::new();
-    let written = match u.ratio(1, 2) {
+    let finished = match u.ratio(1, 2) {
         Ok(true) => KrnFields::arbitrary_from(&mut u)
             .and_then(|fields| krn_manifest(&mut u, &fields))
             .map(|m| doc = m),
         _ => item(&mut u, &mut doc, 0),
     };
-    if written.is_ok() {
+    finished.is_ok().then_some(doc)
+}
+
+/// The `ocbor_built` target: a document written from `data`'s choices, half of the time a KRN
+/// manifest, then every reader of it.
+pub fn built(data: &[u8]) {
+    if let Some(doc) = written(data) {
         exercise(&doc);
     }
 }

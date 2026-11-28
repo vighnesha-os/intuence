@@ -373,6 +373,8 @@ const PACK_PACKAGE: &str = "onbf-pack";
 const SIGN_PACKAGE: &str = "onbf-sign";
 /// The interface-language tool (docs/spec/OIDL.md): host only.
 const OIDL_PACKAGE: &str = "oidl";
+/// TEST ONLY: the first side of ONBF's N-version check (TASKS item 164), host only.
+const NVERSION_FIRST_PACKAGE: &str = "onbf-first";
 const FREESTANDING_LIBS: &[&str] = &[
     BOOT_INFO_PACKAGE,
     // ACPI 6.6's tables (ADR-0019 A6, area A): the kernel's census of them.
@@ -6549,6 +6551,16 @@ fn check() -> Result {
             "-D",
             "warnings",
         ],
+        // TEST ONLY: the first side of ONBF's N-version check (TASKS item 164).
+        &[
+            "clippy",
+            "--package",
+            NVERSION_FIRST_PACKAGE,
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
         // TEST ONLY: the application that plants firmware-reserved memory, on the host (its
         // library and tests) and on its real target.
         &[
@@ -6578,6 +6590,7 @@ fn check() -> Result {
         &["test", "--package", PACK_PACKAGE],
         &["test", "--package", SIGN_PACKAGE],
         &["test", "--package", OIDL_PACKAGE],
+        &["test", "--package", NVERSION_FIRST_PACKAGE],
     ];
     for step in steps {
         run_step(cargo().args(*step))?;

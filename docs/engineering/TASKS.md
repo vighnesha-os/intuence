@@ -6687,6 +6687,40 @@ Every harness has a negative control and states its bounds and what it leaves un
 
 **Where it stands:** TASKS item 143's planned steps are done, and their proofs and controls pass in CI on `land/batch-11`. The task reaches `main` with the batch.
 
+### 164, the first side.
+
+Built on 2026-11-28 on `claude/t164-first`, cut from `base/batch-12` (`main` at `d866e9a9`), to the contract the coordinating session ruled (Q1 to Q10); not landed. It is written against `tests/onbf-nversion/VERDICT.md` as final at `238807bc`, in that document's terms. The second side is TASKS item 164's other half, written apart.
+
+- **What it is:** the package `onbf-first` (`tests/onbf-nversion/first`), whose `render` writes the first implementation's verdict on an input, in each of VERDICT §2.1's modes. By ruling Q4 the first implementation includes the loader's placement of a KRN image, in its host build.
+- **The modes (ruling Q1):** `image` reads an unsigned image as the caller's policy, so it renders `sigblock none` and `binding none` (reading A16). `nested` declares the image nested in a verified parent.
+- **`unimplemented`:** only in VERDICT §3.3's cases U1, U2 and U3, which a test checks over every render. Why each is a case is in the hand-over to the coordinating session.
+- **The corpus (`tests/onbf-nversion/corpus`), listed in INDEX:**
+  - `malicious/`: 88 files, 1,727,817 bytes, one per case of ONBF §13 item 4's container corpus, numbered and nameless, all read as `image`;
+  - `built/`: 24 inputs, 271,922 bytes, which the `onbf_image_built`, `ocbor_built` and `signature_built` writers make from their committed seeds, read as `image`, `manifest-6` and `sigblock`;
+  - `made/`: 15 inputs, 241,375 bytes, made by `onbf-first` from the accepted KRN images among `built/`, so that the comparison reaches what those do not: two signed with a one-entry block in the kernel role, two read as EXE and two as LIB (each with relocations), one image of a single manifest in each profile but KRN, and two with a segment covered by its parent, read as `nested`;
+  - `merkle/`: the Merkle vectors' 8 inputs of up to 12,288 bytes; `merkle-generated` lists the other 9 sizes (ruling Q6).
+- **To regenerate it, in order:**
+  1. `cargo test --package onbf-format --lib -- --ignored write_nversion_malicious_corpus`;
+  2. `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds -- tests/fuzz/seeds`;
+  3. `cargo test --package onbf-first -- --ignored write_corpus_index` (`made/`, `merkle/`, `merkle-generated` and INDEX).
+
+  A test fails when a file is not current: in `onbf-format` for the malicious files, in the fuzz harness for the written inputs (run by `cargo xtask fuzz` and CI's fuzz jobs, not by `check`), and in `onbf-first` for the rest.
+- **Tests (`onbf-first`, 15):**
+  - every input renders in VERDICT's grammar, twice the same: 404 renders;
+  - `unimplemented` only in the declared cases, each of U1, U2 and U3 reached;
+  - an unknown mode is one line;
+  - the `structure` and `section` lines carry the header's and the table's bytes; the `entry` lines of the made signed inputs carry their block's values; every KRN `manifest` line carries its manifest's values; every `relocs` line carries the slots its RELOCS words name;
+  - planted changes refused at their own stage, with every later stage `skipped`: one per stage, and also a block with two entries, a block with a chain, a byte of each segment and each Merkle store, and a manifest `entry` outside every executable segment;
+  - only `nested` accepts a section its parent covers;
+  - the placement cap is U3's boundary;
+  - truncations and header and table changes render without a panic: 13,230 renders;
+  - the mode `merkle` reproduces all 17 of `onbf-merkle`'s vectors;
+  - the made, Merkle and INDEX files are current.
+- **Not shown:**
+  - no comparison has run here: that is the comparator's, on the second side;
+  - only the development Mac ran it;
+  - the made signed inputs' signatures are filler, as neither side verifies one.
+
 ### 171. The boot proofs write only inside the partition marked for Origin's tests, and print no disk's identifiers (CLAUDE.md §2 P0, §61; owner items 381 and 384)
 
 Built on `claude/t171-marked-disk-7a0be1`, cut from `land/batch-11` at `34fdf164`, with `land/batch-11` at `6e859bd5` (TASKS item 165, `main` at `54df83d0`) merged in.
