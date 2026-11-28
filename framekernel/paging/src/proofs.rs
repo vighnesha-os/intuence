@@ -8,8 +8,7 @@
 //! |---|---|
 //! | [`translate_is_the_leaf_view`] (H1) | `translate` gives the leaf view of the walk, `None` wherever the walk leaves the tables the memory holds, and never panics or reads out of bounds |
 //! | [`the_pool_keeps_the_contract`] (H2) | `TablePool` hands out each frame once, in order, zeroed, and holds exactly what it handed out: `TableMemory`'s contract |
-//! | [`map_large_writes_its_walk`] (H3) | `map_large` writes nothing of a held table off its walk, and nothing in a table it was handed but the entry on it. On its walk a link may gain the user bit and nothing else; each table handed out is linked in, in order, present, writable, and user if the page is; the leaf is the frame and the attributes asked, never writable and executable. A page already mapped, or under a large page, is refused, and a refusal writes no leaf |
-//! | [`map_large_refusing_tables`] (H3) | the same when the memory may refuse any table: a refusal leaves only links to the tables it was handed |
+//! | [`map_large_refuses_a_misaligned_page`] (H3) | `map_large` refuses an address or a frame that is not 2 MiB-aligned, before it reads or takes a table |
 //! | [`unmap_removes_its_leaf`] (H4) | `unmap` writes nothing off its walk, refuses where there is no leaf, and otherwise clears exactly the leaf and returns its frame |
 //! | [`protect_changes_only_the_rights`] (H5) | `protect` writes nothing off its walk, changes only a 4 KiB leaf's R/W and XD bits, to the access asked, and says whether it changed them |
 //! | [`map_user_refuses_the_kernel_half`] (H7) | `map_user` refuses every address of the kernel half before it reads or takes a table |
@@ -33,7 +32,7 @@
 //!
 //! - **H1:** two tables. A walk may read a table twice, and two levels that share a table at one
 //!   index see one entry, where the processor would let them differ.
-//! - **The operations (H3 to H5): indices bounded** (the coordinating session's ruling of Q13 on
+//! - **The operations (H4 and H5): indices bounded** (the coordinating session's ruling of Q13 on
 //!   2026-11-28). Their address ([`bounded_address`]) leaves free:
 //!   - the offset, bits 11:0;
 //!   - the two low bits of each 9-bit index;
@@ -42,14 +41,14 @@
 //!
 //!   Each index's other seven bits (six at the PML4E, whose bit 8 is bit 47) are the fixed
 //!   pattern `1010101`, the same at every level, so that two levels' indices may be equal or
-//!   differ. An observer's index ([`bounded_index`]) leaves bits 0, 1, 7 and 8 free. A
+//!   differ. The address may also have bits 20:0, or 29:0, cleared: a large page's alignment,
+//!   without which `map_large` and `unmap` of a large page would only ever refuse. Its PTE index
+//!   (and its PDE index, for 1 GiB) is then 0. An observer's index ([`bounded_index`]) leaves bits 0, 1, 7 and 8 free. A
 //!   defect that sets a bound bit to the value the pattern gives it cannot be seen: a forced 1
 //!   at bits 2, 4, 6 or 8, a forced 0 at bits 3, 5 or 7, or two equal bits swapped. H1 and H8
 //!   keep every index free.
 //! - **Walks read no table twice:** the walks the operation harnesses build are trees, as the
 //!   builder's are (the host test `the_builder_links_each_table_once`).
-//! - **`map_large`'s walks** have each depth from 1 to 4, and the model holds `4 - n` tables to
-//!   hand out to a walk of `n`: enough for any depth.
 //!
 //! # The argument the operation proofs rest on
 //!
@@ -87,11 +86,11 @@
 //!
 //! # Not proved
 //!
-//! - `map` for 4 KiB pages, and its refusal when a table is refused: every form tried passed 5
-//!   minutes or 8 GB (TASKS item 156's figures; its path alone, 282 s and 26.6 GB). By reading,
-//!   not by proof: `map` and `map_large` are the one function `map_at`, whose loop over
-//!   `next_table` and whose leaf's store `map_large`'s proofs cover at the levels above the PDE;
-//!   the 4 KiB form takes one more turn of that loop and stores its leaf one level lower.
+//! - `map` and `map_large`, beyond `map_large`'s refusal of a misaligned page: every form tried
+//!   passed 5 minutes, 8 GB or the 7.5 GB margin, with every cover satisfied (TASKS item 156's
+//!   figures: `map_large`'s frame half alone over three tables, the least, 60 s and 7.88 GB; its
+//!   path half 8.17 GB; `map`'s path half 282 s and 26.6 GB). Their refusals when a table is
+//!   refused, likewise.
 //! - `split_large`: its 512 stores into the new table take Kani past 5 minutes before any
 //!   solving starts, and its least form tried used 14.2 GB.
 //! - `leaf_census`, `leaf_sizes`, `reserve_upper_half`, `upper_half`, `set_upper_half`,
@@ -304,9 +303,16 @@ const FREE: u64 = 0xFFFF_8000_0000_0FFF | (0b11 << 12) | (0b11 << 21) | (0b11 <<
 /// (address bit 47) being free.
 const PATTERN: u64 = (0x154 << 12) | (0x154 << 21) | (0x154 << 30) | (0x054 << 39);
 
-/// An address with only the [`FREE`] bits Kani's.
+/// An address with only the [`FREE`] bits Kani's, or the same with bits 20:0 or 29:0 cleared:
+/// the 2 MiB- and 1 GiB-aligned addresses that a large page needs, which the pattern alone would
+/// never give.
 fn bounded_address() -> u64 {
-    (kani::any::<u64>() & FREE) | PATTERN
+    let virt = (kani::any::<u64>() & FREE) | PATTERN;
+    match kani::any_where(|&a: &u8| a < 3) {
+        0 => virt,
+        1 => virt & !(LARGE_PAGE - 1),
+        _ => virt & !((LARGE_PAGE << 9) - 1),
+    }
 }
 
 /// An index whose bits 0, 1, 7 and 8 are Kani's and whose others are the pattern's.
@@ -456,196 +462,33 @@ fn rights(access: Access) -> u64 {
     }
 }
 
-/// The leaf `map` should write, from `Attributes`' and `Cache`'s documentation.
-fn leaf_asked(phys: u64, a: Attributes, large: bool) -> u64 {
-    phys | PRESENT
-        | rights(a.access)
-        | if a.user { USER } else { 0 }
-        | if a.global { GLOBAL } else { 0 }
-        | if a.cache == Cache::Uncached {
-            PCD | PWT
-        } else {
-            0
-        }
-        | if large { LARGE } else { 0 }
-}
-
-/// What `map` (`map_large` with `large`) wrote on a built walk of `n` entries, checked at the
-/// entries the walk fixes, with `made` tables handed out.
-#[allow(clippy::too_many_arguments)]
-fn map_path(
-    tables: [&Table; 4],
-    walk: &Built,
-    n: usize,
-    virt: u64,
-    attributes: Attributes,
-    phys: u64,
-    large: bool,
-    result: Result<(), MapError>,
-    made: usize,
-) {
-    let target = u32::from(large);
-    let last_level = 4 - n as u32;
-    let last = walk.entries[n - 1];
-    let user_bit = if attributes.user { USER } else { 0 };
-    let link = |t: usize| (BASE + t as u64 * PAGE) | PRESENT | WRITABLE | user_bit;
-    let mut d = 0;
-    while d + 1 < n {
-        let now = entry_now(tables, d, index(virt, 3 - d as u32));
-        let was = walk.entries[d];
-        kani::assert(
-            now == was || (attributes.user && now == was | USER),
-            "a link map passes gains at most the user bit",
-        );
-        d += 1;
-    }
-    let opens = last & PRESENT == 0 && last_level >= target;
-    match result {
-        Ok(()) => {
-            kani::assert(
-                opens,
-                "a page already mapped, or under a large page, is refused",
-            );
-            let k = (last_level - target) as usize;
-            kani::assert(made == k, "map takes a table for each level it opens");
-            let mut j = 0;
-            while j < 3 {
-                if j < k {
-                    let (t, level) = if j == 0 {
-                        (n - 1, last_level)
-                    } else {
-                        (n + j - 1, last_level - j as u32)
-                    };
-                    kani::assert(
-                        entry_now(tables, t, index(virt, level)) == link(n + j),
-                        "each table handed out is linked in, in order",
-                    );
-                }
-                j += 1;
-            }
-            let t = if k == 0 { n - 1 } else { n + k - 1 };
-            let leaf = entry_now(tables, t, index(virt, target));
-            kani::assert(
-                leaf == leaf_asked(phys, attributes, large),
-                "the leaf is the frame and the attributes asked",
-            );
-            kani::assert(
-                !(leaf & WRITABLE != 0 && leaf & NO_EXECUTE == 0),
-                "never writable and executable",
-            );
-        }
-        Err(_) => {
-            let now = entry_now(tables, n - 1, index(virt, last_level));
-            kani::assert(
-                (made == 0 && (now == last || (attributes.user && now == last | USER)))
-                    || (made > 0 && opens && now == link(n)),
-                "a refusal writes its walk's last entry only to link a table it was handed",
-            );
-            let mut j = 0;
-            while j < 3 {
-                if j < made {
-                    let level = last_level - 1 - j as u32;
-                    let x = entry_now(tables, n + j, index(virt, level));
-                    kani::assert(
-                        if j + 1 < made {
-                            x == link(n + j + 1)
-                        } else {
-                            x == 0
-                        },
-                        "a refusal writes no leaf",
-                    );
-                }
-                j += 1;
-            }
-        }
-    }
-}
-
-/// H3 on a built walk of `n` entries (`None`: Kani's choice of 1 to 4), with `4 - n` tables to
-/// hand out, refused at will with `refuse`. Returns the result and how many tables were taken,
-/// for each harness's covers.
-fn map_harness(n: Option<usize>, large: bool, refuse: bool) -> (Result<(), MapError>, usize) {
-    let (a, b, c, d) = (zero(), zero(), zero(), zero());
-    let tables = [&a, &b, &c, &d];
-    let virt = bounded_address();
-    let n = n.unwrap_or_else(|| kani::any_where(|&n: &usize| (1..=4).contains(&n)));
-    let walk = build_walk(tables, n, virt);
-    let seen = observers(tables, virt, &walk);
-    let mut mem = Model {
-        tables,
+/// H3: `map_large` refuses a frame or an address that is not 2 MiB-aligned, before it reads or
+/// takes a table: the memory holds none.
+#[kani::proof]
+fn map_large_refuses_a_misaligned_page() {
+    let mut mem: Model<'_, 0> = Model {
+        tables: [],
         base: BASE,
-        used: n,
-        refuse,
+        used: 0,
+        refuse: true,
     };
     let mut space = AddressSpace { root: BASE };
-    let attributes = any_attributes();
+    let virt: u64 = kani::any();
     let phys: u64 = kani::any();
-    let result = if large {
-        space.map_large(&mut mem, virt, phys, attributes)
-    } else {
-        space.map(&mut mem, virt, phys, attributes)
-    };
-    let made = mem.used - n;
+    kani::assume(virt % LARGE_PAGE != 0 || phys % LARGE_PAGE != 0);
+    let result = space.map_large(&mut mem, virt, phys, any_attributes());
+    kani::cover(virt % LARGE_PAGE != 0, "an address not aligned");
+    kani::cover(virt % LARGE_PAGE == 0, "a frame not aligned");
     kani::assert(
-        unchanged(tables, &walk, &seen),
-        "map writes no entry of a held table off its walk",
+        result
+            == Err(MapError::Misaligned(if virt % LARGE_PAGE != 0 {
+                virt
+            } else {
+                phys
+            })),
+        "a misaligned large page is refused",
     );
-    let mut t = 0;
-    while t < 4 {
-        if t >= n && t < mem.used {
-            let i = bounded_index();
-            let x = tables[t][i].load(Ordering::Relaxed);
-            kani::assert(
-                x == 0 || i == index(virt, 0) || i == index(virt, 1) || i == index(virt, 2),
-                "a table map was handed holds nothing off its walk",
-            );
-        }
-        t += 1;
-    }
-    let mut nn = 1;
-    while nn <= 4 {
-        if nn == n {
-            map_path(
-                tables, &walk, nn, virt, attributes, phys, large, result, made,
-            );
-        }
-        nn += 1;
-    }
-    (result, made)
-}
-
-/// H3, 2 MiB, on a walk of any depth.
-#[kani::proof]
-#[kani::unwind(5)]
-fn map_large_writes_its_walk() {
-    let (result, made) = map_harness(None, true, false);
-    kani::cover(
-        result.is_ok() && made == 2,
-        "mapped through two tables handed out",
-    );
-    kani::cover(
-        result.is_ok() && made == 0,
-        "mapped in tables already there",
-    );
-    kani::cover(
-        matches!(result, Err(MapError::AlreadyMapped(_))),
-        "refused: mapped already",
-    );
-}
-
-/// H3, 2 MiB, on a walk of any depth, with the memory refusing tables at will.
-#[kani::proof]
-#[kani::unwind(5)]
-fn map_large_refusing_tables() {
-    let (result, made) = map_harness(None, true, true);
-    kani::cover(
-        result.is_ok() && made == 2,
-        "mapped through two tables handed out",
-    );
-    kani::cover(
-        result == Err(MapError::OutOfMemory) && made > 0,
-        "refused after taking a table",
-    );
+    kani::assert(mem.used == 0, "no table taken");
 }
 
 /// H4.
@@ -675,6 +518,7 @@ fn unmap_removes_its_leaf() {
         Ok(phys) => {
             kani::cover(walk.level() == 0, "a 4 KiB page unmapped");
             kani::cover(walk.level() == 1, "a 2 MiB page unmapped");
+            kani::cover(walk.level() == 2, "a 1 GiB page unmapped");
             let size = PAGE << (9 * walk.level());
             kani::assert(walk.leaf(), "unmap of nothing is refused");
             kani::assert(
@@ -734,6 +578,7 @@ fn protect_changes_only_the_rights() {
         }
         Err(_) => {
             kani::cover(walk.leaf() && walk.level() == 1, "refused: a 2 MiB page");
+            kani::cover(walk.leaf() && walk.level() == 2, "refused: a 1 GiB page");
             kani::assert(now == walk.last(), "a refused protect writes nothing");
         }
     }

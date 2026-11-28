@@ -877,8 +877,8 @@ const CONTROLS: &[Control] = &[
         harnesses: &["mapping::proofs::check_every_request"],
         expect: &["check is exactly what C6 to C8 and D2 allow, in the module's order"],
     },
-    // TASKS item 156: `origin-paging`. Each of `map_large`, `unmap` and `protect` has a control
-    // for the frame its harnesses check and one for the path.
+    // TASKS item 156: `origin-paging`. Each of `unmap` and `protect` has a control for the frame
+    // its harness checks and one for the path.
     Control {
         name: "translate-global-only-for-4-kib",
         file: PAGING,
@@ -896,35 +896,12 @@ const CONTROLS: &[Control] = &[
         expect: &["a table handed out is zeroed"],
     },
     Control {
-        name: "map-clears-the-next-entry",
+        name: "map-large-takes-a-misaligned-frame",
         file: PAGING,
-        from: "        leaf.store(phys | attributes.bits() | large, Ordering::Relaxed);\n",
-        to: "        leaf.store(phys | attributes.bits() | large, Ordering::Relaxed);\n        slot(mem, table, virt ^ size, level)?.store(0, Ordering::Relaxed);\n",
-        harnesses: &["proofs::map_large_writes_its_walk"],
-        expect: &["map writes no entry of a held table off its walk"],
-    },
-    Control {
-        name: "map-leaf-without-user",
-        file: PAGING,
-        from: "        let user = if self.user { USER } else { 0 };",
-        to: "        let user = 0;",
-        harnesses: &["proofs::map_large_writes_its_walk"],
-        expect: &["the leaf is the frame and the attributes asked"],
-    },
-    Control {
-        name: "map-links-without-writable",
-        file: PAGING,
-        from: "        let link = new | PRESENT | WRITABLE | if user { USER } else { 0 };",
-        to: "        let link = new | PRESENT | if user { USER } else { 0 };",
-        harnesses: &[
-            "proofs::map_large_writes_its_walk",
-            "proofs::map_large_refusing_tables",
-        ],
-        expect: &[
-            "each table handed out is linked in, in order",
-            "a refusal writes its walk's last entry only to link a table it was handed",
-            "a refusal writes no leaf",
-        ],
+        from: "        if !phys.is_multiple_of(size) {\n            return Err(MapError::Misaligned(phys));\n        }\n",
+        to: "",
+        harnesses: &["proofs::map_large_refuses_a_misaligned_page"],
+        expect: &["a misaligned large page is refused"],
     },
     Control {
         name: "unmap-clears-the-next-leaf",

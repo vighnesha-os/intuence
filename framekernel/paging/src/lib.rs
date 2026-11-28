@@ -18,11 +18,11 @@
 //! lies below), so the leaf alone decides access.
 //!
 //! TASKS item 156 proves with Kani (`proofs.rs`, within the bounds it states) `translate`,
-//! `TablePool`'s contract, `map_large`, `unmap`, `protect`, `map_user`'s refusal of the kernel
-//! half and `index`. `map` for 4 KiB pages, its refusal when a table is refused, and
-//! `split_large` are not proved by Kani: they rest on this crate's host tests and on
-//! `reference.rs`'s, which hold the builder's tables against a walk written from the vendors'
-//! manuals.
+//! `TablePool`'s contract, `unmap`, `protect`, `index`, and the refusals of `map_user` in the
+//! kernel half and of `map_large` for a misaligned page. `map` and `map_large` otherwise, their
+//! refusals when a table is refused, and `split_large` are not proved by Kani. They rest on this
+//! crate's host tests and on `reference.rs`'s, which hold the builder's tables against a walk
+//! written from the vendors' manuals.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
