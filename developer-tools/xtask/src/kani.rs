@@ -69,6 +69,9 @@ struct ProofFile {
     /// each of its proof files (the coordinating session's ruling Q6 on TASKS item 154, after
     /// that item put the package's job near 120 minutes on an EPYC 7763).
     job: &'static str,
+    /// Arguments `cargo kani` takes for this file's harnesses and their controls, beyond those
+    /// every run takes ([`cargo_kani`]).
+    kani_args: &'static [&'static str],
 }
 
 /// Every file of harnesses.
@@ -79,6 +82,7 @@ const PROOF_FILES: &[ProofFile] = &[
         module: "frames::proofs",
         parent: "framekernel/frame/src/frames.rs",
         job: "origin-frame-frames",
+        kani_args: &[],
     },
     ProofFile {
         package: "origin-frame",
@@ -86,6 +90,7 @@ const PROOF_FILES: &[ProofFile] = &[
         module: "heap::proofs",
         parent: "framekernel/frame/src/heap.rs",
         job: "origin-frame-heap",
+        kani_args: &[],
     },
     // TASKS item 143, step 3: one entry per parent module (the coordinating session's ruling of
     // 2026-11-26), since `check_padding` is private to `image.rs`.
@@ -95,6 +100,7 @@ const PROOF_FILES: &[ProofFile] = &[
         module: "proofs",
         parent: "runtime/onbf/format/src/lib.rs",
         job: "onbf-format",
+        kani_args: &[],
     },
     ProofFile {
         package: "onbf-format",
@@ -102,6 +108,7 @@ const PROOF_FILES: &[ProofFile] = &[
         module: "image::proofs",
         parent: "runtime/onbf/format/src/image.rs",
         job: "onbf-format",
+        kani_args: &[],
     },
     // TASKS item 143, step 4: capability validation, the kernel's two host-built checks.
     ProofFile {
@@ -110,6 +117,7 @@ const PROOF_FILES: &[ProofFile] = &[
         module: "handles::proofs",
         parent: "framekernel/src/handles.rs",
         job: "framekernel",
+        kani_args: &[],
     },
     ProofFile {
         package: "framekernel",
@@ -117,6 +125,7 @@ const PROOF_FILES: &[ProofFile] = &[
         module: "mapping::proofs",
         parent: "framekernel/src/mapping.rs",
         job: "framekernel",
+        kani_args: &[],
     },
 ];
 
@@ -1048,6 +1057,8 @@ fn cargo_kani(
     for harness in harnesses {
         command.args(["--harness", harness, "--exact"]);
     }
+    let extra = kani_args_of(package, harnesses)?;
+    command.args(extra);
     if let Some(target) = target {
         command.env("CARGO_TARGET_DIR", target);
     }
@@ -1061,7 +1072,11 @@ fn cargo_kani(
     ] {
         command.env_remove(name);
     }
-    let shown = format!("cargo kani -p {package} {}", harnesses.join(" "));
+    let shown = format!(
+        "cargo kani -p {package} {}{}",
+        harnesses.join(" "),
+        extra.iter().map(|a| format!(" {a}")).collect::<String>()
+    );
     println!("xtask: kani: $ {shown}");
     let mut child = command
         .stdout(Stdio::piped())
@@ -1270,6 +1285,11 @@ impl Choice<'_> {
 /// The CI job of the harness `name` of `package`: that of the proof file whose module holds it.
 /// A harness is named by its module's path, `::`, and its own name ([`harness_names`]).
 fn job_of(package: &str, name: &str) -> Option<&'static str> {
+    proof_file_of(package, name).map(|p| p.job)
+}
+
+/// The proof file of [`PROOF_FILES`] whose module holds the harness `name` of `package`.
+fn proof_file_of(package: &str, name: &str) -> Option<&'static ProofFile> {
     PROOF_FILES
         .iter()
         .filter(|p| {
@@ -1279,7 +1299,23 @@ fn job_of(package: &str, name: &str) -> Option<&'static str> {
                     .is_some_and(|rest| rest.starts_with("::"))
         })
         .max_by_key(|p| p.module.len())
-        .map(|p| p.job)
+}
+
+/// The [`ProofFile::kani_args`] of a run of `harnesses` of `package`. They come from one list:
+/// a run whose harnesses' files disagree on it is refused.
+fn kani_args_of(package: &str, harnesses: &[&str]) -> Result<&'static [&'static str]> {
+    let mut lists = harnesses
+        .iter()
+        .map(|name| proof_file_of(package, name).map_or(&[][..], |p| p.kani_args));
+    let first = lists.next().unwrap_or(&[]);
+    if lists.all(|list| list == first) {
+        Ok(first)
+    } else {
+        Err(format!(
+            "kani: the harnesses {} of {package} need different arguments (ProofFile::kani_args)",
+            harnesses.join(", ")
+        ))
+    }
 }
 
 /// The harnesses a run takes, each with its package.
@@ -2068,6 +2104,21 @@ warning: trailing semicolon in macro used in expression position
             control_list_problems(&names, CONTROLS, &read),
             Vec::<String>::new()
         );
+    }
+
+    /// A run takes the [`ProofFile::kani_args`] of the file that holds its harnesses, and a name
+    /// no file holds takes none.
+    #[test]
+    fn a_run_takes_its_proof_files_kani_arguments() {
+        for proof in PROOF_FILES {
+            let name = format!("{}::any_harness", proof.module);
+            assert_eq!(
+                kani_args_of(proof.package, &[name.as_str()]),
+                Ok(proof.kani_args)
+            );
+        }
+        assert_eq!(kani_args_of("no-such-package", &["proofs::x"]), Ok(&[][..]));
+        assert_eq!(kani_args_of("origin-frame", &[]), Ok(&[][..]));
     }
 
     /// CI's jobs, one for each [`ProofFile::job`] (the coordinating session's ruling Q6 on
