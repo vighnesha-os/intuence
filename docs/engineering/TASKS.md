@@ -6757,3 +6757,47 @@ Development Mac, Rust 1.100.0, QEMU 11.1.3 TCG with OVMF, on AC power, each insi
 - A boot followed by a power-off makes a real SSD count an unexpected power loss (Base 2.4's SMART field, formerly "Unsafe Shutdowns"): the kernel resets the controller at bind and sends no normal shutdown, which is row S33-12, not built (ruling Q12). No user data changes, but the count does.
 - Only block devices were audited. CMOS and what AML methods write were not; neither the loader nor the kernel calls `SetVariable`.
 - One AI reviewer read the change (`docs/engineering/REVIEW_T171_2026-11-27.md`); no person has.
+
+### 100. Affinity, and user threads made movable (ADR-0020 S11, S2; plan P9)
+
+Built by lane A of batch 12 on `claude/b12-lane-a-m3-7b92d7`, cut from `main` at `d866e9a9`, on 2026-11-28. The contract (`t100-contract.md` in the coordination notes) was accepted with Q1 to Q16 ruled as recommended; the coordinating session's reading of the large-machine round then ruled the pins.
+
+**The round first** (Q1; ADR-0020 S23). Before the build: `d866e9a9` against the same tree with `spawn_user` declared for balancing, 24 boots on the 65- and 67-processor machines (idle and beside three spinning shells, three rounds, the order rotated) and 6 on 2, 4 and 8, in one turn, 01:32 to 02:08 UTC, on AC power, at a load average of 20 to 41.
+- Four loaded boots refused in calibration or processor start-up before the scheduler ran a thread, base 3 and "on" 1: TASKS item 98's R3, unchanged here.
+- Two "on" boots failed in the IPC proof, both on placement. The single-step program, pulled off the boot processor, took its #DB on another processor's stack. And an ending process, pulled onto its peer's processor, woke it with no wake-up crossing processors.
+- The fair share, the preemption window, the timed waits, the settles, the wait-queue ping-pong and the IPC round trip were inside base's spread. The kick proof's largest wake-to-run, 4.88 ms on a loaded 67-processor boot, is a Report figure (TASKS item 98 saw 1.62 ms there).
+- B1 read higher on "on": the edit moved 1,833 of 2,246 functions by 32 bytes, the switch path among them, and nothing B1 runs changed (TASKS item 98's R4).
+
+**What was built.**
+- **The value** (`framekernel/src/affinity.rs`, host-tested): `Hard`, one processor, a group of the balancing plan, an interned set or any, packed in 32 bits; the machine's table of 32 interned sets, their bitmaps read without a lock and their counts behind a leaf lock; the nearest-first order of the domains' tree.
+- **The record** (`origin_sync::threads::Record::hard`): four bytes of room it had; `HARD_UNSET` from `Block::take` until the spawner's write. The movable flag now says only that the thread may have moved.
+- **The movers.** `migrate` refuses a destination its hard affinity does not allow (`Unmoved::Affinity`), and the idle pull passes such a thread over and counts it. Both read it under the source's lock. Nothing reads it at a switch, at a wake-up or in the kick.
+- **Spawns.** Kernel threads are pinned to their processor (Q13); movable and balanced ones have any. User threads are spawned any and declared for balancing (Q2), unless their starter pins them (`Process::start_thread_pinned`, `launch::start_with`, `launch::start_program_with`, `Placement`).
+- **Changes** (`sched::affinity::set_affinity`; Q6, Q7): in place when the thread's processor is in the new affinity; otherwise a directed move to the nearest member that takes part and has room, the new value stored and the old one read under both queue locks; otherwise refused with nothing changed. An empty set is refused. A reap gives back a set a thread held.
+- **The pins** (the reading of the round), each named in the code with its reason: the single-step #DB; the two cases where a process ends and its peer wakes, and TERMINATED reaching its waiter (both processes); the ping-pong; `blocked_in_wait`'s peer; the shootdown cost checks' subjects; the two compute-bound processes on one processor; the entry flags' two readings. Three more were found later and pinned: the kernel bound's `objects_go_with_the_space`, whose thread must end where only the proof reaps it (it failed on 4 processors and the default machine in the build's first boots); its `one_thread_at_a_time`, which a settle counts (the review's F4); and sidt, which judges the boot processor's UMIP (F9). The ports' line now says where its processes started.
+- **The proof "affinity"** (`framekernel/src/affinity_proof.rs`, Refuse; ADR-0013's row): see ADR-0020 S23's note of 2026-11-28.
+
+**Commits:** `b8dfa778` (the record), `ca84ac9f` (the value), `d5e0526a` (the movers and the spawns), `e57701d1` (user threads movable and the pins), `47cd3226` (changes and the proof), `ae9dc2ff` (the review's answers), `c5d7bc18` (a lint). Each builds (turn 1, 05:51 UTC).
+
+**Controls** (C100-1 to C100-7, in ADR-0013's "The controls of TASKS item 100"): the pull's check, `migrate`'s check and the directed move each caught by "affinity"; the table's hold caught by its host tests; the "off" kernel showing user threads move; and the coordinating session's "shake", which moved user threads at every tick and found no case resting on placement that the pins miss. C100-4, a store made outside the move's critical section, is not shown.
+
+**Cost** (CL53): the check is one read and a decision per candidate and per move; the switch path and `wake` are instruction for instruction the same as at `d866e9a9`. B1 on the default machine, three alternating pairs: inside base's range. The IPC round trip read below base's range, on the fast side: base 70,971, 128,073 and 121,169 ns against the tip's 70,829, 70,489 and 68,790 (Q16's stop, reported to the coordinating session).
+
+**Review.** One independent AI reviewer, given the code and the properties, not the author's argument (`docs/engineering/REVIEW_T100_2026-11-28.md`): 3 important findings, 5 minor and the nits, each answered there. Its section 2 is the plan's list of every system-call path a user thread runs in ring 0, each judged for a thread moved there: none acts on another processor's state. No person has reviewed it.
+
+**Limits and candidates.**
+- QEMU's software processor only; no hardware figure.
+- Soft affinity is not built (Q8), and there is no SDK surface (ADR-0011).
+- Switch-ins outside a hard affinity are counted for the proof's own threads only (Q9).
+- The single-step case judges the boot processor's debug stack. Judging it against the stack of whichever processor took the #DB would test every processor's IST: a candidate.
+- On a machine where the source's nearest processor shares no last-level cache, the pull phase's always-hot threads could not be taken into the set; no such machine is in the matrix or the declared scope.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 100 (plan P9) |
+| Objective | Every thread has a hard affinity; no mover places a thread outside it; a change that excludes the thread's processor moves it at once or is refused; user threads are movable and taken by balancing; a Refuse proof shows that its threads never run outside their hard affinity. |
+| Source ownership | Lane A of batch 12: `sched.rs`, `sched/`, `balance.rs`'s plan as read, `migration_proof.rs`, `process.rs`'s spawn paths, the new `affinity.rs` and `affinity_proof.rs`; narrow edits under the ruling Q14 (`threads.rs`, `origin_sync::threads`, the IPC, user and address-space proofs' start sites, `launch.rs`'s start, `bootproof.rs`, `xtask`'s markers). |
+| Architecture contract | ADR-0020 S2, S6, S7, S11, S20, S23; ADR-0013 R1 (b), R8; ADR-0018 V1, V3, V7, V9; ADR-0008; ADR-0011. No ABI or format change. |
+| Security invariants | A1 to A8 of the contract; see the review's "What I checked and found right". |
+| Performance constraints | CL53; the switch path and `wake` held equal; B1 held within base's range. |
+| Acceptance | The round sent and read; "affinity" and the user-isolation proof pass on every machine, with every other proof, in `boot-matrix`; the controls caught or recorded; the review's list of the system-call paths. |
