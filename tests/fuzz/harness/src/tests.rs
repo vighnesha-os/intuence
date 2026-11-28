@@ -286,3 +286,26 @@ fn the_mldsa65_control_s_plant_is_reachable() {
     let caught = std::panic::catch_unwind(|| crate::mldsa::exercise_planted(&data));
     assert!(caught.is_err(), "the plant did not fire");
 }
+
+/// T5: the signature targets verify a suite-1 entry against a real ML-DSA-65 key: through
+/// `signature.rs`'s own check, a committed signature by key 0 is accepted, and with one byte of
+/// its z changed it reaches the verifier's last check, the comparison of c̃.
+#[test]
+fn the_signature_targets_ml_dsa_65_key_is_real() {
+    let v = crate::mldsa::vectors();
+    let by_key_0: Vec<_> = v.signatures.iter().filter(|s| s.key == 0).collect();
+    assert!(!by_key_0.is_empty(), "a signature by key 0");
+    for s in by_key_0 {
+        assert_eq!(
+            crate::signature::suite1(&s.message, &s.context, &s.signature),
+            Some(Ok(()))
+        );
+        let mut changed = s.signature;
+        changed[crate::mldsa::CHALLENGE_BYTES] ^= 0x01;
+        assert_eq!(
+            crate::signature::suite1(&s.message, &s.context, &changed),
+            Some(Err(origin_crypto::MlDsaError::ChallengeMismatch))
+        );
+    }
+    assert_eq!(crate::signature::suite1(b"", b"", &[0; 64]), None);
+}
