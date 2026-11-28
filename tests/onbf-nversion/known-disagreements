@@ -1,0 +1,7 @@
+# ONBF's two parsers: the disagreements the coordinating session has numbered and not yet seen
+# ruled (TASKS item 164; contract Q6). One a line:
+#
+#   D164-<n> <stage> <input name>
+#
+# `cargo xtask onbf-nversion` fails on any disagreement not listed here, and on any listed one
+# that no longer disagrees. Each entry stays until the owner's ruling is applied, then goes.

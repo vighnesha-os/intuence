@@ -1,0 +1,16 @@
+[package]
+name = "onbf-nversion"
+description = "Origin OS, host only: ONBF's two parsers compared on the whole corpus and its mutation sweeps (ONBF §13 item 6; TASKS item 164)"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The second parser, and the writer and hashes its sweeps reseal with. The first side's adapter
+# (`onbf-first`, tests/onbf-nversion/first) is added when it lands; this crate's author never
+# opens it (VERDICT.md §1).
+onbf-second = { path = "../second" }
+
+[lints]
+workspace = true
