@@ -858,7 +858,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **What is printed instead:** each identifier is withheld, or shown only where it is a fixed test value under QEMU, as item 171 did.
       - **The check:** xtask gives QEMU's machines known test values (SMBIOS serials, the network adapter's address) and fails any boot whose log holds one, as it does today for the NVMe test serial.
     - **The firmware's lines before the loader:** Origin cannot change them. The records say so, and logs from machines Origin does not own stay outside the public repository (owner item 381).
-175. **`verify.sh`'s toolchain check reads `rust-toolchain.toml`, not `RUSTUP_TOOLCHAIN` (TASKS item 158's finding; CLAUDE.md §8, §9). Numbered by the coordinating session on 2026-11-28; batch 12, lane C.**
+175. **`verify.sh`'s toolchain check reads `rust-toolchain.toml`, not `RUSTUP_TOOLCHAIN` (TASKS item 158's finding; CLAUDE.md §8, §9). Numbered by the coordinating session on 2026-11-28; batch 12, lane C; built on 2026-11-28 on `claude/b12-lane-c-tools-f03f10`, to the contract the coordinating session ruled on (Q1 to Q7; its entry, below); not landed.**
     - **Why:** the check "rust-toolchain.toml selects Rust 1.100.0" also passes when the `RUSTUP_TOOLCHAIN` variable picks the toolchain, as Cargo sets it for the commands that `cargo xtask exclusive` runs. Its evidence then names the variable, not the file.
     - **What:** the check judges what `rust-toolchain.toml` says, and reports or fails when the variable overrides it. The record is regenerated.
 176. **`FrameAllocator::new` walks its regions plainly, to raise its Kani bound (TASKS item 154's limit; CLAUDE.md §73). Numbered by the coordinating session on 2026-11-28; batch 13.**
@@ -7101,3 +7101,102 @@ No person has reviewed it.
 - a checkout that turns line endings into CRLF (Windows with `core.autocrlf`) fails the gate on the badge, as it does on the page; there is no `.gitattributes`;
 - the badge is seen on GitHub only through the README's `<img>`, where its title and `aria-label` are not read aloud; the alt text is;
 - no matrix row cites the badge (ruling Q7).
+
+### 175. `verify.sh`'s toolchain check reads `rust-toolchain.toml`, not `RUSTUP_TOOLCHAIN` (TASKS item 158's finding)
+
+Built on `claude/b12-lane-c-tools-f03f10` as lane C's fourth piece of batch 12, on top of TASKS item 183's records (`e2f9006c`).
+
+**The contract and its rulings.** They are in the coordination notes (`t175-contract.md`, 2026-11-28). The coordinating session ruled Q1 to Q7 as recommended:
+- Q1: the script unsets the variable and reports its value, and never fails for it. Under `cargo xtask`, Cargo hands on the file's own toolchain, so failing would break every normal run.
+- Q2: it unsets the variable in both modes.
+- Q3: rustup's reason is compared in full, but written only through TASKS item 158's filter. A test gives the right reason and checks that no account path reaches the report.
+- Q4: the variable's line is part of the check's evidence.
+- Q5: other variables that choose or change a compiler are named as a limit.
+- Q6: no matrix row.
+- Q7: the record is made under the turn.
+
+The ruling added one rule: every test and control run sets `RUSTUP_AUTO_INSTALL=0`, so nothing can download a toolchain. This rustup (1.29.3) honours it; its own message names it as the way to opt out.
+
+**What was there before (`e2f9006c`).** The check "rust-toolchain.toml selects Rust 1.100.0 in this repository" passed whenever rustup's chosen toolchain began `1.100.0-`. rustup takes, in order:
+1. `RUSTUP_TOOLCHAIN`;
+2. a directory override;
+3. the nearest `rust-toolchain.toml`;
+4. the default.
+
+So the check passed under the variable and under a directory override, which the file does not decide. rustup's proxy for `cargo` sets the variable in Cargo's environment, and Cargo hands it to every program it starts. A record made inside `cargo xtask exclusive` therefore said `(overridden by environment variable RUSTUP_TOOLCHAIN)`. TASKS item 158 had to make its record with `env -u RUSTUP_TOOLCHAIN`.
+
+**What was built (`developer-tools/toolchain/verify.sh`).**
+- **The variable is unset.** In both modes, before its first rustup call, the script keeps the variable's value and unsets it. From then on rustup's proxies choose as they would without it: by `rust-toolchain.toml`, unless a directory override comes first, which the check fails.
+- **The reason is checked.** The check passes only when rustup's one line is the pinned toolchain followed by `(overridden by '<root>/rust-toolchain.toml')`, where `<root>` is the repository's root.
+  - The root is taken in each of three spellings: as the script was started, as bash's `pwd -P` gives it, and as `getcwd()` gives it (`/bin/pwd -P`), which is what rustup names. The third spelling answers the review: macOS takes `/users/name` for `/Users/Name`, and bash keeps the spelling it was given.
+  - The toolchain's name must be made only of listed letters, digits, `.`, `_` and `-`. They are listed, not given as ranges, so no locale widens them.
+  - A directory override, the default, a file in another directory, the variable, two reasons on one line, or any extra line from rustup fails the check, and the evidence shows rustup's own words.
+- **The evidence starts with the variable's value.** It reads either `RUSTUP_TOOLCHAIN: not set`, or `RUSTUP_TOOLCHAIN: '<value>' when the script started; unset, so this check and every later one judge rust-toolchain.toml`. The counts stay as they were.
+  - The filter shortens a path in the value, as it does all evidence.
+  - A value that still names the account after the filter, as a custom toolchain's name may, is not written. The line then says only that the value was set and names the account.
+- **The filter has the third spelling too.** It now holds `getcwd()`'s spelling of the root, beside the other two, so rustup's line is written `'rust-toolchain.toml'`, however the script was started.
+- **The header says it**, in one sentence.
+
+**The record (`docs/toolchain/VERIFICATION.md`).** Regenerated at `c09d5b19` (committed as `17001eb8`), with nothing uncommitted, inside `cargo xtask exclusive`, with nothing unset by hand (ruling Q7). Cargo's environment there held `RUSTUP_TOOLCHAIN=1.100.0-aarch64-apple-darwin`. The result is PASS 22, FAIL 0, INFO 6, as before. Against `6a7f7970`'s record, only these changed: the time, the revision, the toolchain check's first evidence line (`RUSTUP_TOOLCHAIN: '1.100.0-aarch64-apple-darwin' when the script started; unset, …`), and the fuzzer's run count and process ID. rustup's line still reads `1.100.0-aarch64-apple-darwin (overridden by 'rust-toolchain.toml')`.
+
+**Tests.** The script has no harness of its own. The tests are runs of the whole script, each in a copy of the commit in the session's scratch directory, each writing its report there, with `RUSTUP_AUTO_INSTALL=0`. Each is judged by its exit status, the check's result and evidence, and a search of the report for the home folder, the account's name, `/private/` and `/var/folders`.
+- T1: under the turn's own variable, which Cargo set, started through `/tmp` (a symbolic link to `/private/tmp`), so that the root's spellings differ. The check passes, the evidence gives the variable's value and "unset" and rustup's line naming the file, and the report names no account path.
+- T2: with the variable set to `1.99.1-<host>`, an installed toolchain. The check passes, the evidence names 1.99.1 as unset, and "rustc is 1.100.0" passes. So the later checks judged the file's toolchain.
+- T2b: the variable set to a path under the home folder. The evidence shows it as `~/.rustup/…`.
+- T2c: the variable set to a name holding the account's name. The value is not written.
+- T3: a wrapper named `rustup`, first on `PATH` for that run only, answers `show active-toolchain` and passes every other call to the real rustup. Given the right reason, naming the physical root, while the script was started through `/tmp`, the check passes and the report names no account path. Given a directory override, the default, a file elsewhere, the variable, or two reasons on one line, the check fails. The wrapper logs each answer, and each test checks that it answered.
+
+No real directory override was made: `rustup override set` writes rustup's settings file, which every session's rustup reads.
+
+**Evidence.** On the development Mac, Rust 1.100.0, on AC power, inside `cargo xtask exclusive`, tree clean, at `c09d5b19`. The turn waited 2,103 s and ran from 16:19:02 to 16:43:51 UTC:
+- `bash -n` on the script: rc 0;
+- `cargo fmt --check` and the document, requirements, provenance, progress, roadmap and host-tools gates: rc 0;
+- the tests and controls, 20 runs of the whole script in 455 s (22 to 25 s each), under a bound of 2,400 s, which they did not reach. Every unplanted test passed, and each control made its test fail;
+- `cargo xtask check`: rc 0, 936 s;
+- `cargo xtask boot-test`: rc 0, 67 s;
+- `target/xtask/failed-boots`: absent before and after;
+- the record, then the six quick gates on it: rc 0;
+- no `origin-verify.*` directory was left in `$TMPDIR`.
+
+The turn's environment held these `RUST*` and `CARGO*` names (names only): `CARGO`, `CARGO_HOME`, `CARGO_MANIFEST_DIR`, `CARGO_MANIFEST_PATH`, the `CARGO_PKG_*` names, `RUSTUP_AUTO_INSTALL`, `RUSTUP_HOME`, `RUSTUP_TOOLCHAIN`, `RUSTUP_TOOLCHAIN_SOURCE` and `RUST_RECURSION_COUNT`. `RUSTUP_TOOLCHAIN_SOURCE` stays set after the unset. rustup's line under the turn named the file, so it did not steer the choice.
+
+No `boot-matrix`: no kernel, loader or boot-runner code changed.
+
+**Controls.** Each plant was applied by a script to `verify.sh` in a copy of `c09d5b19` in the session's scratch directory, which was removed afterwards. The script refuses a plant that does not match exactly one whole line, and each planted script parsed.
+
+| | Plant | Must fail | What happened |
+|---|---|---|---|
+| KT1 | The `unset` removed (the variable named as `1.100.0-<host>`) | T1 | the check failed: rustup's reason was the variable |
+| KT2 | Today's `grep "^1.100.0-"` in place of the reason check | T3's directory override, default, file elsewhere and variable | all four passed the check, so their tests failed |
+| KT3 | The variable's line left out of the evidence | T2 | the line was missing |
+| KT4 | The filter's physical and `getcwd()` spellings of the root removed | T3's right answer, the script started through `/tmp` | rustup's line was written `'/privaterust-toolchain.toml'`: the logical root `/tmp/…` is part of the physical `/private/tmp/…`, so only `/private` was left. No line was withheld and no account path was written; the evidence's form failed the test |
+| KT5 | The toolchain name's guard removed | T3's two reasons on one line | it passed the check, so its test failed |
+| KT6 | One spelling of the root, as the script was started | T1, started through `/tmp` | the check failed |
+| KT7 | The guard on a value naming the account removed | T2c | the value, holding the account's name, was written in the report (in the scratch directory), and the search found it |
+
+**Review.** One independent AI reviewer was given the diff, the requirement, the rulings and the test script. It read `81fe2a18` read-only, with small bash 3.2 and Python checks; it built and ran nothing. It found no way for the check to pass when the file did not choose the toolchain, and no way for the account's path to reach the report or CI's summary. It made thirteen findings, each answered in `c09d5b19`, in the test script, or here:
+1. bash's `pwd -P` keeps the spelling it was given (`/users/name`, firmlinks), so a correct setup could fail: the `getcwd()` spelling was added to the check and the filter;
+2. anything rustup writes to standard error fails the check: kept, since it fails closed, and the comment says so;
+3. the name check depended on the locale: the characters are now listed;
+4. the check recomputed `REPO_P`: it reuses it;
+5. comments: rustup's proxy for `cargo` sets the variable, not Cargo itself; "every call resolves through rust-toolchain.toml" said too much; ruling Q5's limit was named nowhere. All three are corrected. The first commit's message has a sentence that does not parse; it stays, since the commit is not rewritten;
+6. a custom toolchain's name holding the account's name reached the report: it is not written now (T2c, KT7);
+7. T1 and KT1 depended on the variable the turn hands down: T1 checks that the variable is set, and KT1 names `1.100.0-<host>` itself;
+8. the name check had no test: T3's "two reasons" answer and KT5 test it;
+9. no control showed that T1 needs a second spelling of the root: KT6 shows it;
+10. the test run might overrun its bound: the bound is now 2,400 s, and the 20 runs took 455 s. A run killed at its bound would leave its build directory in `$TMPDIR`;
+11. KT4 as first drafted, the whole filter off, fired for many lines: it now removes only the filter's physical and `getcwd()` spellings of the root;
+12. the runs used `bash` from `PATH`: they use `/bin/bash`, macOS's 3.2;
+13. it found nothing that could download, write outside the scratch directory, or leave an account path.
+
+The later commits were not re-reviewed. No person has reviewed the change.
+
+**Limits:**
+- rustup's line is rustup's own wording, not an interface. A rustup that rewords it fails the check, and the evidence shows the new wording.
+- Any extra line from rustup, a warning included, fails the check.
+- Variables that choose or change a compiler other than `RUSTUP_TOOLCHAIN` (`RUSTC`, `CARGO`, `RUSTFLAGS` and the like) are not judged (ruling Q5). A `rustc` or `cargo` on `PATH` that is not rustup's is not judged either. The "rustc is 1.100.0" and pinned-commit checks still judge whichever compiler answers.
+- rustup's proxy also sets `RUSTUP_TOOLCHAIN_SOURCE`, which the script leaves as it is. Under the turn it did not steer rustup's choice: rustup's line named the file.
+- `--install` was not run: `rustup toolchain install` reaches the network.
+- No real directory override was made; the wrapper stands in for one.
+- The script's own commands are bash 3.2's and Linux bash's, as before. CI's Linux run is seen only once the branch is pushed.
+- No matrix row changes (ruling Q6). Rows S8-05, S8-09, S9-01 and S9-02 cite `verify.sh` and stay `built`.

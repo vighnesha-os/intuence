@@ -6543,3 +6543,22 @@ On `claude/s4-1-rust-ring3-fde097`, from the third batch at `e51e098`. Each find
   All recorded in TASKS item 183's entry.
 - **Review:** one independent AI reviewer, eleven findings, each answered in `9d38c899`, `fb446556` and `8cfa6c4d` or recorded in TASKS item 183's entry. No person has reviewed it.
 - **Known limits:** in TASKS item 183's entry: the text widths are an estimate that `textLength` enforces; a CRLF checkout fails the gate, as it does on the page; no matrix row cites the badge (ruling Q7).
+
+## TASKS item 175: `verify.sh`'s toolchain check reads `rust-toolchain.toml`, not `RUSTUP_TOOLCHAIN` (2026-11-28)
+
+- **What:** `developer-tools/toolchain/verify.sh`. `RUSTUP_TOOLCHAIN`'s value is kept, then the variable is unset before the script's first rustup call. The check "rust-toolchain.toml selects Rust 1.100.0 in this repository" passes only when rustup's reason is the repository's own file, compared in full against three spellings of the root. The value is reported in that check's evidence; one that names the account is not written. The filter takes the root as `getcwd()` gives it. Also `docs/toolchain/VERIFICATION.md`, regenerated under the turn.
+- **Authoring agent:** a Claude Code session (Claude Opus 5.5), lane C of batch 12 (`b12-lane-c-tools`).
+- **Specifications:** none beyond the tool's own. Three things were taken from the agent's knowledge of rustup, without reading rustup's source: the order in which rustup chooses a toolchain, the wording of `rustup show active-toolchain`, and that rustup 1.29.3 honours `RUSTUP_AUTO_INSTALL=0`. The last was confirmed from the strings in the installed binary; the wording, from the runs.
+- **Architecture decision:** the coordinating session's rulings on the contract (`t175-contract.md`, Q1 to Q7, 2026-11-28).
+- **Open-source references consulted (§3, §6):** none.
+- **Dependencies:** none added.
+- **Toolchain:** Rust 1.100.0; bash 3.2 (macOS) or Linux bash; rustup.
+- **Licensing:** MIT OR Apache-2.0.
+- **Test evidence:**
+  - 20 runs of the whole script, each in copies of `c09d5b19` in the session's scratch directory, with `RUSTUP_AUTO_INSTALL=0`. Ten unplanted runs (T1 to T3) all passed. Controls KT1 to KT7 were planted in copies, never committed, and each was caught.
+  - `cargo xtask check` (rc 0, 936 s) and `boot-test` (rc 0, 67 s) at `c09d5b19`.
+  - The record, made under the turn.
+
+  All recorded in TASKS item 175's entry.
+- **Review:** one independent AI reviewer, thirteen findings, each answered in `c09d5b19`, in the test script, or recorded in TASKS item 175's entry. No person has reviewed it.
+- **Known limits:** in TASKS item 175's entry. rustup's wording is not an interface. Other compiler variables are not judged (ruling Q5). `--install` and a real directory override were not run.
