@@ -204,3 +204,85 @@ fn the_nversion_built_inputs_are_current() {
     }
     assert_eq!(want.len(), 24, "each of the three writers has eight seeds");
 }
+
+// ------------------------------------------------------------------ mldsa65 (TASKS item 153)
+
+/// T1: every committed ML-DSA-65 vector verifies through the target's own entry, and the
+/// oracle passes it.
+#[test]
+fn every_committed_mldsa65_vector_verifies_through_the_target() {
+    let v = crate::mldsa::vectors();
+    for (i, vector) in v.signatures.iter().enumerate() {
+        let data = crate::mldsa::seed(vector);
+        assert_eq!(
+            crate::mldsa::judge(&data, &v.signatures),
+            Some(Ok(())),
+            "vector {i}"
+        );
+    }
+    println!(
+        "mldsa65: {} committed signatures verified",
+        v.signatures.len()
+    );
+}
+
+/// T2: a byte changed in c̃, in z and in the hint of each vector is refused, and the oracle
+/// passes the refusal.
+#[test]
+fn a_changed_mldsa65_signature_is_refused() {
+    let v = crate::mldsa::vectors();
+    let start = 2;
+    for vector in &v.signatures {
+        let data = crate::mldsa::seed(vector);
+        let sig = start + vector.context.len();
+        for at in [
+            sig,
+            sig + crate::mldsa::CHALLENGE_BYTES + 100,
+            sig + origin_crypto::MLDSA65_SIGNATURE_BYTES - 1,
+        ] {
+            let mut t = data.clone();
+            t[at] ^= 0x01;
+            let verdict = crate::mldsa::judge(&t, &v.signatures);
+            assert!(matches!(verdict, Some(Err(_))), "byte {at}: {verdict:?}");
+        }
+    }
+}
+
+/// T3: the oracle fails on an acceptance it does not know: with one vector left out of the
+/// known set, that vector's own input is a finding.
+#[test]
+fn the_mldsa65_oracle_fails_on_an_acceptance_it_does_not_know() {
+    let v = crate::mldsa::vectors();
+    let data = crate::mldsa::seed(&v.signatures[0]);
+    let caught = std::panic::catch_unwind(|| crate::mldsa::judge(&data, &v.signatures[1..]));
+    assert!(caught.is_err(), "an unknown acceptance went unreported");
+    // And it fails on a committed vector refused: here, the vector paired with another key.
+    let mut other = v.signatures[0].clone();
+    other.key = 1;
+    let data = crate::mldsa::seed(&other);
+    let mut known = v.signatures.clone();
+    known.push(other);
+    let caught = std::panic::catch_unwind(|| crate::mldsa::judge(&data, &known));
+    assert!(
+        caught.is_err(),
+        "a refused committed vector went unreported"
+    );
+}
+
+/// The control's plant is reachable: z changed in a vector, its c̃ kept, reaches the
+/// verifier's last check and trips it; the target itself passes the same input.
+#[test]
+fn the_mldsa65_control_s_plant_is_reachable() {
+    let v = crate::mldsa::vectors();
+    let vector = &v.signatures[0];
+    let mut data = crate::mldsa::seed(vector);
+    let z = 2 + vector.context.len() + crate::mldsa::CHALLENGE_BYTES;
+    data[z] ^= 0x01;
+    assert_eq!(
+        crate::mldsa::judge(&data, &v.signatures),
+        Some(Err(origin_crypto::MlDsaError::ChallengeMismatch))
+    );
+    crate::mldsa::exercise(&data);
+    let caught = std::panic::catch_unwind(|| crate::mldsa::exercise_planted(&data));
+    assert!(caught.is_err(), "the plant did not fire");
+}

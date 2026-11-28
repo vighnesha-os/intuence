@@ -22,6 +22,7 @@
 #![forbid(unsafe_code)]
 
 pub mod aml;
+pub mod mldsa;
 pub mod ocbor;
 pub mod onbf;
 pub mod signature;
