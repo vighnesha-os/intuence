@@ -6562,3 +6562,25 @@ On `claude/s4-1-rust-ring3-fde097`, from the third batch at `e51e098`. Each find
   All recorded in TASKS item 175's entry.
 - **Review:** one independent AI reviewer, thirteen findings, each answered in `c09d5b19`, in the test script, or recorded in TASKS item 175's entry. No person has reviewed it.
 - **Known limits:** in TASKS item 175's entry. rustup's wording is not an interface. Other compiler variables are not judged (ruling Q5). `--install` and a real directory override were not run.
+
+## TASKS item 160, first step: the panic lints' findings counted (2026-11-28)
+
+- **What:** `developer-tools/xtask/src/panic_counts.rs`, new: `cargo xtask panic-counts`, which runs Clippy on the seven machine-target builds `cargo xtask check` lints for `framekernel`, `origin-frame`, `origin-paging` and the UEFI loader, with the eight panic lints added as warnings and Cargo's JSON messages. It counts each finding once at its whole primary span, outside the crates' tests, fails on any other message, prints the crate × lint table and writes every finding to `target/xtask/panic-counts.txt`. It has its own small JSON reader. Also its host tests (`panic_counts/tests.rs`), five captured Clippy messages (`panic_counts/clippy-messages.jsonl`), the module, dispatch and help lines in `main.rs`, and `expected_warning::BLOCK` made `pub(crate)`. Nothing in the four crates changed.
+- **Authoring agent:** a Claude Code session (Claude Opus 5.5), lane C of batch 12 (`b12-lane-c-tools`).
+- **Specifications:** none beyond the tools' own. Cargo's and rustc's JSON message format (`reason`, `manifest_path`, `message.level`, `code`, `spans` with `is_primary` and `expansion`, `rendered`), from the agent's knowledge of the documented format, checked against Clippy's own output on this toolchain. JSON's grammar (RFC 8259), from the agent's knowledge of the standard.
+- **The fixture:** five lines Cargo wrote on the kernel's target on 2026-11-28 at `8012810d`, under a turn: two findings in `origin-frame`, one in `origin-paging`, the expected warning and the `build-finished` line. The worktree's path is replaced by `/w`; the file is ASCII and names no account, home folder or absolute path.
+- **Architecture decision:** owner item 376; the coordinating session's rulings on the contract (`t160-counts-contract.md`, Q1 to Q7, 2026-11-28).
+- **Open-source references consulted (§3, §6):** none.
+- **Dependencies:** none added.
+- **Toolchain:** Rust 1.100.0 with Clippy; macOS or Linux.
+- **Licensing:** MIT OR Apache-2.0.
+- **Test evidence:**
+  - The module's 13 host tests, on hand-written messages in Cargo's form, on five captured from Clippy, and on one of those cut short.
+  - Controls KP1 to KP11 on the module, each planted in a copy of `08fd6d2e` in the session's scratch directory, never committed, each caught by its test with the planted copy passing Clippy.
+  - The end-to-end controls: the command run in the copy, unplanted (KE0), with one `unwrap()` added to `origin-frame` outside the tests (KE1, its count up by exactly one), and with one inside `#[cfg(test)]` (KE2, no change).
+  - `cargo xtask check` (rc 0, 935 s) and `boot-test` (rc 0, 65 s) at `08fd6d2e`.
+  - The count itself, at `08fd6d2e`, under the turn.
+
+  All recorded in TASKS item 160's entry.
+- **Review:** one independent AI reviewer, one bug and seven weaker points, each answered in `e387653f` or recorded in TASKS item 160's entry. The later commits were not re-reviewed. No person has reviewed it.
+- **Known limits:** in TASKS item 160's entry. `assert!` and overflow under overflow checks are not counted; code under the bench and stack-measurement flags is left out; nothing ties the builds to `check`'s; the counts are for one revision.

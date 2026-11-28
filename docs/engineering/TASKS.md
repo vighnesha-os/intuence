@@ -746,9 +746,9 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - longer runs on CI only, measured first, under a limit the owner accepts;
       - a deductive verifier (TASKS item 149, Verus).
     - **Also in its scope:** whatever of OCBOR-1, the signature block and the manifest item 143 cannot prove within its budget.
-160. **Panic lints for the kernel and the loader (owner item 376; CLAUDE.md §13; row S13-12). Numbered by the coordinating session on 2026-11-27; not started.**
+160. **Panic lints for the kernel and the loader (owner item 376; CLAUDE.md §13; row S13-12). Numbered by the coordinating session on 2026-11-27; batch 12, lane C; its first step, the counts, built on 2026-11-28 on `claude/b12-lane-c-tools-f03f10`, to the contract the coordinating session ruled on (Q1 to Q7; its entry, below); not landed. The stages are not started.**
     - **Why:** the parser crates deny `unwrap`, `expect`, indexing and unchecked arithmetic, but `origin-frame`, `framekernel`, `origin-paging` and the UEFI loader do not, and a panic there stops the machine.
-    - **First, the counts:** each lint's findings in each of the four crates, outside their tests, reported before any change.
+    - **First, the counts:** each lint's findings in each of the four crates, outside their tests, reported before any change. Built: `cargo xtask panic-counts`, and the figures at `08fd6d2e` are in its entry.
     - **Then, in stages:** `clippy::unwrap_used`, `expect_used` and `panic` first, then `indexing_slicing` where the count allows; each stage with the crate's host tests and the boot proofs passing, and any change on a hot path measured under ADR-0018. `arithmetic_side_effects` comes with TASKS item 22's overflow checks (CLAUDE.md §14).
 161. **Test coverage of the host-tested crates (owner item 377; row S72-01). Numbered by the coordinating session on 2026-11-27; not started.**
     - **How:** stable `-C instrument-coverage` and the pinned toolchain's own `llvm-tools` (`llvm-profdata`, `llvm-cov`), driven by `cargo xtask coverage`; no new tool.
@@ -7200,3 +7200,144 @@ The later commits were not re-reviewed. No person has reviewed the change.
 - No real directory override was made; the wrapper stands in for one.
 - The script's own commands are bash 3.2's and Linux bash's, as before. CI's Linux run is seen only once the branch is pushed.
 - No matrix row changes (ruling Q6). Rows S8-05, S8-09, S9-01 and S9-02 cite `verify.sh` and stay `built`.
+
+### 160. Panic lints for the kernel and the loader: the first step, the counts (owner item 376)
+
+Built on `claude/b12-lane-c-tools-f03f10` as lane C's fifth piece of batch 12, on top of TASKS item 175's records (`8012810d`). Only the first step is built, the counts, and nothing in the four crates changed. The stages change those crates, so they wait until lane A's work on the kernel's files is done, and each recounts with the same command.
+
+**The contract and its rulings.** They are in the coordination notes (`t160-counts-contract.md`, 2026-11-28). The coordinating session ruled Q1 to Q7 as recommended, with these points:
+- Q1 (a): a command, `cargo xtask panic-counts`, so that each stage recounts the same way.
+- Q2: eight lints. The five the line names: `unwrap_used`, `expect_used` and `panic` (stage 1), `indexing_slicing` (stage 2) and `arithmetic_side_effects`. Then `unreachable`, `todo` and `unimplemented`, which the parser crates also deny. The table labels the last four "counted only", not a stage of item 376; `arithmetic_side_effects` is "counted only, with TASKS item 22".
+- Q3: the machine targets only, the builds `cargo xtask check` lints.
+- Q4: one finding at Clippy's primary span, counted once across the builds. The record says how a finding in a macro's expansion counts and shows one (below).
+- Q5: printed, and recorded once here, with the revision, the exact command and the crate × lint table. No gate yet: the stages bring their own.
+- Q6: a small JSON reader in xtask, with no new dependency, with host tests on captured Clippy messages and a malformed line.
+- Q7: this item's line says its first step is built; the item stays open for its stages. Row S13-12 does not change.
+- The runs: every run in a turn, the controls' included. The end-to-end control (one `unwrap()` planted in `origin-frame` raises its count by exactly one) has a mirror: one planted inside a `#[cfg(test)]` module leaves the count unchanged.
+
+Two points differ from the contract:
+- **The key holds the span's end.** The contract's key was the lint, the file and where the span starts. Clippy marks the whole expression, so nested findings start at one place (`t[i][j]`'s two indexings): the review's finding 1. A finding is now its lint and its whole primary span, start and end.
+- **Dependencies are linted too.** The contract said only the named package is linted. The first run showed otherwise: Clippy also lints the workspace packages the build depends on, and Cargo replays what it found in those already checked. The first run stopped on `origin-paging`'s, `origin-spcr`'s and `origin-boot-info`'s findings under the loader's build. A finding now counts only in the build whose package holds it; another package's counted warning is let through uncounted.
+
+**What was built.**
+- `developer-tools/xtask/src/panic_counts.rs`, new, with its tests (`panic_counts/tests.rs`) and five captured Clippy messages (`panic_counts/clippy-messages.jsonl`). In `main.rs`, one `mod` line, one dispatch line and one help entry. `expected_warning::BLOCK` is now `pub(crate)`, so the command reads the expected warning from it.
+- **What it runs.** `cargo xtask panic-counts`, in a turn of its own (`in_turn`). It runs Clippy on the seven builds `check` lints for a machine target:
+  - `framekernel`, library and binary, for `x86_64-unknown-none`, with the ring-3 programs it carries built first (`ring3::with_programs`), as `check` does;
+  - `origin-frame` for `x86_64-unknown-none`;
+  - `origin-paging` for `x86_64-unknown-none` and for `x86_64-unknown-uefi`;
+  - the loader, `origin-boot-uefi`, library and binary, for `x86_64-unknown-uefi`: with no feature, with `test-trust-store` and with `developer-mode`.
+
+  Each is `cargo clippy --package <p> --lib [--bins] --target <t> [--features <f>] --message-format=json -- -W clippy::unwrap_used -W clippy::expect_used -W clippy::panic -W clippy::indexing_slicing -W clippy::arithmetic_side_effects -W clippy::unreachable -W clippy::todo -W clippy::unimplemented`. `--lib` and `--bins` only, never `--tests` or `--all-targets`, so code under `#[cfg(test)]` is not compiled and not counted. The normal target directory is used; Cargo's fingerprint holds Clippy's arguments, so the next `check` re-checks these crates once.
+- **What it counts.** A finding is a lint and the whole span Clippy marks primary, with its file, start and end. It counts once however many builds report it. A path under the repository is written from the root; any other is written `<outside the repository>/<name>`, never as an absolute path.
+- **What fails it:**
+  - a build that fails, a denied lint included: the errors' rendered text is printed, then the run stops;
+  - a line that is not JSON, named with its build;
+  - any message other than these four: a counted lint's warning in the build's own package (counted); another package's counted warning; a crate's summary of its warnings; and the one warning `cargo xtask` expects on the kernel's target (`expected_warning.rs`, ADR-0017 Z10), accepted on that target only. The crates pass `check`'s `-D warnings`, so anything else, an unknown lint for one, means the counts would not be what they say.
+
+  A failed run removes the last run's list, so no stale list is left behind.
+- **What it writes.** The report on standard output: the crate × lint table, each build's figures, the findings in an expansion with one example, and the five files with the most findings. Every finding, one a line, goes to `target/xtask/panic-counts.txt`: crate, lint, `file:line:column-line:column`, `expanded` or `direct`, and the builds that reported it. Nothing is written in the tree.
+- **The JSON reader** (`Json`): objects, arrays, strings with every escape and surrogate pair, numbers, `true`, `false` and `null`, nested at most 256 deep. Text after the value, a lone or mismatched surrogate, a bad number and a cut line are refused.
+
+**The counts.** Made at `08fd6d2e`, with nothing uncommitted, on the development Mac, Rust 1.100.0, on AC power, inside `cargo xtask exclusive` (the third gates turn, below), by the command
+
+```
+cargo xtask panic-counts
+```
+
+Findings outside the crates' tests, one per lint and primary span, each counted once across the builds:
+
+| Crate | `unwrap_used` (stage 1) | `expect_used` (stage 1) | `panic` (stage 1) | `indexing_slicing` (stage 2) | `arithmetic_side_effects` (counted only, with TASKS item 22) | `unreachable` (counted only) | `todo` (counted only) | `unimplemented` (counted only) | All |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `framekernel` | 1 | 0 | 8 | 326 | 992 | 1 | 0 | 0 | 1328 |
+| `origin-frame` | 0 | 0 | 10 | 110 | 412 | 0 | 0 | 0 | 532 |
+| `origin-paging` | 0 | 0 | 0 | 0 | 56 | 0 | 0 | 0 | 56 |
+| `origin-boot-uefi` | 0 | 0 | 0 | 0 | 33 | 0 | 0 | 0 | 33 |
+| All | 1 | 0 | 18 | 436 | 1493 | 1 | 0 | 0 | 1949 |
+
+Each build's figures:
+- `framekernel` for `x86_64-unknown-none`: the crate's row.
+- `origin-frame` for `x86_64-unknown-none`: the crate's row.
+- `origin-paging` for `x86_64-unknown-none` and for `x86_64-unknown-uefi`: 56 `arithmetic_side_effects` each, the same 56 findings.
+- `origin-boot-uefi` for `x86_64-unknown-uefi` with no feature, with `test-trust-store` and with `developer-mode`: 33 `arithmetic_side_effects` each, the same 33 findings.
+
+So the features and the second target add nothing of their own today. No finding is in the kernel binary's files under `framekernel/frame/entry/`, and none is in a file outside the repository.
+
+Stage 1 starts from 19 findings, all in the kernel's two crates:
+- `unwrap_used`, 1: `framekernel/src/virtqueue.rs:189`, `free.alloc().unwrap()`.
+- `panic`, 18: in `framekernel`, `font.rs:261` and seven in `sched.rs` (126, 1191, 1214, 1651, 1655, 1658, 1695); in `origin-frame`, six in `cpu.rs` (789, 848, 1106, 1111, 1113, 1146), and `memory.rs:232`, `objref.rs:99`, `tlb.rs:277` and `trap.rs:334`.
+
+`unreachable`'s one finding is `framekernel/src/hashmap.rs:114`.
+
+The files with the most findings, all eight lints together:
+- `framekernel`: `src/net.rs` 94, `src/storage.rs` 87, `src/deflate.rs` 54, `src/ipc_proof.rs` 50, `src/sched.rs` 47;
+- `origin-frame`: `src/domains.rs` 52, `src/hfi.rs` 46, `src/iommu.rs` 46, `src/acpi.rs` 33, `src/iommu/amd.rs` 30;
+- `origin-paging`: `src/lib.rs` 30, `src/layout.rs` 26;
+- the loader: `src/main.rs` 21, `src/spcr.rs` 4, `src/text.rs` 3, `src/memmap.rs` 2, `src/place.rs` 1.
+
+For `indexing_slicing` alone: `framekernel/src/net.rs` 83, `framekernel/frame/src/domains.rs` 43, `framekernel/src/tcp.rs` 28, `framekernel/src/deflate.rs` 27, `framekernel/src/core_image.rs` 26. Every finding's place is in `target/xtask/panic-counts.txt`, which the command writes again on each run.
+
+**Inside a macro's expansion.** A finding counts once, at the span Clippy marks primary:
+- **A finding in the body of a `macro_rules!` macro.** The primary span is in the macro's body, inside the expansion, so every call of the macro shares that one span and counts once, as one place to fix. The report counts such findings apart ("findings whose primary span lies in a macro's expansion") and shows one.
+- **A finding in tokens a call passes in.** Clippy normally points at those tokens at the call, outside any expansion, so it counts there like any other.
+- **A macro that is itself the finding.** `panic!`, `unreachable!`, `todo!` and `unimplemented!` are found at the call, the whole call being the primary span, outside any expansion. The example: `origin-frame`'s `memory.rs:232:13–232:75`, the `panic!("heap free of {addr:#x} ({size} bytes) refused: {e:?}")` a refused free of the kernel's heap stops on, counted once as one `panic` finding, written `direct` in the list.
+
+At `08fd6d2e` no finding lies in an expansion: the report's count is 0. The four crates' own macros (`crumb!` and `proofs!` in `framekernel`, `soft_stub!` and `stubs!` in `origin-frame`) hold no counted operation in their bodies. The first rule is therefore shown only by a host test's message, written by hand in Clippy's form (`a_finding_is_read_at_its_primary_span`), and not by a real one. Whether Clippy reports these lints inside a local macro's expansion at all was not tried.
+
+**Evidence.** Three gates turns, each inside `cargo xtask exclusive`, on the development Mac, Rust 1.100.0, on AC power, with nothing uncommitted. The gates come from one script, the controls from another, both in the session's scratch directory.
+- **The first turn**, at `e387653f`, waited 10,522 s for the machine. It stopped at its second step: Clippy on xtask refused a nested `if` on the failure path that R160-3 added (`collapsible_if`). It was folded into one condition in `3e105633`.
+- **The second turn**, at `3e105633`, waited 2,372 s. Everything passed until `cargo xtask check`, which failed after 169 s at TASKS item 112's bench gate. The module's docs named the bench flag and the stack measurement's, which only the files xtask's `bench.rs` lists may name. They now name the TASKS items instead (`08fd6d2e`). The count, its controls and `boot-test` had passed, and the count was the same as the third turn's. Two plants had failed Clippy: KP1 left `Json::as_bool` unused, and KP5 an unused variable. The tests they were aimed at failed as they must all the same. Both were reworked so that each planted module passes Clippy.
+- **The third turn**, at `08fd6d2e`, waited 104 s and ran from 22:13:20 to 22:31:39 UTC:
+  - `cargo fmt --check`, Clippy on xtask with `-D warnings`, and the module's 13 tests: rc 0;
+  - the document, requirements, provenance, progress, roadmap, host-tools and bench gates: rc 0;
+  - xtask's tests: 518 passed, 2 ignored;
+  - controls KP0 to KP11 (below);
+  - `cargo xtask panic-counts` in the worktree: rc 0, 7 s, the counts above. The list held 1,949 lines, one for each finding;
+  - controls KE0 to KE2 (below);
+  - `cargo xtask check`: rc 0, 935 s;
+  - `cargo xtask boot-test`: rc 0, 65 s;
+  - `target/xtask/failed-boots`: absent before and after; nothing uncommitted at the end.
+
+No `boot-matrix`: no kernel, loader or boot-runner code changed. The four crates were only linted.
+
+**Controls.** Each was planted by the script in a copy of the commit (`git archive`) in the session's scratch directory, never committed, and the copy was removed afterwards. A plant that does not apply stops its control. In the third turn every planted copy passed Clippy on xtask with `-D warnings`, and each control's test failed:
+
+| | Plant in `panic_counts.rs` | Test that must fail | What happened |
+|---|---|---|---|
+| KP0 | none | none | the 13 passed |
+| KP1 | the first span that says whether it is primary taken, not the one marked primary | `a_finding_is_read_at_its_primary_span` | it failed, and so did `every_other_message_fails_the_count` |
+| KP2 | a finding counted once for each build that reports it | `a_finding_two_builds_report_counts_once` | it failed |
+| KP3 | a message for a lint not counted let through | `every_other_message_fails_the_count` | it failed |
+| KP4 | a finding in another package charged to the build's own | `captured_clippy_messages_are_read_as_cargo_wrote_them` | it failed, and so did `every_other_message_fails_the_count` |
+| KP5 | a summary whose count is not a number let through | `only_a_crates_own_summary_is_let_through` | it failed |
+| KP6 | text after the JSON value accepted | `the_reader_refuses_what_is_not_json` | it failed |
+| KP7 | `--all-targets` in place of `--lib`, so test code is compiled and counted | `the_configurations_are_the_four_crates_on_their_machine_targets` | it failed |
+| KP8 | any warning without spans let through, not only the expected one | `every_other_message_fails_the_count` | it failed |
+| KP9 | the span's end not read (R160-1) | `captured_clippy_messages_are_read_as_cargo_wrote_them` | it failed, and so did `a_finding_is_read_at_its_primary_span` |
+| KP10 | an absolute path written as it is (R160-6) | `a_path_outside_the_workspace_never_names_the_home_folder` | it failed |
+| KP11 | the expected warning let through on any target (R160-7) | `every_other_message_fails_the_count` | it failed |
+
+The end-to-end controls ran the command itself in the same copy:
+- **KE0**, unplanted: the report was the worktree's, the same five rows and seven builds.
+- **KE1**, one `pub fn planted_control(value: Option<u8>) -> u8 { value.unwrap() }` appended to `origin-frame`'s `lib.rs`. `origin-frame`'s `unwrap_used` went from 0 to 1 and its total from 532 to 533. The All row went from 1 to 2 and from 1,949 to 1,950, and `origin-frame`'s own build's `unwrap_used` from 0 to 1. Nothing else changed.
+- **KE2**, the mirror: one `#[cfg(test)]` module holding a test with `Some(1_u8).unwrap()`, appended in its place. Every figure was KE0's. Test code is not counted.
+
+**Review.** One independent AI reviewer read `b803ad8f` read-only and built and ran nothing. It found one bug and seven weaker points. Each is answered in `e387653f`, or here:
+1. **The key merged findings that start at one place** (a bug: the counts came out low). `t[i][j]` gives two messages, at 5:9–5:16 and 5:9–5:13, and they counted as one; so did a chain of two `unwrap()`s. The key now holds the span's end, and a test has the nested pair. Control KP9 drops the end and is caught.
+2. **The macro rule was not written down.** The module's docs and the report now say it, and this entry shows it (above).
+3. **A failed Clippy run showed nothing of why.** With JSON messages the compiler's errors are on standard output, which the command captured and dropped. It now prints each error's rendered text first. A line that is not JSON names its build. A failed run removes the last run's list.
+4. **Code under the bench and stack-measurement flags is left out unsaid.** `cfg(origin_bench*)` and `cfg(origin_stack_measure)` code runs on real machines in those builds, but `check` lints none of it, so neither does this. The module's docs say it, and so do the limits below.
+5. **Nothing ties the builds to `check`'s.** They match today: the reviewer compared them. Not changed; a limit below.
+6. **Absolute paths could reach the records.** A file outside the workspace (rust-src through a macro, or the kernel's `include!` of the carried programs under `target/`) would print an absolute path under the home folder. `place()` now writes such a file as `<outside the repository>/<name>`, and a test checks it. Control KP10 is caught.
+7. **The expected warning was matched loosely.** It was a second copy of `expected_warning::BLOCK[0]`, accepted in every build. It is now read from `BLOCK` and accepted on the kernel's target only; control KP11 is caught.
+8. **Nits.** The header's nested parentheses, the depth limit's comment (about 126 macro frames; a deeper message fails loudly, it does not miscount), and the dispatch line between two `kani` lines: all changed. `is_summary` accepts "1 warnings emitted": harmless, not changed. Files of the kernel binary under `framekernel/frame/entry/` count as `framekernel`'s: said in the docs and here.
+
+It found no defect in the JSON reader, in charging a finding to its crate (`Path::ends_with` compares whole components), in Cargo's replayed messages (Clippy's arguments are in the fingerprint), or in the fixture. The later commits (`e387653f`, `3e105633` and `08fd6d2e`) were not re-reviewed. No person has reviewed the change.
+
+**Limits:**
+- `assert!`, `assert_eq!`, `debug_assert!` and an overflow under overflow checks also panic; no lint here counts them (the last is `arithmetic_side_effects`' ground, TASKS item 22).
+- Code under `cfg(origin_bench*)` and `cfg(origin_stack_measure)` is not counted. It runs on real machines in the bench and stack-measurement builds.
+- Nothing ties `CONFIGURATIONS` to `check`'s builds (finding 5). A build added to `check` later goes uncounted until it is added here too.
+- A finding Clippy does not see through a macro from another crate is not counted.
+- Clippy lints the dependencies too; their findings are ignored here, and each is counted in its own crate's build only if that crate is one of the four.
+- The counts are for one revision. Lane A's work on the kernel's files changes them, and each stage recounts.
+- No gate, CI job or matrix row (rulings Q5 and Q7).
