@@ -1152,7 +1152,7 @@ fn special(
 
 /// Bytes that have no table header, for [`headerless`]'s readers: one of the FPDT's performance
 /// tables (§5.2.24.8 to §5.2.24.12), with the records each must hold, or a RASF, RAS2 or MPST
-/// channel's shared memory (§5.2.20.3, §5.2.21.2, §5.2.22.2), the last two for `subspace`.
+/// channel's shared memory (§5.2.20.3, §5.2.21.1, §5.2.22.1), the last two for `subspace`.
 /// Their signatures and lengths are right seven times in eight.
 fn headerless_of(u: &mut Unstructured<'_>, subspace: u8) -> Result<Vec<u8>> {
     let right = u.ratio(7, 8)?;
