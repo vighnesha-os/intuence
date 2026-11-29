@@ -776,7 +776,6 @@ fn two_alone(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64
     let at_widening = held(&shared, cpus);
     // `held` lists the processors in `cpus`'s order, and `on` is `cpus[1]`.
     let there = at_widening.get(1) == Some(&2) && at_widening.iter().sum::<usize>() == 2;
-    let widened = counted();
     let (asked_before, held_back_before) = (asks_taken(on), held_back());
     let in_place = started
         && shared.threads.iter().all(|thread| {
