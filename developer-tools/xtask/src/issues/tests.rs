@@ -1198,14 +1198,17 @@ fn a_closed_generated_issue_is_found_and_not_made_again() {
     );
     assert_eq!(run(&mut github, &text).unwrap(), (1, 1));
     assert_eq!(run(&mut github, &text).unwrap(), (0, 0));
-    assert_eq!(
-        github
-            .issues
-            .iter()
-            .filter(|i| FakeGithub::of(i, 1))
-            .count(),
-        1
-    );
+    // The item comes back to the backlog: its closed issue is found and reopened, not made again,
+    // which needs the closed issues listed (`state=all`).
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (1, 1));
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (0, 0));
+    let ours: Vec<&Json> = github
+        .issues
+        .iter()
+        .filter(|i| FakeGithub::of(i, 1))
+        .collect();
+    assert_eq!(ours.len(), 1);
+    assert_eq!(ours[0].get("state").and_then(Json::as_str), Some("open"));
 }
 
 #[test]
