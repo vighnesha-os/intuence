@@ -16,6 +16,10 @@
 //! - **ACPI's tables fed directly** (TASKS item 153): [`acpi::exercise`] runs every reader of
 //!   `origin-acpi-tables` on one table, written by [`acpi::table`] or as raw bytes, and
 //!   [`spcr::exercise`] runs the header check and `origin-spcr`'s parser, as their callers do.
+//! - **The kernel's parsers of what a device hands it** (TASKS item 153, the device parsers),
+//!   through the kernel library's host build: [`nvme::exercise`], [`virtio::exercise`],
+//!   [`virtqueue::exercise`] and [`pci::exercise`], each over the target's own model of the
+//!   device's registers, rings or configuration space ([`devices`] holds what they share).
 //!
 //! Written for Origin from `docs/spec/ONBF.md`, ACPI 6.6 chapter 20 and the crates' public
 //! interfaces. No other project's harnesses or grammars were read (CLAUDE.md §3).
@@ -26,10 +30,15 @@
 
 pub mod acpi;
 pub mod aml;
+pub mod devices;
+pub mod nvme;
 pub mod ocbor;
 pub mod onbf;
+pub mod pci;
 pub mod signature;
 pub mod spcr;
+pub mod virtio;
+pub mod virtqueue;
 
 /// Panics unless integer overflow panics in this build.
 ///

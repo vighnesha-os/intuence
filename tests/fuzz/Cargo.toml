@@ -145,3 +145,35 @@ path = "targets/spcr.rs"
 test = false
 doc = false
 bench = false
+
+# The kernel's parsers of what a device hands it (TASKS item 153, the device parsers), through
+# the kernel library's host build: NVMe's registers, Identify data and completions, with the
+# guard every command passes; virtio-net's capabilities and structures; the split virtqueue's
+# rings; and PCIe configuration space.
+[[bin]]
+name = "nvme"
+path = "targets/nvme.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "virtio"
+path = "targets/virtio.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "virtqueue"
+path = "targets/virtqueue.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pci"
+path = "targets/pci.rs"
+test = false
+doc = false
+bench = false
