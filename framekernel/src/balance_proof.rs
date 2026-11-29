@@ -17,11 +17,19 @@
 //!   long that took, how they lie then and after [`SHARE_SECONDS`], and each thread's share of a
 //!   processor.
 //! - **Each held two** (TASKS item 99; the plan's "each held two", budget B24), the spread's
-//!   threads from there on. **Condition:** every processor that takes part holds a number of them
-//!   within one of their mean, and no two processors hold more than one apart, the boot flow
-//!   counted as one more on the boot processor, within [`PATIENCE`] of when every processor held
-//!   one (R99-2): with equal weights and equal capacity, S7.3's resting state. That is two each,
-//!   or one or two on the large machines, where the queue's room started fewer. No processor is
+//!   threads from there on. **Conditions,** within [`PATIENCE`] of when every processor held one:
+//!   every processor that takes part holds a number of them within one of their mean, and no two
+//!   processors other than the boot processor hold more than one apart (R99-2, narrowed by the
+//!   ruling D1 on the delta review). Neither counts the boot flow. And the boot processor, its boot
+//!   flow counted, holds no more than one above the most any other processor holds: with at least
+//!   N + 2 threads on N processors, another holds two whenever it does, so the bound is never
+//!   inside its short window (`balance::held_two`, host-tested). With equal weights and equal
+//!   capacity that is S7.3's resting state away from the boot processor: two each, or one or two
+//!   on the large machines, where the queue's room started fewer. Whether the boot processor gives
+//!   up its last case thread is not judged: that thread is cold only in a short window after every second of its
+//!   ticks, between the boot flow's yields (R98-1's shape), so a condition on it would pass or
+//!   fail by timing; within one of the mean lets it hold one above the others. Its count is
+//!   printed with and without the boot flow, a trend. No processor is
 //!   idle by then, so only the periodic pull can even busy ones out. Judged only where every
 //!   processor that takes part has the same capacity at its start and at its end, since S7.3
 //!   evens out load scaled by capacity and the case counts threads (R99-1): otherwise not run.
@@ -602,26 +610,21 @@ fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, Outcome)
     }
     let lie = held(&shared, cpus);
     // Each held two (TASKS item 99): from when every processor held one, until every processor
-    // holds a number within one of the mean, every thread counted, and no two processors hold
-    // more than one apart, the boot flow counted as one more on its processor, as its census
-    // counts it (the coordinating session's ruling R99-2 on the review): S7.3's resting state
-    // with equal weights and equal capacity, once the cold bit leaves out a source whose waiting
-    // threads are all cache-hot.
+    // holds a number of the case's threads within one of their mean, every thread counted, and no
+    // two processors other than the boot processor hold more than one apart (the coordinating
+    // session's rulings R99-2 on the review and D1 on its delta). Neither counts the boot flow.
+    // The boot processor's last case thread is cold only in a short window after every second
+    // of its ticks, the boot flow's yields between (R98-1's shape), so whether it gives that thread
+    // up is not judged:
+    // a condition that needed a look to land in that window would pass or fail by timing. Within
+    // one of the mean allows it one case thread above the others, and the others' spread leaves
+    // it out; the bound, its boot flow counted, is one above the most another holds, which with
+    // N + 2 threads or more is never inside that window (`balance::held_two`). Its count is
+    // printed with and without the boot flow, a trend.
     let count = cpus.len();
-    let within = |lie: &[usize]| {
-        lie.iter().sum::<usize>() == spawned
-            && lie
-                .iter()
-                .all(|&n| count * n + count >= spawned && count * n <= spawned + count)
-    };
-    let close = |lie: &[usize]| {
-        let with_boot = cpus
-            .iter()
-            .zip(lie)
-            .map(|(&cpu, &n)| n + usize::from(cpu == CpuIndex::BOOT));
-        let (lo, hi) = with_boot.fold((usize::MAX, 0), |(lo, hi), n| (lo.min(n), hi.max(n)));
-        hi.saturating_sub(lo) <= 1
-    };
+    let boot = cpus.iter().position(|&cpu| cpu == CpuIndex::BOOT);
+    let conditions = |lie: &[usize]| crate::balance::held_two(lie, boot, spawned);
+    let on_boot = |lie: &[usize]| boot.and_then(|at| lie.get(at)).copied().unwrap_or(0);
     let capacities_at_start = capacities(cpus);
     let (lowest_wanted, highest_wanted) = (
         spawned.saturating_sub(count).div_ceil(count),
@@ -634,7 +637,7 @@ fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, Outcome)
     while every.is_some() {
         lie_even = held(&shared, cpus);
         let elapsed = rdtsc().wrapping_sub(even_start);
-        if within(&lie_even) && close(&lie_even) {
+        if conditions(&lie_even).holds() {
             evened = Some(elapsed);
             break;
         }
@@ -697,7 +700,7 @@ fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, Outcome)
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: each held two: {spawned} threads on {count} processors, every processor holding {lowest_wanted} to {highest_wanted} of them (within one of their mean) and no two more than one apart, the boot flow counted on CPU {}; capacities {} at its start and {} at its end; reached: {}, from when every processor held one (budget B24's 100 ms, a trend); held by processor then {lie_even:?}; {}{}",
+        "origin-kernel: scheduler: load balancing: each held two: {spawned} threads on {count} processors, every processor holding {lowest_wanted} to {highest_wanted} of them (within one of their mean) and no two but CPU {} more than one apart, the boot flow counted in neither; capacities {} at its start and {} at its end; reached: {}, from when every processor held one (budget B24's 100 ms, a trend); held by processor then {lie_even:?}, CPU {} holding {} of them, {} with its boot flow, against a bound of {} (one above the most another holds; within {}, close {}, bounded {}); {}{}",
         CpuIndex::BOOT,
         said(&capacities_at_start),
         said(&capacities_at_end),
@@ -708,6 +711,13 @@ fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, Outcome)
         } else {
             String::from("not judged: not every processor held one")
         },
+        CpuIndex::BOOT,
+        on_boot(&lie_even),
+        on_boot(&lie_even) + 1,
+        conditions(&lie_even).others_most + 1,
+        conditions(&lie_even).within,
+        conditions(&lie_even).close,
+        conditions(&lie_even).bounded,
         periodic_even,
         if even.passes() {
             ""
@@ -882,21 +892,23 @@ impl Pair {
     }
 }
 
-/// The pair a case runs on (the module documentation, "The cases of a pair"): `a`, the second
-/// processor that takes part, and `b`, the first of the others but the first processor reached
-/// from `a` at the widest level (`widest`, by the level's crossing a node and then its group's
+/// The pair a case runs on (the module documentation, "The cases of a pair"): `a`, the first
+/// processor that takes part other than the boot processor, and `b`, the first of the others but
+/// the boot processor reached from `a` at the widest level (`widest`, by the level's crossing a node and then its group's
 /// size) or at the narrowest. With the step a move from `a` to `b` is made at, and that level's
 /// group's size.
 fn pair(
     cpus: &[CpuIndex],
     widest: bool,
 ) -> Option<(CpuIndex, CpuIndex, crate::balance::Step, usize)> {
-    let a = *cpus.get(1)?;
+    // The boot processor by name, as "beside" and each held two name it (the delta review's D9):
+    // on QEMU's machines it is also the first that takes part.
+    let a = *cpus.iter().find(|&&cpu| cpu != CpuIndex::BOOT)?;
     let from = u32::try_from(a.get()).ok()?;
     let others = cpus
         .iter()
         .copied()
-        .filter(|&cpu| cpu != a && Some(&cpu) != cpus.first());
+        .filter(|&cpu| cpu != a && cpu != CpuIndex::BOOT);
     let mut best: Option<(CpuIndex, crate::balance::Step, usize)> = None;
     for cpu in others {
         let Some((step, size)) = pull::reach(cpu.get(), from) else {
@@ -1133,7 +1145,11 @@ fn pair_case(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64, case: Pair) -> 
     } else {
         String::new()
     };
-    let outcome = if equal {
+    // Its threads must start and end whatever the capacities: only the balancing condition is
+    // not judged where they differ (the delta review's D2).
+    let outcome = if !(started && ended) {
+        Outcome::Failed
+    } else if equal {
         Outcome::judged(ok)
     } else {
         Outcome::NotRun

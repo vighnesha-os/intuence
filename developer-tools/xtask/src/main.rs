@@ -2608,7 +2608,9 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
 
 /// "load balancing"'s verdict line on a machine of `cpus` processors, every one taking part, as a
 /// passing kernel writes it: the cases a machine that small cannot run say "not run" (TASKS item
-/// 99; the coordinating session's ruling R99-1 on its review).
+/// 99; the coordinating session's ruling R99-1 on its review). It assumes what QEMU's machines
+/// give: every processor takes part in moves and reports the same capacity (the delta review's
+/// D9). A machine that broke either would fail here, by a verdict that differs, not pass.
 fn balancing_verdict(cpus: u32) -> String {
     let three = if cpus >= 3 { "true" } else { "not run" };
     let beside = if cpus >= 4 { "true" } else { "not run" };

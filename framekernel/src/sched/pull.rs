@@ -114,7 +114,15 @@
 //! keeps out, does not hold it back: the periodic pull's moves did not make that, and its next
 //! pass after a spawn, a wake-up or an affinity change judges again. The hold is one bit a
 //! processor (`Masks::held_back`), written by its own pass ([`hold`]), and cleared by its tick
-//! once it runs a thread (`Element::settle`); a busy tick reads its words before anything else.
+//! once it runs a thread (`Element::settle`); a busy tick reads its words before it takes any
+//! lock.
+//!
+//! The hold is machine-wide and has no expiry (S7's note of 2026-11-28; the review's F5). One idle
+//! processor beyond a last-level cache that meets hot threads holds every processor's periodic
+//! pull back for as long as that lasts, which on machines of many last-level caches may be most
+//! of the time. A processor that stopped running its idle flow and its tick with its bit set
+//! would hold it back for good: none does today, and S21's offline path, not built, must clear
+//! the bit. The ask that judges (TASKS item 99's candidate (a), for the owner) would end it.
 //!
 //! A move leaves a NUMA node only by this pull at a level that crosses one, past its larger
 //! threshold, or by the idle pull's outward search when no nearer level had a crowded processor
@@ -160,7 +168,12 @@
 //!   queue), an exit two.
 //! - **A tick:** one test of the queue's `balanced` bits, and [`ticked`], out of line: the
 //!   rate's renewal, the idle flag, and this processor's two hint bits, about ten loads, two of
-//!   them of the shared hint words.
+//!   them of the shared hint words. Before them, the periodic pull's tests ([`periodic`]; TASKS
+//!   item 99): with balancing set up and this processor taking part, a load and a store of its
+//!   own tick count on a line only it writes (`sched::PERIODIC_HERE`); then the crowded hints'
+//!   words, and, with someone crowded, the withheld flag, the withdrawal, this processor's idle
+//!   flag, its due test and the held-back hints' words, each a load; then its own lock and
+//!   census only if all of them let it look.
 //! - **A reschedule upcall:** the same test, and [`left_idle`]: one load, and one store when the
 //!   processor was idle.
 //! - **A wake-up:** in its local branch only, one load of the woken record's declaration.
@@ -470,8 +483,8 @@ pub(crate) static PERIODIC: Periodic = Periodic {
 pub(crate) struct Own {
     /// This processor's ticks since balancing was set up, counted while it takes part in moves.
     tick: AtomicU64,
-    /// Its ticks, running a thread with someone crowded, on which no look was made because an
-    /// idle processor held the periodic pull back (`Masks::held_back`; the module
+    /// Its ticks, running a thread with someone crowded and a level due, on which no look was
+    /// made because an idle processor held the periodic pull back (`Masks::held_back`; the module
     /// documentation, "The hold").
     held: AtomicU64,
     /// Its ticks that took its own lock for its census and, running a thread, looked for a
@@ -531,8 +544,13 @@ pub(crate) fn own_sums() -> OwnSums {
 }
 
 /// Whether the periodic pull is withheld: set by the migration proofs alone for their pulled
-/// phases, and by nothing else ([`withhold_periodic`]).
-static WITHHELD: AtomicBool = AtomicBool::new(false);
+/// phases, and by nothing else ([`withhold_periodic`]). On a cache line of its own, which every
+/// busy tick with someone crowded reads and only those proofs write, twice each (the delta
+/// review's D7).
+#[repr(align(64))]
+struct Withheld(AtomicBool);
+
+static WITHHELD: Withheld = Withheld(AtomicBool::new(false));
 
 /// The periodic pull withheld for as long as this lives (the coordinating session's ruling R99-4
 /// on TASKS item 99's review, its F3): the migration proofs' pulled phases are built for idle
@@ -550,6 +568,7 @@ pub(crate) struct PeriodicWithheld(());
 /// two pulled phases run one after the other, never one inside the other.
 pub(crate) fn withhold_periodic() -> Option<PeriodicWithheld> {
     WITHHELD
+        .0
         .compare_exchange(false, true, AcqRel, Relaxed)
         .is_ok()
         .then_some(PeriodicWithheld(()))
@@ -557,13 +576,13 @@ pub(crate) fn withhold_periodic() -> Option<PeriodicWithheld> {
 
 impl Drop for PeriodicWithheld {
     fn drop(&mut self) {
-        WITHHELD.store(false, Release);
+        WITHHELD.0.store(false, Release);
     }
 }
 
 /// Whether the periodic pull is withheld now ([`PeriodicWithheld`]).
 pub(crate) fn periodic_withheld() -> bool {
-    WITHHELD.load(Acquire)
+    WITHHELD.0.load(Acquire)
 }
 
 /// The bounds, as every processor's run queue counted them against its own ticks
@@ -1382,12 +1401,6 @@ pub(super) fn periodic(switch: &Switch) {
     if BALANCE.this(me).is_none_or(Element::is_idle) {
         return;
     }
-    // The hold (the module documentation, "The hold"): an idle processor that finds only threads
-    // refused as cache-hot keeps every periodic pull back.
-    if setup.masks.held_back.any() {
-        bump(&here.held, 1);
-        return;
-    }
     let due = |level: usize| {
         setup
             .plan
@@ -1397,6 +1410,13 @@ pub(super) fn periodic(switch: &Switch) {
     // S10's periods divide each other, so with the narrowest level not due none is (the review's
     // F6 (c)).
     if !due(0) {
+        return;
+    }
+    // The hold (the module documentation, "The hold"): an idle processor that finds only threads
+    // refused as cache-hot keeps every periodic pull back. Counted on the ticks that would have
+    // looked (the delta review's D6).
+    if setup.masks.held_back.any() {
+        bump(&here.held, 1);
         return;
     }
     let capacity = crate::capacity::current(index);
@@ -1549,12 +1569,22 @@ fn periodic_look(
     // **The move onto this processor, inside its timer's trap** (the coordinating session's
     // ruling on TASKS item 99's review: the argument the review could not establish).
     // - **Locks.** Both run-queue locks, taken here in index order with one try each, and, inside
-    //   `cpu::move_context`, the move gate after them: the order `origin_sync::threads` ("Locks")
-    //   and `Moves::relocate` require, and the one `migrate` and the idle pull keep. No other lock
-    //   is held. The kernel takes each of these locks with interrupts off ("Locks", ibid.), so
-    //   the timer cannot have interrupted their holder on this processor: the context this trap
-    //   interrupted holds none of them, and this processor's own queue lock, which the tick's step
-    //   takes next, is free of this processor. One held by another processor is not waited for.
+    //   `cpu::move_context`, the move gate after them: the order the run queues' locks keep
+    //   (`origin_sync::threads`, "Locks") and the gate's own documentation and `Moves::relocate`
+    //   require (`origin_sync::contexts`), and the one `migrate` and the idle pull keep. No other
+    //   lock is held. The kernel takes each of these with interrupts off, so the timer cannot have
+    //   interrupted their holder on this processor: the context this trap interrupted holds none
+    //   of them, and this processor's own queue lock, which the tick's step takes next, is free of
+    //   this processor. A queue lock held by another processor is not waited for.
+    // - **The gate is waited for** (the delta review's D3). It is a ticket lock (`Moves::enter`),
+    //   so this trap may queue on it behind another processor's move or scan. The wait is bounded:
+    //   every holder holds it with interrupts off, takes no lock under it, and frees it at its
+    //   section's end, and tickets are served in order. Every busy processor's timer trap may now
+    //   wait so, and B22's figure includes it.
+    // - **The line a refused move owes** is written by `periodic` after both locks and the gate
+    //   are dropped, still in the trap, under the console's lock: a leaf that every holder takes
+    //   with interrupts off, so the trap cannot have interrupted its holder on this processor, and
+    //   under which no run-queue lock is taken (`sched::pinned::line`'s documentation).
     // - **Interrupts** are off from the trap's entry to its exit (`off`, from the trap's
     //   `Switch`), so nothing on this processor runs between the checks above, the move and the
     //   step.

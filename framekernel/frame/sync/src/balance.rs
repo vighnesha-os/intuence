@@ -89,9 +89,10 @@ pub struct Load {
     pub waiting: u8,
     /// The runnable contexts' weights, times 1024 over the processor's capacity (ADR-0020 S9).
     pub load: u32,
-    /// The lightest weight among the threads counted in `waiting`, unscaled; 0 when none waits.
-    /// A periodic look needs the waiting thread's weight to apply S7.3's rule, and the lightest
-    /// is the one a move needs the smallest difference for ([`busiest`]). At most
+    /// The lightest weight among the threads counted in `waiting` that were judged cold,
+    /// unscaled; 0 when none is (the kernel's `balance::waiting_summary`). A periodic look needs
+    /// the waiting thread's weight to apply S7.3's rule, and takes only a cold one; the lightest
+    /// of those is the one a move needs the smallest difference for ([`busiest`]). At most
     /// [`Load::LIGHTEST_MOST`]; more is published as that.
     pub lightest: u16,
     /// Whether a thread counted in `waiting` was judged not cache-hot at its processor's last

@@ -295,12 +295,14 @@ pub const fn due(tick: u64, period: u64) -> bool {
 
 /// What a queue publishes of its waiting threads (`origin_sync::balance::Load`), from the slots
 /// that wait (`waiting`, a bit a slot), those its processor judged not cache-hot (`cold`, as
-/// `RunQueue::cold` gives them) and each slot's weight: the lightest waiting weight, 0 when none
-/// waits, and whether a waiting thread is cold, `cold & waiting != 0` (the coordinating
-/// session's ruling R99-2 on TASKS item 99's review). A slot judged cold that does not wait counts
-/// for neither.
+/// `RunQueue::cold` gives them) and each slot's weight: the lightest weight among the waiting
+/// threads judged cold, 0 when none is, and whether one is, `cold & waiting != 0` (the
+/// coordinating session's ruling R99-2 on TASKS item 99's review). Only those may a periodic pull
+/// take, and the lightest of them is the one a move needs the smallest difference for, so a light
+/// thread that is hot does not draw looks that take nothing (the delta review's D8). A slot
+/// judged cold that does not wait counts for neither.
 pub fn waiting_summary(waiting: u16, cold: u16, weight: impl Fn(usize) -> u32) -> (u32, bool) {
-    let mut left = waiting;
+    let mut left = waiting & cold;
     let mut lightest = 0u32;
     while left != 0 {
         let slot = left.trailing_zeros() as usize;
@@ -309,6 +311,61 @@ pub fn waiting_summary(waiting: u16, cold: u16, weight: impl Fn(usize) -> u32) -
         lightest = if lightest == 0 { w } else { lightest.min(w) };
     }
     (lightest, cold & waiting != 0)
+}
+
+/// "Each held two"'s conditions (the boot proof "load balancing"; TASKS item 99, the coordinating
+/// session's rulings R99-2 on its review and D1 on the delta review), kept here as a function of
+/// the counts so that the host tests them. `held` is how many of the case's threads each
+/// processor that takes part holds, `boot` the boot processor's place in it, if it takes part,
+/// and `spawned` how many threads the case started.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldTwo {
+    /// Every thread counted, and every processor within one of their mean.
+    pub within: bool,
+    /// No two processors other than the boot processor more than one apart.
+    pub close: bool,
+    /// The boot processor, its boot flow counted, no more than one above the most any other
+    /// processor holds: never inside the boot processor's short window for its last case thread
+    /// (R98-1's shape), since with at least N + 2 threads on N processors another one holds two
+    /// whenever it does.
+    pub bounded: bool,
+    /// The most any processor other than the boot processor holds, for the line.
+    pub others_most: usize,
+}
+
+impl HeldTwo {
+    /// Whether all three conditions hold.
+    pub const fn holds(self) -> bool {
+        self.within && self.close && self.bounded
+    }
+}
+
+/// The three conditions of "each held two" on `held` ([`HeldTwo`]). Neither of the first two
+/// counts the boot flow; the bound counts it as one more on the boot processor.
+pub fn held_two(held: &[usize], boot: Option<usize>, spawned: usize) -> HeldTwo {
+    let count = held.len();
+    let within = count != 0
+        && held.iter().sum::<usize>() == spawned
+        && held
+            .iter()
+            .all(|&n| count * n + count >= spawned && count * n <= spawned + count);
+    let others = held
+        .iter()
+        .enumerate()
+        .filter(|&(at, _)| Some(at) != boot)
+        .map(|(_, &n)| n);
+    let (lo, hi) = others.fold((usize::MAX, 0), |(lo, hi), n| (lo.min(n), hi.max(n)));
+    let close = hi.saturating_sub(lo) <= 1;
+    let on_boot = boot.and_then(|at| held.get(at)).copied();
+    // Its boot flow counted, the boot processor's n + 1 against the others' most plus one: n at
+    // most the others' most. With no other processor, nothing to bound.
+    let bounded = on_boot.is_none_or(|n| lo == usize::MAX || n <= hi);
+    HeldTwo {
+        within,
+        close,
+        bounded,
+        others_most: hi,
+    }
 }
 
 /// The periodic pull's rule on a source's published word, before any lock (ADR-0020 S7.3 and
@@ -620,19 +677,22 @@ mod tests {
         assert!(!worth_pulling(16, 30, scaled(8, 512), false));
     }
 
-    /// S7.3 and S10: a level is looked at on its period; S10's periods divide each other, so a
-    /// due level has every narrower one due.
+    /// R99-2 and the delta review's D8: a queue publishes whether a waiting thread was judged
+    /// cold, and the lightest weight among those, the only ones a periodic pull may take.
     #[test]
-    fn a_queue_publishes_its_lightest_waiting_weight_and_whether_one_waiting_is_cold() {
+    fn a_queue_publishes_its_lightest_cold_waiting_weight_and_whether_one_waits() {
         let weights = [8, 21, 4, 17, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8];
         let weight = |slot: usize| weights[slot];
         // Nothing waits: no weight, and a slot judged cold that does not wait says nothing.
         assert_eq!(waiting_summary(0, 0b1110, weight), (0, false));
-        // Slots 1 and 3 wait: the lighter is 17; neither was judged cold.
-        assert_eq!(waiting_summary(0b1010, 0b0100, weight), (17, false));
-        // Slot 3 judged cold and waiting: the bit is set, whatever slot 2 is.
+        // Slots 1 and 3 wait and neither was judged cold: nothing a periodic pull may take.
+        assert_eq!(waiting_summary(0b1010, 0b0100, weight), (0, false));
+        // Slot 3 waits and is cold: its weight, 17, though slot 1 waits too and is lighter.
         assert_eq!(waiting_summary(0b1010, 0b1100, weight), (17, true));
-        assert_eq!(waiting_summary(0b1110, 0b1000, weight), (4, true));
+        // Slots 1 to 3 wait, slots 2 and 3 cold: the lighter of those two, 4.
+        assert_eq!(waiting_summary(0b1110, 0b1100, weight), (4, true));
+        // A light thread that is hot does not lower the weight: slot 2 waits hot beside cold 3.
+        assert_eq!(waiting_summary(0b1100, 0b1000, weight), (17, true));
     }
 
     /// R99-2: the pre-lock rule looks at a source only if a waiting thread there was judged cold,
@@ -658,6 +718,44 @@ mod tests {
         assert!(!worth_a_look(16, load(30, 8, true), 512, false));
     }
 
+    /// "Each held two"'s conditions (R99-2 and D1): the shapes a correct kernel rests in pass,
+    /// with the boot processor first and its boot flow written "bf" beside its count, and the
+    /// shapes the periodic pull's faults leave are refused.
+    #[test]
+    fn each_held_two_passes_the_resting_shapes_and_refuses_the_faults() {
+        let holds = |held: &[usize]| held_two(held, Some(0), held.iter().sum()).holds();
+        // Two processors at [bf+2, 2] and [bf+1, 2]; three at [bf+2, 2, 1].
+        assert!(holds(&[2, 2]));
+        assert!(holds(&[1, 2]));
+        assert!(holds(&[2, 2, 1]));
+        // A spread of 78 threads on 65 processors, the boot processor at bf+2: 12 others at 2.
+        let mut spread = alloc::vec![1usize; 65];
+        spread[0] = 2;
+        for n in spread.iter_mut().skip(1).take(12) {
+            *n = 2;
+        }
+        assert_eq!(spread.iter().sum::<usize>(), 78);
+        assert!(holds(&spread));
+        // Refused: [bf+3, 1] on two processors, which is within one of the mean (the periodic
+        // pull disabled, C99-1), by the bound alone.
+        let left = held_two(&[3, 1], Some(0), 4);
+        assert!(left.within && left.close && !left.bounded);
+        // Refused: the stall the cold bit ends (C99-6), by the others' spread, 3 against 1.
+        let stall = held_two(&[2, 3, 3, 3, 2, 1, 1, 1], Some(0), 16);
+        assert!(stall.within && !stall.close && stall.bounded);
+        // Refused: the boot processor at bf+3 and every other at 1.
+        let mut hoard = alloc::vec![1usize; 65];
+        hoard[0] = 3;
+        assert!(!held_two(&hoard, Some(0), hoard.iter().sum()).holds());
+        assert!(!held_two(&hoard, Some(0), hoard.iter().sum()).bounded);
+        // Every thread must be counted; without the boot processor, only the others' spread.
+        assert!(!held_two(&[2, 2], Some(0), 5).within);
+        assert!(held_two(&[2, 2], None, 4).holds());
+        assert_eq!(held_two(&[2, 3, 1], Some(0), 6).others_most, 3);
+    }
+
+    /// S7.3 and S10: a level is looked at on its period; S10's periods divide each other, so a
+    /// due level has every narrower one due.
     #[test]
     fn a_level_is_due_on_its_period_and_its_narrower_levels_with_it() {
         let ticks: Vec<u64> = (1..=32).filter(|&t| due(t, 16)).collect();
