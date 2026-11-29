@@ -74,7 +74,8 @@ pub(crate) static PERIODIC_HERE: PerCpu<pull::Own> = PerCpu::new(
     pull::Own::new(),
     pull::Own::new,
 );
-/// Set by the boot processor once every AP's threads are queued.
+/// Set by the boot processor once every AP's threads are queued. Each application processor
+/// then waits its place in the period before it starts its timer ([`TickPhase`]).
 static GO: AtomicBool = AtomicBool::new(false);
 
 /// Where in the period each processor's tick falls (TASKS item 203; ADR-0020 S7.3's note of
@@ -141,6 +142,9 @@ fn tick_phase(index: CpuIndex) -> Option<&'static TickPhase> {
 /// [`timer::HZ`]. Before `GO`: the store that sets `GO` publishes them. Its table is allocated
 /// here, once, before the proofs' heap is measured.
 fn stagger(cpus: &[CpuIndex], indexes: usize, tsc_hz: u64) {
+    if TICK_PHASES.get().is_some() {
+        return;
+    }
     let table: alloc::vec::Vec<TickPhase> = (0..indexes).map(|_| TickPhase::new()).collect();
     if TICK_PHASES.set(table.leak()).is_err() {
         return;
@@ -171,12 +175,20 @@ fn note_first_ticks(cpus: &[CpuIndex], watches: &[TickWatch]) {
 }
 
 /// The line that shows where each processor's tick falls, as it applied it (TASKS item 203; the
-/// coordinating session's ruling Q5 on its contract). For each processor, by CPU index, from its
-/// own counter alone: its wait from seeing `GO` to its timer's start, and its first tick's phase
-/// from its own `GO`, modulo the period. A tick far from `GO` would carry the calibration's error
-/// once for every period since, so the first tick is used. It shows the stagger as each processor
-/// applied it, not the processors' phases relative to one another, which would need two
-/// processors' counters compared (N10). A trend: it judges nothing.
+/// coordinating session's ruling Q5 on its contract, and its acceptance of the first tick in
+/// place of one inside the balancing proof). For the online processors in index order, from each
+/// one's own counter alone:
+/// - from seeing `GO` to just before its timer's start: its wait, with its start-up after it (the
+///   TLB flush that makes it a shootdown target, its idle flag and `ACTIVE`), so the boot
+///   processor's figure is not zero;
+/// - its first tick's phase from its own `GO`, modulo the period. A tick far from `GO` would carry
+///   the calibration's error once for every period since, so the first tick is used. The figure
+///   wraps where the start-up and the tick's delivery outlast the period's remainder, and under
+///   QEMU's software processor a first tick delivered late says nothing.
+///
+/// It shows the stagger as each processor applied it, not the processors' phases relative to one
+/// another, which would need two processors' counters compared (N10). A reading of 0 is taken as
+/// not recorded. A trend: it judges nothing.
 fn say_tick_phases(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) {
     let period = (tsc_hz / timer::HZ).max(1);
     let micros = |ticks: u64| ticks.saturating_mul(1_000_000) / tsc_hz.max(1);
@@ -211,7 +223,7 @@ fn say_tick_phases(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) {
     let n = cpus.len();
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: tick phases: {n} processor{}, the one at place k starting its timer k/{n} of a period after it saw GO, the boot processor at place 0 (TASKS item 203); on each one's own counter, by CPU index: its wait as applied {} us, its first tick's phase from its own GO, modulo the period of {} us, {} us; each of those ticks its processor's first since its timer started: {every_first}; they show the stagger as each processor applied it, not the processors' phases relative to one another (a trend, judged by nothing)",
+        "origin-kernel: scheduler: tick phases: {n} processor{}, the one at place k starting its timer k/{n} of a period after it saw GO, the boot processor at place 0 (TASKS item 203); on each one's own counter, for the online processors in index order: from seeing GO to its timer's start, its wait and start-up, {} us, its first tick's phase from its own GO, modulo the period of {} us, {} us; each of those ticks its processor's first since its timer started: {every_first}; they show the stagger as each processor applied it, not the processors' phases relative to one another (a trend, judged by nothing)",
         if n == 1 { "" } else { "s" },
         listed(&waits),
         micros(period),
@@ -2289,7 +2301,8 @@ fn spawn_with_parts(
 }
 
 /// An application processor's scheduler: waits until the boot processor has queued its
-/// threads, then starts its own timer and idles with interrupts on; the timer preempts the
+/// threads, then for its place in the period ([`TickPhase`]), then starts its own timer and
+/// idles with interrupts on; the timer preempts the
 /// idle loop to run the queue's threads. Only the idle pull's pass, and the step from it to the
 /// halt, run with interrupts off (`pull::idle`).
 pub(crate) fn run_ap(flow: Pinned<'static>, lapic: &X2Apic) -> ! {

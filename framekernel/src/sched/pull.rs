@@ -72,10 +72,14 @@
 //! stride that alternate at every tick (two balanced threads; one balanced and one pinned; on
 //! the boot processor, the boot flow and one balanced thread), the waiting one has always run
 //! within the last tick when a tick comes. It is in fact not cache-hot from one window after
-//! the tick until the next tick, but nothing judges then: only its own processor judges, at its
-//! own upcalls, the idle processors' ticks fall with it, and an ask sent at a tick finds the
-//! thread still hot. So that one thread is not taken across caches (the reviews' R98-1 and
-//! D98-5; a limit, recorded with the item).
+//! the tick until the next tick, but only its own processor judges, at its own ticks and
+//! upcalls, and at each of its ticks it has just run. A processor beyond the cache reads that
+//! judgement and refuses the thread as hot before it would ask (`screen` judges hotness before
+//! publication), so it sends no ask that would bring an upcall. Only an upcall made for another
+//! reason, such as an ask from within the cache, could judge it cold before the next tick, and
+//! nothing bounds when one comes. So that one thread is not taken across caches by any bound (the
+//! reviews' R98-1 and D98-5; a limit, recorded with the item; re-derived for TASKS item 203's
+//! spread ticks, its review's R203-7).
 //!
 //! # The periodic pull (ADR-0020 S7.3; TASKS item 99)
 //!
@@ -129,10 +133,13 @@
 //! was started at. So a pair would be relieved only where the earliest asker's ask reaches the
 //! source at least the cache-hot window after its tick, and the pull ends before its next one
 //! (TASKS item 148's F4; its review's R148-3), unless one of the ways item 148 lists for the owner
-//! is added. Since TASKS item 203 those phases are not chance: the processor at place `k` of `n`
-//! starts its timer `k`/`n` of a period after `GO` (`sched::TickPhase`), so whether an asker is
-//! that late depends on `n` and on its place, not on the boot (F4's estimate, which took the
-//! phases as independent, is qualified so in ADR-0020 S7.3's note of 2026-11-29).
+//! is added. Since TASKS item 203 those phases are spread: the processor at place `k` of `n`
+//! starts its timer `k`/`n` of a period after it sees `GO` (`sched::TickPhase`), so whether an
+//! asker is that late depends on `n` and on the asker's place against the source's. That holds
+//! where each timer keeps its period and every processor saw `GO` at once; one held back at
+//! `GO` (a virtual processor its host had descheduled), or uneven delivery under QEMU's software
+//! processor, shifts its phase, and no line shows that (N10). F4's estimate, which took the phases
+//! as independent, is qualified in ADR-0020 S7.3's note on TASKS item 203.
 //!
 //! A move leaves a NUMA node only by this pull at a level that crosses one, past its larger
 //! threshold, or by the idle pull's outward search when no nearer level had a crowded processor
@@ -153,8 +160,12 @@
 //! tick, holding its own lock for the step, if their ticks fell together: and with every timer
 //! started at `GO`, on a machine whose timers keep their period, they would for the whole boot,
 //! so that one try failed at nearly every tick (TASKS item 203, on a KVM runner). The processors'
-//! ticks are spread over the period instead (`sched::TickPhase`): a look at one processor's tick
-//! finds the source running a thread, its lock taken only by a wake-up, a kick or another look.
+//! ticks are spread over the period instead (`sched::TickPhase`), so a look at one processor's
+//! tick does not fall in its source's own tick wherever their places lie farther apart than that
+//! tick takes. The source's lock is still taken by whatever else takes it: its own yields, blocks,
+//! sleeps and upcalls, spawns onto it, moves, wake-ups and other looks. On a machine of many
+//! processors adjacent places are a period over their number apart, about 150 us on 65, which a
+//! tick under QEMU's software processor can outlast (TASKS item 203's review, R203-5).
 //!
 //! # Interrupts off
 //!
