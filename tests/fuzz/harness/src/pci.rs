@@ -39,7 +39,9 @@
 //! - **P4:** `size_bars` writes no BAR all ones until its last write to the command register
 //!   turned I/O and memory decoding off. Afterwards every BAR and the command register hold what
 //!   they held. Each BAR it gives is what its read-back mask encodes (PCI Local Bus 3.0
-//!   §6.2.5.1). No write turns decoding back on while a BAR still holds the all-ones probe. A
+//!   §6.2.5.1). No write turns decoding back on while a BAR still holds the all-ones probe. The
+//!   probe ends at the BAR's next write of anything else, or of what the BAR held before it: a
+//!   BAR that held all ones is put back by writing all ones again. A
 //!   device that ignores the write keeps decoding, and the module does not read the register back
 //!   first; P4 judges only what the code does. Memory BAR types 01b and 11b, which are reserved,
 //!   are read as 32-bit ones, as the module reads them.
@@ -92,6 +94,9 @@ struct Slot {
     asked_off: bool,
     /// The BAR registers that hold the all-ones probe, one bit each, until they are written back.
     probing: u8,
+    /// What each BAR held when its probe was written. Writing that back ends the probe, even
+    /// when it is all ones.
+    held: [u32; 6],
 }
 
 impl Slot {
@@ -222,13 +227,17 @@ impl ConfigSpace for Platform {
                     slot.command()
                 ));
             }
-            if value == u32::MAX {
+            let old = slot.dword(register);
+            let held = &mut slot.held[usize::from(b)];
+            if slot.probing & (1 << b) != 0 {
+                if value != u32::MAX || value == *held {
+                    slot.probing &= !(1 << b);
+                }
+            } else if value == u32::MAX {
                 slot.probing |= 1 << b;
-            } else {
-                slot.probing &= !(1 << b);
+                *held = old;
             }
             let mask = slot.masks[usize::from(b)];
-            let old = slot.dword(register);
             slot.set_dword(register, (value & mask) | (old & !mask));
         } else {
             why = Some(format!("P2: a write to {at} at {register:#x}"));
@@ -742,6 +751,7 @@ fn platform(c: &mut Cursor) -> Platform {
                 masks,
                 asked_off: false,
                 probing: 0,
+                held: [0; 6],
             });
         }
     }
@@ -764,6 +774,7 @@ fn snapshot(p: &Platform) -> Platform {
                 masks: s.masks,
                 asked_off: false,
                 probing: 0,
+                held: [0; 6],
             })
             .collect(),
         accesses: 0,
@@ -1296,6 +1307,7 @@ mod tests {
                 masks: [0; 6],
                 asked_off: false,
                 probing: 0,
+                held: [0; 6],
             }],
             accesses: 0,
             broken: None,
@@ -1309,6 +1321,36 @@ mod tests {
     fn decoding_turned_on_while_a_bar_is_probed_fails_p4() {
         let mut p = platform(&mut Cursor::new(&seeds()[0]));
         p.write32(nvme_at(), register::COMMAND, 0);
+        p.write32(nvme_at(), register::BAR0, u32::MAX);
+        p.write32(nvme_at(), register::COMMAND, u32::from(MEMORY));
+        p.check("a test");
+    }
+
+    /// The input the `pci` target found on 2026-11-29 against the first form of P4: 01:07.0 with
+    /// I/O decoding on and BAR5 holding all ones, which `size_bars` writes back before it turns
+    /// decoding on again. The judge took that write for the probe left in place.
+    #[test]
+    fn a_bar_that_held_all_ones_written_back_passes_p4() {
+        let mut p = platform(&mut Cursor::new(&seeds()[2]));
+        let at = Address {
+            bus: 1,
+            device: 7,
+            function: 0,
+        };
+        p.slot_mut(at)
+            .unwrap()
+            .set_dword(register::BAR0 + 4 * 5, u32::MAX);
+        let f = function_at(&p, at).unwrap();
+        assert_ne!(p.command(at) & DECODE, 0, "the function decodes");
+        size(&mut p, &f);
+    }
+
+    #[test]
+    #[should_panic(expected = "P4")]
+    fn a_probe_written_twice_and_left_fails_p4() {
+        let mut p = platform(&mut Cursor::new(&seeds()[0]));
+        p.write32(nvme_at(), register::COMMAND, 0);
+        p.write32(nvme_at(), register::BAR0, u32::MAX);
         p.write32(nvme_at(), register::BAR0, u32::MAX);
         p.write32(nvme_at(), register::COMMAND, u32::from(MEMORY));
         p.check("a test");
