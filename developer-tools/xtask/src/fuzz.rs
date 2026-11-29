@@ -78,7 +78,7 @@ struct Target {
 }
 
 /// Every target but the smoke targets, in the order CI lists them.
-const TARGETS: [Target; 12] = [
+const TARGETS: [Target; 16] = [
     target("onbf_image", 128 * 1024),
     target("onbf_image_built", 64 * 1024),
     target("loader_place", 128 * 1024),
@@ -100,6 +100,12 @@ const TARGETS: [Target; 12] = [
     },
     target("acpi_tables_built", 16 * 1024),
     target("spcr", 4 * 1024),
+    // The kernel's parsers of what a device hands it, through the kernel library's host build
+    // (TASKS item 153, the device parsers).
+    target("nvme", 8 * 1024),
+    target("virtio", 4 * 1024),
+    target("virtqueue", 8 * 1024),
+    target("pci", 4 * 1024),
 ];
 
 const fn target(name: &'static str, max_len: usize) -> Target {

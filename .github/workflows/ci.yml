@@ -383,6 +383,10 @@ jobs:
           - acpi_tables
           - acpi_tables_built
           - spcr
+          - nvme
+          - virtio
+          - virtqueue
+          - pci
     env:
       TARGET: ${{ matrix.target }}
     steps:
