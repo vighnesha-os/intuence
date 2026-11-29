@@ -32,11 +32,14 @@
 //! - it reports the leaf's rights, where a link can narrow them;
 //! - it does not check reserved bits, a PML4E's PS among them;
 //! - it does not read the PAT bit;
-//! - it reports PCD and PWT only as both set or not.
+//! - it reports PCD and PWT only as both set or not;
+//! - it gives `None` where the walk reaches a table the memory does not hold, where the
+//!   processor would read that memory.
 //!
 //! Two further tests give evidence for the argument that TASKS item 156's Kani proofs rest on:
-//! - a walk, and each operation, read only the entries on their own walk;
-//! - the builder links each table once.
+//! - a walk, and each operation at one address, read only the entries on their own walk, and
+//!   write none off it but in the tables they hand out;
+//! - the builder links each table once, and two spaces share only the kernel half's tables.
 
 use super::*;
 
@@ -205,7 +208,7 @@ fn walk(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
 
     const INTEL_52: Processor = Processor {
         vendor: Vendor::Intel,
@@ -748,11 +751,15 @@ mod tests {
 
     #[test]
     fn a_walk_and_each_operation_read_only_their_own_walk() {
-        // The argument item 156's Kani proofs rest on: `translate` and every operation read
-        // only the entries on the walk of their address. Every other entry, of every table the
-        // pool holds or will hand out, is given a random value in a copy; the two must agree.
+        // The argument item 156's Kani proofs rest on: `translate`, and each operation at one
+        // address (`map`, `map_large`, `map_user`, `split_large`, `protect`, `unmap`, and
+        // `reserve_tables` for one 2 MiB step, but not `map_range` or `prepare_user`), read only
+        // the entries on the walk of that address. Every other entry, of every table the pool
+        // holds or will hand out, is given a random value in a copy; the two must agree. And in
+        // each copy, every entry off the walk keeps its value, but in the tables the operation
+        // hands out: so no read off the walk decides a write off it either.
         let mut rng = Rng(0x5851_F42D_4C95_7F2D);
-        let mut compared = 0u64;
+        let mut wrote = 0u64;
         for _ in 0..60 {
             let clean = arena(120);
             let (mem, kernel, process, touched) = build(&mut rng, &clean, 30, false);
@@ -773,6 +780,7 @@ mod tests {
                         }
                     }
                 }
+                let (before_a, before_b) = (copy(&a), copy(&b));
                 let (mut mem_a, mut mem_b) = (pool(&a, used), pool(&b, used));
                 let (mut space_a, mut space_b) = (AddressSpace { root }, AddressSpace { root });
                 assert_eq!(
@@ -808,10 +816,32 @@ mod tests {
                     space_b.translate(&mem_b, v),
                     "translate after an operation at {v:#x}"
                 );
-                compared += 1;
+                let handed = used..mem_a.used();
+                for (now, before) in [(&a, &before_a), (&b, &before_b)] {
+                    for (t, (table, then)) in now.iter().zip(before).enumerate() {
+                        if handed.contains(&t) {
+                            continue;
+                        }
+                        for (i, (x, y)) in table.iter().zip(then).enumerate() {
+                            if !walked.contains(&(t, i)) {
+                                assert_eq!(
+                                    x.load(Ordering::Relaxed),
+                                    y.load(Ordering::Relaxed),
+                                    "entry {i} of table {t}, off the walk, after an operation at {v:#x}"
+                                );
+                            }
+                        }
+                    }
+                }
+                if walked.iter().any(|&(t, i)| {
+                    a[t][i].load(Ordering::Relaxed) != before_a[t][i].load(Ordering::Relaxed)
+                }) {
+                    wrote += 1;
+                }
             }
         }
-        assert!(compared > 600, "{compared}");
+        // Not vacuous: operations wrote on their walk.
+        assert!(wrote > 100, "{wrote}");
     }
 
     /// The proofs' one-step `try_update` gives what core's gives, and leaves the same value, for
@@ -848,9 +878,16 @@ mod tests {
         assert!(branches.iter().all(|&n| n > 1000), "{branches:?}");
     }
 
-    /// Counts, for each table frame, how many links in the space from `root` point at it.
-    fn links_into(mem: &TablePool<'_>, root: u64, counts: &mut HashMap<u64, u32>) {
-        fn below(mem: &TablePool<'_>, table: u64, level: u32, counts: &mut HashMap<u64, u32>) {
+    /// Counts, for each table frame, how many links in the space from `root` point at it, and
+    /// gives the tables reached through the lower half's PML4 entries, 0 to 255.
+    fn links_into(mem: &TablePool<'_>, root: u64, counts: &mut HashMap<u64, u32>) -> HashSet<u64> {
+        fn below(
+            mem: &TablePool<'_>,
+            table: u64,
+            level: u32,
+            counts: &mut HashMap<u64, u32>,
+            reached: &mut HashSet<u64>,
+        ) {
             let Some(t) = mem.table(table) else {
                 return;
             };
@@ -860,35 +897,61 @@ mod tests {
                     continue;
                 }
                 *counts.entry(e & ADDRESS).or_insert(0) += 1;
-                below(mem, e & ADDRESS, level - 1, counts);
+                reached.insert(e & ADDRESS);
+                below(mem, e & ADDRESS, level - 1, counts, reached);
             }
         }
-        below(mem, root, 3, counts);
+        let mut lower = HashSet::new();
+        let Some(pml4) = mem.table(root) else {
+            return lower;
+        };
+        for (i, entry) in pml4.iter().enumerate() {
+            let e = entry.load(Ordering::Relaxed);
+            if e & PRESENT == 0 {
+                continue;
+            }
+            *counts.entry(e & ADDRESS).or_insert(0) += 1;
+            let mut reached = HashSet::from([e & ADDRESS]);
+            below(mem, e & ADDRESS, 2, counts, &mut reached);
+            if i < ENTRIES / 2 {
+                lower.extend(reached);
+            }
+        }
+        lower
     }
 
     #[test]
     fn the_builder_links_each_table_once() {
         // The other premise of item 156's argument: within an address space, no table is
         // linked twice, and none links back to a root. Every table the pool handed out but
-        // the two roots is linked somewhere.
+        // the two roots is linked somewhere. The two spaces share only the kernel half's
+        // tables: none that one reaches through its lower half is reached from the other.
         let mut rng = Rng(0xD1B5_4A32_D192_ED03);
-        let mut linked_tables = 0u64;
+        let (mut linked_tables, mut shared) = (0u64, 0u64);
         for _ in 0..100 {
             let tables = arena(400);
             let share = rng.chance(50);
             let (mem, kernel, process, _) = build(&mut rng, &tables, 40, share);
             let roots = [kernel.root(), process.root()];
             let mut everywhere = HashMap::new();
+            let mut spaces = Vec::new();
             for root in roots {
                 let mut counts = HashMap::new();
-                links_into(&mem, root, &mut counts);
+                let lower = links_into(&mem, root, &mut counts);
                 for (&table, &n) in &counts {
                     assert_eq!(n, 1, "table {table:#x} linked {n} times from {root:#x}");
                     assert!(!roots.contains(&table), "a link to a root at {table:#x}");
                     assert!(mem.table(table).is_some(), "a link to {table:#x}, not held");
                 }
+                spaces.push((lower, counts.keys().copied().collect::<HashSet<u64>>()));
                 everywhere.extend(counts);
             }
+            let [(lower_k, all_k), (lower_p, all_p)] = [&spaces[0], &spaces[1]];
+            assert!(
+                lower_k.is_disjoint(all_p) && lower_p.is_disjoint(all_k),
+                "a lower-half table shared between the two spaces"
+            );
+            shared += all_k.intersection(all_p).count() as u64;
             assert_eq!(
                 everywhere.len(),
                 mem.used() - 2,
@@ -897,5 +960,7 @@ mod tests {
             linked_tables += everywhere.len() as u64;
         }
         assert!(linked_tables > 10_000, "{linked_tables}");
+        // Not vacuous: the spaces that share the kernel half share its tables.
+        assert!(shared > 1000, "{shared}");
     }
 }
