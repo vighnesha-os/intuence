@@ -20,6 +20,7 @@ mod host_tools;
 mod image;
 mod image_inputs;
 mod interfaces;
+mod json;
 mod kani;
 mod lex;
 mod listed_names;
