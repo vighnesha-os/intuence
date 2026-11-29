@@ -920,10 +920,10 @@ const CONTROLS: &[Control] = &[
         expect: &["unmap returns the frame"],
     },
     Control {
-        name: "protect-changes-the-next-leaf",
+        name: "protect-writes-the-next-pml4-entry",
         file: PAGING,
         from: "        Ok(changed)\n",
-        to: "        if let Some((next, _)) = self.leaf(mem, virt ^ PAGE) {\n            next.fetch_xor(WRITABLE, Ordering::Relaxed);\n        }\n        Ok(changed)\n",
+        to: "        if let Some(root) = mem.table(self.root) {\n            root[index(virt, 3) ^ 1].store(0, Ordering::Relaxed);\n        }\n        Ok(changed)\n",
         harnesses: &["proofs::protect_changes_only_the_rights"],
         expect: &["protect writes no entry off its walk"],
     },

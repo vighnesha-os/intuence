@@ -169,49 +169,52 @@ fn seed<const N: usize>(tables: [&Table; N], held: usize, virt: u64) {
     }
 }
 
-/// How the leaf view's walk ended.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum End {
-    NonCanonical,
-    /// Not present at that many entries read.
-    NotPresent(u8),
-    Unheld,
-    /// A leaf at that level.
-    Leaf(u32),
-}
-
 /// The leaf view of a walk, written from the crate's documentation (the first lines of the
 /// module and `translate`'s): a canonical address; each table read held; each entry present; a
 /// PML4E always a link; a PDPTE or PDE with bit 7 a 1 GiB or 2 MiB leaf; the leaf's own bits
-/// give the rights. Also how it ended, and whether it read a table twice.
-fn leaf_view(mem: &impl TableMemory, root: u64, virt: u64) -> (Option<Translation>, End, bool) {
+/// give the rights. It says through `how` how the walk ended (0 non-canonical; 1 to 4 not
+/// present at that many entries read; 5 a table not held; 6, 7 and 8 a 4 KiB, 2 MiB and 1 GiB
+/// leaf), and through `again` whether it read a table twice. (Written so, with out-parameters,
+/// the harness takes 164 s; returning the same as a tuple with an enum, it took 518 s.)
+fn spec_walk(
+    mem: &impl TableMemory,
+    root: u64,
+    virt: u64,
+    how: &mut u8,
+    again: &mut bool,
+) -> Option<Translation> {
     let top = (virt as i64) >> 47;
     if top != 0 && top != -1 {
-        return (None, End::NonCanonical, false);
+        *how = 0;
+        return None;
     }
     let mut seen = [u64::MAX; 4];
-    let mut again = false;
     let mut table = root;
     let mut level = 3u32;
     let mut n = 0;
     loop {
         let Some(t) = mem.table(table) else {
-            return (None, End::Unheld, again);
+            *how = 5;
+            return None;
         };
         let mut i = 0;
         while i < 4 {
-            again |= seen[i] == table;
+            if seen[i] == table {
+                *again = true;
+            }
             i += 1;
         }
         seen[n] = table;
         n += 1;
         let e = t[((virt >> (12 + 9 * level)) & 0x1FF) as usize].load(Ordering::Relaxed);
         if e & 1 == 0 {
-            return (None, End::NotPresent(n as u8), again);
+            *how = n as u8;
+            return None;
         }
         if level == 0 || (level <= 2 && e & (1 << 7) != 0) {
+            *how = 6 + level as u8;
             let size = PAGE << (9 * level);
-            let leaf = Translation {
+            return Some(Translation {
                 phys: (e & 0x000F_FFFF_FFFF_F000 & !(size - 1)) | (virt & (size - 1)),
                 size,
                 writable: e & 2 != 0,
@@ -219,8 +222,7 @@ fn leaf_view(mem: &impl TableMemory, root: u64, virt: u64) -> (Option<Translatio
                 user: e & 4 != 0,
                 global: e & (1 << 8) != 0,
                 uncached: e & 0x18 == 0x18,
-            };
-            return (Some(leaf), End::Leaf(level), again);
+            });
         }
         table = e & 0x000F_FFFF_FFFF_F000;
         level -= 1;
@@ -246,16 +248,17 @@ fn translate_is_the_leaf_view() {
     };
     let space = AddressSpace { root: kani::any() };
     let got = space.translate(&mem, virt);
-    let (want, end, again) = leaf_view(&mem, space.root, virt);
-    kani::cover(end == End::NonCanonical, "a non-canonical address");
-    kani::cover(end == End::NotPresent(1), "not present: the PML4E");
-    kani::cover(end == End::NotPresent(2), "not present: the PDPTE");
-    kani::cover(end == End::NotPresent(3), "not present: the PDE");
-    kani::cover(end == End::NotPresent(4), "not present: the PTE");
-    kani::cover(end == End::Unheld, "a table not held");
-    kani::cover(end == End::Leaf(0), "a 4 KiB leaf");
-    kani::cover(end == End::Leaf(1), "a 2 MiB leaf");
-    kani::cover(end == End::Leaf(2), "a 1 GiB leaf");
+    let (mut how, mut again) = (u8::MAX, false);
+    let want = spec_walk(&mem, space.root, virt, &mut how, &mut again);
+    kani::cover(how == 0, "a non-canonical address");
+    kani::cover(how == 1, "not present: the PML4E");
+    kani::cover(how == 2, "not present: the PDPTE");
+    kani::cover(how == 3, "not present: the PDE");
+    kani::cover(how == 4, "not present: the PTE");
+    kani::cover(how == 5, "a table not held");
+    kani::cover(how == 6, "a 4 KiB leaf");
+    kani::cover(how == 7, "a 2 MiB leaf");
+    kani::cover(how == 8, "a 1 GiB leaf");
     kani::cover(again, "a walk that reads a table twice");
     kani::assert(got == want, "translate is the leaf view");
 }
