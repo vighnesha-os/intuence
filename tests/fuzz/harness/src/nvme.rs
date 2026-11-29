@@ -37,16 +37,16 @@
 //!   outstanding a queue, nor N6 checks that.
 //! - **G1:** the guard accepts exactly what TASKS item 171 and its documentation allow. On the
 //!   admin queue: Identify, the two Create I/O Queue commands, and Set Features of Number of
-//!   Queues, not saved. On an I/O queue: a Read; a Write or a Flush only on the marked
-//!   partition's namespace; a Write only with every block inside the partition. No namespace has
+//!   Queues, not saved. On an I/O queue: a Read; a Write or a Flush never to NSID 0h or the
+//!   broadcast NSID FFFFFFFFh, which name no one namespace (Base 2.4 §3.2.1), whatever the
+//!   partition says, and otherwise only on the marked partition's namespace; a Write only with
+//!   every block inside the partition. No namespace has
 //!   block 2^64 - 1 (NSZE is at most 2^64 - 1, so the last LBA is at most 2^64 - 2), so a run
 //!   reaching it is never inside.
 //! - **G2:** a Write the guard accepts names the marked partition's namespace and blocks inside
 //!   it, and a Flush names that namespace; neither names NSID 0 or the broadcast NSID FFFFFFFFh,
 //!   as `permitted`'s documentation promises. This is stated apart from G1, as the property that
-//!   matters. The input's partition names a namespace a Namespace List can give (1 to
-//!   FFFFFFFDh), as the kernel's flow builds it, because `permitted` relies on its caller for
-//!   that.
+//!   matters.
 //! - **G3:** the PRPs cover exactly the transfer, in at most two pages, and PRP2 is dword-aligned
 //!   (Base 2.4 §4.3.1). Memory pages are powers of two from 4 KiB, as CC.MPS gives them. A buffer
 //!   in the address space's last page is refused, as the module refuses it.
@@ -588,6 +588,9 @@ fn guard_rules(c: &Command, admin: bool, writes: Option<Writable>) -> Result<(),
     match c.opcode {
         READ => Ok(()),
         opcode @ (WRITE | FLUSH) => {
+            if c.nsid == 0 || c.nsid == 0xFFFF_FFFF {
+                return Err(Refusal::NotOneNamespace { nsid: c.nsid });
+            }
             let Some(span) = writes else {
                 return Err(Refusal::NotMarked { opcode });
             };
@@ -774,10 +777,8 @@ fn command(c: &mut Cursor) -> Command {
 fn guard(c: &mut Cursor) {
     let admin = c.u8() & 1 != 0;
     let marked = c.u8() & 1 != 0;
-    // The partition's namespace is one a Namespace List can give, as the kernel's flow builds
-    // it: `permitted` relies on its caller for that.
     let span = Writable {
-        nsid: c.u32().clamp(1, 0xFFFF_FFFD),
+        nsid: c.u32(),
         first: c.u64(),
         last: c.u64(),
     };
@@ -1032,6 +1033,21 @@ mod tests {
             })
         ));
         assert!(guard_rules(&Command::flush(0, 0xFFFF_FFFF), false, Some(span)).is_err());
+        let broadcast = Writable {
+            nsid: 0xFFFF_FFFF,
+            ..span
+        };
+        let flush = Command::flush(0, 0xFFFF_FFFF);
+        assert_eq!(
+            guard_rules(&flush, false, Some(broadcast)),
+            Err(Refusal::NotOneNamespace { nsid: 0xFFFF_FFFF })
+        );
+        check_guard(
+            &flush,
+            false,
+            Some(broadcast),
+            nvme::permitted(&flush, false, Some(broadcast)),
+        );
         let format = Command {
             opcode: 0x80,
             ..Command::default()
