@@ -6636,7 +6636,7 @@ Written by batch 12's lane D session on 2026-11-29. It followed its contract (`t
 - the four targets' 60 s runs;
 - a planted control per target, found in 3 of 3 runs;
 - the replay of P4's first-form inputs;
-- the gates.
+- the gates at `2eb3e77c91f8fca0cbd5272918169fbdac47440b`: `check`, `boot-test` and `boot-matrix` passed, `boot-matrix` on its second run after a scheduler proof failed once. On every boot with the marked disk, the NVMe guard let writes and flushes reach the marked partition alone, and virtio-net bound.
 
 **Review.**
 - One independent AI reviewer, given the code and the four modules and not the session's conclusions, read it. Every finding was answered. Two were the kernel fixes above.

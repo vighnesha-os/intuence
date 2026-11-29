@@ -7122,6 +7122,29 @@ Built by batch 12's lane D on `claude/b12-lane-d-t153-devices`. It was cut at `1
 
 **The earlier turn, on F2's commit (06:15 UTC):** `nvme`, `virtio` and `virtqueue` ran 60 s each, clean. `pci` stopped at 12 s, on P4's first form.
 
+**Gates (Q6, Q8).** At `2eb3e77c91f8fca0cbd5272918169fbdac47440b`, the records' commit, on the development Mac, in two exclusive turns on 2026-11-29.
+- **The first turn (09:49–10:17 UTC):**
+  - `check` passed in 988 s, and `boot-test` in 48 s.
+  - `boot-matrix` stopped at its 12th machine after 651 s. The ten machines of 1, 2, 3, 4 and 65 processors under each IOMMU passed, and so did the SMT machine.
+  - **The failure:** the two-package machine (four cores and a NUMA node a package, with a PPTT, under the AMD IOMMU) failed the scheduler's kick proof, before any NVMe or virtio-net proof ran. Its line says "blocked 8, 0 of them on CPU 0", so none of the wake-ups the proof counts was made on CPU 0.
+  - xtask's message also said the NVMe test disk was unchanged after the write proofs. No NVMe line had been printed: the boot stopped before those proofs.
+  - The failed boot's evidence was moved to scratch, unread, for the coordinating session.
+- **The second turn (11:25–12:02 UTC), all passed, with `target/xtask/failed-boots` absent after each step:**
+  - `boot-domains` three times, about 54 s each;
+  - then `boot-matrix` in 2,090 s: 29 kernel boots by its count of the kernel stacks' bases, besides `boot-console`'s 10 scenarios, `boot-bench`'s 36 and `boot-disk`'s 2.
+- **The kick proof's threads on CPU 0:**
+  - The two-package machine has had 0 (the failure), then 6, 6, 6 and 7.
+  - The SMT machine has had 5, 6, 7, 7 and 1, and passed each time.
+  - The proof is the scheduler's, not this item's. This item changes only `nvme.rs` and `virtio.rs`, whose proofs run after it. It is a remark below.
+- **The storage proofs, in the second `boot-matrix` (the first turn's boots agree):**
+  - 30 kernel boots carry the marked disk. On each, the NVMe driver bound and printed the mark: partition 3, blocks 18432–32734 of namespace 1.
+  - The guard let between 3 and 64 writes, and between 3 and 64 flushes, reach those blocks alone, and refused none.
+  - The two `boot-rented` machines that test the SPCR print neither driver's lines.
+- **`boot-disk` (TASKS 171's D1 and D2):**
+  - On the unmarked disk the proofs sent 0 writes and 0 flushes, and xtask found the disk untouched byte for byte.
+  - On the marked partition too small (blocks 18432–18503), the guard refused processor 1's write to block 18504, refusing 1 command, and nothing outside the partition changed.
+- **virtio-net:** on each of the 30 boots it reached `features_ok`, `link_up` and `DRIVER_OK`, the bridge machines' NIC behind a PCIe root port included. Every bind runs `find_caps`, the walk F1 changed.
+
 **The clean room.**
 - **What the harness compiles from `framekernel`:** the library's host build.
   - **Its own modules:** the 56 that `lib.rs` declares without `#[cfg(target_os = "none")]`: `acpi_census`, `acpi_text`, `aml_proof`, `balance`, `base64`, `blockcache`, `bootproof`, `cache`, `channel`, `core_image`, `cpc`, `deflate`, `dhcp`, `dns`, `editbuffer`, `fbconsole`, `font`, `glob`, `gpt`, `handles`, `hashmap`, `hpet`, `initramfs`, `ioapic`, `json`, `klog`, `linequeue`, `mapping`, `net`, `numa`, `nvme`, `originfs`, `pin`, `program`, `ps2`, `quota`, `raster`, `report`, `ring`, `route`, `rtc`, `runqueue`, `semver`, `serial`, `spcr`, `tcp`, `testfill`, `text`, `tftp`, `timers`, `ustar`, `utf16`, `vfs`, `virtio`, `virtqueue`, `settled`.
@@ -7153,3 +7176,4 @@ Built by batch 12's lane D on `claude/b12-lane-d-t153-devices`. It was cut at `1
 - **`size_bars`** could read the command register back after turning decoding off, and skip or refuse a function whose decoding bits stay on.
 - **N6** could hold a reported submission head between the previous head and the tail, once a queue has more than one command outstanding.
 - **A campaign:** these four targets have run 60 s each here. CI's matrix gives each 180 s a run, and a campaign would need longer, scheduled runs.
+- **The scheduler's kick proof** (lane A's) failed once in five runs of the two-package machine. None of its eight threads was on CPU 0 when they blocked, so it had no wake-up on CPU 0 to judge (Gates, above). Either the proof places its threads itself, or it reports that case apart from a failure. The failed boot's evidence is kept for the coordinating session.
