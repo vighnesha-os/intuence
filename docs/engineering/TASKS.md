@@ -6885,3 +6885,145 @@ Built on 2026-11-28 by lane A of batch 12, on `claude/b12-lane-a-t101`, cut from
 | Security invariants | No row claims more than its evidence shows, limitations included; every path and reference exists; no numbered line of this file changes; no budget's figure or status changes. |
 | Performance constraints | None set; the trend lines judge nothing. |
 | Acceptance | `cargo xtask check` passes, its gates included, with `boot-test` in the same turn; the independent review finds no row claiming more than the tree shows. |
+
+### 99. The periodic pull and the NUMA rule (ADR-0020 S7.3, S10; plan P8)
+
+Built by lane A of batch 12 on `claude/b12-lane-a-t99`, cut from TASKS item 101's cleared tip `d15994bb`, on 2026-11-28 and 2026-11-29. The contract (`t99-contract.md` in the coordination notes) was ruled Q1 to Q12 as recommended. The round's stop was then ruled (b) refined and (c), and the restarted round's reading corrected its figures, as below. The first independent review's answers were ruled R99-1 to R99-8 (`t99-review-answers.md`), and the second review's D1 with an addition.
+
+**The round first** (Q9; ADR-0020 S23). "Off" is `d15994bb`; "on" is the built pull with nothing judged. Each round ran 24 boots on the 65- and 67-processor machines (idle and beside three spinning shells, three rounds, the order rotated) and 6 boots on 2, 8 (SMT) and 8 (two packages), in one turn on AC power.
+- **The first round** (`901bfc42`, 15:51 UTC) stopped at its sixth boot, on-67-idle-1: "every processor held one … no, in 30 s".
+  - The periodic pull emptied processor 0's long queue into pairs inside package 0. Package 1's three idle processors could take no cold thread from a pair, since the waiting one of two alternating threads is never judged cold (R98-1).
+  - Busy ticks also locked even neighbours that S7.3's rule could never move: 12,397 of 13,226 looks. B22's longest was 1.17 ms there and 6.7 ms on a loaded 65-processor boot.
+  - The coordinating session ruled (b), the hold, with its refinement, and (c), the lightest weight in the published word, and the round restarted from its first boot.
+- **The restarted round** (`4c27fb92`, 18:57 to 19:39 UTC) passed all 30 boots, with no failed-boots folder.
+  - On 65 and 67 every boot was "degraded, 76 of 78" (speculation controls and scheduler fairness), "off" and "on" alike. The one exception, on-67-idle-1, was 77 of 78. The scale boots were 77 of 78.
+  - **Spread** ("every processor held one", ms; rounds 1, 2, 3):
+
+    | Machine | Off | On |
+    |---|---|---|
+    | 65 idle | 847, 824, 723 | 285, 610, 696 |
+    | 65 beside load | 747, 647, 573 | 363, 757, 539 |
+    | 67 idle | 782, 1416, 1201 | 406, 4172, 399 |
+    | 67 beside load | 1104, 1072, 833 | 329, 483, 423 |
+    | 2 / SMT / two packages | 26 / 87 / 86 | 24 / 58 / 59 |
+
+  - **The outlier, on-67-idle-2** (accepted as a reading, not a finding). Its spread took 4,172 ms and its boot 130 s, against 82 to 104 s for the others, and its kernel counted twice the others' ticks. The host's load average was 28 to 37 during it.
+  - **The fair share, the preemption window, the timed waits, the settles, B1, the ping-pong and the IPC round trip** were inside the base's spread or below it. Fairness's worst ratios overlap and show no direction. The idle pull's asks were six to ten times "off"'s, as in the stopped round.
+- **The periodic pull's own figures** (the last report line of each "on" boot; a trend, ADR-0018 V9):
+  - **The hold** appears only where a last-level cache splits the machine. On the 67-processor machine it held back 12 to 34 % of the busy ticks that would have looked: 29 to 34 % in five of the six boots, and 12 % on 67-load-1. On the two-package machine it held back 14 %, and it was 0 on 65, 2 and SMT. The pull still made 134 to 211 moves a boot on 67, against 243 to 348 on 65.
+  - **After (c)**, on 65 and 67, of the looks made under the locks: more than half take nothing (53 to 67 %), 31 to 45 % find a lock held (a trend), and 2.0 to 2.6 % move a thread. What takes nothing is mostly threads passed over as moved too recently (16,000 to 26,000 a boot on 65) or cache-hot (3,000 to 7,000).
+  - **B22** stays a trend that judges nothing (V9). Its work from the own lock on averaged 6.2 to 8.4 µs a looking tick on 65 and 67, and 4.5 to 6.2 µs on 2 to 8 processors. The longest was 1.5 to 10 ms on 65 and 67, at host load averages of 17 to 42. Ticks that looked at all were 11 to 17 % of all ticks on 65 and 5 to 12 % on 67.
+  - **Leaving a node:** the periodic pull left a node 3 times, all on the two-package machine, and never on 67. The idle pull left a node 2 to 9 times a boot on 67, 18 times on the two-package machine and 38 on SMT.
+
+**What was built.**
+- **The decision** (`framekernel/src/balance.rs`, host-tested).
+  - `worth_pulling` is S7.3's rule: more than the weight, or more than one and a half times it (rounded down) at a level that crosses a node.
+  - `worth_a_look` is that rule on a published word, requiring its cold bit; `waiting_summary` is what a queue publishes, the lightest weight among its waiting threads judged cold and whether one is.
+  - `due` tests the period, and `Step::crosses_node` says whether a move at that level leaves a node.
+  - `held_two` is "each held two"'s three conditions, so that the host tests them.
+- **The choice** (`origin_sync::balance::busiest`, host-tested): at the narrowest due level that has one, the heaviest crowded processor of the sibling groups whose published word the rule accepts, ties going round.
+- **The pull** (`sched::pull::periodic`, called by `sched::on_tick` before the queue's step):
+  - its tick count, the crowded and held-back masks, its census under its own lock (a busy processor only), and the choice;
+  - one look under both locks, taken as a pull takes them, with the candidate filter the idle pull uses, cold only, and the rule decided again with the thread chosen;
+  - no ask; at most one look and one move a tick;
+  - counts and B22's work, printed in a report line; the tick count and the per-tick counts are each processor's own, on a line only it writes (`sched::PERIODIC_HERE`, R99-6), and it returns before its own lock when it is idle or no level is due.
+- **The hold** (ruling (b)): `Masks::held_back`, one bit a processor, written by its idle pass and cleared by its tick once it is not idle (`Element::settle`). It is set by a waiting thread refused as cache-hot. A pass that finds only threads pins or the hard affinity keep out, or no crowded processor, releases it, and so does one that runs a thread or halts; a thread moved too recently or not yet published changes nothing.
+- **The lightest weight and the cold bit** (rulings (c) and R99-2): `Load::lightest`, bits 48 to 62 of the published word, over the waiting threads judged cold (D8), and `Load::cold`, bit 63, whether one waits.
+- **The periodic pull withheld for the migration proofs' pulled phases** (R99-4): `pull::withhold_periodic`, a guard taken only by `migration_proof` and dropped on every return, on a line of its own (D7).
+- **The trap-context argument,** beside `periodic_look`'s move: the locks and the gate, the interrupt state, why the moved thread is neither running nor the interrupted context, and the step after the move. The second review checked it claim by claim.
+- **The NUMA rule** (Q5, Q6): built for the node a thread is on; no home node is stored.
+- **The proof** (`framekernel/src/balance_proof.rs`; ADR-0013's row; ADR-0020 S23's note of 2026-11-28), with every case ending held, failed or not run:
+  - "each held two" after spread, three conditions (`balance::held_two`): within one of the mean, no two processors other than the boot processor more than one apart, and the boot processor, its boot flow counted, no more than one above the most another holds;
+  - five cases of a pair, chosen by `pull::reach`: uneven by two, beside idle processors, uneven by one, three and two, hot only; judged only at equal capacities (R99-1);
+  - the verdict requires that the periodic pull moved no cache-hot thread since boot, and that it was not withheld when the proof began. `xtask` requires every line and builds the verdict for each machine's processor count.
+- **The records:** the plan's P8 "Accepts when", amended as Q1 ruled; ADR-0020's notes of 2026-11-28 on S7, S10 and S23; ADR-0013's row and the controls C99-1 to C99-5; B22, B24 and CL50; the matrix's rows A20-S7, A20-S10, S26-07, S27-05 and S27-06; `ROADMAP.md`'s M3 state; the provenance rows, with `xtask`'s review fold-in, and the entry.
+
+**Commits:** `52b9d618` (`Step::crosses_node` and S7.3's rule), `bd92c596` (`busiest`), `901bfc42` (the periodic pull), `4c27fb92` (the hold and the lightest weight), `d9bf60cb` (the proof's cases), `7731e74d` (the first review's answers), `b71932fd` (the second review's answers). Each was built and booted on seven machines before the next (turns 6 to 9).
+
+**In the build's boots** (turn 6, 2026-11-28, `d9bf60cb`'s tree; the default, 2, two-package, SMT, 67 and 65 machines, every "load balancing" verdict true; turns 8 and 9 at the answers on the default, 3, 4, two-package, SMT, 67 and 65 machines, every verdict true or "not run" where the machine is too small):
+- **Uneven by two** evened 3 and 1 to 2 and 2 at the widest level:
+  - across a node: 119 ms on the two-package machine, 339 ms on SMT, and 289 ms on 67 (CPU 1 and CPU 64);
+  - on 65, whose one level is the machine: at once.
+- **Beside idle processors:** evened at once, with 6 idle processors on the two-package machine (4 of them beyond its last-level cache) and 65 on 67 (3 beyond).
+- **Uneven by one:** no thread moved over 200 ticks on any machine; shares near 1000, 480 and 500 per mille.
+- **Periodic pulls of a cache-hot thread since boot:** 0 on every machine.
+- **Each held two, at `b71932fd`'s tree (turn 9):** reached on every machine, at once on 2, 3 and 67 processors, after 41 ms on 4, 57 ms on 65, 550 ms on SMT and 1,240 ms on the two-package machine; the boot processor held two case threads on 2 to 8 processors and one on 65 and 67, within the bound each time.
+- **Three and two** started and ended at `[2, 3]` on every machine of three or more processors; **hot only** took no thread.
+
+**The gates** run at this entry's commit: `check`, `boot-test`, three alternating B1 pairs on the default machine against `d15994bb`, and `boot-matrix` three times. Their figures are added to this entry after them.
+
+**Controls** (C99-1 to C99-5, in ADR-0013's "The controls of TASKS item 99"):
+- **C99-1, the periodic pull disabled:** caught by "each held two" on every machine tried, on two processors by the bound alone.
+- **C99-2, `>=` for `>`:** at first caught by the host test alone, since "uneven by one"'s pair hides the threshold behind the cold rule; since the answers, also at boot by "three and two".
+- **C99-3, the cold requirement removed:** with `screen`'s alone out, caught by nothing, since `pick` refuses a cache-hot thread by itself; with all three checks out, caught by "hot only" on the two-package, SMT and 67-processor machines.
+- **C99-4, the node factor 1×:** the host test; no boot tells 1× from 1.5× with equal weights.
+- **C99-5, the hold without its refinement:** caught by "uneven by two" on the two-package and 67-processor machines.
+- **C99-6, the cold bit ignored:** caught by its host test, and at boot wherever the spread ends with the boot processor tied for the heaviest: on SMT in both runs, on the two-package machine in the second only.
+
+**Cost** (CL50).
+- The switch path is instruction for instruction the base's (`d15994bb`, by TASKS item 100's method): `RunQueue::switch` and `floor`, `follow_thread`, `wake`, `wake_inconsistent`, `on_block`, `on_yield`, `on_reschedule`, `on_exit`, `reap`, `cpu::resume` and `cpu::dispatch`.
+- `on_tick` is not, by the periodic pull's call: 317 instructions with 3 locked become 561 with 5 at `b71932fd` (at `d9bf60cb`, before the per-processor counts, 486 with 10).
+- `Element::publish` gains the lightest weight and the cold bit (25 to 39 instructions), and `settle` the hold's clearing (43 to 55, one locked instruction more).
+- B1, the wait-queue ping-pong and the IPC round trip on the default machine: the gates' three alternating pairs against `d15994bb`.
+
+**Review.** Two AI reviewers, each independent of the author and given the code and the properties, not the author's argument (`docs/engineering/REVIEW_T99_2026-11-29.md`). No person has reviewed it.
+- **The first** (`d15994bb..d9bf60cb`): 1 important finding, 9 minor and 6 nits. It found the pull itself sound by reading: the lock order, P1 to P5, the move under both locks, the arithmetic and the hold. Its important finding: the cases count threads while S7.3 balances capacity-scaled load (F1). Others: the boot processor and the migration proofs' occupied processors now pull (F2, F3), no boot case could fail for a wrong threshold (F4), the hold's lack of expiry (F5), and busy-path costs (F6).
+- **Found by the author meanwhile,** reading the build's two-package boot with F7: a stall "each held two" did not see. Ties between equal loads went to the boot processor, whose one waiting thread is always cache-hot, so `[2, 3, 3, 3, 2, 1, 1, 1]` stayed. The draft of this entry had read that resting state as S7.3's fixed point across a node; it was not.
+- **The answers,** ruled R99-1 to R99-8 by the coordinating session and built in `7731e74d`: the cold bit (R99-2), capacities and "not run" (R99-1), the boot processor's pulls kept (R99-3), the periodic pull withheld in the pulled phases (R99-4), uneven by one's look count and three and two (R99-5), the per-processor counts (R99-6), hot only (R99-7).
+- **The second** (`d9bf60cb..7731e74d`): 1 important finding, 3 minor and 5 nits, with each of the trap-context argument's claims held and two gaps named. Its important finding, D1: the tightened "each held two" needed the boot processor to give up its last case thread on 65 and 67 processors, which happens only in a short window. The coordinating session narrowed the condition and, on the author's report that the narrowing left two processors unjudged, added the bound. The rest were fixed in `b71932fd`.
+
+**Candidate (a), the ask that judges, for the owner through the coordinating session** (the coordinating session's ruling: written in full here, not built).
+- **What it is.** An idle processor beyond a last-level cache that finds a waiting thread refused only as cache-hot asks the source, as Amendment 1 asks for an unpublished frame. The source's reschedule upcall judges its queue's threads by its own TSC, so N10 holds, and then publishes. A thread off the processor for at least H since the last mark is then cold, and the next look takes it.
+- **What it changes in Amendment 1:**
+  - its trigger gains a second case: a thread passed every other check but was refused as cache-hot across a cache;
+  - its third bound, "within S10's rate and cache-hot rule", is relaxed for that case alone;
+  - its step 2 gains a judgement before the publication.
+- **What it changes in R98-1.** The waiting thread of two that alternate becomes takeable across a cache once it has been off the processor for H. That is from 1 ms after a tick, at a tick of 10 ms. R98-1 would be removed, or kept only for an ask that arrives within H of the source's tick.
+- **What one ask costs**, against Amendment 1's.
+  - Amendment 1's ask costs the busy processor one reschedule interrupt, one publication (two stores) and one IPI, at most once a tick.
+  - (a) adds one judgement under the source's own queue lock: one TSC read and a compare for each of its 16 slots.
+  - The bound stays one ask taken a tick. Asks would be sent more often: by every idle pass that meets a hot thread across a cache, within that bound.
+- **What it would remove:**
+  - the hold, and with it the 12 to 34 % of looking ticks it held back on the 67-processor machine;
+  - R98-1's idle processor beside a pair.
+- **The target hardware.** On two-CCD Zen 5 desktop parts and multi-CCD server parts, last-level caches split the machine into several, so the hold may be the common state. QEMU reports no cache, so its machines show a split only where a package is one. Neither the hold's cost there nor (a)'s is measured.
+
+**Departures from the contract, each recorded where it acts.**
+- **The cases of a pair are not run on two processors.** The boot context cannot sleep and its processor counts as idle while the boot flow runs, so a pair must leave CPU 0 out, and three processors must take part. On two, "each held two" is the periodic pull's only case.
+- **"Each held two"'s conditions** are the rulings' (R99-2, D1 and its bound), not "every processor holds two": within one of the mean allows 1 to 3 with 2P threads on P processors, and 1 or 2 with the 78 and 80 threads spread starts on 65 and 67. Its time is printed against B24's 100 ms, a trend.
+- **"Uneven by one" uses the narrowest pair,** whose period is one tick.
+- **"Three and two"**, not in the rulings, shows S7.3's threshold at boot: R99-2's cold bit keeps every look away from uneven by one's pair, whose waiting thread is never cold, so its look count (R99-5) no longer catches C99-2. Reported to the coordinating session; the second review found it sound and deterministic.
+- **"Beside idle processors"** is the case the ruling (b) asked for. **C99-5**, the hold without its refinement, is a control the contract did not list.
+- **The verdict counts the periodic pull's cache-hot moves since boot** (`PERIODIC.hot_taken`), and "hot only" gives it cache-hot candidates, so that a boot catches C99-3. The contract expected a host test of the filter, which does not exist: `screen` is kernel code with no host test.
+- **B22 is an average and a largest,** not a median, from just before the own lock, the wait for it and for the move gate included.
+- **Moves leaving a node are counted for the two pulls only.** Directed moves are not balancing (S10's note).
+- **The scale machines** were 2, SMT and two packages: 8 processors each, not 4.
+
+**Limits and candidates.**
+- QEMU's software processor only; no hardware figure.
+- **Fairness across processors holds to within one thread's weight** (Q1). Two threads beside one keep shares near 50 %, 50 % and 100 %.
+- **The hold is machine-wide** (A20-S7). One idle processor across a cache, meeting hot candidates, holds back the periodic pull on every processor.
+  - On machines with many last-level caches this may be the common state rather than an edge. That cost is unmeasured, since no such hardware is available.
+  - (a) is its fix.
+- **Two candidates, recorded as limits only, changing nothing:**
+  - **The dominant "moved too recently" skips.** Most looks that take nothing do so because the source's threads moved within their period. The published word cannot show that, so (c)'s screen cannot remove those looks.
+  - **The lock-held share.** 31 to 45 % of the looks under the locks on 65 and 67 find a queue lock held, and give up; a trend.
+- **R98-1 stays the idle pull's limit** (Q10).
+- **The home node is not stored** (Q5); it is §28's.
+- **Capacities** (R99-1). The cases count threads and are judged only at equal capacities: Intel's 2026 parts are hybrid, so on them these cases judge nothing. No machine here presents unequal capacities (TASKS item 106: QEMU shows none). An oracle for unequal capacity, written independently of `worth_pulling`, is a candidate for when such a machine exists.
+- **The boot processor's last case thread is not judged** (D1). Between the boot flow's yields it is cold only in a short window after every second tick (R98-1's shape); candidate (a) would remove the window.
+- **No proof judges the idle pull and the periodic pull together on a crowded start processor** (R99-4): the migration proofs' pulled phases withhold the periodic pull. The round's 30 boots ran them together, as evidence, not proof.
+- **The hold has no expiry:** S21's offline path, not built, must clear a processor's bit.
+- **Looks at a source whose waiting threads are all outside their affinity or pinned** are repeated on every due tick (the first review's F7): the published word cannot show either. The boot processor's looks at the pair in the cases of a pair are such looks.
+- **The trap-context move** is argued in the code and checked by the second review by reading; its gate wait is in B22's figure. No proof isolates it.
+- **The verdict's machine sizes** assume, as QEMU's machines give, that every processor takes part in moves and has one capacity (D9).
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 99 (plan P8) |
+| Objective | A busy processor pulls, at its levels' periods and before its tick's step, one cold thread from the heaviest of its sibling groups when that lowers the larger load (1.5× across a node), unless an idle processor holds the pull back; moves between nodes come only by that pull or the idle pull's outward search; "each held two" is reached. |
+| Source ownership | Lane A of batch 12: `sched.rs` (`on_tick`), `sched/pull.rs`, `framekernel/src/balance.rs`, `origin_sync::balance`, `balance_proof.rs`, `xtask`'s markers, and the records named above. |
+| Architecture contract | ADR-0020 S7.3, S8, S9, S10, S11, S20, S22, S23 and Amendment 1, and S7's, S10's and S23's notes of 2026-11-28; ADR-0013 R1 (b), R3 and R8; ADR-0018 V1, V3, V7 and V9. No ABI or format change. |
+| Security invariants | P1 to P5 of the contract: no thread outside its hard affinity; only a cold, settled, published, unpinned, balanced thread; one move a tick, both locks in index order, one try each; leaving a node only by the two pulls; none with moves withdrawn. |
+| Performance constraints | B22 as a trend (V9); the switch path and `wake` held equal; B1 and the ping-pong within the base's range. |
+| Acceptance | The round sent and read first; then "load balancing"'s cases pass on every machine of two or more processors in `boot-matrix` three times, with `check` and `boot-test`; the controls caught or recorded; two independent AI reviews, of the change and of its answers, answered. No person has reviewed it. |
