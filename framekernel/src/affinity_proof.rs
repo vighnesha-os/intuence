@@ -20,7 +20,9 @@
 //!   second's set back.
 //! - **Pulls** (every machine with balancing set up). Threads declared for balancing, each with a
 //!   hard affinity of a set, spawned together on one processor of that set, so that idle
-//!   processors look at them. The boot processor never pulls (TASKS item 98's Q11).
+//!   processors look at them. The boot processor never makes an idle pass (TASKS item 98's Q11). Its
+//!   periodic pulls (TASKS item 99) could take none of them: it is in no set but the two-processor
+//!   one, where its threads start on it.
 //!   - On two processors the set is `{bsp}` and they start there: the other processor must pass
 //!     them over.
 //!   - On three the set is `{src}` and they start there: the third processor must pass them over.
@@ -439,7 +441,7 @@ fn pulls(online: &Online, cpus: &[CpuIndex], tsc_hz: u64) -> Option<Pulls> {
         }
         _ => return None,
     };
-    // Every processor but the boot processor pulls (TASKS item 98's Q11).
+    // Every processor but the boot processor makes idle passes (TASKS item 98's Q11).
     let outsider = cpus.iter().skip(1).any(|&cpu| !set.contains(&index(cpu)));
     let count = if partner.is_some() { 6 } else { 4 };
     let shared = Arc::new(Shared {

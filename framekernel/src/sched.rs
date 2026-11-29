@@ -67,6 +67,13 @@ pub(crate) static ACTIVE: PerCpu<AtomicBool> =
 /// processor. [`pull`] writes and reads it.
 pub(crate) static BALANCE: PerCpu<Element> =
     PerCpu::new("framekernel::sched::BALANCE", Element::new(), Element::new);
+/// The periodic pull's own counts and tick count, one cache line a processor that only that
+/// processor writes ([`pull::Own`]; TASKS item 99, the coordinating session's ruling R99-6).
+pub(crate) static PERIODIC_HERE: PerCpu<pull::Own> = PerCpu::new(
+    "framekernel::sched::PERIODIC_HERE",
+    pull::Own::new(),
+    pull::Own::new,
+);
 /// Set by the boot processor once every AP's threads are queued.
 static GO: AtomicBool = AtomicBool::new(false);
 
@@ -169,7 +176,12 @@ fn raise_pin(record: &Record<threads::State>) {
 
 /// The timer interrupted the context whose frame is at `interrupted`; returns the frame to
 /// resume. Processors without an active queue keep running what they were running.
+///
+/// First, with interrupts off and before the step takes this processor's queue lock, the periodic
+/// pull (ADR-0020 S7.3: "in the tick handler, before the queue's step"; TASKS item 99): it takes
+/// that lock and a victim's itself, in index order, and drops both before the step.
 pub(crate) fn on_tick(interrupted: u64, switch: &Switch) -> u64 {
+    pull::periodic(switch);
     with_queue(interrupted, switch, |q, here| {
         // The preemption proof's watch (TASKS item 66): the TSC only while it is armed. The read
         // back takes the trap entry's witness by value, which is zero-sized, so the closure is as
