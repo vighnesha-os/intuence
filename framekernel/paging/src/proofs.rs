@@ -434,17 +434,32 @@ fn observers<const N: usize>(
     (at, value)
 }
 
-/// Every observer still holds its value.
+/// Every entry of each table on the walk, but the walk's own, still holds what the harness gave
+/// it: the observer its value, and every other entry `background`.
 fn unchanged<const N: usize>(
     tables: [&Table; N],
+    virt: u64,
     walk: &Built,
     seen: &([usize; N], [u64; N]),
+    background: u64,
 ) -> bool {
     let mut k = 0;
     let mut same = true;
     while k < N {
         if k < walk.n {
-            same &= tables[k][seen.0[k]].load(Ordering::Relaxed) == seen.1[k];
+            let on = index(virt, 3 - k as u32);
+            let mut i = 0;
+            while i < ENTRIES {
+                if i != on {
+                    let given = if i == seen.0[k] {
+                        seen.1[k]
+                    } else {
+                        background
+                    };
+                    same &= tables[k][i].load(Ordering::Relaxed) == given;
+                }
+                i += 1;
+            }
         }
         k += 1;
     }
@@ -548,7 +563,7 @@ fn map_large_refuses_a_misaligned_page() {
 
 /// H4: `unmap`, over a built walk of any depth, at any address the bound gives.
 #[kani::proof]
-#[kani::unwind(5)]
+#[kani::unwind(513)]
 fn unmap_removes_its_leaf() {
     let (a, b, c, d) = (zero(), zero(), zero(), zero());
     let tables = [&a, &b, &c, &d];
@@ -564,7 +579,7 @@ fn unmap_removes_its_leaf() {
     let mut space = AddressSpace { root: BASE };
     let result = space.unmap(&mut mem, virt);
     kani::assert(
-        unchanged(tables, &walk, &seen),
+        unchanged(tables, virt, &walk, &seen, 0),
         "unmap writes no entry off its walk",
     );
     kani::assert(
@@ -602,7 +617,7 @@ fn unmap_removes_its_leaf() {
 /// H5: `protect`, over a built walk of any depth, at any address the bound gives, for any
 /// access.
 #[kani::proof]
-#[kani::unwind(5)]
+#[kani::unwind(513)]
 #[kani::stub(core::sync::atomic::Atomic::<u64>::try_update, try_update_once::try_update_once)]
 fn protect_changes_only_the_rights() {
     let (a, b, c, d) = (zero(), zero(), zero(), zero());
@@ -620,7 +635,7 @@ fn protect_changes_only_the_rights() {
     let access = any_access();
     let result = space.protect(&mut mem, virt, access);
     kani::assert(
-        unchanged(tables, &walk, &seen),
+        unchanged(tables, virt, &walk, &seen, 0),
         "protect writes no entry off its walk",
     );
     kani::assert(
