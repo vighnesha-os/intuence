@@ -12,6 +12,7 @@ mod bench;
 mod corestubs;
 mod costs;
 mod disk;
+mod doctests;
 mod documents;
 mod evidence;
 mod expected_warning;
@@ -72,8 +73,9 @@ commands:
               every gate below that says it is part of check (documents, requirements,
               provenance, roadmap, progress page, costs, unsafe code, names, interfaces,
               host tools, versions and the rest); the images built twice and compared
-              byte for byte; and the Loom models with their negative controls. It boots
-              nothing: the boots are boot-test and boot-matrix
+              byte for byte; the compile_fail doctests' controls; and the Loom models with
+              their negative controls. It boots nothing: the boots are boot-test and
+              boot-matrix
   build       build the loader (developer mode) and the KRN kernel image; print their paths
   boot-test   boot under QEMU + OVMF: a signed kernel must start and report with developer
               mode off, an unsigned one in developer mode, and a loader with developer mode
@@ -203,6 +205,13 @@ commands:
   kani-gate   only what can be checked of the proofs without Kani: each harness has a
               control whose text is in its file once, and cfg(kani) is only on the proof
               modules' lines (part of check; quick)
+  doctest-controls
+              a negative control for each compile_fail doctest (TASKS item 166): in a scratch
+              copy of the tree, the change that lifts the refusal it names, which must then
+              let it build, as rustdoc reports; the planted libraries pass Clippy, and the
+              unplanted doctests pass before and after (part of check)
+  doctest-gate only the gate on the compile_fail doctests: each is named by a control, and
+              each control's texts are found once (part of check; quick)
   unsafe-gate only the gate on `unsafe`, on the kernel's dependency direction, on the
               `preserves_flags` option of assembly blocks, and on RDRAND and RDSEED, which
               only the kernel's generator and the loader's may run (part of check; quick)
@@ -5013,6 +5022,8 @@ fn main() -> ExitCode {
         ["unsafe-gate"] => unsafety::gate(),
         ["names-gate"] => listed_names::gate(),
         ["kani-gate"] => kani::gate(),
+        ["doctest-gate"] => doctests::gate(),
+        ["doctest-controls"] => in_turn("doctest-controls", doctests::run),
         ["kani"] => in_turn("kani", || kani::run(kani::Choice::All)),
         ["kani", "--harness", name] => {
             in_turn("kani --harness", || kani::run(kani::Choice::Harness(name)))
@@ -6846,6 +6857,9 @@ fn check() -> Result {
     // Each Kani harness has a control that applies; `cfg(kani)` only on the proof modules
     // (TASKS item 143). The proofs themselves run in CI's job `kani`, not here.
     kani::gate()?;
+    // Each `compile_fail` doctest has a control (TASKS item 166); `doctests::controls` below runs
+    // them.
+    doctests::gate()?;
     // Only the AML interpreter's `mem.rs` may allocate (TASKS item 63).
     amlalloc::gate()?;
     // Every per-processor table sized at discovery; no processor count compiled in.
@@ -6862,7 +6876,15 @@ fn check() -> Result {
     signing_stays_off_the_os_lint()?;
     signing_has_no_secret_branches()?;
     reproducible::gate()?;
+    // The `compile_fail` doctests' controls (their gate ran above), then the Loom models' (CLAUDE.md
+    // §73). Each reports its time beside the other's (TASKS item 166, ruling Q6).
+    doctests::controls()?;
+    let loom = Instant::now();
     loom::run()?;
+    println!(
+        "xtask: loom: the models and their controls took {:.0} s",
+        loom.elapsed().as_secs_f64()
+    );
     // ONBF's two parsers compared, fast form (TASKS item 164): the full sweep is CI's job.
     nversion::run(false)?;
     println!("xtask: check passed");

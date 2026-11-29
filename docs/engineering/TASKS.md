@@ -9183,3 +9183,91 @@ The end-to-end controls run the command itself in the same copy:
 - The scan refuses some text that later work will want, code included: `0.0.0.0`, `127.0.0.1`, `ff02::1`, a six-byte hex dump with `:` or `-`, `/home/runner`, and `git@github.com`, which it reads as an email. A ruling or an allow-list is needed before §54's networking items quote them.
 - A deletion or transfer of an issue between two page reads can still shift a page by one. An issue opened then joins the end, since the list is read oldest first.
 - The `gh` the job uses as its API client is the runner image's, whose version GitHub chooses.
+
+### 166. The `compile_fail` doctests' controls run by `cargo xtask` (TASKS item 143, step 4; row S73-07)
+
+Assigned by the coordinating session on 2026-11-29 as the fourth item of batch 12's lane B, under its contract (`t166-contract.md` in the coordination notes; its rulings are `t166-rulings.md`). It is built on `claude/b12-lane-b-kani-cf74e4`, on top of TASKS item 168.
+
+**The contract's rulings, the same day:** all thirteen questions as recommended, with these additions:
+- **Q1:** all 14 `compile_fail` doctests in the tree, not step 4's three alone: `handles.rs`'s three, `origin-frame`'s `trap.rs`'s six, and `origin-sync`'s five, of which none had a control.
+- **Q3:** the words that catch a control are rustdoc 1.100.0's, "Test compiled successfully, but it's marked `compile_fail`.", and are checked again at every toolchain upgrade (CLAUDE.md §15). A report without them fails the control, and never passes it. Other doctests a plant lets build are listed.
+- **Q6:** `doctest-controls` is part of `check`, and `check` reports its time beside Loom's.
+- **Q8:** the finding on `kani.rs`'s copy (below) is **TASKS item 204**, and item 93's twelve kernel-target refusals (Q11) are **TASKS item 205**, both lines in records PR 91.
+
+**Measured first** (the coordination notes' contract, §3), in two turns of a prototype in scratch:
+- **Turn 1 was void, by two bugs of the prototype's own.** It copied with `shutil.copy2`, which kept each file's modification time, so a crate restored after a control looked unchanged to Cargo and its planted build was used again. And no test filter can name one doctest: rustdoc splits `--test-args` on whitespace, and a doctest's name has spaces.
+- **Turn 2:** each of the 14 plants passed Clippy on its library and made its own doctest fail with rustdoc's words; the unplanted doctests passed before and after; the whole pass took 31 s.
+
+**What was found on the way: `kani.rs`'s scratch copy keeps the files' modification times on the development Mac.** Its `controls` calls `populate` before each control, which copies the tree with `std::fs::copy`, and on macOS that keeps a file's times (a copy's time equals its worktree file's, by `stat`). So after a control in a package that another depends on (`origin-frame` or `origin-paging`, under `framekernel`), the next package's control can be built against the first one's plant still in the dependency's build. It can happen only in a local run that takes controls of more than one package, or reuses the scratch target. **CI's control results were never exposed to it:** each CI job runs one package's controls on its own Linux runner, where a copy gets a new time. `loom.rs` reads and writes each file, and is not affected. TASKS item 204 takes it: copy once a run, restore planted files by rewriting them, measure a full local `cargo xtask kani`, and find which past local runs took controls of more than one package in one invocation.
+
+**What was built.**
+- **`65d49429`:** `developer-tools/xtask/src/doctests.rs`:
+  - the 14 controls, each a list of edits and the doctests it must let build, named by a line of each block;
+  - `cargo xtask doctest-gate` (quick, part of `check`);
+  - `cargo xtask doctest-controls` (part of `check`);
+  - host tests.
+
+  It also holds `main.rs`'s commands, their help, and `check`'s calls.
+- **`29fc5636`:** the gate's host test with constant fixtures (R166-1: the first form did not compile).
+- **`e993215a`:** the answers to the review, R166-2 to R166-12 (below).
+- The records' commit, with this entry.
+
+**What it does** (the module's documentation):
+- **The gate.** It reads every Rust file of the tree. Every `compile_fail` block in a line doc comment must be named by a control. A block is a fence of three or more backticks or tildes, indented or not, whose info string names `compile_fail` among its words. It closes at a fence of the same character, at least as long, with nothing after it, or else at the end of its doc comment. Each control's edits and lines are found exactly once, each line inside a block and no edit inside one. The gate fails closed on a `compile_fail` fence it does not read: one outside a line doc comment, or in Markdown that a doc attribute includes.
+- **The runner.** It copies the tree into `target/doctest-scratch/tree`. In a checkout that is what Git tracks or would track; otherwise a walk of the tree, with `.cargo/`. Each file is read and written, so each copy is newer than any build in the scratch's target. The runner then:
+  1. runs each package's doctests unplanted, which must pass;
+  2. for each control, applies its edits, runs `cargo clippy --package <p> --lib -- -D warnings`, runs the package's doctests whole, and rewrites each planted file as it was;
+  3. runs the unplanted doctests again.
+
+  A control is caught when each doctest it names is reported, alone under its name, as failed with rustdoc's words in its own report. Anything else stops the run, with the reason and Cargo's own errors.
+- **The limits:**
+  - a `compile_fail` doctest that rustdoc does not run on the host (in a binary crate, a `#[cfg(test)]` module, or on an item of the kernel's target alone) cannot be added, since its control could only end not run;
+  - no run has a time limit of its own;
+  - item 93's twelve refusals are TASKS item 205's.
+
+**The controls** (turn 5, in `check`, at `e993215a`): each caught by the doctest it names.
+
+| Control | Doctest | Plant |
+|---|---|---|
+| `handle-table-slots-public` | `handles.rs` line 76 (E0616) | `Slot` and `HandleTable::slots` public |
+| `handle-table-built-outside` | `handles.rs` line 84 (E0451) | `Slot` and all four fields public |
+| `slot-type-public` | `handles.rs` line 95 (E0603) | `Slot` public |
+| `interrupts-off-escapes` | `trap.rs` line 95 | `host_section_off` takes `InterruptsOff<'static>` |
+| `interrupts-off-sent` | `trap.rs` line 101 (E0277) | `InterruptsOff`'s marker without `*const ()` |
+| `here-escapes` | `trap.rs` line 173 | `host_section` takes `Here<'static>` |
+| `here-sent` | `trap.rs` line 179 (E0277) | `Here`'s marker without `*const ()` |
+| `pinned-outlives-its-pin` | `trap.rs` line 222 (E0505) | `pinned`'s `_pin: &G`, its lifetime freed |
+| `pinned-sent` | `trap.rs` line 233 (E0277) | `Pinned`'s marker without `*const ()` |
+| `begin-without-the-witness` | `contexts.rs` line 868 (E0061) | `Moves::begin` without the witness, and `relocate`'s call |
+| `lent-copied` | `contexts.rs` line 1053 (E0382) | `Lent` `Clone` and `Copy`, its `Drop` a plain method |
+| `lent-forgets` | `contexts.rs` line 1067 (E0599) | `Lent::forget` |
+| `lent-outlives-its-move` | `contexts.rs` line 1079 (E0505) | `lend`'s `_moving` not borrowed for `'t` |
+| `spin-guard-shared-for-any` | `origin-sync`'s `lib.rs` line 206 | `SpinGuard` `Sync` for any `T` |
+
+Two plants also let other doctests build, as listed in the run: `Slot` with `slots` public lets line 95's build, and all four fields let lines 76 and 95's.
+
+**The gates** (turn 5, 2026-11-29, 17:09 to 17:28 UTC, under the turn lock, on AC power with no sleep, at `e993215a`):
+- `cargo clippy --package xtask --all-targets -- -D warnings` passed, and the module's 11 host tests.
+- **The runner's own controls,** in a clone of the tip, each stopped it with its reason:
+  - a control whose plant changes nothing: "not caught … still refused";
+  - one whose plant does not build: "the plant does not build, or Clippy refuses it", with the compiler's error.
+- **R166-2's case:** `cargo xtask doctest-controls` in an export of the tip that is not a checkout passed, 14 controls caught, in 27 s.
+- `cargo xtask check` passed in 957 s. The doctest controls took 26 s and printed each control's catch; Loom's models and controls took 717 s; all 96 models passed and their 148 controls were caught.
+- `cargo xtask boot-test` passed, 11 of 11 scenarios; `target/xtask/failed-boots` was absent.
+- No `boot-matrix`: `xtask` changed alone (ruling Q13).
+
+**The review.** One independent AI review of `65d49429`, given the diff and the properties, not the author's argument (`docs/engineering/REVIEW_T166_2026-11-29.md`). It found no false catch, and every plant lifting exactly the refusal its doctest names. It raised twelve findings:
+- **R166-1:** the host tests did not compile.
+- **R166-2:** `check` needed a git checkout.
+- **R166-3:** the gate missed `compile_fail` doctests in forms rustdoc accepts.
+- **R166-4:** an edit of the doctest itself would count as caught.
+- **R166-5:** a block did not end where rustdoc ends it.
+- **R166-6:** the run stopped without Cargo's reason.
+- **R166-7 to R166-12:** ambiguous names, the environment, the documentation, the gate run twice in `check`, and a brittle test.
+
+Each is answered in `29fc5636` or `e993215a`. **No person has reviewed it.**
+
+**Limits.**
+- The limits above.
+- The gate reads Rust files and the Markdown a doc attribute includes; it fails closed on what it does not read, rather than reading it.
+- The words rustdoc prints are 1.100.0's, and are checked again at a toolchain upgrade.
