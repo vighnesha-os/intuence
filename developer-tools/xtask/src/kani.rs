@@ -1254,11 +1254,14 @@ const CONTROLS: &[Control] = &[
         to: "    user_range_end(base, pages)?;\n",
         harnesses: &["mapping::proofs::user_run_is_exactly_a_user_run"],
         expect: &["user_run: exactly a user run, as given"],
-    }, // TASKS item 177 (R154-B2): the fields only `new` sets, kept by each step. Each plant is one
-    // no other check sees: a range at frame 0, which the allocator never owns, written in the
-    // last reserved slot, which the invariant does not read; and `new` keeping only the words
-    // its map needs. Each names the one-word harness: the assertion is in the case function the
-    // one- and two-word harnesses share.
+    },
+    // TASKS item 177 (R154-B2): the fields only `new` sets, kept by each step. Each plant changes
+    // something no older check sees, as item 177 measured on the harnesses without the new
+    // assertion: a range at frame 0, which the allocator never owns, in the last reserved slot,
+    // which the invariant does not read; a third region of no pages and of kind 0 dropped from
+    // the map; a bitmap covering no frame dropped; and `new` keeping only the words its map
+    // needs. Each names the one-word harness: the assertion is in the case function the one- and
+    // two-word harnesses share.
     Control {
         name: "new-keeps-only-the-words-it-needs",
         file: FRAMES,
@@ -1306,6 +1309,32 @@ const CONTROLS: &[Control] = &[
         to: "    pub fn free_run(&mut self, addr: u64, count: u64) -> Result<(), FrameError> {\n        self.reserved[MAX_RESERVED - 1] = (0, 1);\n",
         harnesses: &["frames::proofs::free_run_is_all_or_nothing"],
         expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    // The map's and the bitmap's own conditions (the review's R177-1): a region or a bitmap that
+    // adds nothing, dropped.
+    Control {
+        name: "claim-drops-an-empty-region",
+        file: FRAMES,
+        from: "    pub fn claim(&mut self, addr: u64) -> bool {\n",
+        to: "    pub fn claim(&mut self, addr: u64) -> bool {\n        if self.regions.get(2).is_some_and(|r| r.pages == 0 && r.kind == 0) {\n            let regions = self.regions;\n            self.regions = &regions[..2];\n        }\n",
+        harnesses: &["frames::proofs::claim_takes_only_a_free_frame_one_word"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    Control {
+        name: "allocate-drops-an-empty-bitmap",
+        file: FRAMES,
+        from: "    pub fn allocate(&mut self) -> Option<u64> {\n",
+        to: "    pub fn allocate(&mut self) -> Option<u64> {\n        if self.frames == 0 {\n            self.bitmap = &mut [];\n        }\n",
+        harnesses: &["frames::proofs::allocate_hands_out_a_free_frame_one_word"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    Control {
+        name: "new-drops-an-empty-region",
+        file: FRAMES,
+        from: "            regions,\n            reclaimed: 0,\n",
+        to: "            regions: if regions.get(2).is_some_and(|r| r.pages == 0 && r.kind == 0) {\n                &regions[..2]\n            } else {\n                regions\n            },\n            reclaimed: 0,\n",
+        harnesses: &["frames::proofs::new_frees_exactly_the_owned_frames"],
+        expect: &["new keeps the map and the bitmap it is given"],
     },
 ];
 

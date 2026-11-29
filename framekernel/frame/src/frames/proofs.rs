@@ -49,15 +49,17 @@
 //! at most 4 frames), `free_run` and `reclaim` (of any kind) on an allocator `new` built over
 //! a map of at most 5 frames, 3 regions and 2 reserved ranges. No sequence past 5 frames is
 //! proved. The two-word harnesses show their step across a word's boundary; `reclaim`'s has
-//! none (below). The induction also rests on each step leaving the map, the reserved ranges,
-//! `frames` and the bitmap (its address and length) as `new` set them, since every step's
-//! harness starts from them as `new` sets them ([`Fixed`]). Each step's harness asserts it right
-//! after the call ([`keeps_fixed`]; `reclaim`'s its own assertion, from TASKS item 154), and
-//! `new`'s harness that `new` keeps the map and the bitmap it is given (TASKS item 177, from
-//! R154-B2); a control for each shows the assertion is the only check that sees a change.
-//! `next`, `free` and `reclaimed` need no such condition: every harness's starting state draws
-//! them freely (`free` from the accounting), so any value a step leaves is one the next step's
-//! harness starts from.
+//! none (below). The induction also rests on each step leaving what every step's harness fixes
+//! at its start as `new` set it: the map, the reserved ranges, `frames` (which the cover check
+//! ties to the map, so it follows from it), and the bitmap's length. Each step's harness asserts
+//! more, right after the call: the map and the bitmap the same slices, by address and length,
+//! the reserved ranges and `frames` unchanged ([`keeps_fixed`]; `reclaim`'s its own assertion,
+//! from TASKS item 154). `new`'s harness asserts that `new` keeps the map and the bitmap it is
+//! given (TASKS item 177, from R154-B2). The controls show that each assertion catches a change
+//! of a map, a reserved slot or a bitmap that, as TASKS item 177 measured on the harnesses
+//! without it, no other check sees. `next`, `free` and `reclaimed` need no such condition: every
+//! harness's starting state draws them freely (`free` from the accounting), so any value a step
+//! leaves is one the next step's harness starts from.
 //!
 //! **`reclaim`** (TASKS item 154) is proved for any of the 17 `RegionKind` values, `Usable`
 //! among them, from any state with any set of kinds already taken over, so its refusal of a
@@ -314,9 +316,9 @@ fn unchanged(a: &FrameAllocator<'_>, before: &[u64]) -> bool {
 }
 
 /// What only `new` sets: the map, the reserved ranges, the frames the bitmap covers, and the
-/// bitmap itself, by its address and length. Each step must leave them as they were, so that
-/// the next step starts from a state [`any_state`] covers: the induction's premise (TASKS item
-/// 177; R154-B2).
+/// bitmap. The induction needs the map's contents, the ranges and the bitmap's length kept, so
+/// that the next step starts from a state [`any_state`] covers (TASKS item 177; R154-B2); these
+/// are checked as the same slices, by address and length, which is more.
 struct Fixed<'r> {
     regions: &'r [MemoryRegion],
     reserved: [(u64, u64); MAX_RESERVED],
@@ -383,6 +385,7 @@ fn new_case<const N: usize>(limit: u64) -> NewOutcome {
     let list = [m.reserved[0], m.reserved[1]];
     let needed = words_needed(map_end(&m.regions));
     let frame: u64 = kani::any();
+    let given = m.bitmap.as_ptr();
     match FrameAllocator::new(&mut m.bitmap, &m.regions, &list) {
         Err(FrameError::BitmapTooSmall {
             needed: n,
@@ -400,7 +403,9 @@ fn new_case<const N: usize>(limit: u64) -> NewOutcome {
         }
         Ok(a) => {
             kani::assert(
-                core::ptr::eq(a.regions, &m.regions[..]) && a.bitmap.len() == N,
+                core::ptr::eq(a.regions, &m.regions[..])
+                    && core::ptr::eq(a.bitmap.as_ptr(), given)
+                    && a.bitmap.len() == N,
                 "new keeps the map and the bitmap it is given",
             );
             kani::assert(N as u64 >= needed, "accepts only a bitmap that fits");
