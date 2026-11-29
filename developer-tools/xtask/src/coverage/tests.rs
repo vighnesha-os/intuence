@@ -934,7 +934,7 @@ fn a_cfg_requires_test_when_test_must_hold() {
         ("all(not(loom), test)", true),
         ("all(x, all(test, y))", true),
         ("any(test, test)", true),
-        ("any(test, origin_bench)", false),
+        ("any(test, doc)", false),
         ("not(test)", false),
         ("all(not(test), loom)", false),
         ("loom", false),
@@ -953,7 +953,7 @@ fn test_spans_take_every_predicate_that_requires_test_and_end_with_their_item() 
 mod tests {
     fn t() {}
 }
-#[cfg(any(test, origin_bench))]
+#[cfg(any(test, doc))]
 fn shared() {}
 #[cfg(not(test))]
 fn real() {}
