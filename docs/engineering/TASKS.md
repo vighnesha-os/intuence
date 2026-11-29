@@ -997,6 +997,17 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - The same job on `dd6a18bc` (run 46249215369, an AMD EPYC 9V45 runner) passed, every three-processor case reaching `[2, 2, 2]` with at most one look skipped as busy.
       - The cause, read from the code and the counts by lane A's contract: every processor starts its periodic timer just after `GO`, with one count, so all ticks fall within microseconds of each other. A look made at the looker's tick, with one try at the source's lock, then lands inside the source's own tick trap at nearly every tick, or at nearly none, for a whole boot. The coordinating session's first reading, the boot flow's yields, was wrong: a yield is charged as a tick, and the same shape appears where the source runs no boot flow.
     - **What:** the processors' ticks staggered: processor *i* of *n* starts its periodic timer *i*·T/*n* after it sees `GO`, timed on its own TSC. Nothing changes on the switch or tick path. A control holds the source's lock 1.5 ms at its tick, caught before and passed after. The energy cost of ticks that no longer coincide is recorded, unmeasured.
+204. **`cargo xtask kani`'s controls restore their copy with fresh file times (TASKS item 166's finding). Numbered by the coordinating session on 2026-11-29; lane B of batch 12 after TASKS item 202, if the batch is open, else batch 13.**
+    - **Why:**
+      - `kani.rs`'s `controls` copies the tracked tree again before each control with `fs::copy`, which keeps each file's modification time on macOS.
+      - After a control in a package that another depends on (`origin-frame` and `origin-paging`, under `framekernel`), that package's files come back with their old times. Cargo can then keep its planted build into the next package's control.
+      - CI runs each Kani job on its own Linux runner, one package's controls a job, so its control results were never exposed.
+    - **What:**
+      - Copy once a run, restore each control's planted files by rewriting them, and measure a full local `cargo xtask kani` with it.
+      - Say which past local runs ran controls of more than one package in one invocation, and whether CI's run of each such job confirms its results.
+205. **Item 93's twelve kernel-target refusals run through `xtask` (TASKS item 166's question Q11; ADR-0020 S3). Numbered by the coordinating session on 2026-11-29; batch 13.**
+    - **Why:** TASKS item 93's twelve planted kernel builds, each of which must fail to compile, were run by hand with a script. They are not doctests, so TASKS item 166's controls do not run them.
+    - **What:** `cargo xtask` runs each as a planted build in a scratch copy, with files read and written so each gets a fresh time, and fails if one compiles. `check` or a named command runs them, as its contract decides.
 
 ## Waiting on the owner
 
