@@ -6936,7 +6936,7 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t99`, cut from TASKS item 101'
   - "each held two" after spread, three conditions (`balance::held_two`): within one of the mean, no two processors other than the boot processor more than one apart, and the boot processor, its boot flow counted, no more than one above the most another holds;
   - five cases of a pair, chosen by `pull::reach`: uneven by two, beside idle processors, uneven by one, three and two, hot only; judged only at equal capacities (R99-1);
   - the verdict requires that the periodic pull moved no cache-hot thread since boot, and that it was not withheld when the proof began. `xtask` requires every line and builds the verdict for each machine's processor count.
-- **The records:** the plan's P8 "Accepts when", amended as Q1 ruled; ADR-0020's notes of 2026-11-28 on S7, S10 and S23; ADR-0013's row and the controls C99-1 to C99-5; B22, B24 and CL50; the matrix's rows A20-S7, A20-S10, S26-07, S27-05 and S27-06; `ROADMAP.md`'s M3 state; the provenance rows, with `xtask`'s review fold-in, and the entry.
+- **The records:** the plan's P8 "Accepts when", amended as Q1 ruled; ADR-0020's notes of 2026-11-28 on S7, S10 and S23; ADR-0013's row and the controls C99-1 to C99-6; B22, B24 and CL50; the matrix's rows A20-S7, A20-S10, S26-07, S27-05 and S27-06; `ROADMAP.md`'s M3 state; the provenance rows, with `xtask`'s review fold-in, and the entry.
 
 **Commits:** `52b9d618` (`Step::crosses_node` and S7.3's rule), `bd92c596` (`busiest`), `901bfc42` (the periodic pull), `4c27fb92` (the hold and the lightest weight), `d9bf60cb` (the proof's cases), `7731e74d` (the first review's answers), `b71932fd` (the second review's answers). Each was built and booted on seven machines before the next (turns 6 to 9).
 
@@ -6981,7 +6981,7 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t99`, cut from TASKS item 101'
 
   Each held two was reached in every boot, after 0 to 89 ms on the plain machines, 59 to 288 ms on the 3-processor two-package machines, 249 to 909 ms on the 8-processor ones and 0 to 8 ms on 65 and 67, the boot processor within its bound each time.
 
-**Controls** (C99-1 to C99-5, in ADR-0013's "The controls of TASKS item 99"):
+**Controls** (C99-1 to C99-6, in ADR-0013's "The controls of TASKS item 99"):
 - **C99-1, the periodic pull disabled:** caught by "each held two" on every machine tried, on two processors by the bound alone.
 - **C99-2, `>=` for `>`:** at first caught by the host test alone, since "uneven by one"'s pair hides the threshold behind the cold rule; since the answers, also at boot by "three and two".
 - **C99-3, the cold requirement removed:** with `screen`'s alone out, caught by nothing, since `pick` refuses a cache-hot thread by itself; with all three checks out, caught by "hot only" on the two-package, SMT and 67-processor machines.
