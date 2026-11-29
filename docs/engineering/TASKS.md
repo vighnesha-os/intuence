@@ -750,9 +750,9 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Why:** the parser crates deny `unwrap`, `expect`, indexing and unchecked arithmetic, but `origin-frame`, `framekernel`, `origin-paging` and the UEFI loader do not, and a panic there stops the machine.
     - **First, the counts:** each lint's findings in each of the four crates, outside their tests, reported before any change. Built: `cargo xtask panic-counts`, and the figures at `08fd6d2e` are in its entry.
     - **Then, in stages:** `clippy::unwrap_used`, `expect_used` and `panic` first, then `indexing_slicing` where the count allows; each stage with the crate's host tests and the boot proofs passing, and any change on a hot path measured under ADR-0018. `arithmetic_side_effects` comes with TASKS item 22's overflow checks (CLAUDE.md §14).
-161. **Test coverage of the host-tested crates (owner item 377; row S72-01). Numbered by the coordinating session on 2026-11-27; not started.**
+161. **Test coverage of the host-tested crates (owner item 377; row S72-01). Numbered by the coordinating session on 2026-11-27; batch 12, lane C; built on 2026-11-29 and 2026-11-30 on `claude/b12-lane-c-t161`, to the contract the coordinating session ruled on (Q1 to Q10; its entry, below); not landed. The CI job has not run.**
     - **How:** stable `-C instrument-coverage` and the pinned toolchain's own `llvm-tools` (`llvm-profdata`, `llvm-cov`), driven by `cargo xtask coverage`; no new tool.
-    - **Where:** a CI job of its own that reports line and branch coverage per crate and fails nothing; no threshold gates a merge.
+    - **Where:** a CI job of its own that reports line and function coverage per crate (branches need a nightly flag, §12; ruling Q2) and fails nothing; no threshold gates a merge.
     - **Not in it:** the kernel's and the loader's code as they run under QEMU, which the profiler's runtime cannot reach; the records say so.
 162. **ACPICA's `acpiexec` as an oracle for the AML interpreter (owner item 378; ADR-0019; row A19-A3). Numbered by the coordinating session on 2026-11-27; not started.**
     - **The oracle:** ACPICA's release 20260930 (BSD-3-Clause), downloaded once and built on CI's runners only; never on the development Mac, never in any image.
@@ -7623,3 +7623,166 @@ The end-to-end controls run the command itself in the same copy:
 - The scan refuses some text that later work will want, code included: `0.0.0.0`, `127.0.0.1`, `ff02::1`, a six-byte hex dump with `:` or `-`, `/home/runner`, and `git@github.com`, which it reads as an email. A ruling or an allow-list is needed before §54's networking items quote them.
 - A deletion or transfer of an issue between two page reads can still shift a page by one. An issue opened then joins the end, since the list is read oldest first.
 - The `gh` the job uses as its API client is the runner image's, whose version GitHub chooses.
+
+### 161. Test coverage of the host-tested crates (owner item 377; row S72-01)
+
+Built on `claude/b12-lane-c-t161`, cut from TASKS item 150's records (`2b5a2326`), as lane C's seventh piece of batch 12. `cargo xtask coverage` measures what the host tests cover, crate by crate, with stable `-C instrument-coverage` and the pinned toolchain's own `llvm-tools`. A CI job of its own reports the figures and fails nothing, and no threshold gates a merge. The job has not run yet: it first runs on the batch's push.
+
+**The contract and its rulings.** They are in the coordination notes (`t161-contract.md` and `t161-rulings.md`, 2026-11-29). The coordinating session ruled Q1 to Q10 as recommended, with additions:
+- Q1 (a): two figures for each crate, by its own tests first, then by all the host tests.
+- Q2 (a): lines and functions only. Stable Rust 1.100.0 has no branch counters: `rustc -C help` lists `instrument-coverage` and no `coverage-options`, and branch counters need `-Z coverage-options=branch`, a nightly flag (CLAUDE.md §12). Branches are revisited at a toolchain upgrade under §15. Owner item 377 asks for stable `-C instrument-coverage` and does not name branches; only this item's line did. That line now says so.
+- Q3 (a): a list in `coverage.rs`, which `coverage-gate` holds against the workspace and against `check`'s test steps.
+- Q4 (a): test code is left out of the figures, and the table gives, for each crate, how many instrumented lines were left out (the coordinating session's addition). KC2 stays the control.
+- Q5 (a): the command reports, then fails, naming the package. The CI step carries `continue-on-error: true`. The table's first line says plainly when a build, a test or a tool step failed, and the step emits a `::warning::` naming the package (both additions).
+- Q6 (a): CI's x86-64 figures are the reference. The Mac's appear once here, labelled `aarch64-apple-darwin`.
+- Q7 (a): row S72-01's limitation changes; its status and evidence stay.
+- Q8 (a): no HTML.
+- Q9 (a): the batch's three new crates are placed as `check` treats them (below, under the keeper). The clean room (TASKS item 164, and 191 to come): the session that wrote `onbf-second` must not see `onbf-format`'s function names or line layout, which an lcov file carries.
+  - **The coverage job's artifact (`coverage`: `summary.md` and `lcov/`), and every `lcov/` file `cargo xtask coverage` writes under `target/xtask/coverage/`, are material that session must not open.**
+  - The table names packages and counts only, never a function or a line.
+- Q10 (a): on the Mac in turns only. The run's time and `target/coverage`'s size are below.
+- Also: a test that depends on paths is fixed in the test and listed here (none was found); and if the CI job's first run passes 45 minutes, the coordinating session hears of it.
+
+**What was there before.** Row S72-01: "Nothing measures what the tests cover yet". `check` tests 25 crates on the host: the 20 `default-members`, `framekernel`, `origin-boot-uefi` and `origin-test-reserved-memory` with `--lib`, `origin-directory` and `origin-directory-service`. Two more runs are release only.
+
+**What was built.**
+- **`developer-tools/xtask/src/coverage.rs`** and its tests (`8f0d1c77`, `1e0e156b`, `5c6bda65`, `12e6ad06`):
+  - **`places`:** every workspace member, covered with the tests `check` runs (`--tests`, or `--lib` for the three whose binaries cannot be built for the host), or not covered with its reason (the five ring-3 crates). The covered ones come from `check`'s own constants, `FREESTANDING_LIBS` and `SERVICE_LIBS` included.
+  - **`coverage-gate`,** in `check` and on its own. It reads `fn check`'s text for every list whose first argument is `"test"`, resolving literals, constants, `ring3::MEM_PACKAGE` and the variable of a `for &package in LIST` loop. A step with any argument coverage does not reproduce, or written another way, stops the gate. It then compares the list with the members `cargo metadata --no-deps` reports and with those steps: every member placed once, each not-covered one with a reason, the covered ones exactly what `check` tests, with the same tests. The release-only runs and `--doc` are not reproduced.
+  - **`cargo xtask coverage`,** in a turn. For each covered crate, `cargo test --package P --tests|--lib --target <host> --target-dir target/coverage --config 'target.<host>.rustflags=["-C", "instrument-coverage"]'`, first `--no-run --message-format=json-render-diagnostics` for the programs it builds, then the run with `--no-fail-fast` and `LLVM_PROFILE_FILE=target/coverage/profiles/P/%p-%m.profraw`. With `--target`, the flag reaches no build script and no procedural macro. On Cargo's command line it is in no test's environment, which gains only `LLVM_PROFILE_FILE`. Cargo starts the test programs; xtask starts none.
+  - **The figures.** `llvm-profdata merge -sparse`: each crate's own profiles alone, and all of them. `llvm-cov export -format=lcov`: the crate's own programs against its own profiles, and every program against all. xtask reads the lcov text and counts lines (`DA`, covered when they ran at all) and functions (`FN`/`FNDA`, one per file and start line, covered when any instantiation ran) in each crate's own files: those under its directory and no deeper package's, the paths normalized so that a module reached through `..` has one name.
+  - **Test code left out.** A file only tests reach: every path of `mod` declarations to it, from every target of every package, runs through a test-only item or starts at an integration test's or a bench's root. A file one path reaches as code stays code. And, in the other files, every item under a `cfg` that requires `test`: `test`, `all(…)` with such an argument, `any(…)` of only such; an inner `#![cfg(…)]` at the top makes the whole file test code. A file no `mod` reaches is judged by its name (in a `tests` directory, or `tests.rs`), and the table counts such files.
+  - **What it writes.** `target/xtask/coverage/summary.md`, the table, and `lcov/own/P.info` and `lcov/all/P.info`. A build, a test or a tool step that fails is in the table's first line, a `::warning::` under GitHub Actions and the command's error, after the report is written. A run that stops before its figures writes a table that says so.
+- **`main.rs`:** `mod coverage;`, the two commands and their help, and `coverage::gate()?` in `check` after `issues::gate()`.
+- **`host_tools.rs`:** `literal` is `pub(crate)`, for the gate's reading of `check`.
+- **`.github/workflows/ci.yml`, the job `coverage`** (`06586805`, `45c08328`), after `fuzz`: `ubuntu-24.04`, `timeout-minutes: 60`, the same pinned checkout without credentials and `install-rust.sh` as `check`. The command's step has `continue-on-error: true` and its own `timeout-minutes: 50`, so a run too long for the runner fails the step and not the job. The table goes to the step summary, the table and the lcov files to the artifact `coverage`, kept 14 days. No new action, and no permission beyond the workflow's `contents: read`.
+
+**Where it departs from the contract.**
+- The build directory is passed as `--target-dir`, not `CARGO_TARGET_DIR`: the same for Cargo, and the tests' environment stays `check`'s.
+- Test code by file name alone counted about 25 test modules in files of their own (`testing.rs`, `tests_soak*.rs`, `tests_ed25519.rs`, `hostile.rs`, some reached through `#[path]` from other packages) as code. The first run's report named seven of them. The module walk replaced the name rule (`1e0e156b`), which serves Q4 (a)'s purpose: the figures say no more than is true.
+- `#[cfg(all(test, …))]` is test code too (the review's finding 1, below).
+
+**The figures on the Mac** (`aarch64-apple-darwin`; code under `cfg(target_arch = "x86_64")` is not compiled there, so these are not CI's), at `12e6ad06`, from its report:
+
+| Crate | Lines, own tests | Functions, own tests | Lines, all host tests | Functions, all host tests | Test lines left out |
+|---|---|---|---|---|---|
+| `xtask` | 68.0% (15287 of 22493) | 67.2% (1894 of 2818) | 68.0% (15287 of 22493) | 67.2% (1894 of 2818) | 13834 |
+| `origin-boot-uefi` | 87.4% (1949 of 2230) | 90.4% (216 of 239) | 87.4% (1949 of 2230) | 90.4% (216 of 239) | 3296 |
+| `origin-test-reserved-memory` | 99.0% (299 of 302) | 100.0% (33 of 33) | 99.0% (299 of 302) | 100.0% (33 of 33) | 421 |
+| `origin-version` | 98.4% (185 of 188) | 94.3% (33 of 35) | 98.4% (185 of 188) | 94.3% (33 of 35) | 116 |
+| `onbf-pack` | 87.8% (2265 of 2580) | 83.4% (272 of 326) | 87.8% (2265 of 2580) | 83.4% (272 of 326) | 3866 |
+| `onbf-sign` | 96.5% (688 of 713) | 95.5% (63 of 66) | 96.5% (688 of 713) | 95.5% (63 of 66) | 345 |
+| `oidl` | 97.4% (7171 of 7360) | 98.4% (484 of 492) | 97.4% (7171 of 7360) | 98.4% (484 of 492) | 2972 |
+| `origin-boot-info` | 99.5% (186 of 187) | 100.0% (22 of 22) | 99.5% (186 of 187) | 100.0% (22 of 22) | 441 |
+| `origin-acpi-tables` | 95.0% (2994 of 3151) | 90.6% (358 of 395) | 95.6% (3013 of 3151) | 91.9% (363 of 395) | 3071 |
+| `origin-aml` | 91.9% (5517 of 6004) | 91.2% (537 of 589) | 92.1% (5539 of 6016) | 91.9% (541 of 589) | 8826 |
+| `origin-spcr` | 98.5% (134 of 136) | 100.0% (16 of 16) | 98.5% (134 of 136) | 100.0% (16 of 16) | 316 |
+| `onbf-format` | 99.2% (1040 of 1048) | 96.6% (114 of 118) | 99.3% (1041 of 1048) | 96.6% (114 of 118) | 3292 |
+| `onbf-merkle` | 95.5% (295 of 309) | 97.4% (38 of 39) | 95.5% (295 of 309) | 97.4% (38 of 39) | 732 |
+| `origin-crypto` | 93.2% (1316 of 1412) | 93.8% (165 of 176) | 93.2% (1316 of 1412) | 93.8% (165 of 176) | 2937 |
+| `origin-random` | 93.5% (1488 of 1591) | 94.5% (173 of 183) | 93.5% (1488 of 1591) | 94.5% (173 of 183) | 3546 |
+| `origin-sync` | 89.9% (2205 of 2453) | 87.3% (349 of 400) | 89.9% (2205 of 2453) | 87.3% (349 of 400) | 4215 |
+| `onbf-verify` | 96.3% (79 of 82) | 100.0% (8 of 8) | 96.3% (79 of 82) | 100.0% (8 of 8) | 524 |
+| `origin-paging` | 98.4% (668 of 679) | 100.0% (78 of 78) | 98.4% (668 of 679) | 100.0% (78 of 78) | 1172 |
+| `origin-abi` | 98.7% (223 of 226) | 100.0% (35 of 35) | 98.7% (223 of 226) | 100.0% (35 of 35) | 281 |
+| `origin-syscalls` | 13.2% (221 of 1676) | 19.4% (49 of 252) | 16.1% (269 of 1676) | 20.2% (51 of 252) | 437 |
+| `origin-directory` | 0.0% (0 of 1254) | 0.0% (0 of 191) | 32.5% (408 of 1254) | 30.9% (59 of 191) | 0 |
+| `origin-directory-service` | 98.6% (69 of 70) | 100.0% (12 of 12) | 98.6% (69 of 70) | 100.0% (12 of 12) | 333 |
+| `origin-frame` | 94.5% (6523 of 6901) | 94.9% (952 of 1003) | 94.6% (6531 of 6904) | 95.0% (954 of 1004) | 12112 |
+| `origin-rt-mem` | 100.0% (46 of 46) | 100.0% (7 of 7) | 100.0% (46 of 46) | 100.0% (7 of 7) | 104 |
+| `framekernel` | 95.0% (8402 of 8848) | 95.3% (1042 of 1093) | 95.0% (8402 of 8848) | 95.3% (1042 of 1093) | 15096 |
+| **All 25 crates** | 82.4% (59250 of 71939) | 80.6% (6950 of 8626) | 83.0% (59756 of 71954) | 81.4% (7022 of 8627) | 82285 |
+
+- `origin-directory` has no tests of its own, so its own figures are 0. Its code runs under `origin-directory-service`'s tests, which the "all" columns count.
+- Two unplanted runs of one tree differed in one line of `xtask`: `turns.rs`'s skip of a ticket that went away between being listed and being opened, which a test of the turn queue reaches or not by timing. Every other figure was the same in the three unplanted runs at `45c08328` and `12e6ad06`.
+- The run took 968 s in a turn, with the build directory warm from earlier runs. `target/coverage` came to 2.6 GiB and the report to 11 MiB, from 113 profiles.
+- Most of the run is `origin-crypto`'s known-answer program (`tests/kat`): 501 s of the 968, against 3.74 s without coverage (turn 3), both with the test harness's default of one thread for each of the Mac's 10 processors. Run alone in turn 4, the same two programs took 122 s and 13 s with one test thread, and the instrumented one 333 s with four. Under coverage, more threads make it slower, which fits the threads contending for the counters' cache lines; that cause is not proved. GitHub's standard runner for a public repository has four processors, so the CI job will run this program with four threads. The command sets no thread count: whether it should, for this program or for all, is for the coordinating session to rule on.
+
+**Evidence.** In turns on the Mac (`cargo xtask exclusive`), the tree clean at each start and end:
+- **Turn 1, at `45c08328`** (2026-11-29, 19:08 to 20:04 UTC): fmt, Clippy, the module's 39 tests, the quick gates, xtask's 604 tests (2 ignored), KC0 to KC13, the coverage run (rc 0, 992 s), KE0 to KE4, then `check` and `boot-test`. The bench gate, and with it `check`, stopped: two fixtures in `coverage/tests.rs` named the bench flag `origin_bench`, which only the files the bench gate lists may name (TASKS item 112, F1). `12e6ad06` names `doc` in its place. `boot-test` passed.
+- **Turn 2, at `12e6ad06`** (20:20 to 20:54 UTC): fmt, Clippy, the module's 39 tests, the quick gates with `bench-gate` and `coverage-gate`, xtask's 604 tests (2 ignored), KC0 to KC13, the coverage run (rc 0, 968 s, every step passing), `check` (rc 0, 930 s) and `boot-test` (rc 0, 66 s, no failed boot).
+- **Turn 3, the merge** (20:54 to 20:55 UTC), below under the keeper. It also timed `origin-crypto`'s tests without coverage.
+- **Turn 4, the KAT program's threads** (23:23 to 23:31 UTC, after 147 minutes waiting for the machine): the instrumented program from turn 2's run and the plain one from `check`'s build, run directly, each capped at 600 s, the profiles written to the session's scratch directory and removed; the figures are above.
+
+**Controls.** Each KC is planted in a copy of the commit (`git archive`), by a substitution that must apply. The plant must pass Clippy with `-D warnings`, and the named test must then fail.
+- KC0, unplanted: no test fails.
+- KC1 gives every process of a program one profile name: `each_process_writes_a_profile_of_its_own`.
+- KC2 counts test code: `test_code_is_left_out_and_counted_apart`.
+- KC3 gives a crate's own figure every crate's programs: `a_crates_own_figure_reads_its_own_programs_and_profiles`.
+- KC4 reads a line that ran once as not covered: `a_line_that_ran_once_is_covered`.
+- KC5 lets the gate pass a member not placed: `a_member_that_is_not_placed_stops_the_gate`.
+- KC6 passes the flag in `RUSTFLAGS`: `the_flag_is_on_cargos_command_line_and_not_in_the_environment`.
+- KC7 drops `--target`: `the_tests_are_built_for_the_hosts_triple_named`.
+- KC8 takes no declaration inside a test-only item as test-only: `a_file_is_test_code_only_when_no_path_reaches_it_as_code`.
+- KC9 lets the first path the walk takes decide: the same test.
+- KC10 reads `all(…)` as requiring `test` only when every argument does: `a_cfg_requires_test_when_test_must_hold`.
+- KC11 counts a file only tests reach as code: `a_files_test_code_is_decided_by_its_reach_then_its_name`.
+- KC12 lets a later test-only path take a file reached as code: `a_file_is_test_code_only_when_no_path_reaches_it_as_code`.
+- KC13 reads `--features` as `--lib`: `a_test_step_with_an_argument_coverage_does_not_reproduce_stops_the_gate`.
+
+In turns 1 and 2, each of KC1 to KC13 applied, passed Clippy, and failed its named test. Some failed others beside it, as their plants reach them: KC4 with KC2's test, KC8 and KC12 with the walk over the real tree, KC10 with the two span tests. KC0 failed none.
+
+The end-to-end controls run the command itself in the same copy, the module unplanted:
+- **KE0:** the copy's run, unplanted, against the worktree's. In turn 1, at `45c08328`: every crate's figures were the worktree run's, except `xtask`'s by the one line above. `xtask` is therefore left out of the check that the other crates did not move.
+- **KE1 to KE4,** planted together, each in a crate of its own, each judged against KE0:
+  - KE1: an uncalled function in `onbf-merkle` adds exactly its instrumented lines to both figures' counted lines, and one function, none covered.
+  - KE2: the same function under `#[cfg(test)]` in `origin-spcr` moves no figure, and adds exactly its lines to the left-out column.
+  - KE3: the same function in `origin-boot-info`, with a test that calls it, adds exactly its lines, covered, and one function, covered, to both figures.
+  - KE4: a failing test in `origin-version` makes the command fail. The table's first line names that crate's tests, and its row still has figures.
+  - Every other crate's figures stay as they were.
+
+  In turn 1, the planted function had 4 instrumented lines in each crate. Against KE0:
+  - KE1: in both figures, +4 lines counted, none covered, and +1 function, not covered; nothing left out.
+  - KE2: no figure moved; +4 lines left out.
+  - KE3: in both figures, +4 lines counted and covered, and +1 function counted and covered; +3 lines left out, the test's.
+  - KE4: the command failed. The table's first line named `origin-version`'s tests, and its row kept its figures.
+  - No other crate's figures moved.
+
+  The script that compares two reports' rows (in the session's scratch directory, not the tree) first read each row's name as its first figure, and reported KE1 to KE3 as wrong. Fixed, it was run again on the same two saved reports. The KE controls were not run again at `12e6ad06`, which changes two fixtures' text in `coverage/tests.rs` and nothing else.
+
+**Review.** One independent AI reviewer read `2b5a2326..1e0e156b` read-only, ran nothing and contacted nothing. It checked the real `fn check` by hand, the flags' reach in Cargo, the lcov reader against the first run's files, the counting, the walker against Rust's rules for module files, the CI job and the rounding. It made one finding it called a bug, five weaker points and six nits. Each is answered in `5c6bda65` or `45c08328`, or here:
+1. **`cfg(all(test, not(loom)))` counted as code.** `origin-sync`'s eleven inline test modules (about 4,000 of its instrumented lines in the first run), and the kernel's two test models behind `#[path]`. Now any `cfg` that requires `test` marks test code (`requires_test`, `test_spans`), with KC10. The walker uses the same spans.
+2. **The step reader was loose.** Now every `"test"` list in `fn check` must read `--package`, or `--release` and `--package`, and the package's further arguments must be `--lib` or `--doc`, with KC13.
+3. **A build's compiler errors were hidden** in the JSON: `--message-format=json-render-diagnostics`.
+4. **A crate with programs and no profile** showed "—" silently: now a failure.
+5. **The job could still go red** past its 60 minutes: the step's own limit of 50.
+6. **Two decisions in `run` were untested:** the choice between reach and name is `test_code_of`, with KC11. The choice of programs and profiles stays in `programs_of` and `profiles_of`, which KC3 plants.
+7. **The walker's test** took one order only: it now takes both, with KC12.
+8. **Some failures ended without a report:** `run` removes the last table first, and a run that stops writes one that says so; profile and lcov-file failures are counted.
+9. **llvm-cov's warnings** went unseen: they are passed on, and become a note.
+10. **The text on `runtime/version/manifest.rs`** misled, and the kept lcov text named files as `llvm-cov` spelled them: both fixed.
+11. **`literal`** was a copy (now reused); the commit line now says when tracked files had changes not committed; the left-out column says which build it counts.
+12. **The walker's limits:** an item that opens with an item word now ends at its `;` or its block, not at a comma inside `<…>`. The rest are below.
+
+`5c6bda65`, `45c08328` and `12e6ad06` were not re-reviewed.
+
+**Limits:**
+- Branches are not measured (Q2).
+- The kernel's and the loader's code under QEMU, doctests, the release-only runs, Loom models, Kani proofs, fuzz targets and the ring-3 crates are in no figure.
+- Only code compiled for the host counts: the Mac's figures leave out x86-64-only code, and CI's leave out what is compiled only for other targets.
+- A line is covered when any of its regions ran, and a function when any instantiation did. Code reached only through another crate's instantiation is in that crate's "all" figure only.
+- The walk does not handle a `#[path]` on an inline module, a `cfg_attr` that sets a path, an `include!`, or a file reached both through `#[path]` and by its name, whose own `mod`s it resolves by the first path. Test-only code under a `cfg` that requires `test` only through a `cfg_attr`, or a `cfg!` in an expression, is counted as code.
+- The gate reads `fn check`'s text: a test step built at run time from something other than a list of literals and constants stops the gate rather than being read.
+- The figures are for one commit on one host. Nothing records them over time, and no threshold reads them.
+- The CI job has not run. Its time on a four-processor runner is unknown until it does.
+
+**For the keeper at batch 12's merge.** Tried on a copy of the batch head `9962573e` merged with this branch (`git merge-tree`), in a turn: the module's 39 tests, Clippy, fmt, `coverage-gate` (33 members placed, 26 covered and 7 not), `host-tools-gate` and `bench-gate` pass. The same copy without the keeper's lines stops `coverage-gate`, naming exactly `onbf-first`, `onbf-nversion` and `onbf-second`.
+- **`.github/workflows/ci.yml` conflicts:** the batch's job `onbf-nversion` and this branch's `coverage` were both appended after `fuzz`. Keep both whole, `onbf-nversion` first, then `coverage` with the blank line before its comment. `main.rs` merges without conflict.
+- **`coverage-gate` then fails** until the batch's three new members are placed. Decided from `main.rs`'s constants and the three crates' `Cargo.toml` files, with nothing of `onbf-second`'s source read (ruling Q9): `check` tests `onbf-first` with `cargo test --package onbf-first`; `cargo xtask onbf-nversion` runs the other two's tests. In `developer-tools/xtask/src/coverage.rs`, after rustfmt:
+
+  ```rust
+  // In `use crate::{ … }`, add NVERSION_FIRST_PACKAGE.
+
+  // After `const RING3`:
+  /// Why the N-version check's other two crates are not covered.
+  const NVERSION: &str = "run by `cargo xtask onbf-nversion`, not by `check` (TASKS item 164)";
+
+  // In `places`'s first list, after `(OIDL_PACKAGE, Place::Covered(Tests::All)),`:
+          (NVERSION_FIRST_PACKAGE, Place::Covered(Tests::All)),
+
+  // At the end of `places`, before `places` is returned:
+      places.push(("onbf-nversion", Place::NotCovered(NVERSION)));
+      places.push(("onbf-second", Place::NotCovered(NVERSION)));
+  ```
+
+  The same lines as a patch are `t161-keeper-coverage.patch` in the coordination notes.
