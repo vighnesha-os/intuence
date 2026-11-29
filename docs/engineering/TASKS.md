@@ -7515,6 +7515,8 @@ Three more points of the ruling:
 
 A refusal names the item, the kind and the `TASKS.md` line, never the matched text, since CI's logs are public. The review suggested refusing a task card's id (`task_` and hexadecimal digits) as well. The rule was dropped and the coordinating session accepted that: a card id names an app card and nothing about a person. Item 70's line, which holds one, stays as it is. The scan of the full dry run is in the hand-over.
 
+The branch's own scan for identifiers found that two of the tests' fixtures had copied real values: item 34's old session id and item 70's card id, both already public on `main`. `5e8b54fa` replaces them with made-up ones. It changes test data only, so it had a short turn and no review: fmt and Clippy on xtask, xtask's tests (565 passed), the quick gates and `issues-gate`, each rc 0, and a dry run the same as the records' tip's, byte for byte. `check` and `boot-test` were not run again. `b867a08d` still holds the session id, as `main`'s history does. It was not rewritten, since this entry cites the branch's hashes.
+
 **Where it departs from item 150's line.** Each departure was in the contract and ruled with it:
 - The line asks for "a link to its line". The body links `TASKS.md` itself, since a line number changes with every edit above it, and every issue would change with it.
 - The line closes an item "once the item says it has landed or is done". The closed list decides instead (Q3), since the headers are not kept current.
