@@ -378,6 +378,13 @@ Idle pull and kicks keep the machine **work-conserving**: no processor idles whi
 - **Capacities.** S7.3 evens out load scaled by capacity, and "load balancing"'s cases count threads, so they are judged only at equal capacities (R99-1). Intel's 2026 parts are hybrid, so on them those cases judge nothing. No machine here presents unequal capacities (TASKS item 106: QEMU shows none).
 - **Evidence and limits:** "load balancing"'s cases "each held two", "uneven by two", "beside idle processors" and "uneven by one" (ADR-0013, S23's note of 2026-11-28), on QEMU's software processor only; TASKS item 99's entry. No hardware figure (ADR-0018 V9).
 
+**Note of 2026-11-29 (TASKS item 148; the coordinating session's ruling Q6 on its contract): the ask that judges and the hold.** The note above says the ask that judges (candidate (a)) would remove the hold. It would do so only through askers whose ticks fall at least the cache-hot window after the source's, or with one of the ways TASKS item 148's entry lists for the owner:
+- The source judges by its own TSC against its tick's mark (N10), and takes only the first ask of each of its ticks (`RunQueue::take_ask`).
+- Each application processor's periodic timer keeps, for the whole boot, the phase it was started at.
+- So one asker beyond the cache whose ticks fall within the window after the source's would take every tick's ask and find the thread hot each time.
+- The source's side of (a) is already built: its reschedule upcall judges before its kick (`rescheduled_balanced`).
+- Evidence: TASKS item 148's F4, F6 and E3. E3's figures are QEMU's, and its phases claim nothing about hardware or KVM.
+
 ### S8. Scheduling domains from each processor's own reports
 
 **Decision.** At boot, each processor reads its own reports, and the kernel builds a tree of domains, narrowest first:
@@ -807,6 +814,11 @@ Each has negative controls (`docs/engineering/M3_SCHEDULING_PLAN.md`).
   - The second ran whole, 30 boots, against `4c27fb92`.
   - The figures are in TASKS item 99's entry.
 
+**Note of 2026-11-29 (TASKS item 148; the coordinating session's ruling Q6 on its contract): D1's window and the ask that judges.** The note above ends the bullet on "each held two"'s first two conditions with "Candidate (a) would remove the window." That is wrong as (a) stands (TASKS item 148's F5):
+- In "each held two" no application processor is idle, and only application processors' idle flows make passes, so only they send asks.
+- The only mover there is the periodic pull, which sends no ask.
+- So (a) would reach the window only if the periodic pull could ask: a message from one busy processor to another, which neither (a) nor Amendment 1 has.
+
 ## Invariants, and what shows each holds
 
 | Invariant (ledger §6) | Held by | Loom | Boot proof and control |
@@ -956,3 +968,11 @@ With three or more threads, all but the last one switched out can be lent. The e
 - S20 stands: with moves withdrawn, no ask is sent.
 
 **Note of 2026-11-25 (TASKS item 98): the ask as built.** As Amendment 1's note of 2026-11-23 says, the mark is the source's tick number, kept in its run queue under its lock, so it ends at the source's next tick and only then (`RunQueue::take_ask`). An asker claims its own balancing interrupt with the mark, in the same section, so a source is never marked by a processor that then cannot send; the reschedule interrupt goes out after the section. The source's upcall publishes and kicks back. In every boot of the diagnostic round and of turns T1 and T2, no processor took more than one ask in one of its ticks. Without the ask, the round's workload made fewer pulls on every machine (integrity's pulled phase: 25 against 19 pulls on 2 processors, 149 against 111 on 4, 135 against 93 on 8, 191 against 136 on 65, 108 against 106 on 67). The two-alone case of "load balancing" is the one only the ask makes pass. Its cost is in CL62's measured column. QEMU only.
+
+**Note of 2026-11-29 (TASKS item 148; ADR-0018 V1): the case only the ask passes.** The note of 2026-11-25 says the two-alone case of "load balancing" is the one only the ask makes pass. Until TASKS item 148 it was not, and C98-3 (no ask sent) passed every proof (ADR-0013).
+- **Why.** The case's two threads were spawned with no affinity and pinned themselves only when they first ran. The second processor's first tick then kicked an idle processor, which took the thread that had not yet run there, with no ask.
+- **Rebuilt,** the threads are allowed the second processor alone until both have started, and are then widened in place, which sends nothing. The case requires at least one ask in its window. It is not run where no processor beside the boot processor shares the second processor's last-level cache: across one, today's ask is never sent for a cache-hot thread (R98-1).
+- **Why only the ask passes it.** With exactly two alternating threads of equal stride, the tick's kick leaves out the slot it has just switched out, which is the only waiting one. Idle passes find that frame unpublished. The periodic pull takes only a published cold frame and sends no ask. So only the ask's upcall publishes it.
+- **Shown:** C98-3 planted again fails the case on the 4-processor, x2APIC 3-processor and two-package machines, and the case passes beside each unplanted, through one or two asks (TASKS item 148's C1). So the ask's cost (CL62) buys a case, and the ask stays.
+- **Step 2 as built** also judges the queue's threads by the source's own TSC before the kick (`rescheduled_balanced`, since TASKS item 98's review answers), which step 2's text does not name (TASKS item 148's F6).
+- QEMU's software processor only.

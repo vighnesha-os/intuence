@@ -7006,13 +7006,13 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t99`, cut from TASKS item 101'
 - **What it changes in Amendment 1:**
   - its trigger gains a second case: a thread passed every other check but was refused as cache-hot across a cache;
   - its third bound, "within S10's rate and cache-hot rule", is relaxed for that case alone;
-  - its step 2 gains a judgement before the publication.
-- **What it changes in R98-1.** The waiting thread of two that alternate becomes takeable across a cache once it has been off the processor for H. That is from 1 ms after a tick, at a tick of 10 ms. R98-1 would be removed, or kept only for an ask that arrives within H of the source's tick.
+  - its step 2 names the judgement before the publication, which the reschedule upcall already makes (`rescheduled_balanced`, since TASKS item 98; TASKS item 148's F6).
+- **What it changes in R98-1.** The waiting thread of two that alternate becomes takeable across a cache once it has been off the processor for H. That is from 1 ms after a tick, at a tick of 10 ms. R98-1 would be removed only through askers whose phase is at least H after the source's tick, or with one of the ways TASKS item 148 lists. Otherwise it is kept: a source takes only the first ask of its tick, so one asker within H of the source's tick keeps it for the pair (TASKS item 148's F4).
 - **What one ask costs**, against Amendment 1's.
   - Amendment 1's ask costs the busy processor one reschedule interrupt, one publication (two stores) and one IPI, at most once a tick.
-  - (a) adds one judgement under the source's own queue lock: one TSC read and a compare for each of its 16 slots.
+  - (a) adds no judgement: the source's reschedule upcall already judges its queue's threads by its own TSC before its kick (TASKS item 148's F6).
   - The bound stays one ask taken a tick. Asks would be sent more often: by every idle pass that meets a hot thread across a cache, within that bound.
-- **What it would remove:**
+- **What it would remove,** only through askers whose phase is at least H after the source's tick, or with one of the ways TASKS item 148 lists (its F4):
   - the hold, and with it the 12 to 34 % of looking ticks it held back on the 67-processor machine;
   - R98-1's idle processor beside a pair.
 - **The target hardware.** On two-CCD Zen 5 desktop parts and multi-CCD server parts, last-level caches split the machine into several, so the hold may be the common state. QEMU reports no cache, so its machines show a split only where a package is one. Neither the hold's cost there nor (a)'s is measured.
@@ -7033,14 +7033,14 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t99`, cut from TASKS item 101'
 - **Fairness across processors holds to within one thread's weight** (Q1). Two threads beside one keep shares near 50 %, 50 % and 100 %.
 - **The hold is machine-wide** (A20-S7). One idle processor across a cache, meeting hot candidates, holds back the periodic pull on every processor.
   - On machines with many last-level caches this may be the common state rather than an edge. That cost is unmeasured, since no such hardware is available.
-  - (a) is its fix.
+  - (a) is its fix only through askers whose phase is at least H after the source's tick, or with one of the ways TASKS item 148 lists (its F4).
 - **Two candidates, recorded as limits only, changing nothing:**
   - **The dominant "moved too recently" skips.** Most looks that take nothing do so because the source's threads moved within their period. The published word cannot show that, so (c)'s screen cannot remove those looks.
   - **The lock-held share.** 31 to 45 % of the looks under the locks on 65 and 67 find a queue lock held, and give up; a trend.
 - **R98-1 stays the idle pull's limit** (Q10).
 - **The home node is not stored** (Q5); it is §28's.
 - **Capacities** (R99-1). The cases count threads and are judged only at equal capacities: Intel's 2026 parts are hybrid, so on them these cases judge nothing. No machine here presents unequal capacities (TASKS item 106: QEMU shows none). An oracle for unequal capacity, written independently of `worth_pulling`, is a candidate for when such a machine exists.
-- **The boot processor's last case thread is not judged** (D1). Between the boot flow's yields it is cold only in a short window after every second tick (R98-1's shape); candidate (a) would remove the window.
+- **The boot processor's last case thread is not judged** (D1). Between the boot flow's yields it is cold only in a short window after every second tick (R98-1's shape). Candidate (a) would not remove the window: in "each held two" no application processor is idle to ask, and the periodic pull, the only mover there, sends no ask (TASKS item 148's F5).
 - **No proof judges the idle pull and the periodic pull together on a crowded start processor** (R99-4): the migration proofs' pulled phases withhold the periodic pull. The round's 30 boots ran them together, as evidence, not proof.
 - **The hold has no expiry:** S21's offline path, not built, must clear a processor's bit.
 - **Looks at a source whose waiting threads are all outside their affinity or pinned** are repeated on every due tick (the first review's F7): the published word cannot show either. The boot processor's looks at the pair in the cases of a pair are such looks.
@@ -7058,3 +7058,176 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t99`, cut from TASKS item 101'
 | Security invariants | P1 to P5 of the contract: no thread outside its hard affinity; only a cold, settled, published, unpinned, balanced thread; one move a tick, both locks in index order, one try each; leaving a node only by the two pulls; none with moves withdrawn. |
 | Performance constraints | B22 as a trend (V9); the switch path and `wake` held equal; B1 and the ping-pong within the base's range. |
 | Acceptance | The round sent and read first; then "load balancing"'s cases pass on every machine of two or more processors in `boot-matrix` three times, with `check` and `boot-test`; the controls caught or recorded; two independent AI reviews, of the change and of its answers, answered. No person has reviewed it. |
+
+### 148. Whether the ask is needed (TASKS item 98's control C98-3; ADR-0020 Amendment 1; ADR-0018 V1)
+
+Built by lane A of batch 12 on `claude/b12-lane-a-t148`, cut from TASKS item 99's cleared tip `5cd2801d`, on 2026-11-29. The contract (`t148-contract.md` in the coordination notes) was ruled Q1 to Q7 as recommended, with additions (`t148-rulings.md`). No person has reviewed it.
+
+**The finding (ADR-0018 V1).** Today's ask has a case only it passes: "two alone", rebuilt here (B1). The case passes with the ask on every machine where it runs. It fails with the ask removed: C98-3, planted again as C1. So the ask's cost (CL62) buys that case, and the ask stays.
+
+**Why C98-3 was not caught (F1; confirmed by E1).**
+- The case's two threads were spawned on its second processor with no affinity, and each pinned itself only when it first ran. A spawn from the boot processor sends no interrupt, so that processor found them at its next tick.
+- That tick switched from its idle flow, so its kick counted the thread that had not yet run: unpinned, published as spawned, and open at the shared-cache level. An idle processor took it before it ever ran there.
+- The case counted first runs anywhere, so its line still said both ran there.
+- **Evidence:**
+  - The 33 boots of item 99's `boot-matrix` runs 2 to 4 that ran the case (11 a run).
+    - 31 printed "after 0 ms", "kicks 1 at ticks" and "asks 0".
+    - Two printed "asks 1": a 3-processor machine after 20 ms, and the 67-processor machine after 10 ms.
+    - Every one printed "pulls 1 (1 cache-hot)": a thread spawned after its processor's last mark is never judged cold.
+  - **E1** (a scratch copy of `5cd2801d`, never committed; two boots on the 4-processor machine and one on the two-package machine, 2026-11-29).
+    - Before the release, with both threads still pinned, they were held by processors `[0, 1, 0, 1]`, `[0, 1, 1, 0]` and `[0, 1, 1, 0, 0, 0, 0, 0]`.
+    - Each printed "pulls 1 (1 cache-hot)", "kicks 1 at ticks" and "asks 0".
+    - So one thread had left the second processor before it was released, by a kick at a tick, with no ask.
+
+**Only the ask makes the waiting frame lendable (F2).** Take two threads of equal stride that never yield, both run on one processor, then allowed any processor:
+- **Its ticks:** every tick switches, since a tie goes round-robin from the current slot (`lowest_pass`). The tick's kick leaves out the slot it has just switched out, and that slot is the only waiting one, so no tick kicks.
+- **Idle processors' passes:** each finds the frame in the source's leaving record, not published. Without the ask they take nothing.
+- **The periodic pull** needs a published frame of a thread judged cold, and sends no ask. The waiting thread is judged hot at every mark.
+- **The widening** stores the new affinity under the queue lock and sends nothing (`affinity.rs`, in place).
+- **So** only a reschedule upcall on the source, which publishes and kicks, makes the frame lendable. In this case only the ask sends one.
+- Where the taker shares the source's last-level cache, a pull does not judge coldness at all. So the case is event-driven and does not depend on tick phases (ADR-0013 R1 (b)).
+
+**The rebuilt case (B1, `69ae69e1`; proof code only).**
+- The two threads are spawned with hard affinity {the second processor taking part} (`spawn_balanced_in`), and take no pin.
+- Once both have started, the boot flow widens both to any processor, in place, which sends nothing.
+- It passes only if all of these hold:
+  - both are held there at the widening;
+  - both widenings were made in place;
+  - another processor holds one within 30 s;
+  - the second processor's queue took at least one ask in that window (`RunQueue::asks`; the review's R148-1).
+- The line prints the asks taken, and the asks held back by the asker's rate and as not the first of the source's tick (R148-2).
+- **Not run** where no processor taking part with a capacity, beside the boot processor, shares the second processor's last-level cache. Across one, today's kernel takes neither thread (R98-1; F3 below). The verdict says "not run" there, never a pass.
+  - On `boot-matrix`'s machines this is none: on each of three or more processors, another processor shares the second's last-level cache. The two-package machine's PPTT gives each package one; the others report none, so a package counts as one.
+  - `xtask` requires "two alone true" on each of them, so a machine where it was not run would fail its boot, not pass it (its comments say so, R148-4). Machines of one or two processors print "needs three processors": not run.
+- **Commits:** `69ae69e1` (the case), `43a151fa` (the review's answers in it), and two comments-only commits: `451dcecc` (`pull.rs`'s comment on the hold, F4 below) and `b50f17f4` (that comment's first-asker rule, and `xtask`'s comments on the verdict).
+
+**C1: C98-3 planted again.**
+- **How:** an export of `69ae69e1`, never committed, with the pass returning before the ask. It compiled and passed Clippy. The review's answers (`43a151fa`) then narrowed the ask count to the second processor's queue; the planted boots failed on the take itself, which they do not touch.
+- **Runs:** one planted and one unplanted boot of each machine through `boot-test`'s `kernel boot`, 2026-11-29, 08:40 to 08:45 UTC, QEMU 11.1.3 TCG on the development Mac, on AC power.
+
+| Machine | Planted | Unplanted |
+|---|---|---|
+| 4 processors | Caught: "another processor took one: no, in 30 s, through asks 0", scheduler failed | Passed: after 10 ms, through 1 ask, 1 kick at a reschedule upcall |
+| x2APIC, 3 processors | Caught the same way | Passed: after 8 ms, through 1 ask |
+| Two packages, 8 processors | Caught the same way | Passed: after 9 ms, through 2 asks |
+
+- **In every planted boot,** the one kick at a tick since the spawn moved nothing, and nothing was pulled. The idle processors' looks at the source were skipped as busy (its lock held at their one try) 1,693, 1,191 and 6,406 times.
+- **E3's six boots** (below) also ran the unplanted case: on the two-package machine after 29, 9 and 9 ms through 3, 1 and 1 asks, and on the 67-processor machine after 1, 8 and 1 ms through 1 ask each.
+- **Not by another path:** no unplanted boot was taken with no ask (the coordinating session's ruling Q3).
+
+**For the owner, with candidate (a)** (written to sit beside `### 99.`'s candidate (a) as one decision; nothing of it is built).
+- **F3: across a last-level cache, no kernel today relieves two that alternate, with or without the ask** (R98-1).
+  - Today's ask is never sent for a thread refused as cache-hot: Amendment 1's third bound, with `screen` run before the ask.
+  - So "two alone" whose only takers are beyond the cache is (a)'s case, not the ask's. It is not built, since only (a) could pass it. It was measured as the scratch diagnostic E3.
+- **F6: the source's side of (a) is built today.**
+  - Since TASKS item 98's review answers (`1d6b5b82`), the reschedule upcall judges its queue's threads by the source's own TSC before its kick (`rescheduled_balanced`).
+  - The kick opens the levels across a cache to a thread judged cold (`kick`).
+  - So an ask that reached the source at least H after its tick's mark would already have the thread published and an idle processor across the cache kicked. That processor's pass then takes it as cold.
+  - What (a) adds is the asker's trigger alone: an ask for a thread refused only as cache-hot, with Amendment 1's third bound relaxed for it.
+  - `### 99.`'s cost line said (a) adds a judgement. It is made today, on every reschedule upcall of a queue holding a balanced thread. Amendment 1's step 2 does not name it.
+- **F4: under (a), an ask relieves a pair only if it reaches the source at least H after the source's tick, and a source takes one ask a tick.**
+  - The source judges by its own TSC: a thread is cold once off the processor for H (1 ms) since its tick's mark, in a tick of 10 ms.
+  - An idle processor's pass, and so its ask, comes at its own tick.
+  - A source takes only the first ask of each of its ticks (`RunQueue::take_ask`). A later asker in the same tick is told to wait, and looks again at its next pass.
+  - Each application processor starts its periodic timer when it starts (`sched.rs`). So wherever the timers keep their period, the phase between an asker's ticks and the source's is fixed for a boot, and the earliest asker in each of the source's ticks is the same one every tick.
+  - **So, as written, (a) relieves a pair across a cache only if the earliest asker beyond the cache has a phase of at least H,** counted to its ask's arrival at the source, and the pull ends before the source's next tick, which would make the waiting thread current (the review's section 6 and R148-3).
+    - One asker with a phase below H would take every tick's ask, and every one would find the thread hot.
+    - Exceptions are chance, not a bound: that asker's look is skipped (a queue lock held at its one try), or a kick or a wake-up sets off some pass at another moment.
+    - With k askers at independent, evenly spread phases, the chance that a boot's earliest asker is at least H late is about (1 − H/T)^k: 0.73 for 3 askers, 0.03 for 32.
+  - **That bears on (a)'s claim to remove the hold.** Without the hold, a pair whose earliest asker is within H could give back the round's stop: package 1 idle beside pairs (`### 99.`).
+- **E3: "two alone" across a cache.**
+  - **The diagnostic** (a scratch copy of `69ae69e1`, never committed): the two threads start on the second processor and are widened to it and the processors beyond its last-level cache.
+  - **What it records:** for 30 s, each idle pass that refuses one of them as cache-hot records the time since the source's mark, as the asker's TSC less the source's mark. QEMU's processors share one clock, and this is a diagnostic, never a judgement (N10).
+  - **The runs:** three boots each on the two-package 8-processor machine (4 processors beyond the cache) and the 67-processor machine (3 beyond), 2026-11-29, 08:44 to 08:53 UTC, QEMU's software processor, on AC power.
+  - **QEMU's phases claim nothing about hardware or KVM.**
+
+| Boot | Taken in 30 s | Refused as hot | At least H after the mark | By ms after the mark (0 to 9, then 10 or more) | Askers' shares at least H late |
+|---|---|---|---|---|---|
+| Two packages, 1 | No (asks 0) | 8,010 | 4,038 (50 %) | 3,972, 0, 1, 7, 0, 0, 3, 29, 501, 721, 2,776 | 40 to 68 % |
+| Two packages, 2 | No (asks 0) | 8,706 | 4,369 (50 %) | 4,337, 0, 0, 0, 0, 0, 0, 11, 511, 1,486, 2,361 | 34 to 66 % |
+| Two packages, 3 | No (asks 0) | 8,413 | 4,340 (52 %) | 4,073, 0, 0, 0, 0, 0, 0, 5, 486, 732, 3,117 | 40 to 68 % |
+| 67 processors, 1 | No (asks 0) | 7,192 | 6,761 (94 %) | 431, 2,151, 1,716, 1,262, 69, 1,195, 0, 0, 0, 2, 366 | 81 to 100 % |
+| 67 processors, 2 | No (asks 0) | 6,338 | 2,801 (44 %) | 3,537, 983, 1, 0, 0, 0, 0, 0, 75, 139, 1,603 | 43 to 45 % |
+| 67 processors, 3 | No (asks 0) | 7,247 | 6,092 (84 %) | 1,155, 4,565, 29, 82, 0, 0, 0, 0, 109, 1,051, 256 | 55 to 100 % |
+
+  - **In every boot,** no ask was sent, no tick kicked and nothing was pulled (F2, F3). The periodic pull was held back on about 6,000 busy ticks (5,898 to 5,996), nearly every tick of the two busy processors for the 30 s: the hold.
+  - **What it shows about F3:** across a cache, today's kernel leaves the pair for 30 s.
+  - **What it shows about F4, under QEMU only:**
+    - The phases were not fixed: every asker met the thread both within H and later.
+    - On the two-package machine the refusals fell under 1 ms after the mark (48 to 50 %) or 7 ms and more, with almost none between.
+    - There, 27 to 37 % came 10 ms or more after the mark: under QEMU, the source's own ticks came late.
+    - So F4's case, an asker always within H, was not seen here. E3 cannot show whether it holds where each processor's timer keeps its period.
+    - E3 counts every refusal, not the first in each of the source's ticks, so it does not give (a)'s rate under QEMU either.
+- **The ways (a) could meet F4** (the coordinating session's ruling Q5; none is built, and this item recommends none):
+  - **(i) The source judges again at mark + H, on its own timer.** A source that an ask of (a)'s finds with the thread still hot arms a one-shot interrupt for its mark plus H. At it, it judges (the thread is then cold), publishes and kicks.
+    - **Cost:** one interrupt more on the busy processor for each ask it answers so, at most one a tick.
+    - **It needs a time source the kernel does not have.** Each processor's local APIC timer runs its periodic tick, and the preemption proof requires every processor's timer to read back as the boot processor's timed run (TASKS item 66). A deadline at mark + H would put the tick and the new deadline on one TSC-deadline timer, which changes the tick's programming and that proof, or would use another timer.
+    - **N10:** kept (the source's own TSC). **One ask taken a tick:** kept; the timer answers that one ask, whichever asker sent it.
+    - **It departs from** Amendment 1's "every step waits on an event, and none on a time". The thread is taken H after the tick at the earliest.
+  - **(ii) An asker asks again off its tick, after a kick.** A pass set off by a kick or a wake-up already looks, and would ask at another phase.
+    - **Cost:** nothing new. **N10 and the bound:** kept.
+    - **It does not close F4.** Where nothing else kicks the askers, their passes come only at their ticks, so the earliest asker is always the same. It works by chance, not by a bound.
+  - **(iii) An asker asks at a moment of its own choosing, off its tick:** a one-shot on the idle processor at its tick plus d, with d changed at each try.
+    - **Cost:** a timed wake of an idle processor, so the same time-source question as (i) on the idle side, and some energy.
+    - **Why it is chance.** The asker cannot aim at the source's phase without comparing two processors' TSCs, so d must not depend on the source. The earliest of k such tries in a tick lands at least H after the source's tick with a chance of about (1 − H/T)^k: 0.9 for one asker, 0.73 for 3, 0.03 for 32. It succeeds in time, but by chance, not by a bound, and more slowly the more processors lie beyond the cache.
+    - **N10:** kept (the asker reads no TSC of the source's). **One ask taken a tick:** kept.
+    - **It departs from** the same sentence of Amendment 1 as (i).
+  - **(iv) The source holds the thread back at its next tick:** Amendment 1's third alternative, rejected there, for this case alone. A source that an ask of (a)'s finds with the thread still hot notes it. At its next tick the thread has been off the processor for the whole tick, so it is judged cold before the step. The step then leaves it waiting, published, instead of switching to it, and the tick's kick tells an idle processor across the cache.
+    - **Cost:** no interrupt beyond the tick, but it changes the tick's step and adds a state that step must honour. The held thread loses its turn until it is pulled, at most a tick, and the pull lands at the next tick.
+    - **N10:** kept. **One ask taken a tick:** kept, whichever asker sent it.
+    - **Every step still waits on an event,** since the tick is one. Amendment 1 rejected this alternative for the same-cache case because it changes the tick's step and delays the pull by up to a tick.
+  - **(v) Chosen tick phases:** each processor's periodic timer started at an offset chosen for it.
+    - **Cost:** start-up only. But choosing offsets needs a common time base when the timers start: comparing processors' TSCs (N10's concern) or a shared start event.
+    - **It does not close F4.** Every source would need its earliest asker at least H late, for every source and every set of askers. That cannot hold for all pairs: 65 processors in a 10 ms tick are 0.15 ms apart on average.
+  - **Of these, (i) and (iv) would answer within a bound** (H, or one tick), whatever the askers' phases. (ii) and (iii) answer by chance, and more rarely with more askers. (v) does not answer every pair. Only (iv) keeps every step waiting on an event, at the price of the tick's step.
+- **F5: (a), as written, does not reach D1's window** (`### 99.`'s limit on "each held two").
+  - In "each held two" no application processor is idle. Only application processors' idle flows make passes (`sched.rs`), so only they send asks.
+  - The only mover there is the periodic pull, which sends no ask.
+  - So (a) would remove that window only if the periodic pull could ask: a message from one busy processor to another, which neither (a) nor Amendment 1 has.
+- **What (a) would add, and remove,** with F3 to F6:
+  - **Add:** pairs relieved across a cache, but only where the earliest asker beyond it is at least H after the source's tick, or with (i) or (iv) above. On the busy processor it costs Amendment 1's ask and nothing more (F6).
+  - **Remove, the hold:** with the same qualification. `### 99.`'s figures for what the hold costs (12 to 34 % of looking ticks on the 67-processor machine, 14 % on the two-package machine) stand. E3 adds that while the cross-cache pair waits, the hold holds back nearly every busy tick.
+  - **Remove, R98-1's window:** with the same qualification.
+  - **D1's window:** not reached (F5).
+
+**The places that said (a) removes D1's window, R98-1's or the hold** (the coordinating session's ruling Q6; searched at the batch's `dd6a18bc` and at this branch).
+- **Corrected,** since they claimed (a) removes D1's window (F5):
+  - ADR-0020 S23's note of 2026-11-28, "Candidate (a) would remove the window": a dated note beneath it.
+  - `### 99.`'s limit on D1: the sentence amended, citing F5.
+  - Row A20-S7's limitations: edited.
+- **Qualified by F4,** since they claim (a) removes the hold or R98-1's window:
+  - ADR-0020 S7's note of 2026-11-28 on the hold, "The ask that judges … would remove it": a dated note beneath it.
+  - `### 99.`'s candidate (a), "What it changes in R98-1" and "What it would remove", and its limit "(a) is its fix": qualified in place.
+  - `pull.rs`'s module comment on the hold: qualified in `451dcecc`, comments only.
+- **Corrected by F6** (a departure from the ruling, which named D1, R98-1 and the hold; reported to the coordinating session):
+  - `### 99.`'s cost line, "(a) adds one judgement under the source's own queue lock": amended.
+  - Its "step 2 gains a judgement": amended to say step 2 would name the judgement the upcall already makes.
+- **Listed, not changed:**
+  - `REVIEW_T99_2026-11-29.md`'s D1 row ("a limit recorded with candidate (a)") claims nothing of what (a) removes.
+  - PR 90's text, read on 2026-11-29, names no (a).
+  - Two coordination notes outside the repository: `t99-for-keeper.md` ("A candidate fix, the ask that judges, goes to the owner with TASKS 148's finding"), which the pull request's text may draw on, and `t99-round-figures.md` ("(a) … is its real fix"), a working note.
+
+**Review.** One AI reviewer, independent of the author and given the code and the properties, not the author's argument (`docs/engineering/REVIEW_T148_2026-11-29.md`). No person has reviewed it.
+- **What it read:** `5cd2801d..69ae69e1`, through git; it built and ran nothing.
+- **What it found:** no defect that makes the change wrong. The plant cannot pass: the ask's count has one writer, after the planted return, and the take is unreachable without the ask at this point of the boot. A correct kernel passes deterministically, but for one race (R148-2). The "not run" condition is right, and nothing is left behind for later cases.
+- **Findings:** 4 minor (R148-1 to R148-4) and 4 nits (R148-5 to R148-8), each answered in its section 2: the ask counted at the second processor's queue, the asks held back printed, capacities counted, a line on the unreachable path, wording, and the records and comments the case had outgrown.
+- **Its section 6,** asked of the code as it stands, reached F4 and F6 independently, and added the first-asker rule's consequence to F4: adding askers can only move the first one earlier.
+- **Not established by it:** the odds of R148-2; whether any other kernel thread can be queued on the second processor at this point of the boot; whether the timers keep their phase on processors without ARAT.
+
+**Limits.**
+- QEMU's software processor only; no hardware figure. E3's phases are QEMU's and claim nothing about hardware or KVM.
+- The case judges the ask only within a last-level cache. Across one, the ask is never sent (F3), and R98-1 stays the idle pull's limit.
+- F4 rests on reading the code (`take_ask`, the timers' start) and on timers that keep their period. Neither E3 nor any other figure here measures it. On a processor whose local APIC timer stops in deep idle states (no ARAT), the phases could move after each such state; not checked.
+- **A correct kernel could fail the case by a race** (R148-2): with fixed phases, if the answer's chain (ask, upcall, kick, pull) is overtaken by the second processor's next tick, it is overtaken at every tick. The window is the chain's latency at an adverse phase, against a tick of 10 ms; under QEMU the phases are not fixed. The odds are not established. The line prints the asks held back, so such a failure can be read.
+- **The case assumes** that, at this point of the boot, nothing but an ask brings a reschedule upcall to the second processor (no device bound, no other thread there). A later thread or device there would make a correct kernel fail it, not pass a wrong one (R148-1).
+- Nothing in the kernel's paths changed, so no cost was measured (no B1 pairs, by the ruling).
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 148 |
+| Objective | A proof case only the ask passes, with C98-3 caught; and the evidence on candidate (a) for the owner |
+| Source ownership | `framekernel/src/balance_proof.rs` ("two alone"), `sched/pull.rs`'s module comment, and the records named above |
+| Architecture contract | ADR-0020 S7, S10, S11, S23 and Amendment 1; ADR-0013 R1 (b); ADR-0018 V1. No ABI or format change. |
+| Security invariants | Unchanged: no new message, no new capability; proof threads only |
+| Performance constraints | No path changes; the case's own time is reported |
+| Acceptance | B1 passes on every `boot-matrix` machine where it runs; C1 caught on the three machines; the gates clean; one independent AI review, answered. No person has reviewed it. |
