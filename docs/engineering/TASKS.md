@@ -684,7 +684,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - the CI cost;
       - the next targets it suggests: the page tables, and the scheduler's `lend`.
     - **Sources:** Verus's own documentation, and Asterinas's published papers and blog for the approach only. No other project's proofs or source are read (CLAUDE.md §3).
-150. **GitHub issues generated from `TASKS.md` (owner items 367 and 368). Numbered by the coordinating session on 2026-11-26; not started.**
+150. **GitHub issues generated from `TASKS.md` (owner items 367 and 368). Numbered by the coordinating session on 2026-11-26; batch 12, lane C; built on 2026-11-29 on `claude/b12-lane-c-tools-f03f10`, to the contract the coordinating session ruled on (Q1 to Q10; its entry, below); not landed. The workflow lands in dry-run mode.**
     - **The rule:** `TASKS.md`, the requirements matrix and `docs/ROADMAP.md` stay authoritative (CLAUDE.md §79). GitHub's issues are a view of them, and nobody edits a generated issue's title or body by hand.
     - **What it builds:**
       - a library first, with a thin command (ADR-0011 Amendment 4, T1), that reads `TASKS.md` and computes, for each backlog item, the issue it should have: title "TASKS n: …", the item's text, a link to its line, labels, and open or closed (closed once the item says it has landed or is done);
@@ -7426,3 +7426,198 @@ It found no defect in the JSON reader, in charging a finding to its crate (`Path
 - Clippy lints the dependencies too; their findings are ignored here, and each is counted in its own crate's build only if that crate is one of the four.
 - The counts are for one revision. Lane A's work on the kernel's files changes them, and each stage recounts.
 - No gate, CI job or matrix row (rulings Q5 and Q7).
+
+### 150. GitHub issues generated from `TASKS.md` (owner items 367 and 368)
+
+Built on `claude/b12-lane-c-tools-f03f10` as lane C's sixth piece of batch 12, on top of TASKS item 160's records (`54404ef2`). GitHub's issues become a view of the backlog: each open item gets one issue, generated from its text and never typed by hand, and `TASKS.md` stays the record (CLAUDE.md §79). Nothing has been written to GitHub. The workflow lands in dry-run mode, and the first write is the owner's act.
+
+**The contract and its rulings.** They are in the coordination notes (`t150-contract.md`, 2026-11-28, revised the same day). The coordinating session first wrote that the tool writes "only through the `gh` CLI the owner has set up", then corrected it: 150's line governs. The writes are a CI job's, with the workflow's own token, allowed to write issues and nothing more, and no tool of ours writes to GitHub from the Mac. It ruled Q1 to Q10 as recommended:
+- Q1 (a): the workflow lands in dry-run mode. `plan` prints the live plan on every push. `apply` runs only once the owner sets the repository variable `ORIGIN_ISSUES_APPLY` to `true`.
+  - No session ever runs `--plan-live` or `--apply`, since the Mac's `gh` holds the owner's login. The module's docs and this entry say so.
+  - The `GITHUB_ACTIONS` check guards against mistakes. It is not a security boundary.
+- Q2 (a): issues for open items only; none is created closed.
+- Q3 (a): open or closed comes from a new `## Closed items` table in `TASKS.md`. I drafted its first fill, and the coordinating session ruled on each row before it landed. From now on it adds the rows in the records and batch PRs that land an item's last piece.
+- Q4: `issues-gate` in `check`.
+- Q5: item 34's notes-folder path replaced, as one records edit here.
+- Q6: `task` only. The labels on GitHub are `task` ("Work from the backlog (TASKS.md)") and twelve `area: …` labels with a space after the colon; only `task` is in the tool's list.
+- Q7: an xtask module, with `Json` moved into a shared `json.rs`.
+- Q8: one write every 3 s, at most 150 a run, with the figures from GitHub's REST documentation read on the day of building.
+- Q9: two generated issues for one item refuse the plan.
+- Q10: a generated issue a person closed while its item is open is reopened, with no comment.
+
+Three more points of the ruling:
+- refuse a bare `#N` as well as `owner/repo#N`;
+- skip pull requests in GitHub's list and list closed issues too, both tested against the fake;
+- row S79-09 keeps its status, and its limitation gains three points.
+
+**What was there before.** No generator, no closed list, and no way to tell open from closed. The headers are not updated when an item reaches `main`. 144 and 165 said "not landed" and were on `main`; 95, 121, 128 and 151 said "not started" and cited several commits on `main`.
+
+**What was built.**
+- **`developer-tools/xtask/src/json.rs`** (`cd188607`): the JSON reader moved from `panic_counts.rs`, unchanged, with a writer (`Json::to_text`) for request bodies.
+- **`developer-tools/xtask/src/issues.rs`**, its tests and the commands (`b867a08d`, `b8827206`, `b18ba3fe`). The library is pure functions:
+  - `read_backlog`: the numbered lines of "## Next, in order" with the lines indented under them, and the `### ` entries naming them (`76 and 80`, `143, step 3`; named tasks such as `18a` name none);
+  - `read_closed`: the closed list;
+  - `desired`: each item's issue. The title is `TASKS n: ` and the bold text's first sentence, cut to 256 characters. The label is `task`. The body holds the marker `<!-- origin-tasks-issue v1 item=n -->`, a fixed line with a relative link to `TASKS.md`, the item's entries, and its text, with `<` outside code escaped. It holds no line number, date, commit or repository name;
+  - `private_text`: the scan, below;
+  - `read_issues` and `plan`: the difference from GitHub's issues;
+  - `live_with`: the live modes' whole sequence over an `Api`.
+- **The commands:**
+  - `cargo xtask issues`, the dry run: it reads only `TASKS.md`, starts no program, and prints every issue the first apply would create;
+  - `--plan-live`, which reads GitHub's issues and labels and prints the plan;
+  - `--apply`, which also writes it, then reads GitHub back.
+
+  Both live modes refuse unless `GITHUB_ACTIONS` is `true`, `GITHUB_REPOSITORY` names a repository, `GH_TOKEN` has the shape of an Actions installation token (`ghs_`; nothing else of it is read) and `GH_HOST` is unset. That guards against a mistake, such as `gh` falling back to a stored login. It is not a boundary.
+- **What a live run does:**
+  1. It reads GitHub's issues, open and closed, oldest first, 100 to a page, each issue once. It skips pull requests, the issues a person opened (even with the marker), and this tool's issues closed as duplicates.
+  2. It refuses if a bot issue with a `TASKS` title has lost its marker, or if a label it uses does not exist on GitHub, since a write could create one.
+  3. It plans:
+     - creates, for open items only;
+     - edits of title, body or state, through `PATCH`, never with labels;
+     - labels added through the endpoint that only adds, so a person's labels stay;
+     - closes, with the item's reason, and reopens.
+  4. It refuses two generated issues for one item.
+  5. `--apply` then writes only while the run's commit is still `main`'s tip. It writes one change every 3 s, at most 150 a run, stopping at the first error. It then reads GitHub again, and fails if a write did not stick.
+- **The workflow, `.github/workflows/issues.yml`** (`e0b101a6`, `b8827206`):
+  - it runs on each push to `main` and by hand, one run at a time, in order;
+  - `permissions: {}` at the top;
+  - `plan` holds `contents: read` and `issues: read`;
+  - `apply` holds `contents: read` and `issues: write`, and runs only with `ORIGIN_ISSUES_APPLY`, on `main`, outside forks;
+  - each job builds xtask before the step that holds the token;
+  - actions are pinned by commit.
+- **`issues-gate`, part of `check`.** It runs the dry run's planner on the tree's `TASKS.md` and fails on:
+  - an item with no title;
+  - a closed row for no item, a second row, or another word;
+  - a second closed list;
+  - a label outside the list;
+  - private text;
+  - a body over 65,536 characters.
+
+  It also holds the workflow file to its triggers, permissions, concurrency and `apply`'s conditions, to one `issues: write`, to pinned actions, to no expression in a `run:` line, and to the build before the token. A branch's copy that grants itself more therefore fails `check` before it can land.
+- **The records** (`5004f593`):
+  - `## Closed items`, with 78 rows;
+  - item 34's line, which named the coordination notes folder's path and a session's id, now says the logs are in the coordination notes folder on the development Mac.
+
+**The closed list's first fill.** I drew a draft from three sources: every commit an item's line or entries cite, tested against `origin/main` at `b5763ae0` with no fetch; the first merge on `main` that holds the newest of them; and the headers' words. The coordinating session ruled on it row by row (`t150-closed-draft.md`). Its rule: an item stays open while its own block names remaining work that no other numbered item takes over.
+- **Struck from the 63 likely rows:** 2, 3, 4, 18 and 19.
+- **Added from the 50 doubtful rows:** 20 completed.
+- **The "Where" column** names the PR that landed the item's last piece. A records PR counts only when the item is itself records. Item 42 keeps PR 23, its records' PR; its gate came in PR 21.
+- **The count:** 78 rows, all `completed`, none `not planned`; 103 items open. Batch 12's items get their rows when the batch lands.
+
+**The scan.** The bodies hold only `TASKS.md`'s text, which is already public, and the tool reads nothing else. On every run (the dry run, so `check`; `--plan-live`; `--apply`), every title, line and entry heading is checked on its raw text, code included, for:
+- a home folder's path naming someone: `/Users/<x>`, `/home/<x>` or `\Users\<x>` in any case, and the dash-encoded `-Users-<x>-` and `-home-<x>-` that open a path component, unless `<x>` is a listed placeholder;
+- the coordination notes folder (`side-session-notes`, `Application Support/Claude`), or a session's id, the one pattern `local_` and eight hexadecimal digits;
+- an email address;
+- an IPv4, IPv6 or MAC address outside the RFC 5737, RFC 3849 and RFC 7042 documentation ranges;
+- a key or token's shape: a PEM private key, `ghp_`, `gho_`, `ghs_`, `ghu_`, `ghr_`, `github_pat_`, `AKIA`, `AIza`, `sk-ant-`, `glpat-`, `xox[abp]-`;
+- an `@` mention, not after a letter, digit or `_`;
+- what GitHub links: `#N`, `owner/repo#N`, `GH-N`, and URLs of issues and pull requests;
+- an HTML character reference that can stand for `@` or `#`.
+
+A refusal names the item, the kind and the `TASKS.md` line, never the matched text, since CI's logs are public. The review suggested refusing a task card's id (`task_` and hexadecimal digits) as well. The rule was dropped and the coordinating session accepted that: a card id names an app card and nothing about a person. Item 70's line, which holds one, stays as it is. The scan of the full dry run is in the hand-over.
+
+**Where it departs from item 150's line.** Each departure was in the contract and ruled with it:
+- The line asks for "a link to its line". The body links `TASKS.md` itself, since a line number changes with every edit above it, and every issue would change with it.
+- The line closes an item "once the item says it has landed or is done". The closed list decides instead (Q3), since the headers are not kept current.
+- The labels are `task` alone (Q6) until the records give each item an area.
+
+**The dry run.** At the records' tip, `cargo xtask issues` reads 181 items, 78 of them closed by `## Closed items`, and would create 103 issues if GitHub held none of this tool's issues. For each issue it prints the title, the labels and the whole body, between `=== create: … ===` and `--- end of TASKS n ---`. Its full output is in the hand-over, with the scan of it.
+
+**Evidence.** Two turns ran under `cargo xtask exclusive`, on 2026-11-29, on AC power.
+- **The first, at `b8827206`:** everything below passed except three controls. KI10's named test did not fail, and KI6's and KI22's plants failed Clippy (under Controls).
+- **The second, at `b18ba3fe`,** after the test was extended and the two plants reworked:
+  - `cargo fmt --all --check`, and Clippy on xtask with all targets and `-D warnings`;
+  - the modules' tests (`issues::`, `json::`, `panic_counts::`): 60 passed;
+  - the quick gates: `document-gate`, `requirements-gate`, `provenance-gate`, `progress-gate`, `roadmap-gate`, `host-tools-gate`, `bench-gate` and `issues-gate`, each rc 0. `issues-gate` reads 181 items, 78 closed and 103 open;
+  - xtask's tests: 565 passed, 2 ignored;
+  - the 25 controls and KI0, and the six end-to-end controls, below;
+  - `cargo xtask check`, rc 0 in 945 s, with its `issues gate` line;
+  - `cargo xtask boot-test`, rc 0 in 66 s, leaving no `failed-boots`;
+  - the tree clean at the start and the end.
+- **The records' tip:** `cargo xtask progress` and the quick gates, in a third turn.
+
+**Controls.** Each is planted in a copy of the commit (`git archive`), by a substitution that must apply. The plant must pass Clippy with `-D warnings`, and the named test must then fail.
+- KI0, unplanted: no test fails.
+- KI1 takes a person's issue with the marker for this tool's: `a_person_with_the_marker_is_left_alone_and_gets_no_edit`.
+- KI2 takes any issue for this tool's: `a_listing_keeps_only_this_tools_issues`.
+- KI3 ignores the closed list: `each_item_gets_its_issue_and_closed_ones_are_closed`.
+- KI4 turns the scan off: `a_problem_names_the_line_and_never_the_matched_text`.
+- KI5 lets a label outside the list through: `a_label_outside_the_list_is_refused`.
+- KI6 drops the check for labels GitHub lacks: `a_missing_label_stops_the_run_before_any_write`.
+- KI7 writes a line number into the body: `a_body_names_no_line_number_and_no_repository`.
+- KI8 allows the live modes outside GitHub Actions: `the_live_modes_refuse_outside_github_actions_and_with_a_stored_login`.
+- KI9 drops the cap of 150: `the_writes_are_paced_and_capped_and_the_next_run_finishes`.
+- KI10 lists open issues only: `a_closed_generated_issue_is_found_and_not_made_again`.
+- KI11 stops skipping pull requests: `a_listing_keeps_only_this_tools_issues`.
+- KI12 lets a bare issue reference through: `private_and_outward_text_is_found`.
+- KI13 leaves a closed generated issue closed while its item is open: `the_plan_closes_reopens_and_closes_what_left_the_backlog`.
+- KI14 allows two generated issues for one item: `two_generated_issues_for_one_item_refuse_the_plan`.
+- KI15 escapes nothing outside code: `a_body_holds_the_marker_the_entries_and_the_text`.
+- KI16 lets an older commit write (finding 4): `an_older_commit_writes_nothing`.
+- KI17 drops the read-back (finding 9): `a_write_github_did_not_keep_fails_the_run`.
+- KI18 lets a bot issue without its marker through (finding 8): `an_issue_whose_marker_was_edited_out_stops_the_run`.
+- KI19 counts an issue closed as a duplicate (finding 5): `a_duplicate_closed_as_one_is_left_alone`.
+- KI20 compares labels with their case (finding 28): `the_plan_leaves_a_matching_issue_alone`.
+- KI21 reads an entry a page repeats twice (finding 6): `a_listing_keeps_only_this_tools_issues`.
+- KI22 no longer requires an installation token (finding 1): `the_live_modes_refuse_outside_github_actions_and_with_a_stored_login`.
+- KI23 stops holding the workflow's fixed lines (finding 2): `a_workflow_that_could_write_beyond_its_rules_is_refused`.
+- KI24 lets the dash-encoded home path through (finding 14): `private_and_outward_text_is_found`.
+- KI25 lets HTML character references through (finding 12): `private_and_outward_text_is_found`.
+
+In the second turn every plant passed Clippy, and each named test failed. Eight also failed other tests (KI3 five in all), and none failed only a test other than its own.
+
+The first turn found three things:
+- **KI10 exposed a weak test.** Listing open issues only failed a path check in `a_second_run_plans_nothing`, but not the named test, which never needed a closed issue found. `b18ba3fe` extends it: the item's closed row is dropped again, the same issue must be reopened, and the next run must write nothing.
+- **KI6 and KI22 failed Clippy,** each leaving a variable or a field unread. Their plants now keep reading them, under a condition that is never true.
+
+The end-to-end controls run the command itself in the same copy:
+- **KE0:** the copy's dry run is the worktree's, byte for byte.
+- **KE1:** a notes-folder path and a session's id planted in item 160's block make the dry run refuse, rc 1. The refusal names item 160 and the kind, and not the text.
+- **KE2:** the same plant makes `issues-gate` refuse.
+- **KE3:** a bare issue reference planted there makes `issues-gate` refuse.
+- **KE4:** a closed row for an item `TASKS.md` does not hold makes `issues-gate` refuse.
+- **KE5:** a `pull_request` trigger planted in the workflow makes `issues-gate` refuse.
+
+**Review.** One independent AI reviewer read `54404ef2..e0b101a6` read-only and contacted nothing. It ported the parsers and the scan to Python, and ran them over the real `TASKS.md`: 181 items, every title non-empty, the longest 255 characters, all 78 closed rows naming real items, and no private text. It made 28 findings: two bugs, and weaker points and nits. Each is answered in `b8827206`, or here:
+1. **The live modes could use a person's stored `gh` login.** A session copying the job's command, with no `GH_TOKEN` set, would write as the owner, and the next CI run would double every issue. The guard now also needs an installation token and no `GH_HOST`.
+2. **The workflow file is itself a boundary.** A branch's copy could grant itself `issues: write` and drop the `if:`. The docs say so, and `issues-gate` now pins the file's triggers, permissions, concurrency and conditions.
+3. **The token was set while xtask compiled.** Each job now builds xtask in a step without it.
+4. **An older commit's apply could run after a newer one, and undo it** (a bug). Runs now go one at a time, in order, and `--apply` writes only while its commit is `main`'s tip.
+5. **The duplicate refusal's remedy did not work** (a bug). Closing the extra issue changed nothing, since closed issues are listed too. One closed as a duplicate is now left alone, and the message says to do that.
+6. **Pages were not de-duplicated, newest first.** An issue opened mid-read shifted every page. The list is now read oldest first, each number once.
+7. **Adding the label replaced the whole set.** It now goes through the endpoint that only adds, and labels given as plain strings are read.
+8. **An edited marker orphaned an issue,** and the next run made a second one. A bot issue with a `TASKS` title and no marker now refuses the plan.
+9. **Nothing checked that writes stuck.** `--apply` now reads GitHub back, and fails if an item it wrote still differs.
+10. **`"pull_request": null` counted as a pull request.** Only an object does now.
+11. **The scanner's idea of code was looser than GitHub's,** so mentions could hide behind a misread fence. Mentions and references are now judged on the raw line, code included, and fences follow CommonMark for the escaping.
+12. **HTML character references** that decode to `@` or `#` passed. They are refused.
+13. **`@` after `.`, `-`, `+`, `%` or `/` was not taken for a mention.** Now only a letter, digit or `_` before it exempts it.
+14. **Dash-encoded and lower-case home paths passed.** They are refused, where the dash opens a path component.
+15. **Keys and ids were only partly covered.** `ghu_`, `ghr_`, `sk-ant-`, `xox[abp]-`, `AIza` and `glpat-` are added. Task card ids were suggested and not refused (above). A bare session UUID is not refused either: GPT type GUIDs and other public identifiers have that shape.
+16. **False positives to expect later:** a limit, below.
+17. **Item 69's text is cut short:** a limit; it is closed.
+18. **An entry's lead was split at its first `.`,** so `### 1.5 GHz …` named item 1. It now ends at the first `. `.
+19. **`+12` and `012` parsed as numbers.** Numbers are now digits only, with no leading zero.
+20. **Entries came from the whole file, and only the first closed list was read.** The body no longer says "under Task contracts", and a second closed list is refused.
+21. **Items 2, 3 and 6 look done but have no row:** the coordinating session ruled them open, since their blocks name remaining work no other item takes.
+22. **`live()` itself never ran against the fake.** `live_with` is now the whole sequence, and the tests run it.
+23. **The fake accepted any path.** It now refuses everything but this tool's requests for one repository.
+24. **Untested paths:** each now has a test, among them pages that repeat, a closed duplicate, labels as strings, the 100-page limit and the generator's own lines through the scan.
+25. **"The next run finishes the job" waits for a push:** said in the docs and the limits; no schedule.
+26. **The error counted writes beyond the cap.** It now names the writes the run makes.
+27. **The body named the repository.** The link is now relative, so a rename changes no body, and the dry run reads no remote.
+28. **Labels compared with their case:** they now compare without it. `state_reason` stays unreconciled (a limit).
+
+`b8827206` and `b18ba3fe` were not re-reviewed. No person has reviewed the change.
+
+**Limits:**
+- Nothing here has run on GitHub. The workflow is seen only once batch 12 reaches `main`; its `plan` job then shows the live plan, and `apply` waits for the owner's variable. Idempotence on GitHub itself is shown only after the owner's first apply: a run by hand then should plan nothing.
+- The closed list is kept by hand. `issues-gate` checks its form, not that it is current, so an item that lands and gets no row keeps an open issue.
+- Writes over the 150 cap wait for the next run: the next push to `main`, or a run of the workflow by hand. There is no schedule.
+- An issue's `state_reason` is not reconciled: GitHub ignores it unless the state changes. An issue a person closed as not planned stays so when its item closes as completed.
+- The link in a body is relative (`../blob/main/docs/engineering/TASKS.md`). Whether GitHub resolves it from an issue's page, and whether it renders a 1.46 MB `TASKS.md` at all, is seen only on GitHub. The body carries the item's own text either way.
+- Named tasks (`S3-6`, `S4-0`, `18a`) and the tables at the top of `TASKS.md` get no issues. A block ends at the first unindented line, so item 69's unindented list is not in its body. Item 69 is closed.
+- No area labels or milestones until the records give each item one.
+- Item 150's line says the generated issue links back to an outside report (item 371). The scan refuses issue references, so an item's text cannot name the report's issue yet. That needs a ruling when the first report arrives, such as allowing this repository's own issue URLs. Nothing is built for it.
+- The scan refuses some text that later work will want, code included: `0.0.0.0`, `127.0.0.1`, `ff02::1`, a six-byte hex dump with `:` or `-`, `/home/runner`, and `git@github.com`, which it reads as an email. A ruling or an allow-list is needed before §54's networking items quote them.
+- A deletion or transfer of an issue between two page reads can still shift a page by one. An issue opened then joins the end, since the list is read oldest first.
+- The `gh` the job uses as its API client is the runner image's, whose version GitHub chooses.

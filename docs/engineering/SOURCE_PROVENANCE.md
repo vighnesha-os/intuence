@@ -6584,3 +6584,30 @@ On `claude/s4-1-rust-ring3-fde097`, from the third batch at `e51e098`. Each find
   All recorded in TASKS item 160's entry.
 - **Review:** one independent AI reviewer, one bug and seven weaker points, each answered in `e387653f` or recorded in TASKS item 160's entry. The later commits were not re-reviewed. No person has reviewed it.
 - **Known limits:** in TASKS item 160's entry. `assert!` and overflow under overflow checks are not counted; code under the bench and stack-measurement flags is left out; nothing ties the builds to `check`'s; the counts are for one revision.
+
+## TASKS item 150: GitHub issues generated from `TASKS.md` (2026-11-29)
+
+- **What:**
+  - `developer-tools/xtask/src/json.rs`: the JSON reader moved from `panic_counts.rs`, with a writer.
+  - `developer-tools/xtask/src/issues.rs` and its tests. It reads the backlog, its entries and the new `## Closed items` table, and computes each open item's issue: title, body, the label `task`, and state. It refuses private and outward-facing text, plans the difference from GitHub's issues, and applies it through `gh api`.
+  - `cargo xtask issues`, the offline dry run, and its `--plan-live` and `--apply` modes, which are CI's alone.
+  - `issues-gate`, part of `check`, which also holds the workflow file to its rules.
+  - `.github/workflows/issues.yml`: a read-only plan on each push to `main`, and an apply that runs only on the owner's repository variable.
+  - In `TASKS.md`: the closed list's 78 rows, and item 34's notes-folder path removed.
+- **Authoring agent:** a Claude Code session (Claude Opus 5.5), lane C of batch 12 (`b12-lane-c-tools`).
+- **Specifications:** GitHub's REST documentation, read on 2026-11-29: "Rate limits for the REST API", "Best practices for using the REST API", and "Issues" and "Labels". Those pages give the rate figures; that the issues list returns pull requests (with a `pull_request` key) and lists only open issues unless `state=all`; the page size of 100; and the `state_reason` values. The agent's knowledge of CommonMark's fences and of GitHub's mention and reference linking was checked against nothing here; the tests carry it. RFC 5737, RFC 3849 and RFC 7042 give the documentation ranges. No page was copied.
+- **Architecture decision:** owner items 367 and 368; the coordinating session's rulings on the contract (`t150-contract.md`, Q1 to Q10, 2026-11-28 and 2026-11-29), on the closed list's draft (`t150-closed-draft.md`), and on the task-card id.
+- **Open-source references consulted (§3, §6):** none.
+- **Dependencies:** none added. In CI, the `gh` preinstalled on GitHub's runner, used only as an API client.
+- **Toolchain:** Rust 1.100.0; macOS or Linux for the dry run and the gate; GitHub Actions' `ubuntu-24.04` runner for the live modes.
+- **Licensing:** MIT OR Apache-2.0.
+- **Test evidence:**
+  - The modules' 60 host tests (`issues::`, `json::`, `panic_counts::`), the live modes' whole sequence among them, against a fake GitHub that refuses every request but this tool's for one repository.
+  - Controls KI1 to KI25 on `issues.rs`, each planted in a copy of `b18ba3fe` in the session's scratch directory, never committed, each passing Clippy and caught by its named test; KI0, unplanted, failing nothing.
+  - The end-to-end controls KE0 to KE5 in the same copy: the dry run and `issues-gate`, unplanted, and with private text, a bare issue reference, a closed row for no item and a pull-request trigger planted.
+  - The dry run at the records' tip: 103 issues to create, scanned in full.
+  - `cargo xtask check` (rc 0, 945 s) and `boot-test` (rc 0, 66 s) at `b18ba3fe`.
+
+  All recorded in TASKS item 150's entry.
+- **Review:** one independent AI reviewer, 28 findings (two bugs), each answered in `b8827206` or recorded in TASKS item 150's entry. `b8827206` and `b18ba3fe` were not re-reviewed. No person has reviewed it.
+- **Known limits:** in TASKS item 150's entry. Nothing has run on GitHub, and idempotence there is shown only after the owner's first apply. The closed list is kept by hand. The scan has false positives to rule on before the networking work.
