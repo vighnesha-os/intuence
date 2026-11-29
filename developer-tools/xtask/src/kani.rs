@@ -984,6 +984,277 @@ const CONTROLS: &[Control] = &[
         harnesses: &["proofs::index_selects_its_levels_nine_bits"],
         expect: &["an index changes with its level's nine bits and with no others"],
     },
+    // TASKS item 168: `mapping.rs`'s pages, places, prices, budget and records. A plant on
+    // `try_spend`'s limit names B2, on which the argument for B5 rests (ruling Q5).
+    Control {
+        name: "frames-one-page-past",
+        file: MAPPING,
+        from: "    Some(first..end)\n",
+        to: "    Some(first..end + 1)\n",
+        harnesses: &[
+            "mapping::proofs::frames_names_the_pages_asked",
+            "mapping::proofs::a_checked_request_maps_its_own_pages",
+        ],
+        expect: &[
+            "frames names exactly the pages asked",
+            "a request maps the object's pages its offset and length name",
+            "at least one page, all inside the object",
+            "attempt to add with overflow",
+        ],
+    },
+    Control {
+        name: "place-one-slot-too-many",
+        file: MAPPING,
+        from: "    let slots = ((PLACE_HIGH - PLACE_LOW) / PAGE).checked_sub(pages)? + 1;\n",
+        to: "    let slots = ((PLACE_HIGH - PLACE_LOW) / PAGE).checked_sub(pages)? + 2;\n",
+        harnesses: &["mapping::proofs::a_place_is_a_run_inside_the_region"],
+        expect: &["the place is a page, and the run lies in the region"],
+    },
+    Control {
+        name: "place-loses-the-last-slot",
+        file: MAPPING,
+        from: "    let slots = ((PLACE_HIGH - PLACE_LOW) / PAGE).checked_sub(pages)? + 1;\n",
+        to: "    let slots = ((PLACE_HIGH - PLACE_LOW) / PAGE).checked_sub(pages)?;\n",
+        harnesses: &["mapping::proofs::every_place_can_be_drawn"],
+        expect: &[
+            "the draw of a slot's number places the pages at that slot",
+            "attempt to calculate the remainder with a divisor of zero",
+        ],
+    },
+    Control {
+        name: "place-at-random-seven-tries",
+        file: MAPPING,
+        from: "    for _ in 0..PLACEMENT_TRIES {\n",
+        to: "    for _ in 0..PLACEMENT_TRIES - 1 {\n",
+        harnesses: &["mapping::proofs::place_at_random_takes_the_first_free_of_eight"],
+        expect: &[
+            "the first place that took the pages, or why there is none",
+            "it draws, places and tries exactly as often as that",
+        ],
+    },
+    Control {
+        name: "price-rounds-down",
+        file: MAPPING,
+        from: "    let rounds = pages.div_ceil(PAGES_PER_SHOOTDOWN) + u64::from(unconfirmed);\n",
+        to: "    let rounds = pages / PAGES_PER_SHOOTDOWN + u64::from(unconfirmed);\n",
+        harnesses: &["mapping::proofs::price_is_its_rounds_times_its_processors"],
+        expect: &[
+            "a unit per round and per processor it may interrupt, saturated",
+            "a change of a page or more is never free",
+        ],
+    },
+    Control {
+        name: "budget-rate-past-a-nanosecond",
+        file: MAPPING,
+        from: "        } else if rate.per_second as u64 > SECOND {\n",
+        to: "        } else if rate.per_second as u64 > SECOND * 4 {\n",
+        harnesses: &["mapping::proofs::a_new_budget_is_full_and_costs_a_nanosecond_to_a_second"],
+        expect: &["a nanosecond to a second a unit"],
+    },
+    Control {
+        name: "budget-burst-one-short",
+        file: MAPPING,
+        from: "            tau: (rate.burst as u64).saturating_mul(interval),\n",
+        to: "            tau: (rate.burst as u64).saturating_sub(1).saturating_mul(interval),\n",
+        harnesses: &["mapping::proofs::a_new_budgets_credit_is_its_burst_exactly"],
+        expect: &["the burst's credit, never saturated"],
+    },
+    // Inside B1a's bounds, so only B1c sees it.
+    Control {
+        name: "budget-rate-rounded-up",
+        file: MAPPING,
+        from: "        let interval = SECOND / per_second;\n",
+        to: "        let interval = SECOND.div_ceil(per_second);\n",
+        harnesses: &["mapping::proofs::a_new_budgets_interval_is_its_rate"],
+        expect: &["a unit costs the whole nanoseconds of a second over its rate"],
+    },
+    Control {
+        name: "try-spend-refuses-a-full-burst",
+        file: MAPPING,
+        from: "        if after - now > self.tau {\n",
+        to: "        if after - now >= self.tau {\n",
+        harnesses: &["mapping::proofs::try_spend_is_the_cell_rate"],
+        expect: &[
+            "try_spend allows exactly what the cell rate allows",
+            "it spends what it allows, and nothing otherwise",
+        ],
+    },
+    Control {
+        name: "try-spend-forgets-its-debt",
+        file: MAPPING,
+        from: "        let start = self.earned_at.max(now);\n",
+        to: "        let start = now;\n",
+        harnesses: &[
+            "mapping::proofs::a_window_allows_its_burst_and_its_rate",
+            "mapping::proofs::try_spend_is_the_cell_rate",
+        ],
+        expect: &[
+            "what the window allowed costs at most its length and the burst",
+            "the window's credit stays behind",
+            "try_spend allows exactly what the cell rate allows",
+            "it spends what it allows, and nothing otherwise",
+        ],
+    },
+    // B5's statement broken: a unit above the burst allowed.
+    Control {
+        name: "try-spend-one-unit-over",
+        file: MAPPING,
+        from: "        if after - now > self.tau {\n",
+        to: "        if after - now > self.tau + self.interval {\n",
+        harnesses: &["mapping::proofs::try_spend_is_the_cell_rate"],
+        expect: &[
+            "try_spend allows exactly what the cell rate allows",
+            "it spends what it allows, and nothing otherwise",
+            "attempt to add with overflow",
+        ],
+    },
+    Control {
+        name: "charge-wraps",
+        file: MAPPING,
+        from: "            .saturating_add(units.saturating_mul(self.interval));\n",
+        to: "            .wrapping_add(units.saturating_mul(self.interval));\n",
+        harnesses: &[
+            "mapping::proofs::charge_spends_whatever_it_is_told",
+            "mapping::proofs::a_window_allows_its_burst_and_its_rate",
+        ],
+        expect: &[
+            "charge spends the units, saturating",
+            "the window's credit stays behind",
+        ],
+    },
+    Control {
+        name: "reserve-not-busy",
+        file: MAPPING,
+        from: "            busy: true,\n",
+        to: "            busy: false,\n",
+        harnesses: &[
+            "mapping::proofs::reserve_beside_none",
+            "mapping::proofs::reserve_beside_one",
+            "mapping::proofs::reserve_beside_two",
+            "mapping::proofs::reserve_beside_three",
+        ],
+        expect: &["the new one is busy"],
+    },
+    // D5's order broken; with no records before, no run is over another, so it shows only
+    // beside one or more.
+    Control {
+        name: "reserve-placement-before-the-limit",
+        file: MAPPING,
+        from: "        if let Err(e) = self.room() {\n            return Err((e, object));\n        }\n        if self.overlaps(base, pages) {\n            return Err((Error::InvalidArgs, object));\n        }\n",
+        to: "        if self.overlaps(base, pages) {\n            return Err((Error::InvalidArgs, object));\n        }\n        if let Err(e) = self.room() {\n            return Err((e, object));\n        }\n",
+        harnesses: &[
+            "mapping::proofs::reserve_beside_one",
+            "mapping::proofs::reserve_beside_two",
+            "mapping::proofs::reserve_beside_three",
+        ],
+        expect: &["reserve: an ended process, the limit, then another mapping"],
+    },
+    // A longer mapping taken for a shorter request (the review's R168-1: dropping the pages'
+    // test would leave `pages` unused, which Clippy refuses).
+    Control {
+        name: "begin-takes-a-longer-mapping",
+        file: MAPPING,
+        from: "            .find(|r| r.base == base && r.pages == pages)\n",
+        to: "            .find(|r| r.base == base && r.pages >= pages)\n",
+        harnesses: &["mapping::proofs::begin_takes_exactly_a_whole_idle_mapping"],
+        expect: &["begin: exactly a whole mapping, and should_wait while another holds it"],
+    },
+    Control {
+        name: "remove-takes-the-one-before",
+        file: MAPPING,
+        from: "        Some(self.records.swap_remove(at).object)\n",
+        to: "        Some(self.records.swap_remove(at.saturating_sub(1)).object)\n",
+        harnesses: &["mapping::proofs::made_end_and_remove_act_on_their_own_record"],
+        expect: &[
+            "remove: that record's object",
+            "remove: every other record as it was",
+        ],
+    },
+    Control {
+        name: "overlaps-counts-the-end",
+        file: MAPPING,
+        from: "        self.records.iter().any(|r| r.base < end && base < r.end())\n",
+        to: "        self.records.iter().any(|r| r.base < end && base <= r.end())\n",
+        harnesses: &["mapping::proofs::get_room_and_overlaps_read_the_records"],
+        expect: &["overlaps: a page of the run in a record"],
+    },
+    Control {
+        name: "close-stays-open",
+        file: MAPPING,
+        from: "        self.closed = true;\n",
+        to: "",
+        harnesses: &["mapping::proofs::close_gives_every_object_back_and_takes_no_more"],
+        expect: &["close: none left, and none to come", "after close, no room"],
+    },
+    // From the review of item 168 (R168-2, R168-4, R168-8): D5's first step, each operation
+    // R3 and R4 read, the invariant's own assertion, the induction's base, and `user_run`.
+    Control {
+        name: "room-limit-before-ended",
+        file: MAPPING,
+        from: "        if self.closed {\n            Err(Error::InvalidArgs)\n        } else if self.records.len() >= self.limit {\n            Err(Error::Limit)\n",
+        to: "        if self.records.len() >= self.limit {\n            Err(Error::Limit)\n        } else if self.closed {\n            Err(Error::InvalidArgs)\n",
+        harnesses: &[
+            "mapping::proofs::reserve_beside_none",
+            "mapping::proofs::get_room_and_overlaps_read_the_records",
+        ],
+        expect: &[
+            "reserve: an ended process, the limit, then another mapping",
+            "room: an ended process, then the limit",
+        ],
+    },
+    Control {
+        name: "made-acts-on-another",
+        file: MAPPING,
+        from: "        if let Some(r) = self.records.iter_mut().find(|r| r.base == base) {\n            r.busy = false;\n",
+        to: "        if let Some(r) = self.records.iter_mut().find(|r| r.base != base) {\n            r.busy = false;\n",
+        harnesses: &["mapping::proofs::made_end_and_remove_act_on_their_own_record"],
+        expect: &["made: that record idle, nothing else"],
+    },
+    Control {
+        name: "end-leaves-it-busy",
+        file: MAPPING,
+        from: "            r.allow = allow;\n            r.busy = false;\n",
+        to: "            r.allow = allow;\n",
+        harnesses: &["mapping::proofs::made_end_and_remove_act_on_their_own_record"],
+        expect: &["end: that record idle with what it now allows, nothing else"],
+    },
+    Control {
+        name: "get-says-idle",
+        file: MAPPING,
+        from: "            .map(|r| (r.pages, r.allow, r.busy))\n",
+        to: "            .map(|r| (r.pages, r.allow, false))\n",
+        harnesses: &["mapping::proofs::get_room_and_overlaps_read_the_records"],
+        expect: &["get: the record at base"],
+    },
+    // Over another mapping taken: R1 asserts the invariant first, and this shows it can fail.
+    Control {
+        name: "reserve-over-another",
+        file: MAPPING,
+        from: "        if self.overlaps(base, pages) {\n            return Err((Error::InvalidArgs, object));\n        }\n",
+        to: "",
+        harnesses: &[
+            "mapping::proofs::reserve_beside_one",
+            "mapping::proofs::reserve_beside_two",
+            "mapping::proofs::reserve_beside_three",
+        ],
+        expect: &["the mappings stay whole"],
+    },
+    Control {
+        name: "new-starts-closed",
+        file: MAPPING,
+        from: "            closed: false,\n",
+        to: "            closed: true,\n",
+        harnesses: &["mapping::proofs::new_mappings_are_empty_open_and_whole"],
+        expect: &["new: no records, open, at its limit"],
+    },
+    Control {
+        name: "user-run-takes-no-pages",
+        file: MAPPING,
+        from: "    if pages == 0 {\n        return None;\n    }\n    user_range_end(base, pages)?;\n",
+        to: "    user_range_end(base, pages)?;\n",
+        harnesses: &["mapping::proofs::user_run_is_exactly_a_user_run"],
+        expect: &["user_run: exactly a user run, as given"],
+    },
 ];
 
 /// The check Kani 0.68.0 reports for a panic whose message core formats at run time, as a

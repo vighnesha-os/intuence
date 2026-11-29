@@ -8788,3 +8788,116 @@ Built by batch 12's lane D on `claude/b12-lane-d-t153-devices`. It was cut at `1
 - **N6** could hold a reported submission head between the previous head and the tail, once a queue has more than one command outstanding.
 - **A campaign:** these four targets have run 60 s each here. CI's matrix gives each 180 s a run, and a campaign would need longer, scheduled runs.
 - **The scheduler's kick proof** (lane A's) failed once in five runs of the two-package machine. None of its eight threads was on CPU 0 when they blocked, so it had no wake-up on CPU 0 to judge (Gates, above). Either the proof places its threads itself, or it reports that case apart from a failure. The failed boot's evidence is kept for the coordinating session.
+
+### 168. Kani proofs of `mapping.rs`'s pages, places, prices, budget and records (CLAUDE.md §73; rows S73-02, S73-07 and S73-12)
+
+Assigned by the coordinating session on 2026-11-29 as the third item of batch 12's lane B, under its contract (`t168-contract.md` in the coordination notes; every figure of the item is in `t168-figures.md` there). It is built on `claude/b12-lane-b-kani-cf74e4`, on top of TASKS item 156.
+
+**The contract's rulings, the same day** (`t168-rulings.md`): all sixteen questions as recommended, with these additions:
+- **Q2:** three records (K = 3), and "three are enough" written as an argument, not a proof.
+- **Q3:** (a), doc comments saying what `reserve` and `place` are given. (b) is **TASKS item 202**: `reserve` refuses a run of no pages, or one not inside the user half, with `invalid_args` and the object back, and `place` gives `None` for no pages, each with host tests; the harnesses then drop their assumption.
+- **Q5:** B5 as an argument from B1a, B1b, B2 and B3, and the narrower harness (`units = burst + 1`, from `new`'s states) tried once at the build, kept only if it fits.
+- **Q7:** the `framekernel` job, with CI's first measured time recorded beside the inference. Past 60 minutes on CI, the coordinating session hears before anyone splits it.
+- **Q12:** P3's stand-in is any place with P1's property, each call's answer recorded and each try checked against its own draw's answer, so that P1, P2 and P3 compose into a proof.
+- **Q16:** B1c in the floor form, on the default solver: no harness is the first to name kissat.
+
+**What the prototypes found** (§6 of the contract; TASKS item 202):
+1. **`reserve` takes runs no caller gives.** It checks neither that a run has a page nor that it lies inside the user half. A run of no pages is refused strictly inside a mapping but taken at a mapping's base, where two records then share one; a run past `u64::MAX` overflows `Record::end`, a panic with the kernel's overflow checks on. No caller gives either: `check` refuses no pages and gives a fixed run only through `user_run` (U1), and `place`'s runs of a page or more are user runs (P1).
+2. **`place(random, 0)` can return `PLACE_HIGH`,** one past the region its documentation names. No caller asks for no pages.
+
+**Measured first.** Every run was alone on the development Mac under the turn lock, capped at 300 s, and read by xtask's rule (verified, every cover satisfied, within 300 s and 7.5 GB). Turn 1 (06:52 UTC) was void: its script ran under zsh and stopped before any harness. Turns 2 to 4 measured the forms, turn 5 was stopped before it started (the review's findings came first), and turn 6 ran the gates.
+- **The records' counts.** Records built by conditional pushes onto `Vec::new()` made `begin`'s harness take 18.6 GB at two records, the other three past 5 minutes. One allocation of fixed capacity, filled and truncated, brought every operation but `reserve` to 4 to 15 s and under 0.9 GB at three records. `reserve` with a count Kani chooses still took 17.35 GB at two records and 19.97 GB at three (its push writes at an unknown place, and the `Vec`'s growth path stays in the formula: 6.4 million variables against 0.3 million); with an exact count per harness, 1.6 to 6.6 s and 0.39 GB.
+- **`place_at_random`** with the real `place` (eight 64-bit remainders by a divisor Kani chooses) passed 5 minutes. With a stand-in it took 4.0 s, and with the ruled stand-in 5.3 s.
+- **`Budget::new`** in one harness took 240 s with no cover, and past 300 s with reach checks off. Split, B1a takes 0.05 s and B1b 10.9 s. B1c's exact interval, in four forms: the floor form 8.7 s; `interval == 10⁹ / rate` with kissat 96.3 s, and with the default solver 157.9 s and 163.8 s; the code's if-chain restated, 97.5 s with kissat and 194.2 s without.
+- **B5** as one harness, from any state with B1's interval and credit, ran past 300 s with CaDiCaL and with kissat; the narrower form of ruling Q5 ran past 300 s too (turn 6). Neither is kept.
+- **B2** from any state took 23 s, against 39 s from `new`'s states.
+
+**What was built.**
+- **`8315f4b0`:** `mapping/proofs.rs`'s twenty harnesses after step 4's three, and the module's documentation; `mapping.rs`'s doc comments on `place` and `reserve` (ruling Q3 (a)).
+- **`7305555c`:** the eighteen controls in `kani.rs`.
+- **`e1024f4b`, `125eb748`:** the answers to the review (below), in the proofs, the doc comments and the controls: U1 and R0, seven more controls, the covers, and the documentation's corrections and premises.
+- The records' commit, with this entry.
+
+**What is proved, and within which bounds** (the module's documentation, row S73-12). Figures from turn 6's full job, at `125eb748`:
+
+| | Harness | Proves | Bound or assumption | Time | Peak | Covers |
+|---|---|---|---|---|---|---|
+| F1 | `frames_names_the_pages_asked` | `frames` is `first..first + pages` when that fits a `usize`, else `None` | none | 0.09 s | 0.34 GB | 2 of 2 |
+| F2 | `a_checked_request_maps_its_own_pages` | for every request `check` accepts, the object's own pages, at least one | none | 1.09 s | 0.34 GB | 1 of 1 |
+| U1 | `user_run_is_exactly_a_user_run` | exactly a run of a page or more inside the user half, as given, else `None` | none | 0.15 s | 0.34 GB | 2 of 2 |
+| P1 | `a_place_is_a_run_inside_the_region` | for pages that fit, a page-aligned run inside the region (for a page or more, a page of it and a user run); else none | none | 0.16 s | 0.34 GB | 2 of 2 |
+| P2 | `every_place_can_be_drawn` | a slot's number places the pages at that slot | none | 0.24 s | 0.34 GB | 1 of 1 |
+| P3 | `place_at_random_takes_the_first_free_of_eight` | its eight draws, each tried at its own draw's place, asked with its own number; the stops and `limit`; how often it draws, places and tries | `place` replaced by any answer with P1's property | 5.28 s | 0.35 GB | 4 of 4 |
+| C1 | `price_is_its_rounds_times_its_processors` | the rounds times one more than the processors, saturated; never free for a page | none | 12.91 s | 0.33 GB | 1 of 1 |
+| B1a | `a_new_budget_is_full_and_costs_a_nanosecond_to_a_second` | nothing spent; a unit 1 ns to a second | none | 0.05 s | 0.33 GB | 2 of 2 |
+| B1b | `a_new_budgets_credit_is_its_burst_exactly` | `tau` is `burst × interval`, never saturated | none | 10.94 s | 0.33 GB | 1 of 1 |
+| B1c | `a_new_budgets_interval_is_its_rate` | the whole nanoseconds of a second over the clamped rate | none | 8.71 s | 0.45 GB | 1 of 1 |
+| B2 | `try_spend_is_the_cell_rate` | allows exactly the cell rate, spends that or nothing, changes only `earned_at` | any state | 22.33 s | 0.33 GB | 3 of 3 |
+| B3 | `charge_spends_whatever_it_is_told` | spends the units, saturating, changes only `earned_at` | any state | 9.78 s | 0.33 GB | 1 of 1 |
+| B4 | `a_window_allows_its_burst_and_its_rate` | the window bound's induction step | any state, window, call and credit | 21.13 s | 0.34 GB | 1 of 1 |
+| R0 | `new_mappings_are_empty_open_and_whole` | `new` is empty, open, at its limit, whole: the induction's base | none | 0.08 s | 0.34 GB | 1 of 1 |
+| R1 | `reserve_beside_none` to `reserve_beside_three` | D5's order; a refusal changes nothing and gives the object back; a success adds the record, busy; the invariant kept | 0, 1, 2 and 3 records; a user run | 1.57, 3.03, 4.71 and 6.63 s | 0.39 GB | 3 of 3 each |
+| R2 | `begin_takes_exactly_a_whole_idle_mapping` | only a whole idle mapping; `should_wait` when busy; nothing else changed | up to 3 records | 6.67 s | 0.38 GB | 3 of 3 |
+| R3 | `made_end_and_remove_act_on_their_own_record` | each acts on the record at the base and no other | up to 3 records | 16.74 s | 0.91 GB | 3 of 3 |
+| R4 | `get_room_and_overlaps_read_the_records` | `get`, `room`, `overlaps`, `len` and `is_empty` say what the records hold | up to 3 records | 6.17 s | 0.51 GB | 2 of 2 |
+| R5 | `close_gives_every_object_back_and_takes_no_more` | every object back, in order; none left; no more taken | up to 3 records | 3.77 s | 0.39 GB | 1 of 1 |
+
+The 22 harnesses took 142.3 s in all. R1 to R5 assume the records' invariant of the state before and assert it after (R1 first, so that a control shows it can fail); with R0, that is an induction from `new` up to three records.
+
+**Arguments, not proofs** (the module's documentation):
+- **B5:** a price above the burst is never allowed, for every budget `new` makes and the calls after it, from B1a, B1b, B2 and B3 and `Budget`'s private fields.
+- **Three records are enough:** the operations treat every record alike, with no branch on a record's position or on the count but against the limit; with three, the record found can have one before it and one after it.
+
+**The controls** (turn 6, each caught by every harness it names):
+
+| Control | Harnesses | Time | Peak |
+|---|---|---|---|
+| `frames-one-page-past` | F1, F2 | 0.83 s | 0.34 GB |
+| `place-one-slot-too-many` | P1 | 0.14 s | 0.34 GB |
+| `place-loses-the-last-slot` | P2 | 0.09 s | 0.33 GB |
+| `place-at-random-seven-tries` | P3 | 4.59 s | 0.35 GB |
+| `price-rounds-down` | C1 | 0.40 s | 0.33 GB |
+| `budget-rate-past-a-nanosecond` | B1a | 0.05 s | 0.33 GB |
+| `budget-burst-one-short` | B1b | 0.07 s | 0.33 GB |
+| `budget-rate-rounded-up` | B1c | 0.17 s | 0.45 GB |
+| `try-spend-refuses-a-full-burst` | B2 | 24.66 s | 0.34 GB |
+| `try-spend-forgets-its-debt` | B4, B2 | 2.70 s | 0.34 GB |
+| `try-spend-one-unit-over` | B2 (B5's statement) | 18.73 s | 0.34 GB |
+| `charge-wraps` | B3, B4 | 14.97 s | 0.34 GB |
+| `reserve-not-busy` | R1, every count | 15.76 s | 0.48 GB |
+| `reserve-placement-before-the-limit` | R1, one to three records | 13.64 s | 0.46 GB |
+| `begin-takes-a-longer-mapping` | R2 | 6.28 s | 0.39 GB |
+| `remove-takes-the-one-before` | R3 | 15.57 s | 0.89 GB |
+| `overlaps-counts-the-end` | R4 | 5.87 s | 0.52 GB |
+| `close-stays-open` | R5 | 3.69 s | 0.39 GB |
+| `room-limit-before-ended` | R1 at no records, R4 | 7.92 s | 0.48 GB |
+| `made-acts-on-another` | R3 | 16.13 s | 0.94 GB |
+| `end-leaves-it-busy` | R3 | 15.89 s | 0.97 GB |
+| `get-says-idle` | R4 | 5.82 s | 0.48 GB |
+| `reserve-over-another` | R1, one to three records, by the invariant's assertion alone | 10.37 s | 0.44 GB |
+| `new-starts-closed` | R0 | 0.04 s | 0.34 GB |
+| `user-run-takes-no-pages` | U1 | 0.16 s | 0.34 GB |
+
+The 25 took 184.5 s. Each plant also compiled and passed Clippy in an ordinary build of the kernel's library on the host.
+
+**Not proved** (the module's documentation, row S73-07's limitations):
+- `Refused::status`, a four-arm `const` match its host tests pin.
+- `reserve`'s `NoMemory`: Kani's allocator never fails, and the harnesses' records have room for one more, so `try_reserve` never allocates and the `Vec`'s growth is never run.
+- More than three records; `reserve` given a run that is not a user run (TASKS item 202).
+- `memory_object.rs`'s `put`, `pay`, `unmap` and `protect`, which build only for the kernel's target: their calls are read, not proved.
+- Concurrency; `nospec`'s Mask form.
+
+**The gates** (turn 6, 2026-11-29, 14:15 to 14:58 UTC, under the turn lock, on AC power with no sleep, at `125eb748`):
+- `cargo xtask kani --job framekernel` in 1,168 s: 54 harnesses verified, every cover satisfied, and 51 controls each caught. No run of item 168's took over 25 s or 0.97 GB.
+- `cargo xtask check` passed in 952 s, with all 96 Loom models passing and their 148 controls caught.
+- `cargo xtask boot-test` passed, 11 of 11 scenarios, in 66 s; `target/xtask/failed-boots` was absent.
+- No `boot-matrix`: `mapping.rs` changed in doc comments only (ruling Q9).
+
+**CI's time (inferred, ruling Q7).** Step 4's `framekernel` job took 15.5 minutes on CI's Xeon 6975P-C for 734 s here. By that ratio, 1,168 s is about 25 minutes there; on an EPYC 7763, about 32 (the 9V45 at 1.12 times the Mac and the 7763 at 1.34 times the 9V45, with 3 minutes of setup). Far below 60 minutes. CI has not run the job; its first run's figure goes beside this.
+
+**The review.** One independent AI review, given the diff and the properties, not the author's argument (`docs/engineering/REVIEW_T168_2026-11-29.md`). It found no unsound harness and thirteen findings, R168-1 to R168-13, each answered in a commit naming it. One was answered differently from its suggestion: R168-2 (c), the invariant's assertion shown live by asserting it first, since Kani assumes each assertion after checking it. **No person has reviewed it.**
+
+**Limits.**
+- The bounds and assumptions above, and the two arguments.
+- The figures are all from the development Mac; CI has not run the job.
+- Candidate follow-up, for the coordinating session to number or not: B5 as a harness, if a later Kani or CBMC, or a lemma form, fits.
