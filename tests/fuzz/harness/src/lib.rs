@@ -16,9 +16,16 @@
 //! - **ACPI's tables fed directly** (TASKS item 153): [`acpi::exercise`] runs every reader of
 //!   `origin-acpi-tables` on one table, written by [`acpi::table`] or as raw bytes, and
 //!   [`spcr::exercise`] runs the header check and `origin-spcr`'s parser, as their callers do.
+//! - **The kernel's parsers of what a device hands it** (TASKS item 153, the device parsers),
+//!   through the kernel library's host build: [`nvme::exercise`], [`virtio::exercise`],
+//!   [`virtqueue::exercise`] and [`pci::exercise`], each over the target's own model of the
+//!   device's registers, rings or configuration space ([`devices`] holds what they share).
 //!
 //! Written for Origin from `docs/spec/ONBF.md`, ACPI 6.6 chapter 20 and the crates' public
-//! interfaces. No other project's harnesses or grammars were read (CLAUDE.md §3).
+//! interfaces. No other project's harnesses or grammars were read (CLAUDE.md §3). The device
+//! targets (TASKS item 153) were written from NVMe Base 2.4, the NVM Command Set 1.3 and NVMe over
+//! PCIe Transport 1.4, virtio 1.1, the PCI Local Bus 3.0 and PCI Express Base specifications, PCI
+//! Firmware 3.3, and the kernel modules' own documentation.
 //!
 //! Fuzzing finds bugs and proves nothing: a run that finds nothing says only that the inputs
 //! it reached did not fail (requirements matrix row S73-12).
@@ -26,11 +33,16 @@
 
 pub mod acpi;
 pub mod aml;
+pub mod devices;
 pub mod mldsa;
+pub mod nvme;
 pub mod ocbor;
 pub mod onbf;
+pub mod pci;
 pub mod signature;
 pub mod spcr;
+pub mod virtio;
+pub mod virtqueue;
 
 /// Panics unless integer overflow panics in this build.
 ///

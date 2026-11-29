@@ -651,7 +651,10 @@ pub struct Writable {
 }
 
 impl Writable {
-    /// Whether all of the `blocks` blocks from `lba` lie inside, `blocks` at least one.
+    /// Whether all of the `blocks` blocks from `lba` lie inside, `blocks` at least one. A run
+    /// whose last block would be 2^64 - 1 is never inside, since `lba + blocks` must fit in 64
+    /// bits: no namespace has that block, as NSZE is at most 2^64 - 1 and so the last LBA at most
+    /// 2^64 - 2 (NVM Command Set 1.3 Figure 123).
     pub const fn contains(&self, lba: u64, blocks: u64) -> bool {
         match lba.checked_add(blocks) {
             Some(end) => blocks > 0 && lba >= self.first && end - 1 <= self.last,
@@ -673,6 +676,10 @@ pub enum Refusal {
     },
     /// A Write or a Flush naming namespace `nsid`, not the one the marked partition is on.
     OtherNamespace { nsid: u32, span: Writable },
+    /// A Write or a Flush naming NSID `nsid`, 0h or FFFFFFFFh, which names no one namespace: 0h
+    /// is not a valid NSID, and FFFFFFFFh is the broadcast value that names them all (Base 2.4
+    /// §3.2.1). Refused whatever the marked partition says.
+    NotOneNamespace { nsid: u32 },
     /// An opcode the driver does not send on that kind of queue.
     Opcode { admin: bool, opcode: u8 },
     /// Set Features of a feature other than Number of Queues, or asking for it to be saved:
@@ -702,6 +709,10 @@ impl core::fmt::Display for Refusal {
                 "a write or flush names namespace {nsid:#x}, not namespace {:#x}, which holds the marked partition",
                 span.nsid
             ),
+            Self::NotOneNamespace { nsid } => write!(
+                f,
+                "a write or flush names NSID {nsid:#x}, which is no one namespace"
+            ),
             Self::Opcode { admin, opcode } => write!(
                 f,
                 "opcode {opcode:#04x} is not one the driver sends on {} queue",
@@ -726,8 +737,10 @@ impl core::fmt::Display for Refusal {
 ///
 /// On an I/O queue: a Read always; a Write only with `writes`, naming its namespace, and with
 /// every block it names (SLBA in Command Dwords 10 and 11, NLB zero-based in bits 15:0 of 12;
-/// NVM Command Set 1.3 §3.3.6) inside it; a Flush only with `writes` and naming its namespace,
-/// so never the broadcast NSID FFFFFFFFh. Nothing else.
+/// NVM Command Set 1.3 §3.3.6) inside it; a Flush only with `writes` and naming its namespace.
+/// Nothing else. A Write or a Flush naming NSID 0h or the broadcast NSID FFFFFFFFh is refused
+/// first, whatever `writes` says: the guard holds that promise itself, not through its caller's
+/// `Writable` (the independent review of TASKS item 153's device targets, finding F2).
 pub const fn permitted(c: &Command, admin: bool, writes: Option<Writable>) -> Result<(), Refusal> {
     if admin {
         return match c.opcode {
@@ -743,6 +756,9 @@ pub const fn permitted(c: &Command, admin: bool, writes: Option<Writable>) -> Re
     match c.opcode {
         opcode::READ => Ok(()),
         op @ (opcode::WRITE | opcode::FLUSH) => {
+            if c.nsid == 0 || c.nsid == BROADCAST_NSID {
+                return Err(Refusal::NotOneNamespace { nsid: c.nsid });
+            }
             let Some(span) = writes else {
                 return Err(Refusal::NotMarked { opcode: op });
             };
@@ -773,6 +789,9 @@ pub const fn permitted(c: &Command, admin: bool, writes: Option<Writable>) -> Re
 
 /// Set Features' Command Dword 10 for Number of Queues, not saved: FID 07h, every other bit 0.
 pub const FEATURE_NUMBER_OF_QUEUES: u32 = 0x07;
+
+/// The broadcast NSID, which names every namespace (Base 2.4 §3.2.1).
+pub const BROADCAST_NSID: u32 = 0xFFFF_FFFF;
 
 /// A command's step in a proof and why it did not succeed: printed as "`step`: `fault`".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2381,18 +2400,50 @@ mod tests {
             ),
             "the last two LBAs, whose end does not fit in 64 bits: refused, as no namespace reaches them"
         );
-        // Another namespace, and the broadcast one.
-        for nsid in [2, 0xFFFF_FFFF] {
-            let c = Command::transfer(true, 1, nsid, 18432, 1, page);
-            assert_eq!(
-                permitted(&c, false, Some(span)),
-                Err(Refusal::OtherNamespace { nsid, span })
-            );
-            assert_eq!(
-                permitted(&Command::flush(1, nsid), false, Some(span)),
-                Err(Refusal::OtherNamespace { nsid, span })
-            );
+        // Another namespace.
+        let c = Command::transfer(true, 1, 2, 18432, 1, page);
+        assert_eq!(
+            permitted(&c, false, Some(span)),
+            Err(Refusal::OtherNamespace { nsid: 2, span })
+        );
+        assert_eq!(
+            permitted(&Command::flush(1, 2), false, Some(span)),
+            Err(Refusal::OtherNamespace { nsid: 2, span })
+        );
+    }
+
+    /// NSID 0h and the broadcast NSID name no one namespace: a Write or a Flush naming either
+    /// is refused, whatever the marked partition says, even one that names the same NSID (the
+    /// independent review of TASKS item 153's device targets, finding F2).
+    #[test]
+    fn the_guard_refuses_nsid_0_and_the_broadcast_nsid_itself() {
+        let page = (0x5000, 0);
+        for nsid in [0, BROADCAST_NSID] {
+            for marked in [1, 0, BROADCAST_NSID] {
+                let span = Writable {
+                    nsid: marked,
+                    first: 0,
+                    last: 32767,
+                };
+                for writes in [Some(span), None] {
+                    let write = Command::transfer(true, 1, nsid, 18432, 1, page);
+                    assert_eq!(
+                        permitted(&write, false, writes),
+                        Err(Refusal::NotOneNamespace { nsid }),
+                        "a write to {nsid:#x} with {writes:?}"
+                    );
+                    assert_eq!(
+                        permitted(&Command::flush(1, nsid), false, writes),
+                        Err(Refusal::NotOneNamespace { nsid }),
+                        "a flush of {nsid:#x} with {writes:?}"
+                    );
+                }
+            }
         }
+        // A Read of either is not the guard's to refuse: it changes nothing, and the controller
+        // answers it with an error status.
+        let read = Command::transfer(false, 1, BROADCAST_NSID, 0, 1, page);
+        assert_eq!(permitted(&read, false, None), Ok(()));
     }
 
     #[test]
@@ -2490,6 +2541,10 @@ mod tests {
                 "refused: a write or flush names namespace 0xffffffff, not namespace 0x1, which holds the marked partition",
             ),
             (
+                Refusal::NotOneNamespace { nsid: 0xFFFF_FFFF },
+                "refused: a write or flush names NSID 0xffffffff, which is no one namespace",
+            ),
+            (
                 Refusal::Opcode {
                     admin: true,
                     opcode: 0x80,
@@ -2525,5 +2580,15 @@ mod tests {
         assert!(!w.contains(9, 1) && !w.contains(20, 1) && !w.contains(10, 11));
         assert!(!w.contains(10, 0), "no blocks is not a write");
         assert!(!w.contains(u64::MAX, 2));
+        let all = Writable {
+            nsid: 1,
+            first: 0,
+            last: u64::MAX,
+        };
+        assert!(all.contains(u64::MAX - 1, 1));
+        assert!(
+            !all.contains(u64::MAX, 1),
+            "block 2^64 - 1 is in no namespace, so never inside"
+        );
     }
 }
