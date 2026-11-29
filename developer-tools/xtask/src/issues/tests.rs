@@ -391,7 +391,7 @@ fn private_and_outward_text_is_found() {
         ("/private/tmp/claude-501/-home-erin-x/", "home folder"),
         ("~/Library/Application Support/Claude/x", "notes folder"),
         ("the side-session-notes folder", "notes folder"),
-        ("session local_ae64ddf9-9cfc", "notes folder"),
+        ("session local_0a1b2c3d-9cfc", "notes folder"),
         ("write to a.b+c@example.com", "email"),
         ("QEMU's 10.0.2.15.", "IPv4"),
         ("`52:54:00:12:34:56`", "MAC"),
@@ -447,7 +447,7 @@ fn ordinary_text_is_not_refused() {
         "https://github.com/actions/runner-images",
         "item 34, PR 67, TASKS item 160, &amp; and &lt;",
         "the scratch-partition type GUID 8d4070b7-7072-4d27-9689-81467d6a5735",
-        "a task card, `task_c66f9ef9`, which names nothing about a person",
+        "a task card, `task_0a1b2c3d`, which names nothing about a person",
     ] {
         assert!(
             private_kinds(line).is_empty(),
@@ -461,7 +461,7 @@ fn ordinary_text_is_not_refused() {
 fn a_problem_names_the_line_and_never_the_matched_text() {
     let private = item(&[
         "34. **The logs.**",
-        "    - at `~/Library/Application Support/Claude/side-session-notes/local_ae64ddf9-1/`",
+        "    - at `~/Library/Application Support/Claude/side-session-notes/local_0a1b2c3d-1/`",
         "    - and /Users/alice/x",
     ]);
     let problems = private_text(34, &private);
