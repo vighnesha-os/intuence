@@ -1113,8 +1113,14 @@ const CONTROLS: &[Control] = &[
         file: MAPPING,
         from: "            .saturating_add(units.saturating_mul(self.interval));\n",
         to: "            .wrapping_add(units.saturating_mul(self.interval));\n",
-        harnesses: &["mapping::proofs::charge_spends_whatever_it_is_told"],
-        expect: &["charge spends the units, saturating"],
+        harnesses: &[
+            "mapping::proofs::charge_spends_whatever_it_is_told",
+            "mapping::proofs::a_window_allows_its_burst_and_its_rate",
+        ],
+        expect: &[
+            "charge spends the units, saturating",
+            "the window's credit stays behind",
+        ],
     },
     Control {
         name: "reserve-not-busy",
@@ -1143,11 +1149,13 @@ const CONTROLS: &[Control] = &[
         ],
         expect: &["reserve: an ended process, the limit, then another mapping"],
     },
+    // A longer mapping taken for a shorter request (the review's R168-1: dropping the pages'
+    // test would leave `pages` unused, which Clippy refuses).
     Control {
-        name: "begin-ignores-the-pages",
+        name: "begin-takes-a-longer-mapping",
         file: MAPPING,
         from: "            .find(|r| r.base == base && r.pages == pages)\n",
-        to: "            .find(|r| r.base == base)\n",
+        to: "            .find(|r| r.base == base && r.pages >= pages)\n",
         harnesses: &["mapping::proofs::begin_takes_exactly_a_whole_idle_mapping"],
         expect: &["begin: exactly a whole mapping, and should_wait while another holds it"],
     },
@@ -1177,6 +1185,75 @@ const CONTROLS: &[Control] = &[
         to: "",
         harnesses: &["mapping::proofs::close_gives_every_object_back_and_takes_no_more"],
         expect: &["close: none left, and none to come", "after close, no room"],
+    },
+    // From the review of item 168 (R168-2, R168-4, R168-8): D5's first step, each operation
+    // R3 and R4 read, the invariant's own assertion, the induction's base, and `user_run`.
+    Control {
+        name: "room-limit-before-ended",
+        file: MAPPING,
+        from: "        if self.closed {\n            Err(Error::InvalidArgs)\n        } else if self.records.len() >= self.limit {\n            Err(Error::Limit)\n",
+        to: "        if self.records.len() >= self.limit {\n            Err(Error::Limit)\n        } else if self.closed {\n            Err(Error::InvalidArgs)\n",
+        harnesses: &[
+            "mapping::proofs::reserve_beside_none",
+            "mapping::proofs::get_room_and_overlaps_read_the_records",
+        ],
+        expect: &[
+            "reserve: an ended process, the limit, then another mapping",
+            "room: an ended process, then the limit",
+        ],
+    },
+    Control {
+        name: "made-acts-on-another",
+        file: MAPPING,
+        from: "        if let Some(r) = self.records.iter_mut().find(|r| r.base == base) {\n            r.busy = false;\n",
+        to: "        if let Some(r) = self.records.iter_mut().find(|r| r.base != base) {\n            r.busy = false;\n",
+        harnesses: &["mapping::proofs::made_end_and_remove_act_on_their_own_record"],
+        expect: &["made: that record idle, nothing else"],
+    },
+    Control {
+        name: "end-leaves-it-busy",
+        file: MAPPING,
+        from: "            r.allow = allow;\n            r.busy = false;\n",
+        to: "            r.allow = allow;\n",
+        harnesses: &["mapping::proofs::made_end_and_remove_act_on_their_own_record"],
+        expect: &["end: that record idle with what it now allows, nothing else"],
+    },
+    Control {
+        name: "get-says-idle",
+        file: MAPPING,
+        from: "            .map(|r| (r.pages, r.allow, r.busy))\n",
+        to: "            .map(|r| (r.pages, r.allow, false))\n",
+        harnesses: &["mapping::proofs::get_room_and_overlaps_read_the_records"],
+        expect: &["get: the record at base"],
+    },
+    // Over another mapping taken: R1 asserts the invariant first, and this shows it can fail.
+    Control {
+        name: "reserve-over-another",
+        file: MAPPING,
+        from: "        if self.overlaps(base, pages) {\n            return Err((Error::InvalidArgs, object));\n        }\n",
+        to: "",
+        harnesses: &[
+            "mapping::proofs::reserve_beside_one",
+            "mapping::proofs::reserve_beside_two",
+            "mapping::proofs::reserve_beside_three",
+        ],
+        expect: &["the mappings stay whole"],
+    },
+    Control {
+        name: "new-starts-closed",
+        file: MAPPING,
+        from: "            closed: false,\n",
+        to: "            closed: true,\n",
+        harnesses: &["mapping::proofs::new_mappings_are_empty_open_and_whole"],
+        expect: &["new: no records, open, at its limit"],
+    },
+    Control {
+        name: "user-run-takes-no-pages",
+        file: MAPPING,
+        from: "    if pages == 0 {\n        return None;\n    }\n    user_range_end(base, pages)?;\n",
+        to: "    user_range_end(base, pages)?;\n",
+        harnesses: &["mapping::proofs::user_run_is_exactly_a_user_run"],
+        expect: &["user_run: exactly a user run, as given"],
     },
 ];
 
