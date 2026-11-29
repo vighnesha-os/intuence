@@ -969,6 +969,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - A contract first.
       - Then an amendment to ADR-0020 for the owner's acceptance, before it ships: Amendment 1 rejected (iv) for the same-cache case, since it changes the tick's step and delays a pull by up to a tick.
       - Its cost (ADR-0018 V3), a change to the tick's step, is stated with its results.
+      - Its contract checks whether (iv)'s kicked pass, which can arrive while the source is still in its tick trap, meets the source's queue lock there, as TASKS item 203 found for the periodic pull's look.
 199. **The drivers bound what the device reports (TASKS item 153's device parsers' remarks; CLAUDE.md §1's shared driver contracts). Numbered by the coordinating session on 2026-11-29; batch 13.**
     - **Why:** two driver paths take values the device writes with fewer checks than they could:
       - `virtqueue::free_chain` follows each descriptor's `next`, which the device can write. It is bounded and stops at a free descriptor, but it can free a descriptor of another chain still in flight. `virtionet` does not call it today.
@@ -994,12 +995,8 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - CI run 46271949621 failed "boots on a real CPU (ubuntu-24.04)", on an Intel Xeon 6975P-C runner under KVM, on the sparse machine with `-cpu max`: three processors, CPU 0 alone in its package.
       - "Each held two" ended at `[3, 1, 2]`, CPU 0 holding 4 with its boot flow against a bound of 3. Its periodic pull looked on 8,997 busy ticks, found a victim worth a look 376 times, was skipped as busy 375 times, and pulled once.
       - The same job on `dd6a18bc` (run 46249215369, an AMD EPYC 9V45 runner) passed, every three-processor case reaching `[2, 2, 2]` with at most one look skipped as busy.
-      - The coordinating session's reading, unconfirmed: the boot flow's yields during the case keep CPU 0's queue lock held at almost every one-try look. So the bound ruled for TASKS item 99's D1 has a timing window after all.
-    - **What:** a contract first, then:
-      - the cause, confirmed from the log and the code;
-      - the fix, in the case or in the pull;
-      - a control that reproduces the shape under TCG;
-      - a check of the other cases that may share the exposure.
+      - The cause, read from the code and the counts by lane A's contract: every processor starts its periodic timer just after `GO`, with one count, so all ticks fall within microseconds of each other. A look made at the looker's tick, with one try at the source's lock, then lands inside the source's own tick trap at nearly every tick, or at nearly none, for a whole boot. The coordinating session's first reading, the boot flow's yields, was wrong: a yield is charged as a tick, and the same shape appears where the source runs no boot flow.
+    - **What:** the processors' ticks staggered: processor *i* of *n* starts its periodic timer *i*·T/*n* after it sees `GO`, timed on its own TSC. Nothing changes on the switch or tick path. A control holds the source's lock 1.5 ms at its tick, caught before and passed after. The energy cost of ticks that no longer coincide is recorded, unmeasured.
 
 ## Waiting on the owner
 
