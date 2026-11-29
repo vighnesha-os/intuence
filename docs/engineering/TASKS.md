@@ -937,6 +937,38 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - limits `boot_info_abi` to u16.
 
       `READINGS.md` and `VERDICT.md` record the decisions. D164-4, D164-6 and D164-7 leave `known-disagreements`.
+192. **Kani proofs of `origin-paging`'s `layout.rs` (CLAUDE.md §73; TASKS item 156's question Q1). Numbered by the coordinating session on 2026-11-28; batch 13.**
+    - **Why:** TASKS item 156 proves `lib.rs`'s operations only. `layout.rs` holds ADR-0004's address-space layout and the builder that the loader and the kernel both use, and no proof covers it.
+    - **What:** Kani harnesses, each with a control, for the layout's arithmetic, `place`, `table_frames`, `framebuffer_mapping`, `segment_access` and `build`, within item 156's memory budget: 7.5 GB on the development Mac, raised only on CI's measured figure under 8 GB.
+193. **Panic counts and lints for the five crates linked into the kernel or the loader that deny none (TASKS item 160's clearance). Numbered by the coordinating session on 2026-11-29; with TASKS item 160's later stages.**
+    - **Why:** `cargo xtask panic-counts` counts the panic lints' findings in the kernel's three crates and the UEFI loader. `origin-spcr`, `origin-boot-info`, `origin-syscalls`, `origin-directory` and `origin-version` are linked into them too, and deny none of those lints.
+    - **What:** the counts include them, and they follow item 160's stages.
+194. **TASKS item 98's kick case judges `local >= 1` independently of CPU 0's timing (TASKS item 99's `boot-matrix` run 1). Numbered by the coordinating session on 2026-11-29; lane A of batch 12, if it fits, else batch 13.**
+    - **Why:** in one of TASKS item 99's four `boot-matrix` runs, the kick case failed on the 67-processor machine: "blocked 8, 0 of them on CPU 0". Twelve diagnostic boots of its window found no periodic pull in it, and every move off CPU 0 was the idle pull's. So the condition depends on how soon CPU 0 runs a wakee, not only on the kernel.
+    - **What:** the contract chooses between pinning one wakee to CPU 0 and counting "all pulled" as an outcome of its own. The case's controls are still caught.
+195. **Kani for `map`, `map_large` beyond its refusal, `split_large`, and `translate` over four tables (TASKS item 156's limits). Numbered by the coordinating session on 2026-11-29; once a model, or a Kani or CBMC release, fits the budget.**
+    - **Why:** every form TASKS item 156 tried went past its budget: 7.5 GB on the development Mac, raised only on CI's measured figure under 8 GB.
+    - **What:** those harnesses, each with a control.
+196. **`TablePool::extend` refuses a run whose end passes 2^64 (TASKS item 156's review, R156-7). Numbered by the coordinating session on 2026-11-29; lane B of batch 12 after TASKS item 177, if the batch is open, else batch 13.**
+    - **Why:** `extend` accepts a run of frames that wraps past 2^64. Item 156's review found it in older code; item 156 itself changed `lib.rs`'s comments only.
+    - **What:** the refusal, with a host test and a control.
+197. **`map` and `map_large` refuse a user leaf in the kernel half (TASKS item 156's review, R156-9). Numbered by the coordinating session on 2026-11-29; with TASKS item 196.**
+    - **Why:** a user leaf mapped in the kernel half sets USER on the kernel's PML4 entry. `map_user` refuses the kernel half; `map` and `map_large` do not.
+    - **What:** both refuse it, with host tests and a control.
+198. **The ask that judges, with the source holding the thread back at its next tick (owner item 408; TASKS items 99 and 148; ADR-0020 Amendment 1). Numbered by the coordinating session on 2026-11-29; the next scheduling batch.**
+    - **Why:**
+      - Across a last-level cache, today's kernel leaves two threads that alternate where they are, with or without the ask (R98-1).
+      - TASKS item 99's hold stops the periodic pull on every processor while an idle processor meets only cache-hot candidates across a cache. On parts with several last-level caches, such as two-CCD Zen 5 and multi-CCD servers, that may be the common state.
+      - Candidate (a), as `### 99.` writes it, relieves such a pair only when the first asker's ask reaches the source at least H after the source's tick (item 148's F4).
+    - **What:**
+      - An idle processor beyond the cache asks for a thread refused only as cache-hot: Amendment 1's trigger gains that case, and its third bound is relaxed for it alone.
+      - Item 148's option (iv): a source that such an ask finds with the thread still hot notes it. At its next tick it judges the thread cold, leaves it waiting and published, and the tick's kick tells an idle processor across the cache.
+      - A proof case, "two alone" across a cache, on QEMU's two-package machine, with a control.
+      - The hold is removed only if the proof cases pass without it.
+    - **How:**
+      - A contract first.
+      - Then an amendment to ADR-0020 for the owner's acceptance, before it ships: Amendment 1 rejected (iv) for the same-cache case, since it changes the tick's step and delays a pull by up to a tick.
+      - Its cost (ADR-0018 V3), a change to the tick's step, is stated with its results.
 
 ## Waiting on the owner
 
