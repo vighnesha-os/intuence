@@ -12,14 +12,17 @@
 //! processor online has passed the scheduler's start (`GO`), marked itself active, started its
 //! periodic timer and idles with interrupts on (`sched::run_ap`), and the boot processor has done
 //! the same (`sched::prove`), so a thread spawned on any of them runs. [`run`] checks the last one's
-//! mark itself before it spawns.
+//! mark itself before it spawns, and settles the scheduler first, so that no stack is left to
+//! reclaim: a reclaim's shootdown would wait on the processor the double fault stops. Its own
+//! wait yields and reaps nothing.
 //!
 //! **What happens.** A kernel thread on the last processor online (the boot processor, on a
-//! machine with one) recurses on its own stack, a `GuardedStack` of `sched::THREAD_STACK` bytes
-//! with unmapped space below it. Its frames are under a page, so its first access past the stack's
-//! bottom is a call's push or a frame's write with RSP already in the unmapped page. The page
-//! fault's delivery must push its frame at that RSP (in 64-bit mode SS:RSP is always pushed, onto a
-//! stack aligned down to 16 bytes: Intel SDM 325384-093, Vol. 3A §7.14.2), which faults again. A
+//! machine with one) recurses with interrupts off on its own stack, a `GuardedStack` of
+//! `sched::THREAD_STACK` bytes with unmapped space below it. Its frames are under a page, so its
+//! first access past the stack's bottom is a call's push or a frame's write with RSP already in the
+//! unmapped page. The page fault's delivery must push its frame at that RSP (in 64-bit mode SS:RSP
+//! is always pushed, onto a stack aligned down to 16 bytes: Intel SDM 325384-093, Vol. 3A
+//! §7.14.2), which faults again. A
 //! page fault during a page fault's delivery is a double fault (SDM §7.15, Event 8, Table 7-5; AMD
 //! APM 24593 rev. 3.46, §8.2.9, Table 8-3). The #DF gate names IST1, so the processor loads RSP
 //! from the TSS's IST1 and pushes the double fault's frame there (SDM §7.14.5 and §10.7; APM
@@ -96,7 +99,7 @@ mod boot {
     use core::fmt::Write as _;
     use core::hint::black_box;
     use core::ptr;
-    use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use core::sync::atomic::{AtomicBool, AtomicU64, Ordering, compiler_fence};
 
     use origin_frame::stack;
     use origin_frame::trap::ExceptionReport;
@@ -145,6 +148,15 @@ mod boot {
         if !active {
             fail(com1, format_args!("CPU {n}'s scheduler is not running"));
         }
+        // Nothing left to reap, on any processor, before the thread's processor stops answering:
+        // a stack reclaimed after the double fault would wait for a shootdown it never answers,
+        // and say so after the last line (the review's finding 1).
+        if sched::settle(tsc_hz).is_err() {
+            fail(
+                com1,
+                format_args!("the scheduler did not settle before the spawn"),
+            );
+        }
         TARGET.store(n as u64 + 1, Ordering::Release);
         let _ = writeln!(
             com1,
@@ -155,11 +167,14 @@ mod boot {
         if sched::spawn(target, overflow, 0).is_err() {
             fail(com1, format_args!("cannot spawn on CPU {n}"));
         }
-        sched::yield_until(
-            || REPORTED.load(Ordering::Acquire) || CAME_BACK.load(Ordering::Acquire),
-            tsc_hz,
-            WAIT_SECONDS,
-        );
+        // The wait yields, so that on one processor the thread runs, and reaps nothing.
+        let done = || REPORTED.load(Ordering::Acquire) || CAME_BACK.load(Ordering::Acquire);
+        let start = cpu::rdtsc();
+        let limit = tsc_hz.saturating_mul(WAIT_SECONDS);
+        while !done() && cpu::rdtsc().wrapping_sub(start) < limit {
+            sched::yield_now();
+            cpu::interrupt_window();
+        }
         if REPORTED.load(Ordering::Acquire) {
             // The report was the last line: nothing more is printed.
             cpu::halt();
@@ -173,9 +188,18 @@ mod boot {
                 ),
             );
         }
+        if FIRST.load(Ordering::Relaxed) == 0 {
+            fail(
+                com1,
+                format_args!("the thread did not start within {WAIT_SECONDS} s"),
+            );
+        }
         fail(
             com1,
-            format_args!("no double fault within {WAIT_SECONDS} s"),
+            format_args!(
+                "no double fault within {WAIT_SECONDS} s, {} levels down",
+                LEVELS.load(Ordering::Relaxed)
+            ),
         );
     }
 
@@ -185,7 +209,10 @@ mod boot {
         cpu::halt()
     }
 
-    /// The thread: records its first frame, then recurses until its stack runs out.
+    /// The thread: records its first frame, then recurses until its stack runs out, with
+    /// interrupts off, so that no interrupt's frames take the stack's last bytes and the fault is
+    /// the recursion's own (the review's finding 2). A page fault and a double fault are not
+    /// masked by it.
     extern "sysv64" fn overflow(_: u64) -> ! {
         let first = 0u8;
         // Read by the double-fault handler on this processor, after this store in program order.
@@ -193,7 +220,7 @@ mod boot {
             ptr::from_ref(black_box(&first)).addr() as u64,
             Ordering::Relaxed,
         );
-        let _ = black_box(descend(black_box(0)));
+        let _ = black_box(cpu::without_interrupts(|| descend(black_box(0))));
         sched::finish(|| CAME_BACK.store(true, Ordering::Release))
     }
 
@@ -203,7 +230,12 @@ mod boot {
     #[inline(never)]
     fn descend(level: u64) -> u64 {
         let pad = black_box([level.to_le_bytes()[0]; PAD]);
-        DEEPEST.store(ptr::from_ref(&pad).addr() as u64, Ordering::Relaxed);
+        // The address is taken through `black_box`, so the local's bytes are in memory there
+        // first, and the fence keeps the records after them: a level whose local faults is never
+        // the one recorded (the review's finding 7).
+        let here = ptr::from_ref(black_box(&pad)).addr() as u64;
+        compiler_fence(Ordering::SeqCst);
+        DEEPEST.store(here, Ordering::Relaxed);
         LEVELS.store(level, Ordering::Relaxed);
         if level >= LIMIT {
             return 0;
@@ -223,10 +255,10 @@ mod boot {
         let mut com1 = Console::urgent();
         let probe = 0u8;
         let here = ptr::from_ref(black_box(&probe)).addr() as u64;
-        let tops = (0..stack::MAX_PROCESSORS).filter_map(|index| {
-            let top = cpu::interrupt_stack_tops(CpuIndex::new(index)?)?[0];
-            Some((index, top))
-        });
+        // Every processor's index, which are dense from 0 (the review's finding 8).
+        let tops = (0..stack::MAX_PROCESSORS)
+            .map_while(CpuIndex::new)
+            .filter_map(|cpu| Some((cpu.get(), cpu::interrupt_stack_tops(cpu)?[0])));
         let held = holding(here, cpu::IST_STACK_SIZE as u64, tops);
         let target = TARGET.load(Ordering::Acquire).checked_sub(1);
         let ok = held.count == 1 && target == Some(held.cpu as u64);

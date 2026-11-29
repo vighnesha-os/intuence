@@ -51,6 +51,19 @@ pub(crate) const FILES: &[(&str, &str)] = &[
     ),
 ];
 
+/// The function that gives the flag, which only [`CONFIG_FILES`] may name (F1, the review's
+/// finding 6): a build that called it would carry the flag without naming it.
+pub(crate) const CONFIG_FN: &str = "stack_overflow_config";
+
+/// The files that may name [`CONFIG_FN`].
+pub(crate) const CONFIG_FILES: &[(&str, &str)] = &[
+    ("developer-tools/xtask/src/toolchain.rs", "its definition"),
+    (
+        "developer-tools/xtask/src/stack_overflow.rs",
+        "its one caller",
+    ),
+];
+
 /// The processor counts of the two boots: the last processor is the thread's.
 const MACHINES: [u32; 2] = [4, 1];
 
@@ -113,12 +126,13 @@ pub(crate) fn boot(base: &Settings) -> Result {
     Ok(())
 }
 
-/// The label of the boot on `cpus` processors, which `ORIGIN_BOOT_TEST_ONLY` matches.
+/// The label of the boot on `cpus` processors, which `ORIGIN_BOOT_TEST_ONLY` matches. It has no
+/// comma, which the filter splits on (the review's finding 4).
 fn label(cpus: u32) -> &'static str {
     if cpus == 1 {
-        "stack overflow, 1 processor"
+        "stack overflow on 1 processor"
     } else {
-        "stack overflow, 4 processors"
+        "stack overflow on 4 processors"
     }
 }
 
@@ -191,20 +205,26 @@ fn markers(cpus: u32, cpu: u32) -> Vec<String> {
     ]
 }
 
-/// The whole boot: QEMU did not reset the machine, and [`check_text`] on its serial output.
+/// The whole boot, as [`check_boot`] judges it.
 fn check(done: &Completed, settings: &Settings) -> Result {
-    if done.exited {
+    check_boot(done.exited, &done.serial, settings.topology)
+}
+
+/// QEMU did not reset the machine, which under `-no-reboot` ends it, and [`check_text`] on its
+/// serial output. A triple fault before the double-fault report's lines fails the boot earlier,
+/// as a QEMU that exited before its markers; this is for one after them.
+fn check_boot(exited: bool, serial: &str, topology: Topology) -> Result {
+    if exited {
         return Err(
             "QEMU exited by itself: under -no-reboot that is the machine resetting, as a triple fault does when a double fault cannot be delivered".into(),
         );
     }
-    let Topology::Plain(cpus) = settings.topology else {
+    let Topology::Plain(cpus) = topology else {
         return Err(format!(
-            "boot-stack-overflow boots plain machines only, not {:?}",
-            settings.topology
+            "boot-stack-overflow boots plain machines only, not {topology:?}"
         ));
     };
-    check_text(&done.serial, cpus)
+    check_text(serial, cpus)
 }
 
 /// After the first line of this build: exactly one exception report, the double fault's, the
@@ -348,6 +368,22 @@ mod tests {
         // The four-processor boot's report on CPU 0's stack.
         let text = passing(4).replace("on CPU 3's double-fault", "on CPU 0's double-fault");
         assert!(check_text(&text, 4).unwrap_err().contains("no line with"));
+    }
+
+    #[test]
+    fn a_machine_that_reset_or_is_not_plain_fails_whatever_it_printed() {
+        let text = passing(4);
+        assert_eq!(check_boot(false, &text, Topology::Plain(4)), Ok(()));
+        assert!(
+            check_boot(true, &text, Topology::Plain(4))
+                .unwrap_err()
+                .contains("QEMU exited by itself")
+        );
+        assert!(
+            check_boot(false, &text, Topology::Smt)
+                .unwrap_err()
+                .contains("plain machines only")
+        );
     }
 
     #[test]
