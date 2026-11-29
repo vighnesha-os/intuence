@@ -1336,6 +1336,25 @@ const CONTROLS: &[Control] = &[
         harnesses: &["frames::proofs::new_frees_exactly_the_owned_frames"],
         expect: &["new keeps the map and the bitmap it is given"],
     },
+    // The heap's table (the review's R177-4): moved into a longer copy of the same entries, which
+    // no older check sees while the step adds no slab: first in `free`, and in `allocate`'s
+    // large-run branch.
+    Control {
+        name: "heap-free-grows-its-table",
+        file: HEAP,
+        from: "    ) -> Result<(), HeapError> {\n        let page = addr & !(PAGE - 1);\n",
+        to: "    ) -> Result<(), HeapError> {\n        let mut longer = alloc::vec![Slab::ZERO; self.slabs.len() + 1];\n        longer[..self.slabs.len()].copy_from_slice(self.slabs);\n        self.slabs = longer.leak();\n        let page = addr & !(PAGE - 1);\n",
+        harnesses: &["heap::proofs::free_takes_back_only_a_live_block"],
+        expect: &["the step keeps the slab table new set"],
+    },
+    Control {
+        name: "heap-allocate-grows-its-table-for-a-run",
+        file: HEAP,
+        from: "            Plan::Run { pages, align } => {\n",
+        to: "            Plan::Run { pages, align } => {\n        let mut longer = alloc::vec![Slab::ZERO; self.slabs.len() + 1];\n        longer[..self.slabs.len()].copy_from_slice(self.slabs);\n        self.slabs = longer.leak();\n",
+        harnesses: &["heap::proofs::allocate_keeps_the_heap_whole"],
+        expect: &["the step keeps the slab table new set"],
+    },
 ];
 
 /// The check Kani 0.68.0 reports for a panic whose message core formats at run time, as a

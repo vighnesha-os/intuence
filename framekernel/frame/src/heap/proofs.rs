@@ -19,12 +19,13 @@
 //! the invariant holds after it, with the method's own postcondition. By induction on the
 //! number of calls, it then holds after any sequence of calls of the methods so covered,
 //! within the bounds below. The induction also rests on each step leaving the slab table where
-//! `new` put it, the same storage of the same length, since every harness starts from a table of
-//! 2 entries. That needs no assertion of its own: safe code can change the slice only by
-//! shrinking it, since the harness gives it no other storage, and [`table`] reads both entries
-//! by index, so a shrunk table fails the harness's bounds check. TASKS item 177 showed it, with a
-//! shrinking plant in `allocate` and in `free`, each caught that way. Every `&mut self` method of
-//! `Heap` is covered:
+//! `new` put it, since every harness starts from a table of 2 entries. `origin-frame` links
+//! `alloc`, so safe code could replace the table with a longer copy of the same entries, which
+//! no older check sees (the review of TASKS item 177, R177-4; its prototype's turn 3 showed it
+//! with a plant in `free` and in `allocate`'s large-run branch). So each step's harness asserts,
+//! right after the call, that the table is the same storage, by address and length
+//! ([`keeps_table`]; TASKS item 177). A shrunk table would also fail [`table`]'s reads of both
+//! entries. Every `&mut self` method of `Heap` is covered:
 //!
 //! | Method | Harness |
 //! |---|---|
@@ -219,6 +220,16 @@ fn any_heap(storage: &mut [Slab; SLABS]) -> Heap<'_> {
             large_pages,
         },
     }
+}
+
+/// Asserts that a step left the slab table where `new` put it: the same storage, by address and
+/// length (`slabs`, taken before the step), so that the next step starts from a state
+/// [`any_heap`] covers: the induction's premise (TASKS item 177; R177-4).
+fn keeps_table(h: &Heap<'_>, slabs: (*const Slab, usize)) {
+    kani::assert(
+        core::ptr::eq(h.slabs.as_ptr(), slabs.0) && h.slabs.len() == slabs.1,
+        "the step keeps the slab table new set",
+    );
 }
 
 /// A page source that keeps the contract the heap relies on (the module's documentation),
@@ -535,7 +546,9 @@ fn allocate_keeps_the_heap_whole() {
     let align: u64 = kani::any();
     // A block's frame is the one request the heap checks against its slabs.
     source.may_alias = matches!(plan(size, align), Some(Plan::Block(_)));
+    let slabs = (h.slabs.as_ptr(), h.slabs.len());
     let result = h.allocate(&mut source, size, align);
+    keeps_table(&h, slabs);
     let after = table(&h);
     match (plan(size, align), result) {
         (_, None) => {
@@ -611,7 +624,9 @@ fn free_takes_back_only_a_live_block() {
     let size: u64 = kani::any();
     let align: u64 = kani::any();
     let page = addr & !(PAGE - 1);
+    let slabs = (h.slabs.as_ptr(), h.slabs.len());
     let result = h.free(&mut source, addr, size, align);
+    keeps_table(&h, slabs);
     let after = table(&h);
     match (plan(size, align), result) {
         (_, Err(e)) => {
