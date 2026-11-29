@@ -7011,3 +7011,145 @@ The only later change to the targets' code is one comment's section numbers. CI'
 **Follow-ups.**
 - The kernel's device parsers, this item's next piece: `nvme`, `virtio` and `virtqueue` through the kernel library's host build, and `origin_frame::pci` under the coordinating session's condition (Q9).
 - TASKS items 187 and 188, as ruled.
+
+### 153, the device parsers. The kernel's parsers of what a device hands it, fuzzed through the kernel library's host build (CLAUDE.md §72; rows S72-05 and S73-12)
+
+Built by batch 12's lane D on `claude/b12-lane-d-t153-devices`. It was cut at `10c4ab99057e4b3b6794cd0640c01f5b2b54d7d3`, the crates part's cleared tip. It is the second piece of this item's line: "PCIe capability lists, NVMe's Identify data and completions, and the virtio network device's descriptors".
+
+**The contract and its rulings.** Both are in the coordination notes, in `t153-devices-contract.md`. The coordinating session ruled Q1 to Q9 on 2026-11-29.
+
+**The host build (Q4, Q9).**
+- **The harness's one new dependency:** `framekernel`, by path. Its library forbids `unsafe` at its root and depends on no ONBF crate.
+- **The fuzz workspace's lock:** it gains six internal crates (`framekernel`, `origin-frame`, `origin-sync`, `origin-abi`, `origin-directory` and `origin-syscalls`) and no external one.
+- **Q9's condition holds for each target:** every function it reaches is in a file that forbids `unsafe`, or is the target's own implementation of `ConfigSpace` or `RingMemory`.
+  - `nvme.rs`, `virtio.rs` and `virtqueue.rs` reach outside their own files only into `pci.rs`.
+  - `pci.rs` reaches outside itself only into `origin_boot_info::overlaps_ram`, whose crate forbids `unsafe`.
+
+**What was built.** Four harness modules (`tests/fuzz/harness/src/`) and their targets. The judges are written again from the specifications and the modules' documentation, not imported, each with a negative test.
+- **`nvme`:** the input's first byte chooses one of five layouts:
+  - the registers, followed by a run of completions fed to a queue pair of the driver's size;
+  - an Identify Controller page;
+  - a Namespace List;
+  - an Identify Namespace page;
+  - a command for the guard every command passes (TASKS item 171), with the PRPs. These are the kernel's own values, as the coordinating session ruled (Q3).
+
+  The judges are N1 to N6 and G1 to G3. G2 states apart from G1 that an accepted Write lies inside the marked partition's namespace and blocks.
+- **`virtio`:** configuration space, six BARs, the features, a notification offset, the net configuration and a packet header. The judges are V1 to V4. V2 re-walks the capability list (virtio 1.1 §4.1.4), and checks that every offset read is dword-aligned and below 100h.
+- **`virtqueue`:** the descriptor table, available ring and used ring, each exactly the size its queue needs. They are driven the way `virtionet` drives them and through the library's chain API. A hostile device may write anywhere in them. The judges are R1 to R5.
+  - **R2:** every `RingMemory` access lies inside the ring's memory. The kernel's own implementation is volatile access to DMA memory.
+  - **R4:** `free_chain` frees exactly what its documented walk reaches.
+- **`pci`:** up to four functions on buses 0 to 3, and an MCFG. The target's `ConfigSpace` keeps only what a device keeps: a command register with writable bits and RW1C status, and BARs with sizing masks. The judges are P1 to P7.
+  - **P4:** no BAR is written all ones until the code's last command-register write turned decoding off, decoding is not turned back on while a BAR holds the probe, and every BAR and the command register are restored. A BAR's probe ends when the code writes back what the BAR held, even all ones (see below).
+  - **P5:** `validate_bars`' refusals as an independent statement of its rules.
+- **Seeds:** written from fixed bytes by `examples/seeds_devices.rs` (13, 5, 7 and 4), and kept current by a test.
+- **Dictionary:** none.
+- **xtask and CI:** `cargo xtask fuzz` lists the four targets after `spcr`, and CI's `fuzz` matrix gains four lines.
+
+**What the targets found.** No run found a defect in the kernel's code. One run found an error in a judge, P4 (below). Two defects in the kernel's code were found by the review (its S3 and S4), checked against the code here, put to the coordinating session as findings F1 and F2 (Q6), and fixed as it ruled, each in its own commit.
+- **F1. virtio's capability walk stopped at a pointer whose reserved low bits were set.**
+  - **Where:** `framekernel/src/virtio.rs`, `find_caps`. It took the Capabilities Pointer at 34h and each Next pointer whole, and stopped at one whose low two bits were set.
+  - **The rule:** PCI Local Bus 3.0 §6.7 marks those two bits reserved and has software mask them off. The kernel's other walk, `pci::capabilities`, masks them with FCh. §6.7 was not re-read on 2026-11-29: PCI-SIG's specifications are members-only, and none is in the repository.
+  - **Input:** configuration space with status bit 4 set, the byte at 34h = 41h, and valid common, notification, ISR and device structures chained from 40h. `pci::capabilities` walked it; `find_caps` returned no structures, so virtio-net would report its modern capabilities missing and not bind. That failed safe: nothing was mis-parsed.
+  - **Fix:** both pointers masked with FCh, and the alignment stop dropped. The host test `reserved_pointer_bits_are_masked_as_the_pci_walk_masks_them` gives that input and checks that `find_caps` finds all four structures and that `pci::capabilities` walks the same offsets. V2's judge masks too, and virtio seed 4 sets the reserved bits.
+- **F2. The NVMe guard let a Write or Flush to NSID 0 or the broadcast NSID through when the marked partition named it.**
+  - **Where:** `framekernel/src/nvme.rs`, `permitted`. On an I/O queue, a Write or Flush passed when its NSID equalled the `Writable`'s. The documented promise of never the broadcast NSID FFFFFFFFh held only while the caller's `Writable` named a real namespace. In the kernel's flow it does, since `Writable` comes from the Active Namespace List and `active_namespaces` refuses FFFFFFFEh and FFFFFFFFh, so no boot reached it.
+  - **Input:** `permitted(&Command::flush(0, 0xFFFF_FFFF), false, Some(Writable { nsid: 0xFFFF_FFFF, first: 0, last: 9 }))` returned `Ok(())`, and so did a Write inside that span.
+  - **Fix:** `permitted` now refuses a Write or Flush naming NSID 0h or FFFFFFFFh first, whatever `Writable` says, with a new `Refusal::NotOneNamespace` (Base 2.4 §3.2.1, read in the local copy on 2026-11-29). Its documentation says the guard holds that promise itself. `Writable::contains` documents that a run reaching block 2⁶⁴−1 is never inside (NVM Command Set 1.3 Figure 123). The host test `the_guard_refuses_nsid_0_and_the_broadcast_nsid_itself` covers both NSIDs, with Write and Flush, and with the `Writable`'s NSID set to each. Until the fix, the target drew the partition's NSID from 1 to FFFFFFFDh, as the kernel's flow builds it; it now draws every value, and G2's negative test `a_broadcast_flush_let_through_fails_g2` stays.
+- **P4's first form failed correct code: an error in the judge, not a finding.**
+  - **Found by:** the `pci` target's 60 s run on F2's commit, at 12 s.
+  - **Input:** function 01:07.0 with I/O decoding on, and BAR5 holding FFFFFFFFh before sizing. The smallest minimized form has BAR0 holding it instead.
+  - **What happened:** `size_bars` wrote the probe, read the mask, wrote back what the BAR held, and then restored the command register. That is PCI Local Bus 3.0 §6.2.5.1's sizing sequence, as the module cites it. The judge took every all-ones write for the probe, so it read the write-back as the probe left in place.
+  - **Fix, in the judge only:** P4 now remembers what each BAR held when its probe was written, and writing that back ends the probe. The host test `a_bar_that_held_all_ones_written_back_passes_p4` gives the found input's shape, and fails against P4's first form. The negative test `a_probe_written_twice_and_left_fails_p4` shows that a second all-ones write to a BAR that held something else does not end the probe. The found input and its 14 minimized forms replay clean.
+  - **Recorded:** in `t153-devices-findings.md`. The fix was made without a ruling, since it corrects the judge, not the code under test.
+
+**Review (Q9).** One independent AI review: a subagent read the four modules, the targets, `devices.rs`, `seeds_devices.rs` and the kernel files the contract lists, and built and ran nothing. No person has reviewed this piece.
+- **What it read beyond its limits:** the first 80 lines of `tests/fuzz/Cargo.toml` and two more stretches of the harness's `lib.rs`, both files Q1 allows. It also listed `tests/fuzz/` and the harness's `src/*.rs` with their line counts, which shows names, not contents. It opened none of the files the clean room forbids.
+- **Blocking, both in the judges, both answered:**
+  - **B1:** the two guard judges disagreed about a run ending at block 2⁶⁴−1, so the target would have reported correct code. No namespace has that block (NSZE is at most 2⁶⁴−1), so both judges now refuse such a run, as `Writable::contains` does, and its documentation now says so (F2's commit).
+  - **B2:** P7 required Bus Master Enable to read off after a refusal, even where the bit is read-only and on. P7 now judges only the writable bits.
+- **Should-fix:**
+  - **S1:** P4 now follows each BAR from its all-ones write until it is written back, and fails a command write that turns decoding on meanwhile.
+  - **S2:** functions now sit on buses 0 to 3, and a new seed puts an endpoint behind two bridges, so `bridges_above`'s walk and a multi-level `open_bus_master` are reached.
+  - **S3:** finding F1 below.
+  - **S4:** finding F2 below.
+  - **S5:** R4 now checks that `add_chain` changes nothing outside the new chain, and that `free` refuses every descriptor the model holds free, not only the free list's count.
+  - **S6:** a mode byte now runs the kernel's own configuration: rings in a whole 4,096-byte page, as `DeviceMem` gives them, and the transmit queue's free list of four descriptors. R2 now checks alignment.
+  - **S7:** negative tests added for G2, R3 inside `reap`, R4's checks of `free_chain` and `add_chain`, P4's restore and sizing, P3's MSI-X and Transactions Pending, and P7's `bridges_above` and `enumerate`.
+  - **S8:** P1's and V2's bounds now panic inside the accessors, so a walk that never ends fails its judge instead of reaching libFuzzer's timeout.
+- **Nits, answered:**
+  - G3's memory page is now at least 4,096 bytes, and G3 checks that PRP2 is dword-aligned (Base 2.4 §4.3.1).
+  - `complete` returns each chain once.
+  - P2 now also fails a write to a function that does not answer.
+  - The comment on the functions the bring-up keeps is corrected.
+  - The module docs give every input byte.
+  - The harness's `lib.rs` names the device targets' sources.
+  - The reserved memory BAR types 01b and 11b are documented as read the kernel's way.
+- **Nit kept as a limit:** N6 believes any submission head below the queue size, as the module does (see Limits).
+
+**Controls.** One planted defect per target, in a scratch copy of the tip and never in a commit. Each plant compiled, passed Clippy, and was reached by a hand-made input, on which the target stopped with the plant's message. On the copy's committed seeds alone (`-runs=0`), no plant was reached. Then three runs from the committed seeds, of at most 180 s each at the release profile, all at `f3f58561f1cbbb6d9c39349d01bff29ec64cc4e3`. Every run stopped at its plant, with one artifact:
+- **n:** the Active Namespace List's iterator panics on NSID BEEFh as its third entry. 2, 9 and 8 s.
+- **v:** virtio's capability walk panics on a notification multiplier of 40h at the walk's fifth step, where the seeds put the notification structure. 75, 34 and 14 s.
+- **q:** `free_chain` panics on a device-writable descriptor of 1,514 bytes freed second. 4, 3 and 1 s.
+- **p:** `size_bars` panics on a 64-bit BAR 0 that held FD10000Ch before sizing. 9, 52 and 65 s.
+
+**The first forms, on F2's commit:**
+- n was the same plant: 2, 5 and 10 s.
+- v's plant was at the walk's third step, and q's also needed the descriptor's Next flag. Both were two or more changes from any seed. v was found in 2 of 3 runs (45 and 47 s) and q in 1 of 3 (91 s); the other runs reached 180 s.
+- p's first form judged a BAR's computed size. All three of its runs stopped within 1 s at P4's first form instead (see What the targets found), so they showed nothing about the plant.
+- Each second form sits one comparison or one byte from a seed.
+
+**Runs.** All four at `f3f58561f1cbbb6d9c39349d01bff29ec64cc4e3`, in one exclusive turn on the development Mac, 2026-11-29 from 08:27 to 08:38 UTC. The setup was Rust 1.100.0 stable, cargo-fuzz 0.13.2 and `--sanitizer none`. Each ran as `cargo xtask fuzz <target> --seconds 60`, after the harness's tests and the smoke control. None found anything.
+
+| Target | Runs | Runs a second | Coverage | Features | Corpus | Peak RSS |
+|---|---:|---:|---:|---:|---:|---:|
+| `nvme` | 4,983,770 | 81,701 | 254 | 393 | 109 | 28 MB |
+| `virtio` | 4,582,992 | 75,131 | 183 | 560 | 145 | 28 MB |
+| `virtqueue` | 519,109 | 8,509 | 313 | 1,924 | 325 | 29 MB |
+| `pci` | 1,991,763 | 32,651 | 1,246 | 3,917 | 770 | 31 MB |
+
+**The rest of that turn:**
+- The fuzz workspace built with `--locked`.
+- The harness's tests: this item's 65 passed, and no other test failed.
+- Clippy: 0 diagnostics.
+- The 15 inputs of P4's first form (below) replayed clean, each with `cargo fuzz run pci <input>`.
+- **F2's commit `f8f80c10d7d75b4266d374cdf7d2268bc7159642`, exported alone:**
+  - the fuzz workspace built;
+  - its 63 tests of this item passed;
+  - Clippy gave 0 diagnostics;
+  - framekernel's `nvme` and `virtio` host tests passed, 48 of them;
+  - framekernel's Clippy gave 0 diagnostics.
+- **The new P4 test against P4's first form:** it was inserted into that export and run. It failed, naming P4.
+
+**The earlier turn, on F2's commit (06:15 UTC):** `nvme`, `virtio` and `virtqueue` ran 60 s each, clean. `pci` stopped at 12 s, on P4's first form.
+
+**The clean room.**
+- **What the harness compiles from `framekernel`:** the library's host build.
+  - **Its own modules:** the 56 that `lib.rs` declares without `#[cfg(target_os = "none")]`: `acpi_census`, `acpi_text`, `aml_proof`, `balance`, `base64`, `blockcache`, `bootproof`, `cache`, `channel`, `core_image`, `cpc`, `deflate`, `dhcp`, `dns`, `editbuffer`, `fbconsole`, `font`, `glob`, `gpt`, `handles`, `hashmap`, `hpet`, `initramfs`, `ioapic`, `json`, `klog`, `linequeue`, `mapping`, `net`, `numa`, `nvme`, `originfs`, `pin`, `program`, `ps2`, `quota`, `raster`, `report`, `ring`, `route`, `rtc`, `runqueue`, `semver`, `serial`, `spcr`, `tcp`, `testfill`, `text`, `tftp`, `timers`, `ustar`, `utf16`, `vfs`, `virtio`, `virtqueue`, `settled`.
+  - **Re-exports:** the `origin_frame` modules `lib.rs` re-exports, and `origin_paging`.
+  - **Crates pulled in through them:** `origin-abi`, `origin-acpi-tables`, `origin-aml`, `origin-boot-info`, `origin-directory`, `origin-frame`, `origin-paging`, `origin-spcr`, `origin-sync`, `origin-syscalls` and `origin-version`. None is an ONBF crate.
+  - **Not opened:** `core_image` and `program` are among them. This session opened neither, nor any other module that reads images.
+- **What this session read of it:** `lib.rs`'s module list, and the files the contract lists:
+  - the four parsers (`nvme.rs`, `virtio.rs`, `virtqueue.rs`, `frame/src/pci.rs`);
+  - the target-only callers `storage.rs`, `virtionet.rs` and `pcie.rs`;
+  - `origin-boot-info`'s region kinds and `overlaps_ram`.
+- **One exposure, while surveying:** a `grep` printed two comment lines of `framekernel/src/program.rs`. They were the line saying what it holds (programs the kernel carries in its image, citing ADR-0011 Amendment 2 and ONBF §8.3) and the line about the Loader Service at M6. That was no code, and the file has not been opened.
+- **A second exposure, during the runs:** `cargo xtask fuzz` runs the harness's whole test suite before each target. A `grep` over the `pci` run's log printed about 11 panic messages from the negative tests of the harness's `acpi` module (`harness/src/acpi.rs`, not an ONBF file). Later reads of the logs were held to libFuzzer's lines and this item's own.
+
+**Limits.**
+- **The devices are the target's own models.** `RingMemory` is a `Vec`, not the kernel's volatile access to DMA memory. `ConfigSpace` keeps only a command register with writable bits, RW1C status and BARs with sizing masks. What a real device does beyond that is not exercised.
+- **The host build, not the kernel's target.** The targets run the library as `cargo fuzz` builds it for the host, with `--sanitizer none`. The kernel's own build for `x86_64-unknown-none` is checked by `check` and the boots, not here.
+- **Judges that keep the module's documented rule, each a remark for the coordinating session, not a finding:**
+  - **N6** believes any submission head the controller reports below the queue size. Base 2.4 implies it lies between the previous head and the tail. The driver has one command outstanding a queue, so the effect is small.
+  - **`free_chain`** follows the `next` fields of the descriptors it frees, which the device can write, so a hostile device can make it free another chain's descriptors. The library promises only that the walk ends. R4 judges exactly the documented walk. `virtionet` does not call `free_chain`.
+  - **`size_bars`** does not read the command register back before writing a BAR's all-ones probe. P4 judges what the code writes, so a device whose decoding bits are read-only and on is probed while decoding.
+  - **G3** refuses a buffer in the address space's last page, as the module does.
+  - **Memory BAR types 01b and 11b**, which are reserved, are read as 32-bit, as the kernel reads them.
+- **PCI Local Bus 3.0 §6.7** was not re-read for F1: PCI-SIG's specifications are members-only, and none is in the repository.
+- **The runs are 60 s each,** and CI's are 180 s. They show that each target starts, reaches its parsers from its seeds and finds nothing in that time. They are not a campaign.
+- **The controls' plants sit one comparison or one byte from a seed.** They show that each target reports a defect its seeds nearly reach. They do not show how far it explores.
+
+**Follow-ups.** Remarks for the coordinating session, which numbers or drops them. None is numbered here.
+- **`free_chain`** follows `next` fields the device can write (see Limits). Either its documentation says it trusts the device, or it walks only the chain the driver built. `virtionet` does not call it.
+- **`size_bars`** could read the command register back after turning decoding off, and skip or refuse a function whose decoding bits stay on.
+- **N6** could hold a reported submission head between the previous head and the tail, once a queue has more than one command outstanding.
+- **A campaign:** these four targets have run 60 s each here. CI's matrix gives each 180 s a run, and a campaign would need longer, scheduled runs.
