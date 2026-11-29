@@ -415,6 +415,7 @@ impl<T> Mappings<T> {
     }
 
     /// Whether any mapping, made or being made, has a page in the `pages` pages from `base`.
+    /// For no pages, whether `base` lies strictly inside one.
     pub fn overlaps(&self, base: u64, pages: u64) -> bool {
         let end = base.saturating_add(pages.saturating_mul(PAGE));
         self.records.iter().any(|r| r.base < end && base < r.end())
@@ -441,7 +442,8 @@ impl<T> Mappings<T> {
     /// It is given a run of at least one page inside the user half: `check`'s fixed run
     /// (through `user_run`), or a place `place` gives for one page or more, as
     /// `memory_object`'s `put` passes them. It does not refuse another run itself: a run of no
-    /// pages overlaps nothing, and one past `u64::MAX` overflows a record's end. Refusing both
+    /// pages is refused strictly inside a mapping but taken at a mapping's base, where two
+    /// records then share it, and one past `u64::MAX` overflows a record's end. Refusing both
     /// is TASKS item 202.
     pub fn reserve(
         &mut self,
@@ -1077,6 +1079,7 @@ mod tests {
     }
 }
 
-/// Kani's proofs of a map request's checks (TASKS item 143, step 4): `cargo xtask kani`.
+/// Kani's proofs of this module's host-built logic (TASKS item 143, step 4, and item 168):
+/// `cargo xtask kani`.
 #[cfg(kani)]
 mod proofs;

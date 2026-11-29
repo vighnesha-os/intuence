@@ -24,9 +24,14 @@
 //!   `None` otherwise.
 //! - **F2:** for every request `check` accepts, `frames` gives the object's pages that its
 //!   offset and length name: at least one, all inside the object.
-//! - **P1:** `place` gives pages that fit a page-aligned run inside `[PLACE_LOW, PLACE_HIGH)`
-//!   ([`in_region`]), and pages that do not fit none. A place of a page or more is also a run of
-//!   the user half ([`a_user_run`]), which is what `Mappings::reserve` is given.
+//! - **U1:** `user_run` is exactly a run of at least one page inside the user half
+//!   ([`a_user_run`]), given back as it was asked, and `None` otherwise, for every base and
+//!   count: what `check` passes for a fixed address, and what `unmap` and `protect` take their
+//!   run by (`memory_object.rs`).
+//! - **P1:** for pages that fit, `place` gives a run inside `[PLACE_LOW, PLACE_HIGH)`
+//!   ([`in_region`]): a page of the region for one page or more, and for none a page boundary
+//!   that may be `PLACE_HIGH` itself. Pages that do not fit get none. A place of a page or more
+//!   is also a run of the user half, which is what `Mappings::reserve` is given.
 //! - **P2:** drawing a slot's number places the pages at that slot, so every place in the region
 //!   can be drawn.
 //! - **P3:** for every `place` with P1's property, `place_at_random` is its eight draws, each
@@ -37,9 +42,11 @@
 //!   missing number (`not_supported`), the first pages that fit nowhere (`invalid_args`), a
 //!   try's error, or a place that took them, and otherwise ends in `limit`. It draws, places and
 //!   tries exactly as often as that says. The real `place` is one of the functions the stand-in
-//!   answers for (P1), so P1, P2 and P3 together prove `place_at_random` with it.
-//! - **C1:** `price` is a unit per shootdown round, plus one for an unconfirmed change, times
-//!   the processors it may interrupt, saturated. A change of a page or more is never free.
+//!   answers for (P1), so P1 and P3 together prove `place_at_random` with it; P2 adds that every
+//!   place in the region is one some draw reaches.
+//! - **C1:** `price` is the shootdown rounds, plus one for an unconfirmed change, times one more
+//!   than the processors it may interrupt (a unit for the round and one for each processor),
+//!   saturated. A change of a page or more is never free.
 //!
 //! **The budget** (item 168; T15, T16 and D4's rate), with no bound:
 //! - **B1:** `Budget::new` gives a full budget: nothing spent (`earned_at` 0), a unit costing
@@ -47,9 +54,9 @@
 //!   an interval of exactly the whole nanoseconds of a second over the rate, the rate clamped to
 //!   1 to 10⁹ a second (B1c).
 //! - **B2:** from any state at all, `try_spend` allows exactly what the cell rate allows, and
-//!   spends exactly that or nothing: it allows when the cost can be counted and the spending,
-//!   from the later of `earned_at` and now, ends at most `tau` past now. It changes nothing but
-//!   `earned_at`.
+//!   spends exactly that or nothing: it allows when the cost and the spending's end can both be
+//!   counted in a `u64`, and that end, from the later of `earned_at` and now, is at most `tau`
+//!   past now. It changes nothing but `earned_at`.
 //! - **B3:** from any state, `charge` spends the units, saturating, and changes nothing but
 //!   `earned_at`.
 //! - **B4:** in any window, the units allowed cost at most the window's length plus the burst's
@@ -67,42 +74,58 @@
 //!   5 minutes with either of Kani's solvers: the solver must see that a product of two values
 //!   it chooses grows with one of them.
 //!
+//! B4's "any number of calls" and B5's "the calls after it" rest on `Budget`'s fields being
+//! private to `mapping.rs`, where only `new`, `try_spend` and `charge` touch them.
+//!
 //! **The records** (item 168; C7's whole mappings, D5's order and `should_wait`), up to three
 //! records. Their invariant ([`whole`]): within the limit; none once closed; every record a run
 //! of at least one page inside the user half; and no two sharing a page (in u128, exactly).
 //! Each harness assumes it of the state before, asserts it of the state after, and covers its
 //! interesting cases:
+//! - **R0:** `new` makes mappings with no records, open, at the limit it is given, which keep
+//!   the invariant, with room for a first record unless the limit is 0: the induction's base.
 //! - **R1:** `reserve` refuses in D5's order: an ended process (`invalid_args`), then the limit
 //!   (`limit`), then a run over another mapping (`invalid_args`). A refusal changes nothing and
 //!   gives the object back. A success adds exactly the new record, busy, after the others. One
-//!   harness for each count of records before, 0 to 3. The run is a user run (P1, and step 4's
-//!   M2 for `check`'s fixed runs): `reserve` does not refuse other runs itself (TASKS 202).
+//!   harness for each count of records before, 0 to 3. The run is a user run (P1, and U1 for
+//!   `check`'s fixed runs): `reserve` does not refuse other runs itself (TASKS 202). R1 asserts
+//!   the invariant first, so that a control shows its assertion can fail.
 //! - **R2:** `begin` takes only a whole mapping, exactly its base and pages, that no other call
 //!   holds: busy, it gives `should_wait` and stays as it was; anything else is `invalid_args`.
 //!   It changes nothing else.
 //! - **R3:** `made`, `end` and `remove` act on the record at the base and on no other, and
 //!   `remove` gives that record's object and keeps every other record.
-//! - **R4:** `get`, `room` and `overlaps` say what the records hold, including for a run whose
-//!   end is past `u64::MAX`, which saturates.
+//! - **R4:** `get`, `room`, `overlaps`, `len` and `is_empty` say what the records hold,
+//!   including for a run whose end is past `u64::MAX`, which saturates. `overlaps` is proved for
+//!   every count of pages: for none, it reports a base strictly inside a record, the formula
+//!   R4 states, which is not "a page of the run" (TASKS 202 refuses such runs in `reserve`).
 //! - **R5:** `close` gives back every record's object, in order, leaves none, and refuses any
 //!   more.
 //!
-//! `new` makes mappings with no records, which keep the invariant. So by induction every state
-//! the operations reach from `new` keeps it, and each operation does what R1 to R5 say, while
-//! there are at most three records. **That three are enough is an argument, not a proof:** each
-//! operation finds one record by its base (and pages), or compares one run with each record in
-//! turn. With three, the record found can have one before it and one after it, so a search that
-//! stops at the wrong record, and `swap_remove` moving the last record into the gap, are both
-//! seen. A fourth record adds no case of its own to these.
+//! So by induction every state the operations reach from `new` keeps the invariant, and each
+//! operation does what R1 to R5 say, while there are at most three records. The harnesses' states
+//! differ from those `new` reaches in two ways the proofs rest on, by reading the code: the
+//! records already have room for one more, so `reserve`'s `try_reserve` never allocates and the
+//! `Vec`'s growth is never run (the proofs take a `Vec` to behave the same at any capacity); and
+//! the objects are `u8` labels, 0 to the count less one, as `Mappings` never reads an object,
+//! only moves it.
+//!
+//! **That three records are enough is an argument, not a proof.** Its premise: the operations
+//! treat every record alike, with no branch on a record's position or on the count but
+//! `len() >= limit`. Each finds one record by its base (and pages), or compares one run with
+//! each record in turn. With three, the record found can have one before it and one after it,
+//! so a search that stops at the wrong record, and `swap_remove` moving the last record into the
+//! gap, are both seen. A fourth record adds no case of its own to these. The four records
+//! `reserve_beside_three` leaves are shown whole, but no operation is proved on them.
 //!
 //! **Not proved here:**
 //! - `Refused::status`, a four-arm `const` match its host tests pin.
-//! - `reserve`'s `NoMemory`: Kani's allocator never fails, so that path is never taken. The host
-//!   tests cannot reach it either.
+//! - `reserve`'s `NoMemory`: Kani's allocator never fails, and the harnesses' records have room
+//!   for one more, so that path is never taken. The host tests cannot reach it either.
 //! - More than three records (the argument above), and `reserve` given a run that is not a user
 //!   run: no caller gives one, and refusing it in code is TASKS 202.
-//! - `memory_object.rs`, which drives these functions: its `put`, `pay` and `protect`. They
-//!   build only for the kernel's target, so Kani cannot compile them on the host; the boot
+//! - `memory_object.rs`, which drives these functions: its `put`, `pay`, `unmap` and `protect`.
+//!   They build only for the kernel's target, so Kani cannot compile them on the host; the boot
 //!   proofs show them. Their calls here are read, not proved: `put` gives `reserve` a run of
 //!   `check`'s, fixed (`user_run`) or placed (`place_at_random`).
 //! - Concurrency: the records and the budget sit behind the process's locks, and every proof
@@ -113,7 +136,7 @@
 
 use super::{
     Allow, Asked, Budget, Mappings, PAGE, PLACE_HIGH, PLACE_LOW, PLACEMENT_TRIES, Place, Rate,
-    Record, Request, check, frames, place, place_at_random, price,
+    Record, Request, check, frames, place, place_at_random, price, user_run,
 };
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
@@ -219,7 +242,7 @@ fn expected_check(request: &Request, object_pages: u64, held: u32) -> Result<Ask
     })
 }
 
-/// `check` for every request, object size and rights: P1 and M2, exactly.
+/// `check` for every request, object size and rights: M2, exactly.
 #[kani::proof]
 fn check_every_request() {
     let request = Request {
@@ -336,8 +359,9 @@ fn a_checked_request_maps_its_own_pages() {
 /// The pages of the placement region.
 const SLOTS: u64 = (PLACE_HIGH - PLACE_LOW) / PAGE;
 
-/// P1's property of a place of `pages` pages that fit (`pages <= SLOTS`): a page of the region,
-/// with the whole run inside it.
+/// P1's property of a place of `pages` pages that fit (`pages <= SLOTS`): page-aligned, with the
+/// whole run inside the region. For one page or more that is a page of the region; for none, a
+/// page boundary that may be `PLACE_HIGH` itself.
 fn in_region(base: u64, pages: u64) -> bool {
     base.is_multiple_of(PAGE) && base >= PLACE_LOW && base <= PLACE_HIGH - pages * PAGE
 }
@@ -349,6 +373,22 @@ fn a_user_run(base: u64, pages: u64) -> bool {
         && base.is_multiple_of(PAGE)
         && base >= USER_START
         && (base as u128 + pages as u128 * PAGE as u128) <= USER_END as u128
+}
+
+/// U1: `user_run` is exactly a user run, given back as asked, for every base and count.
+#[kani::proof]
+fn user_run_is_exactly_a_user_run() {
+    let (base, pages): (u64, u64) = (kani::any(), kani::any());
+    let got = user_run(base, pages);
+    kani::assert(
+        got == a_user_run(base, pages).then_some((base, pages)),
+        "user_run: exactly a user run, as given",
+    );
+    kani::cover(got.is_some(), "a user run");
+    kani::cover(
+        pages == 0 && base.is_multiple_of(PAGE) && base >= USER_START && base < USER_END,
+        "no pages at a user address",
+    );
 }
 
 /// P1: a place is a whole run of the region, for pages that fit; none for pages that do not.
@@ -406,7 +446,9 @@ const NO_PLACE: u64 = u64::MAX;
 /// A stand-in for `place` in P3: at each call, any answer with P1's property, chosen by Kani: a
 /// place in the region ([`in_region`]) exactly for pages that fit, and `None` for pages that do
 /// not. It records its arguments and its answer. `place` is one of the functions it answers
-/// for (P1), and so is every other function with P1's property.
+/// for (P1), and so is every other function with P1's property. Used only through
+/// `#[kani::stub]`.
+#[allow(dead_code)]
 fn any_place(random: u64, pages: u64) -> Option<u64> {
     let answer = if pages > SLOTS {
         None
@@ -524,13 +566,19 @@ fn place_at_random_takes_the_first_free_of_eight() {
         }
         j += 1;
     }
-    kani::cover(got == Err(Error::Limit), "eight places taken");
+    kani::cover(
+        got == Err(Error::Limit) && tried == 8 && takes[7] == Ok(false),
+        "eight places taken",
+    );
     kani::cover(matches!(got, Ok(_)) && tried == 8, "the eighth place free");
     kani::cover(
-        got == Err(Error::NotSupported) && drawn > 1,
+        got == Err(Error::NotSupported) && drawn > 1 && tried < drawn,
         "no number after a taken place",
     );
-    kani::cover(got == Err(Error::InvalidArgs), "pages that fit nowhere");
+    kani::cover(
+        got == Err(Error::InvalidArgs) && pages > SLOTS,
+        "pages that fit nowhere",
+    );
 }
 
 /// C1: the price of a change.
@@ -615,7 +663,8 @@ fn any_state() -> Budget {
 }
 
 /// The cell rate: where the spending ends if `units` are allowed at `now`, or `None` if they
-/// are not. A cost that cannot be counted is refused, as its exact end is past `u64::MAX`.
+/// are not. They are allowed when the cost and the end can both be counted in a `u64`, and the
+/// end is at most `tau` past now; a cost or an end past `u64::MAX` is refused.
 fn spends(before: Budget, now: u64, units: u64) -> Option<u64> {
     let after = units
         .checked_mul(before.interval)
@@ -714,7 +763,8 @@ fn a_window_allows_its_burst_and_its_rate() {
 /// The bound on records before each operation (the module's documentation says why three).
 const K: usize = 3;
 
-/// Whether the `ap` pages from `a` and the `bp` pages from `b` share a page, exactly.
+/// Whether the `ap` pages from `a` and the `bp` pages from `b` share a page, exactly, for runs
+/// of at least one page (every run it is given is a user run).
 fn share(a: u64, ap: u64, b: u64, bp: u64) -> bool {
     (a as u128) < b as u128 + bp as u128 * PAGE as u128
         && (b as u128) < a as u128 + ap as u128 * PAGE as u128
@@ -861,6 +911,8 @@ fn reserve_beside(n: usize) -> (bool, bool, bool, bool) {
         Ok(())
     };
     let got = m.reserve(base, pages, allow, 9);
+    // First, so that a control shows this assertion can fail: every later one implies it.
+    kani::assert(whole(&m), "the mappings stay whole");
     kani::assert(
         got.map_err(|(e, _)| e) == want,
         "reserve: an ended process, the limit, then another mapping",
@@ -886,13 +938,36 @@ fn reserve_beside(n: usize) -> (bool, bool, bool, bool) {
             );
         }
     }
-    kani::assert(whole(&m), "the mappings stay whole");
     (
         over && !before.2 && n < before.3,
         before.2,
         !before.2 && n >= before.3,
         ok,
     )
+}
+
+/// R0: `new` makes mappings with no records, open, at its limit, which keep the invariant: the
+/// induction's base.
+#[kani::proof]
+#[kani::unwind(5)]
+fn new_mappings_are_empty_open_and_whole() {
+    let limit: usize = kani::any();
+    let m: Mappings<u8> = Mappings::new(limit);
+    kani::assert(
+        m.records.is_empty() && !m.closed && m.limit == limit,
+        "new: no records, open, at its limit",
+    );
+    kani::assert(whole(&m), "new mappings are whole");
+    kani::assert(
+        m.room()
+            == if limit == 0 {
+                Err(Error::Limit)
+            } else {
+                Ok(())
+            },
+        "new: room for a first record unless the limit is 0",
+    );
+    kani::cover(limit > 0, "room for a first record");
 }
 
 /// R1 with no records before.
@@ -990,6 +1065,10 @@ fn made_end_and_remove_act_on_their_own_record() {
                 shot(&m) == want_after,
                 "made: that record idle, nothing else",
             );
+            kani::cover(
+                hit.is_some_and(|i| before.1[i].3 && i > 0),
+                "a busy record after another made",
+            );
         }
         1 => {
             m.end(base, allow);
@@ -1000,6 +1079,10 @@ fn made_end_and_remove_act_on_their_own_record() {
             kani::assert(
                 shot(&m) == want_after,
                 "end: that record idle with what it now allows, nothing else",
+            );
+            kani::cover(
+                hit.is_some_and(|i| before.1[i].3 && i > 0),
+                "a busy record's change after another ended",
             );
         }
         _ => {
@@ -1027,7 +1110,8 @@ fn made_end_and_remove_act_on_their_own_record() {
     kani::assert(whole(&m), "the mappings stay whole");
 }
 
-/// R4: `get`, `room` and `overlaps` say what the records hold.
+/// R4: `get`, `room`, `overlaps`, `len` and `is_empty` say what the records hold. For a run of
+/// no pages, `overlaps` reports a base strictly inside a record, the formula below.
 #[kani::proof]
 #[kani::unwind(5)]
 fn get_room_and_overlaps_read_the_records() {
@@ -1048,6 +1132,10 @@ fn get_room_and_overlaps_read_the_records() {
                 Ok(())
             },
         "room: an ended process, then the limit",
+    );
+    kani::assert(
+        m.len() == before.0 && m.is_empty() == (before.0 == 0),
+        "len and is_empty: how many records",
     );
     let end = (base as u128 + pages as u128 * PAGE as u128).min(u64::MAX as u128);
     let mut over = false;
