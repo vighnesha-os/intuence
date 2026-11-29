@@ -429,8 +429,11 @@ jobs:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
+      # Its own limit, inside the job's, so that a run too long for the runner fails this step,
+      # which `continue-on-error` keeps from failing the job, and the steps after it still run.
       - name: Measure what the host tests cover
         continue-on-error: true
+        timeout-minutes: 50
         run: cargo --locked xtask coverage
       - name: The figures
         if: ${{ !cancelled() }}
