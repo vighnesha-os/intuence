@@ -6950,7 +6950,36 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t99`, cut from TASKS item 101'
 - **Each held two, at `b71932fd`'s tree (turn 9):** reached on every machine, at once on 2, 3 and 67 processors, after 41 ms on 4, 57 ms on 65, 550 ms on SMT and 1,240 ms on the two-package machine; the boot processor held two case threads on 2 to 8 processors and one on 65 and 67, within the bound each time.
 - **Three and two** started and ended at `[2, 3]` on every machine of three or more processors; **hot only** took no thread.
 
-**The gates** run at this entry's commit: `check`, `boot-test`, three alternating B1 pairs on the default machine against `d15994bb`, and `boot-matrix` three times. Their figures are added to this entry after them.
+**The gates** (R99-8), run at the records' commit `228c8682` on 2026-11-29, `emu`, on AC power. The commit that adds their figures changes no code.
+- **`check`:** passed, every gate in it, with Loom's 96 models and all 148 negative controls caught.
+- **`boot-test`:** 11 of 11 scenarios passed. The kernel boot passed 77 of 78 proofs, the speculation controls the one failure, as on `main` under QEMU.
+- **Three alternating B1 pairs on the default machine against `d15994bb`,** in the order base, tip, tip, base, base, tip:
+
+  | | B1 (TSC cycles a switch) | Wait-queue ping-pong (µs) | IPC round trip (µs) |
+  |---|---|---|---|
+  | `d15994bb` | 1,990, 1,935, 1,947 | 27, 28, 26 | 73.1, 70.5, 71.5 |
+  | `228c8682` | 1,896, 1,747, 1,879 | 26, 30, 26 | 72.2, 70.3, 71.3 |
+
+  B1 was below base's range in every pair. The switch path is the same instructions, so the difference is placement, not cost (TASKS item 98's R4). The IPC round trip was inside base's range, and so was the ping-pong but for one of 30 µs.
+- **`boot-matrix`, four times.** Runs 2 to 4 passed, with no failed-boots folder. Run 1 failed on the 67-processor machine, in TASKS item 98's kick case, and was not rerun inside its turn:
+  - Its line: "blocked 8, 0 of them on CPU 0, … of the 0 wake-ups made on CPU 0, kicks sent 0, … scheduler failed". Every one of the case's threads had left CPU 0 before it blocked, so its `local >= 1` failed. Before it, the boot's only failures were six of scheduler fairness's lines, which the matrix forgives on 65 and 67 as in runs 2 to 4, where those machines' verdicts were "76 of 78" (speculation controls and scheduler fairness).
+  - **The coordinating session's ruling:** with runs 2 to 4 passing, run 1 is a timing failure of item 98's case. It counts against that case, not against item 99, and item 99's `boot-matrix` acceptance rests on runs 2 to 4.
+  - **TASKS item 194** is the follow-up: the case is to judge `local >= 1` only in a way that does not depend on CPU 0 running before the kicked processors pull. One way pins one of its threads to CPU 0; another counts a run where every thread was pulled as an outcome of its own. 194's contract decides which.
+  - **Item 99 leaves the case's path as it was.** On the idle pull's and the kick's path it adds the hold's bit (written in the pass, read only by the periodic pull), one count (the idle pull's moves that leave a node), and the published word's bits 48 to 63, which no idle-side reader uses; `screen` keeps the idle pull's checks in their order. What it adds that could move one of the case's threads off CPU 0 is a periodic pull by a busy processor.
+  - **The kick case's spawn window, measured** (a diagnostic in an uncommitted copy of `228c8682`, built and linted, six boots each on 67 and 65): from before the first spawn until all 8 threads had blocked, the periodic pull made no pull in any boot, on any processor; it looked 0 or 1 times, and never found a victim worth a look. In every boot the idle pull's moves were exactly the 8 less the number left on CPU 0 (4 to 7). Run 1's own boot printed no such count, so for that boot it is the code's argument and these boots, not its lines.
+  - **The count left on CPU 0 on 65 and 67, a trend:** 4 to 8 in base's 15 boots (the round's "off"); 0 to 7 in item 99's 36 before the diagnostic (the round's "on", turns 5 to 9 and these gates), below 4 in 7 of them. One-sided, that difference has p ≈ 0.07, short of a finding, and base held 1 once on the two-package machine.
+- **What the periodic pull did on 65 and 67** (the coordinating session's question on its 0 % "worth a look"):
+  - Its since-boot line, printed before the balancing proof, read 93 to 103 looks, none worth a look, no pull, no look that took nothing and no lock held, in every run. The migration proofs withhold the pull for their pulled phases (R99-4), and the looks that remain found no source with both a difference above the threshold and a cold waiting thread (R99-2's bit).
+  - Inside the balancing proof it moved threads there. "Uneven by two" and "beside idle processors" each passed through one periodic pull on both 65-processor machines in all four runs, and on 67 in runs 2 to 4; run 1 stopped before them. On 67, "uneven by two"'s pull left a node each time.
+  - On the two-node machines (SMT, two packages), "uneven by two" passed through one periodic pull leaving a node in every run. "Each held two" passed through 3 to 8 periodic pulls, 2 to 4 of them leaving a node.
+- **The 67-processor boots** (R99-8; runs 1 to 4, a trend): every processor held one after 629, 543, 202 and 308 ms. The since-boot line read looks 97, 97, 99 and 97; worth a look 0; took nothing 0; lock held 0; held back by an idle processor 5, 1, 4 and 3. B22 averaged 18.0 to 24.2 µs a looking tick there, the longest 0.37 to 0.47 ms.
+- **The spread and each held two, a trend (B24):** across the four runs' 115 kernel boots, every processor held one after these times:
+  - 19 to 50 ms on the plain 2 to 4 processor machines (87 boots);
+  - 30 to 70 ms on the 3-processor two-package machines (8);
+  - 39 to 63 ms on the 8-processor machines (8);
+  - 202 to 629 ms on 65 and 67 (12), with one outlier of 2,197 ms on the AMD 65.
+
+  Each held two was reached in every boot, after 0 to 89 ms on the plain machines, 59 to 288 ms on the 3-processor two-package machines, 249 to 909 ms on the 8-processor ones and 0 to 8 ms on 65 and 67, the boot processor within its bound each time.
 
 **Controls** (C99-1 to C99-5, in ADR-0013's "The controls of TASKS item 99"):
 - **C99-1, the periodic pull disabled:** caught by "each held two" on every machine tried, on two processors by the bound alone.
@@ -6964,7 +6993,7 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t99`, cut from TASKS item 101'
 - The switch path is instruction for instruction the base's (`d15994bb`, by TASKS item 100's method): `RunQueue::switch` and `floor`, `follow_thread`, `wake`, `wake_inconsistent`, `on_block`, `on_yield`, `on_reschedule`, `on_exit`, `reap`, `cpu::resume` and `cpu::dispatch`.
 - `on_tick` is not, by the periodic pull's call: 317 instructions with 3 locked become 561 with 5 at `b71932fd` (at `d9bf60cb`, before the per-processor counts, 486 with 10).
 - `Element::publish` gains the lightest weight and the cold bit (25 to 39 instructions), and `settle` the hold's clearing (43 to 55, one locked instruction more).
-- B1, the wait-queue ping-pong and the IPC round trip on the default machine: the gates' three alternating pairs against `d15994bb`.
+- B1, the wait-queue ping-pong and the IPC round trip on the default machine: the gates' three alternating pairs against `d15994bb`. B1 was below base's range in each pair, and the other two inside it but for one ping-pong of 30 µs.
 
 **Review.** Two AI reviewers, each independent of the author and given the code and the properties, not the author's argument (`docs/engineering/REVIEW_T99_2026-11-29.md`). No person has reviewed it.
 - **The first** (`d15994bb..d9bf60cb`): 1 important finding, 9 minor and 6 nits. It found the pull itself sound by reading: the lock order, P1 to P5, the move under both locks, the arithmetic and the hold. Its important finding: the cases count threads while S7.3 balances capacity-scaled load (F1). Others: the boot processor and the migration proofs' occupied processors now pull (F2, F3), no boot case could fail for a wrong threshold (F4), the hold's lack of expiry (F5), and busy-path costs (F6).
@@ -7016,6 +7045,8 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t99`, cut from TASKS item 101'
 - **The hold has no expiry:** S21's offline path, not built, must clear a processor's bit.
 - **Looks at a source whose waiting threads are all outside their affinity or pinned** are repeated on every due tick (the first review's F7): the published word cannot show either. The boot processor's looks at the pair in the cases of a pair are such looks.
 - **The trap-context move** is argued in the code and checked by the second review by reading; its gate wait is in B22's figure. No proof isolates it.
+- **A case's periodic counts are read at its window's two ends, with no lock.** A look's "worth a look" is counted when it starts and its pull after the move, so a window that opens during a look counts the pull without it. That is a reading of the 2-processor boots, whose "each held two" often shows 1 pull beside 0 worth a look; it is not established. The pulls are moves made either way.
+- **The kick case** (TASKS item 98) still rests on CPU 0's timing until TASKS item 194; its failure in the gates' first `boot-matrix` run is above.
 - **The verdict's machine sizes** assume, as QEMU's machines give, that every processor takes part in moves and has one capacity (D9).
 
 | Field | |
