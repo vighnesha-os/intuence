@@ -980,6 +980,9 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 200. **xtask's disk check says what the boot showed (TASKS item 153's device parsers' gates; TASKS item 171). Numbered by the coordinating session on 2026-11-29; batch 13.**
     - **Why:** after a boot that stopped before the NVMe proofs, xtask said "the NVMe test disk is unchanged after a boot whose write proofs say they wrote to it". The `wrote` it judges is the scenario's requirement (`requires_writes`), not lines the boot printed.
     - **What:** the message says that the scenario required the write proofs' writes, and whether the boot printed them. The check itself stays as TASKS item 171's rulings have it, run whatever the markers said.
+201. **`origin-aml`'s random block generator in a file the oracle can take (TASKS item 162; owner item 378). Numbered by the coordinating session on 2026-11-29; batch 13, for `origin-aml`'s owner.**
+    - **Why:** TASKS item 162 compares `origin-aml` with ACPICA's `acpiexec` on the project's AML test inputs. `tests/random.rs` imports the crate's private modules and the helpers of `tests/mod.rs`, so it compiles only inside `origin-aml`'s own tests. So item 162's first step takes `semantics.rs`'s cases alone.
+    - **What:** the generator (`Rng`, `Gen` and `generated`) moves into a file that needs only `encode.rs` and the crate's public interface. What `origin-aml`'s tests generate does not change. Item 162's oracle then takes its blocks too.
 
 ## Waiting on the owner
 
