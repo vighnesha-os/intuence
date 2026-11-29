@@ -9,8 +9,8 @@
 //! | [`translate_is_the_leaf_view`] (H1) | `translate` gives the leaf view of the walk, `None` wherever the walk leaves the tables the memory holds, and never panics or reads out of bounds |
 //! | [`the_pool_keeps_the_contract`] (H2) | `TablePool` hands out each frame once, in order, zeroed, and holds exactly what it handed out: `TableMemory`'s contract |
 //! | [`map_large_refuses_a_misaligned_page`] (H3) | `map_large` refuses an address or a frame that is not 2 MiB-aligned, before it reads or takes a table |
-//! | [`unmap_removes_its_leaf`] (H4) | `unmap` gives exactly what the walk and the address call for: `NotMapped` where there is no leaf, `Misaligned` where the address is not the leaf's page base, and otherwise the leaf's frame, the leaf cleared. It writes no other entry, on the walk or off it, and takes no table |
-//! | [`protect_changes_only_the_rights`] (H5) | `protect` gives exactly what the walk and the address call for: `Misaligned`, `NotMapped` or `LargePage`, in that order, and otherwise a 4 KiB leaf whose R/W and XD bits are now those asked, nothing else in it changed, and whether they changed. It writes no other entry, on the walk or off it, and takes no table |
+//! | [`unmap_removes_its_leaf`] (H4) | `unmap` gives exactly what the walk and the address call for: `NotMapped` where there is no leaf, `Misaligned` where the address is not the leaf's page base, and otherwise the leaf's frame, the leaf cleared. It keeps every link on its walk, writes no entry off it that its frame check observes (16 of each table: the bounds), and takes no table |
+//! | [`protect_changes_only_the_rights`] (H5) | `protect` gives exactly what the walk and the address call for: `Misaligned`, `NotMapped` or `LargePage`, in that order, and otherwise a 4 KiB leaf whose R/W and XD bits are now those asked, nothing else in it changed, and whether they changed. It keeps every link on its walk, writes no entry off it that its frame check observes (16 of each table: the bounds), and takes no table |
 //! | [`map_user_refuses_the_kernel_half`] (H7) | `map_user` refuses every address of the kernel half before it reads or takes a table |
 //! | [`index_selects_its_levels_nine_bits`] (H8) | `index` names an entry, and changes with exactly the nine bits of its level, for any address and level |
 //!
@@ -29,8 +29,8 @@
 //! depth `d`, the entries above the last are links to the next table, and the last is any value
 //! but a link to one of the model's frames. Their frame check has two parts. Every link on the
 //! walk must keep its value. [`observers`] gives one more entry of each table on the walk a
-//! value Kani chooses, at any index off the walk, and that entry must keep it: since Kani
-//! covers every index, a write at any entry off the walk is seen. Every other entry is zero.
+//! value Kani chooses, at an index off the walk among the 16 that [`bounded_index`] gives, and
+//! that entry must keep it. Every other entry is zero.
 //!
 //! # The bounds
 //!
@@ -49,7 +49,14 @@
 //!   pattern `1010101`, the same at every level, so that two levels' indices may be equal or
 //!   differ. The address may also have its PTE index cleared (bits 20:12), or its PTE and PDE
 //!   indices (bits 29:12): a large page's base, with any offset, without which `unmap` of a
-//!   large page would only ever refuse. The observers' indices are free.
+//!   large page would only ever refuse.
+//! - **The observers see 16 indices of each table.** An observer's index ([`bounded_index`])
+//!   leaves bits 0, 1, 7 and 8 free and has the pattern's bits 2 to 6, so a write off the walk
+//!   is seen at those 16 indices, 15 of them off the walk at most, and not at the other 496.
+//!   That `unmap` and `protect` write nothing at the other 496 rests on a reading (each writes
+//!   only through the entry `leaf` returns) and on the host poisoning test, which checks every
+//!   entry off the walk. With an observer's index free, `unmap`'s harness took 208 s and
+//!   10.75 GB, and `protect`'s 272 s and 14.75 GB, past 8 GB (TASKS item 156's figures).
 //! - **What the bound cannot show.** A defect is not seen if it agrees with the right code on
 //!   every address the bound gives:
 //!   - in an index, for instance, a bit forced to the pattern's value (a 1 at bits 2, 4, 6 or 8,
@@ -127,8 +134,9 @@
 //!   2 MiB steps of a range. `TablePool::extend`.
 //! - Sequences of operations, and another writer (the processor's accessed and dirty bits)
 //!   during one.
-//! - A write off the walk that another entry off it decides: the frame check gives one entry
-//!   of each table a value, and the others are zero. The host test
+//! - A write off the walk at an index no observer sees, and one that another entry off it
+//!   decides: the frame check gives one entry of each table a value, at 16 indices, and the
+//!   others are zero. The host test
 //!   `reference::tests::a_walk_and_each_operation_read_only_their_own_walk` gives every entry
 //!   off the walk a value, and checks that each keeps it.
 //!
@@ -344,6 +352,11 @@ fn bounded_address() -> u64 {
     }
 }
 
+/// An index whose bits 0, 1, 7 and 8 are Kani's and whose others are the pattern's.
+fn bounded_index() -> usize {
+    ((kani::any::<usize>() & 0x183) | (0x154 & !0x183)) as usize
+}
+
 /// A walk an operation harness built: table `d` holds `entries[d]`, read at depth `d`, for
 /// `d < n`.
 #[derive(Clone, Copy)]
@@ -397,8 +410,8 @@ fn build_walk<const N: usize>(tables: [&Table; N], n: usize, virt: u64) -> Built
     Built { n, entries }
 }
 
-/// An entry of each table on the walk, off it, at any index Kani chooses, given a value Kani
-/// chooses: the frame check's observers.
+/// An entry of each table on the walk, off it, at an index Kani chooses (bounded), given a value
+/// Kani chooses: the frame check's observers.
 fn observers<const N: usize>(
     tables: [&Table; N],
     virt: u64,
@@ -409,7 +422,7 @@ fn observers<const N: usize>(
     let mut k = 0;
     while k < N {
         if k < walk.n {
-            let j = kani::any_where(|&j: &usize| j < ENTRIES);
+            let j = bounded_index();
             kani::assume(j != index(virt, 3 - k as u32));
             let v: u64 = kani::any();
             tables[k][j].store(v, Ordering::Relaxed);
