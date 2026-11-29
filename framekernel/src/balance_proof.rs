@@ -39,20 +39,24 @@
 //!   both run there and no pull takes either; once both have started, the boot flow widens both
 //!   affinities to any processor, in place, which sends nothing. **Conditions:** both were held
 //!   there at the widening, both widenings were in place, another processor takes one within
-//!   [`PATIENCE`], and at least one ask (ADR-0020 Amendment 1) was sent between the widening and
-//!   the end. The case only the ask makes pass: the two alternate at every tick (equal strides,
-//!   ties going round), so the only waiting one is always the one its tick has just switched out,
-//!   which the tick's kick leaves out and which is in its table's leaving record, unpublished; an
-//!   idle processor's pass finds it so, the periodic pull takes only a published thread judged
-//!   cold and sends no ask, and only a reschedule upcall on that processor, which here only an ask
-//!   brings, publishes it and kicks. So a pass by any other path fails the case. Reported: how
-//!   long it took, and the asks. **Not run** where no processor but the boot processor shares the
-//!   two threads' last-level cache: beyond it, the waiting one has always run within the cache-hot
-//!   window, and nothing takes it today, the ask included (R98-1, ADR-0020 S7's dated note; TASKS
-//!   item 148's F3). QEMU reports no cache, so every processor here counts as sharing the
-//!   package's. Before item 148 the threads pinned themselves only when they first ran, so a kick
-//!   at the processor's first tick could hand one to an idle processor before it ever ran there
-//!   (item 148's F1).
+//!   [`PATIENCE`], and the second processor's queue took at least one ask (ADR-0020 Amendment 1)
+//!   between the widening and the end. The case only the ask makes pass: the two alternate at every
+//!   tick (equal strides, ties going round), so the only waiting one is always the one its tick has
+//!   just switched out, which the tick's kick leaves out and which is in its table's leaving
+//!   record, unpublished; an idle processor's pass finds it so, the periodic pull takes only a
+//!   published thread judged cold and sends no ask, and only a reschedule upcall on that processor
+//!   publishes it and kicks. At this point of the boot no device is bound and that processor holds
+//!   no other thread, so only an ask brings one, and a pass by any other path fails the case. A
+//!   later thread or device on that processor whose upcall published the waiting one first would
+//!   make a correct kernel fail it, not pass a wrong one. Reported: how long it took, the asks
+//!   taken, and the asks held back. **Not run** where no processor with a capacity, but the boot
+//!   processor, shares the two threads' last-level cache: beyond it, the waiting one is always
+//!   judged cache-hot, and nothing takes it today, the ask included (R98-1, ADR-0020 S7's dated
+//!   note; TASKS item 148's F3). Each of QEMU's machines with three or more processors has one: the
+//!   two-package machine's PPTT gives each package a last-level cache, and the others report none,
+//!   so each package counts as sharing one. Before item 148 the threads pinned themselves only when
+//!   they first ran, so a kick at the processor's first tick could hand one to an idle processor
+//!   before it ever ran there (item 148's F1).
 //! - **Kick.** A thread that never yields, on the first processor that takes part, wakes
 //!   [`WAKEES`] threads declared for balancing, one at a time, [`BETWEEN_WAKES`] apart. A wakee is
 //!   spawned unpinned and pins itself when it first runs, so a spawn's own kick can let an idle
@@ -736,14 +740,20 @@ fn two_alone(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64
         return Outcome::NotRun;
     };
     let Ok(on_index) = u32::try_from(on.get()) else {
+        let _ = writeln!(
+            com1,
+            "origin-kernel: scheduler: load balancing: two alone: CPU {on}'s index does not fit 32 bits: not run"
+        );
         return Outcome::NotRun;
     };
     // The processors that may take one: those that take part but the boot processor, whose boot
-    // flow runs the case, and `on`; of them, those that share `on`'s last-level cache.
+    // flow runs the case, and `on`; of them, those that share `on`'s last-level cache and have a
+    // capacity, since one with none makes no pass and so never asks (the review's R148-5).
     let sharing = cpus
         .iter()
         .skip(2)
         .filter(|cpu| pull::reach(cpu.get(), on_index).is_some_and(|(step, _)| step.shares_cache))
+        .filter(|cpu| crate::capacity::current(cpu.get()) != 0)
         .count();
     if sharing == 0 {
         let _ = writeln!(
@@ -754,10 +764,7 @@ fn two_alone(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64
     }
     let shared = new_shared(2, tsc_hz);
     let before = counted();
-    let spawned = (0..2).all(|i| {
-        affinity::spawn_balanced_in(on, hog, u64::try_from(i).unwrap_or(u64::MAX), &[on_index])
-            .is_ok()
-    });
+    let spawned = (0..2u64).all(|i| affinity::spawn_balanced_in(on, hog, i, &[on_index]).is_ok());
     // Both have run on that processor, which is all their affinity allows: they alternate at its
     // ticks from here.
     sched::yield_until(
@@ -767,8 +774,10 @@ fn two_alone(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64
     );
     let started = shared.started.load(Ordering::Acquire) == 2;
     let at_widening = held(&shared, cpus);
+    // `held` lists the processors in `cpus`'s order, and `on` is `cpus[1]`.
     let there = at_widening.get(1) == Some(&2) && at_widening.iter().sum::<usize>() == 2;
     let widened = counted();
+    let (asked_before, held_back_before) = (asks_taken(on), held_back());
     let in_place = started
         && shared.threads.iter().all(|thread| {
             thread.name().is_some_and(|t| {
@@ -788,18 +797,43 @@ fn two_alone(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64
     }
     let lie = held(&shared, cpus);
     let after = counted();
-    let asks = after.asks.wrapping_sub(widened.asks);
+    // The asks CPU `on`'s queue took (the review's R148-1), not the machine's.
+    let asks = asks_taken(on).wrapping_sub(asked_before);
+    let (over_rate, not_first) = {
+        let (rate, first) = held_back();
+        (
+            rate.wrapping_sub(held_back_before.0),
+            first.wrapping_sub(held_back_before.1),
+        )
+    };
     let ended = end(&shared, tsc_hz);
     drop(shared);
     let ok = spawned && started && there && in_place && apart.is_some() && asks >= 1 && ended;
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: two alone: two threads that never yield, allowed CPU {on} alone until both had started (spawned {spawned}, started {started}, both held there {there}), then any processor, in place {in_place}; another processor took one: {}, through asks {asks} ({sharing} processors beside it share its last-level cache; across one it would not, R98-1); held by processor {lie:?}; since the spawn: {}; ended {ended}{}",
+        "origin-kernel: scheduler: load balancing: two alone: two threads that never yield, allowed CPU {on} alone until both had started (spawned {spawned}, started {started}, both held there {there}), then any processor, in place {in_place}; another processor took one: {}, through asks to CPU {on} {asks} ({sharing} processors beside it share its last-level cache; across one it would not, R98-1), asks held back meanwhile by the asker's rate {over_rate} and as not the first of the source's tick {not_first}; held by processor {lie:?}; since the spawn: {}; ended {ended}{}",
         after_ms(apart, tsc_hz),
         after.since(before),
         if ok { "" } else { ": scheduler failed" }
     );
     Outcome::judged(ok)
+}
+
+/// The asks processor `cpu`'s queue has taken since boot (`RunQueue::asks`), read under its lock.
+fn asks_taken(cpu: CpuIndex) -> u64 {
+    sched::QUEUES
+        .get(cpu.get())
+        .map_or(0, |queue| cpu::without_interrupts(|| queue.lock().asks().0))
+}
+
+/// The asks held back since boot, on every processor: by the asker's own rate, and as not the
+/// first of the source's tick (`pull::Counts`).
+fn held_back() -> (u64, u64) {
+    let c = &pull::COUNTS;
+    (
+        c.asks_over_rate.load(Ordering::Relaxed),
+        c.asks_not_first.load(Ordering::Relaxed),
+    )
 }
 
 /// The kick case: whether every wake-up made on the waker's processor sent its kick, and one of
