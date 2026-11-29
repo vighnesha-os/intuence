@@ -7099,7 +7099,7 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t148`, cut from TASKS item 99'
 - **Not run** where no processor taking part with a capacity, beside the boot processor, shares the second processor's last-level cache. Across one, today's kernel takes neither thread (R98-1; F3 below). The verdict says "not run" there, never a pass.
   - On `boot-matrix`'s machines this is none: on each of three or more processors, another processor shares the second's last-level cache. The two-package machine's PPTT gives each package one; the others report none, so a package counts as one.
   - `xtask` requires "two alone true" on each of them, so a machine where it was not run would fail its boot, not pass it (its comments say so, R148-4). Machines of one or two processors print "needs three processors": not run.
-- **Commits:** `69ae69e1` (the case), `43a151fa` (the review's answers in it), and two comments-only commits: `451dcecc` (`pull.rs`'s comment on the hold, F4 below) and `b50f17f4` (that comment's first-asker rule, and `xtask`'s comments on the verdict).
+- **Commits:** `69ae69e1` (the case), `43a151fa` (the review's answers in it), `becef8a6` (a count those answers left unused, removed for Clippy), and two comments-only commits: `451dcecc` (`pull.rs`'s comment on the hold, F4 below) and `b50f17f4` (that comment's first-asker rule, and `xtask`'s comments on the verdict).
 
 **C1: C98-3 planted again.**
 - **How:** an export of `69ae69e1`, never committed, with the pass returning before the ask. It compiled and passed Clippy. The review's answers (`43a151fa`) then narrowed the ask count to the second processor's queue; the planted boots failed on the take itself, which they do not touch.
@@ -7213,6 +7213,29 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t148`, cut from TASKS item 99'
 - **Findings:** 4 minor (R148-1 to R148-4) and 4 nits (R148-5 to R148-8), each answered in its section 2: the ask counted at the second processor's queue, the asks held back printed, capacities counted, a line on the unreachable path, wording, and the records and comments the case had outgrown.
 - **Its section 6,** asked of the code as it stands, reached F4 and F6 independently, and added the first-asker rule's consequence to F4: adding askers can only move the first one earlier.
 - **Not established by it:** the odds of R148-2; whether any other kernel thread can be queued on the second processor at this point of the boot; whether the timers keep their phase on processors without ARAT.
+
+**Gates.** At `becef8a6`, 2026-11-29, Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power, in one turn of the machine.
+- **The first turn,** at the records' commit `a442af38` (09:47 UTC), stopped at `check`: the kernel's Clippy refused a count left unused by R148-1's answer. `becef8a6` removed it, and the whole turn ran again.
+- **`check`** passed (10:17 to 10:33 UTC), then **`boot-test`** (11 of 11 scenarios, to 10:34) and **`boot-matrix`** (to 11:10), each at its first run, with no rerun. `target/xtask/failed-boots` is absent.
+- **"Two alone" in `boot-matrix`,** on every machine of three or more processors:
+
+| Machine | Taken after | Asks taken | Beside it in its cache |
+|---|---|---|---|
+| Intel IOMMU, 3 processors | 29 ms | 1 | 1 |
+| Intel IOMMU, 4 processors | 9 ms | 1 | 2 |
+| Intel IOMMU, 65 processors | 11 ms | 1 | 63 |
+| AMD IOMMU, 3 processors | 20 ms | 1 | 1 |
+| AMD IOMMU, 4 processors | 12 ms | 1 | 2 |
+| AMD IOMMU, 65 processors | 0 ms | 1 | 63 |
+| The SMT machine, 8 processors | 10 ms | 1 | 6 |
+| The two-package machine, 8 processors | 10 ms | 1 | 2 |
+| x2APIC, 3 processors, leaf 1Fh | 19 ms | 1 | 1 |
+| x2APIC, 3 processors, leaf 0Bh | 19 ms | 1 | 1 |
+| The sparse machine, 67 processors | 10 ms | 2 | 62 |
+
+- On every machine of two processors the case printed "needs three processors": not run. On one processor the balancing proof is not run.
+- `xtask` forgave fairness on the 65- and 67-processor machines, oversubscribed and named (ADR-0013), as at every run. No boot showed TASKS item 194's shape.
+- **C1 at the tip:** the same plant, in an export of `becef8a6`, compiled and passed the kernel's Clippy. On the 4-processor machine it was caught: "another processor took one: no, in 30 s, through asks to CPU 1 0", none held back by either bound, scheduler failed.
 
 **Limits.**
 - QEMU's software processor only; no hardware figure. E3's phases are QEMU's and claim nothing about hardware or KVM.
