@@ -20,6 +20,7 @@ mod host_tools;
 mod image;
 mod image_inputs;
 mod interfaces;
+mod issues;
 mod json;
 mod kani;
 mod lex;
@@ -182,6 +183,13 @@ commands:
               loader, outside their tests, on each machine-target build check lints; prints
               the table and writes every finding to target/xtask/panic-counts.txt (TASKS
               item 160; on demand: not part of check)
+  issues [--plan-live | --apply]
+              GitHub's issues as a view of TASKS.md (TASKS item 150; owner items 367 and
+              368). Alone, the dry run: it reads only TASKS.md, sends nothing, and prints
+              every issue the first apply would create. --plan-live and --apply are the CI
+              job's (.github/workflows/issues.yml), which reads GitHub's issues and, with
+              --apply, writes the difference with the job's own token; both refuse outside
+              GitHub Actions, and no session runs them
   kani-gate   only what can be checked of the proofs without Kani: each harness has a
               control whose text is in its file once, and cfg(kani) is only on the proof
               modules' lines (part of check; quick)
@@ -233,6 +241,10 @@ commands:
   progress-gate only the gate on PROGRESS.md: the committed page and its badge are
               the ones the tree generates, byte for byte, and README.md shows the badge
               (part of check; quick)
+  issues-gate only the gate on TASKS.md as GitHub's issues would show it: every item
+              has a title, the closed list names real items, and no title or body would
+              name a home folder, the notes folder, an address, a key, a person or another
+              issue (TASKS item 150; part of check; quick)
   cost-gate   only the gate on the cost ledger in docs/engineering/PERFORMANCE_BUDGETS.md:
               each row's decision and figure, the list of ADR-0001 to ADR-0017, and a
               Performance cost statement in every ADR or amendment accepted after
@@ -4958,6 +4970,10 @@ fn main() -> ExitCode {
         ["kani", "--list"] => kani::list(kani::Choice::All),
         ["kani", "--package", name, "--list"] => kani::list(kani::Choice::Package(name)),
         ["panic-counts"] => in_turn("panic-counts", panic_counts::run),
+        ["issues"] => issues::dry_run(),
+        ["issues", "--plan-live"] => issues::live(false),
+        ["issues", "--apply"] => issues::live(true),
+        ["issues-gate"] => issues::gate(),
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),
@@ -6749,6 +6765,9 @@ fn check() -> Result {
     provenance::gate()?;
     roadmap::gate()?;
     progress::gate()?;
+    // GitHub's issues as a view of the backlog: the dry run's planner on TASKS.md (TASKS item
+    // 150, ruling Q4).
+    issues::gate()?;
     costs::gate()?;
     unsafety::gate()?;
     // Which files may name the bench build's flag (TASKS item 112, F1).
