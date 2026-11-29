@@ -4,11 +4,12 @@
 //! balancing, on whatever machine the kernel boots. It runs after the migration proofs, whose
 //! pulled phases hold the balancer's bounds.
 //!
-//! Nine cases, each with threads declared for balancing (`sched::spawn_balanced`, or
-//! `sched::affinity::spawn_balanced_in` for the cases of a pair), each ended and reaped before the
-//! next. Each ends held, failed or not run, and its line says why it was not run; the verdict
-//! names each so, and a case not run never counts as a judged pass (the coordinating session's
-//! ruling R99-1 on TASKS item 99's review):
+//! Nine cases, each with threads declared for balancing (`sched::spawn_balanced` for spread and
+//! each held two, which share threads, and `sched::affinity::spawn_balanced_in` for the others, so
+//! that their threads start where the case needs them: TASKS item 194's review, R194-3), each ended
+//! and reaped before the next. Each ends held, failed or not run, and its line says why it was not
+//! run; the verdict names each so, and a case not run never counts as a judged pass (the
+//! coordinating session's ruling R99-1 on TASKS item 99's review):
 //!
 //! - **Spread.** Threads that never yield, started on the first processor that takes part: two
 //!   for each such processor, as many as its queue holds at a time. **Condition:** every
@@ -57,16 +58,25 @@
 //!   so each package counts as sharing one. Before item 148 the threads pinned themselves only when
 //!   they first ran, so a kick at the processor's first tick could hand one to an idle processor
 //!   before it ever ran there (item 148's F1).
-//! - **Kick.** A thread that never yields, on the first processor that takes part, wakes
-//!   [`WAKEES`] threads declared for balancing, one at a time, [`BETWEEN_WAKES`] apart. A wakee is
-//!   spawned unpinned and pins itself when it first runs, so a spawn's own kick can let an idle
-//!   processor take one first: that one waits on its new processor, and its wake-up there is a
-//!   remote one, which sends the reschedule interrupt and no kick. So the wake-ups the case judges
-//!   are those made on the waker's processor, counted from where each wakee blocked.
-//!   **Conditions:** every such wake-up sends its kick (`pull::made_ready_here`: the kicks at
-//!   wake-ups, counted from when every wakee has blocked, equal them), at least one was made, and
-//!   at least one of their threads ran on another processor. Reported: how many ran elsewhere, and
-//!   from each wake-up to its thread running, on the monotonic clock (budget B21's path).
+//! - **Kick.** A thread that never yields, on the first processor that takes part, wakes [`WAKEES`]
+//!   threads declared for balancing, one at a time, [`BETWEEN_WAKES`] apart. Each wakee is spawned
+//!   with that processor alone as its hard affinity, and blocks there; once every wakee has
+//!   blocked, the boot flow widens each to any processor in place, which sends nothing. So every
+//!   wake-up is made on the waker's processor, and each boot judges all of them, whenever the
+//!   processors run (TASKS item 194). Whether each sends its kick still rests on timing in one way:
+//!   a wake-up sends none once its processor has sent its one balancing interrupt for that tick,
+//!   and the waker spaces its wake-ups by the monotonic clock, so a processor held without a tick
+//!   for more than [`BETWEEN_WAKES`] could put two wake-ups, or a tick's own kick and a wake-up, in
+//!   one tick. The case had the same exposure before item 194 whenever all eight blocked there, and
+//!   no boot on record has shown it (item 194's limits; its review's R194-1). Before item 194 a
+//!   wakee was spawned unpinned and pinned itself when it first ran, so a spawn's own kick could
+//!   let an idle processor take it first, and how many the case judged rested on the boot
+//!   processor's timing: none, once, on the 67-processor machine (TASKS item 99's gates).
+//!   **Conditions:** every wakee blocked on the waker's processor and was widened in place; every
+//!   wake-up sends its kick (`pull::made_ready_here`: the kicks at wake-ups, counted from when
+//!   every wakee has blocked and been widened, equal them); and at least one of their threads ran
+//!   on another processor. Reported: how many ran elsewhere, and from each wake-up to its thread
+//!   running, on the monotonic clock (budget B21's path).
 //!
 //! The cases of a pair (TASKS item 99, ADR-0020 S7.3; the coordinating session's rulings Q1 and
 //! Q8 on its contract, and (b) on its round's stop, 2026-11-28; and R99-1 to R99-7 on its review).
@@ -278,8 +288,16 @@ extern "sysv64" fn hog(index: u64) -> ! {
     })
 }
 
-/// The kick case's wakee: pinned by count until it blocks, so that it blocks on the processor it
-/// first ran on, which it records.
+/// The kick case's wakee: it records its name and the processor it blocks on, and blocks there.
+///
+/// Nothing can switch it out or move it between counting itself parked and its block (TASKS item
+/// 194; the coordinating session's ruling Q3 on its contract; its review's R194-2). It counts
+/// itself parked and blocks inside one section with interrupts off, so nothing switches it out
+/// there, and every mover takes only a thread that is ready, not one running. Its hard affinity is
+/// the waker's processor alone until the boot flow widens it, so that is the processor it runs on
+/// and blocks on. And the boot flow, which reads the count before it widens any wakee, runs on the
+/// boot processor, the first that takes part on every machine here, so no widening lands inside the
+/// section; one that did would store a value and move nothing.
 extern "sysv64" fn wakee(index: u64) -> ! {
     let Some(shared) = shared() else {
         sched::finish(|| {});
@@ -290,14 +308,13 @@ extern "sysv64" fn wakee(index: u64) -> ! {
     else {
         sched::finish(|| {});
     };
-    let pin = sched::pin();
+    let named = sched::current_thread();
+    cpu::without_interrupts(|| *me.name.lock() = named);
     shared.started.fetch_add(1, Ordering::AcqRel);
     cpu::without_interrupts(|| {
         me.parked_on
             .store(here_and_now().0.saturating_add(1), Ordering::Release);
         shared.parked.fetch_add(1, Ordering::AcqRel);
-        // With interrupts off nothing switches it out between the pin's end and its block.
-        drop(pin);
         me.queue.wait_until(|| me.woken.load(Ordering::Acquire));
         me.ran_at
             .store(crate::time::monotonic_nanos(), Ordering::Release);
@@ -836,14 +853,26 @@ fn held_back() -> (u64, u64) {
 }
 
 /// The kick case: whether every wake-up made on the waker's processor sent its kick, and one of
-/// their threads ran elsewhere.
-fn kick(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> bool {
+/// their threads ran elsewhere. Every wakee blocks there, so each boot judges all of them (TASKS
+/// item 194).
+fn kick(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64) -> bool {
     let Some(&on) = cpus.first() else {
         return false;
     };
+    let Ok(on_index) = u32::try_from(on.get()) else {
+        let _ = writeln!(
+            com1,
+            "origin-kernel: scheduler: load balancing: kick: CPU {on}'s index does not fit 32 bits: scheduler failed"
+        );
+        return false;
+    };
     let shared = new_shared(WAKEES, tsc_hz);
-    let wakees = (0..WAKEES)
-        .all(|i| sched::spawn_balanced(on, wakee, u64::try_from(i).unwrap_or(u64::MAX)).is_ok());
+    // Each wakee is allowed the waker's processor alone until it has blocked there, so no idle
+    // processor can take one first (TASKS item 194).
+    let wakees = (0..WAKEES).all(|i| {
+        affinity::spawn_balanced_in(on, wakee, u64::try_from(i).unwrap_or(u64::MAX), &[on_index])
+            .is_ok()
+    });
     let total = u64::try_from(WAKEES).unwrap_or(u64::MAX);
     sched::yield_until(
         || shared.parked.load(Ordering::Acquire) == total,
@@ -851,9 +880,26 @@ fn kick(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> bool {
         PATIENCE,
     );
     let parked = shared.parked.load(Ordering::Acquire);
-    // Counted from here: every wakee has blocked, so no spawn's kick is in them.
+    // Every wakee has blocked: each is widened to any processor in place, which sends nothing.
+    // `filter` tries every one.
+    let widened = if wakees && parked == total {
+        shared
+            .threads
+            .iter()
+            .filter(|thread| {
+                thread.name().is_some_and(|t| {
+                    affinity::set_affinity(t, affinity::Wanted::Any, online)
+                        == Ok(affinity::Changed::InPlace)
+                })
+            })
+            .count()
+    } else {
+        0
+    };
+    // Counted from here: every wakee has blocked and been widened, so no spawn's kick is in them.
     let before = counted();
-    let waking = wakees && parked == total && sched::spawn(on, waker, 0).is_ok();
+    let waking =
+        wakees && parked == total && widened == WAKEES && sched::spawn(on, waker, 0).is_ok();
     let ran = || {
         shared
             .threads
@@ -894,11 +940,13 @@ fn kick(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> bool {
     let kicked = after.kicks_here.wrapping_sub(before.kicks_here);
     let ended = end(&shared, tsc_hz);
     drop(shared);
+    // `waking` holds only if every wakee blocked and was widened in place; every one of them must
+    // then have blocked on `on`, so every wake-up is judged, at every boot (TASKS item 194).
     let ok =
-        waking && all_ran == WAKEES && local >= 1 && kicked == local && elsewhere >= 1 && ended;
+        waking && all_ran == WAKEES && local == total && kicked == local && elsewhere >= 1 && ended;
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: kick: {WAKEES} threads declared for balancing blocked beside a thread on CPU {on} that never yields (blocked {parked}, {local} of them on CPU {on}, waker started {waking}), woken one at a time: {all_ran} ran; of the {local} wake-ups made on CPU {on}, kicks sent {kicked}, threads that ran on another processor {elsewhere}; from the wake-up to running: median {median} ns, largest {largest} ns; {}; ended {ended}{}",
+        "origin-kernel: scheduler: load balancing: kick: {WAKEES} threads declared for balancing, allowed CPU {on} alone until all had blocked, blocked beside a thread on CPU {on} that never yields (blocked {parked}, {local} of them on CPU {on}, then widened to any processor in place {widened}, waker started {waking}), woken one at a time: {all_ran} ran; of the {local} wake-ups made on CPU {on}, kicks sent {kicked}, threads that ran on another processor {elsewhere}; from the wake-up to running: median {median} ns, largest {largest} ns; {}; ended {ended}{}",
         after.since(before),
         if ok { "" } else { ": scheduler failed" }
     );
@@ -1282,7 +1330,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
     let _ = sched::settle(tsc_hz);
     let alone = two_alone(com1, online, &cpus, tsc_hz);
     let _ = sched::settle(tsc_hz);
-    let kick_ok = kick(com1, &cpus, tsc_hz);
+    let kick_ok = kick(com1, online, &cpus, tsc_hz);
     let mut pairs = [Outcome::NotRun; 5];
     for (case, outcome) in [
         Pair::UnevenByTwo,

@@ -8538,3 +8538,87 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t148`, cut from TASKS item 99'
 | Security invariants | Unchanged: no new message, no new capability; proof threads only |
 | Performance constraints | No path changes; the case's own time is reported |
 | Acceptance | B1 passes on every `boot-matrix` machine where it runs; C1 caught on the three machines; the gates clean; one independent AI review, answered. No person has reviewed it. |
+
+### 194. The kick case judged at every boot, whatever the boot processor's timing (TASKS item 98's kick case; ADR-0020 S7.2, S11; ADR-0013 R1 (b))
+
+Built by lane A of batch 12 on `claude/b12-lane-a-t194`, cut from TASKS item 148's cleared tip `fef5e946`, on 2026-11-29. The contract (`t194-contract.md` in the coordination notes) was ruled Q1 to Q8 as recommended, with additions (`t194-rulings.md`). No person has reviewed it.
+
+**Why.** "Load balancing"'s kick case judged only the wake-ups made on the waker's processor, CPU 0, and required at least one.
+- Its eight wakees were spawned there with no affinity and pinned themselves when they first ran. So a spawn's own kick, or an idle processor's pass, could take a wakee before CPU 0 ran it, and that wakee then blocked elsewhere.
+- How many the case judged rested on when CPU 0 ran against the other processors: 1 to 8 in the 46 boots of TASKS item 148's `boot-matrix`, 6 or 7 in most.
+- None at all fails a correct kernel, "blocked 8, 0 of them on CPU 0":
+  - in item 99's gates, on the 67-processor machine, oversubscribed;
+  - in lane D's `boot-matrix` of 2026-11-29 (09:49 to 10:17 UTC), on the two-package 8-processor machine, once in five runs there (the others held 6, 6, 6 and 7 on CPU 0), reported by the coordinating session with lane D's failed boot kept in its scratchpad.
+  - So the host's load from other turns brings it too, not only oversubscription.
+
+**The case (B1, `b795345f`; proof code only).**
+- Each wakee is spawned with CPU 0 alone as its hard affinity (`spawn_balanced_in`), so no other processor can take it, and it blocks there. Its pin by count is dropped (ruling Q3): under that affinity it did nothing.
+- Once all eight have blocked, the boot flow widens each to any processor in place (`set_affinity`, `Wanted::Any`), which sends nothing, and only then starts the waker.
+- It passes only if all of these hold:
+  - all eight blocked on CPU 0;
+  - every widening was made in place;
+  - every wake-up sent its kick (`kicked == 8`);
+  - at least one woken thread ran on another processor;
+  - all ran, and all ended.
+- The line still prints how many blocked on CPU 0, now always 8, beside the widenings, so old and new lines read alike (ruling Q4). `xtask` reads only the line's prefix and the verdict's "kick true", both unchanged.
+- The wakee's documentation says why nothing can switch it out or move it between counting itself parked and its block (ruling Q3; the review's R194-2).
+
+**C194-1: the shape forced.** A plant in an export, never committed: after the spawns, the boot flow spins for 100 ms with interrupts off, so CPU 0 runs no wakee while the idle processors' passes look. It compiled and passed both Clippy runs at both commits. One boot each through `boot-test`'s `kernel boot`, 2026-11-29, 12:59 to 13:03 UTC, after the gates in the same turn:
+
+| Commit | 4 processors | 65 processors |
+|---|---|---|
+| `fef5e946` (before) | Caught: "blocked 8, 0 of them on CPU 0 … of the 0 wake-ups made on CPU 0, kicks sent 0", scheduler failed | Caught the same way |
+| `b795345f` (B1) | Passed: 8 of them on CPU 0, widened in place 8, kicks sent 8, 8 ran elsewhere | Passed the same way |
+
+- At the base the plant reached its path, as ruling Q5 required: every wakee left CPU 0 before it blocked.
+- At the tip the same stall left all eight on CPU 0, and `kicked == 8` held.
+
+**Item 98's controls of the case, again at `b795345f`** (exports; each compiled, passed both Clippy runs and reached its path):
+
+| Control | Machine | Result |
+|---|---|---|
+| C98-2b, the kick's interrupt never sent, the census still published | 2 processors | Caught: 8 of them on CPU 0, kicks sent 0, 4 ran elsewhere at the idle processor's own ticks, scheduler failed |
+| | 65 processors | Caught: kicks sent 0, 7 ran elsewhere, scheduler failed |
+| C98-14, the tick's mark recording only ready slots | x2APIC, 3 processors, `-cpu max,vendor=GenuineIntel` (CPU 0 alone in its last-level cache) | Caught: kicks sent 0, none ran elsewhere, "15 with nobody idle", scheduler failed |
+
+- Each control is now caught by the kicks, 0 of 8, at every boot. At the base, a boot with no wakee left on CPU 0 would have failed by "none made there" instead.
+
+**Gates.** At `b795345f`, 2026-11-29, Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power, in one turn of the machine, with B1's build and both Clippy runs before its commit (12:02 to 12:03 UTC).
+- **`check`** passed (12:03 to 12:18 UTC), then **`boot-test`** (11 of 11 scenarios, to 12:19) and **`boot-matrix`** (to 12:56), each at its first run. There was no rerun allowance (ruling Q6). `target/xtask/failed-boots` is absent.
+- **The kick case in `boot-matrix`'s 46 boots,** on every machine of two or more processors:
+  - all eight blocked on CPU 0;
+  - every widening was in place;
+  - kicks sent 8 of 8;
+  - all eight ran elsewhere in 43 boots, and seven in 3.
+- From each wake-up to its thread running: median 67 to 148 µs, largest 143 µs to 1.78 ms.
+- `xtask` forgave fairness on the 65- and 67-processor machines, oversubscribed and named (ADR-0013), as at every run.
+
+**Review.** One AI reviewer, independent of the author and given the code and the properties, not the author's argument (`docs/engineering/REVIEW_T194_2026-11-29.md`). No person has reviewed it.
+- **What it read:** `fef5e946` and the change, through git. It built and ran nothing.
+- **What it found:** nothing that makes the change wrong or weaker than the base. `local`, the widenings and the spawns no longer depend on timing. The widened thread is, for the kick and the pulls, the thread `spawn_balanced` makes. Both controls still fail it.
+- **Findings:** 1 minor (R194-1, the remaining exposure unsaid in the file) and 4 nits (R194-2 to R194-5). Each is answered in its section 2: three in the documentation, R194-4 left as the ruling's alike lines ask, and R194-5 in the records.
+
+**Limits.**
+- QEMU's software processor only.
+- **Whether each wake-up sends its kick still rests on timing in one way** (ruling Q8; the review's R194-1).
+  - A wake-up sends none once its processor has sent its one balancing interrupt for that tick, and the waker spaces its wake-ups by the monotonic clock.
+  - So a processor held without a tick for more than 30 ms could put two wake-ups, or a tick's own kick and a wake-up, in one tick, and a correct kernel would fail with 7 of 8.
+  - The case had the same exposure before this item whenever all eight blocked there. No boot on record has shown it.
+- **Item 99's trend no longer shows in this case** (ruling Q7): how many wakees the idle processors took off CPU 0 at the spawns on 65 and 67, 4 to 8 left in base's 15 boots and 0 to 7 in item 99's 36 (one-sided p ≈ 0.07). No wakee can now be taken at its spawn. A scratch diagnostic of the spawn window, as item 99's was, would show the trend again; none was run.
+- **What the case no longer covers** (the review's R194-5):
+  - the remote wake-ups of wakees taken at their spawn, never judged;
+  - and with them the base's weak, incidental showing, through `kicked == local`, that those wake-ups counted no kick.
+  - B21's figures from this item on are of wake-ups made on the waker's processor alone, eight a boot. Most earlier boots also held remote wake-ups.
+- **A failed run where a widening or the waker's spawn is refused** still prints "of the 8 wake-ups made on CPU 0", though none was made. The same line's "waker started false" tells it (the review's R194-4).
+- It closes `### 99.`'s note on its gates' run 1 and `### 148.`'s "still rests on CPU 0's timing"; those entries keep their text.
+- Nothing in the kernel's paths changed, so no cost was measured (no B1 pairs, by the ruling).
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 194 |
+| Objective | The kick case judges every wake-up made on the waker's processor at every boot, with no dependence on that processor running before the idle processors pull |
+| Source ownership | `framekernel/src/balance_proof.rs` (`kick`, `wakee`, the module documentation), and the records named above |
+| Architecture contract | ADR-0020 S7.2, S11 and Amendment 1; ADR-0013 R1 (b). No ABI or format change. |
+| Security invariants | Unchanged: no new message, no new capability; proof threads only |
+| Performance constraints | No path changes; the case's own time is reported |
+| Acceptance | B1 passes on every `boot-matrix` machine; C194-1 caught before and passed after; C98-2b and C98-14 caught; the gates clean; one independent AI review, answered. No person has reviewed it. |
