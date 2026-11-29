@@ -332,7 +332,7 @@
     It writes its own contract (§78) before any change. The toolchain's prebuilt `core` and `alloc` keep their own calls, as they keep their returns (ADR-0017 Amendment 1).
 34. **The APIC timer's proof on a starved emulator (found 2026-11-10 and 2026-11-11). Open: not built. Its design comes to the coordinating session before any of it is built, and to the owner if it changes ADR-0013's table.**
     - **What was seen.** Two boots under QEMU's TCG on the development Mac, with the host heavily loaded, were refused at the APIC timer's proof (`framekernel/frame/src/timer.rs`): "50 interrupts in 971801 us, expected 50 in 500000 us: APIC timer is wrong" (the console scenario, the host's one-minute load at 26.7) and "50 interrupts in 1314698 us" (the kernel boot, 2026-11-10, load not recorded). Both had calibrated right: 62,504 kHz against the PIT, which is QEMU's 1 GHz APIC clock divided by 16, and a 999 MHz TSC. The proof counts interrupts against the TSC and accepts 95 % to 150 % of the nominal 500 ms. QEMU raises one interrupt for each expiry it gets round to, so the periods a starved virtual processor misses are merged into one: the proof measured delivery, not the rate. `timer.rs` records the same effect at 1 kHz, which is why `HZ` is 100. This is a reading of the two logs and of how QEMU delivers the timer; nothing was loaded on purpose to repeat it.
-    - **The logs** stay where they are, outside the repository, on the development Mac: `~/Library/Application Support/Claude/side-session-notes/local_ae64ddf9-9cfc-4e13-aa1e-73ab3cf83acd/2026-11-11-apic-timer-under-load/` (`load-26.7-console-com1.log`, `load-26.7-round.tsv`, `2026-11-10-kernel-boot-load-unrecorded.log`).
+    - **The logs** stay where they are, outside the repository, in the coordination notes folder on the development Mac (`2026-11-11-apic-timer-under-load/`: `load-26.7-console-com1.log`, `load-26.7-round.tsv`, `2026-11-10-kernel-boot-load-unrecorded.log`).
     - **The task: two checks where there is one.**
       - *The rate, from the timer's own count, on every machine.* A one-shot with a known initial count, its current count (`X2APIC_TIMER_CURRENT`, MSR 0x839) read against the TSC across a window. Each read sits between two TSC reads and is taken again when they are far apart, as the calibration discards a disturbed window. The count runs down whether or not an interrupt is delivered, so a starved processor does not move it; a wrong divisor, or an APIC rate that disagrees with the TSC's, does. Proposed bound: the calibration's own spread, which the design measures across the matrix, and never wider than ±5 %, the tolerance the fast side has today. Today the slow side allows +50 %.
       - *Delivery, on its own:* that the timer's interrupts arrive on their vector, period after period. On a processor that reports no hypervisor (CPUID.01H:ECX[31], which `speculation.rs` already reads), every period is delivered: 50 interrupts within the rate's bound of 500 ms. Under a hypervisor, merged periods are allowed but silence is not. Proposed bound: all 50 within the two seconds the proof already waits, four times the nominal time. The slowest kept log took 2.6 times, so the design narrows that bound if its starved runs show it can be.
@@ -910,6 +910,91 @@ Every design decision was finalised on 2026-11-07, under the owner's instruction
 | 122 | Confirm ADR-0009's text, which was delegated and not reviewed, and ADR-0007's two additions marked "for the owner's review" | Their acceptance being the owner's own (§18) |
 | 121 | Name the person who signs off the first driver written from reference reading, when one exists | Publishing that driver (CLAUDE.md §3) |
 | 149, 151 | Nothing new to decide: you accepted both with ADR-0016. Their wording for CLAUDE.md §59 and §17 is in draft 7.4 on `docs/design-review-2026-11-10` (`44de977`), not on this branch, and reaches `main` on your word with that draft's pull request (item 106) | The directive naming the standards ADR-0016 is built on, and saying what its health tests are |
+
+## Closed items
+
+One row for each backlog item whose work is finished, added by whoever lands the item's last piece on `main` (the coordinating session, in the records and batch pull requests). `cargo xtask issues` reads it: a listed item's generated issue is closed, and every other item's is open (TASKS item 150; owner items 367 and 368). `issues-gate` in `cargo xtask check` refuses a row for no item, a second row for one item, and any word but `completed` or `not planned`.
+
+| Item | Closed | Where |
+|---|---|---|
+| 1 | completed | PR 39 |
+| 8 | completed | PR 1 |
+| 12 | completed | PRs 64 and 65 |
+| 16 | completed | PR 21 |
+| 17 | completed | PR 15 |
+| 24 | completed | PR 21 |
+| 25 | completed | PR 21 |
+| 26 | completed | PR 16 |
+| 31 | completed | PR 15 |
+| 32 | completed | PR 21 |
+| 35 | completed | PR 16 |
+| 38 | completed | PR 21 |
+| 39 | completed | PR 21 |
+| 40 | completed | PR 27 |
+| 41 | completed | PR 21 |
+| 42 | completed | PR 23 |
+| 43 | completed | PR 21 |
+| 44 | completed | PR 21 |
+| 45 | completed | PR 21 |
+| 46 | completed | PR 28 |
+| 47 | completed | PR 27 |
+| 50 | completed | PR 27 |
+| 52 | completed | PR 28 |
+| 53 | completed | PR 27 |
+| 54 | completed | PR 27 |
+| 55 | completed | PR 27 |
+| 57 | completed | PR 27 |
+| 58 | completed | PR 39 |
+| 59 | completed | PR 39 |
+| 60 | completed | PR 39 |
+| 61 | completed | PR 41 |
+| 62 | completed | PR 39 |
+| 63 | completed | PR 44 |
+| 64 | completed | PR 41 |
+| 66 | completed | PR 44 |
+| 67 | completed | PR 41 |
+| 68 | completed | PR 41 |
+| 69 | completed | PR 41 |
+| 70 | completed | PR 44 |
+| 71 | completed | PR 44 |
+| 73 | completed | PR 47 |
+| 75 | completed | PR 47 |
+| 76 | completed | PR 47 |
+| 77 | completed | PR 47 |
+| 78 | completed | PR 50 |
+| 79 | completed | PR 47 |
+| 80 | completed | PR 47 |
+| 81 | completed | PR 47 |
+| 84 | completed | PR 47 |
+| 90 | completed | PR 48 |
+| 92 | completed | PR 50 |
+| 93 | completed | PR 50 |
+| 94 | completed | PR 50 |
+| 95 | completed | PR 50 |
+| 96 | completed | PR 57 |
+| 97 | completed | PR 50 |
+| 98 | completed | PR 67 |
+| 106 | completed | PR 57 |
+| 112 | completed | PR 50 |
+| 116 | completed | PR 50 |
+| 121 | completed | PR 57 |
+| 127 | completed | PR 57 |
+| 128 | completed | PR 57 |
+| 129 | completed | PR 67 |
+| 130 | completed | PR 57 |
+| 131 | completed | PR 57 |
+| 133 | completed | PR 57 |
+| 134 | completed | PR 67 |
+| 135 | completed | PR 67 |
+| 137 | completed | PR 67 |
+| 143 | completed | PR 67 |
+| 144 | completed | PR 67 |
+| 151 | completed | PR 67 |
+| 152 | completed | PR 67 |
+| 155 | completed | PR 67 |
+| 165 | completed | PR 67 |
+| 169 | completed | PR 82 |
+| 171 | completed | PR 67 |
 
 ## Task contracts (CLAUDE.md §78; decision item 122)
 
