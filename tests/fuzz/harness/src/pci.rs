@@ -3,13 +3,16 @@
 //! presents (TASKS item 153, the device parsers), in the order the bring-up
 //! (`framekernel/src/pcie.rs`) takes them.
 //!
-//! The input describes up to four functions on buses 0 and 1. For each it gives its address,
+//! The input describes up to four functions on buses 0 to 3. For each it gives its address,
 //! which of its command register's bits are writable, a sizing mask for each BAR register, and
 //! its first 256 bytes of configuration space. The other 3,840 bytes are zero. After them come:
-//! - the bus range to walk;
-//! - the sizes of the output arrays;
-//! - RAM regions and reserved ranges for the BAR check;
-//! - an MCFG table.
+//! - the first bus and the span `enumerate` walks, and the room it has;
+//! - the room for the capability lists;
+//! - two RAM regions and two reserved ranges for the BAR check, to which the local APIC's window
+//!   is added, as `pcie.rs` adds it;
+//! - which function bus mastering is opened for, and the command bit then set on it;
+//! - the room for ECAM windows, a function and register to look one up at, and an MCFG table,
+//!   the rest of the input.
 //!
 //! The target's `ConfigSpace` reads an absent function as all ones. A write keeps only what a
 //! device keeps:
@@ -21,10 +24,11 @@
 //! Each run is judged by rules read again here from the PCI specifications and the module's
 //! documentation, not imported:
 //!
-//! - **P1:** nothing panics, and every walk ends within a bounded number of accesses.
-//! - **P2:** every access is dword-aligned, below 4,096, and at a function that answers. No
-//!   write goes anywhere but a command register or a BAR. The command register's status half is
-//!   always written as zeros.
+//! - **P1:** nothing panics, and every walk ends within a bounded number of accesses: the
+//!   target's `ConfigSpace` panics as soon as one input passes the bound.
+//! - **P2:** every access is dword-aligned and below 4,096, and every write goes to a function
+//!   that answers (a vendor ID other than FFFFh and 0). No write goes anywhere but a command
+//!   register or a BAR. The command register's status half is always written as zeros.
 //! - **P3:** the capability list:
 //!   - its offsets lie in 40h to FCh, dword-aligned, none twice, no more than the output holds,
 //!     as an independent walk gives them;
@@ -35,8 +39,10 @@
 //! - **P4:** `size_bars` writes no BAR all ones until its last write to the command register
 //!   turned I/O and memory decoding off. Afterwards every BAR and the command register hold what
 //!   they held. Each BAR it gives is what its read-back mask encodes (PCI Local Bus 3.0
-//!   §6.2.5.1). A device that ignores the write keeps decoding, and the module does not read the
-//!   register back first; P4 judges only what the code does.
+//!   §6.2.5.1). No write turns decoding back on while a BAR still holds the all-ones probe. A
+//!   device that ignores the write keeps decoding, and the module does not read the register back
+//!   first; P4 judges only what the code does. Memory BAR types 01b and 11b, which are reserved,
+//!   are read as 32-bit ones, as the module reads them.
 //! - **P5:** `validate_bars` refuses exactly the memory BARs its documented rules refuse, each
 //!   for its first rule, and leaves the rest alone. A kept BAR is not at zero, does not wrap,
 //!   is aligned to its size and at most `MAX_BAR_SIZE`, and overlaps no RAM, no reserved range
@@ -65,6 +71,8 @@ const FUNCTIONS: usize = 4;
 const GIVEN: usize = 256;
 /// Command register bits 0 to 2: I/O and memory decoding, and Bus Master Enable.
 const DECODE: u16 = 0b11;
+#[cfg(test)]
+const MEMORY: u16 = 1 << 1;
 const BUS_MASTER: u16 = 1 << 2;
 /// The capability IDs this target looks for (PCI Code and ID Assignment Specification).
 const MSIX: u8 = 0x11;
@@ -82,6 +90,8 @@ struct Slot {
     /// Whether the code's last write to the command register turned I/O and memory decoding
     /// off: what it must do before it writes a BAR all ones.
     asked_off: bool,
+    /// The BAR registers that hold the all-ones probe, one bit each, until they are written back.
+    probing: u8,
 }
 
 impl Slot {
@@ -153,6 +163,10 @@ impl Platform {
 impl ConfigSpace for Platform {
     fn read32(&mut self, at: Address, register: u16) -> u32 {
         self.accesses += 1;
+        assert!(
+            self.accesses <= ACCESS_BOUND,
+            "P1: a walk past {ACCESS_BOUND} accesses"
+        );
         if register >= 4096 || !register.is_multiple_of(4) {
             self.breaks(format!("P2: a read of {at} at {register:#x}"));
             return u32::MAX;
@@ -162,11 +176,19 @@ impl ConfigSpace for Platform {
 
     fn write32(&mut self, at: Address, register: u16, value: u32) {
         self.accesses += 1;
+        assert!(
+            self.accesses <= ACCESS_BOUND,
+            "P1: a walk past {ACCESS_BOUND} accesses"
+        );
         if register >= 4096 || !register.is_multiple_of(4) {
             self.breaks(format!("P2: a write to {at} at {register:#x}"));
             return;
         }
-        let Some(slot) = self.slot_mut(at) else {
+        let answers = self.slot(at).is_some_and(|s| {
+            let vendor = s.dword(register::ID) as u16;
+            vendor != 0xFFFF && vendor != 0
+        });
+        let Some(slot) = self.slot_mut(at).filter(|_| answers) else {
             self.breaks(format!("P2: a write to {at}, which does not answer"));
             return;
         };
@@ -183,6 +205,12 @@ impl ConfigSpace for Platform {
                 ));
             }
             slot.asked_off = value as u16 & DECODE == 0;
+            if !slot.asked_off && slot.probing != 0 {
+                why = Some(format!(
+                    "P4: {at}'s decoding turned on while BARs {:#04x} hold the all-ones probe",
+                    slot.probing
+                ));
+            }
             let old = slot.dword(register);
             let command = (old as u16 & !slot.writable) | (value as u16 & slot.writable);
             let status = (old >> 16) & !(value >> 16);
@@ -193,6 +221,11 @@ impl ConfigSpace for Platform {
                     "P4: {at}'s BAR{b} written all ones before decoding was turned off ({:#06x})",
                     slot.command()
                 ));
+            }
+            if value == u32::MAX {
+                slot.probing |= 1 << b;
+            } else {
+                slot.probing &= !(1 << b);
             }
             let mask = slot.masks[usize::from(b)];
             let old = slot.dword(register);
@@ -520,9 +553,10 @@ fn path_up(p: &Platform, devices: &[Device], at: Address) -> Result<Vec<Address>
     }
 }
 
-/// Bus mastering opened for `at` along `above`: on success the function and every bridge read
-/// it on; on refusal the function reads it off, and so does every bridge that read it off
-/// before. No other function's command register changes either way.
+/// Bus mastering opened for `at` along `above`. On success the function and every bridge read
+/// it on. On refusal the function's bit and those of the bridges this call opened are cleared
+/// again: each reads off, unless the device holds the bit on, which no write changes. A bridge
+/// that read it on before is left on. No other function's command register changes either way.
 pub fn check_open(
     before: &Platform,
     after: &Platform,
@@ -531,13 +565,17 @@ pub fn check_open(
     got: Result<u16, &'static str>,
 ) {
     let on = |p: &Platform, a: Address| p.command(a) & BUS_MASTER != 0;
+    let held = |a: Address| after.slot(a).is_some_and(|s| s.writable & BUS_MASTER == 0);
     match got {
         Ok(command) => assert!(
             on(after, at) && command == after.command(at) && above.iter().all(|&b| on(after, b)),
             "P7: bus mastering opened for {at} along {above:?}, but it does not read on"
         ),
         Err(_) => assert!(
-            !on(after, at) && above.iter().all(|&b| on(before, b) || !on(after, b)),
+            (!on(after, at) || held(at))
+                && above
+                    .iter()
+                    .all(|&b| on(before, b) || !on(after, b) || held(b)),
             "P7: bus mastering refused for {at} along {above:?}, but left on"
         ),
     }
@@ -610,6 +648,77 @@ pub fn check_ecam(e: &Ecam, at: Address, register: u16, got: Option<u64>) {
     }
 }
 
+pub fn check_enumerate(
+    p: &Platform,
+    buses: RangeInclusive<u8>,
+    out: &[Function],
+    got: Result<usize, usize>,
+) {
+    let expected = found(p, buses.clone());
+    let room = out.len();
+    let n = expected.len().min(room);
+    let result = if expected.len() <= room {
+        Ok(n)
+    } else {
+        Err(room)
+    };
+    assert!(
+        got == result && out[..n] == expected[..n],
+        "P7: enumerate on {buses:?} with room for {room}: {got:?}, {:?}",
+        &out[..n]
+    );
+}
+
+pub fn check_msix(p: &Platform, at: Address, got: Option<pci::Msix>) {
+    let first = capability_walk(p, at, 48)
+        .into_iter()
+        .find(|&(id, _)| id == MSIX)
+        .map(|(_, o)| o);
+    assert_eq!(got, msix_rules(p, at, first), "P3: {at}'s MSI-X");
+}
+
+/// Transactions Pending: Device Status bit 5, bit 21 of the dword at the PCI Express capability's
+/// offset 08h (PCI Express Base 6.x §7.5.3.5), from a function that does not read all ones.
+pub fn check_pending(p: &Platform, at: Address, capability: u16, got: bool) {
+    let dword = p.dword(at, capability + 8);
+    assert_eq!(
+        got,
+        dword != u32::MAX && dword & (1 << 21) != 0,
+        "P3: {at}'s Transactions Pending"
+    );
+}
+
+/// A function's BARs restored: each BAR register and the command register hold what they held
+/// before sizing.
+pub fn check_restored(before: &Platform, after: &Platform, at: Address, count: u8) {
+    for b in 0..u16::from(count) {
+        let reg = register::BAR0 + 4 * b;
+        assert_eq!(
+            after.dword(at, reg),
+            before.dword(at, reg),
+            "P4: {at}'s BAR{b} not restored"
+        );
+    }
+    assert_eq!(
+        after.command(at),
+        before.command(at),
+        "P4: {at}'s command register not restored"
+    );
+}
+
+pub fn check_sized(values: &[u32; 6], readback: &[u32; 6], count: u8, got: &[Option<Bar>; 6]) {
+    assert_eq!(*got, sized(values, readback, count), "P4: the BARs sized");
+}
+
+pub fn check_path(
+    p: &Platform,
+    devices: &[Device],
+    at: Address,
+    got: &Result<Vec<Address>, &'static str>,
+) {
+    assert_eq!(*got, path_up(p, devices, at), "P7: the bridges above {at}");
+}
+
 // --- The run ---
 
 fn platform(c: &mut Cursor) -> Platform {
@@ -617,7 +726,7 @@ fn platform(c: &mut Cursor) -> Platform {
     let mut slots: Vec<Slot> = Vec::new();
     for _ in 0..count {
         let at = Address {
-            bus: c.u8() % 2,
+            bus: c.u8() % 4,
             device: c.u8() % 32,
             function: c.u8() % 8,
         };
@@ -632,6 +741,7 @@ fn platform(c: &mut Cursor) -> Platform {
                 writable,
                 masks,
                 asked_off: false,
+                probing: 0,
             });
         }
     }
@@ -653,6 +763,7 @@ fn snapshot(p: &Platform) -> Platform {
                 writable: s.writable,
                 masks: s.masks,
                 asked_off: false,
+                probing: 0,
             })
             .collect(),
         accesses: 0,
@@ -661,25 +772,15 @@ fn snapshot(p: &Platform) -> Platform {
 }
 
 fn functions_found(p: &mut Platform, c: &mut Cursor) -> Vec<Function> {
-    let low = c.u8() % 2;
+    let low = c.u8() % 4;
     let buses = low..=low + c.u8() % 2;
     let room = usize::from(c.u8() % 9);
-    let expected = found(p, buses.clone());
     let mut out = vec![Function::default(); room];
     let got = pci::enumerate(p, buses.clone(), &mut out);
     p.check("enumerate");
-    let n = expected.len().min(room);
-    assert!(
-        got == if expected.len() <= room {
-            Ok(n)
-        } else {
-            Err(room)
-        } && out[..n] == expected[..n],
-        "P7: enumerate on {buses:?} with room for {room}: {got:?}, {:?}",
-        &out[..n]
-    );
+    check_enumerate(p, buses, &out, got);
     let mut every = Vec::new();
-    let _ = pci::for_every_function(p, 0..=1, |_, f| {
+    let _ = pci::for_every_function(p, 0..=3, |_, f| {
         every.push(f.at);
         ControlFlow::Continue(())
     });
@@ -703,11 +804,8 @@ fn functions_found(p: &mut Platform, c: &mut Cursor) -> Vec<Function> {
         );
     }
     p.check("read_function");
-    // The device list the bring-up keeps: every function that answers on the two buses.
-    answering
-        .iter()
-        .filter_map(|&at| function_at(p, at))
-        .collect()
+    // The device list the bring-up keeps: what `enumerate` finds, here on all four buses.
+    found(p, 0..=3)
 }
 
 fn lists(p: &mut Platform, f: &Function, room: usize, bars: &[Option<Bar>; 6]) {
@@ -733,20 +831,16 @@ fn lists(p: &mut Platform, f: &Function, room: usize, bars: &[Option<Bar>; 6]) {
     }
     let msix = pci::msix(p, at);
     p.check("msix");
-    assert_eq!(msix, msix_rules(p, at, first(MSIX)), "P3: {at}'s MSI-X");
+    check_msix(p, at, msix);
     if let Some(m) = msix {
         for bar in bars.iter().flatten() {
             check_table(&m, bar, m.table_address(bar));
         }
     }
     if let Some(cap) = first(PCI_EXPRESS) {
-        let dword = p.dword(at, cap + 8);
-        assert_eq!(
-            pci::transactions_pending(p, at, cap),
-            dword != u32::MAX && dword & (1 << 21) != 0,
-            "P3: {at}'s Transactions Pending"
-        );
+        let pending = pci::transactions_pending(p, at, cap);
         p.check("transactions_pending");
+        check_pending(p, at, cap, pending);
     }
 }
 
@@ -760,20 +854,8 @@ fn size(p: &mut Platform, f: &Function) -> [Option<Bar>; 6] {
     let readback: [u32; 6] = core::array::from_fn(|b| slot.masks[b] | (values[b] & !slot.masks[b]));
     let got = pci::size_bars(p, f);
     p.check("size_bars");
-    let after = p.slot(at).expect("still there");
-    for (b, &value) in values.iter().enumerate().take(usize::from(count)) {
-        assert_eq!(
-            after.dword(register::BAR0 + 4 * b as u16),
-            value,
-            "P4: {at}'s BAR{b} not restored"
-        );
-    }
-    assert_eq!(
-        after.command(),
-        slot.command(),
-        "P4: {at}'s command register not restored"
-    );
-    assert_eq!(got, sized(&values, &readback, count), "P4: {at}'s BARs");
+    check_restored(&before, p, at, count);
+    check_sized(&values, &readback, count, &got);
     got
 }
 
@@ -787,7 +869,7 @@ fn bus_mastering(p: &mut Platform, devices: &[Device], c: &mut Cursor) {
         );
         let path = pci::bridges_above(p, devices, at);
         p.check("bridges_above");
-        assert_eq!(path, path_up(p, devices, at), "P7: the bridges above {at}");
+        check_path(p, devices, at, &path);
         let before = p.command(at);
         let master = pci::clear_bus_master(p, at);
         p.check("clear_bus_master");
@@ -1028,9 +1110,27 @@ fn tree() -> Vec<Given> {
     vec![host, bridge, nvme]
 }
 
+/// Two bridges, 00:01.0 to buses 1 and 2 and 01:00.0 to bus 2, and an endpoint at 02:00.0 with a
+/// 64-bit BAR: a path two bridges long.
+fn two_levels() -> Vec<Given> {
+    let mut upper = given((0, 1, 0), [0x06, 0x04, 0x00], 0x01, 0x0006, &[]);
+    set(&mut upper.space, 0x18, &[0, 1, 2, 0]);
+    let mut lower = given((1, 0, 0), [0x06, 0x04, 0x00], 0x01, 0x0006, &[]);
+    set(&mut lower.space, 0x18, &[1, 2, 2, 0]);
+    let endpoint = given(
+        (2, 0, 0),
+        [0x02, 0x00, 0x00],
+        0x00,
+        0x0002,
+        &[(0, 0xFD00_000C, 0xFFF0_0000), (1, 0, 0xFFFF_FFFF)],
+    );
+    vec![upper, lower, endpoint]
+}
+
 /// The committed seeds: the tree above; a multi-function device whose BARs overlap RAM, each
 /// other and the local APIC; a capability list with a loop; an I/O BAR and a 64-bit BAR in the
-/// last register; and an MCFG with a duplicate segment and a misaligned base.
+/// last register; an MCFG with a duplicate segment and a misaligned base; and a path two
+/// bridges long.
 pub fn seeds() -> Vec<Vec<u8>> {
     let mut seeds = vec![seed(&tree(), &tail(2, 2, &[]))];
 
@@ -1071,6 +1171,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
         &[(0, 0x0000_C001, 0x0000_FFE0), (5, 0xFD00_0004, 0xFFFF_F000)],
     );
     seeds.push(seed(&[io], &tail(0, 0, &[0; 7])));
+    seeds.push(seed(&two_levels(), &tail(2, 2, &[])));
     seeds
 }
 
@@ -1155,6 +1256,134 @@ mod tests {
                 BarRefusal::Ram
             ]
         );
+    }
+
+    #[test]
+    fn the_two_level_seed_opens_both_bridges() {
+        let s = seeds();
+        let mut c = Cursor::new(&s[3]);
+        let mut p = platform(&mut c);
+        let functions = functions_found(&mut p, &mut c);
+        let devices: Vec<Device> = functions
+            .iter()
+            .map(|&function| Device {
+                function,
+                bars: [None; 6],
+            })
+            .collect();
+        let endpoint = functions[2].at;
+        let above = pci::bridges_above(&mut p, &devices, endpoint).unwrap();
+        assert_eq!(above, vec![functions[0].at, functions[1].at]);
+        assert!(pci::open_bus_master(&mut p, endpoint, &above).is_ok());
+    }
+
+    fn nvme_at() -> Address {
+        Address {
+            bus: 1,
+            device: 0,
+            function: 0,
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "P2")]
+    fn a_write_to_a_function_that_does_not_answer_fails_p2() {
+        let mut p = Platform {
+            slots: vec![Slot {
+                at: Address::default(),
+                space: Box::new([0; 4096]),
+                writable: 0xFFFF,
+                masks: [0; 6],
+                asked_off: false,
+                probing: 0,
+            }],
+            accesses: 0,
+            broken: None,
+        };
+        p.write32(Address::default(), register::COMMAND, 0);
+        p.check("a test");
+    }
+
+    #[test]
+    #[should_panic(expected = "P4")]
+    fn decoding_turned_on_while_a_bar_is_probed_fails_p4() {
+        let mut p = platform(&mut Cursor::new(&seeds()[0]));
+        p.write32(nvme_at(), register::COMMAND, 0);
+        p.write32(nvme_at(), register::BAR0, u32::MAX);
+        p.write32(nvme_at(), register::COMMAND, u32::from(MEMORY));
+        p.check("a test");
+    }
+
+    #[test]
+    #[should_panic(expected = "P4")]
+    fn a_bar_left_at_its_probe_fails_p4() {
+        let before = platform(&mut Cursor::new(&seeds()[0]));
+        let mut after = snapshot(&before);
+        after
+            .slot_mut(nvme_at())
+            .unwrap()
+            .set_dword(register::BAR0, u32::MAX);
+        check_restored(&before, &after, nvme_at(), 6);
+    }
+
+    #[test]
+    #[should_panic(expected = "P4")]
+    fn a_bar_where_none_is_implemented_fails_p4() {
+        let mut got = [None; 6];
+        got[0] = Some(Bar {
+            index: 0,
+            kind: BarKind::Memory32,
+            prefetchable: false,
+            address: 0,
+            size: 16,
+        });
+        check_sized(&[0; 6], &[0; 6], 6, &got);
+    }
+
+    #[test]
+    #[should_panic(expected = "P3")]
+    fn an_msix_capability_missed_fails_p3() {
+        let p = platform(&mut Cursor::new(&seeds()[0]));
+        check_msix(&p, nvme_at(), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "P3")]
+    fn transactions_pending_missed_fails_p3() {
+        let p = platform(&mut Cursor::new(&seeds()[0]));
+        check_pending(&p, nvme_at(), 0x50, false);
+    }
+
+    #[test]
+    #[should_panic(expected = "P7")]
+    fn a_bridge_left_off_the_path_fails_p7() {
+        let seeds = seeds();
+        let mut c = Cursor::new(&seeds[0]);
+        let mut p = platform(&mut c);
+        let functions = functions_found(&mut p, &mut c);
+        let devices: Vec<Device> = functions
+            .iter()
+            .map(|&function| Device {
+                function,
+                bars: [None; 6],
+            })
+            .collect();
+        check_path(&p, &devices, nvme_at(), &Ok(Vec::new()));
+    }
+
+    #[test]
+    #[should_panic(expected = "P7")]
+    fn an_enumeration_that_fitted_nothing_called_whole_fails_p7() {
+        let p = platform(&mut Cursor::new(&seeds()[0]));
+        check_enumerate(&p, 0..=1, &[], Ok(0));
+    }
+
+    #[test]
+    fn a_refusal_where_the_device_holds_bus_mastering_on_passes_p7() {
+        let mut p = platform(&mut Cursor::new(&seeds()[0]));
+        p.slot_mut(nvme_at()).unwrap().writable = 0x0003;
+        let before = snapshot(&p);
+        check_open(&before, &p, nvme_at(), &[], Err("a test"));
     }
 
     #[test]

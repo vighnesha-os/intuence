@@ -16,6 +16,9 @@
 //! - **V2:** `find_caps` gives what an independent walk gives (§4.1.4). The walk needs the
 //!   status register's capability bit. It follows the list from 34h through dword-aligned
 //!   pointers at 40h or above, for at most 48 capabilities, and stops at a next pointer of 0.
+//!   It stops, too, at a pointer whose low two bits are set, as `find_caps` documents. PCI Local
+//!   Bus 3.0 §6.7 has software mask those bits off, as `pci::capabilities` does; that difference
+//!   is finding F1 of TASKS item 153's device targets, not yet ruled.
 //!   It takes a vendor capability (09h) only if it is long enough for its structure (16 bytes,
 //!   20 for the notification one), fits in the 256 bytes, names BAR 0 to 5, and is one the
 //!   driver can use, as `virtionet` judges that. Only the first of each type is taken. Every
@@ -44,9 +47,18 @@ struct Space {
     reads: RefCell<Vec<u16>>,
 }
 
+/// The most reads the walk may make: the status dword, the pointer, and at most 48 capabilities
+/// of at most 5 reads each.
+const READ_BOUND: usize = 2 + 48 * 5;
+
 impl Space {
     fn read(&self, at: u16) -> u32 {
-        self.reads.borrow_mut().push(at);
+        let mut reads = self.reads.borrow_mut();
+        reads.push(at);
+        assert!(
+            reads.len() <= READ_BOUND,
+            "V2: the walk read past {READ_BOUND} times"
+        );
         le(&self.bytes, usize::from(at), 4) as u32
     }
 }
@@ -135,9 +147,8 @@ pub fn check_caps(space: &[u8; 256], bars: &[Option<Bar>; 6], got: &Caps, reads:
         reads.iter().all(|&at| at < 0x100 && at.is_multiple_of(4)),
         "V2: the walk read configuration space at {reads:x?}"
     );
-    // The status dword, the pointer, and at most 48 capabilities of at most 5 reads each.
     assert!(
-        reads.len() <= 2 + 48 * 5,
+        reads.len() <= READ_BOUND,
         "V2: the walk read {} times",
         reads.len()
     );

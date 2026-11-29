@@ -4,9 +4,10 @@
 //!
 //! The input's first byte chooses what the rest is:
 //!
-//! 0. **The registers** (CAP, VS, CRTO, CC, CSTS and BAR 0's size), the controller's MSI-X
-//!    vectors, a Number of Queues completion's dword 0 and the processor count, then a run of
-//!    completions fed to a queue pair of the size the driver gives it.
+//! 0. **The registers** (CAP, VS, CRTO, CC, CSTS and BAR 0's size), then the controller's MSI-X
+//!    vectors, a Number of Queues completion's dword 0, the processor count, the MSI-X table's
+//!    size and whether the capability is there, and CNTRLTYPE. Then a run of completions, fed to
+//!    a queue pair of the size the driver gives it.
 //! 1. **An Identify Controller page.**
 //! 2. **An Active Namespace List,** after NN, the largest valid NSID.
 //! 3. **An Identify Namespace page.**
@@ -30,15 +31,25 @@
 //!   doorbells that fit BAR 0, the per-processor queues and the interrupt queue.
 //! - **N6:** a completion decodes to its fields (Base 2.4 Figures 98 and 99), and the queue pair
 //!   takes one exactly when its phase tag matches, flips the phase exactly at the wrap, keeps its
-//!   heads below its size and never hands out a slot when full (§4.2.4).
+//!   heads below its size and never hands out a slot when full (§4.2.4). A submission head the
+//!   controller reports below the size is believed, as the module believes it. Base 2.4 implies it
+//!   lies between the previous head and the tail; neither the driver, with one command
+//!   outstanding a queue, nor N6 checks that.
 //! - **G1:** the guard accepts exactly what TASKS item 171 and its documentation allow. On the
 //!   admin queue: Identify, the two Create I/O Queue commands, and Set Features of Number of
 //!   Queues, not saved. On an I/O queue: a Read; a Write or a Flush only on the marked
-//!   partition's namespace; a Write only with every block inside the partition.
+//!   partition's namespace; a Write only with every block inside the partition. No namespace has
+//!   block 2^64 - 1 (NSZE is at most 2^64 - 1, so the last LBA is at most 2^64 - 2), so a run
+//!   reaching it is never inside.
 //! - **G2:** a Write the guard accepts names the marked partition's namespace and blocks inside
-//!   it, and a Flush names that namespace. This is stated apart from G1, as the property that
-//!   matters.
-//! - **G3:** the PRPs cover exactly the transfer, in at most two pages (Base 2.4 §4.3.1).
+//!   it, and a Flush names that namespace; neither names NSID 0 or the broadcast NSID FFFFFFFFh,
+//!   as `permitted`'s documentation promises. This is stated apart from G1, as the property that
+//!   matters. The input's partition names a namespace a Namespace List can give (1 to
+//!   FFFFFFFDh), as the kernel's flow builds it, because `permitted` relies on its caller for
+//!   that.
+//! - **G3:** the PRPs cover exactly the transfer, in at most two pages, and PRP2 is dword-aligned
+//!   (Base 2.4 §4.3.1). Memory pages are powers of two from 4 KiB, as CC.MPS gives them. A buffer
+//!   in the address space's last page is refused, as the module refuses it.
 
 use crate::devices::{Cursor, le};
 use framekernel::nvme::{
@@ -587,7 +598,7 @@ fn guard_rules(c: &Command, admin: bool, writes: Option<Writable>) -> Result<(),
                 return Ok(());
             }
             let (first, last) = write_blocks(c);
-            if first >= u128::from(span.first) && last <= u128::from(span.last) {
+            if inside(first, last, span) {
                 Ok(())
             } else {
                 Err(Refusal::Outside {
@@ -612,37 +623,51 @@ fn write_blocks(c: &Command) -> (u128, u128) {
     (first, first + u128::from(c.cdw12 & 0xFFFF))
 }
 
+/// Whether blocks `first` to `last` all lie in `span`, and below block 2^64 - 1, which no
+/// namespace has.
+fn inside(first: u128, last: u128, span: Writable) -> bool {
+    first >= u128::from(span.first) && last <= u128::from(span.last) && last < u128::from(u64::MAX)
+}
+
 pub fn check_guard(c: &Command, admin: bool, writes: Option<Writable>, got: Result<(), Refusal>) {
     assert_eq!(
         got,
         guard_rules(c, admin, writes),
         "G1: the guard on {c:?} (admin {admin}) with {writes:?}"
     );
-    if got.is_ok() && !admin && matches!(c.opcode, 0x00 | 0x01) {
-        let span = writes.expect("G2: a write or flush passed with no marked partition");
-        assert_eq!(
-            c.nsid, span.nsid,
-            "G2: a write or flush to another namespace"
+}
+
+/// G2: what the guard lets through to an I/O queue that changes a namespace.
+pub fn check_guard_safety(
+    c: &Command,
+    admin: bool,
+    writes: Option<Writable>,
+    got: Result<(), Refusal>,
+) {
+    if got.is_err() || admin || !matches!(c.opcode, 0x00 | 0x01) {
+        return;
+    }
+    let span = writes.expect("G2: a write or flush passed with no marked partition");
+    assert!(
+        c.nsid == span.nsid && c.nsid != 0 && c.nsid != 0xFFFF_FFFF,
+        "G2: a write or flush to namespace {:#x} passed, with the partition on {:#x}",
+        c.nsid,
+        span.nsid
+    );
+    if c.opcode == 0x01 {
+        let (first, last) = write_blocks(c);
+        assert!(
+            inside(first, last, span),
+            "G2: a write to blocks {first}-{last} passed outside {span:?}"
         );
-        if c.opcode == 0x01 {
-            let (first, last) = write_blocks(c);
-            assert!(
-                first >= u128::from(span.first) && last <= u128::from(span.last),
-                "G2: a write to blocks {first}-{last} passed outside {span:?}"
-            );
-        }
     }
 }
 
 pub fn check_contains(span: Writable, lba: u64, blocks: u64, got: bool) {
-    let end = u128::from(lba) + u128::from(blocks);
-    // The run's last block must be a block number, at most 2^64 - 1, past which nothing lies.
-    let inside = blocks > 0
-        && end <= u128::from(u64::MAX)
-        && lba >= span.first
-        && end - 1 <= u128::from(span.last);
+    let last = (u128::from(lba) + u128::from(blocks)).checked_sub(1);
+    let expected = blocks > 0 && last.is_some_and(|last| inside(u128::from(lba), last, span));
     assert_eq!(
-        got, inside,
+        got, expected,
         "G1: whether {span:?} contains {blocks} blocks from {lba}"
     );
 }
@@ -678,7 +703,10 @@ pub fn check_prps(phys: u64, len: u64, page: u64, got: Option<(u64, u64)>) {
                 assert!(p + l <= next, "G3: one PRP for a transfer past its page");
             } else {
                 assert!(
-                    u128::from(prp2) == next && p + l > next && p + l <= next + size,
+                    u128::from(prp2) == next
+                        && prp2.is_multiple_of(4)
+                        && p + l > next
+                        && p + l <= next + size,
                     "G3: PRP2 {prp2:#x} for {len} bytes at {phys:#x} in {page}-byte pages"
                 );
             }
@@ -746,23 +774,27 @@ fn command(c: &mut Cursor) -> Command {
 fn guard(c: &mut Cursor) {
     let admin = c.u8() & 1 != 0;
     let marked = c.u8() & 1 != 0;
+    // The partition's namespace is one a Namespace List can give, as the kernel's flow builds
+    // it: `permitted` relies on its caller for that.
     let span = Writable {
-        nsid: c.u32(),
+        nsid: c.u32().clamp(1, 0xFFFF_FFFD),
         first: c.u64(),
         last: c.u64(),
     };
     let writes = marked.then_some(span);
     let cmd = command(c);
     check_words(&cmd);
-    check_guard(&cmd, admin, writes, nvme::permitted(&cmd, admin, writes));
+    let got = nvme::permitted(&cmd, admin, writes);
+    check_guard(&cmd, admin, writes, got);
+    check_guard_safety(&cmd, admin, writes, got);
     let (lba, blocks) = (c.u64(), c.u64());
     check_contains(span, lba, blocks, span.contains(lba, blocks));
     let (phys, len) = (c.u64(), c.u64());
     let shift = c.u8();
     let page = if shift & 0x80 != 0 {
-        c.u64()
+        c.u64().max(4096)
     } else {
-        1u64 << (shift % 64)
+        1u64 << (12 + shift % 16)
     };
     check_prps(phys, len, page, nvme::prps(phys, len, page));
 }
@@ -864,7 +896,7 @@ fn namespace_seed(blocks: u64, nlbaf: u8, nulbaf: u8, index: u8, lbads: u8) -> V
 }
 
 /// A guard input: a command built by constructor `built`, the marked partition blocks 2,048 to
-/// 4,095 of namespace 1, and a 1 KiB buffer.
+/// 4,095 of namespace 1, and a 1 KiB buffer in 4 KiB pages (4 KiB << 0).
 fn guard_seed(admin: bool, built: u8, nsid: u32, cdw: [u32; 3]) -> Vec<u8> {
     let mut s = vec![4u8, u8::from(admin), 1];
     s.extend(1u32.to_le_bytes());
@@ -883,7 +915,7 @@ fn guard_seed(admin: bool, built: u8, nsid: u32, cdw: [u32; 3]) -> Vec<u8> {
     s.extend(8u64.to_le_bytes());
     s.extend(0x10_0F00u64.to_le_bytes());
     s.extend(0x400u64.to_le_bytes());
-    s.push(12);
+    s.push(0);
     s
 }
 
@@ -962,7 +994,7 @@ mod tests {
             first: c.u64(),
             last: c.u64(),
         };
-        assert!(!admin && marked);
+        assert!(!admin && marked && span.nsid == 1);
         let write = command(&mut c);
         assert!(nvme::permitted(&write, false, Some(span)).is_ok());
         let mut c = Cursor::new(&s[9][1..]);
@@ -1134,6 +1166,50 @@ mod tests {
         let write = Command::transfer(true, 0, 1, 150, 50, (0x1000, 0));
         let narrower = Writable { last: 198, ..span };
         check_guard(&write, false, Some(narrower), Ok(()));
+    }
+
+    #[test]
+    #[should_panic(expected = "G2")]
+    fn a_write_outside_the_partition_let_through_fails_g2() {
+        let span = Writable {
+            nsid: 1,
+            first: 100,
+            last: 199,
+        };
+        let write = Command::transfer(true, 0, 1, 199, 2, (0x1000, 0));
+        check_guard_safety(&write, false, Some(span), Ok(()));
+    }
+
+    #[test]
+    #[should_panic(expected = "G2")]
+    fn a_broadcast_flush_let_through_fails_g2() {
+        let span = Writable {
+            nsid: 0xFFFF_FFFF,
+            first: 0,
+            last: 9,
+        };
+        check_guard_safety(&Command::flush(0, 0xFFFF_FFFF), false, Some(span), Ok(()));
+    }
+
+    // The review's B1: a run whose last block is 2^64 - 1, in a partition reaching it.
+    #[test]
+    fn a_run_to_the_last_block_is_refused_by_both_judges() {
+        let span = Writable {
+            nsid: 1,
+            first: 0,
+            last: u64::MAX,
+        };
+        let write = Command {
+            cdw10: u32::MAX,
+            cdw11: u32::MAX,
+            ..Command::transfer(true, 0, 1, 0, 1, (0, 0))
+        };
+        let got = nvme::permitted(&write, false, Some(span));
+        assert!(matches!(got, Err(Refusal::Outside { .. })));
+        check_guard(&write, false, Some(span), got);
+        check_guard_safety(&write, false, Some(span), got);
+        check_contains(span, u64::MAX, 1, span.contains(u64::MAX, 1));
+        check_contains(span, u64::MAX - 1, 1, span.contains(u64::MAX - 1, 1));
     }
 
     #[test]

@@ -22,7 +22,10 @@
 //!   device's registers, rings or configuration space ([`devices`] holds what they share).
 //!
 //! Written for Origin from `docs/spec/ONBF.md`, ACPI 6.6 chapter 20 and the crates' public
-//! interfaces. No other project's harnesses or grammars were read (CLAUDE.md §3).
+//! interfaces. No other project's harnesses or grammars were read (CLAUDE.md §3). The device
+//! targets (TASKS item 153) were written from NVMe Base 2.4, the NVM Command Set 1.3 and NVMe over
+//! PCIe Transport 1.4, virtio 1.1, the PCI Local Bus 3.0 and PCI Express Base specifications, PCI
+//! Firmware 3.3, and the kernel modules' own documentation.
 //!
 //! Fuzzing finds bugs and proves nothing: a run that finds nothing says only that the inputs
 //! it reached did not fail (requirements matrix row S73-12).

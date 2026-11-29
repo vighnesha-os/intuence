@@ -2,32 +2,35 @@
 //! with its descriptor table, available ring and used ring as a device may leave them (TASKS
 //! item 153, the device parsers).
 //!
-//! The input's first two bytes are the queue size the device offers. The rest is a run of steps,
-//! each chosen by its first byte:
+//! The input's first two bytes are the queue size the device offers. The next byte chooses the
+//! memory: bit 0, rings the size of a 4 KiB page each, as `virtionet`'s DMA pages are, rather than
+//! exactly the size their queue needs (`desc_bytes`, `avail_bytes`, `used_bytes`); bit 1, a free
+//! list of 4 descriptors, as `virtionet`'s transmit ring has (`N_TX`), rather than the queue
+//! size. The rest is a run of steps, each chosen by its first byte:
 //! - the driver adds a chain of one to four buffers and makes it available (the library's chain
 //!   API, which the kernel does not use yet), or one descriptor, as `virtionet` does;
-//! - the device completes a chain, as a conforming device would;
+//! - the device returns a chain in flight, once, as a conforming device would;
 //! - the device writes any bytes anywhere in the three rings, as a hostile one may;
 //! - the driver reaps the used ring, freeing chains as the library's `free_chain` does, or single
 //!   descriptors still in flight, as `virtionet` does;
 //! - the driver reads a descriptor, an available entry and a used advance, at places the input
 //!   gives.
 //!
-//! The rings are tight: each is the bytes its size needs (`desc_bytes`, `avail_bytes`,
-//! `used_bytes`). Each run is judged by rules read again here, not imported:
+//! Each run is judged by rules read again here, not imported:
 //!
 //! - **R1:** nothing panics.
 //! - **R2:** every access the ring code makes through `RingMemory` lies inside the memory's
-//!   `byte_len`. The kernel's own `RingMemory` is volatile access to DMA memory, so an access
-//!   past the end is the property that matters. The target's memory records one, rather than
+//!   `byte_len` and is aligned to its width. The kernel's own `RingMemory` is volatile access to
+//!   DMA memory, which needs both. The target's memory records a broken one, rather than
 //!   panicking in a slice index.
 //! - **R3:** `reap` consumes exactly the entries the device published past `last_used`, at
 //!   most the queue size, in order. If more are claimed, it returns `DeviceFault`, consumes
 //!   nothing and leaves `last_used` as it was.
-//! - **R4:** the free list never holds more than the queue size, and never a descriptor twice.
-//!   `add_chain` takes exactly the descriptors it writes, and only free ones. `free_chain` frees
-//!   exactly what its documented walk reaches: from the head, following `F_NEXT`, stopping at an
-//!   index outside the table, at a free descriptor, or after the queue size.
+//! - **R4:** the free list holds exactly the descriptors the driver has not handed out: as many,
+//!   and each of them refused when freed again. `add_chain` takes exactly the descriptors it
+//!   writes, only free ones, and changes no other entry. `free_chain` frees exactly what its
+//!   documented walk reaches: from the head, following `F_NEXT`, stopping at an index the table
+//!   does not hold, at one the free list does not hold or that is free, or after the queue size.
 //! - **R5:** `queue_size` is `None` exactly when the device's maximum is not a power of two, and
 //!   is otherwise the smaller of it and 256, as `virtionet` calls it. `Descriptor::get` reads an
 //!   entry exactly when the table holds it.
@@ -58,9 +61,10 @@ impl Memory {
     }
 
     fn inside(&self, at: usize, width: usize) -> bool {
-        let fits = at
-            .checked_add(width)
-            .is_some_and(|end| end <= self.bytes.len());
+        let fits = at.is_multiple_of(width)
+            && at
+                .checked_add(width)
+                .is_some_and(|end| end <= self.bytes.len());
         if !fits && self.outside.get().is_none() {
             self.outside.set(Some((at, width)));
         }
@@ -113,7 +117,7 @@ pub fn check_inside(rings: [&Memory; 3], what: &str) {
     {
         if let Some((at, width)) = ring.outside.get() {
             panic!(
-                "R2: {what} reached {width} bytes at {at} of the {name}, which holds {}",
+                "R2: {what} reached {width} bytes at {at} of the {name}, which holds {}, or not on a {width}-byte boundary",
                 ring.bytes.len()
             );
         }
@@ -175,8 +179,120 @@ enum Owner {
     Chain(u16),
 }
 
+/// The bytes of a 4 KiB DMA page, which `virtionet` gives each ring.
+const PAGE: usize = 4096;
+/// `virtionet`'s transmit ring's descriptors (`N_TX`).
+const N_TX: usize = 4;
+
+/// `free_chain`'s documented walk, written again here: from `head`, following `F_NEXT`, stopping
+/// at an index the table does not hold, at one the free list does not hold or that is free, at
+/// one already reached, or after `size` steps.
+fn chain_walk(table: &[u8], owners: &[Owner], size: usize, head: u16) -> Vec<u16> {
+    let mut reached = Vec::new();
+    let mut i = head;
+    for _ in 0..size {
+        let at = usize::from(i);
+        let held = (at + 1) * DESC_SIZE <= table.len();
+        if !held || owners.get(at).is_none_or(|o| *o == Owner::Free) || reached.contains(&i) {
+            break;
+        }
+        reached.push(i);
+        let d = entry(table, at);
+        if d.flags & F_NEXT == 0 {
+            break;
+        }
+        i = d.next;
+    }
+    reached
+}
+
+fn check_freed(table: &[u8], owners: &[Owner], size: usize, head: u16, freed: usize) {
+    let reached = chain_walk(table, owners, size, head);
+    assert_eq!(
+        freed,
+        reached.len(),
+        "R4: free_chain from {head} freed {freed}, where its walk reaches {reached:?}"
+    );
+}
+
+/// What `reap` must have done, from the used ring as the device left it before the call.
+pub fn check_reap(
+    used: &[u8],
+    size: usize,
+    last: u16,
+    now: u16,
+    result: Result<usize, DeviceFault>,
+    got: &[(u32, u32)],
+) {
+    let published = le(used, 2, 2) as u16;
+    let advance = published.wrapping_sub(last);
+    if usize::from(advance) > size {
+        assert!(
+            result == Err(DeviceFault) && got.is_empty() && now == last,
+            "R3: an advance of {advance} in a ring of {size} was consumed"
+        );
+        return;
+    }
+    let expected: Vec<(u32, u32)> = (0..advance)
+        .map(|k| {
+            let slot = usize::from(last.wrapping_add(k)) % size;
+            (
+                le(used, 4 + 8 * slot, 4) as u32,
+                le(used, 8 + 8 * slot, 4) as u32,
+            )
+        })
+        .collect();
+    assert!(
+        result == Ok(usize::from(advance)) && got == expected && now == last.wrapping_add(advance),
+        "R3: reaping {advance} from {last}: {result:?}, {got:?}"
+    );
+}
+
+/// What `add_chain` must have written: each buffer in a free descriptor, linked in order, and
+/// nothing else in the table changed.
+fn check_added(
+    before: &[u8],
+    after: &[u8],
+    owners: &[Owner],
+    buffers: &[Buffer],
+    head: u16,
+) -> Vec<u16> {
+    let mut chain = Vec::new();
+    let mut i = head;
+    for (k, buf) in buffers.iter().enumerate() {
+        let at = usize::from(i);
+        assert!(
+            owners.get(at) == Some(&Owner::Free) && !chain.contains(&i),
+            "R4: add_chain wrote descriptor {i}, which is not free"
+        );
+        chain.push(i);
+        let d = entry(after, at);
+        let last = k + 1 == buffers.len();
+        let flags =
+            (if buf.device_writable { F_WRITE } else { 0 }) | (if last { 0 } else { F_NEXT });
+        assert!(
+            d.addr == buf.addr && d.len == buf.len && d.flags == flags && (!last || d.next == 0),
+            "R4: descriptor {i} of chain {head} holds {d:?} for {buf:?}"
+        );
+        i = d.next;
+    }
+    for (n, (was, now)) in before
+        .chunks(DESC_SIZE)
+        .zip(after.chunks(DESC_SIZE))
+        .enumerate()
+    {
+        assert!(
+            was == now || chain.iter().any(|&c| usize::from(c) == n),
+            "R4: add_chain changed descriptor {n}, outside its chain {chain:?}"
+        );
+    }
+    chain
+}
+
 struct Queue {
     size: usize,
+    /// The descriptors the free list holds: the queue size, or `N_TX`.
+    descs: usize,
     table: Memory,
     avail: Memory,
     used: Memory,
@@ -184,19 +300,26 @@ struct Queue {
     owners: Vec<Owner>,
     /// Each chain's length, by its head.
     lengths: Vec<usize>,
+    /// Whether the device has returned each chain in flight, by its head.
+    returned: Vec<bool>,
     last_used: u16,
 }
 
 impl Queue {
-    fn new(size: usize) -> Self {
+    fn new(size: usize, mode: u8) -> Self {
+        let page = mode & 1 != 0;
+        let descs = if mode & 2 != 0 { N_TX.min(size) } else { size };
+        let ring = |bytes: usize| Memory::new(if page { PAGE.max(bytes) } else { bytes });
         Self {
             size,
-            table: Memory::new(virtqueue::desc_bytes(size)),
-            avail: Memory::new(virtqueue::avail_bytes(size)),
-            used: Memory::new(virtqueue::used_bytes(size)),
-            free: FreeList::new(size),
-            owners: vec![Owner::Free; size],
-            lengths: vec![0; size],
+            descs,
+            table: ring(virtqueue::desc_bytes(size)),
+            avail: ring(virtqueue::avail_bytes(size)),
+            used: ring(virtqueue::used_bytes(size)),
+            free: FreeList::new(descs),
+            owners: vec![Owner::Free; descs],
+            lengths: vec![0; descs],
+            returned: vec![false; descs],
             last_used: 0,
         }
     }
@@ -208,12 +331,26 @@ impl Queue {
     fn check(&self, what: &str) {
         check_inside([&self.table, &self.avail, &self.used], what);
         assert!(
-            self.free.available() == self.free_count() && self.free.available() <= self.size,
-            "R4: after {what}, the free list holds {} of a queue of {}, and {} are free",
+            self.free.available() == self.free_count() && self.free.available() <= self.descs,
+            "R4: after {what}, the free list holds {} of {}, and {} are free",
             self.free.available(),
-            self.size,
+            self.descs,
             self.free_count()
         );
+    }
+
+    /// R4's members: every descriptor the driver has not handed out is in the free list, so
+    /// freeing it again is refused. With the count `check` compares, the list holds exactly them.
+    fn check_members(&mut self, what: &str) {
+        self.check(what);
+        for i in 0..self.descs {
+            if self.owners[i] == Owner::Free {
+                assert!(
+                    !self.free.free(i as u16),
+                    "R4: after {what}, free descriptor {i} was not in the free list"
+                );
+            }
+        }
     }
 
     /// Makes `head` available (§2.7.13): the entry at the old index, then the index moved on.
@@ -258,29 +395,12 @@ impl Queue {
             n <= free_before,
             "R4: a chain of {n} from {free_before} free"
         );
-        let mut i = head;
-        for (k, buf) in buffers.iter().enumerate() {
-            let at = usize::from(i);
-            assert!(
-                at < self.size && self.owners[at] == Owner::Free,
-                "R4: add_chain wrote descriptor {i}, which is not free or not in the table"
-            );
-            self.owners[at] = Owner::Chain(head);
-            let d = entry(&self.table.bytes, at);
-            let last = k + 1 == n;
-            let flags =
-                (if buf.device_writable { F_WRITE } else { 0 }) | (if last { 0 } else { F_NEXT });
-            assert!(
-                d.addr == buf.addr
-                    && d.len == buf.len
-                    && d.flags == flags
-                    && (!last || d.next == 0),
-                "R4: descriptor {i} of chain {head} holds {d:?} for {buf:?}"
-            );
-            i = d.next;
+        for i in check_added(&before, &self.table.bytes, &self.owners, &buffers, head) {
+            self.owners[usize::from(i)] = Owner::Chain(head);
         }
         self.lengths[usize::from(head)] = n;
-        self.check("add_chain");
+        self.returned[usize::from(head)] = false;
+        self.check_members("add_chain");
         self.publish(head);
     }
 
@@ -299,11 +419,12 @@ impl Queue {
         };
         let at = usize::from(id);
         assert!(
-            at < self.size && self.owners[at] == Owner::Free,
-            "R4: the free list gave descriptor {id}, which is not free or not in the table"
+            self.owners.get(at) == Some(&Owner::Free),
+            "R4: the free list gave descriptor {id}, which is not free or not in it"
         );
         self.owners[at] = Owner::Chain(id);
         self.lengths[at] = 1;
+        self.returned[at] = false;
         Descriptor {
             addr,
             len,
@@ -311,19 +432,24 @@ impl Queue {
             next: 0,
         }
         .write(&mut self.table, at);
-        self.check("Descriptor::write");
+        self.check_members("Descriptor::write");
         self.publish(id);
     }
 
-    /// The device returns a chain in flight, as a conforming device does.
+    /// The device returns a chain in flight that it has not returned, as a conforming device
+    /// does.
     fn complete(&mut self, c: &mut Cursor) {
-        let heads: Vec<u16> = (0..self.size as u16)
-            .filter(|&h| self.owners[usize::from(h)] == Owner::Chain(h))
+        let heads: Vec<u16> = (0..self.descs as u16)
+            .filter(|&h| {
+                let at = usize::from(h);
+                self.owners[at] == Owner::Chain(h) && !self.returned[at]
+            })
             .collect();
         let (pick, len) = (c.u8(), c.u32());
         if let Some(&head) = heads.get(usize::from(pick) % heads.len().max(1)) {
             let index = virtqueue::used_idx(&self.used);
             virtqueue::used_push(&mut self.used, self.size, index, head, len);
+            self.returned[usize::from(head)] = true;
             self.check("used_push");
         }
     }
@@ -348,36 +474,12 @@ impl Queue {
     fn reap(&mut self) -> Vec<(u32, u32)> {
         let used = self.used.bytes.clone();
         let last = self.last_used;
-        let published = le(&used, 2, 2) as u16;
         let mut got = Vec::new();
         let result = virtqueue::reap(&self.used, self.size, &mut self.last_used, |id, len| {
             got.push((id, len));
         });
         check_inside([&self.table, &self.avail, &self.used], "reap");
-        let advance = published.wrapping_sub(last);
-        if usize::from(advance) > self.size {
-            assert!(
-                result == Err(DeviceFault) && got.is_empty() && self.last_used == last,
-                "R3: an advance of {advance} in a ring of {} was consumed",
-                self.size
-            );
-            return got;
-        }
-        let expected: Vec<(u32, u32)> = (0..advance)
-            .map(|k| {
-                let slot = usize::from(last.wrapping_add(k)) % self.size;
-                (
-                    le(&used, 4 + 8 * slot, 4) as u32,
-                    le(&used, 8 + 8 * slot, 4) as u32,
-                )
-            })
-            .collect();
-        assert!(
-            result == Ok(usize::from(advance))
-                && got == expected
-                && self.last_used == last.wrapping_add(advance),
-            "R3: reaping {advance} from {last}: {result:?}, {got:?}"
-        );
+        check_reap(&used, self.size, last, self.last_used, result, &got);
         got
     }
 
@@ -387,31 +489,13 @@ impl Queue {
             let Ok(head) = u16::try_from(id) else {
                 continue;
             };
-            // `free_chain`'s documented walk, written again here, against the owners.
-            let mut expected = Vec::new();
-            let mut i = head;
-            for _ in 0..self.size {
-                let at = usize::from(i);
-                if at >= self.size || self.owners[at] == Owner::Free || expected.contains(&i) {
-                    break;
-                }
-                expected.push(i);
-                let d = entry(&self.table.bytes, at);
-                if d.flags & F_NEXT == 0 {
-                    break;
-                }
-                i = d.next;
-            }
+            let reached = chain_walk(&self.table.bytes, &self.owners, self.size, head);
             let freed = virtqueue::free_chain(&mut self.free, &self.table, self.size, head);
-            for &i in &expected {
+            check_freed(&self.table.bytes, &self.owners, self.size, head, freed);
+            for &i in &reached {
                 self.owners[usize::from(i)] = Owner::Free;
             }
-            assert_eq!(
-                freed,
-                expected.len(),
-                "R4: free_chain from {head} freed {freed}, where its walk reaches {expected:?}"
-            );
-            self.check("free_chain");
+            self.check_members("free_chain");
         }
     }
 
@@ -419,7 +503,7 @@ impl Queue {
     /// one; any other id is consumed and freed nowhere.
     fn reap_singles(&mut self) {
         for (id, _) in self.reap() {
-            let Some(at) = usize::try_from(id).ok().filter(|&at| at < self.size) else {
+            let Some(at) = usize::try_from(id).ok().filter(|&at| at < self.descs) else {
                 continue;
             };
             if self.owners[at] == Owner::Chain(at as u16) && self.lengths[at] == 1 {
@@ -438,7 +522,7 @@ impl Queue {
                     );
                 }
             }
-            self.check("FreeList::free");
+            self.check_members("FreeList::free");
         }
     }
 
@@ -471,7 +555,7 @@ pub fn exercise(data: &[u8]) {
     let Some(size) = size else {
         return;
     };
-    let mut q = Queue::new(size);
+    let mut q = Queue::new(size, c.u8());
     for _ in 0..STEPS {
         if c.is_empty() {
             break;
@@ -529,6 +613,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
     let mut seeds = Vec::new();
     // 256 offered: post four receive buffers, the device returns two, reap them.
     let mut s = 256u16.to_le_bytes().to_vec();
+    s.push(1); // page-sized rings, as virtionet's
     for k in 0..4u64 {
         step_one(&mut s, 0x10_0000 + k * 0x1000, 1526, true);
     }
@@ -538,6 +623,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
     seeds.push(s);
     // 2 offered: chains, completed and freed, and one too many.
     let mut s = 2u16.to_le_bytes().to_vec();
+    s.push(0);
     step_chain(&mut s, &[(0x2000, 12, false), (0x3000, 1514, false)]);
     step_chain(&mut s, &[(0x4000, 12, false)]);
     step_complete(&mut s, 0, 0);
@@ -546,6 +632,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
     seeds.push(s);
     // 1 offered: one descriptor, round and round.
     let mut s = 1u16.to_le_bytes().to_vec();
+    s.push(0);
     for _ in 0..3 {
         step_one(&mut s, 0x5000, 64, true);
         step_complete(&mut s, 0, 64);
@@ -556,6 +643,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
     // puts it back, then links the first chain's middle descriptor to the second chain's head
     // before it returns the first.
     let mut s = 1024u16.to_le_bytes().to_vec();
+    s.push(0);
     step_chain(
         &mut s,
         &[(0x6000, 16, false), (0x7000, 16, true), (0x8000, 16, true)],
@@ -570,6 +658,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
     seeds.push(s);
     // Reads at the tables' ends.
     let mut s = 4u16.to_le_bytes().to_vec();
+    s.push(0);
     s.push(7);
     s.extend(3u32.to_le_bytes());
     s.extend(3u16.to_le_bytes());
@@ -582,6 +671,17 @@ pub fn seeds() -> Vec<Vec<u8>> {
     s.extend(0u16.to_le_bytes());
     seeds.push(s);
     seeds.push(3u16.to_le_bytes().to_vec());
+    // virtionet's transmit ring: a queue of 256 in page-sized rings, with 4 descriptors. A fifth
+    // buffer finds none free; the device returns two; the driver reaps them.
+    let mut s = 256u16.to_le_bytes().to_vec();
+    s.push(3);
+    for k in 0..5u64 {
+        step_one(&mut s, 0x20_0000 + k * 0x1000, 1526, false);
+    }
+    step_complete(&mut s, 1, 0);
+    step_complete(&mut s, 0, 0);
+    s.push(6);
+    seeds.push(s);
     seeds
 }
 
@@ -609,7 +709,7 @@ mod tests {
         let mut c = Cursor::new(s);
         let size = virtqueue::queue_size(c.u16(), LIMIT).unwrap();
         assert_eq!(size, 256);
-        let mut q = Queue::new(size);
+        let mut q = Queue::new(size, c.u8());
         for _ in 0..2 {
             assert_eq!(c.u8(), 0);
             q.add_chain(&mut c);
@@ -667,8 +767,79 @@ mod tests {
     #[test]
     #[should_panic(expected = "R4")]
     fn a_free_list_that_has_lost_a_descriptor_fails_r4() {
-        let mut q = Queue::new(4);
+        let mut q = Queue::new(4, 0);
         let _ = q.free.alloc();
         q.check("a test");
+    }
+
+    #[test]
+    #[should_panic(expected = "R4")]
+    fn a_free_list_holding_the_wrong_descriptor_fails_r4() {
+        let mut q = Queue::new(4, 0);
+        // The list gives descriptor 0, but the model believes 3 was handed out instead.
+        let _ = q.free.alloc();
+        q.owners[3] = Owner::Chain(3);
+        q.check_members("a test");
+    }
+
+    #[test]
+    fn the_transmit_seed_runs_out_of_descriptors() {
+        let s = seeds().pop().unwrap();
+        let mut c = Cursor::new(&s);
+        let size = virtqueue::queue_size(c.u16(), LIMIT).unwrap();
+        let mut q = Queue::new(size, c.u8());
+        assert_eq!(
+            (q.descs, q.table.bytes.len(), q.used.bytes.len()),
+            (4, PAGE, PAGE)
+        );
+        for _ in 0..5 {
+            assert_eq!(c.u8(), 1);
+            q.add_one(&mut c);
+        }
+        assert_eq!(q.free.available(), 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "R2")]
+    fn a_misaligned_access_fails_r2() {
+        let m = Memory::new(16);
+        let _ = m.read_u32(2);
+        check_inside([&m, &Memory::new(1), &Memory::new(1)], "a test");
+    }
+
+    #[test]
+    #[should_panic(expected = "R3")]
+    fn a_reap_that_skipped_an_entry_fails_r3() {
+        let mut used = vec![0u8; virtqueue::used_bytes(4)];
+        used[2] = 2; // two entries published
+        check_reap(&used, 4, 0, 2, Ok(2), &[(0, 0)]);
+    }
+
+    #[test]
+    #[should_panic(expected = "R4")]
+    fn a_chain_freed_short_fails_r4() {
+        let mut table = vec![0u8; virtqueue::desc_bytes(4)];
+        let link = |table: &mut Vec<u8>, i: usize, next: u16| {
+            table[16 * i + 12..16 * i + 14].copy_from_slice(&F_NEXT.to_le_bytes());
+            table[16 * i + 14..16 * i + 16].copy_from_slice(&next.to_le_bytes());
+        };
+        link(&mut table, 0, 1);
+        let owners = [Owner::Chain(0), Owner::Chain(0), Owner::Free, Owner::Free];
+        check_freed(&table, &owners, 4, 0, 1);
+    }
+
+    #[test]
+    #[should_panic(expected = "R4")]
+    fn a_chain_that_wrote_outside_itself_fails_r4() {
+        let before = vec![0u8; virtqueue::desc_bytes(4)];
+        let mut after = before.clone();
+        after[0..8].copy_from_slice(&0x1000u64.to_le_bytes());
+        after[48] = 1; // descriptor 3, which is not in the chain
+        let buffer = Buffer {
+            addr: 0x1000,
+            len: 0,
+            device_writable: false,
+        };
+        check_added(&before, &after, &[Owner::Free; 4], &[buffer], 0);
     }
 }
