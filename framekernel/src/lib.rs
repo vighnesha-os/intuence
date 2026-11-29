@@ -234,6 +234,9 @@ mod program_proof;
 #[cfg(target_os = "none")]
 mod sched;
 pub mod settled;
+// TASKS item 163: only in the stack-overflow build, and in the host tests of its two judges.
+#[cfg(any(test, origin_stack_overflow))]
+mod stack_overflow;
 #[cfg(target_os = "none")]
 mod stacks;
 #[cfg(target_os = "none")]

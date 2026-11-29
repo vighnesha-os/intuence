@@ -9271,3 +9271,151 @@ Each is answered in `29fc5636` or `e993215a`. **No person has reviewed it.**
 - The limits above.
 - The gate reads Rust files and the Markdown a doc attribute includes; it fails closed on what it does not read, rather than reading it.
 - The words rustdoc prints are 1.100.0's, and are checked again at a toolchain upgrade.
+
+### 163. A kernel stack overflowed on purpose (owner item 379; row S72-11; CLAUDE.md §72)
+
+Built by batch 12's lane D on `claude/b12-lane-d-t163-overflow`, cut at `ccd0651b3da8a1ec8afcbfb185f6afb2d731961b` (`land/batch-12` after TASKS item 150).
+
+**The contract and its rulings.** Both are in the coordination notes, in `t163-contract.md` and `t163-rulings.md`. The coordinating session ruled Q1 to Q10 on 2026-11-29: nine as recommended, and Q3 the other way (below).
+
+**What was built.**
+- **A build of its own (D1, Q1):** the kernel with `--cfg origin_stack_overflow`, declared in the workspace's `check-cfg` list.
+  - `toolchain::stack_overflow_config` is the one place the flag is given, for the kernel's target only.
+  - `cargo xtask boot-stack-overflow` alone builds it, into `target/stack-overflow`, runs Clippy on it, and signs it with the test key. The verifying test loader boots it, as a release boots.
+- **What keeps it out of every other image (Q1):** the bench gate's two checks, each given an entry of its own.
+  - **F1** (`bench::gate`, part of `check`): the flag's name appears only in the six files `stack_overflow::FILES` lists, and in each. The name of `stack_overflow_config` appears only in its definition and its one caller.
+  - **F2** (`reproducible::gate`, part of `check`): no image a normal build makes holds "stack overflow boot", the start of every line the build prints. `stack_overflow::build` requires that text in its own image, so the search is shown to see it.
+- **The kernel side (D2, D3):** `framekernel/src/stack_overflow.rs`, which forbids `unsafe` and is compiled only in that build and in the host tests of its two judges.
+  - **The overflow:** `stack_overflow::run` checks that the last processor online is active, settles the scheduler (`sched::settle`), spawns a kernel thread there with `sched::spawn`, and waits up to 10 s. Its wait yields and reaps nothing, so no stack is being reclaimed when the processor stops.
+    - The thread recurses with interrupts off, on its own 16 KiB stack (`sched::THREAD_STACK`), so the fault is the recursion's own and not a timer tick's. Page faults and double faults are not masked.
+    - Each level has a 256-byte local. It records the local's address once the local is in memory, behind a compiler fence, and reads the local back after the call, so no level can be folded into a loop.
+    - The recursion is bounded at 2^20 levels, so it is not unconditional. Coming back is a failure.
+    - On a machine with one processor, the thread is the boot processor's, run while the boot flow yields.
+  - **The report:** in this build the trap hooks' `report_exception` is `stack_overflow::report`. It prints the console's two lines unchanged and, for a double fault, two more:
+    - **The IST line:** on which processor's double-fault stack (IST1) the report runs. It compares a local's address with IST1 of each processor's TSS up to the last (`cpu::interrupt_stack_tops`), reads no per-processor data, and passes only for exactly one processor, the thread's.
+    - **The depth line:** how far above its stack's bottom the deepest recorded frame lies. The bottom is the top of the first frame's slot (`stack::slot_top`) less the stack's size, the slot must be the same, and the figure must be under a page.
+    - Any other result prints a line ending "stack overflow boot failed", and so do a recursion that came back and a timeout, which says whether the thread started.
+  - **The calls:** `kernel.rs` installs that hook and calls `run` after `sched::prove`, each under the cfg. `run`'s type is `()`, so that the code after the call stays reachable in that build, though every path in it halts.
+- **The command (D4, Q2, Q6):** `cargo xtask boot-stack-overflow` boots the image on two plain machines that it sets itself, so it joins `SETS_ITS_MACHINES`. `boot-matrix` runs it after `boot-bench`, so both of CI's boot jobs run it, under TCG and under KVM.
+  - **The machines:** 4 processors, with the thread on CPU 3, whose double-fault stack is in the stack region; and 1 processor, with the thread on the boot processor, whose double-fault stack is in the kernel's image.
+  - **The markers, in order:** the first line, `exception 8 (#DF double fault)` with error code 0, the register line, the IST line and the depth line.
+  - **The failures:** the QEMU boot's usual failures less `(#DF double fault)`, plus "stack overflow boot failed".
+  - **The check (`check_text`):**
+    - QEMU did not exit by itself (`check_boot`). Under `-no-reboot`, a triple fault would end it.
+    - After the first line there is exactly one exception report.
+    - The IST figure lies inside a 16 KiB stack, the depth figure is under a page, and the levels are not 0.
+    - Nothing follows the last line in a 2 s quiet period.
+  - `ORIGIN_BOOT_TEST_ONLY` picks boots by label: "stack overflow on 4 processors" and "stack overflow on 1 processor".
+
+**Why the call is after `sched::prove` (Q3, from the code at `ccd0651b`).**
+- **An application processor:**
+  - **Waits:** in `sched::run_ap` it spins on `GO` until `sched::prove` stores it.
+  - **Joins:** it then marks itself online for shootdowns, sets its idle flow, and stores `ACTIVE`.
+  - **Runs:** it starts its periodic timer and enables interrupts.
+- **The boot processor:**
+  - **Stores the signal:** `sched::prove` stores `GO` after its spawns.
+  - **Starts:** it then stores the boot processor's `ACTIVE` and starts its timer.
+  - **Proves:** every proof of `sched::prove` then runs threads on every processor before it returns.
+- **So once it returns,** each processor online is active, and its timer runs.
+- **If `sched::prove` returned early** on a failure before `GO`, `run` finds the last processor inactive and says so.
+- **Before `sched::prove`,** as the contract first proposed, a thread queued on CPU 3 would never run.
+
+**The mechanism, from the vendors' manuals.** Both were read on 2026-11-29 at today's revisions, held in memory, and are paraphrased only.
+- **Intel's SDM:** Volumes 3A to 3D, order 325384-093, 9,589,981 bytes, SHA-256 `77919be320f35da2782771ef2cb65a868cf68e62c8f8279f2ca61199cb70d1f8`.
+  - **§7.15, Event 8, and Tables 7-4 and 7-5:** a page fault while a page fault's handler is being called is a double fault. A contributory or page fault while the double-fault handler is being called shuts the processor down. The error code is 0, and the saved CS and RIP are undefined.
+  - **§7.14.2:** in 64-bit mode SS:RSP is always pushed, onto a stack first aligned down to 16 bytes.
+  - **§7.14.5 and §10.7:** a gate's IST index loads RSP from that slot of the 64-bit TSS, whatever the privilege level.
+- **AMD's APM:** Volume 2, publication 24593, revision 3.46 of October 2026, the portal's latest (document `LNBl5evreogi0r25VIFF2g`, last updated 2026-10-28), 15,813,681 bytes, SHA-256 `e4130d5aa26227b6a116d75af9e0f6e5adb4c034ff0d49a3c0fe73c3f49794cf`.
+  - **§8.2.9 and Table 8-3:** the same double-fault condition, and the shutdown on a third event.
+  - **§8.9.4 and §12.2.5:** the IST and the 64-bit TSS.
+
+**Results.**
+- **Turn 3,** at the tree committed as `5ff4c029f4445e592f107256b9064c4b9aab1cf2`: both boots passed. The command took 67 s:
+  - the build, 17 s after an earlier build;
+  - the four-processor boot, 35 s;
+  - the one-processor boot, 13 s.
+- **What each machine printed,** the same on both:
+  - the report ran 680 bytes below the top of the thread's processor's double-fault stack (CPU 3, and CPU 0);
+  - the deepest frame was 312 bytes above the stack's bottom, 49 levels down;
+  - the register line's RSP lay 16 bytes below the page boundary at the stack's bottom, in the unmapped page. The SDM leaves the double fault's saved state undefined, so that is not judged.
+- **Before the review's answers,** turn 2 at `86222280f65be72589a5f8b989771fcba47a8eac` also passed both boots: 192 bytes above the bottom, 52 levels down.
+- **The ruled gates,** at `15bab5db3bc351abbba4c0804c1d8df85bd67b34`, in one turn on 2026-11-29 (21:01 to 22:01 UTC). `target/xtask/failed-boots` was absent after each step.
+  - `check` passed in 1,029 s: 3,124 tests in 68 results, none failed.
+  - `boot-test` passed in 48 s.
+  - `boot-matrix` passed once, in 2,243 s. Its list of machines includes "the two stack-overflow boots".
+- **The variant's times there (Q10),** with `target/stack-overflow` removed first:
+  - the command, 72 s, Clippy included;
+  - its build, 19 s, cold;
+  - the four-processor boot, 34 s;
+  - the one-processor boot, 13 s.
+
+**Controls (D5, Q8),** in a scratch copy of `15bab5db3bc351abbba4c0804c1d8df85bd67b34`, one plant at a time, in the same turn after `boot-matrix` (21:56 to 22:01 UTC). Each plant compiled, passed Clippy and reached its path, and each made `boot-stack-overflow` fail.
+- **c1, the double-fault gate naming no IST slot** (`8 => 0` in `cpu::ist_of`): on both machines QEMU exited by itself after the first line, before the markers were complete. The handler ran on the overflowed stack, so the processor shut down. It took 71 s on 4 processors (the copy's first build included) and 32 s on 1.
+- **c2, the gate naming the NMI's slot** (`8 => NMI_IST`): "the double-fault report ran on no processor's double-fault stack" (53 s).
+- **c3, the recursion bounded at 8 levels:** "the recursion came back after 8 levels, without a double fault" (53 s).
+- **c4, the depth judge's bound made 0** (`above < black_box(0).min(PAGE)`): "312 bytes above the bottom of the thread's stack, more than a page" (51 s).
+- **Each reached its path:** each printed the boot's first line, and failed on its own reason.
+- **Clippy:**
+  - every run returned 0;
+  - c1's and c2's runs on `origin-frame` gave no diagnostic on its host targets. On the kernel's target they gave 11 lines, all rustc's warning on the `harden-sls-ret` target feature, once per crate, and no lint;
+  - c3's and c4's runs on `framekernel`'s host library and tests gave none;
+  - the variant's own Clippy, inside each command, gave none.
+- **Machines:** c2 to c4 ran on the four-processor machine, and c1 on both, as ruled.
+- **Failed boots:** the copy's `failed-boots` holds the five failed boots. The worktree's stayed absent.
+
+**Limits.**
+- **CR2 (Q5):** the depth judge does not read the faulting address. It shows that the recursion reached the edge of the unmapped page, not the address that faulted.
+- **Emulation and virtualization only:** QEMU's software processor here, and under KVM in CI's real-CPU job. Not a physical machine.
+- **One double fault a boot:** a thread's own stack on the last processor. It covers the boot processor's double-fault stack only on the one-processor machine.
+- **What it does not test:**
+  - an interrupt stack that overflows;
+  - the boot flow's stack, the loader's, which the AML proof runs on;
+  - a ring-3 stack.
+- **Only in its own build:** the shipping kernel's double-fault report does not say which stack it ran on (Q4).
+- **Frames under a page:** the page bound of the depth judge rests on this recursion's frames, 49 levels in 16 KiB, about 330 bytes each.
+- **IST1 from the TSS:** the IST judge reads IST1 from each TSS, not the IDT's gate. A gate naming another slot is what control c2 shows it catches.
+- **Nothing after the report:** a double fault is an abort, so the boot ends with the report.
+- **Signing (R163-5):** the image is signed with the public test key into `target/xtask`. No path fences it from a release key's signing, and xtask has none. A release signing path must refuse `target/stack-overflow`'s files when it exists.
+- **Untested branches:** `check`'s exit branch and xtask's own page bound are shown by host tests. In the controls, the kernel's own lines fail c2 to c4 first, and c1 fails as a QEMU that exited before its markers.
+
+**The clean room.** It held for this item under the batch's rules. Two exposures, both recorded as the coordinating session asked:
+- **A `grep` for `env!` over `framekernel/src`** printed three lines:
+  - `core_image.rs:274` and `program.rs:333`, each a bare `env!(`;
+  - `program.rs:340`, an `include!` of a carried program's generated `pin_program.rs`.
+
+  No other line of either file was shown. Later `grep`s excluded them.
+- **A `sed` range over xtask's `main.rs`** began inside `tampered()`. Its last 11 lines named `onbf-format`'s API (`Image::parse`, `sections()`, `entry.kind()`, `Kind::Segment`, `stored_size`, `file_offset`). No code of `onbf-format` itself was shown.
+
+**Review (Q9).**
+- **The reviewer:** one independent AI reviewer read the two commits and the code they call. It was given D1 to D5 and the questions, not the session's argument.
+- **Its findings:** nothing blocking. It had two should-fix findings and seven nits, R163-1 to R163-9, all answered in `5ff4c029f4445e592f107256b9064c4b9aab1cf2`:
+  - **R163-1 (should-fix):** on the four-processor boot, a "stalled shootdown" line could follow the report inside the quiet period. A stack reclaimed after the double fault would wait 1 s on the processor it stopped. `run` now settles the scheduler before the spawn, and its wait yields and reaps nothing.
+  - **R163-2 (should-fix):** a timer tick could take the stack's last bytes, so the fault would be the interrupt path's and the depth figure up to that path's depth. The recursion now runs with interrupts off. Page faults and double faults are not masked.
+  - **R163-3 (nit):** c1 fails through `run_scenario`'s "QEMU exited before the loader output was complete", never reaching `check`'s exit branch. That branch is now `check_boot`, with a host test.
+  - **R163-4 (nit):** the boots' labels held a comma, which `ORIGIN_BOOT_TEST_ONLY` splits on. They are now "stack overflow on 4 processors" and "on 1 processor".
+  - **R163-5 (nit):** nothing fences the image from signing. It is signed, as ruled, with the public test key into `target/xtask/KERNEL.stack-overflow.ONBF`, which only the test trust store's loader accepts. xtask has no release-key path today. Recorded as a limit.
+  - **R163-6 (nit):** F1 held the flag's name, not the function that gives it. It now holds `stack_overflow_config` too, to its definition and its one caller.
+  - **R163-7 (nit):** the compiler could record a level's address before writing its local. The address is now taken through `black_box`, behind a compiler fence.
+  - **R163-8 (nit):** the report's scan ran to `MAX_PROCESSORS`. It now stops at the last processor's index.
+  - **R163-9 (nit):** a timeout did not say whether the thread had started. It now does.
+- **What it concluded:**
+  - **The recursion:** nothing can shorten it.
+  - **The atomics:** their orderings are right for their readers.
+  - **The report:** it cannot fault or deadlock in the double fault's context.
+  - **The IST judge:** it is sound for the boot processor, whose stacks are in the image.
+  - **F1 and F2:** they are real for the normal images.
+  - **What could still pass:** a double fault with another cause, such as a broken page-fault gate, would pass. That is the CR2 limit.
+- **Its exposure:**
+  - it saw the signature lines of `tampered`, `flipped`, `signature_fields` and `substituted` in a listing of `main.rs`'s function names;
+  - it read the first lines of `sign_kernel` and `pack_kernel_to`, as it was allowed to.
+
+  It saw no body line of a forbidden function, and opened no forbidden file.
+- No person has reviewed it.
+
+**Files.**
+- **New:** `framekernel/src/stack_overflow.rs` and `developer-tools/xtask/src/stack_overflow.rs`.
+- **Changed:**
+  - `framekernel/src/lib.rs`, `framekernel/src/kernel.rs` and the workspace `Cargo.toml`;
+  - in `developer-tools/xtask/src/`: `main.rs`, `toolchain.rs`, `bench.rs`, `reproducible.rs` and `settings/tests.rs`;
+  - the requirements row S72-11.
+- **Untouched:** `sched.rs`, `origin-frame`, `console.rs` and `ci.yml`.
