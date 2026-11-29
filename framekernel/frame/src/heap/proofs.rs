@@ -18,7 +18,13 @@
 //! the large frames are all `kani::any()`), runs one method on arbitrary arguments, and proves
 //! the invariant holds after it, with the method's own postcondition. By induction on the
 //! number of calls, it then holds after any sequence of calls of the methods so covered,
-//! within the bounds below. Every `&mut self` method of `Heap` is covered:
+//! within the bounds below. The induction also rests on each step leaving the slab table where
+//! `new` put it, the same storage of the same length, since every harness starts from a table of
+//! 2 entries. That needs no assertion of its own: safe code can change the slice only by
+//! shrinking it, since the harness gives it no other storage, and [`table`] reads both entries
+//! by index, so a shrunk table fails the harness's bounds check. TASKS item 177 showed it, with a
+//! shrinking plant in `allocate` and in `free`, each caught that way. Every `&mut self` method of
+//! `Heap` is covered:
 //!
 //! | Method | Harness |
 //! |---|---|
