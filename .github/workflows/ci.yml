@@ -439,3 +439,78 @@ jobs:
           overwrite: true
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh
+
+  # TASKS item 162 (owner item 378; ADR-0019, row A19-A3): ACPICA's acpiexec as an oracle for the
+  # AML interpreter. The job writes the oracle's blocks with origin-aml's results, downloads
+  # ACPICA's release 20260930, checks it against the digest GitHub publishes for it (the
+  # coordinating session's ruling Q2), builds acpiexec and runs it on the same blocks. Nothing of
+  # ACPICA leaves the runner: it is unpacked under RUNNER_TEMP, outside the checkout, and nothing is
+  # uploaded. A disagreement is resolved from ACPI 6.6, never by matching ACPICA.
+  #
+  # The first form, for the control run (ruling Q5): acpiexec's help text, and its raw output on
+  # three blocks beside origin-aml's results, from which the comparison's parser is then written.
+  aml-oracle:
+    name: the AML interpreter against ACPICA's acpiexec (TASKS item 162)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ACPICA_URL: https://github.com/open-acpica/acpica/releases/download/20260930/acpica-unix-20260930.tar.gz
+      ACPICA_SHA256: aa18901b92e30749be0edc3081c8d550c61fce4fa37546fc6a65d367a4ae71a5
+      BLOCKS: target/aml-oracle/blocks
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      - name: Write the blocks, with origin-aml's results
+        run: cargo --locked xtask aml-oracle write "$BLOCKS"
+      - name: Download ACPICA 20260930 and check it against the pinned digest
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$RUNNER_TEMP/acpica.tar.gz" "$ACPICA_URL"
+          echo "$ACPICA_SHA256  $RUNNER_TEMP/acpica.tar.gz" | sha256sum --check --strict
+      - name: Install bison and flex, and record their versions
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends bison flex
+          bison --version | head -n 1
+          flex --version
+      - name: Build acpiexec
+        run: |
+          mkdir "$RUNNER_TEMP/acpica"
+          tar -xzf "$RUNNER_TEMP/acpica.tar.gz" -C "$RUNNER_TEMP/acpica"
+          top=$(find "$RUNNER_TEMP/acpica" -mindepth 1 -maxdepth 1 -type d)
+          echo "unpacked into: $top"
+          make -C "$top" -j"$(nproc)" acpiexec
+          exe=$(find "$top" -type f -name acpiexec -perm -u+x | head -n 1)
+          test -n "$exe"
+          echo "built: $exe"
+          echo "ACPIEXEC=$exe" >> "$GITHUB_ENV"
+      - name: acpiexec's help text
+        run: |
+          timeout 60 "$ACPIEXEC" '-?' </dev/null || echo "exit status $?"
+          timeout 60 "$ACPIEXEC" -h </dev/null || echo "exit status $?"
+          timeout 60 "$ACPIEXEC" -b help "$BLOCKS/01-data.aml" </dev/null || echo "exit status $?"
+      - name: acpiexec on three blocks, beside origin-aml's results
+        run: |
+          for stem in 01-data 03-namespace 04-failures; do
+            aml="$BLOCKS/$stem.aml"
+            echo "::group::$stem: origin-aml's results"
+            cat "$BLOCKS/$stem.origin"
+            echo "::endgroup::"
+            echo "::group::$stem: acpiexec -b namespace"
+            timeout 120 "$ACPIEXEC" -b namespace "$aml" </dev/null || echo "exit status $?"
+            echo "::endgroup::"
+            for verb in execute evaluate; do
+              batch="namespace"
+              while IFS= read -r name; do
+                batch="$batch;$verb $name"
+              done < "$BLOCKS/$stem.names"
+              echo "::group::$stem: acpiexec -b \"$batch\""
+              timeout 120 "$ACPIEXEC" -b "$batch" "$aml" </dev/null || echo "exit status $?"
+              echo "::endgroup::"
+            done
+          done
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh
