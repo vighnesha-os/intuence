@@ -219,6 +219,9 @@ pub fn frames(asked: &Asked) -> Option<core::ops::Range<usize>> {
 
 /// Where a random draw places `pages` pages: a page of `[PLACE_LOW, PLACE_HIGH)` at which they
 /// fit, or `None` if they cannot fit there at all.
+///
+/// It is given one page or more: `check` refuses a request for none. For no pages it can give
+/// `PLACE_HIGH` itself, one past the region; making that `None` is TASKS item 202.
 pub fn place(random: u64, pages: u64) -> Option<u64> {
     let slots = ((PLACE_HIGH - PLACE_LOW) / PAGE).checked_sub(pages)? + 1;
     Some(PLACE_LOW + (random % slots) * PAGE)
@@ -434,6 +437,12 @@ impl<T> Mappings<T> {
     /// [`made`](Self::made). Refused as [`room`](Self::room) says, then `InvalidArgs` over
     /// another mapping, and `NoMemory` without memory for the record; the object comes back
     /// with the refusal.
+    ///
+    /// It is given a run of at least one page inside the user half: `check`'s fixed run
+    /// (through `user_run`), or a place `place` gives for one page or more, as
+    /// `memory_object`'s `put` passes them. It does not refuse another run itself: a run of no
+    /// pages overlaps nothing, and one past `u64::MAX` overflows a record's end. Refusing both
+    /// is TASKS item 202.
     pub fn reserve(
         &mut self,
         base: u64,
