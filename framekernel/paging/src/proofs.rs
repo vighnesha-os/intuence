@@ -9,8 +9,8 @@
 //! | [`translate_is_the_leaf_view`] (H1) | `translate` gives the leaf view of the walk, `None` wherever the walk leaves the tables the memory holds, and never panics or reads out of bounds |
 //! | [`the_pool_keeps_the_contract`] (H2) | `TablePool` hands out each frame once, in order, zeroed, and holds exactly what it handed out: `TableMemory`'s contract |
 //! | [`map_large_refuses_a_misaligned_page`] (H3) | `map_large` refuses an address or a frame that is not 2 MiB-aligned, before it reads or takes a table |
-//! | [`unmap_removes_its_leaf`] (H4) | `unmap` gives exactly what the walk and the address call for: `NotMapped` where there is no leaf, `Misaligned` where the address is not the leaf's page base, and otherwise the leaf's frame, the leaf cleared. It keeps every link on its walk, writes no entry off it that its frame check observes (16 of each table: the bounds), and takes no table |
-//! | [`protect_changes_only_the_rights`] (H5) | `protect` gives exactly what the walk and the address call for: `Misaligned`, `NotMapped` or `LargePage`, in that order, and otherwise a 4 KiB leaf whose R/W and XD bits are now those asked, nothing else in it changed, and whether they changed. It keeps every link on its walk, writes no entry off it that its frame check observes (16 of each table: the bounds), and takes no table |
+//! | [`unmap_removes_its_leaf`] (H4) | `unmap` gives exactly what the walk and the address call for: `NotMapped` where there is no leaf, `Misaligned` where the address is not the leaf's page base, and otherwise the leaf's frame, the leaf cleared. It keeps every link on its walk, leaves every other entry of the walk's tables as the harness gave it (zero, but one of each table that holds any value at one of 16 indices: the bounds), and takes no table |
+//! | [`protect_changes_only_the_rights`] (H5) | `protect` gives exactly what the walk and the address call for: `Misaligned`, `NotMapped` or `LargePage`, in that order, and otherwise a 4 KiB leaf whose R/W and XD bits are now those asked, nothing else in it changed, and whether they changed. It keeps every link on its walk, leaves every other entry of the walk's tables as the harness gave it (zero, but one of each table that holds any value at one of 16 indices: the bounds), and takes no table |
 //! | [`map_user_refuses_the_kernel_half`] (H7) | `map_user` refuses every address of the kernel half before it reads or takes a table |
 //! | [`index_selects_its_levels_nine_bits`] (H8) | `index` names an entry, and changes with exactly the nine bits of its level, for any address and level |
 //!
@@ -28,9 +28,10 @@
 //! operation harnesses build their walk ([`build_walk`]): table `d` holds the entry read at
 //! depth `d`, the entries above the last are links to the next table, and the last is any value
 //! but a link to one of the model's frames. Their frame check has two parts. Every link on the
-//! walk must keep its value. [`observers`] gives one more entry of each table on the walk a
-//! value Kani chooses, at an index off the walk among the 16 that [`bounded_index`] gives, and
-//! that entry must keep it. Every other entry is zero.
+//! walk must keep its value. And every entry of each table on the walk but the walk's own must
+//! keep what the harness gave it ([`unchanged`] reads all 512 of each): [`observers`] gives one
+//! of them a value Kani chooses, at an index off the walk among the 16 that [`bounded_index`]
+//! gives, and every other is zero.
 //!
 //! # The bounds
 //!
@@ -50,13 +51,16 @@
 //!   differ. The address may also have its PTE index cleared (bits 20:12), or its PTE and PDE
 //!   indices (bits 29:12): a large page's base, with any offset, without which `unmap` of a
 //!   large page would only ever refuse.
-//! - **The observers see 16 indices of each table.** An observer's index ([`bounded_index`])
-//!   leaves bits 0, 1, 7 and 8 free and has the pattern's bits 2 to 6, so a write off the walk
-//!   is seen at those 16 indices, 15 of them off the walk at most, and not at the other 496.
-//!   That `unmap` and `protect` write nothing at the other 496 rests on a reading (each writes
-//!   only through the entry `leaf` returns) and on the host poisoning test, which checks every
-//!   entry off the walk. With an observer's index free, `unmap`'s harness took 208 s and
-//!   10.75 GB, and `protect`'s 272 s and 14.75 GB, past 8 GB (TASKS item 156's figures).
+//! - **Every entry off the walk is zero but the observers.** So a write off the walk of anything
+//!   but zero is seen at every index of each table on the walk. A write that clears an entry, or
+//!   that an entry's value decides, is seen only at the observer's index ([`bounded_index`]),
+//!   which leaves bits 0, 1, 7 and 8 free and has the pattern's bits 2 to 6: 16 indices, 15 of
+//!   them off the walk at most. That `unmap` and `protect` do neither at the other 496 rests on
+//!   a reading (each writes only through the entry `leaf` returns) and on the host poisoning
+//!   test, which gives every entry off the walk a value. Both wider forms passed 8 GB or
+//!   5 minutes (TASKS item 156's figures): with every entry off the walk given one value Kani
+//!   chooses in place of zero, `unmap`'s harness took 288 s and 9.21 GB, and `protect`'s passed
+//!   5 minutes; with an observer's index free, 208 s and 10.75 GB, and 272 s and 14.75 GB.
 //! - **What the bound cannot show.** A defect is not seen if it agrees with the right code on
 //!   every address the bound gives:
 //!   - in an index, for instance, a bit forced to the pattern's value (a 1 at bits 2, 4, 6 or 8,
@@ -118,6 +122,9 @@
 //! saves a loop Kani cannot bound cheaply: unstubbed, the harness passes 5 minutes, and 41 GB at
 //! depth 4.
 //!
+//! **H4 and H5 unwind to 513,** for the frame check's pass over each table's 512 entries. Their
+//! other loops need 5.
+//!
 //! # Not proved
 //!
 //! - `map` and `map_large`, beyond `map_large`'s refusal of a misaligned page: every form tried
@@ -134,9 +141,9 @@
 //!   2 MiB steps of a range. `TablePool::extend`.
 //! - Sequences of operations, and another writer (the processor's accessed and dirty bits)
 //!   during one.
-//! - A write off the walk at an index no observer sees, and one that another entry off it
-//!   decides: the frame check gives one entry of each table a value, at 16 indices, and the
-//!   others are zero. The host test
+//! - A write off the walk that clears an entry, or that another entry off it decides, at an
+//!   index no observer sees: the frame check gives one entry of each table a value, at 16
+//!   indices, and the others are zero. The host test
 //!   `reference::tests::a_walk_and_each_operation_read_only_their_own_walk` gives every entry
 //!   off the walk a value, and checks that each keeps it.
 //!
