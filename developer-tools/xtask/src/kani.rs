@@ -877,8 +877,9 @@ const CONTROLS: &[Control] = &[
         harnesses: &["mapping::proofs::check_every_request"],
         expect: &["check is exactly what C6 to C8 and D2 allow, in the module's order"],
     },
-    // TASKS item 156: `origin-paging`. Each of `unmap` and `protect` has a control for the frame
-    // its harness checks and one for the path.
+    // TASKS item 156: `origin-paging`. Each of `unmap` and `protect` has a control for each part
+    // of its frame check (an entry off the walk, a link on it), one for what it gives, and one
+    // that drops its alignment check.
     Control {
         name: "translate-global-only-for-4-kib",
         file: PAGING,
@@ -917,7 +918,23 @@ const CONTROLS: &[Control] = &[
         from: "        Ok(value & ADDRESS & !(size - 1))",
         to: "        Ok(value & ADDRESS)",
         harnesses: &["proofs::unmap_removes_its_leaf"],
-        expect: &["unmap returns the frame"],
+        expect: &["unmap gives what the walk and the address call for"],
+    },
+    Control {
+        name: "unmap-clears-the-root-link",
+        file: PAGING,
+        from: "        let value = entry.swap(0, Ordering::Relaxed);\n",
+        to: "        if let Some(root) = mem.table(self.root) {\n            root[index(virt, 3)].store(0, Ordering::Relaxed);\n        }\n        let value = entry.swap(0, Ordering::Relaxed);\n",
+        harnesses: &["proofs::unmap_removes_its_leaf"],
+        expect: &["unmap writes no link on its walk"],
+    },
+    Control {
+        name: "unmap-takes-an-interior-address",
+        file: PAGING,
+        from: "        if !virt.is_multiple_of(size) {\n            return Err(MapError::Misaligned(virt));\n        }\n        let value = entry.swap(0, Ordering::Relaxed);\n",
+        to: "        let value = entry.swap(0, Ordering::Relaxed);\n",
+        harnesses: &["proofs::unmap_removes_its_leaf"],
+        expect: &["unmap gives what the walk and the address call for"],
     },
     Control {
         name: "protect-writes-the-next-pml4-entry",
@@ -934,6 +951,22 @@ const CONTROLS: &[Control] = &[
         to: "            let next = (value & !WRITABLE) | bits;",
         harnesses: &["proofs::protect_changes_only_the_rights"],
         expect: &["protect changes only the rights, to those asked"],
+    },
+    Control {
+        name: "protect-clears-the-root-link",
+        file: PAGING,
+        from: "        Ok(changed)\n",
+        to: "        if let Some(root) = mem.table(self.root) {\n            root[index(virt, 3)].store(0, Ordering::Relaxed);\n        }\n        Ok(changed)\n",
+        harnesses: &["proofs::protect_changes_only_the_rights"],
+        expect: &["protect writes no link on its walk"],
+    },
+    Control {
+        name: "protect-takes-an-unaligned-address",
+        file: PAGING,
+        from: "        if !virt.is_multiple_of(PAGE) {\n            return Err(MapError::Misaligned(virt));\n        }\n        let (entry, level) = self.leaf(mem, virt).ok_or(MapError::NotMapped(virt))?;\n        if level != 0 {\n",
+        to: "        let (entry, level) = self.leaf(mem, virt).ok_or(MapError::NotMapped(virt))?;\n        if level != 0 {\n",
+        harnesses: &["proofs::protect_changes_only_the_rights"],
+        expect: &["protect gives what the walk and the address call for"],
     },
     Control {
         name: "map-user-takes-the-kernel-half",

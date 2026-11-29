@@ -9,31 +9,37 @@
 //! | [`translate_is_the_leaf_view`] (H1) | `translate` gives the leaf view of the walk, `None` wherever the walk leaves the tables the memory holds, and never panics or reads out of bounds |
 //! | [`the_pool_keeps_the_contract`] (H2) | `TablePool` hands out each frame once, in order, zeroed, and holds exactly what it handed out: `TableMemory`'s contract |
 //! | [`map_large_refuses_a_misaligned_page`] (H3) | `map_large` refuses an address or a frame that is not 2 MiB-aligned, before it reads or takes a table |
-//! | [`unmap_removes_its_leaf`] (H4) | `unmap` writes nothing off its walk, refuses where there is no leaf, and otherwise clears exactly the leaf and returns its frame |
-//! | [`protect_changes_only_the_rights`] (H5) | `protect` writes nothing off its walk, changes only a 4 KiB leaf's R/W and XD bits, to the access asked, and says whether it changed them |
+//! | [`unmap_removes_its_leaf`] (H4) | `unmap` gives exactly what the walk and the address call for: `NotMapped` where there is no leaf, `Misaligned` where the address is not the leaf's page base, and otherwise the leaf's frame, the leaf cleared. It writes no other entry, on the walk or off it, and takes no table |
+//! | [`protect_changes_only_the_rights`] (H5) | `protect` gives exactly what the walk and the address call for: `Misaligned`, `NotMapped` or `LargePage`, in that order, and otherwise a 4 KiB leaf whose R/W and XD bits are now those asked, nothing else in it changed, and whether they changed. It writes no other entry, on the walk or off it, and takes no table |
 //! | [`map_user_refuses_the_kernel_half`] (H7) | `map_user` refuses every address of the kernel half before it reads or takes a table |
 //! | [`index_selects_its_levels_nine_bits`] (H8) | `index` names an entry, and changes with exactly the nine bits of its level, for any address and level |
 //!
 //! **The memory.** `TablePool` is proved to keep `TableMemory`'s contract (H2). Every other
 //! harness runs on [`Model`], which keeps that contract and promises nothing more: its frame `i`
-//! is at `base + i * PAGE`, it holds the first `used`, it hands out the next one (zeroed) or,
-//! when the harness lets it, refuses whenever Kani chooses. Each table is its own object
-//! (`[&Table; N]`), so that a table's identity is a pointer and not an offset into one large
-//! object.
+//! is at `base + i * PAGE`, it holds the first `used`, and it hands out the next one, or `None`
+//! once its `N` tables are used. No harness lets it hand one out: H1 only reads, H3 and H7 give
+//! it no table, and H4 and H5 assert that nothing was taken. (So the zeroing the contract asks
+//! for is the harnesses': the tables past `used` are never written.) Each table is its own
+//! object (`[&Table; N]`), so that a table's identity is a pointer and not an offset into one
+//! large object.
 //!
 //! **The tables' contents.** H1's tables are zero except at the four entries a walk of its
 //! address can read in each, at any depth, which hold values Kani chooses ([`seed`]). The
 //! operation harnesses build their walk ([`build_walk`]): table `d` holds the entry read at
 //! depth `d`, the entries above the last are links to the next table, and the last is any value
-//! but a link to one of the model's frames. Their frame check ([`observers`]) gives one more
-//! entry of each table on the walk a value Kani chooses, at an index Kani chooses off the walk.
+//! but a link to one of the model's frames. Their frame check has two parts. Every link on the
+//! walk must keep its value. [`observers`] gives one more entry of each table on the walk a
+//! value Kani chooses, at any index off the walk, and that entry must keep it: since Kani
+//! covers every index, a write at any entry off the walk is seen. Every other entry is zero.
 //!
 //! # The bounds
 //!
 //! - **H1:** two tables. A walk may read a table twice, and two levels that share a table at one
 //!   index see one entry, where the processor would let them differ.
-//! - **The operations (H4 and H5): indices bounded** (the coordinating session's ruling of Q13 on
-//!   2026-11-28). Their address ([`bounded_address`]) leaves free:
+//! - **H2:** two tables, one entry of each given any value, and one run: `TablePool::extend` is
+//!   not proved.
+//! - **The operations (H4 and H5): their address's indices are bounded** (the coordinating
+//!   session's ruling of Q13 on 2026-11-28). Their address ([`bounded_address`]) leaves free:
 //!   - the offset, bits 11:0;
 //!   - the two low bits of each 9-bit index;
 //!   - bit 47, which is the half;
@@ -41,12 +47,20 @@
 //!
 //!   Each index's other seven bits (six at the PML4E, whose bit 8 is bit 47) are the fixed
 //!   pattern `1010101`, the same at every level, so that two levels' indices may be equal or
-//!   differ. The address may also have bits 20:0, or 29:0, cleared: a large page's alignment,
-//!   without which `map_large` and `unmap` of a large page would only ever refuse. Its PTE index
-//!   (and its PDE index, for 1 GiB) is then 0. An observer's index ([`bounded_index`]) leaves bits 0, 1, 7 and 8 free. A
-//!   defect that sets a bound bit to the value the pattern gives it cannot be seen: a forced 1
-//!   at bits 2, 4, 6 or 8, a forced 0 at bits 3, 5 or 7, or two equal bits swapped. H1 and H8
-//!   keep every index free.
+//!   differ. The address may also have its PTE index cleared (bits 20:12), or its PTE and PDE
+//!   indices (bits 29:12): a large page's base, with any offset, without which `unmap` of a
+//!   large page would only ever refuse. The observers' indices are free.
+//! - **What the bound cannot show.** A defect is not seen if it agrees with the right code on
+//!   every address the bound gives:
+//!   - in an index, for instance, a bit forced to the pattern's value (a 1 at bits 2, 4, 6 or 8,
+//!     a 0 at bits 3, 5 or 7; at the PML4E, whose bit 8 is free, a forced bit 8 is seen), or two
+//!     bits the pattern makes equal swapped;
+//!   - in an alignment check, which reads the address's bits directly and not through `index`,
+//!     a mask that differs from the right one only in bits the bound fixes: one that leaves out
+//!     bit 15 of a 2 MiB page's mask, for instance, since every address the bound gives has bit
+//!     14 set or bits 20:12 clear.
+//!
+//!   H1 and H8 keep every index free.
 //! - **Walks read no table twice:** the walks the operation harnesses build are trees, as the
 //!   builder's are (the host test `the_builder_links_each_table_once`).
 //!
@@ -56,33 +70,46 @@
 //! unchanged" is not proved by Kani. It follows from:
 //! 1. their frame checks;
 //! 2. H1;
-//! 3. `translate` and every operation read only the entries on their own walk;
+//! 3. `translate`, `unmap` and `protect` read only the entries on their own walk;
 //! 4. the builder links no table twice, so another address's walk shares only links with this
 //!    one.
 //!
 //! (3) and (4) are this argument's premises, shown by host tests and not proved:
-//! `reference::tests::a_walk_and_each_operation_read_only_their_own_walk` and
+//! `reference::tests::a_walk_and_each_operation_read_only_their_own_walk` (which also covers
+//! `map`, `map_large`, `map_user`, `split_large`, and `reserve_tables` for one 2 MiB step) and
 //! `reference::tests::the_builder_links_each_table_once`.
 //!
-//! The bounded indices rest on this: the operations use an index only to choose an entry, and
-//! every one of them computes it with [`index`] (through `slot`), which H8 proves for every
-//! address and level, and which H1 uses with free indices.
+//! The bounded indices rest on this: `unmap` and `protect` use an index only to choose an
+//! entry, and compute it with [`index`] (through `slot`), which H8 proves for every address and
+//! level, and which H1 uses with free indices. They read the address's other bits only to check
+//! its half and its alignment.
+//!
+//! **The constants.** H4 and H5 state what they expect with the crate's own constants
+//! (`ADDRESS`, `PRESENT`, `LARGE`, `WRITABLE`, `NO_EXECUTE`) and its `index`, so a wrong
+//! constant is not seen by them. H1's leaf view writes the bits out and computes its own index,
+//! so it sees a wrong constant in `translate`, but it follows `translate`'s own reading of the
+//! bits. Whether those bits are the manuals' is shown by `reference`'s host tests, not here.
 //!
 //! # How they run
 //!
 //! **Reachability checks are off** (`--no-assertion-reach-checks`, through xtask's
-//! `ProofFile::kani_args`, ruling Q8 on the contract): with them, H1 alone passes 5 minutes. Without them,
-//! a harness whose assumptions excluded every input would still verify. So each harness has a
-//! control that must make it fail, and cover properties that must each be satisfied. They show
-//! the walk's outcomes are reached:
+//! `ProofFile::kani_args`, ruling Q8 on the contract): with them, H1 alone passes 5 minutes.
+//! They would guard nothing here. Kani reports an assertion that no input reaches as
+//! UNREACHABLE and still calls the harness SUCCESSFUL, and xtask reads the verdict, the failed
+//! checks and the covers. What shows that a harness is not vacuous is:
+//! - its cover properties, every one of which xtask requires to be satisfied;
+//! - its controls, each of which must make it fail.
+//!
+//! The covers show that the outcomes are reached:
 //! - H1: a non-canonical address; not present at each of the four levels; a table not held; a
 //!   4 KiB, a 2 MiB and a 1 GiB leaf; a walk that reads a table twice;
-//! - each operation: success and refusal, and the kinds named in each harness.
+//! - each operation: success at each leaf size it can meet, and each kind of refusal.
 //!
 //! **`protect`** stubs core's `AtomicU64::try_update` with `try_update_once` (in
-//! `proofs/try_update_once.rs`): one load, the closure, one store. In Kani's model atomics are sequential and the compare-exchange never
-//! fails, so this is what `try_update` does there. It saves a loop Kani cannot bound cheaply:
-//! unstubbed, the harness passes 5 minutes, and 41 GB at depth 4.
+//! `proofs/try_update_once.rs`): one load, the closure, one store. In Kani's model atomics are
+//! sequential and the compare-exchange never fails, so this is what `try_update` does there. It
+//! saves a loop Kani cannot bound cheaply: unstubbed, the harness passes 5 minutes, and 41 GB at
+//! depth 4.
 //!
 //! # Not proved
 //!
@@ -100,6 +127,10 @@
 //!   2 MiB steps of a range. `TablePool::extend`.
 //! - Sequences of operations, and another writer (the processor's accessed and dirty bits)
 //!   during one.
+//! - A write off the walk that another entry off it decides: the frame check gives one entry
+//!   of each table a value, and the others are zero. The host test
+//!   `reference::tests::a_walk_and_each_operation_read_only_their_own_walk` gives every entry
+//!   off the walk a value, and checks that each keeps it.
 //!
 //! Their host tests, and `reference`'s, stay.
 
@@ -114,13 +145,11 @@ struct Model<'a, const N: usize> {
     tables: [&'a Table; N],
     base: u64,
     used: usize,
-    /// Whether `allocate_table` may refuse before the tables run out.
-    refuse: bool,
 }
 
 impl<const N: usize> TableMemory for Model<'_, N> {
     fn allocate_table(&mut self) -> Option<u64> {
-        if self.used >= N || (self.refuse && kani::any()) {
+        if self.used >= N {
             return None;
         }
         let addr = self.base + self.used as u64 * PAGE;
@@ -240,12 +269,7 @@ fn translate_is_the_leaf_view() {
     let used = kani::any_where(|&u: &usize| u <= 2);
     let virt: u64 = kani::any();
     seed(tables, used, virt);
-    let mem = Model {
-        tables,
-        base,
-        used,
-        refuse: false,
-    };
+    let mem = Model { tables, base, used };
     let space = AddressSpace { root: kani::any() };
     let got = space.translate(&mem, virt);
     let (mut how, mut again) = (u8::MAX, false);
@@ -263,8 +287,9 @@ fn translate_is_the_leaf_view() {
     kani::assert(got == want, "translate is the leaf view");
 }
 
-/// H2: `TablePool`, over two tables of any contents at one entry each, any base frame below
-/// 2^52 (its documented precondition, with room for the run).
+/// H2: `TablePool`, over two tables of any contents at one entry each, and any frame-aligned
+/// base below 2^52. That keeps `new`'s documented preconditions (a frame-aligned base, and a run
+/// that ends by 2^64) and lets a link name either table.
 #[kani::proof]
 #[kani::unwind(513)]
 fn the_pool_keeps_the_contract() {
@@ -306,21 +331,17 @@ const FREE: u64 = 0xFFFF_8000_0000_0FFF | (0b11 << 12) | (0b11 << 21) | (0b11 <<
 /// (address bit 47) being free.
 const PATTERN: u64 = (0x154 << 12) | (0x154 << 21) | (0x154 << 30) | (0x054 << 39);
 
-/// An address with only the [`FREE`] bits Kani's, or the same with bits 20:0 or 29:0 cleared:
-/// the 2 MiB- and 1 GiB-aligned addresses that a large page needs, which the pattern alone would
-/// never give.
+/// An address with only the [`FREE`] bits Kani's, or the same with bits 20:12 or 29:12
+/// cleared: a 2 MiB or 1 GiB page's base, with any offset, which the pattern alone would never
+/// give.
 fn bounded_address() -> u64 {
     let virt = (kani::any::<u64>() & FREE) | PATTERN;
+    let indices = |size: u64| (size - 1) & !(PAGE - 1);
     match kani::any_where(|&a: &u8| a < 3) {
         0 => virt,
-        1 => virt & !(LARGE_PAGE - 1),
-        _ => virt & !((LARGE_PAGE << 9) - 1),
+        1 => virt & !indices(LARGE_PAGE),
+        _ => virt & !indices(LARGE_PAGE << 9),
     }
-}
-
-/// An index whose bits 0, 1, 7 and 8 are Kani's and whose others are the pattern's.
-fn bounded_index() -> usize {
-    ((kani::any::<usize>() & 0x183) | (0x154 & !0x183)) as usize
 }
 
 /// A walk an operation harness built: table `d` holds `entries[d]`, read at depth `d`, for
@@ -376,8 +397,8 @@ fn build_walk<const N: usize>(tables: [&Table; N], n: usize, virt: u64) -> Built
     Built { n, entries }
 }
 
-/// An entry of each table on the walk, off it, at an index Kani chooses (bounded), given a value
-/// Kani chooses: the frame check's observers.
+/// An entry of each table on the walk, off it, at any index Kani chooses, given a value Kani
+/// chooses: the frame check's observers.
 fn observers<const N: usize>(
     tables: [&Table; N],
     virt: u64,
@@ -388,7 +409,7 @@ fn observers<const N: usize>(
     let mut k = 0;
     while k < N {
         if k < walk.n {
-            let j = bounded_index();
+            let j = kani::any_where(|&j: &usize| j < ENTRIES);
             kani::assume(j != index(virt, 3 - k as u32));
             let v: u64 = kani::any();
             tables[k][j].store(v, Ordering::Relaxed);
@@ -415,6 +436,25 @@ fn unchanged<const N: usize>(
         k += 1;
     }
     same
+}
+
+/// Every link of the built walk, each entry but the last, still holds its value.
+fn links_unchanged<const N: usize>(tables: [&Table; N], walk: &Built, virt: u64) -> bool {
+    let mut d = 0;
+    let mut same = true;
+    while d < N {
+        if d + 1 < walk.n {
+            same &= tables[d][index(virt, 3 - d as u32)].load(Ordering::Relaxed) == walk.entries[d];
+        }
+        d += 1;
+    }
+    same
+}
+
+/// Whether `virt` is canonical, written out (bits 63:47 all equal).
+fn canonical(virt: u64) -> bool {
+    let top = (virt as i64) >> 47;
+    top == 0 || top == -1
 }
 
 /// The entry `i` of the model's table `t`, as it is now, read one table at a time.
@@ -473,7 +513,6 @@ fn map_large_refuses_a_misaligned_page() {
         tables: [],
         base: BASE,
         used: 0,
-        refuse: true,
     };
     let mut space = AddressSpace { root: BASE };
     let virt: u64 = kani::any();
@@ -494,7 +533,7 @@ fn map_large_refuses_a_misaligned_page() {
     kani::assert(mem.used == 0, "no table taken");
 }
 
-/// H4.
+/// H4: `unmap`, over a built walk of any depth, at any address the bound gives.
 #[kani::proof]
 #[kani::unwind(5)]
 fn unmap_removes_its_leaf() {
@@ -508,7 +547,6 @@ fn unmap_removes_its_leaf() {
         tables,
         base: BASE,
         used: n,
-        refuse: false,
     };
     let mut space = AddressSpace { root: BASE };
     let result = space.unmap(&mut mem, virt);
@@ -516,28 +554,40 @@ fn unmap_removes_its_leaf() {
         unchanged(tables, &walk, &seen),
         "unmap writes no entry off its walk",
     );
+    kani::assert(
+        links_unchanged(tables, &walk, virt),
+        "unmap writes no link on its walk",
+    );
+    kani::assert(mem.used == n, "unmap takes no table");
+    let size = PAGE << (9 * walk.level());
+    let want = if !canonical(virt) || !walk.leaf() {
+        Err(MapError::NotMapped(virt))
+    } else if virt % size != 0 {
+        Err(MapError::Misaligned(virt))
+    } else {
+        Ok(walk.last() & ADDRESS & !(size - 1))
+    };
+    kani::assert(
+        result == want,
+        "unmap gives what the walk and the address call for",
+    );
     let now = last_now(tables, &walk, virt);
-    match result {
-        Ok(phys) => {
-            kani::cover(walk.level() == 0, "a 4 KiB page unmapped");
-            kani::cover(walk.level() == 1, "a 2 MiB page unmapped");
-            kani::cover(walk.level() == 2, "a 1 GiB page unmapped");
-            let size = PAGE << (9 * walk.level());
-            kani::assert(walk.leaf(), "unmap of nothing is refused");
-            kani::assert(
-                phys == walk.last() & ADDRESS & !(size - 1),
-                "unmap returns the frame",
-            );
-            kani::assert(now == 0, "the leaf is gone");
-        }
-        Err(_) => {
-            kani::cover(true, "refused");
-            kani::assert(now == walk.last(), "a refused unmap writes nothing");
-        }
-    }
+    kani::assert(
+        now == if result.is_ok() { 0 } else { walk.last() },
+        "unmap clears the leaf, and only when it succeeds",
+    );
+    kani::cover(result.is_ok() && walk.level() == 0, "a 4 KiB page unmapped");
+    kani::cover(result.is_ok() && walk.level() == 1, "a 2 MiB page unmapped");
+    kani::cover(result.is_ok() && walk.level() == 2, "a 1 GiB page unmapped");
+    kani::cover(result == Err(MapError::NotMapped(virt)), "refused: no leaf");
+    kani::cover(
+        result == Err(MapError::Misaligned(virt)),
+        "refused: not the page's base",
+    );
 }
 
-/// H5.
+/// H5: `protect`, over a built walk of any depth, at any address the bound gives, for any
+/// access.
 #[kani::proof]
 #[kani::unwind(5)]
 #[kani::stub(core::sync::atomic::Atomic::<u64>::try_update, try_update_once::try_update_once)]
@@ -552,7 +602,6 @@ fn protect_changes_only_the_rights() {
         tables,
         base: BASE,
         used: n,
-        refuse: false,
     };
     let mut space = AddressSpace { root: BASE };
     let access = any_access();
@@ -561,30 +610,40 @@ fn protect_changes_only_the_rights() {
         unchanged(tables, &walk, &seen),
         "protect writes no entry off its walk",
     );
+    kani::assert(
+        links_unchanged(tables, &walk, virt),
+        "protect writes no link on its walk",
+    );
+    kani::assert(mem.used == n, "protect takes no table");
+    let asked = (walk.last() & !(WRITABLE | NO_EXECUTE)) | rights(access);
+    let want = if virt % PAGE != 0 {
+        Err(MapError::Misaligned(virt))
+    } else if !canonical(virt) || !walk.leaf() {
+        Err(MapError::NotMapped(virt))
+    } else if walk.level() != 0 {
+        Err(MapError::LargePage(virt))
+    } else {
+        Ok(asked != walk.last())
+    };
+    kani::assert(
+        result == want,
+        "protect gives what the walk and the address call for",
+    );
     let now = last_now(tables, &walk, virt);
-    match result {
-        Ok(changed) => {
-            kani::cover(changed, "rights changed");
-            kani::cover(!changed, "the rights were already those");
-            kani::assert(
-                walk.leaf() && walk.level() == 0,
-                "only a 4 KiB leaf is protected",
-            );
-            kani::assert(
-                now == (walk.last() & !(WRITABLE | NO_EXECUTE)) | rights(access),
-                "protect changes only the rights, to those asked",
-            );
-            kani::assert(
-                changed == (now != walk.last()),
-                "protect says whether it changed anything",
-            );
-        }
-        Err(_) => {
-            kani::cover(walk.leaf() && walk.level() == 1, "refused: a 2 MiB page");
-            kani::cover(walk.leaf() && walk.level() == 2, "refused: a 1 GiB page");
-            kani::assert(now == walk.last(), "a refused protect writes nothing");
-        }
-    }
+    kani::assert(
+        now == if result.is_ok() { asked } else { walk.last() },
+        "protect changes only the rights, to those asked",
+    );
+    kani::cover(result == Ok(true), "rights changed");
+    kani::cover(result == Ok(false), "the rights were already those");
+    kani::cover(
+        result == Err(MapError::Misaligned(virt)),
+        "refused: not a page's base",
+    );
+    kani::cover(result == Err(MapError::NotMapped(virt)), "refused: no leaf");
+    let large = result == Err(MapError::LargePage(virt));
+    kani::cover(large && walk.level() == 1, "refused: a 2 MiB page");
+    kani::cover(large && walk.level() == 2, "refused: a 1 GiB page");
 }
 
 /// H7: `map_user` refuses the kernel half before it reads or takes a table: the memory holds
@@ -595,7 +654,6 @@ fn map_user_refuses_the_kernel_half() {
         tables: [],
         base: BASE,
         used: 0,
-        refuse: true,
     };
     let mut space = AddressSpace { root: BASE };
     let virt: u64 = kani::any();

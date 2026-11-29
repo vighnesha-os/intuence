@@ -7,6 +7,11 @@
 //!
 //! The same file is built into `reference`'s host tests, which hold it against core's
 //! `try_update` (`the_one_step_try_update_matches_cores`).
+//!
+//! It stands in for core's only with a `set` that `store` takes (`Relaxed`, `Release` or
+//! `SeqCst`), and `protect` passes `Relaxed`: `store` panics on an `Acquire` or `AcqRel` `set`,
+//! which core's compare-exchange takes. The host test holds it against core's with `Relaxed` for
+//! both orderings.
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
