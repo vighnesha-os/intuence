@@ -303,7 +303,7 @@ const STREAMS: &[&str] = &["stdin", "stdout", "stderr"];
 const PRINTS: &[&str] = &["print", "println", "eprint", "eprintln", "dbg"];
 
 /// The value a string-literal token stands for, decoded.
-fn literal(token: &Token<'_>) -> Option<String> {
+pub(crate) fn literal(token: &Token<'_>) -> Option<String> {
     match token.kind {
         Kind::Str { raw: true } => Some(token.text.to_string()),
         Kind::Str { raw: false } => lex::unescape(token.text),
@@ -778,7 +778,7 @@ fn stale_fuzz_runs(
 }
 
 /// The token indices of `tokens` inside an item under `#[cfg(test)]`, as ranges.
-pub(crate) fn test_items(tokens: &[Token<'_>]) -> Vec<(usize, usize)> {
+fn test_items(tokens: &[Token<'_>]) -> Vec<(usize, usize)> {
     let mut ranges = Vec::new();
     for i in 0..tokens.len() {
         let attribute = ["#", "[", "cfg", "(", "test", ")", "]"];

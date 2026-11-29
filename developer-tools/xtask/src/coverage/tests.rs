@@ -279,7 +279,10 @@ fn the_tests_are_built_for_the_hosts_triple_named() {
             "/b"
         ]
     );
-    assert!(args.ends_with(&["--no-run".to_string(), "--message-format=json".to_string()]));
+    assert!(args.ends_with(&[
+        "--no-run".to_string(),
+        "--message-format=json-render-diagnostics".to_string()
+    ]));
     assert!(!environment(&command).contains_key("LLVM_PROFILE_FILE"));
 }
 
@@ -656,8 +659,8 @@ fn a_declared_file_is_found_as_rustc_finds_it() {
     );
 }
 
-/// KC8's test, and KC9's: a file is test code only when no path reaches it as code, whichever
-/// path the walk takes first.
+/// KC8's test, KC9's and KC12's: a file is test code only when no path reaches it as code,
+/// whichever path the walk takes first.
 #[test]
 fn a_file_is_test_code_only_when_no_path_reaches_it_as_code() {
     let files: BTreeMap<&str, &str> = BTreeMap::from([
@@ -681,14 +684,11 @@ fn a_file_is_test_code_only_when_no_path_reaches_it_as_code() {
             .and_then(|p| files.get(p))
             .map(|s| (*s).to_string())
     };
-    // The walk pops its last root first: the integration test, then `a`, whose test-only path to
-    // `shared.rs` it takes before `b`'s path as code.
-    let roots = [
-        (PathBuf::from("/w/b/src/lib.rs"), false),
-        (PathBuf::from("/w/a/src/lib.rs"), false),
-        (PathBuf::from("/w/a/tests/it.rs"), true),
-    ];
-    let reached = reach(&roots, &read);
+    // The walk pops its last root first. In the first order it takes `a`'s test-only path to
+    // `shared.rs` before `b`'s path as code; in the second, `b`'s first.
+    let b = (PathBuf::from("/w/b/src/lib.rs"), false);
+    let a = (PathBuf::from("/w/a/src/lib.rs"), false);
+    let it = (PathBuf::from("/w/a/tests/it.rs"), true);
     let expect = [
         ("/w/a/src/lib.rs", Reach::Code),
         ("/w/a/src/real.rs", Reach::Code),
@@ -702,10 +702,17 @@ fn a_file_is_test_code_only_when_no_path_reaches_it_as_code() {
         ("/w/b/src/lib.rs", Reach::Code),
         ("/w/b/src/shared.rs", Reach::Code),
     ];
-    for (file, how) in expect {
-        assert_eq!(reached.get(Path::new(file)), Some(&how), "{file}");
+    for roots in [[b.clone(), a.clone(), it.clone()], [a, b, it]] {
+        let reached = reach(&roots, &read);
+        for (file, how) in expect {
+            assert_eq!(
+                reached.get(Path::new(file)),
+                Some(&how),
+                "{file}, {roots:?}"
+            );
+        }
+        assert_eq!(reached.len(), expect.len());
     }
-    assert_eq!(reached.len(), expect.len());
 }
 
 #[test]
@@ -809,13 +816,13 @@ fn rows() -> Vec<Row> {
 
 #[test]
 fn the_report_is_a_table_of_figures_byte_for_byte() {
-    let text = report(&rows(), &[], &[], "c0ffee", "x86_64-unknown-linux-gnu");
+    let text = report(&rows(), &[], &[], "`c0ffee`", "x86_64-unknown-linux-gnu");
     let expect = concat!(
         "**Every build, test and tool step passed.**\n",
         "\n",
         "What the host tests cover, crate by crate, at `c0ffee` on `x86_64-unknown-linux-gnu` (`cargo xtask coverage`, TASKS item 161). ",
         "Lines and functions, from stable `-C instrument-coverage`, by each crate's own tests and by all the host tests, ",
-        "with test code left out (its instrumented lines in the last column). ",
+        "with test code left out (the last column counts its instrumented lines in each crate's own test build). ",
         "Branches are not measured: stable Rust 1.100.0 has no branch counters. ",
         "Only code compiled for this host counts. No figure fails anything.\n",
         "\n",
@@ -833,7 +840,7 @@ fn the_report_is_a_table_of_figures_byte_for_byte() {
 #[test]
 fn the_reports_first_line_says_plainly_what_failed() {
     let failures = ["`a` (its tests)".to_string(), "`b` (its build)".to_string()];
-    let text = report(&rows(), &failures, &[], "c0ffee", "h");
+    let text = report(&rows(), &failures, &[], "`c0ffee`", "h");
     assert_eq!(
         text.lines().next(),
         Some(
@@ -909,5 +916,129 @@ fn a_percentage_is_rounded_to_a_tenth() {
         }
         .cell(),
         "no code"
+    );
+}
+
+// ------------------------------------------------------------------ the review's answers
+
+fn predicate(text: &str) -> bool {
+    requires_test(&lex::tokens(text))
+}
+
+/// KC10's test.
+#[test]
+fn a_cfg_requires_test_when_test_must_hold() {
+    for (text, test) in [
+        ("test", true),
+        ("all(test, not(loom))", true),
+        ("all(not(loom), test)", true),
+        ("all(x, all(test, y))", true),
+        ("any(test, test)", true),
+        ("any(test, origin_bench)", false),
+        ("not(test)", false),
+        ("all(not(test), loom)", false),
+        ("loom", false),
+        ("all()", false),
+        ("any()", false),
+        ("feature = \"test\"", false),
+    ] {
+        assert_eq!(predicate(text), test, "{text}");
+    }
+}
+
+#[test]
+fn test_spans_take_every_predicate_that_requires_test_and_end_with_their_item() {
+    let source = r#"fn a() {}
+#[cfg(all(test, not(loom)))]
+mod tests {
+    fn t() {}
+}
+#[cfg(any(test, origin_bench))]
+fn shared() {}
+#[cfg(not(test))]
+fn real() {}
+#[cfg(test)]
+#[allow(dead_code)]
+pub(crate) fn helper<A, B>(a: A, b: B) -> Result<(), (A, B)> {
+    Err((a, b))
+}
+struct S {
+    a: u8,
+    #[cfg(test)]
+    b: u8,
+    c: u8,
+}
+fn z() {}
+"#;
+    let code = TestCode::Lines(test_lines(source));
+    let held: Vec<usize> = (1..=21).filter(|&line| code.holds(line)).collect();
+    assert_eq!(held, vec![2, 3, 4, 5, 10, 11, 12, 13, 14, 17, 18]);
+}
+
+#[test]
+fn an_inner_cfg_test_makes_the_whole_file_test_code() {
+    let source =
+        "//! A module of tests.\n#![cfg(all(test, not(loom)))]\nuse super::*;\nfn t() {}\n";
+    let code = TestCode::Lines(test_lines(source));
+    assert!((2..=4).all(|line| code.holds(line)));
+}
+
+/// KC11's test.
+#[test]
+fn a_files_test_code_is_decided_by_its_reach_then_its_name() {
+    let source = "fn a() {}\n#[cfg(test)]\nfn t() {}\n";
+    let lines = TestCode::Lines(vec![(2, 3)]);
+    assert_eq!(
+        test_code_of(Some(Reach::Test), false, Some(source)),
+        TestCode::File
+    );
+    assert_eq!(test_code_of(Some(Reach::Code), true, Some(source)), lines);
+    assert_eq!(test_code_of(None, true, Some(source)), TestCode::File);
+    assert_eq!(test_code_of(None, false, Some(source)), lines);
+    assert_eq!(
+        test_code_of(Some(Reach::Code), false, None),
+        TestCode::Lines(Vec::new())
+    );
+}
+
+/// KC13's test.
+#[test]
+fn a_test_step_with_an_argument_coverage_does_not_reproduce_stops_the_gate() {
+    let lists = BTreeMap::new();
+    for (source, says) in [
+        (
+            r#"fn check() { x(["test", "--package", "a", "--features", "f"]); }"#,
+            "the argument `--features`",
+        ),
+        (
+            r#"fn check() { x(["test", "--package", "a", "tests::one"]); }"#,
+            "the argument `tests::one`",
+        ),
+        (
+            r#"fn check() { x(["test", "--package", "a", FLAG]); }"#,
+            "the argument this cannot read",
+        ),
+        (
+            r#"fn check() { x(["test", "-p", "a"]); }"#,
+            "after `test` it takes `--package`",
+        ),
+        (
+            r#"fn check() { x(["test", "--locked", "--package", "a"]); }"#,
+            "after `test` it takes `--package`",
+        ),
+    ] {
+        let error = check_steps(source, &BTreeMap::new(), &lists).unwrap_err();
+        assert!(error.contains(says), "{source}: {error}");
+    }
+    // A const holding `--lib`, a trailing comma, and a release-only run with a filter, which is
+    // not read.
+    let consts = BTreeMap::from([("LIB".to_string(), "--lib".to_string())]);
+    let source = r#"fn check() {
+        x(["test", "--package", "a", LIB,]);
+        x(["test", "--release", "--package", "b", "--lib", "proof::"]);
+    }"#;
+    assert_eq!(
+        check_steps(source, &consts, &lists).unwrap(),
+        vec![step("a", Some(Tests::Lib))]
     );
 }
