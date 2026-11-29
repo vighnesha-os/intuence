@@ -778,7 +778,7 @@ fn stale_fuzz_runs(
 }
 
 /// The token indices of `tokens` inside an item under `#[cfg(test)]`, as ranges.
-fn test_items(tokens: &[Token<'_>]) -> Vec<(usize, usize)> {
+pub(crate) fn test_items(tokens: &[Token<'_>]) -> Vec<(usize, usize)> {
     let mut ranges = Vec::new();
     for i in 0..tokens.len() {
         let attribute = ["#", "[", "cfg", "(", "test", ")", "]"];

@@ -11,6 +11,7 @@ mod asmflags;
 mod bench;
 mod corestubs;
 mod costs;
+mod coverage;
 mod disk;
 mod documents;
 mod evidence;
@@ -190,6 +191,13 @@ commands:
               job's (.github/workflows/issues.yml), which reads GitHub's issues and, with
               --apply, writes the difference with the job's own token; both refuse outside
               GitHub Actions, and no session runs them
+  coverage    what the host tests cover, crate by crate (TASKS item 161; owner item 377):
+              each crate check tests on the host, built with stable -C instrument-coverage
+              in target/coverage and run by cargo test; lines and functions, by its own
+              tests and by all, test code left out; no branches (stable has none). Writes
+              target/xtask/coverage: summary.md and each crate's lcov records. CI's job
+              `coverage` runs it; it fails only when a build, a test or a tool step does,
+              never on a figure (not part of check)
   kani-gate   only what can be checked of the proofs without Kani: each harness has a
               control whose text is in its file once, and cfg(kani) is only on the proof
               modules' lines (part of check; quick)
@@ -245,6 +253,9 @@ commands:
               has a title, the closed list names real items, and no title or body would
               name a home folder, the notes folder, an address, a key, a person or another
               issue (TASKS item 150; part of check; quick)
+  coverage-gate only the gate on coverage's list: every workspace member is placed,
+              covered or not with its reason, and the covered ones are the packages check's
+              test steps name, with the same tests (TASKS item 161; part of check; quick)
   cost-gate   only the gate on the cost ledger in docs/engineering/PERFORMANCE_BUDGETS.md:
               each row's decision and figure, the list of ADR-0001 to ADR-0017, and a
               Performance cost statement in every ADR or amendment accepted after
@@ -4974,6 +4985,8 @@ fn main() -> ExitCode {
         ["issues", "--plan-live"] => issues::live(false),
         ["issues", "--apply"] => issues::live(true),
         ["issues-gate"] => issues::gate(),
+        ["coverage"] => in_turn("coverage", coverage::run),
+        ["coverage-gate"] => coverage::gate(),
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),
@@ -6768,6 +6781,9 @@ fn check() -> Result {
     // GitHub's issues as a view of the backlog: the dry run's planner on TASKS.md (TASKS item
     // 150, ruling Q4).
     issues::gate()?;
+    // What `cargo xtask coverage` runs: every workspace member placed, the covered ones as
+    // check tests them (TASKS item 161, ruling Q3).
+    coverage::gate()?;
     costs::gate()?;
     unsafety::gate()?;
     // Which files may name the bench build's flag (TASKS item 112, F1).
