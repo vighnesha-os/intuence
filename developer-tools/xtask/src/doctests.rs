@@ -11,31 +11,52 @@
 //! [`COMPILED`].
 //!
 //! - **[`CONTROLS`]** lists each control: its edits (a file, a text that must occur in it
-//!   exactly once, and what replaces it) and the doctests it must make fail, each named by its
-//!   file and a line of its block that occurs once in that file. A line, not a number: a plant
-//!   may move the lines below it, and rustdoc names a doctest by the line of its opening fence.
-//! - **`cargo xtask doctest-gate`**, part of `check` and quick, reads the tree and builds
-//!   nothing: every `compile_fail` block in a Rust file is named by a control, and each control's
-//!   edits and lines are found exactly once, each line inside a `compile_fail` block.
-//! - **`cargo xtask doctest-controls`**, part of `check`, runs the gate, then copies the tree into
-//!   `target/doctest-scratch/tree` (each file read and written, so that each copy has a fresh
-//!   modification time and Cargo never takes a planted build for a current one), and runs each
-//!   package's doctests there unplanted, which must pass. Then, for each control, it applies the
-//!   edits, lints the planted libraries with Clippy (`--lib`, `-D warnings`), runs the doctests
-//!   of the package that holds them, and restores each planted file by rewriting it. Last, each
-//!   package's doctests run unplanted again. The package's doctests run whole: rustdoc splits a
-//!   test filter on whitespace, and a doctest's name has spaces, so no filter names one.
+//!   exactly once, outside every `compile_fail` block, and what replaces it) and the doctests it
+//!   must make fail, each named by its file and a line of its block that occurs once in that
+//!   file. A line, not a number: a plant may move the lines below it, and rustdoc names a doctest
+//!   by the line of its opening fence.
+//! - **`cargo xtask doctest-gate`**, part of `check` and quick, reads the tree's Rust files and
+//!   builds nothing. Every `compile_fail` block in a line doc comment (`///` or `//!`) is named by
+//!   a control: a fence of three or more backticks or tildes, indented or not, whose info string
+//!   holds the word `compile_fail` among its words (so `rust,compile_fail` too). A block closes
+//!   at a fence of the same character, at least as long, with nothing after it, or else at the
+//!   end of its doc comment, as rustdoc reads it; a fence inside another code block is that
+//!   block's text. Each control's edits and lines are found exactly once. And the gate fails
+//!   closed where it does not read: a `compile_fail` fence anywhere else in a Rust file (a
+//!   `#[doc = "..."]` attribute, a block doc comment, a macro's text) or in Markdown that a doc
+//!   attribute includes stops it.
+//! - **`cargo xtask doctest-controls`** runs the gate, then the controls ([`controls`], which
+//!   `check` calls after its own run of the gate). It copies the tree into
+//!   `target/doctest-scratch/tree`: the files Git tracks or would track in a checkout, or every
+//!   file outside hidden directories and `target/` (and `.cargo/`) in a copy that is not one.
+//!   Each file is read and written, so that each copy's modification time is now's, newer than
+//!   any build in the scratch's own target directory: one an interrupted earlier run left
+//!   planted cannot pass for a build of this tree. Each package's doctests run there unplanted,
+//!   and must pass. Then, for each control, it applies the edits, lints the planted libraries
+//!   with Clippy (`--lib`, `-D warnings`), runs the doctests of the package that holds them, and
+//!   rewrites each planted file as it was; the rewrite's fresh time is what makes Cargo rebuild
+//!   that crate, and the crates above it, for the next control. Last, each package's doctests run
+//!   unplanted again. The package's doctests run whole: rustdoc splits a test filter on
+//!   whitespace, and a doctest's name has spaces, so no filter names one.
 //!
-//! A control is caught when rustdoc reports each doctest it names as failed with [`COMPILED`] in
-//! that doctest's own report. Anything else stops the run, named: a plant that does not build or
-//! that Clippy refuses, a doctest that passed, one that failed some other way, one not run. **The
-//! words are rustdoc 1.100.0's, and are checked again at every toolchain upgrade (CLAUDE.md §15):
-//! a report without them fails the control, and never passes it.** Other `compile_fail` doctests
-//! that a plant also lets build are listed, not required: making `Slot` public, for one, lets two
-//! of `handles.rs`'s three build.
+//! A control is caught when rustdoc reports each doctest it names, and only that doctest under
+//! its name, as failed with [`COMPILED`] in that doctest's own report. Anything else stops the
+//! run, named: a plant that does not build or that Clippy refuses, a doctest that passed, one
+//! that failed some other way, one not run (with Cargo's own error), a name that matches more
+//! than one doctest. **The words are rustdoc 1.100.0's, and are checked again at every toolchain
+//! upgrade (CLAUDE.md §15): a report without them fails the control, and never passes it.** Other
+//! `compile_fail` doctests that a plant also lets build are listed, not required: in
+//! `handles.rs`, `Slot` public lets its E0603 doctest build too, and with `slots` public as well,
+//! its E0616 one; with all four fields public, all three build.
 //!
-//! Item 93's twelve refusals on the kernel's own target are planted kernel builds, not doctests,
-//! and are not here (TASKS item 205).
+//! **Limits.**
+//! - A `compile_fail` doctest that rustdoc does not run on the host (one in a binary crate, in a
+//!   `#[cfg(test)]` module, or on an item of the kernel's target alone) cannot be added: the gate
+//!   asks a control of it, and its control could only end not run.
+//! - No run has a time limit of its own: a plant that made a doctest hang would hold `check`
+//!   until CI's job ends it. No plant here runs any code.
+//! - Item 93's twelve refusals on the kernel's own target are planted kernel builds, not
+//!   doctests, and are not here (TASKS item 205).
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -48,9 +69,6 @@ use crate::{Result, cargo, collect_files, repo_root, target_dir};
 /// What rustdoc 1.100.0 says of a `compile_fail` doctest that built: the only report that catches
 /// a control. Checked again at every toolchain upgrade (CLAUDE.md §15).
 pub(crate) const COMPILED: &str = "Test compiled successfully, but it's marked `compile_fail`.";
-
-/// The fence that opens a `compile_fail` block, after a doc comment's marker.
-const FENCE: &str = "```compile_fail";
 
 /// The scratch directory, under the target directory.
 const SCRATCH: &str = "doctest-scratch";
@@ -286,15 +304,15 @@ const CONTROLS: &[Control] = &[
     },
 ];
 
-/// A `compile_fail` block of a Rust file: the line of its opening fence and of its closing one
-/// (1-based), as rustdoc numbers it.
+/// A `compile_fail` block of a Rust file: the line of its opening fence and its last line
+/// (1-based), as rustdoc numbers them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Block {
     fence: usize,
     end: usize,
 }
 
-/// A doc comment's text, if `line` is one: what follows `///` or `//!` and one space.
+/// A line doc comment's text, if `line` is one: what follows `///` or `//!` and one space.
 fn doc_text(line: &str) -> Option<&str> {
     let trimmed = line.trim_start();
     let rest = trimmed
@@ -303,30 +321,101 @@ fn doc_text(line: &str) -> Option<&str> {
     Some(rest.strip_prefix(' ').unwrap_or(rest))
 }
 
-/// The `compile_fail` blocks of `source`, in order. A block opens at a doc comment that starts
-/// with the fence and closes at the next doc comment that starts with three backticks; one left
-/// open runs to the file's end.
+/// A fence, if `text` (a doc comment's text) opens or closes a code block: its character, its
+/// length (three or more backticks or tildes), and what follows it, its info string.
+fn fence_of(text: &str) -> Option<(char, usize, &str)> {
+    let text = text.trim_start();
+    let mark = text.chars().next().filter(|&c| c == '`' || c == '~')?;
+    let length = text.chars().take_while(|&c| c == mark).count();
+    // The mark is one byte, so `length` is its byte length too.
+    (length >= 3).then(|| (mark, length, text.get(length..).unwrap_or("")))
+}
+
+/// Whether an info string names `compile_fail` among its words.
+fn says_compile_fail(info: &str) -> bool {
+    info.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .any(|word| word == "compile_fail")
+}
+
+/// The code blocks of `source`'s line doc comments that are `compile_fail`, in order. A block
+/// opens at a fence and closes at a fence of the same character, at least as long, with nothing
+/// after it, or else at the last line of its doc comment. A fence inside another block is that
+/// block's text.
 fn blocks(source: &str) -> Vec<Block> {
     let lines: Vec<&str> = source.lines().collect();
     let mut found = Vec::new();
     let mut at = 0;
     while at < lines.len() {
-        if doc_text(lines[at]).is_some_and(|t| t.starts_with(FENCE)) {
-            let fence = at + 1;
-            let mut end = lines.len();
-            for (i, line) in lines.iter().enumerate().skip(at + 1) {
-                if doc_text(line).is_some_and(|t| t.starts_with("```")) {
-                    end = i + 1;
-                    break;
-                }
+        let Some((mark, length, info)) = doc_text(lines[at]).and_then(fence_of) else {
+            at += 1;
+            continue;
+        };
+        let mut end = at;
+        for (i, line) in lines.iter().enumerate().skip(at + 1) {
+            let Some(text) = doc_text(line) else {
+                break;
+            };
+            end = i;
+            if let Some((m, l, rest)) = fence_of(text)
+                && m == mark
+                && l >= length
+                && rest.trim().is_empty()
+            {
+                break;
             }
-            found.push(Block { fence, end });
-            at = end;
+        }
+        if says_compile_fail(info) {
+            found.push(Block {
+                fence: at + 1,
+                end: end + 1,
+            });
+        }
+        at = end + 1;
+    }
+    found
+}
+
+/// The lines of `source` that hold a `compile_fail` fence the gate does not read: one outside a
+/// line doc comment, in a string, a `#[doc = "..."]` attribute, a block doc comment or a macro's
+/// text. Each is 1-based.
+fn unread_fences(source: &str) -> Vec<usize> {
+    source
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| doc_text(line).is_none() && holds_fence(line))
+        .map(|(i, _)| i + 1)
+        .collect()
+}
+
+/// Whether `text` holds, anywhere, three or more backticks or tildes followed by an info string
+/// that names `compile_fail`.
+fn holds_fence(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        let mark = bytes[at];
+        if mark == b'`' || mark == b'~' {
+            let run = bytes[at..].iter().take_while(|&&b| b == mark).count();
+            if run >= 3 && says_compile_fail(text.get(at + run..).unwrap_or("")) {
+                return true;
+            }
+            at += run;
         } else {
             at += 1;
         }
     }
-    found
+    false
+}
+
+/// The Markdown files a doc attribute of `source` includes (`#[doc = include_str!("...")]`), as
+/// written there.
+fn included_docs(source: &str) -> Vec<&str> {
+    source
+        .lines()
+        .filter(|line| line.contains("doc") && line.contains("include_str!"))
+        .filter_map(|line| line.split("include_str!(\"").nth(1))
+        .filter_map(|rest| rest.split('"').next())
+        .collect()
 }
 
 /// The 1-based lines of `source` whose text, trimmed, is `line`'s.
@@ -344,14 +433,22 @@ fn block_of(source: &str, line: &str) -> std::result::Result<Block, String> {
     match lines_equal(source, line).as_slice() {
         [at] => blocks(source)
             .into_iter()
-            .find(|b| b.fence < *at && *at < b.end)
+            .find(|b| b.fence < *at && *at <= b.end)
             .ok_or_else(|| format!("its line {at} is in no `compile_fail` block")),
         found => Err(format!("its line is found {} times, not once", found.len())),
     }
 }
 
-/// What is wrong with `controls`, read through `read`, against the `compile_fail` blocks of the
-/// Rust files `sources` lists (each a path and its text).
+/// The 1-based lines `from` spans in `text`, if it is found there.
+fn span_of(text: &str, from: &str) -> Option<(usize, usize)> {
+    let at = text.find(from)?;
+    let first = text.get(..at)?.matches('\n').count() + 1;
+    let last = first + from.trim_end_matches('\n').matches('\n').count();
+    Some((first, last))
+}
+
+/// What is wrong with `controls`, read through `read`, against the Rust files `sources` lists
+/// (each a path and its text).
 fn problems(
     controls: &[Control],
     sources: &[(String, String)],
@@ -368,20 +465,28 @@ fn problems(
             found.push(format!("control {}: names no doctest", control.name));
         }
         for edit in control.edits {
-            match read(edit.file) {
-                None => found.push(format!(
+            let Some(text) = read(edit.file) else {
+                found.push(format!(
                     "control {}: cannot read {}",
                     control.name, edit.file
-                )),
-                Some(text) => {
-                    let count = text.matches(edit.from).count();
-                    if count != 1 {
-                        found.push(format!(
-                            "control {}: an edit's text is in {} {count} times, not once",
-                            control.name, edit.file
-                        ));
-                    }
-                }
+                ));
+                continue;
+            };
+            let count = text.matches(edit.from).count();
+            if count != 1 {
+                found.push(format!(
+                    "control {}: an edit's text is in {} {count} times, not once",
+                    control.name, edit.file
+                ));
+            } else if let Some((first, last)) = span_of(&text, edit.from)
+                && let Some(block) = blocks(&text)
+                    .into_iter()
+                    .find(|b| b.fence <= last && first <= b.end)
+            {
+                found.push(format!(
+                    "control {}: an edit changes the `compile_fail` doctest at {}:{} itself, not the code it tries",
+                    control.name, edit.file, block.fence
+                ));
             }
         }
         for doctest in control.doctests {
@@ -412,12 +517,28 @@ fn problems(
                 ));
             }
         }
+        for line in unread_fences(text) {
+            found.push(format!(
+                "{path}:{line}: a `compile_fail` fence outside a line doc comment, which the gate does not read: write the doctest in `///` or `//!` lines"
+            ));
+        }
+        for doc in included_docs(text) {
+            let markdown = Path::new(path)
+                .parent()
+                .map_or_else(|| PathBuf::from(doc), |dir| dir.join(doc));
+            let markdown = markdown.to_string_lossy();
+            if read(&markdown).is_some_and(|t| t.lines().any(holds_fence)) {
+                found.push(format!(
+                    "{path}: includes {markdown} as documentation, and it holds a `compile_fail` fence, which the gate does not read"
+                ));
+            }
+        }
     }
     found
 }
 
-/// Every Rust file under `root` (outside hidden directories and `target/`) that holds a
-/// `compile_fail` fence, as a path from `root` and its text.
+/// Every Rust file under `root` (outside hidden directories and `target/`), as a path from
+/// `root` and its text.
 fn sources(root: &Path) -> Result<Vec<(String, String)>> {
     let mut files = Vec::new();
     collect_files(root, &|_| false, &|name| name.ends_with(".rs"), &mut files)
@@ -425,18 +546,16 @@ fn sources(root: &Path) -> Result<Vec<(String, String)>> {
     let mut found = Vec::new();
     for file in files {
         let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        if text.contains(FENCE) {
-            let relative = file
-                .strip_prefix(root)
-                .map_err(|e| format!("{}: {e}", file.display()))?;
-            found.push((relative.to_string_lossy().into_owned(), text));
-        }
+        let relative = file
+            .strip_prefix(root)
+            .map_err(|e| format!("{}: {e}", file.display()))?;
+        found.push((relative.to_string_lossy().into_owned(), text));
     }
     Ok(found)
 }
 
-/// `cargo xtask doctest-gate`: every `compile_fail` doctest controlled, and every control's
-/// texts and lines found once, each line inside a block.
+/// `cargo xtask doctest-gate`: every `compile_fail` doctest controlled, every control's texts
+/// and lines found once, and no `compile_fail` fence where the gate does not read.
 pub(crate) fn gate() -> Result {
     let root = repo_root();
     let sources = sources(&root)?;
@@ -447,9 +566,10 @@ pub(crate) fn gate() -> Result {
     }
     let counts: Vec<usize> = sources.iter().map(|(_, t)| blocks(t).len()).collect();
     println!(
-        "xtask: doctest-gate: {} `compile_fail` doctests in {} files, each named by one of {} controls, each control's texts found once",
+        "xtask: doctest-gate: {} `compile_fail` doctests in {} of {} Rust files, each named by one of {} controls, each control's texts found once",
         counts.iter().sum::<usize>(),
         counts.iter().filter(|&&n| n > 0).count(),
+        sources.len(),
         CONTROLS.len()
     );
     Ok(())
@@ -497,8 +617,10 @@ enum Outcome {
     Compiled,
     /// It passed: it was still refused.
     Refused,
-    /// It failed, but not with [`COMPILED`]: its report's lines.
+    /// It failed, but not with [`COMPILED`], or rustdoc gave it another status: what it said.
     Other(Vec<String>),
+    /// More than one doctest has its file and line (a doc comment a macro repeats): their names.
+    Ambiguous(Vec<String>),
     /// Rustdoc reported nothing of it.
     NotRun,
 }
@@ -512,39 +634,39 @@ fn names_it(name: &str, file: &str, fence: usize) -> bool {
 
 /// What `stdout`, a run of `cargo test --doc`, says of the doctest of `file` at `fence`.
 fn outcome(stdout: &str, file: &str, fence: usize) -> Outcome {
-    let mut status = None;
+    let mut matched: Vec<(&str, &str)> = Vec::new();
     for line in stdout.lines() {
         if let Some(rest) = line.strip_prefix("test ")
             && let Some((name, result)) = rest.rsplit_once(" ... ")
             && names_it(name, file, fence)
         {
-            status = Some(result.trim().to_string());
+            matched.push((name, result.trim()));
         }
     }
-    match status.as_deref() {
-        None => Outcome::NotRun,
-        Some("ok") => Outcome::Refused,
-        Some(_) => {
-            let report = report_named(stdout, &|name| names_it(name, file, fence));
+    match matched.as_slice() {
+        [] => Outcome::NotRun,
+        [(_, "ok")] => Outcome::Refused,
+        [(name, "FAILED")] => {
+            let name = name.strip_suffix(" - compile fail").unwrap_or(name);
+            let report = report_named(stdout, name);
             if report.iter().any(|l| l.trim() == COMPILED) {
                 Outcome::Compiled
             } else {
                 Outcome::Other(report)
             }
         }
+        [(_, status)] => Outcome::Other(vec![format!("rustdoc reported it `{status}`")]),
+        several => Outcome::Ambiguous(several.iter().map(|(n, _)| (*n).to_string()).collect()),
     }
 }
 
-/// The lines of the `---- <name> stdout ----` report of the doctest whose name `named` takes.
-fn report_named(stdout: &str, named: &dyn Fn(&str) -> bool) -> Vec<String> {
+/// The lines of the `---- <name> stdout ----` report of the doctest named `name`.
+fn report_named(stdout: &str, name: &str) -> Vec<String> {
+    let header = format!("---- {name} stdout ----");
     let mut lines = stdout.lines();
     let mut report = Vec::new();
     while let Some(line) = lines.next() {
-        if let Some(name) = line
-            .strip_prefix("---- ")
-            .and_then(|l| l.strip_suffix(" stdout ----"))
-            && named(name)
-        {
+        if line == header {
             for line in lines.by_ref() {
                 if line.starts_with("---- ") || line == "failures:" {
                     break;
@@ -565,7 +687,7 @@ fn built(stdout: &str) -> Vec<String> {
         .filter_map(|l| l.strip_prefix("test "))
         .filter_map(|l| l.strip_suffix(" - compile fail ... FAILED"))
         .filter(|name| {
-            report_named(stdout, &|n| n == *name)
+            report_named(stdout, name)
                 .iter()
                 .any(|l| l.trim() == COMPILED)
         })
@@ -573,34 +695,82 @@ fn built(stdout: &str) -> Vec<String> {
         .collect()
 }
 
-/// Copies every file Git tracks or would track (not ignored) under `root` into `scratch`, each
-/// read and written, so that each copy's modification time is now's: a file restored after a
-/// control is then never older than the build its plant made, and Cargo rebuilds its crate
-/// (`std::fs::copy` keeps a file's times on macOS; TASKS item 204).
+/// The last lines of a run's errors, to name why it failed.
+fn tail(stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(20)..].join("\n")
+}
+
+/// The files to copy from `root`, as paths from it: what Git tracks or would track (not ignored)
+/// in a checkout; in a copy that is not one, every file outside hidden directories and `target/`,
+/// and `.cargo/`'s.
+fn listed(root: &Path) -> Result<Vec<PathBuf>> {
+    let top = crate::documents::git(root, &["rev-parse", "--show-toplevel"])
+        .map(|out| PathBuf::from(String::from_utf8_lossy(&out).trim()));
+    let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    if top.is_some_and(|top| same(&top, root)) {
+        let out = crate::documents::git(
+            root,
+            &[
+                "ls-files",
+                "-z",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+            ],
+        )
+        .ok_or("doctest-controls: `git ls-files` failed in a checkout")?;
+        let mut files = Vec::new();
+        for name in out.split(|&b| b == 0).filter(|n| !n.is_empty()) {
+            let name = std::str::from_utf8(name).map_err(|e| format!("a file name: {e}"))?;
+            files.push(PathBuf::from(name));
+        }
+        return Ok(files);
+    }
+    let mut found = Vec::new();
+    collect_files(root, &|_| false, &|_| true, &mut found)
+        .map_err(|e| format!("doctest-controls: {e}"))?;
+    let cargo = root.join(".cargo");
+    if cargo.is_dir() {
+        collect_files(&cargo, &|_| false, &|_| true, &mut found)
+            .map_err(|e| format!("doctest-controls: {e}"))?;
+    }
+    found
+        .into_iter()
+        .map(|file| {
+            file.strip_prefix(root)
+                .map(Path::to_path_buf)
+                .map_err(|e| format!("{}: {e}", file.display()))
+        })
+        .collect()
+}
+
+/// Copies [`listed`]'s files from `root` into `scratch`, each read and written, so that each
+/// copy's modification time is now's: newer than any build in the scratch's target, which an
+/// interrupted earlier run may have left planted (`std::fs::copy` keeps a file's times on macOS;
+/// TASKS item 204 is the same for `kani.rs`).
 fn populate(root: &Path, scratch: &Path) -> Result {
     if scratch.exists() {
         fs::remove_dir_all(scratch).map_err(|e| format!("{}: {e}", scratch.display()))?;
     }
-    let listed = crate::documents::git(
-        root,
-        &[
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ],
-    )
-    .ok_or("doctest-controls: `git ls-files` failed")?;
-    for name in listed.split(|&b| b == 0).filter(|n| !n.is_empty()) {
-        let relative =
-            Path::new(std::str::from_utf8(name).map_err(|e| format!("a file name: {e}"))?);
-        let from = root.join(relative);
+    let files = listed(root)?;
+    if files.is_empty() {
+        return Err(format!(
+            "doctest-controls: no file to copy from {}",
+            root.display()
+        ));
+    }
+    for relative in files {
+        let from = root.join(&relative);
         if !from.is_file() {
             continue; // deleted in the working tree
         }
         let bytes = fs::read(&from).map_err(|e| format!("{}: {e}", from.display()))?;
-        let to = scratch.join(relative);
+        let to = scratch.join(&relative);
         if let Some(dir) = to.parent() {
             fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
@@ -609,12 +779,17 @@ fn populate(root: &Path, scratch: &Path) -> Result {
     Ok(())
 }
 
-/// `cargo` in the scratch tree, with the scratch's own target directory.
+/// `cargo` in the scratch tree, with the scratch's own target directory. Cargo's quiet mode
+/// would drop the harness's `test ... ok` lines, and `RUST_TEST_NOCAPTURE` the reports, so
+/// neither reaches it from the environment or a user's configuration.
 fn scratch_cargo(tree: &Path, target: &Path, args: &[&str]) -> Result<Output> {
     let shown = args.join(" ");
     cargo()
         .current_dir(tree)
         .env("CARGO_TARGET_DIR", target)
+        .env_remove("CARGO_TERM_QUIET")
+        .env_remove("RUST_TEST_NOCAPTURE")
+        .args(["--config", "term.quiet=false"])
         .args(args)
         .output()
         .map_err(|e| format!("cannot run `cargo {shown}`: {e}"))
@@ -630,37 +805,52 @@ fn unplanted(tree: &Path, target: &Path, packages: &BTreeSet<String>, when: &str
         )?;
         if !out.status.success() {
             return Err(format!(
-                "doctest-controls: {package}'s doctests fail {when}, with nothing planted:\n{}",
-                String::from_utf8_lossy(&out.stdout)
+                "doctest-controls: {package}'s doctests fail {when}, with nothing planted:\n{}\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                tail(&out.stderr)
             ));
         }
     }
     Ok(())
 }
 
-/// Applies `control`'s edits to the tree, and returns each planted file's text before.
+/// Applies `control`'s edits to the tree, and returns each planted file's text before. On any
+/// failure it puts back what it planted first.
 fn plant(control: &Control, tree: &Path) -> Result<Vec<(PathBuf, String)>> {
     let mut before: Vec<(PathBuf, String)> = Vec::new();
     for edit in control.edits {
-        let path = tree.join(edit.file);
-        let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        if !before.iter().any(|(p, _)| *p == path) {
-            before.push((path.clone(), text.clone()));
-        }
-        if text.matches(edit.from).count() != 1 {
+        if let Err(e) = plant_one(control, edit, tree, &mut before) {
             restore(&before)?;
-            return Err(format!(
-                "doctest-controls: control {}: an edit's text is not in {} exactly once",
-                control.name, edit.file
-            ));
+            return Err(e);
         }
-        fs::write(&path, text.replacen(edit.from, edit.to, 1))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
     }
     Ok(before)
 }
 
-/// Rewrites each planted file as it was, with a fresh modification time.
+/// One of `plant`'s edits, keeping the file's text before the first.
+fn plant_one(
+    control: &Control,
+    edit: &Edit,
+    tree: &Path,
+    before: &mut Vec<(PathBuf, String)>,
+) -> Result {
+    let path = tree.join(edit.file);
+    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !before.iter().any(|(p, _)| *p == path) {
+        before.push((path.clone(), text.clone()));
+    }
+    if text.matches(edit.from).count() != 1 {
+        return Err(format!(
+            "doctest-controls: control {}: an edit's text is not in {} exactly once",
+            control.name, edit.file
+        ));
+    }
+    fs::write(&path, text.replacen(edit.from, edit.to, 1))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Rewrites each planted file as it was, with a fresh modification time, so that Cargo rebuilds
+/// its crate for the next control.
 fn restore(before: &[(PathBuf, String)]) -> Result {
     for (path, text) in before {
         fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -669,12 +859,20 @@ fn restore(before: &[(PathBuf, String)]) -> Result {
 }
 
 /// Runs `control` in the tree, and says what was wrong if it was not caught. Restores the tree
-/// whatever happens.
+/// on every return; a panic stops the run, and the next run's copy starts afresh.
 fn run_control(root: &Path, tree: &Path, target: &Path, control: &Control) -> Result<Vec<String>> {
     let before = plant(control, tree)?;
     let result = caught(root, tree, target, control);
     restore(&before)?;
     result
+}
+
+/// One package's doctests, as a control's plant left them: its name, the run's standard output,
+/// and its errors.
+struct Run {
+    package: String,
+    stdout: String,
+    stderr: Vec<u8>,
 }
 
 /// Whether the planted `control` is caught; returns the other doctests its plant let build.
@@ -701,39 +899,39 @@ fn caught(root: &Path, tree: &Path, target: &Path, control: &Control) -> Result<
             return Err(format!(
                 "doctest-controls: control {}: the plant does not build, or Clippy refuses it, in {package}:\n{}",
                 control.name,
-                String::from_utf8_lossy(&out.stderr)
+                tail(&out.stderr)
             ));
         }
     }
     let mut wanted = Vec::new();
-    let mut runs: Vec<(String, String)> = Vec::new();
+    let mut runs: Vec<Run> = Vec::new();
     for doctest in control.doctests {
         let path = tree.join(doctest.file);
         let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let block = block_of(&text, doctest.line)
             .map_err(|why| format!("doctest-controls: control {}: {why}", control.name))?;
         let package = package_of(root, doctest.file)?;
-        if !runs.iter().any(|(p, _)| *p == package) {
+        if !runs.iter().any(|r| r.package == package) {
             let out = scratch_cargo(
                 tree,
                 target,
                 &["test", "--package", package.as_str(), "--doc"],
             )?;
-            runs.push((
-                package.clone(),
-                String::from_utf8_lossy(&out.stdout).into_owned(),
-            ));
+            runs.push(Run {
+                package: package.clone(),
+                stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+                stderr: out.stderr,
+            });
         }
         wanted.push((doctest.file, block.fence, package));
     }
     let mut problems = Vec::new();
     let mut named = Vec::new();
     for (file, fence, package) in &wanted {
-        let stdout = runs
-            .iter()
-            .find(|(p, _)| p == package)
-            .map_or("", |(_, s)| s.as_str());
-        match outcome(stdout, file, *fence) {
+        let Some(run) = runs.iter().find(|r| r.package == *package) else {
+            continue;
+        };
+        match outcome(&run.stdout, file, *fence) {
             Outcome::Compiled => named.push(format!("{file} (line {fence})")),
             Outcome::Refused => problems.push(format!(
                 "{file} (line {fence}) is still refused: the plant does not lift its refusal"
@@ -742,6 +940,16 @@ fn caught(root: &Path, tree: &Path, target: &Path, control: &Control) -> Result<
                 "{file} (line {fence}) failed, but not by building:\n    {}",
                 report.join("\n    ")
             )),
+            Outcome::Ambiguous(names) => problems.push(format!(
+                "{file} (line {fence}) names {} doctests, not one: {}",
+                names.len(),
+                names.join("; ")
+            )),
+            Outcome::NotRun if !run.stdout.lines().any(|l| l.starts_with("test ")) => problems
+                .push(format!(
+                    "{file} (line {fence}): {package}'s doctests did not run:\n{}",
+                    tail(&run.stderr)
+                )),
             Outcome::NotRun => problems.push(format!(
                 "{file} (line {fence}): rustdoc reported nothing of it in {package}'s doctests"
             )),
@@ -754,7 +962,7 @@ fn caught(root: &Path, tree: &Path, target: &Path, control: &Control) -> Result<
             problems.join("\n  ")
         ));
     }
-    let mut also: Vec<String> = runs.iter().flat_map(|(_, s)| built(s)).collect();
+    let mut also: Vec<String> = runs.iter().flat_map(|r| built(&r.stdout)).collect();
     also.retain(|name| {
         !wanted
             .iter()
@@ -768,10 +976,15 @@ fn caught(root: &Path, tree: &Path, target: &Path, control: &Control) -> Result<
     Ok(also)
 }
 
-/// `cargo xtask doctest-controls`: the gate, then each control in a scratch copy of the tree.
+/// `cargo xtask doctest-controls`: the gate, then each control.
 pub(crate) fn run() -> Result {
-    let started = Instant::now();
     gate()?;
+    controls()
+}
+
+/// Each control, in a scratch copy of the tree; what `check` runs after its own run of the gate.
+pub(crate) fn controls() -> Result {
+    let started = Instant::now();
     let root = repo_root();
     let tree = target_dir().join(SCRATCH).join("tree");
     let target = target_dir().join(SCRATCH).join("target");
@@ -807,21 +1020,27 @@ mod tests {
 
     const FILE: &str = "src/lib.rs";
 
+    /// A fence of three backticks and `info`, as a line of a `///` comment. The fences are built
+    /// here, so that no line of this file holds one the gate would read.
+    fn fence(info: &str) -> String {
+        format!("/// {}{info}", "`".repeat(3))
+    }
+
     /// A source with two `compile_fail` blocks (fences at lines 2 and 6) and a plain one.
     fn source() -> String {
         [
-            "/// Text.",
-            "/// ```compile_fail,E0616",
-            "/// let a = 1;",
-            "/// ```",
-            "///",
-            "/// ```compile_fail",
-            "/// let b = 2;",
-            "/// ```",
-            "/// ```",
-            "/// let c = 3;",
-            "/// ```",
-            "pub struct S;",
+            "/// Text.".to_string(),
+            fence("compile_fail,E0616"),
+            "/// let a = 1;".to_string(),
+            fence(""),
+            "///".to_string(),
+            fence("compile_fail"),
+            "/// let b = 2;".to_string(),
+            fence(""),
+            fence(""),
+            "/// let c = 3;".to_string(),
+            fence(""),
+            "pub struct S;".to_string(),
         ]
         .join("\n")
     }
@@ -840,11 +1059,65 @@ mod tests {
             blocks(&source()),
             vec![Block { fence: 2, end: 4 }, Block { fence: 6, end: 8 }]
         );
+        let backticks = "`".repeat(3);
+        let tildes = "~".repeat(3);
+        let longer = "`".repeat(4);
+        // Other forms rustdoc accepts: the word among others, a space, tildes, a longer fence,
+        // indented, an inner doc comment.
+        for (opening, closing) in [
+            (format!("/// {backticks}rust,compile_fail"), fence("")),
+            (format!("/// {backticks} compile_fail"), fence("")),
+            (format!("/// {tildes}compile_fail"), format!("/// {tildes}")),
+            (format!("/// {longer}compile_fail"), format!("/// {longer}")),
+            (format!("///   {backticks}compile_fail"), fence("")),
+            (
+                format!("//! {backticks}compile_fail"),
+                format!("//! {backticks}"),
+            ),
+        ] {
+            let text = [opening.as_str(), "/// let x = 1;", closing.as_str()].join("\n");
+            assert_eq!(blocks(&text), vec![Block { fence: 1, end: 3 }], "{opening}");
+        }
+        assert!(blocks("let s = 1;\n").is_empty());
+        assert!(blocks(&fence("compile_failure")).is_empty());
+    }
+
+    #[test]
+    fn a_block_closes_as_rustdoc_closes_it() {
+        // A fence with an info string, or a shorter one, does not close a block.
+        let text = [
+            format!("/// {}compile_fail", "`".repeat(4)),
+            fence("text"),
+            fence(""),
+            format!("/// {}", "`".repeat(4)),
+        ]
+        .join("\n");
+        assert_eq!(blocks(&text), vec![Block { fence: 1, end: 4 }]);
+        // One left open ends with its doc comment, and the next item's block is its own.
+        let text = [
+            fence("compile_fail"),
+            "/// let x = 1;".to_string(),
+            "pub struct A;".to_string(),
+            fence("compile_fail"),
+            "/// let y = 2;".to_string(),
+            fence(""),
+        ]
+        .join("\n");
         assert_eq!(
-            blocks("//! ```compile_fail\n//! x\n"),
-            vec![Block { fence: 1, end: 2 }]
+            blocks(&text),
+            vec![Block { fence: 1, end: 2 }, Block { fence: 4, end: 6 }]
         );
-        assert!(blocks("let s = \"```compile_fail\";\n").is_empty());
+        // A fence inside another code block is that block's text.
+        let text = [
+            fence("text"),
+            fence("compile_fail"),
+            fence(""),
+            fence("compile_fail"),
+            "/// let z = 3;".to_string(),
+            fence(""),
+        ]
+        .join("\n");
+        assert_eq!(blocks(&text), vec![Block { fence: 4, end: 6 }]);
     }
 
     #[test]
@@ -855,7 +1128,30 @@ mod tests {
         );
         assert!(block_of(&source(), "/// let c = 3;").is_err());
         assert!(block_of(&source(), "/// let z = 9;").is_err());
-        assert!(block_of(&source(), "/// ```").is_err());
+        assert!(block_of(&source(), "/// Text.").is_err());
+    }
+
+    #[test]
+    fn fences_the_gate_does_not_read_are_found() {
+        let fenced = format!("{}compile_fail", "`".repeat(3));
+        let attribute = format!("#[doc = \"{fenced}\"]");
+        let block_comment = format!(" * {fenced}");
+        let text = [
+            fence("compile_fail"),
+            "/// let x = 1;".to_string(),
+            fence(""),
+            attribute.clone(),
+            block_comment,
+            "let s = \"`compile_fail`\";".to_string(),
+        ]
+        .join("\n");
+        assert_eq!(unread_fences(&text), vec![4, 5]);
+        assert!(holds_fence(&attribute));
+        assert!(!holds_fence("a `compile_fail` doctest"));
+        assert_eq!(
+            included_docs("#![doc = include_str!(\"../README.md\")]\n#[doc = \"x\"]\n"),
+            vec!["../README.md"]
+        );
     }
 
     // The controls' doctests and edits are `'static`, so the test's are constants.
@@ -872,6 +1168,12 @@ mod tests {
         file: FILE,
         from: "///",
         to: "//",
+    };
+    /// A text inside the first `compile_fail` block: an edit of the doctest itself.
+    const IN_THE_DOCTEST: Edit = Edit {
+        file: FILE,
+        from: "/// let a = 1;",
+        to: "/// let a = 2;",
     };
 
     #[test]
@@ -913,6 +1215,15 @@ mod tests {
             problems(&twice, &sources, &read_source),
             vec!["control twice: an edit's text is in src/lib.rs 11 times, not once".to_string()]
         );
+        let itself = [Control {
+            name: "itself",
+            edits: &[IN_THE_DOCTEST],
+            doctests: &[A, B],
+        }];
+        assert_eq!(
+            problems(&itself, &sources, &read_source),
+            vec!["control itself: an edit changes the `compile_fail` doctest at src/lib.rs:2 itself, not the code it tries".to_string()]
+        );
         let none = [
             Control {
                 name: "none",
@@ -947,14 +1258,39 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_gate_fails_closed_where_it_does_not_read() {
+        let fenced = format!("{}compile_fail", "`".repeat(3));
+        let attribute = format!("#[doc = \"{fenced}\"]\npub struct S;");
+        let sources = vec![("src/attr.rs".to_string(), attribute)];
+        let nothing = |_: &str| None::<String>;
+        assert_eq!(
+            problems(&[], &sources, &nothing),
+            vec!["src/attr.rs:1: a `compile_fail` fence outside a line doc comment, which the gate does not read: write the doctest in `///` or `//!` lines".to_string()]
+        );
+        let including = vec![(
+            "src/lib.rs".to_string(),
+            "#![doc = include_str!(\"../README.md\")]\n".to_string(),
+        )];
+        let markdown = |file: &str| (file == "src/../README.md").then(|| fenced.clone());
+        assert_eq!(
+            problems(&[], &including, &markdown),
+            vec!["src/lib.rs: includes src/../README.md as documentation, and it holds a `compile_fail` fence, which the gate does not read".to_string()]
+        );
+    }
+
     /// A report as rustdoc 1.100.0 writes one: names with spaces, a failure with [`COMPILED`],
-    /// another with some other error.
+    /// another with some other error, one ignored, and two doctests at one file and line (a doc
+    /// comment a macro repeats).
     fn report() -> String {
         [
-            "running 3 tests",
+            "running 6 tests",
             "test src/lib.rs - S (line 2) - compile fail ... FAILED",
             "test src/lib.rs - S (line 6) - compile fail ... ok",
             "test src/lib.rs - T (line 12) - compile fail ... FAILED",
+            "test src/lib.rs - U (line 20) - compile fail ... ignored",
+            "test src/lib.rs - m::A (line 30) - compile fail ... FAILED",
+            "test src/lib.rs - m::B (line 30) - compile fail ... ok",
             "",
             "failures:",
             "",
@@ -963,10 +1299,13 @@ mod tests {
             "",
             "---- src/lib.rs - T (line 12) stdout ----",
             "error: some other failure",
+            "---- src/lib.rs - m::A (line 30) stdout ----",
+            COMPILED,
             "",
             "failures:",
             "    src/lib.rs - S (line 2)",
             "    src/lib.rs - T (line 12)",
+            "    src/lib.rs - m::A (line 30)",
         ]
         .join("\n")
     }
@@ -975,13 +1314,27 @@ mod tests {
     fn a_report_is_read_for_each_doctest() {
         assert_eq!(outcome(&report(), FILE, 2), Outcome::Compiled);
         assert_eq!(outcome(&report(), FILE, 6), Outcome::Refused);
-        assert!(matches!(outcome(&report(), FILE, 12), Outcome::Other(_)));
-        assert_eq!(outcome(&report(), FILE, 20), Outcome::NotRun);
+        assert_eq!(
+            outcome(&report(), FILE, 12),
+            Outcome::Other(vec!["error: some other failure".to_string()])
+        );
+        assert_eq!(
+            outcome(&report(), FILE, 20),
+            Outcome::Other(vec!["rustdoc reported it `ignored`".to_string()])
+        );
+        assert!(matches!(
+            outcome(&report(), FILE, 30),
+            Outcome::Ambiguous(names) if names.len() == 2
+        ));
+        assert_eq!(outcome(&report(), FILE, 40), Outcome::NotRun);
         assert_eq!(outcome(&report(), "src/other.rs", 2), Outcome::NotRun);
         // A line number that only begins another's is not it.
         assert_eq!(outcome(&report(), FILE, 1), Outcome::NotRun);
-        // T failed, but not by building: only S is listed as built.
-        assert_eq!(built(&report()), vec!["src/lib.rs - S (line 2)"]);
+        // T failed, but not by building: it is not listed as built.
+        assert_eq!(
+            built(&report()),
+            vec!["src/lib.rs - S (line 2)", "src/lib.rs - m::A (line 30)"]
+        );
     }
 
     /// A failure whose report lacks rustdoc's words is never taken for a caught control.
@@ -1004,15 +1357,43 @@ mod tests {
         assert_eq!(package_of(&root, CONTEXTS).unwrap(), "origin-sync");
     }
 
-    /// The tree's controls: each text and line found once, and each `compile_fail` doctest in the
-    /// tree named by one.
+    /// A copy that is not a checkout (here, inside the target directory, which Git ignores) is
+    /// walked: its files and `.cargo/`'s, not its hidden directories' or `target/`'s.
+    #[test]
+    fn a_copy_that_is_not_a_checkout_is_walked() {
+        let copy = target_dir().join(format!("doctest-listed-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&copy);
+        for file in [
+            "a.rs",
+            "rust-toolchain.toml",
+            ".cargo/config.toml",
+            ".hidden/b.rs",
+            "target/c.rs",
+        ] {
+            let path = copy.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "x").unwrap();
+        }
+        let mut found = listed(&copy).unwrap();
+        found.sort();
+        let _ = fs::remove_dir_all(&copy);
+        assert_eq!(
+            found,
+            vec![
+                PathBuf::from(".cargo/config.toml"),
+                PathBuf::from("a.rs"),
+                PathBuf::from("rust-toolchain.toml"),
+            ]
+        );
+    }
+
+    /// The tree's controls: each text and line found once, each `compile_fail` doctest in the
+    /// tree named by one, and no fence where the gate does not read.
     #[test]
     fn the_tree_s_controls_apply() {
         let root = repo_root();
         let sources = sources(&root).unwrap();
         let read = |file: &str| fs::read_to_string(root.join(file)).ok();
         assert_eq!(problems(CONTROLS, &sources, &read), Vec::<String>::new());
-        let blocks: usize = sources.iter().map(|(_, t)| blocks(t).len()).sum();
-        assert_eq!(blocks, CONTROLS.len());
     }
 }

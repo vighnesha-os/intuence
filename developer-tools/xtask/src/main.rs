@@ -6766,7 +6766,8 @@ fn check() -> Result {
     // Each Kani harness has a control that applies; `cfg(kani)` only on the proof modules
     // (TASKS item 143). The proofs themselves run in CI's job `kani`, not here.
     kani::gate()?;
-    // Each `compile_fail` doctest has a control (TASKS item 166); `doctests::run` below runs them.
+    // Each `compile_fail` doctest has a control (TASKS item 166); `doctests::controls` below runs
+    // them.
     doctests::gate()?;
     // Only the AML interpreter's `mem.rs` may allocate (TASKS item 63).
     amlalloc::gate()?;
@@ -6784,9 +6785,9 @@ fn check() -> Result {
     signing_stays_off_the_os_lint()?;
     signing_has_no_secret_branches()?;
     reproducible::gate()?;
-    // The `compile_fail` doctests' controls, then the Loom models' (CLAUDE.md §73). Each reports
-    // its time beside the other's (TASKS item 166, ruling Q6).
-    doctests::run()?;
+    // The `compile_fail` doctests' controls (their gate ran above), then the Loom models' (CLAUDE.md
+    // §73). Each reports its time beside the other's (TASKS item 166, ruling Q6).
+    doctests::controls()?;
     let loom = Instant::now();
     loom::run()?;
     println!(
