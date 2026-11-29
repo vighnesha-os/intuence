@@ -997,6 +997,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - The same job on `dd6a18bc` (run 46249215369, an AMD EPYC 9V45 runner) passed, every three-processor case reaching `[2, 2, 2]` with at most one look skipped as busy.
       - The cause, read from the code and the counts by lane A's contract: every processor starts its periodic timer just after `GO`, with one count, so all ticks fall within microseconds of each other. A look made at the looker's tick, with one try at the source's lock, then lands inside the source's own tick trap at nearly every tick, or at nearly none, for a whole boot. The coordinating session's first reading, the boot flow's yields, was wrong: a yield is charged as a tick, and the same shape appears where the source runs no boot flow.
     - **What:** the processors' ticks staggered: processor *i* of *n* starts its periodic timer *i*·T/*n* after it sees `GO`, timed on its own TSC. Nothing changes on the switch or tick path. A control holds the source's lock 1.5 ms at its tick, caught before and passed after. The energy cost of ticks that no longer coincide is recorded, unmeasured.
+    - **And the pass-over** (lane A's finding of 2026-11-30, the coordinating session's ruling Q1):
+      - **What the stagger exposed:** a published word stale after a yield (TASKS item 208). With it, CPU 4's look across the node on the two-package machine read CPU 0's stale word at every look, and "each held two" was not reached in 30 s.
+      - **The rule:** a periodic look that moved nothing passes over its victim at the looker's next look at that level. That is one word a processor, with nothing on the switch path.
+      - **Its record:** a dated note under ADR-0020 S7.3. After a look that moved nothing, the next look may compare with a source that is not the busiest.
+      - **Its control:** C203-4, with the pass-over's store removed, fails on the two-package machine.
 204. **`cargo xtask kani`'s controls restore their copy with fresh file times (TASKS item 166's finding). Numbered by the coordinating session on 2026-11-29; lane B of batch 12 after TASKS item 202, if the batch is open, else batch 13.**
     - **Why:**
       - `kani.rs`'s `controls` copies the tracked tree again before each control with `fs::copy`, which keeps each file's modification time on macOS.
@@ -1011,6 +1016,35 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 206. **The preemption window judges each processor by its own TSC (TASKS item 203's review, R203-1; TASKS item 66; N10). Numbered by the coordinating session on 2026-11-29; batch 13.**
     - **Why:** since TASKS item 66, the window arms each queue's watch with the boot flow's TSC, and subtracts it from each processor's tick and switch times. That is a subtraction across two processors' counters, which N10 does not allow for a judgement. TASKS item 203 removes it from the window's first run only: there, a processor's first gap and its 15th switch are timed from its own timer's start.
     - **What:** every run of the window measures each processor's gaps and switches from a start that processor read on its own counter. The verdicts, Late and Stalled, keep their meaning, and a control shows each is still reached.
+207. **The kick case's wake-ups at a fixed phase against the waker's tick (CI run 46290352827; TASKS items 194 and 203). Numbered by the coordinating session on 2026-11-30; lane A of batch 12, after TASKS item 203, before batch 12's pull request merges.**
+    - **Why:**
+      - **Where it failed:** CI run 46290352827, on records PR 91, whose kernel code is main's at `b5763ae0`. The job was "boots on QEMU's software CPU", on the machine with rental B's board's shapes, 8G of RAM and the Intel IOMMU: two processors.
+      - **What failed:** "load balancing: kick" ended with 6 of the 8 wakees on CPU 0. Kicks were sent 6 times at wake-ups and 4 at ticks, there was no pull, and none of them ran on another processor, so `elsewhere >= 1` failed. The job's 19 other kick lines each had every local wakee pulled.
+      - **The cause,** read from the code by lane A and not proven:
+        - A local wake-up only kicks, so the wakee runs on CPU 0 at its next tick unless the kicked processor takes it first.
+        - The waker spaces its wake-ups by `BETWEEN_WAKES`, 30 ms, exactly three ticks, so all eight keep the phase the waker started at.
+        - When that phase falls within the kicked processor's wake-from-halt latency before CPU 0's tick, every wake-up is lost together.
+        - The stale word of TASKS item 208 does not explain it: on that machine every level shares the cache.
+      - **Still exposed:** batch 12's case (TASKS item 194) keeps the spacing and the condition.
+    - **What:**
+      - **The fix, test only:** before each wake-up, the waker waits for its own processor's next tick, by its queue's mark on its own TSC, then T/10 more. That puts each wake-up in a tick of its own.
+      - **What is read:** a read-only accessor and a helper, which only the proof calls.
+      - **The line:** it prints each wake-up's offset from that tick, judged by nothing.
+      - **Controls:**
+        - the failure at the base, with the phase pinned just before the tick;
+        - the failure at the tip, with the wait moved before the tick;
+        - the phase lock, shown with the poll removed.
+208. **The published cold word is stale after a yield (TASKS item 203's finding, Q4; ADR-0020 S7.3; ADR-0018 V1). Numbered by the coordinating session on 2026-11-30; lane A, batch 13.**
+    - **Why:**
+      - **When the word is published:** a queue publishes its word at its ticks, its reschedule upcalls and the wake-ups made ready there, and not at a yield.
+      - **What that does on CPU 0:** CPU 0's boot flow yields, so at every other tick its word says "a cold thread waits" for the whole period while that thread runs.
+      - **What it cost:** with staggered ticks, CPU 4's look across the node, every 16 ticks, read that stale word at every look on the two-package machine. 188 of 191 looks under the locks took nothing, for 30 s.
+      - **What TASKS item 203 does:** its pass-over bounds the cost to at most every other look at a level, when another worthy victim exists. It does not fix the word.
+      - **How common:** TASKS item 99's note records that 53 to 67 % of the looks under the locks take nothing on the large machines. Some of those may be this.
+    - **What:**
+      - **A counter,** on the balancing line, of the looks under the locks that take nothing because the word went stale after a yield.
+      - **The decision:** with that figure, whether republishing the census at a yield, a sleep and a block on a balanced queue pays for itself under ADR-0018 V1, judged by its static counts and B1.
+      - **First:** a contract.
 
 ## Waiting on the owner
 
