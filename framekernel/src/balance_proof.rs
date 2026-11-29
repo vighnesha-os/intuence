@@ -34,13 +34,25 @@
 //!   processor that takes part has the same capacity at its start and at its end, since S7.3
 //!   evens out load scaled by capacity and the case counts threads (R99-1): otherwise not run.
 //!   Reported: how long it took (B24's 100 ms, a trend), how they lie then, and the capacities.
-//! - **Two alone** (three or more processors take part). Two such threads on one application
-//!   processor, pinned by count until both have run there, then left to balancing. **Condition:**
-//!   another processor takes one, within [`PATIENCE`]: the case only the ask makes pass (ADR-0020
-//!   Amendment 1). Reported: how long it took. Its limit (R98-1, ADR-0020 S7's dated note): where
-//!   the idle processors are beyond the two threads' last-level cache, a thread that ran within the
-//!   cache-hot window is not taken, and two threads that alternate always have; QEMU reports no
-//!   cache, so every processor here counts as sharing the package's.
+//! - **Two alone** (three or more processors take part; TASKS item 148). Two such threads on the
+//!   second processor that takes part, spawned with that processor as their hard affinity, so that
+//!   both run there and no pull takes either; once both have started, the boot flow widens both
+//!   affinities to any processor, in place, which sends nothing. **Conditions:** both were held
+//!   there at the widening, both widenings were in place, another processor takes one within
+//!   [`PATIENCE`], and at least one ask (ADR-0020 Amendment 1) was sent between the widening and
+//!   the end. The case only the ask makes pass: the two alternate at every tick (equal strides,
+//!   ties going round), so the only waiting one is always the one its tick has just switched out,
+//!   which the tick's kick leaves out and which is in its table's leaving record, unpublished; an
+//!   idle processor's pass finds it so, the periodic pull takes only a published thread judged
+//!   cold and sends no ask, and only a reschedule upcall on that processor, which here only an ask
+//!   brings, publishes it and kicks. So a pass by any other path fails the case. Reported: how
+//!   long it took, and the asks. **Not run** where no processor but the boot processor shares the
+//!   two threads' last-level cache: beyond it, the waiting one has always run within the cache-hot
+//!   window, and nothing takes it today, the ask included (R98-1, ADR-0020 S7's dated note; TASKS
+//!   item 148's F3). QEMU reports no cache, so every processor here counts as sharing the
+//!   package's. Before item 148 the threads pinned themselves only when they first ran, so a kick
+//!   at the processor's first tick could hand one to an idle processor before it ever ran there
+//!   (item 148's F1).
 //! - **Kick.** A thread that never yields, on the first processor that takes part, wakes
 //!   [`WAKEES`] threads declared for balancing, one at a time, [`BETWEEN_WAKES`] apart. A wakee is
 //!   spawned unpinned and pins itself when it first runs, so a spawn's own kick can let an idle
@@ -181,9 +193,6 @@ struct Shared {
     threads: Vec<Thread>,
     started: AtomicU64,
     ended: AtomicU64,
-    /// Two alone: threads that have run, and the release of their pins.
-    ran_once: AtomicU64,
-    unpin: AtomicBool,
     /// Kick: wakees about to block.
     parked: AtomicU64,
     /// A step longer than this, in TSC ticks, is not counted as run.
@@ -206,8 +215,6 @@ fn new_shared(threads: usize, tsc_hz: u64) -> Arc<Shared> {
         threads: (0..threads).map(|_| Thread::new()).collect(),
         started: AtomicU64::new(0),
         ended: AtomicU64::new(0),
-        ran_once: AtomicU64::new(0),
-        unpin: AtomicBool::new(true),
         parked: AtomicU64::new(0),
         step: (tsc_hz / 1_000_000).max(1) * STEP_MICROS,
     });
@@ -245,8 +252,8 @@ fn hog_until_stop(shared: &Shared, me: &Thread) {
     }
 }
 
-/// A thread that never yields. In the two-alone case it starts pinned by count and stays so until
-/// the boot flow has seen both run.
+/// A thread that never yields. It counts itself started when it first runs; in the two-alone case
+/// its hard affinity, not a pin, keeps it on its processor until the boot flow widens it.
 extern "sysv64" fn hog(index: u64) -> ! {
     let Some(shared) = shared() else {
         sched::finish(|| {});
@@ -259,17 +266,7 @@ extern "sysv64" fn hog(index: u64) -> ! {
     };
     let named = sched::current_thread();
     cpu::without_interrupts(|| *me.name.lock() = named);
-    if shared.unpin.load(Ordering::Acquire) {
-        shared.started.fetch_add(1, Ordering::AcqRel);
-    } else {
-        let pin = sched::pin();
-        shared.started.fetch_add(1, Ordering::AcqRel);
-        shared.ran_once.fetch_add(1, Ordering::AcqRel);
-        while !shared.unpin.load(Ordering::Acquire) && !shared.stop.load(Ordering::Relaxed) {
-            core::hint::spin_loop();
-        }
-        drop(pin);
-    }
+    shared.started.fetch_add(1, Ordering::AcqRel);
     hog_until_stop(&shared, me);
     sched::finish(move || {
         shared.ended.fetch_add(1, Ordering::AcqRel);
@@ -464,7 +461,6 @@ fn held(shared: &Shared, cpus: &[CpuIndex]) -> Vec<usize> {
 
 /// Ends a case's threads and waits for them: whether every one that started ended.
 fn end(shared: &Shared, tsc_hz: u64) -> bool {
-    shared.unpin.store(true, Ordering::Release);
     shared.stop.store(true, Ordering::Release);
     for thread in &shared.threads {
         thread.woken.store(true, Ordering::Release);
@@ -728,8 +724,9 @@ fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, Outcome)
     (ok, even)
 }
 
-/// The two-alone case: whether another processor took one of the two.
-fn two_alone(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> Outcome {
+/// The two-alone case (TASKS item 148): whether another processor took one of the two, through an
+/// ask.
+fn two_alone(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64) -> Outcome {
     let (Some(&on), true) = (cpus.get(1), cpus.len() >= 3) else {
         let _ = writeln!(
             com1,
@@ -738,22 +735,51 @@ fn two_alone(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> Outcome {
         );
         return Outcome::NotRun;
     };
+    let Ok(on_index) = u32::try_from(on.get()) else {
+        return Outcome::NotRun;
+    };
+    // The processors that may take one: those that take part but the boot processor, whose boot
+    // flow runs the case, and `on`; of them, those that share `on`'s last-level cache.
+    let sharing = cpus
+        .iter()
+        .skip(2)
+        .filter(|cpu| pull::reach(cpu.get(), on_index).is_some_and(|(step, _)| step.shares_cache))
+        .count();
+    if sharing == 0 {
+        let _ = writeln!(
+            com1,
+            "origin-kernel: scheduler: load balancing: two alone: no processor taking part beside CPU {on} and the boot processor shares its last-level cache: not run (across one, nothing takes the waiting one of two that alternate today, R98-1)"
+        );
+        return Outcome::NotRun;
+    }
     let shared = new_shared(2, tsc_hz);
-    shared.unpin.store(false, Ordering::Release);
     let before = counted();
-    let spawned = (0..2).all(|i| sched::spawn_balanced(on, hog, i).is_ok());
-    // Both have run on that processor, pinned by count: they alternate at its ticks from here.
+    let spawned = (0..2).all(|i| {
+        affinity::spawn_balanced_in(on, hog, u64::try_from(i).unwrap_or(u64::MAX), &[on_index])
+            .is_ok()
+    });
+    // Both have run on that processor, which is all their affinity allows: they alternate at its
+    // ticks from here.
     sched::yield_until(
-        || shared.ran_once.load(Ordering::Acquire) == 2,
+        || shared.started.load(Ordering::Acquire) == 2,
         tsc_hz,
         PATIENCE,
     );
-    let both_ran = shared.ran_once.load(Ordering::Acquire) == 2;
-    shared.unpin.store(true, Ordering::Release);
+    let started = shared.started.load(Ordering::Acquire) == 2;
+    let at_widening = held(&shared, cpus);
+    let there = at_widening.get(1) == Some(&2) && at_widening.iter().sum::<usize>() == 2;
+    let widened = counted();
+    let in_place = started
+        && shared.threads.iter().all(|thread| {
+            thread.name().is_some_and(|t| {
+                affinity::set_affinity(t, affinity::Wanted::Any, online)
+                    == Ok(affinity::Changed::InPlace)
+            })
+        });
     let start = rdtsc();
     let mut apart = None;
     let budget = tsc_hz.saturating_mul(PATIENCE);
-    while both_ran && apart.is_none() && rdtsc().wrapping_sub(start) < budget {
+    while in_place && apart.is_none() && rdtsc().wrapping_sub(start) < budget {
         if held(&shared, cpus).iter().filter(|&&n| n >= 1).count() >= 2 {
             apart = Some(rdtsc().wrapping_sub(start));
         }
@@ -762,12 +788,13 @@ fn two_alone(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> Outcome {
     }
     let lie = held(&shared, cpus);
     let after = counted();
+    let asks = after.asks.wrapping_sub(widened.asks);
     let ended = end(&shared, tsc_hz);
     drop(shared);
-    let ok = spawned && both_ran && apart.is_some() && ended;
+    let ok = spawned && started && there && in_place && apart.is_some() && asks >= 1 && ended;
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: two alone: two threads that never yield on CPU {on}, spawned {spawned}, both ran there {both_ran}; another processor took one: {} (across a last-level cache it would not, R98-1); held by processor {lie:?}; {}; ended {ended}{}",
+        "origin-kernel: scheduler: load balancing: two alone: two threads that never yield, allowed CPU {on} alone until both had started (spawned {spawned}, started {started}, both held there {there}), then any processor, in place {in_place}; another processor took one: {}, through asks {asks} ({sharing} processors beside it share its last-level cache; across one it would not, R98-1); held by processor {lie:?}; since the spawn: {}; ended {ended}{}",
         after_ms(apart, tsc_hz),
         after.since(before),
         if ok { "" } else { ": scheduler failed" }
@@ -1220,7 +1247,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
     let withheld = pull::periodic_withheld();
     let (spread_ok, even) = spread(com1, &cpus, tsc_hz);
     let _ = sched::settle(tsc_hz);
-    let alone = two_alone(com1, &cpus, tsc_hz);
+    let alone = two_alone(com1, online, &cpus, tsc_hz);
     let _ = sched::settle(tsc_hz);
     let kick_ok = kick(com1, &cpus, tsc_hz);
     let mut pairs = [Outcome::NotRun; 5];
