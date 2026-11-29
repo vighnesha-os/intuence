@@ -937,6 +937,80 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - limits `boot_info_abi` to u16.
 
       `READINGS.md` and `VERDICT.md` record the decisions. D164-4, D164-6 and D164-7 leave `known-disagreements`.
+192. **Kani proofs of `origin-paging`'s `layout.rs` (CLAUDE.md §73; TASKS item 156's question Q1). Numbered by the coordinating session on 2026-11-28; batch 13.**
+    - **Why:** TASKS item 156 proves `lib.rs`'s operations only. `layout.rs` holds ADR-0004's address-space layout and the builder that the loader and the kernel both use, and no proof covers it.
+    - **What:** Kani harnesses, each with a control, for the layout's arithmetic, `place`, `table_frames`, `framebuffer_mapping`, `segment_access` and `build`, within item 156's memory budget: 7.5 GB on the development Mac, raised only on CI's measured figure under 8 GB.
+193. **Panic counts and lints for the five crates linked into the kernel or the loader that deny none (TASKS item 160's clearance). Numbered by the coordinating session on 2026-11-29; with TASKS item 160's later stages.**
+    - **Why:** `cargo xtask panic-counts` counts the panic lints' findings in the kernel's three crates and the UEFI loader. `origin-spcr`, `origin-boot-info`, `origin-syscalls`, `origin-directory` and `origin-version` are linked into them too, and deny none of those lints.
+    - **What:** the counts include them, and they follow item 160's stages.
+194. **TASKS item 98's kick case judges `local >= 1` independently of CPU 0's timing (TASKS item 99's `boot-matrix` run 1). Numbered by the coordinating session on 2026-11-29; lane A of batch 12, if it fits, else batch 13.**
+    - **Why:** in one of TASKS item 99's four `boot-matrix` runs, the kick case failed on the 67-processor machine: "blocked 8, 0 of them on CPU 0". Twelve diagnostic boots of its window found no periodic pull in it, and every move off CPU 0 was the idle pull's. So the condition depends on how soon CPU 0 runs a wakee, not only on the kernel.
+    - **What:** the contract chooses between pinning one wakee to CPU 0 and counting "all pulled" as an outcome of its own. The case's controls are still caught.
+195. **Kani for `map`, `map_large` beyond its refusal, `split_large`, and `translate` over four tables (TASKS item 156's limits). Numbered by the coordinating session on 2026-11-29; once a model, or a Kani or CBMC release, fits the budget.**
+    - **Why:** every form TASKS item 156 tried went past its budget: 7.5 GB on the development Mac, raised only on CI's measured figure under 8 GB.
+    - **What:** those harnesses, each with a control.
+196. **`TablePool::extend` refuses a run whose end passes 2^64 (TASKS item 156's review, R156-7). Numbered by the coordinating session on 2026-11-29; lane B of batch 12 after TASKS item 177, if the batch is open, else batch 13.**
+    - **Why:** `extend` accepts a run of frames that wraps past 2^64. Item 156's review found it in older code; item 156 itself changed `lib.rs`'s comments only.
+    - **What:** the refusal, with a host test and a control.
+197. **`map` and `map_large` refuse a user leaf in the kernel half (TASKS item 156's review, R156-9). Numbered by the coordinating session on 2026-11-29; with TASKS item 196.**
+    - **Why:** a user leaf mapped in the kernel half sets USER on the kernel's PML4 entry. `map_user` refuses the kernel half; `map` and `map_large` do not.
+    - **What:** both refuse it, with host tests and a control.
+198. **The ask that judges, with the source holding the thread back at its next tick (owner item 408; TASKS items 99 and 148; ADR-0020 Amendment 1). Numbered by the coordinating session on 2026-11-29; the next scheduling batch.**
+    - **Why:**
+      - Across a last-level cache, today's kernel leaves two threads that alternate where they are, with or without the ask (R98-1).
+      - TASKS item 99's hold stops the periodic pull on every processor while an idle processor meets only cache-hot candidates across a cache. On parts with several last-level caches, such as two-CCD Zen 5 and multi-CCD servers, that may be the common state.
+      - Candidate (a), as `### 99.` writes it, relieves such a pair only when the first asker's ask reaches the source at least H after the source's tick (item 148's F4).
+    - **What:**
+      - An idle processor beyond the cache asks for a thread refused only as cache-hot: Amendment 1's trigger gains that case, and its third bound is relaxed for it alone.
+      - Item 148's option (iv): a source that such an ask finds with the thread still hot notes it. At its next tick it judges the thread cold, leaves it waiting and published, and the tick's kick tells an idle processor across the cache.
+      - A proof case, "two alone" across a cache, on QEMU's two-package machine, with a control.
+      - The hold is removed only if the proof cases pass without it.
+    - **How:**
+      - A contract first.
+      - Then an amendment to ADR-0020 for the owner's acceptance, before it ships: Amendment 1 rejected (iv) for the same-cache case, since it changes the tick's step and delays a pull by up to a tick.
+      - Its cost (ADR-0018 V3), a change to the tick's step, is stated with its results.
+      - Its contract checks whether (iv)'s kicked pass, which can arrive while the source is still in its tick trap, meets the source's queue lock there, as TASKS item 203 found for the periodic pull's look.
+199. **The drivers bound what the device reports (TASKS item 153's device parsers' remarks; CLAUDE.md §1's shared driver contracts). Numbered by the coordinating session on 2026-11-29; batch 13.**
+    - **Why:** two driver paths take values the device writes with fewer checks than they could:
+      - `virtqueue::free_chain` follows each descriptor's `next`, which the device can write. It is bounded and stops at a free descriptor, but it can free a descriptor of another chain still in flight. `virtionet` does not call it today.
+      - The NVMe queue takes the submission head a completion reports whenever it is below the queue's size (`Queues::complete`). A head outside the span from the previous head to the tail would let `submit` reuse a slot the controller has not fetched.
+    - **What:**
+      - `free_chain` walks the driver's own record of each chain, or is removed while nothing calls it.
+      - The NVMe queue refuses a reported head outside that span, and counts it.
+      - Each comes with host tests and a fuzz judge.
+200. **xtask's disk check says what the boot showed (TASKS item 153's device parsers' gates; TASKS item 171). Numbered by the coordinating session on 2026-11-29; batch 13.**
+    - **Why:** after a boot that stopped before the NVMe proofs, xtask said "the NVMe test disk is unchanged after a boot whose write proofs say they wrote to it". The `wrote` it judges is the scenario's requirement (`requires_writes`), not lines the boot printed.
+    - **What:** the message says that the scenario required the write proofs' writes, and whether the boot printed them. The check itself stays as TASKS item 171's rulings have it, run whatever the markers said.
+201. **`origin-aml`'s random block generator in a file the oracle can take (TASKS item 162; owner item 378). Numbered by the coordinating session on 2026-11-29; batch 13, for `origin-aml`'s owner.**
+    - **Why:** TASKS item 162 compares `origin-aml` with ACPICA's `acpiexec` on the project's AML test inputs. `tests/random.rs` imports the crate's private modules and the helpers of `tests/mod.rs`, so it compiles only inside `origin-aml`'s own tests. So item 162's first step takes `semantics.rs`'s cases alone.
+    - **What:** the generator (`Rng`, `Gen` and `generated`) moves into a file that needs only `encode.rs` and the crate's public interface. What `origin-aml`'s tests generate does not change. Item 162's oracle then takes its blocks too.
+202. **`Mappings::reserve` refuses a run no caller gives, and `place` gives no place for no pages (TASKS item 168's findings 1 and 2; CLAUDE.md §2 P0). Numbered by the coordinating session on 2026-11-29; lane B of batch 12 after TASKS items 196 and 197, if the batch is open, else batch 13.**
+    - **Why:**
+      - `framekernel/src/mapping.rs`'s `reserve` does not check that a run has at least one page, or that it lies inside the user half. A run of no pages overlaps nothing, so two records could share a base, and `begin`, `end`, `made`, `remove` and `get` would find only the first. A run that ends past `u64::MAX` makes `Record::end` overflow, which with the kernel's overflow checks is a panic.
+      - `place(random, 0)` can return `PLACE_HIGH`, a page past its documented region.
+      - No caller passes either: `check` refuses zero pages and gives a fixed run only through `user_run`, and `place`'s runs lie inside the user half (item 168's P1). So item 168's harnesses assume what the callers give.
+    - **What:** `reserve` refuses such a run with `InvalidArgs`, giving the object back, and `place` gives `None` for no pages. Each comes with host tests. Item 168's harnesses then drop their assumption, and a control shows each refusal.
+203. **TASKS item 99's "each held two" under KVM: the periodic pull skipped as busy (CI's real-processor job on `land/batch-12` at `f2a27a3f`). Numbered by the coordinating session on 2026-11-29; lane A of batch 12, before batch 12's pull request merges.**
+    - **Why:**
+      - CI run 46271949621 failed "boots on a real CPU (ubuntu-24.04)", on an Intel Xeon 6975P-C runner under KVM, on the sparse machine with `-cpu max`: three processors, CPU 0 alone in its package.
+      - "Each held two" ended at `[3, 1, 2]`, CPU 0 holding 4 with its boot flow against a bound of 3. Its periodic pull looked on 8,997 busy ticks, found a victim worth a look 376 times, was skipped as busy 375 times, and pulled once.
+      - The same job on `dd6a18bc` (run 46249215369, an AMD EPYC 9V45 runner) passed, every three-processor case reaching `[2, 2, 2]` with at most one look skipped as busy.
+      - The cause, read from the code and the counts by lane A's contract: every processor starts its periodic timer just after `GO`, with one count, so all ticks fall within microseconds of each other. A look made at the looker's tick, with one try at the source's lock, then lands inside the source's own tick trap at nearly every tick, or at nearly none, for a whole boot. The coordinating session's first reading, the boot flow's yields, was wrong: a yield is charged as a tick, and the same shape appears where the source runs no boot flow.
+    - **What:** the processors' ticks staggered: processor *i* of *n* starts its periodic timer *i*·T/*n* after it sees `GO`, timed on its own TSC. Nothing changes on the switch or tick path. A control holds the source's lock 1.5 ms at its tick, caught before and passed after. The energy cost of ticks that no longer coincide is recorded, unmeasured.
+204. **`cargo xtask kani`'s controls restore their copy with fresh file times (TASKS item 166's finding). Numbered by the coordinating session on 2026-11-29; lane B of batch 12 after TASKS item 202, if the batch is open, else batch 13.**
+    - **Why:**
+      - `kani.rs`'s `controls` copies the tracked tree again before each control with `fs::copy`, which keeps each file's modification time on macOS.
+      - After a control in a package that another depends on (`origin-frame` and `origin-paging`, under `framekernel`), that package's files come back with their old times. Cargo can then keep its planted build into the next package's control.
+      - CI runs each Kani job on its own Linux runner, one package's controls a job, so its control results were never exposed.
+    - **What:**
+      - Copy once a run, restore each control's planted files by rewriting them, and measure a full local `cargo xtask kani` with it.
+      - Say which past local runs ran controls of more than one package in one invocation, and whether CI's run of each such job confirms its results.
+205. **Item 93's twelve kernel-target refusals run through `xtask` (TASKS item 166's question Q11; ADR-0020 S3). Numbered by the coordinating session on 2026-11-29; batch 13.**
+    - **Why:** TASKS item 93's twelve planted kernel builds, each of which must fail to compile, were run by hand with a script. They are not doctests, so TASKS item 166's controls do not run them.
+    - **What:** `cargo xtask` runs each as a planted build in a scratch copy, with files read and written so each gets a fresh time, and fails if one compiles. `check` or a named command runs them, as its contract decides.
+206. **The preemption window judges each processor by its own TSC (TASKS item 203's review, R203-1; TASKS item 66; N10). Numbered by the coordinating session on 2026-11-29; batch 13.**
+    - **Why:** since TASKS item 66, the window arms each queue's watch with the boot flow's TSC, and subtracts it from each processor's tick and switch times. That is a subtraction across two processors' counters, which N10 does not allow for a judgement. TASKS item 203 removes it from the window's first run only: there, a processor's first gap and its 15th switch are timed from its own timer's start.
+    - **What:** every run of the window measures each processor's gaps and switches from a start that processor read on its own counter. The verdicts, Late and Stalled, keep their meaning, and a control shows each is still reached.
 
 ## Waiting on the owner
 
