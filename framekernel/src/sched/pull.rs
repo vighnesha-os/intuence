@@ -122,7 +122,12 @@
 //! pull back for as long as that lasts, which on machines of many last-level caches may be most
 //! of the time. A processor that stopped running its idle flow and its tick with its bit set
 //! would hold it back for good: none does today, and S21's offline path, not built, must clear
-//! the bit. The ask that judges (TASKS item 99's candidate (a), for the owner) would end it.
+//! the bit. The ask that judges (TASKS item 99's candidate (a), for the owner) would end it only
+//! where it finds the thread cold: the source judges by its own TSC against its tick's mark, an
+//! idle processor asks at its own ticks, and each processor's periodic timer keeps, for the whole
+//! boot, the phase it was started at, so only askers whose ticks fall at least the cache-hot
+//! window after the source's would be answered (TASKS item 148's F4), unless one of the ways
+//! item 148 lists for the owner is added.
 //!
 //! A move leaves a NUMA node only by this pull at a level that crosses one, past its larger
 //! threshold, or by the idle pull's outward search when no nearer level had a crowded processor
