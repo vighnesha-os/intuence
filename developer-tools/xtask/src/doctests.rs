@@ -858,18 +858,29 @@ mod tests {
         assert!(block_of(&source(), "/// ```").is_err());
     }
 
+    // The controls' doctests and edits are `'static`, so the test's are constants.
+    const A: Doctest = doctest("/// let a = 1;");
+    const B: Doctest = doctest("/// let b = 2;");
+    const C: Doctest = doctest("/// let c = 3;");
+    const RENAME: Edit = Edit {
+        file: FILE,
+        from: "pub struct S;",
+        to: "pub struct T;",
+    };
+    /// A text found on several lines of the source.
+    const EVERY_COMMENT: Edit = Edit {
+        file: FILE,
+        from: "///",
+        to: "//",
+    };
+
     #[test]
     fn the_gate_names_what_is_wrong() {
         let sources = vec![(FILE.to_string(), source())];
-        let edit = Edit {
-            file: FILE,
-            from: "pub struct S;",
-            to: "pub struct T;",
-        };
         let both = [Control {
             name: "both",
-            edits: &[],
-            doctests: &[doctest("/// let a = 1;"), doctest("/// let b = 2;")],
+            edits: &[RENAME],
+            doctests: &[A, B],
         }];
         assert_eq!(
             problems(&both, &sources, &read_source),
@@ -878,7 +889,7 @@ mod tests {
         let one = [Control {
             name: "one",
             edits: &[],
-            doctests: &[doctest("/// let a = 1;")],
+            doctests: &[A],
         }];
         assert_eq!(
             problems(&one, &sources, &read_source),
@@ -887,38 +898,52 @@ mod tests {
         let outside = [Control {
             name: "outside",
             edits: &[],
-            doctests: &[
-                doctest("/// let a = 1;"),
-                doctest("/// let b = 2;"),
-                doctest("/// let c = 3;"),
-            ],
+            doctests: &[A, B, C],
         }];
-        assert_eq!(problems(&outside, &sources, &read_source).len(), 1);
+        assert_eq!(
+            problems(&outside, &sources, &read_source),
+            vec!["control outside: a doctest in src/lib.rs: its line 10 is in no `compile_fail` block".to_string()]
+        );
         let twice = [Control {
             name: "twice",
-            edits: &[Edit {
-                file: FILE,
-                from: "///",
-                to: "//",
-            }],
-            doctests: &[doctest("/// let a = 1;"), doctest("/// let b = 2;")],
+            edits: &[EVERY_COMMENT],
+            doctests: &[A, B],
         }];
-        assert_eq!(problems(&twice, &sources, &read_source).len(), 1);
+        assert_eq!(
+            problems(&twice, &sources, &read_source),
+            vec!["control twice: an edit's text is in src/lib.rs 11 times, not once".to_string()]
+        );
         let none = [
             Control {
                 name: "none",
-                edits: &[edit],
+                edits: &[RENAME],
                 doctests: &[],
             },
             Control {
                 name: "both",
                 edits: &[],
-                doctests: &[doctest("/// let a = 1;"), doctest("/// let b = 2;")],
+                doctests: &[A, B],
             },
         ];
         assert_eq!(
             problems(&none, &sources, &read_source),
             vec!["control none: names no doctest".to_string()]
+        );
+        let taken = [
+            Control {
+                name: "same",
+                edits: &[],
+                doctests: &[A],
+            },
+            Control {
+                name: "same",
+                edits: &[],
+                doctests: &[B],
+            },
+        ];
+        assert_eq!(
+            problems(&taken, &sources, &read_source),
+            vec!["control same: its name is taken".to_string()]
         );
     }
 
