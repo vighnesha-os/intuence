@@ -989,6 +989,17 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - `place(random, 0)` can return `PLACE_HIGH`, a page past its documented region.
       - No caller passes either: `check` refuses zero pages and gives a fixed run only through `user_run`, and `place`'s runs lie inside the user half (item 168's P1). So item 168's harnesses assume what the callers give.
     - **What:** `reserve` refuses such a run with `InvalidArgs`, giving the object back, and `place` gives `None` for no pages. Each comes with host tests. Item 168's harnesses then drop their assumption, and a control shows each refusal.
+203. **TASKS item 99's "each held two" under KVM: the periodic pull skipped as busy (CI's real-processor job on `land/batch-12` at `f2a27a3f`). Numbered by the coordinating session on 2026-11-29; lane A of batch 12, before batch 12's pull request merges.**
+    - **Why:**
+      - CI run 46271949621 failed "boots on a real CPU (ubuntu-24.04)", on an Intel Xeon 6975P-C runner under KVM, on the sparse machine with `-cpu max`: three processors, CPU 0 alone in its package.
+      - "Each held two" ended at `[3, 1, 2]`, CPU 0 holding 4 with its boot flow against a bound of 3. Its periodic pull looked on 8,997 busy ticks, found a victim worth a look 376 times, was skipped as busy 375 times, and pulled once.
+      - The same job on `dd6a18bc` (run 46249215369, an AMD EPYC 9V45 runner) passed, every three-processor case reaching `[2, 2, 2]` with at most one look skipped as busy.
+      - The coordinating session's reading, unconfirmed: the boot flow's yields during the case keep CPU 0's queue lock held at almost every one-try look. So the bound ruled for TASKS item 99's D1 has a timing window after all.
+    - **What:** a contract first, then:
+      - the cause, confirmed from the log and the code;
+      - the fix, in the case or in the pull;
+      - a control that reproduces the shape under TCG;
+      - a check of the other cases that may share the exposure.
 
 ## Waiting on the owner
 
