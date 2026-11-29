@@ -983,6 +983,12 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 201. **`origin-aml`'s random block generator in a file the oracle can take (TASKS item 162; owner item 378). Numbered by the coordinating session on 2026-11-29; batch 13, for `origin-aml`'s owner.**
     - **Why:** TASKS item 162 compares `origin-aml` with ACPICA's `acpiexec` on the project's AML test inputs. `tests/random.rs` imports the crate's private modules and the helpers of `tests/mod.rs`, so it compiles only inside `origin-aml`'s own tests. So item 162's first step takes `semantics.rs`'s cases alone.
     - **What:** the generator (`Rng`, `Gen` and `generated`) moves into a file that needs only `encode.rs` and the crate's public interface. What `origin-aml`'s tests generate does not change. Item 162's oracle then takes its blocks too.
+202. **`Mappings::reserve` refuses a run no caller gives, and `place` gives no place for no pages (TASKS item 168's findings 1 and 2; CLAUDE.md §2 P0). Numbered by the coordinating session on 2026-11-29; lane B of batch 12 after TASKS items 196 and 197, if the batch is open, else batch 13.**
+    - **Why:**
+      - `framekernel/src/mapping.rs`'s `reserve` does not check that a run has at least one page, or that it lies inside the user half. A run of no pages overlaps nothing, so two records could share a base, and `begin`, `end`, `made`, `remove` and `get` would find only the first. A run that ends past `u64::MAX` makes `Record::end` overflow, which with the kernel's overflow checks is a panic.
+      - `place(random, 0)` can return `PLACE_HIGH`, a page past its documented region.
+      - No caller passes either: `check` refuses zero pages and gives a fixed run only through `user_run`, and `place`'s runs lie inside the user half (item 168's P1). So item 168's harnesses assume what the callers give.
+    - **What:** `reserve` refuses such a run with `InvalidArgs`, giving the object back, and `place` gives `None` for no pages. Each comes with host tests. Item 168's harnesses then drop their assumption, and a control shows each refusal.
 
 ## Waiting on the owner
 
