@@ -129,7 +129,10 @@
 //! was started at. So a pair would be relieved only where the earliest asker's ask reaches the
 //! source at least the cache-hot window after its tick, and the pull ends before its next one
 //! (TASKS item 148's F4; its review's R148-3), unless one of the ways item 148 lists for the owner
-//! is added.
+//! is added. Since TASKS item 203 those phases are not chance: the processor at place `k` of `n`
+//! starts its timer `k`/`n` of a period after `GO` (`sched::TickPhase`), so whether an asker is
+//! that late depends on `n` and on its place, not on the boot (F4's estimate, which took the
+//! phases as independent, is qualified so in ADR-0020 S7.3's note of 2026-11-29).
 //!
 //! A move leaves a NUMA node only by this pull at a level that crosses one, past its larger
 //! threshold, or by the idle pull's outward search when no nearer level had a crowded processor
@@ -145,6 +148,13 @@
 //! look at one crowded one at the same tick do not queue on its lock with interrupts off (the
 //! review's R98-7; the coordinating session's ruling of 2026-11-25). A kick is made under its own processor's queue lock
 //! alone. The published elements and the hints are atomics.
+//!
+//! A look made at a tick, the periodic pull's and an idle pass's, would meet a source in its own
+//! tick, holding its own lock for the step, if their ticks fell together: and with every timer
+//! started at `GO`, on a machine whose timers keep their period, they would for the whole boot,
+//! so that one try failed at nearly every tick (TASKS item 203, on a KVM runner). The processors'
+//! ticks are spread over the period instead (`sched::TickPhase`): a look at one processor's tick
+//! finds the source running a thread, its lock taken only by a wake-up, a kick or another look.
 //!
 //! # Interrupts off
 //!
