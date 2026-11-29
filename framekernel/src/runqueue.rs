@@ -225,6 +225,10 @@ pub struct TickWatch {
     /// The timer's programming as this processor read it back at its first tick, against the
     /// programming the tick proof timed.
     pub read_back: ReadBack,
+    /// The TSC at the first tick noted, 0 until then, and the queue's tick count when the watch
+    /// was armed: for the line that shows where each processor's tick falls (TASKS item 203).
+    pub first: u64,
+    pub ticks_from: u64,
 }
 
 /// A processor's timer as read back at its first watched tick, against the initial count, divide
@@ -255,6 +259,8 @@ impl TickWatch {
             switches_from: 0,
             at_switches: 0,
             read_back: ReadBack::Unread,
+            first: 0,
+            ticks_from: 0,
         }
     }
 
@@ -636,6 +642,7 @@ impl<R: Copy> RunQueue<R> {
     pub fn arm_watch(&mut self, now: u64, period: u64) {
         self.watch = TickWatch {
             switches_from: self.switches,
+            ticks_from: self.ticks,
             ..TickWatch::armed(now, period)
         };
     }
@@ -651,10 +658,11 @@ impl<R: Copy> RunQueue<R> {
         self.watch.armed
     }
 
-    /// Notes a tick taken at TSC `now`, if the ticks are being watched; at the first, also the
-    /// timer's programming as `read_back` reads it back on this processor.
+    /// Notes a tick taken at TSC `now`, if the ticks are being watched; at the first, also its
+    /// TSC and the timer's programming as `read_back` reads it back on this processor.
     pub fn note_tick(&mut self, now: u64, read_back: impl FnOnce() -> ReadBack) {
         if self.watch.first_tick() {
+            self.watch.first = now;
             self.watch.note_read_back(read_back());
         }
         self.watch.note(now);
@@ -1688,6 +1696,27 @@ mod tests {
         let mut q = RunQueue::new();
         q.arm_watch(0, P);
         assert_eq!(q.watch().switches_from, q.switches());
+    }
+
+    #[test]
+    fn the_watch_keeps_its_first_ticks_time_and_the_ticks_before_it() {
+        // TASKS item 203: the first tick noted is stamped, a later one is not, and the queue's own
+        // ticks before the watch are kept. Nothing is stamped while the watch is not armed.
+        let mut q = RunQueue::new();
+        q.note_tick(3, || ReadBack::AsTimed);
+        assert_eq!(q.watch().first, 0);
+        let _ = q.tick(0x1000);
+        q.arm_watch(5, P);
+        assert_eq!(q.watch().ticks_from, 1);
+        q.note_tick(7, || ReadBack::AsTimed);
+        q.note_tick(9, || ReadBack::AsTimed);
+        let w = q.watch();
+        assert_eq!((w.first, w.ticks, w.read_back), (7, 2, ReadBack::AsTimed));
+        // Armed again, it starts again.
+        q.arm_watch(11, P);
+        assert_eq!(q.watch().first, 0);
+        q.note_tick(13, || ReadBack::AsTimed);
+        assert_eq!(q.watch().first, 13);
     }
 
     /// The verdict and the runs a proof makes over `runs`, each a verdict, its correctness and how
