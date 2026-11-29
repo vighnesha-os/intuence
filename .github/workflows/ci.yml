@@ -385,6 +385,9 @@ jobs:
           - aml
           - aml_built
           - mldsa65
+          - acpi_tables
+          - acpi_tables_built
+          - spcr
     env:
       TARGET: ${{ matrix.target }}
     steps:

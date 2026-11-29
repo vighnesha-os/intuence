@@ -67,6 +67,8 @@ pub struct Endpoint<'a> {
     pub virtual_bus: u8,
     /// The device configuration's capabilities.
     pub device_config: &'a [u8],
+    /// Where the device configuration's bytes start in the table.
+    device_config_at: usize,
     formats_at: usize,
     format_count: u8,
 }
@@ -74,23 +76,28 @@ pub struct Endpoint<'a> {
 impl<'a> Endpoint<'a> {
     /// Its stream formats.
     pub fn formats(&self) -> impl Iterator<Item = Result<Format<'a>, Error>> + 'a {
+        self.placed_formats().map(|f| f.map(|(format, _)| format))
+    }
+
+    /// Its stream formats, each with where its configuration's bytes start in the table.
+    fn placed_formats(&self) -> impl Iterator<Item = Result<(Format<'a>, usize), Error>> + 'a {
         let b = self.bytes;
         let mut at = self.formats_at.saturating_add(1);
         (0..self.format_count).map(move |_| {
-            let (format, next) = format(&b, at)?;
+            let (format, config_at, next) = format(&b, at)?;
             at = next;
-            Ok(format)
+            Ok((format, config_at))
         })
     }
 }
 
-/// A configuration space (§5.2.27.2): a 32-bit size and that many bytes. Returns them and where
-/// the space ends.
-fn config<'a>(b: &Bytes<'a>, at: usize, field: &'static str) -> Result<(&'a [u8], usize), Error> {
+/// A configuration space (§5.2.27.2): a 32-bit size and that many bytes. Returns them, keeping
+/// their place in the table, and where the space ends.
+fn config<'a>(b: &Bytes<'a>, at: usize, field: &'static str) -> Result<(Bytes<'a>, usize), Error> {
     let size = usize::try_from(b.u32(at)?).unwrap_or(usize::MAX);
     let start = at.saturating_add(4);
     let bytes = b
-        .get(start, size)
+        .sub(start, size)
         .map_err(|_| b.error(at, ErrorKind::Offset { field }))?;
     Ok((bytes, start.saturating_add(size)))
 }
@@ -98,8 +105,9 @@ fn config<'a>(b: &Bytes<'a>, at: usize, field: &'static str) -> Result<(&'a [u8]
 /// The format at `at`: a `WAVEFORMATEXTENSIBLE` and its configuration. Refused: a format that is
 /// not the extensible kind (tag 0xFFFE, extension 22 bytes), or whose sizes disagree as §5.2.27.4
 /// forbids (a container not a whole number of bytes, smaller than the valid bits, or a block that
-/// is not one container per channel).
-fn format<'a>(b: &Bytes<'a>, at: usize) -> Result<(Format<'a>, usize), Error> {
+/// is not one container per channel). Returns the format, where its configuration's bytes start in
+/// the table, and where the format ends in `b`.
+fn format<'a>(b: &Bytes<'a>, at: usize) -> Result<(Format<'a>, usize, usize), Error> {
     let w = b.sub(at, WAVE_FORMAT)?;
     let value = |off, field| Err(w.error(off, ErrorKind::Value { field }));
     if w.u16(0)? != 0xFFFE {
@@ -126,8 +134,9 @@ fn format<'a>(b: &Bytes<'a>, at: usize) -> Result<(Format<'a>, usize), Error> {
             valid_bits: valid,
             channel_mask: w.u32(20)?,
             subformat: w.guid(24)?,
-            config,
+            config: config.bytes(),
         },
+        config.base(),
         end,
     ))
 }
@@ -149,7 +158,7 @@ fn endpoint<'a>(b: &Bytes<'a>, at: usize) -> Result<Endpoint<'a>, Error> {
     let format_count = e.u8(formats_at)?;
     let mut next = formats_at.saturating_add(1);
     for _ in 0..format_count {
-        next = format(&e, next)?.1;
+        next = format(&e, next)?.2;
     }
     if next != e.len() {
         // What is left is the obsolete secondary device information: a count and 18 bytes each.
@@ -177,7 +186,8 @@ fn endpoint<'a>(b: &Bytes<'a>, at: usize) -> Result<Endpoint<'a>, Error> {
         device_type: e.u8(16)?,
         direction: e.u8(17)?,
         virtual_bus: e.u8(18)?,
-        device_config,
+        device_config: device_config.bytes(),
+        device_config_at: device_config.base(),
         formats_at,
         format_count,
     })
@@ -189,6 +199,8 @@ pub struct Nhlt<'a> {
     table: Table<'a>,
     /// The configuration for the OS's offload driver after the endpoints, if any.
     pub oed_config: Option<&'a [u8]>,
+    /// Where the OED configuration's bytes start in the table; 0 when there is none.
+    oed_config_at: usize,
 }
 
 impl<'a> Nhlt<'a> {
@@ -206,7 +218,7 @@ impl<'a> Nhlt<'a> {
             }
             at = at.saturating_add(e.bytes.len());
         }
-        let oed_config = if at == b.len() {
+        let oed = if at == b.len() {
             None
         } else {
             let (config, end) = config(&b, at, "OED Config")?;
@@ -220,7 +232,11 @@ impl<'a> Nhlt<'a> {
             }
             Some(config)
         };
-        Ok(Self { table, oed_config })
+        Ok(Self {
+            table,
+            oed_config: oed.map(|c| c.bytes()),
+            oed_config_at: oed.map_or(0, |c| c.base()),
+        })
     }
 
     /// The endpoints, in order.
@@ -239,13 +255,14 @@ impl<'a> Nhlt<'a> {
         for e in self.endpoints() {
             let e = e?;
             tally.structure(u16::from(e.link_type), e.bytes.base(), e.bytes.bytes());
-            tally.bytes(e.bytes.base(), e.device_config);
-            for f in e.formats() {
-                tally.bytes(e.bytes.base(), f?.config);
+            tally.bytes(e.device_config_at, e.device_config);
+            for f in e.placed_formats() {
+                let (format, at) = f?;
+                tally.bytes(at, format.config);
             }
         }
         if let Some(oed) = self.oed_config {
-            tally.bytes(0, oed);
+            tally.bytes(self.oed_config_at, oed);
         }
         Ok(())
     }
@@ -355,6 +372,66 @@ pub(crate) mod tests {
         assert!(
             matches!(census::check(&t).unwrap().class, census::Class::Checked(s) if s.structures() == 2)
         );
+    }
+
+    /// The runs of bytes the census hands on of `t`, as offset and length, each checked to be the
+    /// table's own bytes at the offset it gives.
+    fn runs(t: &[u8]) -> Vec<(usize, usize)> {
+        let mut runs = Vec::new();
+        census::check_with(t, &mut |s| {
+            let here = t.get(s.at..s.at.saturating_add(s.bytes.len()));
+            assert!(
+                here.is_some_and(|here| core::ptr::eq(here, s.bytes)),
+                "{} bytes said to be at {:#x} are not the table's bytes there",
+                s.bytes.len(),
+                s.at
+            );
+            if s.kind == census::Seen::BYTES {
+                runs.push((s.at, s.bytes.len()));
+            }
+        })
+        .unwrap_or_else(|e| panic!("{e:?}"));
+        runs
+    }
+
+    /// The census once handed on the device and format configurations at their endpoint's offset,
+    /// and the OED configuration at 0 (TASKS item 153, found by fuzzing).
+    #[test]
+    fn each_configuration_is_handed_on_at_its_own_offset() {
+        let t = nhlt(
+            &[endpoint_bytes(&[wave(2, 32, 24, 8, &[1, 2, 3])], None)],
+            Some(&[9, 9]),
+        );
+        // The endpoint at 37: 19 fixed bytes, the device configuration's size and its 3 bytes at
+        // 60, the format count, one 40-byte format, its configuration's size and its 3 bytes at
+        // 108. Then the OED configuration's size, and its 2 bytes at 115.
+        assert_eq!(runs(&t), [(60, 3), (108, 3), (115, 2)]);
+    }
+
+    /// The tables the fuzz targets found it with (TASKS item 153).
+    #[test]
+    fn the_fuzz_found_tables_hand_on_their_bytes_in_place() {
+        // `acpi_tables`'s input after its flags byte, sealed as the target seals it: no endpoints,
+        // and an OED configuration of 9 bytes at 41.
+        let mut raw = vec![
+            0x4E, 0x48, 0x4C, 0x54, 0x53, 0x42, 0x53, 0x54, 0x30, 0x00, 0x00, 0x53, 0x33, 0x50,
+            0x54, 0x00, 0x98, 0xFB, 0x4F, 0x53, 0x4C, 0x49, 0x54, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+            0xFF, 0xFF, 0x52, 0xFF, 0x4F, 0x52, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 0xD8,
+            0x00, 0x00, 0x00, 0xFF, 0xFF, 0x42, 0x49, 0x47,
+        ];
+        crate::testing::seal(&mut raw);
+        assert_eq!(runs(&raw), [(41, 9)]);
+        // The table `acpi_tables_built`'s writer made of its input, as written and sealed: no
+        // endpoints, and an OED configuration of 33 bytes at 41.
+        let built = [
+            0x4E, 0x48, 0x4C, 0x54, 0x4A, 0x00, 0x00, 0x00, 0xFF, 0x2C, 0x4F, 0x52, 0x49, 0x47,
+            0x49, 0x4E, 0x46, 0x55, 0x5A, 0x5A, 0x54, 0x42, 0x4C, 0x20, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x21, 0x00, 0x00, 0x00, 0xFF,
+            0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x2F, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0xEF,
+            0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x04, 0x00, 0x00, 0x00,
+        ];
+        assert_eq!(runs(&built), [(41, 33)]);
     }
 
     #[test]

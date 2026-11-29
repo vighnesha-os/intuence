@@ -41,13 +41,20 @@ pub fn divisor_for(baud: u32, clock_hz: u32) -> Option<u16> {
         return None;
     }
     let clock = u64::from(clock_hz);
-    let divisor = (clock + per_tick / 2) / per_tick;
-    if divisor == 0 || divisor > u64::from(u16::MAX) {
+    // The nearest divisor, or the largest there is when the nearest is past it: the largest may
+    // still give the rate within 2 % (TASKS item 153).
+    let divisor = ((clock + per_tick / 2) / per_tick).min(u64::from(u16::MAX));
+    if divisor == 0 {
         return None;
     }
-    let actual = clock / (16 * divisor);
-    // Within 2 % of the rate; a UART tolerates a few percent, so this is safely usable.
-    (actual.abs_diff(u64::from(baud)) * 50 <= u64::from(baud)).then_some(divisor as u16)
+    // Within 2 % of the rate; a UART tolerates a few percent, so this is safely usable. The rate
+    // the divisor gives is `clock / (16 · divisor)`, compared multiplied out, never as a rounded
+    // quotient (TASKS item 153): `|clock − 16 · divisor · baud| · 50 ≤ 16 · divisor · baud`.
+    // `16 · divisor · baud` is below 2⁵² and the difference times 50 below 2⁵⁸, so neither can
+    // overflow; the checks refuse rather than wrap all the same.
+    let ticks = per_tick.checked_mul(divisor)?;
+    let off = clock.abs_diff(ticks).checked_mul(50)?;
+    (off <= ticks).then_some(divisor as u16)
 }
 
 /// Bytes of the table that every revision defines.
@@ -340,6 +347,28 @@ mod tests {
         assert_eq!(divisor_for(0, INPUT_CLOCK_HZ), None);
         assert_eq!(divisor_for(115_200, 0), None);
         assert_eq!(divisor_for(u32::MAX, u32::MAX), None);
+    }
+
+    /// The 2 % is judged on the rate the divisor gives, not on that rate rounded down to a whole
+    /// baud, which let a divisor through up to one baud past the edge (TASKS item 153, found
+    /// while making its fuzz target's S3 exact).
+    #[test]
+    fn the_two_percent_is_judged_on_the_exact_rate() {
+        // 23 Hz gives 1.44 baud with a divisor of 1 and 0.72 with 2: neither is within 2 % of 1.
+        assert_eq!(divisor_for(1, 23), None);
+        // 1,880,072 Hz gives 117,504.5 baud with a divisor of 1: 2.0004 % over 115,200.
+        assert_eq!(divisor_for(115_200, 1_880_072), None);
+        // Exactly 2 % over (117,504 baud) and under (112,896 baud), then one hertz past each.
+        assert_eq!(divisor_for(115_200, 1_880_064), Some(1));
+        assert_eq!(divisor_for(115_200, 1_880_065), None);
+        assert_eq!(divisor_for(115_200, 1_806_336), Some(1));
+        assert_eq!(divisor_for(115_200, 1_806_335), None);
+        // The nearest divisor past 65,535, where 65,535 still gives the rate within 2 %:
+        // 1,048,576 Hz gives 1.000015 baud and 1,069,000 Hz 1.0195 baud with it; 1,070,000 Hz
+        // gives 1.0204 baud, past 2 %.
+        assert_eq!(divisor_for(1, 1_048_576), Some(u16::MAX));
+        assert_eq!(divisor_for(1, 1_069_000), Some(u16::MAX));
+        assert_eq!(divisor_for(1, 1_070_000), None);
     }
 
     type Mutate = fn(&mut Vec<u8>);

@@ -7854,3 +7854,91 @@ It found no defect in the JSON reader, in charging a finding to its crate (`Path
 - Clippy lints the dependencies too; their findings are ignored here, and each is counted in its own crate's build only if that crate is one of the four.
 - The counts are for one revision. Lane A's work on the kernel's files changes them, and each stage recounts.
 - No gate, CI job or matrix row (rulings Q5 and Q7).
+
+### 153, the crates part. ACPI's tables and the SPCR fuzzed directly (CLAUDE.md §72; rows S72-05 and S73-12)
+
+Built by batch 12's lane D on `claude/b12-lane-d-t153`, cut at `37b772d69b1c515875dd575dc3fe09cd2ca54944`, item 164's cleared tip. The ML-DSA-65 target and its key are item 144's session's. The kernel's device parsers are this item's next piece, on a contract of their own.
+
+**The contract and its rulings.** They are in the coordination notes:
+- `t153-contract.md`, with Q1 to Q10 ruled on 2026-11-28;
+- the two findings and their rulings, in `t153-findings.md`.
+
+**What was built.**
+- **Two harness modules** in `origin-fuzz-harness` (`tests/fuzz/harness/src/`):
+  - `acpi` runs every reader `origin-acpi-tables` offers a table's bytes: the header, the census, each module's own `parse` and iterators, the FACS, the FADT's pointer pairs, the RASF's, RAS2's and MPST's channels, and the FPDT's performance tables.
+  - `spcr` runs the header check and then `origin_spcr::parse`, as every caller does, then the line setup and `divisor_for`.
+- **Three targets:**
+  - `acpi_tables`: raw bytes. The flags byte's bit 0 asks for a seal, and its other bits give the PCC subspace.
+  - `acpi_tables_built`: a structured writer written from ACPI 6.6 §5.2 and the crate's decoders, not from its private `testing.rs` or `hostile.rs`. It plans each table's structures first, then shapes their counts, references, spans and flags. It covers:
+    - HMAT localities and caches, SDEV devices, PPTT parents, resources and cache chains;
+    - VIOT ranges and outputs, MSCT ranges, MPST nodes and characteristics;
+    - PMTT device trees, NHLT endpoints with valid formats, FPDT pointer records, the ECDT's registers and path;
+    - and now and then, bytes without a header, or a signature no module parses.
+  - `spcr`: raw bytes.
+- **The judges,** each written again in the harness, not imported:
+  - **T1:** nothing panics.
+  - **T2:** every structure, run, offset and refusal lies inside the table at the place given, and there are no more structures than bytes. This is the crate's hostile-table rule.
+  - **T3:** the census gives the same result twice.
+  - **T4:** the census and each module's `parse` agree on acceptance, both ways. The MADT and the SRAT are the exceptions, because their census walks structures their `parse` leaves to its readers.
+  - **S1:** nothing panics.
+  - **S2:** `parse`'s documented rules decide acceptance both ways, field by field, and a refusal names a rule the bytes break.
+  - **S3:** both line setups follow the three documented steps, and `divisor_for` gives a divisor exactly within 2 %, or `None` only where none is.
+- **Seeds:** written from fixed bytes by `examples/seeds_acpi.rs`, and kept current by a test.
+  - `acpi_tables`: 69: two per layout, one to seal, and one of each headerless kind.
+  - `acpi_tables_built`: 64.
+  - `spcr`: 33.
+- **The dictionary:** `dicts/acpi.dict`.
+- **xtask and CI:** `cargo xtask fuzz` lists the three targets after the nine before them, and CI's `fuzz` matrix gains three lines (Q6).
+
+**What the targets found, and the fixes.**
+1. **The NHLT's census handed on its configurations at the wrong offset.** Found by `acpi_tables` (after 25 s) and `acpi_tables_built` (after 12 s), 2026-11-28.
+   - The device and format configurations were reported at their endpoint's offset, and the OED configuration at 0. The bytes were inside the table; only `Seen::at` was wrong, and only the crate's tests read it.
+   - Fixed in `0885f39183dce1631db705169cb4b2cc410ca16a`, with the host tests `each_configuration_is_handed_on_at_its_own_offset` and `the_fuzz_found_tables_hand_on_their_bytes_in_place`. The second holds the two fuzz-found tables.
+   - `hostile.rs::checked` now asserts the offset its documentation promised. No other module's sample or hostile table failed it.
+2. **`divisor_for` judged its 2 % on the rate rounded down to a whole baud.** Found while making S3 exact, after the review's S3 finding.
+   - It let `divisor_for(1, 23)` through at 1.44 baud, and `divisor_for(115_200, 1_880_072)` at 2.0004 %.
+   - The review's second reading added the top of the range: when the nearest divisor was past 65,535, it refused, though 65,535 can be within 2 %.
+   - Fixed in `8bb3d3019672e3bfa407378b940c6d911e9c2293`: an exact, checked comparison, and the divisor clamped to 65,535. The host test `the_two_percent_is_judged_on_the_exact_rate` covers the edges.
+   - An earlier remark of this session's, that `divisor_for(1, 31)` should give a divisor, was wrong and is withdrawn. Divisor 1 gives 1.94 baud and divisor 2 gives 0.97 baud, so `None` is right. Working that out led to this finding.
+   - In place of `boot-matrix` (the coordinating session's ruling), xtask's `the_boots_spcr_divisors_are_unchanged_by_the_exact_rule` builds every SPCR the boots present. QEMU's firmware publishes none, so they are `spcr_table`'s COM2, COM1, COM4, the padded table, and registers in RAM. The one pair they bring to `divisor_for`, 115,200 baud on the PC's clock, gives divisor 1 before and after.
+
+**Review.**
+- One independent AI reviewer, given the code and the two crates and not this session's conclusions.
+- **First reading:** eight findings: the writer's reach, T4's narrow agreement, S2's refusal half, T2's reach, the headerless seeds, negative controls, S3, and the port rule.
+- **Second reading, of the answers:** six settled, and five new defects. These were:
+  - the SLIT helper, which made five tests fail;
+  - the ECDT, never shaped;
+  - the performance tables' length;
+  - the top divisor;
+  - the stale seeds.
+
+  All were fixed. The reviewer confirmed that `shape` and `planned` cannot panic, and that `broken_rules` matches `parse` in every branch.
+- No person has reviewed it.
+
+**Controls.** One plant per target, in a scratch copy and never in a commit. Each is reached by a hand-made input, then run three times for at most 180 s at cargo-fuzz's release profile.
+
+- **a, `acpi_tables`:** a panic in `madt.rs` when an I/O APIC's ID equals its GSI base, at 0x40 or above. Run with the dictionary, it was found after 17, 25 and 95 s.
+- **b, `acpi_tables_built`:** a panic in `pptt.rs` when a processor's ACPI processor ID is 0x00C0FFEE. Found after 15, 43 and 10 s.
+- **c, `spcr`:** a panic in `origin-spcr` when memory registers 4 bytes apart lie above 4 GiB, at an address ending in 0xF000. Found after 0, 0 and 1 s.
+
+Each plant compiled and passed Clippy, and its hand-made input reached it before the runs. Every run stopped at the plant's own line. Controls a and b ran again after both fixes, as ruled.
+
+**Runs.** On `97d06adb08b4c7ee5fe08084a3bd062a3f1b46a1`, `cargo xtask fuzz` ran each target for 60 s from its seeds, after the harness's 36 tests and the `smoke_finds` control. None found anything:
+- `acpi_tables`: 5,520,377 inputs, coverage 2,318.
+- `acpi_tables_built`: 4,842,120 inputs, coverage 2,711.
+- `spcr`: 8,615,329 inputs, coverage 267.
+
+The only later change to the targets' code is one comment's section numbers. CI's `fuzz` matrix runs each for 180 s; it has not run them yet, since nothing here is pushed.
+
+**Gates.** `check` and `boot-test`, the keeper's included, by the coordinating session's ruling for both fixes. On `d7dd44c25f3d502c38db4b5d3f017e3e85950582`, with a clean tree, on 2026-11-28: `check` passed in 1,001 s, with 68 test targets passing and none failing, and `boot-test` passed 11 of 11 scenarios in 47 s.
+
+**Limits.**
+- **T2 doesn't judge runs a module's own readers hand back without an offset,** such as an NHLT endpoint's configurations. The census hands the same configurations on with their offsets, and T2 judges those.
+- **The raw target's subspace is the flags byte shifted right,** so subspaces 128 to 255 are reached only through the built target.
+- **The writer doesn't shape** NFIT's links between structures, or SDEV's secure access components.
+- **The `spcr` target has no dictionary.** Its layout is fixed, and control c's plant was found within a second without one.
+- **Requirement row S72-05** is not updated here.
+
+**Follow-ups.**
+- The kernel's device parsers, this item's next piece: `nvme`, `virtio` and `virtqueue` through the kernel library's host build, and `origin_frame::pci` under the coordinating session's condition (Q9).
+- TASKS items 187 and 188, as ruled.

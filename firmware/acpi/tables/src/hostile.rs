@@ -50,6 +50,18 @@ fn checked(table: &[u8]) -> Result<census::Census, crate::Error> {
             s.at
         );
         assert!(s.at <= table.len(), "an offset past the table: {:#x}", s.at);
+        // At the offset it gave: the table's own bytes there. An empty run has no bytes to place,
+        // and its offset is checked above.
+        assert!(
+            s.bytes.is_empty()
+                || table
+                    .get(s.at..s.at.saturating_add(s.bytes.len()))
+                    .is_some_and(|here| core::ptr::eq(here, s.bytes)),
+            "a slice not at its offset: {:?} at {:#x}, {} bytes",
+            s.kind,
+            s.at,
+            s.bytes.len()
+        );
     });
     assert!(
         seen <= table.len().max(1),
