@@ -2610,7 +2610,9 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
 /// passing kernel writes it: the cases a machine that small cannot run say "not run" (TASKS item
 /// 99; the coordinating session's ruling R99-1 on its review). It assumes what QEMU's machines
 /// give: every processor takes part in moves and reports the same capacity (the delta review's
-/// D9). A machine that broke either would fail here, by a verdict that differs, not pass.
+/// D9), and the second processor shares its last-level cache with another beside the boot
+/// processor, which two alone needs (TASKS item 148; its review's R148-4). A machine that broke
+/// any of these would fail here, by a verdict that differs, not pass.
 fn balancing_verdict(cpus: u32) -> String {
     let three = if cpus >= 3 { "true" } else { "not run" };
     let beside = if cpus >= 4 { "true" } else { "not run" };
@@ -2981,7 +2983,9 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
                 ": exercised, after ".into(),
                 // "load balancing" (Report; TASKS item 98, the ruling R2): its cases, and its
                 // verdict, every condition held. Two alone and the five cases of a pair need
-                // three processors taking part and are not run otherwise, and "beside idle
+                // three processors taking part and are not run otherwise (two alone also needs
+                // a processor beside the boot processor in the second's last-level cache, which
+                // every machine here has: TASKS item 148), and "beside idle
                 // processors" needs a fourth, idle beside the pair: the verdict names a case not
                 // run so, never as a pass (the coordinating session's ruling R99-1 on TASKS item
                 // 99's review). QEMU's processors all report the same capacity, so no case here
