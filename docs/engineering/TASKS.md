@@ -1008,6 +1008,9 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 205. **Item 93's twelve kernel-target refusals run through `xtask` (TASKS item 166's question Q11; ADR-0020 S3). Numbered by the coordinating session on 2026-11-29; batch 13.**
     - **Why:** TASKS item 93's twelve planted kernel builds, each of which must fail to compile, were run by hand with a script. They are not doctests, so TASKS item 166's controls do not run them.
     - **What:** `cargo xtask` runs each as a planted build in a scratch copy, with files read and written so each gets a fresh time, and fails if one compiles. `check` or a named command runs them, as its contract decides.
+206. **The preemption window judges each processor by its own TSC (TASKS item 203's review, R203-1; TASKS item 66; N10). Numbered by the coordinating session on 2026-11-29; batch 13.**
+    - **Why:** since TASKS item 66, the window arms each queue's watch with the boot flow's TSC, and subtracts it from each processor's tick and switch times. That is a subtraction across two processors' counters, which N10 does not allow for a judgement. TASKS item 203 removes it from the window's first run only: there, a processor's first gap and its 15th switch are timed from its own timer's start.
+    - **What:** every run of the window measures each processor's gaps and switches from a start that processor read on its own counter. The verdicts, Late and Stalled, keep their meaning, and a control shows each is still reached.
 
 ## Waiting on the owner
 
