@@ -6,6 +6,12 @@
 //! `.cargo/config.toml`: `cargo xtask <command>`.
 #![forbid(unsafe_code)]
 
+mod aml_oracle;
+// `aml_oracle` takes `origin-aml`'s `semantics.rs` by `#[path]` (TASKS item 162), and that file
+// names these five through `crate::`, as it does inside `origin-aml`. Outside xtask's tests only,
+// where the file is compiled.
+#[cfg(not(test))]
+use origin_aml::{ErrorKind, INTERPRETER_REVISION, IntegerWidth, TableKey, Value};
 mod amlalloc;
 mod asmflags;
 mod bench;
@@ -176,6 +182,11 @@ commands:
               sweeps rendered on both sides (tests/onbf-nversion/VERDICT.md). Fails on any
               disagreement known-disagreements does not list. check runs the fast form; CI's
               job onbf-nversion runs --full
+  aml-oracle write <dir>
+              the AML interpreter's oracle (TASKS item 162): writes its definition blocks, the
+              names each one evaluates and origin-aml's results on them into <dir>, which must
+              be new or empty. CI's job aml-oracle runs ACPICA's acpiexec (release 20260930,
+              built on the runner only) on the same blocks; xtask starts no third-party program
   kani [--harness <name> | --package <name>] | [--package <name>] --list
               Kani's proofs (the frame allocator, the heap, the ONBF parsers and capability
               validation), then their negative controls, each applied to a scratch copy of the
@@ -5024,6 +5035,7 @@ fn main() -> ExitCode {
         ["fuzz", rest @ ..] => in_turn("fuzz", || fuzz::run(rest)),
         ["onbf-nversion"] => in_turn("onbf-nversion", || nversion::run(false)),
         ["onbf-nversion", "--full"] => in_turn("onbf-nversion --full", || nversion::run(true)),
+        ["aml-oracle", rest @ ..] => aml_oracle::run(rest),
         ["reproducible-gate"] => in_turn("reproducible-gate", reproducible::gate),
         ["exclusive", "--", command @ ..] => {
             let command: Vec<String> = command.iter().map(|s| (*s).to_string()).collect();
