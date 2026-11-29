@@ -161,14 +161,16 @@ const FILES: &[(&str, &str)] = &[
     ("developer-tools/xtask/src/bench.rs", "this gate"),
 ];
 
-/// The flags F1 holds to their listed files: the bench build's, and TASKS item 127's stack
-/// measurement, whose rule is the same (the coordinating session's ruling on TASKS item 127, Q1).
-const FLAGS: [(&str, &[(&str, &str)]); 5] = [
+/// The flags F1 holds to their listed files: the bench build's, TASKS item 127's stack
+/// measurement, whose rule is the same (the coordinating session's ruling on TASKS item 127, Q1),
+/// and TASKS item 163's stack-overflow boot (its ruling Q1).
+const FLAGS: [(&str, &[(&str, &str)]); 6] = [
     (CFG, FILES),
     (MINIMAL_CFG, MINIMAL_FILES),
     (BISECT_CFG, BISECT_FILES),
     (KERNEL_CFG, KERNEL_FILES),
     (crate::stack_depth::CFG, crate::stack_depth::FILES),
+    (crate::stack_overflow::CFG, crate::stack_overflow::FILES),
 ];
 
 /// The extensions of the files F1 reads: code, build configuration and CI.
@@ -240,8 +242,8 @@ pub(crate) fn gate() -> Result {
         counts.push(found.len());
     }
     println!(
-        "xtask: bench gate (TASKS item 112, F1): the bench flag is named in {} listed files and nowhere else, the minimal mode's flag (TASKS item 128) in {}, the bisection mode's (TASKS item 131) in {}, the kernel-entry mode's (TASKS item 133) in {}, and the stack measurement's flag (TASKS item 127) in {}",
-        counts[0], counts[1], counts[2], counts[3], counts[4]
+        "xtask: bench gate (TASKS item 112, F1): the bench flag is named in {} listed files and nowhere else, the minimal mode's flag (TASKS item 128) in {}, the bisection mode's (TASKS item 131) in {}, the kernel-entry mode's (TASKS item 133) in {}, the stack measurement's flag (TASKS item 127) in {}, and the stack-overflow boot's flag (TASKS item 163) in {}",
+        counts[0], counts[1], counts[2], counts[3], counts[4], counts[5]
     );
     Ok(())
 }
@@ -253,6 +255,7 @@ fn check_found(flag: &str, files: &[(&str, &str)], found: &[String]) -> Result {
         MINIMAL_CFG => "the minimal mode's flag",
         BISECT_CFG => "the bisection mode's flag",
         KERNEL_CFG => "the kernel-entry mode's flag",
+        crate::stack_overflow::CFG => "the stack-overflow boot's flag",
         _ => "the stack measurement's flag",
     };
     let listed: Vec<&str> = files.iter().map(|(path, _)| *path).collect();

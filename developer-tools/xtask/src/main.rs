@@ -42,6 +42,8 @@ mod settings;
 mod settle;
 mod specifications;
 mod stack_depth;
+// The kernel's stack overflowed on purpose (TASKS item 163).
+mod stack_overflow;
 mod targetcfg;
 mod toolchain;
 mod turns;
@@ -81,8 +83,8 @@ commands:
               signature and tampered content, each with its own message
   boot-matrix boot-test with each IOMMU (Intel VT-d, AMD-Vi) and 1, 2 and 4 processors,
               one after another, then boot-x2apic, boot-bridge, boot-disk, boot-legacy-free,
-              boot-random, boot-identity, boot-console, boot-large, boot-rented and
-              boot-bench
+              boot-random, boot-identity, boot-console, boot-large, boot-rented,
+              boot-bench and boot-stack-overflow
   boot-bridge boot-test with the NIC behind a PCIe root port (both IOMMUs): bus mastering is
               cleared on the bridge too and opened again above the device its driver attached
   boot-reserved  the kernel boot with firmware-reserved memory (RMRRs, IVMDs) a TEST ONLY UEFI
@@ -112,6 +114,10 @@ commands:
   boot-identity the kernel boot on two processors QEMU is told to report (ADR-0009 A2): a
               Panther Lake, in the declared scope, and rental A's Zen 4 EPYC, outside it;
               each must print its own CPU identity line and still reach its verdict
+  boot-stack-overflow  Clippy over the kernel built for it, that build, and two boots in
+              which a kernel thread overflows its stack into its guard page (TASKS item 163):
+              on CPU 3 of 4 and on the boot processor alone, each must report the double
+              fault from that processor's double-fault stack, then halt; part of boot-matrix
   boot-x2apic boot-test on a sparse topology: the boot processor at APIC ID 0 and processors
               at APIC IDs 256 and 412, above what 8-bit APIC IDs reach (the MADT lists
               150 possible processors); twice, on a CPU model with CPUID leaf 1Fh and on
@@ -5089,6 +5095,9 @@ fn main() -> ExitCode {
         ["boot-acpi"] => in_turn_with_settings("boot-acpi", boot_acpi),
         ["boot-random"] => in_turn_with_settings("boot-random", boot_random),
         ["boot-identity"] => in_turn_with_settings("boot-identity", boot_identity),
+        ["boot-stack-overflow"] => {
+            in_turn_with_settings("boot-stack-overflow", stack_overflow::boot)
+        }
         ["run"] => in_turn_with_settings("run", run),
         ["loom"] => in_turn("loom", loom::run),
         ["fuzz", rest @ ..] => in_turn("fuzz", || fuzz::run(rest)),
@@ -5145,12 +5154,12 @@ fn entry_settings(command: &str, settings: Settings) -> Result<Settings> {
     Ok(settings)
 }
 
-/// `boot-matrix` and its fourteen scenario commands: each sets every machine's topology, bridge,
+/// `boot-matrix` and its fifteen scenario commands: each sets every machine's topology, bridge,
 /// reserved memory, ACPI tables, RAM and table shapes itself (the coordinating session's ruling R5
 /// of 2026-11-19; TASKS item 83). The list is of names, so a new scenario command of
 /// `boot-matrix`'s belongs here, by hand; the host test
-/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these fifteen.
-const SETS_ITS_MACHINES: [&str; 15] = [
+/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these sixteen.
+const SETS_ITS_MACHINES: [&str; 16] = [
     "boot-matrix",
     "boot-x2apic",
     "boot-bridge",
@@ -5166,6 +5175,8 @@ const SETS_ITS_MACHINES: [&str; 15] = [
     "boot-domains",
     "boot-large",
     "boot-rented",
+    // TASKS item 163: its two plain machines.
+    "boot-stack-overflow",
 ];
 
 /// One machine `boot-matrix` or one of its scenario commands boots `boot-test` on: the line said
@@ -5249,6 +5260,8 @@ fn boot_matrix(base: &Settings) -> Result {
     boot_large(base)?;
     boot_rented(base)?;
     bench::boot(base)?;
+    // TASKS item 163: a kernel stack overflowed on purpose, on 4 processors and on 1.
+    stack_overflow::boot(base)?;
     // ADR-0008 D7 as decision item 294 has it: the large sparse machine of 67 processors, and
     // the discovery machine. The 288-processor run (`boot-many`) is outside the gate: on the
     // development Mac QEMU disturbs the guest's timing at 288 processors before any AP starts.
@@ -5267,7 +5280,7 @@ fn boot_matrix(base: &Settings) -> Result {
         "xtask: boot-matrix: the kernel stacks' region was at {boots} distinct bases in {boots} kernel boots, read through QEMU's monitor; none is printed"
     );
     println!(
-        "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes{})",
+        "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes, the two stack-overflow boots{})",
         if any_count {
             "1, 2, 3, 4 and 65"
         } else {

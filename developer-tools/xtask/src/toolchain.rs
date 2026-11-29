@@ -338,6 +338,18 @@ fn stack_measure_entries(bench: bool, map: &Path) -> Vec<String> {
     entries_for(&[UEFI_TARGET], &format!("[{array}]"))
 }
 
+/// [`image_config`] and, for the kernel's target only, `--cfg origin_stack_overflow`: the
+/// kernel's stack-overflow boot (TASKS item 163). Only `stack_overflow::build` and its Clippy run
+/// use it, into `target/stack-overflow`.
+pub(crate) fn stack_overflow_config() -> Result<Vec<String>> {
+    let mut config = image_config()?;
+    config.extend(entries_for(
+        &[KERNEL_TARGET],
+        r#"["--cfg","origin_stack_overflow"]"#,
+    ));
+    Ok(config)
+}
+
 /// The same for a ring-3 build, whose target is the userspace triple. Given after
 /// `.cargo/userspace.toml`, it is joined to that file's flags. It is not part of
 /// [`image_config`]: on CI the userspace triple is the host's own.
