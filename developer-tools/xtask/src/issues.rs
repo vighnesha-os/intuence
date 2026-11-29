@@ -8,34 +8,52 @@
 //!     `### ` entries that name them;
 //!   - [`read_closed`] reads the closed list;
 //!   - [`desired`] computes each item's issue, refusing private text ([`private_text`]);
-//!   - [`plan`] works out the difference from the issues GitHub holds.
+//!   - [`read_issues`] reads GitHub's list, and [`plan`] works out the difference;
+//!   - [`live_with`] is the live modes' whole sequence, over an [`Api`].
 //! - **The command around it is thin:**
 //!   - `cargo xtask issues`, the dry run, reads only `TASKS.md`, starts no program and never
 //!     touches GitHub. It prints every issue the first apply would create, as if GitHub held none
 //!     of this tool's issues.
 //!   - `--plan-live` reads GitHub's issues and labels and prints the plan against them.
-//!   - `--apply` also writes it.
+//!   - `--apply` also writes it, then reads GitHub again and fails if a write did not stick.
 //!
-//!   Both live modes run only in the CI job `.github/workflows/issues.yml`, through the `gh`
-//!   preinstalled on GitHub's runner, used only as a client of the REST API with the job's own
-//!   token (`GH_TOKEN`). **No session ever runs `--plan-live` or `--apply`** (the coordinating
+//!   Both live modes are the CI job `.github/workflows/issues.yml`'s. They reach GitHub's REST
+//!   API through the `gh` preinstalled on GitHub's runner, used only as an API client that holds
+//!   the job's own token. **No session ever runs `--plan-live` or `--apply`** (the coordinating
 //!   session's ruling on Q1): the development Mac's `gh` holds the owner's login, and only the
 //!   dry run is run there.
-//! - **Both live modes refuse outside GitHub Actions** (`GITHUB_ACTIONS=true`). That check guards
-//!   against a mistake. It is no security boundary, since anyone can set the variable. The
-//!   boundaries are the repository variable `ORIGIN_ISSUES_APPLY`, which only the owner sets and
-//!   without which the apply job does not run, and that job's `issues: write`, the only write
-//!   permission it holds.
+//! - **The live modes' guard** ([`guard`]) refuses outside GitHub Actions: `GITHUB_ACTIONS` must
+//!   be `true`, `GITHUB_REPOSITORY` must name a repository, `GH_TOKEN` must hold an Actions
+//!   installation token (it starts `ghs_`; nothing else of it is read), and `GH_HOST` must be
+//!   unset, so that `gh` never falls back to a stored login. It guards against a mistake. It is
+//!   no security boundary: anyone can set those variables.
+//! - **The boundaries** are these:
+//!   - the repository variable `ORIGIN_ISSUES_APPLY`, which only the owner sets, without which
+//!     the apply job does not run;
+//!   - that job's `issues: write`, the only write permission it holds;
+//!   - the workflow file itself.
+//!
+//!   A branch's copy of the workflow, run by a push or by hand, could grant itself more.
+//!   [`gate`] therefore holds the file on `main` to its triggers, permissions and conditions
+//!   ([`workflow_problems`]), and who may push and dispatch stays the owner's.
 //! - **What it touches.** An issue is this tool's own when its body starts with [`MARKER`] and
 //!   its author is the workflow's bot ([`BOT`]). It creates, edits, closes and reopens only those:
 //!   - an issue a person opened is never edited or closed, even one that carries the marker;
-//!   - it only adds its labels to its own issues, keeping any a person added;
+//!   - it only ever adds its label, through the endpoint that adds, keeping any a person set;
+//!   - one of its issues closed as a duplicate is left alone;
 //!   - it never writes `TASKS.md`, and creates no label, milestone or comment.
+//!
+//!   An issue of the bot's whose title starts `TASKS ` but whose marker is gone refuses the plan,
+//!   rather than being taken for a person's and doubled.
 //! - **Idempotent.** A body holds only the item's text and the generator's fixed lines: no
-//!   commit, date or line number. So a second run against what the first wrote plans nothing.
+//!   commit, date, line number or repository name (the link to `TASKS.md` is relative). So a
+//!   second run against what the first wrote plans nothing, and `--apply` checks that it does.
+//! - **One run at a time, the newest.** The workflow runs one at a time, and `--apply` writes
+//!   only while its commit is still `main`'s tip, so an older run can never undo a newer one.
 //! - **Paced:** one write every [`PACE`], at most [`CAP`] a run, stopping at the first error. The
-//!   next run finishes the job. The figures follow GitHub's REST documentation, read on
-//!   2026-11-29 ("Rate limits for the REST API" and "Best practices for using the REST API"):
+//!   rest waits for the next run: the next push to `main`, or a run of the workflow by hand. The
+//!   figures follow GitHub's REST documentation, read on 2026-11-29 ("Rate limits for the REST
+//!   API" and "Best practices for using the REST API"):
 //!   - 1,000 requests an hour per repository for `GITHUB_TOKEN`;
 //!   - no more than 80 content-generating requests a minute and 500 an hour;
 //!   - at least one second between mutative requests.
@@ -65,10 +83,11 @@ pub(crate) const BOT: &str = "github-actions[bot]";
 /// on GitHub; the tool itself never creates one.
 pub(crate) const LABELS: &[&str] = &["task"];
 
-/// The backlog's list, and the closed list.
+/// The backlog's list, the closed list, and where the workflow lives.
 const BACKLOG: &str = "## Next, in order";
 const CLOSED: &str = "## Closed items";
 const CLOSED_HEADER: &str = "| Item | Closed | Where |";
+const WORKFLOW: &str = ".github/workflows/issues.yml";
 
 /// GitHub's limits on an issue's title and body, in characters. The REST pages read on
 /// 2026-11-29 state neither; these are the limits GitHub's own interface and errors give.
@@ -80,11 +99,8 @@ pub(crate) const PACE: Duration = Duration::from_secs(3);
 pub(crate) const CAP: usize = 150;
 
 /// The most pages of 100 read from a listing before the run refuses: 10,000 entries.
-const PAGES: usize = 100;
+pub(crate) const PAGES: usize = 100;
 const PER_PAGE: usize = 100;
-
-/// The repository named in the gate's bodies, which are checked and never printed.
-const GATE_REPOSITORY: &str = "OWNER/REPOSITORY";
 
 /// Placeholders a path's account part may be without naming anyone.
 const PLACEHOLDERS: &[&str] = &[
@@ -99,6 +115,14 @@ const PLACEHOLDERS: &[&str] = &[
     "...",
     "…",
 ];
+
+/// `text` as a number: digits only, with no sign and no leading zero.
+fn strict_number(text: &str) -> Option<u32> {
+    let plain = !text.is_empty()
+        && text.bytes().all(|b| b.is_ascii_digit())
+        && (text == "0" || !text.starts_with('0'));
+    if plain { text.parse().ok() } else { None }
+}
 
 // ------------------------------------------------------------------ the backlog
 
@@ -115,7 +139,8 @@ pub(crate) struct Item {
     pub(crate) entries: Vec<Line>,
 }
 
-/// The items of `text` (`TASKS.md`), by number.
+/// The items of `text` (`TASKS.md`), by number. A block ends at the first line that is neither
+/// blank nor indented, so an unindented paragraph between items belongs to none.
 pub(crate) fn read_backlog(text: &str) -> std::result::Result<BTreeMap<u32, Item>, Vec<String>> {
     let lines: Vec<&str> = text.lines().collect();
     let mut problems = Vec::new();
@@ -134,10 +159,9 @@ pub(crate) fn read_backlog(text: &str) -> std::result::Result<BTreeMap<u32, Item
         let number_of_line = index + 1;
         if let Some(number) = numbered(line) {
             let item = items.entry(number).or_default();
-            if !item.block.is_empty() {
+            if let Some((first, _)) = item.block.first() {
                 problems.push(format!(
-                    "TASKS item {number} has two numbered lines (TASKS.md lines {} and {number_of_line})",
-                    item.block[0].0
+                    "TASKS item {number} has two numbered lines (TASKS.md lines {first} and {number_of_line})"
                 ));
             }
             item.block = vec![(number_of_line, (*line).to_string())];
@@ -177,18 +201,16 @@ pub(crate) fn read_backlog(text: &str) -> std::result::Result<BTreeMap<u32, Item
 
 /// The number of a numbered line, `n. …` at the start of the line.
 fn numbered(line: &str) -> Option<u32> {
-    let digits = line.bytes().take_while(u8::is_ascii_digit).count();
-    if digits == 0 || line.get(digits..digits + 2) != Some(". ") {
-        return None;
-    }
-    line.get(..digits)?.parse().ok()
+    let (number, _) = line.split_once(". ")?;
+    strict_number(number)
 }
 
-/// The items an entry's heading names: the numbers before its first `.`, joined by `, ` or
+/// The items an entry's heading names: the numbers before its first `. `, joined by `, ` or
 /// ` and ` (`76 and 80`, `75, 77 and 81`). A step's heading names its item alone (`143, step 3`).
-/// A named task's (`18a`, `S3-6`) names none.
+/// A named task's (`18a`, `S3-6`) names none, and so does a heading that opens with a figure
+/// (`1.5 GHz …`).
 pub(crate) fn entry_numbers(heading: &str) -> Vec<u32> {
-    let Some((lead, _)) = heading.split_once('.') else {
+    let Some((lead, _)) = heading.split_once(". ") else {
         return Vec::new();
     };
     let mut numbers = Vec::new();
@@ -198,7 +220,7 @@ pub(crate) fn entry_numbers(heading: &str) -> Vec<u32> {
         if digits == 0 {
             return numbers;
         }
-        let Some(number) = rest.get(..digits).and_then(|d| d.parse().ok()) else {
+        let Some(number) = rest.get(..digits).and_then(strict_number) else {
             return Vec::new();
         };
         rest = rest.get(digits..).unwrap_or_default();
@@ -243,8 +265,21 @@ impl Reason {
 /// The rows of `## Closed items`: each item's reason, by number.
 pub(crate) fn read_closed(text: &str) -> std::result::Result<BTreeMap<u32, Reason>, Vec<String>> {
     let lines: Vec<&str> = text.lines().collect();
-    let Some(start) = lines.iter().position(|l| *l == CLOSED) else {
-        return Err(vec![format!("TASKS.md has no `{CLOSED}` section")]);
+    let sections: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| **l == CLOSED)
+        .map(|(i, _)| i)
+        .collect();
+    let start = match sections.as_slice() {
+        [] => return Err(vec![format!("TASKS.md has no `{CLOSED}` section")]),
+        [start] => *start,
+        [_, second, ..] => {
+            return Err(vec![format!(
+                "TASKS.md has a second `{CLOSED}` section (line {}); only one is read",
+                second + 1
+            )]);
+        }
     };
     let mut problems = Vec::new();
     let mut closed = BTreeMap::new();
@@ -293,7 +328,7 @@ pub(crate) fn read_closed(text: &str) -> std::result::Result<BTreeMap<u32, Reaso
             ));
             continue;
         };
-        let Ok(number) = item.parse::<u32>() else {
+        let Some(number) = strict_number(item) else {
             problems.push(format!(
                 "a row of `{CLOSED}` whose item is not a number (TASKS.md line {at})"
             ));
@@ -349,18 +384,11 @@ pub(crate) struct Desired {
     pub(crate) state: State,
 }
 
-/// Every item's issue, from `text` (`TASKS.md`), with links into `repository` (`owner/name`).
-/// It refuses, naming every problem: a backlog or closed list it cannot read, a closed row for no
-/// item, an item with no title, a label not in [`LABELS`], private text, and a body over GitHub's
-/// limit.
-pub(crate) fn desired(
-    text: &str,
-    repository: &str,
-) -> std::result::Result<Vec<Desired>, Vec<String>> {
+/// Every item's issue, from `text` (`TASKS.md`). It refuses, naming every problem: a backlog or
+/// closed list it cannot read, a closed row for no item, an item with no title, a label not in
+/// [`LABELS`], private text, and a body over GitHub's limit.
+pub(crate) fn desired(text: &str) -> std::result::Result<Vec<Desired>, Vec<String>> {
     let mut problems = Vec::new();
-    if !is_repository(repository) {
-        problems.push(format!("`{repository}` is not a repository's `owner/name`"));
-    }
     let items = read_backlog(text);
     let closed = read_closed(text);
     let (items, closed) = match (items, closed) {
@@ -390,7 +418,7 @@ pub(crate) fn desired(
         };
         let labels = labels_for(number);
         problems.extend(unknown_labels(number, &labels));
-        let body = body(number, item, repository);
+        let body = body(number, item);
         if body.chars().count() > BODY_LIMIT {
             problems.push(format!(
                 "TASKS item {number}'s issue would be {} characters long, over GitHub's {BODY_LIMIT}",
@@ -502,23 +530,21 @@ fn first_sentence(text: &str) -> &str {
     text
 }
 
+/// The body's fixed lines, after the marker. The link is relative, from the issue's page to
+/// `TASKS.md` on `main`, so that the body names no repository.
+pub(crate) const PREAMBLE: &str = "_Generated from [`docs/engineering/TASKS.md`](../blob/main/docs/engineering/TASKS.md) by `cargo xtask issues` (TASKS item 150). The backlog is the record (CLAUDE.md §79; owner item 367): an edit to this title or text is overwritten at the next push to `main`. Comments are not touched._";
+
 /// The issue's body: the marker, the generator's fixed lines, the item's entries and its text,
 /// with `<` outside code written `&lt;` so that GitHub keeps it.
-pub(crate) fn body(number: u32, item: &Item, repository: &str) -> String {
+pub(crate) fn body(number: u32, item: &Item) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "{MARKER}{number}{MARKER_END}");
-    let _ = writeln!(
-        out,
-        "_Generated from [`docs/engineering/TASKS.md`](https://github.com/{repository}/blob/main/docs/engineering/TASKS.md) \
-         by `cargo xtask issues` (TASKS item 150). The backlog is the record (CLAUDE.md §79; owner \
-         item 367): an edit to this title or text is overwritten at the next push to `main`. \
-         Comments are not touched._"
-    );
-    out.push('\n');
+    out.push_str(PREAMBLE);
+    out.push_str("\n\n");
     if item.entries.is_empty() {
         out.push_str("**Its entries in `TASKS.md`:** none.\n");
     } else {
-        out.push_str("**Its entries in `TASKS.md`, under \"Task contracts\":**\n");
+        out.push_str("**Its entries in `TASKS.md`:**\n");
         for (_, heading) in &item.entries {
             let escaped = escape_outside_code(std::slice::from_ref(heading));
             let _ = writeln!(out, "- {}", escaped.replacen(". ", "\\. ", 1));
@@ -538,7 +564,7 @@ pub(crate) fn body(number: u32, item: &Item, repository: &str) -> String {
 
 /// The lines, joined, with `<` outside inline code and fenced blocks written `&lt;`.
 fn escape_outside_code(lines: &[String]) -> String {
-    let mut fence = false;
+    let mut fence = None;
     let mut out = Vec::new();
     for line in lines {
         let mut escaped = String::new();
@@ -554,15 +580,35 @@ fn escape_outside_code(lines: &[String]) -> String {
     out.join("\n")
 }
 
-/// `line` cut into parts outside code (`false`) and inside it (`true`): inline code spans, and
-/// the lines of a fenced block, whose state `fence` carries from line to line.
-fn segments<'a>(line: &'a str, fence: &mut bool) -> Vec<(bool, &'a str)> {
+/// A fence's opening, as CommonMark has it: three or more backticks or tildes, and for backticks
+/// an info string without one. Its character and length.
+fn fence_opening(line: &str) -> Option<(u8, usize)> {
     let trimmed = line.trim_start();
-    if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-        *fence = !*fence;
+    let first = *trimmed.as_bytes().first()?;
+    if first != b'`' && first != b'~' {
+        return None;
+    }
+    let run = trimmed.bytes().take_while(|b| *b == first).count();
+    if run < 3 || (first == b'`' && trimmed[run..].contains('`')) {
+        return None;
+    }
+    Some((first, run))
+}
+
+/// `line` cut into parts outside code (`false`) and inside it (`true`): inline code spans, and
+/// the lines of a fenced block, whose opening `fence` carries from line to line. A fence closes
+/// on a line of its own character, at least as long, and nothing else.
+fn segments<'a>(line: &'a str, fence: &mut Option<(u8, usize)>) -> Vec<(bool, &'a str)> {
+    if let Some((character, length)) = *fence {
+        let trimmed = line.trim();
+        let run = trimmed.bytes().take_while(|b| *b == character).count();
+        if run >= length && run == trimmed.len() {
+            *fence = None;
+        }
         return vec![(true, line)];
     }
-    if *fence {
+    if let Some(opening) = fence_opening(line) {
+        *fence = Some(opening);
         return vec![(true, line)];
     }
     let bytes = line.as_bytes();
@@ -613,28 +659,8 @@ fn segments<'a>(line: &'a str, fence: &mut bool) -> Vec<(bool, &'a str)> {
 /// the item, the kind of match and its line in `TASKS.md`, never the matched text.
 pub(crate) fn private_text(number: u32, item: &Item) -> Vec<String> {
     let mut problems = Vec::new();
-    let mut fence = false;
-    let lines = item
-        .block
-        .iter()
-        .map(|line| (line, true))
-        .chain(item.entries.iter().map(|line| (line, false)));
-    for ((at, line), in_block) in lines {
-        if !in_block {
-            // Each heading stands alone: no fence of the block reaches it.
-            fence = false;
-        }
-        let outside: String = segments(line, &mut fence)
-            .into_iter()
-            .map(|(code, part)| {
-                if code {
-                    " ".repeat(part.len())
-                } else {
-                    part.to_string()
-                }
-            })
-            .collect();
-        for what in private_kinds(line, &outside) {
+    for (at, line) in item.block.iter().chain(item.entries.iter()) {
+        for what in private_kinds(line) {
             problems.push(format!(
                 "TASKS item {number}'s text names {what} (TASKS.md line {at}); its issue would be public"
             ));
@@ -643,9 +669,9 @@ pub(crate) fn private_text(number: u32, item: &Item) -> Vec<String> {
     problems
 }
 
-/// The kinds of private or outward-facing text in `line`. `outside` is the line with its code
-/// blanked, for the references GitHub links only outside code.
-pub(crate) fn private_kinds(line: &str, outside: &str) -> Vec<&'static str> {
+/// The kinds of private or outward-facing text in `line`. Everything is judged on the raw line,
+/// code included: a code span the scanner and GitHub saw differently must not hide a mention.
+pub(crate) fn private_kinds(line: &str) -> Vec<&'static str> {
     let mut kinds = Vec::new();
     if home_path(line) {
         kinds.push("a home folder's path with an account in it");
@@ -653,7 +679,7 @@ pub(crate) fn private_kinds(line: &str, outside: &str) -> Vec<&'static str> {
     let lower = line.to_ascii_lowercase();
     if lower.contains("side-session-notes")
         || lower.contains("application support/claude")
-        || session_id(line)
+        || hex_after(line, "local_", 8)
     {
         kinds.push("the coordination notes folder or a session's id");
     }
@@ -672,43 +698,65 @@ pub(crate) fn private_kinds(line: &str, outside: &str) -> Vec<&'static str> {
     if key(line) {
         kinds.push("a key or a token");
     }
-    if mention(outside) {
+    if mention(line) {
         kinds.push("an `@` mention, which notifies a person");
     }
-    if reference(outside) {
+    if reference(line) {
         kinds.push("a reference GitHub links to an issue or pull request");
+    }
+    if entity(&lower) {
+        kinds.push(
+            "an HTML character reference, which GitHub may decode into a mention or a reference",
+        );
     }
     kinds
 }
 
-/// `/Users/<x>`, `/home/<x>` or `\Users\<x>`, where `<x>` is not a placeholder.
+/// A home folder's path naming an account: `/Users/<x>`, `/home/<x>`, `\Users\<x>` (in any
+/// case), or the dash-encoded `-Users-<x>-` and `-home-<x>-` that open a path component in Claude
+/// Code's own folders (`projects/-Users-<x>-…`), where `<x>` is not a placeholder. A dash inside
+/// a word (`non-users-list`) opens no path.
 fn home_path(line: &str) -> bool {
-    for marker in ["/Users/", "/home/", "\\Users\\"] {
-        let mut rest = line;
-        while let Some(at) = rest.find(marker) {
-            let after = &rest[at + marker.len()..];
+    let lower = line.to_ascii_lowercase();
+    let bytes = line.as_bytes();
+    for (marker, ends) in [
+        ("/users/", "/\\"),
+        ("/home/", "/\\"),
+        ("\\users\\", "/\\"),
+        ("-users-", "-/"),
+        ("-home-", "-/"),
+    ] {
+        let mut from = 0;
+        while let Some(found) = lower[from..].find(marker) {
+            let at = from + found;
+            let start = at + marker.len();
+            let inside_a_word = marker.starts_with('-')
+                && !(at == 0 || matches!(bytes[at - 1], b'/' | b' ' | b'`' | b'(' | b'\''));
+            if inside_a_word {
+                from = start;
+                continue;
+            }
+            let after = &line[start..];
             let end = after
-                .find(|c: char| {
-                    c == '/' || c == '\\' || c.is_whitespace() || "`'\")],;".contains(c)
-                })
+                .find(|c: char| ends.contains(c) || c.is_whitespace() || "`'\")],;".contains(c))
                 .unwrap_or(after.len());
             if !PLACEHOLDERS.contains(&&after[..end]) {
                 return true;
             }
-            rest = after;
+            from = start;
         }
     }
     false
 }
 
-/// `local_` and eight hexadecimal digits: a Claude Code session's id.
-fn session_id(line: &str) -> bool {
-    line.match_indices("local_").any(|(at, _)| {
-        let hex = line[at + 6..]
+/// `prefix` followed by at least `length` hexadecimal digits.
+fn hex_after(line: &str, prefix: &str, length: usize) -> bool {
+    line.match_indices(prefix).any(|(at, _)| {
+        line[at + prefix.len()..]
             .bytes()
             .take_while(u8::is_ascii_hexdigit)
-            .count();
-        hex >= 8
+            .count()
+            >= length
     })
 }
 
@@ -828,7 +876,7 @@ fn ipv6(line: &str) -> bool {
         })
 }
 
-/// The shapes of keys and tokens.
+/// The shapes of keys and tokens: a PEM private key, GitHub's tokens, and other services' keys.
 fn key(line: &str) -> bool {
     if line.contains("PRIVATE KEY") || line.contains("github_pat_") {
         return true;
@@ -842,40 +890,54 @@ fn key(line: &str) -> bool {
                 >= length
         })
     };
-    after("ghp_", 20, u8::is_ascii_alphanumeric)
-        || after("gho_", 20, u8::is_ascii_alphanumeric)
-        || after("ghs_", 20, u8::is_ascii_alphanumeric)
+    let word = |b: &u8| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-';
+    ["ghp_", "gho_", "ghs_", "ghu_", "ghr_"]
+        .iter()
+        .any(|p| after(p, 20, u8::is_ascii_alphanumeric))
         || after("AKIA", 16, |b| b.is_ascii_uppercase() || b.is_ascii_digit())
+        || after("AIza", 30, word)
+        || after("sk-ant-", 20, word)
+        || after("glpat-", 20, word)
+        || ["xoxa-", "xoxb-", "xoxp-"]
+            .iter()
+            .any(|p| after(p, 10, word))
 }
 
-/// `@name` outside code, not inside a word: GitHub notifies `name`.
-fn mention(outside: &str) -> bool {
-    let bytes = outside.as_bytes();
+/// `@name`, not after a letter, digit or `_`: GitHub notifies `name`. An email's `@` comes after
+/// its local part, and is no mention.
+fn mention(line: &str) -> bool {
+    let bytes = line.as_bytes();
     bytes.iter().enumerate().any(|(at, b)| {
         *b == b'@'
-            && (at == 0 || !(is_local_part(bytes[at - 1]) || bytes[at - 1] == b'/'))
+            && (at == 0 || !(bytes[at - 1].is_ascii_alphanumeric() || bytes[at - 1] == b'_'))
             && bytes.get(at + 1).is_some_and(u8::is_ascii_alphanumeric)
     })
 }
 
-/// What GitHub turns into a link to an issue or pull request, outside code: `#12`,
-/// `owner/repo#12`, `GH-12`, and a URL of an issue or pull request on github.com.
-fn reference(outside: &str) -> bool {
-    let bytes = outside.as_bytes();
+/// What GitHub turns into a link to an issue or pull request: `#12`, `owner/repo#12`, `GH-12`,
+/// and a URL of an issue or pull request on github.com.
+fn reference(line: &str) -> bool {
+    let bytes = line.as_bytes();
     let hash = bytes.iter().enumerate().any(|(at, b)| {
         *b == b'#'
             && bytes.get(at + 1).is_some_and(u8::is_ascii_digit)
             && (at == 0 || bytes[at - 1] != b'&')
     });
-    let gh = outside.match_indices("GH-").any(|(at, _)| {
+    let gh = line.match_indices("GH-").any(|(at, _)| {
         (at == 0 || !bytes[at - 1].is_ascii_alphanumeric())
             && bytes.get(at + 3).is_some_and(u8::is_ascii_digit)
     });
-    let url = outside.match_indices("github.com/").any(|(at, _)| {
-        let path = outside[at..].split_whitespace().next().unwrap_or_default();
+    let url = line.match_indices("github.com/").any(|(at, _)| {
+        let path = line[at..].split_whitespace().next().unwrap_or_default();
         path.contains("/issues/") || path.contains("/pull/")
     });
     hash || gh || url
+}
+
+/// An HTML character reference that can stand for `@` or `#`: any numeric one (`&#64;`,
+/// `&#x23;`), and the named `&commat;` and `&num;`. `lower` is the line in lower case.
+fn entity(lower: &str) -> bool {
+    lower.contains("&#") || lower.contains("&commat;") || lower.contains("&num;")
 }
 
 // ------------------------------------------------------------------ GitHub's issues
@@ -892,31 +954,45 @@ pub(crate) struct Existing {
     pub(crate) labels: Vec<String>,
 }
 
-/// What a listing of a repository's issues holds: this tool's issues, and how many entries it
-/// left alone, as a person's issue that carries the marker.
+/// What a listing of a repository's issues holds: this tool's issues, and what it left alone.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Listing {
     pub(crate) ours: Vec<Existing>,
+    /// Issues a person opened that carry the marker.
     pub(crate) people_with_marker: usize,
+    /// Pull requests, which the issues endpoint also returns.
     pub(crate) pull_requests: usize,
+    /// This tool's issues closed as duplicates.
+    pub(crate) duplicates: usize,
+    /// The bot's issues whose title starts `TASKS ` and whose marker is gone.
+    pub(crate) unmarked: Vec<u64>,
+    /// Every issue number read, so that an entry a page repeats is read once.
+    pub(crate) seen: BTreeSet<u64>,
 }
 
 /// The item a body's marker names.
 fn marker_item(body: &str) -> Option<u32> {
     let rest = body.strip_prefix(MARKER)?;
     let (number, _) = rest.split_once(MARKER_END)?;
-    number.parse().ok()
+    strict_number(number)
 }
 
-/// Reads one page of `GET /repos/{repository}/issues`. Pull requests, which the endpoint also
-/// returns (each with a `pull_request` key), are skipped.
+/// Reads one page of `GET /repos/{repository}/issues`. It skips pull requests (an object under
+/// `pull_request`), an entry an earlier page held, and this tool's issues closed as duplicates.
 pub(crate) fn read_issues(page: &str, listing: &mut Listing) -> Result<usize> {
     let value = Json::parse(page).map_err(|e| format!("GitHub's list of issues: {e}"))?;
     let entries = value
         .as_array()
         .ok_or("GitHub's list of issues is not an array")?;
     for entry in entries {
-        if entry.get("pull_request").is_some() {
+        let number = entry
+            .get("number")
+            .and_then(Json::as_u64)
+            .ok_or("an entry in GitHub's list without a number")?;
+        if !listing.seen.insert(number) {
+            continue;
+        }
+        if matches!(entry.get("pull_request"), Some(Json::Object(_))) {
             listing.pull_requests += 1;
             continue;
         }
@@ -924,37 +1000,43 @@ pub(crate) fn read_issues(page: &str, listing: &mut Listing) -> Result<usize> {
             Some(Json::String(body)) => body.as_str(),
             _ => "",
         };
-        let Some(item) = marker_item(body) else {
-            continue;
-        };
         let author = entry
             .get("user")
             .and_then(|u| u.get("login"))
             .and_then(Json::as_str)
             .unwrap_or("");
-        if author != BOT {
-            listing.people_with_marker += 1;
-            continue;
-        }
-        let number = entry
-            .get("number")
-            .and_then(Json::as_u64)
-            .ok_or("an issue in GitHub's list without a number")?;
         let title = entry
             .get("title")
             .and_then(Json::as_str)
             .ok_or_else(|| format!("issue {number} in GitHub's list without a title"))?;
+        let Some(item) = marker_item(body) else {
+            if author == BOT && title.starts_with("TASKS ") {
+                listing.unmarked.push(number);
+            }
+            continue;
+        };
+        if author != BOT {
+            listing.people_with_marker += 1;
+            continue;
+        }
         let open = match entry.get("state").and_then(Json::as_str) {
             Some("open") => true,
             Some("closed") => false,
             _ => return Err(format!("issue {number} in GitHub's list with no state")),
         };
+        if !open && entry.get("state_reason").and_then(Json::as_str) == Some("duplicate") {
+            listing.duplicates += 1;
+            continue;
+        }
         let labels = entry
             .get("labels")
             .and_then(Json::as_array)
             .unwrap_or(&[])
             .iter()
-            .filter_map(|l| l.get("name").and_then(Json::as_str).map(str::to_string))
+            .filter_map(|l| match l {
+                Json::String(name) => Some(name.clone()),
+                _ => l.get("name").and_then(Json::as_str).map(str::to_string),
+            })
             .collect();
         listing.ours.push(Existing {
             number,
@@ -987,8 +1069,26 @@ pub(crate) fn read_labels(page: &str, names: &mut BTreeSet<String>) -> Result<us
 /// One write.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Change {
+    /// A new issue for an open item.
     Create(Desired),
+    /// One of this tool's issues: its title, body or state.
     Edit(Edit),
+    /// Labels added to one of this tool's issues, through the endpoint that only adds.
+    Label {
+        number: u64,
+        item: u32,
+        add: Vec<String>,
+    },
+}
+
+impl Change {
+    fn item(&self) -> u32 {
+        match self {
+            Self::Create(want) => want.item,
+            Self::Edit(edit) => edit.item,
+            Self::Label { item, .. } => *item,
+        }
+    }
 }
 
 /// The fields of one of this tool's issues that change, and why.
@@ -998,7 +1098,6 @@ pub(crate) struct Edit {
     pub(crate) item: u32,
     pub(crate) title: Option<String>,
     pub(crate) body: Option<String>,
-    pub(crate) labels: Option<Vec<String>>,
     pub(crate) state: Option<State>,
     pub(crate) why: Vec<&'static str>,
 }
@@ -1024,7 +1123,7 @@ pub(crate) fn plan(
         .map(|(item, issues)| {
             let numbers: Vec<String> = issues.iter().map(|i| format!("#{}", i.number)).collect();
             format!(
-                "TASKS item {item} has {} generated issues ({}): close all but one, and run again",
+                "TASKS item {item} has {} generated issues ({}): close all but one as a duplicate, which this tool then leaves alone, and run again",
                 issues.len(),
                 numbers.join(", ")
             )
@@ -1056,17 +1155,6 @@ pub(crate) fn plan(
             edit.body = Some(want.body.clone());
             edit.why.push("its text changed in TASKS.md");
         }
-        if !want.labels.iter().all(|l| issue.labels.contains(l)) {
-            let mut labels = issue.labels.clone();
-            labels.extend(
-                want.labels
-                    .iter()
-                    .filter(|l| !issue.labels.contains(*l))
-                    .cloned(),
-            );
-            edit.labels = Some(labels);
-            edit.why.push("it lacks its label");
-        }
         match (want.state, issue.open) {
             (State::Open, false) => {
                 edit.state = Some(State::Open);
@@ -1081,6 +1169,19 @@ pub(crate) fn plan(
         }
         if !edit.why.is_empty() {
             edits.push(Change::Edit(edit));
+        }
+        let add: Vec<String> = want
+            .labels
+            .iter()
+            .filter(|l| !issue.labels.iter().any(|h| h.eq_ignore_ascii_case(l)))
+            .cloned()
+            .collect();
+        if !add.is_empty() {
+            edits.push(Change::Label {
+                number: issue.number,
+                item: want.item,
+                add,
+            });
         }
     }
     for (item, issues) in &by_item {
@@ -1124,9 +1225,6 @@ pub(crate) fn request(change: &Change) -> (&'static str, String, String) {
             if let Some(body) = &edit.body {
                 fields.push(("body".into(), Json::String(body.clone())));
             }
-            if let Some(labels) = &edit.labels {
-                fields.push(("labels".into(), strings(labels)));
-            }
             match edit.state {
                 Some(State::Open) => {
                     fields.push(("state".into(), Json::String("open".into())));
@@ -1144,10 +1242,15 @@ pub(crate) fn request(change: &Change) -> (&'static str, String, String) {
                 Json::Object(fields).to_text(),
             )
         }
+        Change::Label { number, add, .. } => (
+            "POST",
+            format!("issues/{number}/labels"),
+            Json::Object(vec![("labels".into(), strings(add))]).to_text(),
+        ),
     }
 }
 
-/// The plan as text, for the log: each change in full, then the counts.
+/// The plan as text, for the log: each change in full.
 pub(crate) fn describe(changes: &[Change]) -> String {
     let mut out = String::new();
     for change in changes {
@@ -1169,9 +1272,6 @@ pub(crate) fn describe(changes: &[Change]) -> String {
                 if let Some(title) = &edit.title {
                     let _ = writeln!(out, "title: {title}");
                 }
-                if let Some(labels) = &edit.labels {
-                    let _ = writeln!(out, "labels: {}", labels.join(", "));
-                }
                 if let Some(body) = &edit.body {
                     let _ = writeln!(
                         out,
@@ -1180,6 +1280,13 @@ pub(crate) fn describe(changes: &[Change]) -> String {
                     );
                 }
                 out.push('\n');
+            }
+            Change::Label { number, item, add } => {
+                let _ = writeln!(
+                    out,
+                    "=== label: #{number} (TASKS {item}) ===\nadd: {}\n",
+                    add.join(", ")
+                );
             }
         }
     }
@@ -1192,11 +1299,15 @@ pub(crate) fn summary(changes: &[Change]) -> String {
         .iter()
         .filter(|c| matches!(c, Change::Create(_)))
         .count();
+    let labels = changes
+        .iter()
+        .filter(|c| matches!(c, Change::Label { .. }))
+        .count();
     let edits: Vec<&Edit> = changes
         .iter()
         .filter_map(|c| match c {
             Change::Edit(edit) => Some(edit),
-            Change::Create(_) => None,
+            _ => None,
         })
         .collect();
     let closes = edits
@@ -1208,7 +1319,7 @@ pub(crate) fn summary(changes: &[Change]) -> String {
         .filter(|e| e.state == Some(State::Open))
         .count();
     format!(
-        "{creates} to create, {} to edit ({closes} closing, {reopens} reopening)",
+        "{creates} to create, {} to edit ({closes} closing, {reopens} reopening), {labels} to label",
         edits.len()
     )
 }
@@ -1226,8 +1337,8 @@ pub(crate) trait Api {
     fn pause(&mut self, how_long: Duration);
 }
 
-/// Every page of a listing: `path` and `&per_page=100&page=n`, until a page holds fewer than
-/// 100.
+/// Every page of a listing: `path` and `per_page=100&page=n`, until a page holds fewer than
+/// 100, and no more than [`PAGES`] pages.
 fn read_pages(
     api: &mut dyn Api,
     path: &str,
@@ -1245,7 +1356,8 @@ fn read_pages(
     ))
 }
 
-/// GitHub's issues in `repository`, open and closed, and its labels.
+/// GitHub's issues in `repository`, open and closed, oldest first (so that an issue opened while
+/// the pages are read joins the end, and moves no other), and its labels.
 pub(crate) fn read_live(
     api: &mut dyn Api,
     repository: &str,
@@ -1253,7 +1365,7 @@ pub(crate) fn read_live(
     let mut listing = Listing::default();
     read_pages(
         api,
-        &format!("repos/{repository}/issues?state=all&"),
+        &format!("repos/{repository}/issues?state=all&sort=created&direction=asc&"),
         |page| read_issues(page, &mut listing),
     )?;
     let mut labels = BTreeSet::new();
@@ -1270,7 +1382,8 @@ pub(crate) fn missing_labels(changes: &[Change], labels: &BTreeSet<String>) -> V
     for change in changes {
         let names = match change {
             Change::Create(want) => Some(&want.labels),
-            Change::Edit(edit) => edit.labels.as_ref(),
+            Change::Label { add, .. } => Some(add),
+            Change::Edit(_) => None,
         };
         used.extend(names.into_iter().flatten().map(String::as_str));
     }
@@ -1281,17 +1394,22 @@ pub(crate) fn missing_labels(changes: &[Change], labels: &BTreeSet<String>) -> V
 }
 
 /// Makes the changes, [`PACE`] apart, at most [`CAP`] of them, stopping at the first error. It
-/// returns how many it made.
-pub(crate) fn apply(api: &mut dyn Api, repository: &str, changes: &[Change]) -> Result<usize> {
-    let mut made = 0;
-    for change in changes.iter().take(CAP) {
+/// returns the items it wrote to.
+pub(crate) fn apply(
+    api: &mut dyn Api,
+    repository: &str,
+    changes: &[Change],
+) -> Result<BTreeSet<u32>> {
+    let mut written = BTreeSet::new();
+    let runs = changes.len().min(CAP);
+    for (made, change) in changes.iter().take(CAP).enumerate() {
         if made > 0 {
             api.pause(PACE);
         }
         let (method, path, body) = request(change);
         let answer = api
             .send(method, &format!("repos/{repository}/{path}"), &body)
-            .map_err(|e| format!("{e} (after {made} of {} writes)", changes.len()))?;
+            .map_err(|e| format!("{e} (after {made} of the {runs} writes this run makes)"))?;
         let number = Json::parse(&answer)
             .ok()
             .and_then(|a| a.get("number").and_then(Json::as_u64));
@@ -1302,22 +1420,123 @@ pub(crate) fn apply(api: &mut dyn Api, repository: &str, changes: &[Change]) -> 
                     want.item
                 );
             }
-            (Change::Edit(edit), _) => {
-                println!(
-                    "xtask: issues: edited #{} (TASKS item {})",
-                    edit.number, edit.item
-                );
-            }
             (Change::Create(want), None) => {
                 println!(
                     "xtask: issues: created an issue for TASKS item {}",
                     want.item
                 );
             }
+            (Change::Edit(edit), _) => {
+                println!(
+                    "xtask: issues: edited #{} (TASKS item {})",
+                    edit.number, edit.item
+                );
+            }
+            (Change::Label { number, item, .. }, _) => {
+                println!("xtask: issues: labelled #{number} (TASKS item {item})");
+            }
         }
-        made += 1;
+        written.insert(change.item());
     }
-    Ok(made)
+    Ok(written)
+}
+
+/// The commit `main` points at, from `GET /repos/{repository}/git/ref/heads/main`.
+fn main_tip(api: &mut dyn Api, repository: &str) -> Result<String> {
+    let answer = api.get(&format!("repos/{repository}/git/ref/heads/main"))?;
+    Json::parse(&answer)
+        .ok()
+        .and_then(|a| {
+            a.get("object")
+                .and_then(|o| o.get("sha"))
+                .and_then(Json::as_str)
+                .map(str::to_string)
+        })
+        .ok_or_else(|| "GitHub's answer for `main` holds no commit".into())
+}
+
+/// What one live run did, for the log and the job's summary.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Report {
+    pub(crate) changes: Vec<Change>,
+    pub(crate) line: String,
+    pub(crate) written: BTreeSet<u32>,
+}
+
+/// The live modes' whole sequence over `api`: plan `text` against GitHub's issues, refuse a
+/// listing it cannot trust and labels GitHub lacks, and with `head` (the run's commit, `--apply`)
+/// write the plan while `head` is still `main`'s tip, then read and plan again and fail if a
+/// write did not stick.
+pub(crate) fn live_with(
+    api: &mut dyn Api,
+    repository: &str,
+    text: &str,
+    head: Option<&str>,
+) -> Result<Report> {
+    let desired = desired(text).map_err(refused)?;
+    let (listing, labels) = read_live(api, repository)?;
+    if !listing.unmarked.is_empty() {
+        let numbers: Vec<String> = listing.unmarked.iter().map(|n| format!("#{n}")).collect();
+        return Err(format!(
+            "issues: the bot's issues {} have a TASKS title and no marker, as if a person edited it out; put the marker back, or close them as duplicates, and nothing was sent",
+            numbers.join(", ")
+        ));
+    }
+    let changes = plan(&desired, &listing.ours).map_err(refused)?;
+    let missing = missing_labels(&changes, &labels);
+    if !missing.is_empty() {
+        return Err(format!(
+            "issues: GitHub has no label {}; a write naming one could create it, so nothing was sent",
+            missing
+                .iter()
+                .map(|l| format!("`{l}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    let line = format!(
+        "{} generated issues on GitHub; left alone: {} pull requests, {} issues a person opened with the marker, {} closed as duplicates; the plan: {}",
+        listing.ours.len(),
+        listing.pull_requests,
+        listing.people_with_marker,
+        listing.duplicates,
+        summary(&changes)
+    );
+    let Some(head) = head else {
+        return Ok(Report {
+            changes,
+            line,
+            written: BTreeSet::new(),
+        });
+    };
+    let tip = main_tip(api, repository)?;
+    if tip != head {
+        return Err(format!(
+            "issues: main has moved on from this run's commit; the newer run writes, and nothing was sent (main is at {}, this run at {})",
+            tip.get(..12).unwrap_or(tip.as_str()),
+            head.get(..12).unwrap_or(head)
+        ));
+    }
+    let written = apply(api, repository, &changes)?;
+    let (after, _) = read_live(api, repository)?;
+    let again = plan(&desired, &after.ours).map_err(refused)?;
+    let unkept: BTreeSet<u32> = again
+        .iter()
+        .map(Change::item)
+        .filter(|item| written.contains(item))
+        .collect();
+    if !unkept.is_empty() {
+        let items: Vec<String> = unkept.iter().map(u32::to_string).collect();
+        return Err(format!(
+            "issues: GitHub did not keep what was written for TASKS items {}: the next run would write them again",
+            items.join(", ")
+        ));
+    }
+    Ok(Report {
+        changes,
+        line,
+        written,
+    })
 }
 
 /// The `gh` preinstalled on GitHub's runner, as a client of the REST API: it reads the job's token
@@ -1386,6 +1605,104 @@ impl Api for Gh {
     }
 }
 
+// ------------------------------------------------------------------ the workflow
+
+/// The workflow's lines that must stand as they are, each with what it holds.
+const WORKFLOW_LINES: &[(&str, &str)] = &[
+    (
+        "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n\npermissions: {}\n",
+        "the triggers, a push to `main` and a run by hand, and no permission by default",
+    ),
+    (
+        "concurrency:\n  group: issues\n  cancel-in-progress: false\n",
+        "one run at a time, in order",
+    ),
+    (
+        "    permissions:\n      contents: read\n      issues: read\n",
+        "`plan`'s permissions",
+    ),
+    (
+        "    if: vars.ORIGIN_ISSUES_APPLY == 'true' && github.ref == 'refs/heads/main' && github.event.repository.fork == false\n",
+        "`apply`'s conditions",
+    ),
+    (
+        "    permissions:\n      contents: read\n      issues: write\n",
+        "`apply`'s permissions",
+    ),
+];
+
+/// What in `text` (`.github/workflows/issues.yml`) lets the job write beyond its rules: a change
+/// to its triggers, permissions, concurrency or `apply`'s conditions, a second `issues: write`,
+/// a write permission of another kind, an expression in a `run:` line, an action not pinned by
+/// commit, or the token where the build runs.
+pub(crate) fn workflow_problems(text: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (lines, what) in WORKFLOW_LINES {
+        if text.matches(lines).count() != 1 {
+            problems.push(format!("{WORKFLOW} no longer holds, once, {what}"));
+        }
+    }
+    let apply_at = text.find("\n  apply:\n");
+    let mut offset = 0;
+    let mut writes = Vec::new();
+    for line in text.split_inclusive('\n') {
+        if line.trim() == "issues: write" {
+            writes.push(offset);
+        }
+        offset += line.len();
+    }
+    if writes.len() != 1 || apply_at.is_none_or(|apply| writes[0] < apply) {
+        problems.push(format!(
+            "{WORKFLOW} must grant `issues: write` once, to `apply` alone"
+        ));
+    }
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with('#') {
+            continue;
+        }
+        let setting = trimmed.split_once(':').map(|(k, v)| (k.trim(), v.trim()));
+        if let Some((name, "write")) = setting
+            && name != "issues"
+        {
+            problems.push(format!("{WORKFLOW} grants `{name}: write`"));
+        }
+        if (trimmed.starts_with("run:") || trimmed.starts_with("- run:")) && line.contains("${{") {
+            problems.push(format!("{WORKFLOW} puts an expression in a `run:` line"));
+        }
+        if let Some(action) = trimmed
+            .strip_prefix("- uses: ")
+            .or_else(|| trimmed.strip_prefix("uses: "))
+        {
+            let pinned = action.split_once('@').is_some_and(|(_, at)| {
+                let sha = at.split_whitespace().next().unwrap_or_default();
+                sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())
+            });
+            if !pinned {
+                problems.push(format!("{WORKFLOW} uses an action not pinned by commit"));
+            }
+        }
+    }
+    // Each job builds xtask in a step of its own, and only then sets the token, so that no
+    // compiler runs with it: build, token, build, token.
+    let mut steps: Vec<(usize, bool)> = text
+        .match_indices("run: cargo --locked build --package xtask")
+        .map(|(at, _)| (at, true))
+        .chain(
+            text.match_indices("GH_TOKEN: ${{ github.token }}")
+                .map(|(at, _)| (at, false)),
+        )
+        .collect();
+    steps.sort_unstable();
+    let order: Vec<bool> = steps.iter().map(|(_, build)| *build).collect();
+    if order != [true, false, true, false] {
+        problems.push(format!(
+            "{WORKFLOW} must build xtask in a step of its own in each job, before the step that holds the token"
+        ));
+    }
+    problems
+}
+
 // ------------------------------------------------------------------ the commands
 
 fn backlog_text() -> Result<String> {
@@ -1404,40 +1721,11 @@ fn refused(problems: Vec<String>) -> String {
     refusals("issues (nothing was sent)", &problems)
 }
 
-/// The repository the dry run's links name: `GITHUB_REPOSITORY`, else the `origin` remote's
-/// `github.com` URL, as `git config` gives it. Nothing is contacted.
-fn dry_run_repository() -> Result<String> {
-    if let Ok(repository) = std::env::var("GITHUB_REPOSITORY") {
-        return Ok(repository);
-    }
-    let output = Command::new("git")
-        .args(["config", "--get", "remote.origin.url"])
-        .current_dir(repo_root())
-        .output()
-        .map_err(|e| format!("cannot run git: {e}"))?;
-    let url = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    remote_repository(&url).ok_or_else(|| {
-        "the dry run names the repository from GITHUB_REPOSITORY or the `origin` remote, and found neither".into()
-    })
-}
-
-/// `owner/name` from a `github.com` remote's URL.
-pub(crate) fn remote_repository(url: &str) -> Option<String> {
-    let path = url
-        .strip_prefix("https://github.com/")
-        .or_else(|| url.strip_prefix("git@github.com:"))
-        .or_else(|| url.strip_prefix("ssh://git@github.com/"))?;
-    let path = path.trim_end_matches('/');
-    let path = path.strip_suffix(".git").unwrap_or(path);
-    is_repository(path).then(|| path.to_string())
-}
-
 /// `cargo xtask issues`: the dry run. It prints every issue the first apply would create, as if
 /// GitHub held none of this tool's issues, and sends nothing.
 pub(crate) fn dry_run() -> Result {
     let text = backlog_text()?;
-    let repository = dry_run_repository()?;
-    let desired = desired(&text, &repository).map_err(refused)?;
+    let desired = desired(&text).map_err(refused)?;
     let changes = plan(&desired, &[]).map_err(refused)?;
     print!("{}", describe(&changes));
     let closed = desired
@@ -1452,17 +1740,36 @@ pub(crate) fn dry_run() -> Result {
     Ok(())
 }
 
-/// The live modes' guard, given `GITHUB_ACTIONS` and `GITHUB_REPOSITORY`: GitHub Actions, and
-/// the repository it names. It guards against a mistake and is no security boundary, since anyone
-/// can set the variable; the repository variable `ORIGIN_ISSUES_APPLY` and the job's
-/// `issues: write` are the boundaries.
-pub(crate) fn guard(actions: Option<&str>, repository: Option<&str>) -> Result<String> {
-    if actions != Some("true") {
+/// What the live modes' guard reads of the environment. Of the token, only whether it has the
+/// shape of an Actions installation token.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Environment<'a> {
+    pub(crate) actions: Option<&'a str>,
+    pub(crate) repository: Option<&'a str>,
+    pub(crate) installation_token: bool,
+    pub(crate) host_set: bool,
+}
+
+/// The live modes' guard: GitHub Actions, the repository it names, an installation token for
+/// `gh` and no other host. It guards against a mistake, such as `gh` falling back to a person's
+/// stored login. It is no security boundary, since anyone can set the variables: the repository
+/// variable `ORIGIN_ISSUES_APPLY`, the job's `issues: write` and the workflow file are the
+/// boundaries.
+pub(crate) fn guard(environment: Environment<'_>) -> Result<String> {
+    if environment.actions != Some("true") {
         return Err("issues: --plan-live and --apply run only in the CI job (.github/workflows/issues.yml); \
                     a session runs only the dry run, `cargo xtask issues`"
             .into());
     }
-    let repository = repository.ok_or("issues: GITHUB_REPOSITORY is not set")?;
+    if !environment.installation_token || environment.host_set {
+        return Err(
+            "issues: GH_TOKEN must hold the job's own token and GH_HOST must be unset, so that gh uses no stored login"
+                .into(),
+        );
+    }
+    let repository = environment
+        .repository
+        .ok_or("issues: GITHUB_REPOSITORY is not set")?;
     if !is_repository(repository) {
         return Err(format!(
             "issues: `{repository}` is not a repository's `owner/name`"
@@ -1475,57 +1782,50 @@ pub(crate) fn guard(actions: Option<&str>, repository: Option<&str>) -> Result<S
 pub(crate) fn live(write: bool) -> Result {
     let actions = std::env::var("GITHUB_ACTIONS").ok();
     let repository = std::env::var("GITHUB_REPOSITORY").ok();
-    let repository = guard(actions.as_deref(), repository.as_deref())?;
+    let installation_token = std::env::var("GH_TOKEN").is_ok_and(|t| t.starts_with("ghs_"));
+    let host_set = std::env::var_os("GH_HOST").is_some();
+    let repository = guard(Environment {
+        actions: actions.as_deref(),
+        repository: repository.as_deref(),
+        installation_token,
+        host_set,
+    })?;
+    let head = if write {
+        Some(std::env::var("GITHUB_SHA").map_err(|_| "issues: GITHUB_SHA is not set")?)
+    } else {
+        None
+    };
     let text = backlog_text()?;
-    let desired = desired(&text, &repository).map_err(refused)?;
-    let mut gh = Gh;
-    let (listing, labels) = read_live(&mut gh, &repository)?;
-    let changes = plan(&desired, &listing.ours).map_err(refused)?;
-    let missing = missing_labels(&changes, &labels);
-    if !missing.is_empty() {
-        return Err(format!(
-            "issues: GitHub has no label {}; a write naming one could create it, so nothing was sent",
-            missing
-                .iter()
-                .map(|l| format!("`{l}`"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
-    }
-    print!("{}", describe(&changes));
-    let line = format!(
-        "{} generated issues on GitHub; {} pull requests and {} issues a person opened with the marker left alone; the plan: {}",
-        listing.ours.len(),
-        listing.pull_requests,
-        listing.people_with_marker,
-        summary(&changes)
-    );
-    println!("xtask: issues: {line}");
-    step_summary(&changes, &line);
-    if !write {
+    let report = live_with(&mut Gh, &repository, &text, head.as_deref())?;
+    print!("{}", describe(&report.changes));
+    println!("xtask: issues: {}", report.line);
+    step_summary(&report);
+    if write {
+        let left = report.changes.len().saturating_sub(CAP);
+        println!(
+            "xtask: issues: wrote to {} items, and read them back as written{}",
+            report.written.len(),
+            if left > 0 {
+                format!(
+                    "; {left} writes left for the next run (a push to main, or a run of the workflow by hand)"
+                )
+            } else {
+                String::new()
+            }
+        );
+    } else {
         println!("xtask: issues: the plan only; nothing was sent");
-        return Ok(());
     }
-    let made = apply(&mut gh, &repository, &changes)?;
-    let left = changes.len() - made;
-    println!(
-        "xtask: issues: {made} writes made{}",
-        if left > 0 {
-            format!("; {left} left for the next run (at most {CAP} a run)")
-        } else {
-            String::new()
-        }
-    );
     Ok(())
 }
 
 /// The plan's counts and each change's title, in the job's summary page.
-fn step_summary(changes: &[Change], line: &str) {
+fn step_summary(report: &Report) {
     let Ok(path) = std::env::var("GITHUB_STEP_SUMMARY") else {
         return;
     };
-    let mut text = format!("### Issues from the backlog\n\n{line}\n\n");
-    for change in changes {
+    let mut text = format!("### Issues from the backlog\n\n{}\n\n", report.line);
+    for change in &report.changes {
         match change {
             Change::Create(want) => {
                 let _ = writeln!(text, "- create: {}", want.title);
@@ -1539,6 +1839,9 @@ fn step_summary(changes: &[Change], line: &str) {
                     edit.why.join("; ")
                 );
             }
+            Change::Label { number, item, add } => {
+                let _ = writeln!(text, "- label #{number} (TASKS {item}): {}", add.join(", "));
+            }
         }
     }
     if let Ok(mut file) = std::fs::OpenOptions::new().append(true).open(path) {
@@ -1547,17 +1850,27 @@ fn step_summary(changes: &[Change], line: &str) {
 }
 
 /// `cargo xtask check`'s gate (ruling Q4): the dry run's planner on the tree's `TASKS.md`, so
-/// that `main` never holds a backlog CI cannot plan, or text a public issue must not hold.
+/// that `main` never holds a backlog CI cannot plan, or text a public issue must not hold; and
+/// the workflow held to its rules.
 pub(crate) fn gate() -> Result {
     let text = backlog_text()?;
-    let desired = desired(&text, GATE_REPOSITORY)
-        .map_err(|p| refusals("issues gate (TASKS item 150)", &p))?;
+    let desired = desired(&text).map_err(|p| refusals("issues gate (TASKS item 150)", &p))?;
+    let path = repo_root().join(WORKFLOW);
+    let workflow = std::fs::read_to_string(&path)
+        .map_err(|e| format!("issues gate: cannot read {}: {e}", path.display()))?;
+    let problems = workflow_problems(&workflow);
+    if !problems.is_empty() {
+        return Err(format!(
+            "issues gate (TASKS item 150): {}",
+            problems.join("\n  ")
+        ));
+    }
     let closed = desired
         .iter()
         .filter(|d| matches!(d.state, State::Closed(_)))
         .count();
     println!(
-        "xtask: issues gate (TASKS item 150): {} items in TASKS.md, {closed} closed by `{CLOSED}` and {} open; every title and body under GitHub's limits, with labels that exist, and naming no home folder's path, notes folder, address or key, nor any person or issue",
+        "xtask: issues gate (TASKS item 150): {} items in TASKS.md, {closed} closed by `{CLOSED}` and {} open; every title and body under GitHub's limits, with labels that exist, and naming no home folder's path, notes folder, address or key, nor any person or issue; {WORKFLOW} holds its triggers, permissions and conditions",
         desired.len(),
         desired.len() - closed
     );

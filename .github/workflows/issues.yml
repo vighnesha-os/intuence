@@ -3,15 +3,23 @@
 # item should have; TASKS.md stays the record, and nobody edits a generated issue by hand.
 #
 # - `plan` runs on every push to `main`. It reads GitHub's issues and labels with `issues: read`
-#   and prints the plan: every issue it would create, edit, close or reopen. It writes nothing.
-# - `apply` writes the plan, with the workflow's own token and `issues: write`, nothing more. It
-#   runs only once the owner has set the repository variable ORIGIN_ISSUES_APPLY to `true`
-#   (Settings, then Secrets and variables, then Actions, then Variables), after reading `plan`'s
-#   output. Unsetting it stops the writes, with no change here. Nothing in the repository sets it.
+#   and prints the plan: every issue it would create, edit, close, reopen or label. It writes
+#   nothing.
+# - `apply` writes the plan, with the workflow's own token and `issues: write`, nothing more, and
+#   then reads GitHub back. It runs only once the owner has set the repository variable
+#   ORIGIN_ISSUES_APPLY to `true` (Settings, then Secrets and variables, then Actions, then
+#   Variables), after reading `plan`'s output. Unsetting it stops the writes, with no change here.
+#   Nothing in the repository sets it. `apply` writes only while its commit is still `main`'s tip.
+# - Runs go one at a time, in order; a newer run waiting replaces an older one that waits.
 #
-# Both reach the REST API through the `gh` on GitHub's runner, used only as an API client that
-# holds the job's token (`GH_TOKEN`), never a person's login. No session runs either mode: the
-# development Mac runs only the dry run, `cargo xtask issues`.
+# This file is one of the boundaries: a branch's copy, pushed or run by hand, could grant itself
+# more. `cargo xtask check` (`issues-gate`) holds the copy on `main` to these triggers,
+# permissions and conditions.
+#
+# Both jobs reach the REST API through the `gh` on GitHub's runner, used only as an API client
+# that holds the job's token (`GH_TOKEN`), never a person's login. Each builds xtask in a step
+# without the token first. No session runs either mode: the development Mac runs only the dry
+# run, `cargo xtask issues`.
 name: issues from the backlog
 
 on:
@@ -20,6 +28,10 @@ on:
   workflow_dispatch:
 
 permissions: {}
+
+concurrency:
+  group: issues
+  cancel-in-progress: false
 
 jobs:
   plan:
@@ -36,6 +48,8 @@ jobs:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
+      - name: Build xtask, without the token
+        run: cargo --locked build --package xtask
       - name: The plan against GitHub's issues
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,10 +61,6 @@ jobs:
     if: vars.ORIGIN_ISSUES_APPLY == 'true' && github.ref == 'refs/heads/main' && github.event.repository.fork == false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # Two pushes never write at once: a second waits for the first, and replans.
-    concurrency:
-      group: issues-apply
-      cancel-in-progress: false
     permissions:
       contents: read
       issues: write
@@ -60,7 +70,9 @@ jobs:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
-      - name: The plan, then the writes
+      - name: Build xtask, without the token
+        run: cargo --locked build --package xtask
+      - name: The plan, the writes, and GitHub read back
         env:
           GH_TOKEN: ${{ github.token }}
         run: cargo --locked xtask issues --apply
