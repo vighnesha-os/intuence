@@ -208,7 +208,13 @@ const LAST_BAR: u8 = 5;
 /// Walks the PCI capability list and collects the virtio modern capability structures.
 /// `read` returns the little-endian dword at a byte offset in config space (offsets are
 /// dword-aligned and below 100h). Bounded by the capability count so a corrupt `next` cannot
-/// loop. A capability that does not fit in configuration space, is shorter than its structure,
+/// loop. The two low bits of the capabilities pointer and of each next pointer are reserved and
+/// masked off before the pointer is followed, as `crate::pci::capabilities` masks them, so the
+/// two walks visit the same capabilities (PCI Local Bus 3.0 §6.7, not re-read on 2026-11-29:
+/// PCI-SIG's specifications are members-only and none is in the repository; the configuration
+/// header is PCI Express Base 6.x §7.5.1, as `pci`'s references give it; the independent review
+/// of TASKS item 153's device targets, finding F1). A capability that does not fit in
+/// configuration space, is shorter than its structure,
 /// names a reserved BAR or that `usable` turns down is passed over; of the rest, the first of
 /// each type is taken (virtio 1.1 §4.1.4.1: "the first instance of each virtio structure type
 /// they can support"; a later one is the device's fallback).
@@ -221,14 +227,14 @@ pub fn find_caps(
     if read(0x04) >> 16 & (1 << 4) == 0 {
         return caps;
     }
-    let mut ptr = (read(0x34) & 0xFF) as u16; // capabilities pointer
+    let mut ptr = (read(0x34) & 0xFC) as u16; // capabilities pointer, its reserved bits masked
     for _ in 0..48 {
-        if ptr < 0x40 || ptr & 0x3 != 0 {
-            break; // a valid capability lies past the header, dword-aligned
+        if ptr < 0x40 {
+            break; // a valid capability lies past the header
         }
         let d0 = read(ptr); // cap_vndr | cap_next<<8 | cap_len<<16 | cfg_type<<24
         let vndr = (d0 & 0xFF) as u8;
-        let next = (d0 >> 8 & 0xFF) as u16;
+        let next = (d0 >> 8 & 0xFC) as u16; // its reserved bits masked
         let len = (d0 >> 16 & 0xFF) as u16;
         let kind = (d0 >> 24 & 0xFF) as u8;
         let needed = if kind == cfg::NOTIFY {
@@ -447,6 +453,45 @@ mod tests {
             assert!(off < 0x100 && off & 3 == 0, "read at {off:#x}");
             u32::from_le_bytes([bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]])
         }
+    }
+
+    /// Configuration space for `pci::capabilities`, over the same bytes the virtio walk reads.
+    struct Bytes<'a>(&'a [u8; 256]);
+
+    impl crate::pci::ConfigSpace for Bytes<'_> {
+        fn read32(&mut self, _: crate::pci::Address, register: u16) -> u32 {
+            let o = usize::from(register);
+            u32::from_le_bytes([self.0[o], self.0[o + 1], self.0[o + 2], self.0[o + 3]])
+        }
+        fn write32(&mut self, at: crate::pci::Address, register: u16, _: u32) {
+            panic!("a capability walk wrote {at} at {register:#x}");
+        }
+    }
+
+    /// The two low bits of the capabilities pointer and of each next pointer are reserved:
+    /// the virtio walk masks them off, as `pci::capabilities` does, and both walks visit the
+    /// same capabilities (the independent review of TASKS item 153's device targets, F1).
+    #[test]
+    fn reserved_pointer_bits_are_masked_as_the_pci_walk_masks_them() {
+        let mut b = config_space();
+        b[0x34] = 0x41; // the capabilities pointer, 40h with bit 0 set
+        b[0x41] = 0x52; // the common structure's next pointer, 50h with bit 1 set
+        b[0x65] = 0x77; // the ISR structure's next pointer, 74h with both bits set
+        let caps = find_caps(reader(&b), |_| true);
+        assert!(caps.is_modern(), "{caps:?}");
+        assert_eq!(
+            (
+                caps.common.map(|l| l.offset),
+                caps.notify.map(|l| l.offset),
+                caps.isr.map(|l| l.offset),
+                caps.device.map(|l| l.offset)
+            ),
+            (Some(0), Some(0x3000), Some(0x1000), Some(0x2000))
+        );
+        let mut out = [(0u8, 0u16); 8];
+        let n = crate::pci::capabilities(&mut Bytes(&b), crate::pci::Address::default(), &mut out);
+        let offsets: Vec<u16> = out[..n].iter().map(|&(_, at)| at).collect();
+        assert_eq!(offsets, [0x40, 0x50, 0x64, 0x74]);
     }
 
     /// The first usable instance of each structure wins, as virtio 1.1 §4.1.4.1 asks: a

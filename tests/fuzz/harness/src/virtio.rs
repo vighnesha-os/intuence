@@ -14,11 +14,9 @@
 //!
 //! - **V1:** nothing panics.
 //! - **V2:** `find_caps` gives what an independent walk gives (§4.1.4). The walk needs the
-//!   status register's capability bit. It follows the list from 34h through dword-aligned
+//!   status register's capability bit. It follows the list from 34h, each pointer's two reserved
+//!   low bits masked off (PCI Local Bus 3.0 §6.7, as `pci::capabilities` masks them), through
 //!   pointers at 40h or above, for at most 48 capabilities, and stops at a next pointer of 0.
-//!   It stops, too, at a pointer whose low two bits are set, as `find_caps` documents. PCI Local
-//!   Bus 3.0 §6.7 has software mask those bits off, as `pci::capabilities` does; that difference
-//!   is finding F1 of TASKS item 153's device targets, not yet ruled.
 //!   It takes a vendor capability (09h) only if it is long enough for its structure (16 bytes,
 //!   20 for the notification one), fits in the 256 bytes, names BAR 0 to 5, and is one the
 //!   driver can use, as `virtionet` judges that. Only the first of each type is taken. Every
@@ -102,9 +100,9 @@ fn walk(space: &[u8; 256], bars: &[Option<Bar>; 6]) -> Caps {
     if byte(0x06) & (1 << 4) == 0 {
         return caps;
     }
-    let mut at = u16::from(byte(0x34));
+    let mut at = u16::from(byte(0x34)) & 0xFC;
     for _ in 0..48 {
-        if at < 0x40 || !at.is_multiple_of(4) {
+        if at < 0x40 {
             break;
         }
         let (vendor, next, len, kind) = (byte(at), byte(at + 1), byte(at + 2), byte(at + 3));
@@ -133,10 +131,11 @@ fn walk(space: &[u8; 256], bars: &[Option<Bar>; 6]) -> Caps {
                 }
             }
         }
+        let next = u16::from(next) & 0xFC;
         if next == 0 {
             break;
         }
-        at = u16::from(next);
+        at = next;
     }
     caps
 }
@@ -380,7 +379,17 @@ pub fn seeds() -> Vec<Vec<u8>> {
         ),
         seed(&function([1, 3, 4, 2], false), 14, offered, &config, &[]),
         seed(&function([1, 3, 4, 2], true), 12, 0, &config[..5], &header),
+        seed(&reserved_bits(), 14, offered, &config, &header),
     ]
+}
+
+/// A function whose capabilities pointer and first next pointer have their reserved low bits
+/// set, which a walk masks off (PCI Local Bus 3.0 §6.7).
+fn reserved_bits() -> [u8; 256] {
+    let mut space = function([1, 3, 4, 2], true);
+    space[0x34] |= 0b01;
+    space[0x41] |= 0b10;
+    space
 }
 
 #[cfg(test)]
@@ -407,6 +416,8 @@ mod tests {
         let space: [u8; 256] = s[3][..256].try_into().unwrap();
         let caps = walk(&space, &bars_of(&s[3]));
         assert!(caps.common.is_some() && caps.device.is_none());
+        let space: [u8; 256] = s[4][..256].try_into().unwrap();
+        assert!(walk(&space, &bars_of(&s[4])).is_modern());
     }
 
     #[test]
