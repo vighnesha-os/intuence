@@ -969,6 +969,17 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - A contract first.
       - Then an amendment to ADR-0020 for the owner's acceptance, before it ships: Amendment 1 rejected (iv) for the same-cache case, since it changes the tick's step and delays a pull by up to a tick.
       - Its cost (ADR-0018 V3), a change to the tick's step, is stated with its results.
+199. **The drivers bound what the device reports (TASKS item 153's device parsers' remarks; CLAUDE.md §1's shared driver contracts). Numbered by the coordinating session on 2026-11-29; batch 13.**
+    - **Why:** two driver paths take values the device writes with fewer checks than they could:
+      - `virtqueue::free_chain` follows each descriptor's `next`, which the device can write. It is bounded and stops at a free descriptor, but it can free a descriptor of another chain still in flight. `virtionet` does not call it today.
+      - The NVMe queue takes the submission head a completion reports whenever it is below the queue's size (`Queues::complete`). A head outside the span from the previous head to the tail would let `submit` reuse a slot the controller has not fetched.
+    - **What:**
+      - `free_chain` walks the driver's own record of each chain, or is removed while nothing calls it.
+      - The NVMe queue refuses a reported head outside that span, and counts it.
+      - Each comes with host tests and a fuzz judge.
+200. **xtask's disk check says what the boot showed (TASKS item 153's device parsers' gates; TASKS item 171). Numbered by the coordinating session on 2026-11-29; batch 13.**
+    - **Why:** after a boot that stopped before the NVMe proofs, xtask said "the NVMe test disk is unchanged after a boot whose write proofs say they wrote to it". The `wrote` it judges is the scenario's requirement (`requires_writes`), not lines the boot printed.
+    - **What:** the message says that the scenario required the write proofs' writes, and whether the boot printed them. The check itself stays as TASKS item 171's rulings have it, run whatever the markers said.
 
 ## Waiting on the owner
 
