@@ -660,8 +660,27 @@ impl<R: Copy> RunQueue<R> {
 
     /// Notes a tick taken at TSC `now`, if the ticks are being watched; at the first, also its
     /// TSC and the timer's programming as `read_back` reads it back on this processor.
-    pub fn note_tick(&mut self, now: u64, read_back: impl FnOnce() -> ReadBack) {
+    ///
+    /// At the first, where the queue had ticked nothing when the watch was armed, the watch is
+    /// measured from `started`, this processor's own TSC just before its timer started, if it
+    /// is known (not 0) and not after `now`: its first gap and its rounds then count from where
+    /// its own timer began, on its own counter, as they did when every timer started at `GO`
+    /// (TASKS item 203's review, R203-1 and R203-2). A watch armed with the timer already
+    /// running, as for a later run, keeps the time it was armed.
+    pub fn note_tick(
+        &mut self,
+        now: u64,
+        read_back: impl FnOnce() -> ReadBack,
+        started: impl FnOnce() -> u64,
+    ) {
         if self.watch.first_tick() {
+            if self.watch.ticks_from == 0 {
+                let started = started();
+                if started != 0 && started <= now {
+                    self.watch.start = started;
+                    self.watch.last = started;
+                }
+            }
             self.watch.first = now;
             self.watch.note_read_back(read_back());
         }
@@ -1699,23 +1718,54 @@ mod tests {
     }
 
     #[test]
+    fn a_first_run_counts_from_the_processors_own_timer_start() {
+        // TASKS item 203's review, R203-1: armed before the queue's first tick, the watch counts
+        // its first gap and its rounds from this processor's own timer start, so a timer started
+        // a place later in the period than the arming does not show a gap of two periods.
+        let mut q = RunQueue::new();
+        q.arm_watch(100, P);
+        q.note_tick(100 + 19 * P / 10, || ReadBack::AsTimed, || 100 + 9 * P / 10);
+        let w = q.watch();
+        assert_eq!(
+            (w.start, w.last, w.longest),
+            (100 + 9 * P / 10, 100 + 19 * P / 10, P)
+        );
+        assert_eq!(w.first, 100 + 19 * P / 10);
+        // Not known, or after the tick: the arming's time is kept.
+        let mut q = RunQueue::new();
+        q.arm_watch(100, P);
+        q.note_tick(100 + P, || ReadBack::AsTimed, || 0);
+        assert_eq!((q.watch().start, q.watch().longest), (100, P));
+        let mut q = RunQueue::new();
+        q.arm_watch(100, P);
+        q.note_tick(100 + P, || ReadBack::AsTimed, || 100 + 2 * P);
+        assert_eq!((q.watch().start, q.watch().longest), (100, P));
+        // Armed with the timer already running (a later run): the arming's time is kept.
+        let mut q = RunQueue::new();
+        let _ = q.tick(0x1000);
+        q.arm_watch(100, P);
+        q.note_tick(100 + P, || ReadBack::AsTimed, || 50);
+        assert_eq!((q.watch().start, q.watch().longest), (100, P));
+    }
+
+    #[test]
     fn the_watch_keeps_its_first_ticks_time_and_the_ticks_before_it() {
         // TASKS item 203: the first tick noted is stamped, a later one is not, and the queue's own
         // ticks before the watch are kept. Nothing is stamped while the watch is not armed.
         let mut q = RunQueue::new();
-        q.note_tick(3, || ReadBack::AsTimed);
+        q.note_tick(3, || ReadBack::AsTimed, || 0);
         assert_eq!(q.watch().first, 0);
         let _ = q.tick(0x1000);
         q.arm_watch(5, P);
         assert_eq!(q.watch().ticks_from, 1);
-        q.note_tick(7, || ReadBack::AsTimed);
-        q.note_tick(9, || ReadBack::AsTimed);
+        q.note_tick(7, || ReadBack::AsTimed, || 0);
+        q.note_tick(9, || ReadBack::AsTimed, || 0);
         let w = q.watch();
         assert_eq!((w.first, w.ticks, w.read_back), (7, 2, ReadBack::AsTimed));
         // Armed again, it starts again.
         q.arm_watch(11, P);
         assert_eq!(q.watch().first, 0);
-        q.note_tick(13, || ReadBack::AsTimed);
+        q.note_tick(13, || ReadBack::AsTimed, || 0);
         assert_eq!(q.watch().first, 13);
     }
 

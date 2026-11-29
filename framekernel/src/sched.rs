@@ -231,6 +231,13 @@ fn say_tick_phases(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) {
     );
 }
 
+/// This processor's own TSC just before its timer started, 0 if not recorded ([`TickPhase`]):
+/// what its first watched tick counts from (`RunQueue::note_tick`; TASKS item 203's review,
+/// R203-1).
+fn timer_started(here: origin_frame::trap::Here<'_>) -> u64 {
+    tick_phase(cpu::this_cpu(here).index()).map_or(0, |phase| phase.started.load(Ordering::Relaxed))
+}
+
 /// Records, on this processor's own counter, that it saw `GO` at `saw_go` and starts its timer
 /// now ([`TickPhase`]).
 fn note_started(me: ThisCpu<'_>, saw_go: u64) {
@@ -350,7 +357,11 @@ pub(crate) fn on_tick(interrupted: u64, switch: &Switch) -> u64 {
         // back takes the trap entry's witness by value, which is zero-sized, so the closure is as
         // the function item it replaces (review finding R93-9).
         if q.watching() {
-            q.note_tick(rdtsc(), move || timer_read_back(here));
+            q.note_tick(
+                rdtsc(),
+                move || timer_read_back(here),
+                move || timer_started(here),
+            );
         }
         // The queue's step, and what balancing does at a tick (TASKS item 98).
         Some(pull::tick(q, interrupted, here))
