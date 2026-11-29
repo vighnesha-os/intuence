@@ -275,9 +275,11 @@ pub struct TablePool<'a> {
 impl<'a> TablePool<'a> {
     /// A pool over `tables`, the frames at `base`, `base + PAGE`, and so on.
     ///
-    /// `base + tables.len() * PAGE` must not pass 2^64: `allocate_table` adds to `base`
-    /// unchecked, and the kernel builds with overflow checks on. The callers pass frame
-    /// addresses from the firmware's memory map, below 2^52.
+    /// `base` must be a frame's address, a multiple of [`PAGE`], or the pool breaks
+    /// [`TableMemory`]'s promise of 4 KiB-aligned frames. `base + tables.len() * PAGE` must not
+    /// pass 2^64: `allocate_table` adds to `base` unchecked, and the kernel builds with
+    /// overflow checks on. Neither is checked here. The callers pass frame addresses from the
+    /// firmware's memory map, below 2^52.
     pub const fn new(tables: &'a [Table], base: u64) -> Self {
         Self {
             first: Run::new(tables, base),
@@ -288,6 +290,9 @@ impl<'a> TablePool<'a> {
     /// Adds a second run of tables, the frames at `base`, `base + PAGE`, and so on, handed out
     /// once the first run is used up. `false`, and nothing changed, if a second run was added
     /// already, or if the run would overlap the first.
+    ///
+    /// `base` must keep [`new`](Self::new)'s two preconditions, which are not checked here
+    /// either: a run that lies past the first but would end beyond 2^64 is taken.
     pub fn extend(&mut self, tables: &'a [Table], base: u64) -> bool {
         let bytes = |run_len: usize| (run_len as u64).checked_mul(PAGE);
         let (Some(first_bytes), Some(more_bytes)) =
@@ -486,7 +491,9 @@ impl AddressSpace {
     /// Gives every PML4 entry 256–511 that has none a table of its own (ADR-0004 H2), and
     /// returns how many it made. Afterwards no mapping of the kernel half ever writes the
     /// PML4, so a copy of these entries stays right for as long as the kernel runs: a mapping
-    /// made later is found through tables that every copy already points at.
+    /// made later is found through tables that every copy already points at. The one
+    /// exception is a user leaf mapped there with `map` or `map_large`, which sets USER on its
+    /// PML4 entry; a copy taken before does not see that.
     ///
     /// Only for the kernel's own address space, once, before any copy is taken. On
     /// [`MapError::OutOfMemory`] the entries already made stay, and a later call makes the rest.
@@ -784,13 +791,17 @@ impl AddressSpace {
     ///
     /// On those tables the leaf's rights are the effective rights: every link the builder
     /// makes is present and writable, user where a user leaf lies below, never NX, and never
-    /// PS. TASKS item 156's Kani proofs check this for the links `map`, `map_large` and
-    /// `split_large` make, and its reference test for every builder operation.
+    /// PS. TASKS item 156's reference test checks this for every builder operation, against a
+    /// walk written from the vendors' manuals; Kani does not prove it. One exception: a user
+    /// leaf mapped into the kernel half with `map` or `map_large` sets USER on the kernel's own
+    /// PML4 entry, and a copy of the kernel half taken before (`upper_half`) keeps it clear, so
+    /// in that copy `translate` reports the page user where the processor denies it.
     ///
     /// On tables built otherwise it can differ from the processor. It reports the leaf's
     /// rights where a link narrows them. It does not check reserved bits, a PML4E's PS among
     /// them, which it follows as a link. It does not read the PAT bit, and reports PCD and PWT
-    /// only as both set or not.
+    /// only as both set or not. It gives `None` where the walk reaches a table the memory does
+    /// not hold, where the processor would read that memory.
     pub fn translate(&self, mem: &impl TableMemory, virt: u64) -> Option<Translation> {
         let (entry, level) = self.leaf(mem, virt)?;
         let value = entry.load(Ordering::Relaxed);
