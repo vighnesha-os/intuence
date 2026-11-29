@@ -9251,10 +9251,29 @@ Built by batch 12's lane D on `claude/b12-lane-d-t163-overflow`, cut at `ccd0651
   - the deepest frame was 312 bytes above the stack's bottom, 49 levels down;
   - the register line's RSP lay 16 bytes below the page boundary at the stack's bottom, in the unmapped page. The SDM leaves the double fault's saved state undefined, so that is not judged.
 - **Before the review's answers,** turn 2 at `86222280f65be72589a5f8b989771fcba47a8eac` also passed both boots: 192 bytes above the bottom, 52 levels down.
-- GATES
+- **The ruled gates,** at `15bab5db3bc351abbba4c0804c1d8df85bd67b34`, in one turn on 2026-11-29 (21:01 to 22:01 UTC). `target/xtask/failed-boots` was absent after each step.
+  - `check` passed in 1,029 s: 3,124 tests in 68 results, none failed.
+  - `boot-test` passed in 48 s.
+  - `boot-matrix` passed once, in 2,243 s. Its list of machines includes "the two stack-overflow boots".
+- **The variant's times there (Q10),** with `target/stack-overflow` removed first:
+  - the command, 72 s, Clippy included;
+  - its build, 19 s, cold;
+  - the four-processor boot, 34 s;
+  - the one-processor boot, 13 s.
 
-**Controls (D5, Q8),** in a scratch copy of the tip, one plant at a time. Each plant compiled, passed both of its Clippy runs and reached its path, and each made the command fail.
-CONTROLS
+**Controls (D5, Q8),** in a scratch copy of `15bab5db3bc351abbba4c0804c1d8df85bd67b34`, one plant at a time, in the same turn after `boot-matrix` (21:56 to 22:01 UTC). Each plant compiled, passed Clippy and reached its path, and each made `boot-stack-overflow` fail.
+- **c1, the double-fault gate naming no IST slot** (`8 => 0` in `cpu::ist_of`): on both machines QEMU exited by itself after the first line, before the markers were complete. The handler ran on the overflowed stack, so the processor shut down. It took 71 s on 4 processors (the copy's first build included) and 32 s on 1.
+- **c2, the gate naming the NMI's slot** (`8 => NMI_IST`): "the double-fault report ran on no processor's double-fault stack" (53 s).
+- **c3, the recursion bounded at 8 levels:** "the recursion came back after 8 levels, without a double fault" (53 s).
+- **c4, the depth judge's bound made 0** (`above < black_box(0).min(PAGE)`): "312 bytes above the bottom of the thread's stack, more than a page" (51 s).
+- **Each reached its path:** each printed the boot's first line, and failed on its own reason.
+- **Clippy:**
+  - every run returned 0;
+  - c1's and c2's runs on `origin-frame` gave no diagnostic on its host targets. On the kernel's target they gave 11 lines, all rustc's warning on the `harden-sls-ret` target feature, once per crate, and no lint;
+  - c3's and c4's runs on `framekernel`'s host library and tests gave none;
+  - the variant's own Clippy, inside each command, gave none.
+- **Machines:** c2 to c4 ran on the four-processor machine, and c1 on both, as ruled.
+- **Failed boots:** the copy's `failed-boots` holds the five failed boots. The worktree's stayed absent.
 
 **Limits.**
 - **CR2 (Q5):** the depth judge does not read the faulting address. It shows that the recursion reached the edge of the unmapped page, not the address that faulted.
