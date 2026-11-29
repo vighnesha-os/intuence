@@ -1254,6 +1254,58 @@ const CONTROLS: &[Control] = &[
         to: "    user_range_end(base, pages)?;\n",
         harnesses: &["mapping::proofs::user_run_is_exactly_a_user_run"],
         expect: &["user_run: exactly a user run, as given"],
+    }, // TASKS item 177 (R154-B2): the fields only `new` sets, kept by each step. Each plant is one
+    // no other check sees: a range at frame 0, which the allocator never owns, written in the
+    // last reserved slot, which the invariant does not read; and `new` keeping only the words
+    // its map needs. Each names the one-word harness: the assertion is in the case function the
+    // one- and two-word harnesses share.
+    Control {
+        name: "new-keeps-only-the-words-it-needs",
+        file: FRAMES,
+        from: "        let mut a = Self {\n            bitmap,\n            regions,\n",
+        to: "        let mut a = Self {\n            bitmap: bitmap.split_at_mut(needed as usize).0,\n            regions,\n",
+        harnesses: &["frames::proofs::new_frees_exactly_the_owned_frames"],
+        expect: &["new keeps the map and the bitmap it is given"],
+    },
+    Control {
+        name: "allocate-writes-a-reserved-slot",
+        file: FRAMES,
+        from: "    pub fn allocate(&mut self) -> Option<u64> {\n",
+        to: "    pub fn allocate(&mut self) -> Option<u64> {\n        self.reserved[MAX_RESERVED - 1] = (0, 1);\n",
+        harnesses: &["frames::proofs::allocate_hands_out_a_free_frame_one_word"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    Control {
+        name: "free-writes-a-reserved-slot",
+        file: FRAMES,
+        from: "    pub fn free(&mut self, addr: u64) -> Result<(), FrameError> {\n",
+        to: "    pub fn free(&mut self, addr: u64) -> Result<(), FrameError> {\n        self.reserved[MAX_RESERVED - 1] = (0, 1);\n",
+        harnesses: &["frames::proofs::free_takes_back_only_what_was_handed_out_one_word"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    Control {
+        name: "claim-writes-a-reserved-slot",
+        file: FRAMES,
+        from: "    pub fn claim(&mut self, addr: u64) -> bool {\n",
+        to: "    pub fn claim(&mut self, addr: u64) -> bool {\n        self.reserved[MAX_RESERVED - 1] = (0, 1);\n",
+        harnesses: &["frames::proofs::claim_takes_only_a_free_frame_one_word"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    Control {
+        name: "allocate-run-writes-a-reserved-slot",
+        file: FRAMES,
+        from: "    pub fn allocate_run(&mut self, count: u64, align: u64) -> Option<u64> {\n",
+        to: "    pub fn allocate_run(&mut self, count: u64, align: u64) -> Option<u64> {\n        self.reserved[MAX_RESERVED - 1] = (0, 1);\n",
+        harnesses: &["frames::proofs::allocate_run_hands_out_a_free_aligned_run"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    Control {
+        name: "free-run-writes-a-reserved-slot",
+        file: FRAMES,
+        from: "    pub fn free_run(&mut self, addr: u64, count: u64) -> Result<(), FrameError> {\n",
+        to: "    pub fn free_run(&mut self, addr: u64, count: u64) -> Result<(), FrameError> {\n        self.reserved[MAX_RESERVED - 1] = (0, 1);\n",
+        harnesses: &["frames::proofs::free_run_is_all_or_nothing"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
     },
 ];
 
