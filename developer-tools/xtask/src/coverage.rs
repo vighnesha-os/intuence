@@ -23,11 +23,13 @@
 //!   for the host counts, so code under another architecture's `cfg` is in no figure; CI's
 //!   x86-64 figures are the reference.
 //! - **What is left out.** A crate's figures count its own files, each file belonging to the
-//!   deepest package directory that holds it. Test code is left out: files in a `tests`
-//!   directory or named `tests.rs`, and in the other files every item under `#[cfg(test)]`, found
-//!   by the lexer ([`crate::host_tools::test_items`]). The table gives, for each crate, how many
-//!   instrumented lines were left out so. A `#[cfg(test)]` module declared with its own file under
-//!   another name is named in the report, since the name rule counts that file as code.
+//!   deepest package directory that holds it. Test code is left out: a file that only tests reach
+//!   ([`reach`]: every path of `mod` declarations to it, from every target of every package, runs
+//!   through a `#[cfg(test)]` item or starts at an integration test's root), and in the other files
+//!   every item under `#[cfg(test)]`, found by the lexer ([`crate::host_tools::test_items`]). A
+//!   file one path reaches as code is code, as `runtime/version/manifest.rs` is xtask's. A file no
+//!   `mod` reaches is judged by its name: in a `tests` directory or named `tests.rs`. The table
+//!   gives, for each crate, how many instrumented lines were left out so.
 //! - **What fails it.** A build, a test or a tool step that fails. The report is written all the
 //!   same, its first line says what failed, and then the command fails, naming the packages. Under
 //!   GitHub Actions each failure is also a `::warning::` annotation. CI's job runs the command
@@ -284,11 +286,44 @@ pub(crate) fn members(metadata: &str) -> Result<Vec<(String, PathBuf)>> {
             let name = package.get("name").and_then(Json::as_str);
             let manifest = package.get("manifest_path").and_then(Json::as_str);
             match (name, manifest.map(Path::new).and_then(Path::parent)) {
-                (Some(name), Some(directory)) => Ok((name.to_string(), directory.to_path_buf())),
+                (Some(name), Some(directory)) => Ok((name.to_string(), normalize(directory))),
                 _ => Err("cargo metadata: a package without a name or a manifest path".to_string()),
             }
         })
         .collect()
+}
+
+/// Every target's root file, from `cargo metadata --no-deps`, and whether the target is a test:
+/// an integration test or a bench, whose whole tree is test code. A library, a binary, a build
+/// script and an example are code.
+pub(crate) fn targets(metadata: &str) -> Result<Vec<(PathBuf, bool)>> {
+    let value = Json::parse(metadata).map_err(|e| format!("cargo metadata: {e}"))?;
+    let mut roots = Vec::new();
+    for package in value
+        .get("packages")
+        .and_then(Json::as_array)
+        .ok_or("cargo metadata: no `packages` list")?
+    {
+        for target in package
+            .get("targets")
+            .and_then(Json::as_array)
+            .ok_or("cargo metadata: a package without a `targets` list")?
+        {
+            let root = target
+                .get("src_path")
+                .and_then(Json::as_str)
+                .ok_or("cargo metadata: a target without a `src_path`")?;
+            let kinds = target
+                .get("kind")
+                .and_then(Json::as_array)
+                .ok_or("cargo metadata: a target without a `kind` list")?;
+            let test = kinds
+                .iter()
+                .any(|k| matches!(k.as_str(), Some("test" | "bench")));
+            roots.push((normalize(Path::new(root)), test));
+        }
+    }
+    Ok(roots)
 }
 
 /// What is wrong with `places` against the workspace's `members` and `check`'s `steps`.
@@ -706,7 +741,8 @@ pub(crate) fn read_lcov(text: &str) -> Result<Vec<Record>> {
 /// Which of a file's lines are test code.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum TestCode {
-    /// The whole file: it is in a `tests` directory or named `tests.rs`.
+    /// The whole file: only tests reach it ([`reach`]), or no `mod` reaches it and its name
+    /// marks it a test file ([`is_test_file`]).
     File,
     /// The lines of its `#[cfg(test)]` items, as inclusive ranges.
     Lines(Vec<(usize, usize)>),
@@ -723,7 +759,7 @@ impl TestCode {
 
 /// Whether a file, by its path from its package's directory, is test code by its name: in a
 /// `tests` directory (a package's integration tests, or a test module's own directory) or named
-/// `tests.rs`.
+/// `tests.rs`. Only for a file no `mod` declaration reaches.
 pub(crate) fn is_test_file(relative: &Path) -> bool {
     let mut components: Vec<&std::ffi::OsStr> =
         relative.components().map(|c| c.as_os_str()).collect();
@@ -731,44 +767,213 @@ pub(crate) fn is_test_file(relative: &Path) -> bool {
     name.is_some_and(|n| n == "tests.rs") || components.iter().any(|c| *c == "tests")
 }
 
-/// The test code of `source`, a file at `relative` from its package's directory that is not a
-/// test file by name; and a note for each `#[cfg(test)]` module it declares with a file of its
-/// own that the name rule would not leave out.
-pub(crate) fn test_code(relative: &Path, source: &str) -> (TestCode, Vec<String>) {
+/// The lines of `source`'s `#[cfg(test)]` items, as inclusive ranges, found by the lexer.
+pub(crate) fn test_lines(source: &str) -> Vec<(usize, usize)> {
     let tokens = lex::tokens(source);
-    let mut ranges = Vec::new();
-    let mut notes = Vec::new();
-    for (first, last) in host_tools::test_items(&tokens) {
-        let (Some(a), Some(b)) = (tokens.get(first), tokens.get(last)) else {
-            continue;
-        };
-        ranges.push((lex::line_of(source, a.start), lex::line_of(source, b.start)));
-        // `#[cfg(test)] … mod name;`: a module in a file of its own. Only the item itself, not a
-        // module declared inside an inline test module, whose file is in a `tests` directory.
-        let Some(item) = tokens.get(first..=last) else {
-            continue;
-        };
-        let declared = match item {
-            [.., m, name, end]
-                if m.is_ident("mod") && name.kind == Kind::Ident && end.is_punct(';') =>
-            {
-                Some(name.text)
+    host_tools::test_items(&tokens)
+        .into_iter()
+        .filter_map(|(first, last)| {
+            let (a, b) = (tokens.get(first)?, tokens.get(last)?);
+            Some((lex::line_of(source, a.start), lex::line_of(source, b.start)))
+        })
+        .collect()
+}
+
+/// `path` with `.` and `..` resolved by its text alone, so that a module a `#[path]` attribute
+/// reaches through `..` has one name, the one its package's directory starts.
+pub(crate) fn normalize(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                if !out.pop() {
+                    out.push("..");
+                }
             }
-            _ => None,
-        };
-        let has_path = item
-            .windows(2)
-            .any(|w| w[0].is_punct('[') && w[1].is_ident("path"));
-        if let Some(name) = declared
-            && (name != "tests" || has_path)
-        {
-            notes.push(format!(
-                "`{}` declares the test module `{name}` in a file of its own that is not named `tests.rs`: that file is counted as code",
-                relative.display()
-            ));
+            other => out.push(other.as_os_str()),
         }
     }
-    (TestCode::Lines(ranges), notes)
+    out
+}
+
+/// How a source file is reached from the workspace's targets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reach {
+    /// Through some path of `mod` declarations outside every `#[cfg(test)]` item, from a target
+    /// that is not a test: it is code, whatever other paths reach it.
+    Code,
+    /// Only through `#[cfg(test)]` items, or from an integration test's or a bench's root.
+    Test,
+}
+
+/// A `mod name;` declaration: its name, its `#[path]` if it has one, the inline modules it is
+/// inside, and its token's index.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Declaration {
+    pub(crate) name: String,
+    pub(crate) path: Option<String>,
+    pub(crate) inside: Vec<String>,
+    pub(crate) at: usize,
+}
+
+/// The value of a `#[path = "…"]` attribute among the attributes just before token `item`
+/// (after any visibility), or `None`.
+fn path_attribute(tokens: &[Token<'_>], item: usize) -> Option<String> {
+    let mut k = item;
+    // Visibility: `pub`, or `pub(…)`.
+    if k > 0 && tokens[k - 1].is_punct(')') {
+        let mut depth = 0;
+        let mut open = None;
+        for j in (0..k).rev() {
+            depth += lex::bracket(&tokens[j]).unwrap_or(0);
+            if depth == 0 {
+                open = Some(j);
+                break;
+            }
+        }
+        if let Some(open) = open
+            && open > 0
+            && tokens[open - 1].is_ident("pub")
+        {
+            k = open - 1;
+        }
+    } else if k > 0 && tokens[k - 1].is_ident("pub") {
+        k -= 1;
+    }
+    let mut found = None;
+    // Each outer attribute, `#[…]`, from the last back.
+    while k > 0 && tokens[k - 1].is_punct(']') {
+        let mut depth = 0;
+        let mut open = None;
+        for j in (0..k).rev() {
+            depth += lex::bracket(&tokens[j]).unwrap_or(0);
+            if depth == 0 {
+                open = Some(j);
+                break;
+            }
+        }
+        let Some(open) = open.filter(|&o| o > 0 && tokens[o - 1].is_punct('#')) else {
+            break;
+        };
+        let body = &tokens[open + 1..k - 1];
+        if let [p, e, value] = body
+            && p.is_ident("path")
+            && e.is_punct('=')
+            && let Some(text) = literal(value)
+        {
+            found = Some(text);
+        }
+        k = open - 1;
+    }
+    found
+}
+
+/// Every `mod name;` in `tokens`, with the inline modules (`mod a { … }`) around it.
+pub(crate) fn declarations(tokens: &[Token<'_>]) -> Vec<Declaration> {
+    let mut out = Vec::new();
+    let mut inline: Vec<(String, usize)> = Vec::new();
+    for (i, token) in tokens.iter().enumerate() {
+        while inline.last().is_some_and(|&(_, close)| close < i) {
+            inline.pop();
+        }
+        if !token.is_ident("mod") {
+            continue;
+        }
+        let (Some(name), Some(next)) = (tokens.get(i + 1), tokens.get(i + 2)) else {
+            continue;
+        };
+        if name.kind != Kind::Ident {
+            continue;
+        }
+        if next.is_punct(';') {
+            out.push(Declaration {
+                name: name.text.to_string(),
+                path: path_attribute(tokens, i),
+                inside: inline.iter().map(|(n, _)| n.clone()).collect(),
+                at: i,
+            });
+        } else if next.is_punct('{')
+            && let Some(close) = lex::closing(tokens, i + 2)
+        {
+            inline.push((name.text.to_string(), close));
+        }
+    }
+    out
+}
+
+/// The file a declaration in `file` names. `mod_rs` is whether `file` is a crate's root, a
+/// `mod.rs` or a file a `#[path]` attribute reached, whose modules are beside it rather than in a
+/// directory named after it. `exists` tells which of `name.rs` and `name/mod.rs` there is.
+pub(crate) fn declared_file(
+    file: &Path,
+    mod_rs: bool,
+    declaration: &Declaration,
+    exists: &dyn Fn(&Path) -> bool,
+) -> PathBuf {
+    let parent = file.parent().unwrap_or(Path::new(""));
+    let mut directory = if mod_rs {
+        parent.to_path_buf()
+    } else {
+        parent.join(file.file_stem().unwrap_or_default())
+    };
+    for module in &declaration.inside {
+        directory.push(module);
+    }
+    if let Some(path) = &declaration.path {
+        // Outside inline modules a path is from the file's own directory.
+        let base = if declaration.inside.is_empty() {
+            parent.to_path_buf()
+        } else {
+            directory
+        };
+        return normalize(&base.join(path));
+    }
+    let flat = directory.join(format!("{}.rs", declaration.name));
+    if exists(&flat) {
+        normalize(&flat)
+    } else {
+        normalize(&directory.join(&declaration.name).join("mod.rs"))
+    }
+}
+
+/// Every file the targets' roots reach through `mod` declarations, and how. `roots` are each
+/// target's root file and whether the target is a test (an integration test or a bench); `read`
+/// gives a file's text, or `None` if it has none. Code wins: a file one path reaches as code is
+/// code, however many reach it only from tests.
+pub(crate) fn reach(
+    roots: &[(PathBuf, bool)],
+    read: &dyn Fn(&Path) -> Option<String>,
+) -> BTreeMap<PathBuf, Reach> {
+    let mut reached: BTreeMap<PathBuf, Reach> = BTreeMap::new();
+    let mut pending: Vec<(PathBuf, bool, bool)> = roots
+        .iter()
+        .map(|(file, test)| (normalize(file), *test, true))
+        .collect();
+    while let Some((file, test, mod_rs)) = pending.pop() {
+        let reach = if test { Reach::Test } else { Reach::Code };
+        match reached.get(&file) {
+            Some(Reach::Code) => continue,
+            Some(Reach::Test) if test => continue,
+            _ => {}
+        }
+        let Some(source) = read(&file) else { continue };
+        reached.insert(file.clone(), reach);
+        let tokens = lex::tokens(&source);
+        let spans = host_tools::test_items(&tokens);
+        for declaration in declarations(&tokens) {
+            let under_test = test
+                || spans
+                    .iter()
+                    .any(|&(a, b)| a <= declaration.at && declaration.at <= b);
+            let exists = |p: &Path| read(p).is_some();
+            let child = declared_file(&file, mod_rs, &declaration, &exists);
+            let child_mod_rs =
+                declaration.path.is_some() || child.file_name().is_some_and(|n| n == "mod.rs");
+            pending.push((child, under_test, child_mod_rs));
+        }
+    }
+    reached
 }
 
 // ------------------------------------------------------------------ the figures
@@ -1013,17 +1218,24 @@ fn of_package<'r>(
 ) -> Vec<&'r Record> {
     records
         .iter()
-        .filter(|r| owner(&absolute(&r.file), directories).map(|(name, _)| name) == Some(package))
+        .filter(|r| owner(&r.file, directories).map(|(name, _)| name) == Some(package))
         .collect()
 }
 
-/// A path from `llvm-cov`, made absolute against the repository's root if it is not.
-fn absolute(file: &Path) -> PathBuf {
-    if file.is_absolute() {
-        file.to_path_buf()
-    } else {
-        repo_root().join(file)
+/// Records whose files are absolute and normalized: a path from `llvm-cov` made absolute against
+/// the repository's root if it is not, and with its `..` resolved, so that each file has one name
+/// and belongs to the package whose directory holds it.
+fn normalized(mut records: Vec<Record>) -> Vec<Record> {
+    let root = repo_root();
+    for record in &mut records {
+        let absolute = if record.file.is_absolute() {
+            record.file.clone()
+        } else {
+            root.join(&record.file)
+        };
+        record.file = normalize(&absolute);
     }
+    records
 }
 
 /// `cargo xtask coverage`.
@@ -1037,7 +1249,11 @@ pub(crate) fn run() -> Result {
     let reports = report_dir();
     fresh(&profiles)?;
     fresh(&reports)?;
-    let directories = members(&metadata()?)?;
+    let workspace = metadata()?;
+    let directories = members(&workspace)?;
+    let reached = reach(&targets(&workspace)?, &|file: &Path| {
+        std::fs::read_to_string(file).ok()
+    });
     let covered: Vec<(&str, Tests)> = places()
         .into_iter()
         .filter_map(|(package, place)| match place {
@@ -1084,7 +1300,8 @@ pub(crate) fn run() -> Result {
         let data = build.join(format!("{package}.profdata"));
         let records = merge(&profdata, &found, &data)
             .and_then(|()| export(&llvm_cov, &data, &own))
-            .and_then(|text| read_lcov(&text));
+            .and_then(|text| read_lcov(&text))
+            .map(normalized);
         match records {
             Ok(records) => {
                 own_records.insert(package, records);
@@ -1105,6 +1322,7 @@ pub(crate) fn run() -> Result {
         match merge(&profdata, &all_profiles, &data)
             .and_then(|()| export(&llvm_cov, &data, &every))
             .and_then(|text| read_lcov(&text))
+            .map(normalized)
         {
             Ok(records) => records,
             Err(e) => {
@@ -1115,35 +1333,37 @@ pub(crate) fn run() -> Result {
         }
     };
 
-    // Each file's test code, read once.
-    let root = repo_root();
-    let mut notes = BTreeSet::new();
+    // Each file's test code, decided once: by how the targets reach it, or, for a file no `mod`
+    // reaches, by its name.
+    let mut unreached = BTreeSet::new();
     let mut codes: BTreeMap<PathBuf, TestCode> = BTreeMap::new();
     let mut code_of = |file: &Path| -> TestCode {
-        let file = absolute(file);
-        if let Some(code) = codes.get(&file) {
+        if let Some(code) = codes.get(file) {
             return code.clone();
         }
-        let relative = owner(&file, &directories)
-            .and_then(|(_, d)| file.strip_prefix(d).ok())
-            .unwrap_or(&file)
-            .to_path_buf();
-        let code = if is_test_file(&relative) {
-            TestCode::File
-        } else {
-            match std::fs::read_to_string(&file) {
-                Ok(source) => {
-                    let shown = file.strip_prefix(&root).unwrap_or(&file);
-                    let (code, found) = test_code(shown, &source);
-                    notes.extend(found);
-                    code
-                }
+        let lines = || {
+            std::fs::read_to_string(file)
+                .map(|source| TestCode::Lines(test_lines(&source)))
                 // A file `llvm-cov` names and that cannot be read (one generated and gone):
                 // counted, with no test code.
-                Err(_) => TestCode::Lines(Vec::new()),
+                .unwrap_or(TestCode::Lines(Vec::new()))
+        };
+        let code = match reached.get(file) {
+            Some(Reach::Test) => TestCode::File,
+            Some(Reach::Code) => lines(),
+            None => {
+                unreached.insert(file.to_path_buf());
+                let relative = owner(file, &directories)
+                    .and_then(|(_, d)| file.strip_prefix(d).ok())
+                    .unwrap_or(file);
+                if is_test_file(relative) {
+                    TestCode::File
+                } else {
+                    lines()
+                }
             }
         };
-        codes.insert(file, code.clone());
+        codes.insert(file.to_path_buf(), code.clone());
         code
     };
 
@@ -1173,7 +1393,14 @@ pub(crate) fn run() -> Result {
             all,
         });
     }
-    let notes: Vec<String> = notes.into_iter().collect();
+    let notes: Vec<String> = if unreached.is_empty() {
+        Vec::new()
+    } else {
+        vec![format!(
+            "{} instrumented files are reached by no target's `mod` declarations (one an `include!` brings in, say): their names and their `#[cfg(test)]` items alone decide what in them is test code.",
+            unreached.len()
+        )]
+    };
     let text = report(&rows, &failures, &notes, &commit(), host);
     write(&reports.join("summary.md"), &text)?;
     for (package, lcov) in &own_lcov {

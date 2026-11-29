@@ -563,20 +563,202 @@ fn last() {}
 
 #[test]
 fn cfg_test_items_are_test_code_whatever_their_braces_hide() {
-    let (code, _) = test_code(Path::new("src/lib.rs"), SOURCE);
+    let code = TestCode::Lines(test_lines(SOURCE));
     let held: Vec<usize> = (1..=16).filter(|&line| code.holds(line)).collect();
     assert_eq!(held, vec![2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
 }
 
 #[test]
-fn a_test_module_in_a_file_the_name_rule_misses_is_noted() {
-    let (_, notes) = test_code(Path::new("src/lib.rs"), SOURCE);
-    assert_eq!(notes.len(), 2, "{notes:?}");
-    assert!(
-        notes[0].contains("`src/lib.rs` declares the test module `fixtures`"),
-        "{notes:?}"
+fn a_path_is_normalized_by_its_text() {
+    assert_eq!(
+        normalize(Path::new(
+            "/w/framekernel/src/../../developer-tools/xtask/src/./disk.rs"
+        )),
+        PathBuf::from("/w/developer-tools/xtask/src/disk.rs")
     );
-    assert!(notes[1].contains("the test module `tests`"), "{notes:?}");
+    assert_eq!(normalize(Path::new("a/../../b")), PathBuf::from("../b"));
+}
+
+#[test]
+fn declarations_carry_their_path_and_their_inline_modules() {
+    let source = r#"
+mod plain;
+#[cfg(test)]
+#[path = "../shared.rs"]
+pub(crate) mod shared;
+pub mod outer {
+    #[allow(dead_code)]
+    pub mod inner;
+    mod body { fn f() {} }
+}
+macro_rules! m { ($n:ident) => { mod $n; } }
+mod after;
+"#;
+    let found: Vec<(String, Option<String>, Vec<String>)> = declarations(&lex::tokens(source))
+        .into_iter()
+        .map(|d| (d.name, d.path, d.inside))
+        .collect();
+    assert_eq!(
+        found,
+        vec![
+            ("plain".to_string(), None, vec![]),
+            (
+                "shared".to_string(),
+                Some("../shared.rs".to_string()),
+                vec![]
+            ),
+            ("inner".to_string(), None, vec!["outer".to_string()]),
+            ("after".to_string(), None, vec![]),
+        ]
+    );
+}
+
+#[test]
+fn a_declared_file_is_found_as_rustc_finds_it() {
+    let declaration = |name: &str, path: Option<&str>, inside: &[&str]| Declaration {
+        name: name.to_string(),
+        path: path.map(str::to_string),
+        inside: inside.iter().map(|s| (*s).to_string()).collect(),
+        at: 0,
+    };
+    let flat = |p: &Path| !p.ends_with("mod.rs");
+    let nested = |p: &Path| p.ends_with("mod.rs");
+    let lib = Path::new("/w/a/src/lib.rs");
+    let leaf = Path::new("/w/a/src/foo.rs");
+    assert_eq!(
+        declared_file(lib, true, &declaration("x", None, &[]), &flat),
+        PathBuf::from("/w/a/src/x.rs")
+    );
+    assert_eq!(
+        declared_file(lib, true, &declaration("x", None, &[]), &nested),
+        PathBuf::from("/w/a/src/x/mod.rs")
+    );
+    assert_eq!(
+        declared_file(leaf, false, &declaration("x", None, &[]), &flat),
+        PathBuf::from("/w/a/src/foo/x.rs")
+    );
+    assert_eq!(
+        declared_file(lib, true, &declaration("x", None, &["m"]), &flat),
+        PathBuf::from("/w/a/src/m/x.rs")
+    );
+    assert_eq!(
+        declared_file(
+            leaf,
+            false,
+            &declaration("x", Some("../../b/src/s.rs"), &[]),
+            &flat
+        ),
+        PathBuf::from("/w/b/src/s.rs")
+    );
+    assert_eq!(
+        declared_file(leaf, false, &declaration("x", Some("s.rs"), &["m"]), &flat),
+        PathBuf::from("/w/a/src/foo/m/s.rs")
+    );
+}
+
+/// KC8's test, and KC9's: a file is test code only when no path reaches it as code, whichever
+/// path the walk takes first.
+#[test]
+fn a_file_is_test_code_only_when_no_path_reaches_it_as_code() {
+    let files: BTreeMap<&str, &str> = BTreeMap::from([
+        (
+            "/w/a/src/lib.rs",
+            "mod real;\n#[cfg(test)]\nmod testing;\n#[cfg(test)]\nmod tests;\n#[cfg(test)]\n#[path = \"../../b/src/shared.rs\"]\nmod shared;\npub mod inline { pub mod deep; }\n#[cfg(test)]\nmod t { mod inner; }\n",
+        ),
+        ("/w/a/src/real.rs", "pub fn f() {}\n"),
+        ("/w/a/src/testing.rs", "pub fn h() {}\n"),
+        ("/w/a/src/tests.rs", "mod load;\n"),
+        ("/w/a/src/tests/load.rs", "fn l() {}\n"),
+        ("/w/a/src/inline/deep.rs", "fn d() {}\n"),
+        ("/w/a/src/t/inner.rs", "fn i() {}\n"),
+        ("/w/a/tests/it.rs", "mod helper;\n"),
+        ("/w/a/tests/helper.rs", "fn x() {}\n"),
+        ("/w/b/src/lib.rs", "pub(crate) mod shared;\n"),
+        ("/w/b/src/shared.rs", "pub fn s() {}\n"),
+    ]);
+    let read = |p: &Path| {
+        p.to_str()
+            .and_then(|p| files.get(p))
+            .map(|s| (*s).to_string())
+    };
+    // The walk pops its last root first: the integration test, then `a`, whose test-only path to
+    // `shared.rs` it takes before `b`'s path as code.
+    let roots = [
+        (PathBuf::from("/w/b/src/lib.rs"), false),
+        (PathBuf::from("/w/a/src/lib.rs"), false),
+        (PathBuf::from("/w/a/tests/it.rs"), true),
+    ];
+    let reached = reach(&roots, &read);
+    let expect = [
+        ("/w/a/src/lib.rs", Reach::Code),
+        ("/w/a/src/real.rs", Reach::Code),
+        ("/w/a/src/testing.rs", Reach::Test),
+        ("/w/a/src/tests.rs", Reach::Test),
+        ("/w/a/src/tests/load.rs", Reach::Test),
+        ("/w/a/src/inline/deep.rs", Reach::Code),
+        ("/w/a/src/t/inner.rs", Reach::Test),
+        ("/w/a/tests/it.rs", Reach::Test),
+        ("/w/a/tests/helper.rs", Reach::Test),
+        ("/w/b/src/lib.rs", Reach::Code),
+        ("/w/b/src/shared.rs", Reach::Code),
+    ];
+    for (file, how) in expect {
+        assert_eq!(reached.get(Path::new(file)), Some(&how), "{file}");
+    }
+    assert_eq!(reached.len(), expect.len());
+}
+
+#[test]
+fn targets_are_read_with_whether_each_is_a_test() {
+    let metadata = r#"{"packages":[{"name":"a","manifest_path":"/w/a/Cargo.toml","targets":[
+        {"kind":["lib"],"src_path":"/w/a/src/lib.rs"},
+        {"kind":["bin"],"src_path":"/w/a/src/main.rs"},
+        {"kind":["custom-build"],"src_path":"/w/a/build.rs"},
+        {"kind":["test"],"src_path":"/w/a/tests/it.rs"},
+        {"kind":["bench"],"src_path":"/w/a/benches/b.rs"}]}]}"#;
+    assert_eq!(
+        targets(metadata).unwrap(),
+        vec![
+            (PathBuf::from("/w/a/src/lib.rs"), false),
+            (PathBuf::from("/w/a/src/main.rs"), false),
+            (PathBuf::from("/w/a/build.rs"), false),
+            (PathBuf::from("/w/a/tests/it.rs"), true),
+            (PathBuf::from("/w/a/benches/b.rs"), true),
+        ]
+    );
+    assert!(targets(r#"{"packages":[{"name":"a","targets":[{"kind":["lib"]}]}]}"#).is_err());
+}
+
+/// The real tree: test modules in files of their own are test code, and a file another
+/// package reaches as code stays code.
+#[test]
+fn the_trees_test_modules_are_test_code_and_shared_code_is_code() {
+    let root = repo_root();
+    let manifest = |dir: &str, roots: &[(&str, bool)]| -> Vec<(PathBuf, bool)> {
+        roots
+            .iter()
+            .map(|(r, t)| (root.join(dir).join(r), *t))
+            .collect()
+    };
+    let mut roots = manifest("runtime/onbf/merkle", &[("src/lib.rs", false)]);
+    roots.extend(manifest("runtime/version", &[("src/lib.rs", false)]));
+    roots.extend(manifest("developer-tools/xtask", &[("src/main.rs", false)]));
+    let reached = reach(&roots, &|p: &Path| std::fs::read_to_string(p).ok());
+    let how = |file: &str| reached.get(&normalize(&root.join(file))).copied();
+    assert_eq!(
+        how("runtime/onbf/merkle/src/tests_soak.rs"),
+        Some(Reach::Test)
+    );
+    assert_eq!(how("runtime/onbf/format/src/testing.rs"), Some(Reach::Test));
+    assert_eq!(how("runtime/version/manifest.rs"), Some(Reach::Code));
+    assert_eq!(
+        how("developer-tools/xtask/src/coverage/tests.rs"),
+        Some(Reach::Test)
+    );
+    assert_eq!(
+        how("developer-tools/xtask/src/coverage.rs"),
+        Some(Reach::Code)
+    );
 }
 
 #[test]
