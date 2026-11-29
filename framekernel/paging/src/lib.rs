@@ -1,7 +1,8 @@
-//! x86-64 4-level paging (Intel SDM Vol. 3A §4.5 and Tables 4-14 to 4-20; AMD64 APM Vol. 2
-//! §5.3): page-table entries and an address-space builder (CLAUDE.md §28: virtual memory,
-//! page tables). Shared by the UEFI loader, which builds the kernel's first higher-half
-//! tables (ADR-0004 H4), and the Framekernel.
+//! x86-64 4-level paging (Intel SDM 325384-093 Vol. 3A §5.5.4 and Tables 5-15 to 5-20; AMD64
+//! APM Vol. 2, 24593 rev. 3.46, §5.3 and Figures 5-20 to 5-34): page-table entries and an
+//! address-space builder (CLAUDE.md §28: virtual memory, page tables). Shared by the UEFI
+//! loader, which builds the kernel's first higher-half tables (ADR-0004 H4), and the
+//! Framekernel.
 //!
 //! The walk reaches table frames through [`TableMemory`], a safe interface that returns
 //! `None` for any address it does not hold, so this module needs no `unsafe` and is tested
@@ -15,6 +16,13 @@
 //! that is both writable and executable, and every leaf that is not executable sets NX.
 //! Intermediate entries are permissive (present and writable, and user when a user leaf
 //! lies below), so the leaf alone decides access.
+//!
+//! TASKS item 156 proves with Kani (`proofs.rs`, within the bounds it states) `translate`,
+//! `TablePool`'s contract, `unmap`, `protect`, `index`, and the refusals of `map_user` in the
+//! kernel half and of `map_large` for a misaligned page. `map` and `map_large` otherwise, their
+//! refusals when a table is refused, and `split_large` are not proved by Kani. They rest on this
+//! crate's host tests and on `reference.rs`'s, which hold the builder's tables against a walk
+//! written from the vendors' manuals.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -41,7 +49,7 @@ const GLOBAL: u64 = 1 << 8;
 /// Set by the processor in any entry a walk has used; software neither needs nor keeps it.
 const ACCESSED: u64 = 1 << 5;
 /// Page-level write-through and cache-disable: with PAT bit 0, they select PAT entry
-/// `PCD << 1 | PWT` (Intel SDM Vol. 3A §11.12.3).
+/// `PCD << 1 | PWT` (Intel SDM 325384-093 Vol. 3A §14.12.3 and Table 14-11).
 const PWT: u64 = 1 << 3;
 const PCD: u64 = 1 << 4;
 /// The PAT bit of a 4 KiB leaf, and of a 2 MiB leaf (where bit 7 means "large").
@@ -266,6 +274,12 @@ pub struct TablePool<'a> {
 
 impl<'a> TablePool<'a> {
     /// A pool over `tables`, the frames at `base`, `base + PAGE`, and so on.
+    ///
+    /// `base` must be a frame's address, a multiple of [`PAGE`], or the pool breaks
+    /// [`TableMemory`]'s promise of 4 KiB-aligned frames. `base + tables.len() * PAGE` must not
+    /// pass 2^64: `allocate_table` adds to `base` unchecked, and the kernel builds with
+    /// overflow checks on. Neither is checked here. The callers pass frame addresses from the
+    /// firmware's memory map, below 2^52.
     pub const fn new(tables: &'a [Table], base: u64) -> Self {
         Self {
             first: Run::new(tables, base),
@@ -276,6 +290,9 @@ impl<'a> TablePool<'a> {
     /// Adds a second run of tables, the frames at `base`, `base + PAGE`, and so on, handed out
     /// once the first run is used up. `false`, and nothing changed, if a second run was added
     /// already, or if the run would overlap the first.
+    ///
+    /// `base` must keep [`new`](Self::new)'s two preconditions, which are not checked here
+    /// either: a run that lies past the first but would end beyond 2^64 is taken.
     pub fn extend(&mut self, tables: &'a [Table], base: u64) -> bool {
         let bytes = |run_len: usize| (run_len as u64).checked_mul(PAGE);
         let (Some(first_bytes), Some(more_bytes)) =
@@ -474,7 +491,9 @@ impl AddressSpace {
     /// Gives every PML4 entry 256–511 that has none a table of its own (ADR-0004 H2), and
     /// returns how many it made. Afterwards no mapping of the kernel half ever writes the
     /// PML4, so a copy of these entries stays right for as long as the kernel runs: a mapping
-    /// made later is found through tables that every copy already points at.
+    /// made later is found through tables that every copy already points at. The one
+    /// exception is a user leaf mapped there with `map` or `map_large`, which sets USER on its
+    /// PML4 entry; a copy taken before does not see that.
     ///
     /// Only for the kernel's own address space, once, before any copy is taken. On
     /// [`MapError::OutOfMemory`] the entries already made stay, and a later call makes the rest.
@@ -664,6 +683,11 @@ impl AddressSpace {
     }
 
     /// Maps the 4 KiB page at `virt` to `phys`.
+    ///
+    /// `phys` must lie below the processor's MAXPHYADDR: this checks only 2^52, the
+    /// architectural limit, and a processor with fewer physical address bits treats the bits
+    /// above its own as reserved, so a walk to such a page faults. The callers map only
+    /// frames the firmware reported.
     pub fn map(
         &mut self,
         mem: &mut impl TableMemory,
@@ -674,7 +698,8 @@ impl AddressSpace {
         self.map_at(mem, virt, phys, attributes, 0)
     }
 
-    /// Maps the 2 MiB page at `virt` to `phys`.
+    /// Maps the 2 MiB page at `virt` to `phys`, which must lie below the processor's
+    /// MAXPHYADDR as for [`map`](Self::map).
     pub fn map_large(
         &mut self,
         mem: &mut impl TableMemory,
@@ -762,7 +787,21 @@ impl AddressSpace {
         None
     }
 
-    /// How the processor would translate `virt` with these tables.
+    /// How the processor would translate `virt` with tables this crate builds.
+    ///
+    /// On those tables the leaf's rights are the effective rights: every link the builder
+    /// makes is present and writable, user where a user leaf lies below, never NX, and never
+    /// PS. TASKS item 156's reference test checks this for every builder operation, against a
+    /// walk written from the vendors' manuals; Kani does not prove it. One exception: a user
+    /// leaf mapped into the kernel half with `map` or `map_large` sets USER on the kernel's own
+    /// PML4 entry, and a copy of the kernel half taken before (`upper_half`) keeps it clear, so
+    /// in that copy `translate` reports the page user where the processor denies it.
+    ///
+    /// On tables built otherwise it can differ from the processor. It reports the leaf's
+    /// rights where a link narrows them. It does not check reserved bits, a PML4E's PS among
+    /// them, which it follows as a link. It does not read the PAT bit, and reports PCD and PWT
+    /// only as both set or not. It gives `None` where the walk reaches a table the memory does
+    /// not hold, where the processor would read that memory.
     pub fn translate(&self, mem: &impl TableMemory, virt: u64) -> Option<Translation> {
         let (entry, level) = self.leaf(mem, virt)?;
         let value = entry.load(Ordering::Relaxed);
@@ -874,6 +913,12 @@ impl AddressSpace {
         Ok(value & ADDRESS & !(size - 1))
     }
 }
+
+#[cfg(kani)]
+mod proofs;
+
+#[cfg(test)]
+mod reference;
 
 #[cfg(test)]
 mod tests {

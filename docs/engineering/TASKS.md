@@ -7942,3 +7942,230 @@ The only later change to the targets' code is one comment's section numbers. CI'
 **Follow-ups.**
 - The kernel's device parsers, this item's next piece: `nvme`, `virtio` and `virtqueue` through the kernel library's host build, and `origin_frame::pci` under the coordinating session's condition (Q9).
 - TASKS items 187 and 188, as ruled.
+
+### 156. Kani proofs of `origin-paging`, and a reference walk from the vendors' manuals (CLAUDE.md §73; rows S73-02, S73-12 and S72-04)
+
+Assigned by the coordinating session on 2026-11-28 as the second item of batch 12's lane B, under its contract (`t156-contract.md` in the coordination notes; every figure of the item is in `t156-figures.md` there). It is built on `claude/b12-lane-b-kani-cf74e4`, on top of TASKS items 154 and 157.
+
+**The contract's rulings, the same day:**
+- **Q1:** `lib.rs` only. `layout.rs`'s proofs are TASKS item 192.
+- **Q2:** a model memory, its argument stated beside it, and `TablePool` proved to keep the same contract.
+- **Q3:** frame conditions, and "every other translation is unchanged" recorded as a reading. It rests on two host tests: the poisoning test, and (an addition of the ruling) the tree-shape test.
+- **Q4:** narrow `translate`'s documentation, and say why that is sound.
+- **Q5, Q6:** the two preconditions documented, with no code change.
+- **Q7:** -093's numbers in the citations.
+- **Q8:** reachability checks off, through `ProofFile::kani_args`. Every harness then needs a control it fails, and covers.
+- **Q9:** two tables for `translate`, its bound stated.
+- **Q10:** one CI job.
+- **Q11:** one review.
+- **Q12:** `check` and `boot-test`, no `boot-matrix`, while `lib.rs` changes only in comments and `mod` lines.
+- **Q13:** a harness over budget is split first, then its bound shrinks, then the coordinating session hears before anything is dropped.
+
+**Under Q13 step 3, later rulings:**
+- **The operation harnesses' indices bounded,** on three conditions: the index arithmetic proved for every address (H8); a pattern of mixed 0s and 1s, with what it cannot show stated; the budgets kept.
+- **`protect`'s harness may stub core's `try_update`,** on three conditions: a host test holds the stub against core's in both branches; the limit says the proof is sequential; the stub applies to that harness only.
+- **The fitting set proved,** everything else named not proved.
+- **`map_large`:** prove its frame half if one step below item 143's 7.5 GB margin fits, else name it not proved (none did).
+- **Every operation harness that can meet a large leaf** has a cover for each leaf size it can meet.
+
+**Measured first, in 27 turns.** Each run was alone on the development Mac, capped at 300 s.
+- **Fully arbitrary tables.** Built with `from_fn(kani::any)`, every harness passed 300 s. The setup alone was 2,048 iterations and 72,803 checks.
+- **Encodings.** CBMC's array field sensitivity and uninterpreted arrays were each worse.
+- **What fits.** A model memory fits. Its tables are zero except at the entries a walk reads, and each table is its own object. With reachability checks off, it brought `translate` to 160 s over two tables. Comparing two walks, before and after an operation, did not fit at any size. Hence frame conditions on single entries, checked at the places a built walk fixes.
+- **Indices.** With free indices the operations still did not fit: `unmap` at depth 4 took 229 s and 10.08 GB. Bounded, it took 8 s.
+- **`protect`.** Unstubbed it passed 5 minutes, and reached 41.8 GB at depth 4. Stubbed, it took 30 s.
+
+**A correction, recorded as ruled.** The first figures given for `map_large` (39 s, 7.09 GB) and `unmap` (8 s) were vacuous in part.
+- **The cause:** the bounded address fixed bits 20:14 to the pattern, so it was never 2 MiB-aligned. `map_large` only ever refused it as misaligned, and `unmap` never met an aligned large page.
+- **How it was caught:** the scratch runner read only Kani's verdict, which is SUCCESSFUL whatever the covers. The full `cargo xtask kani --job origin-paging` at `a76d5a6b` reads the covers, and refused three harnesses on them:
+  - `map_large`'s, at 0 of 3;
+  - its refusal form, at 0 of 2;
+  - `unmap`'s, at 2 of 3.
+- **The fix (`54d27944`):** the bounded address also comes in two aligned forms.
+
+Since then every figure given was read with its covers. Not vacuous, `map_large` needs 10.18 GB. Every form tried one step lower, over three tables, was past 7.5 GB:
+
+| Form | Peak |
+|---|---|
+| frame half alone | 7.88 GB |
+| aligned forms only | 8.24 GB |
+| one free index bit | 8.36 GB |
+| both | 8.86 GB |
+
+**A second correction.** In `54d27944`, `translate`'s harness took 518 s alone, where its first form had taken 160 s. Both runs that gave 518 s were alone: xtask runs one harness at a time, under the turn lock. The difference is the leaf view's formulation:
+- returning its outcome as a tuple with an enum, it took 518 s;
+- writing it through out-parameters, as the first form did, it still takes 164 s from its scratch copy.
+
+No split of it fit. The first form is back word for word (`e4327f71`). It took 131 s once `Model` lost an unused refusal (R156-11).
+
+**What was built.**
+- **`33b1345a`:** `framekernel/paging/src/reference.rs` (cfg(test)), a model of one 4-level walk, written from:
+  - Intel SDM 325384-093 Vol. 3A: §4.5, §5.5.4 with Tables 5-15 to 5-20, §5.6.1, and §14.12.3 with Table 14-11;
+  - AMD APM 24593 rev. 3.46: §5.3.1, §5.3.3 to §5.3.5 with Figures 5-20 to 5-23, 5-27 to 5-29, 5-33 and 5-34, §5.4.1 and §5.6.
+
+  It takes the processor's vendor, MAXPHYADDR, 1 GiB support and NXE. It gives the page with the AND of the rights along the walk, G and the PAT index, or why there is none. It has six tests:
+  - the model's rules;
+  - the builder's tables against it, over 300 sequences of 40 operations on four processors: exact agreement;
+  - raw tables, where `translate` differs only in named ways, each met;
+  - the MAXPHYADDR precondition;
+  - the poisoning test;
+  - the tree-shape test.
+- **`602a907c`:** doc comments.
+  - `translate` is the processor's translation on tables this crate builds, because every link the builder makes is permissive. It names how it differs on other tables.
+  - `map` and `map_large` must be given a frame below MAXPHYADDR.
+  - `TablePool::new`'s base plus its run must not pass 2^64.
+  - The citations move to -093's numbers.
+- **`dc978835`:** `ProofFile::kani_args`.
+- **`103a58fa`:** `proofs/try_update_once.rs`, core's `try_update` contract in one step, and `the_one_step_try_update_matches_cores`. That test runs the same file beside core's over 10,000 seeded cases, in both branches.
+- **`a76d5a6b`:** `proofs.rs`, the controls, CI's job `origin-paging`, `lib.rs`'s paragraph.
+- **`54d27944`:** the aligned forms; `protect`'s 1 GiB cover; `map_large` named not proved, beyond a harness of its misaligned refusal; its three map controls out, one in.
+- **`e4327f71`:** `translate`'s harness back in its first form, and `protect`'s frame control writing the root table's next PML4 entry, with no walk. With a second walk it peaked at 16.81 GB (`fetch_xor`), then 9.08 GB (`store`).
+- **`26e370ae`, `effde279`, `2c628be5`:** the answers to the review, in the proofs, in `lib.rs`'s documentation and in the host tests (below).
+- **`34b65489`:** the observers back to 16 indices of each table, their coverage stated.
+- **`66bf8566`:** `unmap`'s and `protect`'s frame checks read every entry of the walk's tables, the walk's own excepted, at `unwind(513)`. **`1a5b0f6c`:** its documentation.
+- The records' commit, with this entry.
+
+**What is proved, and within which bounds** (the module's documentation, row S73-12):
+
+| Harness | Proves | Bound |
+|---|---|---|
+| H1 `translate_is_the_leaf_view` | `translate` is the leaf view of the walk, `None` wherever the walk leaves the held tables; no panic, no read out of bounds | two tables, any root, any address, any entries on the walk; a walk may read a table twice, and two levels sharing a table at one index see one entry |
+| H2 `the_pool_keeps_the_contract` | `TablePool` hands out each frame once, in order, zeroed, and holds exactly what it handed out | two tables, any frame-aligned base below 2^52, any value at one entry of each; one run (`extend` not proved) |
+| H3 `map_large_refuses_a_misaligned_page` | `map_large` refuses an address or a frame not 2 MiB-aligned, before it reads or takes a table | any address and frame |
+| H4 `unmap_removes_its_leaf` | gives exactly what the walk and the address call for: `NotMapped`, `Misaligned`, or the leaf's frame with the leaf, of any of the three sizes, cleared; keeps every link on its walk; leaves every other entry of the walk's tables as given (zero, but one of each table holding any value at one of 16 indices); takes no table | a built walk of any depth reading no table twice; indices bounded |
+| H5 `protect_changes_only_the_rights` | gives exactly what the walk and the address call for: `Misaligned`, `NotMapped` or `LargePage` in that order, or a 4 KiB leaf whose R/W and XD are now the access asked, nothing else in it changed, and whether they changed; keeps every link on its walk; leaves every other entry of the walk's tables as given (zero, but one of each table holding any value at one of 16 indices); takes no table | as H4; `try_update` stubbed |
+| H7 `map_user_refuses_the_kernel_half` | every kernel-half address refused before any table is read or taken | a memory of no tables |
+| H8 `index_selects_its_levels_nine_bits` | `index` names an entry, and changes with exactly its level's nine bits | any address, level and bit |
+
+**The bounded indices.** In H4 and H5 the address leaves these bits free:
+- the two low bits of each 9-bit index;
+- bit 47;
+- the offset;
+- bits 63:48.
+
+Each index's other bits are the pattern `1010101` (`010101` at the PML4E), the same at every level. The address may also have its PTE index cleared (bits 20:12), or its PTE and PDE indices (bits 29:12), keeping any offset.
+
+**The frame check off the walk** (`66bf8566`, answering R156-4). Every entry of each table on the walk but the walk's own is zero, except one observer per table, which holds any value at one of 16 indices (the index's bits 0, 1, 7 and 8 free, bits 2 to 6 the pattern's). The check reads all 512 entries of each table. So a write off the walk of anything but zero is seen at any index; a write that clears an entry, or that an entry's value decides, is seen only at the observer's 16. The forms measured, each capped at 300 s, with every cover satisfied where they finished (turns 26 and 27):
+
+| Form | H4 | H5 |
+|---|---|---|
+| the observers alone (`34b65489`) | 11.1 s, 1.49 GB | 36.6 s, 5.46 GB |
+| every other entry zero (adopted) | 30.0 s, 2.47 GB | 171.5 s, 6.42 GB |
+| every other entry one value Kani chooses | 287.9 s, 9.21 GB | past 300 s |
+| an observer's index free | 207.9 s, 10.75 GB | 272.4 s, 14.75 GB |
+
+**What the bound cannot show.** A defect is not seen if it agrees with the right code on every address the bound gives:
+- in an index, for instance, a bit forced to the pattern's value (a 1 at bits 2, 4, 6 or 8, a 0 at bits 3, 5 or 7; at the PML4E, whose bit 8 is free, a forced bit 8 is seen), or two bits the pattern makes equal swapped;
+- in an alignment check, which reads the address directly, a mask that differs from the right one only in bits the bound fixes (one that leaves out bit 15 of a 2 MiB page's mask, for instance).
+
+The bound rests on this: `unmap` and `protect` use an index only to choose an entry, through `slot` and `index`, which H8 proves and H1 uses with free indices. They read the address's other bits only for its half and its alignment.
+
+**The reading the operation proofs rest on (Q3), not proved by Kani.** "Every other address's translation is unchanged" follows from:
+1. H4 and H5's frame checks;
+2. H1;
+3. `translate`, `unmap` and `protect` read only the entries on their own walk;
+4. the builder links no table twice.
+
+(3) and (4) are shown by host tests:
+- (3) by `a_walk_and_each_operation_read_only_their_own_walk`, which also covers `map`, `map_large`, `map_user`, `split_large` and `reserve_tables` for one 2 MiB step. In each of its two copies, it also checks that every entry off the walk keeps its value.
+- (4) by `the_builder_links_each_table_once`, which also checks that the two spaces share only the kernel half's tables.
+
+**Not proved by Kani** (the module, `lib.rs`, row S73-02's limitations). Each rests on the reference, poisoning, tree-shape and crate host tests.
+- **`map` and `map_large`** beyond `map_large`'s misaligned refusal, and their refusals when a table is refused. The least forms tried:
+  - `map_large`'s frame half over three tables, 60 s and 7.88 GB, past the 7.5 GB margin; every form one step lower was larger still;
+  - `map`'s path half, 282 s and 26.6 GB;
+  - `map`'s frame half, past 300 s.
+- **`split_large`.** Its 512 stores into the new table cost the most: its least form took 145 s and 14.2 GB.
+- **The functions over all 512 entries, or the 256 of the kernel half:** `leaf_census`, `leaf_sizes`, `reserve_upper_half`, `upper_half`, `set_upper_half`, `same_kernel_half` and `kernel_half_is_complete`.
+- **The functions over a range:** `map_range`, `reserve_tables`, `prepare_user` and `make_tables`. Also `TablePool::extend`.
+- **Sequences of operations, and another writer during one.** Every proof is sequential. `protect`'s retry under a concurrent update is not proved, and Kani's compare-exchange never fails.
+- **A write off the walk that clears an entry, or that another entry off it decides,** at an index no observer sees. The poisoning test gives every entry off the walk a value, and checks that each keeps it.
+- **`protect`'s deeper tables.** No control of `protect` plants into a table below the root. The frame check there is shown to catch a write only through the root's controls and the code every table's check shares. `unmap`'s frame control, which writes the leaf's table, exercises the same code.
+- **The constants.** H4 and H5 state what they expect with the crate's own constants and `index`, so a wrong constant is not seen by them. H1 writes the bits out, so it sees a wrong constant in `translate`, but it follows `translate`'s reading of them. Whether the bits are the manuals' is `reference.rs`'s to show.
+- **`translate` over four tables** (a follow-up if it fits on CI's runner).
+
+**The full job** (turn 27, 2026-11-29, ending 05:58 UTC, under the turn lock). `cargo xtask kani --job origin-paging` ran on a scratch copy of `34b65489` with `66bf8566`'s `proofs.rs`, which differs from it only in rustfmt's whitespace. It took 1,282 s. Every harness verified with every cover satisfied, and each of the 13 controls was caught. Every run stayed under 5 minutes and 7.5 GB; the largest was H5, at 169.9 s and 6.95 GB.
+
+| Harness | Time | Peak | Covers |
+|---|---|---|---|
+| H1 `translate_is_the_leaf_view` | 129.1 s | 5.58 GB | 10 of 10 |
+| H2 `the_pool_keeps_the_contract` | 148.9 s | 3.62 GB | 1 of 1 |
+| H3 `map_large_refuses_a_misaligned_page` | 0.16 s | 0.17 GB | 2 of 2 |
+| H4 `unmap_removes_its_leaf` | 30.0 s | 2.61 GB | 5 of 5 |
+| H5 `protect_changes_only_the_rights` | 169.9 s | 6.95 GB | 6 of 6 |
+| H7 `map_user_refuses_the_kernel_half` | 0.16 s | 0.17 GB | 1 of 1 |
+| H8 `index_selects_its_levels_nine_bits` | 0.03 s | 0.15 GB | 2 of 2 |
+
+| Control | Caught by | Time | Peak |
+|---|---|---|---|
+| `translate-global-only-for-4-kib` | H1 | 36.6 s | 6.09 GB |
+| `pool-zeroes-all-but-the-last-entry` | H2 | 143.9 s | 3.62 GB |
+| `map-large-takes-a-misaligned-frame` | H3 | 0.16 s | 0.17 GB |
+| `unmap-clears-the-next-leaf` | H4 | 35.9 s | 3.10 GB |
+| `unmap-returns-the-entry-unmasked` | H4 | 32.2 s | 2.52 GB |
+| `unmap-clears-the-root-link` | H4 | 25.6 s | 2.43 GB |
+| `unmap-takes-an-interior-address` | H4 | 28.0 s | 2.59 GB |
+| `protect-writes-the-next-pml4-entry` | H5 | 106.3 s | 5.41 GB |
+| `protect-keeps-no-execute` | H5 | 145.5 s | 6.43 GB |
+| `protect-clears-the-root-link` | H5 | 101.3 s | 6.12 GB |
+| `protect-takes-an-unaligned-address` | H5 | 120.7 s | 5.48 GB |
+| `map-user-takes-the-kernel-half` | H7 | 0.16 s | 0.17 GB |
+| `index-reads-a-bit-too-low` | H8 | 0.03 s | 0.15 GB |
+
+**`check` and `boot-test`** (ruling Q12, in the same turn, at `34b65489`):
+- `cargo xtask check` passed in 967 s, with all 96 Loom models passing and their 148 controls caught;
+- `cargo xtask boot-test` passed in 66 s, 11 of 11 scenarios, with no failed boot's evidence left.
+
+After that tip only `proofs.rs`, which neither of them builds (`cfg(kani)`), and the records changed. The quick gates were rerun at the final tip.
+
+**Host tests and controls.** All 47 of the crate's host tests pass. Each non-vacuity count is checked:
+- the poisoning test's operations that wrote on their walk: 340, against a threshold of 100;
+- the tree-shape test's shared tables: 14,226, against a threshold of 1,000.
+
+Each control was planted in a scratch copy, compiling and passing Clippy, at the tree of `2c628be5` (turn 26, 2026-11-29, 04:07 to 04:29 UTC):
+
+| Plant | Caught by |
+|---|---|
+| `translate` reports `user` always | the builder comparison |
+| `translate` reads the next PTE | the poisoning test, and three more |
+| `map` checks the next leaf | the poisoning test |
+| a builder that links a table twice | the tree-shape test, and three more |
+| the model without the PML4E's bit 7 rule | the manuals test |
+| a write off the walk that an entry off it decides (R156-5) | the poisoning test's check off the walk; it passed `e4327f71`'s poisoning test |
+| `set_upper_half` one entry low (R156-14) | the tree-shape test's check of what is shared; it passed `e4327f71`'s tests |
+
+The second-to-last plant was also caught, at both trees, by the tree-shape test, because it runs while the tables are built and links a table twice.
+
+**CI.** The job `origin-paging` runs the 7 harnesses and 13 controls. On the Mac it took 1,282 s. By item 154's ratios that is about 24 minutes on an EPYC 9V45 and 32 on a 7763, plus about 3 minutes of setup: inside the 120 minutes the jobs are held to, and the job's limit of 240. CI has run none of it yet.
+
+**The review.** One independent AI review, in `docs/engineering/REVIEW_T156_2026-11-29.md`, of `3eb64369..e4327f71`. It found 2 High, 3 Medium, 9 Low and 3 Info. Each is answered there:
+- **R156-1 (High):** `translate`'s doc claimed Kani proves the links' shape; the reference test shows it.
+- **R156-2 (High):** neither operation harness checked the links on its walk. Both now do, with a control each.
+- **R156-3:** they showed success sound, not that it happens, and named no error. Both now assert the exact result, with a cover for each refusal and a control that drops each alignment check.
+- **R156-4:** the observers saw 16 indices of each table. Freeing an observer's index passed 8 GB (H4 10.75 GB, H5 14.75 GB), so the observers stay at 16 indices (`34b65489`). In its place the check reads every entry of the walk's tables, every one zero but the observers (`66bf8566`). A write that clears an entry, or that an entry's value decides, is still seen only at the 16; it is named not proved, and the poisoning test covers it.
+- **R156-5:** the poisoning test checked no entry off the walk. It now does in each copy, with a control.
+- **R156-6 to R156-16:**
+  - the general rule of what the bound cannot show;
+  - H2's and `TablePool`'s preconditions;
+  - a fifth difference from the processor;
+  - a user leaf in the kernel half;
+  - the operations premise (3) covers;
+  - `Model`'s unused refusal;
+  - the stub's orderings;
+  - no table taken;
+  - the two spaces share only the kernel half;
+  - why reachability checks are off;
+  - the constants.
+- **R156-17:** these records.
+
+**No person has reviewed it.**
+
+**Limits.**
+- No person has reviewed it.
+- The figures are from the development Mac.
+- CI has not run the job.
+- Candidate follow-ups, for the coordinating session to number or not:
+  - `map`, `map_large` and `split_large` under Kani;
+  - `translate` over four tables;
+  - `TablePool::extend` refusing a run whose end would pass 2^64, which it now takes (R156-7, a defect in code older than this item);
+  - `map` and `map_large` refusing a user leaf in the kernel half (R156-9).

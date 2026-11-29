@@ -166,7 +166,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel]
+        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel, origin-paging]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:

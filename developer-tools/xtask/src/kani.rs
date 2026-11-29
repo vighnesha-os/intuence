@@ -69,6 +69,9 @@ struct ProofFile {
     /// each of its proof files (the coordinating session's ruling Q6 on TASKS item 154, after
     /// that item put the package's job near 120 minutes on an EPYC 7763).
     job: &'static str,
+    /// Arguments `cargo kani` takes for this file's harnesses and their controls, beyond those
+    /// every run takes ([`cargo_kani`]).
+    kani_args: &'static [&'static str],
 }
 
 /// Every file of harnesses.
@@ -79,6 +82,7 @@ const PROOF_FILES: &[ProofFile] = &[
         module: "frames::proofs",
         parent: "framekernel/frame/src/frames.rs",
         job: "origin-frame-frames",
+        kani_args: &[],
     },
     ProofFile {
         package: "origin-frame",
@@ -86,6 +90,7 @@ const PROOF_FILES: &[ProofFile] = &[
         module: "heap::proofs",
         parent: "framekernel/frame/src/heap.rs",
         job: "origin-frame-heap",
+        kani_args: &[],
     },
     // TASKS item 143, step 3: one entry per parent module (the coordinating session's ruling of
     // 2026-11-26), since `check_padding` is private to `image.rs`.
@@ -95,6 +100,7 @@ const PROOF_FILES: &[ProofFile] = &[
         module: "proofs",
         parent: "runtime/onbf/format/src/lib.rs",
         job: "onbf-format",
+        kani_args: &[],
     },
     ProofFile {
         package: "onbf-format",
@@ -102,6 +108,7 @@ const PROOF_FILES: &[ProofFile] = &[
         module: "image::proofs",
         parent: "runtime/onbf/format/src/image.rs",
         job: "onbf-format",
+        kani_args: &[],
     },
     // TASKS item 143, step 4: capability validation, the kernel's two host-built checks.
     ProofFile {
@@ -110,6 +117,7 @@ const PROOF_FILES: &[ProofFile] = &[
         module: "handles::proofs",
         parent: "framekernel/src/handles.rs",
         job: "framekernel",
+        kani_args: &[],
     },
     ProofFile {
         package: "framekernel",
@@ -117,6 +125,18 @@ const PROOF_FILES: &[ProofFile] = &[
         module: "mapping::proofs",
         parent: "framekernel/src/mapping.rs",
         job: "framekernel",
+        kani_args: &[],
+    },
+    // TASKS item 156: the page-table entries and the address-space builder. Reachability checks
+    // are off (ruling Q8): with them, `translate`'s harness alone passes 5 minutes. Each harness's
+    // cover properties and controls show instead that no assumption made it vacuous.
+    ProofFile {
+        package: "origin-paging",
+        file: "framekernel/paging/src/proofs.rs",
+        module: "proofs",
+        parent: "framekernel/paging/src/lib.rs",
+        job: "origin-paging",
+        kani_args: &["--no-assertion-reach-checks"],
     },
 ];
 
@@ -148,6 +168,7 @@ const IMAGE: &str = "runtime/onbf/format/src/image.rs";
 const ONBF_PROOFS: &str = "runtime/onbf/format/src/proofs.rs";
 const HANDLES: &str = "framekernel/src/handles.rs";
 const MAPPING: &str = "framekernel/src/mapping.rs";
+const PAGING: &str = "framekernel/paging/src/lib.rs";
 
 /// The controls. Each harness of [`PROOF_FILES`] is named by at least one.
 const CONTROLS: &[Control] = &[
@@ -856,6 +877,113 @@ const CONTROLS: &[Control] = &[
         harnesses: &["mapping::proofs::check_every_request"],
         expect: &["check is exactly what C6 to C8 and D2 allow, in the module's order"],
     },
+    // TASKS item 156: `origin-paging`. Each of `unmap` and `protect` has a control for each part
+    // of its frame check (an entry off the walk, a link on it), one for what it gives, and one
+    // that drops its alignment check.
+    Control {
+        name: "translate-global-only-for-4-kib",
+        file: PAGING,
+        from: "            global: value & GLOBAL != 0,\n            uncached:",
+        to: "            global: value & GLOBAL != 0 && level == 0,\n            uncached:",
+        harnesses: &["proofs::translate_is_the_leaf_view"],
+        expect: &["translate is the leaf view"],
+    },
+    Control {
+        name: "pool-zeroes-all-but-the-last-entry",
+        file: PAGING,
+        from: "        for entry in table {\n            entry.store(0, Ordering::Relaxed);\n",
+        to: "        for entry in &table[..ENTRIES - 1] {\n            entry.store(0, Ordering::Relaxed);\n",
+        harnesses: &["proofs::the_pool_keeps_the_contract"],
+        expect: &["a table handed out is zeroed"],
+    },
+    Control {
+        name: "map-large-takes-a-misaligned-frame",
+        file: PAGING,
+        from: "        if !phys.is_multiple_of(size) {\n            return Err(MapError::Misaligned(phys));\n        }\n",
+        to: "",
+        harnesses: &["proofs::map_large_refuses_a_misaligned_page"],
+        expect: &["a misaligned large page is refused"],
+    },
+    Control {
+        name: "unmap-clears-the-next-leaf",
+        file: PAGING,
+        from: "        let value = entry.swap(0, Ordering::Relaxed);\n",
+        to: "        let value = entry.swap(0, Ordering::Relaxed);\n        if let Some((next, _)) = self.leaf(mem, virt ^ size) {\n            next.store(0, Ordering::Relaxed);\n        }\n",
+        harnesses: &["proofs::unmap_removes_its_leaf"],
+        expect: &["unmap writes no entry off its walk"],
+    },
+    Control {
+        name: "unmap-returns-the-entry-unmasked",
+        file: PAGING,
+        from: "        Ok(value & ADDRESS & !(size - 1))",
+        to: "        Ok(value & ADDRESS)",
+        harnesses: &["proofs::unmap_removes_its_leaf"],
+        expect: &["unmap gives what the walk and the address call for"],
+    },
+    Control {
+        name: "unmap-clears-the-root-link",
+        file: PAGING,
+        from: "        let value = entry.swap(0, Ordering::Relaxed);\n",
+        to: "        if let Some(root) = mem.table(self.root) {\n            root[index(virt, 3)].store(0, Ordering::Relaxed);\n        }\n        let value = entry.swap(0, Ordering::Relaxed);\n",
+        harnesses: &["proofs::unmap_removes_its_leaf"],
+        expect: &["unmap writes no link on its walk"],
+    },
+    Control {
+        name: "unmap-takes-an-interior-address",
+        file: PAGING,
+        from: "        if !virt.is_multiple_of(size) {\n            return Err(MapError::Misaligned(virt));\n        }\n        let value = entry.swap(0, Ordering::Relaxed);\n",
+        to: "        let value = entry.swap(0, Ordering::Relaxed);\n",
+        harnesses: &["proofs::unmap_removes_its_leaf"],
+        expect: &["unmap gives what the walk and the address call for"],
+    },
+    Control {
+        name: "protect-writes-the-next-pml4-entry",
+        file: PAGING,
+        from: "        Ok(changed)\n",
+        to: "        if let Some(root) = mem.table(self.root) {\n            root[index(virt, 3) ^ 1].store(0, Ordering::Relaxed);\n        }\n        Ok(changed)\n",
+        harnesses: &["proofs::protect_changes_only_the_rights"],
+        expect: &["protect writes no entry off its walk"],
+    },
+    Control {
+        name: "protect-keeps-no-execute",
+        file: PAGING,
+        from: "            let next = (value & !(WRITABLE | NO_EXECUTE)) | bits;",
+        to: "            let next = (value & !WRITABLE) | bits;",
+        harnesses: &["proofs::protect_changes_only_the_rights"],
+        expect: &["protect changes only the rights, to those asked"],
+    },
+    Control {
+        name: "protect-clears-the-root-link",
+        file: PAGING,
+        from: "        Ok(changed)\n",
+        to: "        if let Some(root) = mem.table(self.root) {\n            root[index(virt, 3)].store(0, Ordering::Relaxed);\n        }\n        Ok(changed)\n",
+        harnesses: &["proofs::protect_changes_only_the_rights"],
+        expect: &["protect writes no link on its walk"],
+    },
+    Control {
+        name: "protect-takes-an-unaligned-address",
+        file: PAGING,
+        from: "        if !virt.is_multiple_of(PAGE) {\n            return Err(MapError::Misaligned(virt));\n        }\n        let (entry, level) = self.leaf(mem, virt).ok_or(MapError::NotMapped(virt))?;\n        if level != 0 {\n",
+        to: "        let (entry, level) = self.leaf(mem, virt).ok_or(MapError::NotMapped(virt))?;\n        if level != 0 {\n",
+        harnesses: &["proofs::protect_changes_only_the_rights"],
+        expect: &["protect gives what the walk and the address call for"],
+    },
+    Control {
+        name: "map-user-takes-the-kernel-half",
+        file: PAGING,
+        from: "        if virt >= 1 << 47 {\n            return Err(MapError::NonCanonical(virt));",
+        to: "        if virt == 1 << 47 {\n            return Err(MapError::NonCanonical(virt));",
+        harnesses: &["proofs::map_user_refuses_the_kernel_half"],
+        expect: &["the kernel half is refused"],
+    },
+    Control {
+        name: "index-reads-a-bit-too-low",
+        file: PAGING,
+        from: "    ((virt >> (12 + 9 * level)) & 0x1FF) as usize",
+        to: "    ((virt >> (11 + 9 * level)) & 0x1FF) as usize",
+        harnesses: &["proofs::index_selects_its_levels_nine_bits"],
+        expect: &["an index changes with its level's nine bits and with no others"],
+    },
 ];
 
 /// The check Kani 0.68.0 reports for a panic whose message core formats at run time, as a
@@ -1048,6 +1176,8 @@ fn cargo_kani(
     for harness in harnesses {
         command.args(["--harness", harness, "--exact"]);
     }
+    let extra = kani_args_of(package, harnesses)?;
+    command.args(extra);
     if let Some(target) = target {
         command.env("CARGO_TARGET_DIR", target);
     }
@@ -1061,7 +1191,11 @@ fn cargo_kani(
     ] {
         command.env_remove(name);
     }
-    let shown = format!("cargo kani -p {package} {}", harnesses.join(" "));
+    let shown = format!(
+        "cargo kani -p {package} {}{}",
+        harnesses.join(" "),
+        extra.iter().map(|a| format!(" {a}")).collect::<String>()
+    );
     println!("xtask: kani: $ {shown}");
     let mut child = command
         .stdout(Stdio::piped())
@@ -1270,6 +1404,11 @@ impl Choice<'_> {
 /// The CI job of the harness `name` of `package`: that of the proof file whose module holds it.
 /// A harness is named by its module's path, `::`, and its own name ([`harness_names`]).
 fn job_of(package: &str, name: &str) -> Option<&'static str> {
+    proof_file_of(package, name).map(|p| p.job)
+}
+
+/// The proof file of [`PROOF_FILES`] whose module holds the harness `name` of `package`.
+fn proof_file_of(package: &str, name: &str) -> Option<&'static ProofFile> {
     PROOF_FILES
         .iter()
         .filter(|p| {
@@ -1279,7 +1418,23 @@ fn job_of(package: &str, name: &str) -> Option<&'static str> {
                     .is_some_and(|rest| rest.starts_with("::"))
         })
         .max_by_key(|p| p.module.len())
-        .map(|p| p.job)
+}
+
+/// The [`ProofFile::kani_args`] of a run of `harnesses` of `package`. They come from one list:
+/// a run whose harnesses' files disagree on it is refused.
+fn kani_args_of(package: &str, harnesses: &[&str]) -> Result<&'static [&'static str]> {
+    let mut lists = harnesses
+        .iter()
+        .map(|name| proof_file_of(package, name).map_or(&[][..], |p| p.kani_args));
+    let first = lists.next().unwrap_or(&[]);
+    if lists.all(|list| list == first) {
+        Ok(first)
+    } else {
+        Err(format!(
+            "kani: the harnesses {} of {package} need different arguments (ProofFile::kani_args)",
+            harnesses.join(", ")
+        ))
+    }
 }
 
 /// The harnesses a run takes, each with its package.
@@ -2070,6 +2225,21 @@ warning: trailing semicolon in macro used in expression position
         );
     }
 
+    /// A run takes the [`ProofFile::kani_args`] of the file that holds its harnesses, and a name
+    /// no file holds takes none.
+    #[test]
+    fn a_run_takes_its_proof_files_kani_arguments() {
+        for proof in PROOF_FILES {
+            let name = format!("{}::any_harness", proof.module);
+            assert_eq!(
+                kani_args_of(proof.package, &[name.as_str()]),
+                Ok(proof.kani_args)
+            );
+        }
+        assert_eq!(kani_args_of("no-such-package", &["proofs::x"]), Ok(&[][..]));
+        assert_eq!(kani_args_of("origin-frame", &[]), Ok(&[][..]));
+    }
+
     /// CI's jobs, one for each [`ProofFile::job`] (the coordinating session's ruling Q6 on
     /// TASKS item 154), run together every harness and every control exactly once, each control
     /// on all of its harnesses, and the whole run runs the same. So do the packages' runs, one
@@ -2182,19 +2352,19 @@ warning: trailing semicolon in macro used in expression position
                 "origin-frame-frames",
                 "origin-frame-heap",
                 "onbf-format",
-                "framekernel"
+                "framekernel",
+                "origin-paging"
             ]
         );
-        let line =
-            "        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel]\n";
+        let line = "        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel, origin-paging]\n";
         let short = workflow.replace(
             line,
-            "        job: [origin-frame-frames, onbf-format, framekernel]\n",
+            "        job: [origin-frame-frames, onbf-format, framekernel, origin-paging]\n",
         );
         assert_eq!(workflow_problems(&short).len(), 1);
         let old = workflow.replace(
             line,
-            "        job: [origin-frame, onbf-format, framekernel]\n",
+            "        job: [origin-frame, onbf-format, framekernel, origin-paging]\n",
         );
         assert_eq!(workflow_problems(&old).len(), 1);
         let whole = workflow.replace(
