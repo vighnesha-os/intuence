@@ -996,7 +996,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - "Each held two" ended at `[3, 1, 2]`, CPU 0 holding 4 with its boot flow against a bound of 3. Its periodic pull looked on 8,997 busy ticks, found a victim worth a look 376 times, was skipped as busy 375 times, and pulled once.
       - The same job on `dd6a18bc` (run 46249215369, an AMD EPYC 9V45 runner) passed, every three-processor case reaching `[2, 2, 2]` with at most one look skipped as busy.
       - The cause, read from the code and the counts by lane A's contract: every processor starts its periodic timer just after `GO`, with one count, so all ticks fall within microseconds of each other. A look made at the looker's tick, with one try at the source's lock, then lands inside the source's own tick trap at nearly every tick, or at nearly none, for a whole boot. The coordinating session's first reading, the boot flow's yields, was wrong: a yield is charged as a tick, and the same shape appears where the source runs no boot flow.
-    - **What:** the processors' ticks staggered: processor *i* of *n* starts its periodic timer *i*·T/*n* after it sees `GO`, timed on its own TSC. Nothing changes on the switch or tick path. A control holds the source's lock 1.5 ms at its tick, caught before and passed after. The energy cost of ticks that no longer coincide is recorded, unmeasured.
+    - **What:** the processors' ticks staggered: processor *i* of *n* starts its periodic timer *i*·T/*n* after it sees `GO`, timed on its own TSC. Nothing changes on the switch or tick path. A control holds the source's lock 1.5 ms at its tick, to be caught before and to pass after. (Corrected on 2026-11-30, at batch 12's end: as run, under QEMU's software processor, that control, C203-1, was not caught at the base; `### 203.` records it.) The energy cost of ticks that no longer coincide is recorded, unmeasured.
     - **And the pass-over** (lane A's finding of 2026-11-30, the coordinating session's ruling Q1):
       - **What the stagger exposed:** a published word stale after a yield (TASKS item 208). With it, CPU 4's look across the node on the two-package machine read CPU 0's stale word at every look, and "each held two" was not reached in 30 s.
       - **The rule:** a periodic look that moved nothing passes over its victim at the looker's next look at that level. That is one word a processor, with nothing on the switch path.
@@ -1035,6 +1035,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
         - the failure at the base, with the phase pinned just before the tick;
         - the failure at the tip, with the wait moved before the tick;
         - the phase lock, shown with the poll removed.
+        - **As run** (a note of 2026-11-30, at batch 12's end): the first two reached their path, and the case's verdict did not catch them; the third showed a near-lock, not a strict one. `### 207.` records it, and TASKS item 213 takes the verdict.
 208. **The published cold word is stale after a yield (TASKS item 203's finding, Q4; ADR-0020 S7.3; ADR-0018 V1). Numbered by the coordinating session on 2026-11-30; lane A, batch 13.**
     - **Why:**
       - **When the word is published:** a queue publishes its word at its ticks, its reschedule upcalls and the wake-ups made ready there, and not at a yield.
@@ -1124,9 +1125,13 @@ One row for each backlog item whose work is finished, added by whoever lands the
 | 96 | completed | PR 57 |
 | 97 | completed | PR 50 |
 | 98 | completed | PR 67 |
+| 99 | completed | PR 90 |
+| 100 | completed | PR 90 |
+| 101 | completed | PR 90 |
 | 106 | completed | PR 57 |
 | 112 | completed | PR 50 |
 | 116 | completed | PR 50 |
+| 117 | completed | PR 90 |
 | 121 | completed | PR 57 |
 | 127 | completed | PR 57 |
 | 128 | completed | PR 57 |
@@ -1139,12 +1144,32 @@ One row for each backlog item whose work is finished, added by whoever lands the
 | 137 | completed | PR 67 |
 | 143 | completed | PR 67 |
 | 144 | completed | PR 67 |
+| 148 | completed | PR 90 |
 | 151 | completed | PR 67 |
 | 152 | completed | PR 67 |
+| 153 | completed | PR 90 |
+| 154 | completed | PR 90 |
 | 155 | completed | PR 67 |
+| 156 | completed | PR 90 |
+| 157 | completed | PR 90 |
+| 158 | completed | PR 90 |
+| 161 | completed | PR 90 |
+| 162 | completed | PR 90 |
+| 163 | completed | PR 90 |
+| 164 | completed | PR 90 |
 | 165 | completed | PR 67 |
+| 166 | completed | PR 90 |
+| 168 | completed | PR 90 |
 | 169 | completed | PR 82 |
 | 171 | completed | PR 67 |
+| 175 | completed | PR 90 |
+| 177 | completed | PR 90 |
+| 183 | completed | PR 90 |
+| 194 | completed | PR 90 |
+| 196 | completed | PR 90 |
+| 197 | completed | PR 90 |
+| 203 | completed | PR 90 |
+| 207 | completed | PR 90 |
 
 ## Task contracts (CLAUDE.md §78; decision item 122)
 
