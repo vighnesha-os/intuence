@@ -163,6 +163,10 @@ fn the_kept_forms_stay() {
             "framekernel/src/process.rs",
             "syscall_origin: (u64, u64), self.origin.0",
         ),
+        (
+            "framekernel/src/process.rs",
+            "let mapped = self.origin.mapped_at(base).ok_or(Error::InvalidArgs)?;",
+        ),
         ("docs/a.md", "the system-call origin before it"),
         (
             "boot/uefi/src/bench.rs",
@@ -790,5 +794,19 @@ fn the_reference_scripts_keep_only_their_labels_and_messages() {
     assert_eq!(
         renamed("security/crypto/src/a.rs", "f\"origin-crypto/ed25519/{x}\""),
         "f\"origins-crypto/ed25519/{x}\""
+    );
+}
+
+#[test]
+fn a_kept_fields_method_call_stays_and_the_library_is_still_renamed() {
+    // The field reads like an interface's name before a method; only its receiver tells.
+    let p = "framekernel/src/process.rs";
+    assert_eq!(
+        renamed(p, "self.origin.mapped_at(base) /// maps `origin.core`"),
+        "self.origin.mapped_at(base) /// maps `origins.core`"
+    );
+    assert_eq!(
+        renamed("framekernel/src/other.rs", "self.origin.mapped_at(base)"),
+        "self.origins.mapped_at(base)"
     );
 }
