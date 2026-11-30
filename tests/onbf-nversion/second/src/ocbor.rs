@@ -224,9 +224,10 @@ impl Decoder<'_> {
     }
 }
 
-/// A map's fields, checked against a schema: every key in `required` present, keys in
-/// `optional` allowed, every other key below 1000 refused and every key from 1000 up skipped
-/// (§5; the registry's encoding rules; signature encodings S3).
+/// A map's fields, checked against a schema. [`Fields::check`] is the manifest's: every key in
+/// `required` present, keys in `optional` allowed, every other key below 1000 refused and every
+/// key from 1000 up skipped (§5; the registry's encoding rules; errata A9). [`Fields::exact`] is
+/// the signature block's: exactly the listed keys (errata A31).
 pub(crate) struct Fields<'a> {
     map: &'a [(u64, Item)],
 }
@@ -252,11 +253,22 @@ impl<'a> Fields<'a> {
         Ok(Self { map })
     }
 
+    /// Strict in v1 (errata A31, owner item 406): every key in `keys` present, and no other key,
+    /// 1000 and above included. For an entry's map and its statement's, whose extensions come with
+    /// a format minor version.
+    pub(crate) fn exact(item: &'a Item, keys: &[u64], rule: &'static str) -> Result<Self, Refusal> {
+        let map = item.map().ok_or(Refusal(rule))?;
+        if map.len() != keys.len() || !map.iter().all(|(key, _)| keys.contains(key)) {
+            return Err(Refusal(rule));
+        }
+        Ok(Self { map })
+    }
+
     pub(crate) fn get(&self, key: u64) -> Option<&'a Item> {
         self.map.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
     }
 
-    /// A required field: [`Fields::check`] has made sure it is there.
+    /// A required field: [`Fields::check`] or [`Fields::exact`] has made sure it is there.
     pub(crate) fn req(&self, key: u64, rule: &'static str) -> Result<&'a Item, Refusal> {
         self.get(key).ok_or(Refusal(rule))
     }
