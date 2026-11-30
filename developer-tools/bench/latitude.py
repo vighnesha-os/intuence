@@ -971,6 +971,17 @@ def current(console):
     return console
 
 
+def both(line):
+    """Today's form of a prefix line and a kept console's, as bytes, for the readers that keep a
+    console's bytes where they are: their arrival times count them, so they match either form in
+    place rather than reading a normalised copy."""
+    new = line.encode() if isinstance(line, str) else line
+    old = new
+    for kept, today in KEPT_PREFIXES:
+        old = old.replace(today.encode(), kept.encode())
+    return (new, old)
+
+
 REPO = Path(__file__).resolve().parents[2]
 # Item 229: Origin boots on real hardware only once identity maps for firmware-reserved memory
 # have landed. They landed with TASKS item 40, cleared at this commit and merged into `main` with
@@ -1321,7 +1332,6 @@ def read_runs(raw, times, restarts=(), until=None, events=""):
     - `unwatched`: as `none`, but the console was closed for CLOSED_S or more of the wait;
     - `pending`: not yet, or bytes logged but not yet timed, or the console's last run cut short
       before its decision (`cut_short`)."""
-    raw = current(raw)
     restarts = sorted(restarts)
     mask = client_mask(raw)
     closed = closed_spans(raw, times, events)
@@ -1329,7 +1339,7 @@ def read_runs(raw, times, restarts=(), until=None, events=""):
     runs = []
     for i, at in enumerate(banners):
         stop = banners[i + 1] if i + 1 < len(banners) else len(raw)
-        last = raw.rfind(LOADER_LINE.encode(), at, stop)
+        last = max(raw.rfind(p, at, stop) for p in both(LOADER_LINE))
         end = raw.find(b"\n", last if last >= 0 else at, stop)
         end = stop if end < 0 else end + 1
         marks = "".join(m.group(1).decode() for m in MARK_LINES.finditer(raw[at:end]))
@@ -1351,7 +1361,7 @@ def read_runs(raw, times, restarts=(), until=None, events=""):
                      "opening": b"" if nxt is None else raw[nxt:nxt + OPENING_BYTES],
                      "sample": b"" if nxt is None else raw[nxt:nxt + 120],
                      "cut_short": i + 1 == len(banners) and not called and CONTROL_TEXT not in text,
-                     "returned": returned, "kernel": KERNEL_LINE.encode() in raw[end:stop]})
+                     "returned": returned, "kernel": any(p in raw[end:stop] for p in both(KERNEL_LINE))})
     # Where each run's firmware began: after the previous run's reset, or after a restart of the
     # tool's that came between that reset and this banner, early enough to have started it.
     for i, run in enumerate(runs):
