@@ -1936,3 +1936,49 @@ TASKS item 164 built a second ONBF parser from the specification alone and compa
   - `docs/spec/ONBF-errata.md`;
   - the "Decided by" column of rows A01-D1 (the container's rules: 385 to 389, 393, 395 to 402 and 407) and A01-D3 (the signature block's: 390 to 392, 394 and 403 to 406);
   - TASKS items 179 to 181 and 189 to 191.
+
+### The ask stays, and the ask that judges is pursued with a hold at the next tick (item 408): Accepted 2026-11-29
+
+TASKS item 148 asked whether ADR-0020 Amendment 1's ask (item 355) is needed, under ADR-0018 V1. The ask's control, C98-3, which removes it, had not been caught: every proof passed without it. Item 148 found why. The "two alone" case's threads could be pulled before they ever ran on their processor, so the case passed without reaching the state it names. Rebuilt so that only the ask can pass it, the case passes through an ask on every machine of three or more processors, and fails without it on the three machines tried. The same item gathered the evidence on TASKS item 99's candidate (a), the ask that judges, which the coordinating session put to you with it as one decision. You answered "Accept all 5".
+
+| # | Question | Answer |
+|---|---|---|
+| 408 (1), answered | Does the ask stay? The rebuilt "two alone" case passes only through it, so its cost (CL62) buys that case. | **Accept** |
+| 408 (2), answered | Is candidate (a) pursued only with a way that closes its gap? As written, it relieves a pair across a cache only when the first idle processor's ask reaches the busy one at least 1 ms after the busy one's tick: about 3 times in 100 with 32 idle processors. | **Accept** |
+| 408 (3), answered | Is that way item 148's option (iv), the busy processor holding the waiting thread back at its next tick? | **Accept** |
+| 408 (4), answered | Is it built as a new TASKS item in the next scheduling batch, not batch 12, with a contract first and an amendment to ADR-0020 for your acceptance before it ships? | **Accept** |
+| 408 (5), answered | Until then, does TASKS item 99's limit stand as recorded: on parts with several last-level caches, the periodic pull may be held back most of the time, unmeasured? | **Accept** |
+
+- **What was found first** (TASKS item 148's F2 to F6, at `fef5e946` on `claude/b12-lane-a-t148`, cleared for batch 12):
+  - **Within a last-level cache, only the ask relieves two threads that alternate** (F2). The waiting one is always the one its processor's tick has just switched out. No tick's kick counts it, and no idle processor's pass may take it until its processor publishes it. Only a reschedule upcall publishes it, and in this case only the ask sends one.
+  - **Across a last-level cache, nothing relieves them today, the ask included** (F3, R98-1). The ask is never sent for a thread refused as cache-hot.
+  - **The busy processor's side of (a) is built** (F6). Its reschedule upcall already judges its queue's threads by its own TSC before its kick, so (a) adds only the asker's trigger.
+  - **Its gap** (F4):
+    - The busy processor judges a thread cold only H (1 ms) after its tick's mark, in a tick of 10 ms, and takes one ask a tick.
+    - Each processor's timer keeps the phase it started at. So where the first asker is within H of the busy processor's tick, every ask finds the thread hot.
+    - With k askers at evenly spread phases, the chance that a boot's first asker is late enough is about (1 − H/T)^k: 0.73 for 3, 0.03 for 32.
+    - This rests on reading the code. Under QEMU (item 148's E3) the phases were not fixed, and QEMU's phases claim nothing about hardware or KVM.
+  - **(a) would not reach TASKS item 99's D1 window** (F5): no processor is idle there to ask.
+- **The ways put** (item 148's (i) to (v)):
+  - **(i)** The busy processor judges again at its mark plus H, on its own timer. It is bounded, but it needs a timer the kernel does not have, and it changes the timer the preemption proof checks.
+  - **(ii), (iii) and (v)** An asker asks again after a kick, or at a moment of its own choosing, or each processor's tick starts at a chosen phase. None closes the gap by a bound.
+  - **(iv), chosen:**
+    - A busy processor that such an ask finds with the thread still hot notes it.
+    - At its next tick the thread is cold, so it leaves it waiting and published, and its kick tells an idle processor across the cache.
+    - It is bounded by one tick, every step still waits on an event, and it needs no new timer.
+    - Amendment 1 rejected it for the same-cache case, since it changes the tick's step and delays a pull by up to a tick.
+- **What it decides:**
+  - The ask stays as Amendment 1 has it. Nothing in batch 12 changes for it.
+  - (a) with (iv) is TASKS item 198:
+    - a contract, then an amendment to ADR-0020 for your acceptance before it ships;
+    - its proof case is "two alone" across a cache, on QEMU's two-package machine, with a control;
+    - TASKS item 99's hold is removed only if the proof cases pass without it.
+- **What does not change:** ADR-0020 as accepted, with Amendment 1 and its bounds; N10, that no processor judges by another's TSC; and every limit TASKS items 99 and 148 record.
+- **Checked against:** CLAUDE.md 7.9 §2, §26, §27, §53 and §83; ADR-0020 S7, S10, S23 and Amendment 1; ADR-0018 V1 and V3; ADR-0013 R1 (b); TASKS items 99 and 148 at `fef5e946`; and `sched/pull.rs`'s `rescheduled_balanced`, read for F6. The check was made by the coordinating session.
+- **Performance cost** (ADR-0018 V3): none now. TASKS item 198 states the cost of its change to the tick's step with its results. CL62 stands.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row A20-Am1;
+  - TASKS item 198.
+
+  ADR-0020 changes only by item 198's amendment.
