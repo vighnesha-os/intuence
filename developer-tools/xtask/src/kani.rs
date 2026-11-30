@@ -1465,7 +1465,8 @@ const CONTROLS: &[Control] = &[
         harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
         expect: &["a user page in the kernel half is refused"],
     },
-    // The review's R196-2: a table taken before the checks, which H10's model now shows.
+    // The review's R196-2: a table taken before the checks, which H10's model shows, and H3's
+    // since TASKS item 209 (`map_large` calls `map_at`; the review's R209-1).
     Control {
         name: "map-takes-a-table-before-its-checks",
         file: PAGING,

@@ -1230,7 +1230,7 @@ mod tests {
             space.map(&mut mem, 0x1000, PHYSICAL_LIMIT, rw),
             Err(MapError::PhysicalRange(PHYSICAL_LIMIT))
         );
-        // A refusal takes no table (TASKS item 209).
+        // A refusal takes no table (TASKS item 209; the review's R209-2).
         assert_eq!(mem.used(), used, "no table taken by a refusal");
         assert!(
             space
@@ -1449,11 +1449,8 @@ mod tests {
             Err(MapError::NonCanonical(high)),
             "user mappings stay in the lower half"
         );
-        assert_eq!(
-            mem.used(),
-            used,
-            "no table taken by the refusal (TASKS item 209)"
-        );
+        // A refusal takes no table (TASKS item 209; the review's R209-2).
+        assert_eq!(mem.used(), used, "no table taken by a refusal");
     }
 
     /// ADR-0004 H2. The defect this closes: a kernel mapping made in a top-level slot of its
