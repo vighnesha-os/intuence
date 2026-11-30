@@ -46,7 +46,7 @@ Each boot showed the same sequence (boot 1 began with the provider's system shut
 
 1. The firmware's progress text: "Pre-memory NB Initialization", USB and PCI steps, "Supermicro H13SRE-F BIOS Date:04/29/2025 Rev:2.4", the processor, "Ready to Boot".
 2. Origin's loader, through the firmware's console:
-   - `Origin OS 0.1.0-dev UEFI loader (build 0)`; `UEFI 2.9 system table`; `firmware American Megatrends, revision 0x00050023`
+   - <!-- kept: verbatim, TASKS 215 -->`Origin OS 0.1.0-dev UEFI loader (build 0)`<!-- /kept -->; `UEFI 2.9 system table`; `firmware American Megatrends, revision 0x00050023`
    - `read \EFI\ORIGIN\KERNEL.ONBF (1925512 bytes)`; developer mode and the TEST trust store announced
    - `kernel verified: 10 sections, boot info 0.7, entry RVA 0x31000`
    - `random: known-answer test passed; RDSEED healthy, RDRAND healthy; the loader's generator is seeded`
