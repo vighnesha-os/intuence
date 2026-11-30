@@ -719,3 +719,38 @@ fn the_gate_refuses_what_is_left_for_a_person() {
     assert!(change.new.is_none());
     assert_eq!(change.judged.len(), 1);
 }
+
+#[test]
+fn a_plain_copy_is_read_with_its_hidden_directories_but_git() {
+    // The end-to-end controls run the gate on `git archive`'s export, which is no checkout:
+    // its CI workflows and cargo's settings must be read there as they are in git.
+    let dir = crate::target_dir()
+        .join("xtask")
+        .join("product-name-plain-copy");
+    let _ = std::fs::remove_dir_all(&dir);
+    for path in [
+        "README.md",
+        ".github/workflows/ci.yml",
+        ".cargo/config.toml",
+        ".git/HEAD",
+        ".github/.hidden/x",
+        "target/x",
+    ] {
+        let file = dir.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "x").unwrap();
+    }
+    let hidden = hidden_paths(&dir).unwrap();
+    std::fs::remove_dir_all(dir.join(".git")).unwrap();
+    let all = all_paths(&dir).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(hidden, [".cargo/config.toml", ".github/workflows/ci.yml"]);
+    assert_eq!(
+        all,
+        [
+            ".cargo/config.toml",
+            ".github/workflows/ci.yml",
+            "README.md"
+        ]
+    );
+}

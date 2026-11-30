@@ -862,14 +862,43 @@ fn stale(used: &Used) -> Vec<String> {
 }
 
 /// Every path the gate and the command read under `root`: git's tracked files, or, in a copy
-/// that is not a checkout, every file.
+/// that is not a checkout (`git archive`'s export, say), every file, hidden directories
+/// included. The shared lister skips those, and the CI's workflows and cargo's settings are
+/// there.
 fn all_paths(root: &Path) -> Result<Vec<String>> {
     let mut paths = match tracked_paths(root)? {
         Some(paths) => paths,
-        None => tree_paths(root)?,
+        None => {
+            let mut paths = tree_paths(root)?;
+            paths.extend(hidden_paths(root)?);
+            paths
+        }
     };
     paths.sort();
     Ok(paths)
+}
+
+/// The files in `root`'s hidden directories, all but `.git`'s, for a copy that is not a
+/// checkout. Hidden directories inside them are skipped, as the shared lister skips them.
+fn hidden_paths(root: &Path) -> Result<Vec<String>> {
+    let failed = |e: std::io::Error| format!("{}: {e}", root.display());
+    let mut entries = fs::read_dir(root)
+        .and_then(Iterator::collect::<std::io::Result<Vec<_>>>)
+        .map_err(failed)?;
+    entries.sort_by_key(fs::DirEntry::file_name);
+    let mut files = Vec::new();
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') && name != ".git" && entry.file_type().map_err(failed)?.is_dir() {
+            crate::collect_files(&entry.path(), &|_| false, &|_| true, &mut files)
+                .map_err(failed)?;
+        }
+    }
+    Ok(files
+        .iter()
+        .filter_map(|file| file.strip_prefix(root).ok())
+        .map(|file| file.to_string_lossy().into_owned())
+        .collect())
 }
 
 /// Thousands separated with commas, as the records write counts.
