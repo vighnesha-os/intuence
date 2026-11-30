@@ -49,9 +49,17 @@
 //! at most 4 frames), `free_run` and `reclaim` (of any kind) on an allocator `new` built over
 //! a map of at most 5 frames, 3 regions and 2 reserved ranges. No sequence past 5 frames is
 //! proved. The two-word harnesses show their step across a word's boundary; `reclaim`'s has
-//! none (below). The induction also rests on each step leaving the map, the reserved ranges,
-//! `frames` and the bitmap's length as `new` set them: only `new` assigns those fields, as a
-//! reading of `frames.rs` shows. `reclaim`'s harness asserts it; item 143's harnesses do not.
+//! none (below). The induction also rests on each step leaving what every step's harness fixes
+//! at its start as `new` set it: the map, the reserved ranges, `frames` (which the cover check
+//! ties to the map, so it follows from it), and the bitmap's length. Each step's harness asserts
+//! more, right after the call: the map and the bitmap the same slices, by address and length,
+//! the reserved ranges and `frames` unchanged ([`keeps_fixed`]; `reclaim`'s its own assertion,
+//! from TASKS item 154). `new`'s harness asserts that `new` keeps the map and the bitmap it is
+//! given (TASKS item 177, from R154-B2). The controls show that each assertion catches a change
+//! of a map, a reserved slot or a bitmap that, as TASKS item 177 measured on the harnesses
+//! without it, no other check sees. `next`, `free` and `reclaimed` need no such condition: every
+//! harness's starting state draws them freely (`free` from the accounting), so any value a step
+//! leaves is one the next step's harness starts from.
 //!
 //! **`reclaim`** (TASKS item 154) is proved for any of the 17 `RegionKind` values, `Usable`
 //! among them, from any state with any set of kinds already taken over, so its refusal of a
@@ -208,7 +216,8 @@ fn owned(regions: &[MemoryRegion], reclaimed: u32, reserved: &[(u64, u64)], fram
 
 /// [`owned`] for `a`'s own map, reclaimed kinds and reserved ranges. Only the first
 /// `RESERVED` slots are read: in every state here the others are empty, as [`new_case`]
-/// proves `new` leaves them and [`Model::any`] draws them. Reading all 8 would need an unwind
+/// proves `new` leaves them, [`Model::any`] draws them, and each step's harness proves the step
+/// keeps them ([`keeps_fixed`]). Reading all 8 would need an unwind
 /// bound of 9 in the harnesses of `new`, whose cost grows with it.
 fn owns(a: &FrameAllocator<'_>, frame: u64) -> bool {
     owned(a.regions, a.reclaimed, &a.reserved[..RESERVED], frame)
@@ -306,6 +315,41 @@ fn unchanged(a: &FrameAllocator<'_>, before: &[u64]) -> bool {
         .all(|(after, was)| after == was)
 }
 
+/// What only `new` sets: the map, the reserved ranges, the frames the bitmap covers, and the
+/// bitmap. The induction needs the map's contents, the ranges and the bitmap's length kept, so
+/// that the next step starts from a state [`any_state`] covers (TASKS item 177; R154-B2); these
+/// are checked as the same slices, by address and length, which is more.
+struct Fixed<'r> {
+    regions: &'r [MemoryRegion],
+    reserved: [(u64, u64); MAX_RESERVED],
+    frames: u64,
+    bitmap: *const u64,
+    words: usize,
+}
+
+/// `a`'s [`Fixed`] fields, before a step.
+fn fixed<'r>(a: &FrameAllocator<'r>) -> Fixed<'r> {
+    Fixed {
+        regions: a.regions,
+        reserved: a.reserved,
+        frames: a.frames,
+        bitmap: a.bitmap.as_ptr(),
+        words: a.bitmap.len(),
+    }
+}
+
+/// Asserts that a step left `a`'s [`Fixed`] fields as `before` holds them.
+fn keeps_fixed(a: &FrameAllocator<'_>, before: &Fixed<'_>) {
+    kani::assert(
+        core::ptr::eq(a.regions, before.regions)
+            && a.reserved == before.reserved
+            && a.frames == before.frames
+            && core::ptr::eq(a.bitmap.as_ptr(), before.bitmap)
+            && a.bitmap.len() == before.words,
+        "the step keeps the map, the reserved ranges, the frames and the bitmap new set",
+    );
+}
+
 /// Whether `a`'s bitmap equals `before` with the bits of frames `first..first + count` set
 /// (`set`, each clear before) or cleared (each set before), and no other bit changed.
 fn changed_only(a: &FrameAllocator<'_>, before: &[u64], first: u64, count: u64, set: bool) -> bool {
@@ -341,6 +385,7 @@ fn new_case<const N: usize>(limit: u64) -> NewOutcome {
     let list = [m.reserved[0], m.reserved[1]];
     let needed = words_needed(map_end(&m.regions));
     let frame: u64 = kani::any();
+    let given = m.bitmap.as_ptr();
     match FrameAllocator::new(&mut m.bitmap, &m.regions, &list) {
         Err(FrameError::BitmapTooSmall {
             needed: n,
@@ -357,6 +402,12 @@ fn new_case<const N: usize>(limit: u64) -> NewOutcome {
             NewOutcome::TooSmall
         }
         Ok(a) => {
+            kani::assert(
+                core::ptr::eq(a.regions, &m.regions[..])
+                    && core::ptr::eq(a.bitmap.as_ptr(), given)
+                    && a.bitmap.len() == N,
+                "new keeps the map and the bitmap it is given",
+            );
             kani::assert(N as u64 >= needed, "accepts only a bitmap that fits");
             kani::assert(
                 a.reserved[0] == list[0]
@@ -462,7 +513,9 @@ fn allocate_case<const N: usize>(limit: u64) -> Option<u64> {
     let mut a = any_state(&mut m, frame);
     let before: [u64; N] = snapshot(&a);
     let free = a.free;
+    let kept = fixed(&a);
     let handed = a.allocate();
+    keeps_fixed(&a, &kept);
     match handed {
         Some(addr) => {
             let x = addr / FRAME;
@@ -534,7 +587,9 @@ fn free_case<const N: usize>(limit: u64) {
     } else {
         Ok(())
     };
+    let kept = fixed(&a);
     let result = a.free(addr);
+    keeps_fixed(&a, &kept);
     kani::assert(
         result == expected,
         "free takes back exactly an owned frame in use",
@@ -595,7 +650,9 @@ fn claim_case<const N: usize>(limit: u64) {
         a.frame_is_free(addr) == takeable,
         "frame_is_free names exactly an owned free frame",
     );
+    let kept = fixed(&a);
     let claimed = a.claim(addr);
+    keeps_fixed(&a, &kept);
     kani::assert(
         claimed == takeable,
         "claim takes exactly an owned free frame",
@@ -637,7 +694,10 @@ fn allocate_run_hands_out_a_free_aligned_run() {
         && candidate != 0
         && candidate % step == 0
         && free_run(&before, a.frames, candidate, count);
-    match a.allocate_run(count, align) {
+    let kept = fixed(&a);
+    let run = a.allocate_run(count, align);
+    keeps_fixed(&a, &kept);
+    match run {
         Some(addr) => {
             kani::cover(count > 1 && align > 1, "an aligned run of several frames");
             let first = addr / FRAME;
@@ -687,7 +747,10 @@ fn free_run_is_all_or_nothing() {
         && first.checked_add(count).is_some_and(|end| end <= a.frames);
     // A frame of the run Kani chooses freely: each must have been owned and in use.
     let member: u64 = kani::any();
-    match a.free_run(addr, count) {
+    let kept = fixed(&a);
+    let result = a.free_run(addr, count);
+    keeps_fixed(&a, &kept);
+    match result {
         Ok(()) => {
             kani::cover(count > 1, "a run of several frames is taken back");
             kani::assert(

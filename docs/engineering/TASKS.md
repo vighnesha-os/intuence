@@ -8980,11 +8980,13 @@ The 25 took 184.5 s. Each plant also compiled and passed Clippy in an ordinary b
 
 **CI's time (inferred, ruling Q7).** Step 4's `framekernel` job took 15.5 minutes on CI's Xeon 6975P-C for 734 s here. By that ratio, 1,168 s is about 25 minutes there; on an EPYC 7763, about 32 (the 9V45 at 1.12 times the Mac and the 7763 at 1.34 times the 9V45, with 3 minutes of setup). Far below 60 minutes. CI has not run the job; its first run's figure goes beside this.
 
+**CI's first figure** (reported by the coordinating session on 2026-11-29, recorded with TASKS item 177): run 46286281009, at `ccd0651b`, ran the `framekernel` job with these harnesses in 24.8 minutes, beside the inference of about 25 to 32. All 31 of the run's jobs passed.
+
 **The review.** One independent AI review, given the diff and the properties, not the author's argument (`docs/engineering/REVIEW_T168_2026-11-29.md`). It found no unsound harness and thirteen findings, R168-1 to R168-13, each answered in a commit naming it. One was answered differently from its suggestion: R168-2 (c), the invariant's assertion shown live by asserting it first, since Kani assumes each assertion after checking it. **No person has reviewed it.**
 
 **Limits.**
 - The bounds and assumptions above, and the two arguments.
-- The figures are all from the development Mac; CI has not run the job.
+- The figures are all from the development Mac but CI's first, above.
 - Candidate follow-up, for the coordinating session to number or not: B5 as a harness, if a later Kani or CBMC, or a lemma form, fits.
 
 ### 150. GitHub issues generated from `TASKS.md` (owner items 367 and 368)
@@ -9586,3 +9588,117 @@ Tried again in turn 5 on `4f4823fb`, the batch head after TASKS item 163, merged
   ```
 
   The same lines as a patch are `t161-keeper-coverage.patch` in the coordination notes.
+
+### 177. TASKS item 143's harnesses assert the frame conditions the composed induction rests on (TASKS item 154's review, R154-B2; CLAUDE.md §73; rows S73-02, S73-04 and S73-12)
+
+Assigned by the coordinating session on 2026-11-29 as the fifth item of batch 12's lane B, under its contract (`t177-contract.md` in the coordination notes; its rulings and their amendment of 2026-11-30 are `t177-rulings.md`). It is built on `claude/b12-lane-b-kani-cf74e4`, on top of TASKS item 166.
+
+**Why.** `frames::proofs` and `heap::proofs` prove their invariants by induction: `new` (or the empty heap) establishes the invariant, and each step's harness starts from any state that satisfies it, runs one method, and checks it after. That composes into "any sequence of calls" only if each step also leaves the fields its harnesses fix at their start as they were, or the next step could start from a state no harness covers:
+- for the frame allocator: the map, the reserved ranges, `frames` and the bitmap, which only `new` sets;
+- for the heap: its slab table.
+
+`reclaim`'s harness asserted this (TASKS item 154); item 143's did not, so the premise held only by a reading of `frames.rs` and `heap.rs`. A method that wrote `self.reserved[7]` passed every harness (R154-B2's scenario, measured below).
+
+**The contract's rulings (2026-11-29):** all nine questions as recommended, with these additions:
+- **Q2:** the induction paragraph says why `next`, `free` and `reclaimed` need no condition: every harness's starting state draws them freely.
+- **Q3:** one control for each method, naming the one-word harness where a step has two. The assertion is in the case function both sizes share (`allocate_case::<N>`, `free_case::<N>`, `claim_case::<N>`), so the two-word harnesses run the same check; naming them too would add about 140 s of local runs.
+- **Q4:** each plant compiles, passes Clippy, verifies under its harness without the new assertion (no older check sees it), and fails on the new assertion alone.
+- **Q7:** no change to CI's jobs. CI's first figures go beside the inferences, and if `origin-frame-frames` passes 90 minutes on CI, the coordinating session hears before anyone splits it.
+- **Q8:** the quick gates; both jobs in full, in a turn of their own; then `check` and `boot-test` in one turn; the 7.5 GB margin; no `boot-matrix`.
+
+**The heap: dropped, then put back.**
+- **The drop.** Prototype turn 2 found that a plant shrinking the heap's table is caught by an older check: `table()` reads both entries by index ("index out of bounds"). Lane B proposed dropping the heap's part, on the claim that safe code could change the table only by shrinking it. The coordinating session agreed, and `f82eeea4` built the drop.
+- **The claim was false** (the review's R177-4). `origin-frame` links `alloc` (`lib.rs`'s `extern crate alloc;`), and `Heap` holds `slabs: &'a mut [Slab]`, so safe code in `heap.rs` can put in a longer leaked copy of the same entries. Prototype turn 3 showed both old harnesses verifying with such a plant in.
+- **The amendment (2026-11-30)** withdrew the drop: 11 harnesses and 11 controls, the heap's two with `keeps_table`.
+
+**The frame allocator's borrowed tables** (the amendment's check). `FrameAllocator` borrows `bitmap: &'a mut [u64]` and `regions: &'a [MemoryRegion]`, which could be replaced the same way. Confirmed: `keeps_fixed` asserts each by address and length, as `keeps_table` does, not by contents alone:
+- `core::ptr::eq` on `regions`, a wide pointer, so its address and its length;
+- `core::ptr::eq` on the bitmap's `as_ptr()`, and its `len()`.
+
+`new_case` asserts the same of the map and the bitmap `new` is given. The reserved ranges and `frames` are values, compared whole.
+
+**What was built.**
+- **`c9a6a812`:** `frames/proofs.rs`: `Fixed`, `fixed` and `keeps_fixed`, asserted right after the call in `allocate_case`, `free_case`, `claim_case`, `allocate_run_hands_out_a_free_aligned_run` and `free_run_is_all_or_nothing`; `new_case`'s assertion; the induction paragraph and `owns`'s doc comment. Six controls in `kani.rs`.
+- **`f82eeea4`:** the heap's drop (since withdrawn).
+- **`04a9ac51`:** the review's answers for the frame allocator: R177-1's three controls, and R177-3 and R177-5 to R177-7.
+- **`7b32c441`:** `heap/proofs.rs`: `keeps_table`, asserted right after the call in `allocate_keeps_the_heap_whole` and `free_takes_back_only_a_live_block`, and the method paragraph; the heap's two controls (R177-4).
+- The records' commit, with this entry.
+
+`frames.rs` and `heap.rs` are not changed.
+
+**The controls,** each shown both ways. Without the new assertion, from the prototype's turns 2 (2026-11-29, 18:56 to 19:09 UTC) and 3 (20:05 to 20:17 UTC): the harness verified with the plant in. With it, from turn A below: the harness failed on the new assertion, and on no other check.
+
+| Control | Plant | Harness | Without: verified | With: failed alone |
+|---|---|---|---|---|
+| `new-keeps-only-the-words-it-needs` | `new` keeps only the bitmap words its map needs | `new_frees_exactly_the_owned_frames` | 70.0 s | 74.4 s, 4.65 GB |
+| `allocate-writes-a-reserved-slot` | a range at frame 0 in the last reserved slot, at the step's start | `allocate_hands_out_a_free_frame_one_word` | 20.0 s | 10.5 s, 0.67 GB |
+| `free-writes-a-reserved-slot` | the same, in `free` | `free_takes_back_only_what_was_handed_out_one_word` | 29.4 s | 11.8 s, 0.79 GB |
+| `claim-writes-a-reserved-slot` | the same, in `claim` | `claim_takes_only_a_free_frame_one_word` | 29.4 s | 15.0 s, 0.92 GB |
+| `allocate-run-writes-a-reserved-slot` | the same, in `allocate_run` | `allocate_run_hands_out_a_free_aligned_run` | 68.7 s | 51.4 s, 3.02 GB |
+| `free-run-writes-a-reserved-slot` | the same, in `free_run` | `free_run_is_all_or_nothing` | 116.1 s | 62.6 s, 2.10 GB |
+| `claim-drops-an-empty-region` | `claim` drops a third region of no pages and of kind 0 | `claim_takes_only_a_free_frame_one_word` | 40.8 s | 51.5 s, 2.04 GB |
+| `allocate-drops-an-empty-bitmap` | `allocate` drops a bitmap that covers no frame | `allocate_hands_out_a_free_frame_one_word` | 28.9 s | 32.2 s, 1.82 GB |
+| `new-drops-an-empty-region` | `new` stores the map without a third region of no pages and of kind 0 | `new_frees_exactly_the_owned_frames` | 74.7 s | 75.9 s, 4.87 GB |
+| `heap-free-grows-its-table` | `Heap::free` first replaces its table with a longer leaked copy | `free_takes_back_only_a_live_block` | 113.0 s, 5.52 GB | 17.3 s, 1.01 GB |
+| `heap-allocate-grows-its-table-for-a-run` | the same, in `Heap::allocate`'s large-run branch | `allocate_keeps_the_heap_whole` | 129.8 s | 115.6 s, 3.65 GB |
+
+The first six plants changed nothing a caller sees: a range at frame 0 reserves a frame the allocator never owns, and the harnesses' checks read only the first two slots. So these are R154-B2's gap exactly, now shown and closed. The R177-1 three show the map's and the bitmap's own conditions failing. A third region of no pages and of kind 0 holds no frame, and a bitmap that covers no frame holds no bit, so no older check sees the change.
+
+**One plant was replaced.** The contract's plant for `new`, "stores all but the last region", could not meet Q4. Dropping a region that has pages lowers the map's end, so the cover check already there (`frames` against the map's end) sees it. This was argued from the check, not run under the old harness; in turn 1 the new assertion, which comes first, caught it. The coordinating session accepted the replacement, "keeps only the bitmap words its map needs", on 2026-11-29.
+
+**The two jobs** (turn A, 2026-11-29, 22:01 to 23:24 UTC, under the turn lock, on AC power with no sleep, at `7b32c441`):
+- **The 11 plants** each compiled and passed `cargo clippy --package origin-frame --lib --tests -- -D warnings` in an ordinary build, each file rewritten as it was after its plant.
+- **`cargo xtask kani --job origin-frame-frames`:** 13 harnesses verified, every cover satisfied, and 28 controls caught, in 3,343 s (Kani's verification times sum to 3,239 s).
+- **`cargo xtask kani --job origin-frame-heap`:** 6 harnesses verified, every cover satisfied, and 14 controls caught, in 1,580 s (1,540 s).
+- **Peak memory:** no run over 6.59 GB (the heap's `free-bit-not-taken`), inside the 7.5 GB margin.
+- **The 11 changed harnesses,** with item 143's times in brackets:
+  - `new_frees_exactly_the_owned_frames`: 68.3 s (70 s), 4.80 GB;
+  - `allocate_hands_out_a_free_frame`: 42.4 s (52 s); its one-word harness: 24.3 s (19 s);
+  - `free_takes_back_only_what_was_handed_out`: 41.3 s (51 s); one word: 27.9 s (27 s);
+  - `claim_takes_only_a_free_frame`: 44.5 s (47 s); one word: 27.8 s (29 s);
+  - `allocate_run_hands_out_a_free_aligned_run`: 79.3 s (99 s);
+  - `free_run_is_all_or_nothing`: 122.5 s (110 s);
+  - `heap::allocate_keeps_the_heap_whole`: 126.0 s (128 s), 3.86 GB;
+  - `heap::free_takes_back_only_a_live_block`: 130.3 s (135 s), 3.13 GB.
+
+  So the assertions cost nothing beyond the runs' own spread.
+- **One run reached the local budget, unchanged by this item.** `two_hand_outs_never_overlap` verified in 300.1 s, 0.1 s past item 143's 5 minutes; item 143 measured 298 s. This item changes none of its code: it calls the steps through `hand_out`, not through the case functions that carry the new assertion, and `frames.rs` is unchanged. Item 143's entry says that if a later local run passes 5 minutes, its bound (8 frames) comes down and the records say so. That is left to the coordinating session, as a candidate follow-up, unnumbered.
+
+**`check` and `boot-test`** (turn B, 2026-11-30, 00:32 to 00:49 UTC, under the turn lock, on AC power with no sleep, at `7b32c441`):
+- `cargo xtask check` passed in 954 s. The doctest controls took 22 s; Loom's 96 models passed and their 148 controls were caught, in 712 s.
+- `cargo xtask boot-test` passed, 11 of 11 scenarios, in 66 s.
+- `target/xtask/failed-boots` was absent.
+- No `boot-matrix`: only proof files and `xtask`'s controls changed (ruling Q8).
+
+**CI's time (inferred, ruling Q7).** CI's run 46286281009, at `ccd0651b`, took 76.5 minutes for `origin-frame-frames` before this item, beside item 154's inference of about 75 on an EPYC 7763 (reported by the coordinating session; all 31 jobs passed). The inference here uses that figure and item 154's local one for the job, 2,879 s, a sum of Kani's verification times (item 143's 2,106 s and item 154's 773 s). The ratio is about 1.59, setup included.
+- **`origin-frame-frames`:**
+  - Turn A's verification times sum to 3,239 s: 385 s for this item's nine controls, and 2,854 s for the rest, within 1% of item 154's 2,879.
+  - So about 76.5 + 385 × 1.59 / 60, or **about 87 minutes** on CI.
+  - The contract's figure, about 80 minutes, was for six controls; the amendment's three added the rest.
+  - This is below 90 minutes, but inside the spread between runs. CI's first figure decides, and past 90 minutes the coordinating session hears before anyone splits the job.
+- **`origin-frame-heap`:** turn A's 1,540 s by the same ratio is **about 41 minutes**, 3.5 of them for this item's two controls. CI's figure for it before this item was not reported to this session.
+
+CI has not run either job with this item.
+
+**The review.** One independent AI review of `c9a6a812` and `f82eeea4`, given the diff and the properties, not the author's argument (`docs/engineering/REVIEW_T177_2026-11-29.md`). It found no defect, and seven findings, R177-1 to R177-7:
+- **R177-1:** only `reserved`'s condition was shown to fail. Answered with three controls.
+- **R177-2:** the heap's argument rested on `table()`'s indexing. Moot since R177-4: `keeps_table` comes first.
+- **R177-3:** a control cannot itself show "only"; the measurement here does.
+- **R177-4:** the claim that safe code can only shrink the table was false. The heap's part is back.
+- **R177-5:** the premise is the length; the assertions check the address too.
+- **R177-6:** `frames` follows from the map through the cover check.
+- **R177-7:** a comment's place.
+
+Each is answered in `04a9ac51` or `7b32c441`, and the table is in the review record. **No person has reviewed it.**
+
+**Limits.**
+- **The bounds:** item 143's and item 154's, unchanged. This item proves, within each harness's bound, that each step leaves the fields its next step's harness fixes; the sequences it composes are item 143's (an allocator `new` built over at most 5 frames).
+- **Not every condition has a control that meets Q4:**
+  - `frames`'s condition has none (R177-6). The cover check already sees a change of `frames` alone, so no plant on it can verify under the old harness.
+  - No control replaces a table with a copy of the same length elsewhere. The premise needs the length, not the address (R177-5), and such a copy is a state every harness starts from. The assertions check the address anyway.
+- **The two-word harnesses** run the same assertion, but no control names them (Q3).
+- **The heap:** `keeps_table` only. The table's entries, the count in use and the totals are drawn by `any_heap`, within the invariant, so they need no condition.
+- **`two_hand_outs_never_overlap`'s 300.1 s**, above.
+- **CI** has not run the jobs with this item.
+- **Not proved,** as in item 143: sizes past the bounds, concurrency, `memory.rs`'s lock and call, and the machine code rustc 1.100.0 makes.
+- **No person has reviewed it.**
