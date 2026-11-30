@@ -1048,6 +1048,73 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **The decision:** with that figure, whether republishing the census at a yield, a sleep and a block on a balanced queue pays for itself under ADR-0018 V1, judged by its static counts and B1. The counter also counts the looks R1's case costs. Beside way 2, the contract weighs one pass-over word per level, R1's option (B).
       - **First:** a contract.
 
+209. **H3's and H7's "no table taken" cannot fail (TASKS item 196's review, R196-2; TASKS item 156). Numbered by the coordinating session on 2026-11-30; lane B, after TASKS item 204, batch 13.**
+    - **Why:**
+      - **The pattern:** H3 (`map_large`'s refusal of a misaligned page) and H7 (`map_user`'s refusal of the kernel half) run on a `Model` that holds no table. Its `allocate_table` returns `None` and leaves `used` unchanged, so their assertion that no table is taken holds of the model, whatever the code does.
+      - **What it misses:** a table taken at the start of the call and then refused would pass both harnesses. On a `TablePool` every such refused call leaks a table. Only the host tests would see it.
+      - **Where it is already fixed:** TASKS item 197's H10 had the same pattern. Its answer to R196-2 gave H10's model one table to hand out, with the root still not held so that a read still fails, plus a control, `map-takes-a-table-before-its-checks`, that takes one.
+    - **What:**
+      - H3's and H7's models get one table to hand out, as H10's has.
+      - Each harness gets a control that takes a table before the refusal and is caught by "no table taken" alone.
+      - The `origin-paging` job's time is stated beside the change.
+      - **First:** a contract.
+
+212. **cargo-deny on CI: licences, sources and bans on every pull request, advisories each day (owner item 421; CLAUDE.md §4, §5, §60). Numbered by the coordinating session on 2026-11-30; batch 13, the tools lane.**
+    - **Why:**
+      - **What is checked today:** the root `Cargo.lock` holds no package from outside the workspace, and `dependency_check` refuses one (ROADMAP M0-6). The Loom workspace's lock (`developer-tools/xtask/src/loom.lock`) holds 30 third-party crates, each pinned by name, version and checksum. The fuzz workspace's lock (`tests/fuzz/Cargo.lock`) holds 10, and xtask checks only that the root lock does not resolve `libfuzzer-sys` or `arbitrary`.
+      - **What nothing checks:** a new advisory against those 40 crates, their licences, and the fuzz lock's sources. Pinned crates never update, so an advisory published after their approval goes unseen.
+    - **What:**
+      - **The tool:** cargo-deny, a host-only tool on CI only, never on the development Mac. It is pinned to an exact version, installed with `--locked`, and has a provenance entry.
+      - **On every pull request,** over all three lock files:
+        - licences, from a list compatible with MIT OR Apache-2.0;
+        - sources, crates.io only, with no git source and no other registry;
+        - bans.
+      - **Each day, on a schedule,** the advisory check, which downloads the advisory database. It does not run on pull requests.
+      - **A failing scheduled run opens no issue,** since issues are a view of `TASKS.md` (items 367 and 368). It shows as a failed run, and the coordinating session numbers a TASKS item for it.
+    - **First:** a contract. It settles:
+      - the exact version, and the tool's own licence and source review;
+      - the configuration file and its licence list;
+      - how the Loom workspace, whose lock is not at a standard path, is given to the tool;
+      - three negative controls: a disallowed licence, a git source and a crate with a known advisory, each planted and each caught.
+
+214. **cargo-vet on CI, in imports-only mode (owner item 422; CLAUDE.md §4, §5, §60). Numbered by the coordinating session on 2026-11-30; batch 13, the tools lane, after TASKS item 212.**
+    - **Why:** item 421's cargo-deny checks the 40 host-only third-party crates' licences, sources and advisories. Nothing records who reviewed each crate, and a changed fuzz crate passes unseen.
+    - **What:**
+      - cargo-vet, a host-only tool on CI only, pinned and installed with `--locked`, with a provenance entry;
+      - imports only: audits from named organisations, pinned in a committed imports lock, with CI run `--locked`, and every uncovered crate a listed exemption;
+      - no audit recorded in ORIGINS' name until a person performs one (item 422 (4));
+      - cargo-audit is not added (item 422 (1)).
+    - **First:** a contract. It settles the version, which audit sets are imported and why each is trusted, how many of the 40 crates they cover, how the Loom workspace's lock is given to the tool (as for item 212), and the negative controls: a crate with no audit, and an exemption removed.
+
+213. **Whether the kick case's verdict sees the phase (TASKS item 207's controls C207-1 and C207-2; ADR-0013). Numbered by the coordinating session on 2026-11-30; lane A, batch 13.**
+    - **Why:**
+      - **What the controls showed:** TASKS item 207 places each wake-up of "load balancing"'s kick case between T/10 and T/2 after the waker's own tick. Its controls planted the wake-ups 20 µs before that tick, and reached their path. The case's verdict, `elsewhere >= 1`, passed in all six boots, so it did not catch them.
+      - **What the counts showed:** at the planted phase, CPU 0's own tick ran 22 of 48 woken wakees. At the fix's phase it ran 0 of 392. That is under QEMU's software processor only, and it did not reproduce the CI failure's 0 of 6 (run 46290352827).
+      - **Why not tighten at once:** a verdict of every woken wakee elsewhere, or of no kick at a tick, would have caught C207-1 in 3 boots of 3 and C207-2 in 2 of 3. But no figure bounds the kicked processor's stall under KVM, so it could fail a correct kernel.
+    - **What:**
+      - **The evidence first:** the kick lines of CI's real-processor jobs at batch 12's final head and after. Since item 207 they print each wake-up's offset and each wakee's processor.
+      - **The decision:** whether to tighten the verdict, and to what, with its controls caught.
+      - **First:** a contract. It states how many lines and runs are enough, and what a correct kernel must still pass under KVM.
+
+215. **The product's name is ORIGINS, everywhere (owner items 423 and 424; CLAUDE.md's header, §62, §84). Numbered by the coordinating session on 2026-11-30; the first piece after pull requests 90, 93 and 94 merge, before batch 13's other pieces land.**
+    - **Why:** your instructions of 2026-11-30, "Always refer ORIGINS or ORIGINS OS not Origin OS, update everywhere" and "Update all, don't leave single reference", and item 424's fifteen parts, which say how.
+    - **What:**
+      - **A committed rename script,** deterministic and rerunnable. It covers the prose (part 5), the format expansions (6), ORIGINSFS (7), the bytes and the tools that read them (8), the identifiers (9) and the three labels (13). It leaves exactly part 14's allowlist, and adds part 14's dated notes.
+      - **The directive's new revision,** with its line on the old name (part 4), in its own pull request, as item 106 asks.
+      - **The gate** that refuses the old name outside the allowlist (part 11), with its negative controls.
+      - **Regenerated expectations** for part 13: the generator's tests and the recorded interface fingerprints. ADR-0016 and the interface compiler's records are updated, with one independent review of the cryptographic change.
+    - **How it lands:** the script runs once on `main`. Each open branch runs it on itself before it lands, so its conflicts are mechanical (part 15).
+    - **Gates:** the full `cargo xtask check`, `boot-test`, `boot-matrix`, `reproducible-compare` against a fresh build, and CI's Kani jobs.
+    - **First:** a contract. It lists every kind of occurrence with its count, the script's rules and allowlist, and the order of the pull requests.
+
+216. **QEMU's ACPI tables through the AML oracle (TASKS item 162's step (b); owner item 378; row A19-A3). Numbered by the coordinating session on 2026-11-30; lane D, batch 13.**
+    - **Why:** TASKS item 162's line names two kinds of input, the original encoder's definition blocks and QEMU's tables. The coordinating session ruled the tables a second step with a contract of its own, once the first had landed. Item 162 compares the encoder's blocks only.
+    - **What:**
+      - QEMU's tables are dumped on CI's runner from the QEMU the boot jobs use, at the addresses a boot's ACPI census prints, and are never committed (the ruling of 2026-11-14).
+      - They are evaluated by both interpreters, as item 162's blocks are.
+      - Every disagreement is resolved from ACPI 6.6 and listed in the ledger.
+    - **First:** a contract. It says which file gives the DSDT's address, how the tables leave QEMU, and how the oracle's Timer list and left-out evaluations apply to tables that are not the project's own.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:

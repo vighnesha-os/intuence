@@ -1982,3 +1982,144 @@ TASKS item 148 asked whether ADR-0020 Amendment 1's ask (item 355) is needed, un
   - TASKS item 198.
 
   ADR-0020 changes only by item 198's amendment.
+
+### The issue mirror switched on, and the public index kept current (items 417 to 420): Accepted 2026-11-30
+
+On 2026-11-30 you asked for the two decisions that batch 12's pull request (90) had left for its end to be put at once. The coordinating session put four items, with a recommendation for each. You answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 417, answered | Is TASKS item 150's issue mirror switched on once batch 12 is on `main`? It would create about 110 issues titled "TASKS n: …", one for each open item, in the public repository. | **Accept** |
+| 418, answered | Is it switched on in these steps? (1) The coordinating session reads the first read-only plan on `main` and gives you its count before anything is written. (2) You set your own watch on the repository to "Participating and @mentions" for the first run, so that it sends you no notification for each issue. (3) You set the repository variable `ORIGIN_ISSUES_APPLY` to `true`. (4) You run the workflow once by hand. (5) You run it again, and it plans nothing: the first evidence on GitHub that a rerun changes nothing, whose link the records carry. | **Accept** |
+| 419, answered | Is the public index kept current from now on? Each records pull request proposes the additions to `developer-tools/public-index/files.json`: source and documents only, never fuzz seeds, corpus files, test vectors, hardware logs, keys or binaries. You approve the list when you merge. | **Accept** |
+| 420, answered | Is there one catch-up pull request after batch 12 merges? It adds, by item 419's rule, the source and documents among the files added to `main` since 2026-11-24 and batch 12's new files, from the list the index's own `--candidates` gives, for your review. | **Accept** |
+
+- **What the items rest on:**
+  - **TASKS item 150** is in batch 12, not yet on `main`.
+    - Its workflow's `plan` runs read-only on every push to `main`. Its `apply` writes only while the repository variable is `true`, with `issues: write` and nothing more.
+    - Its dry run at the batch's head would create 112 issues. The figure at the merge depends on the items open then.
+    - It uses one label, `task`, which already exists on GitHub (item 371).
+    - Nothing has contacted GitHub yet, so idempotence there is unshown until step 5.
+  - **The public index:**
+    - `files.json` has listed the same 763 files since your approval of 2026-11-24. Two later commits moved paths in it, for TASKS item 137 and the repository's new name.
+    - 127 files added to `main` since then are not listed. Batch 12 adds 464 more: 249 fuzz seeds, 137 corpus files, 56 Rust files, 14 Markdown files and 8 others.
+    - The index's own policy already refuses some kinds of file, and its README says that `--candidates` is not permission to publish.
+- **What stays yours:**
+  - **The repository's settings:** the variable, and your own watch. The coordinating session changes neither.
+  - **The list of files to publish,** which you approve at each merge.
+- **To stop the mirror:** delete the variable, or set it to anything but `true`. `plan` keeps running read-only.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are repository settings, a CI job and a list of files.
+- **Checked against:** CLAUDE.md 7.9 §1 ("Report verified completion"), §61 and §79; items 367 to 373; `developer-tools/public-index/README.md`; TASKS item 150's hand-over. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the requirements README's table of items without rows;
+  - TASKS item 150's records, when its first run on GitHub is recorded.
+
+### cargo-deny on CI (item 421): Accepted 2026-11-30
+
+On 2026-11-30 you asked, in another session, "Can we add cargo-deny also?", and had it sent to the coordinating session to be put as one item. That session read your words there, checked the repository's lock files, and put five parts with a recommendation for each. You answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 421 (1), answered | Is cargo-deny approved as a host-only tool on CI only, never on the development Mac? It is pinned to an exact version, installed with `--locked`, and gets a provenance entry. | **Accept** |
+| 421 (2), answered | On every pull request, does it check all three lock files for licences (compatible with MIT OR Apache-2.0), sources (crates.io only, no git and no other registry) and bans? | **Accept** |
+| 421 (3), answered | Does its advisory check run each day on a schedule, not on pull requests, so that a new advisory raises an alert without failing unrelated work? It downloads the advisory database on each run, on GitHub's runners. | **Accept** |
+| 421 (4), answered | Does a failing scheduled run open no issue? It shows as a failed run, and the coordinating session numbers a TASKS item for it, so that issues stay a view of `TASKS.md` (items 367 and 368). | **Accept** |
+| 421 (5), answered | Is it built as TASKS item 212 in batch 13, with a contract first? The contract settles the exact version, the configuration and its licence list, how the Loom workspace's lock is checked, and three negative controls: a disallowed licence, a git source and a crate with a known advisory. | **Accept** |
+
+- **What the item rests on:**
+  - **The root `Cargo.lock`** holds no package from outside the workspace, and `cargo xtask check`'s dependency check refuses one (ROADMAP M0-6).
+  - **The Loom workspace's lock,** `developer-tools/xtask/src/loom.lock`, holds 30 third-party crates, each pinned by name, version and checksum, as approved on 2026-11-08.
+  - **The fuzz workspace's lock,** `tests/fuzz/Cargo.lock`, holds 10. xtask checks only that the root lock does not resolve `libfuzzer-sys` or `arbitrary`.
+  - **No earlier decision** names cargo-deny, cargo-audit or cargo-vet, and item 380's declined list does not include it.
+- **What it adds:** licence and advisory checks over those 40 crates, and source and ban checks over the fuzz lock. Pinned crates never update, so an advisory published after their approval would otherwise go unseen.
+- **What it costs:**
+  - a third-party tool, and what it brings, in CI's supply chain;
+  - one download a day;
+  - little to check today.
+- **What does not change:** CLAUDE.md §5's rule that shipping runtime code depends on no third-party crate, and the dependency check that enforces it.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a CI job, and nothing changes in Origin's code.
+- **Checked against:** CLAUDE.md 7.9 §4, §5, §60 and §75; items 364, 366, 367, 368 and 380; ROADMAP M0-6; xtask's `dependency_check` and `fuzz.rs`. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row S60-08;
+  - TASKS item 212.
+
+### The product is ORIGINS (items 423 and 424): 2026-11-30
+
+On 2026-11-30 you gave two instructions in another session: **"Always refer ORIGINS or ORIGINS OS not Origin OS, update everywhere"**, and, once you had read how the rename would be done, **"Update all, don't leave single reference"**. The coordinating session read both in that session's transcript. Item 423 records them: they are your instructions, and need no acceptance. Item 424 is how the rename is done. It was put with fifteen parts, three of them changed by your second instruction, and you answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 423, instruction | "Always refer ORIGINS or ORIGINS OS not Origin OS, update everywhere"; then "Update all, don't leave single reference". | **Your instruction** |
+| 424 (1), answered | "ORIGINS OS" for the product in full and "ORIGINS" as the short form, always in capitals? | **Accept** |
+| 424 (2), answered | The editions and components follow: ORIGINS Desktop, ORIGINS Server, ORIGINS SDK, ORIGINS UI, ORIGINS Compositor, ORIGINS Setup? | **Accept** |
+| 424 (3), answered | The possessive is "ORIGINS'" or a rewording, never "ORIGINS's"? | **Accept** |
+| 424 (4), answered | `CLAUDE.md` changes as a new revision through its own pull request, with one line saying the product was called Origin OS until 2026-11-30? | **Accept** |
+| 424 (5), answered | The text throughout the repository is rewritten: ADRs, research, specifications, documents and past decision entries' own prose, apart from what part 14 keeps? | **Accept** |
+| 424 (6), answered | The formats keep their acronyms and extensions (ONBF, `.ose`, `.osi`, `.oapp`, `.od`, `.osl`), and only their expansions change, such as "ORIGINS Native Binary Format"? No byte of any format changes for this. | **Accept** |
+| 424 (7), answered | OriginFS, version 0, which never ships, becomes ORIGINSFS? | **Accept** |
+| 424 (8), answered | The bytes that carry the name change in the same task, with the boot proofs and tools that read them: the kernel's path on the boot volume and the bench paths beside it, the GPT partition labels, the boot banner, the `_OS` name of item 315, the product string of the release identity, and the bench tool's paths? Nothing has shipped, so nothing migrates. | **Accept** |
+| 424 (9), answered | The identifiers are renamed too, about 7,300 uses in all, in lowercase `origins` where the language requires it and `ORIGINS_` for environment variables? See the list below the table. | **Accept** |
+| 424 (10), answered | What lies outside the tree (the repository's description and topics, the logo's file names and text, the published index, the "Origin OS" project board) is changed by you, or by the coordinating session on your word? | **Accept** |
+| 424 (11), answered | One task, TASKS item 215, and a gate in `cargo xtask check` that refuses the old name anywhere in the tree outside part 14's allowlist? | **Accept** |
+| 424 (12), answered | Item 77's trademark search now concerns "ORIGINS", which has not been searched, and is yours to arrange? | **Accept** |
+| 424 (13), answered | The random-number generator's two seeding labels (`security/random/src/seed.rs`) and the interface compiler's fingerprint label (`origin.oidl.interface.v1`) change too? | **Accept** |
+| 424 (14), answered | What cannot honestly or safely change is kept by name? See the list below the table. A kept document gets a dated note that the product is now ORIGINS. | **Accept** |
+| 424 (15), answered | The rename is a committed script (TASKS item 215), run once on `main` after pull requests 90, 93 and 94 merge, and by each open branch on itself before it lands, so that their conflicts are mechanical? Its gates are the full `cargo xtask check`, `boot-matrix`, the reproducible-build comparison and CI's Kani jobs. | **Accept** |
+
+**Part 9's identifiers:**
+- the 24 `origin-*` crates and their `origin_*` paths;
+- the `origin.*` interface names, `origin.core` among them, which is part of the userspace ABI;
+- the boot log prefixes `origin-kernel:` and `origin-boot:`, which the boot checks match: about 1,570 uses in code;
+- the `ORIGIN_*` environment variables, `origin-version.toml`, and 24 file names;
+- the issue mirror's repository variable of item 418. If the mirror is switched on before the rename, you set the variable again under its new name.
+
+**Part 13's cost:** the generator's derivation and every interface fingerprint change. So the tests and records that depend on them are regenerated, and ADR-0016 and the interface compiler's records say so. The cryptographic change gets an independent review, as CLAUDE.md §59 asks.
+
+**What part 14 keeps:**
+- **Git's history:** commit messages, merged pull request titles, tags and branch names. Rewriting it would break every clone and every hash the records cite.
+- **Verbatim records:**
+  - your quoted words;
+  - machine output in logs, and recorded CI lines;
+  - the archived directive revisions (`docs/engineering/CLAUDE-v7.*.md`), which record what was in force;
+  - this sheet's questions as they were put to you.
+- **Words that are not the product's name:**
+  - git's `origin` remote and `origin/main`;
+  - the English "origin" and "original";
+  - vivo's "OriginOS" (item 77);
+  - the repository's old name where the record of its rename cites it;
+  - the name of the development machine's own working folder.
+
+- **What does not change:** any format's bytes beyond part 8's names, any ADR's decision, and any requirement's meaning. Only the name changes.
+- **Performance cost** (ADR-0018 V3): none, by construction. Names change, and no code path changes length.
+- **Checked against:** CLAUDE.md 7.9's header, §1 ("Reserve the owner's decisions"), §59, §62, §76, §79 and §84; items 77, 315, 384, 416 and 418; ADR-0016; and `main` at `e4b97544` for the counts. The check was made by the coordinating session and the session that put the first draft of the questions.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row H-01 (item 424; an instruction is named by the item that carries it out);
+  - TASKS item 215.
+
+### cargo-vet on CI, and cargo-audit declined (item 422): Accepted 2026-11-30
+
+On 2026-11-30 you asked, in another session, "Can we add cargo-audit and cargo-vet also?", and then "Yes, send cargo-vet to the coordinator". The coordinating session read both in that session's transcript, checked them against item 421 and CLAUDE.md, and put five parts with a recommendation for each. You answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 422 (1), answered | Is cargo-audit declined, and recorded as considered? Item 421's daily advisory check reads the same advisory database. Its audit of the crates built into a binary has nothing to find, since ORIGINS' images carry no third-party crate. | **Accept** |
+| 422 (2), answered | Is cargo-vet approved as a host-only tool on CI only, never on the development Mac? It is pinned to an exact version, installed with `--locked`, and gets a provenance entry. | **Accept** |
+| 422 (3), answered | Does it run in imports-only mode? It accepts the audits published by named organisations that employ reviewers. The imports are pinned in a committed lock, CI runs with `--locked` so that a pull request fetches nothing, and changing the imports is a reviewed pull request. Every crate they do not cover is a listed exemption. A new or changed third-party crate then fails CI until it is covered or listed. | **Accept** |
+| 422 (4), answered | Is no audit recorded in ORIGINS' name until a person performs one? An agent certifying a crate would claim a review that did not happen (item 416; CLAUDE.md §1). | **Accept** |
+| 422 (5), answered | Is it built as TASKS item 214, after item 212 in the same lane, with a contract first? The contract settles the version, which audit sets are imported and why each is trusted, how many of the 40 crates they cover today, how the Loom workspace's lock is given to the tool (as for item 212), and two negative controls: a crate with no audit, and an exemption removed. | **Accept** |
+
+- **What it adds:** a gate on any change to the 40 host-only third-party crates (Loom's 30 and the fuzzers' 10), and a record of who reviewed each, where item 421 checks licences, sources and advisories.
+- **What it costs:**
+  - a second third-party tool in CI's supply chain;
+  - a `supply-chain/` directory to keep;
+  - a step at every dependency update.
+- **Its value today is small,** since all 40 crates are host-only and Loom's are already pinned by checksum.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a CI job, and no code changes.
+- **Checked against:** CLAUDE.md 7.9 §1, §4, §5 and §60; items 380, 416 and 421; xtask's `dependency_check`. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row S60-04;
+  - TASKS item 214.
