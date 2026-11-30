@@ -6336,6 +6336,10 @@ Assigned by the coordinating session on 2026-11-26. Built on `claude/t143-kani-a
 
 Every run is inside the local budget of 5 minutes and 8 GB. `two_hand_outs_never_overlap` is inside it by 2 s: at `6201e1b8` it took 186 s and its control 206 s. The rise is not explained: `56e8d38c` changed the specifications it calls (R143-4) and the steps' bodies (R143-1), and this run was on battery; none of the three was measured apart. The run had a processor to itself (555 s of user time in 558 s). If a later local run passes 5 minutes, its bound (8 frames) comes down and the records say so. The times on CI's standard runner are not known yet.
 
+**The budget, ruled (2026-11-30).** The local 5 minutes is a budget for the Mac's turns, not a gate (the coordinating session's ruling on TASKS item 177's hand-over). In item 177's turn A, `two_hand_outs_never_overlap` verified in 300.1 s, 0.1 s past it. That is inside the spread already on record for this harness (186 s to 298 s, above), and CI ran it in 310 to 369 s. So its bound stays at 8 frames. It comes down if either of these holds:
+- CI passes Q4's limits: 15 minutes and 8 GB a harness on the standard runner;
+- two consecutive full local runs of its job each put it over 5 minutes.
+
 **Not shown:**
 - CI's job `kani` on a standard runner: not yet run on a pull request, so Q4's 15-minute and 8 GB rule is not yet checked there. Shown since: TASKS item 143's closing note, below.
 - `reclaim` (TASKS item 154), with R143-11's overcount for its contract. Proved since: TASKS item 154, below, with the overcount fixed.
@@ -7391,6 +7395,10 @@ The first six plants changed nothing a caller sees: a range at frame 0 reserves 
 
 CI has not run either job with this item.
 
+**CI's figures (2026-11-30).** CI's run 46342031477, on `land/batch-12` at `2e7abbcc`, ran both jobs with this item, and every job passed (reported by the coordinating session):
+- **`origin-frame-frames`:** 72.8 minutes (02:37:31 to 03:50:17 UTC), beside the inferred 87. That is under 90, so the job is not split.
+- **`origin-frame-heap`:** 38 minutes, beside the inferred 41.
+
 **The review.** One independent AI review of `c9a6a812` and `f82eeea4`, given the diff and the properties, not the author's argument (`docs/engineering/REVIEW_T177_2026-11-29.md`). It found no defect, and seven findings, R177-1 to R177-7:
 - **R177-1:** only `reserved`'s condition was shown to fail. Answered with three controls.
 - **R177-2:** the heap's argument rested on `table()`'s indexing. Moot since R177-4: `keeps_table` comes first.
@@ -7409,7 +7417,111 @@ Each is answered in `04a9ac51` or `7b32c441`, and the table is in the review rec
   - No control replaces a table with a copy of the same length elsewhere. The premise needs the length, not the address (R177-5), and such a copy is a state every harness starts from. The assertions check the address anyway.
 - **The two-word harnesses** run the same assertion, but no control names them (Q3).
 - **The heap:** `keeps_table` only. The table's entries, the count in use and the totals are drawn by `any_heap`, within the invariant, so they need no condition.
-- **`two_hand_outs_never_overlap`'s 300.1 s**, above.
-- **CI** has not run the jobs with this item.
+- **`two_hand_outs_never_overlap`'s 300.1 s**, above. Ruled since: its bound stays at 8 frames (the note under TASKS item 143's budget sentence, 2026-11-30).
+- **CI** has not run the jobs with this item. Run since: CI's figures, above.
 - **Not proved,** as in item 143: sizes past the bounds, concurrency, `memory.rs`'s lock and call, and the machine code rustc 1.100.0 makes.
+- **No person has reviewed it.**
+
+### 196. `TablePool::extend` refuses a run past 2^52 or at an unaligned base (TASKS item 156's review, R156-7; CLAUDE.md §2 P0 and §73; rows S73-02 and S73-12)
+
+Assigned by the coordinating session on 2026-11-30 as lane B's item after TASKS item 177, under its contract (`t196-contract.md` in the coordination notes; its rulings, with Q2 re-ruled after the review's R196-4, are `t196-rulings.md`). It was built with TASKS item 197 on `claude/b12-lane-b-kani-cf74e4`, on top of item 177 (`e01293fd`). The two items had one heavy turn and one review (ruling Q9).
+
+**Why.** Before this item, `extend` took two runs it should have refused:
+- **A run that wraps past 2^64.** Its `apart` test used `checked_add`. For a run that starts after the first and ends beyond 2^64, the end's overflow made the first clause false and the second true, so the run was taken. Its last `allocate_table` then computed `base + used * PAGE` unchecked: a panic, in a kernel built with overflow checks (§14).
+- **A base that is no frame's address.** That breaks `TableMemory`'s promise of 4 KiB-aligned frames (ruling Q1).
+
+The one caller, `vm::grow_stack_region` (`framekernel/frame/src/vm.rs`), passes a frame-aligned run below 2^52, so no machine reached either. `extend` now keeps the promise itself.
+
+**Why the bound is 2^52, not 2^64 (the review's R196-4).** A link holds bits 51:12 of its table's address (`ADDRESS`), and `next_table` stores the frame that `allocate_table` gives as the link. So a table frame at or above 2^52 would be linked as its address modulo 2^52, and alias another frame (in the review's example, the PML4 itself). `map_at` already refused a leaf frame past `PHYSICAL_LIMIT`. On 2026-11-30 the coordinating session re-ruled Q2 as (a): `extend` refuses a run whose end passes `PHYSICAL_LIMIT` (2^52), and takes one that ends at it. The line's refusal past 2^64 still holds, since any such run is past 2^52.
+
+**What was built.**
+- **`796666ba`:** `extend`'s refusals, with both runs' spans computed in `u128` by `span`. An end at or past 2^64 is then a value, not a failed `checked_add`, and since a run ends below 2^77, neither operation wraps. Also `extend`'s doc and the host test.
+- **`10680226`:** H9 and the module's texts; the crate doc names the proof.
+- **`dddf2422`:** H9's six controls.
+- **`68e5beca`:** the review's R196-1, R196-6 and R196-8.
+- **`28d6a6e6`:** R196-4, the bound at 2^52. `new`'s doc now states the 2^52 precondition for every frame of its run, and why.
+- **The records' commit,** with this entry and the review record.
+
+`new`, `Run`, `TableMemory` and the caller are not changed (rulings Q3 and Q8). Empty runs keep the old rule (Q4): a run is apart from the first if it ends by the first's start, or starts at or after its end. Row A08-D3 is not changed: its text does not name `extend`, which was the contract's condition for changing it.
+
+**The host test,** `a_pool_refuses_a_second_run_past_2_to_the_52_or_unaligned`, starts with the first run's one table handed out, as the kernel's is when its stack region grows. Then:
+- it refuses a run that ends past 2^52, and a base that is no frame's address, and nothing changes;
+- it takes a two-table run that ends at 2^52;
+- the first run is as it was, and its table is still found;
+- it hands out the second run's two frames, then none, and finds the last.
+
+Each of its one-off controls was planted in a scratch copy and run with `--exact` on the test alone. Each failed as expected:
+
+| Plant | Failed at | Turn |
+|---|---|---|
+| `extend` as it was at `e01293fd` | "a run that ends past 2^64" | prototype turn 1 (02:52 UTC) |
+| no alignment check | "a base that is no frame's address" | prototype turn 1 |
+| the first run's count reset (R196-1) | "nothing changed": `(0, 1)` for `(1, 0)` | V |
+| the second run's count started at the first's (R196-8) | "the first run as it was": `(2, 1)` for `(1, 2)` | V |
+
+The first two ran on the prototype, whose bound was 2^64, before R196-4 moved it to 2^52. At the final code, the 2^52 refusal's control is Kani's `extend-takes-a-run-past-2-to-the-52`, below. The host test's first check refuses a run that ends one frame past 2^52. The code before this item took that run, since the run is apart from the first and ends below 2^64; that was found by reading the code, and not run.
+
+**H9, `extend_takes_exactly_a_run_apart`** (`proofs.rs`). Its bound is runs of up to two tables each, at any bases:
+- the first run is frame-aligned and ends by 2^52 (`new`'s preconditions), with any number of its tables handed out (R196-1);
+- a second run may already have been added, at any base and with any count, or none.
+
+It asserts four things:
+1. `extend` takes the run exactly when the pool has no second run, the base is a frame's address, the run ends by 2^52, and the run does not overlap the first (both spans in `u128`).
+2. The first run's tables, base and count never change.
+3. A run taken is the second run, with its tables and base and a count of 0. Each of its frames is below 2^52, which is implied by 1 and the bound, and asserted anyway as ruled (Q6).
+4. A run refused leaves the second run, or its absence, as it was.
+
+Its six covers are each satisfied:
+- a run that ends at 2^52, taken;
+- a run beside the first, taken;
+- four refusals: a second run already there, an unaligned base, a run past 2^52, and a run overlapping the first.
+
+For longer runs, the decision rests on `span`'s arithmetic, an argument and not a proof (R196-6): in `u128`, a run's end is linear in its length and cannot wrap. Handing out a second run's tables and finding them again are shown by host tests, not Kani: H2 keeps one run (Q7).
+
+**H9's eight controls** (`kani.rs`), with Kani's time in turn A. Each plant passed Clippy, and each failed H9 on its expected check alone, at 0.29 GB:
+
+| Control | Plant | Failed check | Kani |
+|---|---|---|---|
+| `extend-takes-a-run-past-2-to-the-52` | the old bound, `end > LIMIT << 12` (2^64): R196-4's defect | "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once" | 0.64 s |
+| `extend-takes-an-unaligned-base` | the alignment check dropped | the same | 0.65 s |
+| `extend-takes-a-second-run-again` | `self.more.is_some() \|\| ` dropped | the same | 0.63 s |
+| `extend-refuses-a-run-beside-the-first` | `<=` becomes `<` in `apart` | the same | 0.60 s |
+| `extend-refuses-a-run-that-ends-at-2-to-the-52` | `end > LIMIT` becomes `>=` | the same | 0.60 s |
+| `extend-records-the-run-before-it-checks` | the run stored with `replace` before the checks | "a run refused changes nothing" | 0.56 s |
+| `extend-resets-the-first-runs-count` | `self.first.used = 0;` first (R196-1) | "the first run never changes" | 0.70 s |
+| `extend-starts-the-second-run-where-the-first-is` | the second run's count starts at the first's (R196-8) | "a run taken is the second run, from its first frame" | 0.72 s |
+
+The sixth plant's first form failed Clippy (`needless_bool`). It was rewritten to end in `!had && base.is_multiple_of(PAGE) && end <= LIMIT && apart`, which met ruling Q5 (prototype turn 2, 03:18 UTC).
+
+**The turns,** all at `28d6a6e6`, under the turn lock, on AC power with no sleep:
+- **Turn V, the check** (2026-11-30, 04:22:20 to 04:23:39 UTC), in a scratch copy:
+  - `cargo test --package origin-paging --lib`: 49 passed;
+  - Clippy, on the host and for `x86_64-unknown-none`: clean;
+  - the two host controls above;
+  - H9 in 1.39 s, H10 in 0.68 s, and item 156's H7 and H3 on the new code;
+  - each of the 12 controls of items 196 and 197 caught as expected.
+- **Turn A, the heavy turn** (04:24:29 to 05:38:48 UTC):
+  - the 12 plants each passed `cargo clippy --package origin-paging --lib --tests -- -D warnings` in an ordinary build;
+  - `cargo xtask kani --job origin-paging`: 9 harnesses verified, every cover satisfied, and 25 controls caught, in 1,279 s. Kani's verification times sum to 1,246 s, of which items 196 and 197 take 18 s; item 156 measured the job at 1,282 s. No run went over 5.91 GB (`protect`'s, unchanged);
+  - `cargo xtask check`: passed in 1,017 s, with Loom's 96 models and 148 controls in 735 s and the 14 doctest controls in 23 s;
+  - `cargo xtask boot-test`: 11 of 11 scenarios, in 66 s;
+  - `cargo xtask boot-matrix`: passed in 2,093 s;
+  - `target/xtask/failed-boots` was absent.
+
+**CI.** No change to the jobs (Q12). Item 156's `origin-paging` job took 27 minutes in CI's run 46342031477 at `2e7abbcc`, before this item. Items 196 and 197 add 18 s of verification locally, plus fourteen runs' setup: by item 154's ratio of about 1.59, about a minute on CI. CI has not run them.
+
+**The review.** One independent AI review of both items' code commits (`docs/engineering/REVIEW_T196_197_2026-11-30.md`). It was given the diff, R156-7, R156-9 and each contract's properties, and not the author's argument. It found no defect in the code, and eight findings, R196-1 to R196-8. This item's are:
+- **R196-1:** H9 and the host tests extended only a fresh pool. Both now start with the first run in use, with a control.
+- **R196-4:** a table frame at or above 2^52 would be linked wrongly. The bound is now 2^52.
+- **R196-6:** H9's bound now says why it holds for longer runs.
+- **R196-8:** two of H9's assertions had no control. R196-1's control covers the first, and a new control covers the second.
+
+R196-2, R196-3, R196-5 and R196-7 are TASKS item 197's. Each finding is answered in a commit naming it, and the review record has the table. **No person has reviewed it.**
+
+**Limits.**
+- **H9's bound:** runs of up to two tables. Longer runs rest on `span`'s arithmetic, which is argued, not proved.
+- **A second run's tables,** handed out and found again: host tests only (H2 keeps one run).
+- **`new`'s preconditions** are documented, not checked (Q3).
+- **Not proved:** concurrency (the pool is used under the kernel's lock), and the machine code rustc 1.100.0 makes.
+- **CI** has not run H9 or its controls.
 - **No person has reviewed it.**
