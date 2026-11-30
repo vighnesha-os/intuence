@@ -7525,3 +7525,89 @@ R196-2, R196-3, R196-5 and R196-7 are TASKS item 197's. Each finding is answered
 - **Not proved:** concurrency (the pool is used under the kernel's lock), and the machine code rustc 1.100.0 makes.
 - **CI** has not run H9 or its controls.
 - **No person has reviewed it.**
+
+### 197. `map` and `map_large` refuse a user page in the kernel half (TASKS item 156's review, R156-9; CLAUDE.md §2 P0 and §73; rows A04-H1, S73-02 and S73-12)
+
+Assigned by the coordinating session on 2026-11-30 with TASKS item 196, under its contract (`t197-contract.md` in the coordination notes; its rulings are `t197-rulings.md`). It was built on the same branch after item 196's code, and the two items had one heavy turn and one review (item 196's ruling Q9).
+
+**Why.** `next_table` sets USER on every link above a user leaf. So a user page mapped in the kernel half with `map` or `map_large` set USER on the kernel's own links there, its PML4 entry among them. That had three effects:
+- **A broken promise.** `reserve_upper_half` promises that no later mapping of the kernel half writes the PML4.
+- **Older copies read wrongly.** A copy of the kernel half taken before kept USER clear, so in it `translate` reported `user: true` where the processor denies it.
+- **Later copies exposed the page.** A process space copied after carried USER in that PML4 entry, so ring 3 in every later process could reach that one leaf.
+
+`map_user` and `prepare_user` already refused the kernel half; `map` and `map_large` did not. No caller reaches the case today. The kernel's one user leaf outside `map_user` is the SMEP/SMAP probe page, mapped by `vm::map_user` at `0x7FFF_FFFF_E000`, in the lower half. Item 156 recorded the hazard in the docs (`effde279`) and left the refusal as a follow-up.
+
+**What was built.**
+- **`0e2ed14a`:** `map_at` refuses a user page at or above 2^47 with `NonCanonical(virt)`, after the alignment and canonical checks (rulings Q1 and Q2). The commit also has:
+  - `NonCanonical`'s doc;
+  - the exception sentences that `effde279` put in `reserve_upper_half`'s and `translate`'s docs, removed (Q4);
+  - the host test.
+- **`c6ac83cf`:** H10, its row, the covers, the not-proved bullet and the crate doc.
+- **`643be571`:** H10's three controls.
+- **`ca48f839`:** the review's R196-2, R196-3, R196-5 and R196-7.
+- **The records' commit,** with this entry.
+
+`next_table`, `reference.rs`, `map_user`, `prepare_user` and every caller are unchanged (Q3, Q6 and Q7). `map_range` refuses at its first page, so it has nothing to undo. Every path that gives `next_table` `user = true` now refuses the kernel half first:
+- `map_user`, by its own check;
+- `prepare_user`, by `end > 1 << 47`;
+- `map`, `map_large` and `map_range`, by this one.
+
+A kernel page in the kernel half still maps, and so does a user page in the lower half.
+
+**The host test,** `a_user_page_in_the_kernel_half_is_refused`, first maps a kernel page at `0xFFFF_8000_0000_0000`, so the links exist: R156-9's case. Then:
+- three calls are each refused with `NonCanonical`: `map` of a user page beside it, `map_large` of one 2 MiB on, and `map` at the top page, `0xFFFF_FFFF_FFFF_F000`;
+- no table is made, the three links are unchanged with USER clear on each, and nothing is mapped at the refused address;
+- the kernel page reads `user: false`, and a user page at `0x40_0000` still maps and reads `user: true`.
+
+Its one-off control drops the check. It failed at the first refusal: the user page under the kernel's existing links was taken (prototype turn, 2026-11-30, 03:17:41 to 03:18:12 UTC; the check has not changed since).
+
+**H10, `map_refuses_a_user_page_in_the_kernel_half`** (`proofs.rs`). Its inputs are any address in [2^47, 2^64), canonical or not, and any frame. The access, global bit and cache may be anything, with `user` true, and the call is either `map` or `map_large`. It runs on a `Model` that holds no table, so a read fails, but has one to hand out, so a table taken is seen (R196-2). It asserts:
+1. the result is exactly `Misaligned(virt)` if the address is not aligned to the page, else `Misaligned(phys)` if the frame is not, else `NonCanonical(virt)`;
+2. no table is taken.
+
+Its five covers are each satisfied:
+- a 4 KiB and a 2 MiB user page in the kernel half;
+- an address not aligned;
+- a frame not aligned under an aligned address;
+- a non-canonical address (R196-3).
+
+H10 proves the refusal and the order of its errors. What `map` and `map_large` map otherwise is not proved (the module's not-proved list).
+
+**H10's four controls** (`kani.rs`), with Kani's time in turn A. Each plant passed Clippy, and each failed H10 on its expected check alone:
+
+| Control | Plant | Failed check | Kani |
+|---|---|---|---|
+| `map-takes-a-user-page-in-the-kernel-half` | the check dropped | "a user page in the kernel half is refused" | 0.39 s |
+| `map-large-takes-a-user-page-in-the-kernel-half` | `&& level == 0` added: 4 KiB pages only | the same | 0.42 s |
+| `map-takes-a-user-page-in-the-kernel-halfs-first-entry` | `virt >= 0xFFFF_8080_0000_0000`: PML4 entry 256 missed | the same | 0.41 s |
+| `map-takes-a-table-before-its-checks` | a table taken at `map_at`'s start (R196-2) | "no table taken" | 10.66 s, 2.57 GB |
+
+The first three ran at 0.17 GB or less.
+
+**Why item 156's controls on H7 and H3 are still caught (ruling Q5).**
+- **`map-user-takes-the-kernel-half` (H7).** With `map_user`'s own check planted away, `map_user` now reaches `map_at`'s new check. For an aligned address and frame, that check returns the same `NonCanonical(virt)`. The control is still caught through a misaligned address or frame, where `map_at` answers `Misaligned` first. So it now shows the order of the errors, and `map_user`'s own check is a second line (R196-5; H7's doc says so). It was caught in turn A in 0.19 s.
+- **`map-large-takes-a-misaligned-frame` (H3).** The alignment checks still come before the new one, for any attributes, so H3 and its control are as they were. It was caught in 0.19 s.
+
+**The turns** are TASKS item 196's turns V and A, at `28d6a6e6`:
+- H10 verified in 0.68 s (V) and 0.42 s (A);
+- item 156's H7 and H3 verified on the new code: 0.21 s and 0.25 s in V, 0.18 s each in A;
+- `check`, `boot-test` and `boot-matrix` passed, which shows that nothing at boot changed (Q7).
+
+**CI.** No change to the jobs (Q11). With item 196's, the two items add about a minute on CI. CI has not run them.
+
+**The review** is item 196's (`docs/engineering/REVIEW_T196_197_2026-11-30.md`). This item's findings, each answered in `ca48f839`:
+- **R196-2:** H10's "no table taken" could not fail. H10's model now has a table to hand out, with a control.
+- **R196-3:** H10's covers did not show `Misaligned(phys)`. There is now a cover for each refusal.
+- **R196-5:** H7's control now fails only on misaligned inputs. H7's doc says so.
+- **R196-7:** two doc comments, corrected.
+
+H3's and H7's own "no table taken" cannot fail either, for the same reason as R196-2. The coordinating session numbered that TASKS item 209, lane B's after TASKS item 204. **No person has reviewed it.**
+
+**Limits.**
+- **H10** proves the refusal and its order, not what `map` and `map_large` map otherwise.
+- **`reference.rs`** draws no user pages (Q6), so its walk compares no user mapping in the kernel half.
+- **H3's and H7's "no table taken"** cannot fail on a model of no tables: TASKS item 209.
+- **A04-H1's boot proofs** run only under QEMU and as KVM guests, on no physical machine (§74).
+- **Not proved:** concurrency, and the machine code rustc 1.100.0 makes.
+- **CI** has not run H10 or its controls.
+- **No person has reviewed it.**
