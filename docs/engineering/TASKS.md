@@ -7698,3 +7698,74 @@ The reviewer was unsure of R1's cost, measured above, and of whether a pass runs
 - **Not proved:** concurrency (the records sit behind the process's lock), and the machine code rustc 1.100.0 makes.
 - **CI** has not run the changed harnesses or the new controls.
 - **No person has reviewed it.**
+
+### 209. H3's and H7's "no table taken" can fail (TASKS item 196's review, R196-2; TASKS item 156; CLAUDE.md §73; rows A04-H1, S73-02 and S73-12)
+
+Assigned by the coordinating session as lane B's item after TASKS item 204, for batch 13, under its contract (`t209-contract.md` in the coordination notes; its rulings are `t209-rulings.md`). It was built on `claude/b12-lane-b-kani-cf74e4`, stacked on TASKS item 204's tip `7d227feb` (Q9).
+
+**Why.** H3 (`map_large_refuses_a_misaligned_page`) and H7 (`map_user_refuses_the_kernel_half`) ran on a `Model` that held no table and had none to hand out. Its `allocate_table` returned `None` and left `used` at 0, so their assertion that no table is taken held whatever the code did. A call that took a table and then refused would have passed both, and on a `TablePool` each such call leaks a table. TASKS item 197's H10 had the same pattern until its answer to R196-2.
+
+**A finding: no host test saw it either.** The line says only the host tests would see a table taken. None did:
+- `rejects_bad_addresses` checked `map_large`'s misaligned refusal, but not the pool's `used()`;
+- `address_spaces_share_the_kernel_half_and_keep_their_lower_halves` checked `map_user`'s refusal of the kernel half, but not `used()`;
+- only TASKS item 197's `a_user_page_in_the_kernel_half_is_refused` counted tables, and only for `map` and `map_large`.
+
+**Why H7 has a control of its own (Q2).** `map-takes-a-table-before-its-checks`, H10's control from R196-2, plants a table taken at `map_at`'s start. That lies on H3's path, since `map_large` calls `map_at`, and the control now runs H3 too. It never reaches H7: `map_user` refuses the kernel half before it calls `map`.
+
+**What was built.**
+- **`b7bc7d30`:**
+  - **`proofs.rs`:** H3's and H7's models are `Model<'_, 1>` over `zero()`, with the root not held, so a read still fails but a table taken is seen (Q1). Their doc comments, and the module's paragraph on the memory, say so.
+  - **`kani.rs`:** two controls in a block of their own after TASKS item 202's (Q3), and H3 added to `map-takes-a-table-before-its-checks`.
+  - **`lib.rs`'s host tests:** a `used()` assertion after the refusals in `rejects_bad_addresses` and after `map_user`'s refusal in the address-space test (Q4).
+- **`7c373e7f`:** the review's answers (R209-1 to R209-3):
+  - the comment on `map-takes-a-table-before-its-checks` names H3;
+  - the two host assertions are worded one way;
+  - H3's, H7's and H10's rows of `proofs.rs`'s table, and their doc comments, say each refuses "before it takes a table or a read of one can change its answer", in place of "before it reads or takes a table".
+- **The records' commit,** with this entry and the review record.
+
+**The prototype** ran at 10:36 UTC, alone under the turn lock, on AC power. It used two exports of `d32aefc7`, one as it was and one with H3's and H7's models changed, and rewrote each plant out after its run:
+- **On the new models,** H3 and H7 verified with every cover satisfied, in 0.34 and 0.20 s, at 0.17 GB.
+- **Each table-taking plant failed on "no table taken" alone:** `map_large`'s on H3 in 2.35 s, `map_user`'s on H7 in 5.24 s, and H10's `map_at` plant on H3 in 2.36 s.
+- **On the old models,** the same three plants verified, in 0.20 to 0.26 s. That is the vacuity the line names.
+- **The existing controls on H3 and H7** were still caught, on their own checks.
+
+**The host controls** (Q4). Each Kani plant of `map_large` and `map_user` was planted in turn in a copy of `7c373e7f`, and the host test named beside it was run alone with `--exact` and its full path. Each run counted `0 passed; 1 failed` and that test's own failure:
+- **`map_large` takes a table before it calls `map_at`:** `tests::rejects_bad_addresses` fails at "no table taken by a refusal", with 2 tables used against 1.
+- **`map_user` takes a table before its check of the kernel half:** `tests::address_spaces_share_the_kernel_half_and_keep_their_lower_halves` fails at "no table taken by a refusal", with 15 against 14.
+
+**The Kani controls** (`kani.rs`), with Kani's time in the gate turn. Each plant passed Clippy first, and each new control was caught on "no table taken" alone:
+
+| Control | Plant | Caught by | Failed checks | Time | Peak |
+|---|---|---|---|---|---|
+| `map-large-takes-a-table-before-its-checks` (new) | `let _ = mem.allocate_table();` before `map_large` calls `map_at` | H3 | no table taken | 1.81 s | 0.72 GB |
+| `map-user-takes-a-table-before-its-check` (new) | the same, before `map_user`'s check of the kernel half | H7 | no table taken | 11.69 s | 2.97 GB |
+| `map-takes-a-table-before-its-checks` (H10's, from R196-2) | the same, at `map_at`'s start | H10, and now H3 | no table taken, on each | 10.38 and 2.06 s | 2.58 GB |
+| `map-large-takes-a-misaligned-frame` (item 156's) | as before | H3 | a misaligned large page is refused | 0.17 s | 0.17 GB |
+| `map-user-takes-the-kernel-half` (item 156's) | as before | H7 | the kernel half is refused | 0.18 s | 0.17 GB |
+
+H3 and H7 themselves verified in 0.18 s each, as on the old models in TASKS item 204's turn (0.18 and 0.17 s). Every other control of the job was caught as before.
+
+**The turns,** under the turn lock, on AC power with no sleep:
+- **The prototype** (2026-11-30, 10:36 UTC), above. Its figures are in the contract.
+- **The gate turn** (2026-11-30, 12:53:36 to 13:31:44 UTC, at `7c373e7f`, after 20 s waiting for the lock):
+  - in a copy of `7c373e7f`, `cargo clippy --package origin-paging --lib --tests -- -D warnings` clean unplanted and on each of the five plants, then the two host controls, in 4 s;
+  - `cargo xtask kani --job origin-paging`: 9 harnesses verified, every cover satisfied, and 27 controls caught (25 before, and these 2), in 1,288 s. In TASKS item 204's turn at `7d227feb`, just before it, the job took 1,255 s. Kani's verification times sum to 1,260.1 s over 37 runs, against 1,229.9 s over 34; the three new runs are 15.6 s of the 30.2 s. The two turns differ, so the comparison is a guide only;
+  - `cargo xtask check`: passed in 996 s, with the `origin-paging` host tests (49 passed), Loom's 96 models and 148 controls in 723 s, and the 14 doctest controls in 23 s;
+  - `target/xtask/failed-boots` was absent. No boot was run (Q5).
+
+**CI.** No change to the jobs (Q8). The `origin-paging` job took 31.4 minutes in CI's run 46401902067 at `c0018e30`, PR 90's head, with TASKS items 196 and 197 in it, for 1,279 s here. By the same ratio, this item's 1,288 s would be about 31.6 minutes. CI has not run it.
+
+**The review.** One independent AI review of the change, given as a patch on `7d227feb` before it was committed unchanged as `b7bc7d30` (`docs/engineering/REVIEW_T209_2026-11-30.md`). It was given the diff, the line, and the contract's §1 with rulings Q1 to Q4 as four properties. It found that all four hold, with no High or Medium defect, and made three findings:
+- **R209-1 (Nit):** a control's comment did not name H3. Fixed.
+- **R209-2 (Nit):** the two host assertions were worded two ways. Fixed.
+- **R209-3 (Low, there before the change):** the module's table said H3 and H7 refuse "before it reads or takes a table". A read is seen only where its failure changes the answer. The table's rows and the harnesses' doc comments, H10's among them, now say so. The records that quote the old wording are left word for word.
+
+The reviewer was unsure of the job's time, given above, and whether Kani reports only "no table taken" under each plant, which the gate turn shows. Each finding is answered in a commit naming it, and the review record has the table. **No person has reviewed it.**
+
+**Limits.**
+- **H3 and H7 prove the refusal, its order and that no table is taken.** They do not prove what `map_large` and `map_user` map otherwise: `map` and `map_large` are TASKS item 195's.
+- **A read whose answer is thrown away is not seen** (the review's R209-3). H3 and H7 see a read only where its failure changes the answer.
+- **The model hands out one table.** A call that took two before refusing would fail on the first, so one is enough to see any.
+- **Not proved:** concurrency, and the machine code rustc 1.100.0 makes.
+- **CI** has not run it.
+- **No person has reviewed it.**
