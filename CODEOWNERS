@@ -24,5 +24,10 @@
 /docs/spec/                             @vighnesha-os
 /docs/engineering/OWNER_DECISIONS.md    @vighnesha-os
 
+# The instructions AI agents work under: a change to one changes what every agent does
+# (decision item 411). A folder's own file may only add rules (item 413).
+/AGENTS.md                              @vighnesha-os
+**/AGENTS.md                            @vighnesha-os
+
 # This file.
 /CODEOWNERS                             @vighnesha-os
