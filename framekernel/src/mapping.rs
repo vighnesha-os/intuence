@@ -218,11 +218,14 @@ pub fn frames(asked: &Asked) -> Option<core::ops::Range<usize>> {
 }
 
 /// Where a random draw places `pages` pages: a page of `[PLACE_LOW, PLACE_HIGH)` at which they
-/// fit, or `None` if they cannot fit there at all.
+/// fit, or `None` if there are none or they cannot fit there at all.
 ///
-/// It is given one page or more: `check` refuses a request for none. For no pages it can give
-/// `PLACE_HIGH` itself, one past the region; making that `None` is TASKS item 202.
+/// `check` refuses a request for no pages. Without the refusal here, a draw for none could give
+/// `PLACE_HIGH` itself, one past the region (TASKS item 202).
 pub fn place(random: u64, pages: u64) -> Option<u64> {
+    if pages == 0 {
+        return None;
+    }
     let slots = ((PLACE_HIGH - PLACE_LOW) / PAGE).checked_sub(pages)? + 1;
     Some(PLACE_LOW + (random % slots) * PAGE)
 }
@@ -235,11 +238,10 @@ pub const PLACEMENT_TRIES: u32 = 8;
 /// went in there, `Ok(false)` if the place is taken. Returns the first place that took them.
 ///
 /// `NotSupported` if a draw gives no number (the kernel's generator refused, ADR-0016), and
-/// `InvalidArgs` if the pages fit nowhere
-/// in the region; an error of `take` ends the search with that error. `Limit` if every draw
-/// landed on something mapped: that is a bound of the process's own address space, and
-/// `no_memory` stays for frames and the kernel's heap (ADR-0005, the notes on D4 and D5; the
-/// owner's item 156).
+/// `InvalidArgs` if there are no pages or they fit nowhere in the region; an error of `take`
+/// ends the search with that error. `Limit` if every draw landed on something mapped: that is
+/// a bound of the process's own address space, and `no_memory` stays for frames and the
+/// kernel's heap (ADR-0005, the notes on D4 and D5; the owner's item 156).
 pub fn place_at_random(
     pages: u64,
     mut draw: impl FnMut() -> Option<u64>,
@@ -435,16 +437,20 @@ impl<T> Mappings<T> {
     }
 
     /// Reserves the `pages` pages from `base` for a mapping of `object` being made, busy until
-    /// [`made`](Self::made). Refused as [`room`](Self::room) says, then `InvalidArgs` over
-    /// another mapping, and `NoMemory` without memory for the record; the object comes back
-    /// with the refusal.
+    /// [`made`](Self::made). Refused, in D5's order: with `InvalidArgs` for a run that is not at
+    /// least one page, page-aligned, inside the user half; then as [`room`](Self::room) says;
+    /// then with `InvalidArgs` over another mapping; and with `NoMemory` without memory for the
+    /// record. The object comes back with the refusal.
     ///
-    /// It is given a run of at least one page inside the user half: `check`'s fixed run
-    /// (through `user_run`), or a place `place` gives for one page or more, as
-    /// `memory_object`'s `put` passes them. It does not refuse another run itself: a run of no
-    /// pages is refused strictly inside a mapping but taken at a mapping's base, where two
-    /// records then share it, and one past `u64::MAX` overflows a record's end. Refusing both
-    /// is TASKS item 202.
+    /// No caller gives a run the first refusal is for: `check`'s fixed run comes through
+    /// `user_run`, and `place`'s runs lie in the user half. Taken, a run of no pages would share
+    /// a mapping's base with it, and one past `u64::MAX` would overflow its record's end (TASKS
+    /// item 202). The check needs no `nospec`, as `user_run`'s does: `reserve` only refuses and
+    /// records, indexes nothing by the run, and the mapping is made from `check`'s clamped run.
+    ///
+    /// `memory_object.rs`'s `put` reads an `InvalidArgs` from here as "over another mapping".
+    /// That is right only because `check` and `place` are proved to give user runs. A caller
+    /// that passes any other run needs an error of its own for it.
     pub fn reserve(
         &mut self,
         base: u64,
@@ -452,6 +458,9 @@ impl<T> Mappings<T> {
         allow: Allow,
         object: T,
     ) -> Result<(), (Error, T)> {
+        if pages == 0 || user_range_end(base, pages).is_none() {
+            return Err((Error::InvalidArgs, object));
+        }
         if let Err(e) = self.room() {
             return Err((e, object));
         }
@@ -1076,6 +1085,62 @@ mod tests {
         assert_eq!(none.room(), Err(Error::Limit));
         let _ = none.close();
         assert_eq!(none.room(), Err(Error::InvalidArgs));
+    }
+
+    /// TASKS item 202: a run that is not at least one page, page-aligned, inside the user half
+    /// is refused before the quota, with its object back and nothing changed.
+    #[test]
+    fn reserve_refuses_a_run_that_is_not_a_user_run() {
+        let mut m: Mappings<u32> = Mappings::new(2);
+        let a = 0x0000_2000_0000_0000;
+        assert_eq!(m.reserve(a, 2, Allow::ReadWrite, 1), Ok(()));
+        m.made(a);
+        let past = (USER_END - a) / PAGE + 1;
+        for (base, pages, why) in [
+            (a, 0, "no pages at a mapping's base"),
+            (a + 4 * PAGE, 0, "no pages beside it"),
+            (a + 8, 1, "a base that is no page's"),
+            (0, 1, "below the user half"),
+            (USER_END, 1, "at the user half's end"),
+            (a, past, "past the user half"),
+            (0u64.wrapping_sub(PAGE), 2, "past u64::MAX"),
+            (a + 4 * PAGE, u64::MAX, "more pages than can be counted"),
+        ] {
+            assert_eq!(
+                m.reserve(base, pages, Allow::Read, 9),
+                Err((Error::InvalidArgs, 9)),
+                "{why}"
+            );
+        }
+        assert_eq!(m.len(), 1, "nothing taken");
+        assert_eq!(
+            m.get(a),
+            Some((2, Allow::ReadWrite, false)),
+            "the mapping as it was"
+        );
+        assert_eq!(m.reserve(a + 4 * PAGE, 1, Allow::Read, 2), Ok(()));
+        assert_eq!(
+            m.reserve(a + 8 * PAGE, 0, Allow::Read, 3),
+            Err((Error::InvalidArgs, 3)),
+            "what is asked, before the quota"
+        );
+        assert_eq!(
+            m.reserve(a + 8 * PAGE, 1, Allow::Read, 4),
+            Err((Error::Limit, 4))
+        );
+    }
+
+    /// TASKS item 202: no pages have no place, so a placement of none is refused.
+    #[test]
+    fn no_pages_have_no_place() {
+        let slots = (PLACE_HIGH - PLACE_LOW) / PAGE;
+        for random in [0, 1, slots - 1, slots, u64::MAX] {
+            assert_eq!(place(random, 0), None, "{random:#x}");
+        }
+        assert_eq!(
+            place_at_random(0, || Some(slots), |_| Ok(true)),
+            Err(Error::InvalidArgs)
+        );
     }
 }
 
