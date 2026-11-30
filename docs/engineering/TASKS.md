@@ -1047,6 +1047,17 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **The decision:** with that figure, whether republishing the census at a yield, a sleep and a block on a balanced queue pays for itself under ADR-0018 V1, judged by its static counts and B1. The counter also counts the looks R1's case costs. Beside way 2, the contract weighs one pass-over word per level, R1's option (B).
       - **First:** a contract.
 
+209. **H3's and H7's "no table taken" cannot fail (TASKS item 196's review, R196-2; TASKS item 156). Numbered by the coordinating session on 2026-11-30; lane B, after TASKS item 204, batch 13.**
+    - **Why:**
+      - **The pattern:** H3 (`map_large`'s refusal of a misaligned page) and H7 (`map_user`'s refusal of the kernel half) run on a `Model` that holds no table. Its `allocate_table` returns `None` and leaves `used` unchanged, so their assertion that no table is taken holds of the model, whatever the code does.
+      - **What it misses:** a table taken at the start of the call and then refused would pass both harnesses. On a `TablePool` every such refused call leaks a table. Only the host tests would see it.
+      - **Where it is already fixed:** TASKS item 197's H10 had the same pattern. Its answer to R196-2 gave H10's model one table to hand out, with the root still not held so that a read still fails, plus a control, `map-takes-a-table-before-its-checks`, that takes one.
+    - **What:**
+      - H3's and H7's models get one table to hand out, as H10's has.
+      - Each harness gets a control that takes a table before the refusal and is caught by "no table taken" alone.
+      - The `origin-paging` job's time is stated beside the change.
+      - **First:** a contract.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:

@@ -1982,3 +1982,35 @@ TASKS item 148 asked whether ADR-0020 Amendment 1's ask (item 355) is needed, un
   - TASKS item 198.
 
   ADR-0020 changes only by item 198's amendment.
+
+### The issue mirror switched on, and the public index kept current (items 417 to 420): Accepted 2026-11-30
+
+On 2026-11-30 you asked for the two decisions that batch 12's pull request (90) had left for its end to be put at once. The coordinating session put four items, with a recommendation for each. You answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 417, answered | Is TASKS item 150's issue mirror switched on once batch 12 is on `main`? It would create about 110 issues titled "TASKS n: …", one for each open item, in the public repository. | **Accept** |
+| 418, answered | Is it switched on in these steps? (1) The coordinating session reads the first read-only plan on `main` and gives you its count before anything is written. (2) You set your own watch on the repository to "Participating and @mentions" for the first run, so that it sends you no notification for each issue. (3) You set the repository variable `ORIGIN_ISSUES_APPLY` to `true`. (4) You run the workflow once by hand. (5) You run it again, and it plans nothing: the first evidence on GitHub that a rerun changes nothing, whose link the records carry. | **Accept** |
+| 419, answered | Is the public index kept current from now on? Each records pull request proposes the additions to `developer-tools/public-index/files.json`: source and documents only, never fuzz seeds, corpus files, test vectors, hardware logs, keys or binaries. You approve the list when you merge. | **Accept** |
+| 420, answered | Is there one catch-up pull request after batch 12 merges? It adds, by item 419's rule, the source and documents among the files added to `main` since 2026-11-24 and batch 12's new files, from the list the index's own `--candidates` gives, for your review. | **Accept** |
+
+- **What the items rest on:**
+  - **TASKS item 150** is in batch 12, not yet on `main`.
+    - Its workflow's `plan` runs read-only on every push to `main`. Its `apply` writes only while the repository variable is `true`, with `issues: write` and nothing more.
+    - Its dry run at the batch's head would create 112 issues. The figure at the merge depends on the items open then.
+    - It uses one label, `task`, which already exists on GitHub (item 371).
+    - Nothing has contacted GitHub yet, so idempotence there is unshown until step 5.
+  - **The public index:**
+    - `files.json` has listed the same 763 files since your approval of 2026-11-24. Two later commits moved paths in it, for TASKS item 137 and the repository's new name.
+    - 127 files added to `main` since then are not listed. Batch 12 adds 464 more: 249 fuzz seeds, 137 corpus files, 56 Rust files, 14 Markdown files and 8 others.
+    - The index's own policy already refuses some kinds of file, and its README says that `--candidates` is not permission to publish.
+- **What stays yours:**
+  - **The repository's settings:** the variable, and your own watch. The coordinating session changes neither.
+  - **The list of files to publish,** which you approve at each merge.
+- **To stop the mirror:** delete the variable, or set it to anything but `true`. `plan` keeps running read-only.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are repository settings, a CI job and a list of files.
+- **Checked against:** CLAUDE.md 7.9 §1 ("Report verified completion"), §61 and §79; items 367 to 373; `developer-tools/public-index/README.md`; TASKS item 150's hand-over. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the requirements README's table of items without rows;
+  - TASKS item 150's records, when its first run on GitHub is recorded.
