@@ -1147,7 +1147,7 @@ const CONTROLS: &[Control] = &[
             "mapping::proofs::reserve_beside_two",
             "mapping::proofs::reserve_beside_three",
         ],
-        expect: &["reserve: an ended process, the limit, then another mapping"],
+        expect: &["reserve: no user run, an ended process, the limit, then another mapping"],
     },
     // A longer mapping taken for a shorter request (the review's R168-1: dropping the pages'
     // test would leave `pages` unused, which Clippy refuses).
@@ -1198,7 +1198,7 @@ const CONTROLS: &[Control] = &[
             "mapping::proofs::get_room_and_overlaps_read_the_records",
         ],
         expect: &[
-            "reserve: an ended process, the limit, then another mapping",
+            "reserve: no user run, an ended process, the limit, then another mapping",
             "room: an ended process, then the limit",
         ],
     },
@@ -1470,6 +1470,47 @@ const CONTROLS: &[Control] = &[
         to: "        attributes: Attributes,\n        level: u32,\n    ) -> Result<(), MapError> {\n        let _ = mem.allocate_table();\n        let size = PAGE << (9 * level);\n",
         harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
         expect: &["no table taken"],
+    },
+    // TASKS item 202: `reserve` refuses a run that is no user run, first (R1), and `place` gives
+    // no place for no pages (P1). One control drops each half of the refusal, one moves it after
+    // the quotas, and one drops `place`'s.
+    Control {
+        name: "reserve-takes-a-run-of-no-pages",
+        file: MAPPING,
+        from: "        if pages == 0 || user_range_end(base, pages).is_none() {\n",
+        to: "        if user_range_end(base, pages).is_none() {\n",
+        harnesses: &["mapping::proofs::reserve_beside_none"],
+        expect: &[
+            "reserve: no user run, an ended process, the limit, then another mapping",
+            "the mappings stay whole",
+        ],
+    },
+    Control {
+        name: "reserve-takes-a-run-past-the-user-half",
+        file: MAPPING,
+        from: "        if pages == 0 || user_range_end(base, pages).is_none() {\n",
+        to: "        if pages == 0 {\n",
+        harnesses: &["mapping::proofs::reserve_beside_none"],
+        expect: &[
+            "reserve: no user run, an ended process, the limit, then another mapping",
+            "the mappings stay whole",
+        ],
+    },
+    Control {
+        name: "reserve-limit-before-the-run",
+        file: MAPPING,
+        from: "        if pages == 0 || user_range_end(base, pages).is_none() {\n            return Err((Error::InvalidArgs, object));\n        }\n        if let Err(e) = self.room() {\n            return Err((e, object));\n        }\n",
+        to: "        if let Err(e) = self.room() {\n            return Err((e, object));\n        }\n        if pages == 0 || user_range_end(base, pages).is_none() {\n            return Err((Error::InvalidArgs, object));\n        }\n",
+        harnesses: &["mapping::proofs::reserve_beside_none"],
+        expect: &["reserve: no user run, an ended process, the limit, then another mapping"],
+    },
+    Control {
+        name: "place-places-no-pages",
+        file: MAPPING,
+        from: "    if pages == 0 {\n        return None;\n    }\n    let slots",
+        to: "    let slots",
+        harnesses: &["mapping::proofs::a_place_is_a_run_inside_the_region"],
+        expect: &["no pages, and pages that fit nowhere, have no place"],
     },
 ];
 
