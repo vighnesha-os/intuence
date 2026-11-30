@@ -573,6 +573,11 @@ fn text(out: &mut Vec<u8>, t: &str) {
     out.extend_from_slice(t.as_bytes());
 }
 
+/// The statement's id in [`sig_entry`]: the expected entry line and the statement's length take
+/// it from here, so they hold whatever it says (TASKS item 215). Under 24 bytes, so its CBOR
+/// head is one byte.
+const ENTRY_ID: &str = "origin-test";
+
 /// One signature entry, as ONBF §7.1 and the signature encodings S1 to S3 lay it out: `role`,
 /// the suite the role requires, a key ID of 32 bytes of `key`, a chain of `chain` empty maps,
 /// and a statement naming the KRN profile and `content_digest`. Its signatures are filler:
@@ -601,7 +606,7 @@ fn sig_entry(role: u64, key: u8, chain: u64, content_digest: &[u8]) -> Vec<u8> {
     head(&mut e, 0, 2);
     bytes(&mut e, content_digest);
     head(&mut e, 0, 3);
-    text(&mut e, "origin-test");
+    text(&mut e, ENTRY_ID);
     head(&mut e, 0, 4);
     text(&mut e, "1.0.0");
     for (k, v) in [(5, role), (6, 0)] {
@@ -638,12 +643,12 @@ fn krn_entry_line(content_digest: &[u8]) -> String {
     // The statement is the value under key 5: after the map's head, keys 1 to 4 and their
     // values, and key 5's own byte.
     let start = 1 + 2 + 2 + 1 + 2 + 32 + 1 + 1 + 1;
-    let len = 1 + 2 + 2 + 1 + 2 + 64 + 1 + 1 + 11 + 1 + 1 + 5 + 2 + 2;
+    let len = 1 + 2 + 2 + 1 + 2 + 64 + 1 + 1 + ENTRY_ID.len() + 1 + 1 + 5 + 2 + 2;
     format!(
         "entry 0 role=4 suite=2 key_id={} profile=6 content_digest={} id={} version={} signing_time=0 statement={} sig_ed25519={} sig_mldsa={}",
         hex(&[0x11; 32]),
         hex(content_digest),
-        hex(b"origin-test"),
+        hex(ENTRY_ID.as_bytes()),
         hex(b"1.0.0"),
         sha256(&e[start..start + len]),
         hex(&[0x22; 64]),
