@@ -263,6 +263,17 @@ impl<'a> Run<'a> {
     }
 }
 
+/// The addresses a run of `len` tables at `base` covers, `[start, end)`, as `u128`, so that an end
+/// at or past 2^64 is a value. Neither operation wraps: `len` tables of [`PAGE`] bytes past any
+/// `base` end below 2^77.
+fn span(base: u64, len: usize) -> (u128, u128) {
+    let start = u128::from(base);
+    (
+        start,
+        start.wrapping_add((len as u128).wrapping_mul(u128::from(PAGE))),
+    )
+}
+
 /// Tables carved from one contiguous run of frames whose first frame is at physical `base`, and
 /// from a second run added once, later ([`TablePool::extend`]; ADR-0008 Amendment 1, D3: the
 /// kernel stacks' region grows when the processors are discovered).
@@ -288,27 +299,19 @@ impl<'a> TablePool<'a> {
     }
 
     /// Adds a second run of tables, the frames at `base`, `base + PAGE`, and so on, handed out
-    /// once the first run is used up. `false`, and nothing changed, if a second run was added
-    /// already, or if the run would overlap the first.
+    /// once the first run is used up. `false`, and nothing changed:
+    /// - if a second run was added already;
+    /// - if `base` is not a frame's address, a multiple of [`PAGE`];
+    /// - if the run would end past 2^64;
+    /// - unless the run ends by the first run's start or starts at or after the first run's end.
     ///
-    /// `base` must keep [`new`](Self::new)'s two preconditions, which are not checked here
-    /// either: a run that lies past the first but would end beyond 2^64 is taken.
+    /// So every frame of a run it takes has an address, 4 KiB-aligned as [`TableMemory`]
+    /// promises, and none of them is one of the first run's (TASKS item 196).
     pub fn extend(&mut self, tables: &'a [Table], base: u64) -> bool {
-        let bytes = |run_len: usize| (run_len as u64).checked_mul(PAGE);
-        let (Some(first_bytes), Some(more_bytes)) =
-            (bytes(self.first.tables.len()), bytes(tables.len()))
-        else {
-            return false;
-        };
-        let apart = base
-            .checked_add(more_bytes)
-            .is_some_and(|end| end <= self.first.base)
-            || self
-                .first
-                .base
-                .checked_add(first_bytes)
-                .is_some_and(|end| end <= base);
-        if self.more.is_some() || !apart {
+        let (start, end) = span(base, tables.len());
+        let (first_start, first_end) = span(self.first.base, self.first.tables.len());
+        let apart = end <= first_start || first_end <= start;
+        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > 1 << 64 || !apart {
             return false;
         }
         self.more = Some(Run::new(tables, base));
@@ -970,6 +973,29 @@ mod tests {
         assert_eq!(mem.allocate_table(), Some(ARENA_BASE + 2 * PAGE));
         assert_eq!(mem.allocate_table(), None);
         assert_eq!((mem.used(), mem.remaining()), (3, 0));
+    }
+
+    /// TASKS item 196: `extend` refuses a second run that would end past 2^64, or whose base is
+    /// not a frame's address, and takes one that ends at 2^64, whose frames it then hands out
+    /// with their addresses.
+    #[test]
+    fn a_pool_refuses_a_second_run_past_2_to_the_64_or_unaligned() {
+        let tables = arena(1);
+        let more = arena(2);
+        let top = 0u64.wrapping_sub(2 * PAGE);
+        let mut mem = TablePool::new(&tables, ARENA_BASE);
+        assert!(!mem.extend(&more, top + PAGE), "a run that ends past 2^64");
+        assert!(
+            !mem.extend(&more, ARENA_BASE + 0x10_0000 + 8),
+            "a base that is no frame's address"
+        );
+        assert_eq!((mem.used(), mem.remaining()), (0, 1), "nothing changed");
+        assert!(mem.extend(&more, top), "a run that ends at 2^64");
+        assert_eq!(mem.allocate_table(), Some(ARENA_BASE));
+        assert_eq!(mem.allocate_table(), Some(top));
+        assert_eq!(mem.allocate_table(), Some(top + PAGE));
+        assert_eq!(mem.allocate_table(), None);
+        assert!(mem.table(top + PAGE).is_some(), "the last frame is found");
     }
 
     /// ADR-0008 Amendment 1, D3: a second run, added once and apart from the first, is handed
