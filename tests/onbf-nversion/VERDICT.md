@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | Document | `tests/onbf-nversion/VERDICT.md` |
-| Version | 1 (2026-11-28): the draft, with the nine changes the coordinating session ruled the same day |
+| Version | 1 (2026-11-28): the draft, with the nine changes the coordinating session ruled the same day. Amended 2026-11-30 by TASKS item 191, for the owner's decisions A24, A29, A31 and A32: B3, B5, the new B8, R5's note, R6 and KRN's key 24. What each side renders is unchanged. |
 | Implements | ONBF §13 item 6: a second parser, written independently, must agree with the first on the whole corpus |
 | Written from | `docs/spec/ONBF.md`, `ONBF-errata.md`, `ONBF-manifest-keys.md` and `ONBF-signature-encoding.md` alone |
 | Binds | `onbf-second` (`tests/onbf-nversion/second`) and the first implementation's adapter (`tests/onbf-nversion/first`) |
-| Readings | `tests/onbf-nversion/READINGS.md`: A1 to A30, each with its clause and the reading applied |
+| Readings | `tests/onbf-nversion/READINGS.md`: A1 to A32, each with its clause, the reading applied, and where the owner decided otherwise |
 
 ## 1. What this is
 
@@ -201,19 +201,20 @@ An unsigned image renders `sigblock none`. Otherwise the block is `file[signatur
 - B3. **The entry map's keys:**
   - 1 `role`, 2 `suite`, 3 `key_id`, 4 `chain`, 5 `statement`, 6 `sig_ed25519` and 7 `sig_mldsa` are all present. *(Reading A8.)*
   - Key 8, `log_proof`, is absent. *(Reading A7: "reserved" in v1.)*
-  - Keys 0 and 9–999 are refused, by §5's rule for unassigned keys below 1000; keys ≥ 1000 are skipped (the registry's policy, which the signature encodings follow).
+  - Every other key is refused: 0, and 9 upward, 1000 and above included. The entry is strict in v1, and an extension of it comes with a format minor version *(errata A31, owner item 406)*. Until TASKS item 191 keys ≥ 1000 were skipped, by the registry's policy.
 - B4. **The entry's values:**
   - `role` is 1–5 (S1) and `suite` is 1–2 (S2).
   - `suite` is the one its role requires: 1 for roles 1–3, 2 for roles 4–5 (S2, §7.2). *(Reading A17.)*
   - `key_id` is a 32-byte string. `chain` is an array, and it is empty: a non-empty chain is refused (V1).
   - `sig_ed25519` is 64 bytes, and `sig_mldsa` is 3,309 bytes under suite 1 or 4,627 under suite 2.
-- B5. **The statement** is a map whose keys are 0–6, all present; keys 7–999 are refused and keys ≥ 1000 skipped.
+- B5. **The statement** is a map whose keys are 0–6, all present. Every other key is refused, 1000 and above included *(errata A31, owner item 406)*.
   - `format` = 1; `profile` is 1–8; `content_digest` is a 64-byte string.
   - `id` is non-empty text of printable ASCII, 0x20–0x7E (O1).
   - `version` is text matching SemVer 2.0.0's grammar. *(Reading A6.)*
   - `role` equals the entry's `role`; `claimed_signing_time` is an unsigned integer.
 - B6. **Image modes only:** a KRN block has exactly one entry, with role 4 (V2).
 - B7. No signature is verified, on either side: that is `origin-crypto`'s work (§13 items 1–2). This stage renders what the block *says*.
+- B8. **No two entries share both `role` and `key_id`.** It is checked once every entry has met B2 to B5, and before B6. The same key in another role, or another key in the same role, is another entry. *(Errata A29, owner item 404: an addition, which no clause states.)*
 
 **Rendered on `ok`:**
 
@@ -267,7 +268,7 @@ Rendered: `ocbor ok`.
 
 - **KRN (6).**
   - Keys 0, 1, 2, 3, 4, 5 and 24 are required. Every other key below 1000 is refused.
-  - `build_id` is 32 bytes and `cpu_features` an unsigned integer with bits 6–63 clear (K3). `entry` is an unsigned integer, and `boot_info_abi` an array of exactly two unsigned integers.
+  - `build_id` is 32 bytes and `cpu_features` an unsigned integer with bits 6–63 clear (K3). `entry` is an unsigned integer, and `boot_info_abi` an array of exactly two unsigned integers, each at most 65,535 *(errata A32, owner item 407)*.
   - `toolchain` is a map with all four sub-keys *(reading A2)*:
     - `rustc` and `llvm` are non-empty printable ASCII (R4);
     - `rustc_commit` is exactly 40 lowercase hex digits;
@@ -282,7 +283,7 @@ Rendered: `ocbor ok`.
 **Reading A1: an inconsistency in the key registry, flagged for the owner.**
 - The registry's "Top-level keys" table lists EXE and LIB under keys 1–5 (and keys 6–23 as reserved for EXE and LIB fields).
 - Its "Profile requirements" table gives EXE and LIB only key 0, with no optional keys ("—").
-- Both cannot hold. This document reads the second table, so an EXE or LIB manifest with key 1 is refused. The owner's ruling may change this line.
+- Both cannot hold. This document reads the second table, so an EXE or LIB manifest with key 1 is refused. The owner decided it so (errata A1, item 385).
 
 **Cross-checks (`image` and `nested` only; none in `manifest-P`):**
 - X1. KRN: `build_id` equals SHA-256 over the contents of every SEGMENT, concatenated in table order (key registry, key 1). *(Reading A5.)*
@@ -305,16 +306,16 @@ Extension keys (≥ 1000) are not rendered, on either side.
 
 Without a RELOCS section, the line is `relocs none`. With a compressed RELOCS section, it is `relocs unchecked`.
 
-ONBF names the encoding only as "RELR-style": "an address word followed by bitmap words that cover the next 63 slots" (§6.1), in "the greedy SHT_RELR encoding" (P7). *Reading A24, a gap the coordinating session records:*
+ONBF names the encoding only as "RELR-style": "an address word followed by bitmap words that cover the next 63 slots" (§6.1), in "the greedy SHT_RELR encoding" (P7). Errata A24 (owner item 400) decides what ONBF does not state, with P5 and P7 binding readers:
 
 - R1. The content is a sequence of le64 words, so `content_size` is a multiple of 8.
 - R2. **Words.** A word with bit 0 clear is an *address*: a slot at that RVA. The next base is the address + 8. A word with bit 0 set is a *bitmap*: each set bit `k` of 1–63 is a slot at `base + 8 × (k − 1)`, and the next base is `base + 8 × 63`. The first word is an address.
 - R3. **Address words** are multiples of 8. All arithmetic is checked; an overflow is refused.
 - R4. **Slots strictly ascend** (P5). An address word after the first is at least the running base.
-- R5. **Greedy (P7):**
+- R5. **Greedy (P7),** after an address word or a bitmap word alike, as ruled for TASKS item 191 (Q2). With R4 this accepts exactly the greedy encoder's output:
   - No bitmap word is empty (exactly 1).
   - An address word after the first is at least the running base + 8 × 63, so that no bitmap could have covered it.
-- R6. **Targets (§6.1).** Every slot's eight bytes lie inside `[mem_offset, mem_offset + mem_size)` of one SEGMENT with WRITE (RW, with or without RELRO). Its 8-byte alignment follows from R2 and R3.
+- R6. **Targets (§6.1; errata A24, owner item 400).** Every slot's eight bytes lie inside the file-backed bytes, `[mem_offset, mem_offset + content_size)`, of one SEGMENT with WRITE (RW, with or without RELRO), as A4 reads `entry`. A slot in the zero-filled tail up to `mem_size`, or one crossing `content_size`, is refused. Its 8-byte alignment follows from R2 and R3. Until TASKS item 191 the tail was allowed.
 
 Rendered: `relocs ok slots=<count> slots_sha256=<sha256 of every slot RVA as le64, in ascending order>`.
 
@@ -354,4 +355,4 @@ Rendered: `merkle ok content_size=<n> levels=<L> blocks=<B> root=<hex> store_sha
 
 ## 8. Readings this document applies
 
-Each is a place where the specification leaves room. The owner settles them for ONBF v1.0. Until then, `onbf-second` follows the reading written here, and the comparison shows where the first implementation reads it otherwise. `tests/onbf-nversion/READINGS.md` gives each, A1 to A27, with the clause it comes from and the reading applied.
+Each is a place where the specification leaves room. The owner decided the open ones for ONBF v1.0 on 2026-11-28 (decision items 385 to 407; `docs/spec/ONBF-errata.md`). The errata record A14–A20, A23 and A26 as already settled by the clauses they name, and those were not put to the owner. `onbf-second` follows each. `tests/onbf-nversion/READINGS.md` gives each, A1 to A32, with the clause it comes from, the reading applied, and where the decision differs from it.

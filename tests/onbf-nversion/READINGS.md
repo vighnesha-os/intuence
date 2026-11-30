@@ -3,16 +3,24 @@
 | | |
 |---|---|
 | Document | `tests/onbf-nversion/READINGS.md` |
-| Date | 2026-11-28 |
+| Date | 2026-11-28; the owner's decisions applied on 2026-11-30 (TASKS item 191) |
 | Applies to | `docs/spec/ONBF.md` v1.0 (design), with `ONBF-errata.md`, `ONBF-manifest-keys.md` and `ONBF-signature-encoding.md` |
 | Written by | The session that wrote `onbf-second`, from those four documents alone |
-| Status | Readings, not decisions. The owner settles each for ONBF v1.0, through the coordinating session, as one batch for the errata. |
+| Status | Decided. `ONBF-errata.md`'s table "Decided readings from the two parsers' comparison" holds A1–A13, A21, A22, A24, A25 and A27–A32, decided by the owner on 2026-11-28 (decision items 385 to 407). A14–A20, A23 and A26 were not put to the owner: the errata record each as already settled, by the clause they name. |
 
 Each entry below is a place where the specification leaves room for more than one reading. ONBF-R6 says a file has exactly one valid reading, so each needs one.
 
 `onbf-second` applies the reading given here, and `VERDICT.md` names it at the rule that applies it. The comparison with the first implementation shows where that one reads a clause otherwise.
-- A reading the comparison shows to differ is a disagreement, listed in `known-disagreements`.
-- A reading both sides share still needs the owner's word, since the two can agree and both be wrong.
+- A reading the comparison shows to differ is a disagreement, listed in `known-disagreements` until it is settled.
+- A reading both sides share still needed the owner's word, since the two can agree and both be wrong.
+
+Every decision is the reading applied here, except four, which TASKS item 191 applied:
+- A24's targets: the file-backed bytes, not the memory;
+- A29: two entries with the same role and key ID refused, not accepted;
+- A31: keys ≥ 1000 in an entry or a statement refused, not skipped;
+- A32: `boot_info_abi`'s parts limited to a u16, not any unsigned integer.
+
+A31 and A32 came from the coordinating session's review of the production code, not from this side.
 
 | # | Clause | Where the specification leaves room | The reading applied | VERDICT rule |
 |---|---|---|---|---|
@@ -39,10 +47,12 @@ Each entry below is a place where the specification leaves room for more than on
 | A21 | §4.3 MAPPABLE; §4.4; §6.2 IMAGE_FS; errata C6, C8, P7 | Which kinds may be MAPPABLE. C6 makes SEGMENT MAPPABLE, and §6.2 maps IMAGE_FS's files straight from the page cache. | SEGMENT (which must be) and IMAGE_FS (which may be). Every other kind is refused with MAPPABLE. | E4 |
 | A22 | §6.1, "Permissions are exactly one of R, RW (optionally RELRO) or RX" | Whether this, written under EXE and LIB, binds KRN's SEGMENTs too. | It binds every SEGMENT in every profile. | E3 |
 | A23 | §4.1, "the signature block: last item, ends exactly at EOF"; ONBF-R6, "trailing or unreferenced bytes are rejected"; C3 | Where an unsigned image ends: at its last section, or rounded up to 8 bytes. | Exactly at the end of its last section. | L4 |
-| A24 | §6.1, "RELR-style: an address word followed by bitmap words that cover the next 63 slots"; P5; P7, "the greedy SHT_RELR encoding" | The word size, the byte order, the marker bit, and what "greedy" means. §6.1 implies u64 words (`*(u64)`); the rest rests on SHT_RELR by name, in a packer reading. The coordinating session records this as a gap. | Little-endian u64 words. Bit 0 clear is an address; bit 0 set is a bitmap whose bits 1–63 cover the 63 slots after the running base. Greedy: no empty bitmap, and no address word that a bitmap could have reached. Every slot lies inside a writable SEGMENT's memory. | R1–R6 |
+| A24 | §6.1, "RELR-style: an address word followed by bitmap words that cover the next 63 slots"; P5; P7, "the greedy SHT_RELR encoding" | The word size, the byte order, the marker bit, and what "greedy" means. §6.1 implies u64 words (`*(u64)`); the rest rests on SHT_RELR by name, in a packer reading. The coordinating session records this as a gap. | Little-endian u64 words. Bit 0 clear is an address; bit 0 set is a bitmap whose bits 1–63 cover the 63 slots after the running base. Greedy: no empty bitmap, and no address word that a bitmap could have reached, after an address or a bitmap alike (P7, as ruled for TASKS item 191). Every slot lies inside a writable SEGMENT's memory. **Decided otherwise for the slots (item 400):** every slot lies inside a writable SEGMENT's file-backed bytes, `[mem_offset, mem_offset + content_size)`, as A4 reads `entry`. TASKS item 191 applies it. | R1–R6 |
 | A25 | §4.4; ONBF-R6 | How many sections of each kind a table may hold. Only MANIFEST is "exactly one". | At most one each of STRINGS, RESOURCES, RELOCS, IMPORTS, EXPORTS, TLS, UNWIND, IMAGE_FS and DEBUG_LINK. Any number of SEGMENT, MERKLE, PAYLOAD, FIRMWARE and DWARF, within the other limits. **For STRINGS, RESOURCES and UNWIND this is an addition, from R6, not a reading:** no clause limits them, and §4.4 names each in the plural ("string tables", "icons and small assets", "unwind tables"), but two of any would give an image two readings of which to use. For the other six it is a reading from their singular use in §4.4 and §6. It goes to the owner as an addition. | T3 |
 | A26 | Errata G1; key registry, key 25: "One `[section_index, name]` pair per DWARF section" | Whether each DWARF section must be named, and whether each index must name a DWARF section. | Both: the pairs' indices are exactly the DWARF sections' indices. | X3 |
 | A27 | §4.3 `compression`; errata C14 | Whether a compressed section may store no bytes. | Never: with compression 1, `stored_size` is at least 1. By C14 its content is never empty either: only a SEGMENT may be, and a SEGMENT is never compressed. | E5 |
 | A28 | Errata V1; §7.1, "An entry is valid only if **all** of these hold" | V1 says a non-empty chain "is refused until OKC validation exists; it is never ignored", but not where: by the block's parser, or where each entry is verified, among §7.1's conditions for a valid entry. The comparison shows the two placed apart (D164-5). | At parse: the `sigblock` stage refuses a non-empty chain. The first implementation refuses it where it verifies a block. | B4 |
-| A29 | No clause. §7.1's `entry_count (1–8)`; V2, for KRN alone | Whether one block may hold two entries with the same role and key ID. Nothing forbids it, but the second says nothing the first does not. The comparison shows the first implementation refusing it (D164-7). | None: two such entries are accepted, within B1's count. **An addition if the owner takes the first implementation's rule, not a reading:** no clause states it. | B1 |
+| A29 | No clause. §7.1's `entry_count (1–8)`; V2, for KRN alone | Whether one block may hold two entries with the same role and key ID. Nothing forbids it, but the second says nothing the first does not. The comparison shows the first implementation refusing it (D164-7). | None: two such entries are accepted, within B1's count. **An addition if the owner takes the first implementation's rule, not a reading:** no clause states it. **Decided otherwise (item 404):** refused, as an addition. TASKS item 191 applies it. | B8 |
 | A30 | Signature encodings, S3 key 1: `profile`, "uint, the §1 profile ID; must equal the header's profile" | Whether a statement's profile that is not one of §1's IDs, 1–8, is refused where the block is parsed, or only where the block is bound to its image, by S3's equality with the header's profile. In the bare `sigblock` mode there is no header, so only the first can refuse it. The comparison shows the two placed apart (D164-12): the first implementation refuses such a value only where it binds a block to its image, by that equality, and never in a bare block. | At parse: the `sigblock` stage refuses a profile outside 1–8, in every mode (B5-profile). | B5 |
+| A31 | The signature encodings' "Follows" row (K1–K4) | Whether keys ≥ 1000 in an entry or a statement are skipped as extensions. Found by the coordinating session's review of the production code, not by this side. The comparison showed the first implementation refusing them (D164-6). | Skipped, by the registry's policy. **Decided otherwise (item 406):** strict in v1, so an entry or statement holding a key outside its listed keys is refused, 1000 and above included. TASKS item 191 applies it. | B3, B5 |
+| A32 | Key 24 `boot_info_abi` | The range of `major` and `minor`. Found by the coordinating session's review of the production code, not by this side. | Any unsigned integer. **Decided (item 407):** each is a u16, 0 to 65,535, and a larger value is refused. TASKS item 191 applies it. | §4.7, schema |
