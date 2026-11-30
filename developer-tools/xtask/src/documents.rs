@@ -286,7 +286,7 @@ pub(crate) fn git(root: &Path, args: &[&str]) -> Option<Vec<u8>> {
 
 /// The paths git tracks under `root`, or `None` if `root` is not the top of a git checkout (a
 /// plain copy of the tree, say, or a directory inside some other repository).
-fn tracked_paths(root: &Path) -> Result<Option<Vec<String>>> {
+pub(crate) fn tracked_paths(root: &Path) -> Result<Option<Vec<String>>> {
     let top = git(root, &["rev-parse", "--show-toplevel"])
         .map(|out| String::from_utf8_lossy(&out).trim().to_string());
     let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
@@ -348,7 +348,7 @@ fn nul_separated(output: &[u8]) -> impl Iterator<Item = String> + '_ {
 
 /// Every file under `root`, for a tree that is not a git checkout: all but hidden directories,
 /// `target/` and the ignored `specifications/`.
-fn tree_paths(root: &Path) -> Result<Vec<String>> {
+pub(crate) fn tree_paths(root: &Path) -> Result<Vec<String>> {
     let local = root.join("specifications");
     let mut files = Vec::new();
     collect_files(root, &|dir| dir == local, &|_| true, &mut files)

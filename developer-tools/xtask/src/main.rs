@@ -51,6 +51,7 @@ mod panic_boot;
 mod panic_counts;
 mod per_cpu;
 mod process_tree;
+mod product_name;
 mod progress;
 mod provenance;
 mod reproducible;
@@ -391,6 +392,17 @@ commands:
   vet-gate    only the gate on that check, without cargo-vet: each lock has its store, which
               imports the ruled sets and holds no audit, and reviewers' names stand only where
               supply-chain/IDENTIFIER_EXCEPTIONS allows (owner item 514) (part of check; quick)
+  product-name-gate only the gate on the product's name: every occurrence of the old
+              name's six letters, in every tracked file and path, is the new name, English,
+              or kept by the table in product_name/table.rs, and every entry still applies
+              (TASKS item 215; part of check; quick)
+  rename-origins [--root DIR] [--changed-since BASE] [--by-file] [--dry-run]
+              rewrite the old name as the table says: text, paths, the initramfs, the hand
+              fixes and part 14's notes, never CLAUDE.md; with --changed-since, only the
+              files changed since BASE (an open branch's run); the report gives counts by
+              kind, and --by-file adds files and lines (TASKS item 215)
+  rename-origins --print FILE
+              print FILE's renamed text, writing nothing (how CLAUDE.md's revision is made)
   cost-gate   only the gate on the cost ledger in docs/engineering/PERFORMANCE_BUDGETS.md:
               each row's decision and figure, the list of ADR-0001 to ADR-0017, and a
               Performance cost statement in every ADR or amendment accepted after
@@ -5702,6 +5714,8 @@ fn main() -> ExitCode {
         ["vet"] => supply_chain::vet::run(false),
         ["vet", "--propose"] => supply_chain::vet::run(true),
         ["vet-gate"] => supply_chain::vet::gate(),
+        ["product-name-gate", rest @ ..] => product_name::gate(rest),
+        ["rename-origins", rest @ ..] => product_name::run(rest),
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),
@@ -7619,6 +7633,9 @@ fn check() -> Result {
     // Each lock's cargo-vet store, and where reviewers' names may stand (TASKS item 214; owner
     // items 422 and 514). cargo-vet itself runs on CI alone.
     supply_chain::vet::gate()?;
+    // The product is ORIGINS: the old name nowhere the table does not keep it (TASKS item
+    // 215; owner items 423 and 424, part 11).
+    product_name::gate(&[])?;
     costs::gate()?;
     unsafety::gate()?;
     // Which files may name the bench build's flag (TASKS item 112, F1).
