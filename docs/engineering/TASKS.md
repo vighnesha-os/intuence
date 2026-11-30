@@ -1058,6 +1058,16 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - Each harness gets a control that takes a table before the refusal and is caught by "no table taken" alone.
       - The `origin-paging` job's time is stated beside the change.
       - **First:** a contract.
+210. **A gate on `AGENTS.md` (decision item 412). Numbered by the coordinating session on 2026-11-30; not started.**
+    - **Why:** `AGENTS.md` is what an agent reads first, and nothing checks it. A path or a command it names can go stale, and the file can grow until agents stop reading it.
+    - **What:** a gate in `cargo xtask check` that fails when a path or a `cargo xtask` command the root `AGENTS.md` names does not exist, or when the file passes its size limit.
+    - **To settle in the contract:** whether "12 KB" is 12,000 or 12,288 bytes; whether the gate also reads a folder's own `AGENTS.md` (item 413); its negative controls.
+    - **First:** a contract.
+211. **The working lessons move into the repository (decision item 414). Numbered by the coordinating session on 2026-11-30; not started.**
+    - **Why:** the lessons sessions have learned (the machine's turn, batches and their keeper, the scan before a push) are in private notes on one machine. A session elsewhere, another tool and a contributor see none of them.
+    - **What:** `docs/engineering/CONTEXT_PROTOCOL.md` (CLAUDE.md §81 names it) holds the working lessons, and `AGENTS.md` points to it.
+    - **What does not move:** anything personal or not public. The private notes also hold contact details, a third party's machine (item 383 keeps its output out of the repository), rentals and money, account limits and session identifiers. Only working lessons move, rewritten in the repository's words, each scanned before it is committed.
+    - **First:** a contract.
 
 212. **cargo-deny on CI: licences, sources and bans on every pull request, advisories each day (owner item 421; CLAUDE.md §4, §5, §60). Numbered by the coordinating session on 2026-11-30; batch 13, the tools lane.**
     - **Why:**
