@@ -7232,6 +7232,12 @@ Assigned by the coordinating session on 2026-11-29 as the fourth item of batch 1
 
 **What was found on the way: `kani.rs`'s scratch copy keeps the files' modification times on the development Mac.** Its `controls` calls `populate` before each control, which copies the tree with `std::fs::copy`, and on macOS that keeps a file's times (a copy's time equals its worktree file's, by `stat`). So after a control in a package that another depends on (`origin-frame` or `origin-paging`, under `framekernel`), the next package's control can be built against the first one's plant still in the dependency's build. It can happen only in a local run that takes controls of more than one package, or reuses the scratch target. **CI's control results were never exposed to it:** each CI job runs one package's controls on its own Linux runner, where a copy gets a new time. `loom.rs` reads and writes each file, and is not affected. TASKS item 204 takes it: copy once a run, restore planted files by rewriting them, measure a full local `cargo xtask kani`, and find which past local runs took controls of more than one package in one invocation.
 
+**A note of 2026-11-30, from TASKS item 204: the hazard above did not occur in any recorded run.**
+- Kani 0.68.0 builds each control's own package under a profile that no build of a dependency shares, so no control was built against another control's plant.
+- No recorded local run took controls of more than one package in one invocation.
+
+TASKS item 204 made the change anyway, so that this no longer rests on Kani's choice of profiles. `### 204.` gives the reading and the change.
+
 **What was built.**
 - **`65d49429`:** `developer-tools/xtask/src/doctests.rs`:
   - the 14 controls, each a list of edits and the doctests it must let build, named by a line of each block;
@@ -7697,6 +7703,131 @@ The reviewer was unsure of R1's cost, measured above, and of whether a pass runs
 - **R1's bound:** at most three records before, as item 168's argument says.
 - **Not proved:** concurrency (the records sit behind the process's lock), and the machine code rustc 1.100.0 makes.
 - **CI** has not run the changed harnesses or the new controls.
+- **No person has reviewed it.**
+
+### 204. `cargo xtask kani`'s controls copy once a run with fresh file times, and restore by rewriting (TASKS item 166's finding; CLAUDE.md §73; row S73-02)
+
+Assigned by the coordinating session as lane B's item after TASKS item 202, for batch 13, under its contract (`t204-contract.md` in the coordination notes; its rulings are `t204-rulings.md`). It was built on `claude/b12-lane-b-kani-cf74e4`, on TASKS item 202's tip `d32aefc7`.
+
+**The line's question, answered first (ruling: "accepted as a finding").** No recorded local control result was built against another control's plant.
+
+How the scratch target was read:
+- **What was read:** the scratch target that this worktree's Kani controls built into, `target/kani-scratch/target`. It held items 154, 156, 168, 177, 196, 197 and 202's runs.
+- **How:** Cargo's record of each of its 78 units (`build/<package>/<hash>/fingerprint/lib-*.json`, in Kani's layout).
+
+What it showed:
+- **A control's own package.** Kani 0.68.0 builds each control's own package as a unit with a `profile` hash that no other unit has: 67 units, 38 of them `framekernel`'s, 20 `origin-frame`'s and 9 `origin-paging`'s. Controls on the same harness share one, and each plants its file again after that unit's last build, so Cargo rebuilds it.
+- **Dependencies.** Every unit built as a dependency shares one profile, and no control's own package uses it. There are 11 such units, `origin-frame` and `origin-paging` among them. A control plants only its own package's file, so a dependency is only ever built from files no control planted.
+- **TASKS item 202's run.** Its first `framekernel` control rebuilt `origin-paging` and `origin-frame` as dependencies, from clean files. No later control reused a unit from item 196's `origin-paging` job or from item 177's `origin-frame` jobs.
+
+The line's other question:
+- **No recorded local run took controls of more than one package in one invocation.** Item 143's steps 2 and 3 ran one `--harness` at a time, and step 4 ran `--package framekernel`. Items 154, 156, 168, 177, 196, 197 and 202 each ran `--job`, which lies within one package.
+- **Runs one after another did share a worktree's scratch target:** 143's worktree, and lane B's. The profiles above kept that harmless.
+- **CI confirms these results** on fresh Linux runners:
+  - run 45948073598 at `c2680f71`: item 143;
+  - run 46286281009 at `ccd0651b`: items 154, 156 and 168;
+  - run 46342031477 at `2e7abbcc`: items 156 and 177;
+  - run 46401902067 at `c0018e30`, PR 90's head: items 196 and 197.
+
+  Item 202 has no CI run yet.
+
+**Why it was built anyway (Q1).** The safety above rests on Kani's undocumented choice of profiles. A Kani release that built the control's package under the dependencies' profile would make the hazard real. Now every unit a control uses is built in this run, from this run's files, whatever Kani does.
+
+**What was built.**
+- **`93f4920c`:** `doctests.rs`'s `listed`, `populate` and `restore` moved to `scratch.rs`, with their test of a copy that is not a checkout (Q2). Each error names its caller. Two new host tests:
+  - `a_copy_is_exact_and_fresh`: each copy holds its source's bytes and a time no older than the copy's start, even for a source an hour older;
+  - `a_restored_file_is_as_it_was_and_newer_than_its_plant` (Q5's condition).
+- **`cf02dcf9`:**
+  - `kani.rs`'s `controls` copies the tree once a run with `scratch::populate`, each file with a fresh time;
+  - `apply` returns the file's text before;
+  - each control's file is rewritten as it was on every return, before the control's result is judged;
+  - `kani.rs`'s own `populate` is removed;
+  - a host test, `a_plant_is_restored_as_it_was`.
+- **`b95dd1aa`:** the review's answers in `scratch.rs` (R204-1, R204-3, R204-4, R204-9 and R204-12):
+  - a host test of a checkout, `a_checkout_s_files_are_copied`;
+  - the plant's time set an hour back in the restore test;
+  - `listed` private;
+  - two doc comments.
+- **`7d227feb`:** the review's answers in `kani.rs` (R204-2, R204-3 and R204-5 to R204-9):
+  - `with_plant` plants a control, runs it, and rewrites the file as it was on every return of the run, before its result is used. When both the run and the rewrite fail, the error names both;
+  - a host test, `a_failed_run_still_has_its_plant_undone`;
+  - the doc comments, one line rewrapped, and the local `scratch` renamed `tree`.
+- **The records' commit,** with this entry, the dated note under `### 166.`'s finding, the review record, row S73-02 and the provenance.
+
+**The host controls** (Q5). Each plant was planted in turn in a copy of `7d227feb`, and the host test named beside it was run alone with `--exact` and its full path. Each run counted `0 passed; 1 failed` and that test's own failure:
+- **`populate` copying with `fs::copy`:** `scratch::tests::a_copy_is_exact_and_fresh` fails: each copy's bytes are right, but neither copy's time is fresh.
+- **`restore` that writes nothing:**
+  - `scratch::tests::a_restored_file_is_as_it_was_and_newer_than_its_plant` fails, with the planted text in place and no newer time;
+  - in a run of its own, `kani::tests::a_plant_is_restored_as_it_was` fails the same way.
+- **`apply` returning no text before:** `kani::tests::a_plant_is_restored_as_it_was` fails, with the plant left in place.
+- **`with_plant` restoring only after a run that succeeded** (`run()?`, then the restore): `kani::tests::a_failed_run_still_has_its_plant_undone` fails, with the failed run's plant left in place.
+- **`populate` copying a file deleted in the working tree:** `scratch::tests::a_checkout_s_files_are_copied` fails, with the copy refused on the deleted file.
+
+**The turns,** under the turn lock, on AC power with no sleep, in the order ruling Q6 gives:
+- **The first attempt** (2026-11-30, at 11:53 UTC, after an hour waiting for the lock) stopped before its long runs. Its fourth plant was written as `if result.is_err() { return result; }`, and that fails Clippy's `question_mark` lint. Its host control still counted exactly one failed test, and every other plant was clean. The plant was rewritten as the regression it stands for, a run whose failure skips the restore (`run()?`, then the restore), and the turn was run again.
+- **The gate turn** (2026-11-30, 11:54:33 to 12:51:49 UTC, at `7d227feb`):
+  - in a copy of `7d227feb`, `cargo clippy --package xtask --all-targets -- -D warnings` clean unplanted and on each of the five plants, then the six host-control runs, in 19 s;
+  - `cargo xtask check`: passed in 970 s, with xtask's host tests (506 passed and 2 ignored), Loom's 96 models and 148 controls in 726 s, and the 14 doctest controls in 23 s;
+  - `cargo xtask boot-test`: 11 of 11 scenarios, in 68 s, and `target/xtask/failed-boots` was absent;
+  - `cargo xtask kani --job origin-paging`, with the change: 9 harnesses verified, every cover satisfied, and 25 controls caught, in 1,255 s, beside items 196 and 197's 1,279 s;
+  - `cargo xtask kani --job framekernel`, with the change: 54 harnesses verified, every cover satisfied, and 55 controls caught, in 1,124 s, beside item 202's 1,226 s.
+
+  The figures beside them come from other turns, so they are a guide only.
+
+**The full local run** (ruling Q4), at the lowest priority on the Mac:
+- **How it ran.** `cargo xtask kani`, with no job named, on an export of `7d227feb`, under the turn lock. A launcher queued it only when no other lane's turn was waiting. Its first attempt, at 13:34 UTC, was stopped by its process group before it took the lock, when lane D's turn arrived. The second held the lock from 14:21:56 to 16:44:37 UTC, on AC power, and the power log shows no sleep or wake in that time.
+- **The result:** 92 harnesses verified, every cover property satisfied, and 134 controls caught, each by the harnesses its table names, in 8,562 s. The harnesses ran first, in 2,894 s. The scratch copy was made 0.2 s after the last of them, and the controls took 5,667 s.
+
+**Beside the last local job figures.** Each package's share of the full run is read from the modification times of its harnesses' and controls' logs. `origin-frame`'s proofs and controls are unchanged since item 177.
+
+| Package | Its own jobs, last local figures | Its share of the full run |
+|---|---|---|
+| `origin-frame` | 4,923 s: `origin-frame-frames` 3,343 s and `origin-frame-heap` 1,580 s (item 177) | 4,884 s |
+| `origin-paging` | 1,255 s (the gate turn above) | 1,234 s |
+| `framekernel` | 1,124 s (the gate turn above) | 1,216 s |
+| `onbf-format` | none on record | 1,227 s |
+
+The four jobs with a figure sum to 7,302 s, and the same packages took 7,334 s of the full run. `framekernel`'s 92 s more is within the spread of its own two local figures, 1,124 s and item 202's 1,226 s.
+
+**Where the extra rebuilds fall.** Every control's log shows Cargo building the control's own package. Other crates were built at four controls only:
+- `frame-zero-left-free`, the run's first control: 8 crates from the fresh copy, as any job's first control builds them, in 1.9 s;
+- `new-quota-uncapped`, the first `framekernel` control, after `onbf-format`'s: `origin-syscalls`, `origin-directory` and `origin-aml` for the first time in the run, and `origin-frame` after its last restore, in 2.3 s;
+- `frames-one-page-past` and `reserve-takes-a-run-of-no-pages`, the first `framekernel` controls after `origin-paging`'s: `origin-paging` and `origin-frame` again after `origin-paging`'s restore, in 1.7 s and 2.4 s.
+
+The times are Cargo's own "Finished" figures. A `framekernel` control that built only its own package took 0.4 to 1.6 s. Across all 134 controls, Cargo's builds took 121.5 s, 8.3 s of it at these four. So the switches between packages cost a few seconds.
+
+**The scratch tree afterwards** held exactly the export's 929 files, each the same byte for byte. Every plant was undone, and nothing else was written into the tree.
+
+**CI.** No change to the jobs (Q9). Each runs one package on a fresh runner, and behaves as before. CI has not run the change.
+
+**The review.** One independent AI review of the code commits `93f4920c` and `cf02dcf9` (`docs/engineering/REVIEW_T204_2026-11-30.md`). It was given the diff and the contract's §3 and §6 with their rulings, written out as five properties, and not §1's argument. It found no correctness bug, and twelve findings:
+- **R204-1 (Medium):** no test of a file deleted in the working tree, or of a checkout. Now `a_checkout_s_files_are_copied`, with a host control.
+- **R204-2 (Low):** nothing tested the restore after a failed run. Now `with_plant` and `a_failed_run_still_has_its_plant_undone`, with a host control.
+- **R204-3 (Low):** the restore tests rested on the file system's time granularity. The plant's time is now set an hour back.
+- **R204-4 (Low):** CI's Linux runners never see the fresh-time test bite. Recorded in the test's doc and in the limits below; CI is unchanged (Q9).
+- **R204-5 to R204-9 and R204-12 (Nits):** fixed.
+- **R204-10 (Nit):** not changed. The tests clean up as the crate's others do.
+- **R204-11 (Nit):** recorded in the limits below, as (a) to (e).
+
+The reviewer was unsure of three things:
+- whether Kani writes into the tree outside the target directory;
+- whether Kani keeps a cache that Cargo's fingerprints do not govern;
+- outside the diff, whether `cargo_kani` should wait for or kill its child when reading the child's output fails. It does neither. That was told to the coordinating session as a candidate follow-up, not numbered.
+
+The full run above answers the first two. Each finding is answered in a commit naming it, and the review record has the table. **No person has reviewed it.**
+
+**Limits.**
+- **§1's analysis covers only what was read:** Kani 0.68.0, and this worktree's scratch target. Other worktrees' targets were not read.
+- **`a_copy_is_exact_and_fresh` discriminates on macOS only.** There, `std::fs::copy` keeps a file's times; on Linux it gives a new time, so that test would pass with it.
+- **A panic during a run** leaves the scratch copy planted. The next run's copy starts afresh.
+- **Behaviour changes beyond the stated ones, each without effect today (R204-11):**
+  - **(a)** In a checkout where `git rev-parse` fails, the copy walks the tree without saying so.
+  - **(b)** The copies lose their executable bits. No Kani build uses one.
+  - **(c)** Error texts changed.
+  - **(d)** The copy is made even when no control is chosen. The gate makes that never happen.
+  - **(e)** Whatever Cargo or Kani writes into the tree stays across a run's controls. In the full run, nothing was.
+- **The full run's shares** are read from its logs' modification times, and the job figures beside them come from other turns, so they compare only roughly.
+- **CI** has not run it.
 - **No person has reviewed it.**
 
 ### 209. H3's and H7's "no table taken" can fail (TASKS item 196's review, R196-2; TASKS item 156; CLAUDE.md §73; rows A04-H1, S73-02 and S73-12)
