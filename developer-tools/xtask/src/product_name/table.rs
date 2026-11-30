@@ -463,6 +463,17 @@ pub(super) const KEPT: &[Keep] = &[
         name: "English: the system-call origin (ruling Q10)",
         scope: Scope::Word(SYSCALL_ORIGIN_FILES),
     },
+    // A field access that calls the field's method, as `self.origin.mapped_at(base)`: the word
+    // rule above stops at "origin." before a letter, which is how an interface's name reads, so
+    // the field is kept by its receiver here (the final run's check, 2026-11-30).
+    Keep {
+        name: "English: the system-call origin (ruling Q10)",
+        scope: Scope::Form {
+            text: "self.origin.",
+            files: SYSCALL_ORIGIN_FILES,
+            end: End::Any,
+        },
+    },
     Keep {
         name: "English: the system-call origin (ruling Q10)",
         scope: Scope::Form {
