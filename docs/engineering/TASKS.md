@@ -8623,6 +8623,167 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t194`, cut from TASKS item 148
 | Performance constraints | No path changes; the case's own time is reported |
 | Acceptance | B1 passes on every `boot-matrix` machine; C194-1 caught before and passed after; C98-2b and C98-14 caught; the gates clean; one independent AI review, answered. No person has reviewed it. |
 
+### 203. The processors' ticks spread over the period, and the pass-over (TASKS item 99's "each held two" under KVM; ADR-0020 S7.3, S10; ADR-0018 V1, V3)
+
+Built by lane A of batch 12 on `claude/b12-lane-a-t203`, cut from `14403f5f`, on 2026-11-29 and 2026-11-30. The coordinating session ruled:
+- the contract (`t203-contract.md` in the coordination notes), Q1 to Q8 as recommended, with additions (`t203-rulings.md`);
+- its finding on the 8-processor machines (`t203-finding.md`), Q1 to Q4;
+- both independent reviews' answers;
+- the controls of the long turn at `aeeaeb8e`, P1 to P4 (`t203-long-turn.md`).
+
+No person has reviewed it.
+
+**Why.** CI run 46271949621 failed "boots on a real CPU (ubuntu-24.04)" on an Intel Xeon 6975P-C runner under KVM, on the sparse machine with `-cpu max` (three processors, CPU 0 alone in its package).
+- "Each held two" ended at `[3, 1, 2]`, CPU 0 holding 4 with its boot flow against a bound of 3.
+- Its periodic pull looked on 8,997 busy ticks, found a victim worth a look 376 times, was skipped as busy 375 times, and pulled once. The other sparse machine needed 16 s, 198 of 200.
+- **The cause, read from the code and the counts** (the ruling Q2). No phase was measured in any log.
+  - Every processor started its periodic timer just after `GO`, in periodic mode with one calibrated count. So their ticks fell within microseconds of each other for the whole boot, wherever the timers keep their period.
+  - A busy processor's periodic look is made at its tick, with one try at the source's queue lock (S7, "Locks"), and the source takes that lock in its own tick. Where a boot's offset put the try inside that hold, it failed at nearly every tick, or at nearly none.
+  - The boot flow's yields were not the cause: a yield is charged as a tick, and the same counts appear where the source runs no boot flow.
+
+**The stagger** (`562b6436`, with `119fd5df`; the first review's answers in `53c4e886` and `43123c40`).
+- **The rule.** Before `GO` the boot processor gives the processor at place `k` of the `n` online ones a wait of `k`·T/`n`, itself at place 0 (`sched::stagger`). `n` and the places are read from the online processors in index order, once, before `GO`.
+  - Each application processor waits that long on its own TSC from when it sees `GO`, with interrupts off, and then starts its timer as before.
+  - No processor's counter is compared with another's (N10).
+  - A processor brought online later finds no place and waits nothing (S21's online path is not built).
+- **Two departures from the contract's rulings, recorded** (the first review's R203-3):
+  1. **The wait comes before `tlb::mark_online`,** and so before the processor's idle flag and `ACTIVE`, not just before `start_periodic` with `ACTIVE`'s place unchanged (Q4).
+     - Waiting with interrupts off while already a shootdown target would make every initiator spin for up to a period with its own interrupts off.
+     - The coordinating session's condition on it is met below ("A processor still in its wait").
+  2. **The phase line reads the first tick the preemption window noted,** not a tick inside the balancing proof (Q5). A tick far from `GO` carries the calibration's error once for every period since.
+- **The tick-phase line** (a trend, judged by nothing, as Q5 ruled), after the preemption window. For each online processor, from its own counter alone, it prints:
+  - its wait as applied, its start-up included;
+  - its first tick's phase from its own `GO`, modulo the period.
+
+  It shows the stagger as each processor applied it, not the processors' phases relative to one another. The review's R5 answer: a processor whose first tick was not recorded no longer counts as having one.
+- **R203-1's fix** (the coordinating session's ruling, `43123c40`).
+  - **The problem:** with the stagger, a late place's first gap in the preemption window's run 1 neared two periods, which `judge_window` reads as a stall, and so could have turned a Late run into a rerun. Its 15th switch also lost up to a period of the 500 ms bound (R203-2).
+  - **The fix:** a first run's watch, armed before the queue's first tick (`ticks_from` 0), now counts its first gap and its rounds from this processor's own TSC just before its timer started (`RunQueue::note_tick`, `sched::timer_started`). That is what the base measured when every timer started at `GO`, and it reads one processor's counter only.
+  - **Later runs are unchanged.** Their watch keeps the boot flow's reading, which is TASKS item 206's subject (N10; the second review's R4).
+
+**A processor still in its wait** (the coordinating session's condition on departure 1). Each path defers without losing anything, and the one caller that needs the processors waits for them.
+- **Nothing reads another processor's `ACTIVE`.** It is read in two places, each by its own processor: `with_queue` (a trap on that processor does no step until it is active) and `pull::periodic` (its own tick). So no spawn, directed move or wake-up made from the boot processor is refused because its target is still waiting.
+- **Spawns and moves** take the target's queue lock, which the waiting processor never holds: it spins on its own TSC with interrupts off, touching only the phase table. They queue the thread there, as the preemption proof's workers have always been queued on every application processor before `GO`, while none was active.
+- **Wake-ups** to a thread on it take that queue's lock and, the target being another processor, always send a reschedule interrupt (`ipi_if_elsewhere`). **Kicks and asks** likewise end in an interrupt.
+- **Interrupts sent to it** are held by its local APIC while its interrupts are off, one pending per vector, and taken once it turns interrupts on, after `ACTIVE` and its timer's start. The upcall then reads its queue as it finds it, so a coalesced one loses nothing. A thread with no interrupt sent runs at the processor's first tick.
+- **Shootdowns** started during the wait do not ask it: it is not yet a target, and it flushes its whole TLB when it becomes one (`tlb::mark_online`).
+- **The caller that needs every processor** is the preemption window, the first proof after `GO`. It arms each queue's watch under its lock, which needs no activity, and waits until every processor has taken its ticks, which come only after `ACTIVE`. Every later proof runs after the window, with every processor active.
+
+**The finding the stagger exposed** (the first turn, at `562b6436`, 2026-11-29; `t203-finding.md`). "Each held two" on the two 8-processor machines of `boot-domains`:
+- the two-package machine was not reached in 30 s, at `[2, 2, 2, 3, 1, 2, 2, 2]`;
+- the SMT machine took 8 to 20 s.
+
+At the base the same machines reached it in 0.4 to 0.7 s, with "skipped as busy" 1 at most everywhere.
+
+A scratch diagnostic (never committed) counted every look that reached the locks: 188 of 191 were CPU 4's at CPU 0, and every one found no waiting thread judged cold.
+- **CPU 0's word is stale every other tick.** CPU 0 holds two case threads and the boot flow, which yields in a loop, so its queue runs a cycle of two ticks.
+  - At the tick whose step picks the boot flow, the judge has found a waiting thread cold, and the word says "a cold thread waits".
+  - The boot flow's yield then runs that thread at once, and a yield publishes nothing. So for a whole period the word says "a cold thread waits" while that thread runs.
+- **CPU 4 always reads the same parity.** Its look across the node comes every 16 of its ticks (S10's period), an even number, at a fixed point of CPU 0's period once the ticks are spread.
+  - On the stale parity CPU 0 and CPU 3 publish the same load. `busiest`'s fixed tie goes to the nearer index after the looker, CPU 0.
+  - So every look went to CPU 0 and took nothing, and CPU 3 was never looked at.
+- **At the base,** with every tick at the same moment, the parity CPU 4 read varied, and the lock broke up.
+- **So the stagger adds no defect of its own:** it removed the jitter that had broken up a phase lock between a word stale every other tick and an even look period with a fixed tie. The original CI failure has the other cause above, which the stagger still fixes.
+
+**The pass-over** (`aeeaeb8e`, the ruling Q1 on the finding; the second review's answers in `ac8d5988`).
+- **The rule.** A periodic look that moved nothing, for whatever reason, passes its source over at that level's next look.
+  - The reasons include nothing to take under the locks, a lock held at its one try, a move refused or to be tried later, no room, and moves withdrawn.
+  - It is one word in the processor's `Own` (`balance::PassOver`), written only by its processor, at its own ticks.
+  - That level's next look goes to the busiest other source worth a look there, or, if none is, to a wider due level or to none.
+  - A move clears the word at once, and so does that level's next due tick.
+  - One look and one move a tick are kept, and a move must still lower the larger of the two loads.
+- **The record:** a dated note under ADR-0020 S7.3, not an amendment, of the same kind as the cold bit (R99-2). It says plainly that after a look that moved nothing, the next look at that level may compare with a source that is not the busiest, a departure from S7.3's words.
+- **The host tests** (`balance.rs`):
+  - `a_look_that_moved_nothing_passes_its_source_over_at_that_levels_next_look` (its encoding, its clearing, and `of` refusing a level that does not fit, the second review's R7);
+  - `the_only_source_worth_a_look_passed_over_sends_the_look_wider_or_nowhere`;
+  - `a_second_stale_source_at_a_narrower_level_keeps_a_wider_source_from_being_looked_at` (R1's limit, below).
+- **What it does not do:** fix the stale word. TASKS item 208 counts such looks and weighs republishing at a yield.
+
+**Controls.** Plants in exports, never committed. Each compiled, passed both Clippy runs and reached its path unless said otherwise. All under QEMU 11.1.3 TCG on the development Mac, on AC power, Rust 1.100.0. One boot each through `boot-test`'s `kernel boot` unless said otherwise.
+
+| Control | Planted | Where | Result |
+|---|---|---|---|
+| C203-1 | While "each held two" waits, the boot processor's tick step holds its queue lock 1.5 ms more, by its own TSC | Both sparse 3-processor machines and the 4-processor machine, at `14403f5f` and at `aeeaeb8e` (2026-11-30, 02:01 to 02:08 UTC); the 4-processor machine again at `ac8d5988` | **The contract's "caught" test was not met** (at least 90 % of the looks with a victim skipped as busy, and the goal not reached in 30 s). The base reached its goal on every machine: 1Fh after 450 ms (looks with a victim 7, skipped as busy 4, pulls 3), 0Bh after 361 ms (6, 3, 3), 4 processors after 20 ms (6, 5, 1). At `aeeaeb8e`: 1Fh after 20 ms (2, 0, 2), 0Bh after 29 ms (1, 0, 1); the 4-processor boot held two at the start (looked 0) and did not reach the plant's path ; at `ac8d5988`, its first boot held two at the start again (looked 0), and its second reached the plant's path and passed after 21 ms (looks with a victim 2, skipped as busy 0, pulls 2) |
+| C203-2 | C203-1's plant, with the stagger set to zero | The 0Bh sparse machine, at `aeeaeb8e` | **Not caught by that test either:** reached after 641 ms, looks with a victim 6, skipped as busy 3, pulls 3. The waits were 82 to 272 µs and the first ticks' phases 5,372 to 5,460 µs, all alike: the plant took effect |
+| C203-3 | R203-1's late first tick on the 4-processor machine: CPU 3's first tick delivered late, and its bound in the first judged run 100 ms | At `562b6436`, `aeeaeb8e` and `14403f5f` (first form, 1.8 periods late); at `562b6436`, `ac8d5988` and `14403f5f` (the corrected form, ruling P2: CPU 3 held a period more before its timer starts, then its first tick 1.4 periods late) | **First form: missed its path.** All three Late on run 1, longest gaps 19, 18 and 16 ms, under the two periods Stalled needs. The window was armed only about 1 ms before CPU 3's timer started, so counting from the arming added only about a tenth of a period. **Corrected form (2026-11-30, 03:16 to 03:18 UTC): reached its path.** At `562b6436`, run 1 was judged Stalled (CPU 3's 15th switch at 165 ms, longest gap 29 ms) and run 2 was in bounds, so the boot passed: R203-1's scenario, shown. At `ac8d5988`, run 1 was judged Late (151 ms, longest gap 14 ms), scheduler failed: the fix counts from CPU 3's own timer start. At `14403f5f`, run 1 was judged Stalled (161 ms, longest gap 22 ms) and run 2 was in bounds: there the plant's own hold before the timer's start is counted from the arming, which no unplanted boot of the base has, since every timer then started at `GO`, before the arming |
+| C203-4 | The pass-over's store removed: the word is never set | The two-package machine, `-cpu max,vendor=GenuineIntel`, the AMD IOMMU, at `aeeaeb8e`, twice | **Caught both times:** "each held two" not reached in 30 s, at `[2, 2, 3, 3, 1, 2, 1, 2]` and `[2, 2, 3, 3, 2, 1, 1, 2]`; looks with a victim 379 and 377, pulls 3 and 2 |
+
+- **What C203-1 and C203-2 do show** (the ruling P1, (i)): under the hold, the base's looks were skipped as busy on 12 of 19 looks with a victim, and C203-2's on 3 of 6; the tip's, on 0 of 3. On the sparse machines the base and C203-2 were 12 to 22 times slower to even out (361 and 450 ms, and 641 ms, against 20 and 29 ms).
+  - That fits the stagger keeping the looks off the source's tick. It does not show the base failing under TCG.
+  - The samples are small: one boot a machine.
+  - Under TCG the processors' ticks are not tightly in phase, which is why the hold cannot reproduce the KVM failure here.
+  - The evidence that decides is still CI's real-processor jobs, on Intel runners like the one that failed.
+- **The long turn's script** did not boot the tip's 4-processor C203-1 again, as the contract asked: its `boot` function overwrote its caller's name, so the check for "boot again" read a file that did not exist. It was fixed for the final-tip turn.
+
+**Gates.** Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power, each turn of the machine its own script.
+- **The first turn, at `562b6436`** (2026-11-29, 18:08 to 18:39 UTC): `check` and `boot-test` passed; `boot-matrix` failed on the two-package machine (the finding above), and the turn stopped. Two diagnostic turns in scratch exports followed (the finding).
+- **The long turn, at `aeeaeb8e`** (2026-11-30, 01:07 to 02:17 UTC):
+  - `check` passed, then `boot-test` and `boot-matrix`, each at its first run, with no rerun allowance (the ruling). `target/xtask/failed-boots` was absent.
+  - Then C203-1 to C203-4, the B1 pairs and the static counts.
+- **The final-tip turn, at `ac8d5988`** (2026-11-30, 02:53 to 03:18 UTC): `check` and `boot-test` passed, then the static counts and the reruns above. No second `boot-matrix` was run (the ruling): the keeper runs one on the merged batch.
+- **"Each held two" in the long turn's `boot-matrix`** was reached on every machine of two or more processors: after 0 to 148 ms on 2 to 4 processors (41 boots), 339 ms on the SMT machine (looks with a victim 7, skipped as busy 0, pulls 3) and 279 ms on the two-package machine (8, 1, 5), and 0 ms on 65 and 67 (3).
+- **The preemption window** passed at run 1 in every boot of the long turn: 49 windows in `boot-matrix`, 506 to 1,142 ms, none judged stalled. Beside the B1 pairs' boots and C203-1's, which run before the plant acts, the windows were 508 to 512 ms at the tip against 511 to 519 ms at the base. Every later proof that uses other processors' ticks runs after the window.
+- **The B1 pairs** (the long turn; base, tip, tip, base, base, tip; the default machine):
+
+  | Figure | `14403f5f` | `aeeaeb8e` |
+  |---|---|---|
+  | B1, cycles a context switch | 1,744; 1,792; 1,755 | 1,812; 1,690; 1,695 |
+  | Wait-queue ping-pong, µs a round trip | 28; 27; 30 | 27; 29; 28 |
+  | IPC round trip between two processors, ns | 72,850; 69,785; 70,708 | 75,855; 66,645; 66,572 |
+
+  No regression.
+
+**Cost.**
+- **On the switch path, nothing.** The static counts, base against `aeeaeb8e`, are identical for `resume`, `dispatch`, `on_yield`, `on_block`, `on_reschedule`, `on_exit`, `wake`, `wake_inconsistent`, `follow_thread`, `reap`, the queue's `floor` and `switch`, and `pull::tick_balanced`. Where their text differs, it differs only in immediates: a stride and offsets, since the queue grew by the watch's fields.
+- **On the tick path,** `on_tick` grows from (561, 26, 5) to (607, 27, 5) instructions, calls and locked instructions, on every tick. `periodic` and `note_tick` are inlined into it in both images.
+  - The added call is `PassOver::after`. It is in the kernel crate, so the call is direct, not through the GOT, and it was not required inlined (the ruling).
+  - The other instructions are the pass-over's load, refusal check and store, and the tick watch's first-tick bookkeeping, which runs only while the preemption window has the watch armed.
+  - `periodic_look` grows from 853 to 858 instructions, for its result.
+  - At the final tip `ac8d5988`, against `aeeaeb8e`'s image, every count is the same, `on_tick`'s included. Only `PassOver::after`'s text differs, at the same (61, 0, 0): R7's `checked_add` compares the level with 0xFFFFFFFE. Against `14403f5f` the counts are as at `aeeaeb8e`.
+- **Under ADR-0018 V3 this needs a ledger row, CL64.**
+  - V3 asks every design decision accepted from then on to state its cost in one of three forms, and V8's gate holds a cost stated "owed" or "measured" to a ledger row.
+  - The pass-over is ruled as a dated note, not an amendment, so V8's first clause would not catch a note with no row. But it is a decision, and its cost on every tick is neither nothing by construction nor a measured figure: the static counts are a model, and no time was measured.
+  - So it is "Unmeasured, owed", and CL64 records it.
+- **Energy, CL63** (the ruling Q4; unmeasured, owed). With every processor ticking at its own phase, an otherwise idle package wakes `n` times a period instead of about once. On laptops and desktops that can keep a package out of its deeper idle states. Origin has no tickless idle and no package idle policy yet (M10). To revisit when idle power management or tickless idle is designed.
+- **Time at start:** a wait of under one period, once, at each application processor's start, with interrupts off and before it is a shootdown target.
+
+**Reviews.** Two AI reviewers, each independent of the author and given the code and the properties, not the author's argument (`docs/engineering/REVIEW_T203_2026-11-30.md`). Each read through git and ran nothing. No person has reviewed it.
+- **The first read `14403f5f..562b6436`.** It found:
+  - **R203-1 (important):** the stagger alone could satisfy the window's "Stalled" rule in run 1. Fixed, with R203-2, as above.
+  - **R203-3:** the two departures, now recorded here.
+  - **R203-4:** the ADR note the code cites was not in the tree. It is added with these records.
+  - **R203-5 to R203-9:** sentences in `pull.rs` and `sched.rs` reworded to claim only what the code does, the line's wording made exact, and the table allocated after its one-time check.
+  - **A pre-existing finding:** the window's cross-processor subtraction, now TASKS item 206.
+- **The second read `14403f5f..aeeaeb8e`,** the pass-over included. It found:
+  - **R1:** the bound the documentation stated did not hold in general. Answered by (A), the ruling: the documentation now states the bound with its condition and its limits (below), and a host test shows the first limit. (B), one word for each level, is TASKS item 208's to weigh.
+  - **R2 to R7:** documentation, the line's first-tick flag (R5) and `PassOver::of`'s unreachable branch (R7), answered in `ac8d5988`.
+  - **R8:** the test gaps, answered by R1's host test and C203-4.
+
+**Limits.**
+- **QEMU's software processor only.** Only CI shows KVM. Whether a run lands on a runner like the 6975P-C is chance.
+  - One green run on an AMD runner shows nothing about the fix.
+  - Nor does one on an Intel runner: on CI run 46298135361 (job 141456689246, an Intel Xeon Platinum 8370C runner under KVM), without the fix, both sparse 3-processor machines reached "each held two" in 90 and 150 ms, with 0 looks skipped as busy.
+- **The stagger holds where each timer keeps its period and every processor saw `GO` at once.** A virtual processor its host descheduled at `GO`, or uneven delivery under QEMU's software processor, shifts its phase, and no line shows that (N10). The tick-phase line shows only each processor's own phase.
+- **A processor brought online later** finds no place and waits nothing (S21's online path is not built).
+- **The pass-over's bound holds only where one source's word stays wrong** (the second review's R1). Then the pass-over bounds its cost to every other look at its level.
+  - A second source whose word stays wrong at a narrower level can still keep a wider level from being looked at, since the pass-over is one word for every level and then alternates with period 2 against that level's even period.
+  - Two stale sources at one level alternate, and a third there is never looked at.
+- **The stale word after a yield remains** (the ruling Q4 on the finding): a queue whose flow yields can publish "a cold thread waits" for a whole period while that thread runs. TASKS item 208 (batch 13) counts such looks and weighs republishing at a yield, and (B), beside it.
+- **The preemption window's later runs** still subtract the boot flow's TSC from each processor's ticks and switches. That is in place since TASKS item 66, and TASKS item 206 takes it up.
+- **C203-1 and C203-2 did not meet the "caught" test;** C203-3 is above.
+- **Energy (CL63) and the tick path (CL64)** are unmeasured.
+- **F4's estimate is qualified** in ADR-0020 S7.3's note of 2026-11-29. `### 148.` keeps its text.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 203 |
+| Objective | "Each held two" relieved under KVM wherever the processors' ticks met the source's own tick, and on every QEMU machine, the 8-processor ones included |
+| Source ownership | `framekernel/src/sched.rs` (`TickPhase`, `stagger`, `note_started`, `timer_started`, `say_tick_phases`, `run_ap`'s wait), `framekernel/src/runqueue.rs` (`TickWatch::first` and `ticks_from`, `note_tick`), `framekernel/src/balance.rs` (`PassOver`), `framekernel/src/sched/pull.rs` (`Own::passed`, `periodic`, `periodic_look`, the module documentation), and the records named above |
+| Architecture contract | ADR-0020 S7.3 and S10, with S7.3's notes of 2026-11-29 and 2026-11-30; ADR-0018 V1 and V3; N10. No ABI or format change |
+| Security invariants | Unchanged: no new message, capability or privileged path |
+| Performance constraints | Nothing on the switch path; on the tick path CL64; at start a wait of under a period; energy CL63 |
+| Acceptance | "Each held two" on every `boot-matrix` machine; C203-4 caught; C203-1 to C203-3 run and reported as above; the gates clean; two independent AI reviews, answered. No person has reviewed it. KVM evidence only from CI |
+
 ### 153, the device parsers. The kernel's parsers of what a device hands it, fuzzed through the kernel library's host build (CLAUDE.md §72; rows S72-05 and S73-12)
 
 Built by batch 12's lane D on `claude/b12-lane-d-t153-devices`. It was cut at `10c4ab99057e4b3b6794cd0640c01f5b2b54d7d3`, the crates part's cleared tip. It is the second piece of this item's line: "PCIe capability lists, NVMe's Identify data and completions, and the virtio network device's descriptors".

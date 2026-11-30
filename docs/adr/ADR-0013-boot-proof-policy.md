@@ -1207,6 +1207,17 @@ Not shown by these: the trap-context move, whose argument is in the code and was
 
 The kick case's row above now describes it as item 194 rebuilt it. C98-2b's and C98-14's rows above are left as they were. With every wakee on the waker's processor, each is now caught by the kicks at every boot.
 
+**The controls of TASKS item 203 (the processors' ticks spread over the period, and the pass-over; ADR-0020 S7.3's notes of 2026-11-29 and 2026-11-30).** 2026-11-30, Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power. They ran after that item's gates, in the same turn: the long turn at `aeeaeb8e` (01:07 to 02:17 UTC) and the final-tip turn at `ac8d5988` (02:53 to 03:18 UTC). Each is an edit to an export, never to the tree. Each compiled and passed both Clippy runs. One boot each through `boot-test`'s `kernel boot`, unless the row says otherwise.
+
+| Control | Planted | Machines | Result |
+|---|---|---|---|
+| C203-1 | While "each held two" waits, the boot processor's tick step holds its queue lock 1.5 ms more, by its own TSC | Both sparse 3-processor machines and the 4-processor machine, at `14403f5f` and at `aeeaeb8e`; the 4-processor machine again at `ac8d5988`, up to three boots | **Not caught by the item's test** (at least 90 % of the looks with a victim skipped as busy, and the goal not reached in 30 s). At `14403f5f` the case passed on all three, 12 to 22 times slower on the sparse machines than at the tip, with 12 of 19 looks with a victim skipped as busy. At `aeeaeb8e` it passed with 0 of 3. At `ac8d5988` the 4-processor machine's first boot held two at the start (looked 0) and did not reach the plant's path; its second did, and passed after 21 ms with 0 of 2 |
+| C203-2 | C203-1's plant, with the stagger set to zero | The 0Bh sparse machine, at `aeeaeb8e` | **Not caught by that test either:** passed after 641 ms, with 3 of 6 looks with a victim skipped as busy, as at the base |
+| C203-3 | A late first tick of CPU 3, the last place on the 4-processor machine, and its bound in the first judged run 100 ms | At `562b6436`, `aeeaeb8e` and `14403f5f` (first form), and at `562b6436`, `ac8d5988` and `14403f5f` (corrected) | **First form: missed its path.** All three Late, with longest gaps of 16 to 19 ms, under two periods. **Corrected form: reached its path** (CPU 3 held a period more before its timer starts, then its first tick 1.4 periods late). At `562b6436`, run 1 Stalled (longest gap 29 ms) and run 2 in bounds; at `ac8d5988`, Late (longest gap 14 ms), scheduler failed; at `14403f5f`, Stalled (22 ms), the plant's own hold before the timer's start being counted from the arming there |
+| C203-4 | The pass-over's store removed, so its word is never set | The two-package machine, at `aeeaeb8e`, twice | **Caught both times:** "each held two" not reached in 30 s, with 379 and 377 looks with a victim and 3 and 2 pulls, scheduler failed |
+
+C203-1 and C203-2 fit the stagger keeping the looks off the source's tick. They do not show the base failing under QEMU's software processor, whose ticks are not tightly in phase, so the hold cannot reproduce the KVM failure. The evidence that decides is CI's real-processor jobs.
+
 ## Alternatives
 
 | Alternative | For | Against |
