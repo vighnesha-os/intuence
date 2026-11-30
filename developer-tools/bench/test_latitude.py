@@ -236,7 +236,7 @@ class Guards(unittest.TestCase):
                   "origin-kernel: boot verdict: degraded: 58 of 59 proofs passed\r\n"
         r = self.lat.boot_result(self.lat.clean(verdict))
         self.assertTrue(r["ended"] and r["loader"])
-        self.assertEqual(r["summary"], "origin-kernel: boot verdict: degraded: 58 of 59 proofs passed")
+        self.assertEqual(r["summary"], "origins-kernel: boot verdict: degraded: 58 of 59 proofs passed")
         r = self.lat.boot_result("origin-boot: x\norigin-kernel: boot refused: heap failed\n")
         self.assertTrue(r["ended"])
         r = self.lat.boot_result("Ubuntu 24.04 LTS host ttyS1\nhost login: ")
@@ -263,7 +263,7 @@ class Guards(unittest.TestCase):
         self.assertTrue(r["ended"])
         self.assertEqual(r["breadcrumbs"], "RS12345678")
         self.assertEqual(r["summary"],
-                         "origin-kernel: boot verdict: degraded: 70 of 71 proofs passed; breadcrumbs: RS12345678")
+                         "origins-kernel: boot verdict: degraded: 70 of 71 proofs passed; breadcrumbs: RS12345678")
         # The loader halted after ExitBootServices failed twice, with every loader's line
         # (decision item 342): no breadcrumb at all.
         r = self.lat.boot_result(self.lat.clean(
@@ -291,7 +291,7 @@ class Guards(unittest.TestCase):
                      "(CLAUDE.md §14); missing: avx2: CPU baseline failed"):
             r = self.lat.boot_result("origin-boot: read x\norigin-kernel: Origin OS\n" + line + "\n")
             self.assertTrue(r["ended"], line)
-            self.assertEqual(r["summary"], line)
+            self.assertEqual(r["summary"], self.lat.current(line))
             self.assertFalse(self.lat.last_boot(r))  # Origin ran: boot it again
         # A line that only mentions a panic does not end the boot.
         r = self.lat.boot_result("origin-kernel: nmi: no panic here\n")
@@ -312,6 +312,8 @@ class Guards(unittest.TestCase):
             self.assertEqual(self.lat.current(f"{old} x\n{new} y"), f"{new} x\n{new} y")
             self.assertEqual(self.lat.current(f"{old} x".encode()), f"{new} x".encode())
             self.assertEqual(self.lat.current(self.lat.current(old)), new)
+            # The byte readers match either form where it stands, a console's length unchanged.
+            self.assertEqual(self.lat.both(f"{new} x"), (f"{new} x".encode(), f"{old} x".encode()))
 
     def test_each_prefix_gives_the_same_reading(self):
         # A kept console and one with today's prefixes are read alike, loader and kernel both.
@@ -372,7 +374,7 @@ class Guards(unittest.TestCase):
         # TASKS item 127: a stack measurement build is never rented; a bench build may be.
         measured = bytes(loader) + b"origin-boot: stack measure: P1 "
         self.assertIn("stack measurement", self.lat.image_fault(measured, bytes(kernel)))
-        self.assertIsNone(self.lat.image_fault(bytes(loader) + b"origin-boot: bench build:", bytes(kernel)))
+        self.assertIsNone(self.lat.image_fault(bytes(loader) + b"origins-boot: bench build:", bytes(kernel)))
 
     def test_a_wrong_image_is_refused_before_any_request(self):
         image = self.home / "image"
@@ -1045,7 +1047,7 @@ class Guards(unittest.TestCase):
         self.assertIn("CLIENT MAC ADDR: <mac>", out)
         self.assertIn("GUID: <guid>", out)
         # Origin's own lines are kept as they are.
-        self.assertIn("origin-kernel: boot verdict: degraded: 64 of 71 proofs passed", out)
+        self.assertIn("origins-kernel: boot verdict: degraded: 64 of 71 proofs passed", out)
         kept = "origin-kernel: APIC IDs 0 2 4 6 8 10; MSI-X 3 of 64; IOVA 0x1000 0x2000"
         self.assertEqual(self.lat.redact(kept, "sv_x", []), kept)
 
@@ -1202,7 +1204,7 @@ class Guards(unittest.TestCase):
             self.run_rental_b(api, verdict)
         d = self.home / "rental"
         record = (d / "record-draft.md").read_text()
-        self.assertIn("boot 1: origin-kernel: boot verdict: degraded: 60 of 71 proofs passed", record)
+        self.assertIn("boot 1: origins-kernel: boot verdict: degraded: 60 of 71 proofs passed", record)
         self.assertEqual(len(json.loads((d / "boots.json").read_text())), 1)
 
     def test_a_refused_restart_is_still_kept(self):
@@ -1227,7 +1229,7 @@ class Guards(unittest.TestCase):
         self.assertEqual(posts[0][2]["data"]["attributes"]["action"], "reboot")
         self.assertEqual(len(json.loads((d / "boots.json").read_text())), 3)
         record = (d / "record-draft.md").read_text()
-        self.assertIn("boot 3: origin-kernel: boot verdict: 71 of 71", record)
+        self.assertIn("boot 3: origins-kernel: boot verdict: 71 of 71", record)
         self.assertIn("| Boot entry | Boot0002 \\EFI\\ubuntu\\shimx64.efi; the running system was "
                       "started by Boot0004, not by Boot0002", record)
 
