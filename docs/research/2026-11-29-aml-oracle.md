@@ -4,7 +4,7 @@
 |---|---|
 | Date | Started 2026-11-29 (UTC) with the item's contract; both control runs' findings ruled 2026-11-30. |
 | For | TASKS item 162 (owner item 378; ADR-0019, row A19-A3): ACPICA's `acpiexec` as a test oracle for `origin-aml`. The comparison is `cargo xtask aml-oracle compare` (`developer-tools/xtask/src/aml_oracle.rs`), run by CI's job `aml-oracle`. |
-| Requires | CLAUDE.md §3 and §4 (approved external test tooling), §16; owner item 378 ("a disagreement is resolved from ACPI 6.6, never by matching ACPICA"); the coordinating session's rulings of 2026-11-29 (Q1 to Q10) and 2026-11-30 (F1 to F3 and Q-A to Q-C on the first control run; F1 to F12, P1 to P4, Q-D and Q-E on the second) |
+| Requires | CLAUDE.md §3 and §4 (approved external test tooling), §16; owner item 378 ("a disagreement is resolved from ACPI 6.6, never by matching ACPICA"); the coordinating session's rulings of 2026-11-29 (Q1 to Q10) and 2026-11-30 (F1 to F3 and Q-A to Q-C on the first control run; F1 to F12, P1 to P4, Q-D and Q-E on the second; F13 and Timer on the third) |
 | Oracle | ACPICA release **20260930**, `acpica-unix-20260930.tar.gz` (1,533,616 bytes; SHA-256 `aa18901b92e30749be0edc3081c8d550c61fce4fa37546fc6a65d367a4ae71a5`, GitHub's published digest, which `ci.yml` pins). It was the newest release on 2026-11-29 and again on 2026-11-30. It is built and run on CI's runners only, and never distributed; its licence is the unix archive's BSD-3-Clause or GPL-2.0. |
 | Method | `acpiexec`'s output was read in the job's log only, as ruling Q5 allows. No source of ACPICA was read, and nothing of the archive was unpacked or run on a developer's machine. ACPI 6.6 is the owner's local copy, cited by section and PDF page, paraphrased. |
 | Rules kept | Each disagreement is a finding, put to the coordinating session with its input and both results, and resolved from ACPI 6.6. An "Origin wrong" finding goes to `origin-aml`'s owner, and nothing here changes `origin-aml`. |
@@ -29,6 +29,12 @@
   - **What it found:** F1 exactly as listed, 20 disagreements no entry listed, and 2 blocks it could not read.
   - **Where the 20 went:** 15 are findings, ruled below. 5 were the oracle's own, fixed (§4).
   - **None of the 20 is "Origin wrong".**
+- **The third control run,** 2026-11-30: run `46343584226`, on `ci-control/t162` at `3b88e466037ab5cab9b0ee23d111be5b9c646721`, after the second run's rulings.
+  - **What `compare` read:** all 23 blocks. Of the names, 310 of 311 agree. Of the evaluations, 206 of 223 compared agree.
+  - **What it found:** every disagreement listed but two, both of which the independent review of the same day predicted:
+    - `what-reaches-the-host`'s `\EXT0`, ruled as F13;
+    - its `\H9__`, a `Timer`, now left out (§5).
+  - **The same output, read again:** run locally through the oracle as fixed after the review, with F13 listed, the output passes. Every disagreement is listed, with both results.
 
 ## 3. The findings
 
@@ -132,10 +138,19 @@ Each entry of `LISTED` pins both results exactly, as `compare` prints them.
 - **Results:** `origin-aml` gives `"Origin OS"`, and `acpiexec` gives `"Microsoft Windows NT"`.
 - **ACPI 6.6 §5.7.3 (page 428):** `\_OS` evaluates to a string that identifies the operating system. Origin's is owner item 315's choice.
 
+### F13. An External's name, `what-reaches-the-host`'s `\EXT0`: listed, resting on no plain text of ACPI 6.6
+
+- **Results:** `origin-aml` creates no `\EXT0`, so it is `absent`. `acpiexec` lists it as an untyped node of the table's.
+- **What ACPI 6.6 says, and leaves open:**
+  - **The grammar, §20.2.5.2 (PDF page 1134):** `DefExternal` is one of the `NamedObj` forms, and is encoded as `ExternalOp NameString ObjectType ArgumentCount` (page 1136).
+  - **§19.6.46 (pages 1049–1050):** External tells the ASL compiler that the object is declared outside the table, so that no error is raised for it, and the compiler places it in its own namespace. The opcode's information may be used by AML disassemblers.
+  - Nothing says whether an interpreter creates a namespace object for it.
+- **The two readings:** Origin creates no name, and ACPICA creates an untyped one.
+
 ## 4. The oracle's own errors in the second run, fixed (not findings)
 
 - **P1. A Processor's type:** `acpiexec` lists "Processor", for which the parser had no code. It now maps to 12. `ObjectType` of a Processor gives 12 on both sides (`sizes-and-types`'s `YB`). Table 19.36 marks 12 reserved in ACPI 6.6.
-- **P2. Bank and index fields:** `acpiexec` lists "BankField" and "IndexField". Both now map to 5, FieldUnit, the table's only field type. `ObjectType` of a bank field gives 5 on both sides (`regions-and-fields`'s `FT`).
+- **P2. Bank and index fields:** `acpiexec` lists "BankField" and "IndexField". Both now map to 5, FieldUnit, the table's only field type. `ObjectType` of a bank field gives 5 on both sides (`regions-and-fields-read-and-written-thro`'s `FT`).
 - **P3. A reference inside a Package** (`buffers-and-packages`'s `\P3__`, whose second element refers to `\DV1_`):
   - **How `acpiexec` shows it:** as an object reference naming the node by its address in the namespace listing.
   - **How the parser reads it now:** as a reference to the node at that address. An address the listing does not hold is the parser's failure, never a pass.
@@ -152,6 +167,13 @@ Each entry of `LISTED` pins both results exactly, as `compare` prints them.
 - **BreakPoint:** an evaluation that reaches one is left out too (ruling Q-D).
   - **What could change that:** ACPI 6.6 makes BreakPoint a Noop outside a debugger, so these could be compared once `acpiexec` can run without stopping there. That is not this item.
   - **What a left-out method could hide:** if it changed state that a later name reads, the later comparison would show a disagreement, not hide one. `\F3__` and `\HE__` change nothing.
+  - **A method that reads a region before its BreakPoint:** Origin's side stops at the refused read and never reaches the BreakPoint, while `acpiexec` emulates the read and breaks. The block is then reported unread, and the job fails: it fails closed. None does today.
+- **Timer is never compared.** Origin's clock is its host's count, and `acpiexec`'s is the time of day.
+  - **What is left out:** each evaluation the oracle's `TIMER` list names, counted as "it read the clock (Timer)" (the ruling on the review's finding 3). Today that is one, `what-reaches-the-host`'s `\H9__`.
+  - **Why a list:** Origin's interpreter reads its host's clock for its time limit on every load and evaluation, so the host cannot tell a `Timer` apart.
+  - **It fails closed:** a result that depends on `Timer` and is not listed differs from run to run, and fails the job. A listed name its block does not hold fails `write`.
+  - **What covers Timer instead:** `semantics.rs`'s `every_case_holds`, which checks `H9`'s value lies above 0 and no later than its host's clock. `random.rs` emits Timer, but checks no value of it.
+- **What a check evaluates itself:** only the names a `semantics.rs` check reads through its helpers, with no arguments, are recorded and compared. Its own calls with arguments, such as `F0` with 5, 15 and 25, are not.
 - **The blocks:** the oracle's own four, and the cases of `origin-aml`'s `semantics.rs`.
   - **Not `random.rs`'s:** they need `origin-aml`'s private modules (TASKS item 201).
   - **Not QEMU's tables:** a second step of their own (ruling Q1 (b)).

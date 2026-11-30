@@ -11,6 +11,8 @@
 # - The third run (2026-11-30, on the owner's word) is the same job after the second run's
 #   rulings: the parser's fixes P1 to P4, BreakPoint evaluations left out, and the ledger's 16
 #   entries. It is green only if every disagreement is one the ledger lists.
+# - The fourth run (2026-11-30, on the owner's word) is the same job after the independent
+#   review's fixes, with Timer's evaluations named and left out, and the ledger's F13 entry.
 #
 # GitHub's standard runners are free for this public repository, and this workflow uses nothing
 # else (§80). It has no secrets and only reads the repository.
@@ -82,6 +84,7 @@ jobs:
             stem="${aml%.aml}"
             batch="namespace"
             while IFS= read -r name; do
+              [ -n "$name" ] || continue
               batch="$batch;evaluate $name"
             done < "$stem.names"
             timeout 120 "$ACPIEXEC" -di -dr -b "$batch" "$aml" </dev/null > "$stem.acpiexec" 2>&1 \
