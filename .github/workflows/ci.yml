@@ -7,7 +7,10 @@
 # - The second run (ruling Q-C of 2026-11-30, on the owner's word) is the job's final form on all
 #   23 blocks: acpiexec on every block, then `cargo xtask aml-oracle compare`, which prints every
 #   disagreement and fails on each the ledger does not list, and then each block's output in the
-#   log. This commit merges claude/b12-lane-d-t162-oracle onto the first.
+#   log. Its commit merges claude/b12-lane-d-t162-oracle onto the first.
+# - The third run (2026-11-30, on the owner's word) is the same job after the second run's
+#   rulings: the parser's fixes P1 to P4, BreakPoint evaluations left out, and the ledger's 16
+#   entries. It is green only if every disagreement is one the ledger lists.
 #
 # GitHub's standard runners are free for this public repository, and this workflow uses nothing
 # else (§80). It has no secrets and only reads the repository.
