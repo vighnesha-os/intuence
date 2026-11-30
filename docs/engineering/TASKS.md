@@ -1076,6 +1076,15 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - how the Loom workspace, whose lock is not at a standard path, is given to the tool;
       - three negative controls: a disallowed licence, a git source and a crate with a known advisory, each planted and each caught.
 
+214. **cargo-vet on CI, in imports-only mode (owner item 422; CLAUDE.md §4, §5, §60). Numbered by the coordinating session on 2026-11-30; batch 13, the tools lane, after TASKS item 212.**
+    - **Why:** item 421's cargo-deny checks the 40 host-only third-party crates' licences, sources and advisories. Nothing records who reviewed each crate, and a changed fuzz crate passes unseen.
+    - **What:**
+      - cargo-vet, a host-only tool on CI only, pinned and installed with `--locked`, with a provenance entry;
+      - imports only: audits from named organisations, pinned in a committed imports lock, with CI run `--locked`, and every uncovered crate a listed exemption;
+      - no audit recorded in ORIGINS' name until a person performs one (item 422 (4));
+      - cargo-audit is not added (item 422 (1)).
+    - **First:** a contract. It settles the version, which audit sets are imported and why each is trusted, how many of the 40 crates they cover, how the Loom workspace's lock is given to the tool (as for item 212), and the negative controls: a crate with no audit, and an exemption removed.
+
 213. **Whether the kick case's verdict sees the phase (TASKS item 207's controls C207-1 and C207-2; ADR-0013). Numbered by the coordinating session on 2026-11-30; lane A, batch 13.**
     - **Why:**
       - **What the controls showed:** TASKS item 207 places each wake-up of "load balancing"'s kick case between T/10 and T/2 after the waker's own tick. Its controls planted the wake-ups 20 µs before that tick, and reached their path. The case's verdict, `elsewhere >= 1`, passed in all six boots, so it did not catch them.

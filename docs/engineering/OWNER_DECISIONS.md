@@ -2098,3 +2098,28 @@ On 2026-11-30 you gave two instructions in another session: **"Always refer ORIG
   - this sheet;
   - the "Decided by" column of row H-01 (item 424; an instruction is named by the item that carries it out);
   - TASKS item 215.
+
+### cargo-vet on CI, and cargo-audit declined (item 422): Accepted 2026-11-30
+
+On 2026-11-30 you asked, in another session, "Can we add cargo-audit and cargo-vet also?", and then "Yes, send cargo-vet to the coordinator". The coordinating session read both in that session's transcript, checked them against item 421 and CLAUDE.md, and put five parts with a recommendation for each. You answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 422 (1), answered | Is cargo-audit declined, and recorded as considered? Item 421's daily advisory check reads the same advisory database. Its audit of the crates built into a binary has nothing to find, since ORIGINS' images carry no third-party crate. | **Accept** |
+| 422 (2), answered | Is cargo-vet approved as a host-only tool on CI only, never on the development Mac? It is pinned to an exact version, installed with `--locked`, and gets a provenance entry. | **Accept** |
+| 422 (3), answered | Does it run in imports-only mode? It accepts the audits published by named organisations that employ reviewers. The imports are pinned in a committed lock, CI runs with `--locked` so that a pull request fetches nothing, and changing the imports is a reviewed pull request. Every crate they do not cover is a listed exemption. A new or changed third-party crate then fails CI until it is covered or listed. | **Accept** |
+| 422 (4), answered | Is no audit recorded in ORIGINS' name until a person performs one? An agent certifying a crate would claim a review that did not happen (item 416; CLAUDE.md §1). | **Accept** |
+| 422 (5), answered | Is it built as TASKS item 214, after item 212 in the same lane, with a contract first? The contract settles the version, which audit sets are imported and why each is trusted, how many of the 40 crates they cover today, how the Loom workspace's lock is given to the tool (as for item 212), and two negative controls: a crate with no audit, and an exemption removed. | **Accept** |
+
+- **What it adds:** a gate on any change to the 40 host-only third-party crates (Loom's 30 and the fuzzers' 10), and a record of who reviewed each, where item 421 checks licences, sources and advisories.
+- **What it costs:**
+  - a second third-party tool in CI's supply chain;
+  - a `supply-chain/` directory to keep;
+  - a step at every dependency update.
+- **Its value today is small,** since all 40 crates are host-only and Loom's are already pinned by checksum.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a CI job, and no code changes.
+- **Checked against:** CLAUDE.md 7.9 §1, §4, §5 and §60; items 380, 416 and 421; xtask's `dependency_check`. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row S60-04;
+  - TASKS item 214.
