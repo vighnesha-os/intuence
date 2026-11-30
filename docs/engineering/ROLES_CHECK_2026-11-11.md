@@ -54,13 +54,13 @@ Each is a recommendation. The words in quotation marks are proposed additions to
 
 The directive gives this a priority (P4), a whole part (§3–§7), an agent (§77, 25), a step of every task (§83, 17) and three final rules (2, 3, 27). Decision items 91–97, 121 and 122 add the rules for reading Linux and other open-source code. In the roles it is one phrase of role 2: "and original-source policy". Roles 25, 27, 31 and 47 hold provenance and licences for builds, specifications, artifacts and firmware, and none holds them for the source.
 
-> 51. Original-Source, Provenance, and Licensing Lead. Own the original-source policy, source provenance records, the rules for reading reference code, licence compatibility, third-party notices, runtime-dependency exceptions, and contribution sign-off. Keep the reading of reference code apart from the writing of ORIGINS code, record every source consulted, and check similarity before publication.
+> 51. Original-Source, Provenance, and Licensing Lead. Own the original-source policy, source provenance records, the rules for reading reference code, licence compatibility, third-party notices, runtime-dependency exceptions, and contribution sign-off. Keep the reading of reference code apart from the writing of Origin code, record every source consulted, and check similarity before publication.
 
 ### 2. A role for the NPU and the Compute API
 
 P5 names NPUs. §37 is a section, §77 has an agent for it (14), §49 lists Compute, and M11 is "graphics acceleration and compute". In the roles it is the last three words of role 13: "supported compute accelerators". No role names accelerator discovery, tensors, a model runtime or the CPU fallback.
 
-> 52. Compute and AI Accelerator Architect. Own the ORIGINS Compute API, accelerator discovery, tensor memory, data transfer, asynchronous execution, scheduling across CPUs, GPUs, and NPUs, and model-runtime integration. Report device capabilities truthfully and qualify CPU fallback, error recovery, and firmware dependencies.
+> 52. Compute and AI Accelerator Architect. Own the Origin Compute API, accelerator discovery, tensor memory, data transfer, asynchronous execution, scheduling across CPUs, GPUs, and NPUs, and model-runtime integration. Report device capabilities truthfully and qualify CPU fallback, error recovery, and firmware dependencies.
 
 ### 3. Role 19: the SDK-only rule's enforcement
 
@@ -100,7 +100,7 @@ ADR-0014 S7 makes hardware health one of the four interfaces the Server edition 
 | 7 | "ACPI runtime evaluation" | Battery, thermal zones, the lid and power button, and the embedded controller (§67) are described on most machines by code in the firmware's ACPI tables, which the system must run. Neither a role, a section nor an ADR names that interpreter. It runs firmware-supplied code, so it needs an ADR of its own before M10 |
 | 12 | "the firewall, TLS integration, and VPN interfaces" | §54, §58 |
 | 17 | "side-channel and constant-time analysis, and secret zeroization" | §59 |
-| 18 | "the ORIGINS runtime library and the route to Rust `std`" | §11, §44 |
+| 18 | "the Origin runtime library and the route to Rust `std`" | §11, §44 |
 | 21 | "session locking, user switching, administrative authorization, and device ownership" | §57 |
 | 25 | "continuous integration and the automated gates" | The header, §8, and every rule that says "a gate checks" |
 | 26 | "private vulnerability reports and coordinated disclosure" | §6, §60. The first text's role 26 had "vulnerability response" |
@@ -216,11 +216,11 @@ CLAUDE.md 7.5 holds that text with the 47 changes listed below. They are Claude'
 | 15 | role 16 | "memory protection, DMA isolation," becomes "memory protection, exploit mitigations, DMA isolation," | security: W^X, ASLR, shadow stacks and guard pages (§14, §58) |
 | 16 | role 16 | Added at the end: "Accept no change that weakens a security invariant in exchange for performance or convenience." | security: priority P0 and final rule 16, as an authority |
 | 17 | role 17 | "side-channel assessment, and independent review" becomes "side-channel and constant-time assessment, secret zeroization, and independent review" | security: §59's list |
-| 18 | role 18 | Added at the end: "Own the ORIGINS runtime library and the route to Rust `std`. Keep system-call numbers private to each release, with the system libraries' C ABI as the stable binary interface, and verify each native image before parsing it." | SDK, security: the runtime library had no owner (§44); the stable interface (§42); verify before parse (ONBF-R1) |
-| 19 | role 19 | "documentation, and API evolution. Define capability discovery," becomes "documentation, and API evolution. Define each interface once in the ORIGINS interface language, generate its bindings from that definition, and keep the C ABI stable and versioned. Define capability discovery," | SDK: one source of truth for every interface (ADR-0011) |
+| 18 | role 18 | Added at the end: "Own the Origin runtime library and the route to Rust `std`. Keep system-call numbers private to each release, with the system libraries' C ABI as the stable binary interface, and verify each native image before parsing it." | SDK, security: the runtime library had no owner (§44); the stable interface (§42); verify before parse (ONBF-R1) |
+| 19 | role 19 | "documentation, and API evolution. Define capability discovery," becomes "documentation, and API evolution. Define each interface once in the Origin interface language, generate its bindings from that definition, and keep the C ABI stable and versioned. Define capability discovery," | SDK: one source of truth for every interface (ADR-0011) |
 | 20 | role 19 | Added at the end: "Enforce the SDK-only rule for every first-party client." | SDK: coverage had an owner, the ban on any other way in had none (§48) |
-| 21 | role 20 | "Own window management, desktop interaction, native controls, input responsiveness," becomes "Own ORIGINS UI: window management, desktop interaction, native controls, layout, event dispatch, themes, animation, clipboard, drag and drop, input responsiveness," | GUI: the rest of §50's toolkit |
-| 22 | role 20 | Added at the end: "Build every first-party graphical interface with ORIGINS UI, with no web view, browser engine, or foreign toolkit." | GUI: native means no HTML, Electron or browser process (§50) |
+| 21 | role 20 | "Own window management, desktop interaction, native controls, input responsiveness," becomes "Own Origin UI: window management, desktop interaction, native controls, layout, event dispatch, themes, animation, clipboard, drag and drop, input responsiveness," | GUI: the rest of §50's toolkit |
+| 22 | role 20 | Added at the end: "Build every first-party graphical interface with Origin UI, with no web view, browser engine, or foreign toolkit." | GUI: native means no HTML, Electron or browser process (§50) |
 | 23 | role 21 | "first-run setup, authentication, permissions," becomes "first-run setup, authentication, login sessions, session locking, user switching, administrative authorization, permissions," | security: §57's session and elevation rules had no owner |
 | 24 | role 22 | Added at the end: "Keep installation declarative: no install-time code runs." | security: ONBF-R3 (§46) |
 | 25 | role 23 | "23. Performance and Reliability Architect. Establish workload-specific targets" becomes "23. Chief Performance Architect. Hold performance authority across both editions and every subsystem. Establish workload-specific targets" | the opening names a Chief Performance Architect and no role had the title |

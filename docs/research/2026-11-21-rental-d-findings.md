@@ -8,7 +8,7 @@
 | Ran | TASKS item 112's bench build at `0fc45e51`: the bench loader and the bench kernel, three boots |
 | Tool | `developer-tools/bench/latitude.py rental-b`, at `0fc45e51` |
 | Record | `docs/hardware/records/2026-11-21-latitude-m4-metal-small-d.md`, with ORIGINS' serial log beside it |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origins-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
 | Sources read | ORIGINS' own code at `0fc45e51`. The machine's own output: its serial console, and from the private dump the provider's system's `dmesg`, serial-port list, DMI strings and ACPI tables (FADT, DSDT). The owner's copy of UEFI 2.11 (§3.1.2, §7.4, §7.5.1, §8.5.1.1), paraphrased. No operating system's source (CLAUDE.md §3) |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing (item 233), and no requirements row changes.

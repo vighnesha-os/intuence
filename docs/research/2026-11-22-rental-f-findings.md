@@ -8,7 +8,7 @@
 | Ran | TASKS item 121's bench build at `12a4e081`: the bench loader, and the bench kernel it checks but does not enter; three boots, five loader runs |
 | Tool | `developer-tools/bench/latitude.py rental-b`, checked by the coordinating session's guarded script against `73df0f4e`'s bytes (records only since `12a4e081`), and run by that script |
 | Record | `docs/hardware/records/2026-11-22-latitude-m4-metal-small-f.md`, with ORIGINS' serial log beside it |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origins-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
 | Sources read | ORIGINS' own code at `12a4e081`. The machine's own output: its serial console and its arrival times, and from the private dump the provider's system's DMI strings, PCI list and the ACPI tables' hashes. The coordinating session's run log, for its times. AMD's PPR for Family 19h Model 11h B2 (55901, revision 0.47, 2024-08-28; its ZIP's SHA-256 `e47c7461141fe424567ac14edfcedc6e5e85c9d3e23491f77795c0fbea385e8e`, the bytes rental E's ledger read as its [C], and [C] here too), volume 5, read again on 2026-11-22 from AMD's own site and paraphrased. No operating system's or other project's source was read |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing (item 233), and no requirements row changes.

@@ -167,6 +167,30 @@ fn the_kept_forms_stay() {
             "framekernel/src/process.rs",
             "let mapped = self.origin.mapped_at(base).ok_or(Error::InvalidArgs)?;",
         ),
+        (
+            "docs/engineering/TASKS.md",
+            "\"Always refer ORIGINS or ORIGINS OS not Origin OS, update everywhere\"",
+        ),
+        (
+            "docs/adr/ADR-0019-acpi.md",
+            "(\"Use Origin's own name\", decision sheet item 315)",
+        ),
+        (
+            "docs/engineering/ROLES_CHECK_2026-11-11.md",
+            "> 52. Compute and AI Accelerator Architect. Own the Origin Compute API, accelerator",
+        ),
+        (
+            "docs/research/2026-11-20-rental-b-findings.md",
+            "`read \\EFI\\ORIGIN\\KERNEL.ONBF (1925512 bytes)`",
+        ),
+        (
+            "docs/toolchain/VERIFICATION.md",
+            "00000000 T _RNvNtCs7bMe39j7wgH_16origin_boot_uefi4uefi10char16_len",
+        ),
+        (
+            "docs/research/2026-11-20-rental-b-findings.md",
+            "under the owner's `~/.local/state/origin-bench/`.",
+        ),
         ("docs/a.md", "the system-call origin before it"),
         (
             "boot/uefi/src/bench.rs",
@@ -808,5 +832,27 @@ fn a_kept_fields_method_call_stays_and_the_library_is_still_renamed() {
     assert_eq!(
         renamed("framekernel/src/other.rs", "self.origin.mapped_at(base)"),
         "self.origins.mapped_at(base)"
+    );
+}
+
+#[test]
+fn the_owners_quoted_words_are_kept_only_where_they_are_quoted() {
+    // TASKS line 215 is the rename's own record (ruling Q9): the owner's words stay as given.
+    let quote = "\"Always refer ORIGINS or ORIGINS OS not Origin OS, update everywhere\"";
+    assert_eq!(renamed("docs/engineering/TASKS.md", quote), quote);
+    // The same words in another file are renamed, and so is the product's name in TASKS.md.
+    assert_eq!(
+        renamed("docs/a.md", quote),
+        "\"Always refer ORIGINS or ORIGINS OS not ORIGINS OS, update everywhere\""
+    );
+    assert_eq!(
+        renamed("docs/engineering/TASKS.md", "Origin OS boots"),
+        "ORIGINS OS boots"
+    );
+    // A record's prose is renamed beside its kept quotation.
+    let roles = "the NPU with the Origin Compute API (§37); Own the Origin Compute API";
+    assert_eq!(
+        renamed("docs/engineering/ROLES_CHECK_2026-11-11.md", roles),
+        "the NPU with the ORIGINS Compute API (§37); Own the Origin Compute API"
     );
 }

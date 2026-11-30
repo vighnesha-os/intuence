@@ -8,7 +8,7 @@
 | Ran | TASKS item 131's bisection-mode bench build at `4165ecfb`: the bisection loader, and the bench kernel, which it reads and verifies but never enters; six boots, twenty-two loader runs |
 | Tool | `developer-tools/bench/latitude.py rental-b` at `c67b54b6` (its bytes checked against that commit), run by the coordinating session's guarded script |
 | Record | `docs/hardware/records/2026-11-22-latitude-m4-metal-small-h.md`, with ORIGINS' serial log beside it |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origins-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
 | Sources read | ORIGINS' own code at `4165ecfb`. The machine's own output: its serial console, the times its bytes arrived, the tool's restart times and the console's session events. From the private dump: the provider's system's DMI strings, PCI list, memory list and the ACPI tables' hashes. Rentals C's, F's and G's table hashes and server IDs, compared and not written here. The coordinating session's run log, for its times. `PMxC0`'s bits are read as the loader decodes them, after AMD's PPR 55901 as rental F's findings cite it; no vendor document was read anew. No operating system's or other project's source was read |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing (item 233), and no requirements row's state rests on it.

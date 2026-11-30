@@ -7,7 +7,7 @@
 | Decided by | Items 224–234 (the plan), 235 (rentals through Latitude's API, changing item 227); the owner approved this rental's cost in chat: "Yes, rent it" |
 | Ran | No ORIGINS code. Ubuntu 24.04, as Latitude deploys it, read the machine and wrote nothing but a temporary directory |
 | Tool | `developer-tools/bench/latitude.py` (`rental-a`), at `3eb311d` |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origins-bench/`. The SHA-256 of the tables cited are below. No IP address, MAC address, serial number or server ID is written here |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. The SHA-256 of the tables cited are below. No IP address, MAC address, serial number or server ID is written here |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing, and nothing here is a claim about ORIGINS on real hardware (item 233).
 

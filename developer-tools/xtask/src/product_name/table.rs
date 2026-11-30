@@ -166,6 +166,207 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
+    // The owner's own words, quoted where they are recorded: TASKS line 215 is the rename's own
+    // record, kept word for word (ruling Q9), and item 315's answer is quoted in the sheet's prose,
+    // in ADR-0019 and in the AML interpreter's research (part 13's review, F14; the sweep of
+    // 2026-12-01).
+    Keep {
+        name: "the owner's words, quoted (ruling Q9)",
+        scope: Scope::Form {
+            text: "not Origin OS, update everywhere",
+            files: &["docs/engineering/TASKS.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the owner's words, quoted (ruling Q9)",
+        scope: Scope::Form {
+            text: "\"Use Origin's own name\"",
+            files: &[
+                "docs/engineering/OWNER_DECISIONS.md",
+                "docs/adr/ADR-0019-acpi.md",
+                "docs/research/2026-11-14-aml-interpreter.md",
+            ],
+            end: End::Any,
+        },
+    },
+    // What a record quotes as it stood on its date (ruling Q6): `_OS`'s value before item 424
+    // changed it; the roles text of CLAUDE.md 7.5 and the owner's text, as the check of
+    // 2026-11-11 quotes them (7.5 is archived whole); and a line rental B's console printed.
+    Keep {
+        name: "a record's quotation, as it stood on its date (ruling Q6)",
+        scope: Scope::Form {
+            text: "provisional, as \"Origin OS\"",
+            files: &["docs/engineering/OWNER_DECISIONS.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a record's quotation, as it stood on its date (ruling Q6)",
+        scope: Scope::Form {
+            text: "`_OS` = \"Origin OS\"",
+            files: &["docs/research/2026-11-14-aml-interpreter.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a record's quotation, as it stood on its date (ruling Q6)",
+        scope: Scope::Form {
+            text: "writing of Origin code",
+            files: &["docs/engineering/ROLES_CHECK_2026-11-11.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a record's quotation, as it stood on its date (ruling Q6)",
+        scope: Scope::Form {
+            text: "Own the Origin Compute API",
+            files: &["docs/engineering/ROLES_CHECK_2026-11-11.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a record's quotation, as it stood on its date (ruling Q6)",
+        scope: Scope::Form {
+            text: "the Origin runtime library",
+            files: &["docs/engineering/ROLES_CHECK_2026-11-11.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a record's quotation, as it stood on its date (ruling Q6)",
+        scope: Scope::Form {
+            text: "the Origin interface language",
+            files: &["docs/engineering/ROLES_CHECK_2026-11-11.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a record's quotation, as it stood on its date (ruling Q6)",
+        scope: Scope::Form {
+            text: "Own Origin UI:",
+            files: &["docs/engineering/ROLES_CHECK_2026-11-11.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a record's quotation, as it stood on its date (ruling Q6)",
+        scope: Scope::Form {
+            text: "interface with Origin UI,",
+            files: &["docs/engineering/ROLES_CHECK_2026-11-11.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a record's quotation, as it stood on its date (ruling Q6)",
+        scope: Scope::Form {
+            text: "ORIGIN\\KERNEL.ONBF (1925512 bytes)",
+            files: &["docs/research/2026-11-20-rental-b-findings.md"],
+            end: End::Any,
+        },
+    },
+    // The dated records name the directory the bench's data was written to, and it is still there
+    // under that name; the bench tool reads the new name from now on (part 10's owner list).
+    Keep {
+        name: "the bench's data, where it was written and still is (ruling Q6)",
+        scope: Scope::Form {
+            text: "state/origin-bench/",
+            files: &["docs/engineering/TASKS.md", "docs/research/*-findings.md"],
+            end: End::Any,
+        },
+    },
+    // The PS/2 test types its sentence from a table of keys, which the rename leaves alone, so
+    // the record of what it types keeps the old spelling.
+    Keep {
+        name: "the PS/2 test's typed sentence, whose keys the rename leaves",
+        scope: Scope::Form {
+            text: "\"Origin OS!\"",
+            files: &["docs/engineering/SOURCE_PROVENANCE.md"],
+            end: End::Any,
+        },
+    },
+    // A build's recorded name beside the hash that name made (the sweep of 2026-12-01): a crate's
+    // hash and a mangled name follow its old name, and an image's digest was taken under it.
+    Keep {
+        name: "a build's recorded name beside its hash",
+        scope: Scope::Form {
+            text: "origin_core.60f35d21e16fe251",
+            files: &["docs/engineering/REVIEW_S4-2-R1_2026-11-13.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a build's recorded name beside its hash",
+        scope: Scope::Form {
+            text: "origin_core.so` `6e32409d",
+            files: &["docs/engineering/REVIEW_S4-2-R1_2026-11-13.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a build's recorded name beside its hash",
+        scope: Scope::Form {
+            text: "origin_core.0.bin` `b317288a",
+            files: &["docs/engineering/REVIEW_S4-2-R1_2026-11-13.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a build's recorded name beside its hash",
+        scope: Scope::Form {
+            text: "origin_core.0.bin`, whose SHA-256 (`b317288a",
+            files: &["docs/engineering/REVIEW_S4-2-R2_2026-11-13.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a build's recorded name beside its hash",
+        scope: Scope::Form {
+            text: "origin-boot.efi`, no feature | `d6b62ba2",
+            files: &["docs/engineering/SOURCE_PROVENANCE.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a build's recorded name beside its hash",
+        scope: Scope::Form {
+            text: "origin-boot.efi`, `test-trust-store` | `7b9a7207",
+            files: &["docs/engineering/SOURCE_PROVENANCE.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a build's recorded name beside its hash",
+        scope: Scope::Form {
+            text: "origin-boot.efi`, `developer-mode` | `9e4ebbc8",
+            files: &["docs/engineering/SOURCE_PROVENANCE.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a build's recorded name beside its hash",
+        scope: Scope::Form {
+            text: "origin_boot_uefi-f423d4c5b66e6798",
+            files: &["docs/toolchain/VERIFICATION.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a build's recorded name beside its hash",
+        scope: Scope::Form {
+            text: "origin_boot_uefi.53bef814f9477525",
+            files: &["docs/toolchain/VERIFICATION.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "a build's recorded name beside its hash",
+        scope: Scope::Form {
+            text: "_16origin_boot_uefi4uefi10char16_len",
+            files: &["docs/toolchain/VERIFICATION.md"],
+            end: End::Any,
+        },
+    },
     // The bench tool reads the kept consoles, which carry the old prefixes (ruling Q7).
     Keep {
         name: "the bench tool reads the kept consoles (ruling Q7)",
@@ -824,6 +1025,14 @@ pub(super) const FIXES: &[Fix] = &[
         old: "tcp: loopback connection established, 30-byte payload delivered",
         new: "tcp: loopback connection established, 28-byte payload delivered",
         why: "the TCP proof's description, its payload two bytes shorter",
+    },
+    // TASKS item 39's dated record gives the kernel library's digest of 2026-11-12, beside the
+    // library's name, which the rename changes along with every digest (part 13's review, F15).
+    Fix {
+        path: "docs/engineering/SOURCE_PROVENANCE.md",
+        old: "0.6 and 0.7 still share `d270a7a5…`.",
+        new: "0.6 and 0.7 still share `d270a7a5…` (`c4dc751d…` since TASKS item 215 renamed the libraries).",
+        why: "TASKS item 39's record of a digest the rename changed",
     },
 ];
 

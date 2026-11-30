@@ -8,7 +8,7 @@
 | Ran | ORIGINS' developer-mode loader and Framekernel at `1c9c7a96` (`main` after PR 47), three boots |
 | Tool | `developer-tools/bench/latitude.py rental-b`, at `1c9c7a96` |
 | Record | `docs/hardware/records/2026-11-21-latitude-m4-metal-small.md`, with ORIGINS' serial log beside it |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origins-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
 | Sources read | ORIGINS' own code at `1c9c7a96`, and the machine's own output: its serial console and the provider's system's `dmesg`, serial-port list and ACPI tables from the private dump. No operating system's source (CLAUDE.md §3) |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing (item 233).

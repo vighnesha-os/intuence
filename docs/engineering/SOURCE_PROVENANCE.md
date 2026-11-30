@@ -992,7 +992,7 @@ The console sent a line to the 16550 byte by byte, polling the transmit-holding 
   - `i8042` (binary): controller bring-up after `ExitBootServices` — disable both ports, flush, read and rewrite the config byte (clearing the IRQ and translation bits for now), the controller self-test (0xAA → 0x55), the keyboard-port test (0xAB → 0x00), then enable the keyboard port. Every status-register wait is bounded (a million polls), so a missing controller cannot hang the kernel.
 - **Proof** (every boot): "i8042: config 0x77; self-test 0x55 (want 0x55), keyboard port test 0x00 (want 0x00)". QEMU's emulated controller answers deterministically.
 - **Negative control** (failing the boot test): the self-test command byte changed from 0xAA to 0xAB, so the controller returns the port-test result 0x00 instead of 0x55 → "i8042 failed".
-- **Test evidence:** 7 `ps2` tests (lower case with releases, Shift capitals and symbols, Caps Lock on letters only, Ctrl typing nothing, the extended keys, make/break and function keys, and typing the whole string "ORIGINS OS!"); 139 library tests; `cargo xtask check`; `boot-matrix` at 1, 2 and 4 CPUs.
+- **Test evidence:** 7 `ps2` tests (lower case with releases, Shift capitals and symbols, Caps Lock on letters only, Ctrl typing nothing, the extended keys, make/break and function keys, and typing the whole string "Origin OS!"); 139 library tests; `cargo xtask check`; `boot-matrix` at 1, 2 and 4 CPUs.
 - **Not done:** live keystrokes need the keyboard IRQ (vector routing through the I/O APIC, not wired yet), the keyboard device reset and LED/typematic control, scancode set 2 without translation, USB HID keyboards, and other layouts.
 
 ### The HPET: discovery and a rate cross-check (CLAUDE.md §68; 2026-11-08)
@@ -4243,7 +4243,7 @@ A fourth addition to the entry above, from another session and on a branch of it
 - **Specifications:** none outside the repository. `docs/spec/OIDL.md` §9, §10, §13; ADR-0005 E1; ADR-0011 N13; decision item 237.
 - **Open-source references consulted (§3, §6):** none.
 - **`unsafe`:** none.
-- **Decisions this task did not take:** whether `origins.kernel` 0.7's digest should differ from 0.6's. The first wording of TASKS item 39 asked for it, and item 237 as decided cannot give it: the width is the specification's, not a library's, so every minor's description carries today's 64 bits, and 0.6 and 0.7 still share `d270a7a5…`. Making them differ would need a definition to say when its width changed, which is a question of grammar. This session put that to the coordinating session on 2026-11-12, recommending that the criterion be dropped. That session agreed: it corrected TASKS item 39's criteria on `records/item-237` at `8977f4f`, merged here, and put no grammar change to the owner.
+- **Decisions this task did not take:** whether `origins.kernel` 0.7's digest should differ from 0.6's. The first wording of TASKS item 39 asked for it, and item 237 as decided cannot give it: the width is the specification's, not a library's, so every minor's description carries today's 64 bits, and 0.6 and 0.7 still share `d270a7a5…` (`c4dc751d…` since TASKS item 215 renamed the libraries). Making them differ would need a definition to say when its width changed, which is a question of grammar. This session put that to the coordinating session on 2026-11-12, recommending that the criterion be dropped. That session agreed: it corrected TASKS item 39's criteria on `records/item-237` at `8977f4f`, merged here, and put no grammar change to the owner.
 - **Limits:** the width is one number for both transports. A `channel` slot is a position, 4 bytes, and its width is in the layout already; the `handle` line describes the values a transport delivers. Nothing describes a width per minor.
 - **Test evidence (2026-11-12; Rust 1.99.1; the M1 Max):**
   - `oidl`'s unit tests, 51 passed: `the_description_records_the_handle_width_the_generator_emits` (every minor of both shipped libraries, stable and release, says `handle 64` after `transport`; the runtime template's `Handle` is a `u64` of 8 bytes; the kernel's C header says `uint64_t`), and the negative control `a_planted_handle_width_changes_every_digest` (a 32-bit width changes every minor's stable and release digest of both libraries). Its `generated` suite, 19 passed.
@@ -4328,9 +4328,9 @@ A fourth addition to the entry above, from another session and on a branch of it
 
     | Image | SHA-256 at `0550226` and at `b52c36c` | Bytes |
     |---|---|---|
-    | `origins-boot.efi`, no feature | `d6b62ba20e4da61b779e3fdd9ef2d11d27471bb623e922b3b361a4d467e7feea` | 196,096 |
-    | `origins-boot.efi`, `test-trust-store` | `7b9a7207135e5cf211bfe76165d916a8c861900cc40d1272b3f4f02d4874998a` | 199,168 |
-    | `origins-boot.efi`, `developer-mode` | `9e4ebbc896df22891bcbc76ac29f4dbf302970bc2bc408a2374392aca6df60af` | 199,168 |
+    | `origin-boot.efi`, no feature | `d6b62ba20e4da61b779e3fdd9ef2d11d27471bb623e922b3b361a4d467e7feea` | 196,096 |
+    | `origin-boot.efi`, `test-trust-store` | `7b9a7207135e5cf211bfe76165d916a8c861900cc40d1272b3f4f02d4874998a` | 199,168 |
+    | `origin-boot.efi`, `developer-mode` | `9e4ebbc896df22891bcbc76ac29f4dbf302970bc2bc408a2374392aca6df60af` | 199,168 |
     | `framekernel` (ELF) | `f7b07acf528e904122496e6a3c89b880e843433bd166e334a2d9c81564572375` | 1,642,080 |
 
     So no boot was needed, and none was run.

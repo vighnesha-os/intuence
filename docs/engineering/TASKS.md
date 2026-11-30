@@ -1107,7 +1107,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **First:** a contract. It states how many lines and runs are enough, and what a correct kernel must still pass under KVM.
 
 215. **The product's name is ORIGINS, everywhere (owner items 423 and 424; CLAUDE.md's header, §62, §84). Numbered by the coordinating session on 2026-11-30; the first piece after pull requests 90, 93 and 94 merge, before batch 13's other pieces land.**
-    - **Why:** your instructions of 2026-11-30, "Always refer ORIGINS or ORIGINS OS not ORIGINS OS, update everywhere" and "Update all, don't leave single reference", and item 424's fifteen parts, which say how.
+    - **Why:** your instructions of 2026-11-30, "Always refer ORIGINS or ORIGINS OS not Origin OS, update everywhere" and "Update all, don't leave single reference", and item 424's fifteen parts, which say how.
     - **What:**
       - **A committed rename script,** deterministic and rerunnable. It covers the prose (part 5), the format expansions (6), ORIGINSFS (7), the bytes and the tools that read them (8), the identifiers (9) and the three labels (13). It leaves exactly part 14's allowlist, and adds part 14's dated notes.
       - **The directive's new revision,** with its line on the old name (part 4), in its own pull request, as item 106 asks.
@@ -5488,8 +5488,8 @@ Assigned by the coordinating session on 2026-11-22, after TASKS item 127 and the
 - **MC-8:** the gate's page walk skipped. Two host tests of the gates failed.
 - **MC-9:** no triple fault after a successful call (item 349). The scenario "the shutdown bits clear, the triple fault anyway" found the halt line after `X`.
 
-**Rental G's images,** staged read-only under `~/.local/state/origins-bench/` (item 232) from `32b6e043`:
-- `~/.local/state/origins-bench/rental-g-bench-minimal-image-32b6e043/BOOTX64.EFI`, `e2ae973c…`, and `KERNEL.ONBF`, `3bb1f2a5…`, both mode 444;
+**Rental G's images,** staged read-only under `~/.local/state/origin-bench/` (item 232) from `32b6e043`:
+- `~/.local/state/origin-bench/rental-g-bench-minimal-image-32b6e043/BOOTX64.EFI`, `e2ae973c…`, and `KERNEL.ONBF`, `3bb1f2a5…`, both mode 444;
 - the dry run above was made on them.
 
 **Not shown:**
@@ -5572,7 +5572,7 @@ Built on `claude/t130-minimal-reading`, cut from `claude/t128-rental-g-records` 
   - loader runs claiming no reset.
 
 **The full bench image, staged:**
-- `~/.local/state/origins-bench/bench-full-image-32b6e043/` holds `BOOTX64.EFI` (`57a1bbb1…`) and `KERNEL.ONBF` (`3bb1f2a5…`), mode 444. Both are copied from the TASKS item 128 turn's `target/bench`, whose hashes they match.
+- `~/.local/state/origin-bench/bench-full-image-32b6e043/` holds `BOOTX64.EFI` (`57a1bbb1…`) and `KERNEL.ONBF` (`3bb1f2a5…`), mode 444. Both are copied from the TASKS item 128 turn's `target/bench`, whose hashes they match.
 - The dry run with the fixed tool, GET requests only, 10:07:39 to 10:07:42 UTC: three boots of up to 8 minutes, `m4-metal-small` at AMS for $0.81 an hour, $1.62 at worst, the ledger $5.67; nothing bought.
 - It is not the next rental's image. That image is item C's build, below.
 
@@ -5696,7 +5696,7 @@ Assigned by the coordinating session on 2026-11-22, after TASKS item 130 and the
 
 `ORIGINS_BOOT_TEST_ONLY` splits on commas, so the filter `"bisect, a returning call"` selected every bisection scenario through its first word. Each plant ran them in order to its first failure.
 
-**Rental H's images,** staged read-only (mode 444) under `~/.local/state/origins-bench/` (item 232) from `4165ecfb`:
+**Rental H's images,** staged read-only (mode 444) under `~/.local/state/origin-bench/` (item 232) from `4165ecfb`:
 - `rental-h-bench-bisect-image-4165ecfb/BOOTX64.EFI`, `ce53da4c…`;
 - `KERNEL.ONBF`, `3bb1f2a5…`;
 - the dry run above was made on them. Rental H goes to the owner only through the coordinating session.
@@ -5788,7 +5788,7 @@ Assigned by the coordinating session on 2026-11-22, after the owner's "Change B3
 - **KC-6:** Amendment 3's reset back in the kernel-entry mode. In "bench: kernel, no switch", QEMU exited after the loader's last line: a reset where the kernel should run.
 - **KC-7:** the FCH decision, control and reset back in the kernel-entry mode. `bench-build --kernel` found `0xCF9` in DX.
 
-**Rental I: not run.** The owner said "Rent it" on 2026-11-22. Then, at about 19:44 UTC, before the coordinating session's guarded run had started, the owner said "Don't take for rentals anymore" (item 354). The run was stopped while it waited for 20:00 UTC; nothing was bought, and the ledger stays at 8 rentals, $6.48. Its staged images (`~/.local/state/origins-bench/rental-i-bench-kernel-image-1dd96c44/`, loader `a18fea7c…`, kernel `3bb1f2a5…`) stay unused and read-only.
+**Rental I: not run.** The owner said "Rent it" on 2026-11-22. Then, at about 19:44 UTC, before the coordinating session's guarded run had started, the owner said "Don't take for rentals anymore" (item 354). The run was stopped while it waited for 20:00 UTC; nothing was bought, and the ledger stays at 8 rentals, $6.48. Its staged images (`~/.local/state/origin-bench/rental-i-bench-kernel-image-1dd96c44/`, loader `a18fea7c…`, kernel `3bb1f2a5…`) stay unused and read-only.
 
 **Not shown:**
 - **the change on any machine:** Amendment 7 rests on rentals G and H, two bench modes that allocated no OS-defined type and got through the call. It does not rest on a loader with the change entering the kernel on the rented board;

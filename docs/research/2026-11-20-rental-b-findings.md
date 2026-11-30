@@ -8,7 +8,7 @@
 | Ran | ORIGINS' developer-mode loader and Framekernel at `69ce9ecd` (`main` `ea2293ca` and the rental tool, which changes no image input), three boots |
 | Tool | `developer-tools/bench/latitude.py rental-b`, at `69ce9ecd` |
 | Record | `docs/hardware/records/2026-11-20-latitude-m4-metal-small.md`, with ORIGINS' serial log beside it |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origins-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing (item 233).
 
@@ -47,7 +47,7 @@ Each boot showed the same sequence (boot 1 began with the provider's system shut
 1. The firmware's progress text: "Pre-memory NB Initialization", USB and PCI steps, "Supermicro H13SRE-F BIOS Date:04/29/2025 Rev:2.4", the processor, "Ready to Boot".
 2. ORIGINS' loader, through the firmware's console:
    - <!-- kept: verbatim, TASKS 215 -->`Origin OS 0.1.0-dev UEFI loader (build 0)`<!-- /kept -->; `UEFI 2.9 system table`; `firmware American Megatrends, revision 0x00050023`
-   - `read \EFI\ORIGINS\KERNEL.ONBF (1925512 bytes)`; developer mode and the TEST trust store announced
+   - `read \EFI\ORIGIN\KERNEL.ONBF (1925512 bytes)`; developer mode and the TEST trust store announced
    - `kernel verified: 10 sections, boot info 0.7, entry RVA 0x31000`
    - `random: known-answer test passed; RDSEED healthy, RDRAND healthy; the loader's generator is seeded`
    - `kernel placed at 0x7c89b000`, at a different virtual address each boot (KASLR), with a different direct-map base each boot

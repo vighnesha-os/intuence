@@ -143,15 +143,15 @@ PE: mz=4d5a pe_offset=120 signature=50450000 machine=6486 optional_magic=0b02 su
 
 ```text
 objects in the loader's library: 1
-origins_boot_uefi-f423d4c5b66e6798.origins_boot_uefi.53bef814f9477525-cgu.0.rcgu.o:
-00000000 T _RNvNtCs7bMe39j7wgH_17origins_boot_uefi4uefi10char16_len
+origin_boot_uefi-f423d4c5b66e6798.origin_boot_uefi.53bef814f9477525-cgu.0.rcgu.o:
+00000000 T _RNvNtCs7bMe39j7wgH_16origin_boot_uefi4uefi10char16_len
          U wcslen
 Disassembly of section .text:
-0000000000000000 <_RNvNtCs7bMe39j7wgH_17origins_boot_uefi4uefi10char16_len>:
+0000000000000000 <_RNvNtCs7bMe39j7wgH_16origin_boot_uefi4uefi10char16_len>:
        0:      	pushq	%rbp
        1:      	movq	%rsp, %rbp
        4:      	popq	%rbp
-       5:      	jmp	0xa <_RNvNtCs7bMe39j7wgH_17origins_boot_uefi4uefi10char16_len+0xa>
+       5:      	jmp	0xa <_RNvNtCs7bMe39j7wgH_16origin_boot_uefi4uefi10char16_len+0xa>
 		0000000000000006:  IMAGE_REL_AMD64_REL32	wcslen
 
 ```

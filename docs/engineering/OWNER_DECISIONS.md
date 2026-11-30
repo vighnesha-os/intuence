@@ -1193,7 +1193,7 @@ TASKS item 69's session found this before writing code. The coordinating session
 
 ### What the interpreter answers to `_OS` (item 315): Accepted 2026-11-19
 
-Item 309 left `_OS` provisional, as "ORIGINS OS", until TASKS item 64 read what ACPICA does (gap G10). ACPICA answers "Microsoft Windows NT", because, its maintainers write, much deployed firmware compares `_OS` with that string; they name no machine. ACPI 6.6 §5.7.3 says a well-made implementation answers differently for each operating system. Microsoft's `_OSI` page says nothing of `_OS`. You chose to test both answers first: TASKS item 72 ran the firmware of the server rented on 2026-11-12 in ORIGINS' AML interpreter with each answer, and found no difference at all, because that firmware reads `_OS` only when `_OSI` is missing. You answered "Use ORIGINS' own name".
+Item 309 left `_OS` provisional, as "Origin OS", until TASKS item 64 read what ACPICA does (gap G10). ACPICA answers "Microsoft Windows NT", because, its maintainers write, much deployed firmware compares `_OS` with that string; they name no machine. ACPI 6.6 §5.7.3 says a well-made implementation answers differently for each operating system. Microsoft's `_OSI` page says nothing of `_OS`. You chose to test both answers first: TASKS item 72 ran the firmware of the server rented on 2026-11-12 in ORIGINS' AML interpreter with each answer, and found no difference at all, because that firmware reads `_OS` only when `_OSI` is missing. You answered "Use Origin's own name".
 
 | # | Question | Answer |
 |---|---|---|
