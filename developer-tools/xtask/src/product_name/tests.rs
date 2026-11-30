@@ -626,7 +626,8 @@ fn only_the_old_names_of_the_variables_xtask_reads_are_refused() {
             .collect::<Vec<_>>()
             .into_iter()
     };
-    let read = ["ORIGINS_LOOM_DEEP", "ORIGINS_XTASK_LOCK_HELD"];
+    let listed = ["ORIGINS_LOOM_DEEP", "ORIGINS_XTASK_LOCK_HELD"];
+    let read = |name: &str| listed.contains(&name);
     let families = ["ORIGINS_LOOM_"];
     // One old name refused, its new one named.
     let err = refuse_old_names(names(&["ORIGIN_LOOM_DEEP", "HOME"]), &read, &families).unwrap_err();
@@ -650,8 +651,17 @@ fn the_turn_locks_variable_is_not_refused_until_step_2() {
     // The old tree's `exclusive` gives its children the turn lock's variable under the name it
     // has kept, and the rename's own run is such a child: the guard must let it through.
     let set = ["ORIGIN_XTASK_LOCK_HELD".to_string()].into_iter();
-    assert!(refuse_old_names(set, &read_variables(), &[crate::loom::SEARCH_FAMILY]).is_ok());
-    assert!(read_variables().contains(&crate::turns::HELD));
+    assert!(refuse_old_names(set, &reads_variable, &[crate::loom::SEARCH_FAMILY]).is_ok());
+    assert!(reads_variable(crate::turns::HELD));
+}
+
+#[test]
+fn the_guard_asks_each_module_that_reads_variables() {
+    // The boot settings keep their names private and answer for them; the guard holds none.
+    assert!(reads_variable(crate::loom::DEEP));
+    assert!(reads_variable(crate::loom::EXPERIMENT));
+    assert!(!reads_variable("HOME"));
+    assert!(!reads_variable(crate::loom::SEARCH_FAMILY));
 }
 
 /// What the judgement rule leaves for a person in `s`, at `path`.

@@ -705,3 +705,12 @@ fn only_this_module_names_the_variables() {
     assert!(named("const U: &str = \"the filter (ORIGIN_BOOT_TEST_ONLY)\";").is_empty());
     assert!(named("const N: &str = concat!(\"ORIGIN_QE\", \"MU_SMP\");").is_empty());
 }
+
+/// TASKS item 215: the product name's guard learns whether a variable is one of these by asking,
+/// so the names stay private to the module (the tripwire above).
+#[test]
+fn reads_answers_for_its_own_names_and_no_others() {
+    assert!(VARIABLES.iter().all(|name| reads(name)));
+    assert!(!reads("HOME"));
+    assert!(!reads(""));
+}
