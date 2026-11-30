@@ -305,6 +305,24 @@ class Guards(unittest.TestCase):
         r = self.lat.boot_result("origin-boot: read x\nUbuntu 24.04 LTS host ttyS1\nhost login: ")
         self.assertTrue(self.lat.last_boot(r))
 
+    def test_a_kept_console_reads_as_todays(self):
+        # TASKS item 215, ruling Q7: every console recorded before the rename carries the old
+        # prefixes, and every reading takes them as today's; today's prefixes are left alone.
+        for old, new in (("origin-kernel:", "origins-kernel:"), ("origin-boot:", "origins-boot:")):
+            self.assertEqual(self.lat.current(f"{old} x\n{new} y"), f"{new} x\n{new} y")
+            self.assertEqual(self.lat.current(f"{old} x".encode()), f"{new} x".encode())
+            self.assertEqual(self.lat.current(self.lat.current(old)), new)
+
+    def test_each_prefix_gives_the_same_reading(self):
+        # A kept console and one with today's prefixes are read alike, loader and kernel both.
+        kept = "origin-boot: read x\norigin-kernel: boot verdict: 71 of 71 proofs passed\n"
+        today = "origins-boot: read x\norigins-kernel: boot verdict: 71 of 71 proofs passed\n"
+        self.assertEqual(self.lat.boot_result(kept), self.lat.boot_result(today))
+        self.assertTrue(self.lat.boot_result(today)["loader"])
+        self.assertTrue(self.lat.boot_result(today)["kernel"])
+        self.assertEqual(self.lat.boot_result("origin-boot: read x\norigin-kernel: panic: at y\n"),
+                         self.lat.boot_result("origins-boot: read x\norigins-kernel: panic: at y\n"))
+
     def test_scope_verdict(self):
         zen4 = "Vendor ID: AuthenticAMD\nCPU family: 25\nModel: 97\n"
         zen5 = "Vendor ID: AuthenticAMD\nCPU family: 26\nModel: 2\n"
