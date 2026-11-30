@@ -9036,6 +9036,90 @@ No person has reviewed it.
 | Performance constraints | Nothing on the switch path; the tick path's mark one packed store; the look path's work only on a look that took nothing. Shown by the static counts and B1 in pairs |
 | Acceptance | The counter's lines on every `boot-matrix` machine; each classifier rule caught by exactly its host test; C208-1 to C208-3 run, two boots each; B1 inside the base's spread; the gates clean; one independent AI review, answered. Met, with C208-1 reaching its path in one boot of two and C208-2 partial, recorded as run under the coordinating session's ruling. No person has reviewed it |
 
+**Part 2, a dated note of 2026-11-30: ways 2 and 2b measured; neither is taken, and the item closes.** This follows the coordinating session's rulings "Part 1 cleared, and part 2 ruled" and its ruling on the measuring turn (`t208-rulings.md`).
+- Nothing in the kernel changes, and ADR-0020 is not amended.
+- No person has reviewed it.
+
+**What was measured.** Part 1's figures put only the idle pull over the ruling Q2's 10 %. Three prototypes were measured, each a plant in a scratch export of `3a30284e`, never committed, and each built and passed both Clippy runs:
+- **way 2:** after a yield, a sleep, a block or an exit on a queue that held a balanced thread before that step, the queue's word is computed again under its lock (`pull::switched`), and stored only if it changed;
+- **way 2, cleared:** the same, with the crowded hint cleared when the new word has no waiting thread;
+- **way 2b, cleared:** way 2 cleared, called only when the switch moved the word in a way that draws a look: the incoming context is a balanced thread, or the outgoing one left the census.
+- Builds with counters of `switched`'s calls, stores and hint clears gave the figures below. Builds without them gave B1 and the static counts.
+
+**The turn.** One turn of the machine, 20:58 to 21:36 UTC on 2026-11-30, with Rust 1.100.0 and QEMU 11.1.3 TCG on the development Mac, on AC power.
+- **The figures:** the base and the three counted variants each booted `boot-test`'s `kernel boot`, rotated within each machine. The 2- and 3-processor machines ran twice each. The 4-processor machine, the two-package machine (8), the 65-processor machine with the Intel IOMMU, and `boot-sparse` (67) ran once each.
+- **B1:** three rounds. Each build ran plain, and with B1's two threads declared for balancing (a measurement plant), alternating.
+- All 56 boots returned 0, and none left failed-boots.
+- Each figure is that boot's last report, labelled by the boot's own "booting under" line and the processor count it printed. Each `boot-sparse` run's ten signature boots printed no balancing line.
+- **Two boots also failed "scheduler fairness":** the 65-processor boots of the base and of way 2. `boot-test` forgave each one, as ADR-0013 names it for an oversubscribed machine (65 guest processors on 10 host threads). One is the base's, so it is not a variant's.
+
+**The figures** (`emu`, a trend that judges nothing). The idle pull's looks under the source's lock that took nothing, and the stale ones among them:
+
+| Machine (by the boot's own count) | Base: stale, of those that took nothing | Way 2 | Way 2, cleared | Way 2b, cleared |
+|---|---|---|---|---|
+| 2 processors, boot 1 | 107 of 187 (57 %) | 0 of 59 | 0 of 77 | 0 of 70 |
+| 2 processors, boot 2 | 96 of 179 (54 %) | 0 of 83 | 0 of 57 | 0 of 83 |
+| 3 processors, boot 1 | 149 of 192 (78 %) | 0 of 41 | 0 of 56 | 0 of 50 |
+| 3 processors, boot 2 | 145 of 194 (75 %) | 1 of 41 | 0 of 41 | 0 of 41 |
+| 4 processors | 212 of 2,161 (9.8 %) | 20 of 2,163 | 11 of 2,119 | 13 of 2,130 |
+| 8 processors (two packages) | 518 of 8,783 (5.9 %) | 143 of 8,795 | 103 of 8,188 | 125 of 8,555 |
+| 65 processors | 418 of 79,850 (0.5 %) | 42 of 77,836 | 62 of 79,242 | 69 of 76,033 |
+| 67 processors (sparse) | 573 of 83,151 (0.7 %) | 65 of 83,378 | 69 of 73,765 | 116 of 83,183 |
+
+- **The idle pull's pulls** did not move with the build: 178 to 259 a boot on 2 and 3 processors.
+- **The periodic pull:** none stale in any of the 32 boots.
+- **The cases:** every load-balancing case that ran passed in all 32. The times at which their goals were reached moved both ways, even between builds that publish the same words. On 8 processors, "uneven by two" took 22, 723, 0 and 123 ms. Under part 1's ruling, a goal reached later is no trigger under TCG.
+- **The rule "way 2b before way 2 where its bins are within one look":**
+  - it holds exactly on 2 and 3 processors;
+  - it is missed on 4, 8, 65 and 67, by up to 24 looks in a bin;
+  - but there, way 2 and way 2 cleared, which publish the same words, differ from each other by 4 to 40 looks. So one boot a machine cannot rank 2b against 2 there.
+
+**The clearing reaches no look.**
+- It fires only when the new word has no waiting thread. Such a word has no surplus, and `choose()` skips it before any lock (`framekernel/frame/sync/src/balance.rs:433-470`).
+- On 2 and 3 processors, way 2 without it had 0, 0, 0 and 1 stale looks, against 0, 0, 0 and 0 with it.
+- The two builds have the same instructions at all four hook sites.
+- It costs a `lock and` (`Hints::clear`) 488 to 1,999 times a boot. The next publication that shows a waiting thread then sets the bit again with a `lock or` (`Element::publish`).
+
+**The cost.** Static counts of the release kernels, addresses masked, as (instructions, calls, locked). B1 in TSC cycles per context switch, `emu`.
+- **The four hook sites:** `on_yield`, `on_block`, `on_sleep` and `on_exit` gain one call each and no locked instruction.
+  - Way 2: 233 to 238, 283 to 309, 343 to 340 and 523 to 528 instructions.
+  - Way 2b: 251, 311, 370 and 551 instructions.
+  - `RunQueue::switch`, `on_tick`, `on_reschedule`, `wake`, `cpu::resume` and `cpu::dispatch` are identical.
+- **`pull::switched`:** (78, 5, 0) in way 2. Cleared: (89, 5, 0), with one tail jump through the GOT to `Hints::clear`.
+  - Each call scans every slot (`RunQueue::census`) and computes the word (`published_load`), on the busy processor, under its own queue's lock.
+  - Way 2 calls it 0.8 to 1.7 million times a boot.
+  - Way 2b calls it 1.7 thousand times on 2 processors, and 0.56 to 0.65 million from 3, since a yield between balanced threads takes it.
+- **B1, plain** (its threads not balanced): medians 1,809 at the base, 1,864 in way 2, 1,823 in way 2 cleared and 1,873 in way 2b. This does not resolve the hook's test: way 2 and way 2 cleared have the same instructions on the yield path and still differ by 41.
+- **B1, balanced:** medians 2,028 at the base (runs 1,972 to 2,031); 2,291 in way 2 (+13 %); 2,373 in way 2 cleared (+17 %); 2,266 in way 2b (+12 %).
+  - Every variant's run lies above the base's highest.
+  - That is 238 to 345 cycles on every switch of a queue that holds a balanced thread.
+
+**Why neither is taken** (ADR-0018 V1).
+- **Its condition (1) is not met.** No P0 invariant, rule of CLAUDE.md or accepted ADR needs the word republished at a yield. ADR-0020 S7 allows a stale read: "a stale read only picks a worse candidate".
+- **Its condition (2) is not met either.** A design is known that would give the idle pull's result for less (the limits below), so the prototypes' price is not the least.
+- **The gain is small, and the price falls on the busy path.**
+  - The gain is a few hundred looks a boot that took nothing. Each is already the first look at its stale word, since a look that takes nothing publishes the source's word (`pull_from`, `framekernel/src/sched/pull.rs:1371-1377`).
+  - The price falls on the busy processor, at every balanced switch.
+  - CL50's dated note says what a look costs the source processor.
+- **Option 3,** that cheaper form measured, is not run. It reopens only if a hardware figure (ADR-0018 V9) shows stale looks contending. It has no TASKS number.
+
+**Limits of part 2.**
+- **The known cheaper form, not built and unmeasured.** The idle pull's staleness is exactly "a surplus under the word and none now". So a hook could test only that, before the census: the published word's surplus, against a scan of the queue's balanced bits for a ready slot other than the running one. It would publish only when the word claims a surplus the queue no longer has.
+  - The queue keeps no ready mask, so the test is a loop over at most 16 bits.
+  - The element's load is a call through the GOT.
+- **QEMU's software processor only,** with one or two boots a machine. The B1 figures are cycles under TCG, not a processor's.
+- **Plain B1 cannot resolve** a hook that only tests one field.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 208 (part 2) |
+| Objective | Measure ways 2 and 2b against the idle pull's stale looks, with their cost, and decide from the figures |
+| Source ownership | None in the tree: plants in scratch exports, never committed; the records named in the records' commit |
+| Architecture contract | ADR-0020 S7; ADR-0018 V1, V3 and V9. No ABI or format change |
+| Security invariants | Unchanged: nothing in the kernel changes |
+| Performance constraints | The busy path's cost measured: static counts and both B1s |
+| Acceptance | The figures on the ruled machines, each labelled by its own boot; the coordinating session's ruling: neither way, the clearing dropped, the item closed. Met. No person has reviewed it |
+
 ### 153, the device parsers. The kernel's parsers of what a device hands it, fuzzed through the kernel library's host build (CLAUDE.md §72; rows S72-05 and S73-12)
 
 Built by batch 12's lane D on `claude/b12-lane-d-t153-devices`. It was cut at `10c4ab99057e4b3b6794cd0640c01f5b2b54d7d3`, the crates part's cleared tip. It is the second piece of this item's line: "PCIe capability lists, NVMe's Identify data and completions, and the virtio network device's descriptors".
