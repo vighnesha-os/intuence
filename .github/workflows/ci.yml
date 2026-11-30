@@ -498,6 +498,7 @@ jobs:
             stem="${aml%.aml}"
             batch="namespace"
             while IFS= read -r name; do
+              [ -n "$name" ] || continue
               batch="$batch;evaluate $name"
             done < "$stem.names"
             timeout 120 "$ACPIEXEC" -di -dr -b "$batch" "$aml" </dev/null > "$stem.acpiexec" 2>&1 \

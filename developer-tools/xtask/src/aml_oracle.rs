@@ -43,6 +43,10 @@
 //!   not given to `acpiexec`: as a debugger, it stops there and refuses the rest of its batch.
 //!   ACPI 6.6 §19.6.9 makes `BreakPoint` a Noop outside a debugger, so these could be compared
 //!   once `acpiexec` can run without stopping at one.
+//! - **An evaluation that reads `Timer` is left out** ([`TIMER`] names them): Origin's clock is
+//!   its host's count and `acpiexec`'s the time of day, so `Timer`'s value is never compared.
+//!   The list fails closed: a result that depends on `Timer` and is not listed differs from run
+//!   to run and fails the job, and a listed name its block does not hold fails `write`.
 //!
 //! **The blocks** (Q1, and the coordinating session's ruling of 2026-11-29 on it, option A) are
 //! made here and on the runner, never committed:
@@ -50,7 +54,9 @@
 //! - the oracle's own few ([`own_blocks`]), which show each kind of result and of named object,
 //!   and which this module's host tests use;
 //! - each case of `origin-aml`'s test of what each opcode does (`semantics.rs`), with the names its
-//!   check evaluates, in its order. The file is taken by `#[path]`, with the shims below for its
+//!   check evaluates through its helpers with no arguments, in its order. What a check evaluates
+//!   itself, with `evaluate` and arguments (such as `F0` with 5, 15 and 25), is not recorded,
+//!   so not compared. The file is taken by `#[path]`, with the shims below for its
 //!   `super::` helpers and the five names xtask's root imports for its `crate::` paths. It is
 //!   compiled only outside xtask's tests: its `#[test]`s are `origin-aml`'s. `random.rs`'s blocks
 //!   are not here: that file needs `origin-aml`'s private modules (TASKS item 201).
@@ -525,6 +531,11 @@ enum Touch {
     /// of its batch (the second control run). So an evaluation that reaches one is the debugger's,
     /// not compared, and `write` keeps its name out of what `acpiexec` is given (the ruling Q-D).
     Breakpoint,
+    /// An evaluation [`TIMER`] names, which reads the clock through `Timer`. Origin's clock is
+    /// this host's count and `acpiexec`'s the time of day, so such a result can never be pinned
+    /// (the review of 2026-11-30, finding 3, and its ruling). It is still given to `acpiexec`, so
+    /// that both run the same sequence; it is only not compared.
+    Clock,
 }
 
 impl Touch {
@@ -533,7 +544,15 @@ impl Touch {
             Self::Region => "region",
             Self::Table => "table",
             Self::Breakpoint => "breakpoint",
+            Self::Clock => "clock",
         }
+    }
+
+    /// Every kind, for reading [`Touch::word`] back.
+    const ALL: [Self; 4] = [Self::Region, Self::Table, Self::Breakpoint, Self::Clock];
+
+    fn from_word(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.word() == word)
     }
 }
 
@@ -554,14 +573,16 @@ impl OracleHost {
         (self.regions, self.tables, self.breakpoints)
     }
 
-    /// What it refused, or met, since [`OracleHost::counts`] gave `before`.
+    /// What it refused, or met, since [`OracleHost::counts`] gave `before`. A `BreakPoint` ranks
+    /// first: whatever else the evaluation touched, `acpiexec` must not be given its name, as it
+    /// would stop there (the review of 2026-11-30, finding 4).
     const fn touched_since(&self, before: (u64, u64, u64)) -> Option<Touch> {
-        if self.regions > before.0 {
+        if self.breakpoints > before.2 {
+            Some(Touch::Breakpoint)
+        } else if self.regions > before.0 {
             Some(Touch::Region)
         } else if self.tables > before.1 {
             Some(Touch::Table)
-        } else if self.breakpoints > before.2 {
-            Some(Touch::Breakpoint)
         } else {
             None
         }
@@ -678,13 +699,11 @@ impl Results {
     /// name and one for each evaluation.
     fn render(&self) -> String {
         let mut out = format!("width {}\n", self.width);
-        out.push_str(match self.load {
-            Load::Loaded => "load loaded\n",
-            Load::Failed => "load failed\n",
-            Load::LeftOut(Touch::Region) => "load left-out region\n",
-            Load::LeftOut(Touch::Table) => "load left-out table\n",
-            Load::LeftOut(Touch::Breakpoint) => "load left-out breakpoint\n",
-        });
+        let _ = match self.load {
+            Load::Loaded => writeln!(out, "load loaded"),
+            Load::Failed => writeln!(out, "load failed"),
+            Load::LeftOut(t) => writeln!(out, "load left-out {}", t.word()),
+        };
         for (path, kind) in &self.names {
             let _ = writeln!(out, "name {path} {kind}");
         }
@@ -700,8 +719,8 @@ impl Results {
     }
 
     /// How many evaluations were left out: as they touched a region, as they asked for a table,
-    /// and as they reached a `BreakPoint`.
-    fn left_out(&self) -> (usize, usize, usize) {
+    /// as they reached a `BreakPoint`, and as they read the clock.
+    fn left_out(&self) -> (usize, usize, usize, usize) {
         let count = |t: Touch| {
             self.evals
                 .iter()
@@ -712,6 +731,7 @@ impl Results {
             count(Touch::Region),
             count(Touch::Table),
             count(Touch::Breakpoint),
+            count(Touch::Clock),
         )
     }
 
@@ -900,6 +920,41 @@ fn run_origin(table: &[u8], names: &[String]) -> std::result::Result<Results, St
 
 // --- The command -----------------------------------------------------------------------------
 
+/// The evaluations that read the clock through `Timer`, by block slug and path: left out and
+/// counted, as "it read the clock (Timer)" (the ruling of 2026-11-30 on the review's finding 3).
+/// Origin's interpreter reads its host's clock for its time limit on every load and evaluation,
+/// so the host cannot tell a `Timer` apart, and the list names them instead.
+///
+/// It fails closed: a result that depends on `Timer` and is not listed differs from run to run,
+/// and fails the job. A listed name its block's namespace does not hold, or a listed block the
+/// oracle does not write, fails `write`, so the list cannot go stale.
+const TIMER: &[(&str, &str)] = &[("what-reaches-the-host", "\\H9__")];
+
+/// Leave out `results`' evaluations that `list` names for block `slug`, as [`Touch::Clock`].
+/// Refuses a listed name the block's namespace does not hold. Returns how many of `list`'s
+/// entries are this block's.
+fn mark_timer(
+    slug: &str,
+    results: &mut Results,
+    list: &[(&str, &str)],
+) -> std::result::Result<usize, String> {
+    let mut mine = 0;
+    for (block, path) in list.iter().filter(|(b, _)| *b == slug) {
+        if !results.names.iter().any(|(n, _)| n == path) {
+            return Err(format!(
+                "the Timer list names {path} in {block}, and the block has no such name"
+            ));
+        }
+        mine += 1;
+        for (p, e) in &mut results.evals {
+            if p == path && !matches!(e, Eval::LeftOut(_)) {
+                *e = Eval::LeftOut(Touch::Clock);
+            }
+        }
+    }
+    Ok(mine)
+}
+
 /// `write <dir>`: each block as `NN-slug.aml`, its names as `NN-slug.names` (one path a line),
 /// and Origin's results as `NN-slug.origin`, into `dir`, which must be new or empty so that no
 /// stale block is run beside them.
@@ -915,13 +970,20 @@ fn write(dir: &Path) -> Result {
     }
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let (blocks, note) = all_blocks();
-    let (mut evals, mut regions, mut tables, mut breakpoints) = (0, 0, 0, 0);
+    let (mut evals, mut regions, mut tables, mut breakpoints, mut clocks) = (0, 0, 0, 0, 0);
+    let mut timed = 0;
     for (k, block) in blocks.iter().enumerate() {
         let stem = format!("{:02}-{}", k + 1, block.slug);
         let table = block.table();
-        let results = run_origin(&table, &block.names).map_err(|e| format!("{stem}: {e}"))?;
+        let mut results = run_origin(&table, &block.names).map_err(|e| format!("{stem}: {e}"))?;
+        timed +=
+            mark_timer(&block.slug, &mut results, TIMER).map_err(|e| format!("{stem}: {e}"))?;
+        // One name a line; no line at all when there is none (the review of 2026-11-30,
+        // finding 8).
         let mut names = results.acpiexec_names().join("\n");
-        names.push('\n');
+        if !names.is_empty() {
+            names.push('\n');
+        }
         for (file, bytes) in [
             (format!("{stem}.aml"), table),
             (format!("{stem}.names"), names.into_bytes()),
@@ -930,16 +992,24 @@ fn write(dir: &Path) -> Result {
             let path = dir.join(file);
             fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         }
-        let (r, t, b) = results.left_out();
+        let (r, t, b, c) = results.left_out();
         evals += results.evals.len();
         regions += r;
         tables += t;
         breakpoints += b;
+        clocks += c;
+    }
+    if timed != TIMER.len() {
+        return Err(format!(
+            "the Timer list has {} entries, and only {timed} name a block the oracle writes",
+            TIMER.len()
+        ));
     }
     println!(
         "xtask: aml-oracle: {} blocks written to {} ({note}), with origin-aml's results: {evals} \
          evaluations, of which {regions} are left out as they touched a region, {tables} as they \
-         asked for a table and {breakpoints} as they reached a BreakPoint",
+         asked for a table, {breakpoints} as they reached a BreakPoint and {clocks} as they read \
+         the clock (Timer)",
         blocks.len(),
         dir.display()
     );
@@ -958,13 +1028,15 @@ fn parse_origin(text: &str) -> std::result::Result<Results, String> {
         .and_then(|w| w.parse::<u32>().ok())
         .filter(|w| *w == 32 || *w == 64)
         .ok_or("its first line does not give a width of 32 or 64")?;
-    let load = match lines.next() {
+    let second = lines.next();
+    let load = match second {
         Some("load loaded") => Load::Loaded,
         Some("load failed") => Load::Failed,
-        Some("load left-out region") => Load::LeftOut(Touch::Region),
-        Some("load left-out table") => Load::LeftOut(Touch::Table),
-        Some("load left-out breakpoint") => Load::LeftOut(Touch::Breakpoint),
-        other => return Err(format!("its second line is not a load: {other:?}")),
+        other => other
+            .and_then(|l| l.strip_prefix("load left-out "))
+            .and_then(Touch::from_word)
+            .map(Load::LeftOut)
+            .ok_or_else(|| format!("its second line is not a load: {second:?}"))?,
     };
     let (mut names, mut evals) = (Vec::new(), Vec::new());
     for line in lines {
@@ -983,10 +1055,13 @@ fn parse_origin(text: &str) -> std::result::Result<Results, String> {
             let eval = match what {
                 "nothing" => Eval::Nothing,
                 "failed" => Eval::Failed,
-                "left-out region" => Eval::LeftOut(Touch::Region),
-                "left-out table" => Eval::LeftOut(Touch::Table),
-                "left-out breakpoint" => Eval::LeftOut(Touch::Breakpoint),
-                value => Eval::Value(value.to_string()),
+                value => match value.strip_prefix("left-out ").map(Touch::from_word) {
+                    Some(Some(t)) => Eval::LeftOut(t),
+                    Some(None) => {
+                        return Err(format!("an eval line left out for no known reason: {line}"));
+                    }
+                    None => Eval::Value(value.to_string()),
+                },
             };
             evals.push((path.to_string(), eval));
         } else {
@@ -1123,11 +1198,26 @@ fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec,
         .iter()
         .position(|l| l.trim() == "ACPI Namespace (from Namespace Root):")
         .ok_or("no namespace listing")?;
+    if !loaded {
+        // No failed load appears in the control runs' logs, so a missing load line is refused,
+        // not read as a failure (the review of 2026-11-30, finding 6).
+        return Err("no line saying the table loaded".to_string());
+    }
     let end = lines[start..]
         .iter()
         .position(|l| l.trim_start().starts_with("Namespace node count:"))
         .map(|k| start + k)
         .ok_or("the namespace listing has no end")?;
+    let count = lines[end]
+        .trim_start()
+        .strip_prefix("Namespace node count:")
+        .and_then(|n| n.trim().parse::<usize>().ok())
+        .ok_or_else(|| {
+            format!(
+                "a node count in a form the parser does not know: {}",
+                lines[end]
+            )
+        })?;
     let mut stack: Vec<&str> = Vec::new();
     let mut nodes = Vec::new();
     for line in &lines[start + 1..end] {
@@ -1143,6 +1233,12 @@ fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec,
         stack.truncate(n.depth);
         stack.push(n.seg);
         nodes.push((format!("\\{}", stack.join(".")), n));
+    }
+    if nodes.len() != count {
+        return Err(format!(
+            "the namespace listing has {} nodes and says it has {count}",
+            nodes.len()
+        ));
     }
     let mut made = BTreeMap::new();
     for (path, n) in &nodes {
@@ -1192,7 +1288,7 @@ fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec,
         evals.push((path.clone(), eval));
     }
     Ok(Acpiexec {
-        load: if loaded { Load::Loaded } else { Load::Failed },
+        load: Load::Loaded,
         names: made,
         evals,
     })
@@ -1283,11 +1379,7 @@ fn dump(
         return Ok(out);
     }
     if let Some(v) = body.strip_prefix("[Package] Contains ") {
-        let count = v
-            .strip_suffix(" Elements:")
-            .or_else(|| v.strip_suffix(" Element:"))
-            .ok_or_else(bad)?
-            .trim();
+        let count = v.strip_suffix(" Elements:").ok_or_else(bad)?.trim();
         let inner = " ".repeat(indent + 2);
         let mut items = Vec::new();
         while lines
@@ -1306,24 +1398,26 @@ fn dump(
         }
         return Ok(format!("pkg [{}]", items.join(", ")));
     }
-    if body.starts_with("[Null Object]") {
+    if body.trim_end() == "[Null Object] (Type=0)" {
         return Ok("uninit".to_string());
     }
-    // A reference inside a Package: `[Object Reference] = ADDRESS <Node> …`, naming the node by
-    // its address in the namespace listing (the second control run). An address the listing does
-    // not hold is refused, never passed (the ruling on P3). Any other form is kept as printed
-    // below.
-    if let Some(v) = body.strip_prefix("[Object Reference] = ") {
-        let mut words = v.split_whitespace();
-        if let (Some(address), Some("<Node>")) = (words.next(), words.next()) {
-            return paths.get(address).map_or_else(
-                || {
-                    Err(format!(
-                        "a reference to a node the namespace does not list: {line}"
-                    ))
-                },
-                |path| Ok(format!("ref {path}")),
-            );
+    // A reference inside a Package: `[Object Reference] = ADDRESS <Node> Name SEG TYPE`, naming
+    // the node by its address in the namespace listing (the second control run). An address the
+    // listing does not hold, or whose node is not SEG, is refused, never passed (the ruling on
+    // P3). The runs show this form only inside a Package, so at the top level, and in any other
+    // form, it is kept as printed below.
+    if let Some(v) = body
+        .strip_prefix("[Object Reference] = ")
+        .filter(|_| indent > 2)
+    {
+        let words: Vec<&str> = v.split_whitespace().collect();
+        if let [address, "<Node>", "Name", seg, ..] = words.as_slice() {
+            return match paths.get(address) {
+                Some(path) if path.ends_with(seg) => Ok(format!("ref {path}")),
+                _ => Err(format!(
+                    "a reference to a node the namespace does not list as {seg}: {line}"
+                )),
+            };
         }
     }
     // A kind the control run did not show: kept as `acpiexec` printed it, with anything indented
@@ -1529,6 +1623,18 @@ const LISTED: &[Listed] = &[
     },
     // `\_OS` names the operating system (ACPI 6.6 §5.7.3): Origin's is owner item 315's. Both
     // valid.
+    // An External's name, which `acpiexec` lists as an untyped node and Origin does not create.
+    // It rests on no plain text of ACPI 6.6: the grammar has DefExternal among the named objects
+    // (§20.2.5.2), while §19.6.46 describes External as a directive to the ASL compiler, its
+    // opcode information for disassemblers, and says nothing of an interpreter creating a name.
+    Listed {
+        finding: "F13",
+        block: "what-reaches-the-host",
+        aspect: Aspect::Name,
+        path: "\\EXT0",
+        origin: "absent",
+        acpiexec: "acpiexec's type Untyped",
+    },
     Listed {
         finding: "F12",
         block: "predefined-objects",
@@ -1553,6 +1659,7 @@ struct Tally {
     left_region: usize,
     left_table: usize,
     left_breakpoint: usize,
+    left_clock: usize,
 }
 
 impl Tally {
@@ -1567,6 +1674,7 @@ impl Tally {
         self.left_region += o.left_region;
         self.left_table += o.left_table;
         self.left_breakpoint += o.left_breakpoint;
+        self.left_clock += o.left_clock;
     }
 }
 
@@ -1641,16 +1749,30 @@ fn compare_block(
             ),
         }
     }
+    // A path may be evaluated more than once, so each of Origin's evaluations is paired with
+    // `acpiexec`'s of the same path by its occurrence: the k-th with the k-th (the review of
+    // 2026-11-30, finding 2). `acpiexec` was given every name but those that reached a
+    // `BreakPoint`, so those are not counted.
+    let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
     for (path, eval) in &origin.evals {
+        if *eval == Eval::LeftOut(Touch::Breakpoint) {
+            t.left_breakpoint += 1;
+            continue;
+        }
+        let k = seen.entry(path.as_str()).or_default();
+        let nth = *k;
+        *k += 1;
         match eval {
             Eval::LeftOut(Touch::Region) => t.left_region += 1,
             Eval::LeftOut(Touch::Table) => t.left_table += 1,
-            Eval::LeftOut(Touch::Breakpoint) => t.left_breakpoint += 1,
-            _ => {
+            Eval::LeftOut(Touch::Clock) => t.left_clock += 1,
+            Eval::LeftOut(Touch::Breakpoint) => {}
+            Eval::Value(_) | Eval::Nothing | Eval::Failed => {
                 let theirs = acpi
                     .evals
                     .iter()
-                    .find(|(p, _)| p == path)
+                    .filter(|(p, _)| p == path)
+                    .nth(nth)
                     .map(|(_, e)| e)
                     .ok_or_else(|| format!("acpiexec's output has no evaluation of {path}"))?;
                 t.evals += 1;
@@ -1665,30 +1787,27 @@ fn compare_block(
     Ok((out, t))
 }
 
-/// The finding of `listed` that lists `d` exactly, if one does.
-fn listed_as(d: &Disagreement, listed: &[Listed]) -> Option<&'static str> {
-    listed
-        .iter()
-        .find(|l| {
-            l.block == d.block
-                && l.aspect == d.aspect
-                && l.path == d.path
-                && l.origin == d.origin
-                && l.acpiexec == d.acpiexec
-        })
-        .map(|l| l.finding)
+/// Whether the entry `l` is the disagreement `d`, in all five of its parts.
+fn is(l: &Listed, d: &Disagreement) -> bool {
+    l.block == d.block
+        && l.aspect == d.aspect
+        && l.path == d.path
+        && l.origin == d.origin
+        && l.acpiexec == d.acpiexec
 }
 
-/// The findings of `listed` that `found` does not hold: each is a ruled disagreement that has
-/// changed or gone, which the job fails on as it fails on a new one (Q-B).
+/// The finding of `listed` that lists `d` exactly, if one does.
+fn listed_as(d: &Disagreement, listed: &[Listed]) -> Option<&'static str> {
+    listed.iter().find(|l| is(l, d)).map(|l| l.finding)
+}
+
+/// The entries of `listed` that `found` does not hold, each by itself: a ruled disagreement that
+/// has changed or gone, which the job fails on as it fails on a new one (Q-B). A finding with
+/// several entries is not kept alive by the others (the review of 2026-11-30, finding 1).
 fn stale<'a>(found: &[Disagreement], listed: &'a [Listed]) -> Vec<&'a Listed> {
     listed
         .iter()
-        .filter(|l| {
-            !found
-                .iter()
-                .any(|d| listed_as(d, listed) == Some(l.finding))
-        })
+        .filter(|l| !found.iter().any(|d| is(l, d)))
         .collect()
 }
 
@@ -1749,7 +1868,7 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
                             t.names,
                             t.evals_agree,
                             t.evals,
-                            t.left_region + t.left_table + t.left_breakpoint
+                            t.left_region + t.left_table + t.left_breakpoint + t.left_clock
                         )
                     }
                 );
@@ -1791,12 +1910,12 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
             l.acpiexec
         );
     }
-    let left = total.left_region + total.left_table + total.left_breakpoint;
+    let left = total.left_region + total.left_table + total.left_breakpoint + total.left_clock;
     println!(
         "xtask: aml-oracle: {} blocks, {} left out; loads agree in {}; names: {} compared, {} \
          agree; evaluations: {} compared, {} agree, {} differ ({} listed), and {left} left out \
          ({} as they touched a region, {} as they asked for a table, {} as they reached a \
-         BreakPoint)",
+         BreakPoint, {} as they read the clock (Timer))",
         total.blocks,
         total.blocks_left_out,
         total.loads_agree,
@@ -1810,7 +1929,8 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
             .count(),
         total.left_region,
         total.left_table,
-        total.left_breakpoint
+        total.left_breakpoint,
+        total.left_clock
     );
     if left > total.evals {
         println!(
@@ -1880,7 +2000,7 @@ mod tests {
         assert_eq!(r.load, Load::Loaded);
         assert_eq!(*eval_of(&r, "\\RD__"), Eval::LeftOut(Touch::Region));
         assert_eq!(*eval_of(&r, "\\PL__"), Eval::Value("int 0x7".into()));
-        assert_eq!(r.left_out(), (1, 0, 0));
+        assert_eq!(r.left_out(), (1, 0, 0, 0));
     }
 
     #[test]
@@ -1902,7 +2022,7 @@ mod tests {
             &["LT"],
         );
         assert_eq!(*eval_of(&r, "\\LT__"), Eval::LeftOut(Touch::Table));
-        assert_eq!(r.left_out(), (0, 1, 0));
+        assert_eq!(r.left_out(), (0, 1, 0, 0));
     }
 
     #[test]
@@ -1917,7 +2037,7 @@ mod tests {
         );
         assert_eq!(*eval_of(&r, "\\BP__"), Eval::LeftOut(Touch::Breakpoint));
         assert_eq!(*eval_of(&r, "\\PL__"), Eval::Value("int 0x7".into()));
-        assert_eq!(r.left_out(), (0, 0, 1));
+        assert_eq!(r.left_out(), (0, 0, 1, 0));
         assert_eq!(r.acpiexec_names(), ["\\PL__"]);
         assert_eq!(ok(parse_origin(&r.render())), r);
     }
@@ -2118,7 +2238,7 @@ ACPI Namespace (from Namespace Root):
  0  QX__ Processor    0x0000000000002100 001
  0  BK__ BankField    0x0000000000002200 001 (more)
 
-Namespace node count: 9
+Namespace node count: 10
 
 Evaluating \IX__
 Evaluation of \IX__ returned object 0x0000000000003000, external buffer length 18
@@ -2243,15 +2363,35 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             SHOWN.replace("= 0x0000000000001300 <Node>", "= 0x0000000000009999 <Node>"),
             &names
         ));
-        // No line saying the table loaded is a failed load.
-        let failed = ok(parse_acpiexec(
-            &SHOWN.replace(
+        // No line saying the table loaded is refused: no failed load was ever seen.
+        assert!(refused(
+            SHOWN.replace(
                 "ACPI: 1 ACPI AML tables successfully acquired and loaded",
-                "",
+                ""
             ),
+            &names
+        ));
+        // A node count that is not the number of nodes listed.
+        assert!(refused(
+            SHOWN.replace("Namespace node count: 10", "Namespace node count: 11"),
+            &names
+        ));
+        // A reference whose node is not the one it names.
+        assert!(refused(
+            SHOWN.replace("Name DX__ Device", "Name VX__ Device"),
+            &names
+        ));
+        // A Null Object in another form is kept as printed.
+        let null = ok(parse_acpiexec(
+            &SHOWN.replace("[Null Object] (Type=0)", "[Null Object] (Type=5)"),
             &names,
         ));
-        assert_eq!(failed.load, Load::Failed);
+        let kept = "shown \"[Null Object] (Type=5)\"";
+        assert!(
+            matches!(&null.evals[3].1, Eval::Value(v) if v.contains(kept)),
+            "{:?}",
+            null.evals[3]
+        );
         // A kind of object the control run did not show is kept as printed.
         let other = ok(parse_acpiexec(
             &SHOWN.replace(
@@ -2457,6 +2597,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                       ref \\_SB_.DX__]\n\
                       eval \\FX__ failed\neval \\NX__ nothing\neval \\WX__ int 0x100000000\n";
         let without_qx: String = SHOWN
+            .replace("Namespace node count: 10", "Namespace node count: 9")
             .lines()
             .filter(|l| !l.contains("QX__ Processor"))
             .map(|l| format!("{l}\n"))
@@ -2479,6 +2620,128 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             acpiexec: "int 0x6",
         }];
         assert!(compare_with(&agree.0, &listed).is_err());
+    }
+
+    #[test]
+    fn a_listed_timer_evaluation_is_left_out_and_a_listed_name_the_block_lacks_is_refused() {
+        let body = || vec![returns("TM", timer()), returns("PL", byte(7))];
+        let mut r = origin(IntegerWidth::Bits64, body(), &["TM", "PL"]);
+        let list = [("b", "\\TM__"), ("other", "\\TM__")];
+        assert_eq!(ok(mark_timer("b", &mut r, &list)), 1);
+        assert_eq!(*eval_of(&r, "\\TM__"), Eval::LeftOut(Touch::Clock));
+        assert_eq!(*eval_of(&r, "\\PL__"), Eval::Value("int 0x7".into()));
+        assert_eq!(r.left_out(), (0, 0, 0, 1));
+        // Still given to `acpiexec`, so that both run the same sequence.
+        assert_eq!(r.acpiexec_names(), ["\\TM__", "\\PL__"]);
+        assert_eq!(ok(parse_origin(&r.render())), r);
+        let mut r = origin(IntegerWidth::Bits64, body(), &["TM", "PL"]);
+        assert!(mark_timer("b", &mut r, &[("b", "\\ZZ__")]).is_err());
+    }
+
+    #[test]
+    fn each_entry_of_a_finding_is_stale_by_itself() {
+        let listed = [
+            Listed {
+                finding: "F9",
+                block: "b",
+                aspect: Aspect::Eval,
+                path: "\\A___",
+                origin: "int 0x1",
+                acpiexec: "int 0x2",
+            },
+            Listed {
+                finding: "F9",
+                block: "b",
+                aspect: Aspect::Eval,
+                path: "\\B___",
+                origin: "int 0x3",
+                acpiexec: "int 0x4",
+            },
+        ];
+        let a = Disagreement {
+            block: "b".into(),
+            aspect: Aspect::Eval,
+            path: "\\A___".into(),
+            origin: "int 0x1".into(),
+            acpiexec: "int 0x2".into(),
+        };
+        // `\B___` agreed this time: its entry is stale though F9's other entry still occurs.
+        let gone = stale(&[a], &listed);
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].path, "\\B___");
+    }
+
+    #[test]
+    fn a_path_evaluated_twice_is_paired_by_occurrence() {
+        let origin = ok(parse_origin(
+            "width 64\nload loaded\nname \\F___ 8\neval \\F___ int 0x7\neval \\F___ int 0x7\n",
+        ));
+        let theirs = |second: Eval| {
+            acpi(
+                &[("\\F___", Kind::Code(8))],
+                &[
+                    ("\\F___", Eval::Value("int 0x7".into())),
+                    ("\\F___", second),
+                ],
+            )
+        };
+        // The second evaluation differs: found, not hidden by the first.
+        let (found, t) = ok(compare_block("b", &origin, &theirs(Eval::Failed)));
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            (found[0].origin.as_str(), found[0].acpiexec.as_str()),
+            ("int 0x7", "failed")
+        );
+        assert_eq!((t.evals, t.evals_agree), (2, 1));
+        // Both agree in order: nothing found.
+        let (found, t) = ok(compare_block(
+            "b",
+            &origin,
+            &theirs(Eval::Value("int 0x7".into())),
+        ));
+        assert!(found.is_empty());
+        assert_eq!((t.evals, t.evals_agree), (2, 2));
+        // A BreakPoint's evaluation is not given to `acpiexec`, so it takes no place in the
+        // pairing.
+        let skipped = ok(parse_origin(
+            "width 64\nload loaded\nname \\F___ 8\neval \\F___ left-out breakpoint\n\
+             eval \\F___ int 0x7\n",
+        ));
+        let only = acpi(
+            &[("\\F___", Kind::Code(8))],
+            &[("\\F___", Eval::Value("int 0x7".into()))],
+        );
+        let (found, t) = ok(compare_block("b", &skipped, &only));
+        assert!(found.is_empty());
+        assert_eq!((t.evals_agree, t.left_breakpoint), (1, 1));
+    }
+
+    #[test]
+    fn an_integer_wider_than_the_block_s_width_differs() {
+        let origin = ok(parse_origin(
+            "width 32\nload loaded\nname \\W___ 8\neval \\W___ int 0xffffffff\n",
+        ));
+        let theirs = acpi(
+            &[("\\W___", Kind::Code(8))],
+            &[("\\W___", Eval::Value("int 0x1ffffffff".into()))],
+        );
+        let (found, _) = ok(compare_block("b", &origin, &theirs));
+        assert_eq!(found.len(), 1);
+    }
+
+    #[test]
+    fn a_breakpoint_ranks_before_a_region_so_acpiexec_is_not_given_the_name() {
+        let r = origin(
+            IntegerWidth::Bits64,
+            vec![
+                op_region("OR0", 1, word(0x80), byte(4)),
+                field("OR0", 0x01, &[Fe::Named("FD0", 8)]),
+                encode::method("BR", 0, &[breakpoint(), ret(nm("FD0"))]),
+            ],
+            &["BR"],
+        );
+        assert_eq!(*eval_of(&r, "\\BR__"), Eval::LeftOut(Touch::Breakpoint));
+        assert!(r.acpiexec_names().is_empty());
     }
 
     #[test]
