@@ -63,12 +63,18 @@
 //!   with that processor alone as its hard affinity, and blocks there; once every wakee has
 //!   blocked, the boot flow widens each to any processor in place, which sends nothing. So every
 //!   wake-up is made on the waker's processor, and each boot judges all of them, whenever the
-//!   processors run (TASKS item 194). Whether each sends its kick still rests on timing in one way:
-//!   a wake-up sends none once its processor has sent its one balancing interrupt for that tick,
-//!   and the waker spaces its wake-ups by the monotonic clock, so a processor held without a tick
-//!   for more than [`BETWEEN_WAKES`] could put two wake-ups, or a tick's own kick and a wake-up, in
-//!   one tick. The case had the same exposure before item 194 whenever all eight blocked there, and
-//!   no boot on record has shown it (item 194's limits; its review's R194-1). Before item 194 a
+//!   processors run (TASKS item 194). Each wake-up waits at least [`BETWEEN_WAKES`] after the last,
+//!   then for its processor's next tick, found by reading that queue's tick mark on its own
+//!   counter, and wakes a tenth of a period after it ([`after_next_tick`], TASKS item 207). So the
+//!   kicked processor has nine tenths of a period before that processor's next tick could run the
+//!   woken thread there first, and each wake-up is in a tick of its own: a wake-up sends no kick
+//!   once its processor has sent its one balancing interrupt for that tick, and none of the
+//!   tick's own is sent where no thread declared for balancing waits there, as none does once the
+//!   last woken one has run. Before item 207 the wake-ups were spaced by the monotonic clock alone,
+//!   three periods apart, so each kept the phase the first had against that processor's tick, and
+//!   where that phase fell within the kicked processor's wake-up latency before the tick, every
+//!   wake-up was run there by the tick first (CI run 46290352827); and a processor held without a
+//!   tick could have put two wake-ups in one tick (item 194's review, R194-1). Before item 194 a
 //!   wakee was spawned unpinned and pinned itself when it first ran, so a spawn's own kick could
 //!   let an idle processor take it first, and how many the case judged rested on the boot
 //!   processor's timing: none, once, on the 67-processor machine (TASKS item 99's gates).
@@ -76,7 +82,9 @@
 //!   wake-up sends its kick (`pull::made_ready_here`: the kicks at wake-ups, counted from when
 //!   every wakee has blocked and been widened, equal them); and at least one of their threads ran
 //!   on another processor. Reported: how many ran elsewhere, and from each wake-up to its thread
-//!   running, on the monotonic clock (budget B21's path).
+//!   running, on the monotonic clock (budget B21's path); and each wake-up's offset from the
+//!   waker's processor's last tick, on that processor's own counter, and where each wakee ran
+//!   (TASKS item 207), judged by nothing.
 //!
 //! The cases of a pair (TASKS item 99, ADR-0020 S7.3; the coordinating session's rulings Q1 and
 //! Q8 on its contract, and (b) on its round's stop, 2026-11-28; and R99-1 to R99-7 on its review).
@@ -159,9 +167,18 @@ const PATIENCE: u64 = 30;
 const SHARE_SECONDS: u64 = 2;
 /// A step of a thread's own clock longer than this many microseconds is time it did not run.
 const STEP_MICROS: u64 = 3000;
-/// Between two wake-ups of the kick case, in nanoseconds: three ticks, so that each wake-up's kick
-/// is its processor's first balancing interrupt of its tick.
+/// Between two wake-ups of the kick case, in nanoseconds, at least: three ticks. Each wake-up then
+/// waits for its processor's next tick, and [`AFTER_TICK`] after it (TASKS item 207).
 const BETWEEN_WAKES: u64 = 30_000_000;
+/// The kick case's waker wakes each wakee this fraction of a period after its own processor's
+/// tick, δ = T/10 (TASKS item 207; the coordinating session's ruling Q3 on its contract). The
+/// kicked processor then has nine tenths of a period before the waker's processor's next tick
+/// could run the woken thread there first.
+const AFTER_TICK: u64 = 10;
+/// How often, in nanoseconds of the monotonic clock, the waker reads its processor's tick mark:
+/// about every twentieth of a period until the next tick, every hundredth after it.
+const POLL_NANOS: u64 = 1_000_000_000 / crate::timer::HZ / 20;
+const POLL_FINE_NANOS: u64 = 1_000_000_000 / crate::timer::HZ / 100;
 
 /// One thread of a case.
 struct Thread {
@@ -179,6 +196,9 @@ struct Thread {
     woken_at: AtomicU64,
     ran_at: AtomicU64,
     ran_on: AtomicU64,
+    /// Kick: the TSC ticks from the waker's processor's last tick to this wakee's wake-up, both on
+    /// that processor's own counter, or 0 if it was not woken so (TASKS item 207).
+    offset: AtomicU64,
 }
 
 impl Thread {
@@ -193,6 +213,7 @@ impl Thread {
             woken_at: AtomicU64::new(0),
             ran_at: AtomicU64::new(0),
             ran_on: AtomicU64::new(0),
+            offset: AtomicU64::new(0),
         }
     }
 
@@ -211,6 +232,8 @@ struct Shared {
     parked: AtomicU64,
     /// A step longer than this, in TSC ticks, is not counted as run.
     step: u64,
+    /// One period of the timer, in TSC ticks.
+    tick: u64,
 }
 
 static SHARED: SpinLock<Option<Arc<Shared>>> = SpinLock::new(None);
@@ -231,6 +254,7 @@ fn new_shared(threads: usize, tsc_hz: u64) -> Arc<Shared> {
         ended: AtomicU64::new(0),
         parked: AtomicU64::new(0),
         step: (tsc_hz / 1_000_000).max(1) * STEP_MICROS,
+        tick: tsc_hz / crate::timer::HZ,
     });
     set_shared(Some(Arc::clone(&shared)));
     shared
@@ -327,20 +351,55 @@ extern "sysv64" fn wakee(index: u64) -> ! {
     })
 }
 
-/// The kick case's waker: never yields, and wakes each wakee in turn.
+/// Spins for `nanos` of the monotonic clock, or until the case is told to stop.
+fn wait(shared: &Shared, nanos: u64) {
+    let until = crate::time::monotonic_nanos().saturating_add(nanos);
+    while crate::time::monotonic_nanos() < until && !shared.stop.load(Ordering::Relaxed) {
+        core::hint::spin_loop();
+    }
+}
+
+/// The kick case's waker's wait for its own processor's next tick, and [`AFTER_TICK`] of a period
+/// after it (TASKS item 207; the coordinating session's rulings Q1 to Q3 on its contract). It
+/// reads that tick's mark and its own TSC together (`sched::last_tick_here`), so every figure is
+/// one processor's (N10); the waits between readings are on the monotonic clock. It returns the
+/// TSC ticks from the latest tick's mark to its last reading, or 0 if the case was told to stop.
+///
+/// The mark is set at each tick of a queue holding a thread declared for balancing, and the
+/// waker's processor holds one while any wakee is still blocked there, as one is at each wake-up.
+/// It runs after [`BETWEEN_WAKES`] and before the wake-up, when no wakee waits on that processor,
+/// so the queue lock it takes is never the one a kicked processor's pass meets.
+fn after_next_tick(shared: &Shared) -> u64 {
+    let after = shared.tick / AFTER_TICK;
+    let (before, _) = sched::last_tick_here();
+    loop {
+        if shared.stop.load(Ordering::Relaxed) {
+            return 0;
+        }
+        let (mark, now) = sched::last_tick_here();
+        if mark == before {
+            wait(shared, POLL_NANOS);
+            continue;
+        }
+        let since = now.wrapping_sub(mark);
+        if since >= after {
+            return since;
+        }
+        wait(shared, POLL_FINE_NANOS);
+    }
+}
+
+/// The kick case's waker: never yields, and wakes each wakee in turn, each a tenth of a period
+/// after its processor's tick ([`after_next_tick`]).
 extern "sysv64" fn waker(_: u64) -> ! {
     let Some(shared) = shared() else {
         sched::finish(|| {});
     };
     shared.started.fetch_add(1, Ordering::AcqRel);
-    let wait = |nanos: u64| {
-        let until = crate::time::monotonic_nanos().saturating_add(nanos);
-        while crate::time::monotonic_nanos() < until && !shared.stop.load(Ordering::Relaxed) {
-            core::hint::spin_loop();
-        }
-    };
     for thread in shared.threads.iter().take(WAKEES) {
-        wait(BETWEEN_WAKES);
+        wait(&shared, BETWEEN_WAKES);
+        let offset = after_next_tick(&shared);
+        thread.offset.store(offset, Ordering::Release);
         thread
             .woken_at
             .store(crate::time::monotonic_nanos(), Ordering::Release);
@@ -492,6 +551,24 @@ fn end(shared: &Shared, tsc_hz: u64) -> bool {
     let ended = done();
     set_shared(None);
     ended
+}
+
+/// `[a, b, ?]`: each value in order, `?` for none.
+fn listed(values: impl Iterator<Item = Option<u64>>) -> String {
+    let mut text = String::from("[");
+    for (i, value) in values.enumerate() {
+        if i > 0 {
+            text.push_str(", ");
+        }
+        match value {
+            Some(value) => {
+                let _ = write!(text, "{value}");
+            }
+            None => text.push('?'),
+        }
+    }
+    text.push(']');
+    text
 }
 
 fn millis(ticks: u64, tsc_hz: u64) -> u64 {
@@ -936,6 +1013,21 @@ fn kick(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64) -> 
         latencies.get(latencies.len() / 2).copied().unwrap_or(0),
         latencies.last().copied().unwrap_or(0),
     );
+    // Each wake-up's offset from the waker's processor's last tick, on that processor's own
+    // counter, and where each wakee ran (TASKS item 207): printed, judged by nothing.
+    let micros = |ticks: u64| {
+        u64::try_from(u128::from(ticks) * 1_000_000 / u128::from(tsc_hz.max(1))).unwrap_or(u64::MAX)
+    };
+    let offsets = listed(shared.threads.iter().map(|t| {
+        let offset = t.offset.load(Ordering::Acquire);
+        (offset != 0).then(|| micros(offset))
+    }));
+    let ran_on = listed(
+        shared
+            .threads
+            .iter()
+            .map(|t| t.ran_on.load(Ordering::Acquire).checked_sub(1)),
+    );
     let all_ran = ran();
     let kicked = after.kicks_here.wrapping_sub(before.kicks_here);
     let ended = end(&shared, tsc_hz);
@@ -946,7 +1038,7 @@ fn kick(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64) -> 
         waking && all_ran == WAKEES && local == total && kicked == local && elsewhere >= 1 && ended;
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: kick: {WAKEES} threads declared for balancing, allowed CPU {on} alone until all had blocked, blocked beside a thread on CPU {on} that never yields (blocked {parked}, {local} of them on CPU {on}, then widened to any processor in place {widened}, waker started {waking}), woken one at a time: {all_ran} ran; of the {local} wake-ups made on CPU {on}, kicks sent {kicked}, threads that ran on another processor {elsewhere}; from the wake-up to running: median {median} ns, largest {largest} ns; {}; ended {ended}{}",
+        "origin-kernel: scheduler: load balancing: kick: {WAKEES} threads declared for balancing, allowed CPU {on} alone until all had blocked, blocked beside a thread on CPU {on} that never yields (blocked {parked}, {local} of them on CPU {on}, then widened to any processor in place {widened}, waker started {waking}), woken one at a time: {all_ran} ran; of the {local} wake-ups made on CPU {on}, kicks sent {kicked}, threads that ran on another processor {elsewhere}; from the wake-up to running: median {median} ns, largest {largest} ns; each wake-up's offset from CPU {on}'s last tick, both readings on that processor's own counter, {offsets} us, and the processor each wakee ran on {ran_on} (TASKS item 207; judged by nothing); {}; ended {ended}{}",
         after.since(before),
         if ok { "" } else { ": scheduler failed" }
     );

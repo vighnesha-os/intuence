@@ -1511,6 +1511,20 @@ pub(crate) fn has_room(cpu: CpuIndex) -> bool {
         .is_some_and(|queue| without_interrupts(|| queue.lock().has_room()))
 }
 
+/// This processor's own TSC at its queue's last tick that took the balanced step
+/// ([`RunQueue::mark_tsc`], 0 before the first), and its TSC now, read together in one section
+/// with interrupts off, under its own queue's lock, as [`has_room`] reads a queue. It takes no
+/// other processor's lock, and both readings are this processor's (N10). Only the kick case of
+/// "load balancing" calls it, to place each wake-up after its waker's own tick (TASKS item 207).
+pub(crate) fn last_tick_here() -> (u64, u64) {
+    without_interrupts_here(|here| {
+        let mark = QUEUES
+            .this(cpu::this_cpu(here))
+            .map_or(0, |queue| queue.lock().mark_tsc());
+        (mark, rdtsc())
+    })
+}
+
 /// The state of the thread `thread` names, for a migration proof's line when it fails (TASKS
 /// item 96; the coordinating session's ruling on the gates' stop of 2026-11-22): its record's
 /// number and generation against the name's, whether it is movable, its pin count, its location,
