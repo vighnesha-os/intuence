@@ -7721,7 +7721,7 @@ Assigned by the coordinating session as lane B's item after TASKS item 204, for 
   - the comment on `map-takes-a-table-before-its-checks` names H3;
   - the two host assertions are worded one way;
   - H3's, H7's and H10's rows of `proofs.rs`'s table, and their doc comments, say each refuses "before it takes a table or a read of one can change its answer", in place of "before it reads or takes a table".
-- **The records' commit,** with this entry and the review record.
+- **The records' commit,** with this entry and the review record. It also corrects row S73-02, as the coordinating session accepted: the sentence that CI had not run TASKS items 196 and 197 is replaced by CI's run 46401902067 at `c0018e30`, PR 90's head, which ran both, the `origin-paging` job in 31.4 minutes.
 
 **The prototype** ran at 10:36 UTC, alone under the turn lock, on AC power. It used two exports of `d32aefc7`, one as it was and one with H3's and H7's models changed, and rewrote each plant out after its run:
 - **On the new models,** H3 and H7 verified with every cover satisfied, in 0.34 and 0.20 s, at 0.17 GB.
