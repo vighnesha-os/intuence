@@ -60,6 +60,11 @@ enum Verdict {
     NotTheName,
     /// Kept, by the table's entry or the region of this name.
     Kept(&'static str),
+    /// Left for a person: the six letters after "of", "Certificate" or a capitalised word that
+    /// may make them part of another body's name (the coordinating session's rule of
+    /// 2026-11-30, after "Developer Certificate of Origin"). Not renamed; the gate refuses it
+    /// until a person renames it by hand or the table keeps it or judges its context ours.
+    Judge(&'static str),
     /// Renamed: `range` of the bytes becomes `new`.
     Renamed {
         kind: Kind,
@@ -324,6 +329,9 @@ fn rename(path: &str, bytes: &[u8], i: usize) -> Result<Verdict> {
             String::from_utf8_lossy(six)
         ));
     }
+    if let Some(why) = needs_judgement(bytes, i) {
+        return Ok(Verdict::Judge(why));
+    }
     if let Some((start, length)) = mangled_length(bytes, i) {
         return Ok(Verdict::Renamed {
             kind: Kind::Mangled,
@@ -347,6 +355,50 @@ fn rename(path: &str, bytes: &[u8], i: usize) -> Result<Verdict> {
         range: i..i + LETTERS.len(),
         new: new.to_string(),
     })
+}
+
+/// Why the occurrence at `i` is left for a person, if it is: after "of" (in capitals, in title
+/// case, or as the bare word), after "Certificate", or, in title case, after a capitalised word
+/// that opens no sentence, heading, cell or list item and is not one of ours. A context the table
+/// has judged the product's ([`table::JUDGED_OURS`]) is renamed as usual.
+fn needs_judgement(bytes: &[u8], i: usize) -> Option<&'static str> {
+    let six = &bytes[i..i + LETTERS.len()];
+    let (title, upper) = (six == table::TITLE, six == table::UPPER);
+    if i == 0 || bytes[i - 1] != b' ' {
+        return None;
+    }
+    let end = i - 1;
+    let start = bytes[..end]
+        .iter()
+        .rposition(|b| !b.is_ascii_alphabetic())
+        .map_or(0, |p| p + 1);
+    let word = &bytes[start..end];
+    let why = if word == b"of" && (title || upper || bare_word(bytes, i)) {
+        "after \"of\""
+    } else if word == b"Certificate" {
+        "after \"Certificate\""
+    } else if title
+        && word.first().is_some_and(u8::is_ascii_uppercase)
+        && !opens_sentence(bytes, start)
+        && !table::OURS_BEFORE.iter().any(|w| w.as_bytes() == word)
+    {
+        "after a capitalised word"
+    } else {
+        return None;
+    };
+    let judged = table::JUDGED_OURS
+        .iter()
+        .any(|form| form_at(bytes, i, form.as_bytes(), table::End::Any));
+    (!judged).then_some(why)
+}
+
+/// Whether the word at `start` opens a sentence, a heading, a table cell or a list item: what
+/// comes before it, spaces skipped, is nothing, a line's start, or such punctuation.
+fn opens_sentence(bytes: &[u8], start: usize) -> bool {
+    match bytes[..start].iter().rev().find(|&&b| b != b' ') {
+        None => true,
+        Some(b) => b"\n.:!?|#*->()/\"`[_".contains(b) || b.is_ascii_digit(),
+    }
 }
 
 /// The decimal length in front of the occurrence at `i`, and where it starts, when it counts an
@@ -436,6 +488,8 @@ struct FileChange {
     /// The occurrences renamed, for `--by-file`.
     lines: Lines,
     fixes: Vec<&'static str>,
+    /// The occurrences left for a person, as (line, why, the line's text).
+    judged: Vec<(usize, &'static str, String)>,
     noted: bool,
     regions: Vec<(usize, usize)>,
 }
@@ -505,6 +559,10 @@ fn change_text(path: &str, bytes: &[u8], used: &mut Used) -> Result<FileChange> 
                 *change.kept.entry(name).or_default() += 1;
                 used.keeps.insert(name);
             }
+            Verdict::Judge(why) => change.judged.push({
+                let (line, text) = line_of(bytes, &starts, i);
+                (line, why, text)
+            }),
             Verdict::Renamed { kind, range, new } => {
                 if range.start < copied {
                     return Err(format!(
@@ -588,6 +646,7 @@ fn binary_findings(path: &str, bytes: &[u8], used: &mut Used) -> Result<Vec<(usi
                 used.keeps.insert(name);
             }
             Verdict::Renamed { kind, .. } => out.push((i, kind)),
+            Verdict::Judge(_) => out.push((i, Kind::ShortName)),
         }
     }
     Ok(out)
@@ -662,6 +721,8 @@ struct Pass {
     files: usize,
     by_file: Vec<(String, Lines)>,
     fixes: Vec<(String, &'static str)>,
+    /// What is left for a person, as (path, line, why, the line's text).
+    judged: Vec<(String, usize, &'static str, String)>,
     notes: Vec<String>,
     regions: Vec<(String, usize)>,
     /// What cannot be renamed: binary files' occurrences outside the table, as (path, offset, kind).
@@ -685,6 +746,11 @@ fn renamed_path(path: &str, used: &mut Used) -> Result<Option<String>> {
                 used.keeps.insert(name);
             }
             Verdict::NotTheName => {}
+            Verdict::Judge(why) => {
+                return Err(format!(
+                    "the path {path} holds the old name {why}: a person decides, by hand"
+                ));
+            }
             Verdict::Renamed { range, new, .. } => {
                 out.push_str(&path[copied..range.start]);
                 out.push_str(&new);
@@ -734,6 +800,9 @@ fn pass(root: &Path, paths: &[String], directive: bool) -> Result<Pass> {
         let change = change_text(path, &bytes, &mut used)?;
         for (name, n) in &change.kept {
             *p.kept.entry(name).or_default() += n;
+        }
+        for (line, why, text) in &change.judged {
+            p.judged.push((path.clone(), *line, *why, text.clone()));
         }
         for (start, lines) in &change.regions {
             let line = 1 + bytes[..*start].iter().filter(|&&b| b == b'\n').count();
@@ -834,6 +903,16 @@ fn report(p: &Pass, by_file: bool) -> String {
         count(p.regions.iter().map(|(_, n)| n).sum()),
         count(p.read),
     );
+    let _ = writeln!(
+        out,
+        "  left for a person's judgement, not renamed: {}{}",
+        p.judged.len(),
+        if p.judged.is_empty() || by_file {
+            ""
+        } else {
+            " (--by-file names them)"
+        }
+    );
     let _ = writeln!(out, "  renamed, by kind:");
     for (kind, n) in &p.renamed {
         let _ = writeln!(out, "    {:>7}  {}", count(*n), kind.name());
@@ -848,6 +927,11 @@ fn report(p: &Pass, by_file: bool) -> String {
     let _ = writeln!(out, "  paths:");
     for (old, new) in &p.moves {
         let _ = writeln!(out, "    {old} -> {new}");
+    }
+    let _ = writeln!(out, "  left for a person's judgement:");
+    for (path, line, why, text) in &p.judged {
+        let short: String = text.chars().take(160).collect();
+        let _ = writeln!(out, "    {path}:{line}: {why}: {short}");
     }
     let _ = writeln!(out, "  hand fixes:");
     for (path, why) in &p.fixes {
@@ -875,6 +959,7 @@ fn report(p: &Pass, by_file: bool) -> String {
 /// What to run in the renamed tree afterwards, in this order.
 const AFTERWARDS: &str = "Then, in the renamed tree (each regenerates what the rename changed; none is run here, \
 since xtask starts no first-party program):
+  cargo fmt --all (the renamed identifiers wrap some lines differently)
   cargo xtask regenerate
   the lock command `cargo xtask check`'s interface gate names for each generated crate (a lock
       is recorded afresh: every minor changes with the library's name)
@@ -1015,6 +1100,74 @@ pub(crate) fn run(args: &[&str]) -> Result {
     Ok(())
 }
 
+/// The prefix of the variables `xtask` reads, since the rename.
+const NEW_PREFIX: &str = "ORIGINS_";
+/// The prefix they had before it, kept by the table's entry "refuses the old names, so a
+/// setting is never silently ignored".
+const OLD_PREFIX: &str = "ORIGIN_";
+
+/// Refuses a variable of the environment set under the old name of one `xtask` reads (the
+/// coordinating session's ruling, 2026-11-30): set so, it would be ignored, and a boot or a gate
+/// would run with settings it was not given. Only those names are refused: a variable another
+/// tool sets with the same first letters is none of `xtask`'s business.
+pub(crate) fn refuse_old_variables() -> Result {
+    refuse_old_names(
+        std::env::vars_os().filter_map(|(name, _)| name.into_string().ok()),
+        &read_variables(),
+        &[crate::loom::SEARCH_FAMILY],
+    )
+}
+
+/// Every variable `xtask` reads, by its own modules' names: the boot settings, Loom's two
+/// switches, and the turn lock's.
+fn read_variables() -> Vec<&'static str> {
+    let mut names = crate::settings::VARIABLES.to_vec();
+    names.extend([
+        crate::loom::DEEP,
+        crate::loom::EXPERIMENT,
+        crate::turns::HELD,
+    ]);
+    names
+}
+
+/// The old name of a variable `xtask` reads, by the rename's rule for variables: its prefix
+/// with the letter the rename adds taken away. `None` for a name the rule did not make.
+fn old_name(name: &str) -> Option<String> {
+    name.strip_prefix(NEW_PREFIX)
+        .map(|rest| format!("{OLD_PREFIX}{rest}"))
+}
+
+/// [`refuse_old_variables`] on the names given: `read` are the variables `xtask` reads, and
+/// `families` the prefixes it reads every variable of.
+fn refuse_old_names(
+    names: impl Iterator<Item = String>,
+    read: &[&str],
+    families: &[&str],
+) -> Result {
+    let mut refused = BTreeSet::new();
+    for name in names {
+        let now = read
+            .iter()
+            .find(|r| old_name(r).as_deref() == Some(name.as_str()));
+        if let Some(now) = now {
+            refused.insert(format!("{name} is now {now}"));
+        } else if let Some(family) = families
+            .iter()
+            .find(|f| old_name(f).is_some_and(|old| name.starts_with(&old)))
+        {
+            let rest = &name[old_name(family).map_or(0, |old| old.len())..];
+            refused.insert(format!("{name} is now {family}{rest}"));
+        }
+    }
+    if refused.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "the product is ORIGINS (TASKS item 215), and so are the variables xtask reads: {}",
+        refused.into_iter().collect::<Vec<_>>().join("; ")
+    ))
+}
+
 /// `cargo xtask product-name-gate`: every occurrence of the six letters in every tracked file
 /// (text and binary) and path is the new name, English, or kept by the table, and every keep
 /// entry and hand fix in the table still applies to something.
@@ -1035,6 +1188,12 @@ pub(crate) fn gate(args: &[&str]) -> Result {
                 kind.name()
             ));
         }
+    }
+    for (path, line, why, text) in &p.judged {
+        let short: String = text.chars().take(120).collect();
+        findings.push(format!(
+            "{path}:{line}: the old name {why}, left for a person: rename it by hand, or keep it in the table as another body's name: {short}"
+        ));
     }
     for (old, new) in &p.moves {
         findings.push(format!(

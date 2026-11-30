@@ -607,3 +607,88 @@ fn binary_bytes_are_found_and_kept_only_where_listed() {
         1
     );
 }
+
+#[test]
+fn only_the_old_names_of_the_variables_xtask_reads_are_refused() {
+    let names = |v: &[&str]| {
+        v.iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .into_iter()
+    };
+    let read = ["ORIGINS_LOOM_DEEP", "ORIGINS_XTASK_LOCK_HELD"];
+    let families = ["ORIGINS_LOOM_"];
+    // One old name refused, its new one named.
+    let err = refuse_old_names(names(&["ORIGIN_LOOM_DEEP", "HOME"]), &read, &families).unwrap_err();
+    assert!(
+        err.contains("ORIGIN_LOOM_DEEP is now ORIGINS_LOOM_DEEP"),
+        "{err}"
+    );
+    // A member of a family xtask reads whole, refused the same way.
+    let err = refuse_old_names(names(&["ORIGIN_LOOM_SPINS"]), &read, &families).unwrap_err();
+    assert!(
+        err.contains("ORIGIN_LOOM_SPINS is now ORIGINS_LOOM_SPINS"),
+        "{err}"
+    );
+    // An unrelated variable with the same first letters passes, as do the new names.
+    let others = names(&["ORIGIN_FOO", "ORIGINS_LOOM_DEEP", "ORIGINAL"]);
+    assert!(refuse_old_names(others, &read, &families).is_ok());
+}
+
+/// What the judgement rule leaves for a person in `s`, at `path`.
+fn left(path: &str, s: &str) -> Vec<&'static str> {
+    judged(path, s)
+        .into_iter()
+        .filter_map(|v| match v {
+            Verdict::Judge(why) => Some(why),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn another_bodys_name_is_kept_and_a_doubtful_one_left_for_a_person() {
+    // The Developer Certificate of Origin is the Linux Foundation's, not the product's.
+    let dco = "certify the [Developer Certificate of Origin, version 1.1](https://developercertificate.org/)";
+    assert_eq!(
+        judged("CONTRIBUTING.md", dco),
+        vec![Verdict::Kept("another body's name (part 14)")]
+    );
+    assert_eq!(renamed("CONTRIBUTING.md", dco), dco);
+    // Not renamed, and refused by the gate, until a person decides.
+    for (s, why) in [
+        (
+            "a Certificate of Origin for the goods",
+            "after \"Certificate\"",
+        ),
+        ("the country of origin of a part", "after \"of\""),
+        ("the scope of Origin is wide", "after \"of\""),
+        ("an Acme Origin cloud", "after a capitalised word"),
+    ] {
+        assert_eq!(left("docs/a.md", s), vec![why], "{s}");
+        assert_eq!(renamed("docs/a.md", s), s, "{s}");
+    }
+    // A context a person judged the product's is renamed, and sentence starts pass.
+    for (old, new) in [
+        ("no mark of Origin's tests", "no mark of ORIGINS' tests"),
+        ("/// The Origin region kind", "/// The ORIGINS region kind"),
+        ("(d) Have Origin set it", "(d) Have ORIGINS set it"),
+        ("| Touches Origin |", "| Touches ORIGINS |"),
+        (
+            "It ran. Then Origin halted.",
+            "It ran. Then ORIGINS halted.",
+        ),
+    ] {
+        assert!(left("docs/a.md", old).is_empty(), "{old}");
+        assert_eq!(renamed("docs/a.md", old), new);
+    }
+}
+
+#[test]
+fn the_gate_refuses_what_is_left_for_a_person() {
+    // A finding, not a pass: the dry run reports it, and the gate names it.
+    let mut used = Used::default();
+    let change = change_text("docs/a.md", b"the scope of Origin", &mut used).unwrap();
+    assert!(change.new.is_none());
+    assert_eq!(change.judged.len(), 1);
+}

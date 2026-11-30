@@ -5047,6 +5047,11 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     // Nothing is built with compiler flags from the environment (`toolchain`). `exclusive`
     // builds nothing itself, and what it runs makes this check for itself.
+    // A variable set under the name the rename replaced would be ignored (TASKS item 215).
+    if let Err(e) = product_name::refuse_old_variables() {
+        eprintln!("xtask: error: {e}");
+        return ExitCode::FAILURE;
+    }
     if let Some(command) = args.first()
         && command != "exclusive"
         && let Err(e) = toolchain::refuse_environment_flags()
