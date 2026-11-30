@@ -1076,6 +1076,16 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - how the Loom workspace, whose lock is not at a standard path, is given to the tool;
       - three negative controls: a disallowed licence, a git source and a crate with a known advisory, each planted and each caught.
 
+213. **Whether the kick case's verdict sees the phase (TASKS item 207's controls C207-1 and C207-2; ADR-0013). Numbered by the coordinating session on 2026-11-30; lane A, batch 13.**
+    - **Why:**
+      - **What the controls showed:** TASKS item 207 places each wake-up of "load balancing"'s kick case between T/10 and T/2 after the waker's own tick. Its controls planted the wake-ups 20 µs before that tick, and reached their path. The case's verdict, `elsewhere >= 1`, passed in all six boots, so it did not catch them.
+      - **What the counts showed:** at the planted phase, CPU 0's own tick ran 22 of 48 woken wakees. At the fix's phase it ran 0 of 392. That is under QEMU's software processor only, and it did not reproduce the CI failure's 0 of 6 (run 46290352827).
+      - **Why not tighten at once:** a verdict of every woken wakee elsewhere, or of no kick at a tick, would have caught C207-1 in 3 boots of 3 and C207-2 in 2 of 3. But no figure bounds the kicked processor's stall under KVM, so it could fail a correct kernel.
+    - **What:**
+      - **The evidence first:** the kick lines of CI's real-processor jobs at batch 12's final head and after. Since item 207 they print each wake-up's offset and each wakee's processor.
+      - **The decision:** whether to tighten the verdict, and to what, with its controls caught.
+      - **First:** a contract. It states how many lines and runs are enough, and what a correct kernel must still pass under KVM.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
