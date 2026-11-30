@@ -1086,6 +1086,14 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **The decision:** whether to tighten the verdict, and to what, with its controls caught.
       - **First:** a contract. It states how many lines and runs are enough, and what a correct kernel must still pass under KVM.
 
+216. **QEMU's ACPI tables through the AML oracle (TASKS item 162's step (b); owner item 378; row A19-A3). Numbered by the coordinating session on 2026-11-30; lane D, batch 13.**
+    - **Why:** TASKS item 162's line names two kinds of input, the original encoder's definition blocks and QEMU's tables. The coordinating session ruled the tables a second step with a contract of its own, once the first had landed. Item 162 compares the encoder's blocks only.
+    - **What:**
+      - QEMU's tables are dumped on CI's runner from the QEMU the boot jobs use, at the addresses a boot's ACPI census prints, and are never committed (the ruling of 2026-11-14).
+      - They are evaluated by both interpreters, as item 162's blocks are.
+      - Every disagreement is resolved from ACPI 6.6 and listed in the ledger.
+    - **First:** a contract. It says which file gives the DSDT's address, how the tables leave QEMU, and how the oracle's Timer list and left-out evaluations apply to tables that are not the project's own.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
