@@ -137,6 +137,16 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
+    // Item 424 part 4: the directive says once what the product was called, and the
+    // requirements matrix quotes that statement.
+    Keep {
+        name: "the directive's line on the old name (part 4)",
+        scope: Scope::Form {
+            text: "was called Origin OS until 2026-11-30",
+            files: &["CLAUDE.md", "docs/requirements/directive-00-header.md"],
+            end: End::Any,
+        },
+    },
     // The bench tool reads the kept consoles, which carry the old prefixes (ruling Q7).
     Keep {
         name: "the bench tool reads the kept consoles (ruling Q7)",
@@ -572,6 +582,83 @@ pub(super) const SPECIAL: &[Special] = &[
 
 /// The hand fixes (contract §2.4): tests and texts that assert letters or lengths of the name.
 pub(super) const FIXES: &[Fix] = &[
+    // The disk pattern's unit grows by a byte: its digits move, and the test reads 26 bytes.
+    Fix {
+        path: "framekernel/src/blockcache.rs",
+        old: "for i in (16..24).rev() {",
+        new: "for i in (17..25).rev() {",
+        why: "the disk pattern's digits after the longer name",
+    },
+    Fix {
+        path: "developer-tools/xtask/src/disk.rs",
+        old: "&d[lba * 512..lba * 512 + 25], b\"ORIGINS NVME LBA 00002048 \"",
+        new: "&d[lba * 512..lba * 512 + 26], b\"ORIGINS NVME LBA 00002048 \"",
+        why: "the disk pattern's unit, one byte longer",
+    },
+    // The VFS test's hostname is now `origins\n`, two bytes shorter than before.
+    Fix {
+        path: "framekernel/src/vfs.rs",
+        old: "b\"origins\\n\").unwrap();\n        assert_eq!(n, 10);",
+        new: "b\"origins\\n\").unwrap();\n        assert_eq!(n, 8);",
+        why: "the VFS test's hostname length",
+    },
+    Fix {
+        path: "framekernel/src/vfs.rs",
+        old: "fs.read(\"/etc/../etc/./hostname\", 0, &mut buf).unwrap(), 10);",
+        new: "fs.read(\"/etc/../etc/./hostname\", 0, &mut buf).unwrap(), 8);",
+        why: "the VFS test's read through `..`",
+    },
+    Fix {
+        path: "framekernel/src/vfs.rs",
+        old: "fs.read(\"/etc/hostname\", 7, &mut buf).unwrap();\n        assert_eq!(&buf[..got], b\"os\\n\");",
+        new: "fs.read(\"/etc/hostname\", 5, &mut buf).unwrap();\n        assert_eq!(&buf[..got], b\"ns\\n\");",
+        why: "the VFS test's partial read",
+    },
+    Fix {
+        path: "framekernel/src/vfs.rs",
+        old: "b\"ORIGINS-os\\n\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0!\"",
+        new: "b\"ORIGINS\\n\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0!\"",
+        why: "the VFS test's overwrite and gap",
+    },
+    // The start record's first argument is seven bytes now.
+    Fix {
+        path: "runtime/abi/src/lib.rs",
+        old: "then 4 + 6 bytes padded to 16, 4 to 8",
+        new: "then 4 + 7 bytes padded to 16, 4 to 8",
+        why: "the start record test's first argument, described",
+    },
+    Fix {
+        path: "runtime/abi/src/lib.rs",
+        old: "first_arg + 4..first_arg + 10], b\"origins\");\n        assert_eq!(&buf[first_arg + 10..first_arg + 16], &[0; 6]);",
+        new: "first_arg + 4..first_arg + 11], b\"origins\");\n        assert_eq!(&buf[first_arg + 11..first_arg + 16], &[0; 5]);",
+        why: "the start record test's first argument and its padding",
+    },
+    // The framebuffer console's glyph test reads the sample's fourth letter.
+    Fix {
+        path: "framekernel/src/fbconsole.rs",
+        old: "// Each pixel of \"O\" at column 0 and \"g\" at column 3 is the glyph's or the background.\n        for (column, ch) in [(0u32, b'O'), (3, b'g')] {",
+        new: "// Each pixel of \"O\" at column 0 and \"G\" at column 3 is the glyph's or the background.\n        for (column, ch) in [(0u32, b'O'), (3, b'G')] {",
+        why: "the framebuffer console's glyph test",
+    },
+    // The UCS-2 samples, spelt in code units (contract §2.4); §10's loop is unchanged.
+    Fix {
+        path: "boot/uefi/src/uefi.rs",
+        old: "let s: [u16; 10] = [0x4F, 0x72, 0x69, 0x67, 0x69, 0x6E, 0, 0x4F, 0x53, 0];\n        // SAFETY: `s` is an aligned array with a NUL at unit 6.\n        assert_eq!(unsafe { char16_len(s.as_ptr()) }, 6);\n        // SAFETY: the string that starts at unit 5 ends at the same NUL.\n        assert_eq!(unsafe { char16_len(s[5..].as_ptr()) }, 1);\n        // SAFETY: unit 6 is the NUL itself: an empty string.\n        assert_eq!(unsafe { char16_len(s[6..].as_ptr()) }, 0);\n        // SAFETY: the string that starts at unit 7 ends at the NUL at unit 9.\n        assert_eq!(unsafe { char16_len(s[7..].as_ptr()) }, 2);",
+        new: "let s: [u16; 11] = [0x4F, 0x52, 0x49, 0x47, 0x49, 0x4E, 0x53, 0, 0x4F, 0x53, 0];\n        // SAFETY: `s` is an aligned array with a NUL at unit 7.\n        assert_eq!(unsafe { char16_len(s.as_ptr()) }, 7);\n        // SAFETY: the string that starts at unit 5 ends at the same NUL.\n        assert_eq!(unsafe { char16_len(s[5..].as_ptr()) }, 2);\n        // SAFETY: unit 7 is the NUL itself: an empty string.\n        assert_eq!(unsafe { char16_len(s[7..].as_ptr()) }, 0);\n        // SAFETY: the string that starts at unit 8 ends at the NUL at unit 10.\n        assert_eq!(unsafe { char16_len(s[8..].as_ptr()) }, 2);",
+        why: "char16_len's test sample, in code units",
+    },
+    Fix {
+        path: "tests/toolchain/uefi_smoke.rs",
+        old: "static NAME: [u16; 7] = [0x4F, 0x72, 0x69, 0x67, 0x69, 0x6E, 0];",
+        new: "static NAME: [u16; 8] = [0x4F, 0x52, 0x49, 0x47, 0x49, 0x4E, 0x53, 0];",
+        why: "§10's wcslen test's sample, in code units",
+    },
+    Fix {
+        path: "tests/toolchain/uefi_smoke.rs",
+        old: "if len == 6 { 0 } else { 1 }",
+        new: "if len == 7 { 0 } else { 1 }",
+        why: "§10's wcslen test's expected length",
+    },
     // Ruling Q5: the two 16-byte texts, reworded to fit.
     Fix {
         path: "framekernel/src/ipc_proof.rs",
