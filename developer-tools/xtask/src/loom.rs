@@ -43,9 +43,11 @@ pub(crate) const LOOM_DEV_DEPENDENCY: &str = "\n[dev-dependencies]\nloom = \"=0.
 const SCRATCH: &str = "loom-scratch";
 
 /// Asks for each model's larger bound, on `cargo xtask loom` only (`models.rs` reads it).
-const DEEP: &str = "ORIGIN_LOOM_DEEP";
+pub(crate) const DEEP: &str = "ORIGIN_LOOM_DEEP";
 /// Lets the environment's search settings reach the models, on `cargo xtask loom` only.
-const EXPERIMENT: &str = "ORIGIN_LOOM_EXPERIMENT";
+pub(crate) const EXPERIMENT: &str = "ORIGIN_LOOM_EXPERIMENT";
+/// The prefix of the variables `xtask loom` passes to the models, besides Loom's own.
+pub(crate) const SEARCH_FAMILY: &str = "ORIGIN_LOOM_";
 
 /// How far the models search.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,7 +80,7 @@ impl Search {
 /// preemption bound, permutation and time limits, checkpoint file, ...) and `models.rs`'s.
 fn is_search_setting(name: &OsString) -> bool {
     name.to_str()
-        .is_some_and(|name| name.starts_with("LOOM_") || name.starts_with("ORIGIN_LOOM_"))
+        .is_some_and(|name| name.starts_with("LOOM_") || name.starts_with(SEARCH_FAMILY))
 }
 
 /// The variables in this process's environment that `is_search_setting` matches.

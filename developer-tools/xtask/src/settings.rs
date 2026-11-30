@@ -80,7 +80,7 @@ const OVMF_VARS: &str = "ORIGIN_OVMF_VARS";
 const GITHUB_ACTIONS: &str = "GITHUB_ACTIONS";
 
 /// Every variable [`Settings::from_env`] reads.
-const VARIABLES: [&str; 19] = [
+pub(crate) const VARIABLES: [&str; 19] = [
     ACCEL,
     IOMMU,
     SMP,

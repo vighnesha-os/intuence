@@ -127,13 +127,13 @@ pub(super) const KEPT: &[Keep] = &[
     },
     // The machine's turn lock, in the common git directory that every worktree shares: a
     // renamed xtask and one not yet renamed must take the same lock, or two turns could run at
-    // once. Kept until every open branch has run the rename (a question to the coordinating
-    // session, in the hand-over).
+    // once (the coordinating session's ruling of 2026-11-30). TASKS item 215's step 2 renames its
+    // three files once every open branch has run the rename.
     Keep {
-        name: "the machine's turn lock, shared by every worktree's xtask",
+        name: "the turn lock, shared by trees before and after the rename, until TASKS 215 step 2",
         scope: Scope::Form {
             text: "origin-xtask-turn",
-            files: &[],
+            files: &["developer-tools/xtask/src/turns.rs"],
             end: End::Any,
         },
     },
@@ -371,6 +371,26 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
+    // The old prefix of xtask's variables, in the guard that refuses them (the coordinating
+    // session's ruling of 2026-11-30).
+    Keep {
+        name: "refuses the old names, so a setting is never silently ignored",
+        scope: Scope::Form {
+            text: "OLD_PREFIX: &str = \"ORIGIN_\"",
+            files: &["developer-tools/xtask/src/product_name.rs"],
+            end: End::Any,
+        },
+    },
+    // Another body's name (part 14: words that are not the product's name; the coordinating
+    // session's finding of 2026-11-30).
+    Keep {
+        name: "another body's name (part 14)",
+        scope: Scope::Form {
+            text: "Developer Certificate of Origin",
+            files: &[],
+            end: End::NotWord,
+        },
+    },
     // vivo's product (part 14, item 77).
     Keep {
         name: "vivo's product (part 14)",
@@ -546,6 +566,44 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
+];
+
+/// Capitalised words that may stand before the name inside a sentence and are ours, not part of
+/// another body's name: the judgement rule passes them.
+pub(super) const OURS_BEFORE: &[&str] = &[];
+
+/// Contexts a person judged the product's, which the judgement rule would otherwise stop: the
+/// six letters at the form's first occurrence are renamed as usual. Each is a whole phrase, never
+/// a bare "of" and the name, so another body's name in a new context still stops for a person.
+/// Judged on 2026-11-30 from the dry run on the tree before the run (60 occurrences, each the
+/// product: "the mark of Origin's tests" alone is 28 of them).
+pub(super) const JUDGED_OURS: &[&str] = &[
+    "mark of Origin",
+    "much of Origin",
+    "nothing of Origin",
+    "locations of Origin",
+    "source of Origin",
+    "chain of Origin",
+    "each of Origin",
+    "place of Origin",
+    "// of Origin",
+    "pages of Origin",
+    "part of Origin",
+    "boots of Origin",
+    "Out of Origin",
+    "said of Origin",
+    "release of Origin",
+    "none of Origin",
+    "says of Origin",
+    "writing of Origin",
+    "program of Origin",
+    "trade-offs\" of Origin",
+    "body of Origin",
+    "same of Origin",
+    "true of Origin",
+    "entry of Origin",
+    "reading of Origin",
+    "policy of Origin",
 ];
 
 /// The forms renamed otherwise than by adding `s`.
