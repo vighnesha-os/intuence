@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Accepted** by the owner on 2026-11-08: the four questions below answered with the recommended option each, and the ADR accepted with F7 (v0 is a bring-up format that never ships in an approved release). A host-tested read-only parser and an image builder exist; a read-only mount beneath the VFS may now be built. |
+| Status | **Accepted** by the owner on 2026-11-08: the four questions below answered with the recommended option each, and the ADR accepted with F7 (v0 is a bring-up format that never ships in an approved release). A host-tested read-only parser and an image builder exist; a read-only mount beneath the VFS may now be built. **Amendment 1 (below): Accepted** by the owner on 2026-11-30 (item 427); it changes F2's magic. |
 | Scope | The on-disk layout of the bring-up filesystem: the superblock, inodes, directories, and how a file's bytes are found. Read only. Writing, crash consistency and the rest of §40 belong to a successor format with its own ADR (F7). |
 | Requires | CLAUDE.md §39 (storage architecture, VFS), §40 (native filesystem requirements), §41 (filesystem correctness) |
 | Builds on | the block layer (a 4 KiB page cache over NVMe), GPT partitions, `onbf-merkle` (for a future integrity option) |
@@ -75,3 +75,28 @@ The layout follows the classic Unix inode filesystem (the BSD FFS and Linux ext2
 4. Should v0 reserve space for the optional per-block Merkle integrity leaf now, or add it later? **No reservation: integrity belongs to the successor format.**
 
 v0 must not appear in an approved release (F7).
+
+## Amendment 1 (Accepted, 2026-11-30): the superblock's magic follows the product's name
+
+**Status: Accepted by the owner on 2026-11-30, as recommended ("Accept all", decision sheet item 427; CLAUDE.md §18). It changes F2's magic, and nothing else. It is built by TASKS item 215's run.**
+
+| # | Decision |
+|---|---|
+| M1 | **F2's magic becomes `"ORIGINSF"`** (8 bytes), in place of `"ORIGINFS"`. Every other field, offset and the CRC's range stay as F2 has them. |
+
+**Why.**
+
+- The product is ORIGINS (items 423 and 424), and part 7 of item 424 names the format ORIGINSFS.
+- "ORIGINSFS" is nine bytes, and F2's field is eight.
+- Part 6 of item 424 keeps every format's bytes unless you decide otherwise, so the magic needed its own item.
+
+**Alternatives.**
+
+| Alternative | For | Against |
+|---|---|---|
+| Keep `"ORIGINFS"` | No byte changes, under part 6 | The old name stays in every image's first block |
+| Widen the magic to 16 bytes | The whole name fits | It moves every later field of the superblock, and the CRC's range |
+
+**Trade-offs.** The magic no longer spells the format's whole name, but it begins with the product's.
+
+**Migration consequences.** None. F7 keeps v0 out of every approved release, and only test images built by xtask use it. They are built again by the run.

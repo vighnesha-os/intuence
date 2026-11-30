@@ -2123,3 +2123,46 @@ On 2026-11-30 you asked, in another session, "Can we add cargo-audit and cargo-v
   - this sheet;
   - the "Decided by" column of row S60-04;
   - TASKS item 214.
+
+### The rename's open points, the mirror's timing and A24's wording (items 425 to 429): Accepted 2026-11-30
+
+On 2026-11-30 the coordinating session put five items, each with a recommendation. Two came from its own reading of the issue mirror's first plan and of TASKS item 191's contract. Three came from TASKS item 215's contract, where item 424 leaves the choice to you. You answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 425, answered | Is TASKS item 150's issue mirror switched on only after TASKS item 215's rename lands on `main`, with the repository variable set once, under its new name `ORIGINS_ISSUES_APPLY`? This replaces item 417's "once batch 12 is on `main`". | **Accept** |
+| 426, answered | Is the example in errata A24, "an address word that the previous bitmap could have reached", reworded to "an address word below the running base plus 63 slots, which a bitmap word in its place would have covered", as P7's greedy encoding means? It changes no decision. | **Accept** |
+| 427, answered | Does ORIGINSFS's 8-byte on-disk magic change from `ORIGINFS` to `ORIGINSF`, in an amendment to ADR-0006? Version 0 never ships, so nothing migrates. | **Accept** |
+| 428, answered | Do fields six bytes wide keep `ORIGIN`, as ORIGINS cut to six letters, allowed in those fields only? They are the OEM ID in the test ACPI tables and the AML encoder's tests, 95 fuzz seeds, and the bench breadcrumb in RSI's high 48 bits. | **Accept** |
+| 429, answered | In TASKS item 215's run, is the logo file renamed to `origins-os-atom-horizontal-4k.png`, and README's alt text changed to "ORIGINS OS logo"? The image itself spells ORIGIN, and stays until you replace it. | **Accept** |
+
+- **What the items rest on:**
+  - **Item 425:**
+    - The mirror's first read-only plan on `main` (run 46415615413, at `a7e705f0`) would create 110 issues, edit none and label none. It found no generated issue on GitHub, and sent nothing. That is item 418's step 1.
+    - Every planned body begins with the mirror's marker `<!-- origin-tasks-issue v1 item=`, by which it finds its own issues. Item 424's part 9 renames the marker and the variable. Issues created first would lose the marker the mirror reads, and it would create them all again.
+  - **Item 426:**
+    - Errata P7 already says that RELOCS "uses the greedy SHT_RELR encoding", and that `verify` rejects any other.
+    - A24's example, read alone, would let an address word follow an address word within a bitmap's reach. That is not greedy.
+    - With P5's ascending slots, the reworded rule and "no empty bitmap" accept exactly the greedy encoder's output.
+    - TASKS item 191's contract raised the reading, and the coordinating session ruled it from P7. TASKS item 180, on the first parser's side, is to take the same reading.
+  - **Item 427:**
+    - Part 6 of item 424 keeps every format's bytes, and part 8 lists the names that change. The magic is in neither, so it needed your word.
+    - "ORIGINSFS" is nine bytes, and the field is eight.
+  - **Item 428:**
+    - An ACPI OEM ID is six bytes, and is commonly a name cut to fit.
+    - Changing it would change the tables' checksums and 95 seeds for no other gain.
+    - The bench breadcrumb is six bytes in a register, which the bench tool reads.
+  - **Item 429:** the image's lettering is a capital "O" with "RIGIN" set beside it, then "OPERATING SYSTEM".
+- **What does not change:**
+  - ONBF's role names and signing contexts (`origin-kernel`, `origin/onbf/1/<role>`), which are format bytes under part 6 of item 424;
+  - any ADR's decision other than ADR-0006's magic.
+- **What stays yours:** the repository variable and the logo's image.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are names, a repository setting and a sentence of the errata.
+- **Checked against:** CLAUDE.md 7.9 §1 ("Reserve the owner's decisions") and §79; items 106, 400, 417, 418 and 424; errata P5, P7 and A24; ADR-0006 F2 and F7; TASKS items 150, 180, 191 and 215. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the requirements README's table of items without rows (425);
+  - errata A24 (426), and row A01-D1's "Decided by" column;
+  - ADR-0006 Amendment 1 (427), and row A06-F2's "Decided by" column;
+  - row H-01's "Decided by" column (428, 429);
+  - TASKS item 215, which builds 427 to 429.
