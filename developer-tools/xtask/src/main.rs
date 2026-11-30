@@ -33,6 +33,7 @@ mod reproducible;
 mod requirements;
 mod ring3;
 mod roadmap;
+mod scratch;
 mod screen;
 mod serial;
 mod settings;
