@@ -2014,3 +2014,33 @@ On 2026-11-30 you asked for the two decisions that batch 12's pull request (90) 
   - this sheet;
   - the requirements README's table of items without rows;
   - TASKS item 150's records, when its first run on GitHub is recorded.
+
+### cargo-deny on CI (item 421): Accepted 2026-11-30
+
+On 2026-11-30 you asked, in another session, "Can we add cargo-deny also?", and had it sent to the coordinating session to be put as one item. That session read your words there, checked the repository's lock files, and put five parts with a recommendation for each. You answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 421 (1), answered | Is cargo-deny approved as a host-only tool on CI only, never on the development Mac? It is pinned to an exact version, installed with `--locked`, and gets a provenance entry. | **Accept** |
+| 421 (2), answered | On every pull request, does it check all three lock files for licences (compatible with MIT OR Apache-2.0), sources (crates.io only, no git and no other registry) and bans? | **Accept** |
+| 421 (3), answered | Does its advisory check run each day on a schedule, not on pull requests, so that a new advisory raises an alert without failing unrelated work? It downloads the advisory database on each run, on GitHub's runners. | **Accept** |
+| 421 (4), answered | Does a failing scheduled run open no issue? It shows as a failed run, and the coordinating session numbers a TASKS item for it, so that issues stay a view of `TASKS.md` (items 367 and 368). | **Accept** |
+| 421 (5), answered | Is it built as TASKS item 212 in batch 13, with a contract first? The contract settles the exact version, the configuration and its licence list, how the Loom workspace's lock is checked, and three negative controls: a disallowed licence, a git source and a crate with a known advisory. | **Accept** |
+
+- **What the item rests on:**
+  - **The root `Cargo.lock`** holds no package from outside the workspace, and `cargo xtask check`'s dependency check refuses one (ROADMAP M0-6).
+  - **The Loom workspace's lock,** `developer-tools/xtask/src/loom.lock`, holds 30 third-party crates, each pinned by name, version and checksum, as approved on 2026-11-08.
+  - **The fuzz workspace's lock,** `tests/fuzz/Cargo.lock`, holds 10. xtask checks only that the root lock does not resolve `libfuzzer-sys` or `arbitrary`.
+  - **No earlier decision** names cargo-deny, cargo-audit or cargo-vet, and item 380's declined list does not include it.
+- **What it adds:** licence and advisory checks over those 40 crates, and source and ban checks over the fuzz lock. Pinned crates never update, so an advisory published after their approval would otherwise go unseen.
+- **What it costs:**
+  - a third-party tool, and what it brings, in CI's supply chain;
+  - one download a day;
+  - little to check today.
+- **What does not change:** CLAUDE.md §5's rule that shipping runtime code depends on no third-party crate, and the dependency check that enforces it.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a CI job, and nothing changes in Origin's code.
+- **Checked against:** CLAUDE.md 7.9 §4, §5, §60 and §75; items 364, 366, 367, 368 and 380; ROADMAP M0-6; xtask's `dependency_check` and `fuzz.rs`. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row S60-08;
+  - TASKS item 212.

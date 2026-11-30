@@ -1058,6 +1058,24 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - The `origin-paging` job's time is stated beside the change.
       - **First:** a contract.
 
+212. **cargo-deny on CI: licences, sources and bans on every pull request, advisories each day (owner item 421; CLAUDE.md §4, §5, §60). Numbered by the coordinating session on 2026-11-30; batch 13, the tools lane.**
+    - **Why:**
+      - **What is checked today:** the root `Cargo.lock` holds no package from outside the workspace, and `dependency_check` refuses one (ROADMAP M0-6). The Loom workspace's lock (`developer-tools/xtask/src/loom.lock`) holds 30 third-party crates, each pinned by name, version and checksum. The fuzz workspace's lock (`tests/fuzz/Cargo.lock`) holds 10, and xtask checks only that the root lock does not resolve `libfuzzer-sys` or `arbitrary`.
+      - **What nothing checks:** a new advisory against those 40 crates, their licences, and the fuzz lock's sources. Pinned crates never update, so an advisory published after their approval goes unseen.
+    - **What:**
+      - **The tool:** cargo-deny, a host-only tool on CI only, never on the development Mac. It is pinned to an exact version, installed with `--locked`, and has a provenance entry.
+      - **On every pull request,** over all three lock files:
+        - licences, from a list compatible with MIT OR Apache-2.0;
+        - sources, crates.io only, with no git source and no other registry;
+        - bans.
+      - **Each day, on a schedule,** the advisory check, which downloads the advisory database. It does not run on pull requests.
+      - **A failing scheduled run opens no issue,** since issues are a view of `TASKS.md` (items 367 and 368). It shows as a failed run, and the coordinating session numbers a TASKS item for it.
+    - **First:** a contract. It settles:
+      - the exact version, and the tool's own licence and source review;
+      - the configuration file and its licence list;
+      - how the Loom workspace, whose lock is not at a standard path, is given to the tool;
+      - three negative controls: a disallowed licence, a git source and a crate with a known advisory, each planted and each caught.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
