@@ -8604,6 +8604,7 @@ Built by lane A of batch 12 on `claude/b12-lane-a-t194`, cut from TASKS item 148
   - A wake-up sends none once its processor has sent its one balancing interrupt for that tick, and the waker spaces its wake-ups by the monotonic clock.
   - So a processor held without a tick for more than 30 ms could put two wake-ups, or a tick's own kick and a wake-up, in one tick, and a correct kernel would fail with 7 of 8.
   - The case had the same exposure before this item whenever all eight blocked there. No boot on record has shown it.
+  - **Note of 2026-11-30 (TASKS item 207): closed.** Since item 207 the waker waits, after each 30 ms, until every wakee it has woken has ended, then for its processor's next tick, found by that queue's tick mark, and wakes at least a tenth and at most half of a period after it. So a new mark lies between any two wake-ups, whose handler renews the rate before the waker can read it, and that tick sends no kick of its own, since no thread declared for balancing waits there. Each wake-up's kick is then its processor's first balancing interrupt of its tick by construction (`### 207.`, "Each wake-up's kick is its processor's first balancing interrupt of its tick"). This entry keeps its text above.
 - **Item 99's trend no longer shows in this case** (ruling Q7): how many wakees the idle processors took off CPU 0 at the spawns on 65 and 67, 4 to 8 left in base's 15 boots and 0 to 7 in item 99's 36 (one-sided p ≈ 0.07). No wakee can now be taken at its spawn. A scratch diagnostic of the spawn window, as item 99's was, would show the trend again; none was run.
 - **What the case no longer covers** (the review's R194-5):
   - the remote wake-ups of wakees taken at their spawn, never judged;
@@ -8783,6 +8784,116 @@ A scratch diagnostic (never committed) counted every look that reached the locks
 | Security invariants | Unchanged: no new message, capability or privileged path |
 | Performance constraints | Nothing on the switch path; on the tick path CL64; at start a wait of under a period; energy CL63 |
 | Acceptance | "Each held two" on every `boot-matrix` machine; C203-4 caught; C203-1 to C203-3 run and reported as above; the gates clean; two independent AI reviews, answered. No person has reviewed it. KVM evidence only from CI |
+
+### 207. The kick case's wake-ups at a fixed phase against the waker's tick (CI run 46290352827; TASKS items 194 and 203; ADR-0020 S7.2, S11; ADR-0013 R1 (b))
+
+Built by lane A of batch 12 on `claude/b12-lane-a-t207`, cut from TASKS item 203's cleared tip `9e4bdd83`, on 2026-11-30. The coordinating session ruled:
+- the contract (`t207-contract.md` in the coordination notes), Q1 to Q6, with additions (`t207-rulings.md`);
+- the independent review's answers, Q1 and Q2 on it, and (a) on `mark_tsc`'s visibility;
+- a second turn for the controls only, after the first stopped on a plant (below);
+- (c) on the controls' results: recorded as run, with the follow-up numbered TASKS item 213 (`t207-rulings.md`, "Ruling on the controls").
+
+No person has reviewed it.
+
+**Why.** CI run 46290352827 (job 141432414411, "boots on QEMU's software CPU", PR 91's merge into `main`, whose kernel code did not hold TASKS item 194) failed once in 29 kick lines.
+- **The failing machine** was rental B's board's shapes with 8 GiB and the Intel IOMMU, 2 processors.
+- **Its line:** "of the 6 wake-ups made on CPU 0, kicks sent 6, threads that ran on another processor 0". The median from a wake-up to running was 166 µs, and 4 kicks were sent at ticks: the wakees ran on CPU 0 itself.
+- **Earlier on the same boot** the migration and pulled cases passed, so CPU 1 could pull at all.
+- **The cause, read from the code** (the contract's §1; accepted as the working cause):
+  - Nothing runs a wakee at once. The waker on CPU 0 never yields, and a wake-up only kicks. So the wakee runs on CPU 0 at CPU 0's next tick, unless the kicked processor's pass takes it first.
+  - The waker spaced its wake-ups by the monotonic clock alone, 30 ms apart, exactly three periods. So every wake-up kept the phase the first had against CPU 0's tick.
+  - Where that phase fell within the kicked processor's wake-up latency before CPU 0's tick, every wake-up was run there by the tick first, and `elsewhere >= 1` failed on a correct kernel.
+  - At the batch head the case (TASKS item 194) had the same spacing and the same condition.
+
+**Way 1** (`725c8c34`, the ruling Q1; the review's answers in `2cdc68f4`).
+- After each 30 ms wait the waker first waits, bounded by `stop`, until every wakee it has woken has ended (the review's R207-2).
+- It then reads its processor's tick mark and its own TSC together (`sched::last_tick_here`) until a new tick comes.
+- It wakes the next wakee once at least a tenth and at most half of a period has passed since that tick (`after_next_tick`; δ = T/10, the ruling Q3; the cap, the review's R207-1). A reading already past half a period, as when the processor was held, waits for the tick after it instead.
+- Between readings it waits on the monotonic clock: about every twentieth of a period until the tick, every hundredth after it.
+- **The two additions, read only** (the ruling Q2's "test only"):
+  - `RunQueue::mark_tsc`: the mark's TSC, set by `RunQueue::mark` at each tick that takes the balanced step;
+  - `sched::last_tick_here`: the mark, read under this processor's own queue's lock as `has_room` reads a queue, and its TSC just after, both in one interrupts-off section.
+- **The line** gains each wake-up's offset from the waker's processor's latest tick, in µs, both readings on that processor's own counter (N10), and the processor each wakee ran on. They are printed, judged by nothing. The case's conditions are unchanged: every wakee blocked on the waker's processor and was widened in place; `kicked == local`; `elsewhere >= 1`; all ran; all ended.
+- **The added wait changes no condition the case judges** (the ruling on R207-2). It delays a wake-up only until the wakees already woken have ended. A wait ended by `stop` means the case's time ran out with a woken wakee not yet ended, so the case fails on `all_ran` already.
+
+**The ruling Q2's four conditions,** each shown:
+1. **Only the proof calls them.** `git grep -n "last_tick_here\|mark_tsc()" -- framekernel` at the tip: `last_tick_here` (`pub(crate)`) is called only from `balance_proof.rs` (`after_next_tick`), and `mark_tsc` only from `last_tick_here`. The review's answers added no caller.
+   - `mark_tsc` is `pub`, like the queue's other accessors (`has_room`, `asks`, `ticks`). `runqueue` is a public module built for the host and for Loom, where `sched` and `balance_proof` are not, so `pub(crate)` would be dead code there. The coordinating session ruled that it stays `pub`: condition 1 holds in substance. It reads one `u64` and changes no path.
+2. **The helper reads only its own processor's queue,** on that processor, with interrupts off (`without_interrupts_here`, `QUEUES.this(cpu::this_cpu(here))`), and takes no other processor's lock.
+3. **The poll never runs in the window the case judges.** That window runs from a wake-up to its wakee running.
+   - After each wake-up the waker runs only the 30 ms wait, which takes no lock (the monotonic clock), and then waits until that wakee has ended.
+   - Only then does it poll, and it wakes the next wakee after the poll.
+   - So no woken thread waits on the waker's processor while the poll takes that queue's lock, and the lock is never the one a kicked processor's pass meets while a woken thread waits there.
+   - A kicked processor delayed by more than 30 ms could meet it later, outside any judged window.
+4. **No existing path changes.** The static counts, base (TASKS item 203's final image) against the tip, are identical for `tick_balanced` (294 instructions, 3 calls, 1 locked), `on_tick` (607, 27, 5), `resume`, `dispatch`, `on_yield`, `on_block`, `on_reschedule`, `on_exit`, `wake` and `RunQueue::switch`. `runqueue.rs` is compiled into the Loom models by `#[path]`, with `dead_code` and `unreachable_pub` allowed. `check`'s Loom step built it with the accessor and passed.
+
+**Why the tick that set the mark is no risk at T/10** (the ruling Q3).
+- The waker runs on the same processor as that tick. So it can read the new mark only once that tick's handler has returned: the step that sets the mark, and the queue's lock it holds, are done before the waker runs again. That holds by construction, not by a figure.
+- The T/10 after it is margin on top.
+- No figure for the whole tick handler's length is on record. B22's figures for the periodic pull's work within it are 4.5 to 6.2 µs on average on 2 to 8 processors, the longest 0.56 to 0.95 ms where the host deschedules virtual processors. The mark is read after that pull and after the interrupt's delivery, so the margin to the next tick is that much under 0.9 T. The cap leaves at least half a period, less the moment from the last reading to the wake-up.
+
+**Each wake-up's kick is its processor's first balancing interrupt of its tick** (the contract's §6, now by construction).
+- **A new mark lies between any two wake-ups:** each poll starts at least 30 ms after the last wake-up and needs a mark other than the one it first read. That tick's handler renews the rate (`pull::ticked`, `timer::balance_tick`) before the waker can read the mark.
+- **That tick sends no kick of its own:** `pull::kick` sends only where a thread declared for balancing waits there, ready and not running, and every wakee woken so far has ended (R207-2).
+- **No reschedule upcall's kick:** an upcall on that processor comes only from an ask or a remote wake-up. The case wakes only from that processor, and its idle processors ask only for a waiting thread, which none is.
+- **The case's own check** is unchanged: "kicks sent" must equal the wake-ups made there.
+- So R194-1's exposure is closed. `### 194.`'s limit gains a dated note.
+
+**Controls.** Plants in exports, never committed. Each compiled and passed both Clippy runs. The default machine (2 processors), three boots each through `boot-test`'s `kernel boot`, reported boot by boot, in the second turn (07:50 to 07:54 UTC), after all three copies had built and passed both Clippy runs.
+
+| Control | Planted | At | Boot 1 | Boot 2 | Boot 3 |
+|---|---|---|---|---|---|
+| C207-1 | The accessor and the helper planted, and the waker made to wake ε = 20 µs before its processor's next tick: after its 30 ms wait it reads the mark and its TSC together until a new tick, then until T − ε after it, without a pause. The offsets it woke at are printed | `9e4bdd83` (the base) | Passed: wake-ups all 9980 µs after the mark; 1 of 8 ran elsewhere, 6 kicks at ticks | Passed: all 9980 µs; 4 of 8 elsewhere, 3 kicks at ticks | Passed: all 9980 µs; 4 of 8 elsewhere, 3 kicks at ticks |
+| C207-2 | The fix's δ moved to T − ε, the half-period cap moved to a whole period, and the fine poll made a spin, so the window is met. Also `let _ = AFTER_TICK;`, which keeps the constant the planted δ no longer uses referenced, so the kernel's Clippy passes; it runs nothing (the first turn's stop) | `2cdc68f4` | Passed: all 9980 µs; 8 of 8 elsewhere, 0 kicks at ticks | Passed: all 9980 µs; 5 of 8 elsewhere (ran on 1, 1, 1, 0, 1, 1, 0, 0), 2 kicks at ticks | Passed: all 9980 µs; 4 of 8 elsewhere (0, 0, 0, 1, 1, 1, 1, 0), 3 kicks at ticks |
+| C207-3 | The poll removed: the waker wakes once every woken wakee has ended after its 30 ms wait, recording its offset from the tick as it finds it (the base's behaviour, with the print) | `2cdc68f4` | Passed: 4388, 4335, 4191, 4062, 4025, 3942, 5146, 5070 µs; 8 of 8 elsewhere | Passed: 2623, 2755, 2626, 2499, 2386, 2237, 2198, 2106 µs; 8 of 8 elsewhere | Passed: 8853, 8771, 9397, 9320, 9237, 9088, 9058, 8954 µs; 8 of 8 elsewhere |
+
+**What the controls show** (the coordinating session's ruling (c)).
+- **C207-1 and C207-2 reached their path, and the case's verdict did not catch them.** Every planted wake-up came 9,980 µs after the mark, 20 µs before the next tick. All six boots passed `elsewhere >= 1`, and each is reported as passing. The contract's "caught" is unmet.
+- **What they do show is a measured difference, not a control's failure.**
+  - At the planted phase, CPU 0's tick ran 22 of the 48 woken wakees, 15 of 24 under C207-1 and 7 of 24 under C207-2, with kicks sent at ticks in five of the six boots.
+  - At the tip's phase it ran none of 392: 368 in `boot-matrix` (all 46 lines 8 of 8 elsewhere, with no kick at a tick) and 24 in C207-3.
+  - This is the per-wakee processor counts, under TCG on the development Mac only.
+- **TCG did not reproduce the CI failure.** CI's failing line had none of 6 wake-ups run elsewhere, but no boot here lost all its wake-ups, even 20 µs before the tick. The wake-up latencies here (medians of 78 to 119 µs in these boots) are shorter than that line's 166 µs, and when CPU 0's next tick arrives after mark + T varies. Both are a reading; neither is measured.
+- **C207-3 showed a near-lock, not a strict one.** Within each boot the offset drifts by about 50 to 150 µs a wake-up, spanning 0.63 to 1.2 ms over its eight, with one jump of 1.2 ms (boot 1, the seventh). By the ruling on the contract's Q5, the strict phase lock the cause's reading names is not shown. C207-3 also keeps R207-2's wait for each woken wakee's end, which the base lacks.
+- **The cause stays a reading of the code, shown in part.**
+- **Whether the case's verdict should see the phase** (every woken wakee elsewhere, or no kick sent at a tick) is TASKS item 213, lane A's in batch 13, contract first. Its first evidence is CI's kick lines on the real-processor jobs at batch 12's final head and after, which now print each wakee's processor and each wake-up's offset.
+
+**Gates.** Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power, in two turns of the machine at `2cdc68f4`, 2026-11-30.
+- The quick gates passed before the first turn.
+- **The first turn** (05:38 to 06:34 UTC): `check` passed (to 05:55), then `boot-test` (05:56) and `boot-matrix` (06:32), each at its first run. There was no rerun allowance (the ruling). `target/xtask/failed-boots` was absent after each.
+- **It stopped before any control's boot.** C207-1's copy built and passed both Clippy runs, but C207-2's failed the kernel's Clippy: "constant `AFTER_TICK` is never used". The plant had replaced that constant's only use, and its dry run had checked only rustfmt. It was a defect of the plant, not of the tree.
+- **The second turn** (07:46 to 07:54 UTC), the controls and the static counts only, under the coordinating session's ruling. The first turn's gates stand, since the tip did not move. Each plant went into a fresh export of its commit, and C207-2's gained the line above. All three copies were built and linted before any boot. `target/xtask/failed-boots` was absent at the end.
+- A turn queued at `725c8c34` was stopped by its process group before it took the lock, under the ruling Q2 on the review. No child was left, and nothing of it ran.
+- **The kick case in `boot-matrix`:** 46 lines, from the eight machines of two processors or more, the two `boot-domains` machines, and 36 more kernel boots in its other runs.
+  - On every line, all 8 wake-ups made on CPU 0 sent their kick, and all 8 wakees ran on another processor, CPU 1 each time. All ran, and the case ended.
+  - The 368 offsets from CPU 0's last tick were 1,000 to 1,099 µs, against T/10 = 1,000 µs and the fine poll's 100 µs.
+  - The medians from a wake-up to running were 60 to 192 µs. The largest single one was 2.2 ms (a bench kernel's boot), well inside the half period the kicked processor has at least.
+
+**Review.** One AI reviewer, independent of the author and given the code and the properties, not the author's argument (`docs/engineering/REVIEW_T207_2026-11-30.md`). It read `9e4bdd83..725c8c34` through git and ran nothing. No person has reviewed it.
+- **What it found sound:** test only; the helper's own queue only; N10; the mark valid for all eight wake-ups; a tick of its own; termination; the arithmetic; the line's format, since xtask reads only its prefix and "kick true".
+- **Findings:** two minor and two nits, each answered in `2cdc68f4`:
+  - R207-1: only a lower bound on the wake-up's phase. Answered with the cap at half a period, and the two smaller gaps named.
+  - R207-2: the previous wakee's end was assumed, not checked. Answered with the wait for `shared.ended`.
+  - R207-3 and R207-4: the documentation.
+
+**Limits.**
+- **The cause is read from the code,** and shown only in part: C207-1 and C207-2 were not caught by the case's verdict, TCG did not reproduce the CI failure's none of 6, and C207-3 showed a near-lock, not a strict one (above).
+- **Under KVM the exposure is smaller,** since the wake-up latency is shorter, but it is not shown to be nil, and 207 removes it either way.
+- **The kicked processor's margin** is at least half a period, less the moment from the waker's last reading to the wake-up. A tick or interrupt in that moment is not shown in the printed offset.
+- **The mark is read after the tick's delivery and its periodic pull,** so the offset counts from a little after the tick began.
+- **Each wake-up's kick being the first of its tick** rests on the scheduler's rules read from the code: `pull::kick`'s condition, the rate, and that the case's idle processors make no remote wake-up. The case's check confirms it at every boot.
+- **The verdict does not see the phase.** `elsewhere >= 1` passes where most wake-ups are lost to the waker's tick, as C207-1 showed. TASKS item 213 asks whether it should.
+- **QEMU's software processor only.** Only CI shows KVM.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 207 |
+| Objective | The kick case's wake-ups placed away from the waker's processor's tick, so that a correct kernel passes whatever the phase between its processors |
+| Source ownership | `framekernel/src/balance_proof.rs` (`waker`, `after_next_tick`, `wait`, `listed`, the kick line, `Shared::tick`, `Thread::offset`, the constants and the module documentation), `framekernel/src/sched.rs` (`last_tick_here`), `framekernel/src/runqueue.rs` (`RunQueue::mark_tsc`), and the records named above |
+| Architecture contract | ADR-0020 S7.2 and S11; ADR-0013 R1 (b); N10. No ABI or format change |
+| Security invariants | Unchanged: proof threads only; no new message or capability |
+| Performance constraints | No kernel path changes: the tick and switch paths' static counts are unchanged |
+| Acceptance | The kick case passes on every `boot-matrix` machine; C207-1 and C207-2 caught; C207-3 reported; the gates clean; one independent AI review, answered. Met except "C207-1 and C207-2 caught": neither was caught by the case's verdict, recorded as run under the ruling (c), with TASKS item 213 for the verdict. No person has reviewed it |
 
 ### 153, the device parsers. The kernel's parsers of what a device hands it, fuzzed through the kernel library's host build (CLAUDE.md §72; rows S72-05 and S73-12)
 

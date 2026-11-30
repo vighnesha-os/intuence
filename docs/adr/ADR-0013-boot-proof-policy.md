@@ -1218,6 +1218,16 @@ The kick case's row above now describes it as item 194 rebuilt it. C98-2b's and 
 
 C203-1 and C203-2 fit the stagger keeping the looks off the source's tick. They do not show the base failing under QEMU's software processor, whose ticks are not tightly in phase, so the hold cannot reproduce the KVM failure. The evidence that decides is CI's real-processor jobs.
 
+**The controls of TASKS item 207 (the kick case's wake-ups placed after the waker's own tick; ADR-0020 S7.2).** 2026-11-30, Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power. They ran in a second turn at `2cdc68f4` (07:46 to 07:54 UTC), after that item's gates had passed in the first (05:38 to 06:34 UTC). The first stopped before any control's boot, on C207-2's first plant failing the kernel's Clippy: it had left `AFTER_TICK` unused, and its dry run had checked only rustfmt. In the second, each plant went into a fresh export, and all three were built and linted before any boot. Each is an edit to an export, never to the tree. Each compiled and passed both Clippy runs. Three boots each through `boot-test`'s `kernel boot`, on the default machine (two processors).
+
+| Control | Planted | At | Result |
+|---|---|---|---|
+| C207-1 | The base's waker made to wake ε = 20 µs before its processor's next tick: after its 30 ms wait it reads that queue's tick mark and its TSC together until a new tick, then until T − ε after it, without a pause (the accessor and the helper planted too) | `9e4bdd83` (the base) | **Not caught by the case's verdict:** all three boots passed `elsewhere >= 1`. Every wake-up came 9,980 µs after the mark (the path reached). Ran elsewhere 1, 4 and 4 of 8; kicks at ticks 6, 3 and 3 |
+| C207-2 | The fix's δ moved to T − ε, its half-period cap moved to a whole period, and the fine poll made a spin. Also `let _ = AFTER_TICK;`, so that the constant the planted δ no longer uses stays referenced and the kernel's Clippy passes. That line runs nothing; the first turn stopped on its absence | `2cdc68f4` | **Not caught either:** all three passed. Every wake-up at 9,980 µs. Ran elsewhere 8, 5 and 4 of 8; kicks at ticks 0, 2 and 3 |
+| C207-3 | The poll removed: the waker wakes once every woken wakee has ended after its 30 ms wait, and records its offset from the tick as it finds it | `2cdc68f4` | Reported, not judged: all three passed, 8 of 8 elsewhere each. The offsets drift about 50 to 150 µs a wake-up within each boot (spans of 0.63 to 1.2 ms), a near-lock: the strict phase lock is not shown |
+
+C207-1 and C207-2 show a measured difference, not a control's failure: at the planted phase the waker's own tick ran 22 of 48 woken wakees, against none of 392 at the tip's (368 in `boot-matrix`, 24 in C207-3). Under QEMU's software processor no boot lost all its wake-ups, as CI's failing line did (none of 6 elsewhere). `elsewhere >= 1` does not see the phase. Whether it should is TASKS item 213.
+
 ## Alternatives
 
 | Alternative | For | Against |
