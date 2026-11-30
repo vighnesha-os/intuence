@@ -261,6 +261,7 @@ Given elsewhere by rule 3: hot-plug and external-device authorization (S31-12, S
 |---|---|
 | S82-06 | The milestone's own sentence |
 | A06-F1 to A06-F5 | OriginFS v0, the read-only bring-up format that never ships (ADR-0006) |
+| A06-M1 | ORIGINSFS v0's magic, ADR-0006 Amendment 1 (item 427), built by TASKS item 215's run |
 | A07-I1 to A07-A9 | The IOMMU under VT-d and AMD-Vi (ADR-0007) |
 | S18-07, S18-08 | ADRs for the Driver ABI and the filesystem |
 | S28-11, S28-12, S28-16 | Memory-mapped files, the page cache, reclamation |

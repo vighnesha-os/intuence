@@ -100,3 +100,5 @@ v0 must not appear in an approved release (F7).
 **Trade-offs.** The magic no longer spells the format's whole name, but it begins with the product's.
 
 **Migration consequences.** None. F7 keeps v0 out of every approved release, and only test images built by xtask use it. They are built again by the run.
+
+**Performance cost (ADR-0018 V3).** None, by construction: the magic is the same eight bytes at the same offset, compared the same way.
