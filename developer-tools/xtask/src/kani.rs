@@ -29,7 +29,9 @@
 //!   would run and the counts, and runs nothing.
 //! - **Each control** applies one deliberate bug to a scratch copy of the tree under the target
 //!   directory (the working tree is never touched), and requires each harness it names to fail
-//!   with one of the checks it names. A harness that cannot fail proves nothing. A control whose
+//!   with one of the checks it names. The copy is made once a run, each file with a fresh time
+//!   ([`crate::scratch`]), and each control's file is rewritten as it was after it, so that no
+//!   planted build passes for another control's (TASKS item 204). A harness that cannot fail proves nothing. A control whose
 //!   text no longer matches the source exactly once stops the run.
 //! - **`cargo xtask kani-gate`**, part of `check`, needs no Kani: the harnesses the proof files
 //!   define and the controls name agree, each harness has a control, each control's text is in
@@ -41,10 +43,10 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{BufRead, BufReader};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::{Result, collect_files, repo_root, target_dir};
+use crate::{Result, collect_files, repo_root, scratch, target_dir};
 
 /// The Kani release the proofs are checked with, read on 2026-11-26 (owner item 358).
 pub(crate) const VERSION: &str = "0.68.0";
@@ -1855,43 +1857,9 @@ fn defined(root: &Path) -> Result<Vec<(&'static str, String)>> {
     Ok(all)
 }
 
-/// Copies every file Git tracks or would track (not ignored) from `root` into `scratch`.
-fn populate(root: &Path, scratch: &Path) -> Result {
-    if scratch.exists() {
-        fs::remove_dir_all(scratch).map_err(|e| format!("{}: {e}", scratch.display()))?;
-    }
-    let listed = Command::new("git")
-        .current_dir(root)
-        .args([
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ])
-        .output()
-        .map_err(|e| format!("cannot run git ls-files: {e}"))?;
-    if !listed.status.success() {
-        return Err("git ls-files failed".into());
-    }
-    for name in listed.stdout.split(|&b| b == 0).filter(|n| !n.is_empty()) {
-        let relative =
-            Path::new(std::str::from_utf8(name).map_err(|e| format!("a file name: {e}"))?);
-        let from = root.join(relative);
-        if !from.is_file() {
-            continue; // deleted in the working tree
-        }
-        let to = scratch.join(relative);
-        if let Some(dir) = to.parent() {
-            fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        }
-        fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
-    }
-    Ok(())
-}
-
-/// Applies `control` to the tree at `dir`; its text must occur exactly once.
-fn apply(control: &Control, dir: &Path) -> Result {
+/// Applies `control` to the tree at `dir`, whose text must occur exactly once, and returns its
+/// file's text before, for [`scratch::restore`].
+fn apply(control: &Control, dir: &Path) -> Result<Vec<(PathBuf, String)>> {
     let path = dir.join(control.file);
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let found = text.matches(control.from).count();
@@ -1902,7 +1870,8 @@ fn apply(control: &Control, dir: &Path) -> Result {
         ));
     }
     fs::write(&path, text.replace(control.from, control.to))
-        .map_err(|e| format!("{}: {e}", path.display()))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(vec![(path, text)])
 }
 
 /// Which proofs a run takes: all of them, one harness, one package's, or one CI job's. CI ran one
@@ -2102,19 +2071,25 @@ fn controls(root: &Path, chosen: &Controls) -> Result {
     let scratch = target_dir().join("kani-scratch/tree");
     let target = target_dir().join("kani-scratch/target");
     let logs = target_dir().join("xtask/kani/controls");
+    // One copy a run, each file with a fresh time: no build left in the scratch's target, by this
+    // run or an earlier one, passes for one of this tree (TASKS item 204).
+    scratch::populate(root, &scratch, "kani")?;
     let mut ran = 0;
     for (control, harnesses) in chosen {
         let control = *control;
         let package = package_of(control.file)?;
-        populate(root, &scratch)?;
-        apply(control, &scratch)?;
+        let before = apply(control, &scratch)?;
         let output = cargo_kani(
             &scratch,
             Some(&target),
             package,
             harnesses,
             &logs.join(format!("{}.log", control.name)),
-        )?;
+        );
+        // Rewritten as it was on every return; its fresh time makes Cargo rebuild the package,
+        // and those above it, for the next control.
+        scratch::restore(&before)?;
+        let output = output?;
         let report = parse_report(&output);
         let mut problems = Vec::new();
         for name in harnesses {
@@ -2706,6 +2681,38 @@ warning: trailing semicolon in macro used in expression position
         }
         // A longer identifier is not the word.
         assert!(cfg_problems("p.rs", "let kani_like = 1; let pekani = 2;\n", false).is_empty());
+    }
+
+    /// A control's plant, then its restore, leave its file as it was before, and newer than the
+    /// plant: Cargo rebuilds it for the next control (TASKS item 204).
+    #[test]
+    fn a_plant_is_restored_as_it_was() {
+        let dir = target_dir().join(format!("kani-apply-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        let file = dir.join("src/lib.rs");
+        let original = "fn f() -> u8 {\n    1\n}\n";
+        fs::write(&file, original).unwrap();
+        let control = Control {
+            name: "test",
+            file: "src/lib.rs",
+            from: "    1\n",
+            to: "    2\n",
+            harnesses: &[],
+            expect: &[],
+        };
+        let before = apply(&control, &dir).unwrap();
+        let planted = fs::read_to_string(&file).unwrap();
+        let planted_at = fs::metadata(&file).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        scratch::restore(&before).unwrap();
+        let restored = fs::read_to_string(&file).unwrap();
+        let newer = fs::metadata(&file).unwrap().modified().unwrap() > planted_at;
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(
+            (planted.as_str(), restored.as_str(), newer),
+            ("fn f() -> u8 {\n    2\n}\n", original, true)
+        );
     }
 
     #[test]
