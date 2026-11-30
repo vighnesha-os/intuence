@@ -1416,6 +1416,33 @@ const CONTROLS: &[Control] = &[
         harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
         expect: &["a run refused changes nothing"],
     },
+    // TASKS item 197: `map` and `map_large` refuse a user page in the kernel half (H10). One
+    // control drops the check, one keeps it for 4 KiB pages only, one misses the half's first
+    // PML4 entry.
+    Control {
+        name: "map-takes-a-user-page-in-the-kernel-half",
+        file: PAGING,
+        from: "        // A user page in the kernel half would open the links above it to user mode (`next_table`\n        // sets USER on each), the kernel's own PML4 entries among them (TASKS item 197).\n        if attributes.user && virt >= 1 << 47 {\n            return Err(MapError::NonCanonical(virt));\n        }\n",
+        to: "",
+        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        expect: &["a user page in the kernel half is refused"],
+    },
+    Control {
+        name: "map-large-takes-a-user-page-in-the-kernel-half",
+        file: PAGING,
+        from: "        if attributes.user && virt >= 1 << 47 {\n",
+        to: "        if attributes.user && level == 0 && virt >= 1 << 47 {\n",
+        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        expect: &["a user page in the kernel half is refused"],
+    },
+    Control {
+        name: "map-takes-a-user-page-in-the-kernel-halfs-first-entry",
+        file: PAGING,
+        from: "        if attributes.user && virt >= 1 << 47 {\n",
+        to: "        if attributes.user && virt >= 0xFFFF_8080_0000_0000 {\n",
+        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        expect: &["a user page in the kernel half is refused"],
+    },
 ];
 
 /// The check Kani 0.68.0 reports for a panic whose message core formats at run time, as a
