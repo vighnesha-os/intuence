@@ -1376,6 +1376,15 @@ impl<R: Copy> RunQueue<R> {
         self.bal.cold = cold;
     }
 
+    /// The mark's TSC ([`RunQueue::mark`]): this processor's own TSC at its last tick that took
+    /// the balanced step, 0 before the first. Read only, under the queue's lock, on its own
+    /// processor (N10). Only "load balancing"'s kick case reads it, to place each wake-up after
+    /// its waker's own tick (TASKS item 207).
+    #[inline]
+    pub fn mark_tsc(&self) -> u64 {
+        self.bal.mark_tsc
+    }
+
     /// Sets the mark: this processor's own TSC, `now`; the occupied slots off the processor
     /// (ready, blocked or sleeping, and not running); and every slot's pass. Its own processor
     /// only, at its tick, after the queue's step. The threads judged not cache-hot stay so while
