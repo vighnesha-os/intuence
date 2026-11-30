@@ -10511,3 +10511,129 @@ No boot was run, since no kernel code changed (Q8). The records' commit, which c
 - **BreakPoint methods** could be compared once `acpiexec` can run without its debugger stopping. That is not this item.
 - **F2's open question** is for `origins-aml`'s owner.
 - **`ci-control/t162`** is kept until the coordinating session rules on run 4.
+
+### 215. The product's name is ORIGINS, everywhere (owner items 423 and 424; CLAUDE.md's header, §62, §84)
+
+Built on `claude/b13-lane-c-t215`, cut from `main` `a7e705f0` in lane C's worktree and merged with `main` at `f15329ea` and then at `abb61a54` (pull requests 98 and 94), as the first piece of batch 13. A committed rename, `cargo xtask rename-origins`, rewrites the old name as item 424's fifteen parts say, and a gate, `cargo xtask product-name-gate`, in `check`, holds the tree to it. The run is three commits: `76fabd7f` (the rename and what it says to regenerate), `2233f4bb` (`cargo fmt --all`) and `d737fb1d` (quotations kept as they stood, after part 13's review: below). A fourth, `9c8e50d1`, outside the run, fixes a defect the rename brought into the bench tool.
+
+**The contract and its rulings.** In the coordination notes (`t215-contract.md`, `t215-rulings.md`, 2026-11-30 and 2026-12-01). Q1 to Q16 as recommended, with the owner's items 425 to 429 accepted (pull request 95): ORIGINSFS's magic becomes `ORIGINSF` (item 427, ADR-0006 Amendment 1), the six-byte fields keep ORIGINS cut to six (item 428), and the logo's file is renamed with README's alt text "ORIGINS OS logo" while the image waits for the owner (item 429). CLAUDE.md 7.10 landed first, in its own records pull request (96).
+
+**What was built.**
+- **`developer-tools/xtask/src/product_name.rs`**, its rule table `product_name/table.rs` and its tests `product_name/tests.rs`. Hand-written matching over bytes, no new dependency.
+  - Each occurrence of the six letters, in any case, gets one verdict: not the name (English words, the new name), kept by an entry of the table, left for a person, or renamed with its kind. In order: English endings, marked regions (Markdown only), the table's kept entries (whole files, exact forms, a bare word in listed files), the judgement rule (after "of", after "Certificate", or after a capitalised word that opens nothing, unless the table has judged that context the product's), mangled symbols (their length prefix raised by one), the special forms, then the name itself.
+  - The table: 87 kept entries, each with its ruling; 20 hand fixes, exact replacements applied after the rename for what the rules cannot reach (lengths and paddings of test data, UCS-2 samples, README's alt text); part 14's dated notes on the archived directives and the hardware records; `framekernel/assets/initramfs.tar` rebuilt in place, its size unchanged. An entry or a fix that no longer applies fails the gate, so none outlives its reason.
+  - **`cargo xtask rename-origins [--root DIR] [--changed-since BASE] [--by-file] [--dry-run]`** and **`rename-origins --print FILE`**. It refuses a tree with uncommitted changes. Its report gives counts by kind and by entry; `--by-file` adds files and lines, which lane D never passes (Q1). `--changed-since` renames only what a branch changed, for each open branch's own run (part 15).
+  - **`cargo xtask product-name-gate [--root DIR]`,** in `check`: every occurrence in every tracked file and path is the new name, English, or kept, and every entry and fix still applies. In a copy that is not a checkout it reads every file, hidden directories but `.git` included.
+  - **The variables `xtask` reads** are refused at its entry under their old names, so a setting is never silently ignored. The guard asks each module that reads variables; the boot settings keep their names private (TASKS item 61's Q4) and answer only whether they read a name.
+- **The bench tool** (`latitude.py`) reads both prefixes (Q7): every reader matches a kept console as if it printed today's (`current()`), and the byte readers match either form in place (`both()`). A summary's "last line" is such a reading: it shows a kept console's prefix in today's form, so it is not a verbatim quote. The redacted log the tool writes keeps the console's own bytes.
+- **Tests that pinned a length or bytes made from the name** take the expected value from their own input, never from the code's output (the coordinating session's rule): onbf-pack's test ELF (`READ_ONLY_DATA`), the kernel's NVMe identify fixture (`SERIAL`), framebuffer glyph test and PS/2 sentence (a table of keys), and onbf-first's statement id (`ENTRY_ID`).
+
+**The run**, as `76fabd7f` made it in the final turn, its report:
+
+```text
+xtask: rename-origins: 9,020 occurrences renamed in 662 files; 21 paths renamed; 3,067 kept; 19 hand fixes; 17 notes; 27 marked regions (0 lines); 1,406 files read
+  left for a person's judgement, not renamed: 0
+  renamed, by kind:
+        134  the full name (part 5)
+         60  editions and components (part 2)
+         26  format expansions (part 6)
+        409  the possessive (part 3)
+        505  the short name (parts 1, 5)
+         86  ORIGINSFS (part 7)
+         42  the boot path (part 8)
+      1,694  boot log prefixes and their matchers (parts 8, 9)
+         10  part 13's labels
+        515  variables, constants and macros (part 9)
+      1,081  interface names and SDK modules (part 9)
+      4,257  crates, paths, generated and C names, flags, labels, tools (part 9)
+         14  mangled names (part 9)
+        119  the bare word in data and code (parts 5, 9)
+         26  the name in capitals in data (part 8)
+         42  the repository's old name (part 14, ruling Q11)
+  kept, by entry:
+          4  English (ruling Q10)
+          1  English: the provenance table's column (ruling Q10)
+         85  English: the system-call origin (ruling Q10)
+         26  ONBF's ML-DSA contexts (part 6, ruling Q4)
+         84  ONBF's role names (part 6, ruling Q4)
+         27  a marked region (ruling Q6)
+          5  another body's name (part 14)
+         25  git's remote (part 14)
+      1,197  machine output in the hardware records' logs (part 14)
+          1  refuses the old names, so a setting is never silently ignored
+         76  six-byte fields: ORIGINS cut to six (owner item 428)
+        935  the archived directives (part 14)
+        150  the bench fixture, a copy of rental G's console (part 14, ruling Q7)
+         84  the bench tool reads the kept consoles (ruling Q7)
+          2  the development machine's working folder (part 14)
+          2  the directive's line on the old name (part 4)
+          2  the licences' own text (ruling Q10)
+          5  the reference scripts' derivation labels and messages, which their committed vectors were made from
+         18  the rename's own record (ruling Q9)
+         64  the sheet's cells (part 14, ruling Q8)
+          4  the turn lock's variable, passed between trees before and after the rename, until TASKS 215 step 2
+          3  the turn lock, shared by trees before and after the rename, until TASKS 215 step 2
+        266  this table and its tests (ruling Q9)
+          1  vivo's product (part 14)
+  binary files that still hold the old name, for the steps below or the table: 2
+```
+
+The third commit renames 40 fewer occurrences and keeps 74 more (the table and its tests among them), and adds a hand fix: a fresh run of the script as it stands reports 8,980 occurrences renamed in 662 files, 21 paths, 3,141 kept, 20 hand fixes and 0 left for judgement, and its tree is the third commit's.
+
+- **Hand fixes (20):** the disk pattern's digits and unit (`blockcache.rs`, `disk.rs`); the VFS test's hostname length, read through `..`, partial read, and overwrite and gap (`vfs.rs`); the start record test's first argument and its padding, and its description (`runtime/abi`); the UCS-2 samples and §10's `wcslen` test (`uefi.rs`, `uefi_smoke.rs`, twice); the IPC proof's and the test fill's 16-byte texts (Q5, three); README's alt text (item 429); the echo and TCP proofs' boot markers and their two descriptions: the payloads name the product, so the run makes the network proofs' packets two bytes shorter, a 63-byte echo request and a 28-byte TCP payload (Q11; four); TASKS item 39's record of a digest the rename changed (F15, the third commit).
+- **Regenerated in the same commit:** the generated interface crates (`cargo xtask regenerate`); both interface locks recorded again (`oidl fingerprint --update`); the generator's reference (`seed_reference.py`, and its `--check`); the ONBF verify vectors (`make_fixture.py`, Q14); the N-version corpus's two signed inputs (`write_corpus_index`, Q15). `cargo metadata --locked --offline` is unchanged for both workspaces.
+- **Kept, among others:** ONBF's role names and signature contexts (Q4); the six-byte fields (item 428); the archived directives and the hardware records' machine output (part 14); git's remote and the working folder; another body's name, the certificate contributors sign (the DCO); the Ed25519 and ML-DSA reference scripts' derivation labels and messages, so that each committed vector file stays its script's output byte for byte (the coordinating session's ruling of 2026-12-01: format bytes of the vectors, as Q4). The third commit keeps the owner's quoted words (Q9), a record's quotation as it stood on its date (Q6), a build's recorded name beside the hash that name made, the PS/2 test's typed sentence, and the bench's data directory in the records that name it.
+
+**Part 13 (the labels).** ADR-0016 Amendment 3: the generator's two labels follow the name, with nothing else changed. OIDL's revision of 2026-11-30: the interface identifier's label, with every identifier, lock and generated crate made again.
+
+**Where it departs from the contract.**
+<!-- kept: verbatim, TASKS 215 -->
+- The turn lock's three files (`origin-xtask-turn.lock`, `.ticket`, `.queue`) and its variable (`ORIGIN_XTASK_LOCK_HELD`) keep their names until step 2 (below). A run inside an old tree's turn runs the new tree's `xtask` as its child, so everything the lock hands between processes must keep one name across the rename.
+<!-- /kept -->
+- The fixes the turns found, each ruled before the next turn: the bench record's reading (`83d4e5be`), the boot settings' names kept private (`0d45851f`), the gate's reading of a plain copy (`949f32a2`), the tests' expected values (`e86c741d`), the reference scripts' labels (`80a84be6`) and the system-call origin's field where it calls a method (`fefa6b94`).
+
+**The turns.** Every run, test and control under the machine's turn lock, on AC power with sleep prevented. Each turn stopped at its first failure, with no retry, and its commits were parked on a local branch of their own:
+- **Rehearsal 1** (`792de01d`): at `regenerate`, on the turn lock's variable (above). Fixed at `e296555b`.
+- **Rehearsal 2** (`a2c572fc`): at the module's tests: two tests written with the judgement rule had never run. Fixed at `46b31805`.
+- **Rehearsal 3** (`46b31805`): at the bench tool's tests: three had failed since `e4b4ee18` and `e9579929`, one of them a real fault in the record's reading. Fixed at `83d4e5be`; xtask's whole suite then found the boot settings' names made public (`0d45851f`).
+- **Rehearsal 4** (`0d45851f`): at control KE3: in a plain copy the gate skipped `.github/` and `.cargo/`. Fixed at `949f32a2`.
+- **The final run, first try** (`6f894077`, after `main` `abb61a54` was merged): in `check`, at `onbf-pack`. A survey of the renamed tree with `--no-fail-fast` found eight tests that pinned a length or bytes made from the name (`e86c741d`), and every committed generator was found to reproduce its file byte for byte, which the reference scripts' labels would have broken (`80a84be6`).
+- **Second try** (`80a84be6`): in `check`, at Clippy for the kernel's own target: a field access built only for that target (`fefa6b94`).
+- **The pre-flight at `fefa6b94`:** `check` passed on the renamed copy, and `boot-test` missed a marker: the run makes the kernel's network proofs' packets two bytes shorter, since their payloads name the product (Q11): the echo request is 63 bytes and the TCP payload 28, where the markers said 65 and 30 (`c02da78b`).
+- **Third try** (`c02da78b`): passed, below. Its run commit's message calls it the fourth try: it counts the script made for `fefa6b94`, which its pre-flight stopped before any turn.
+- **The third commit** (`d737fb1d`), ruled after that turn (option B): part 13's review found the run had rewritten the owner's quoted words in TASKS line 215, which Q9 keeps (F14), and left a dated digest beside a renamed library (F15). Two sweeps of the run's Markdown, one for quotations (2,440 occurrences inside quotes, blockquotes or code spans, judged against Q6 and Q9) and one for values tied to the old name (33 lines with a digest), found the rest. Its tree is a fresh run of `c02da78b` with the module change, made again by a second fresh run byte for byte. `check`, `boot-test` and `boot-matrix` stand on `2233f4bb`: the third commit changes the table, its tests and documents only, and CI runs them again on the pull request.
+- **The bench's fix** (`9c8e50d1`), the coordinating session's ruling: the run renamed the bench tool's directories, while the owner's token, key, ledger and staged images stay under the old names until the owner moves them. With only the old directories the tool refused a rental for want of a token, but told the owner to make a new one; followed, it would have read an empty ledger, and item 225's spend cap would have counted $0 of the $6.48 spent. It now refuses to start while either old directory exists, naming each move, and asks for a merge by hand where both exist: the cap counts only the new ledger.
+- **What the turns taught, ruled for this item:**
+  - After any change to the module, its tests run in a short turn before a heavy one.
+  - Before a heavy turn, the whole workspace's tests run with `--no-fail-fast`, the kernel's `--lib` and `--doc` with them, before the rename and again after it on a scratch copy; so do the fuzz harness's, the bench tool's and the public index's tests, and every generator whose output is committed is rerun and compared byte for byte.
+  - Host tests never build what is built only for the kernel's, the loader's or ring 3's target, so the pre-flight also runs `cargo xtask check` and `boot-test` on the renamed scratch copy, after the suites, the generators, the gate, the controls and determinism.
+  - A boot marker that pins a size cannot read the kernel's payload: a hand fix, applied after the rename, gives the new size.
+  - Quotations and recorded values in dated records are judged before the run, against Q6 and Q9: a quotation whose source was renamed follows it; the owner's words, a past text's words and a value made from the old name stay as they stood.
+
+**Evidence.**
+Every run in a turn on the Mac (`cargo xtask exclusive`), the tree clean at each start and end.
+- **The pre-flight at `c02da78b`** (2026-11-30, 19:24 to 19:52 UTC). Before the rename: the whole workspace (`--no-fail-fast`), the kernel's `--lib` and `--doc`, the loader, reserved memory, `onbf-first`, the fuzz harness, the bench tool (55 tests) and the public index (11) passed, and all ten generators and both `--check` runs gave their committed files byte for byte. After the rename, on a scratch copy: the same, and the gate (3,067 kept, by 62 entries), KN0, KE1 to KE9 each caught, determinism, `check` (1,073 s) and `boot-test` (11 of 11). Failures: 0.
+- **The final turn at `c02da78b`** (19:53 to 20:51 UTC): the run, matching the dry run; its two commits; fmt; Clippy; the module's 29 tests; the bench tool's; the generator's `--check`; a second run renaming nothing; the gate; KN0 and KE1 to KE9; determinism and a dirty tree refused; `check` (rc 0, 1,067 s, the N-version comparison agreed); `boot-test` (rc 0, 48 s); `boot-matrix` (rc 0, 2,253 s, every set, the kernel stacks' region at 29 distinct bases in 29 boots); a fresh export's `reproducible-gate` (rc 0, 65 s) and `reproducible-compare` (all 40 files the same bytes).
+- **After it** (20:51 to 20:58 UTC):
+  - **Byte for byte.** A fresh run of `c02da78b` (`main` `abb61a54` with the module and its fixes) in a new worktree gave the run's tree `a0964fbe55187ccdebad582036221e520fc531d8` and, after `cargo fmt --all`, `909f412724d91346fb8f4ef780f276b7983151ff`: those of `76fabd7f` and `2233f4bb`.
+  - `cargo xtask onbf-nversion --full`: agreed, its 102,995 disagreements every one listed.
+  - The issues dry run: 112 issues to create, each with the new marker and none with the old; the workflow names `vars.ORIGINS_ISSUES_APPLY`.
+  - `plant_faults.py`'s fault "seed: another label for a root", on a copy of `2233f4bb`: caught by 4 tests.
+- **The third commit and the bench's fix** (2026-12-01, 21:36 to 21:39 UTC, one turn). The module's 30 tests. Fresh run 1 of `c02da78b` with the module change (`d3965835`, a scratch commit) gave the tree `aee9730eaeff8bb13345f0b010408fb61ef6c5c6`, committed as `d737fb1d`; fresh run 2 gave the same tree, byte for byte. At the third commit the first side's diff from `abb61a54` kept its sha256 `2dfb9c42…`, and `second/`'s its `cb57fb4b…`; the module's tests, the gate and a second run renaming nothing passed. At `9c8e50d1`: fmt, Clippy, the bench tool's 59 tests, its plant (the check removed, all 4 of its tests fail), xtask's 684 tests (2 ignored), the 21 quick gates (3,146 kept, by 87 entries), a run renaming nothing, KN0 and KE1 to KE9. The tree clean at the end.
+- **The compression count** behind ADR-0016 Amendment 3's cost: from the code's lengths, and again while `seed_reference.py`'s own inputs ran through its HMAC, under the old labels and the new. Every case is unchanged (above in the amendment).
+- **The identifier scan** of the 22 commits from `abb61a54`, messages and added lines: every value of every pattern is already on `main` but the commits' trailer address, and the lines holding the account's name give the public repository's path.
+
+**Reviews.**
+- Part 13: one independent AI review of the cryptographic change (§59; contract §5), below. No person has reviewed it.
+- `second/`'s diff and the corpus's two signed inputs (Q15): lane D, an AI, accepted (the last section of `t215-rulings.md`). The diff, sha256 `cb57fb4b…`, renames four occurrences and keeps ONBF's role name (Q4). Each signed input differs in exactly four bytes (the signature's size, the body's length, key 3's text header and the inserted letter), new sha256 `82152700…` and `d538da66…`; both sides render the old and the new files, and the rename adds no disagreement.
+- The first side's diff (onbf-pack, the ONBF crates, onbf-sign and the N-version tests): the coordinating session, an AI, accepted. Its 256 line pairs: 246 differ by the name only, in 48 token changes, none a role name, a signature context or a magic; the other 10 are `e86c741d`'s test fixes and `make_fixture.py`'s vectors. sha256 `2dfb9c42…`, the same at the third commit.
+- The module, the table and the rest of the run: no person has reviewed them.
+
+**Part 13's review.** An AI reviewer that had not seen the build read `abb61a54..2233f4bb` with git only. No blocking finding: (a) only the labels' bytes changed; (b) the bounds hold, 97 and 46 of 128; (c) the reference is consistent with its tool, all nine values changing as they must; (d) the plant follows the new text; (e) every interface identifier changes with its library's name, and no layout, call number or wire format does. Its should-fix findings (R5's table, T1 to T16, the sheet's own heading, OIDL's revisions row with `.v1` kept, ADR-0016's header row) are made in these records, and its notes adopted. F12 and F13, gaps that predate this item, are TASKS 218 (a known-answer test pinning an interface identifier) and 219 (a planted fault on the processor's label), numbered by the coordinating session. F14 and F15 are the third commit's. No person has reviewed it.
+
+**Open.**
+- **Step 2 of this item:** the turn lock's three files and its variable are renamed together, in one small piece, once every open branch has run the script (part 15). Until then a tree that has not run it and one that has share one lock. After it, a tree that has not run the script would no longer exclude one that has, and its `exclusive` would give its children the old variable, so they would wait for their own parent, or be refused by the new guard.
+- **Part 10, outside the tree,** the owner's: the repository's description and topics, the logo's image, the published file index and the project board. The issue mirror's switch, the variable `ORIGINS_ISSUES_APPLY`, is set by the owner only after the run lands (item 425). Before the bench runs again, the owner moves <!-- kept: verbatim, TASKS 215 -->`~/.config/origin-bench/` and `~/.local/state/origin-bench/`<!-- /kept --> to their `origins-bench` names; until then the tool refuses to start, naming each move. The dated records keep the old directory, as written.
+- **TASKS 217, 218 and 219, numbered:** the document gate reads a different set of files in a plain copy than in a checkout (below); a known-answer test pinning an interface identifier (part 13's F12); a planted fault on the processor's label (F13). Lane C's, after TASKS 212 and 214.
+
+**The hand-over's question, answered from the code.** The document gate's lister (`documents::tracked_paths` and `tree_paths`) has one other user, the document gate itself. In a checkout it reads git's tracked files, `.github/` and `.cargo/` among them, and the branch's history. In a plain copy it walks the tree, skipping hidden directories, `target/` and `specifications/`, with no history, and still says every file in the tree was read. So a document or an archive under `.github/` or `.cargo/` would pass there. The other walkers call `collect_files` on the file system directly and read the same set in both. TASKS 217, numbered by the coordinating session.

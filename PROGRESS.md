@@ -1,6 +1,6 @@
 # ORIGINS OS progress
 
-**3.4% of 1,687 requirements are done.** Done is the only state that counts as complete.
+**3.4% of 1,688 requirements are done.** Done is the only state that counts as complete.
 
 A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of an accepted ADR.
 
@@ -9,10 +9,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | State | Requirements | Share |
 |---|--:|--:|
 | Done | 58 | 3.4% |
-| Built | 376 | 22.3% |
+| Built | 377 | 22.3% |
 | In progress | 275 | 16.3% |
 | Not started | 978 | 58.0% |
-| **Total** | **1,687** | **100.0%** |
+| **Total** | **1,688** | **100.0%** |
 
 ## What the states mean
 
@@ -28,7 +28,7 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Environment | Requirements |
 |---|--:|
 | The development host | 235 |
-| An emulator (QEMU) | 150 |
+| An emulator (QEMU) | 151 |
 | A virtual machine on a real processor | 284 |
 | Physical hardware | 0 |
 | No evidence yet | 1,018 |
@@ -43,7 +43,7 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M1. Bootable Framekernel | built | 55 | 1.8% | 92.7% | 3.7% | 1.8% |
 | M2. CPU and memory | built | 44 | 0.0% | 75.0% | 22.7% | 2.3% |
 | M3. SMP and scheduler | partial | 107 | 0.9% | 44.9% | 29.0% | 25.2% |
-| M4. Processes and IPC | partial | 140 | 0.7% | 69.3% | 17.1% | 12.9% |
+| M4. Processes and IPC | partial | 141 | 0.7% | 69.5% | 17.0% | 12.8% |
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
 | M6. Native runtime | not started | 125 | 0.0% | 11.2% | 28.8% | 60.0% |
 | M7. Native packaging | not started | 77 | 2.6% | 3.9% | 14.3% | 79.2% |
@@ -113,7 +113,7 @@ Each specification, standard and protocol the project relies on, with the requir
 | The Update Framework (TUF) 1.0.37 | 10 | 0.0% | 0.0% | 0.0% | 100.0% |
 | System V x86-64 psABI 1.0, at commit e1ce0983 of 2025-03-12 | 6 | 0.0% | 16.6% | 66.7% | 16.7% |
 | ELF generic ABI not pinned yet | 2 | 0.0% | 0.0% | 50.0% | 50.0% |
-| Secure Hash Standard (FIPS 180-4) FIPS 180-4 | 17 | 0.0% | 82.4% | 17.6% | 0.0% |
+| Secure Hash Standard (FIPS 180-4) FIPS 180-4 | 18 | 0.0% | 83.3% | 16.7% | 0.0% |
 | SHA-3 and SHAKE (FIPS 202) FIPS 202 | 1 | 0.0% | 0.0% | 100.0% | 0.0% |
 | ML-DSA (FIPS 204) FIPS 204 with NIST's errata | 1 | 0.0% | 0.0% | 100.0% | 0.0% |
 | SLH-DSA (FIPS 205) FIPS 205 | 0 | - | - | - | - |
@@ -123,10 +123,10 @@ Each specification, standard and protocol the project relies on, with the requir
 | Zstandard (RFC 8878) RFC 8878 | 1 | 0.0% | 0.0% | 0.0% | 100.0% |
 | IEEE 802.11 (Wi-Fi) 802.11-2024 with the 802.11be amendment | 1 | 0.0% | 0.0% | 0.0% | 100.0% |
 | Bluetooth Core 6.2 or later | 1 | 0.0% | 0.0% | 0.0% | 100.0% |
-| Deterministic random bit generators (NIST SP 800-90A) Rev. 1, June 2015 | 16 | 0.0% | 93.7% | 6.3% | 0.0% |
-| Entropy sources (NIST SP 800-90B) January 2018 | 15 | 0.0% | 93.3% | 6.7% | 0.0% |
-| Random bit generator constructions (NIST SP 800-90C) September 2025 | 15 | 0.0% | 93.3% | 6.7% | 0.0% |
-| HMAC (FIPS 198-1) July 2008 | 15 | 0.0% | 93.3% | 6.7% | 0.0% |
+| Deterministic random bit generators (NIST SP 800-90A) Rev. 1, June 2015 | 17 | 0.0% | 94.1% | 5.9% | 0.0% |
+| Entropy sources (NIST SP 800-90B) January 2018 | 16 | 0.0% | 93.7% | 6.3% | 0.0% |
+| Random bit generator constructions (NIST SP 800-90C) September 2025 | 16 | 0.0% | 93.7% | 6.3% | 0.0% |
+| HMAC (FIPS 198-1) July 2008 | 16 | 0.0% | 93.7% | 6.3% | 0.0% |
 | Ethernet (IEEE 802.3) not pinned yet | 1 | 0.0% | 0.0% | 100.0% | 0.0% |
 | IPv4 (RFC 791) and ICMP (RFC 792) RFC 791, RFC 792 | 2 | 0.0% | 0.0% | 100.0% | 0.0% |
 | IPv6 (RFC 8200) and ICMPv6 (RFC 4443) RFC 8200, RFC 4443 | 2 | 0.0% | 0.0% | 50.0% | 50.0% |
@@ -314,7 +314,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0013: What a failed boot proof means on a real machine | 9 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0014: ORIGINS Server is an edition of the same release, with the same native desktop | 10 | 0.0% | 0.0% | 0.0% | 100.0% |
 | ADR-0015: Every device standard, completely, through the SDK | 9 | 11.1% | 0.0% | 0.0% | 88.9% |
-| ADR-0016: The kernel's random-number generator | 14 | 0.0% | 92.9% | 7.1% | 0.0% |
+| ADR-0016: The kernel's random-number generator | 15 | 0.0% | 93.3% | 6.7% | 0.0% |
 | ADR-0017: Speculation and processor hardening | 13 | 0.0% | 61.5% | 0.0% | 38.5% |
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
@@ -1103,7 +1103,7 @@ Named in CLAUDE.md §43; the provenance table. §17 baseline: none. Implemented 
 </details>
 
 <details>
-<summary>SP-28. Secure Hash Standard (FIPS 180-4) FIPS 180-4: 17 requirements</summary>
+<summary>SP-28. Secure Hash Standard (FIPS 180-4) FIPS 180-4: 18 requirements</summary>
 
 Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origins-crypto`, `origins-random`, `onbf-verify`.
 
@@ -1123,6 +1123,7 @@ Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origins-crypto`
 | A16-R12: Cost | in progress |
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
+| A16-Am3: the generator's two labels follow the product's name | built |
 | S43-13: Create a native executable container with: Integrity checks. | in progress |
 | S59-14: The signature suite is Ed25519 + ML-DSA-65. Root, kernel and release keys use Ed25519 + ML-DSA-87. Both signatures must verify (ADR-0001). | in progress |
 | S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
@@ -1225,7 +1226,7 @@ Named in CLAUDE.md §17, §54. §17 baseline: S17-21. Implemented in: none yet.
 </details>
 
 <details>
-<summary>SP-38. Deterministic random bit generators (NIST SP 800-90A) Rev. 1, June 2015: 16 requirements</summary>
+<summary>SP-38. Deterministic random bit generators (NIST SP 800-90A) Rev. 1, June 2015: 17 requirements</summary>
 
 Named in CLAUDE.md §17, §59; ADR-0016. §17 baseline: S17-22. Implemented in: `origins-random`, `origins-frame`.
 
@@ -1245,13 +1246,14 @@ Named in CLAUDE.md §17, §59; ADR-0016. §17 baseline: S17-22. Implemented in: 
 | A16-R12: Cost | in progress |
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
+| A16-Am3: the generator's two labels follow the product's name | built |
 | S59-07: Require: Secure randomness. | built |
 | S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
 <details>
-<summary>SP-39. Entropy sources (NIST SP 800-90B) January 2018: 15 requirements</summary>
+<summary>SP-39. Entropy sources (NIST SP 800-90B) January 2018: 16 requirements</summary>
 
 Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origins-random`.
 
@@ -1271,12 +1273,13 @@ Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origi
 | A16-R12: Cost | in progress |
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
+| A16-Am3: the generator's two labels follow the product's name | built |
 | S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
 <details>
-<summary>SP-40. Random bit generator constructions (NIST SP 800-90C) September 2025: 15 requirements</summary>
+<summary>SP-40. Random bit generator constructions (NIST SP 800-90C) September 2025: 16 requirements</summary>
 
 Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origins-random`.
 
@@ -1296,12 +1299,13 @@ Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origi
 | A16-R12: Cost | in progress |
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
+| A16-Am3: the generator's two labels follow the product's name | built |
 | S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
 <details>
-<summary>SP-41. HMAC (FIPS 198-1) July 2008: 15 requirements</summary>
+<summary>SP-41. HMAC (FIPS 198-1) July 2008: 16 requirements</summary>
 
 Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origins-crypto`, `origins-random`.
 
@@ -1321,6 +1325,7 @@ Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origi
 | A16-R12: Cost | in progress |
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
+| A16-Am3: the generator's two labels follow the product's name | built |
 | S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
@@ -1707,7 +1712,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M1. Bootable Framekernel | 55 | 1 | 51 | 2 | 1 |
 | M2. CPU and memory | 44 | 0 | 33 | 10 | 1 |
 | M3. SMP and scheduler | 107 | 1 | 48 | 31 | 27 |
-| M4. Processes and IPC | 140 | 1 | 97 | 24 | 18 |
+| M4. Processes and IPC | 141 | 1 | 98 | 24 | 18 |
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
 | M6. Native runtime | 125 | 0 | 14 | 36 | 75 |
 | M7. Native packaging | 77 | 2 | 3 | 11 | 61 |
@@ -1765,7 +1770,7 @@ The milestone, feature-area and specification tables, with the number of require
 | The Update Framework (TUF) 1.0.37 | 10 | 0 | 0 | 0 | 10 |
 | System V x86-64 psABI 1.0, at commit e1ce0983 of 2025-03-12 | 6 | 0 | 1 | 4 | 1 |
 | ELF generic ABI not pinned yet | 2 | 0 | 0 | 1 | 1 |
-| Secure Hash Standard (FIPS 180-4) FIPS 180-4 | 17 | 0 | 14 | 3 | 0 |
+| Secure Hash Standard (FIPS 180-4) FIPS 180-4 | 18 | 0 | 15 | 3 | 0 |
 | SHA-3 and SHAKE (FIPS 202) FIPS 202 | 1 | 0 | 0 | 1 | 0 |
 | ML-DSA (FIPS 204) FIPS 204 with NIST's errata | 1 | 0 | 0 | 1 | 0 |
 | SLH-DSA (FIPS 205) FIPS 205 | 0 | 0 | 0 | 0 | 0 |
@@ -1775,10 +1780,10 @@ The milestone, feature-area and specification tables, with the number of require
 | Zstandard (RFC 8878) RFC 8878 | 1 | 0 | 0 | 0 | 1 |
 | IEEE 802.11 (Wi-Fi) 802.11-2024 with the 802.11be amendment | 1 | 0 | 0 | 0 | 1 |
 | Bluetooth Core 6.2 or later | 1 | 0 | 0 | 0 | 1 |
-| Deterministic random bit generators (NIST SP 800-90A) Rev. 1, June 2015 | 16 | 0 | 15 | 1 | 0 |
-| Entropy sources (NIST SP 800-90B) January 2018 | 15 | 0 | 14 | 1 | 0 |
-| Random bit generator constructions (NIST SP 800-90C) September 2025 | 15 | 0 | 14 | 1 | 0 |
-| HMAC (FIPS 198-1) July 2008 | 15 | 0 | 14 | 1 | 0 |
+| Deterministic random bit generators (NIST SP 800-90A) Rev. 1, June 2015 | 17 | 0 | 16 | 1 | 0 |
+| Entropy sources (NIST SP 800-90B) January 2018 | 16 | 0 | 15 | 1 | 0 |
+| Random bit generator constructions (NIST SP 800-90C) September 2025 | 16 | 0 | 15 | 1 | 0 |
+| HMAC (FIPS 198-1) July 2008 | 16 | 0 | 15 | 1 | 0 |
 | Ethernet (IEEE 802.3) not pinned yet | 1 | 0 | 0 | 1 | 0 |
 | IPv4 (RFC 791) and ICMP (RFC 792) RFC 791, RFC 792 | 2 | 0 | 0 | 2 | 0 |
 | IPv6 (RFC 8200) and ICMPv6 (RFC 4443) RFC 8200, RFC 4443 | 2 | 0 | 0 | 1 | 1 |

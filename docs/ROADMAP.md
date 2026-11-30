@@ -221,7 +221,7 @@ M4-1 rests on ADR-0005 G3 and G4, drafts to be decided again with step 5 and wit
 | A05-P1 to A05-A6, A05-B1, A05-B3, A05-C1 to A05-E1, A05-F1 to A05-F18 | ADR-0005's process ABI and IPC, as built and amended through events and ports and 64-bit handles |
 | A05-G3 to A05-G5, A05-G8 | Where thread and process creation start, which F2 above names; creators pay the kernel-wide bound; a provider accepts connections |
 | A11-N9 | The SDK is not a security boundary: the kernel checks everything |
-| A16-R1 to A16-R9, A16-R11 to A16-R13 | The kernel's random-number generator (ADR-0016), which every random placement in a process draws from |
+| A16-R1 to A16-R9, A16-R11 to A16-R13, A16-Am3 | The kernel's random-number generator (ADR-0016), which every random placement in a process draws from |
 | S18-05, S18-06, S18-17 | ADRs for IPC, the user process ABI, and speculation and processor hardening |
 | S28-08, S28-09, S28-15 | Copy-on-write, demand paging, out-of-memory handling |
 | S73-03, S73-05, S73-07 | Verus evaluated; object lifetimes and capability validation as proof targets |

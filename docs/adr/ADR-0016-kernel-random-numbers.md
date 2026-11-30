@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** by the owner on 2026-11-10, as proposed, with the recommended answer to each of the seven questions below: "Accept all" to questions 1 to 6, in the session that wrote this ADR (decision sheet items 146 to 151), and "Approve all six" to the downloads of question 7, earlier the same day (item 145). **Built** (tasks 18a and 18b, 2026-11-10 and 2026-11-11): the mechanism in `origins-crypto`; the policy in `origins-random`; the kernel's service with a generator on every processor; the loader's own generator, its two slides and boot info 0.6; the consumers on `main`; the Withdraw row; the gate on the two instructions. **Not built:** the loader's call to the firmware's random-number protocol (R10 step 1), the consumers that are not yet on `main`, and what the section "What was built" lists. **It has run under QEMU only**, on its software processor: nothing here has run on a real processor, and no figure it prints claims anything. **No human has reviewed it.** |
 | Decides | Decision item 113 and finding 8 of `docs/engineering/DESIGN_REVIEW_2026-11-10.md`; TASKS item 18. It carries out ADR-0013 Amendment 1 and the note of 2026-11-10 in ADR-0004 H3 |
-| Amendments | Amendment 1 (2026-11-11, decision item 166): the loader also hands over the value the kernel stacks' region is placed from; the secret area is 72 bytes. Amendment 2 (2026-11-11, decision item 188): T5's row says what a dry RDSEED costs a processor that has no healthy RDRAND; nothing is built. Both at the end of this document |
+| Amendments | Amendment 1 (2026-11-11, decision item 166): the loader also hands over the value the kernel stacks' region is placed from; the secret area is 72 bytes. Amendment 2 (2026-11-11, decision item 188): T5's row says what a dry RDSEED costs a processor that has no healthy RDRAND; nothing is built. Amendment 3 (2026-11-30, decision item 424, part 13): the generator's two labels follow the product's name. All three at the end of this document |
 | Changes accepted decisions | Three, each named where it happens and each recorded in the ADR it changes: ADR-0002 B4 (boot info 0.6, R10; item 147); ADR-0004 H3 (the firmware's generator is an addition and never a source of its own; two slides, two draws; R3, R10; items 147 and 148); ADR-0013's inventory (one row, which Amendment 1 already accepted; R8) |
 | Requires | CLAUDE.md P0, P1, §3, §4, §13, §14, §16 to §19, §24, §58, §59, §61, §72, §84; rules 14, 16, 17, 21, 35 |
 | Code | `security/crypto/src/hmac.rs`, `hmac_drbg.rs`, `wipe.rs`; `security/random/` (`origins-random`); `framekernel/frame/src/random.rs`; `boot/uefi/src/random.rs` and `main.rs`; `boot/info`; `developer-tools/xtask/src/mnemonics.rs` |
@@ -389,3 +389,28 @@ What that means, with the rules it rests on:
 **Migration.** None. No code, no interface and no boot line changes.
 
 **Threat model.** This amendment is a change to it: T5's row, and through it the reading of T7's bound.
+
+## Amendment 3 (Accepted, 2026-11-30): the generator's two labels follow the product's name
+
+**Status: Accepted by the owner on 2026-11-30, as part 13 of decision item 424, which names these two labels (the decision sheet's "The product is ORIGINS (items 423 and 424)"). Built by TASKS item 215.** It changes the text of two fixed labels and nothing else.
+
+**Why.** The product is ORIGINS. The fixed label in each generator's personalization string (R5's table) named the product by its old name.
+
+**The decision.**
+
+- `ROOT_LABEL` is "ORIGINS OS random root, 1" (25 bytes) and `PROCESSOR_LABEL` is "ORIGINS OS random processor, 1" (30 bytes), each a byte longer than before, in `security/random/src/seed.rs` and in the tests that build the same strings (`src/tests/start.rs`).
+- How values are derived does not change, but every value derived from these inputs does. The seeding, the reseeding and the health tests do not change. Neither does what the labels are for: a label tells a root's or a processor's first seed from anything else those bytes could be. The two new labels share their first 18 bytes and differ at the 19th, and neither is a prefix of the other.
+- The bounds the code asserts on the seed area's head (`HEAD`, 128 bytes) still hold: 25 + 8 + 64 ≤ 128 for a root's label, time-stamp counter and extra bytes, and 30 + 16 ≤ 128 for a processor's label, index and time-stamp counter.
+- The reference the tests compare against, `src/testdata/seed_reference.txt`, was written again by its tool, `tools/seed_reference.py`, which builds each input independently and computes HMAC_DRBG with `security/crypto/tools/hmac_drbg_reference.py` (Python's `hmac` and `hashlib`); its copy of the labels' text is the code's. Its `--check` passes. The planted fault "seed: another label for a root" in `tools/plant_faults.py` follows the new text and is still caught.
+
+**The alternative not chosen.** Keep the old labels as format bytes, as ONBF's signature contexts are kept (TASKS item 215, ruling Q4). Item 424's part 13 names these labels for the change, and they are no format: no file, signature or message carries them.
+
+**Trade-offs.** Every value a boot derives changes with the labels, as it changes from boot to boot anyway. The tests' reference changes with them, which is why it is written by its tool and checked.
+
+**Migration.** None. No interface, boot line or stored format changes.
+
+**Threat model.** Unchanged (T1 to T16 as they stand). The labels separate the generators' inputs; their bytes are public and carry no secret. T13 holds: a label's length is public and fixed. T14 holds: no boot line prints a label.
+
+**Performance cost.** None, by construction. The labels are hashed only when a generator is instantiated: the root's once a boot, and each processor's as it starts (`write_root_head` and `write_processor_head` are called only from the two instantiation paths); requests and reseeds hash no head. Each label is one byte longer, and the count of SHA-512 compressions does not change in any case, because the added byte crosses no 128-byte block boundary: each HMAC over the seed material (the key block, V, the separator byte, the entropy input, the nonce and the personalization string, with the padding and the 16-byte length) is 131 blocks for a root with two healthy instructions and the extra bytes, 130 without them, 67 for a root with one healthy instruction with or without them, and 131, 67 or 3 for a processor with two, one or no full regions, before and after; an instantiation is 272, 270, 144, 144, 272, 144 or 16 compressions in the same cases. Two counts agree on this: one from the code's lengths, and one taken while `seed_reference.py`'s own inputs ran through its HMAC (TASKS item 215's entry). The only work added is copying one more byte into the head, once for each instantiation. CL24 and CL25 are unchanged.
+
+**Review.** One independent AI reviewer read the change, as TASKS item 215's contract (§5) and CLAUDE.md §59 ask: no blocking finding; what it found and what was done is in TASKS item 215's entry. No person has reviewed it.
