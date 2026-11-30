@@ -39,6 +39,10 @@
 //!   reports the alias node itself, by design: a namespace walk that followed aliases would count
 //!   each target twice. So its target and its type are compared inside AML instead, by the
 //!   evaluations of the oracle's own `namespace` block (F3).
+//! - **An evaluation that reaches a `BreakPoint` is left out** (Q-D, 2026-11-30), and its name is
+//!   not given to `acpiexec`: as a debugger, it stops there and refuses the rest of its batch.
+//!   ACPI 6.6 §19.6.9 makes `BreakPoint` a Noop outside a debugger, so these could be compared
+//!   once `acpiexec` can run without stopping at one.
 //!
 //! **The blocks** (Q1, and the coordinating session's ruling of 2026-11-29 on it, option A) are
 //! made here and on the runner, never committed:
@@ -139,13 +143,15 @@ fn all_blocks() -> (Vec<Block>, String) {
         let own = blocks.len();
         let (cases, failed) = semantics_blocks();
         let note = format!(
-            "{own} of the oracle's own and {} of semantics.rs's cases, whose checks passed under \
-             the case host but for {}",
+            "{own} of the oracle's own and {} of semantics.rs's cases, {}",
             cases.len(),
             if failed.is_empty() {
-                "none".to_string()
+                "whose checks all passed under the case host".to_string()
             } else {
-                failed.join(", ")
+                format!(
+                    "whose checks passed under the case host but for {}",
+                    failed.join(", ")
+                )
             }
         );
         blocks.extend(cases);
@@ -229,7 +235,8 @@ fn own_blocks() -> Vec<Block> {
                 scope("\\_SB", &[device("D1", &[name("V", byte(4))])]),
                 power_resource("PR0", 0, 0, &[]),
                 thermal_zone("TZ0", &[]),
-                // `ObjectType` of an alias, which §19.6.97 gives as its base object's (finding F3).
+                // `ObjectType` of an alias, which §19.6.97 gives as its base object's
+                // (finding F3).
                 returns("OT0", object_type(nm("AL0"))),
             ],
             &["\\_SB.D1.V", "AL0", "BFB0", "OT0"],
@@ -513,6 +520,11 @@ enum Touch {
     Region,
     /// A table `LoadTable` or `DataTableRegion` asked for.
     Table,
+    /// A `BreakPoint`. ACPI 6.6 §19.6.9 makes it enter the AML debugger, and a Noop in an
+    /// interpreter that is not one. `acpiexec` is a debugger: it stops there and refuses the rest
+    /// of its batch (the second control run). So an evaluation that reaches one is the debugger's,
+    /// not compared, and `write` keeps its name out of what `acpiexec` is given (the ruling Q-D).
+    Breakpoint,
 }
 
 impl Touch {
@@ -520,31 +532,36 @@ impl Touch {
         match self {
             Self::Region => "region",
             Self::Table => "table",
+            Self::Breakpoint => "breakpoint",
         }
     }
 }
 
 /// Origin's host for the comparison: it refuses every region access and every table request, as
-/// the kernel's boot proof's host does (Q4), and counts each. It grants the Global Lock, as that
-/// host does. Its clock is a count, 1 µs a reading, so that the same block gives the same results.
+/// the kernel's boot proof's host does (Q4), and counts each, and each `BreakPoint`. It grants
+/// the Global Lock, as that host does. Its clock is a count, 1 µs a reading, so that the same
+/// block gives the same results.
 #[derive(Debug, Default)]
 struct OracleHost {
     clock: u64,
     regions: u64,
     tables: u64,
+    breakpoints: u64,
 }
 
 impl OracleHost {
-    const fn counts(&self) -> (u64, u64) {
-        (self.regions, self.tables)
+    const fn counts(&self) -> (u64, u64, u64) {
+        (self.regions, self.tables, self.breakpoints)
     }
 
-    /// What it refused since [`OracleHost::counts`] gave `before`.
-    const fn touched_since(&self, before: (u64, u64)) -> Option<Touch> {
+    /// What it refused, or met, since [`OracleHost::counts`] gave `before`.
+    const fn touched_since(&self, before: (u64, u64, u64)) -> Option<Touch> {
         if self.regions > before.0 {
             Some(Touch::Region)
         } else if self.tables > before.1 {
             Some(Touch::Table)
+        } else if self.breakpoints > before.2 {
+            Some(Touch::Breakpoint)
         } else {
             None
         }
@@ -607,6 +624,10 @@ impl Host for OracleHost {
 
     fn debug(&mut self, _text: &[u8]) {}
 
+    fn breakpoint(&mut self) {
+        self.breakpoints = self.breakpoints.saturating_add(1);
+    }
+
     fn report(&mut self, _report: &Report<'_>) {}
 
     fn table(
@@ -662,6 +683,7 @@ impl Results {
             Load::Failed => "load failed\n",
             Load::LeftOut(Touch::Region) => "load left-out region\n",
             Load::LeftOut(Touch::Table) => "load left-out table\n",
+            Load::LeftOut(Touch::Breakpoint) => "load left-out breakpoint\n",
         });
         for (path, kind) in &self.names {
             let _ = writeln!(out, "name {path} {kind}");
@@ -677,15 +699,30 @@ impl Results {
         out
     }
 
-    /// How many evaluations were left out, as they touched a region and as they asked for a table.
-    fn left_out(&self) -> (usize, usize) {
+    /// How many evaluations were left out: as they touched a region, as they asked for a table,
+    /// and as they reached a `BreakPoint`.
+    fn left_out(&self) -> (usize, usize, usize) {
         let count = |t: Touch| {
             self.evals
                 .iter()
                 .filter(|(_, e)| *e == Eval::LeftOut(t))
                 .count()
         };
-        (count(Touch::Region), count(Touch::Table))
+        (
+            count(Touch::Region),
+            count(Touch::Table),
+            count(Touch::Breakpoint),
+        )
+    }
+
+    /// The names to give `acpiexec`: each evaluated name but those that reached a `BreakPoint`,
+    /// at which it would stop.
+    fn acpiexec_names(&self) -> Vec<&str> {
+        self.evals
+            .iter()
+            .filter(|(_, e)| *e != Eval::LeftOut(Touch::Breakpoint))
+            .map(|(p, _)| p.as_str())
+            .collect()
     }
 }
 
@@ -878,12 +915,12 @@ fn write(dir: &Path) -> Result {
     }
     fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let (blocks, note) = all_blocks();
-    let (mut evals, mut regions, mut tables) = (0, 0, 0);
+    let (mut evals, mut regions, mut tables, mut breakpoints) = (0, 0, 0, 0);
     for (k, block) in blocks.iter().enumerate() {
         let stem = format!("{:02}-{}", k + 1, block.slug);
         let table = block.table();
         let results = run_origin(&table, &block.names).map_err(|e| format!("{stem}: {e}"))?;
-        let mut names = block.names.join("\n");
+        let mut names = results.acpiexec_names().join("\n");
         names.push('\n');
         for (file, bytes) in [
             (format!("{stem}.aml"), table),
@@ -893,15 +930,16 @@ fn write(dir: &Path) -> Result {
             let path = dir.join(file);
             fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         }
-        let (r, t) = results.left_out();
+        let (r, t, b) = results.left_out();
         evals += results.evals.len();
         regions += r;
         tables += t;
+        breakpoints += b;
     }
     println!(
         "xtask: aml-oracle: {} blocks written to {} ({note}), with origin-aml's results: {evals} \
-         evaluations, of which {regions} are left out as they touched a region and {tables} as \
-         they asked for a table",
+         evaluations, of which {regions} are left out as they touched a region, {tables} as they \
+         asked for a table and {breakpoints} as they reached a BreakPoint",
         blocks.len(),
         dir.display()
     );
@@ -925,6 +963,7 @@ fn parse_origin(text: &str) -> std::result::Result<Results, String> {
         Some("load failed") => Load::Failed,
         Some("load left-out region") => Load::LeftOut(Touch::Region),
         Some("load left-out table") => Load::LeftOut(Touch::Table),
+        Some("load left-out breakpoint") => Load::LeftOut(Touch::Breakpoint),
         other => return Err(format!("its second line is not a load: {other:?}")),
     };
     let (mut names, mut evals) = (Vec::new(), Vec::new());
@@ -946,6 +985,7 @@ fn parse_origin(text: &str) -> std::result::Result<Results, String> {
                 "failed" => Eval::Failed,
                 "left-out region" => Eval::LeftOut(Touch::Region),
                 "left-out table" => Eval::LeftOut(Touch::Table),
+                "left-out breakpoint" => Eval::LeftOut(Touch::Breakpoint),
                 value => Eval::Value(value.to_string()),
             };
             evals.push((path.to_string(), eval));
@@ -1003,20 +1043,28 @@ impl Kind {
     }
 }
 
-/// Table 19.36's code for each type name the control run's namespaces showed, but `Alias`.
+/// Table 19.36's code for each type name the control runs' namespaces showed, but `Alias`.
+///
+/// Two are the oracle's mapping, each shown by an evaluation both interpreters agree on (the
+/// second control run, run 46333130433):
+/// - `BankField` and `IndexField` are field units, 5, the table's only field type: `ObjectType`
+///   of a bank field gives 5 on both sides (`regions-and-fields`'s `FT`);
+/// - `Processor` is 12, which ACPI 6.6's table marks reserved: `ObjectType` of a Processor gives
+///   12 on both sides (`sizes-and-types`'s `YB`).
 fn type_code(name: &str) -> Option<u64> {
     Some(match name {
         "Integer" => 1,
         "String" => 2,
         "Buffer" => 3,
         "Package" => 4,
-        "RegionField" => 5,
+        "RegionField" | "BankField" | "IndexField" => 5,
         "Device" => 6,
         "Event" => 7,
         "Method" => 8,
         "Mutex" => 9,
         "Region" => 10,
         "Power" => 11,
+        "Processor" => 12,
         "Thermal" => 13,
         "BufferField" => 14,
         _ => return None,
@@ -1034,12 +1082,13 @@ struct Acpiexec {
     evals: Vec<(String, Eval)>,
 }
 
-/// One node line of `acpiexec`'s namespace: its depth, name segment, type name and owner id.
-/// The address between the type and the owner must be there, and is not kept.
+/// One node line of `acpiexec`'s namespace: its depth, name segment, type name, address and
+/// owner id. The address is how `acpiexec` names the node a reference inside a Package refers to.
 struct NodeLine<'a> {
     depth: usize,
     seg: &'a str,
     kind: &'a str,
+    address: &'a str,
     owner: &'a str,
 }
 
@@ -1048,7 +1097,7 @@ fn node_line(line: &str) -> Option<NodeLine<'_>> {
     let depth = words.next()?.parse().ok()?;
     let seg = words.next().filter(|s| s.len() == 4)?;
     let kind = words.next()?;
-    words.next().filter(|a| a.starts_with("0x"))?;
+    let address = words.next().filter(|a| a.starts_with("0x"))?;
     let owner = words
         .next()
         .filter(|o| o.len() == 3 && o.bytes().all(|b| b.is_ascii_hexdigit()))?;
@@ -1056,6 +1105,7 @@ fn node_line(line: &str) -> Option<NodeLine<'_>> {
         depth,
         seg,
         kind,
+        address,
         owner,
     })
 }
@@ -1105,6 +1155,11 @@ fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec,
         };
         made.insert(path.clone(), kind);
     }
+    // Every listed node, ACPICA's own among them, by its address, for references in dumps.
+    let paths: BTreeMap<&str, &str> = nodes
+        .iter()
+        .map(|(path, n)| (n.address, path.as_str()))
+        .collect();
     let mut evals = Vec::new();
     let mut at = end;
     for path in names {
@@ -1125,7 +1180,7 @@ fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec,
                 .trim();
             at += 1;
             if line.starts_with(&returned) {
-                break Eval::Value(dump(&lines, &mut at, 2)?);
+                break Eval::Value(dump(&lines, &mut at, 2, &paths)?);
             } else if line.starts_with(&failed) {
                 break Eval::Failed;
             } else if line == nothing {
@@ -1147,7 +1202,12 @@ fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec,
 ///
 /// An Integer is given whole. Origin's side gives it at the block's width (Q3), so one of
 /// `acpiexec`'s wider than that width differs, and is never masked into agreeing.
-fn dump(lines: &[&str], at: &mut usize, indent: usize) -> std::result::Result<String, String> {
+fn dump(
+    lines: &[&str],
+    at: &mut usize,
+    indent: usize,
+    paths: &BTreeMap<&str, &str>,
+) -> std::result::Result<String, String> {
     let pad = " ".repeat(indent);
     let line = lines
         .get(*at)
@@ -1234,7 +1294,7 @@ fn dump(lines: &[&str], at: &mut usize, indent: usize) -> std::result::Result<St
             .get(*at)
             .is_some_and(|l| l.strip_prefix(&inner).is_some_and(|b| b.starts_with('[')))
         {
-            items.push(dump(lines, at, indent + 2)?);
+            items.push(dump(lines, at, indent + 2, paths)?);
         }
         let n = items.len();
         if count.parse::<usize>().ok() != Some(n)
@@ -1248,6 +1308,23 @@ fn dump(lines: &[&str], at: &mut usize, indent: usize) -> std::result::Result<St
     }
     if body.starts_with("[Null Object]") {
         return Ok("uninit".to_string());
+    }
+    // A reference inside a Package: `[Object Reference] = ADDRESS <Node> …`, naming the node by
+    // its address in the namespace listing (the second control run). An address the listing does
+    // not hold is refused, never passed (the ruling on P3). Any other form is kept as printed
+    // below.
+    if let Some(v) = body.strip_prefix("[Object Reference] = ") {
+        let mut words = v.split_whitespace();
+        if let (Some(address), Some("<Node>")) = (words.next(), words.next()) {
+            return paths.get(address).map_or_else(
+                || {
+                    Err(format!(
+                        "a reference to a node the namespace does not list: {line}"
+                    ))
+                },
+                |path| Ok(format!("ref {path}")),
+            );
+        }
     }
     // A kind the control run did not show: kept as `acpiexec` printed it, with anything indented
     // under it, so that it shows as a disagreement instead of passing.
@@ -1320,6 +1397,146 @@ const LISTED: &[Listed] = &[
         origin: "int 0x1",
         acpiexec: "int 0x20260930",
     },
+    Listed {
+        finding: "F1",
+        block: "constants",
+        aspect: Aspect::Eval,
+        path: "\\C7__",
+        origin: "int 0x1",
+        acpiexec: "int 0x20260930",
+    },
+    // A Device returned by name. It rests on no plain text of ACPI 6.6: Return's argument is a
+    // `TermArg => DataRefObject` (§19.2, §20.2.5.3), and a Device is neither data nor a
+    // reference. Origin's reading: a reference to it. ACPICA's: the Device object, which its own
+    // Store refuses (`R1`). Whether the reference reading is intended is an open question for
+    // `origin-aml`'s owner.
+    Listed {
+        finding: "F2",
+        block: "data",
+        aspect: Aspect::Eval,
+        path: "\\R0__",
+        origin: "ref \\DV0_",
+        acpiexec: "failed",
+    },
+    Listed {
+        finding: "F2",
+        block: "data",
+        aspect: Aspect::Eval,
+        path: "\\R1__",
+        origin: "int 0x6",
+        acpiexec: "failed",
+    },
+    Listed {
+        finding: "F2",
+        block: "load-time-code-and-multi-segment-names",
+        aspect: Aspect::Eval,
+        path: "\\MN1_",
+        origin: "ref \\_SB_.D1__",
+        acpiexec: "failed",
+    },
+    // `RefOf`'s result, which `acpiexec`'s evaluate cannot report: its evaluation interface's
+    // limit. ACPI 6.6 §19.6.120 allows the reference.
+    Listed {
+        finding: "F4",
+        block: "data",
+        aspect: Aspect::Eval,
+        path: "\\R2__",
+        origin: "ref \\DV0_",
+        acpiexec: "failed",
+    },
+    // A Device concatenated is "[Device]" (ACPI 6.6 Table 19.31): Origin right.
+    Listed {
+        finding: "F5",
+        block: "concatenation",
+        aspect: Aspect::Eval,
+        path: "\\K5__",
+        origin: "str \"x[Device]\"",
+        acpiexec: "str \"x[Device Object]\"",
+    },
+    Listed {
+        finding: "F5",
+        block: "concatenation",
+        aspect: Aspect::Eval,
+        path: "\\K6__",
+        origin: "str \"[Device]y\"",
+        acpiexec: "str \"[Device Object]y\"",
+    },
+    // ConcatenateResTemplate's new end tag: Origin computes its checksum (§19.6.13), ACPICA writes
+    // zero, which §6.4.2.9 treats as a checksum that succeeded. Both valid.
+    Listed {
+        finding: "F6",
+        block: "concatenation",
+        aspect: Aspect::Eval,
+        path: "\\K7__",
+        origin: "buf [22 01 00 47 01 02 03 04 05 06 07 79 01]",
+        acpiexec: "buf [22 01 00 47 01 02 03 04 05 06 07 79 00]",
+    },
+    Listed {
+        finding: "F6",
+        block: "concatenation",
+        aspect: Aspect::Eval,
+        path: "\\K9__",
+        origin: "buf [79 87]",
+        acpiexec: "buf [79 00]",
+    },
+    // A Store into `DerefOf (RefOf (IR0))`. The grammar decides: Store's target is a SuperName, and
+    // `DerefOf` is one of its forms (§20.2.2, §20.2.5.4). Origin right.
+    Listed {
+        finding: "F7",
+        block: "references",
+        aspect: Aspect::Eval,
+        path: "\\RA__",
+        origin: "int 0x1",
+        acpiexec: "failed",
+    },
+    // SizeOf of an Integer is a fatal run-time error (ACPI 6.6 §19.6.126): Origin right.
+    Listed {
+        finding: "F8",
+        block: "sizes-and-types",
+        aspect: Aspect::Eval,
+        path: "\\S4__",
+        origin: "failed",
+        acpiexec: "int 0x8",
+    },
+    // ObjectType of `\_SB`, a typeless predefined scope, is 0 (ACPI 6.6 §19.6.97): Origin right.
+    Listed {
+        finding: "F9",
+        block: "sizes-and-types",
+        aspect: Aspect::Eval,
+        path: "\\YG__",
+        origin: "int 0x0",
+        acpiexec: "int 0x6",
+    },
+    // An 8-bit CreateField field reads as an Integer (ACPI 6.6 §19.3.5.7, Table 19.7): Origin
+    // right.
+    Listed {
+        finding: "F10",
+        block: "buffer-fields",
+        aspect: Aspect::Eval,
+        path: "\\G3__",
+        origin: "int 0xf",
+        acpiexec: "buf [0f]",
+    },
+    // ObjectType of a field in a GenericSerialBus region is FieldUnit, 5 (§19.6.97, Table 19.36),
+    // with no access: Origin right. ACPICA reports the node uninitialized.
+    Listed {
+        finding: "F11",
+        block: "regions-and-fields-read-and-written-thro",
+        aspect: Aspect::Eval,
+        path: "\\FT2_",
+        origin: "int 0x5",
+        acpiexec: "failed",
+    },
+    // `\_OS` names the operating system (ACPI 6.6 §5.7.3): Origin's is owner item 315's. Both
+    // valid.
+    Listed {
+        finding: "F12",
+        block: "predefined-objects",
+        aspect: Aspect::Eval,
+        path: "\\O4__",
+        origin: "str \"Origin OS\"",
+        acpiexec: "str \"Microsoft Windows NT\"",
+    },
 ];
 
 /// What one block's comparison counted.
@@ -1335,6 +1552,7 @@ struct Tally {
     evals_agree: usize,
     left_region: usize,
     left_table: usize,
+    left_breakpoint: usize,
 }
 
 impl Tally {
@@ -1348,6 +1566,7 @@ impl Tally {
         self.evals_agree += o.evals_agree;
         self.left_region += o.left_region;
         self.left_table += o.left_table;
+        self.left_breakpoint += o.left_breakpoint;
     }
 }
 
@@ -1426,6 +1645,7 @@ fn compare_block(
         match eval {
             Eval::LeftOut(Touch::Region) => t.left_region += 1,
             Eval::LeftOut(Touch::Table) => t.left_table += 1,
+            Eval::LeftOut(Touch::Breakpoint) => t.left_breakpoint += 1,
             _ => {
                 let theirs = acpi
                     .evals
@@ -1529,7 +1749,7 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
                             t.names,
                             t.evals_agree,
                             t.evals,
-                            t.left_region + t.left_table
+                            t.left_region + t.left_table + t.left_breakpoint
                         )
                     }
                 );
@@ -1571,11 +1791,12 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
             l.acpiexec
         );
     }
-    let left = total.left_region + total.left_table;
+    let left = total.left_region + total.left_table + total.left_breakpoint;
     println!(
         "xtask: aml-oracle: {} blocks, {} left out; loads agree in {}; names: {} compared, {} \
          agree; evaluations: {} compared, {} agree, {} differ ({} listed), and {left} left out \
-         ({} as they touched a region, {} as they asked for a table)",
+         ({} as they touched a region, {} as they asked for a table, {} as they reached a \
+         BreakPoint)",
         total.blocks,
         total.blocks_left_out,
         total.loads_agree,
@@ -1588,11 +1809,13 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
             .filter(|d| d.aspect == Aspect::Eval && listed_as(d, listed).is_some())
             .count(),
         total.left_region,
-        total.left_table
+        total.left_table,
+        total.left_breakpoint
     );
     if left > total.evals {
         println!(
-            "xtask: aml-oracle: a limit: more evaluations were left out ({left}) than compared ({})",
+            "xtask: aml-oracle: a limit: more evaluations were left out ({left}) than compared \
+             ({})",
             total.evals
         );
     }
@@ -1657,7 +1880,7 @@ mod tests {
         assert_eq!(r.load, Load::Loaded);
         assert_eq!(*eval_of(&r, "\\RD__"), Eval::LeftOut(Touch::Region));
         assert_eq!(*eval_of(&r, "\\PL__"), Eval::Value("int 0x7".into()));
-        assert_eq!(r.left_out(), (1, 0));
+        assert_eq!(r.left_out(), (1, 0, 0));
     }
 
     #[test]
@@ -1679,7 +1902,24 @@ mod tests {
             &["LT"],
         );
         assert_eq!(*eval_of(&r, "\\LT__"), Eval::LeftOut(Touch::Table));
-        assert_eq!(r.left_out(), (0, 1));
+        assert_eq!(r.left_out(), (0, 1, 0));
+    }
+
+    #[test]
+    fn an_evaluation_that_reached_a_breakpoint_is_left_out_and_not_given_to_acpiexec() {
+        let r = origin(
+            IntegerWidth::Bits64,
+            vec![
+                encode::method("BP", 0, &[breakpoint(), ret(one())]),
+                returns("PL", byte(7)),
+            ],
+            &["BP", "PL"],
+        );
+        assert_eq!(*eval_of(&r, "\\BP__"), Eval::LeftOut(Touch::Breakpoint));
+        assert_eq!(*eval_of(&r, "\\PL__"), Eval::Value("int 0x7".into()));
+        assert_eq!(r.left_out(), (0, 0, 1));
+        assert_eq!(r.acpiexec_names(), ["\\PL__"]);
+        assert_eq!(ok(parse_origin(&r.render())), r);
     }
 
     #[test]
@@ -1876,6 +2116,7 @@ ACPI Namespace (from Namespace Root):
  0  SX__ String       0x0000000000001800 001 Len 03 "a"b"
  0  MX__ Method       0x0000000000001900 001 (more)
  0  QX__ Processor    0x0000000000002100 001
+ 0  BK__ BankField    0x0000000000002200 001 (more)
 
 Namespace node count: 9
 
@@ -1894,12 +2135,13 @@ Evaluation of \BX__ returned object 0x0000000000003000, external buffer length 3
 
 Evaluating \PX__
 Evaluation of \PX__ returned object 0x0000000000003000, external buffer length 98
-  [Package] Contains 3 Elements:
+  [Package] Contains 4 Elements:
     [Integer] = 0000000000000001
     [Package] Contains 2 Elements:
       [Null Object] (Type=0)
       [Buffer] Length 01 =     0000: 09                                               // .
     [String] Length 00 = ""
+    [Object Reference] = 0x0000000000001300 <Node>            Name DX__ Device
 
 Evaluating \FX__
 (an error report the parser does not read)
@@ -1930,9 +2172,10 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             names,
             [
                 ("\\AX__", &Kind::Alias),
+                ("\\BK__", &Kind::Code(5)),
                 ("\\IX__", &Kind::Code(1)),
                 ("\\MX__", &Kind::Code(8)),
-                ("\\QX__", &Kind::Shown("Processor".into())),
+                ("\\QX__", &Kind::Code(12)),
                 ("\\SX__", &Kind::Code(2)),
                 ("\\_SB_.DX__", &Kind::Code(6)),
                 ("\\_SB_.DX__.VX__", &Kind::Code(1)),
@@ -1954,7 +2197,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 ),
                 (
                     "\\PX__",
-                    "pkg [int 0x1, pkg [uninit, buf [09]], str \"\"]".to_string()
+                    "pkg [int 0x1, pkg [uninit, buf [09]], str \"\", ref \\_SB_.DX__]".to_string()
                 ),
                 ("\\FX__", "failed".to_string()),
                 ("\\NX__", "nothing".to_string()),
@@ -1992,7 +2235,12 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             &names
         ));
         assert!(refused(
-            SHOWN.replace("Contains 3 Elements", "Contains 4 Elements"),
+            SHOWN.replace("Contains 4 Elements", "Contains 5 Elements"),
+            &names
+        ));
+        // A reference to an address the listing does not hold is refused.
+        assert!(refused(
+            SHOWN.replace("= 0x0000000000001300 <Node>", "= 0x0000000000009999 <Node>"),
             &names
         ));
         // No line saying the table loaded is a failed load.
@@ -2201,11 +2449,12 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn compare_passes_on_agreement_and_fails_on_an_unlisted_disagreement_or_unread_output() {
-        let origin = "width 64\nload loaded\nname \\AX__ 0\nname \\IX__ 1\nname \\MX__ 8\n\
-                      name \\SX__ 2\nname \\_SB_.DX__ 6\nname \\_SB_.DX__.VX__ 1\n\
+        let origin = "width 64\nload loaded\nname \\AX__ 0\nname \\BK__ 5\nname \\IX__ 1\n\
+                      name \\MX__ 8\nname \\SX__ 2\nname \\_SB_.DX__ 6\nname \\_SB_.DX__.VX__ 1\n\
                       eval \\IX__ int 0x5\neval \\SX__ str \"a\\x22b\"\n\
                       eval \\BX__ buf [00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 2f 2f]\n\
-                      eval \\PX__ pkg [int 0x1, pkg [uninit, buf [09]], str \"\"]\n\
+                      eval \\PX__ pkg [int 0x1, pkg [uninit, buf [09]], str \"\", \
+                      ref \\_SB_.DX__]\n\
                       eval \\FX__ failed\neval \\NX__ nothing\neval \\WX__ int 0x100000000\n";
         let without_qx: String = SHOWN
             .lines()
