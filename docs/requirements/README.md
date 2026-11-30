@@ -4,7 +4,7 @@ CLAUDE.md §1 makes 100% coverage of approved requirements the completion target
 
 | | |
 |---|---|
-| Directive revision | 7.9 |
+| Directive revision | 7.10 |
 | Version | The matrix is versioned with the repository: a commit's matrix is checked against that commit's directive, ADRs and tree. |
 | The figure | Printed by `cargo xtask requirements-gate`, and not written here, so it cannot go stale. |
 | Evidence so far | Host tests, QEMU, and guests under KVM in CI. On a physical machine only Origin's loader has run: three boots of a rented bench server on 2026-11-20, outside the declared scope (`docs/hardware/records/2026-11-20-latitude-m4-metal-small.md`). The kernel is not shown to have run there, and no row's evidence is that record (CLAUDE.md §74; decision item 233). |
@@ -99,25 +99,25 @@ A row quotes a statement. The directive's headings, its code blocks (§8's `rust
 
 | Part | Headings and code blocks |
 |---|---|
-| 00 | 8fb3e01751526add5d63d5d517a8f8621660dda3b500f24f7c4f076a9a244138 |
+| 00 | 5016f26563934be42f5b4f9b505758b6e267c7f6d96bbd3f98841328b2692746 |
 | 01 | 9574396467ce88db554ffc3f9463d575fadd2d4a78e739c7e2f9c8ab2f8e252f |
-| 02 | 1da37825b5c4a35fe5f1408b44dc4a2e9e9f44412a1d2079addc78cfc43bb5cc |
-| 03 | 8db217ade4bd8371cae157a19d571cc0d9083f72209dff868794cb40b6c59e4c |
+| 02 | 2c491e2346004aaa65912d9f05cb94e384bbefa396ecc00096dea308f2c5b65f |
+| 03 | fecae2e6ebdf3ebf3cc15346d23052ec9feb572e845627ec5d1236dfaff0510f |
 | 04 | 0c31aadbb4e67324b30a914452e8fb910f3ae2910c0c95da512ec18a0d316935 |
-| 05 | 21101169dacc3ce7ef8852f62b5d41f03bba5a1fc3599bda9762c299ded41c8c |
+| 05 | f15e93f0ebb0190897ae98b3d1f38ade3d22966fb7bde3dd444b8edd12a09fc3 |
 | 06 | 0727dd4c05d1e5b9d06349d50ea10275424260949f1e0e5ede3f1f11c53db918 |
 | 07 | 76eafee36394c6391c5b2645005aa7d409b69ec228a71df1539c7ae7aaf8489d |
 | 08 | c1fae620c99305460bdca8acb6ba87ed048b5010af7be38c6bd656d6368a0268 |
-| 09 | 254f5e753bfb1ce41ef2582a2d65c600f2009bd1e30d334dc0a13f958e402595 |
-| 10 | 91b5dbfd1e2a35835d587714f660cf08c2d48e0d3db2384e19002ac675709894 |
+| 09 | 4c9394b8e0d037d35446544d8ce39670f3311b0cd16759ba160806791a4db3bc |
+| 10 | 90531133b03aafff257bd4a0adc99116296c4cd85b5e83ad5b6ffbee46e87386 |
 | 11 | 7e08edbdda7b69aa4fe9f29df35881cd940900621b344903f2a5d54f167b6062 |
 | 12 | ba9a64354cfa536144fc4db510b3bafa08f7214027919fc7b174ecd84806fa13 |
 | 13 | 7672b9b030938006495901222993d738724455d8bfb74ebb62e86ad386edc551 |
 | 14 | 224a445a3fd7c0c441625ad45f722e4665a5fdecdb5bd03c01365a3278345c99 |
-| 15 | 1b7bf177601008c3e66c0a05dbd491f28a3930a68e7c18492617fbe1322358ae |
+| 15 | bd32448d360450b497a7fe703c404f105f5cd4acd6feaa038a0d135ef630908b |
 | 16 | ff95730353156b1a0c4288535e73052866023a6a4e6429980358a1cd61e75fc2 |
 | 17 | 3f01f61de978143238058df16eb60f850d0cb390330e486d2b0ddb154051c193 |
-| 18 | 56fb4a2251f330f8f40de34917084cee0639afcb1dfb994e365171e91daa9960 |
+| 18 | eaf354a4f87ec9fc1de593d108cf3b2e8a4be31bf0497a8b5271a57d87fab942 |
 | 19 | 4bc703e94e3122c59df2beb2c93b9a2f0d02109d4d6874472255dcb036f5e5f4 |
 | 20 | 85e1453a710b02df34d8760c6d774d407ec4b617b87af3f798d0a69e5e685388 |
 | 21 | 6670da65798f7994914b091f524374f1eb2308d2fd8e26efadd7074ffe3caf45 |
