@@ -1002,6 +1002,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **The rule:** a periodic look that moved nothing passes over its victim at the looker's next look at that level. That is one word a processor, with nothing on the switch path.
       - **Its record:** a dated note under ADR-0020 S7.3. After a look that moved nothing, the next look may compare with a source that is not the busiest.
       - **Its control:** C203-4, with the pass-over's store removed, fails on the two-package machine.
+      - **Its limit** (the review's R1): the word is one for every level. A second source whose word stays wrong at a narrower level can keep a wider level from being looked at: the pass-over then alternates with period 2 against that level's even period. A host test shows it.
 204. **`cargo xtask kani`'s controls restore their copy with fresh file times (TASKS item 166's finding). Numbered by the coordinating session on 2026-11-29; lane B of batch 12 after TASKS item 202, if the batch is open, else batch 13.**
     - **Why:**
       - `kani.rs`'s `controls` copies the tracked tree again before each control with `fs::copy`, which keeps each file's modification time on macOS.
@@ -1039,11 +1040,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **When the word is published:** a queue publishes its word at its ticks, its reschedule upcalls and the wake-ups made ready there, and not at a yield.
       - **What that does on CPU 0:** CPU 0's boot flow yields, so at every other tick its word says "a cold thread waits" for the whole period while that thread runs.
       - **What it cost:** with staggered ticks, CPU 4's look across the node, every 16 ticks, read that stale word at every look on the two-package machine. 188 of 191 looks under the locks took nothing, for 30 s.
-      - **What TASKS item 203 does:** its pass-over bounds the cost to at most every other look at a level, when another worthy victim exists. It does not fix the word.
+      - **What TASKS item 203 does:** where one source's word stays wrong, its pass-over bounds the cost to every other look at that source's level. A second source whose word stays wrong at a narrower level can still keep a wider level from being looked at (TASKS item 203's review, R1). It does not fix the word.
       - **How common:** TASKS item 99's note records that 53 to 67 % of the looks under the locks take nothing on the large machines. Some of those may be this.
     - **What:**
       - **A counter,** on the balancing line, of the looks under the locks that take nothing because the word went stale after a yield.
-      - **The decision:** with that figure, whether republishing the census at a yield, a sleep and a block on a balanced queue pays for itself under ADR-0018 V1, judged by its static counts and B1.
+      - **The decision:** with that figure, whether republishing the census at a yield, a sleep and a block on a balanced queue pays for itself under ADR-0018 V1, judged by its static counts and B1. The counter also counts the looks R1's case costs. Beside way 2, the contract weighs one pass-over word per level, R1's option (B).
       - **First:** a contract.
 
 ## Waiting on the owner
