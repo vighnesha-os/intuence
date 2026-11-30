@@ -182,11 +182,13 @@ commands:
               sweeps rendered on both sides (tests/onbf-nversion/VERDICT.md). Fails on any
               disagreement known-disagreements does not list. check runs the fast form; CI's
               job onbf-nversion runs --full
-  aml-oracle write <dir>
-              the AML interpreter's oracle (TASKS item 162): writes its definition blocks, the
-              names each one evaluates and origin-aml's results on them into <dir>, which must
+  aml-oracle write <dir> | compare <dir>
+              the AML interpreter's oracle (TASKS item 162). write: its definition blocks, the
+              names each one evaluates and origin-aml's results on them, into <dir>, which must
               be new or empty. CI's job aml-oracle runs ACPICA's acpiexec (release 20260930,
-              built on the runner only) on the same blocks; xtask starts no third-party program
+              built on the runner only) on the same blocks; xtask starts no third-party program.
+              compare: reads acpiexec's output beside each block and fails on any disagreement
+              the ledger (docs/research/2026-11-29-aml-oracle.md) does not list
   kani [--harness <name> | --package <name>] | [--package <name>] --list
               Kani's proofs (the frame allocator, the heap, the ONBF parsers and capability
               validation), then their negative controls, each applied to a scratch copy of the

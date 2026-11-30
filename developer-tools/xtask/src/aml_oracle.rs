@@ -27,6 +27,19 @@
 //! the blocks this module writes. Nothing of ACPICA is unpacked, built or run on a developer's
 //! machine, and nothing from it is committed or uploaded (Q2).
 //!
+//! **`compare`** reads `acpiexec`'s output beside each block, in the form the first control
+//! run's log showed (run 46317517473; Q5), and compares. It fails on a disagreement the ledger
+//! does not list, on a listed one whose results changed or which no longer occurs, and on output
+//! it cannot read (Q-B). Two limits follow from the rulings of 2026-11-30:
+//!
+//! - **`acpiexec` runs with `-di` and `-dr`:** no `_STA` or `_INI` at initialization, and no
+//!   repair of a method's returned value (Q-A), as Origin's side does neither. So the comparison
+//!   says nothing about ACPICA's repair of predefined names' results.
+//! - **An alias is compared by its presence in the namespace.** Origin's public interface
+//!   reports the alias node itself, by design: a namespace walk that followed aliases would count
+//!   each target twice. So its target and its type are compared inside AML instead, by the
+//!   evaluations of the oracle's own `namespace` block (F3).
+//!
 //! **The blocks** (Q1, and the coordinating session's ruling of 2026-11-29 on it, option A) are
 //! made here and on the runner, never committed:
 //!
@@ -41,6 +54,7 @@
 //! Both are written with `origin-aml`'s test encoder (`encode.rs`, from ACPI 6.6 chapter 20
 //! alone), taken by `#[path]` as the kernel's boot proof takes it.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -67,12 +81,14 @@ mod semantics;
 use encode::B;
 
 /// The command's usage, for its errors.
-const USAGE: &str = "usage: cargo xtask aml-oracle write <new or empty directory>";
+const USAGE: &str = "usage: cargo xtask aml-oracle write <new or empty directory> | compare \
+                     <directory>";
 
 /// `cargo xtask aml-oracle …`.
 pub(crate) fn run(args: &[&str]) -> Result {
     match args {
         ["write", dir] => write(Path::new(dir)),
+        ["compare", dir] => compare(Path::new(dir)),
         _ => Err(USAGE.into()),
     }
 }
@@ -169,10 +185,19 @@ fn own_blocks() -> Vec<Block> {
                 returns("M0", package(2, &[word(0x1234), buffer(byte(1), &[9])])),
                 device("DV0", &[]),
                 returns("R0", nm("DV0")),
+                // What `R0` returns, through `ObjectType` (§19.6.97), and a reference made with
+                // `RefOf`: the probes of finding F2 (TASKS item 162's findings, 2026-11-30).
+                method(
+                    "R1",
+                    0,
+                    &[store(call("R0", &[]), local(0)), ret(object_type(local(0)))],
+                ),
+                returns("R2", ref_of(nm("DV0"))),
                 method("N0", 0, &[]),
             ],
             &[
-                "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "S0", "B0", "P0", "M0", "R0", "N0",
+                "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "S0", "B0", "P0", "M0", "R0", "R1",
+                "R2", "N0",
             ],
         ),
         Block::new(
@@ -190,6 +215,8 @@ fn own_blocks() -> Vec<Block> {
             "namespace",
             IntegerWidth::Bits64,
             vec![
+                // 5 is no other name's value here, so evaluating the alias shows its target
+                // (finding F3).
                 name("V0", byte(5)),
                 alias("V0", "AL0"),
                 mutex("MX0", 0),
@@ -202,8 +229,10 @@ fn own_blocks() -> Vec<Block> {
                 scope("\\_SB", &[device("D1", &[name("V", byte(4))])]),
                 power_resource("PR0", 0, 0, &[]),
                 thermal_zone("TZ0", &[]),
+                // `ObjectType` of an alias, which §19.6.97 gives as its base object's (finding F3).
+                returns("OT0", object_type(nm("AL0"))),
             ],
-            &["\\_SB.D1.V", "AL0", "BFB0"],
+            &["\\_SB.D1.V", "AL0", "BFB0", "OT0"],
         ),
         Block::new(
             "failures",
@@ -713,27 +742,8 @@ fn render_value(i: &Interpreter<OracleHost>, v: &Value, out: &mut String) {
         Value::Integer(n) => {
             let _ = write!(out, "int 0x{:x}", n & i.width().mask());
         }
-        Value::String(s) => {
-            out.push_str("str \"");
-            for &b in s {
-                if (0x20..0x7F).contains(&b) && b != b'"' && b != b'\\' {
-                    out.push(char::from(b));
-                } else {
-                    let _ = write!(out, "\\x{b:02x}");
-                }
-            }
-            out.push('"');
-        }
-        Value::Buffer(b) => {
-            out.push_str("buf [");
-            for (k, byte) in b.iter().enumerate() {
-                if k > 0 {
-                    out.push(' ');
-                }
-                let _ = write!(out, "{byte:02x}");
-            }
-            out.push(']');
-        }
+        Value::String(s) => push_string(out, s),
+        Value::Buffer(b) => push_buffer(out, b),
         Value::Package(items) => {
             out.push_str("pkg [");
             for (k, item) in items.iter().enumerate() {
@@ -752,6 +762,32 @@ fn render_value(i: &Interpreter<OracleHost>, v: &Value, out: &mut String) {
             }
         }
     }
+}
+
+/// A String in the oracle's text: `str "…"`, with every byte outside printable ASCII, and `"`
+/// and `\`, as `\xNN`.
+fn push_string(out: &mut String, s: &[u8]) {
+    out.push_str("str \"");
+    for &b in s {
+        if (0x20..0x7F).contains(&b) && b != b'"' && b != b'\\' {
+            out.push(char::from(b));
+        } else {
+            let _ = write!(out, "\\x{b:02x}");
+        }
+    }
+    out.push('"');
+}
+
+/// A Buffer in the oracle's text: `buf [01 02]`.
+fn push_buffer(out: &mut String, b: &[u8]) {
+    out.push_str("buf [");
+    for (k, byte) in b.iter().enumerate() {
+        if k > 0 {
+            out.push(' ');
+        }
+        let _ = write!(out, "{byte:02x}");
+    }
+    out.push(']');
 }
 
 /// Each name a definition block made (not the predefined ones), with its object type, sorted by
@@ -868,6 +904,713 @@ fn write(dir: &Path) -> Result {
          they asked for a table",
         blocks.len(),
         dir.display()
+    );
+    Ok(())
+}
+
+// --- Origin's results, read back ------------------------------------------------------------
+
+/// Origin's results from the text [`Results::render`] wrote. The inverse of that function, for
+/// the files `write` left beside the blocks.
+fn parse_origin(text: &str) -> std::result::Result<Results, String> {
+    let mut lines = text.lines();
+    let width = lines
+        .next()
+        .and_then(|l| l.strip_prefix("width "))
+        .and_then(|w| w.parse::<u32>().ok())
+        .filter(|w| *w == 32 || *w == 64)
+        .ok_or("its first line does not give a width of 32 or 64")?;
+    let load = match lines.next() {
+        Some("load loaded") => Load::Loaded,
+        Some("load failed") => Load::Failed,
+        Some("load left-out region") => Load::LeftOut(Touch::Region),
+        Some("load left-out table") => Load::LeftOut(Touch::Table),
+        other => return Err(format!("its second line is not a load: {other:?}")),
+    };
+    let (mut names, mut evals) = (Vec::new(), Vec::new());
+    for line in lines {
+        if let Some(rest) = line.strip_prefix("name ") {
+            let (path, kind) = rest
+                .split_once(' ')
+                .ok_or_else(|| format!("a name line without a type: {line}"))?;
+            let kind = kind
+                .parse::<u64>()
+                .map_err(|_| format!("a name line whose type is not a number: {line}"))?;
+            names.push((path.to_string(), kind));
+        } else if let Some(rest) = line.strip_prefix("eval ") {
+            let (path, what) = rest
+                .split_once(' ')
+                .ok_or_else(|| format!("an eval line without a result: {line}"))?;
+            let eval = match what {
+                "nothing" => Eval::Nothing,
+                "failed" => Eval::Failed,
+                "left-out region" => Eval::LeftOut(Touch::Region),
+                "left-out table" => Eval::LeftOut(Touch::Table),
+                value => Eval::Value(value.to_string()),
+            };
+            evals.push((path.to_string(), eval));
+        } else {
+            return Err(format!(
+                "a line that is neither a name nor an evaluation: {line}"
+            ));
+        }
+    }
+    Ok(Results {
+        width,
+        load,
+        names,
+        evals,
+    })
+}
+
+// --- acpiexec's side -------------------------------------------------------------------------
+//
+// What `acpiexec` prints was read from the job's log of the control run (run 46317517473 on
+// `ci-control/t162`, 2026-11-29), as the coordinating session's ruling Q5 allows. No source of
+// ACPICA was read. The parser takes these lines, and refuses any other form of the ones it needs,
+// so that a change in what `acpiexec` prints fails the job instead of passing it:
+//
+// - the load: `ACPI: N ACPI AML tables successfully acquired and loaded`, with N at least 1;
+// - the namespace, after `ACPI Namespace (from Namespace Root):` and up to `Namespace node
+//   count:`, one line a node: its depth, its name segment, a type name, an address, an owner id,
+//   and what follows. ACPICA's own predefined objects carry owner 000, and they are not the
+//   block's;
+// - each evaluation: `Evaluating PATH`, then either `Evaluation of PATH returned object …` and
+//   the object's dump, `Evaluation of PATH failed with status …`, or `No object was returned
+//   from evaluation of PATH`. Lines between them (ACPICA's error reports) are not read.
+
+/// A type as `acpiexec`'s namespace shows it: Table 19.36's code, an alias, or the type's name
+/// where the parser has no code for it, so that it is shown in a disagreement and never guessed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Kind {
+    Code(u64),
+    /// An alias. ObjectType gives its base object's type (§19.6.97). Origin's public interface
+    /// reports the alias node itself, by design (its `lookup` stops at it, and `object_type` gives
+    /// that node's own object's type), so an alias is compared by its presence here. Its target
+    /// and type are compared through evaluations of the alias and of `ObjectType` of it (the
+    /// oracle's own `namespace` block's `AL0` and `OT0`; finding F3).
+    Alias,
+    Shown(String),
+}
+
+impl Kind {
+    fn text(&self) -> String {
+        match self {
+            Self::Code(c) => format!("type {c}"),
+            Self::Alias => "an alias".to_string(),
+            Self::Shown(s) => format!("acpiexec's type {s}"),
+        }
+    }
+}
+
+/// Table 19.36's code for each type name the control run's namespaces showed, but `Alias`.
+fn type_code(name: &str) -> Option<u64> {
+    Some(match name {
+        "Integer" => 1,
+        "String" => 2,
+        "Buffer" => 3,
+        "Package" => 4,
+        "RegionField" => 5,
+        "Device" => 6,
+        "Event" => 7,
+        "Method" => 8,
+        "Mutex" => 9,
+        "Region" => 10,
+        "Power" => 11,
+        "Thermal" => 13,
+        "BufferField" => 14,
+        _ => return None,
+    })
+}
+
+/// `acpiexec`'s results on one block.
+#[derive(Debug, PartialEq, Eq)]
+struct Acpiexec {
+    /// [`Load::Loaded`] or [`Load::Failed`].
+    load: Load,
+    /// Each name the block made (owner other than 000), by path.
+    names: BTreeMap<String, Kind>,
+    /// Each listed name's evaluation, in the list's order, in the oracle's text.
+    evals: Vec<(String, Eval)>,
+}
+
+/// One node line of `acpiexec`'s namespace: its depth, name segment, type name and owner id.
+/// The address between the type and the owner must be there, and is not kept.
+struct NodeLine<'a> {
+    depth: usize,
+    seg: &'a str,
+    kind: &'a str,
+    owner: &'a str,
+}
+
+fn node_line(line: &str) -> Option<NodeLine<'_>> {
+    let mut words = line.split_whitespace();
+    let depth = words.next()?.parse().ok()?;
+    let seg = words.next().filter(|s| s.len() == 4)?;
+    let kind = words.next()?;
+    words.next().filter(|a| a.starts_with("0x"))?;
+    let owner = words
+        .next()
+        .filter(|o| o.len() == 3 && o.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    Some(NodeLine {
+        depth,
+        seg,
+        kind,
+        owner,
+    })
+}
+
+/// `acpiexec`'s output on a block given `names` to evaluate.
+fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec, String> {
+    let lines: Vec<&str> = text.lines().map(|l| l.trim_end_matches('\r')).collect();
+    let loaded = lines.iter().any(|l| {
+        l.strip_prefix("ACPI: ")
+            .and_then(|r| r.strip_suffix(" ACPI AML tables successfully acquired and loaded"))
+            .and_then(|n| n.trim().parse::<u32>().ok())
+            .is_some_and(|n| n >= 1)
+    });
+    let start = lines
+        .iter()
+        .position(|l| l.trim() == "ACPI Namespace (from Namespace Root):")
+        .ok_or("no namespace listing")?;
+    let end = lines[start..]
+        .iter()
+        .position(|l| l.trim_start().starts_with("Namespace node count:"))
+        .map(|k| start + k)
+        .ok_or("the namespace listing has no end")?;
+    let mut stack: Vec<&str> = Vec::new();
+    let mut nodes = Vec::new();
+    for line in &lines[start + 1..end] {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let n = node_line(line).ok_or_else(|| {
+            format!("a namespace line in a form the parser does not know: {line}")
+        })?;
+        if n.depth > stack.len() {
+            return Err(format!("a namespace line deeper than its parent: {line}"));
+        }
+        stack.truncate(n.depth);
+        stack.push(n.seg);
+        nodes.push((format!("\\{}", stack.join(".")), n));
+    }
+    let mut made = BTreeMap::new();
+    for (path, n) in &nodes {
+        if n.owner == "000" {
+            continue;
+        }
+        let kind = match n.kind {
+            "Alias" => Kind::Alias,
+            k => type_code(k).map_or_else(|| Kind::Shown(k.to_string()), Kind::Code),
+        };
+        made.insert(path.clone(), kind);
+    }
+    let mut evals = Vec::new();
+    let mut at = end;
+    for path in names {
+        let heading = format!("Evaluating {path}");
+        let from = lines[at..]
+            .iter()
+            .position(|l| l.trim() == heading)
+            .map(|k| at + k)
+            .ok_or_else(|| format!("no evaluation of {path}"))?;
+        at = from + 1;
+        let returned = format!("Evaluation of {path} returned object ");
+        let failed = format!("Evaluation of {path} failed with status ");
+        let nothing = format!("No object was returned from evaluation of {path}");
+        let eval = loop {
+            let line = lines
+                .get(at)
+                .ok_or_else(|| format!("the evaluation of {path} has no result"))?
+                .trim();
+            at += 1;
+            if line.starts_with(&returned) {
+                break Eval::Value(dump(&lines, &mut at, 2)?);
+            } else if line.starts_with(&failed) {
+                break Eval::Failed;
+            } else if line == nothing {
+                break Eval::Nothing;
+            } else if line.starts_with("Evaluating ") {
+                return Err(format!("the evaluation of {path} has no result"));
+            }
+        };
+        evals.push((path.clone(), eval));
+    }
+    Ok(Acpiexec {
+        load: if loaded { Load::Loaded } else { Load::Failed },
+        names: made,
+        evals,
+    })
+}
+
+/// The object dump at `lines[*at]`, indented by `indent` spaces, in the oracle's text.
+///
+/// An Integer is given whole. Origin's side gives it at the block's width (Q3), so one of
+/// `acpiexec`'s wider than that width differs, and is never masked into agreeing.
+fn dump(lines: &[&str], at: &mut usize, indent: usize) -> std::result::Result<String, String> {
+    let pad = " ".repeat(indent);
+    let line = lines
+        .get(*at)
+        .ok_or("the output ends inside an object's dump")?;
+    let body = line
+        .strip_prefix(&pad)
+        .filter(|b| b.starts_with('['))
+        .ok_or_else(|| format!("not an object's dump at {indent} spaces: {line}"))?;
+    *at += 1;
+    let bad = || format!("a dump in a form the parser does not know: {line}");
+    if let Some(v) = body.strip_prefix("[Integer] = ") {
+        let n = u64::from_str_radix(v.trim(), 16).map_err(|_| bad())?;
+        return Ok(format!("int 0x{n:x}"));
+    }
+    if let Some(v) = body.strip_prefix("[String] Length ") {
+        let (len, text) = v.split_once(" = ").ok_or_else(bad)?;
+        let len = usize::from_str_radix(len.trim(), 16).map_err(|_| bad())?;
+        let text = text
+            .strip_prefix('"')
+            .and_then(|t| t.strip_suffix('"'))
+            .ok_or_else(bad)?;
+        if text.len() != len {
+            return Err(format!(
+                "a String shown with length {len} and {} bytes of text: {line}",
+                text.len()
+            ));
+        }
+        let mut out = String::new();
+        push_string(&mut out, text.as_bytes());
+        return Ok(out);
+    }
+    if let Some(v) = body.strip_prefix("[Buffer] Length ") {
+        let (len, first) = v.split_once(" =").ok_or_else(bad)?;
+        let len = usize::from_str_radix(len.trim(), 16).map_err(|_| bad())?;
+        let mut bytes = Vec::new();
+        let mut row = first.trim().to_string();
+        loop {
+            if !row.is_empty() {
+                let (offset, rest) = row.split_once(':').ok_or_else(bad)?;
+                let offset = usize::from_str_radix(offset.trim(), 16).map_err(|_| bad())?;
+                if offset != bytes.len() {
+                    return Err(format!(
+                        "a Buffer row at offset {offset:#x} after {} bytes: {line}",
+                        bytes.len()
+                    ));
+                }
+                let hex = rest.split("//").next().unwrap_or("");
+                for t in hex.split_whitespace() {
+                    if t.len() != 2 {
+                        return Err(bad());
+                    }
+                    bytes.push(u8::from_str_radix(t, 16).map_err(|_| bad())?);
+                }
+            }
+            if bytes.len() >= len {
+                break;
+            }
+            row = lines
+                .get(*at)
+                .ok_or("the output ends inside a Buffer")?
+                .trim()
+                .to_string();
+            *at += 1;
+        }
+        if bytes.len() != len {
+            return Err(format!(
+                "a Buffer shown with length {len} and {} bytes: {line}",
+                bytes.len()
+            ));
+        }
+        let mut out = String::new();
+        push_buffer(&mut out, &bytes);
+        return Ok(out);
+    }
+    if let Some(v) = body.strip_prefix("[Package] Contains ") {
+        let count = v
+            .strip_suffix(" Elements:")
+            .or_else(|| v.strip_suffix(" Element:"))
+            .ok_or_else(bad)?
+            .trim();
+        let inner = " ".repeat(indent + 2);
+        let mut items = Vec::new();
+        while lines
+            .get(*at)
+            .is_some_and(|l| l.strip_prefix(&inner).is_some_and(|b| b.starts_with('[')))
+        {
+            items.push(dump(lines, at, indent + 2)?);
+        }
+        let n = items.len();
+        if count.parse::<usize>().ok() != Some(n)
+            && usize::from_str_radix(count, 16).ok() != Some(n)
+        {
+            return Err(format!(
+                "a Package shown with {count} elements and {n} dumped: {line}"
+            ));
+        }
+        return Ok(format!("pkg [{}]", items.join(", ")));
+    }
+    if body.starts_with("[Null Object]") {
+        return Ok("uninit".to_string());
+    }
+    // A kind the control run did not show: kept as `acpiexec` printed it, with anything indented
+    // under it, so that it shows as a disagreement instead of passing.
+    let deeper = " ".repeat(indent + 1);
+    while lines.get(*at).is_some_and(|l| l.starts_with(&deeper)) {
+        *at += 1;
+    }
+    let mut out = String::from("shown ");
+    let mut text = String::new();
+    push_string(&mut text, body.as_bytes());
+    out.push_str(text.trim_start_matches("str "));
+    Ok(out)
+}
+
+// --- The comparison --------------------------------------------------------------------------
+
+/// What a disagreement is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Aspect {
+    Load,
+    Name,
+    Eval,
+}
+
+impl Aspect {
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Load => "load",
+            Self::Name => "name",
+            Self::Eval => "eval",
+        }
+    }
+}
+
+/// One difference between the two interpreters' results on a block.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Disagreement {
+    /// The block's slug: its file name without the leading number, so that a new case before it
+    /// does not change it.
+    block: String,
+    aspect: Aspect,
+    /// The name, or empty for the load.
+    path: String,
+    origin: String,
+    acpiexec: String,
+}
+
+/// A ruled disagreement, as the ledger (`docs/research/2026-11-29-aml-oracle.md`) lists it: the
+/// job expects exactly it, with both results (the coordinating session's ruling Q-B).
+/// `acpiexec`'s result is kept to its result line's kind and value: a failure's status is not.
+struct Listed {
+    /// The ledger's finding, `F1` and so on.
+    finding: &'static str,
+    block: &'static str,
+    aspect: Aspect,
+    path: &'static str,
+    origin: &'static str,
+    acpiexec: &'static str,
+}
+
+/// The ledger's ruled disagreements, each under its finding's heading there.
+const LISTED: &[Listed] = &[
+    // Revision gives "the current revision of the AML interpreter" (ACPI 6.6 §19.6.121): each
+    // interpreter's own, so the pair changes with either side's revision.
+    Listed {
+        finding: "F1",
+        block: "data",
+        aspect: Aspect::Eval,
+        path: "\\C7__",
+        origin: "int 0x1",
+        acpiexec: "int 0x20260930",
+    },
+];
+
+/// What one block's comparison counted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Tally {
+    blocks: usize,
+    /// Blocks whose load Origin's host refused something during, so not compared.
+    blocks_left_out: usize,
+    loads_agree: usize,
+    names: usize,
+    names_agree: usize,
+    evals: usize,
+    evals_agree: usize,
+    left_region: usize,
+    left_table: usize,
+}
+
+impl Tally {
+    fn add(&mut self, o: Self) {
+        self.blocks += o.blocks;
+        self.blocks_left_out += o.blocks_left_out;
+        self.loads_agree += o.loads_agree;
+        self.names += o.names;
+        self.names_agree += o.names_agree;
+        self.evals += o.evals;
+        self.evals_agree += o.evals_agree;
+        self.left_region += o.left_region;
+        self.left_table += o.left_table;
+    }
+}
+
+fn eval_text(e: &Eval) -> String {
+    match e {
+        Eval::Value(v) => v.clone(),
+        Eval::Nothing => "nothing".to_string(),
+        Eval::Failed => "failed".to_string(),
+        Eval::LeftOut(t) => format!("left-out {}", t.word()),
+    }
+}
+
+/// The two interpreters' results on block `slug`, compared: its load, then if both loaded its
+/// namespace and each evaluation Origin's host refused nothing during.
+fn compare_block(
+    slug: &str,
+    origin: &Results,
+    acpi: &Acpiexec,
+) -> std::result::Result<(Vec<Disagreement>, Tally), String> {
+    let mut out = Vec::new();
+    let mut t = Tally {
+        blocks: 1,
+        ..Tally::default()
+    };
+    let mut differ = |aspect, path: &str, o: String, a: String| {
+        out.push(Disagreement {
+            block: slug.to_string(),
+            aspect,
+            path: path.to_string(),
+            origin: o,
+            acpiexec: a,
+        });
+    };
+    let word = |l: &Load| {
+        if *l == Load::Loaded {
+            "loaded"
+        } else {
+            "failed"
+        }
+    };
+    match origin.load {
+        Load::LeftOut(_) => {
+            t.blocks_left_out = 1;
+            return Ok((out, t));
+        }
+        ref l if *l != acpi.load => {
+            differ(Aspect::Load, "", word(l).into(), word(&acpi.load).into());
+            return Ok((out, t));
+        }
+        Load::Failed => {
+            t.loads_agree = 1;
+            return Ok((out, t));
+        }
+        Load::Loaded => t.loads_agree = 1,
+    }
+    let ours: BTreeMap<&str, u64> = origin.names.iter().map(|(p, k)| (p.as_str(), *k)).collect();
+    let mut paths: Vec<&str> = ours.keys().copied().collect();
+    paths.extend(acpi.names.keys().map(String::as_str));
+    paths.sort_unstable();
+    paths.dedup();
+    for path in paths {
+        t.names += 1;
+        match (ours.get(path), acpi.names.get(path)) {
+            (Some(o), Some(Kind::Code(a))) if o == a => t.names_agree += 1,
+            // On both sides; its type is compared through an evaluation (see `Kind::Alias`).
+            (Some(_), Some(Kind::Alias)) => t.names_agree += 1,
+            (o, a) => differ(
+                Aspect::Name,
+                path,
+                o.map_or_else(|| "absent".to_string(), |k| format!("type {k}")),
+                a.map_or_else(|| "absent".to_string(), Kind::text),
+            ),
+        }
+    }
+    for (path, eval) in &origin.evals {
+        match eval {
+            Eval::LeftOut(Touch::Region) => t.left_region += 1,
+            Eval::LeftOut(Touch::Table) => t.left_table += 1,
+            _ => {
+                let theirs = acpi
+                    .evals
+                    .iter()
+                    .find(|(p, _)| p == path)
+                    .map(|(_, e)| e)
+                    .ok_or_else(|| format!("acpiexec's output has no evaluation of {path}"))?;
+                t.evals += 1;
+                if theirs == eval {
+                    t.evals_agree += 1;
+                } else {
+                    differ(Aspect::Eval, path, eval_text(eval), eval_text(theirs));
+                }
+            }
+        }
+    }
+    Ok((out, t))
+}
+
+/// The finding of `listed` that lists `d` exactly, if one does.
+fn listed_as(d: &Disagreement, listed: &[Listed]) -> Option<&'static str> {
+    listed
+        .iter()
+        .find(|l| {
+            l.block == d.block
+                && l.aspect == d.aspect
+                && l.path == d.path
+                && l.origin == d.origin
+                && l.acpiexec == d.acpiexec
+        })
+        .map(|l| l.finding)
+}
+
+/// The findings of `listed` that `found` does not hold: each is a ruled disagreement that has
+/// changed or gone, which the job fails on as it fails on a new one (Q-B).
+fn stale<'a>(found: &[Disagreement], listed: &'a [Listed]) -> Vec<&'a Listed> {
+    listed
+        .iter()
+        .filter(|l| {
+            !found
+                .iter()
+                .any(|d| listed_as(d, listed) == Some(l.finding))
+        })
+        .collect()
+}
+
+/// `compare <dir>`: each block `write` left in `dir`, with `acpiexec`'s output beside it as
+/// `NN-slug.acpiexec`, compared against the ledger's list.
+fn compare(dir: &Path) -> Result {
+    compare_with(dir, LISTED)
+}
+
+/// [`compare`] against `listed`. It fails on a disagreement `listed` does not hold, on a listed
+/// one that has changed or gone, and on output it cannot read.
+fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
+    let mut stems: Vec<String> = fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            e.file_name()
+                .to_str()
+                .and_then(|n| n.strip_suffix(".origin"))
+                .map(str::to_string)
+        })
+        .collect();
+    stems.sort();
+    if stems.is_empty() {
+        return Err(format!("{} holds no block's results", dir.display()));
+    }
+    let read = |stem: &str, ext: &str| {
+        let path = dir.join(format!("{stem}.{ext}"));
+        fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
+    };
+    let mut slugs = std::collections::BTreeSet::new();
+    let (mut all, mut total, mut unread) = (Vec::new(), Tally::default(), Vec::new());
+    for stem in &stems {
+        let slug = stem.split_once('-').map_or(stem.as_str(), |(_, s)| s);
+        if !slugs.insert(slug.to_string()) {
+            return Err(format!("two blocks share the slug {slug}"));
+        }
+        let outcome = (|| {
+            let origin = parse_origin(&read(stem, "origin")?)?;
+            let names: Vec<String> = read(stem, "names")?
+                .lines()
+                .filter(|l| !l.is_empty())
+                .map(str::to_string)
+                .collect();
+            let acpi = parse_acpiexec(&read(stem, "acpiexec")?, &names)?;
+            compare_block(slug, &origin, &acpi)
+        })();
+        match outcome {
+            Ok((found, t)) => {
+                println!(
+                    "xtask: aml-oracle: {stem}: {}",
+                    if t.blocks_left_out == 1 {
+                        "left out, as Origin's host refused something during its load".to_string()
+                    } else {
+                        format!(
+                            "{} names of {} agree, {} evaluations of {} agree, {} left out",
+                            t.names_agree,
+                            t.names,
+                            t.evals_agree,
+                            t.evals,
+                            t.left_region + t.left_table
+                        )
+                    }
+                );
+                total.add(t);
+                all.extend(found);
+            }
+            Err(e) => {
+                println!("xtask: aml-oracle: {stem}: not read: {e}");
+                unread.push(stem.clone());
+            }
+        }
+    }
+    let unlisted = all
+        .iter()
+        .filter(|d| listed_as(d, listed).is_none())
+        .count();
+    let gone = stale(&all, listed);
+    for d in &all {
+        let mark = listed_as(d, listed)
+            .map_or_else(|| "not listed".to_string(), |f| format!("listed {f}"));
+        let what = if d.path.is_empty() {
+            d.aspect.word().to_string()
+        } else {
+            format!("{} {}", d.aspect.word(), d.path)
+        };
+        println!(
+            "xtask: aml-oracle: [{mark}] {} {what}: origin-aml {}; acpiexec {}",
+            d.block, d.origin, d.acpiexec
+        );
+    }
+    for l in &gone {
+        println!(
+            "xtask: aml-oracle: [listed {}, not found] {} {} {}: origin-aml {}; acpiexec {}",
+            l.finding,
+            l.block,
+            l.aspect.word(),
+            l.path,
+            l.origin,
+            l.acpiexec
+        );
+    }
+    let left = total.left_region + total.left_table;
+    println!(
+        "xtask: aml-oracle: {} blocks, {} left out; loads agree in {}; names: {} compared, {} \
+         agree; evaluations: {} compared, {} agree, {} differ ({} listed), and {left} left out \
+         ({} as they touched a region, {} as they asked for a table)",
+        total.blocks,
+        total.blocks_left_out,
+        total.loads_agree,
+        total.names,
+        total.names_agree,
+        total.evals,
+        total.evals_agree,
+        total.evals - total.evals_agree,
+        all.iter()
+            .filter(|d| d.aspect == Aspect::Eval && listed_as(d, listed).is_some())
+            .count(),
+        total.left_region,
+        total.left_table
+    );
+    if left > total.evals {
+        println!(
+            "xtask: aml-oracle: a limit: more evaluations were left out ({left}) than compared ({})",
+            total.evals
+        );
+    }
+    if !unread.is_empty() || unlisted > 0 || !gone.is_empty() {
+        return Err(format!(
+            "aml-oracle: {unlisted} disagreements the ledger does not list, {} listed ones changed \
+             or gone, and {} blocks whose output could not be read{}",
+            gone.len(),
+            unread.len(),
+            if unread.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", unread.join(", "))
+            }
+        ));
+    }
+    println!(
+        "xtask: aml-oracle: every disagreement is one the ledger lists, with both results as ruled"
     );
     Ok(())
 }
@@ -1094,6 +1837,416 @@ mod tests {
                     block.slug
                 );
             }
+        }
+    }
+
+    fn ok<T, E: std::fmt::Debug>(r: std::result::Result<T, E>) -> T {
+        match r {
+            Ok(v) => v,
+            Err(e) => panic!("{e:?}"),
+        }
+    }
+
+    #[test]
+    fn origin_s_results_read_back_as_they_were_written() {
+        for block in own_blocks() {
+            let r = ok(run_origin(&block.table(), &block.names));
+            assert_eq!(ok(parse_origin(&r.render())), r, "{}", block.slug);
+        }
+        assert!(parse_origin("width 16\nload loaded\n").is_err());
+        assert!(parse_origin("width 64\nload maybe\n").is_err());
+        assert!(parse_origin("width 64\nload loaded\nname \\A___ x\n").is_err());
+        assert!(parse_origin("width 64\nload loaded\nother\n").is_err());
+    }
+
+    /// `acpiexec`'s output in the form the control run's log showed, written by hand with this
+    /// test's own names, values and addresses. It copies none of `acpiexec`'s output: the lines
+    /// the parser does not read are placeholders.
+    const SHOWN: &str = r#"(a banner the parser does not read)
+
+ACPI: 1 ACPI AML tables successfully acquired and loaded
+
+ACPI Namespace (from Namespace Root):
+ 0  _SB_ Device       0x0000000000001100 000 (more the parser does not read)
+ 1    DX__ Device       0x0000000000001300 001
+ 2      VX__ Integer      0x0000000000001400 001 = 0000000000000004
+ 0  _OSI Method       0x0000000000001500 000 (more)
+ 0  IX__ Integer      0x0000000000001600 001 = 0000000000000005
+ 0  AX__ Alias        0x0000000000001700 001 Target IX__ (0x0000000000001600)
+ 0  SX__ String       0x0000000000001800 001 Len 03 "a"b"
+ 0  MX__ Method       0x0000000000001900 001 (more)
+ 0  QX__ Processor    0x0000000000002100 001
+
+Namespace node count: 9
+
+Evaluating \IX__
+Evaluation of \IX__ returned object 0x0000000000003000, external buffer length 18
+  [Integer] = 0000000000000005
+
+Evaluating \SX__
+Evaluation of \SX__ returned object 0x0000000000003000, external buffer length 20
+  [String] Length 03 = "a"b"
+
+Evaluating \BX__
+Evaluation of \BX__ returned object 0x0000000000003000, external buffer length 30
+  [Buffer] Length 12 =     0000: 00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F  // ................
+                           0010: 2F 2F                                            // //
+
+Evaluating \PX__
+Evaluation of \PX__ returned object 0x0000000000003000, external buffer length 98
+  [Package] Contains 3 Elements:
+    [Integer] = 0000000000000001
+    [Package] Contains 2 Elements:
+      [Null Object] (Type=0)
+      [Buffer] Length 01 =     0000: 09                                               // .
+    [String] Length 00 = ""
+
+Evaluating \FX__
+(an error report the parser does not read)
+(another)
+Evaluation of \FX__ failed with status (a status the parser does not read)
+Evaluating \NX__
+No object was returned from evaluation of \NX__
+Evaluating \WX__
+Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 18
+  [Integer] = 0000000100000000
+(a report of allocations the parser does not read)
+"#;
+
+    fn shown_names() -> Vec<String> {
+        ["IX", "SX", "BX", "PX", "FX", "NX", "WX"]
+            .iter()
+            .map(|n| canonical(n))
+            .collect()
+    }
+
+    #[test]
+    fn acpiexec_s_output_is_read_in_the_form_its_log_showed() {
+        let a = ok(parse_acpiexec(SHOWN, &shown_names()));
+        assert_eq!(a.load, Load::Loaded);
+        let names: Vec<(&str, &Kind)> = a.names.iter().map(|(p, k)| (p.as_str(), k)).collect();
+        // Without `\_SB_` and `\_OSI`, which carry ACPICA's owner 000.
+        assert_eq!(
+            names,
+            [
+                ("\\AX__", &Kind::Alias),
+                ("\\IX__", &Kind::Code(1)),
+                ("\\MX__", &Kind::Code(8)),
+                ("\\QX__", &Kind::Shown("Processor".into())),
+                ("\\SX__", &Kind::Code(2)),
+                ("\\_SB_.DX__", &Kind::Code(6)),
+                ("\\_SB_.DX__.VX__", &Kind::Code(1)),
+            ]
+        );
+        let evals: Vec<(&str, String)> = a
+            .evals
+            .iter()
+            .map(|(p, e)| (p.as_str(), eval_text(e)))
+            .collect();
+        assert_eq!(
+            evals,
+            [
+                ("\\IX__", "int 0x5".to_string()),
+                ("\\SX__", "str \"a\\x22b\"".to_string()),
+                (
+                    "\\BX__",
+                    "buf [00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 2f 2f]".to_string()
+                ),
+                (
+                    "\\PX__",
+                    "pkg [int 0x1, pkg [uninit, buf [09]], str \"\"]".to_string()
+                ),
+                ("\\FX__", "failed".to_string()),
+                ("\\NX__", "nothing".to_string()),
+                // Given whole, wider than a 32-bit block's width, so that it differs.
+                ("\\WX__", "int 0x100000000".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn output_in_another_form_is_refused_or_shown_and_never_guessed() {
+        let names = shown_names();
+        let refused = |text: String, names: &[String]| parse_acpiexec(&text, names).is_err();
+        // A namespace line without its address.
+        assert!(refused(
+            SHOWN.replace(
+                "QX__ Processor    0x0000000000002100 001",
+                "QX__ Processor    2100 001"
+            ),
+            &names
+        ));
+        // No namespace listing at all.
+        assert!(refused(
+            SHOWN.replace("ACPI Namespace (from Namespace Root):", ""),
+            &names
+        ));
+        // A name with no evaluation.
+        let mut more = names.clone();
+        more.push(canonical("ZZ"));
+        assert!(refused(SHOWN.to_string(), &more));
+        // Lengths and counts that are not what was dumped.
+        assert!(refused(SHOWN.replace("Length 12", "Length 13"), &names));
+        assert!(refused(
+            SHOWN.replace("Length 03 = \"a\"b\"", "Length 04 = \"a\"b\""),
+            &names
+        ));
+        assert!(refused(
+            SHOWN.replace("Contains 3 Elements", "Contains 4 Elements"),
+            &names
+        ));
+        // No line saying the table loaded is a failed load.
+        let failed = ok(parse_acpiexec(
+            &SHOWN.replace(
+                "ACPI: 1 ACPI AML tables successfully acquired and loaded",
+                "",
+            ),
+            &names,
+        ));
+        assert_eq!(failed.load, Load::Failed);
+        // A kind of object the control run did not show is kept as printed.
+        let other = ok(parse_acpiexec(
+            &SHOWN.replace(
+                "[Integer] = 0000000000000005",
+                "[Object Reference] = something",
+            ),
+            &names,
+        ));
+        assert_eq!(
+            other.evals[0].1,
+            Eval::Value("shown \"[Object Reference] = something\"".into())
+        );
+    }
+
+    fn acpi(names: &[(&str, Kind)], evals: &[(&str, Eval)]) -> Acpiexec {
+        Acpiexec {
+            load: Load::Loaded,
+            names: names
+                .iter()
+                .map(|(p, k)| ((*p).to_string(), k.clone()))
+                .collect(),
+            evals: evals
+                .iter()
+                .map(|(p, e)| ((*p).to_string(), e.clone()))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn agreeing_results_give_no_disagreement_and_a_left_out_evaluation_is_counted() {
+        let origin = ok(parse_origin(
+            "width 64\nload loaded\nname \\AX__ 0\nname \\IX__ 1\neval \\IX__ int 0x5\n\
+             eval \\RX__ left-out region\neval \\TX__ left-out table\n",
+        ));
+        let theirs = acpi(
+            &[("\\AX__", Kind::Alias), ("\\IX__", Kind::Code(1))],
+            &[
+                ("\\IX__", Eval::Value("int 0x5".into())),
+                ("\\RX__", Eval::Value("int 0x0".into())),
+            ],
+        );
+        let (found, t) = ok(compare_block("b", &origin, &theirs));
+        assert!(found.is_empty(), "{found:?}");
+        assert_eq!(
+            t,
+            Tally {
+                blocks: 1,
+                loads_agree: 1,
+                names: 2,
+                names_agree: 2,
+                evals: 1,
+                evals_agree: 1,
+                left_region: 1,
+                left_table: 1,
+                ..Tally::default()
+            }
+        );
+    }
+
+    #[test]
+    fn each_difference_is_a_disagreement_with_both_results() {
+        let origin = ok(parse_origin(
+            "width 64\nload loaded\nname \\A___ 1\nname \\B___ 8\neval \\A___ int 0x1\n\
+             eval \\B___ failed\neval \\C___ nothing\n",
+        ));
+        let theirs = acpi(
+            &[
+                ("\\A___", Kind::Code(2)),
+                ("\\C___", Kind::Shown("Processor".into())),
+            ],
+            &[
+                ("\\A___", Eval::Value("int 0x2".into())),
+                ("\\B___", Eval::Failed),
+                ("\\C___", Eval::Value("int 0x0".into())),
+            ],
+        );
+        let (found, t) = ok(compare_block("b", &origin, &theirs));
+        let seen: Vec<(Aspect, &str, &str, &str)> = found
+            .iter()
+            .map(|d| {
+                (
+                    d.aspect,
+                    d.path.as_str(),
+                    d.origin.as_str(),
+                    d.acpiexec.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (Aspect::Name, "\\A___", "type 1", "type 2"),
+                (Aspect::Name, "\\B___", "type 8", "absent"),
+                (
+                    Aspect::Name,
+                    "\\C___",
+                    "absent",
+                    "acpiexec's type Processor"
+                ),
+                (Aspect::Eval, "\\A___", "int 0x1", "int 0x2"),
+                (Aspect::Eval, "\\C___", "nothing", "int 0x0"),
+            ]
+        );
+        assert_eq!((t.names_agree, t.evals, t.evals_agree), (0, 3, 1));
+    }
+
+    #[test]
+    fn a_load_that_differs_or_was_left_out_stops_the_block_s_comparison() {
+        let theirs = acpi(&[("\\A___", Kind::Code(1))], &[]);
+        let failed = ok(parse_origin("width 64\nload failed\neval \\A___ failed\n"));
+        let (found, t) = ok(compare_block("b", &failed, &theirs));
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            (
+                found[0].aspect,
+                found[0].origin.as_str(),
+                found[0].acpiexec.as_str()
+            ),
+            (Aspect::Load, "failed", "loaded")
+        );
+        assert_eq!((t.loads_agree, t.names, t.evals), (0, 0, 0));
+        let left = ok(parse_origin("width 64\nload left-out region\n"));
+        let (found, t) = ok(compare_block("b", &left, &theirs));
+        assert!(found.is_empty());
+        assert_eq!(t.blocks_left_out, 1);
+        // An evaluation Origin made and `acpiexec`'s output does not hold is refused.
+        let more = ok(parse_origin(
+            "width 64\nload loaded\nname \\A___ 1\neval \\A___ int 0x1\n",
+        ));
+        assert!(compare_block("b", &more, &theirs).is_err());
+    }
+
+    #[test]
+    fn a_listed_disagreement_is_expected_exactly_and_one_that_changed_or_went_is_stale() {
+        let listed = [Listed {
+            finding: "F9",
+            block: "b",
+            aspect: Aspect::Eval,
+            path: "\\A___",
+            origin: "int 0x1",
+            acpiexec: "int 0x2",
+        }];
+        let d = Disagreement {
+            block: "b".into(),
+            aspect: Aspect::Eval,
+            path: "\\A___".into(),
+            origin: "int 0x1".into(),
+            acpiexec: "int 0x2".into(),
+        };
+        assert_eq!(listed_as(&d, &listed), Some("F9"));
+        assert!(stale(std::slice::from_ref(&d), &listed).is_empty());
+        for changed in [
+            Disagreement {
+                acpiexec: "int 0x3".into(),
+                ..d.clone()
+            },
+            Disagreement {
+                origin: "int 0x4".into(),
+                ..d.clone()
+            },
+            Disagreement {
+                block: "c".into(),
+                ..d.clone()
+            },
+        ] {
+            assert_eq!(listed_as(&changed, &listed), None);
+            assert_eq!(stale(&[changed], &listed).len(), 1);
+        }
+        assert_eq!(stale(&[], &listed).len(), 1);
+    }
+
+    /// A directory with one block's three files, for `compare`, removed when dropped.
+    struct Dir(std::path::PathBuf);
+
+    impl Dir {
+        fn new(tag: &str, origin: &str, acpiexec: &str) -> Self {
+            let d =
+                std::env::temp_dir().join(format!("xtask-aml-oracle-{tag}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&d);
+            ok(fs::create_dir_all(&d));
+            let mut names = shown_names().join("\n");
+            names.push('\n');
+            ok(fs::write(d.join("01-shown.origin"), origin));
+            ok(fs::write(d.join("01-shown.names"), names));
+            ok(fs::write(d.join("01-shown.acpiexec"), acpiexec));
+            Self(d)
+        }
+    }
+
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn compare_passes_on_agreement_and_fails_on_an_unlisted_disagreement_or_unread_output() {
+        let origin = "width 64\nload loaded\nname \\AX__ 0\nname \\IX__ 1\nname \\MX__ 8\n\
+                      name \\SX__ 2\nname \\_SB_.DX__ 6\nname \\_SB_.DX__.VX__ 1\n\
+                      eval \\IX__ int 0x5\neval \\SX__ str \"a\\x22b\"\n\
+                      eval \\BX__ buf [00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 2f 2f]\n\
+                      eval \\PX__ pkg [int 0x1, pkg [uninit, buf [09]], str \"\"]\n\
+                      eval \\FX__ failed\neval \\NX__ nothing\neval \\WX__ int 0x100000000\n";
+        let without_qx: String = SHOWN
+            .lines()
+            .filter(|l| !l.contains("QX__ Processor"))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        assert_ne!(without_qx, SHOWN);
+        let agree = Dir::new("agree", origin, &without_qx);
+        assert!(compare_with(&agree.0, &[]).is_ok());
+        // The Processor is a name Origin does not list.
+        let differ = Dir::new("differ", origin, SHOWN);
+        assert!(compare_with(&differ.0, &[]).is_err());
+        let unread = Dir::new("unread", origin, "(no output)");
+        assert!(compare_with(&unread.0, &[]).is_err());
+        // A listed finding the directory does not hold fails the comparison, as one gone stale.
+        let listed = [Listed {
+            finding: "F9",
+            block: "shown",
+            aspect: Aspect::Eval,
+            path: "\\IX__",
+            origin: "int 0x5",
+            acpiexec: "int 0x6",
+        }];
+        assert!(compare_with(&agree.0, &listed).is_err());
+    }
+
+    #[test]
+    fn each_listed_finding_is_in_the_ledger() {
+        if LISTED.is_empty() {
+            return;
+        }
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/research/2026-11-29-aml-oracle.md");
+        let ledger = ok(fs::read_to_string(&path));
+        for l in LISTED {
+            assert!(
+                ledger.contains(&format!("### {}.", l.finding)),
+                "{} is not a finding of {}",
+                l.finding,
+                path.display()
+            );
         }
     }
 }
