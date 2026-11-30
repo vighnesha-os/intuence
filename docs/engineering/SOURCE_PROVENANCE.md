@@ -6643,3 +6643,59 @@ Written by batch 12's lane D session on 2026-11-29. It followed its contract (`t
 - No person has reviewed it.
 
 **Licensing.** MIT OR Apache-2.0, as the workspace. No third-party code, data or assets.
+
+## TASKS item 162: ACPICA's `acpiexec` as an oracle for the AML interpreter (owner item 378; ADR-0019, row A19-A3; 2026-11-29 to 2026-11-30)
+
+Written by batch 12's lane D session on 2026-11-29 and 2026-11-30. It followed:
+- its contract (`t162-contract.md`);
+- the coordinating session's rulings: Q1 to Q10 of 2026-11-29, and those on the three control runs and the review of 2026-11-30.
+
+**What it wrote.**
+- **In xtask:**
+  - the module `aml_oracle.rs`, with its 26 host tests;
+  - in `main.rs`, the module's declaration, its usage text and the line that dispatches `cargo xtask aml-oracle write` and `compare`;
+  - the dependency on `origin-aml` by path, for its host build.
+- **In CI:** the job `aml-oracle` in `ci.yml`.
+- **In `origin-aml`'s tests:** `pub(crate)` on `semantics.rs`'s `Case`, its four fields and `corpus()` (`225fef9c1b83730c2671766a3af776f9c231fd30`). This was the ruled departure, and `origin-aml`'s library is not changed.
+- **The ledger:** `docs/research/2026-11-29-aml-oracle.md`.
+
+**What it was written from.**
+- **ACPI 6.6,** in the owner's local copy, paraphrased only. The sections the ledger cites are:
+  - Table 19.36;
+  - §19.6.97, §19.6.4, §19.6.120, §19.6.121, §19.6.12 with Table 19.31, and §19.6.13;
+  - §6.4.2.9;
+  - §19.6.30, §19.6.126 and §19.3.5.7 with Table 19.7;
+  - §5.7.3, §19.6.9 and §19.6.46;
+  - chapter 20's grammar, §20.2.
+- **`origin-aml`'s documentation and public interface,** and its test encoder `encode.rs`, which is itself written from ACPI 6.6 chapter 20.
+- **`acpiexec`'s output and help text,** read in the CI job's logs (ruling Q5). The parser was written from the forms they showed. That output is a tool's output, not ACPICA's source.
+- **No open-source reference** was consulted (§3). No source of ACPICA was read, and no code was copied from any project. No address that `acpiexec` printed is kept in committed text (ruling P3).
+
+**ACPICA, approved external test tooling** (CLAUDE.md §4, and §1's role 2; owner item 378; ruling Q8 of 2026-11-29).
+- **Release:** 20260930, the newest on 2026-11-29 and again on 2026-11-30.
+- **Archive:** `acpica-unix-20260930.tar.gz`, 1,533,616 bytes, from the release's assets on GitHub.
+- **Digest:** SHA-256 `aa18901b92e30749be0edc3081c8d550c61fce4fa37546fc6a65d367a4ae71a5`. This is GitHub's published digest. `ci.yml` pins it, and the job fails on any difference.
+- **Licence:** the unix archive's BSD-3-Clause or GPL-2.0.
+- **Use:**
+  - It is built and run on CI's runners only, as a test oracle.
+  - It is never distributed: nothing of it enters the repository, an image or a CI artifact.
+  - Nothing of it is unpacked or run on a developer's machine.
+  - Only the text `acpiexec` printed is kept, in the job's log.
+- **Build tools:** bison 3.8.2 and flex 2.6.4, as found on `ubuntu-24.04`.
+
+**The clean room** of TASKS item 164 held for this item.
+- Of xtask's `main.rs`, it read only ranges whose function boundaries it had listed first, clear of the ONBF functions.
+- It opened no ONBF file.
+- A read of a memory file on the first side was refused by the tool, and nothing of it was shown.
+- It added its clauses to xtask's and `origin-aml`'s rows of the provenance table with a script that prints none of their existing text (`c7ccf9f00bd8a8451d411f365b71530ee2df9bc9`).
+
+**Test evidence.** All of it is in TASKS.md's entry "162":
+- the module's 26 host tests;
+- the four control runs: `46317517473`, `46333130433`, `46343584226` and `46376557657`;
+- the gates at `64e2e4104a0d5a2ca16703210716ec317b2c5e23`.
+
+**Review.**
+- One independent AI reviewer was given the code, the job, the ledger, two runs' output and the properties, and not the session's conclusions. It found 3 blocking issues, 2 should-fix and 6 nits, and each was answered.
+- No person has reviewed it.
+
+**Licensing.** MIT OR Apache-2.0, as the workspace. No third-party code, data or assets are included. ACPICA is test tooling only, as recorded above.

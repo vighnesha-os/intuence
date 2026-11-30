@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Date | Started 2026-11-29 (UTC) with the item's contract; both control runs' findings ruled 2026-11-30. |
+| Date | Started 2026-11-29 (UTC) with the item's contract; the control runs' findings ruled 2026-11-30, and the fourth run passed the same day. |
 | For | TASKS item 162 (owner item 378; ADR-0019, row A19-A3): ACPICA's `acpiexec` as a test oracle for `origin-aml`. The comparison is `cargo xtask aml-oracle compare` (`developer-tools/xtask/src/aml_oracle.rs`), run by CI's job `aml-oracle`. |
 | Requires | CLAUDE.md §3 and §4 (approved external test tooling), §16; owner item 378 ("a disagreement is resolved from ACPI 6.6, never by matching ACPICA"); the coordinating session's rulings of 2026-11-29 (Q1 to Q10) and 2026-11-30 (F1 to F3 and Q-A to Q-C on the first control run; F1 to F12, P1 to P4, Q-D and Q-E on the second; F13 and Timer on the third) |
 | Oracle | ACPICA release **20260930**, `acpica-unix-20260930.tar.gz` (1,533,616 bytes; SHA-256 `aa18901b92e30749be0edc3081c8d550c61fce4fa37546fc6a65d367a4ae71a5`, GitHub's published digest, which `ci.yml` pins). It was the newest release on 2026-11-29 and again on 2026-11-30. It is built and run on CI's runners only, and never distributed; its licence is the unix archive's BSD-3-Clause or GPL-2.0. |
@@ -35,6 +35,10 @@
     - `what-reaches-the-host`'s `\EXT0`, ruled as F13;
     - its `\H9__`, a `Timer`, now left out (§5).
   - **The same output, read again:** run locally through the oracle as fixed after the review, with F13 listed, the output passes. Every disagreement is listed, with both results.
+- **The fourth control run,** 2026-11-30: run `46376557657`, on `ci-control/t162` at `bc377df66929f773a089633cee2b63023e68dcd5`, after the review's fixes, the `Timer` list and F13. It passed in 88 s.
+  - **What `compare` read:** all 23 blocks, and every load agrees. Of the names, 310 of 311 agree. Of the evaluations, 206 of 222 compared agree.
+  - **Left out:** 11 evaluations, 5 for regions, 3 for tables, 2 for BreakPoints and 1 for `Timer`.
+  - **What it found:** the one name and 16 evaluations that differ, each listed, with both results as ruled. Nothing new.
 
 ## 3. The findings
 

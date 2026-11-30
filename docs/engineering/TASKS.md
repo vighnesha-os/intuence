@@ -7177,3 +7177,131 @@ Built by batch 12's lane D on `claude/b12-lane-d-t153-devices`. It was cut at `1
 - **N6** could hold a reported submission head between the previous head and the tail, once a queue has more than one command outstanding.
 - **A campaign:** these four targets have run 60 s each here. CI's matrix gives each 180 s a run, and a campaign would need longer, scheduled runs.
 - **The scheduler's kick proof** (lane A's) failed once in five runs of the two-package machine. None of its eight threads was on CPU 0 when they blocked, so it had no wake-up on CPU 0 to judge (Gates, above). Either the proof places its threads itself, or it reports that case apart from a failure. The failed boot's evidence is kept for the coordinating session.
+
+### 162. ACPICA's `acpiexec` as an oracle for the AML interpreter (owner item 378; ADR-0019; row A19-A3)
+
+Built by batch 12's lane D on `claude/b12-lane-d-t162-oracle`. It was cut at `d3a62ee3349970323d450cb4a48bec91978f1171`, the device parsers' gated tip (TASKS item 153).
+
+**The contract and its rulings.** All are in the coordination notes:
+- the contract, `t162-contract.md`;
+- the coordinating session's rulings, `t162-rulings.md`: Q1 to Q10 on 2026-11-29, then the control runs' findings and questions on 2026-11-30;
+- the findings put to it, `t162-findings.md`, `t162-findings-2.md` and `t162-findings-3.md`.
+
+**What was built.**
+- **`cargo xtask aml-oracle`** (`developer-tools/xtask/src/aml_oracle.rs`) has two commands.
+  - **`write <dir>`** writes 23 definition blocks as `.aml` files. Beside each it writes the names to evaluate (`.names`) and `origin-aml`'s results (`.origin`). The blocks are the oracle's own four (`data`, `width-32`, `namespace`, `failures`) and the 19 cases of `origin-aml`'s `semantics.rs`. That file and `encode.rs` are taken by `#[path]`.
+  - **`compare <dir>`** reads `acpiexec`'s output beside each block. It compares the load, the namespace (each name's path and object type) and each evaluation. It fails on any of three things:
+    - a disagreement the ledger does not list;
+    - a listed one whose results changed, or which no longer occurs;
+    - output it cannot read.
+  - **Origin's side** runs in-process. Its host refuses every region access and every table request, and counts each. It also counts each BreakPoint. xtask starts no third-party program.
+- **CI's job `aml-oracle`,** on `ubuntu-24.04`:
+  - It downloads `acpica-unix-20260930.tar.gz` from ACPICA's release and checks it against the SHA-256 that `ci.yml` pins.
+  - It builds `acpiexec` with the archive's makefile. bison 3.8.2 and flex 2.6.4 were already on the runner.
+  - It runs `acpiexec` with `-di -dr` on every block, then `compare`.
+  - When the comparison fails, it prints each block's output in the log. Nothing is uploaded.
+- **The ledger,** `docs/research/2026-11-29-aml-oracle.md`, holds findings F1 to F13, the oracle's own errors P1 to P4, and the limits. Its 17 entries are `LISTED` in the module, each pinning both results as ruled (Q-B).
+- **xtask's new dependency** is `origin-aml`, by path, for its host build.
+- **The module's tests:** 26 host tests.
+
+**Departures from the contract.**
+- **One change in `origin-aml`'s tests,** `225fef9c1b83730c2671766a3af776f9c231fd30`. It puts `pub(crate)` on `semantics.rs`'s `Case`, its four fields and `corpus()`, so that the oracle can read the cases. `origin-aml`'s library is not changed. The coordinating session ruled it on 2026-11-29 (option A).
+- **Table requests are left out,** as region accesses are (Q4), since Origin's host refuses them too.
+- **BreakPoint and Timer:** evaluations that reach a BreakPoint (Q-D) or read `Timer` (the Timer re-ruling) are left out too, and counted.
+- **QEMU's tables (Q1 (b))** are a second step, not this item.
+
+**The control runs.** Each push waited for the owner's word, relayed by the coordinating session. The branch `ci-control/t162` holds `ci.yml` trimmed to this job, and is never merged.
+1. **Run `46317517473`,** at `f89dd88d4a65f2b94728face617754a1f77edae8` (2026-11-29). `acpiexec` ran on three blocks, and its help text was printed. The parser was written from that output. The run passed in 72 s.
+2. **Run `46333130433`,** at `974f4810e7d2ee23d7aa330e6e772708a07e37ce`, the final form on all 23 blocks. It failed at the comparison, as it had to with new disagreements.
+   - **Read:** 21 blocks.
+   - **Names:** 278 of 282 agree.
+   - **Evaluations:** 186 of 203 agree, and 5 were left out.
+   - **Unlisted:** 20 disagreements, 15 of them findings and 5 the oracle's own errors.
+   - **Unread:** 2 blocks, where `acpiexec` stopped at a BreakPoint.
+3. **Run `46343584226`,** at `3b88e466037ab5cab9b0ee23d111be5b9c646721`.
+   - **Read:** all 23 blocks.
+   - **Names:** 310 of 311 agree.
+   - **Evaluations:** 206 of 223 agree, and 10 were left out.
+   - **Unlisted:** two disagreements. The review had predicted both, and both were already ruled: F13, and `Timer`.
+4. **Run `46376557657`,** at `bc377df66929f773a089633cee2b63023e68dcd5`, after the review's fixes. It passed in 88 s.
+   - **Read:** all 23 blocks, and every load agrees.
+   - **Names:** 310 of 311 agree.
+   - **Evaluations:** 206 of 222 agree, and 11 were left out.
+   - **What differs:** the one name and 16 evaluations, each listed with both results as ruled. Nothing new.
+
+**The findings.** Each was resolved from ACPI 6.6 in the owner's local copy, cited by section and paraphrased.
+- **F1,** `Revision`: listed. Each interpreter returns its own revision, so the pair changes with either side's revision.
+- **F2,** a Device returned by name (`R0`, `R1`, `MN1`): listed, resting on no plain text. Origin gives a reference to the Device. `acpiexec` passes the Device itself, which its Store then refuses.
+- **F3,** an alias's type: the oracle's error. An alias is now compared by its presence. Its target's value and `ObjectType (AL0)` are compared inside AML.
+- **F4,** `Return (RefOf (DV0))`: Origin right (§19.6.120). Listed as a limit of `acpiexec`'s evaluation interface.
+- **F5,** a Device concatenated: Origin right (Table 19.31).
+- **F6,** ConcatenateResTemplate's checksum: both valid (§19.6.13; §6.4.2.9's note).
+- **F7,** a Store into `DerefOf`: Origin right, by the grammar (§20.2).
+- **F8,** SizeOf of an Integer: Origin right (§19.6.126).
+- **F9,** ObjectType of `\_SB`: Origin right (§19.6.97).
+- **F10,** an 8-bit buffer field read: Origin right (Table 19.7).
+- **F11,** ObjectType of a GenericSerialBus field: Origin right (§19.6.97, Table 19.36).
+- **F12,** `\_OS`: both valid (§5.7.3; owner item 315).
+- **F13,** an External's name: listed, resting on no plain text. §20.2.5.2 lists `DefExternal` among the named objects, while §19.6.46 describes it as a directive to the ASL compiler.
+- **None of the 20 disagreements of the second run is "Origin wrong",** and the third run added none. So far, the oracle has found no fault in `origin-aml`.
+
+**An open question for `origin-aml`'s owner (F2).** Is a reference to the Device the intended result when a method returns a Device by name? No change was made. The coordinating session numbers it only if it needs work.
+
+**Timer.** `Timer`'s value is never compared, since `acpiexec`'s is the time of day.
+- **The test that covers it:** `semantics.rs`'s `every_case_holds`. It checks that `\H9__` lies above 0 and no later than its host's clock.
+- **A limit:** `random.rs` emits `Timer`, but checks no value of it.
+- **Why the list fails closed:**
+  - a `Timer`-dependent result not on the list differs from run to run, and fails the job;
+  - a listed name its block lacks fails `write`.
+
+**Review.** One independent AI reviewer read the branch at `8da0f540a5e04c4a7dfefaa6e483ecb9fe490d48`. It was given the module, the job, the ledger, two runs' output and the properties, and not the session's conclusions. It found 3 blocking issues, 2 should-fix and 6 nits. The coordinating session ruled the fixes ("as you made them"), and every finding was answered.
+1. **Blocking:** a stale entry was judged by its finding's number, so one entry of a finding could go unseen while a sibling occurred. Each entry is now matched on all five fields, with a test.
+2. **Blocking:** a path evaluated twice was paired with the first evaluation, which could hide a second result that differs. Pairing is now by occurrence, with a test.
+3. **Blocking:** `Timer` could never be pinned. The fix is the `TIMER` list, as re-ruled.
+4. **Should-fix:** a BreakPoint ranked after a region access or table request, so the name still went to `acpiexec`. BreakPoint now ranks first, with a test.
+5. **Should-fix:** `[Null Object]` was matched by its prefix. Only the exact `(Type=0)` form is read now, with a test.
+6. **Nit:** a missing load line was read as a failed load. It is now refused.
+7. **Nit:** a block that both sides fail to load is reported unread. Left as it is: it fails closed, and no such block exists.
+8. **Nit:** an empty `.names` was written as a blank line. Now nothing is written, and CI's loop skips blank lines.
+9. **Nit:** forms the logs never showed.
+   - The singular "Element:" is gone.
+   - A reference is read only inside a Package, and its `Name` must be its node's.
+   - The node count is checked.
+   - A Package's count is still read as decimal or hex. Both readings agree below 10 elements, and a count neither matches is refused.
+10. **Nit:** test strength. Findings 1 and 2 now have tests, and a width test was added. The code that makes 19 of the 23 blocks has no host test, since it is compiled out of tests. `write` exercises it, on CI and in this session's reruns, and that is kept as a limit.
+11. **Nit:** documentation. A check's own calls with arguments are now recorded as a limit, and P2's slug is fixed.
+- **No person has reviewed it.**
+
+**Gates.** Turn B ran on the tree committed as `64e2e4104a0d5a2ca16703210716ec317b2c5e23`. It was one exclusive turn on the development Mac, 2026-11-30, 07:30 to 07:47 UTC, and all of these passed:
+- fmt;
+- xtask's Clippy, with 0 diagnostics;
+- the module's 26 tests;
+- `check`, in 971 s, with no line failed;
+- `target/xtask/failed-boots` was absent.
+
+No boot was run, since no kernel code changed (Q8). The records' commit, which changes only documents, passed fmt and the document gates: `requirements-gate`, `provenance-gate`, `progress-gate`, `roadmap-gate` and `document-gate`.
+
+**The clean room** of TASKS item 164 held for this item.
+- **What this session read:**
+  - `origin-aml`'s `lib.rs`, `host.rs`, `config.rs` and `value.rs`, and its tests `encode.rs`, `semantics.rs`, `random.rs` and `qemu.rs` (Q9);
+  - `ci.yml`;
+  - xtask's `main.rs`, only in ranges whose function boundaries were listed first and which kept clear of the ONBF functions;
+  - `acpiexec`'s output and help text, in the job's logs (Q5).
+- **What it did not read:** no source of ACPICA, and no ONBF file. A read of a memory file on the first side was refused by the tool, and nothing of it was shown.
+- **The shared provenance rows:** it added clauses with a script that prints none of their text.
+
+**Limits.** They are in the ledger's §5. In short:
+- `acpiexec` runs with `-di -dr`, so its repair of predefined names' results is not compared.
+- Region accesses, table requests, BreakPoints and `Timer` are left out and counted. In run 4 that was 11 evaluations: 5 for regions, 3 for tables, 2 for BreakPoints and 1 for `Timer`.
+- A check's own calls with arguments are not compared.
+- `random.rs`'s blocks are not compared (TASKS item 201), and neither are QEMU's tables (Q1 (b)).
+- The parser knows only the forms the control runs showed. Anything else fails the job, or is shown as a disagreement; it is never guessed.
+- Each pinned pair changes with either side's revision: Origin's interpreter, or the pinned ACPICA release.
+- It runs on CI only. No developer's machine runs `acpiexec`.
+
+**Follow-ups.** These are remarks for the coordinating session, which numbers or drops them. None is numbered here.
+- **QEMU's tables** (Q1 (b)) need a short contract of their own.
+- **TASKS item 201's random blocks** need a rule for their uses of `Timer`, carried to 201's contract.
+- **BreakPoint methods** could be compared once `acpiexec` can run without its debugger stopping. That is not this item.
+- **F2's open question** is for `origin-aml`'s owner.
+- **`ci-control/t162`** is kept until the coordinating session rules on run 4.
