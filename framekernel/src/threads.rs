@@ -64,12 +64,13 @@ const _: () = assert!(
 // A record's location names its slot in 16 bits (`origin_sync::threads::Location`).
 const _: () = assert!(CAPACITY <= u16::MAX as usize, "a slot fits a location");
 
-// A record is two 64-byte lines, as TASKS item 92 measured it: its pin count (TASKS item 93) and
-// its movable flag (TASKS item 96) took room that was there, and did not grow it (the
-// coordinating session's rulings Q9 of TASKS item 93 and Q3 of TASKS item 96).
+// A record is two 64-byte lines, as TASKS item 92 measured it: its pin count (TASKS item 93), its
+// movable flag (TASKS item 96), its balancing flag (TASKS item 98) and its hard affinity (TASKS
+// item 100) took room that was there, and did not grow it (the coordinating session's rulings Q9
+// of TASKS item 93, Q3 of TASKS item 96 and Q5 of TASKS item 100).
 const _: () = assert!(
     core::mem::size_of::<Record<State>>() == 128,
-    "a record is 128 bytes, its pin count and movable flag included"
+    "a record is 128 bytes, its pin count, flags and hard affinity included"
 );
 
 /// What a record holds: everything a thread owns from its spawn to its reap.
@@ -316,10 +317,12 @@ pub(crate) fn give_back(number: u32) {
 /// an exit lists its zombie or gives its record back under both, and a reap takes a zombie off
 /// the list and gives its record back under the table's. The processors are read one after
 /// another, so a move during the reading could count its thread twice or not at all. A settle
-/// runs on the boot flow, the only caller of `sched::migrate`, so no directed move is under way
-/// then. An idle pull (TASKS item 98) could be: it takes only a thread declared for balancing,
-/// and every proof that spawns such threads waits for them all to end before it settles, so no
-/// thread a pull may take exists while a settle reads.
+/// runs on the boot flow, which makes the boot's directed moves itself (`sched::migrate`, an
+/// affinity change), so none is under way then. An idle pull (TASKS item 98) could be: it takes
+/// only a thread declared for balancing and ready, and every proof waits for such threads to end
+/// or to block before it settles, or starts them pinned: the balancing and migration proofs' own
+/// threads, and since TASKS item 100 user threads (the review of TASKS item 100, F4). So no thread
+/// a pull may take exists while a settle reads.
 pub(crate) fn unaccounted() -> u64 {
     let (mut held, mut threads) = (0u64, 0u64);
     for (cpu, processor) in THREADS.iter().enumerate() {

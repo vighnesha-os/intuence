@@ -20,9 +20,10 @@
 //! §5), that the seeds are within their caps, and that cargo-fuzz is the recorded release; it
 //! fetches the fuzz workspace's crates against its lock file, runs the harness's own tests
 //! (what each writer writes reaches acceptance), runs the control [`CONTROL`], which must be
-//! found, and then the target for the time asked, from a scratch corpus seeded from
-//! `tests/fuzz/seeds/<target>`. A crash or a timeout is minimized, printed as hex, and fails
-//! the run: it is a finding, for the coordinating session.
+//! found, then the target's own control if it has one (`target_control`), and then the target
+//! for the time asked, from a scratch corpus seeded from `tests/fuzz/seeds/<target>`. A crash
+//! or a timeout is minimized, printed as hex, and fails the run: it is a finding, for the
+//! coordinating session.
 //!
 //! **The seeds** are written by the harness's own writers (`tests/fuzz/harness/examples/seeds.rs`,
 //! run by hand: `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness
@@ -69,16 +70,21 @@ const HOST_ONLY: [&str; 2] = ["libfuzzer-sys", "arbitrary"];
 /// The names of what libFuzzer writes for a failing input.
 const FINDINGS: [&str; 4] = ["crash-", "timeout-", "oom-", "leak-"];
 
-/// A fuzz target: its name, its largest input, and its dictionary, if any.
+/// A fuzz target: its name, its largest input, its dictionary, if any, and its own control, if
+/// it has one: a bin of the target's harness with a planted failure, which must be found from
+/// the target's own seeds before the target runs (TASKS item 153). The plant's panic message
+/// begins `planted (<control>)`, and the control's file calls the target's harness function
+/// with `_planted` added to its name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Target {
     name: &'static str,
     max_len: usize,
     dict: Option<&'static str>,
+    control: Option<&'static str>,
 }
 
 /// Every target but the smoke targets, in the order CI lists them.
-const TARGETS: [Target; 9] = [
+const TARGETS: [Target; 17] = [
     target("onbf_image", 128 * 1024),
     target("onbf_image_built", 64 * 1024),
     target("loader_place", 128 * 1024),
@@ -90,8 +96,32 @@ const TARGETS: [Target; 9] = [
         name: "aml",
         max_len: 64 * 1024,
         dict: Some("dicts/aml.dict"),
+        control: None,
     },
     target("aml_built", 16 * 1024),
+    // ML-DSA-65's verifier under the committed real test keys (TASKS item 153); its largest
+    // seed is 7,662 bytes.
+    Target {
+        name: "mldsa65",
+        max_len: 8 * 1024,
+        dict: None,
+        control: Some("mldsa65_finds"),
+    },
+    // ACPI 6.6 §5.2's tables and the SPCR, fed to their parsers directly (TASKS item 153).
+    Target {
+        name: "acpi_tables",
+        max_len: 64 * 1024,
+        dict: Some("dicts/acpi.dict"),
+        control: None,
+    },
+    target("acpi_tables_built", 16 * 1024),
+    target("spcr", 4 * 1024),
+    // The kernel's parsers of what a device hands it, through the kernel library's host build
+    // (TASKS item 153, the device parsers).
+    target("nvme", 8 * 1024),
+    target("virtio", 4 * 1024),
+    target("virtqueue", 8 * 1024),
+    target("pci", 4 * 1024),
 ];
 
 const fn target(name: &'static str, max_len: usize) -> Target {
@@ -99,6 +129,7 @@ const fn target(name: &'static str, max_len: usize) -> Target {
         name,
         max_len,
         dict: None,
+        control: None,
     }
 }
 
@@ -189,6 +220,9 @@ pub(crate) fn run(args: &[&str]) -> Result {
         Request::List => Ok(()),
         Request::Run { target, seconds } => {
             control(&root)?;
+            if let Some(own) = target.control {
+                target_control(&root, target, own)?;
+            }
             fuzz(&root, target, seconds)
         }
         Request::Replay { target, input } => {
@@ -331,13 +365,8 @@ fn control(root: &Path) -> Result {
     }
 }
 
-/// One fixed-time run of `target`, from a scratch corpus seeded from its committed seeds.
-fn fuzz(root: &Path, target: Target, seconds: u64) -> Result {
-    let work = target_dir().join("fuzz").join(target.name);
-    let corpus = work.join("corpus");
-    let artifacts = work.join("artifacts");
-    fresh(&corpus)?;
-    fresh(&artifacts)?;
+/// Copies `target`'s committed seeds into `corpus`, and returns how many there were.
+fn seed_corpus(root: &Path, target: Target, corpus: &Path) -> Result<usize> {
     let seeds = root.join(SEEDS_DIR).join(target.name);
     let mut seeded = 0;
     for entry in fs::read_dir(&seeds).into_iter().flatten().flatten() {
@@ -348,6 +377,161 @@ fn fuzz(root: &Path, target: Target, seconds: u64) -> Result {
             seeded += 1;
         }
     }
+    Ok(seeded)
+}
+
+/// A target's own control (TASKS item 153): `control`, the target's harness with a planted
+/// failure, must crash within [`CONTROL_SECONDS`] from the target's seeds, or the target does not
+/// reach the path the plant guards. Its crash must fail the control again with the plant's own
+/// message, `planted (<control>)`, and the target itself must pass it: so the failure was the
+/// plant's. A crash the target fails too is a finding of its own, kept with the target's
+/// findings and minimized.
+fn target_control(root: &Path, target: Target, control: &str) -> Result {
+    let work = target_dir().join("fuzz").join(control);
+    let corpus = work.join("corpus");
+    let artifacts = work.join("artifacts");
+    fresh(&corpus)?;
+    fresh(&artifacts)?;
+    seed_corpus(root, target, &corpus)?;
+    println!("xtask: fuzz: the control {control} must find its planted failure");
+    let status = libfuzzer(root, control)
+        .arg(&corpus)
+        .arg("--")
+        .arg(format!("-max_total_time={CONTROL_SECONDS}"))
+        .arg(format!("-max_len={}", target.max_len))
+        .arg(format!("-timeout={TIMEOUT_SECONDS}"))
+        .arg(format!("-rss_limit_mb={RSS_LIMIT_MB}"))
+        .arg("-seed=1")
+        .arg(format!("-artifact_prefix={}/", artifacts.display()))
+        .status()
+        .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
+    let found = findings(&artifacts);
+    let crash = match control_crash(!status.success(), &found) {
+        Ok(crash) => crash.to_path_buf(),
+        Err(ControlMiss::NotACrash) => {
+            return Err(format!(
+                "fuzz: the control {control} stopped (exit {status}) on {}, not on a crash, so \
+                 not on its plant: an input of {}'s harness that goes to the coordinating \
+                 session",
+                artifacts.display(),
+                target.name
+            ));
+        }
+        Err(ControlMiss::NotReached) => {
+            return Err(format!(
+                "fuzz: the control {control} kept no crash in {CONTROL_SECONDS} s (exit \
+                 {status}): {} does not reach the path its plant guards, or the control did not \
+                 run",
+                target.name
+            ));
+        }
+    };
+    let again = libfuzzer(root, control)
+        .arg(&crash)
+        .output()
+        .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
+    let shown = plant_shown(
+        !again.status.success(),
+        &String::from_utf8_lossy(&again.stderr),
+        control,
+    );
+    let replay = libfuzzer(root, target.name)
+        .arg(&crash)
+        .status()
+        .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
+    match control_outcome(shown, replay.success()) {
+        ControlOutcome::ThePlants => {
+            println!(
+                "xtask: fuzz: the control's crash was found, it fails the control again with its \
+                 plant's message, and {} passes it: it was the plant's",
+                target.name
+            );
+            Ok(())
+        }
+        ControlOutcome::Unexplained => Err(format!(
+            "fuzz: the control {control}'s crash {} does not fail it again with its plant's \
+             message, and {} passes it: the control is not the target with its plant",
+            crash.display(),
+            target.name
+        )),
+        ControlOutcome::Finding => {
+            // Kept where the target's own findings are, so CI's job uploads it with them.
+            let kept_dir = target_dir()
+                .join("fuzz")
+                .join(target.name)
+                .join("artifacts");
+            fresh(&kept_dir)?;
+            let kept = kept_dir.join(crash.file_name().unwrap_or_default());
+            fs::copy(&crash, &kept).map_err(|e| format!("fuzz: {}: {e}", kept.display()))?;
+            Err(format!(
+                "fuzz: FINDING in {} (exit {replay}): the crash its control {control} found fails \
+                 the target too, or the target did not build. It goes to the coordinating session \
+                 before any fix; a parser's is a security finding. Kept in {}:\n{}",
+                target.name,
+                kept_dir.display(),
+                minimize(root, target, &kept)
+            ))
+        }
+    }
+}
+
+/// Why a target's control run showed no crash of its plant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ControlMiss {
+    /// It kept no crash: it did not reach its plant, or did not run.
+    NotReached,
+    /// It stopped on a timeout, a lack of memory or a leak: not a crash, so not the plant.
+    NotACrash,
+}
+
+/// The crash a target's control run kept, if the run failed on one.
+fn control_crash(run_failed: bool, found: &[PathBuf]) -> std::result::Result<&Path, ControlMiss> {
+    let crash = found.iter().find(|p| {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with("crash-"))
+    });
+    match crash {
+        Some(crash) if run_failed => Ok(crash),
+        _ if run_failed && !found.is_empty() => Err(ControlMiss::NotACrash),
+        _ => Err(ControlMiss::NotReached),
+    }
+}
+
+/// Whether the control's replay of its crash failed with its plant's own message.
+fn plant_shown(failed: bool, stderr: &str, control: &str) -> bool {
+    failed && stderr.contains(&format!("planted ({control})"))
+}
+
+/// What a target's control showed, once its crash has been replayed on the control and on the
+/// target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ControlOutcome {
+    /// The crash was the plant's, and the target passes it.
+    ThePlants,
+    /// The target fails the crash too: a finding.
+    Finding,
+    /// The crash is not the plant's, yet the target passes it.
+    Unexplained,
+}
+
+const fn control_outcome(plant_shown: bool, target_passed: bool) -> ControlOutcome {
+    match (plant_shown, target_passed) {
+        (true, true) => ControlOutcome::ThePlants,
+        (_, false) => ControlOutcome::Finding,
+        (false, true) => ControlOutcome::Unexplained,
+    }
+}
+
+/// One fixed-time run of `target`, from a scratch corpus seeded from its committed seeds.
+fn fuzz(root: &Path, target: Target, seconds: u64) -> Result {
+    let work = target_dir().join("fuzz").join(target.name);
+    let corpus = work.join("corpus");
+    let artifacts = work.join("artifacts");
+    fresh(&corpus)?;
+    fresh(&artifacts)?;
+    let seeds = root.join(SEEDS_DIR).join(target.name);
+    let seeded = seed_corpus(root, target, &corpus)?;
     println!(
         "xtask: fuzz: {} for {seconds} s from {seeded} seeds ({})",
         target.name,
@@ -613,10 +797,44 @@ mod tests {
                 );
             }
         }
-        // Every [[bin]] but the smoke targets is a target here.
+        // A target's own control has a [[bin]] and a file of its own, is not a target to fuzz,
+        // and calls the target's harness function with `_planted` added: so the target's file
+        // must call that function itself, or its run would fuzz something else.
+        for t in TARGETS {
+            let Some(control) = t.control else {
+                continue;
+            };
+            assert!(
+                fuzz.contains(&format!(
+                    "name = \"{control}\"\npath = \"targets/{control}.rs\""
+                )),
+                "tests/fuzz/Cargo.toml has no [[bin]] for the control {control}"
+            );
+            let targets = root.join(FUZZ_DIR).join("targets");
+            let planted = fs::read_to_string(targets.join(format!("{control}.rs"))).unwrap();
+            let own = fs::read_to_string(targets.join(format!("{}.rs", t.name))).unwrap();
+            assert!(
+                parse(&[control], false).is_err(),
+                "the control {control} is not a target to fuzz"
+            );
+            let call = planted
+                .lines()
+                .find(|l| l.contains("_planted("))
+                .map(|l| l.trim().trim_end_matches(';').replace("_planted(", "("))
+                .unwrap_or_else(|| panic!("{control} calls no `_planted` function"));
+            assert!(
+                own.contains(&call),
+                "{} does not call `{call}`, the function its control plants",
+                t.name
+            );
+        }
+        // Every [[bin]] but the smoke targets and the targets' controls is a target here.
         for line in fuzz.lines().filter_map(|l| l.strip_prefix("name = \"")) {
             let name = line.trim_end_matches('"');
-            if name.starts_with("origin-fuzz") || name.starts_with("smoke_") {
+            if name.starts_with("origin-fuzz")
+                || name.starts_with("smoke_")
+                || TARGETS.iter().any(|t| t.control == Some(name))
+            {
                 continue;
             }
             assert!(
@@ -639,6 +857,79 @@ mod tests {
             .collect();
         assert!(check_seeds(&many).is_err());
         assert!(check_seeds(&[("elsewhere".into(), 1)]).is_err());
+    }
+
+    #[test]
+    fn every_seed_fits_its_target_s_largest_input() {
+        // libFuzzer cuts a seed longer than `-max_len` without a word, so a committed input
+        // would stop being itself.
+        let root = repo_root();
+        for t in TARGETS {
+            let dir = root.join(SEEDS_DIR).join(t.name);
+            for file in fs::read_dir(&dir).unwrap().flatten() {
+                let len = file.metadata().unwrap().len();
+                assert!(
+                    usize::try_from(len).is_ok_and(|n| n <= t.max_len),
+                    "{} is {len} bytes, past {}'s max_len of {}",
+                    file.path().display(),
+                    t.name,
+                    t.max_len
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ci_fuzzes_every_target_and_nothing_else() {
+        let ci = fs::read_to_string(repo_root().join(".github/workflows/ci.yml")).unwrap();
+        let job = ci
+            .split("\n  fuzz:\n")
+            .nth(1)
+            .expect("ci.yml has a job `fuzz`");
+        let listed: Vec<&str> = job
+            .split("\n        target:\n")
+            .nth(1)
+            .expect("the job `fuzz` has a matrix of targets")
+            .lines()
+            .map_while(|l| l.strip_prefix("          - "))
+            .collect();
+        let names: Vec<&str> = TARGETS.iter().map(|t| t.name).collect();
+        assert_eq!(listed, names, "CI's fuzz matrix is not TARGETS, in order");
+    }
+
+    #[test]
+    fn a_target_s_control_is_judged_by_what_it_kept_and_replayed() {
+        let crash = PathBuf::from("a/crash-1");
+        let oom = PathBuf::from("a/oom-2");
+        let timeout = PathBuf::from("a/timeout-3");
+        // The run: a crash only if the run failed on one.
+        assert_eq!(
+            control_crash(true, &[crash.clone(), timeout.clone()]),
+            Ok(crash.as_path())
+        );
+        assert_eq!(
+            control_crash(true, std::slice::from_ref(&oom)),
+            Err(ControlMiss::NotACrash)
+        );
+        assert_eq!(control_crash(true, &[timeout]), Err(ControlMiss::NotACrash));
+        assert_eq!(control_crash(true, &[]), Err(ControlMiss::NotReached));
+        assert_eq!(control_crash(false, &[]), Err(ControlMiss::NotReached));
+        assert_eq!(control_crash(false, &[crash]), Err(ControlMiss::NotReached));
+        // The control's replay: failed, with its own plant's message.
+        let message = "panicked at harness/src/mldsa.rs:207:5:\nplanted (mldsa65_finds): z";
+        assert!(plant_shown(true, message, "mldsa65_finds"));
+        assert!(!plant_shown(false, message, "mldsa65_finds"));
+        assert!(!plant_shown(true, message, "other_finds"));
+        assert!(!plant_shown(
+            true,
+            "ML-DSA-65 refused a committed vector",
+            "mldsa65_finds"
+        ));
+        // The target's replay.
+        assert_eq!(control_outcome(true, true), ControlOutcome::ThePlants);
+        assert_eq!(control_outcome(true, false), ControlOutcome::Finding);
+        assert_eq!(control_outcome(false, false), ControlOutcome::Finding);
+        assert_eq!(control_outcome(false, true), ControlOutcome::Unexplained);
     }
 
     #[test]

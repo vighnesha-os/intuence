@@ -42,7 +42,7 @@ use crate::cpu::{CpuIndex, without_interrupts};
 use crate::handles::{Need, Typed};
 use crate::ipc::{ChannelEnd, Object};
 use crate::paging::{Access, MapError, PAGE};
-use crate::process::{Limits, Process, ThreadObject};
+use crate::process::{Limits, Placement, Process, ThreadObject};
 use crate::program::{self, Carried, CoreAt, SegmentAccess};
 
 /// Start records go at a random page in `[RECORD_LOW, RECORD_HIGH)`: the upper part of the user
@@ -155,13 +155,34 @@ pub(crate) fn start(
     entry: u64,
     stack_top: u64,
 ) -> Result<Launched, Error> {
+    start_with(
+        child,
+        placed,
+        given,
+        cpu,
+        entry,
+        stack_top,
+        Placement::Movable,
+    )
+}
+
+/// As [`start`], its first thread placed as `placement` says (`Placement`; TASKS item 100).
+pub(crate) fn start_with(
+    child: Process,
+    placed: Placed,
+    given: Given<'_>,
+    cpu: CpuIndex,
+    entry: u64,
+    stack_top: u64,
+    placement: Placement,
+) -> Result<Launched, Error> {
     let process = ObjectRef::try_new(child).map_err(|_| Error::NoMemory)?;
     let thread = ObjectRef::try_new(ThreadObject::new()).map_err(|_| Error::NoMemory)?;
     // Once the record is written nothing more is mapped for the child: what was paid ahead for
     // pages it did not use goes back to the root (G5; ruling (d)).
     match hand_over(&process, &thread, &placed, given)
         .inspect(|()| process.settle_launch())
-        .and_then(|()| started(&process, &thread, &placed, cpu, entry, stack_top))
+        .and_then(|()| started(&process, &thread, &placed, cpu, entry, stack_top, placement))
     {
         Ok(()) => Ok(Launched {
             process,
@@ -252,6 +273,7 @@ fn started(
     cpu: CpuIndex,
     entry: u64,
     stack_top: u64,
+    placement: Placement,
 ) -> Result<(), Error> {
     Process::start_thread_as(
         process,
@@ -260,6 +282,7 @@ fn started(
         stack_top,
         placed.record,
         thread.clone(),
+        placement,
     )
     .map(|_| ())
     .map_err(|_| Error::Limit)
@@ -466,19 +489,31 @@ fn place_stack(child: &mut Process, pages: u64) -> Result<(u64, u64), Error> {
 /// thread at its entry, with RDI holding the record's address and RSP its stack's top
 /// ([`place`], [`start`]).
 pub(crate) fn start_program(
-    mut loaded: LoadedProgram,
+    loaded: LoadedProgram,
     given: Given<'_>,
     cpu: CpuIndex,
 ) -> Result<LaunchedProgram, Error> {
+    start_program_with(loaded, given, cpu, Placement::Movable)
+}
+
+/// As [`start_program`], its first thread placed as `placement` says (`Placement`; TASKS item
+/// 100).
+pub(crate) fn start_program_with(
+    mut loaded: LoadedProgram,
+    given: Given<'_>,
+    cpu: CpuIndex,
+    placement: Placement,
+) -> Result<LaunchedProgram, Error> {
     let placed = place(&mut loaded.process, &given)?;
     let record = placed.record;
-    let launched = start(
+    let launched = start_with(
         loaded.process,
         placed,
         given,
         cpu,
         loaded.entry,
         loaded.stack_top,
+        placement,
     )?;
     Ok(LaunchedProgram {
         process: launched.process,

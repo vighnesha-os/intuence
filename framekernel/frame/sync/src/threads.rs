@@ -37,11 +37,24 @@
 //!
 //! A thread moves only if its spawner declared it **movable** ([`Record::set_movable`]; ADR-0020
 //! S2, point 1, and TASKS item 96, the coordinating session's ruling Q3). The spawner declares it
-//! after [`Block::take`] and before it queues the thread, while no thread runs on the record, and
-//! nothing changes it for the thread's life: [`Block::take`] resets it for the record's next
-//! thread. A thread not declared movable is pinned to the processor it was queued on, as every
-//! thread was before TASKS item 96. An affinity (ADR-0020 S11, TASKS item 100) will replace the
-//! flag.
+//! after [`Block::take`] and before it queues the thread, while no thread runs on the record;
+//! [`Block::take`] resets it for the record's next thread. A thread not declared movable is pinned
+//! to the processor it was queued on, as every thread was before TASKS item 96.
+//!
+//! Since TASKS item 100 the movers decide by the thread's **hard affinity** ([`Record::hard`];
+//! ADR-0020 S11), and the flag says only whether the thread may ever have left its processor. Its
+//! spawner sets it for a hard affinity of more than one processor, and an affinity change sets it
+//! before it moves the thread. It only rises while the thread lives, so a wake-up that followed a
+//! move never finds it down (the kernel's `sched::followed`).
+//!
+//! # Hard affinity
+//!
+//! The processors the thread may run on, packed in 32 bits by the kernel (`affinity::Hard`; this
+//! crate does not read it). Written by the spawner after [`Block::take`] and before it queues the
+//! thread, and afterwards only under the lock of the run queue that holds the thread: by an
+//! affinity change, in place or inside the critical section of the move it makes. Read by a mover
+//! under the lock of the queue that holds the thread. [`Block::take`] sets [`HARD_UNSET`], which
+//! allows no processor, until the spawner's write.
 //!
 //! A movable thread is moved only by a directed move (`sched::migrate`) unless its spawner also
 //! declared it one that **balancing may take** ([`Record::set_balanced`]; ADR-0020 S7, TASKS item
@@ -146,7 +159,14 @@ pub struct Record<S> {
     /// Whether balancing may take the thread ([`Record::set_balanced`]; the module documentation,
     /// "Movable"). One more byte in the same room.
     balanced: prim::AtomicBool,
+    /// The thread's hard affinity, as the kernel packs it ([`Record::hard`]; the module
+    /// documentation, "Hard affinity"). Four bytes in the same room: the record keeps its size.
+    hard: prim::AtomicU32,
 }
+
+/// The hard affinity [`Block::take`] gives a new thread until its spawner sets one: a value the
+/// kernel's packing gives no meaning, so it allows no processor and no mover takes the thread.
+pub const HARD_UNSET: u32 = u32::MAX;
 
 impl<S> core::fmt::Debug for Record<S> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -165,6 +185,7 @@ impl<S: Empty> Record<S> {
             state: SpinLock::new(S::EMPTY),
             movable: prim::AtomicBool::new(false),
             balanced: prim::AtomicBool::new(false),
+            hard: prim::AtomicU32::new(HARD_UNSET),
         }
     }
 
@@ -178,6 +199,7 @@ impl<S: Empty> Record<S> {
             state: SpinLock::new(S::EMPTY),
             movable: prim::AtomicBool::new(false),
             balanced: prim::AtomicBool::new(false),
+            hard: prim::AtomicU32::new(HARD_UNSET),
         }
     }
 }
@@ -273,9 +295,11 @@ impl<S> Record<S> {
         self.pins.load(Relaxed)
     }
 
-    /// Declares the thread movable (the module documentation, "Movable"). Its spawner only, after
-    /// [`Block::take`] and before it queues the thread, while no thread runs on the record. The
-    /// queue lock the spawner's push takes then orders it before any mover's read.
+    /// Declares the thread movable (the module documentation, "Movable"): its spawner, after
+    /// [`Block::take`] and before it queues the thread, while no thread runs on the record; or an
+    /// affinity change, under the lock of the queue that holds the thread, before the move it
+    /// makes. The queue lock then orders it before any mover's read, and a reader that finds the
+    /// thread's new location, stored with Release after it, finds it too. It only rises.
     pub fn set_movable(&self) {
         self.movable.store(true, Relaxed);
     }
@@ -291,7 +315,8 @@ impl<S> Record<S> {
     }
 
     /// Declares the thread one that balancing may take, and so movable (the module documentation,
-    /// "Movable"). Its spawner only, as [`Record::set_movable`].
+    /// "Movable"). Its spawner only, after [`Block::take`] and before it queues the thread; unlike
+    /// the movable flag, an affinity change never sets it.
     pub fn set_balanced(&self) {
         self.movable.store(true, Relaxed);
         self.balanced.store(true, Relaxed);
@@ -303,6 +328,20 @@ impl<S> Record<S> {
     /// (the kernel's kick reads it as a hint, and then the queue's own bit under that lock).
     pub fn balanced(&self) -> bool {
         self.balanced.load(Acquire)
+    }
+
+    /// Sets the thread's hard affinity, packed (the module documentation, "Hard affinity"): its
+    /// spawner, after [`Block::take`] and before it queues the thread; or an affinity change,
+    /// under the lock of the queue that holds the thread. Relaxed: that lock orders it before a
+    /// mover's read.
+    pub fn set_hard(&self, packed: u32) {
+        self.hard.store(packed, Relaxed);
+    }
+
+    /// The thread's hard affinity, packed. A mover, or an affinity change, under the lock of the
+    /// queue that holds the thread; anyone else only as a hint, since it may change at once.
+    pub fn hard(&self) -> u32 {
+        self.hard.load(Relaxed)
     }
 }
 
@@ -398,6 +437,8 @@ impl<S, const N: usize> Block<S, N> {
         record.movable.store(false, Release);
         // And not one balancing may take, unless its spawner says so (TASKS item 98).
         record.balanced.store(false, Release);
+        // No processor, until its spawner sets its hard affinity (TASKS item 100).
+        record.hard.store(HARD_UNSET, Relaxed);
         Some((index, generation))
     }
 
@@ -1074,8 +1115,26 @@ mod tests {
         assert_eq!(size_of::<Record<u32>>(), 64);
         assert_eq!(core::mem::align_of::<Record<u32>>(), 64);
         // The movable flag (TASKS item 96) is one byte after them: the same line here, and the
-        // kernel's assertion of 128 bytes holds it to its two lines.
+        // kernel's assertion of 128 bytes holds it to its two lines. So are the balancing flag
+        // (TASKS item 98) and the hard affinity's four bytes (TASKS item 100).
         assert_eq!(size_of::<prim::AtomicBool>(), 1);
+        assert_eq!(size_of::<prim::AtomicU32>(), 4);
+    }
+
+    /// A record taken from a block allows no processor until its spawner sets its affinity, and
+    /// keeps what was set until its next take (TASKS item 100).
+    #[test]
+    fn a_new_thread_has_no_hard_affinity_until_set() {
+        let block: Block<u32, 2> = Block::new();
+        let (index, _) = block.take().expect("a free record");
+        let record = block.get(index).expect("the record");
+        assert_eq!(record.hard(), HARD_UNSET);
+        record.set_hard(7);
+        assert_eq!(record.hard(), 7);
+        assert!(block.give_back(index));
+        let (again, _) = block.take().expect("the record again");
+        assert_eq!(again, index);
+        assert_eq!(block.get(again).expect("the record").hard(), HARD_UNSET);
     }
 
     #[test]

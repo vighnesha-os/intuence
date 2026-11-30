@@ -3,7 +3,7 @@
 //! last-level cache; and the choice among the threads a pull may take.
 //!
 //! Pure: built once from the scheduling domains (`origin_frame::domains`), no `unsafe`, tested on
-//! the host. `sched`'s idle pull and idle kick read it.
+//! the host. `sched`'s idle pull, idle kick and periodic pull read it.
 //!
 //! # Levels
 //!
@@ -38,6 +38,13 @@
 //! processors share it when one group of the tree's last-level-cache level holds both, so a
 //! level shares it when it is that level or a narrower one.
 //!
+//! # Crossing a node (S7.3, S10)
+//!
+//! A level's step says whether a move made at it leaves a NUMA node, as its period says what the
+//! move crosses: it does when a narrower level is a node level, or when every processor is a node
+//! of its own. The periodic pull's threshold is half as large again at such a level
+//! ([`worth_pulling`]).
+//!
 //! Where no processor reports a cache at all, the package stands in (the coordinating session's
 //! ruling Q8 on TASKS item 98's contract): met only on an emulated AMD guest, whose software
 //! processor reports no cache leaf. Where caches are reported and no level of the tree is the
@@ -47,6 +54,7 @@
 use alloc::vec::Vec;
 
 use origin_frame::domains::{Kind, Tree};
+use origin_frame::sync::balance::Load;
 
 /// The cache-hot window H, in microseconds (ADR-0020 S10: "H starts at 1 ms", a hypothesis).
 pub const HOT_MICROS: u64 = 1000;
@@ -93,6 +101,9 @@ pub struct Step {
     pub period: u64,
     /// Whether every processor of the group shares this processor's last-level cache.
     pub shares_cache: bool,
+    /// Whether a move made at this level leaves a NUMA node (the module documentation, "Crossing
+    /// a node").
+    pub crosses_node: bool,
 }
 
 /// Where sharing the last-level cache is read from.
@@ -152,6 +163,9 @@ impl Plan {
         if many && nodes == cpus.len() {
             period = period.max(crossing_period(Kind::Node));
         }
+        // Each processor a node of its own: every move leaves one. Otherwise a move leaves a node
+        // once a narrower level is a node level.
+        let mut crosses_node = many && nodes > 1 && nodes == cpus.len();
         for (level, shape) in shapes.iter().enumerate() {
             // A move made at this level crosses every narrower one; the next level's moves cross
             // this one too.
@@ -159,6 +173,8 @@ impl Plan {
             let leaving = shape.kinds.iter().map(|&kind| crossing_period(kind)).max();
             period = period.max(leaving.unwrap_or(1));
             let period = step_period;
+            let step_crosses = crosses_node;
+            crosses_node |= nodes > 1 && shape.kinds.contains(&Kind::Node);
             let shares_cache = cache_level.is_some_and(|cache| level <= cache);
             for members in &shape.groups {
                 let group = groups.len();
@@ -169,6 +185,7 @@ impl Plan {
                             group,
                             period,
                             shares_cache,
+                            crosses_node: step_crosses,
                         });
                     }
                 }
@@ -189,6 +206,7 @@ impl Plan {
                         group,
                         period,
                         shares_cache: false,
+                        crosses_node,
                     });
                 }
             }
@@ -244,6 +262,208 @@ pub fn pick(candidates: impl Iterator<Item = Candidate>, hot_allowed: bool) -> O
 pub fn scaled(weight: u32, capacity: u16) -> u32 {
     let scaled = u64::from(weight) * 1024 / u64::from(capacity.max(1));
     u32::try_from(scaled).unwrap_or(u32::MAX)
+}
+
+/// Whether the periodic pull should take a thread whose weight, scaled by the puller's capacity,
+/// is `weight`, from a processor whose load is `theirs` to one whose load is `mine` (ADR-0020
+/// S7.3): if moving it lowers the larger of the two loads, that is, if the difference exceeds the
+/// thread's weight, and at a level whose moves leave a node (`crosses_node`) one and a half times
+/// it.
+///
+/// After the move the larger load is the greater of `theirs` less the thread's weight there and
+/// `mine` plus its weight here. Both are below `theirs` exactly when `mine` plus its weight here
+/// is, which is the difference exceeding `weight`. An even pair, or one uneven by exactly one
+/// thread, is left as it is: a move would only swap which processor is the heavier.
+pub fn worth_pulling(mine: u32, theirs: u32, weight: u32, crosses_node: bool) -> bool {
+    let Some(difference) = theirs.checked_sub(mine) else {
+        return false;
+    };
+    let threshold = if crosses_node {
+        u64::from(weight) * 3 / 2
+    } else {
+        u64::from(weight)
+    };
+    u64::from(difference) > threshold
+}
+
+/// Whether a level whose period is `period` ticks is looked at by the periodic pull at the
+/// processor's tick `tick` (ADR-0020 S7.3: "on that level's period"). S10's periods, 1, 4 and
+/// 16, each divide the next, so a level that is due has every narrower level due too.
+pub const fn due(tick: u64, period: u64) -> bool {
+    period != 0 && tick.is_multiple_of(period)
+}
+
+/// The periodic pull's pass-over (ADR-0020 S7.3's note on TASKS item 203; the coordinating
+/// session's ruling Q1 on its finding): the source a busy processor's last look moved nothing
+/// from, with the level it was found at, which that level's next look passes over. Any look that
+/// moved nothing sets it, whatever the reason: nothing to take under the locks, a lock held at its
+/// one try, a move refused or to be tried later, no room, moves withdrawn.
+///
+/// It is there for a published word that stays wrong for a whole period: a queue whose flow
+/// yields publishes nothing at the yield, so after a tick that left a thread judged cold and a
+/// yield that runs it, its word says "a cold thread waits" until its next tick. A looker whose tick
+/// sits at a fixed point of that source's period, as the spread ticks put it, reads the word the
+/// same way at each of its looks at that level. With `busiest`'s fixed tie, the same source would
+/// then win every look and give nothing, and another as heavy beside it would never be looked at.
+/// Passed over, the next look at that level goes to the busiest other source worth a look there,
+/// or, if none is, to a wider due level or to none. So after a look that moved nothing, the next
+/// look at that level may compare with a source that is not the busiest: the departure from S7.3's
+/// words that the note names. A move still has to lower the larger of the two loads, and a tick
+/// still makes at most one look and one move.
+///
+/// The word itself stays wrong, and the pass-over bounds what it costs only where one source's
+/// word stays wrong: to every other look at its level. It is one word for every level, so a second
+/// source whose word stays wrong at a narrower level can still keep a wider level from being
+/// looked at: the pass-over then alternates with period 2 against that level's even period. Two
+/// stale sources at one level alternate, and a third there is never looked at. These are limits
+/// (TASKS item 203's review, R1; TASKS item 208 weighs a word for each level).
+///
+/// One word, written only by its own processor at its own ticks; 0 is nothing passed over.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PassOver(u64);
+
+impl PassOver {
+    /// Nothing passed over.
+    pub const NONE: Self = Self(0);
+
+    /// What a look at processor `cpu`, found at `level` of the looker's plan, sets when it moves
+    /// nothing: nothing if the level does not fit the word, which no plan's levels come near.
+    pub fn of(cpu: u32, level: usize) -> Self {
+        u32::try_from(level)
+            .ok()
+            .and_then(|level| level.checked_add(1))
+            .map_or(Self::NONE, |level| {
+                Self((u64::from(level) << 32) | u64::from(cpu))
+            })
+    }
+
+    /// The pass-over its processor keeps as `word`.
+    pub const fn from_word(word: u64) -> Self {
+        Self(word)
+    }
+
+    /// As its processor keeps it.
+    pub const fn word(self) -> u64 {
+        self.0
+    }
+
+    /// The level it was set at, if anything is passed over.
+    fn level(self) -> Option<usize> {
+        (self.0 >> 32)
+            .checked_sub(1)
+            .and_then(|level| usize::try_from(level).ok())
+    }
+
+    /// Whether a look at `level` passes over processor `cpu`.
+    pub fn refuses(self, cpu: u32, level: usize) -> bool {
+        self.level() == Some(level) && self.0 & u64::from(u32::MAX) == u64::from(cpu)
+    }
+
+    /// What is passed over after a tick whose due levels `due` marks, and whose look, if it made
+    /// one, was at `look`'s processor and level and moved a thread or not:
+    /// - after a move, nothing, so its source may be looked at again;
+    /// - after a look that moved nothing, that look's source at its level;
+    /// - with no look, nothing once its level was due (that level's look was made without it),
+    ///   and itself while its level was not.
+    pub fn after(self, due: impl Fn(usize) -> bool, look: Option<(u32, usize, bool)>) -> Self {
+        match look {
+            Some((_, _, true)) => Self::NONE,
+            Some((cpu, level, false)) => Self::of(cpu, level),
+            None if self.level().is_some_and(&due) => Self::NONE,
+            None => self,
+        }
+    }
+}
+
+/// What a queue publishes of its waiting threads (`origin_sync::balance::Load`), from the slots
+/// that wait (`waiting`, a bit a slot), those its processor judged not cache-hot (`cold`, as
+/// `RunQueue::cold` gives them) and each slot's weight: the lightest weight among the waiting
+/// threads judged cold, 0 when none is, and whether one is, `cold & waiting != 0` (the
+/// coordinating session's ruling R99-2 on TASKS item 99's review). Only those may a periodic pull
+/// take, and the lightest of them is the one a move needs the smallest difference for, so a light
+/// thread that is hot does not draw looks that take nothing (the delta review's D8). A slot
+/// judged cold that does not wait counts for neither.
+pub fn waiting_summary(waiting: u16, cold: u16, weight: impl Fn(usize) -> u32) -> (u32, bool) {
+    let mut left = waiting & cold;
+    let mut lightest = 0u32;
+    while left != 0 {
+        let slot = left.trailing_zeros() as usize;
+        left &= left - 1;
+        let w = weight(slot);
+        lightest = if lightest == 0 { w } else { lightest.min(w) };
+    }
+    (lightest, cold & waiting != 0)
+}
+
+/// "Each held two"'s conditions (the boot proof "load balancing"; TASKS item 99, the coordinating
+/// session's rulings R99-2 on its review and D1 on the delta review), kept here as a function of
+/// the counts so that the host tests them. `held` is how many of the case's threads each
+/// processor that takes part holds, `boot` the boot processor's place in it, if it takes part,
+/// and `spawned` how many threads the case started.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldTwo {
+    /// Every thread counted, and every processor within one of their mean.
+    pub within: bool,
+    /// No two processors other than the boot processor more than one apart.
+    pub close: bool,
+    /// The boot processor, its boot flow counted, no more than one above the most any other
+    /// processor holds: never inside the boot processor's short window for its last case thread
+    /// (R98-1's shape), since with at least N + 2 threads on N processors another one holds two
+    /// whenever it does.
+    pub bounded: bool,
+    /// The most any processor other than the boot processor holds, for the line.
+    pub others_most: usize,
+}
+
+impl HeldTwo {
+    /// Whether all three conditions hold.
+    pub const fn holds(self) -> bool {
+        self.within && self.close && self.bounded
+    }
+}
+
+/// The three conditions of "each held two" on `held` ([`HeldTwo`]). Neither of the first two
+/// counts the boot flow; the bound counts it as one more on the boot processor.
+pub fn held_two(held: &[usize], boot: Option<usize>, spawned: usize) -> HeldTwo {
+    let count = held.len();
+    let within = count != 0
+        && held.iter().sum::<usize>() == spawned
+        && held
+            .iter()
+            .all(|&n| count * n + count >= spawned && count * n <= spawned + count);
+    let others = held
+        .iter()
+        .enumerate()
+        .filter(|&(at, _)| Some(at) != boot)
+        .map(|(_, &n)| n);
+    let (lo, hi) = others.fold((usize::MAX, 0), |(lo, hi), n| (lo.min(n), hi.max(n)));
+    let close = hi.saturating_sub(lo) <= 1;
+    let on_boot = boot.and_then(|at| held.get(at)).copied();
+    // Its boot flow counted, the boot processor's n + 1 against the others' most plus one: n at
+    // most the others' most. With no other processor, nothing to bound.
+    let bounded = on_boot.is_none_or(|n| lo == usize::MAX || n <= hi);
+    HeldTwo {
+        within,
+        close,
+        bounded,
+        others_most: hi,
+    }
+}
+
+/// The periodic pull's rule on a source's published word, before any lock (ADR-0020 S7.3 and
+/// S10; the coordinating session's rulings (c) on the round's stop and R99-2 on the review):
+/// worth a look only if a waiting thread there was judged cold, since the periodic pull takes no
+/// other, and if a move of its lightest waiting thread, scaled by the puller's `capacity`, would
+/// lower the larger of the two loads ([`worth_pulling`]). `mine` is the puller's own load. The
+/// rule is applied again under both locks, with the thread the look would take.
+pub fn worth_a_look(mine: u32, theirs: Load, capacity: u16, crosses_node: bool) -> bool {
+    theirs.cold
+        && worth_pulling(
+            mine,
+            theirs.load,
+            scaled(u32::from(theirs.lightest), capacity),
+            crosses_node,
+        )
 }
 
 #[cfg(test)]
@@ -314,7 +534,8 @@ mod tests {
             Some(Step {
                 group: 1,
                 period: 1,
-                shares_cache: true
+                shares_cache: true,
+                crosses_node: false,
             })
         );
         assert_eq!(
@@ -322,7 +543,8 @@ mod tests {
             Some(Step {
                 group: 2,
                 period: 16,
-                shares_cache: false
+                shares_cache: false,
+                crosses_node: true,
             })
         );
     }
@@ -363,7 +585,8 @@ mod tests {
             Some(Step {
                 group: 0,
                 period: 16,
-                shares_cache: false
+                shares_cache: false,
+                crosses_node: false,
             })
         );
         // Index 2 did not start: it searches nothing, and nobody's level names it.
@@ -385,7 +608,8 @@ mod tests {
             Some(Step {
                 group: 0,
                 period: 16,
-                shares_cache: true
+                shares_cache: true,
+                crosses_node: true,
             })
         );
         // With one node, or none placed, the move leaves only a core.
@@ -442,6 +666,340 @@ mod tests {
         assert_eq!(pick(hot.into_iter(), true), Some(c(1, 20, false)));
         assert_eq!(pick(hot.into_iter(), false), None);
         assert_eq!(pick(core::iter::empty(), true), None);
+    }
+
+    /// S7.3 and S10: a move made at a level leaves a node once a narrower level is a node level,
+    /// or when every processor is a node of its own; on a machine of one node, or none placed,
+    /// never.
+    #[test]
+    fn a_step_crosses_a_node_only_above_a_node_level() {
+        let crossing = |plan: &Plan, cpu: usize, levels: usize| -> Vec<bool> {
+            (0..levels)
+                .map(|l| plan.step(cpu, l).unwrap().crosses_node)
+                .collect()
+        };
+        // The SMT machine: core, node, then the cache that is the machine.
+        let smt = [
+            shape(
+                &[Kind::Core, Kind::Cluster],
+                &[&[0, 1], &[2, 3], &[4, 5], &[6, 7]],
+            ),
+            shape(&[Kind::Node], &[&[0, 1, 2, 3], &[4, 5, 6, 7]]),
+            shape(
+                &[Kind::LastCache, Kind::Package],
+                &[&[0, 1, 2, 3, 4, 5, 6, 7]],
+            ),
+        ];
+        let plan = Plan::build(&smt, &all(8), 8, true, 2);
+        assert_eq!(crossing(&plan, 5, 3), [false, false, true]);
+        // The two-package machine: each package a node, then the machine added.
+        let packages = [shape(
+            &[Kind::LastCache, Kind::Package, Kind::Node],
+            &[&[0, 1, 2, 3], &[4, 5, 6, 7]],
+        )];
+        let plan = Plan::build(&packages, &all(8), 8, true, 2);
+        assert_eq!(crossing(&plan, 6, 2), [false, true]);
+        // Two processors, each a node of its own: the one level is crossed.
+        let pair = [shape(&[Kind::LastCache, Kind::Package], &[&[0, 1]])];
+        assert_eq!(
+            crossing(&Plan::build(&pair, &all(2), 2, true, 2), 1, 1),
+            [true]
+        );
+        assert_eq!(
+            crossing(&Plan::build(&pair, &all(2), 2, true, 1), 1, 1),
+            [false]
+        );
+        assert_eq!(
+            crossing(&Plan::build(&pair, &all(2), 2, true, 0), 1, 1),
+            [false]
+        );
+        // A node level of one node (every processor in it) and a flat machine with no SRAT.
+        let one = [
+            shape(&[Kind::Core], &[&[0, 1], &[2, 3]]),
+            shape(&[Kind::Node, Kind::Package], &[&[0, 1, 2, 3]]),
+        ];
+        assert_eq!(
+            crossing(&Plan::build(&one, &all(4), 4, true, 1), 0, 2),
+            [false, false]
+        );
+        assert_eq!(
+            crossing(&Plan::build(&[], &[0, 1, 3], 4, false, 0), 3, 1),
+            [false]
+        );
+    }
+
+    /// S7.3: a pull only if the move lowers the larger of the two loads, past one and a half
+    /// times the thread's weight at a level that leaves a node.
+    #[test]
+    fn a_periodic_pull_needs_more_than_the_thread_s_weight_and_half_again_across_a_node() {
+        let w = scaled(8, 1024);
+        // Three threads against one: a difference of two weights, worth a move at any level.
+        assert!(worth_pulling(w, 3 * w, w, false));
+        assert!(worth_pulling(w, 3 * w, w, true));
+        // Two against one: a difference of one weight is not, at any level (a move would only
+        // swap which is the heavier).
+        assert!(!worth_pulling(w, 2 * w, w, false));
+        assert!(!worth_pulling(w, 2 * w, w, true));
+        // One more than the weight: worth it inside a node, not across one.
+        assert!(worth_pulling(0, w + 1, w, false));
+        assert!(!worth_pulling(0, w + 1, w, true));
+        // Across a node, the edge is one and a half times it.
+        assert!(!worth_pulling(0, w * 3 / 2, w, true));
+        assert!(worth_pulling(0, w * 3 / 2 + 1, w, true));
+        // An odd weight rounds its half down: 5 × 3 / 2 is 7, so 8 is past it.
+        assert!(!worth_pulling(0, 7, 5, true));
+        assert!(worth_pulling(0, 8, 5, true));
+        // Never from a lighter or an equal processor, and nothing wraps.
+        assert!(!worth_pulling(3 * w, w, w, false));
+        assert!(!worth_pulling(w, w, 0, false));
+        assert!(worth_pulling(0, u32::MAX, u32::MAX - 1, false));
+        assert!(!worth_pulling(0, u32::MAX, u32::MAX, false));
+        // Scaled by capacity: the same thread is heavier on a slower puller.
+        assert!(worth_pulling(16, 30, scaled(8, 1024), false));
+        assert!(!worth_pulling(16, 30, scaled(8, 512), false));
+    }
+
+    /// R99-2 and the delta review's D8: a queue publishes whether a waiting thread was judged
+    /// cold, and the lightest weight among those, the only ones a periodic pull may take.
+    #[test]
+    fn a_queue_publishes_its_lightest_cold_waiting_weight_and_whether_one_waits() {
+        let weights = [8, 21, 4, 17, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8];
+        let weight = |slot: usize| weights[slot];
+        // Nothing waits: no weight, and a slot judged cold that does not wait says nothing.
+        assert_eq!(waiting_summary(0, 0b1110, weight), (0, false));
+        // Slots 1 and 3 wait and neither was judged cold: nothing a periodic pull may take.
+        assert_eq!(waiting_summary(0b1010, 0b0100, weight), (0, false));
+        // Slot 3 waits and is cold: its weight, 17, though slot 1 waits too and is lighter.
+        assert_eq!(waiting_summary(0b1010, 0b1100, weight), (17, true));
+        // Slots 1 to 3 wait, slots 2 and 3 cold: the lighter of those two, 4.
+        assert_eq!(waiting_summary(0b1110, 0b1100, weight), (4, true));
+        // A light thread that is hot does not lower the weight: slot 2 waits hot beside cold 3.
+        assert_eq!(waiting_summary(0b1100, 0b1000, weight), (17, true));
+    }
+
+    /// R99-2: the pre-lock rule looks at a source only if a waiting thread there was judged cold,
+    /// and then by S7.3's rule on its lightest one.
+    #[test]
+    fn the_periodic_pull_skips_a_source_with_no_waiting_thread_judged_cold() {
+        let load = |load, lightest, cold| Load {
+            runnable: 3,
+            waiting: 2,
+            load,
+            lightest,
+            cold,
+        };
+        // Three threads against one: worth a look with a cold thread, and not without one.
+        assert!(worth_a_look(8, load(24, 8, true), 1024, false));
+        assert!(!worth_a_look(8, load(24, 8, false), 1024, false));
+        // With a cold thread, still S7.3's rule: one weight more is not worth it, and across a
+        // node one and a half is not either.
+        assert!(!worth_a_look(8, load(16, 8, true), 1024, false));
+        assert!(!worth_a_look(0, load(12, 8, true), 1024, true));
+        assert!(worth_a_look(0, load(13, 8, true), 1024, true));
+        // The weight is scaled by the puller's capacity.
+        assert!(!worth_a_look(16, load(30, 8, true), 512, false));
+    }
+
+    /// "Each held two"'s conditions (R99-2 and D1): the shapes a correct kernel rests in pass,
+    /// with the boot processor first and its boot flow written "bf" beside its count, and the
+    /// shapes the periodic pull's faults leave are refused.
+    #[test]
+    fn each_held_two_passes_the_resting_shapes_and_refuses_the_faults() {
+        let holds = |held: &[usize]| held_two(held, Some(0), held.iter().sum()).holds();
+        // Two processors at [bf+2, 2] and [bf+1, 2]; three at [bf+2, 2, 1].
+        assert!(holds(&[2, 2]));
+        assert!(holds(&[1, 2]));
+        assert!(holds(&[2, 2, 1]));
+        // A spread of 78 threads on 65 processors, the boot processor at bf+2: 12 others at 2.
+        let mut spread = alloc::vec![1usize; 65];
+        spread[0] = 2;
+        for n in spread.iter_mut().skip(1).take(12) {
+            *n = 2;
+        }
+        assert_eq!(spread.iter().sum::<usize>(), 78);
+        assert!(holds(&spread));
+        // Refused: [bf+3, 1] on two processors, which is within one of the mean (the periodic
+        // pull disabled, C99-1), by the bound alone.
+        let left = held_two(&[3, 1], Some(0), 4);
+        assert!(left.within && left.close && !left.bounded);
+        // Refused: the stall the cold bit ends (C99-6), by the others' spread, 3 against 1.
+        let stall = held_two(&[2, 3, 3, 3, 2, 1, 1, 1], Some(0), 16);
+        assert!(stall.within && !stall.close && stall.bounded);
+        // Refused: the boot processor at bf+3 and every other at 1.
+        let mut hoard = alloc::vec![1usize; 65];
+        hoard[0] = 3;
+        assert!(!held_two(&hoard, Some(0), hoard.iter().sum()).holds());
+        assert!(!held_two(&hoard, Some(0), hoard.iter().sum()).bounded);
+        // Every thread must be counted; without the boot processor, only the others' spread.
+        assert!(!held_two(&[2, 2], Some(0), 5).within);
+        assert!(held_two(&[2, 2], None, 4).holds());
+        assert_eq!(held_two(&[2, 3, 1], Some(0), 6).others_most, 3);
+    }
+
+    /// S7.3 and S10: a level is looked at on its period; S10's periods divide each other, so a
+    /// due level has every narrower one due.
+    #[test]
+    fn a_level_is_due_on_its_period_and_its_narrower_levels_with_it() {
+        let ticks: Vec<u64> = (1..=32).filter(|&t| due(t, 16)).collect();
+        assert_eq!(ticks, [16, 32]);
+        assert_eq!((1..=8).filter(|&t| due(t, 4)).count(), 2);
+        assert!((1..=8).all(|t| due(t, 1)));
+        assert!(!due(5, 0), "a period of 0 is never due");
+        for tick in 0..64 {
+            if due(tick, 16) {
+                assert!(due(tick, 4) && due(tick, 1));
+            }
+            if due(tick, 4) {
+                assert!(due(tick, 1));
+            }
+        }
+    }
+
+    /// TASKS item 203: a look that moved nothing passes its source over at that level's next look
+    /// only; a move, or that level's look made without it, ends it, so the source is looked at
+    /// again.
+    #[test]
+    fn a_look_that_moved_nothing_passes_its_source_over_at_that_levels_next_look() {
+        // Level 1 is the node, due every 16 ticks; level 0 the core, due every tick.
+        let node = |level: usize| level <= 1;
+        let core = |level: usize| level == 0;
+        // Processor 4's look across the node at processor 0 moved nothing.
+        let passed = PassOver::NONE.after(node, Some((0, 1, false)));
+        assert_eq!(passed, PassOver::of(0, 1));
+        assert!(passed.refuses(0, 1));
+        assert!(!passed.refuses(0, 0) && !passed.refuses(3, 1) && !passed.refuses(1, 1));
+        // The ticks at which only the core is due, with no look: kept.
+        let passed = passed.after(core, None);
+        assert!(passed.refuses(0, 1));
+        // The node's next look: processor 0 passed over, processor 3 looked at, and a thread
+        // moved. Nothing is passed over, so processor 0 may be looked at again.
+        let moved = passed.after(node, Some((3, 1, true)));
+        assert_eq!(moved, PassOver::NONE);
+        assert!(!moved.refuses(0, 1));
+        // Had that look moved nothing, its own source would be passed over next.
+        assert_eq!(passed.after(node, Some((3, 1, false))), PassOver::of(3, 1));
+        // With no other source worth a look, that level's due tick ends it too.
+        assert_eq!(passed.after(node, None), PassOver::NONE);
+        // The word round-trips, and nothing passed over refuses nothing.
+        assert_eq!(PassOver::from_word(passed.word()), passed);
+        assert!(!PassOver::NONE.refuses(0, 0));
+        assert_eq!(PassOver::default(), PassOver::NONE);
+        assert_eq!(PassOver::NONE.after(node, None), PassOver::NONE);
+        // A level whose mark would not fit the word is nothing passed over (the review's R7).
+        let widest = u32::MAX as usize;
+        assert_eq!(PassOver::of(3, widest), PassOver::NONE);
+        assert!(PassOver::of(3, widest - 1).refuses(3, widest - 1));
+    }
+
+    /// TASKS item 203's limit (its review's R1): the pass-over is one word for every level, so a
+    /// second source whose word stays wrong at a narrower level makes it alternate with period 2,
+    /// and against the wider level's even period the same parity comes at each of that level's
+    /// looks: here processor 6, whose word stays wrong too, wins every look at the node, and
+    /// processor 7, beside it and worth a look, is never looked at.
+    #[test]
+    fn a_second_stale_source_at_a_narrower_level_keeps_a_wider_source_from_being_looked_at() {
+        use origin_frame::sync::balance::{Element, Masks, Victim, busiest};
+        let elements: Vec<Element> = (0..8).map(|_| Element::new()).collect();
+        let masks = Masks::new(8).unwrap();
+        let thread = 1024;
+        // Processor 4 runs one thread; 5, its core's sibling, and 6 and 7 in its node, three each.
+        for (cpu, held) in [1u8, 1, 1, 1, 1, 3, 3, 3].into_iter().enumerate() {
+            let waiting = held - 1;
+            let load = Load {
+                runnable: held,
+                waiting,
+                load: u32::from(held) * thread,
+                lightest: if waiting == 0 { 0 } else { 1024 },
+                cold: waiting != 0,
+            };
+            elements[cpu].publish(cpu, load, &masks.crowded);
+        }
+        let all: Vec<u32> = (0..8).collect();
+        let levels: [&[u32]; 3] = [&[4, 5], &[4, 5, 6, 7], &all];
+        let periods = [1, 16, 16];
+        let element = |cpu: u32| elements.get(cpu as usize);
+        let worth = |load: Load, level: usize| worth_a_look(thread, load, 1024, level == 2);
+        // The words of 5 and 6 stay wrong: a look at either moves nothing. A look at 7 would move.
+        let mut passed = PassOver::NONE;
+        let mut at_the_node = Vec::new();
+        for tick in 1..=128u64 {
+            let is_due = |level: usize| periods.get(level).is_some_and(|&p| due(tick, p));
+            let victim = busiest(
+                4,
+                &masks.crowded,
+                &levels,
+                is_due,
+                element,
+                |cpu, level| !passed.refuses(cpu, level),
+                worth,
+            );
+            if let Some(Victim { cpu, level: 1 }) = victim {
+                at_the_node.push(cpu);
+            }
+            let look = victim.map(|v| (v.cpu, v.level, v.cpu == 7));
+            passed = passed.after(is_due, look);
+        }
+        // Eight looks at the node in 128 ticks, every one at processor 6, none at 7.
+        assert_eq!(at_the_node, [6; 8]);
+    }
+
+    /// TASKS item 203, with `busiest` as the periodic pull calls it: the only source worth a look
+    /// at its level, passed over, sends the look to a wider due level, or to none.
+    #[test]
+    fn the_only_source_worth_a_look_passed_over_sends_the_look_wider_or_nowhere() {
+        use origin_frame::sync::balance::{Element, Masks, Victim, busiest};
+        let elements: Vec<Element> = (0..8).map(|_| Element::new()).collect();
+        let masks = Masks::new(8).unwrap();
+        let thread = 1024;
+        // Processor 4 runs one thread, processor 6 beside it in its node three, and processor 0,
+        // beyond the node, four.
+        for (cpu, held) in [4u8, 1, 1, 1, 1, 1, 3, 1].into_iter().enumerate() {
+            let waiting = held - 1;
+            let load = Load {
+                runnable: held,
+                waiting,
+                load: u32::from(held) * thread,
+                lightest: if waiting == 0 { 0 } else { 1024 },
+                cold: waiting != 0,
+            };
+            elements[cpu].publish(cpu, load, &masks.crowded);
+        }
+        let all: Vec<u32> = (0..8).collect();
+        // Processor 4's core {4, 5}, its node {4..8} and the machine; the machine's level
+        // crosses a node.
+        let levels: [&[u32]; 3] = [&[4, 5], &[4, 5, 6, 7], &all];
+        let element = |cpu: u32| elements.get(cpu as usize);
+        let worth = |load: Load, level: usize| worth_a_look(thread, load, 1024, level == 2);
+        let look = |due: &dyn Fn(usize) -> bool, passed: PassOver| {
+            busiest(
+                4,
+                &masks.crowded,
+                &levels,
+                due,
+                element,
+                |cpu, level| !passed.refuses(cpu, level),
+                worth,
+            )
+        };
+        let every = |_: usize| true;
+        let to_the_node = |level: usize| level <= 1;
+        // Not passed over: processor 6, the only one worth a look in the node.
+        assert_eq!(
+            look(&every, PassOver::NONE),
+            Some(Victim { cpu: 6, level: 1 })
+        );
+        // Passed over at the node: the look goes to the machine's level, to processor 0.
+        assert_eq!(
+            look(&every, PassOver::of(6, 1)),
+            Some(Victim { cpu: 0, level: 2 })
+        );
+        // With the machine's level not due, to none.
+        assert_eq!(look(&to_the_node, PassOver::of(6, 1)), None);
+        // Passed over at another level, processor 6 is still looked at in the node.
+        assert_eq!(
+            look(&every, PassOver::of(6, 2)),
+            Some(Victim { cpu: 6, level: 1 })
+        );
     }
 
     /// S9: load is weight over capacity, and capacity 0 is the heaviest there is.

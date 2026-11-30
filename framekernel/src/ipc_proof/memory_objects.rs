@@ -1028,8 +1028,9 @@ struct SharedUnmap {
     kept: bool,
 }
 
-/// An object mapped in its creator's space and in a reader's, whose thread reads it in a loop
-/// on `cpu`: the kernel unmaps it from the reader's space while the thread runs.
+/// An object mapped in its creator's space and in a reader's, whose thread, started on `cpu`, reads
+/// it in a loop: the kernel unmaps it from the reader's space while the thread runs. The thread may
+/// run anywhere (TASKS item 100): the case judges the fault and the mappings, not where it ran.
 fn shared_unmap(cpu: CpuIndex, tsc_hz: u64) -> Option<SharedUnmap> {
     let owner = Process::proof(limits(1, 1, PLENTY), (CODE, CODE + PAGE), 0)?;
     let object = ObjectRef::try_new(MemoryObject::create(&owner.account, PAGE).ok()?).ok()?;

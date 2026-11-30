@@ -33,6 +33,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
+name = "framekernel"
+version = "0.0.0"
+dependencies = [
+ "origin-abi",
+ "origin-acpi-tables",
+ "origin-aml",
+ "origin-boot-info",
+ "origin-directory",
+ "origin-frame",
+ "origin-paging",
+ "origin-spcr",
+ "origin-syscalls",
+ "origin-version",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -92,6 +108,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "origin-abi"
+version = "0.0.0"
+dependencies = [
+ "origin-version",
+]
+
+[[package]]
 name = "origin-acpi-tables"
 version = "0.0.0"
 
@@ -131,6 +154,22 @@ name = "origin-crypto"
 version = "0.0.0"
 
 [[package]]
+name = "origin-directory"
+version = "0.0.0"
+
+[[package]]
+name = "origin-frame"
+version = "0.0.0"
+dependencies = [
+ "origin-abi",
+ "origin-acpi-tables",
+ "origin-boot-info",
+ "origin-paging",
+ "origin-random",
+ "origin-sync",
+]
+
+[[package]]
 name = "origin-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -143,13 +182,16 @@ name = "origin-fuzz-harness"
 version = "0.0.0"
 dependencies = [
  "arbitrary",
+ "framekernel",
  "onbf-format",
  "onbf-merkle",
  "onbf-verify",
+ "origin-acpi-tables",
  "origin-aml",
  "origin-boot-info",
  "origin-boot-uefi",
  "origin-crypto",
+ "origin-spcr",
 ]
 
 [[package]]
@@ -168,6 +210,14 @@ dependencies = [
 
 [[package]]
 name = "origin-spcr"
+version = "0.0.0"
+
+[[package]]
+name = "origin-sync"
+version = "0.0.0"
+
+[[package]]
+name = "origin-syscalls"
 version = "0.0.0"
 
 [[package]]

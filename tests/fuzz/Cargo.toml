@@ -98,6 +98,23 @@ test = false
 doc = false
 bench = false
 
+# The ML-DSA-65 verifier (FIPS 204) under the committed real test keys, and its control: the
+# same target with a planted failure, which `cargo xtask fuzz` runs first from the target's
+# seeds (TASKS item 153).
+[[bin]]
+name = "mldsa65"
+path = "targets/mldsa65.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mldsa65_finds"
+path = "targets/mldsa65_finds.rs"
+test = false
+doc = false
+bench = false
+
 # The UEFI loader's paths on a KRN image (ADR-0002): raw bytes, resealed, then verified and
 # placed.
 [[bin]]
@@ -119,6 +136,61 @@ bench = false
 [[bin]]
 name = "aml_built"
 path = "targets/aml_built.rs"
+test = false
+doc = false
+bench = false
+
+# ACPI 6.6 §5.2's tables and the SPCR (TASKS item 153), fed to their parsers directly: a table
+# as raw bytes, one the harness writes from the fuzzer's choices, and an SPCR as raw bytes.
+[[bin]]
+name = "acpi_tables"
+path = "targets/acpi_tables.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "acpi_tables_built"
+path = "targets/acpi_tables_built.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "spcr"
+path = "targets/spcr.rs"
+test = false
+doc = false
+bench = false
+
+# The kernel's parsers of what a device hands it (TASKS item 153, the device parsers), through
+# the kernel library's host build: NVMe's registers, Identify data and completions, with the
+# guard every command passes; virtio-net's capabilities and structures; the split virtqueue's
+# rings; and PCIe configuration space.
+[[bin]]
+name = "nvme"
+path = "targets/nvme.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "virtio"
+path = "targets/virtio.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "virtqueue"
+path = "targets/virtqueue.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pci"
+path = "targets/pci.rs"
 test = false
 doc = false
 bench = false

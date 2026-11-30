@@ -14,14 +14,19 @@
 //!   run is the CI job `kani`'s (the coordinating session's ruling of 2026-11-26): it is not part
 //!   of `cargo xtask check`.
 //! - **`cargo xtask kani --package <name>`** runs one package's harnesses and each control on
-//!   them: CI's jobs, one for each package of [`PROOF_FILES`] (the coordinating session's ruling
-//!   of 2026-11-27, after the one job took 122 minutes against a rule of 120). Together they run
-//!   every harness and every control once, each control on all its harnesses, as the whole run
-//!   does: a control's harnesses are all in its file's package, which the gate checks.
+//!   them: CI's jobs from the coordinating session's ruling of 2026-11-27 (after the one job took
+//!   122 minutes against a rule of 120) until TASKS item 154. Together they run every harness and
+//!   every control once, each control on all its harnesses, as the whole run does: a control's
+//!   harnesses are all in its file's package, which the gate checks.
+//! - **`cargo xtask kani --job <name>`** runs one CI job's: the harnesses of the proof files
+//!   whose [`ProofFile::job`] it is, and each control on them. CI runs one job for each (the
+//!   ruling Q6 on TASKS item 154): each package's, but `origin-frame`'s, split by proof file.
+//!   Together they too run everything once; each job lies within one package, and the host test
+//!   `the_jobs_run_everything_once`, part of `check`, requires each control in one job.
 //! - **`cargo xtask kani --harness <name>`** runs one harness and the controls that name it: what
 //!   writing a harness needs on the development machine, in a turn.
-//! - **`--list`**, after nothing or `--package <name>`, prints what that run would run and the
-//!   counts, and runs nothing.
+//! - **`--list`**, after nothing, `--package <name>` or `--job <name>`, prints what that run
+//!   would run and the counts, and runs nothing.
 //! - **Each control** applies one deliberate bug to a scratch copy of the tree under the target
 //!   directory (the working tree is never touched), and requires each harness it names to fail
 //!   with one of the checks it names. A harness that cannot fail proves nothing. A control whose
@@ -30,8 +35,8 @@
 //!   define and the controls name agree, each harness has a control, each control's text is in
 //!   its file exactly once, the word `kani` appears outside xtask and the proof files only in
 //!   the parents' `#[cfg(kani)]` before `mod proofs;`, each proof file forbids `unsafe`, the CI
-//!   job installs this version, its matrix lists exactly the packages of [`PROOF_FILES`] and one
-//!   step runs one package for each job, and each control's harnesses are in its own package.
+//!   job installs this version, its matrix lists exactly the jobs of [`PROOF_FILES`] and one step
+//!   runs one of them for each CI job, and each control's harnesses are in its own package.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -60,6 +65,13 @@ struct ProofFile {
     module: &'static str,
     /// The file that declares it, with `#[cfg(kani)] mod proofs;`.
     parent: &'static str,
+    /// The CI job that runs it: one for each package, but `origin-frame`'s, which runs one for
+    /// each of its proof files (the coordinating session's ruling Q6 on TASKS item 154, after
+    /// that item put the package's job near 120 minutes on an EPYC 7763).
+    job: &'static str,
+    /// Arguments `cargo kani` takes for this file's harnesses and their controls, beyond those
+    /// every run takes ([`cargo_kani`]).
+    kani_args: &'static [&'static str],
 }
 
 /// Every file of harnesses.
@@ -69,12 +81,16 @@ const PROOF_FILES: &[ProofFile] = &[
         file: "framekernel/frame/src/frames/proofs.rs",
         module: "frames::proofs",
         parent: "framekernel/frame/src/frames.rs",
+        job: "origin-frame-frames",
+        kani_args: &[],
     },
     ProofFile {
         package: "origin-frame",
         file: "framekernel/frame/src/heap/proofs.rs",
         module: "heap::proofs",
         parent: "framekernel/frame/src/heap.rs",
+        job: "origin-frame-heap",
+        kani_args: &[],
     },
     // TASKS item 143, step 3: one entry per parent module (the coordinating session's ruling of
     // 2026-11-26), since `check_padding` is private to `image.rs`.
@@ -83,12 +99,16 @@ const PROOF_FILES: &[ProofFile] = &[
         file: "runtime/onbf/format/src/proofs.rs",
         module: "proofs",
         parent: "runtime/onbf/format/src/lib.rs",
+        job: "onbf-format",
+        kani_args: &[],
     },
     ProofFile {
         package: "onbf-format",
         file: "runtime/onbf/format/src/image/proofs.rs",
         module: "image::proofs",
         parent: "runtime/onbf/format/src/image.rs",
+        job: "onbf-format",
+        kani_args: &[],
     },
     // TASKS item 143, step 4: capability validation, the kernel's two host-built checks.
     ProofFile {
@@ -96,12 +116,27 @@ const PROOF_FILES: &[ProofFile] = &[
         file: "framekernel/src/handles/proofs.rs",
         module: "handles::proofs",
         parent: "framekernel/src/handles.rs",
+        job: "framekernel",
+        kani_args: &[],
     },
     ProofFile {
         package: "framekernel",
         file: "framekernel/src/mapping/proofs.rs",
         module: "mapping::proofs",
         parent: "framekernel/src/mapping.rs",
+        job: "framekernel",
+        kani_args: &[],
+    },
+    // TASKS item 156: the page-table entries and the address-space builder. Reachability checks
+    // are off (ruling Q8): with them, `translate`'s harness alone passes 5 minutes. Each harness's
+    // cover properties and controls show instead that no assumption made it vacuous.
+    ProofFile {
+        package: "origin-paging",
+        file: "framekernel/paging/src/proofs.rs",
+        module: "proofs",
+        parent: "framekernel/paging/src/lib.rs",
+        job: "origin-paging",
+        kani_args: &["--no-assertion-reach-checks"],
     },
 ];
 
@@ -133,6 +168,7 @@ const IMAGE: &str = "runtime/onbf/format/src/image.rs";
 const ONBF_PROOFS: &str = "runtime/onbf/format/src/proofs.rs";
 const HANDLES: &str = "framekernel/src/handles.rs";
 const MAPPING: &str = "framekernel/src/mapping.rs";
+const PAGING: &str = "framekernel/paging/src/lib.rs";
 
 /// The controls. Each harness of [`PROOF_FILES`] is named by at least one.
 const CONTROLS: &[Control] = &[
@@ -288,6 +324,46 @@ const CONTROLS: &[Control] = &[
         to: "            r.kind == RegionKind::Usable as u32\n",
         harnesses: &["frames::proofs::new_frees_exactly_the_owned_frames"],
         expect: &["cover: the bitmap holds a bit for every frame of the map"],
+    },
+    // TASKS item 154: `reclaim`'s harness. Each of the four breaks one clause of its
+    // postcondition (the coordinating session's ruling Q5).
+    Control {
+        name: "reclaim-takes-a-kind-twice",
+        file: FRAMES,
+        from: "        if raw == RegionKind::Usable as u32 || raw >= 32 || self.reclaimed & (1 << raw) != 0 {\n",
+        to: "        if raw == RegionKind::Usable as u32 || raw >= 32 {\n",
+        harnesses: &["frames::proofs::reclaim_takes_over_exactly_its_kind"],
+        expect: &["Usable or a kind already taken over changes nothing"],
+    },
+    Control {
+        name: "reclaim-without-ownership-check",
+        file: FRAMES,
+        from: "                if self.allocatable(frame) && !self.is_free(frame) {\n",
+        to: "                if !self.is_free(frame) {\n",
+        harnesses: &["frames::proofs::reclaim_takes_over_exactly_its_kind"],
+        expect: &[
+            "reclaim frees exactly the owned frames of its kind that were in use",
+            "ownership: every free frame is owned",
+        ],
+    },
+    Control {
+        name: "reclaim-counts-past-the-bitmap",
+        file: FRAMES,
+        from: "            for frame in first..first.saturating_add(r.pages).min(self.frames) {\n",
+        to: "            for frame in first..first.saturating_add(r.pages) {\n",
+        harnesses: &["frames::proofs::reclaim_takes_over_exactly_its_kind"],
+        expect: &["reclaim counts exactly the frames it frees"],
+    },
+    Control {
+        name: "reclaim-not-recorded",
+        file: FRAMES,
+        from: "        self.reclaimed |= 1 << raw;\n",
+        to: "",
+        harnesses: &["frames::proofs::reclaim_takes_over_exactly_its_kind"],
+        expect: &[
+            "reclaim takes over its kind",
+            "ownership: every free frame is owned",
+        ],
     },
     Control {
         name: "rotation-stub-walks-no-step",
@@ -801,6 +877,600 @@ const CONTROLS: &[Control] = &[
         harnesses: &["mapping::proofs::check_every_request"],
         expect: &["check is exactly what C6 to C8 and D2 allow, in the module's order"],
     },
+    // TASKS item 156: `origin-paging`. Each of `unmap` and `protect` has a control for each part
+    // of its frame check (an entry off the walk, a link on it), one for what it gives, and one
+    // that drops its alignment check.
+    Control {
+        name: "translate-global-only-for-4-kib",
+        file: PAGING,
+        from: "            global: value & GLOBAL != 0,\n            uncached:",
+        to: "            global: value & GLOBAL != 0 && level == 0,\n            uncached:",
+        harnesses: &["proofs::translate_is_the_leaf_view"],
+        expect: &["translate is the leaf view"],
+    },
+    Control {
+        name: "pool-zeroes-all-but-the-last-entry",
+        file: PAGING,
+        from: "        for entry in table {\n            entry.store(0, Ordering::Relaxed);\n",
+        to: "        for entry in &table[..ENTRIES - 1] {\n            entry.store(0, Ordering::Relaxed);\n",
+        harnesses: &["proofs::the_pool_keeps_the_contract"],
+        expect: &["a table handed out is zeroed"],
+    },
+    Control {
+        name: "map-large-takes-a-misaligned-frame",
+        file: PAGING,
+        from: "        if !phys.is_multiple_of(size) {\n            return Err(MapError::Misaligned(phys));\n        }\n",
+        to: "",
+        harnesses: &["proofs::map_large_refuses_a_misaligned_page"],
+        expect: &["a misaligned large page is refused"],
+    },
+    Control {
+        name: "unmap-clears-the-next-leaf",
+        file: PAGING,
+        from: "        let value = entry.swap(0, Ordering::Relaxed);\n",
+        to: "        let value = entry.swap(0, Ordering::Relaxed);\n        if let Some((next, _)) = self.leaf(mem, virt ^ size) {\n            next.store(0, Ordering::Relaxed);\n        }\n",
+        harnesses: &["proofs::unmap_removes_its_leaf"],
+        expect: &["unmap writes no entry off its walk"],
+    },
+    Control {
+        name: "unmap-returns-the-entry-unmasked",
+        file: PAGING,
+        from: "        Ok(value & ADDRESS & !(size - 1))",
+        to: "        Ok(value & ADDRESS)",
+        harnesses: &["proofs::unmap_removes_its_leaf"],
+        expect: &["unmap gives what the walk and the address call for"],
+    },
+    Control {
+        name: "unmap-clears-the-root-link",
+        file: PAGING,
+        from: "        let value = entry.swap(0, Ordering::Relaxed);\n",
+        to: "        if let Some(root) = mem.table(self.root) {\n            root[index(virt, 3)].store(0, Ordering::Relaxed);\n        }\n        let value = entry.swap(0, Ordering::Relaxed);\n",
+        harnesses: &["proofs::unmap_removes_its_leaf"],
+        expect: &["unmap writes no link on its walk"],
+    },
+    Control {
+        name: "unmap-takes-an-interior-address",
+        file: PAGING,
+        from: "        if !virt.is_multiple_of(size) {\n            return Err(MapError::Misaligned(virt));\n        }\n        let value = entry.swap(0, Ordering::Relaxed);\n",
+        to: "        let value = entry.swap(0, Ordering::Relaxed);\n",
+        harnesses: &["proofs::unmap_removes_its_leaf"],
+        expect: &["unmap gives what the walk and the address call for"],
+    },
+    Control {
+        name: "protect-writes-the-next-pml4-entry",
+        file: PAGING,
+        from: "        Ok(changed)\n",
+        to: "        if let Some(root) = mem.table(self.root) {\n            root[index(virt, 3) ^ 1].store(0, Ordering::Relaxed);\n        }\n        Ok(changed)\n",
+        harnesses: &["proofs::protect_changes_only_the_rights"],
+        expect: &["protect writes no entry off its walk"],
+    },
+    Control {
+        name: "protect-keeps-no-execute",
+        file: PAGING,
+        from: "            let next = (value & !(WRITABLE | NO_EXECUTE)) | bits;",
+        to: "            let next = (value & !WRITABLE) | bits;",
+        harnesses: &["proofs::protect_changes_only_the_rights"],
+        expect: &["protect changes only the rights, to those asked"],
+    },
+    Control {
+        name: "protect-clears-the-root-link",
+        file: PAGING,
+        from: "        Ok(changed)\n",
+        to: "        if let Some(root) = mem.table(self.root) {\n            root[index(virt, 3)].store(0, Ordering::Relaxed);\n        }\n        Ok(changed)\n",
+        harnesses: &["proofs::protect_changes_only_the_rights"],
+        expect: &["protect writes no link on its walk"],
+    },
+    Control {
+        name: "protect-takes-an-unaligned-address",
+        file: PAGING,
+        from: "        if !virt.is_multiple_of(PAGE) {\n            return Err(MapError::Misaligned(virt));\n        }\n        let (entry, level) = self.leaf(mem, virt).ok_or(MapError::NotMapped(virt))?;\n        if level != 0 {\n",
+        to: "        let (entry, level) = self.leaf(mem, virt).ok_or(MapError::NotMapped(virt))?;\n        if level != 0 {\n",
+        harnesses: &["proofs::protect_changes_only_the_rights"],
+        expect: &["protect gives what the walk and the address call for"],
+    },
+    Control {
+        name: "map-user-takes-the-kernel-half",
+        file: PAGING,
+        from: "        if virt >= 1 << 47 {\n            return Err(MapError::NonCanonical(virt));",
+        to: "        if virt == 1 << 47 {\n            return Err(MapError::NonCanonical(virt));",
+        harnesses: &["proofs::map_user_refuses_the_kernel_half"],
+        expect: &["the kernel half is refused"],
+    },
+    Control {
+        name: "index-reads-a-bit-too-low",
+        file: PAGING,
+        from: "    ((virt >> (12 + 9 * level)) & 0x1FF) as usize",
+        to: "    ((virt >> (11 + 9 * level)) & 0x1FF) as usize",
+        harnesses: &["proofs::index_selects_its_levels_nine_bits"],
+        expect: &["an index changes with its level's nine bits and with no others"],
+    },
+    // TASKS item 168: `mapping.rs`'s pages, places, prices, budget and records. A plant on
+    // `try_spend`'s limit names B2, on which the argument for B5 rests (ruling Q5).
+    Control {
+        name: "frames-one-page-past",
+        file: MAPPING,
+        from: "    Some(first..end)\n",
+        to: "    Some(first..end + 1)\n",
+        harnesses: &[
+            "mapping::proofs::frames_names_the_pages_asked",
+            "mapping::proofs::a_checked_request_maps_its_own_pages",
+        ],
+        expect: &[
+            "frames names exactly the pages asked",
+            "a request maps the object's pages its offset and length name",
+            "at least one page, all inside the object",
+            "attempt to add with overflow",
+        ],
+    },
+    Control {
+        name: "place-one-slot-too-many",
+        file: MAPPING,
+        from: "    let slots = ((PLACE_HIGH - PLACE_LOW) / PAGE).checked_sub(pages)? + 1;\n",
+        to: "    let slots = ((PLACE_HIGH - PLACE_LOW) / PAGE).checked_sub(pages)? + 2;\n",
+        harnesses: &["mapping::proofs::a_place_is_a_run_inside_the_region"],
+        expect: &["the place is a page, and the run lies in the region"],
+    },
+    Control {
+        name: "place-loses-the-last-slot",
+        file: MAPPING,
+        from: "    let slots = ((PLACE_HIGH - PLACE_LOW) / PAGE).checked_sub(pages)? + 1;\n",
+        to: "    let slots = ((PLACE_HIGH - PLACE_LOW) / PAGE).checked_sub(pages)?;\n",
+        harnesses: &["mapping::proofs::every_place_can_be_drawn"],
+        expect: &[
+            "the draw of a slot's number places the pages at that slot",
+            "attempt to calculate the remainder with a divisor of zero",
+        ],
+    },
+    Control {
+        name: "place-at-random-seven-tries",
+        file: MAPPING,
+        from: "    for _ in 0..PLACEMENT_TRIES {\n",
+        to: "    for _ in 0..PLACEMENT_TRIES - 1 {\n",
+        harnesses: &["mapping::proofs::place_at_random_takes_the_first_free_of_eight"],
+        expect: &[
+            "the first place that took the pages, or why there is none",
+            "it draws, places and tries exactly as often as that",
+        ],
+    },
+    Control {
+        name: "price-rounds-down",
+        file: MAPPING,
+        from: "    let rounds = pages.div_ceil(PAGES_PER_SHOOTDOWN) + u64::from(unconfirmed);\n",
+        to: "    let rounds = pages / PAGES_PER_SHOOTDOWN + u64::from(unconfirmed);\n",
+        harnesses: &["mapping::proofs::price_is_its_rounds_times_its_processors"],
+        expect: &[
+            "a unit per round and per processor it may interrupt, saturated",
+            "a change of a page or more is never free",
+        ],
+    },
+    Control {
+        name: "budget-rate-past-a-nanosecond",
+        file: MAPPING,
+        from: "        } else if rate.per_second as u64 > SECOND {\n",
+        to: "        } else if rate.per_second as u64 > SECOND * 4 {\n",
+        harnesses: &["mapping::proofs::a_new_budget_is_full_and_costs_a_nanosecond_to_a_second"],
+        expect: &["a nanosecond to a second a unit"],
+    },
+    Control {
+        name: "budget-burst-one-short",
+        file: MAPPING,
+        from: "            tau: (rate.burst as u64).saturating_mul(interval),\n",
+        to: "            tau: (rate.burst as u64).saturating_sub(1).saturating_mul(interval),\n",
+        harnesses: &["mapping::proofs::a_new_budgets_credit_is_its_burst_exactly"],
+        expect: &["the burst's credit, never saturated"],
+    },
+    // Inside B1a's bounds, so only B1c sees it.
+    Control {
+        name: "budget-rate-rounded-up",
+        file: MAPPING,
+        from: "        let interval = SECOND / per_second;\n",
+        to: "        let interval = SECOND.div_ceil(per_second);\n",
+        harnesses: &["mapping::proofs::a_new_budgets_interval_is_its_rate"],
+        expect: &["a unit costs the whole nanoseconds of a second over its rate"],
+    },
+    Control {
+        name: "try-spend-refuses-a-full-burst",
+        file: MAPPING,
+        from: "        if after - now > self.tau {\n",
+        to: "        if after - now >= self.tau {\n",
+        harnesses: &["mapping::proofs::try_spend_is_the_cell_rate"],
+        expect: &[
+            "try_spend allows exactly what the cell rate allows",
+            "it spends what it allows, and nothing otherwise",
+        ],
+    },
+    Control {
+        name: "try-spend-forgets-its-debt",
+        file: MAPPING,
+        from: "        let start = self.earned_at.max(now);\n",
+        to: "        let start = now;\n",
+        harnesses: &[
+            "mapping::proofs::a_window_allows_its_burst_and_its_rate",
+            "mapping::proofs::try_spend_is_the_cell_rate",
+        ],
+        expect: &[
+            "what the window allowed costs at most its length and the burst",
+            "the window's credit stays behind",
+            "try_spend allows exactly what the cell rate allows",
+            "it spends what it allows, and nothing otherwise",
+        ],
+    },
+    // B5's statement broken: a unit above the burst allowed.
+    Control {
+        name: "try-spend-one-unit-over",
+        file: MAPPING,
+        from: "        if after - now > self.tau {\n",
+        to: "        if after - now > self.tau + self.interval {\n",
+        harnesses: &["mapping::proofs::try_spend_is_the_cell_rate"],
+        expect: &[
+            "try_spend allows exactly what the cell rate allows",
+            "it spends what it allows, and nothing otherwise",
+            "attempt to add with overflow",
+        ],
+    },
+    Control {
+        name: "charge-wraps",
+        file: MAPPING,
+        from: "            .saturating_add(units.saturating_mul(self.interval));\n",
+        to: "            .wrapping_add(units.saturating_mul(self.interval));\n",
+        harnesses: &[
+            "mapping::proofs::charge_spends_whatever_it_is_told",
+            "mapping::proofs::a_window_allows_its_burst_and_its_rate",
+        ],
+        expect: &[
+            "charge spends the units, saturating",
+            "the window's credit stays behind",
+        ],
+    },
+    Control {
+        name: "reserve-not-busy",
+        file: MAPPING,
+        from: "            busy: true,\n",
+        to: "            busy: false,\n",
+        harnesses: &[
+            "mapping::proofs::reserve_beside_none",
+            "mapping::proofs::reserve_beside_one",
+            "mapping::proofs::reserve_beside_two",
+            "mapping::proofs::reserve_beside_three",
+        ],
+        expect: &["the new one is busy"],
+    },
+    // D5's order broken; with no records before, no run is over another, so it shows only
+    // beside one or more.
+    Control {
+        name: "reserve-placement-before-the-limit",
+        file: MAPPING,
+        from: "        if let Err(e) = self.room() {\n            return Err((e, object));\n        }\n        if self.overlaps(base, pages) {\n            return Err((Error::InvalidArgs, object));\n        }\n",
+        to: "        if self.overlaps(base, pages) {\n            return Err((Error::InvalidArgs, object));\n        }\n        if let Err(e) = self.room() {\n            return Err((e, object));\n        }\n",
+        harnesses: &[
+            "mapping::proofs::reserve_beside_one",
+            "mapping::proofs::reserve_beside_two",
+            "mapping::proofs::reserve_beside_three",
+        ],
+        expect: &["reserve: an ended process, the limit, then another mapping"],
+    },
+    // A longer mapping taken for a shorter request (the review's R168-1: dropping the pages'
+    // test would leave `pages` unused, which Clippy refuses).
+    Control {
+        name: "begin-takes-a-longer-mapping",
+        file: MAPPING,
+        from: "            .find(|r| r.base == base && r.pages == pages)\n",
+        to: "            .find(|r| r.base == base && r.pages >= pages)\n",
+        harnesses: &["mapping::proofs::begin_takes_exactly_a_whole_idle_mapping"],
+        expect: &["begin: exactly a whole mapping, and should_wait while another holds it"],
+    },
+    Control {
+        name: "remove-takes-the-one-before",
+        file: MAPPING,
+        from: "        Some(self.records.swap_remove(at).object)\n",
+        to: "        Some(self.records.swap_remove(at.saturating_sub(1)).object)\n",
+        harnesses: &["mapping::proofs::made_end_and_remove_act_on_their_own_record"],
+        expect: &[
+            "remove: that record's object",
+            "remove: every other record as it was",
+        ],
+    },
+    Control {
+        name: "overlaps-counts-the-end",
+        file: MAPPING,
+        from: "        self.records.iter().any(|r| r.base < end && base < r.end())\n",
+        to: "        self.records.iter().any(|r| r.base < end && base <= r.end())\n",
+        harnesses: &["mapping::proofs::get_room_and_overlaps_read_the_records"],
+        expect: &["overlaps: a page of the run in a record"],
+    },
+    Control {
+        name: "close-stays-open",
+        file: MAPPING,
+        from: "        self.closed = true;\n",
+        to: "",
+        harnesses: &["mapping::proofs::close_gives_every_object_back_and_takes_no_more"],
+        expect: &["close: none left, and none to come", "after close, no room"],
+    },
+    // From the review of item 168 (R168-2, R168-4, R168-8): D5's first step, each operation
+    // R3 and R4 read, the invariant's own assertion, the induction's base, and `user_run`.
+    Control {
+        name: "room-limit-before-ended",
+        file: MAPPING,
+        from: "        if self.closed {\n            Err(Error::InvalidArgs)\n        } else if self.records.len() >= self.limit {\n            Err(Error::Limit)\n",
+        to: "        if self.records.len() >= self.limit {\n            Err(Error::Limit)\n        } else if self.closed {\n            Err(Error::InvalidArgs)\n",
+        harnesses: &[
+            "mapping::proofs::reserve_beside_none",
+            "mapping::proofs::get_room_and_overlaps_read_the_records",
+        ],
+        expect: &[
+            "reserve: an ended process, the limit, then another mapping",
+            "room: an ended process, then the limit",
+        ],
+    },
+    Control {
+        name: "made-acts-on-another",
+        file: MAPPING,
+        from: "        if let Some(r) = self.records.iter_mut().find(|r| r.base == base) {\n            r.busy = false;\n",
+        to: "        if let Some(r) = self.records.iter_mut().find(|r| r.base != base) {\n            r.busy = false;\n",
+        harnesses: &["mapping::proofs::made_end_and_remove_act_on_their_own_record"],
+        expect: &["made: that record idle, nothing else"],
+    },
+    Control {
+        name: "end-leaves-it-busy",
+        file: MAPPING,
+        from: "            r.allow = allow;\n            r.busy = false;\n",
+        to: "            r.allow = allow;\n",
+        harnesses: &["mapping::proofs::made_end_and_remove_act_on_their_own_record"],
+        expect: &["end: that record idle with what it now allows, nothing else"],
+    },
+    Control {
+        name: "get-says-idle",
+        file: MAPPING,
+        from: "            .map(|r| (r.pages, r.allow, r.busy))\n",
+        to: "            .map(|r| (r.pages, r.allow, false))\n",
+        harnesses: &["mapping::proofs::get_room_and_overlaps_read_the_records"],
+        expect: &["get: the record at base"],
+    },
+    // Over another mapping taken: R1 asserts the invariant first, and this shows it can fail.
+    Control {
+        name: "reserve-over-another",
+        file: MAPPING,
+        from: "        if self.overlaps(base, pages) {\n            return Err((Error::InvalidArgs, object));\n        }\n",
+        to: "",
+        harnesses: &[
+            "mapping::proofs::reserve_beside_one",
+            "mapping::proofs::reserve_beside_two",
+            "mapping::proofs::reserve_beside_three",
+        ],
+        expect: &["the mappings stay whole"],
+    },
+    Control {
+        name: "new-starts-closed",
+        file: MAPPING,
+        from: "            closed: false,\n",
+        to: "            closed: true,\n",
+        harnesses: &["mapping::proofs::new_mappings_are_empty_open_and_whole"],
+        expect: &["new: no records, open, at its limit"],
+    },
+    Control {
+        name: "user-run-takes-no-pages",
+        file: MAPPING,
+        from: "    if pages == 0 {\n        return None;\n    }\n    user_range_end(base, pages)?;\n",
+        to: "    user_range_end(base, pages)?;\n",
+        harnesses: &["mapping::proofs::user_run_is_exactly_a_user_run"],
+        expect: &["user_run: exactly a user run, as given"],
+    },
+    // TASKS item 177 (R154-B2): the fields only `new` sets, kept by each step. Each plant changes
+    // something no older check sees, as item 177 measured on the harnesses without the new
+    // assertion: a range at frame 0, which the allocator never owns, in the last reserved slot,
+    // which the invariant does not read; a third region of no pages and of kind 0 dropped from
+    // the map; a bitmap covering no frame dropped; and `new` keeping only the words its map
+    // needs. Each names the one-word harness: the assertion is in the case function the one- and
+    // two-word harnesses share.
+    Control {
+        name: "new-keeps-only-the-words-it-needs",
+        file: FRAMES,
+        from: "        let mut a = Self {\n            bitmap,\n            regions,\n",
+        to: "        let mut a = Self {\n            bitmap: bitmap.split_at_mut(needed as usize).0,\n            regions,\n",
+        harnesses: &["frames::proofs::new_frees_exactly_the_owned_frames"],
+        expect: &["new keeps the map and the bitmap it is given"],
+    },
+    Control {
+        name: "allocate-writes-a-reserved-slot",
+        file: FRAMES,
+        from: "    pub fn allocate(&mut self) -> Option<u64> {\n",
+        to: "    pub fn allocate(&mut self) -> Option<u64> {\n        self.reserved[MAX_RESERVED - 1] = (0, 1);\n",
+        harnesses: &["frames::proofs::allocate_hands_out_a_free_frame_one_word"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    Control {
+        name: "free-writes-a-reserved-slot",
+        file: FRAMES,
+        from: "    pub fn free(&mut self, addr: u64) -> Result<(), FrameError> {\n",
+        to: "    pub fn free(&mut self, addr: u64) -> Result<(), FrameError> {\n        self.reserved[MAX_RESERVED - 1] = (0, 1);\n",
+        harnesses: &["frames::proofs::free_takes_back_only_what_was_handed_out_one_word"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    Control {
+        name: "claim-writes-a-reserved-slot",
+        file: FRAMES,
+        from: "    pub fn claim(&mut self, addr: u64) -> bool {\n",
+        to: "    pub fn claim(&mut self, addr: u64) -> bool {\n        self.reserved[MAX_RESERVED - 1] = (0, 1);\n",
+        harnesses: &["frames::proofs::claim_takes_only_a_free_frame_one_word"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    Control {
+        name: "allocate-run-writes-a-reserved-slot",
+        file: FRAMES,
+        from: "    pub fn allocate_run(&mut self, count: u64, align: u64) -> Option<u64> {\n",
+        to: "    pub fn allocate_run(&mut self, count: u64, align: u64) -> Option<u64> {\n        self.reserved[MAX_RESERVED - 1] = (0, 1);\n",
+        harnesses: &["frames::proofs::allocate_run_hands_out_a_free_aligned_run"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    Control {
+        name: "free-run-writes-a-reserved-slot",
+        file: FRAMES,
+        from: "    pub fn free_run(&mut self, addr: u64, count: u64) -> Result<(), FrameError> {\n",
+        to: "    pub fn free_run(&mut self, addr: u64, count: u64) -> Result<(), FrameError> {\n        self.reserved[MAX_RESERVED - 1] = (0, 1);\n",
+        harnesses: &["frames::proofs::free_run_is_all_or_nothing"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    // The map's and the bitmap's own conditions (the review's R177-1): a region or a bitmap that
+    // adds nothing, dropped.
+    Control {
+        name: "claim-drops-an-empty-region",
+        file: FRAMES,
+        from: "    pub fn claim(&mut self, addr: u64) -> bool {\n",
+        to: "    pub fn claim(&mut self, addr: u64) -> bool {\n        if self.regions.get(2).is_some_and(|r| r.pages == 0 && r.kind == 0) {\n            let regions = self.regions;\n            self.regions = &regions[..2];\n        }\n",
+        harnesses: &["frames::proofs::claim_takes_only_a_free_frame_one_word"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    Control {
+        name: "allocate-drops-an-empty-bitmap",
+        file: FRAMES,
+        from: "    pub fn allocate(&mut self) -> Option<u64> {\n",
+        to: "    pub fn allocate(&mut self) -> Option<u64> {\n        if self.frames == 0 {\n            self.bitmap = &mut [];\n        }\n",
+        harnesses: &["frames::proofs::allocate_hands_out_a_free_frame_one_word"],
+        expect: &["the step keeps the map, the reserved ranges, the frames and the bitmap new set"],
+    },
+    Control {
+        name: "new-drops-an-empty-region",
+        file: FRAMES,
+        from: "            regions,\n            reclaimed: 0,\n",
+        to: "            regions: if regions.get(2).is_some_and(|r| r.pages == 0 && r.kind == 0) {\n                &regions[..2]\n            } else {\n                regions\n            },\n            reclaimed: 0,\n",
+        harnesses: &["frames::proofs::new_frees_exactly_the_owned_frames"],
+        expect: &["new keeps the map and the bitmap it is given"],
+    },
+    // The heap's table (the review's R177-4): moved into a longer copy of the same entries, which
+    // no older check sees while the step adds no slab: first in `free`, and in `allocate`'s
+    // large-run branch.
+    Control {
+        name: "heap-free-grows-its-table",
+        file: HEAP,
+        from: "    ) -> Result<(), HeapError> {\n        let page = addr & !(PAGE - 1);\n",
+        to: "    ) -> Result<(), HeapError> {\n        let mut longer = alloc::vec![Slab::ZERO; self.slabs.len() + 1];\n        longer[..self.slabs.len()].copy_from_slice(self.slabs);\n        self.slabs = longer.leak();\n        let page = addr & !(PAGE - 1);\n",
+        harnesses: &["heap::proofs::free_takes_back_only_a_live_block"],
+        expect: &["the step keeps the slab table new set"],
+    },
+    Control {
+        name: "heap-allocate-grows-its-table-for-a-run",
+        file: HEAP,
+        from: "            Plan::Run { pages, align } => {\n",
+        to: "            Plan::Run { pages, align } => {\n        let mut longer = alloc::vec![Slab::ZERO; self.slabs.len() + 1];\n        longer[..self.slabs.len()].copy_from_slice(self.slabs);\n        self.slabs = longer.leak();\n",
+        harnesses: &["heap::proofs::allocate_keeps_the_heap_whole"],
+        expect: &["the step keeps the slab table new set"],
+    },
+    // TASKS item 196: `TablePool::extend`'s refusals (H9). One control drops each refusal (the
+    // limit's by putting back the old one, 2^64: the review's R196-4), one moves each edge it
+    // takes by one (a run beside the first, a run that ends at 2^52), and one records the run
+    // before it checks.
+    Control {
+        name: "extend-takes-a-run-past-2-to-the-52",
+        file: PAGING,
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        to: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT << 12 || !apart {\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &[
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
+        ],
+    },
+    Control {
+        name: "extend-takes-an-unaligned-base",
+        file: PAGING,
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        to: "        if self.more.is_some() || end > LIMIT || !apart {\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &[
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
+        ],
+    },
+    Control {
+        name: "extend-takes-a-second-run-again",
+        file: PAGING,
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        to: "        if !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &[
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
+        ],
+    },
+    Control {
+        name: "extend-refuses-a-run-beside-the-first",
+        file: PAGING,
+        from: "        let apart = end <= first_start || first_end <= start;\n",
+        to: "        let apart = end < first_start || first_end < start;\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &[
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
+        ],
+    },
+    Control {
+        name: "extend-refuses-a-run-that-ends-at-2-to-the-52",
+        file: PAGING,
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        to: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end >= LIMIT || !apart {\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &[
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
+        ],
+    },
+    Control {
+        name: "extend-records-the-run-before-it-checks",
+        file: PAGING,
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n            return false;\n        }\n        self.more = Some(Run::new(tables, base));\n        true\n",
+        to: "        let had = self.more.replace(Run::new(tables, base)).is_some();\n        !had && base.is_multiple_of(PAGE) && end <= LIMIT && apart\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &["a run refused changes nothing"],
+    },
+    // The review's R196-1 and R196-8: a run's count, the first's reset and the second's taken
+    // from it.
+    Control {
+        name: "extend-resets-the-first-runs-count",
+        file: PAGING,
+        from: "    pub fn extend(&mut self, tables: &'a [Table], base: u64) -> bool {\n",
+        to: "    pub fn extend(&mut self, tables: &'a [Table], base: u64) -> bool {\n        self.first.used = 0;\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &["the first run never changes"],
+    },
+    Control {
+        name: "extend-starts-the-second-run-where-the-first-is",
+        file: PAGING,
+        from: "        self.more = Some(Run::new(tables, base));\n",
+        to: "        self.more = Some(Run {\n            tables,\n            base,\n            used: self.first.used,\n        });\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &["a run taken is the second run, from its first frame"],
+    },
+    // TASKS item 197: `map` and `map_large` refuse a user page in the kernel half (H10). One
+    // control drops the check, one keeps it for 4 KiB pages only, one misses the half's first
+    // PML4 entry.
+    Control {
+        name: "map-takes-a-user-page-in-the-kernel-half",
+        file: PAGING,
+        from: "        // A user page in the kernel half would open the links above it to user mode (`next_table`\n        // sets USER on each), the kernel's own PML4 entries among them (TASKS item 197).\n        if attributes.user && virt >= 1 << 47 {\n            return Err(MapError::NonCanonical(virt));\n        }\n",
+        to: "",
+        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        expect: &["a user page in the kernel half is refused"],
+    },
+    Control {
+        name: "map-large-takes-a-user-page-in-the-kernel-half",
+        file: PAGING,
+        from: "        if attributes.user && virt >= 1 << 47 {\n",
+        to: "        if attributes.user && level == 0 && virt >= 1 << 47 {\n",
+        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        expect: &["a user page in the kernel half is refused"],
+    },
+    Control {
+        name: "map-takes-a-user-page-in-the-kernel-halfs-first-entry",
+        file: PAGING,
+        from: "        if attributes.user && virt >= 1 << 47 {\n",
+        to: "        if attributes.user && virt >= 0xFFFF_8080_0000_0000 {\n",
+        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        expect: &["a user page in the kernel half is refused"],
+    },
+    // The review's R196-2: a table taken before the checks, which H10's model now shows.
+    Control {
+        name: "map-takes-a-table-before-its-checks",
+        file: PAGING,
+        from: "        attributes: Attributes,\n        level: u32,\n    ) -> Result<(), MapError> {\n        let size = PAGE << (9 * level);\n",
+        to: "        attributes: Attributes,\n        level: u32,\n    ) -> Result<(), MapError> {\n        let _ = mem.allocate_table();\n        let size = PAGE << (9 * level);\n",
+        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        expect: &["no table taken"],
+    },
 ];
 
 /// The check Kani 0.68.0 reports for a panic whose message core formats at run time, as a
@@ -993,6 +1663,8 @@ fn cargo_kani(
     for harness in harnesses {
         command.args(["--harness", harness, "--exact"]);
     }
+    let extra = kani_args_of(package, harnesses)?;
+    command.args(extra);
     if let Some(target) = target {
         command.env("CARGO_TARGET_DIR", target);
     }
@@ -1006,7 +1678,11 @@ fn cargo_kani(
     ] {
         command.env_remove(name);
     }
-    let shown = format!("cargo kani -p {package} {}", harnesses.join(" "));
+    let shown = format!(
+        "cargo kani -p {package} {}{}",
+        harnesses.join(" "),
+        extra.iter().map(|a| format!(" {a}")).collect::<String>()
+    );
     println!("xtask: kani: $ {shown}");
     let mut child = command
         .stdout(Stdio::piped())
@@ -1187,14 +1863,17 @@ fn apply(control: &Control, dir: &Path) -> Result {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Which proofs a run takes: all of them, one harness, or one package's (CI's jobs, one for each
-/// package of [`PROOF_FILES`]: the coordinating session's ruling of 2026-11-27, after the one
-/// job passed 120 minutes).
+/// Which proofs a run takes: all of them, one harness, one package's, or one CI job's. CI ran one
+/// job for each package of [`PROOF_FILES`] from the coordinating session's ruling of 2026-11-27,
+/// after the one job passed 120 minutes, and since its ruling Q6 on TASKS item 154 runs one for
+/// each [`ProofFile::job`].
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Choice<'a> {
     All,
     Harness(&'a str),
     Package(&'a str),
+    /// One CI job's proof files ([`ProofFile::job`]).
+    Job(&'a str),
 }
 
 impl Choice<'_> {
@@ -1204,7 +1883,44 @@ impl Choice<'_> {
             Self::All => true,
             Self::Harness(only) => only == name,
             Self::Package(only) => only == package,
+            Self::Job(only) => job_of(package, name) == Some(only),
         }
+    }
+}
+
+/// The CI job of the harness `name` of `package`: that of the proof file whose module holds it.
+/// A harness is named by its module's path, `::`, and its own name ([`harness_names`]).
+fn job_of(package: &str, name: &str) -> Option<&'static str> {
+    proof_file_of(package, name).map(|p| p.job)
+}
+
+/// The proof file of [`PROOF_FILES`] whose module holds the harness `name` of `package`.
+fn proof_file_of(package: &str, name: &str) -> Option<&'static ProofFile> {
+    PROOF_FILES
+        .iter()
+        .filter(|p| {
+            p.package == package
+                && name
+                    .strip_prefix(p.module)
+                    .is_some_and(|rest| rest.starts_with("::"))
+        })
+        .max_by_key(|p| p.module.len())
+}
+
+/// The [`ProofFile::kani_args`] of a run of `harnesses` of `package`. They come from one list:
+/// a run whose harnesses' files disagree on it is refused.
+fn kani_args_of(package: &str, harnesses: &[&str]) -> Result<&'static [&'static str]> {
+    let mut lists = harnesses
+        .iter()
+        .map(|name| proof_file_of(package, name).map_or(&[][..], |p| p.kani_args));
+    let first = lists.next().unwrap_or(&[]);
+    if lists.all(|list| list == first) {
+        Ok(first)
+    } else {
+        Err(format!(
+            "kani: the harnesses {} of {package} need different arguments (ProofFile::kani_args)",
+            harnesses.join(", ")
+        ))
     }
 }
 
@@ -1236,7 +1952,7 @@ fn selection<'a>(
     (harnesses, controls)
 }
 
-/// Refuses a choice that names no harness or no package of [`PROOF_FILES`].
+/// Refuses a choice that names no harness, no package or no job of [`PROOF_FILES`].
 fn check_choice(all: &[(&'static str, String)], choice: Choice<'_>) -> Result {
     match choice {
         Choice::All => Ok(()),
@@ -1246,11 +1962,13 @@ fn check_choice(all: &[(&'static str, String)], choice: Choice<'_>) -> Result {
         Choice::Package(package) => Err(format!(
             "kani: no proof file is in package {package} (PROOF_FILES)"
         )),
+        Choice::Job(job) if PROOF_FILES.iter().any(|p| p.job == job) => Ok(()),
+        Choice::Job(job) => Err(format!("kani: no proof file is in job {job} (PROOF_FILES)")),
     }
 }
 
-/// `cargo xtask kani [--package <name>] --list`: what such a run would run, and how much, with
-/// no Kani and no turn: so that the jobs' union can be counted against the whole.
+/// `cargo xtask kani [--package <name> | --job <name>] --list`: what such a run would run, and
+/// how much, with no Kani and no turn: so that the jobs' union can be counted against the whole.
 pub(crate) fn list(choice: Choice<'_>) -> Result {
     let all = defined(&repo_root())?;
     check_choice(&all, choice)?;
@@ -1270,7 +1988,8 @@ pub(crate) fn list(choice: Choice<'_>) -> Result {
     Ok(())
 }
 
-/// `cargo xtask kani [--harness <name> | --package <name>]`: the proofs, then their controls.
+/// `cargo xtask kani [--harness <name> | --package <name> | --job <name>]`: the proofs, then
+/// their controls.
 pub(crate) fn run(choice: Choice<'_>) -> Result {
     gate()?;
     check_version()?;
@@ -1485,11 +2204,11 @@ pub(crate) fn gate() -> Result {
     problems.extend(control_package_problems(&defined));
     if problems.is_empty() {
         println!(
-            "xtask: kani-gate: {} harnesses in {} proof files, {} controls, each harness controlled and each control in its own package; CI's matrix lists the {} packages; `kani` only on the proof modules' declarations",
+            "xtask: kani-gate: {} harnesses in {} proof files, {} controls, each harness controlled and each control in its own package; CI's matrix lists the {} jobs; `kani` only on the proof modules' declarations",
             names.len(),
             PROOF_FILES.len(),
             CONTROLS.len(),
-            proof_packages().len()
+            proof_jobs().len()
         );
         Ok(())
     } else {
@@ -1497,8 +2216,9 @@ pub(crate) fn gate() -> Result {
     }
 }
 
-/// The packages of [`PROOF_FILES`], each once, in the order the list first names them: CI's
-/// jobs, one for each.
+/// The packages of [`PROOF_FILES`], each once, in the order the list first names them: CI's jobs
+/// until TASKS item 154 split `origin-frame`'s; the host tests still run them as a partition.
+#[cfg(test)]
 fn proof_packages() -> Vec<&'static str> {
     let mut packages = Vec::new();
     for proof in PROOF_FILES {
@@ -1509,13 +2229,24 @@ fn proof_packages() -> Vec<&'static str> {
     packages
 }
 
+/// The jobs of [`PROOF_FILES`], each once, in the order the list first names them: CI's jobs.
+fn proof_jobs() -> Vec<&'static str> {
+    let mut jobs = Vec::new();
+    for proof in PROOF_FILES {
+        if !jobs.contains(&proof.job) {
+            jobs.push(proof.job);
+        }
+    }
+    jobs
+}
+
 /// What the CI job `kani` must hold, each once: Kani installed by [`INSTALL_SCRIPT`], a matrix
-/// that lists exactly [`proof_packages`], in that order, and the run of one package for each.
+/// that lists exactly [`proof_jobs`], in that order, and the run of one job for each.
 fn workflow_problems(workflow: &str) -> Vec<String> {
     let lines = [
         format!("        run: bash {INSTALL_SCRIPT}\n"),
-        format!("        package: [{}]\n", proof_packages().join(", ")),
-        "      - run: cargo --locked xtask kani --package ${{ matrix.package }}\n".to_owned(),
+        format!("        job: [{}]\n", proof_jobs().join(", ")),
+        "      - run: cargo --locked xtask kani --job ${{ matrix.job }}\n".to_owned(),
     ];
     let mut problems = Vec::new();
     for line in &lines {
@@ -1536,14 +2267,15 @@ fn workflow_problems(workflow: &str) -> Vec<String> {
         .count();
     if runs != 1 {
         problems.push(format!(
-            "{WORKFLOW}: one step runs `xtask kani`, one package for each job; found {runs}"
+            "{WORKFLOW}: one step runs `xtask kani`, one proof job for each CI job; found {runs}"
         ));
     }
     problems
 }
 
-/// Each control's harnesses must all be in the package of its file: a package's job runs the
-/// control on that package alone, so one that named another's harness would run it nowhere.
+/// Each control's harnesses must all be in the package of its file: a package's run, and each CI
+/// job (which lies within one package), runs the control on that package alone, so one that
+/// named another's harness would run it nowhere.
 fn control_package_problems(defined: &[(&'static str, String)]) -> Vec<String> {
     let mut problems = Vec::new();
     for control in CONTROLS {
@@ -1980,19 +2712,69 @@ warning: trailing semicolon in macro used in expression position
         );
     }
 
-    /// CI's jobs, one for each package, run together every harness and every control exactly
-    /// once, each control on all of its harnesses, and the whole run runs the same (the
-    /// coordinating session's ruling of 2026-11-27).
+    /// A run takes the [`ProofFile::kani_args`] of the file that holds its harnesses, and a name
+    /// no file holds takes none.
     #[test]
-    fn the_package_jobs_run_everything_once() {
+    fn a_run_takes_its_proof_files_kani_arguments() {
+        for proof in PROOF_FILES {
+            let name = format!("{}::any_harness", proof.module);
+            assert_eq!(
+                kani_args_of(proof.package, &[name.as_str()]),
+                Ok(proof.kani_args)
+            );
+        }
+        assert_eq!(kani_args_of("no-such-package", &["proofs::x"]), Ok(&[][..]));
+        assert_eq!(kani_args_of("origin-frame", &[]), Ok(&[][..]));
+    }
+
+    /// CI's jobs, one for each [`ProofFile::job`] (the coordinating session's ruling Q6 on
+    /// TASKS item 154), run together every harness and every control exactly once, each control
+    /// on all of its harnesses, and the whole run runs the same. So do the packages' runs, one
+    /// for each package, as CI ran from the ruling of 2026-11-27.
+    #[test]
+    fn the_jobs_run_everything_once() {
         let all = defined(&repo_root()).unwrap();
+        let by_job: Vec<Choice<'_>> = proof_jobs().into_iter().map(Choice::Job).collect();
+        let by_package: Vec<Choice<'_>> =
+            proof_packages().into_iter().map(Choice::Package).collect();
+        for parts in [by_job, by_package] {
+            once_together(&all, &parts);
+        }
+        // Each job's harnesses are those of its proof files, and of one package.
+        for job in proof_jobs() {
+            let (h, _) = selection(&all, Choice::Job(job));
+            let files: Vec<&ProofFile> = PROOF_FILES.iter().filter(|p| p.job == job).collect();
+            assert!(h.iter().all(|(p, n)| {
+                files
+                    .iter()
+                    .any(|f| f.package == *p && n.starts_with(&format!("{}::", f.module)))
+            }));
+            assert!(h.iter().all(|(p, _)| *p == files[0].package));
+        }
+        assert_eq!(
+            job_of(
+                "origin-frame",
+                "frames::proofs::reclaim_takes_over_exactly_its_kind"
+            ),
+            Some("origin-frame-frames")
+        );
+        assert_eq!(
+            job_of("onbf-format", "image::proofs::check_padding_is_exact"),
+            Some("onbf-format")
+        );
+        assert_eq!(job_of("origin-frame", "proofs::x"), None);
+        assert_eq!(job_of("origin-frame", "frames::proofsx::y"), None);
+    }
+
+    /// `parts`, run one after another, run every harness of `all` and every control exactly
+    /// once, each control on all of its harnesses, and the whole run runs the same.
+    fn once_together(all: &[(&'static str, String)], parts: &[Choice<'_>]) {
         let mut harnesses: Vec<&str> = Vec::new();
         let mut controls: Vec<(&str, Vec<&str>)> = Vec::new();
-        for package in proof_packages() {
-            check_choice(&all, Choice::Package(package)).unwrap();
-            let (h, c) = selection(&all, Choice::Package(package));
-            assert!(!h.is_empty(), "{package}'s job runs a harness");
-            assert!(h.iter().all(|(p, _)| *p == package));
+        for &part in parts {
+            check_choice(all, part).unwrap();
+            let (h, c) = selection(all, part);
+            assert!(!h.is_empty(), "{part:?} runs a harness");
             harnesses.extend(h.iter().map(|(_, n)| n.as_str()));
             controls.extend(c.iter().map(|(control, on)| (control.name, on.clone())));
         }
@@ -2010,7 +2792,7 @@ warning: trailing semicolon in macro used in expression position
             controls, wanted,
             "each control in exactly one job, on all its harnesses"
         );
-        let (h, c) = selection(&all, Choice::All);
+        let (h, c) = selection(all, Choice::All);
         assert_eq!(h.len(), all.len());
         assert_eq!(c.len(), CONTROLS.len());
         assert!(
@@ -2019,8 +2801,8 @@ warning: trailing semicolon in macro used in expression position
         );
     }
 
-    /// One harness takes the controls that name it, on it alone; a name or a package that is
-    /// not there is refused.
+    /// One harness takes the controls that name it, on it alone; a name, a package or a job
+    /// that is not there is refused.
     #[test]
     fn a_choice_takes_what_it_names() {
         let all = defined(&repo_root()).unwrap();
@@ -2040,23 +2822,40 @@ warning: trailing semicolon in macro used in expression position
         assert!(check_choice(&all, Choice::Harness("handles::proofs::nothing")).is_err());
         assert!(check_choice(&all, Choice::Package("origin-abi")).is_err());
         assert!(check_choice(&all, Choice::Package("framekernel")).is_ok());
+        assert!(check_choice(&all, Choice::Job("origin-frame")).is_err());
+        assert!(check_choice(&all, Choice::Job("origin-frame-heap")).is_ok());
     }
 
-    /// The tree's workflow and controls pass; a matrix that leaves a package out, a second run
-    /// of the proofs, or a control on another package's harness does not.
+    /// The tree's workflow and controls pass; a matrix that leaves a job out or names the old
+    /// package job, a second run of the proofs, or a control on another package's harness does
+    /// not.
     #[test]
-    fn the_matrix_is_proof_files_packages() {
+    fn the_matrix_is_proof_files_jobs() {
         let workflow = fs::read_to_string(repo_root().join(WORKFLOW)).unwrap();
         assert_eq!(workflow_problems(&workflow), Vec::<String>::new());
         assert_eq!(
-            proof_packages(),
-            ["origin-frame", "onbf-format", "framekernel"]
+            proof_jobs(),
+            [
+                "origin-frame-frames",
+                "origin-frame-heap",
+                "onbf-format",
+                "framekernel",
+                "origin-paging"
+            ]
         );
-        let line = "        package: [origin-frame, onbf-format, framekernel]\n";
-        let short = workflow.replace(line, "        package: [origin-frame, onbf-format]\n");
+        let line = "        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel, origin-paging]\n";
+        let short = workflow.replace(
+            line,
+            "        job: [origin-frame-frames, onbf-format, framekernel, origin-paging]\n",
+        );
         assert_eq!(workflow_problems(&short).len(), 1);
+        let old = workflow.replace(
+            line,
+            "        job: [origin-frame, onbf-format, framekernel, origin-paging]\n",
+        );
+        assert_eq!(workflow_problems(&old).len(), 1);
         let whole = workflow.replace(
-            "      - run: cargo --locked xtask kani --package ${{ matrix.package }}\n",
+            "      - run: cargo --locked xtask kani --job ${{ matrix.job }}\n",
             "      - run: cargo --locked xtask kani\n",
         );
         assert_eq!(workflow_problems(&whole).len(), 1);

@@ -620,11 +620,16 @@ fn place_all(image: &Image<'_>) {
     let _ = place::place(image, &mut dest, BASE);
 }
 
+/// The image the `onbf_image_built` target writes from `data`'s choices, if the writer
+/// finishes. ONBF's N-version corpus (TASKS item 164) exports it too.
+pub fn written(data: &[u8]) -> Option<Vec<u8>> {
+    image(&mut Unstructured::new(data)).ok()
+}
+
 /// The `onbf_image_built` target: an image written from `data`'s choices, then every reader
 /// of it and the loader's paths.
 pub fn built(data: &[u8]) {
-    let mut u = Unstructured::new(data);
-    if let Ok(bytes) = image(&mut u) {
+    if let Some(bytes) = written(data) {
         exercise(&bytes);
         loader(&bytes);
     }

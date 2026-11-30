@@ -172,3 +172,164 @@ fn written_aml_loads() {
         "the AML writer's blocks are mostly refused: {loaded} of {RUNS}"
     );
 }
+
+/// ONBF's N-version corpus (TASKS item 164) holds exactly what the `*_built` writers make of
+/// the committed seeds. Rerun `examples/seeds.rs` when this fails.
+#[test]
+fn the_nversion_built_inputs_are_current() {
+    let want = crate::nversion_built(&crate::seeds_dir()).expect("the committed seeds are read");
+    let dir = crate::nversion_built_dir();
+    let mut found: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .map(|e| {
+            e.expect("a directory entry")
+                .file_name()
+                .into_string()
+                .expect("a UTF-8 name")
+        })
+        .collect();
+    found.sort();
+    let mut names: Vec<String> = want.iter().map(|(n, _)| n.clone()).collect();
+    names.sort();
+    assert_eq!(
+        found, names,
+        "the written inputs are not the seeds': rerun examples/seeds.rs"
+    );
+    for (name, bytes) in &want {
+        let on_disk = std::fs::read(dir.join(name)).expect("a written input is read");
+        assert!(
+            on_disk == *bytes,
+            "{name} is stale: rerun examples/seeds.rs"
+        );
+    }
+    assert_eq!(want.len(), 24, "each of the three writers has eight seeds");
+}
+
+// ------------------------------------------------------------------ mldsa65 (TASKS item 153)
+
+/// T1: every committed ML-DSA-65 vector verifies through the target's own entry, and its oracle
+/// passes it.
+#[test]
+fn every_committed_mldsa65_vector_verifies_through_the_target() {
+    let v = crate::mldsa::vectors();
+    for (i, vector) in v.signatures.iter().enumerate() {
+        let data = crate::mldsa::seed(vector);
+        assert_eq!(crate::mldsa::exercise(&data), Some(Ok(())), "vector {i}");
+    }
+    println!(
+        "mldsa65: {} committed signatures verified",
+        v.signatures.len()
+    );
+}
+
+/// T2: a byte changed in c̃, in z and in the hint of each vector is refused through the target's
+/// own entry, and its oracle passes the refusal.
+#[test]
+fn a_changed_mldsa65_signature_is_refused() {
+    let v = crate::mldsa::vectors();
+    let start = 2;
+    for vector in &v.signatures {
+        let data = crate::mldsa::seed(vector);
+        let sig = start + vector.context.len();
+        for at in [
+            sig,
+            sig + crate::mldsa::CHALLENGE_BYTES + 100,
+            sig + origin_crypto::MLDSA65_SIGNATURE_BYTES - 1,
+        ] {
+            let mut t = data.clone();
+            t[at] ^= 0x01;
+            let verdict = crate::mldsa::exercise(&t);
+            assert!(matches!(verdict, Some(Err(_))), "byte {at}: {verdict:?}");
+        }
+    }
+}
+
+/// T3: the oracle fails on an acceptance it does not know: with one vector left out of the
+/// known set, that vector's own input is a finding.
+#[test]
+fn the_mldsa65_oracle_fails_on_an_acceptance_it_does_not_know() {
+    let v = crate::mldsa::vectors();
+    let data = crate::mldsa::seed(&v.signatures[0]);
+    let caught = std::panic::catch_unwind(|| crate::mldsa::judge(&data, &v.signatures[1..]));
+    assert!(caught.is_err(), "an unknown acceptance went unreported");
+    // And it fails on a committed vector refused: here, the vector paired with another key.
+    let mut other = v.signatures[0].clone();
+    other.key = 1;
+    let data = crate::mldsa::seed(&other);
+    let mut known = v.signatures.clone();
+    known.push(other);
+    let caught = std::panic::catch_unwind(|| crate::mldsa::judge(&data, &known));
+    assert!(
+        caught.is_err(),
+        "a refused committed vector went unreported"
+    );
+}
+
+/// The control's plant is reachable: z changed in a vector, its c̃ kept, reaches the
+/// verifier's last check and trips it; the target itself passes the same input.
+#[test]
+fn the_mldsa65_control_s_plant_is_reachable() {
+    let v = crate::mldsa::vectors();
+    let vector = &v.signatures[0];
+    let mut data = crate::mldsa::seed(vector);
+    let z = 2 + vector.context.len() + crate::mldsa::CHALLENGE_BYTES;
+    data[z] ^= 0x01;
+    assert_eq!(
+        crate::mldsa::exercise(&data),
+        Some(Err(origin_crypto::MlDsaError::ChallengeMismatch))
+    );
+    let caught = std::panic::catch_unwind(|| crate::mldsa::exercise_planted(&data));
+    assert!(caught.is_err(), "the plant did not fire");
+}
+
+/// T4: the committed `mldsa65` seeds are the 52 vectors in the target's layout, in order.
+#[test]
+fn the_mldsa65_seeds_are_current() {
+    let dir = crate::seeds_dir().join("mldsa65");
+    let v = crate::mldsa::vectors();
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("the mldsa65 seeds")
+        .map(|e| {
+            e.expect("an entry")
+                .file_name()
+                .into_string()
+                .expect("a UTF-8 name")
+        })
+        .collect();
+    names.sort();
+    let want: Vec<String> = (0..v.signatures.len())
+        .map(|i| format!("seed-{i:02}"))
+        .collect();
+    assert_eq!(names, want, "rerun examples/seeds.rs");
+    for (i, vector) in v.signatures.iter().enumerate() {
+        let on_disk = std::fs::read(dir.join(&want[i])).expect("a seed");
+        assert!(
+            on_disk == crate::mldsa::seed(vector),
+            "seed {i} is stale: rerun examples/seeds.rs"
+        );
+        assert!(on_disk.len() <= crate::mldsa::LARGEST_SEED);
+    }
+}
+
+/// T5: the signature targets verify a suite-1 entry against a real ML-DSA-65 key: through
+/// `signature.rs`'s own check, a committed signature by key 0 is accepted, and with one byte of
+/// its z changed it reaches the verifier's last check, the comparison of c̃.
+#[test]
+fn the_signature_targets_ml_dsa_65_key_is_real() {
+    let v = crate::mldsa::vectors();
+    let by_key_0: Vec<_> = v.signatures.iter().filter(|s| s.key == 0).collect();
+    assert!(!by_key_0.is_empty(), "a signature by key 0");
+    for s in by_key_0 {
+        assert_eq!(
+            crate::signature::suite1(&s.message, &s.context, &s.signature),
+            Some(Ok(()))
+        );
+        let mut changed = s.signature;
+        changed[crate::mldsa::CHALLENGE_BYTES] ^= 0x01;
+        assert_eq!(
+            crate::signature::suite1(&s.message, &s.context, &changed),
+            Some(Err(origin_crypto::MlDsaError::ChallengeMismatch))
+        );
+    }
+    assert_eq!(crate::signature::suite1(b"", b"", &[0; 64]), None);
+}

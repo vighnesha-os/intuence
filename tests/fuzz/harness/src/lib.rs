@@ -13,18 +13,36 @@
 //!   ([`onbf::exercise`], [`onbf::exercise_loader`], [`ocbor::exercise`],
 //!   [`signature::exercise`], [`aml::exercise`]), and judge it: no panic, and, for what a
 //!   parser accepts, the rules of the specification that its public interface shows.
+//! - **ACPI's tables fed directly** (TASKS item 153): [`acpi::exercise`] runs every reader of
+//!   `origin-acpi-tables` on one table, written by [`acpi::table`] or as raw bytes, and
+//!   [`spcr::exercise`] runs the header check and `origin-spcr`'s parser, as their callers do.
+//! - **The kernel's parsers of what a device hands it** (TASKS item 153, the device parsers),
+//!   through the kernel library's host build: [`nvme::exercise`], [`virtio::exercise`],
+//!   [`virtqueue::exercise`] and [`pci::exercise`], each over the target's own model of the
+//!   device's registers, rings or configuration space ([`devices`] holds what they share).
 //!
 //! Written for Origin from `docs/spec/ONBF.md`, ACPI 6.6 chapter 20 and the crates' public
-//! interfaces. No other project's harnesses or grammars were read (CLAUDE.md §3).
+//! interfaces. No other project's harnesses or grammars were read (CLAUDE.md §3). The device
+//! targets (TASKS item 153) were written from NVMe Base 2.4, the NVM Command Set 1.3 and NVMe over
+//! PCIe Transport 1.4, virtio 1.1, the PCI Local Bus 3.0 and PCI Express Base specifications, PCI
+//! Firmware 3.3, and the kernel modules' own documentation.
 //!
 //! Fuzzing finds bugs and proves nothing: a run that finds nothing says only that the inputs
 //! it reached did not fail (requirements matrix row S73-12).
 #![forbid(unsafe_code)]
 
+pub mod acpi;
 pub mod aml;
+pub mod devices;
+pub mod mldsa;
+pub mod nvme;
 pub mod ocbor;
 pub mod onbf;
+pub mod pci;
 pub mod signature;
+pub mod spcr;
+pub mod virtio;
+pub mod virtqueue;
 
 /// Panics unless integer overflow panics in this build.
 ///
@@ -60,6 +78,57 @@ pub fn fixed_bytes(seed: u64, n: usize) -> Vec<u8> {
     }
     out.truncate(n);
     out
+}
+
+/// ONBF's N-version corpus (TASKS item 164) exports what the `*_built` targets' writers make
+/// from their committed seeds, so that both parsers read those inputs too: each target, the
+/// stem its files are named with, and their extension. The stem says the mode they are read
+/// in: `image`, `manifest` (`manifest-6`) and `sigblock`.
+pub const NVERSION_BUILT: [(&str, &str, &str); 3] = [
+    ("onbf_image_built", "image", "onbf"),
+    ("ocbor_built", "manifest", "ocbor"),
+    ("signature_built", "sigblock", "sig"),
+];
+
+/// What `target`'s writer makes of `seed`, if it finishes.
+pub fn nversion_written(target: &str, seed: &[u8]) -> Option<Vec<u8>> {
+    match target {
+        "onbf_image_built" => onbf::written(seed),
+        "ocbor_built" => ocbor::written(seed),
+        "signature_built" => signature::written(seed).map(|(_, _, block)| block),
+        _ => None,
+    }
+}
+
+/// The committed seeds, one directory per target.
+pub fn seeds_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../seeds")
+}
+
+/// Where the N-version corpus keeps the written inputs.
+pub fn nversion_built_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../onbf-nversion/corpus/built")
+}
+
+/// The written inputs of the seeds under `seeds`, as `<stem>-NNNN.<extension>`, numbered from 1
+/// in each target's seeds' order. `examples/seeds.rs` writes them into [`nversion_built_dir`],
+/// and the harness's test `the_nversion_built_inputs_are_current` checks them.
+pub fn nversion_built(seeds: &std::path::Path) -> std::io::Result<Vec<(String, Vec<u8>)>> {
+    let mut out = Vec::new();
+    for (target, stem, extension) in NVERSION_BUILT {
+        let mut paths = std::fs::read_dir(seeds.join(target))?
+            .map(|e| e.map(|e| e.path()))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        paths.sort();
+        let mut n = 0u32;
+        for path in paths {
+            if let Some(bytes) = nversion_written(target, &std::fs::read(&path)?) {
+                n += 1;
+                out.push((format!("{stem}-{n:04}.{extension}"), bytes));
+            }
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

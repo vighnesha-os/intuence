@@ -124,6 +124,7 @@ macro_rules! crumb {
 
 pub mod acpi_census;
 pub mod acpi_text;
+pub mod affinity;
 pub mod aml_proof;
 pub mod balance;
 pub mod base64;
@@ -189,6 +190,8 @@ pub mod virtqueue;
 // The kernel proper, for its own target only: the boot flow and the services, on the
 // framework's typed interfaces.
 #[cfg(target_os = "none")]
+mod affinity_proof;
+#[cfg(target_os = "none")]
 mod aspace;
 #[cfg(target_os = "none")]
 mod balance_proof;
@@ -231,6 +234,9 @@ mod program_proof;
 #[cfg(target_os = "none")]
 mod sched;
 pub mod settled;
+// TASKS item 163: only in the stack-overflow build, and in the host tests of its two judges.
+#[cfg(any(test, origin_stack_overflow))]
+mod stack_overflow;
 #[cfg(target_os = "none")]
 mod stacks;
 #[cfg(target_os = "none")]
