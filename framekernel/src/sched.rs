@@ -207,7 +207,7 @@ fn say_tick_phases(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) {
         );
         waits.push((go != 0 && started != 0).then(|| micros(started.wrapping_sub(go))));
         phases.push((go != 0 && first != 0).then(|| micros(first.wrapping_sub(go) % period)));
-        every_first &= phase.is_some() && read(|p| &p.ticks_before) == 0;
+        every_first &= phase.is_some() && first != 0 && read(|p| &p.ticks_before) == 0;
     }
     let listed = |values: &[Option<u64>]| {
         let mut text = alloc::string::String::from("[");

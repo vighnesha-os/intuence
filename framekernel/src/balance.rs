@@ -295,21 +295,28 @@ pub const fn due(tick: u64, period: u64) -> bool {
 
 /// The periodic pull's pass-over (ADR-0020 S7.3's note on TASKS item 203; the coordinating
 /// session's ruling Q1 on its finding): the source a busy processor's last look moved nothing
-/// from, with the level it was found at, which that level's next look passes over.
+/// from, with the level it was found at, which that level's next look passes over. Any look that
+/// moved nothing sets it, whatever the reason: nothing to take under the locks, a lock held at its
+/// one try, a move refused or to be tried later, no room, moves withdrawn.
 ///
-/// A published word can stay wrong for a whole period: a queue whose flow yields publishes
-/// nothing at the yield, so after a tick that left a thread judged cold and a yield that runs it,
-/// its word says "a cold thread waits" until its next tick. A looker whose tick sits at a fixed
-/// point of that source's period, as the spread ticks put it, reads the word the same way at each
-/// of its looks at that level. With `busiest`'s fixed tie, the same source would then win every
-/// look and give nothing, and a heavier processor beside it would never be looked at. Passed
-/// over, the next look at that level goes to the busiest other source worth a look there, or, if
-/// none is, to a wider due level or to none. So after a look that moved nothing, the next look at
-/// that level may compare with a source that is not the busiest: the departure from S7.3's words
-/// that the note names. A move still has to lower the larger of the two loads, and a tick still
-/// makes at most one look and one move. The word itself stays wrong: the pass-over bounds what it
-/// costs, to at most every other look at a level where another source is worth one, and does not
-/// correct it (a limit).
+/// It is there for a published word that stays wrong for a whole period: a queue whose flow
+/// yields publishes nothing at the yield, so after a tick that left a thread judged cold and a
+/// yield that runs it, its word says "a cold thread waits" until its next tick. A looker whose tick
+/// sits at a fixed point of that source's period, as the spread ticks put it, reads the word the
+/// same way at each of its looks at that level. With `busiest`'s fixed tie, the same source would
+/// then win every look and give nothing, and another as heavy beside it would never be looked at.
+/// Passed over, the next look at that level goes to the busiest other source worth a look there,
+/// or, if none is, to a wider due level or to none. So after a look that moved nothing, the next
+/// look at that level may compare with a source that is not the busiest: the departure from S7.3's
+/// words that the note names. A move still has to lower the larger of the two loads, and a tick
+/// still makes at most one look and one move.
+///
+/// The word itself stays wrong, and the pass-over bounds what it costs only where one source's
+/// word stays wrong: to every other look at its level. It is one word for every level, so a second
+/// source whose word stays wrong at a narrower level can still keep a wider level from being
+/// looked at: the pass-over then alternates with period 2 against that level's even period. Two
+/// stale sources at one level alternate, and a third there is never looked at. These are limits
+/// (TASKS item 203's review, R1; TASKS item 208 weighs a word for each level).
 ///
 /// One word, written only by its own processor at its own ticks; 0 is nothing passed over.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -322,9 +329,12 @@ impl PassOver {
     /// What a look at processor `cpu`, found at `level` of the looker's plan, sets when it moves
     /// nothing: nothing if the level does not fit the word, which no plan's levels come near.
     pub fn of(cpu: u32, level: usize) -> Self {
-        u32::try_from(level).map_or(Self::NONE, |level| {
-            Self(((u64::from(level) + 1) << 32) | u64::from(cpu))
-        })
+        u32::try_from(level)
+            .ok()
+            .and_then(|level| level.checked_add(1))
+            .map_or(Self::NONE, |level| {
+                Self((u64::from(level) << 32) | u64::from(cpu))
+            })
     }
 
     /// The pass-over its processor keeps as `word`.
@@ -875,6 +885,62 @@ mod tests {
         assert!(!PassOver::NONE.refuses(0, 0));
         assert_eq!(PassOver::default(), PassOver::NONE);
         assert_eq!(PassOver::NONE.after(node, None), PassOver::NONE);
+        // A level whose mark would not fit the word is nothing passed over (the review's R7).
+        let widest = u32::MAX as usize;
+        assert_eq!(PassOver::of(3, widest), PassOver::NONE);
+        assert!(PassOver::of(3, widest - 1).refuses(3, widest - 1));
+    }
+
+    /// TASKS item 203's limit (its review's R1): the pass-over is one word for every level, so a
+    /// second source whose word stays wrong at a narrower level makes it alternate with period 2,
+    /// and against the wider level's even period the same parity comes at each of that level's
+    /// looks: here processor 6, whose word stays wrong too, wins every look at the node, and
+    /// processor 7, beside it and worth a look, is never looked at.
+    #[test]
+    fn a_second_stale_source_at_a_narrower_level_keeps_a_wider_source_from_being_looked_at() {
+        use origin_frame::sync::balance::{Element, Masks, Victim, busiest};
+        let elements: Vec<Element> = (0..8).map(|_| Element::new()).collect();
+        let masks = Masks::new(8).unwrap();
+        let thread = 1024;
+        // Processor 4 runs one thread; 5, its core's sibling, and 6 and 7 in its node, three each.
+        for (cpu, held) in [1u8, 1, 1, 1, 1, 3, 3, 3].into_iter().enumerate() {
+            let waiting = held - 1;
+            let load = Load {
+                runnable: held,
+                waiting,
+                load: u32::from(held) * thread,
+                lightest: if waiting == 0 { 0 } else { 1024 },
+                cold: waiting != 0,
+            };
+            elements[cpu].publish(cpu, load, &masks.crowded);
+        }
+        let all: Vec<u32> = (0..8).collect();
+        let levels: [&[u32]; 3] = [&[4, 5], &[4, 5, 6, 7], &all];
+        let periods = [1, 16, 16];
+        let element = |cpu: u32| elements.get(cpu as usize);
+        let worth = |load: Load, level: usize| worth_a_look(thread, load, 1024, level == 2);
+        // The words of 5 and 6 stay wrong: a look at either moves nothing. A look at 7 would move.
+        let mut passed = PassOver::NONE;
+        let mut at_the_node = Vec::new();
+        for tick in 1..=128u64 {
+            let is_due = |level: usize| periods.get(level).is_some_and(|&p| due(tick, p));
+            let victim = busiest(
+                4,
+                &masks.crowded,
+                &levels,
+                is_due,
+                element,
+                |cpu, level| !passed.refuses(cpu, level),
+                worth,
+            );
+            if let Some(Victim { cpu, level: 1 }) = victim {
+                at_the_node.push(cpu);
+            }
+            let look = victim.map(|v| (v.cpu, v.level, v.cpu == 7));
+            passed = passed.after(is_due, look);
+        }
+        // Eight looks at the node in 128 ticks, every one at processor 6, none at 7.
+        assert_eq!(at_the_node, [6; 8]);
     }
 
     /// TASKS item 203, with `busiest` as the periodic pull calls it: the only source worth a look

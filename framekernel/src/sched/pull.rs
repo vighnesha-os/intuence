@@ -107,21 +107,28 @@
 //! is the heavier (S7's note of 2026-11-28; the coordinating session's ruling Q1 on the contract).
 //!
 //! **The pass-over** (TASKS item 203; S7.3's note on it; the coordinating session's ruling Q1 on
-//! its finding). A look that moved nothing passes its source over at that level's next look
-//! (`balance::PassOver`, one word in this processor's [`Own`]): that look then goes to the
-//! busiest other source worth one at the level, or to a wider due level, or to none. A move ends
-//! it, and so does that level's next look. It is there for a word that stays wrong for a whole
-//! period. A queue whose flow yields publishes nothing at the yield: after a tick whose step
-//! picks that flow, with a waiting thread judged cold, the flow's yield runs that thread at once,
-//! and the word says "a cold thread waits" until the next tick. Since the ticks are spread, a
-//! looker reads a source's word at the same point of its period at every look at a level, and
-//! with `busiest`'s fixed tie the same source won every look and gave nothing, while a heavier
-//! processor beside it was never looked at (TASKS item 203's finding: on the two 8-processor
-//! machines under QEMU, "each held two" was not reached). After a look that moved nothing, the
-//! next look at that level may so compare with a source that is not the busiest, a departure from
-//! S7.3's words that its note names. The word itself stays wrong: the pass-over bounds the cost
-//! to at most every other look at a level where another source is worth one (a limit; TASKS item
-//! 208 is to count such looks).
+//! its finding). A look that moved nothing, for whatever reason (nothing to take under the locks,
+//! a lock held at its one try, a move refused or to be tried later, no room here, moves
+//! withdrawn), passes its source over at that level's next look (`balance::PassOver`, one word in
+//! this processor's [`Own`]): that look then goes to the busiest other source worth one at the
+//! level, or to a wider due level, or to none. A move ends it, and so does that level's next look.
+//! It is there for a word that stays wrong for a whole period. A queue whose flow yields publishes
+//! nothing at the yield: after a tick whose step picks that flow, with a waiting thread judged
+//! cold, the flow's yield runs that thread at once, and the word says "a cold thread waits" until
+//! the next tick. Since the ticks are spread, a looker reads a source's word at the same point of
+//! its period at every look at a level, and with `busiest`'s fixed tie the same source won every
+//! look and gave nothing, while another as heavy beside it was never looked at (TASKS item 203's
+//! finding: on the two 8-processor machines under QEMU, "each held two" was not reached). After a
+//! look that moved nothing, the next look at that level may so compare with a source that is not
+//! the busiest, a departure from S7.3's words that its note names.
+//!
+//! The word itself stays wrong, and the pass-over bounds what it costs only where one source's
+//! word stays wrong: to every other look at its level. A second source whose word stays wrong at a
+//! narrower level can still keep a wider level from being looked at, since the pass-over is one
+//! word for every level and then alternates with period 2 against that level's even period; and
+//! two stale sources at one level alternate, while a third there is never looked at (limits; TASKS
+//! item 203's review, R1; TASKS item 208 is to count such looks, and to weigh a word for each
+//! level beside republishing at a yield).
 //!
 //! **The hold.** S7 has the periodic pull keep the machine fair "where every processor is busy",
 //! and that is read as its precondition, refined (S7's note of 2026-11-28; the coordinating

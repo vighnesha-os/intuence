@@ -199,16 +199,19 @@ pub const PREEMPTION_ROUNDS: u64 = 15;
 
 /// What a processor's own periodic timer did while the preemption proof watched it (TASKS item
 /// 66, the review's T66-R1): every gap between its ticks on the TSC, the first from the moment
-/// the watch was armed, kept as the longest; the time of the processor's [`PREEMPTION_ROUNDS`]th
-/// context switch since then (the addendum review's T66-R15); and the timer's programming as the
-/// processor read it back at its first tick. The proof's window is counted in these very ticks,
-/// so their rate is checked here: the programming against what the boot processor's timed proof
-/// ran with, the switches against the TSC.
+/// the watch was armed, or, for a first run armed before the queue's first tick, from this
+/// processor's own timer start ([`RunQueue::note_tick`]), kept as the longest; the time of the
+/// processor's [`PREEMPTION_ROUNDS`]th context switch since then (the addendum review's
+/// T66-R15); and the timer's programming as the processor read it back at its first tick. The
+/// proof's window is counted in these very ticks, so their rate is checked here: the programming
+/// against what the boot processor's timed proof ran with, the switches against the TSC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TickWatch {
     /// Whether ticks are being noted.
     pub armed: bool,
-    /// The TSC when the watch was armed, and at the last tick noted.
+    /// Where the watch counts from: the TSC when it was armed, or, for a first run armed before
+    /// the queue's first tick, this processor's own TSC just before its timer started
+    /// ([`RunQueue::note_tick`]); and the TSC at the last tick noted.
     pub start: u64,
     pub last: u64,
     /// The programmed period, in TSC ticks.
@@ -665,8 +668,10 @@ impl<R: Copy> RunQueue<R> {
     /// measured from `started`, this processor's own TSC just before its timer started, if it
     /// is known (not 0) and not after `now`: its first gap and its rounds then count from where
     /// its own timer began, on its own counter, as they did when every timer started at `GO`
-    /// (TASKS item 203's review, R203-1 and R203-2). A watch armed with the timer already
-    /// running, as for a later run, keeps the time it was armed.
+    /// (TASKS item 203's review, R203-1 and R203-2). A watch armed on a queue that had already
+    /// ticked (`ticks_from` not 0), as every later run's is, keeps the time it was armed: the
+    /// boot flow's reading in `run_window`, on the boot processor's counter, against this
+    /// processor's ticks, which TASKS item 206 takes up (N10; TASKS item 203's review, R4).
     pub fn note_tick(
         &mut self,
         now: u64,
