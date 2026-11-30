@@ -237,11 +237,11 @@ pub const PLACEMENT_TRIES: u32 = 8;
 /// random number and `take` is given the place it makes ([`place`]): `Ok(true)` if the pages
 /// went in there, `Ok(false)` if the place is taken. Returns the first place that took them.
 ///
-/// `NotSupported` if a draw gives no number (the kernel's generator refused, ADR-0016), and
-/// `InvalidArgs` if there are no pages or they fit nowhere in the region; an error of `take`
-/// ends the search with that error. `Limit` if every draw landed on something mapped: that is
-/// a bound of the process's own address space, and `no_memory` stays for frames and the
-/// kernel's heap (ADR-0005, the notes on D4 and D5; the owner's item 156).
+/// `NotSupported` if a draw gives no number (the kernel's generator refused, ADR-0016), and,
+/// once a number is drawn, `InvalidArgs` if there are no pages or they fit nowhere in the
+/// region; an error of `take` ends the search with that error. `Limit` if every draw landed on
+/// something mapped: that is a bound of the process's own address space, and `no_memory` stays
+/// for frames and the kernel's heap (ADR-0005, the notes on D4 and D5; the owner's item 156).
 pub fn place_at_random(
     pages: u64,
     mut draw: impl FnMut() -> Option<u64>,
@@ -445,8 +445,10 @@ impl<T> Mappings<T> {
     /// No caller gives a run the first refusal is for: `check`'s fixed run comes through
     /// `user_run`, and `place`'s runs lie in the user half. Taken, a run of no pages would share
     /// a mapping's base with it, and one past `u64::MAX` would overflow its record's end (TASKS
-    /// item 202). The check needs no `nospec`, as `user_run`'s does: `reserve` only refuses and
-    /// records, indexes nothing by the run, and the mapping is made from `check`'s clamped run.
+    /// item 202). Unlike `user_run`'s, this check needs no `nospec`: `reserve` only refuses and
+    /// records, and indexes nothing by the run. The mapping is made from `check`'s clamped run
+    /// for a fixed address, and at a place `place` gives, with `check`'s count of pages, for a
+    /// place the kernel chooses.
     ///
     /// `memory_object.rs`'s `put` reads an `InvalidArgs` from here as "over another mapping".
     /// That is right only because `check` and `place` are proved to give user runs. A caller
@@ -1095,16 +1097,19 @@ mod tests {
         let a = 0x0000_2000_0000_0000;
         assert_eq!(m.reserve(a, 2, Allow::ReadWrite, 1), Ok(()));
         m.made(a);
-        let past = (USER_END - a) / PAGE + 1;
+        // Each run but the first lies clear of the mapping, so that `overlaps` would take it
+        // (the review's R202-1).
+        let b = a + 4 * PAGE;
+        let past = (USER_END - b) / PAGE + 1;
         for (base, pages, why) in [
             (a, 0, "no pages at a mapping's base"),
-            (a + 4 * PAGE, 0, "no pages beside it"),
-            (a + 8, 1, "a base that is no page's"),
+            (b, 0, "no pages beside it"),
+            (b + 8, 1, "a base that is no page's"),
             (0, 1, "below the user half"),
             (USER_END, 1, "at the user half's end"),
-            (a, past, "past the user half"),
+            (b, past, "past the user half"),
             (0u64.wrapping_sub(PAGE), 2, "past u64::MAX"),
-            (a + 4 * PAGE, u64::MAX, "more pages than can be counted"),
+            (b, u64::MAX, "more pages than can be counted"),
         ] {
             assert_eq!(
                 m.reserve(base, pages, Allow::Read, 9),
@@ -1118,12 +1123,19 @@ mod tests {
             Some((2, Allow::ReadWrite, false)),
             "the mapping as it was"
         );
-        assert_eq!(m.reserve(a + 4 * PAGE, 1, Allow::Read, 2), Ok(()));
-        assert_eq!(
-            m.reserve(a + 8 * PAGE, 0, Allow::Read, 3),
-            Err((Error::InvalidArgs, 3)),
-            "what is asked, before the quota"
-        );
+        assert_eq!(m.reserve(b, 1, Allow::Read, 2), Ok(()));
+        // At the limit, each half of the refusal comes before the quota (R202-2).
+        for (base, pages, why) in [
+            (a + 8 * PAGE, 0, "no pages"),
+            (a + 8 * PAGE + 8, 1, "a base that is no page's"),
+            (0, 1, "below the user half"),
+        ] {
+            assert_eq!(
+                m.reserve(base, pages, Allow::Read, 3),
+                Err((Error::InvalidArgs, 3)),
+                "what is asked, before the quota: {why}"
+            );
+        }
         assert_eq!(
             m.reserve(a + 8 * PAGE, 1, Allow::Read, 4),
             Err((Error::Limit, 4))
