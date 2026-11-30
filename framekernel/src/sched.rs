@@ -1515,8 +1515,8 @@ pub(crate) fn has_room(cpu: CpuIndex) -> bool {
 /// ([`RunQueue::mark_tsc`], 0 before the first), read under its own queue's lock as [`has_room`]
 /// reads a queue, and its TSC just after, both in one section with interrupts off (its review's
 /// R207-3). It takes no other processor's lock, and both readings are this processor's (N10).
-/// Only the kick case of
-/// "load balancing" calls it, to place each wake-up after its waker's own tick (TASKS item 207).
+/// Only the kick case of "load balancing" calls it, to place each wake-up after its waker's own
+/// tick (TASKS item 207).
 pub(crate) fn last_tick_here() -> (u64, u64) {
     without_interrupts_here(|here| {
         let mark = QUEUES
@@ -3653,6 +3653,10 @@ pub(crate) fn prove(
         Proof::Affinity,
         crate::affinity_proof::prove(com1, online, tsc_hz),
     );
+    // The balancing counts once more, since the boot began, now that every proof that moves a
+    // thread has run: the migration proofs print them after their pulled phases, before the
+    // balancing proof's looks, which TASKS item 208's figures need (report only).
+    pull::report(com1, tsc_hz);
 }
 
 /// Stops the boot processor's scheduler and timer once the boot proofs are done, so the

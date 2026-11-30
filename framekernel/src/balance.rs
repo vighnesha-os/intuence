@@ -373,6 +373,37 @@ impl PassOver {
             None => self,
         }
     }
+
+    /// Whether `next`, what is passed over after a tick whose due levels `due` marks
+    /// ([`PassOver::after`]), replaced this pass-over before its level's next look: this one was
+    /// set at a level not due at that tick, and `next` passes over another source or level, which
+    /// only a look at another level that moved nothing sets. That is the mechanism of TASKS item
+    /// 203's review's R1, counted for TASKS item 208: a narrower level's source whose word stays
+    /// wrong can so keep a wider level from being looked at. A move ending it is not counted: the
+    /// pass-over is there until a move or its level's next look.
+    pub fn replaced_before_due(self, next: Self, due: impl Fn(usize) -> bool) -> bool {
+        self.level().is_some_and(|level| !due(level)) && next != self && next != Self::NONE
+    }
+}
+
+/// Whether a periodic look that took nothing was drawn by a word gone stale (TASKS item 208): the
+/// source's published word `word`, as it stood under the source's lock, passes S7.3's rule
+/// before the locks ([`Load::has_surplus`] and [`worth_a_look`]), and the word it would publish
+/// now, `now`, does not, both weighed against the puller's own load `mine` and `capacity` as the
+/// look found them, at a level that crosses a node or not. A look the word drew rightly, which
+/// took nothing for a reason the word cannot show (a thread moved too recently, pinned, outside
+/// its affinity, unpublished), is not counted.
+pub fn periodic_stale(word: Load, now: Load, mine: u32, capacity: u16, crosses_node: bool) -> bool {
+    let draws = |load: Load| load.has_surplus() && worth_a_look(mine, load, capacity, crosses_node);
+    draws(word) && !draws(now)
+}
+
+/// Whether an idle look that took nothing was drawn by a word gone stale (TASKS item 208): the
+/// source's published word `word`, as it stood under the source's lock, shows a surplus, which is
+/// what draws an idle pull's look to a crowded processor ([`Load::has_surplus`]), and its census
+/// now, `now`, does not.
+pub fn idle_stale(word: Load, now: Load) -> bool {
+    word.has_surplus() && !now.has_surplus()
 }
 
 /// What a queue publishes of its waiting threads (`origin_sync::balance::Load`), from the slots
@@ -1013,5 +1044,82 @@ mod tests {
         assert_eq!(scaled(u32::MAX, 1), u32::MAX);
         // A slower processor with the same threads is the more loaded.
         assert!(scaled(24, 600) > scaled(24, 1024));
+    }
+
+    /// TASKS item 208: a narrower look that moved nothing, while a wider level's pass-over waits
+    /// for that level's next look, replaces it (R1's mechanism); the level's own look, a move, or
+    /// a tick with no look does not count.
+    #[test]
+    fn a_pass_over_replaced_before_its_levels_next_look_is_counted() {
+        let node = |level: usize| level == 0;
+        let every = |_: usize| true;
+        let wide = PassOver::of(6, 1);
+        let narrower = wide.after(node, Some((2, 0, false)));
+        assert!(wide.replaced_before_due(narrower, node));
+        assert!(!wide.replaced_before_due(wide.after(node, Some((2, 0, true))), node));
+        assert!(!wide.replaced_before_due(wide.after(node, None), node));
+        assert!(!wide.replaced_before_due(wide.after(every, Some((7, 1, false))), every));
+        assert!(!PassOver::NONE.replaced_before_due(PassOver::of(2, 0), node));
+    }
+
+    /// TASKS item 208: a periodic look is counted as drawn by a stale word only if the word it
+    /// read passes S7.3's rule and the word now does not, against the same own load.
+    #[test]
+    fn a_periodic_look_drawn_by_a_word_gone_stale_is_counted() {
+        let word = Load {
+            runnable: 3,
+            waiting: 2,
+            load: 3072,
+            lightest: 1024,
+            cold: true,
+        };
+        let ran = Load {
+            cold: false,
+            lightest: 0,
+            ..word
+        };
+        assert!(periodic_stale(word, ran, 1024, 1024, false));
+        assert!(
+            !periodic_stale(word, word, 1024, 1024, false),
+            "the word right"
+        );
+        assert!(
+            !periodic_stale(ran, ran, 1024, 1024, false),
+            "a word that drew nothing"
+        );
+        let lighter = Load {
+            runnable: 2,
+            waiting: 1,
+            load: 2048,
+            ..word
+        };
+        assert!(periodic_stale(word, lighter, 1024, 1024, false));
+        assert!(
+            !periodic_stale(word, ran, 4096, 1024, false),
+            "nothing drawn against a heavier puller"
+        );
+    }
+
+    /// TASKS item 208: an idle look is counted as drawn by a stale word only if the word showed a
+    /// surplus and the queue now has none.
+    #[test]
+    fn an_idle_look_drawn_by_a_word_gone_stale_is_counted() {
+        let word = Load {
+            runnable: 2,
+            waiting: 1,
+            load: 2048,
+            lightest: 0,
+            cold: false,
+        };
+        let ran = Load { waiting: 0, ..word };
+        let blocked = Load {
+            runnable: 1,
+            load: 1024,
+            ..word
+        };
+        assert!(idle_stale(word, ran));
+        assert!(idle_stale(word, blocked));
+        assert!(!idle_stale(word, word), "the word right");
+        assert!(!idle_stale(ran, ran), "a word that drew nothing");
     }
 }
