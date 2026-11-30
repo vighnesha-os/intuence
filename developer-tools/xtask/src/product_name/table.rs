@@ -141,7 +141,8 @@ pub(super) const KEPT: &[Keep] = &[
     // other tree's xtask inside the turn must read the name its parent set. Renamed in one tree
     // only, the child would queue behind its own parent, and the rename's own run (the old
     // tree's `exclusive` running the new tree's xtask) would wait for ever. Step 2 renames it
-    // with the lock's three files.
+    // with the lock's three files. The provenance record names it while describing the turn lock
+    // as it is, so it keeps the name there too until then.
     Keep {
         name: "the turn lock's variable, passed between trees before and after the rename, until TASKS 215 step 2",
         scope: Scope::Form {
@@ -150,6 +151,7 @@ pub(super) const KEPT: &[Keep] = &[
                 "developer-tools/xtask/src/turns.rs",
                 "developer-tools/xtask/src/main.rs",
                 "developer-tools/xtask/src/loom.rs",
+                "docs/engineering/SOURCE_PROVENANCE.md",
             ],
             end: End::Any,
         },
