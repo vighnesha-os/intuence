@@ -31,8 +31,9 @@
 //!   directory (the working tree is never touched), and requires each harness it names to fail
 //!   with one of the checks it names. The copy is made once a run, each file with a fresh time
 //!   ([`crate::scratch`]), and each control's file is rewritten as it was after it, so that no
-//!   planted build passes for another control's (TASKS item 204). A harness that cannot fail proves nothing. A control whose
-//!   text no longer matches the source exactly once stops the run.
+//!   planted build passes for another control's (TASKS item 204). A harness that cannot fail
+//!   proves nothing. A control whose text no longer matches the source exactly once stops the
+//!   run.
 //! - **`cargo xtask kani-gate`**, part of `check`, needs no Kani: the harnesses the proof files
 //!   define and the controls name agree, each harness has a control, each control's text is in
 //!   its file exactly once, the word `kani` appears outside xtask and the proof files only in
@@ -1857,8 +1858,10 @@ fn defined(root: &Path) -> Result<Vec<(&'static str, String)>> {
     Ok(all)
 }
 
-/// Applies `control` to the tree at `dir`, whose text must occur exactly once, and returns its
-/// file's text before, for [`scratch::restore`].
+/// Applies `control` to the tree at `dir` and returns its file's text before, for
+/// [`scratch::restore`]. The control's text must occur in the file exactly once. A write that
+/// fails part-way leaves the file as the failed write left it: the run stops, and the next run's
+/// copy starts afresh (the review's R204-6).
 fn apply(control: &Control, dir: &Path) -> Result<Vec<(PathBuf, String)>> {
     let path = dir.join(control.file);
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -2066,30 +2069,41 @@ pub(crate) fn run(choice: Choice<'_>) -> Result {
     controls(&root, &chosen_controls)
 }
 
+/// Plants `control` in the tree at `dir`, runs `run`, and rewrites the planted file as it was on
+/// every return of `run`, before its result is used: its fresh time makes Cargo rebuild the
+/// package, and those above it, for the next control (TASKS item 204). If both `run` and the
+/// rewrite fail, the error names both (the review's R204-2 and R204-5).
+fn with_plant<T>(control: &Control, dir: &Path, run: impl FnOnce() -> Result<T>) -> Result<T> {
+    let before = apply(control, dir)?;
+    let result = run();
+    match (result, scratch::restore(&before)) {
+        (result, Ok(())) => result,
+        (Ok(_), Err(undo)) => Err(undo),
+        (Err(e), Err(undo)) => Err(format!("{e}\n  and the plant was not undone: {undo}")),
+    }
+}
+
 /// Runs each control `selection` chose, on the harnesses it chose for it.
 fn controls(root: &Path, chosen: &Controls) -> Result {
-    let scratch = target_dir().join("kani-scratch/tree");
+    let tree = target_dir().join("kani-scratch/tree");
     let target = target_dir().join("kani-scratch/target");
     let logs = target_dir().join("xtask/kani/controls");
     // One copy a run, each file with a fresh time: no build left in the scratch's target, by this
     // run or an earlier one, passes for one of this tree (TASKS item 204).
-    scratch::populate(root, &scratch, "kani")?;
+    scratch::populate(root, &tree, "kani")?;
     let mut ran = 0;
     for (control, harnesses) in chosen {
         let control = *control;
         let package = package_of(control.file)?;
-        let before = apply(control, &scratch)?;
-        let output = cargo_kani(
-            &scratch,
-            Some(&target),
-            package,
-            harnesses,
-            &logs.join(format!("{}.log", control.name)),
-        );
-        // Rewritten as it was on every return; its fresh time makes Cargo rebuild the package,
-        // and those above it, for the next control.
-        scratch::restore(&before)?;
-        let output = output?;
+        let output = with_plant(control, &tree, || {
+            cargo_kani(
+                &tree,
+                Some(&target),
+                package,
+                harnesses,
+                &logs.join(format!("{}.log", control.name)),
+            )
+        })?;
         let report = parse_report(&output);
         let mut problems = Vec::new();
         for name in harnesses {
@@ -2703,8 +2717,15 @@ warning: trailing semicolon in macro used in expression position
         };
         let before = apply(&control, &dir).unwrap();
         let planted = fs::read_to_string(&file).unwrap();
+        // The plant's time an hour back, so that no file system's clock gives the restore the
+        // same time (the review's R204-3).
+        fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+            .unwrap();
         let planted_at = fs::metadata(&file).unwrap().modified().unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(50));
         scratch::restore(&before).unwrap();
         let restored = fs::read_to_string(&file).unwrap();
         let newer = fs::metadata(&file).unwrap().modified().unwrap() > planted_at;
@@ -2712,6 +2733,41 @@ warning: trailing semicolon in macro used in expression position
         assert_eq!(
             (planted.as_str(), restored.as_str(), newer),
             ("fn f() -> u8 {\n    2\n}\n", original, true)
+        );
+    }
+
+    /// A run that fails still has its plant undone, and its error is what `with_plant` gives
+    /// (the review's R204-2).
+    #[test]
+    fn a_failed_run_still_has_its_plant_undone() {
+        let dir = target_dir().join(format!("kani-failed-run-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        let file = dir.join("src/lib.rs");
+        let original = "fn f() -> u8 {\n    1\n}\n";
+        fs::write(&file, original).unwrap();
+        let control = Control {
+            name: "test",
+            file: "src/lib.rs",
+            from: "    1\n",
+            to: "    2\n",
+            harnesses: &[],
+            expect: &[],
+        };
+        let seen = std::cell::RefCell::new(String::new());
+        let result: Result<()> = with_plant(&control, &dir, || {
+            *seen.borrow_mut() = fs::read_to_string(&file).unwrap();
+            Err("the run failed".to_string())
+        });
+        let restored = fs::read_to_string(&file).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(
+            (result, seen.into_inner().as_str(), restored.as_str()),
+            (
+                Err("the run failed".to_string()),
+                "fn f() -> u8 {\n    2\n}\n",
+                original
+            )
         );
     }
 
