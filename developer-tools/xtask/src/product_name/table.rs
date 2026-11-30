@@ -754,10 +754,11 @@ pub(super) const FIXES: &[Fix] = &[
         why: "the test fill's 16-byte magic, the application's copy (ruling Q5)",
     },
     // Owner item 429, recommended answer: the logo's file is renamed by the path rule, and
-    // README's alt text names the logo.
+    // README's alt text names the logo. Keyed on the text of main f15329ea (PR 88), whose
+    // "Origins" the rename leaves alone; the width and height stay as they are.
     Fix {
         path: "README.md",
-        old: "alt=\"ORIGINS Operating System — atom logo\"",
+        old: "alt=\"Origins Operating System — atom logo\"",
         new: "alt=\"ORIGINS OS logo\"",
         why: "README's logo alt text (owner item 429)",
     },
