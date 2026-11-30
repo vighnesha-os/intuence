@@ -883,7 +883,7 @@ class Console:
         self.flush()
         with open(self.path, "rb") as f:
             f.seek(start)
-            return clean(f.read().decode("utf-8", errors="replace"))
+            return current(clean(f.read().decode("utf-8", errors="replace")))
 
     def stop(self):
         self.stopping.set()
@@ -947,14 +947,30 @@ def stop_sol(process):
 
 # Rental B: Origin's first boot on a physical machine.
 
-LOADER_LINE = "origin-boot:"
-KERNEL_LINE = "origin-kernel:"
-VERDICT_LINE = "origin-kernel: boot verdict:"
-REFUSED_LINE = "origin-kernel: boot refused"
+LOADER_LINE = "origins-boot:"
+KERNEL_LINE = "origins-kernel:"
+VERDICT_LINE = "origins-kernel: boot verdict:"
+REFUSED_LINE = "origins-kernel: boot refused"
 # Lines after which the kernel halts with no verdict (`framekernel/src/report.rs` and the CPU
 # baseline check in `kernel.rs`): nothing more will come, so the boot need not wait them out.
-HALTED_LINES = ("origin-kernel: panic: ", "origin-kernel: invalid boot info: ",
-                "origin-kernel: invalid image: ", ": CPU baseline failed")
+HALTED_LINES = ("origins-kernel: panic: ", "origins-kernel: invalid boot info: ",
+                "origins-kernel: invalid image: ", ": CPU baseline failed")
+# The prefixes every console recorded before 2026-11-30 carries, when the product was renamed
+# (TASKS item 215, ruling Q7): `reread`, the record and every reading below take a kept console
+# as if it printed today's prefixes, so the consoles the bench has stay readable.
+KEPT_PREFIXES = (("origin-kernel:", KERNEL_LINE), ("origin-boot:", LOADER_LINE))
+
+
+def current(console):
+    """A console's text or bytes, a kept console's prefixes read as today's."""
+    for old, new in KEPT_PREFIXES:
+        if isinstance(console, bytes):
+            console = console.replace(old.encode(), new.encode())
+        else:
+            console = console.replace(old, new)
+    return console
+
+
 REPO = Path(__file__).resolve().parents[2]
 # Item 229: Origin boots on real hardware only once identity maps for firmware-reserved memory
 # have landed. They landed with TASKS item 40, cleared at this commit and merged into `main` with
@@ -1024,7 +1040,7 @@ def boot_entry(efibootmgr, esp_partuuid):
     return f"Boot{first}", path.group(1)
 
 
-IDENTITY_LINE = "origin-kernel: CPU identity: "
+IDENTITY_LINE = "origins-kernel: CPU identity: "
 
 
 def started_by(efibootmgr, entry):
@@ -1047,6 +1063,7 @@ def scope_row(origin_lines, lscpu):
     """The record's scope: the kernel's own `CPU identity` line (ADR-0009 A2, TASKS item 16),
     verbatim; only if the console never carried it, ADR-0009 A2's rule applied by hand to what
     Linux reported, and said to be so."""
+    origin_lines = [current(l) for l in origin_lines]
     line = next((l for l in origin_lines if IDENTITY_LINE in l), None)
     if line:
         return "the kernel's line: " + line[line.find(IDENTITY_LINE) + len(IDENTITY_LINE):]
@@ -1075,7 +1092,7 @@ def scope_verdict(lscpu):
     return f"{vendor}: outside the scope; bench equipment"
 
 
-BENCH_LINE = "origin-boot: bench build:"
+BENCH_LINE = "origins-boot: bench build:"
 CRUMB_BYTES = "RS12345678"
 # TASKS item 116: every bench loader that resets after ExitBootServices says whether BENCH-AFTER
 # is there, and each start of a loader prints its banner. The file of the console's arrival times.
@@ -1094,13 +1111,13 @@ BISECT_LAST_LINE = b"ExitBootServices next, through the loader's copy of the boo
 # ignores it, so its text, not "BENCH-AFTER", says what it is. A bench loader writes RETURNED_LINE
 # straight to the UART only once ExitBootServices has returned EFI_SUCCESS (`bench::Exited`).
 KERNEL_BUILD_LINE = "bench build: kernel"
-RETURNED_LINE = b"origin-boot: bench build: boot services exited"
+RETURNED_LINE = b"origins-boot: bench build: boot services exited"
 # TASKS item 133's review, R133-1: the other two lines a loader writes only once a call has
 # returned: TASKS item 116's line after the call, which names both statuses, and Amendment 2's
 # halting line, after two failed calls. The success line may arrive garbled, since it is written
 # before the UART's registers are put back; the line after the call is written after.
-AFTER_CALL_PREFIX = b"origin-boot: bench build: after ExitBootServices ("
-HALTING_PREFIX = b"origin-boot: ExitBootServices failed ("
+AFTER_CALL_PREFIX = b"origins-boot: bench build: after ExitBootServices ("
+HALTING_PREFIX = b"origins-boot: ExitBootServices failed ("
 LOADER_START = "UEFI loader (build"
 TIMES_FILE = "sol-times.log"
 # How many boots a rental B makes and how long each may take, unless the command line says.
@@ -1304,6 +1321,7 @@ def read_runs(raw, times, restarts=(), until=None, events=""):
     - `unwatched`: as `none`, but the console was closed for CLOSED_S or more of the wait;
     - `pending`: not yet, or bytes logged but not yet timed, or the console's last run cut short
       before its decision (`cut_short`)."""
+    raw = current(raw)
     restarts = sorted(restarts)
     mask = client_mask(raw)
     closed = closed_spans(raw, times, events)
@@ -1434,6 +1452,7 @@ def call_returned(text):
     the loader's own lines after the call: "success" (`EFI_SUCCESS`: the success line, or the line
     after the call naming it), "failed" (both calls returned an error: Amendment 2's halting line,
     or the line after the call naming no success), or None, when no such line came."""
+    text = current(text)
     starts = [text.find(line) for line in CALL_LINES if line in text]
     mark = MARK_LINES.search(text)
     if mark:
@@ -1584,6 +1603,7 @@ def breadcrumbs(text):
     `RS12345678` when every step passed, so the last one names the step the boot stopped after.
     None for a boot that was not a bench build's (no bench loader line), "" for one that wrote
     none."""
+    text = current(text)
     if BENCH_LINE not in text or resets_after_call(text):
         return None
     after = text[text.rfind(LOADER_LINE):]
@@ -1603,6 +1623,7 @@ def boot_result(text):
     on, or how far it got. `loader` and `kernel` say whether each printed anything: the loader
     writes through the firmware's console and the kernel to the UART the SPCR names, so either
     can be missing while the other is there."""
+    text = current(text)
     lines = [l.strip() for l in text.splitlines() if l.strip()]
     seen = {"loader": any(LOADER_LINE in l for l in lines),
             "kernel": any(KERNEL_LINE in l for l in lines)}
@@ -1885,7 +1906,7 @@ def write_record(args, rental, results):
     installed = (rental.dir / "installed.txt").read_text() if (rental.dir / "installed.txt").exists() else ""
     log = redact(console_text, rental.server_id, [rental.ip])
     (rental.dir / "console-redacted.log").write_text(log)
-    origin = [l.strip() for l in log.splitlines() if "origin-kernel:" in l]
+    origin = [l.strip() for l in log.splitlines() if KERNEL_LINE in l]
     pick = lambda word: next((l for l in origin if word in l.lower()), "not printed")
     date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     rows = [
