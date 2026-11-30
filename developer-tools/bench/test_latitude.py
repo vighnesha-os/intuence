@@ -276,11 +276,12 @@ class Guards(unittest.TestCase):
         r = self.lat.boot_result(self.lat.clean(
             loader + "RS12" + "\x1b[2J\x1b[0;37;40mPre-memory NB Initialization.15\r\nSuper 1 2 R S\r\n"))
         self.assertEqual(r["breadcrumbs"], "RS12")
-        # A normal build's boot has no breadcrumbs entry and no change to its summary.
+        # A normal build's boot has no breadcrumbs entry and no change to its summary, which
+        # reads a kept console's prefix as today's.
         r = self.lat.boot_result("origin-boot: exiting boot services; entering the Framekernel\n")
         self.assertNotIn("breadcrumbs", r)
         self.assertEqual(r["summary"],
-                         "no verdict; last line: origin-boot: exiting boot services; entering the Framekernel")
+                         "no verdict; last line: origins-boot: exiting boot services; entering the Framekernel")
 
     def test_a_boot_ends_on_the_lines_the_kernel_halts_after(self):
         # The texts `framekernel/src/report.rs` and the CPU baseline check print before halting.
@@ -1047,7 +1048,7 @@ class Guards(unittest.TestCase):
         self.assertIn("CLIENT MAC ADDR: <mac>", out)
         self.assertIn("GUID: <guid>", out)
         # Origin's own lines are kept as they are.
-        self.assertIn("origins-kernel: boot verdict: degraded: 64 of 71 proofs passed", out)
+        self.assertIn("origin-kernel: boot verdict: degraded: 64 of 71 proofs passed", out)
         kept = "origin-kernel: APIC IDs 0 2 4 6 8 10; MSI-X 3 of 64; IOVA 0x1000 0x2000"
         self.assertEqual(self.lat.redact(kept, "sv_x", []), kept)
 
