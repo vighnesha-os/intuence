@@ -80,7 +80,7 @@ const OVMF_VARS: &str = "ORIGIN_OVMF_VARS";
 const GITHUB_ACTIONS: &str = "GITHUB_ACTIONS";
 
 /// Every variable [`Settings::from_env`] reads.
-pub(crate) const VARIABLES: [&str; 19] = [
+const VARIABLES: [&str; 19] = [
     ACCEL,
     IOMMU,
     SMP,
@@ -101,6 +101,13 @@ pub(crate) const VARIABLES: [&str; 19] = [
     OVMF_VARS,
     GITHUB_ACTIONS,
 ];
+
+/// Whether `name` is one of the variables [`Settings::from_env`] reads. The names stay private
+/// to this module (the ruling its tests' tripwire holds to): the product name's guard asks only
+/// this, so no other module holds a name it could pass to a child (TASKS item 215).
+pub(crate) fn reads(name: &str) -> bool {
+    VARIABLES.contains(&name)
+}
 
 /// The processors' layout QEMU builds ([`crate::machine`] describes each).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

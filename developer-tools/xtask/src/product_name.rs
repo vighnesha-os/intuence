@@ -1113,51 +1113,47 @@ const OLD_PREFIX: &str = "ORIGIN_";
 pub(crate) fn refuse_old_variables() -> Result {
     refuse_old_names(
         std::env::vars_os().filter_map(|(name, _)| name.into_string().ok()),
-        &read_variables(),
+        &reads_variable,
         &[crate::loom::SEARCH_FAMILY],
     )
 }
 
-/// Every variable `xtask` reads, by its own modules' names: the boot settings, Loom's two
-/// switches, and the turn lock's. The turn lock's keeps its name until TASKS item 215's step 2,
-/// so [`old_name`] gives none for it and it is not refused until then.
-fn read_variables() -> Vec<&'static str> {
-    let mut names = crate::settings::VARIABLES.to_vec();
-    names.extend([
-        crate::loom::DEEP,
-        crate::loom::EXPERIMENT,
-        crate::turns::HELD,
-    ]);
-    names
+/// Whether `xtask` reads the variable `name`, asked of the modules that read them: the boot
+/// settings (which keep their names private and answer only this), Loom's two switches, and the
+/// turn lock's. The turn lock's keeps its name until TASKS item 215's step 2, so no old name
+/// becomes it and it is not refused until then.
+fn reads_variable(name: &str) -> bool {
+    crate::settings::reads(name)
+        || [
+            crate::loom::DEEP,
+            crate::loom::EXPERIMENT,
+            crate::turns::HELD,
+        ]
+        .contains(&name)
 }
 
-/// The old name of a variable `xtask` reads, by the rename's rule for variables: its prefix
-/// with the letter the rename adds taken away. `None` for a name the rule did not make.
-fn old_name(name: &str) -> Option<String> {
-    name.strip_prefix(NEW_PREFIX)
-        .map(|rest| format!("{OLD_PREFIX}{rest}"))
+/// The name a variable set under the old prefix has since the rename, by the rename's rule for
+/// variables: the prefix with the letter the rename adds. `None` for a name without the old
+/// prefix.
+fn new_name(name: &str) -> Option<String> {
+    name.strip_prefix(OLD_PREFIX)
+        .map(|rest| format!("{NEW_PREFIX}{rest}"))
 }
 
-/// [`refuse_old_variables`] on the names given: `read` are the variables `xtask` reads, and
-/// `families` the prefixes it reads every variable of.
+/// [`refuse_old_variables`] on the names given: `reads` says whether `xtask` reads a variable,
+/// and `families` are the prefixes it reads every variable of.
 fn refuse_old_names(
     names: impl Iterator<Item = String>,
-    read: &[&str],
+    reads: &dyn Fn(&str) -> bool,
     families: &[&str],
 ) -> Result {
     let mut refused = BTreeSet::new();
     for name in names {
-        let now = read
-            .iter()
-            .find(|r| old_name(r).as_deref() == Some(name.as_str()));
-        if let Some(now) = now {
+        let Some(now) = new_name(&name) else {
+            continue;
+        };
+        if reads(&now) || families.iter().any(|family| now.starts_with(family)) {
             refused.insert(format!("{name} is now {now}"));
-        } else if let Some(family) = families
-            .iter()
-            .find(|f| old_name(f).is_some_and(|old| name.starts_with(&old)))
-        {
-            let rest = &name[old_name(family).map_or(0, |old| old.len())..];
-            refused.insert(format!("{name} is now {family}{rest}"));
         }
     }
     if refused.is_empty() {
