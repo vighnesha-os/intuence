@@ -87,13 +87,14 @@
 //!   at least a tenth and at most half of a period after that processor's tick, in its TSC ticks,
 //!   by a window of the verdict's own (`phase::placed`; TASKS item 213). That is the case's own
 //!   precondition, a decision the proof's code makes, so a correct waker cannot fail it (ADR-0013
-//!   R1 (b)); it refuses a waker that wakes at the wrong phase, as before item 207. Reported,
-//!   judged by nothing: how many ran elsewhere, and from each wake-up to its thread running, on
-//!   the monotonic clock (budget B21's path); each wake-up's offset from the waker's processor's
-//!   last tick, on that processor's own counter (TASKS item 207); where each wake-up ended against
-//!   that tick, the largest offset and how many ended past half a period or after a new tick, since
-//!   nothing bounds the moment from the reading to the wake-up (TASKS item 213); and where each
-//!   wakee ran.
+//!   R1 (b)); it refuses a waker that wakes at the wrong phase, as before item 207. Reported
+//!   beside them: how many ran elsewhere (judged only as at least one), and, judged by nothing,
+//!   from each wake-up to its thread running, on the monotonic clock (budget B21's path); each
+//!   wake-up's offset (TASKS item 207); where each wake-up ended against that tick, on the waker's
+//!   own counter read with no lock, so that the report does not touch the kick it reports on: the
+//!   largest offset, and how many ended past half a period and how many a period or more after the
+//!   recorded tick, since nothing bounds the moment from the reading to the wake-up (TASKS item
+//!   213; its review's R213-1); and where each wakee ran.
 //!
 //! The cases of a pair (TASKS item 99, ADR-0020 S7.3; the coordinating session's rulings Q1 and
 //! Q8 on its contract, and (b) on its round's stop, 2026-11-28; and R99-1 to R99-7 on its review).
@@ -212,11 +213,10 @@ struct Thread {
     /// before this wakee's wake-up, both on that processor's own counter, or 0 if it was not woken
     /// so (TASKS item 207). A tick between that reading and the wake-up is not shown.
     offset: AtomicU64,
-    /// Kick: the TSC ticks from that same tick to the waker's reading just after the wake-up, on
-    /// the same counter, and whether that reading found a newer tick (TASKS item 213, reported and
-    /// judged by nothing).
+    /// Kick: the TSC ticks from that same tick's mark to the waker's own counter just after the
+    /// wake-up, read with no lock (TASKS item 213, reported and judged by nothing; its review's
+    /// R213-1).
     end: AtomicU64,
-    retick: AtomicBool,
 }
 
 impl Thread {
@@ -233,7 +233,6 @@ impl Thread {
             ran_on: AtomicU64::new(0),
             offset: AtomicU64::new(0),
             end: AtomicU64::new(0),
-            retick: AtomicBool::new(false),
         }
     }
 
@@ -446,10 +445,13 @@ extern "sysv64" fn waker(_: u64) -> ! {
         thread.woken.store(true, Ordering::Release);
         thread.queue.wake_one();
         // Where the wake-up ended, on the same counter (TASKS item 213, judged by nothing): the
-        // reading above is what the verdict checks, and nothing bounds the moment after it.
-        let (now_mark, now) = sched::last_tick_here();
+        // reading above is what the verdict checks, and nothing bounds the moment after it. Read
+        // with no lock: the woken wakee waits on this processor's queue now, and the kicked
+        // processor's one try for that queue's lock must not meet the waker (its review's
+        // R213-1; item 207's R207-2). The waker is pinned here (`sched::spawn`), so both readings
+        // are this processor's counter (N10).
+        let (_, now) = here_and_now();
         thread.end.store(now.wrapping_sub(mark), Ordering::Release);
-        thread.retick.store(now_mark != mark, Ordering::Release);
     }
     while !shared.stop.load(Ordering::Relaxed) {
         core::hint::spin_loop();
@@ -1073,14 +1075,21 @@ fn kick(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64) -> 
             .iter()
             .map(|t| t.ran_on.load(Ordering::Acquire).checked_sub(1)),
     );
+    // Read before the offsets, so that every wake-up whose thread is counted as run has its
+    // offset stored (its review's R213-6).
+    let all_ran = ran();
     // Each wake-up placed inside the verdict's window, as the waker recorded it, in TSC ticks of
     // its processor (`phase::placed`; TASKS item 213, the coordinating session's ruling Q1): the
-    // case's own precondition, which a correct waker cannot fail (ADR-0013 R1 (b)). A refusal
-    // names each offset outside the window and the bound it crossed.
+    // case's own precondition, which a correct waker cannot fail (ADR-0013 R1 (b)). The period is
+    // the verdict's own, from the calibrated rate, not the waker's `tick` (its review's R213-9). A
+    // refusal names each offset outside the window and the bound it crossed, in ticks as judged
+    // (R213-7).
+    let period = tsc_hz / crate::timer::HZ;
+    let (from, to) = phase::verdict_window(period);
     let mut outside = String::new();
     for (i, thread) in shared.threads.iter().take(WAKEES).enumerate() {
         let offset = thread.offset.load(Ordering::Acquire);
-        let crossed = match phase::placed(offset, shared.tick) {
+        let crossed = match phase::placed(offset, period) {
             phase::Placed::Inside => continue,
             phase::Placed::Early if offset == 0 => "with no reading",
             phase::Placed::Early => "before a tenth of a period",
@@ -1089,7 +1098,7 @@ fn kick(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64) -> 
         let gap = if outside.is_empty() { "" } else { ", " };
         let _ = write!(
             outside,
-            "{gap}wake-up {i} at {} us, {crossed}",
+            "{gap}wake-up {i} at {} us ({offset} ticks, the window {from} to {to}), {crossed}",
             micros(offset)
         );
     }
@@ -1099,26 +1108,27 @@ fn kick(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64) -> 
     } else {
         alloc::format!(": outside it {outside}")
     };
+    let kicked = after.kicks_here.wrapping_sub(before.kicks_here);
+    let ended = end(&shared, tsc_hz);
     // Where each wake-up ended against the same tick (TASKS item 213, the ruling Q2): reported,
     // judged by nothing, since nothing bounds the moment from the waker's reading to its wake-up.
-    let (mut end_most, mut end_late, mut end_retick) = (0u64, 0u64, 0u64);
+    // Read after `end`, which waits for the waker, so the last wake-up's is stored (its review's
+    // R213-2).
+    let (mut end_most, mut end_late, mut end_period) = (0u64, 0u64, 0u64);
     for thread in shared.threads.iter().take(WAKEES) {
         if thread.offset.load(Ordering::Acquire) == 0 {
             continue;
         }
         let at_end = thread.end.load(Ordering::Acquire);
         end_most = end_most.max(at_end);
-        if phase::placed(at_end, shared.tick) == phase::Placed::Late {
+        if phase::placed(at_end, period) == phase::Placed::Late {
             end_late += 1;
         }
-        if thread.retick.load(Ordering::Acquire) {
-            end_retick += 1;
+        if at_end >= period {
+            end_period += 1;
         }
     }
     let end_most = micros(end_most);
-    let all_ran = ran();
-    let kicked = after.kicks_here.wrapping_sub(before.kicks_here);
-    let ended = end(&shared, tsc_hz);
     drop(shared);
     // `waking` holds only if every wakee blocked and was widened in place; every one of them must
     // then have blocked on `on`, so every wake-up is judged, at every boot (TASKS item 194).
@@ -1131,7 +1141,7 @@ fn kick(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64) -> 
         && ended;
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: kick: {WAKEES} threads declared for balancing, allowed CPU {on} alone until all had blocked, blocked beside a thread on CPU {on} that never yields (blocked {parked}, {local} of them on CPU {on}, then widened to any processor in place {widened}, waker started {waking}), woken one at a time: {all_ran} ran; of the {local} wake-ups made on CPU {on}, kicks sent {kicked}, threads that ran on another processor {elsewhere}; from the wake-up to running: median {median} ns, largest {largest} ns; each wake-up's offset from CPU {on}'s last tick, both readings on that processor's own counter, {offsets} us, each inside a tenth to a half of a period {placed}{refused} (TASKS items 207 and 213); at each wake-up's end, from that tick: largest {end_most} us, past half a period {end_late}, after a new tick {end_retick}, and the processor each wakee ran on {ran_on} (judged by nothing); {}; ended {ended}{}",
+        "origin-kernel: scheduler: load balancing: kick: {WAKEES} threads declared for balancing, allowed CPU {on} alone until all had blocked, blocked beside a thread on CPU {on} that never yields (blocked {parked}, {local} of them on CPU {on}, then widened to any processor in place {widened}, waker started {waking}), woken one at a time: {all_ran} ran; of the {local} wake-ups made on CPU {on}, kicks sent {kicked}, threads that ran on another processor {elsewhere}; from the wake-up to running: median {median} ns, largest {largest} ns; each wake-up's offset from CPU {on}'s last tick, both readings on that processor's own counter, {offsets} us, each inside a tenth to a half of a period {placed}{refused} (TASKS items 207 and 213); at each wake-up's end, from that tick, on the waker's own counter read with no lock: largest {end_most} us, ended past half a period {end_late}, ended a period or more after the recorded tick {end_period}; and the processor each wakee ran on {ran_on} (judged by nothing); {}; ended {ended}{}",
         after.since(before),
         if ok { "" } else { ": scheduler failed" }
     );

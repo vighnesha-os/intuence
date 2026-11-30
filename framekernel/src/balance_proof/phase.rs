@@ -37,9 +37,12 @@ const FROM: u64 = 10;
 const TO: u64 = 2;
 
 /// The waker's window for a period of `period` TSC ticks: the least and the most it lets pass
-/// between its processor's latest tick and the reading on which it wakes, both included.
+/// between its processor's latest tick and the reading on which it wakes, both included. The least
+/// is at least one tick, so that no reading of 0 is a correct waker's, whatever the period (TASKS
+/// item 213's review, R213-4).
 pub(super) const fn waker_window(period: u64) -> (u64, u64) {
-    (period / AFTER_TICK, period / AT_MOST)
+    let least = period / AFTER_TICK;
+    (if least == 0 { 1 } else { least }, period / AT_MOST)
 }
 
 /// The verdict's window for a period of `period` TSC ticks: a tenth and a half of it, both
@@ -53,7 +56,8 @@ pub(super) const fn verdict_window(period: u64) -> (u64, u64) {
 pub(super) enum Placed {
     /// At least a tenth and at most half of a period after the tick.
     Inside,
-    /// Before a tenth of a period; or 0, no reading at all (the waker was told to stop).
+    /// Before a tenth of a period; or 0, no reading at all: the waker had not reached that
+    /// wake-up when the verdict read it (TASKS item 213's review, R213-5).
     Early,
     /// Past half a period.
     Late,
@@ -81,10 +85,10 @@ mod tests {
     /// imports nothing.
     const HZ: u64 = 100;
 
-    /// Periods in TSC ticks: for the TSC frequencies from 100 MHz to 10 GHz in steps of
-    /// 999,983 Hz, a prime, so that most do not divide by ten, and for some frequencies that
+    /// TSC frequencies, in Hz, as the kernel's calibration may give them: from 100 MHz to 10 GHz
+    /// in steps of 999,983 Hz, a prime, so that most periods do not divide by ten, and some that
     /// calibrations give exactly.
-    fn periods() -> impl Iterator<Item = u64> {
+    fn frequencies() -> impl Iterator<Item = u64> {
         let stepped = (100_000_000u64..=10_000_000_000).step_by(999_983);
         let named = [
             1_000_000_000,
@@ -94,20 +98,37 @@ mod tests {
             3_000_000_001,
             3_700_000_007,
         ];
-        stepped.chain(named).map(|hz| hz / HZ)
+        stepped.chain(named)
     }
 
-    /// The waker's window lies inside the verdict's, in TSC ticks, at every frequency: a correct
-    /// waker's reading is never refused.
+    /// Periods in TSC ticks, each computed as the kernel computes both: `tsc_hz / HZ`.
+    fn periods() -> impl Iterator<Item = u64> {
+        frequencies().map(|tsc_hz| tsc_hz / HZ)
+    }
+
+    /// The waker's window lies inside the verdict's, in TSC ticks, at every frequency, each window
+    /// computed from its own period with the kernel's own integer expressions: the waker's from
+    /// `new_shared`'s `tick: tsc_hz / crate::timer::HZ`, the verdict's from `kick`'s
+    /// `period = tsc_hz / crate::timer::HZ` (the coordinating session's ruling on TASKS item 213's
+    /// review, R213-9), so that rounding is tested where it happens. And at every period of two
+    /// ticks or more: a correct waker's reading is never refused, and never 0 (R213-4).
     #[test]
     fn the_wakers_window_lies_inside_the_verdicts() {
-        for period in periods() {
-            let (least, most) = waker_window(period);
-            let (from, to) = verdict_window(period);
+        let inside = |waker_period: u64, verdict_period: u64| {
+            let (least, most) = waker_window(waker_period);
+            let (from, to) = verdict_window(verdict_period);
             assert!(
-                from <= least && least <= most && most <= to,
-                "period {period}: the waker's [{least}, {most}], the verdict's [{from}, {to}]"
+                1 <= least && from <= least && least <= most && most <= to,
+                "periods {waker_period} and {verdict_period}: the waker's [{least}, {most}], the verdict's [{from}, {to}]"
             );
+        };
+        for tsc_hz in frequencies() {
+            let tick = tsc_hz / HZ;
+            let period = tsc_hz / HZ;
+            inside(tick, period);
+        }
+        for period in 2..=40 {
+            inside(period, period);
         }
     }
 
