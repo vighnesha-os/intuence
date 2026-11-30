@@ -1119,7 +1119,8 @@ pub(crate) fn refuse_old_variables() -> Result {
 }
 
 /// Every variable `xtask` reads, by its own modules' names: the boot settings, Loom's two
-/// switches, and the turn lock's.
+/// switches, and the turn lock's. The turn lock's keeps its name until TASKS item 215's step 2,
+/// so [`old_name`] gives none for it and it is not refused until then.
 fn read_variables() -> Vec<&'static str> {
     let mut names = crate::settings::VARIABLES.to_vec();
     names.extend([

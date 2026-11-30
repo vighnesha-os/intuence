@@ -137,6 +137,23 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
+    // The turn lock's variable: a holder gives it to its children, so a child that runs the
+    // other tree's xtask inside the turn must read the name its parent set. Renamed in one tree
+    // only, the child would queue behind its own parent, and the rename's own run (the old
+    // tree's `exclusive` running the new tree's xtask) would wait for ever. Step 2 renames it
+    // with the lock's three files.
+    Keep {
+        name: "the turn lock's variable, passed between trees before and after the rename, until TASKS 215 step 2",
+        scope: Scope::Form {
+            text: "ORIGIN_XTASK_LOCK_HELD",
+            files: &[
+                "developer-tools/xtask/src/turns.rs",
+                "developer-tools/xtask/src/main.rs",
+                "developer-tools/xtask/src/loom.rs",
+            ],
+            end: End::Any,
+        },
+    },
     // Item 424 part 4: the directive says once what the product was called, and the
     // requirements matrix quotes that statement.
     Keep {
