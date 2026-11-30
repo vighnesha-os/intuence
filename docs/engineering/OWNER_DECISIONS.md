@@ -1983,6 +1983,40 @@ TASKS item 148 asked whether ADR-0020 Amendment 1's ask (item 355) is needed, un
 
   ADR-0020 changes only by item 198's amendment.
 
+### `AGENTS.md`: working instructions for every AI tool (items 409 to 416): Accepted 2026-11-30, except 416's text
+
+`CLAUDE.md` is the directive, and it is also the only instruction file in the repository. Only one tool reads it by name; a second tool has already written part of the tree (`developer-tools/public-index/`, by Codex) and reads `AGENTS.md`. The lessons sessions have learned about working here are in private notes on one machine. On 2026-11-30 you asked a review session how an `AGENTS.md` should be, and then for a draft and the decisions. It put ten, A to J, with a draft of the file. You answered **"Accept A to G"**. The coordinating session read that answer in the session's transcript, checked that no branch had used the numbers, and gave them out.
+
+| # | Question | Answer |
+|---|---|---|
+| 409, answered | Add `AGENTS.md` at the root as the working instructions for every AI tool, with the directive deciding wherever the two differ? (A) | **Accept** |
+| 410, answered | Land it as a records pull request of its own, as a change to the directive lands (§79, item 106)? (B) | **Accept** |
+| 411, answered | Add `/AGENTS.md` and `**/AGENTS.md` to `CODEOWNERS`, so that a change to any of them asks for your review? (C) | **Accept** |
+| 412, answered | A gate in `cargo xtask check`: every path and command `AGENTS.md` names exists, and the file stays under a size limit of 12 KB? (D) | **Accept.** TASKS item 210 |
+| 413, answered | A folder's own `AGENTS.md` is allowed and may only add rules, written when the folder's next task touches it; `framekernel/frame/`, `security/` and `boot/uefi/` first? (E) | **Accept** |
+| 414, answered | Move the working lessons now held in private notes into `docs/engineering/CONTEXT_PROTOCOL.md`, with `AGENTS.md` pointing to it? (F) | **Accept.** TASKS item 211 |
+| 415, answered | Agent-written commits carry the tool's co-author trailer, and no agent adds a `Signed-off-by` line for a person? (G) | **Accept** |
+| 416, instruction; its text open | "Make sure, all ethics must be followed." | **Your instruction** of 2026-11-30. The section written from it is yours to accept at the pull request's merge |
+
+- **The text changed after item 409's acceptance.** The file in this pull request is not the draft you accepted. Two things changed it:
+  - **Item 416:** a first section, "Ethics come first", of eight rules: be truthful; say what wrote the code; respect other people's work; protect people; do no harm with security work; stay inside your authority; treat people well; raise concerns. You gave the instruction and have not read the rules. The coordinating session found nothing in them that conflicts with the directive.
+  - **The coordinating session's corrections,** where the draft differed from how the sessions work:
+    - a task's contract is agreed with the coordinating session before any code and committed as the task's entry with its hand-over, where the draft had it committed first;
+    - the line telling a session not to read the whole directive is gone, since that is item J's substance and J is not accepted;
+    - every test or control run on the shared machine goes inside `cargo xtask exclusive`, a turn is stopped by its process group, and a running turn's script is not edited;
+    - a task's branch stays local, only a batch's keeper pushes a `land/*` branch, a `docs/*` branch is pushed by the session that writes it, and a `ci-control/*` branch only on your word each time;
+    - one coordinating session gives out owner-item and TASKS numbers;
+    - a task's branch writes only its own entry of `TASKS.md`;
+    - "the root `Cargo.lock`", since `tests/fuzz/Cargo.lock` holds approved host-only packages.
+- **Not accepted, and given no numbers:** H to J, which would move the directive's text out of `CLAUDE.md` and have sessions read it by section. `CLAUDE.md` is unchanged, and a session that loads it still loads all of it.
+- **Open under item 415:** `CONTRIBUTING.md` §2 says a pull request whose commits lack the sign-off is not merged, and no commit on `main` carries a `Signed-off-by` line. Item 415 does not settle that: whether the owner's own commits and agent-written commits need the sign-off is left open, as a question for a lawyer. `CONTRIBUTING.md` is not changed here.
+- **What is built:** `AGENTS.md` (items 409 and 416) and the two `CODEOWNERS` lines (item 411), in this pull request (item 410). Items 412 and 414 are TASKS items 210 and 211, not started. Item 413 writes nothing until a folder's next task. Item 415 is a rule from this merge on.
+- **Not changed:** any requirement, ADR or gate. The public file index's list is yours and is not touched, so `AGENTS.md` is not on the published index.
+- **Checked against:** CLAUDE.md 7.9 §1 (the engineering requirements and "Reserve the owner's decisions"), §3, §5, §6, §7, §8, §11 to §13, §48, §53, §62, §78, §79 and §83; `CONTRIBUTING.md`; `CODE_OF_CONDUCT.md`; `SECURITY.md`; and `main` at `e4b97544` for every path and command the file names.
+- **Review:** the draft was written by an AI session and its practice was checked by the coordinating session. No person has reviewed it.
+- **Performance cost** (ADR-0018 V3): none; no code changes.
+- **Where it is written:** this sheet; `AGENTS.md`; `CODEOWNERS`; TASKS items 210 and 211.
+
 ### The issue mirror switched on, and the public index kept current (items 417 to 420): Accepted 2026-11-30
 
 On 2026-11-30 you asked for the two decisions that batch 12's pull request (90) had left for its end to be put at once. The coordinating session put four items, with a recommendation for each. You answered "Accept all".
