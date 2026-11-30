@@ -2166,3 +2166,28 @@ On 2026-11-30 the coordinating session put five items, each with a recommendatio
   - ADR-0006 Amendment 1 (427), and row A06-F2's "Decided by" column;
   - row H-01's "Decided by" column (428, 429);
   - TASKS item 215, which builds 427 to 429.
+
+### Documents-only pull requests merged once `check` passes (item 430): Accepted 2026-11-30
+
+On 2026-11-30 you asked, "if PRs are docs related, merge them, what do you think?" The coordinating session agreed, merged PRs 95, 96 and 97 on your word for each, and put the rule as one item with a recommendation. You answered "Accept 430".
+
+| # | Question | Answer |
+|---|---|---|
+| 430, answered | Is a pull request that changes only documents (Markdown, the requirements matrix, `PROGRESS.md` and its badge) merged by the coordinating session once `cargo xtask check` has passed on its exact head, without waiting for the boot, Kani, fuzz and macOS jobs? It merges only that commit, after checking the file list each time. A change to CLAUDE.md, an ADR, the decision sheet or a specification still needs your acceptance of its content before it merges. Batch pull requests and anything with code are never covered. Each merge is reported to you afterwards. | **Accept** |
+
+- **What the item rests on:**
+  - **CLAUDE.md 7.10 §1, "Reserve the owner's decisions":** merges to the main branch take your approval or explicit delegation, recorded before work depends on it. This item is that delegation, recorded here.
+  - **`cargo xtask check`** runs every document gate: requirements, cost, document, progress, roadmap, provenance, version and names. On PR 95 it refused two real mistakes, a missing cost statement and a missing requirement row.
+  - **The boot, Kani, fuzz and macOS jobs** build and test code and images, and read none of these files. On PR 95, waiting for them meant a 45-minute Kani job, and a rerun of a boot job that failed only because the runner could not download a package.
+- **How the coordinating session reads "acceptance of its content":**
+  - A records pull request that writes down items you have answered carries content you accepted by answering. It merges under this item once `check` passes.
+  - Text the session drafts for CLAUDE.md, an ADR or a specification (a new revision, an amendment, an erratum) waits for your acceptance of that text first, as 7.10 and PR 97 did.
+- **What does not change:**
+  - Every other pull request still merges on your word, after its checks are green.
+  - Nothing is set to merge automatically (§80).
+  - You can withdraw this delegation at any time.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of process.
+- **Checked against:** CLAUDE.md 7.10 §1, §79 and §80; items 106, 165 and 168. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row S1-77.
