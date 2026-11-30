@@ -1355,6 +1355,122 @@ const CONTROLS: &[Control] = &[
         harnesses: &["heap::proofs::allocate_keeps_the_heap_whole"],
         expect: &["the step keeps the slab table new set"],
     },
+    // TASKS item 196: `TablePool::extend`'s refusals (H9). One control drops each refusal (the
+    // limit's by putting back the old one, 2^64: the review's R196-4), one moves each edge it
+    // takes by one (a run beside the first, a run that ends at 2^52), and one records the run
+    // before it checks.
+    Control {
+        name: "extend-takes-a-run-past-2-to-the-52",
+        file: PAGING,
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        to: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT << 12 || !apart {\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &[
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
+        ],
+    },
+    Control {
+        name: "extend-takes-an-unaligned-base",
+        file: PAGING,
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        to: "        if self.more.is_some() || end > LIMIT || !apart {\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &[
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
+        ],
+    },
+    Control {
+        name: "extend-takes-a-second-run-again",
+        file: PAGING,
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        to: "        if !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &[
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
+        ],
+    },
+    Control {
+        name: "extend-refuses-a-run-beside-the-first",
+        file: PAGING,
+        from: "        let apart = end <= first_start || first_end <= start;\n",
+        to: "        let apart = end < first_start || first_end < start;\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &[
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
+        ],
+    },
+    Control {
+        name: "extend-refuses-a-run-that-ends-at-2-to-the-52",
+        file: PAGING,
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        to: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end >= LIMIT || !apart {\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &[
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
+        ],
+    },
+    Control {
+        name: "extend-records-the-run-before-it-checks",
+        file: PAGING,
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n            return false;\n        }\n        self.more = Some(Run::new(tables, base));\n        true\n",
+        to: "        let had = self.more.replace(Run::new(tables, base)).is_some();\n        !had && base.is_multiple_of(PAGE) && end <= LIMIT && apart\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &["a run refused changes nothing"],
+    },
+    // The review's R196-1 and R196-8: a run's count, the first's reset and the second's taken
+    // from it.
+    Control {
+        name: "extend-resets-the-first-runs-count",
+        file: PAGING,
+        from: "    pub fn extend(&mut self, tables: &'a [Table], base: u64) -> bool {\n",
+        to: "    pub fn extend(&mut self, tables: &'a [Table], base: u64) -> bool {\n        self.first.used = 0;\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &["the first run never changes"],
+    },
+    Control {
+        name: "extend-starts-the-second-run-where-the-first-is",
+        file: PAGING,
+        from: "        self.more = Some(Run::new(tables, base));\n",
+        to: "        self.more = Some(Run {\n            tables,\n            base,\n            used: self.first.used,\n        });\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &["a run taken is the second run, from its first frame"],
+    },
+    // TASKS item 197: `map` and `map_large` refuse a user page in the kernel half (H10). One
+    // control drops the check, one keeps it for 4 KiB pages only, one misses the half's first
+    // PML4 entry.
+    Control {
+        name: "map-takes-a-user-page-in-the-kernel-half",
+        file: PAGING,
+        from: "        // A user page in the kernel half would open the links above it to user mode (`next_table`\n        // sets USER on each), the kernel's own PML4 entries among them (TASKS item 197).\n        if attributes.user && virt >= 1 << 47 {\n            return Err(MapError::NonCanonical(virt));\n        }\n",
+        to: "",
+        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        expect: &["a user page in the kernel half is refused"],
+    },
+    Control {
+        name: "map-large-takes-a-user-page-in-the-kernel-half",
+        file: PAGING,
+        from: "        if attributes.user && virt >= 1 << 47 {\n",
+        to: "        if attributes.user && level == 0 && virt >= 1 << 47 {\n",
+        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        expect: &["a user page in the kernel half is refused"],
+    },
+    Control {
+        name: "map-takes-a-user-page-in-the-kernel-halfs-first-entry",
+        file: PAGING,
+        from: "        if attributes.user && virt >= 1 << 47 {\n",
+        to: "        if attributes.user && virt >= 0xFFFF_8080_0000_0000 {\n",
+        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        expect: &["a user page in the kernel half is refused"],
+    },
+    // The review's R196-2: a table taken before the checks, which H10's model now shows.
+    Control {
+        name: "map-takes-a-table-before-its-checks",
+        file: PAGING,
+        from: "        attributes: Attributes,\n        level: u32,\n    ) -> Result<(), MapError> {\n        let size = PAGE << (9 * level);\n",
+        to: "        attributes: Attributes,\n        level: u32,\n    ) -> Result<(), MapError> {\n        let _ = mem.allocate_table();\n        let size = PAGE << (9 * level);\n",
+        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        expect: &["no table taken"],
+    },
 ];
 
 /// The check Kani 0.68.0 reports for a panic whose message core formats at run time, as a

@@ -1,6 +1,6 @@
-//! Kani's proofs of `origin-paging`'s page tables (CLAUDE.md §73; TASKS item 156; rows S73-02
-//! and S73-12). Built only by `cargo kani` (`cfg(kani)`), which no build of the kernel, the
-//! loader or any image sets.
+//! Kani's proofs of `origin-paging`'s page tables (CLAUDE.md §73; TASKS items 156, 196 and
+//! 197; rows S73-02 and S73-12). Built only by `cargo kani` (`cfg(kani)`), which no build of
+//! the kernel, the loader or any image sets.
 //!
 //! # What is proved, and within which bounds
 //!
@@ -13,15 +13,19 @@
 //! | [`protect_changes_only_the_rights`] (H5) | `protect` gives exactly what the walk and the address call for: `Misaligned`, `NotMapped` or `LargePage`, in that order, and otherwise a 4 KiB leaf whose R/W and XD bits are now those asked, nothing else in it changed, and whether they changed. It keeps every link on its walk, leaves every other entry of the walk's tables as the harness gave it (zero, but one of each table that holds any value at one of 16 indices: the bounds), and takes no table |
 //! | [`map_user_refuses_the_kernel_half`] (H7) | `map_user` refuses every address of the kernel half before it reads or takes a table |
 //! | [`index_selects_its_levels_nine_bits`] (H8) | `index` names an entry, and changes with exactly the nine bits of its level, for any address and level |
+//! | [`extend_takes_exactly_a_run_apart`] (H9) | `TablePool::extend` takes a second run exactly when none was added, its base is a frame's address, it ends by 2^52, and it ends by the first run's start or starts at or after the first run's end. It then holds that run, from its first frame; otherwise it changes nothing. The first run never changes |
+//! | [`map_refuses_a_user_page_in_the_kernel_half`] (H10) | `map` and `map_large` refuse a user page in the kernel half, before they read or take a table: `Misaligned` for an address or a frame not aligned to the page, in that order, and otherwise `NonCanonical` |
 //!
-//! **The memory.** `TablePool` is proved to keep `TableMemory`'s contract (H2). Every other
-//! harness runs on [`Model`], which keeps that contract and promises nothing more: its frame `i`
-//! is at `base + i * PAGE`, it holds the first `used`, and it hands out the next one, or `None`
-//! once its `N` tables are used. No harness lets it hand one out: H1 only reads, H3 and H7 give
-//! it no table, and H4 and H5 assert that nothing was taken. (So the zeroing the contract asks
-//! for is the harnesses': the tables past `used` are never written.) Each table is its own
-//! object (`[&Table; N]`), so that a table's identity is a pointer and not an offset into one
-//! large object.
+//! **The memory.** `TablePool` is proved to keep `TableMemory`'s contract with one run (H2), and
+//! `extend` to take a second run only where each of its frames is below 2^52 and none is the
+//! first run's (H9). H1, H3, H4, H5, H7 and H10 run on [`Model`], which keeps that contract and
+//! promises nothing more: its frame `i` is at `base + i * PAGE`, it holds the first `used`, and
+//! it hands out the next one, or `None` once its `N` tables are used. No harness lets it hand one
+//! out: H1 only reads, H3 and H7 give it no table, H10 gives it one and asserts that it is not
+//! taken, and H4 and H5 assert that nothing was taken. (So the zeroing the contract asks for is
+//! the harnesses': the tables past `used` are never written.) Each table is its own object
+//! (`[&Table; N]`), so that a table's identity is a pointer and not an offset into one large
+//! object.
 //!
 //! **The tables' contents.** H1's tables are zero except at the four entries a walk of its
 //! address can read in each, at any depth, which hold values Kani chooses ([`seed`]). The
@@ -37,8 +41,13 @@
 //!
 //! - **H1:** two tables. A walk may read a table twice, and two levels that share a table at one
 //!   index see one entry, where the processor would let them differ.
-//! - **H2:** two tables, one entry of each given any value, and one run: `TablePool::extend` is
-//!   not proved.
+//! - **H2:** two tables, one entry of each given any value, and one run. Handing out a second
+//!   run's tables and finding them again are not proved: the host tests
+//!   `a_pool_takes_a_second_run_once_and_uses_it_after_the_first` and
+//!   `a_pool_refuses_a_second_run_past_2_to_the_52_or_unaligned` show them.
+//! - **H9:** runs of up to two tables each, the first with any number of them handed out. For
+//!   longer runs, `extend`'s decision rests on `span`'s arithmetic: in `u128` a run's end is
+//!   linear in its length and cannot wrap, so the comparisons H9 checks hold for any length.
 //! - **The operations (H4 and H5): their address's indices are bounded** (the coordinating
 //!   session's ruling of Q13 on 2026-11-28). Their address ([`bounded_address`]) leaves free:
 //!   - the offset, bits 11:0;
@@ -114,7 +123,10 @@
 //! The covers show that the outcomes are reached:
 //! - H1: a non-canonical address; not present at each of the four levels; a table not held; a
 //!   4 KiB, a 2 MiB and a 1 GiB leaf; a walk that reads a table twice;
-//! - each operation: success at each leaf size it can meet, and each kind of refusal.
+//! - each operation: success at each leaf size it can meet, and each kind of refusal;
+//! - H9: a run that ends at 2^52, and one beside the first, taken; each of the four refusals;
+//! - H10: a 4 KiB and a 2 MiB user page in the kernel half; an address, then a frame, not
+//!   aligned; a non-canonical address.
 //!
 //! **`protect`** stubs core's `AtomicU64::try_update` with `try_update_once` (in
 //! `proofs/try_update_once.rs`): one load, the closure, one store. In Kani's model atomics are
@@ -127,18 +139,20 @@
 //!
 //! # Not proved
 //!
-//! - `map` and `map_large`, beyond `map_large`'s refusal of a misaligned page: every form tried
-//!   passed 5 minutes, 8 GB or the 7.5 GB margin, with every cover satisfied (TASKS item 156's
-//!   figures: `map_large`'s frame half alone over three tables, the least, 60 s and 7.88 GB; its
-//!   path half 8.17 GB; `map`'s path half 282 s and 26.6 GB). Their refusals when a table is
-//!   refused, likewise.
+//! - `map` and `map_large`, beyond `map_large`'s refusal of a misaligned page and their refusal
+//!   of a user page in the kernel half (H10): every form tried passed 5 minutes, 8 GB or the
+//!   7.5 GB margin, with every cover satisfied (TASKS item 156's figures: `map_large`'s frame
+//!   half alone over three tables, the least, 60 s and 7.88 GB; its path half 8.17 GB; `map`'s
+//!   path half 282 s and 26.6 GB). Their refusals when a table is refused, likewise.
 //! - `split_large`: its 512 stores into the new table take Kani past 5 minutes before any
 //!   solving starts, and its least form tried used 14.2 GB.
 //! - `leaf_census`, `leaf_sizes`, `reserve_upper_half`, `upper_half`, `set_upper_half`,
 //!   `same_kernel_half` and `kernel_half_is_complete`: each reads or writes all 512 entries of a
 //!   table, or the 256 of the kernel half.
 //! - `map_range`, `reserve_tables`, `prepare_user` and `make_tables`: each walks the pages or the
-//!   2 MiB steps of a range. `TablePool::extend`.
+//!   2 MiB steps of a range.
+//! - `TablePool`'s hand-out and lookup of a second run's tables: H2 has one run, and H9 proves
+//!   `extend`'s decision and what it holds, not the frames handed out after it.
 //! - Sequences of operations, and another writer (the processor's accessed and dirty bits)
 //!   during one.
 //! - A write off the walk that clears an entry, or that another entry off it decides, at an
@@ -304,7 +318,7 @@ fn translate_is_the_leaf_view() {
 
 /// H2: `TablePool`, over two tables of any contents at one entry each, and any frame-aligned
 /// base below 2^52. That keeps `new`'s documented preconditions (a frame-aligned base, and a run
-/// that ends by 2^64) and lets a link name either table.
+/// that ends by 2^52) and lets a link name either table.
 #[kani::proof]
 #[kani::unwind(513)]
 fn the_pool_keeps_the_contract() {
@@ -682,7 +696,10 @@ fn protect_changes_only_the_rights() {
 }
 
 /// H7: `map_user` refuses the kernel half before it reads or takes a table: the memory holds
-/// none.
+/// none. Since TASKS item 197, `map_at` refuses a user page there too, so `map_user`'s own check
+/// is a second line: with it planted away (`map-user-takes-the-kernel-half`), an aligned page is
+/// refused the same way, and H7 fails only through the order of the errors, `Misaligned` first
+/// (the review's R196-5).
 #[kani::proof]
 fn map_user_refuses_the_kernel_half() {
     let mut mem: Model<'_, 0> = Model {
@@ -719,4 +736,165 @@ fn index_selects_its_levels_nine_bits() {
     );
     kani::cover(flipped != i, "one of its bits");
     kani::cover(flipped == i, "another bit");
+}
+
+/// H9: `TablePool::extend`, for runs of up to two tables at any bases, the first keeping `new`'s
+/// preconditions and with any number of its tables handed out (the review's R196-1), with or
+/// without a second run added before. It takes the run exactly when the pool has no second run,
+/// the base is a frame's address, the run ends by 2^52 (the review's R196-4), and it ends by the
+/// first run's start or starts at or after the first run's end. It then holds it as its second
+/// run, from its first frame. Otherwise it changes nothing. The first run never changes.
+///
+/// That every frame of a run taken is below 2^52 is asserted too, though it follows from the
+/// first assertion and the end's bound: Kani assumes each assertion once it is checked, so no
+/// control can fail on it alone (TASKS item 196's ruling Q6).
+#[kani::proof]
+#[kani::unwind(3)]
+fn extend_takes_exactly_a_run_apart() {
+    let a = [const { [const { AtomicU64::new(0) }; ENTRIES] }; 2];
+    let b = [const { [const { AtomicU64::new(0) }; ENTRIES] }; 2];
+    let c = [const { [const { AtomicU64::new(0) }; ENTRIES] }; 2];
+    let first = &a[..kani::any_where(|&n: &usize| n <= 2)];
+    let first_base: u64 = kani::any();
+    let page = u128::from(PAGE);
+    let (fs, fe) = (
+        u128::from(first_base),
+        u128::from(first_base) + first.len() as u128 * page,
+    );
+    kani::assume(first_base % PAGE == 0 && fe <= u128::from(PHYSICAL_LIMIT));
+    let mut mem = TablePool::new(first, first_base);
+    let first_used = kani::any_where(|&u: &usize| u <= first.len());
+    mem.first.used = first_used;
+    let had: bool = kani::any();
+    if had {
+        let used = kani::any_where(|&u: &usize| u <= 2);
+        mem.more = Some(Run {
+            tables: &c[..kani::any_where(|&n: &usize| n <= 2)],
+            base: kani::any(),
+            used,
+        });
+    }
+    let held = |r: &Run<'_>| (r.tables.as_ptr(), r.tables.len(), r.base, r.used);
+    let before = mem.more.as_ref().map(held);
+    let tables = &b[..kani::any_where(|&n: &usize| n <= 2)];
+    let base: u64 = kani::any();
+    let took = mem.extend(tables, base);
+
+    let (s, e) = (
+        u128::from(base),
+        u128::from(base) + tables.len() as u128 * page,
+    );
+    let overlaps = s < fe && fs < e;
+    let aligned = base % PAGE == 0;
+    let fits = e <= u128::from(PHYSICAL_LIMIT);
+    let want = !had && aligned && fits && !overlaps;
+    kani::assert(
+        took == want,
+        "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
+    );
+    kani::assert(
+        held(&mem.first) == (first.as_ptr(), first.len(), first_base, first_used),
+        "the first run never changes",
+    );
+    if took {
+        kani::assert(
+            mem.more.as_ref().map(held) == Some((tables.as_ptr(), tables.len(), base, 0)),
+            "a run taken is the second run, from its first frame",
+        );
+        kani::assert(
+            (0..tables.len()).all(|i| {
+                base.checked_add(i as u64 * PAGE)
+                    .is_some_and(|a| a < PHYSICAL_LIMIT)
+            }),
+            "every frame of a run taken is below 2^52",
+        );
+    } else {
+        kani::assert(
+            mem.more.as_ref().map(held) == before,
+            "a run refused changes nothing",
+        );
+    }
+    kani::cover(
+        took && e == u128::from(PHYSICAL_LIMIT),
+        "a run that ends at 2^52, taken",
+    );
+    kani::cover(
+        took && (e == fs || fe == s) && !tables.is_empty() && !first.is_empty(),
+        "a run beside the first, taken",
+    );
+    kani::cover(
+        !took && had && aligned && fits && !overlaps,
+        "a second run already: refused",
+    );
+    kani::cover(
+        !took && !had && !aligned && fits && !overlaps,
+        "an unaligned base: refused",
+    );
+    kani::cover(
+        !took && !had && aligned && !fits && !overlaps,
+        "past 2^52: refused",
+    );
+    kani::cover(
+        !took && !had && aligned && fits && overlaps,
+        "overlapping the first: refused",
+    );
+}
+
+/// H10: `map` and `map_large` refuse a user page in the kernel half before they read or take a
+/// table. The memory holds no table, so a read fails, but it has one to hand out, so a table
+/// taken is seen (the review's R196-2). An address or a frame not aligned to the page is refused
+/// as such first, since `map_at` checks those before the half (TASKS item 197).
+#[kani::proof]
+fn map_refuses_a_user_page_in_the_kernel_half() {
+    let spare = [const { AtomicU64::new(0) }; ENTRIES];
+    let mut mem: Model<'_, 1> = Model {
+        tables: [&spare],
+        base: BASE,
+        used: 0,
+    };
+    let mut space = AddressSpace { root: BASE };
+    let virt: u64 = kani::any();
+    kani::assume(virt >= 1 << 47);
+    let phys: u64 = kani::any();
+    let attributes = Attributes {
+        user: true,
+        ..any_attributes()
+    };
+    let large: bool = kani::any();
+    let size = if large { LARGE_PAGE } else { PAGE };
+    let result = if large {
+        space.map_large(&mut mem, virt, phys, attributes)
+    } else {
+        space.map(&mut mem, virt, phys, attributes)
+    };
+    let aligned = virt % size == 0 && phys % size == 0;
+    let want = if virt % size != 0 {
+        MapError::Misaligned(virt)
+    } else if phys % size != 0 {
+        MapError::Misaligned(phys)
+    } else {
+        MapError::NonCanonical(virt)
+    };
+    kani::cover(
+        !large && aligned && canonical(virt),
+        "a 4 KiB user page in the kernel half",
+    );
+    kani::cover(
+        large && aligned && canonical(virt),
+        "a 2 MiB user page in the kernel half",
+    );
+    kani::cover(virt % size != 0, "an address not aligned, refused as such");
+    kani::cover(
+        virt % size == 0 && phys % size != 0,
+        "a frame not aligned, refused as such",
+    );
+    kani::cover(
+        aligned && !canonical(virt),
+        "a non-canonical address, refused",
+    );
+    kani::assert(
+        result == Err(want),
+        "a user page in the kernel half is refused",
+    );
+    kani::assert(mem.used == 0, "no table taken");
 }

@@ -19,10 +19,11 @@
 //!
 //! TASKS item 156 proves with Kani (`proofs.rs`, within the bounds it states) `translate`,
 //! `TablePool`'s contract, `unmap`, `protect`, `index`, and the refusals of `map_user` in the
-//! kernel half and of `map_large` for a misaligned page. `map` and `map_large` otherwise, their
-//! refusals when a table is refused, and `split_large` are not proved by Kani. They rest on this
-//! crate's host tests and on `reference.rs`'s, which hold the builder's tables against a walk
-//! written from the vendors' manuals.
+//! kernel half and of `map_large` for a misaligned page; TASKS item 196, `TablePool::extend`;
+//! TASKS item 197, the refusals of `map` and `map_large` for a user page in the kernel half.
+//! `map` and `map_large` otherwise, their refusals when a table is refused, and `split_large`
+//! are not proved by Kani. They rest on this crate's host tests and on `reference.rs`'s, which
+//! hold the builder's tables against a walk written from the vendors' manuals.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -196,7 +197,8 @@ pub struct LeafSizes {
 pub enum MapError {
     /// The address is not aligned to the page size.
     Misaligned(u64),
-    /// The virtual address is not canonical (bits 63:47 are not all equal).
+    /// The virtual address is not canonical (bits 63:47 are not all equal), or is in the kernel
+    /// half for a user page.
     NonCanonical(u64),
     /// The physical range reaches 2^52 or beyond.
     PhysicalRange(u64),
@@ -263,6 +265,17 @@ impl<'a> Run<'a> {
     }
 }
 
+/// The addresses a run of `len` tables at `base` covers, `[start, end)`, as `u128`, so that an end
+/// at or past 2^64 is a value. Neither operation wraps: `len` tables of [`PAGE`] bytes past any
+/// `base` end below 2^77.
+fn span(base: u64, len: usize) -> (u128, u128) {
+    let start = u128::from(base);
+    (
+        start,
+        start.wrapping_add((len as u128).wrapping_mul(u128::from(PAGE))),
+    )
+}
+
 /// Tables carved from one contiguous run of frames whose first frame is at physical `base`, and
 /// from a second run added once, later ([`TablePool::extend`]; ADR-0008 Amendment 1, D3: the
 /// kernel stacks' region grows when the processors are discovered).
@@ -277,9 +290,11 @@ impl<'a> TablePool<'a> {
     ///
     /// `base` must be a frame's address, a multiple of [`PAGE`], or the pool breaks
     /// [`TableMemory`]'s promise of 4 KiB-aligned frames. `base + tables.len() * PAGE` must not
-    /// pass 2^64: `allocate_table` adds to `base` unchecked, and the kernel builds with
-    /// overflow checks on. Neither is checked here. The callers pass frame addresses from the
-    /// firmware's memory map, below 2^52.
+    /// pass 2^52 (`PHYSICAL_LIMIT`): a link holds bits 51:12 of its table's address, so a table
+    /// at or above 2^52 would be linked as another frame (TASKS item 196's review, R196-4), and
+    /// past 2^64 `allocate_table`, which adds to `base` unchecked, would overflow. Neither is
+    /// checked here. The callers pass frame addresses from the firmware's memory map, below
+    /// 2^52.
     pub const fn new(tables: &'a [Table], base: u64) -> Self {
         Self {
             first: Run::new(tables, base),
@@ -288,27 +303,21 @@ impl<'a> TablePool<'a> {
     }
 
     /// Adds a second run of tables, the frames at `base`, `base + PAGE`, and so on, handed out
-    /// once the first run is used up. `false`, and nothing changed, if a second run was added
-    /// already, or if the run would overlap the first.
+    /// once the first run is used up. `false`, and nothing changed:
+    /// - if a second run was added already;
+    /// - if `base` is not a frame's address, a multiple of [`PAGE`];
+    /// - if the run would end past 2^52 (`PHYSICAL_LIMIT`), since a link holds bits 51:12 of its
+    ///   table's address (TASKS item 196's review, R196-4);
+    /// - unless the run ends by the first run's start or starts at or after the first run's end.
     ///
-    /// `base` must keep [`new`](Self::new)'s two preconditions, which are not checked here
-    /// either: a run that lies past the first but would end beyond 2^64 is taken.
+    /// So every frame of a run it takes is below 2^52, 4 KiB-aligned as [`TableMemory`]
+    /// promises, and none of them is one of the first run's (TASKS item 196).
     pub fn extend(&mut self, tables: &'a [Table], base: u64) -> bool {
-        let bytes = |run_len: usize| (run_len as u64).checked_mul(PAGE);
-        let (Some(first_bytes), Some(more_bytes)) =
-            (bytes(self.first.tables.len()), bytes(tables.len()))
-        else {
-            return false;
-        };
-        let apart = base
-            .checked_add(more_bytes)
-            .is_some_and(|end| end <= self.first.base)
-            || self
-                .first
-                .base
-                .checked_add(first_bytes)
-                .is_some_and(|end| end <= base);
-        if self.more.is_some() || !apart {
+        const LIMIT: u128 = PHYSICAL_LIMIT as u128;
+        let (start, end) = span(base, tables.len());
+        let (first_start, first_end) = span(self.first.base, self.first.tables.len());
+        let apart = end <= first_start || first_end <= start;
+        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {
             return false;
         }
         self.more = Some(Run::new(tables, base));
@@ -491,9 +500,8 @@ impl AddressSpace {
     /// Gives every PML4 entry 256–511 that has none a table of its own (ADR-0004 H2), and
     /// returns how many it made. Afterwards no mapping of the kernel half ever writes the
     /// PML4, so a copy of these entries stays right for as long as the kernel runs: a mapping
-    /// made later is found through tables that every copy already points at. The one
-    /// exception is a user leaf mapped there with `map` or `map_large`, which sets USER on its
-    /// PML4 entry; a copy taken before does not see that.
+    /// made later is found through tables that every copy already points at. No user page is
+    /// mapped there: `map`, `map_large` and `map_user` refuse one (TASKS item 197).
     ///
     /// Only for the kernel's own address space, once, before any copy is taken. On
     /// [`MapError::OutOfMemory`] the entries already made stay, and a later call makes the rest.
@@ -663,6 +671,11 @@ impl AddressSpace {
         if !is_canonical(virt) {
             return Err(MapError::NonCanonical(virt));
         }
+        // A user page in the kernel half would open the links above it to user mode (`next_table`
+        // sets USER on each), the kernel's own PML4 entries among them (TASKS item 197).
+        if attributes.user && virt >= 1 << 47 {
+            return Err(MapError::NonCanonical(virt));
+        }
         if phys
             .checked_add(size)
             .is_none_or(|end| end > PHYSICAL_LIMIT)
@@ -688,6 +701,9 @@ impl AddressSpace {
     /// architectural limit, and a processor with fewer physical address bits treats the bits
     /// above its own as reserved, so a walk to such a page faults. The callers map only
     /// frames the firmware reported.
+    ///
+    /// A user page in the kernel half is refused with [`MapError::NonCanonical`], before any
+    /// table is read (TASKS item 197).
     pub fn map(
         &mut self,
         mem: &mut impl TableMemory,
@@ -699,7 +715,8 @@ impl AddressSpace {
     }
 
     /// Maps the 2 MiB page at `virt` to `phys`, which must lie below the processor's
-    /// MAXPHYADDR as for [`map`](Self::map).
+    /// MAXPHYADDR as for [`map`](Self::map). A user page in the kernel half is refused as by
+    /// `map`.
     pub fn map_large(
         &mut self,
         mem: &mut impl TableMemory,
@@ -792,10 +809,7 @@ impl AddressSpace {
     /// On those tables the leaf's rights are the effective rights: every link the builder
     /// makes is present and writable, user where a user leaf lies below, never NX, and never
     /// PS. TASKS item 156's reference test checks this for every builder operation, against a
-    /// walk written from the vendors' manuals; Kani does not prove it. One exception: a user
-    /// leaf mapped into the kernel half with `map` or `map_large` sets USER on the kernel's own
-    /// PML4 entry, and a copy of the kernel half taken before (`upper_half`) keeps it clear, so
-    /// in that copy `translate` reports the page user where the processor denies it.
+    /// walk written from the vendors' manuals; Kani does not prove it.
     ///
     /// On tables built otherwise it can differ from the processor. It reports the leaf's
     /// rights where a link narrows them. It does not check reserved bits, a PML4E's PS among
@@ -970,6 +984,40 @@ mod tests {
         assert_eq!(mem.allocate_table(), Some(ARENA_BASE + 2 * PAGE));
         assert_eq!(mem.allocate_table(), None);
         assert_eq!((mem.used(), mem.remaining()), (3, 0));
+    }
+
+    /// TASKS item 196: `extend` refuses a second run that would end past 2^52 (the review's
+    /// R196-4), or whose base is not a frame's address, and takes one that ends at 2^52, whose
+    /// frames it then hands out with their addresses. The first run is in use before, as the
+    /// kernel's is when its stack region grows, and stays as it was (R196-1).
+    #[test]
+    fn a_pool_refuses_a_second_run_past_2_to_the_52_or_unaligned() {
+        let tables = arena(1);
+        let more = arena(2);
+        let top = PHYSICAL_LIMIT - 2 * PAGE;
+        let mut mem = TablePool::new(&tables, ARENA_BASE);
+        assert_eq!(mem.allocate_table(), Some(ARENA_BASE));
+        assert!(!mem.extend(&more, top + PAGE), "a run that ends past 2^52");
+        assert!(
+            !mem.extend(&more, ARENA_BASE + 0x10_0000 + 8),
+            "a base that is no frame's address"
+        );
+        assert_eq!((mem.used(), mem.remaining()), (1, 0), "nothing changed");
+        assert!(mem.extend(&more, top), "a run that ends at 2^52");
+        assert_eq!(
+            (mem.used(), mem.remaining()),
+            (1, 2),
+            "the first run as it was"
+        );
+        assert!(mem.table(ARENA_BASE).is_some(), "its table still found");
+        assert!(
+            mem.table(top).is_none(),
+            "the second run's first frame not yet"
+        );
+        assert_eq!(mem.allocate_table(), Some(top));
+        assert_eq!(mem.allocate_table(), Some(top + PAGE));
+        assert_eq!(mem.allocate_table(), None);
+        assert!(mem.table(top + PAGE).is_some(), "the last frame is found");
     }
 
     /// ADR-0008 Amendment 1, D3: a second run, added once and apart from the first, is handed
@@ -1744,6 +1792,56 @@ mod tests {
             Err(MapError::OutOfMemory)
         );
         assert_eq!(small.used(), 2, "the PDPT stays");
+    }
+
+    /// TASKS item 197: `map` and `map_large` refuse a user page in the kernel half, with no table
+    /// made and no link changed, so the kernel's links there stay closed to user mode. A kernel
+    /// page there, and a user page in the lower half, still map. (That they refuse before they
+    /// read a table is H10's.)
+    #[test]
+    fn a_user_page_in_the_kernel_half_is_refused() {
+        let tables = arena(8);
+        let mut mem = TablePool::new(&tables, ARENA_BASE);
+        let mut space = AddressSpace::new(&mut mem).unwrap();
+        let user = Attributes {
+            user: true,
+            ..Attributes::kernel(Access::ReadWrite)
+        };
+        let low = 0xFFFF_8000_0000_0000;
+        space
+            .map(&mut mem, low, 0x5000, Attributes::kernel(Access::ReadWrite))
+            .unwrap();
+        let links: [u64; 3] = core::array::from_fn(|i| raw(&mem, &space, low, i as u32 + 1));
+        let used = mem.used();
+        assert_eq!(
+            space.map(&mut mem, low + PAGE, 0x6000, user),
+            Err(MapError::NonCanonical(low + PAGE))
+        );
+        assert_eq!(
+            space.map_large(&mut mem, low + LARGE_PAGE, 0x20_0000, user),
+            Err(MapError::NonCanonical(low + LARGE_PAGE))
+        );
+        let top = 0u64.wrapping_sub(PAGE);
+        assert_eq!(
+            space.map(&mut mem, top, 0x6000, user),
+            Err(MapError::NonCanonical(top))
+        );
+        assert_eq!(mem.used(), used, "no table made");
+        for (i, link) in links.iter().enumerate() {
+            assert_eq!(
+                raw(&mem, &space, low, i as u32 + 1),
+                *link,
+                "a link unchanged"
+            );
+            assert_eq!(link & USER, 0, "closed to user mode");
+        }
+        assert!(
+            space.translate(&mem, low + PAGE).is_none(),
+            "nothing mapped"
+        );
+        assert!(!space.translate(&mem, low).unwrap().user);
+        space.map(&mut mem, 0x40_0000, 0x6000, user).unwrap();
+        assert!(space.translate(&mem, 0x40_0000).unwrap().user);
     }
 
     #[test]
