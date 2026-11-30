@@ -1086,6 +1086,17 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **The decision:** whether to tighten the verdict, and to what, with its controls caught.
       - **First:** a contract. It states how many lines and runs are enough, and what a correct kernel must still pass under KVM.
 
+215. **The product's name is ORIGINS, everywhere (owner items 423 and 424; CLAUDE.md's header, §62, §84). Numbered by the coordinating session on 2026-11-30; the first piece after pull requests 90, 93 and 94 merge, before batch 13's other pieces land.**
+    - **Why:** your instructions of 2026-11-30, "Always refer ORIGINS or ORIGINS OS not Origin OS, update everywhere" and "Update all, don't leave single reference", and item 424's fifteen parts, which say how.
+    - **What:**
+      - **A committed rename script,** deterministic and rerunnable. It covers the prose (part 5), the format expansions (6), ORIGINSFS (7), the bytes and the tools that read them (8), the identifiers (9) and the three labels (13). It leaves exactly part 14's allowlist, and adds part 14's dated notes.
+      - **The directive's new revision,** with its line on the old name (part 4), in its own pull request, as item 106 asks.
+      - **The gate** that refuses the old name outside the allowlist (part 11), with its negative controls.
+      - **Regenerated expectations** for part 13: the generator's tests and the recorded interface fingerprints. ADR-0016 and the interface compiler's records are updated, with one independent review of the cryptographic change.
+    - **How it lands:** the script runs once on `main`. Each open branch runs it on itself before it lands, so its conflicts are mechanical (part 15).
+    - **Gates:** the full `cargo xtask check`, `boot-test`, `boot-matrix`, `reproducible-compare` against a fresh build, and CI's Kani jobs.
+    - **First:** a contract. It lists every kind of occurrence with its count, the script's rules and allowlist, and the order of the pull requests.
+
 216. **QEMU's ACPI tables through the AML oracle (TASKS item 162's step (b); owner item 378; row A19-A3). Numbered by the coordinating session on 2026-11-30; lane D, batch 13.**
     - **Why:** TASKS item 162's line names two kinds of input, the original encoder's definition blocks and QEMU's tables. The coordinating session ruled the tables a second step with a contract of its own, once the first had landed. Item 162 compares the encoder's blocks only.
     - **What:**

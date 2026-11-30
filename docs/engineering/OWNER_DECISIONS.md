@@ -2044,3 +2044,57 @@ On 2026-11-30 you asked, in another session, "Can we add cargo-deny also?", and 
   - this sheet;
   - the "Decided by" column of row S60-08;
   - TASKS item 212.
+
+### The product is ORIGINS (items 423 and 424): 2026-11-30
+
+On 2026-11-30 you gave two instructions in another session: **"Always refer ORIGINS or ORIGINS OS not Origin OS, update everywhere"**, and, once you had read how the rename would be done, **"Update all, don't leave single reference"**. The coordinating session read both in that session's transcript. Item 423 records them: they are your instructions, and need no acceptance. Item 424 is how the rename is done. It was put with fifteen parts, three of them changed by your second instruction, and you answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 423, instruction | "Always refer ORIGINS or ORIGINS OS not Origin OS, update everywhere"; then "Update all, don't leave single reference". | **Your instruction** |
+| 424 (1), answered | "ORIGINS OS" for the product in full and "ORIGINS" as the short form, always in capitals? | **Accept** |
+| 424 (2), answered | The editions and components follow: ORIGINS Desktop, ORIGINS Server, ORIGINS SDK, ORIGINS UI, ORIGINS Compositor, ORIGINS Setup? | **Accept** |
+| 424 (3), answered | The possessive is "ORIGINS'" or a rewording, never "ORIGINS's"? | **Accept** |
+| 424 (4), answered | `CLAUDE.md` changes as a new revision through its own pull request, with one line saying the product was called Origin OS until 2026-11-30? | **Accept** |
+| 424 (5), answered | The text throughout the repository is rewritten: ADRs, research, specifications, documents and past decision entries' own prose, apart from what part 14 keeps? | **Accept** |
+| 424 (6), answered | The formats keep their acronyms and extensions (ONBF, `.ose`, `.osi`, `.oapp`, `.od`, `.osl`), and only their expansions change, such as "ORIGINS Native Binary Format"? No byte of any format changes for this. | **Accept** |
+| 424 (7), answered | OriginFS, version 0, which never ships, becomes ORIGINSFS? | **Accept** |
+| 424 (8), answered | The bytes that carry the name change in the same task, with the boot proofs and tools that read them: the kernel's path on the boot volume and the bench paths beside it, the GPT partition labels, the boot banner, the `_OS` name of item 315, the product string of the release identity, and the bench tool's paths? Nothing has shipped, so nothing migrates. | **Accept** |
+| 424 (9), answered | The identifiers are renamed too, about 7,300 uses in all, in lowercase `origins` where the language requires it and `ORIGINS_` for environment variables? See the list below the table. | **Accept** |
+| 424 (10), answered | What lies outside the tree (the repository's description and topics, the logo's file names and text, the published index, the "Origin OS" project board) is changed by you, or by the coordinating session on your word? | **Accept** |
+| 424 (11), answered | One task, TASKS item 215, and a gate in `cargo xtask check` that refuses the old name anywhere in the tree outside part 14's allowlist? | **Accept** |
+| 424 (12), answered | Item 77's trademark search now concerns "ORIGINS", which has not been searched, and is yours to arrange? | **Accept** |
+| 424 (13), answered | The random-number generator's two seeding labels (`security/random/src/seed.rs`) and the interface compiler's fingerprint label (`origin.oidl.interface.v1`) change too? | **Accept** |
+| 424 (14), answered | What cannot honestly or safely change is kept by name? See the list below the table. A kept document gets a dated note that the product is now ORIGINS. | **Accept** |
+| 424 (15), answered | The rename is a committed script (TASKS item 215), run once on `main` after pull requests 90, 93 and 94 merge, and by each open branch on itself before it lands, so that their conflicts are mechanical? Its gates are the full `cargo xtask check`, `boot-matrix`, the reproducible-build comparison and CI's Kani jobs. | **Accept** |
+
+**Part 9's identifiers:**
+- the 24 `origin-*` crates and their `origin_*` paths;
+- the `origin.*` interface names, `origin.core` among them, which is part of the userspace ABI;
+- the boot log prefixes `origin-kernel:` and `origin-boot:`, which the boot checks match: about 1,570 uses in code;
+- the `ORIGIN_*` environment variables, `origin-version.toml`, and 24 file names;
+- the issue mirror's repository variable of item 418. If the mirror is switched on before the rename, you set the variable again under its new name.
+
+**Part 13's cost:** the generator's derivation and every interface fingerprint change. So the tests and records that depend on them are regenerated, and ADR-0016 and the interface compiler's records say so. The cryptographic change gets an independent review, as CLAUDE.md §59 asks.
+
+**What part 14 keeps:**
+- **Git's history:** commit messages, merged pull request titles, tags and branch names. Rewriting it would break every clone and every hash the records cite.
+- **Verbatim records:**
+  - your quoted words;
+  - machine output in logs, and recorded CI lines;
+  - the archived directive revisions (`docs/engineering/CLAUDE-v7.*.md`), which record what was in force;
+  - this sheet's questions as they were put to you.
+- **Words that are not the product's name:**
+  - git's `origin` remote and `origin/main`;
+  - the English "origin" and "original";
+  - vivo's "OriginOS" (item 77);
+  - the repository's old name where the record of its rename cites it;
+  - the name of the development machine's own working folder.
+
+- **What does not change:** any format's bytes beyond part 8's names, any ADR's decision, and any requirement's meaning. Only the name changes.
+- **Performance cost** (ADR-0018 V3): none, by construction. Names change, and no code path changes length.
+- **Checked against:** CLAUDE.md 7.9's header, §1 ("Reserve the owner's decisions"), §59, §62, §76, §79 and §84; items 77, 315, 384, 416 and 418; ADR-0016; and `main` at `e4b97544` for the counts. The check was made by the coordinating session and the session that put the first draft of the questions.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row H-01 (item 424; an instruction is named by the item that carries it out);
+  - TASKS item 215.
