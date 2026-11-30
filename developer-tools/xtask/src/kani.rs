@@ -1416,6 +1416,24 @@ const CONTROLS: &[Control] = &[
         harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
         expect: &["a run refused changes nothing"],
     },
+    // The review's R196-1 and R196-8: a run's count, the first's reset and the second's taken
+    // from it.
+    Control {
+        name: "extend-resets-the-first-runs-count",
+        file: PAGING,
+        from: "    pub fn extend(&mut self, tables: &'a [Table], base: u64) -> bool {\n",
+        to: "    pub fn extend(&mut self, tables: &'a [Table], base: u64) -> bool {\n        self.first.used = 0;\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &["the first run never changes"],
+    },
+    Control {
+        name: "extend-starts-the-second-run-where-the-first-is",
+        file: PAGING,
+        from: "        self.more = Some(Run::new(tables, base));\n",
+        to: "        self.more = Some(Run {\n            tables,\n            base,\n            used: self.first.used,\n        });\n",
+        harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
+        expect: &["a run taken is the second run, from its first frame"],
+    },
     // TASKS item 197: `map` and `map_large` refuse a user page in the kernel half (H10). One
     // control drops the check, one keeps it for 4 KiB pages only, one misses the half's first
     // PML4 entry.

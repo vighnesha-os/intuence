@@ -980,21 +980,32 @@ mod tests {
 
     /// TASKS item 196: `extend` refuses a second run that would end past 2^64, or whose base is
     /// not a frame's address, and takes one that ends at 2^64, whose frames it then hands out
-    /// with their addresses.
+    /// with their addresses. The first run is in use before, as the kernel's is when its stack
+    /// region grows, and stays as it was (the review's R196-1).
     #[test]
     fn a_pool_refuses_a_second_run_past_2_to_the_64_or_unaligned() {
         let tables = arena(1);
         let more = arena(2);
         let top = 0u64.wrapping_sub(2 * PAGE);
         let mut mem = TablePool::new(&tables, ARENA_BASE);
+        assert_eq!(mem.allocate_table(), Some(ARENA_BASE));
         assert!(!mem.extend(&more, top + PAGE), "a run that ends past 2^64");
         assert!(
             !mem.extend(&more, ARENA_BASE + 0x10_0000 + 8),
             "a base that is no frame's address"
         );
-        assert_eq!((mem.used(), mem.remaining()), (0, 1), "nothing changed");
+        assert_eq!((mem.used(), mem.remaining()), (1, 0), "nothing changed");
         assert!(mem.extend(&more, top), "a run that ends at 2^64");
-        assert_eq!(mem.allocate_table(), Some(ARENA_BASE));
+        assert_eq!(
+            (mem.used(), mem.remaining()),
+            (1, 2),
+            "the first run as it was"
+        );
+        assert!(mem.table(ARENA_BASE).is_some(), "its table still found");
+        assert!(
+            mem.table(top).is_none(),
+            "the second run's first frame not yet"
+        );
         assert_eq!(mem.allocate_table(), Some(top));
         assert_eq!(mem.allocate_table(), Some(top + PAGE));
         assert_eq!(mem.allocate_table(), None);

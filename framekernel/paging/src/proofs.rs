@@ -44,9 +44,9 @@
 //!   run's tables and finding them again are not proved: the host tests
 //!   `a_pool_takes_a_second_run_once_and_uses_it_after_the_first` and
 //!   `a_pool_refuses_a_second_run_past_2_to_the_64_or_unaligned` show them.
-//! - **H9:** runs of up to two tables each. For longer runs, `extend`'s decision rests on
-//!   `span`'s arithmetic, in `u128`, which cannot wrap, and on the host test at the top of the
-//!   address space.
+//! - **H9:** runs of up to two tables each, the first with any number of them handed out. For
+//!   longer runs, `extend`'s decision rests on `span`'s arithmetic: in `u128` a run's end is
+//!   linear in its length and cannot wrap, so the comparisons H9 checks hold for any length.
 //! - **The operations (H4 and H5): their address's indices are bounded** (the coordinating
 //!   session's ruling of Q13 on 2026-11-28). Their address ([`bounded_address`]) leaves free:
 //!   - the offset, bits 11:0;
@@ -734,10 +734,11 @@ fn index_selects_its_levels_nine_bits() {
 }
 
 /// H9: `TablePool::extend`, for runs of up to two tables at any bases, the first keeping `new`'s
-/// preconditions, with or without a second run added before. It takes the run exactly when the
-/// pool has no second run, the base is a frame's address, the run ends by 2^64, and it ends by
-/// the first run's start or starts at or after the first run's end. It then holds it as its
-/// second run, from its first frame. Otherwise it changes nothing. The first run never changes.
+/// preconditions and with any number of its tables handed out (the review's R196-1), with or
+/// without a second run added before. It takes the run exactly when the pool has no second run,
+/// the base is a frame's address, the run ends by 2^64, and it ends by the first run's start or
+/// starts at or after the first run's end. It then holds it as its second run, from its first
+/// frame. Otherwise it changes nothing. The first run never changes.
 ///
 /// That every frame of a run taken has an address is asserted too, though it follows from the
 /// first assertion and the end's bound: Kani assumes each assertion once it is checked, so no
@@ -757,6 +758,8 @@ fn extend_takes_exactly_a_run_apart() {
     );
     kani::assume(first_base % PAGE == 0 && fe <= 1 << 64);
     let mut mem = TablePool::new(first, first_base);
+    let first_used = kani::any_where(|&u: &usize| u <= first.len());
+    mem.first.used = first_used;
     let had: bool = kani::any();
     if had {
         let used = kani::any_where(|&u: &usize| u <= 2);
@@ -785,7 +788,7 @@ fn extend_takes_exactly_a_run_apart() {
         "extend takes exactly a run apart from the first, frame-aligned, ending by 2^64, once",
     );
     kani::assert(
-        held(&mem.first) == (first.as_ptr(), first.len(), first_base, 0),
+        held(&mem.first) == (first.as_ptr(), first.len(), first_base, first_used),
         "the first run never changes",
     );
     if took {
