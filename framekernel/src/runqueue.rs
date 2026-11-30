@@ -78,13 +78,23 @@ pub const CAPACITY: usize = 16;
 const NEVER_ARRIVED: u64 = u64::MAX;
 
 /// [`RunQueue`]'s word for the context that ran at the mark, before the first mark: no slot's
-/// word ([`runner_word`]) is this, since a slot's index is below [`CAPACITY`].
+/// word ([`runner_word`]) is this, since its slot field, 255, is no slot's index.
 const NO_RUNNER: u64 = u64::MAX;
 
-/// The context in `slot`, of generation `generation`, as one word: the generation in the upper
-/// half, the slot in the lower ([`RunQueue::left_since_mark`]).
-const fn runner_word(slot: usize, generation: u32) -> u64 {
-    ((generation as u64) << 32) | (slot as u64 & 0xFFFF_FFFF)
+/// The context that ran at the mark, as one word ([`RunQueue::left_since_mark`]; TASKS item 208
+/// and its review's R208-1 and R208-2): its slot (bits 0 to 7); the queue's switches (bits 8 to
+/// 23) and ticks (bits 24 to 39) then, the low 16 bits of each; and the slot's generation, its low
+/// 24 bits (bits 40 to 63).
+const fn runner_word(slot: usize, switches: u64, ticks: u64, generation: u32) -> u64 {
+    (slot as u64 & 0xFF)
+        | ((switches & 0xFFFF) << 8)
+        | ((ticks & 0xFFFF) << 24)
+        | ((generation as u64 & 0xFF_FFFF) << 40)
+}
+
+/// The field of `word` at `shift`, `bits` wide ([`runner_word`]).
+const fn field(word: u64, shift: u32, bits: u32) -> u64 {
+    (word >> shift) & ((1 << bits) - 1)
 }
 
 /// The pass a weight-1 context advances per quantum.
@@ -500,9 +510,9 @@ struct Balancing {
     mark_tsc: u64,
     mark_waiting: u16,
     mark_pass: [u64; CAPACITY],
-    /// The context that ran at the mark, its slot and generation in one word ([`runner_word`]),
-    /// or [`NO_RUNNER`] before the first: what [`RunQueue::left_since_mark`] asks after (TASKS
-    /// item 208).
+    /// The context that ran at the mark, with the queue's switches and ticks then and its
+    /// generation, in one word ([`runner_word`]), or [`NO_RUNNER`] before the first: what
+    /// [`RunQueue::left_since_mark`] asks after (TASKS item 208).
     mark_current: u64,
     /// The slots known to have run since the mark though their pass does not show it: the running
     /// one at a block, a sleep or a wake-up's preemption. A tick and a yield charge the pass.
@@ -545,8 +555,10 @@ pub enum Left {
     Blocked,
     /// It exited, or was moved away: its slot is free or holds another thread.
     Gone,
-    /// It has not left, or no mark has been made.
+    /// It has not left: no switch since the mark.
     Stayed,
+    /// No mark was made at the queue's last tick, or none at all, or a switch shows no sign.
+    Unmarked,
 }
 
 /// What a queue holds that could run, as [`RunQueue::census`] counts it.
@@ -1423,7 +1435,12 @@ impl<R: Copy> RunQueue<R> {
         let cold = self.bal.cold & self.off_mask();
         self.bal.mark_tsc = now;
         self.bal.mark_pass = self.pass;
-        self.bal.mark_current = runner_word(self.current, self.generation(self.current));
+        self.bal.mark_current = runner_word(
+            self.current,
+            self.switches,
+            self.ticks,
+            self.generation(self.current),
+        );
         self.bal.ran = 0;
         self.bal.mark_waiting = (0..CAPACITY)
             .filter(|&slot| {
@@ -1481,27 +1498,40 @@ impl<R: Copy> RunQueue<R> {
     /// balanced ticks, its reschedule upcalls, the wake-ups and spawns made ready there, and the
     /// looks and moves of balancing, and not at a yield, a block, a sleep or an exit.
     ///
-    /// - [`Left::Gone`]: its slot is free, or holds another thread: it exited, or was moved away
-    ///   once it no longer ran.
-    /// - [`Left::Yielded`]: its pass was charged since the mark, which between two marks only a
-    ///   yield does (a tick charges it, and then marks).
-    /// - [`Left::Blocked`]: it is in `ran`, which a block, a sleep and a wake-up's preemption set,
-    ///   none of them a charge. A preemption publishes (the reschedule upcall), so it is here
-    ///   only where a later switch that does not publish left the word stale.
-    /// - [`Left::Stayed`]: none of those: it runs still, or no mark has been made.
+    /// Checked in this order, the first that holds named:
+    /// 1. [`Left::Unmarked`]: no mark, or none made at the queue's last tick (a tick that took no
+    ///    balanced step marks nothing; the review's R208-2).
+    /// 2. [`Left::Stayed`]: no switch since the mark, so it has not left, whatever its pass or
+    ///    `ran` say: a reschedule upcall that preempted nothing still sets `ran` (the review's
+    ///    R208-1), and a yield to itself charges its pass. A change since then was another
+    ///    processor's.
+    /// 3. [`Left::Gone`]: its slot is free, or holds another thread: it exited, or was moved away
+    ///    once it no longer ran.
+    /// 4. [`Left::Yielded`]: its pass was charged since the mark, which between a mark and the
+    ///    next tick only a yield does.
+    /// 5. [`Left::Blocked`]: it is in `ran`, which a block, a sleep and a wake-up's preemption set,
+    ///    none of them a charge. A preemption publishes (the reschedule upcall), so it is here
+    ///    only where a later switch that does not publish left the word stale.
+    /// 6. Otherwise [`Left::Unmarked`]: a switch with none of those signs, as a yield at the
+    ///    largest pass would be, which never comes (the review's R208-10).
     ///
-    /// It names the first of these the state shows, in that order, and so how the mark's context
-    /// left, not which later switch, if several came, made the word stale. Its own processor or
-    /// any holder of this queue's lock.
+    /// The order is the checks', not that in which things happened: a context that left more than
+    /// once is named by the first check its state passes (the review's R208-5). The word keeps the
+    /// low 16 bits of the queue's switches and ticks and 24 of the generation, so a mark exactly a
+    /// multiple of 65,536 ticks old reads as made at the last tick, and a multiple of 65,536
+    /// switches as none: a limit, which a look within a tick of its mark does not meet. Its own
+    /// processor or any holder of this queue's lock.
     pub fn left_since_mark(&self) -> Left {
         let word = self.bal.mark_current;
-        if word == NO_RUNNER {
+        if word == NO_RUNNER || field(word, 24, 16) != self.ticks & 0xFFFF {
+            return Left::Unmarked;
+        }
+        if field(word, 8, 16) == self.switches & 0xFFFF {
             return Left::Stayed;
         }
-        let slot = (word & 0xFFFF_FFFF) as usize;
-        let generation = (word >> 32) as u32;
+        let slot = field(word, 0, 8) as usize;
         let free = matches!(self.state.get(slot), Some(State::Free) | None);
-        if free || self.generation(slot) != generation {
+        if free || u64::from(self.generation(slot)) & 0xFF_FFFF != field(word, 40, 24) {
             return Left::Gone;
         }
         if self.pass.get(slot) != self.bal.mark_pass.get(slot) {
@@ -1510,7 +1540,7 @@ impl<R: Copy> RunQueue<R> {
         if self.bal.ran & bit(slot) != 0 {
             return Left::Blocked;
         }
-        Left::Stayed
+        Left::Unmarked
     }
 
     /// Counts one balancing interrupt this queue's processor sent (a kick or an ask), against
@@ -2995,13 +3025,9 @@ mod tests {
         balanced_tick(&mut q, 10_000, 0x9000);
         balanced_tick(&mut q, 20_000, 0x9100);
         let runner = q.current();
-        assert_eq!(q.left_since_mark(), Left::Stayed);
         q.yield_now(0x9200);
         assert_ne!(q.current(), runner, "another context runs");
         assert_eq!(q.left_since_mark(), Left::Yielded);
-        // The next balanced tick marks again, and names its own runner.
-        balanced_tick(&mut q, 30_000, 0x9300);
-        assert_eq!(q.left_since_mark(), Left::Stayed);
     }
 
     /// TASKS item 208: the context that ran at the mark and then blocked or slept is named so,
@@ -3044,21 +3070,48 @@ mod tests {
         assert_eq!(q.left_since_mark(), Left::Gone);
     }
 
-    /// TASKS item 208: before any mark, and while the context that ran at the mark runs on, the
-    /// queue is named as not having changed so.
+    /// TASKS item 208 and its review's R208-1: with no switch since the mark the context that ran
+    /// then has not left, though a reschedule upcall that preempted nothing marked it as run and a
+    /// judgement came between.
     #[test]
     fn a_runner_that_has_not_left_is_named_stayed() {
         let (mut q, a, b) = two_balanced(true);
-        assert_eq!(q.left_since_mark(), Left::Stayed, "no mark yet");
         balanced_tick(&mut q, 10_000, 0x9000);
         assert_eq!(q.left_since_mark(), Left::Stayed);
-        let waiting = if q.current() == a { b } else { a };
+        let runner = q.current();
+        assert_eq!(
+            q.preempt_for_wake(0x9100),
+            0x9100,
+            "nothing woken: no switch"
+        );
+        assert_eq!(q.current(), runner);
+        assert_eq!(
+            q.left_since_mark(),
+            Left::Stayed,
+            "an upcall that preempted nothing"
+        );
+        let waiting = if runner == a { b } else { a };
         q.judge(11_000, 1000);
         assert_eq!(q.cold(), bit(waiting));
         assert_eq!(
             q.left_since_mark(),
             Left::Stayed,
             "a judgement changes nothing"
+        );
+    }
+
+    /// TASKS item 208 and its review's R208-2: before any mark, and after a tick that took no
+    /// balanced step and so made none, the queue is named unmarked.
+    #[test]
+    fn a_queue_with_no_mark_from_its_last_tick_is_named_unmarked() {
+        let (mut q, _, _) = two_balanced(true);
+        assert_eq!(q.left_since_mark(), Left::Unmarked, "no mark yet");
+        balanced_tick(&mut q, 10_000, 0x9000);
+        q.tick(0x9100);
+        assert_eq!(
+            q.left_since_mark(),
+            Left::Unmarked,
+            "a tick that marked nothing"
         );
     }
 

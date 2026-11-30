@@ -133,18 +133,26 @@
 //! **What a stale word costs, counted** (TASKS item 208, its first part). Both pulls count, of
 //! their looks that took nothing, those the source's word drew though it had gone stale: under
 //! the source's lock, under which every publication of it is made, the word as it stands passes
-//! the rule that drew the look (S7.3's for the periodic pull, `balance::periodic_stale`; a
-//! surplus for the idle pull, `balance::idle_stale`), and the word the queue would publish now
-//! does not. Each is binned by how the context that ran at the source's last balanced tick has
-//! left the processor since (`RunQueue::left_since_mark`): a yield; a block, a sleep or a
-//! wake-up's preemption; an exit or a move away; or none of those, which a thread taken away
-//! without a publication would show (`sched::migrate` publishes neither queue). A spawn or a
-//! wake-up from elsewhere only adds to a queue, so it never leaves a word that overstates it.
-//! The periodic pull also counts the pass-overs replaced before their level's next look
-//! (`PassOver::replaced_before_due`, R1's mechanism). Report only: no thread's or processor's
-//! choice reads them. Their cost is one store at a balanced tick's mark, and, on a look that took
-//! nothing only, a published word's comparison under the locks the look holds already; nothing
-//! on the switch path.
+//! the rule that drew the look (S7.3's for the periodic pull, `balance::periodic_stale`, against
+//! the puller's load and capacity the choice used; a surplus for the idle pull,
+//! `balance::idle_stale`), and the word the queue would publish now does not. A word republished
+//! between the choice and the lock is read in its new form, so the count is a lower bound. Each is
+//! binned by how the context that ran at the source's last balanced tick has left the processor
+//! since (`RunQueue::left_since_mark`): a yield; a block, a sleep or a wake-up's preemption; an
+//! exit or a move away; not at all, so that another processor changed the queue without
+//! publishing it (`sched::migrate` publishes neither queue); or no mark from the source's last
+//! tick to tell by. The mark keeps the low 16 bits of the queue's switches and ticks, so a mark
+//! exactly a multiple of 65,536 ticks old reads as made at the last tick: a limit. The periodic
+//! pull also counts the pass-overs replaced by a look at another level that moved nothing
+//! (`PassOver::replaced_by`, R1's mechanism).
+//!
+//! Report only: no thread's or processor's choice reads them. Their cost: at a balanced tick's
+//! mark, four values it has in hand packed into one word and one store; at a periodic tick with a
+//! pass-over set, a compare of levels; and on a look that took nothing only, under the locks the
+//! look holds already, the published word's comparison, with the word the queue would publish now
+//! computed once for it and for its publication (TASKS item 208's review, R208-6). Nothing on the
+//! switch path, though the run queue's balancing state grows by one word, which moves the fields
+//! a switch reads by eight bytes (R208-9).
 //!
 //! **The hold.** S7 has the periodic pull keep the machine fair "where every processor is busy",
 //! and that is read as its precondition, refined (S7's note of 2026-11-28; the coordinating
@@ -398,7 +406,7 @@ pub(crate) struct Counts {
     /// Of the looks that took nothing, those the source's word drew though it had gone stale
     /// ([`balance::idle_stale`]; TASKS item 208), by how the source changed since its last
     /// balanced tick without publishing ([`RunQueue::left_since_mark`], [`count_stale`]).
-    pub(crate) stale: [AtomicU64; 4],
+    pub(crate) stale: [AtomicU64; 5],
     /// Threads passed over, by reason, each time one was looked at: pinned by count; outside their
     /// hard affinity (TASKS item 100); moved too recently; cache-hot; not published.
     pub(crate) pinned: AtomicU64,
@@ -457,7 +465,7 @@ pub(crate) static COUNTS: Counts = Counts {
     own: AtomicU64::new(0),
     nothing: AtomicU64::new(0),
     contended: AtomicU64::new(0),
-    stale: [const { AtomicU64::new(0) }; 4],
+    stale: [const { AtomicU64::new(0) }; 5],
     pinned: AtomicU64::new(0),
     outside: AtomicU64::new(0),
     unsettled: AtomicU64::new(0),
@@ -493,13 +501,17 @@ fn count(counter: &AtomicU64, by: u64) {
 
 /// Counts one look drawn by a stale word (TASKS item 208) in `bins`, by how the source changed
 /// since its last balanced tick ([`RunQueue::left_since_mark`]): after a yield; after a block, a
-/// sleep or a wake-up's preemption; after an exit or a move away; and otherwise.
-fn count_stale(bins: &[AtomicU64; 4], left: Left) {
+/// sleep or a wake-up's preemption; after an exit or a move away; with the context that ran at
+/// the mark not having left, so that another processor changed the queue (a `sched::migrate`
+/// away publishes neither queue); and with no mark from the source's last tick to tell by (the
+/// review's R208-1 and R208-2, the coordinating session's ruling Q2 on it: five bins).
+fn count_stale(bins: &[AtomicU64; 5], left: Left) {
     let bin = match left {
         Left::Yielded => 0,
         Left::Blocked => 1,
         Left::Gone => 2,
         Left::Stayed => 3,
+        Left::Unmarked => 4,
     };
     if let Some(counter) = bins.get(bin) {
         count(counter, 1);
@@ -519,7 +531,7 @@ pub(crate) struct Periodic {
     pub(crate) nothing: AtomicU64,
     /// Of the looks that took nothing, those the source's word drew though it had gone stale
     /// ([`balance::periodic_stale`]; TASKS item 208), binned as [`Counts::stale`] is.
-    pub(crate) stale: [AtomicU64; 4],
+    pub(crate) stale: [AtomicU64; 5],
     /// Threads pulled, and of them those whose move left a NUMA node; the idle pull's moves that
     /// left one (`balance::Step::crosses_node`), counted here so that its own line is unchanged.
     pub(crate) pulls: AtomicU64,
@@ -550,7 +562,7 @@ pub(crate) static PERIODIC: Periodic = Periodic {
     chosen: AtomicU64::new(0),
     contended: AtomicU64::new(0),
     nothing: AtomicU64::new(0),
-    stale: [const { AtomicU64::new(0) }; 4],
+    stale: [const { AtomicU64::new(0) }; 5],
     pulls: AtomicU64::new(0),
     pulls_across_nodes: AtomicU64::new(0),
     idle_across_nodes: AtomicU64::new(0),
@@ -590,8 +602,8 @@ pub(crate) struct Own {
     /// passes over ([`balance::PassOver`]'s word; TASKS item 203). Read and written only by this
     /// processor, at its ticks.
     passed: AtomicU64,
-    /// Its pass-overs replaced before their level's next look by a look at another level that
-    /// moved nothing (`PassOver::replaced_before_due`; TASKS item 208, for TASKS item 203's
+    /// Its pass-overs replaced by a look at another level that moved nothing
+    /// (`PassOver::replaced_by`; TASKS item 208 and its review's R208-4, for TASKS item 203's
     /// review's R1).
     replaced: AtomicU64,
 }
@@ -768,14 +780,15 @@ pub(crate) fn reach(to: usize, from: u32) -> Option<(balance::Step, usize)> {
 
 /// A pull's looks drawn by a stale word ([`count_stale`]; TASKS item 208), as a report line writes
 /// them.
-struct Stale<'a>(&'a [AtomicU64; 4]);
+struct Stale<'a>(&'a [AtomicU64; 5]);
 
 impl core::fmt::Display for Stale<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let [yielded, blocked, gone, other] = self.0.each_ref().map(|bin| bin.load(Relaxed));
+        let [yielded, blocked, gone, stayed, unmarked] =
+            self.0.each_ref().map(|bin| bin.load(Relaxed));
         write!(
             f,
-            "of them, the source's word stale under its lock: after a yield {yielded}, after a block, a sleep or a wake-up's preemption {blocked}, after an exit or a move away {gone}, other {other}"
+            "of them, the source's word stale under its lock: after a yield {yielded}, after a block, a sleep or a wake-up's preemption {blocked}, after an exit or a move away {gone}, with what ran at its last tick not having left {stayed}, with no mark from its last tick {unmarked}"
         )
     }
 }
@@ -833,7 +846,7 @@ pub(crate) fn report(com1: &mut Console, tsc_hz: u64) {
     let longest = u128::from(own.longest) * 1_000_000_000 / u128::from(tsc_hz.max(1));
     let _ = writeln!(
         com1,
-        "origin-kernel: balancing: periodic pull since boot: ticks {} on the processors taking part, {} of them held back by an idle processor; busy ticks that looked {}, with a victim worth a look {}; pulls {} ({} leaving a node, {} cache-hot); looks that took nothing {} ({}), skipped as busy (a queue lock held) {}, stopped {}; moves refused {}; pass-overs replaced before their level's next look {}; threads passed over: the move would not lower the larger load {}, pinned {}, outside their hard affinity {}, moved too recently {}, cache-hot {}, not published {}; the idle pull's moves that left a node {}; its work on a busy processor's tick (budget B22, a trend; from before its own lock, the wait included): {} ns on average over the {} ticks that looked, the longest {} ns; the periodic pull withheld now: {}",
+        "origin-kernel: balancing: periodic pull since boot: ticks {} on the processors taking part, {} of them held back by an idle processor; busy ticks that looked {}, with a victim worth a look {}; pulls {} ({} leaving a node, {} cache-hot); looks that took nothing {} ({}), skipped as busy (a queue lock held) {}, stopped {}; moves refused {}; pass-overs replaced by a look at another level that moved nothing {}; threads passed over: the move would not lower the larger load {}, pinned {}, outside their hard affinity {}, moved too recently {}, cache-hot {}, not published {}; the idle pull's moves that left a node {}; its work on a busy processor's tick (budget B22, a trend; from before its own lock, the wait included): {} ns on average over the {} ticks that looked, the longest {} ns; the periodic pull withheld now: {}",
         own.ticks,
         own.held,
         own.looked,
@@ -1354,14 +1367,14 @@ fn pull_from(
         Some((candidate, placed, source.frame(candidate.slot)?))
     });
     let Some((candidate, placed, frame)) = chosen else {
-        // Whether the word that drew this look had gone stale (TASKS item 208), as `periodic_look`
-        // asks, read before the publication below replaces it; counted where the look ends as
-        // nothing.
-        let stale = element(victim.cpu)
-            .is_some_and(|word| balance::idle_stale(word.load(), load_of(from.get(), &census)))
-            .then(|| source.left_since_mark());
         // What the victim's queue holds now, so that a word gone stale stops naming it.
-        publish(from.get(), source, setup);
+        let now = published_load(from.get(), source, &census);
+        // Whether the word had gone stale (TASKS item 208), as `periodic_look` asks, read before
+        // the publication below replaces it; counted where the look ends as nothing.
+        let stale = element(victim.cpu)
+            .is_some_and(|word| balance::idle_stale(word.load(), now))
+            .then(|| source.left_since_mark());
+        publish_as(from.get(), now, setup);
         // The hold (the module documentation, "The hold"): a thread refused as cache-hot holds
         // the periodic pull back; one that found nothing but threads pins or the hard affinity
         // keep out releases it, unless an earlier look of this pass held it. One moved too
@@ -1593,13 +1606,14 @@ pub(super) fn periodic(switch: &Switch) {
     let mut owed = None;
     let look = victim.map(|victim| {
         count(&PERIODIC.chosen, 1);
-        let moved = periodic_look(switch.interrupts_off(), me, victim, setup, &mut owed);
+        let drawn = (own.load, capacity);
+        let moved = periodic_look(switch.interrupts_off(), me, victim, setup, &mut owed, drawn);
         (victim.cpu, victim.level, moved)
     });
-    let next = passed.after(due, look);
-    if passed.replaced_before_due(next, due) {
+    if passed.replaced_by(look) {
         bump(&here.replaced, 1);
     }
+    let next = passed.after(due, look);
     here.passed.store(next.word(), Relaxed);
     let work = rdtsc().saturating_sub(began);
     bump(&here.work, work);
@@ -1625,6 +1639,7 @@ fn periodic_look(
     victim: Victim,
     setup: &Setup,
     owed: &mut Option<(pinned::Trigger, CpuIndex)>,
+    drawn: (u32, u16),
 ) -> bool {
     let p = &PERIODIC;
     let to = me.index();
@@ -1700,22 +1715,20 @@ fn periodic_look(
         Some((candidate, placed, source.frame(candidate.slot)?))
     });
     let Some((candidate, placed, frame)) = chosen else {
-        // Whether the word that drew this look had gone stale (TASKS item 208): as it stands under
-        // the source's lock, under which every publication of it is made, and before the one
-        // below replaces it.
+        // What the victim's queue holds now, so that a word gone stale stops naming it.
+        let now = published_load(from.get(), source, &census);
+        // Whether the word had gone stale (TASKS item 208): as it stands under the source's lock,
+        // under which every publication of it is made, before the publication below replaces it,
+        // and weighed against the puller's load and capacity the choice used (its review's
+        // R208-3). A word republished between the choice and the lock is read in its new form,
+        // so such a look is not counted: a lower bound (R208-7).
+        let (own_load, own_capacity) = drawn;
         if element(victim.cpu).is_some_and(|word| {
-            balance::periodic_stale(
-                word.load(),
-                published_load(from.get(), source, &census),
-                mine,
-                capacity,
-                step.crosses_node,
-            )
+            balance::periodic_stale(word.load(), now, own_load, own_capacity, step.crosses_node)
         }) {
             count_stale(&p.stale, source.left_since_mark());
         }
-        // What the victim's queue holds now, so that a word gone stale stops naming it.
-        publish(from.get(), source, setup);
+        publish_as(from.get(), now, setup);
         count(&p.nothing, 1);
         return false;
     };
@@ -1799,12 +1812,15 @@ fn periodic_look(
 
 /// Publishes processor `cpu`'s census, taken under its queue's lock, which the caller holds.
 fn publish(cpu: usize, queue: &RunQueue<Placed>, setup: &Setup) {
+    publish_as(cpu, published_load(cpu, queue, &queue.census()), setup);
+}
+
+/// Publishes `load` as processor `cpu`'s word: [`published_load`] of its queue, taken under that
+/// queue's lock, which the caller holds (TASKS item 208's review, R208-6: computed once where a
+/// look also compares it).
+fn publish_as(cpu: usize, load: Load, setup: &Setup) {
     if let Some(own) = BALANCE.get(cpu) {
-        own.publish(
-            cpu,
-            published_load(cpu, queue, &queue.census()),
-            &setup.masks.crowded,
-        );
+        own.publish(cpu, load, &setup.masks.crowded);
     }
 }
 

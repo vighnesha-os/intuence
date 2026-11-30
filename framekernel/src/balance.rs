@@ -374,15 +374,14 @@ impl PassOver {
         }
     }
 
-    /// Whether `next`, what is passed over after a tick whose due levels `due` marks
-    /// ([`PassOver::after`]), replaced this pass-over before its level's next look: this one was
-    /// set at a level not due at that tick, and `next` passes over another source or level, which
-    /// only a look at another level that moved nothing sets. That is the mechanism of TASKS item
-    /// 203's review's R1, counted for TASKS item 208: a narrower level's source whose word stays
-    /// wrong can so keep a wider level from being looked at. A move ending it is not counted: the
-    /// pass-over is there until a move or its level's next look.
-    pub fn replaced_before_due(self, next: Self, due: impl Fn(usize) -> bool) -> bool {
-        self.level().is_some_and(|level| !due(level)) && next != self && next != Self::NONE
+    /// Whether the tick's look `look` ([`PassOver::after`]'s) replaced this pass-over: one is set,
+    /// and that look, at another level, moved nothing, so the pass-over becomes its. That is the
+    /// mechanism of TASKS item 203's review's R1, counted for TASKS item 208 (and its review's
+    /// R208-4): a source whose word stays wrong at a narrower level can so keep a wider level from
+    /// being looked at, whether or not the wider level was due at that tick. A look at the
+    /// pass-over's own level is its level's next look, and a move ends it: neither is counted.
+    pub fn replaced_by(self, look: Option<(u32, usize, bool)>) -> bool {
+        matches!(look, Some((_, level, false)) if self.level().is_some_and(|set| set != level))
     }
 }
 
@@ -1046,20 +1045,23 @@ mod tests {
         assert!(scaled(24, 600) > scaled(24, 1024));
     }
 
-    /// TASKS item 208: a narrower look that moved nothing, while a wider level's pass-over waits
-    /// for that level's next look, replaces it (R1's mechanism); the level's own look, a move, or
-    /// a tick with no look does not count.
+    /// TASKS item 208 and its review's R208-4: a look at another level that moved nothing replaces
+    /// a pass-over, whether its level was due or not (R1's mechanism); its own level's next look, a
+    /// move, or a tick with no look does not count.
     #[test]
-    fn a_pass_over_replaced_before_its_levels_next_look_is_counted() {
-        let node = |level: usize| level == 0;
-        let every = |_: usize| true;
+    fn a_pass_over_replaced_by_a_look_at_another_level_is_counted() {
         let wide = PassOver::of(6, 1);
-        let narrower = wide.after(node, Some((2, 0, false)));
-        assert!(wide.replaced_before_due(narrower, node));
-        assert!(!wide.replaced_before_due(wide.after(node, Some((2, 0, true))), node));
-        assert!(!wide.replaced_before_due(wide.after(node, None), node));
-        assert!(!wide.replaced_before_due(wide.after(every, Some((7, 1, false))), every));
-        assert!(!PassOver::NONE.replaced_before_due(PassOver::of(2, 0), node));
+        assert!(wide.replaced_by(Some((2, 0, false))));
+        assert!(!wide.replaced_by(Some((2, 0, true))), "a move ends it");
+        assert!(!wide.replaced_by(None), "no look");
+        assert!(
+            !wide.replaced_by(Some((7, 1, false))),
+            "its level's own look"
+        );
+        assert!(
+            !PassOver::NONE.replaced_by(Some((2, 0, false))),
+            "nothing set"
+        );
     }
 
     /// TASKS item 208: a periodic look is counted as drawn by a stale word only if the word it
@@ -1097,6 +1099,24 @@ mod tests {
         assert!(
             !periodic_stale(word, ran, 4096, 1024, false),
             "nothing drawn against a heavier puller"
+        );
+        // The review's R208-8: a word without a surplus draws nothing, a level that crosses a node
+        // needs half as much again, and the puller's capacity scales the thread's weight.
+        let alone = Load {
+            runnable: 1,
+            waiting: 0,
+            ..word
+        };
+        assert!(!periodic_stale(alone, ran, 0, 1024, false), "no surplus");
+        let near = Load { load: 2304, ..word };
+        assert!(periodic_stale(near, ran, 1024, 1024, false));
+        assert!(
+            !periodic_stale(near, ran, 1024, 1024, true),
+            "1280 is not half as much again as 1024"
+        );
+        assert!(
+            !periodic_stale(word, ran, 1024, 512, false),
+            "at half capacity the thread weighs 2048"
         );
     }
 
