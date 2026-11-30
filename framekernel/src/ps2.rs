@@ -533,7 +533,21 @@ mod tests {
 
     #[test]
     fn a_full_sentence_round_trips() {
-        // Type "Origin OS!" : Shift+o, r, i, g, i, n, space, Shift+o, Shift+s, Shift+1.
+        // Each key: the character it types, its set-1 scan code, and whether Shift is held. The
+        // expected text is these characters, so the test holds whatever they spell (TASKS item
+        // 215): Shift+letters, plain letters, a space and Shift+1.
+        const KEYS: [(char, u8, bool); 10] = [
+            ('O', 0x18, true),
+            ('r', 0x13, false),
+            ('i', 0x17, false),
+            ('g', 0x22, false),
+            ('i', 0x17, false),
+            ('n', 0x31, false),
+            (' ', 0x39, false),
+            ('O', 0x18, true),
+            ('S', 0x1F, true),
+            ('!', 0x02, true),
+        ];
         let mut bytes = std::vec::Vec::new();
         let press = |b: &mut std::vec::Vec<u8>, code: u8| {
             b.push(code);
@@ -545,16 +559,14 @@ mod tests {
             b.push(code | 0x80);
             b.push(0xAA);
         };
-        shifted(&mut bytes, 0x18); // O
-        press(&mut bytes, 0x13); // r
-        press(&mut bytes, 0x17); // i
-        press(&mut bytes, 0x22); // g
-        press(&mut bytes, 0x17); // i
-        press(&mut bytes, 0x31); // n
-        press(&mut bytes, 0x39); // space
-        shifted(&mut bytes, 0x18); // O
-        shifted(&mut bytes, 0x1F); // S
-        shifted(&mut bytes, 0x02); // !
-        assert_eq!(typed(&bytes), "Origin OS!");
+        for (_, code, shift) in KEYS {
+            if shift {
+                shifted(&mut bytes, code);
+            } else {
+                press(&mut bytes, code);
+            }
+        }
+        let expected: String = KEYS.iter().map(|&(ch, _, _)| ch).collect();
+        assert_eq!(typed(&bytes), expected);
     }
 }

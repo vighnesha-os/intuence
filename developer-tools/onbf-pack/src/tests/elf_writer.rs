@@ -187,6 +187,10 @@ pub(crate) fn text(len: usize) -> Vec<u8> {
     t
 }
 
+/// The bytes of [`TestElf::kernel`]'s read-only load. A test that checks that load's size or
+/// content takes it from here, so the check holds whatever the bytes say (TASKS item 215).
+pub(crate) const READ_ONLY_DATA: &[u8] = b"origin read-only data";
+
 impl TestElf {
     /// RX text at 0x1000 (entry), R data at 0x2000, RW data at 0x3000 with bss.
     pub(crate) fn kernel() -> Self {
@@ -194,7 +198,7 @@ impl TestElf {
             entry: 0x1000,
             loads: vec![
                 Load::new(RX, 0x1000, text(64)),
-                Load::new(R, 0x2000, b"origin read-only data".to_vec()),
+                Load::new(R, 0x2000, READ_ONLY_DATA.to_vec()),
                 Load::new(RW, 0x3000, vec![0; 64]).mem(0x100),
             ],
             extra: vec![Phdr::other(PT_GNU_STACK, RW)],

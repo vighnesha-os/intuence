@@ -710,13 +710,6 @@ pub(super) const FIXES: &[Fix] = &[
         new: "first_arg + 4..first_arg + 11], b\"origins\");\n        assert_eq!(&buf[first_arg + 11..first_arg + 16], &[0; 5]);",
         why: "the start record test's first argument and its padding",
     },
-    // The framebuffer console's glyph test reads the sample's fourth letter.
-    Fix {
-        path: "framekernel/src/fbconsole.rs",
-        old: "// Each pixel of \"O\" at column 0 and \"g\" at column 3 is the glyph's or the background.\n        for (column, ch) in [(0u32, b'O'), (3, b'g')] {",
-        new: "// Each pixel of \"O\" at column 0 and \"G\" at column 3 is the glyph's or the background.\n        for (column, ch) in [(0u32, b'O'), (3, b'G')] {",
-        why: "the framebuffer console's glyph test",
-    },
     // The UCS-2 samples, spelt in code units (contract §2.4); §10's loop is unchanged.
     Fix {
         path: "boot/uefi/src/uefi.rs",

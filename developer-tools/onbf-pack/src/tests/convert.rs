@@ -10,7 +10,8 @@ use onbf_merkle::{NoCache, Shape};
 use origin_crypto::{Sha256, Sha512};
 
 use super::elf_writer::{
-    Load, PT_DYNAMIC, PT_GNU_STACK, PT_LOAD, Phdr, R, RELATIVE, RW, RX, RawElf, TestElf, text,
+    Load, PT_DYNAMIC, PT_GNU_STACK, PT_LOAD, Phdr, R, READ_ONLY_DATA, RELATIVE, RW, RX, RawElf,
+    TestElf, text,
 };
 use super::options;
 use crate::krn::{Packed, pack, verify};
@@ -162,7 +163,7 @@ fn without_relocations() {
         placed,
         [
             (0x1000, 0x1000, 64),
-            (0x2000, 0x1000, 21),
+            (0x2000, 0x1000, READ_ONLY_DATA.len() as u64),
             (0x3000, 0x1000, 64)
         ]
     );
@@ -181,7 +182,7 @@ fn without_relocations() {
     );
     // Content is the file bytes.
     assert_eq!(k.segments[0].stored, &text(64)[..]);
-    assert_eq!(k.segments[1].stored, b"origin read-only data");
+    assert_eq!(k.segments[1].stored, READ_ONLY_DATA);
 
     // The manifest (docs/spec/ONBF-manifest-keys.md).
     let m = &k.manifest;

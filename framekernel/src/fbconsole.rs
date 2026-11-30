@@ -773,9 +773,13 @@ mod tests {
         let mut m = frame(&f);
         let cursor = Cursor::new();
         s.clear(&cursor, &mut m);
-        s.write(&cursor, &mut m, b"Origin");
-        // Each pixel of "O" at column 0 and "g" at column 3 is the glyph's or the background.
-        for (column, ch) in [(0u32, b'O'), (3, b'g')] {
+        // The expected glyphs and the bar's column come from the text written, so the test holds
+        // whatever it says (TASKS item 215).
+        let written: &[u8] = b"Origin";
+        s.write(&cursor, &mut m, written);
+        // Each pixel of the characters at columns 0 and 3 is the glyph's or the background.
+        for column in [0u32, 3] {
+            let ch = written[column as usize];
             let bitmap = font::glyph(ch);
             for y in 0..16 {
                 for x in 0..8 {
@@ -786,7 +790,7 @@ mod tests {
             }
         }
         // The rest of the cursor row is still the bar; the next row is plain background.
-        assert_eq!(m.get(6 * 8, 0), s.bar());
+        assert_eq!(m.get(written.len() as u32 * 8, 0), s.bar());
         assert_eq!(m.get(1279, 15), s.bar());
         assert_eq!(m.get(0, 16), s.background());
     }
