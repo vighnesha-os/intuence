@@ -1,8 +1,13 @@
-# The control run of TASKS item 162 (the coordinating session's ruling Q5 of 2026-11-29): this
-# file is ci.yml trimmed to its job aml-oracle, which starts only on a push to the branch
-# ci-control/t162. The run shows acpiexec's help text and its raw output on three of the oracle's
-# blocks, beside origin-aml's results, from which the comparison's parser is written. The branch is
-# one commit on claude/b12-lane-d-t162-oracle and is never merged.
+# The control runs of TASKS item 162: this file is ci.yml trimmed to its job aml-oracle, which
+# starts only on a push to the branch ci-control/t162. The branch is never merged.
+#
+# - The first run (the coordinating session's ruling Q5 of 2026-11-29) showed acpiexec's help text
+#   and its raw output on three of the oracle's blocks, from which the comparison's parser was
+#   written: the branch's first commit.
+# - The second run (ruling Q-C of 2026-11-30, on the owner's word) is the job's final form on all
+#   23 blocks: acpiexec on every block, then `cargo xtask aml-oracle compare`, which prints every
+#   disagreement and fails on each the ledger does not list, and then each block's output in the
+#   log. This commit merges claude/b12-lane-d-t162-oracle onto the first.
 #
 # GitHub's standard runners are free for this public repository, and this workflow uses nothing
 # else (§80). It has no secrets and only reads the repository.
@@ -23,8 +28,9 @@ jobs:
   # ACPICA leaves the runner: it is unpacked under RUNNER_TEMP, outside the checkout, and nothing is
   # uploaded. A disagreement is resolved from ACPI 6.6, never by matching ACPICA.
   #
-  # The first form, for the control run (ruling Q5): acpiexec's help text, and its raw output on
-  # three blocks beside origin-aml's results, from which the comparison's parser is then written.
+  # acpiexec runs on every block, and `cargo xtask aml-oracle compare` reads its output, which was
+  # learned from the first control run's log (run 46317517473), and fails on any disagreement the
+  # ledger (docs/research/2026-11-29-aml-oracle.md) does not list, with both results as ruled.
   aml-oracle:
     name: the AML interpreter against ACPICA's acpiexec (TASKS item 162)
     runs-on: ubuntu-24.04
@@ -63,30 +69,31 @@ jobs:
           test -n "$exe"
           echo "built: $exe"
           echo "ACPIEXEC=$exe" >> "$GITHUB_ENV"
-      - name: acpiexec's help text
+      - name: acpiexec on every block
+        # Its help text gives -di as not running _STA or _INI at initialization, and -dr as not
+        # repairing a method's returned value. Origin's side does neither, so the comparison is of
+        # the two interpreters alone (the coordinating session's question Q-A). Each output is
+        # kept beside its block, on the runner only.
         run: |
-          timeout 60 "$ACPIEXEC" '-?' </dev/null || echo "exit status $?"
-          timeout 60 "$ACPIEXEC" -h </dev/null || echo "exit status $?"
-          timeout 60 "$ACPIEXEC" -b help "$BLOCKS/01-data.aml" </dev/null || echo "exit status $?"
-      - name: acpiexec on three blocks, beside origin-aml's results
+          for aml in "$BLOCKS"/*.aml; do
+            stem="${aml%.aml}"
+            batch="namespace"
+            while IFS= read -r name; do
+              batch="$batch;evaluate $name"
+            done < "$stem.names"
+            timeout 120 "$ACPIEXEC" -di -dr -b "$batch" "$aml" </dev/null > "$stem.acpiexec" 2>&1 \
+              || echo "exit status $?" >> "$stem.acpiexec"
+          done
+      - name: Compare, and fail on any disagreement the ledger does not list
+        run: cargo --locked xtask aml-oracle compare "$BLOCKS"
+      - name: acpiexec's output on each block, when the comparison failed
+        if: failure()
         run: |
-          for stem in 01-data 03-namespace 04-failures; do
-            aml="$BLOCKS/$stem.aml"
-            echo "::group::$stem: origin-aml's results"
-            cat "$BLOCKS/$stem.origin"
+          for f in "$BLOCKS"/*.acpiexec; do
+            [ -e "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            cat "$f"
             echo "::endgroup::"
-            echo "::group::$stem: acpiexec -b namespace"
-            timeout 120 "$ACPIEXEC" -b namespace "$aml" </dev/null || echo "exit status $?"
-            echo "::endgroup::"
-            for verb in execute evaluate; do
-              batch="namespace"
-              while IFS= read -r name; do
-                batch="$batch;$verb $name"
-              done < "$BLOCKS/$stem.names"
-              echo "::group::$stem: acpiexec -b \"$batch\""
-              timeout 120 "$ACPIEXEC" -b "$batch" "$aml" </dev/null || echo "exit status $?"
-              echo "::endgroup::"
-            done
           done
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh
