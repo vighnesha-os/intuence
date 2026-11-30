@@ -80,12 +80,12 @@ use crate::serial::{
     Uart16550, UartRegisters,
 };
 use crate::spcr::{self, Access, Spcr, UartAddress};
-use origin_boot_info::{BootInfo, EarlyUart, Framebuffer, MemoryRegion, overlaps_ram};
-use origin_frame::addr::PhysAddr;
-use origin_frame::mmio::MmioRegion;
-use origin_frame::once::SetOnce;
-use origin_frame::port::PortRange;
-use origin_frame::sync::SpinLock;
+use origins_boot_info::{BootInfo, EarlyUart, Framebuffer, MemoryRegion, overlaps_ram};
+use origins_frame::addr::PhysAddr;
+use origins_frame::mmio::MmioRegion;
+use origins_frame::once::SetOnce;
+use origins_frame::port::PortRange;
+use origins_frame::sync::SpinLock;
 
 use crate::COM1_BASE;
 
@@ -307,10 +307,10 @@ enum Sent {
 
 /// What the screen is told when the UART goes.
 const UART_STOPPED: &[u8] =
-    b"origin-kernel: console: the UART stopped taking bytes; serial output off\n";
+    b"origins-kernel: console: the UART stopped taking bytes; serial output off\n";
 /// What the screen and the console's UART are told when the loader's UART goes.
 const LOADER_UART_STOPPED: &[u8] =
-    b"origin-kernel: console: the loader's UART stopped taking bytes; serial output there off\n";
+    b"origins-kernel: console: the loader's UART stopped taking bytes; serial output there off\n";
 
 /// The UART the loader named from the SPCR, while the console writes to it beside its own
 /// (ADR-0010 Amendment 3): its own queue, sent a section at a time like the console's UART, and
@@ -938,7 +938,7 @@ pub(crate) fn attach_framebuffer(out: &mut Console, info: &BootInfo, regions: &[
         crumb!(b"8\r\n");
         let _ = writeln!(
             out,
-            "origin-kernel: console: the loader found no framebuffer; output goes to the UART only"
+            "origins-kernel: console: the loader found no framebuffer; output goes to the UART only"
         );
         return;
     }
@@ -949,7 +949,7 @@ pub(crate) fn attach_framebuffer(out: &mut Console, info: &BootInfo, regions: &[
             crumb!(b"8\r\n");
             let _ = writeln!(
                 out,
-                "origin-kernel: console: framebuffer {}x{} at {:#x}, stride {}, red {:#x} green {:#x} blue {:#x}: {}x{} text cells, scale {}",
+                "origins-kernel: console: framebuffer {}x{} at {:#x}, stride {}, red {:#x} green {:#x} blue {:#x}: {}x{} text cells, scale {}",
                 framebuffer.width,
                 framebuffer.height,
                 framebuffer.base,
@@ -966,7 +966,7 @@ pub(crate) fn attach_framebuffer(out: &mut Console, info: &BootInfo, regions: &[
             crumb!(b"8\r\n");
             let _ = writeln!(
                 out,
-                "origin-kernel: console: framebuffer at {:#x} not used ({reason}); output goes to the UART only",
+                "origins-kernel: console: framebuffer at {:#x} not used ({reason}); output goes to the UART only",
                 framebuffer.base
             );
         }
@@ -980,7 +980,7 @@ pub(crate) fn withdraw_framebuffer(out: &mut Console) {
     // Said while the old tables still map the screen, so the reason appears on it too.
     let _ = writeln!(
         out,
-        "origin-kernel: console: the kernel's page tables cannot map the framebuffer; output goes to the UART only"
+        "origins-kernel: console: the kernel's page tables cannot map the framebuffer; output goes to the UART only"
     );
     SCREEN_WITHDRAWN.store(true, Ordering::Release);
 }
@@ -1033,7 +1033,7 @@ pub(crate) enum LoaderUart {
     /// None named.
     None,
     /// The structure fails boot info's check.
-    Refused(origin_boot_info::EarlyUartError),
+    Refused(origins_boot_info::EarlyUartError),
     /// Named, and not used: why.
     Unusable { port: u16, why: &'static str },
 }
@@ -1099,7 +1099,7 @@ impl fmt::Display for LoaderUart {
 ///
 /// The structure is checked again here (`EarlyUart::check`), the 8 ports are claimed and
 /// probed as the move's are, and the speed is set by the SPCR's own rule
-/// (`origin_spcr::line_setup`). No outcome stops the boot (ADR-0010 E5).
+/// (`origins_spcr::line_setup`). No outcome stops the boot (ADR-0010 E5).
 /// [`adopt_firmware_uart`] settles the console later, from the SPCR it reads itself.
 pub(crate) fn attach_loader_uart(info: &BootInfo) -> LoaderUart {
     let named: EarlyUart = info.early_uart;
@@ -1193,7 +1193,7 @@ fn take_over_loader_uart(out: &mut Console, spcr: &Spcr) -> bool {
     // Printed before the move, on COM1 too, so someone watching it sees where it went.
     let _ = writeln!(
         out,
-        "origin-kernel: console: the ACPI SPCR (revision {}, interface {:#x}) names a UART at {}: the console has written there since its first line, so nothing is sent again; COM1 stops",
+        "origins-kernel: console: the ACPI SPCR (revision {}, interface {:#x}) names a UART at {}: the console has written there since its first line, so nothing is sent again; COM1 stops",
         spcr.revision,
         spcr.interface,
         Named(spcr)
@@ -1227,13 +1227,13 @@ fn take_over_loader_uart(out: &mut Console, spcr: &Spcr) -> bool {
         Some(Some(taken)) => {
             let _ = writeln!(
                 out,
-                "origin-kernel: console: {taken} bytes of text went to that UART before the move, beside COM1 (cost ledger row CL46)"
+                "origins-kernel: console: {taken} bytes of text went to that UART before the move, beside COM1 (cost ledger row CL46)"
             );
         }
         Some(None) => {
             let _ = writeln!(
                 out,
-                "origin-kernel: console: the loader's UART stopped taking bytes during the move; the UART stays at I/O port {COM1_BASE:#x}"
+                "origins-kernel: console: the loader's UART stopped taking bytes during the move; the UART stays at I/O port {COM1_BASE:#x}"
             );
         }
         None => {}
@@ -1250,7 +1250,7 @@ fn take_over_loader_uart(out: &mut Console, spcr: &Spcr) -> bool {
 pub(crate) fn adopt_firmware_uart(out: &mut Console, rsdp: u64, regions: &[MemoryRegion]) {
     use core::fmt::Write as _;
     let settle = |out: &mut Console, message: fmt::Arguments<'_>| {
-        let _ = writeln!(out, "origin-kernel: console: {message}");
+        let _ = writeln!(out, "origins-kernel: console: {message}");
         crate::cpu::without_interrupts(|| {
             if let Some(sinks) = SINKS.lock().as_mut() {
                 sinks.early_open = false;
@@ -1355,7 +1355,7 @@ fn move_to(out: &mut Console, spcr: &Spcr, uart: KernelUart) {
     // Printed before the move, so someone watching the old UART sees where it went.
     let _ = writeln!(
         out,
-        "origin-kernel: console: the ACPI SPCR (revision {}, interface {:#x}) names a UART at {}: moving the console there",
+        "origins-kernel: console: the ACPI SPCR (revision {}, interface {:#x}) names a UART at {}: moving the console there",
         spcr.revision,
         spcr.interface,
         Named(spcr)
@@ -1372,7 +1372,7 @@ fn move_to(out: &mut Console, spcr: &Spcr, uart: KernelUart) {
     if stayed {
         let _ = writeln!(
             out,
-            "origin-kernel: console: the UART at {} takes no bytes; {Stays}",
+            "origins-kernel: console: the UART at {} takes no bytes; {Stays}",
             Named(spcr)
         );
         return;
@@ -1383,7 +1383,7 @@ fn move_to(out: &mut Console, spcr: &Spcr, uart: KernelUart) {
     };
     let _ = writeln!(
         out,
-        "origin-kernel: console: the UART is now at {}, {speed}; {replayed} bytes of earlier output sent to it again, {dropped} did not fit",
+        "origins-kernel: console: the UART is now at {}, {speed}; {replayed} bytes of earlier output sent to it again, {dropped} did not fit",
         Named(spcr)
     );
 }
@@ -1597,26 +1597,26 @@ impl Drop for Console {
 /// faulted inside the console. Every value that may be an address is printed as the framework
 /// tells it: an offset from the base of the sliding window it is in, never a base, in every mode
 /// (ADR-0004 Amendment 2, A6.2).
-pub(crate) fn report_exception(r: &origin_frame::trap::ExceptionReport<'_>) {
+pub(crate) fn report_exception(r: &origins_frame::trap::ExceptionReport<'_>) {
     use crate::descriptors::exception_name;
     use crate::phys::told;
     use core::fmt::Write as _;
     let mut com1 = Console::urgent();
     let _ = writeln!(
         com1,
-        "origin-kernel: exception {} ({}) at rip {}, error code {:#x}",
+        "origins-kernel: exception {} ({}) at rip {}, error code {:#x}",
         r.vector,
         exception_name(r.vector),
         told(r.rip),
         r.error_code
     );
     if r.vector == 3 {
-        let _ = writeln!(com1, "origin-kernel: breakpoint handled; resuming");
+        let _ = writeln!(com1, "origins-kernel: breakpoint handled; resuming");
         return;
     }
     let _ = writeln!(
         com1,
-        "origin-kernel: rsp {} rflags {:#x} cs {:#x} rax {} rbx {} rcx {} rdx {}",
+        "origins-kernel: rsp {} rflags {:#x} cs {:#x} rax {} rbx {} rcx {} rdx {}",
         told(r.rsp),
         r.rflags,
         r.cs,
@@ -1626,7 +1626,7 @@ pub(crate) fn report_exception(r: &origin_frame::trap::ExceptionReport<'_>) {
         told(r.rdx)
     );
     if let Some(report) = r.machine_check {
-        let _ = writeln!(com1, "origin-kernel: machine check: {report}");
+        let _ = writeln!(com1, "origins-kernel: machine check: {report}");
     }
 }
 
@@ -1660,7 +1660,7 @@ fn print_lines(out: &mut Console, id: u64) {
     for k in 0..PROOF_LINES {
         let _ = write!(
             out,
-            "origin-kernel: console: CPU {id} line {k} of {PROOF_LINES}: "
+            "origins-kernel: console: CPU {id} line {k} of {PROOF_LINES}: "
         );
         for _ in 0..PROOF_PAYLOAD {
             let _ = out.write_char(letter);
@@ -1693,7 +1693,7 @@ pub(crate) fn on_proof_interrupt() {
     if PRINT_IN_INTERRUPT.swap(false, Ordering::AcqRel) {
         let _ = writeln!(
             Console::new(),
-            "origin-kernel: console: this line comes from an interrupt handler, in the middle of the line before it"
+            "origins-kernel: console: this line comes from an interrupt handler, in the middle of the line before it"
         );
     }
 }
@@ -1715,7 +1715,7 @@ extern "sysv64" fn section_printer(_: u64) -> ! {
     let (mut uart_sections, mut sections, mut interrupts_on) = (0, 0, true);
     print_long(
         &mut Console::new(),
-        "origin-kernel: console: a line drawn by a thread: ",
+        "origins-kernel: console: a line drawn by a thread: ",
         &mut |sink, section| {
             match sink {
                 Sink::Uart => uart_sections = section,
@@ -1752,7 +1752,7 @@ fn prove_thread_line(
         && THREAD_INTERRUPTS_ON.load(Ordering::Relaxed);
     let _ = writeln!(
         com1,
-        "origin-kernel: console: a thread's line took {uart_sections} sections on the UART and {sections} on the screen with interrupts on between them{}",
+        "origins-kernel: console: a thread's line took {uart_sections} sections on the UART and {sections} on the screen with interrupts on between them{}",
         if ok { "" } else { ": console failed" }
     );
     ok
@@ -1767,7 +1767,7 @@ fn prove_thread_line(
 /// Called from the boot flow, with interrupts off, so a plain [`Console`] really cannot wait.
 fn prove_room(com1: &mut Console) -> bool {
     use core::fmt::Write as _;
-    const ROOM: &str = "origin-kernel: console: a line that had to wait for room: ";
+    const ROOM: &str = "origins-kernel: console: a line that had to wait for room: ";
     /// More than the queue can hold, however many sections are sent meanwhile.
     const MOST_LINES: u32 = 100;
     if !uart_is_on() {
@@ -1783,7 +1783,7 @@ fn prove_room(com1: &mut Console) -> bool {
         let mut out = Console::new();
         let _ = write!(
             out,
-            "origin-kernel: console: a line that cannot wait: {lines}: "
+            "origins-kernel: console: a line that cannot wait: {lines}: "
         );
         for _ in 0..PROOF_FILL {
             let _ = out.write_char('.');
@@ -1801,7 +1801,7 @@ fn prove_room(com1: &mut Console) -> bool {
     let ok = lines > 1 && waited && emptied && written > (needed + 1) as u64 * live;
     let _ = writeln!(
         com1,
-        "origin-kernel: console: {lines} lines from a writer that cannot wait filled the UART's queue; the next writer waited for room: {waited}, and when it went on the queue was empty: {emptied}{}",
+        "origins-kernel: console: {lines} lines from a writer that cannot wait filled the UART's queue; the next writer waited for room: {waited}, and when it went on the queue was empty: {emptied}{}",
         if ok { "" } else { ": console failed" }
     );
     ok
@@ -1829,7 +1829,7 @@ fn uart_is_on() -> bool {
 /// counted at the sink. QEMU's UART takes bytes instantly, so what this proves is the bound in
 /// bytes, the windows and the order: what a section costs on a real UART it cannot show.
 pub(crate) fn prove_uart_sections(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: origins_frame::trap::Pinned<'_>,
     com1: &mut Console,
 ) -> bool {
     use core::fmt::Write as _;
@@ -1841,13 +1841,13 @@ pub(crate) fn prove_uart_sections(
         if given_up != 0 {
             let _ = writeln!(
                 com1,
-                "origin-kernel: console: the UART was given up on after {given_up} polls; nothing more is sent to it, and the screen said so at once: {}",
+                "origins-kernel: console: the UART was given up on after {given_up} polls; nothing more is sent to it, and the screen said so at once: {}",
                 STOP_SHOWN_AT_ONCE.load(Ordering::Relaxed)
             );
         }
         return true;
     }
-    const PLAIN: &str = "origin-kernel: console: a line sent on the UART a section at a time: ";
+    const PLAIN: &str = "origins-kernel: console: a line sent on the UART a section at a time: ";
     // Every UART the console writes to counts: the loader's too, while it is written to (TASKS
     // item 84's review, T84-3).
     let live = with_sinks(com1.flow(), |sinks| sinks.live_uarts());
@@ -1867,7 +1867,7 @@ pub(crate) fn prove_uart_sections(
     let (mut taken_after, mut sections) = (None, 0);
     print_long(
         com1,
-        "origin-kernel: console: a line sent in sections while an interrupt waits: ",
+        "origins-kernel: console: a line sent in sections while an interrupt waits: ",
         &mut |sink, section| {
             if sink == Sink::Uart {
                 sections = section;
@@ -1883,7 +1883,7 @@ pub(crate) fn prove_uart_sections(
     let mut report_out = false;
     print_long(
         com1,
-        "origin-kernel: console: a line sent in sections with a breakpoint in the middle: ",
+        "origins-kernel: console: a line sent in sections with a breakpoint in the middle: ",
         &mut |sink, section| {
             if sink == Sink::Uart && section == BREAK_AT {
                 crate::cpu::breakpoint();
@@ -1898,7 +1898,7 @@ pub(crate) fn prove_uart_sections(
     let ok = on_the_uart && taken && handler_waited && report_out && bounded;
     let _ = writeln!(
         com1,
-        "origin-kernel: console: a line took {} sections on the UART, none over {worst_bytes} bytes (the limit is {TX_FIFO_BYTES}); an interrupt waiting at its start was taken after section {}, and its handler's line waited its turn: {handler_waited}; a whole line ({written} of {whole_line} bytes) was on the UART before its writer went on: {on_the_uart}; a report left nothing queued behind it: {report_out}{}",
+        "origins-kernel: console: a line took {} sections on the UART, none over {worst_bytes} bytes (the limit is {TX_FIFO_BYTES}); an interrupt waiting at its start was taken after section {}, and its handler's line waited its turn: {handler_waited}; a whole line ({written} of {whole_line} bytes) was on the UART before its writer went on: {on_the_uart}; a report left nothing queued behind it: {report_out}{}",
         sections + 1,
         taken_after.unwrap_or(0),
         if ok { "" } else { ": console failed" }
@@ -1913,7 +1913,7 @@ pub(crate) fn prove_uart_sections(
         let nanos = |cycles: u64| u128::from(cycles) * 1_000_000_000 / tsc_hz;
         let _ = writeln!(
             com1,
-            "origin-kernel: console: UART: {sent} sections since the timer started, {} ns with interrupts off on average and {} us at worst, and {} polls found it busy",
+            "origins-kernel: console: UART: {sent} sections since the timer started, {} ns with interrupts off on average and {} us at worst, and {} polls found it busy",
             nanos(per_section),
             micros(UART_SECTION_WORST_CYCLES.load(Ordering::Relaxed)),
             UART_BUSY_POLLS.load(Ordering::Relaxed)
@@ -1932,7 +1932,7 @@ pub(crate) fn prove_uart_sections(
 /// being drawn. Its handler prints a line from interrupt context, which must queue behind that
 /// line and leave the painting to the writer that can wait. A breakpoint in the middle of the
 /// next line tests the urgent path the same way. The sections' sizes are counted at the sink.
-pub(crate) fn prove_sections(flow: origin_frame::trap::Pinned<'_>, com1: &mut Console) -> bool {
+pub(crate) fn prove_sections(flow: origins_frame::trap::Pinned<'_>, com1: &mut Console) -> bool {
     use core::fmt::Write as _;
     if !has_screen() || !WINDOWS_ALLOWED.load(Ordering::Acquire) {
         return true;
@@ -1944,7 +1944,7 @@ pub(crate) fn prove_sections(flow: origin_frame::trap::Pinned<'_>, com1: &mut Co
     let (mut taken_after, mut sections) = (None, 0);
     print_long(
         com1,
-        "origin-kernel: console: a line drawn in sections while an interrupt waits: ",
+        "origins-kernel: console: a line drawn in sections while an interrupt waits: ",
         &mut |sink, section| {
             if sink != Sink::Screen {
                 return;
@@ -1963,7 +1963,7 @@ pub(crate) fn prove_sections(flow: origin_frame::trap::Pinned<'_>, com1: &mut Co
 
     print_long(
         com1,
-        "origin-kernel: console: a line drawn in sections with a breakpoint in the middle: ",
+        "origins-kernel: console: a line drawn in sections with a breakpoint in the middle: ",
         &mut |sink, section| {
             if sink == Sink::Screen && section == BREAK_AT {
                 crate::cpu::breakpoint();
@@ -1977,7 +1977,7 @@ pub(crate) fn prove_sections(flow: origin_frame::trap::Pinned<'_>, com1: &mut Co
     let ok = taken && handler_left_work && bounded;
     let _ = writeln!(
         com1,
-        "origin-kernel: console: a line took {} sections on the screen, none over {worst_pixels} pixels (the limit is {SECTION_PIXELS}); an interrupt made pending after its first section was taken after section {}, and its handler's line waited its turn: {handler_left_work}{}",
+        "origins-kernel: console: a line took {} sections on the screen, none over {worst_pixels} pixels (the limit is {SECTION_PIXELS}); an interrupt made pending after its first section was taken after section {}, and its handler's line waited its turn: {handler_left_work}{}",
         sections + 1,
         taken_after.unwrap_or(0),
         if ok { "" } else { ": console failed" }
@@ -1997,7 +1997,7 @@ pub(crate) fn prove_sections(flow: origin_frame::trap::Pinned<'_>, com1: &mut Co
         let nanos = |cycles: u64| u128::from(cycles) * 1_000_000_000 / tsc_hz;
         let _ = writeln!(
             com1,
-            "origin-kernel: console: framebuffer: {lines} lines drawn since the timer started, {} us of drawing each on average; one section, with interrupts off, took {} ns on average and {} us at worst",
+            "origins-kernel: console: framebuffer: {lines} lines drawn since the timer started, {} us of drawing each on average; one section, with interrupts off, took {} ns on average and {} us at worst",
             micros(per_line),
             nanos(per_section),
             micros(SECTION_WORST_CYCLES.load(Ordering::Relaxed))
@@ -2022,7 +2022,7 @@ pub(crate) fn prove(
         if crate::sched::spawn(id, printer, 0).is_err() {
             let _ = writeln!(
                 com1,
-                "origin-kernel: console: cannot spawn on CPU {id}: console failed"
+                "origins-kernel: console: cannot spawn on CPU {id}: console failed"
             );
             return false;
         }
@@ -2050,7 +2050,7 @@ pub(crate) fn prove(
     let printed = PRINTERS_DONE.load(Ordering::Acquire) == aps;
     let _ = writeln!(
         com1,
-        "origin-kernel: console: {} processors printed {PROOF_LINES} lines each at once{}",
+        "origins-kernel: console: {} processors printed {PROOF_LINES} lines each at once{}",
         cpus.len(),
         if printed { "" } else { ": console failed" }
     );

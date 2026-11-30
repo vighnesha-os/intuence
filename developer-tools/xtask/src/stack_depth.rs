@@ -1,20 +1,20 @@
-//! TASKS item 127: `cargo xtask stack-depth`, how deep Origin's loader goes on the firmware's stack
+//! TASKS item 127: `cargo xtask stack-depth`, how deep ORIGINS' loader goes on the firmware's stack
 //! before `ExitBootServices`, under QEMU, against the 128 KiB UEFI promises an image (UEFI 2.11
 //! §2.3.4).
 //!
 //! Two figures, the coordinating session's rulings Q1 to Q5:
 //! - **The paint** (the loader's `stackdepth` module): the measurement build paints the promised
 //!   stack at entry, and at the end of each of six phases says how deep the stack was written
-//!   since the last paint: Origin's frames, the firmware's (OVMF's here) inside every service the
+//!   since the last paint: ORIGINS' frames, the firmware's (OVMF's here) inside every service the
 //!   loader called, and the firmware's timer interrupt. A calibration on a known 64 KiB array
 //!   comes first, the positive control.
 //! - **The static chain** ([`chain`]): from the measurement build's link map and its disassembly,
 //!   the longest chain of the loader's own frames from `efi_main` over direct calls, with indirect
 //!   calls (into the firmware, or through a function pointer) as leaves. The paint's figure is then
-//!   split into Origin's part and the firmware's.
+//!   split into ORIGINS' part and the firmware's.
 //!
 //! The measurement build is the developer-mode loader, normal or bench, with one more flag,
-//! `--cfg origin_stack_measure` ([`CFG`]), into `target/stack-measure` ([`target`]). Its lines
+//! `--cfg origins_stack_measure` ([`CFG`]), into `target/stack-measure` ([`target`]). Its lines
 //! all say "stack measure" ([`MARKER`]): TASKS item 112's F2 refuses that text in every normal and
 //! bench image, and the rental tool in any image, and F1 holds the flag's name to [`FILES`]. No
 //! signing path takes a file from [`target`] (`bench::refuse`). It runs on demand only: neither
@@ -38,7 +38,7 @@ use crate::{
 pub(crate) const MARKER: &[u8] = b"stack measure";
 
 /// The flag's name, which only [`FILES`] may hold (F1).
-pub(crate) const CFG: &str = "origin_stack_measure";
+pub(crate) const CFG: &str = "origins_stack_measure";
 
 /// The files that may name the measurement flag, each for a reason (F1, as for the bench flag).
 pub(crate) const FILES: &[(&str, &str)] = &[
@@ -70,9 +70,9 @@ const BOOTS: usize = 3;
 const RENTED_CPU: &str = crate::CPU_IDENTITIES[1].0;
 
 /// Every line's start, and the six phases' and the summary's.
-const LINE: &str = "origin-boot: stack measure: ";
-const CALIBRATION: &str = "origin-boot: stack measure: calibration: ";
-const SUMMARY: &str = "origin-boot: stack measure: deepest before the call: ";
+const LINE: &str = "origins-boot: stack measure: ";
+const CALIBRATION: &str = "origins-boot: stack measure: calibration: ";
+const SUMMARY: &str = "origins-boot: stack measure: deepest before the call: ";
 /// What a calibration that holds ends with.
 const CALIBRATION_HOLDS: &str = ", within the 512 allowed";
 
@@ -98,7 +98,7 @@ fn flavour(bench: bool) -> PathBuf {
 
 /// Where the linker writes the measurement build's map.
 fn map_path(bench: bool) -> PathBuf {
-    flavour(bench).join("origin-boot.map")
+    flavour(bench).join("origins-boot.map")
 }
 
 /// The measurement loader: the developer-mode loader with the measurement flag, and with `bench`
@@ -590,7 +590,7 @@ fn direct_target(operands: &str) -> Option<u64> {
 /// and the `stackdepth` rules), which the normal and bench loaders do not hold: its frames, the
 /// calibration's 64 KiB among them, are left out of the chain.
 fn is_measurement(mangled: &str) -> bool {
-    mangled.contains("11origin_boot7measure") || mangled.contains("16origin_boot_uefi10stackdepth")
+    mangled.contains("12origins_boot7measure") || mangled.contains("17origins_boot_uefi10stackdepth")
 }
 
 /// Whether the function named `mangled` is a stack probe: it walks down a frame its caller is
@@ -964,13 +964,13 @@ mod tests {
 
     #[test]
     fn a_boot_is_read_from_both_uarts_and_refused_without_its_calibration() {
-        let com1 = "origin-boot: stack measure: calibration: a 65536-byte array whose lowest word is 66000 bytes below the entry RSP; the scan found 66016 bytes of the 131072 UEFI promises: 16 bytes below the array, within the 512 allowed\r\n\
-origin-boot: stack measure: P1 reading the kernel: 3000 bytes of the 131072 UEFI promises\n\
-origin-boot: stack measure: P2 verifying it: 30000 bytes of the 131072 UEFI promises\n\
-origin-boot: stack measure: P3 placing it and starting the generator: no deeper than 900 bytes (the paint's end)\n\
-origin-boot: stack measure: P4 the allocations and the framebuffer: 4000 bytes of the 131072 UEFI promises\n\
-origin-boot: stack measure: P5 the page tables and the table walks: 9000 bytes of the 131072 UEFI promises\n";
-        let com2 = "X\norigin-boot: stack measure: P6 the last lines, the last map and the mark, to the call: 5000 bytes of the 131072 UEFI promises\norigin-boot: stack measure: deepest before the call: P2, 30000 bytes of the 131072 UEFI promises\n";
+        let com1 = "origins-boot: stack measure: calibration: a 65536-byte array whose lowest word is 66000 bytes below the entry RSP; the scan found 66016 bytes of the 131072 UEFI promises: 16 bytes below the array, within the 512 allowed\r\n\
+origins-boot: stack measure: P1 reading the kernel: 3000 bytes of the 131072 UEFI promises\n\
+origins-boot: stack measure: P2 verifying it: 30000 bytes of the 131072 UEFI promises\n\
+origins-boot: stack measure: P3 placing it and starting the generator: no deeper than 900 bytes (the paint's end)\n\
+origins-boot: stack measure: P4 the allocations and the framebuffer: 4000 bytes of the 131072 UEFI promises\n\
+origins-boot: stack measure: P5 the page tables and the table walks: 9000 bytes of the 131072 UEFI promises\n";
+        let com2 = "X\norigins-boot: stack measure: P6 the last lines, the last map and the mark, to the call: 5000 bytes of the 131072 UEFI promises\norigins-boot: stack measure: deepest before the call: P2, 30000 bytes of the 131072 UEFI promises\n";
         let boot = read_boot(NORMAL, &[com1, com2]).expect("a boot");
         assert_eq!(boot.calibration_below, 16);
         assert_eq!(
@@ -999,7 +999,7 @@ origin-boot: stack measure: P5 the page tables and the table walks: 9000 bytes o
             NORMAL,
             &[
                 com1,
-                "origin-boot: stack measure: deepest before the call: P2",
+                "origins-boot: stack measure: deepest before the call: P2",
             ],
         )
         .unwrap_err();
@@ -1008,7 +1008,7 @@ origin-boot: stack measure: P5 the page tables and the table walks: 9000 bytes o
 
     #[test]
     fn the_link_map_gives_publics_by_value() {
-        let map = " origin-boot\n\n Preferred load address is 0000000140000000\n\n  Address         Publics by Value              Rva+Base               Lib:Object\n\n 0000:00000000       ___safe_se_handler_count   0000000000000000     <absolute>\n 0001:00000000       efi_main                   0000000140001000 f   origin_boot.o\n 0001:00000400       _ZN16origin_boot_uefi6kernel6verify17h0123456789abcdefE 0000000140001400 f   lib.o\n 0001:00000400       alias                      0000000140001400 f   lib.o\n";
+        let map = " origins-boot\n\n Preferred load address is 0000000140000000\n\n  Address         Publics by Value              Rva+Base               Lib:Object\n\n 0000:00000000       ___safe_se_handler_count   0000000000000000     <absolute>\n 0001:00000000       efi_main                   0000000140001000 f   origins_boot.o\n 0001:00000400       _ZN17origins_boot_uefi6kernel6verify17h0123456789abcdefE 0000000140001400 f   lib.o\n 0001:00000400       alias                      0000000140001400 f   lib.o\n";
         let symbols = map_symbols(map);
         assert_eq!(
             symbols,
@@ -1017,11 +1017,11 @@ origin-boot: stack measure: P5 the page tables and the table walks: 9000 bytes o
                 (0x1_4000_1000, "efi_main".to_string()),
                 (
                     0x1_4000_1400,
-                    "_ZN16origin_boot_uefi6kernel6verify17h0123456789abcdefE".to_string()
+                    "_ZN17origins_boot_uefi6kernel6verify17h0123456789abcdefE".to_string()
                 ),
             ]
         );
-        assert_eq!(demangle(&symbols[2].1), "origin_boot_uefi::kernel::verify");
+        assert_eq!(demangle(&symbols[2].1), "origins_boot_uefi::kernel::verify");
         assert_eq!(
             demangle("_ZN4core3fmt5write17h0123456789abcdefE"),
             "core::fmt::write"
@@ -1035,8 +1035,8 @@ origin-boot: stack measure: P5 the page tables and the table walks: 9000 bytes o
         assert_eq!(demangle("efi_main"), "efi_main");
         // v0, as the pinned toolchain mangles (TASKS item 127's first run's map).
         assert_eq!(
-            demangle("_RNvNtCs4M7Mb8By6Ar_13origin_crypto5mldsa14mldsa87_verify"),
-            "origin_crypto::mldsa::mldsa87_verify"
+            demangle("_RNvNtCs4M7Mb8By6Ar_14origins_crypto5mldsa14mldsa87_verify"),
+            "origins_crypto::mldsa::mldsa87_verify"
         );
         assert_eq!(
             demangle("_RNvMs0_NtCs8DCFvQcYz5U_11onbf_format9signatureNtB5_14SignatureBlock5parse"),
@@ -1047,16 +1047,16 @@ origin-boot: stack measure: P5 the page tables and the table walks: 9000 bytes o
             "__rustc::__rust_probestack"
         );
         // Generic arguments are not read: the name stays mangled.
-        let generic = "_RINvNtCsf2a0OcjqUyK_16origin_boot_uefi4spcr4walkNCNvCs1crPuf7B2wz_11origin_boot4bootsd_0EBO_";
+        let generic = "_RINvNtCsf2a0OcjqUyK_17origins_boot_uefi4spcr4walkNCNvCs1crPuf7B2wz_12origins_boot4bootsd_0EBO_";
         assert_eq!(demangle(generic), generic);
         assert!(is_measurement(
-            "_RNvNtCs1crPuf7B2wz_11origin_boot7measure9calibrate"
+            "_RNvNtCs1crPuf7B2wz_12origins_boot7measure9calibrate"
         ));
         assert!(is_measurement(
-            "_RNvNtCsf2a0OcjqUyK_16origin_boot_uefi10stackdepth4scan"
+            "_RNvNtCsf2a0OcjqUyK_17origins_boot_uefi10stackdepth4scan"
         ));
         assert!(!is_measurement(
-            "_RNvCs1crPuf7B2wz_11origin_boot16find_framebuffer"
+            "_RNvCs1crPuf7B2wz_12origins_boot16find_framebuffer"
         ));
         assert!(is_probe("_RNvCs5WqGp7zLRnA_7___rustc17___rust_probestack"));
     }

@@ -9,10 +9,10 @@
 //!   original length; SHA-3 hashes the previous digest; SHAKE takes the next output length from
 //!   the previous digest.
 //! - LDT: a repeated 8-byte pattern of 1 to 8 GiB, fed in pieces so that the test stays within a
-//!   modest amount of memory. `ORIGIN_KAT_SCALE` (see the crate documentation) limits it.
+//!   modest amount of memory. `ORIGINS_KAT_SCALE` (see the crate documentation) limits it.
 
 use crate::support::{GIB, data_lines, large_data_limit, same, unhex};
-use origin_crypto::{Sha3_256, Sha3_512, Sha256, Sha512, Shake128, Shake256, ShakeReader};
+use origins_crypto::{Sha3_256, Sha3_512, Sha256, Sha512, Shake128, Shake256, ShakeReader};
 
 // ---------------------------------------------------------------------------------------
 // SHA-2 and SHA-3

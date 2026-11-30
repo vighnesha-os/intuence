@@ -9,7 +9,7 @@
 §7.1 names the entry keys 1–8 but leaves four things undefined:
 - how `role` and the suite ID are encoded;
 - the statement, whose fields are written as text names, which conflicts with K1;
-- the key numbers of the Origin Key Certificate (OKC) in §7.3.
+- the key numbers of the ORIGINS Key Certificate (OKC) in §7.3.
 
 The recommendations below keep everything inside OCBOR-1 with integer keys, so one validator and one decoder style cover manifests, statements and certificates.
 
@@ -48,7 +48,7 @@ The recommendations below keep everything inside OCBOR-1 with integer keys, so o
 
 The signatures cover the **exact encoded statement bytes**. Because OCBOR-1 is canonical, a statement has exactly one encoding, so the signer and the verifier cannot disagree about what was signed.
 
-## S4. Origin Key Certificate (§7.3): an OCBOR-1 map with integer keys
+## S4. ORIGINS Key Certificate (§7.3): an OCBOR-1 map with integer keys
 
 | Key | Field | Type |
 |---|---|---|

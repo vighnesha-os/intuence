@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Asked for | The owner: "review very carefully the CLAUDE.md and design documents … Extreme highest security, performance, design, native SDK no calling of shell commands from GUI or UI. Check very carefully each and everything." |
-| Read in full | CLAUDE.md 7.1, and every line 7.2 and 7.3 changed; ADR-0001 to ADR-0015 with their amendments; `docs/spec/ONBF.md`, its errata, signature encodings and key registry; `docs/spec/OIDL.md`; the three threat models; the decision sheet (items 1–105); `TASKS.md`; the pre-merge review; `origin.kernel.oidl` and `origin.directory.oidl`; the workspace, toolchain, version and CI files |
+| Read in full | CLAUDE.md 7.1, and every line 7.2 and 7.3 changed; ADR-0001 to ADR-0015 with their amendments; `docs/spec/ONBF.md`, its errata, signature encodings and key registry; `docs/spec/OIDL.md`; the three threat models; the decision sheet (items 1–105); `TASKS.md`; the pre-merge review; `origins.kernel.oidl` and `origins.directory.oidl`; the workspace, toolchain, version and CI files |
 | Read in part | `STATUS.md` (the top and the milestone table in full, the rest trimmed); the research ledgers, where a finding rested on one; the source, where a finding had to be checked |
 | At | `land/s3-part2` at `02d9ba8` (the newest code, CLAUDE.md 7.2) and `docs/editions-device-sdk` at `a95d05b` (CLAUDE.md 7.3, ADR-0014, ADR-0015). Neither is on `main` (finding 1) |
 | How | One AI reviewer read the documents and checked each finding against the code at those commits. Three read-only sweeps by sub-reviewers covered the source tree, the build and CI, and the records. Every sweep result used below as a finding was re-read in the file first; the list of what conforms is the sweeps' own. The uncommitted edits in the worktree `editions-devices` were read with `git status` and `git diff`; nothing there was changed |
@@ -63,7 +63,7 @@ This is the owner's first requirement, and ADR-0011 states it well (N1, N2). Tod
 **Recommend,** at choke points the design already has:
 
 1. Starting a program is a named capability (say `process.launch`) on the Loader Service's interface, through OIDL's `requires` (`OIDL.md` §6).
-2. A release gate reads every first-party manifest (ONBF §6.2 `capabilities`). Only a short list may declare it: the session launcher, the shell, the terminal, developer tools. Settings, the installer, Origin Setup, the desktop and every service: never.
+2. A release gate reads every first-party manifest (ONBF §6.2 `capabilities`). Only a short list may declare it: the session launcher, the shell, the terminal, developer tools. Settings, the installer, ORIGINS Setup, the desktop and every service: never.
 3. A program without the capability is never handed the launch interface, because its launcher builds its directory from what it declared (ADR-0011 N9). The rule then holds at run time, not only in review.
 4. The base image has no command interpreter. The shell and terminal are an optional developer package (§48 already calls the terminal optional).
 5. No system library reads the environment. A child's environment is empty unless its launcher sets it. First-party services take their configuration through typed interfaces, never through arguments.
@@ -80,7 +80,7 @@ This adds gates to ADR-0011 N13 and a rule to ADR-0005 P6, so it is the owner's 
 
 At 1,000 handles a second that is 50 days. At 10,000 it is 5 days.
 
-**Why it matters.** In an SDK-first system a handle is the unit of every service call: `origin.directory`'s `connect` passes one per connection, and any service that hands out a channel or an object per request makes one or two each time. The services that churn handles fastest are the ones that must never restart, and Origin Server expects months of uptime. The cap on live handles also bounds how many files or connections one server process can hold.
+**Why it matters.** In an SDK-first system a handle is the unit of every service call: `origins.directory`'s `connect` passes one per connection, and any service that hands out a channel or an object per request makes one or two each time. The services that churn handles fastest are the ones that must never restart, and ORIGINS Server expects months of uptime. The cap on live handles also bounds how many files or connections one server process can hold.
 
 **Recommend.** Decide now, while nothing outside the tree depends on it: 64-bit handles (for example 24 bits of slot and 40 of generation). The guarantee stays and the lifetime goes. The cost is 4 bytes in `received_handle` and 8 in `start_entry`; registers are 64-bit already, and a channel message's slots are positions, not handle values, so the wire format does not change. The alternative is to let generations wrap, which weakens the guarantee to "very unlikely". This changes ADR-0005 P1 and `OIDL.md` §10 (`:451`), so it is an ABI decision for the owner (§84).
 
@@ -102,7 +102,7 @@ At 1,000 handles a second that is 50 days. At 10,000 it is 5 days.
 - **The kernel library holds code that is not a kernel's.** `framekernel/src/lib.rs` lists `base64` "for PEM and tokens" (`:26`), `json` for "config, manifests, SDK data" (`:58`), `semver` for "package dependency resolution" (`:80`), `raster` "for the UI" (`:78`), `text` "for the text engine" (`:66`), and `glob`, `editbuffer`, `deflate`, `dns`, `dhcp`, `tftp`, `tcp`, `route`, `ustar`. Twelve of these modules (4,620 lines) are named by nothing outside themselves. §81 puts this work under `networking/`, `ui/`, `runtime/` and `storage/`.
 - **Two of them have no use under accepted decisions.** On the device a manifest is OCBOR-1 (`ONBF.md` §5), so nothing there parses JSON manifests. The package path has no X.509 (ADR-0001 default 4), so nothing there reads PEM.
 - **The kernel library and the framework are under no no-panic rule.** Neither carries the lints, and neither is in the object-level check (`developer-tools/xtask/src/main.rs:120–131`), which the pre-merge review lists as open. A panic in the kernel stops a processor.
-- **The gate does not fix which files may hold `unsafe`.** `origin-frame` is 31,288 lines. Twenty files (about 12,500 lines) use `unsafe`. Fourteen (about 13,600 lines: `pci.rs`, `ivrs.rs`, `amdvi.rs`, `topology.rs`, `vtd.rs`, `acpi.rs`, `dmar.rs` and others) forbid it at the top of the module, which the compiler enforces. Seventeen (about 5,000 lines) do neither. The gate is by directory (`developer-tools/xtask/src/unsafety.rs:27`), so adding `unsafe` to one of the seventeen, or deleting a module's forbid, fails nothing.
+- **The gate does not fix which files may hold `unsafe`.** `origins-frame` is 31,288 lines. Twenty files (about 12,500 lines) use `unsafe`. Fourteen (about 13,600 lines: `pci.rs`, `ivrs.rs`, `amdvi.rs`, `topology.rs`, `vtd.rs`, `acpi.rs`, `dmar.rs` and others) forbid it at the top of the module, which the compiler enforces. Seventeen (about 5,000 lines) do neither. The gate is by directory (`developer-tools/xtask/src/unsafety.rs:27`), so adding `unsafe` to one of the seventeen, or deleting a module's forbid, fails nothing.
 
 **Why it matters.** In a framekernel everything in these crates runs in ring 0. Safe Rust removes memory errors. It does not remove logic errors or panics. ADR-0015 D4 already puts the radio stacks in user mode for exactly this reason; no rule says the same for TCP/IP, filesystems, text or drawing.
 
@@ -113,7 +113,7 @@ At 1,000 handles a second that is 50 days. At 10,000 it is 5 days.
 - Each of the three threat models covers one boundary, and each puts physical attacks, firmware and side channels out of scope (`THREAT_MODEL_SYSCALLS.md:27`, `THREAT_MODEL_IOMMU.md:26`, `THREAT_MODEL_ADDRESS_SPACES.md:25`). No document accepts those exclusions for the product. Yet §21, §58 and §65 require storage encryption, Secure Boot, a TPM and recovery keys, which exist to stop a physical attacker.
 - Speculative execution is open, with no ADR: "None: no index masking, no indirect-branch mitigation, no page-table isolation, and `IA32_ARCH_CAPABILITIES` is not read" (`THREAT_MODEL_SYSCALLS.md:100`). CLAUDE.md says only "Relevant security mitigations" (`E:CLAUDE.md:646`).
 - Rust does not help here. A bounds check is a branch, and a mispredicted branch reads out of bounds speculatively in safe code too. The kernel half, with a direct map of all memory, is in every address space, with no page-table isolation (ADR-0004 H2, H5).
-- FRED is named once, in a table of alternatives (`E:ADR-0009:151`). LASS is named nowhere. Panther Lake, the first Intel generation in scope, is the first with FRED ([Phoronix, April 2026](https://www.phoronix.com/news/Linux-7.1-Enabled-Intel-FRED), a secondary source). FRED replaces the entry path whose hazards the system-call threat model defends by hand (E3 to E5). Intel's specification has not been read for Origin; the first handoff already says to research it under §16 rather than from memory.
+- FRED is named once, in a table of alternatives (`E:ADR-0009:151`). LASS is named nowhere. Panther Lake, the first Intel generation in scope, is the first with FRED ([Phoronix, April 2026](https://www.phoronix.com/news/Linux-7.1-Enabled-Intel-FRED), a secondary source). FRED replaces the entry path whose hazards the system-call threat model defends by hand (E3 to E5). Intel's specification has not been read for ORIGINS; the first handoff already says to research it under §16 rather than from memory.
 - The model has no row for a nested NMI: one that arrives after the NMI handler has returned from an exception of its own, onto the same IST stack.
 
 **Recommend.**
@@ -131,9 +131,9 @@ At 1,000 handles a second that is 50 days. At 10,000 it is 5 days.
 
 **Why it matters.** A source that is stuck but still reports success gives predictable addresses and identifiers, and nothing refuses. One hardware source with nothing mixed in is a single point of trust. A process mapping in a loop makes a hardware draw each time.
 
-**Recommend.** Build the kernel's generator now, as a framework service: HMAC_DRBG from NIST SP 800-90A over the SHA-512 that `origin-crypto` already has, with NIST's vectors (§4, §59: an established algorithm, not a new one). Seed it from RDSEED, RDRAND and a seed the loader takes from the firmware; keep state per processor; reseed. Run SP 800-90B's repetition and proportion tests on raw draws. Move the entropy proof to Withdraw: without a healthy seed, no launch and no random placement, which already fail closed. Correct ADR-0013's row, and build or strike H3's firmware clause. Add SP 800-90A and 800-90B to §17.
+**Recommend.** Build the kernel's generator now, as a framework service: HMAC_DRBG from NIST SP 800-90A over the SHA-512 that `origins-crypto` already has, with NIST's vectors (§4, §59: an established algorithm, not a new one). Seed it from RDSEED, RDRAND and a seed the loader takes from the firmware; keep state per processor; reseed. Run SP 800-90B's repetition and proportion tests on raw draws. Move the entropy proof to Withdraw: without a healthy seed, no launch and no random placement, which already fail closed. Correct ADR-0013's row, and build or strike H3's firmware clause. Add SP 800-90A and 800-90B to §17.
 
-### 9. The monotonic clock writes one shared cache line on every read (Medium; before `origin.core`'s clock)
+### 9. The monotonic clock writes one shared cache line on every read (Medium; before `origins.core`'s clock)
 
 - Every read does a compare-exchange on one variable shared by all processors (ADR-0012 C2). The ADR measured the cost: 2 ns with one reader and 582 ns with ten on the M1 host, and "it does not scale when everything reads the clock at once" (`:107–118`).
 - User mode will read the clock through a system call (ADR-0005 C13), while ADR-0011 N8 promises "clock reads from a shared page".
@@ -173,7 +173,7 @@ Step 2 would change ADR-0012 C2, which the owner accepted as unconditional. Step
 - **The wording.** `E:CLAUDE.md:1173` says the server is administered "through the native GUI only". The same paragraph says neither edition "needs a terminal" (`:1179`), which is the real rule. "Only" leaves no place for unattended installation or for configuring many servers. Neither needs a terminal: both are SDK clients, like the command-line tools §70 already allows.
 - **Identity.** ADR-0014 S7 has the remote endpoint "carrying any SDK interface to a remote caller" (`E:ADR-0014:75`). The kernel stamps a message with the process that wrote it (ADR-0011 N9). An endpoint that relays calls is stamped as itself, so services would apply policy and audit to the endpoint, not the administrator.
 
-**Recommend.** State the rule as sufficiency: every administrative operation is in the native GUI, and none needs a terminal. Provisioning is a signed, declarative document that Origin Setup applies through the SDK, with no scripts, in the spirit of ONBF-R3. In the remote-administration ADR: each remote session is its own process under the authenticated principal, holding only that session's handles; a stated list of interfaces may be carried, not "any"; the protocol is a published one, with a hybrid key exchange (X25519 with ML-KEM-768, FIPS 203) to match the signature profile. FIPS 203 joins §17 then. The first point rewords decision item 74, so it is the owner's.
+**Recommend.** State the rule as sufficiency: every administrative operation is in the native GUI, and none needs a terminal. Provisioning is a signed, declarative document that ORIGINS Setup applies through the SDK, with no scripts, in the spirit of ONBF-R3. In the remote-administration ADR: each remote session is its own process under the authenticated principal, holding only that session's handles; a stated list of interfaces may be carried, not "any"; the protocol is a published one, with a hybrid key exchange (X25519 with ML-KEM-768, FIPS 203) to match the signature profile. FIPS 203 joins §17 then. The first point rewords decision item 74, so it is the owner's.
 
 ### 13. ADRs that §18 requires are missing or incomplete (Medium)
 
@@ -192,7 +192,7 @@ Step 2 would change ADR-0012 C2, which the owner accepted as unconditional. Step
 
 ### 15. Four statements the build makes that the code does not back (Medium; rule 14)
 
-- `origin-version.toml:21`: "The boot loader refuses a release whose number is below the stored minimum." Nothing reads `SECURITY_VERSION` outside its own crate's tests.
+- `origins-version.toml:21`: "The boot loader refuses a release whose number is below the stored minimum." Nothing reads `SECURITY_VERSION` outside its own crate's tests.
 - Every kernel manifest is packed with `cet.shstk = true` (`developer-tools/onbf-pack/src/krn.rs:234`). The loader and the kernel hold no shadow-stack code, and nothing reads the key.
 - The manifest's `flags_digest`, its record of the compiler and linker flags (§60), is the SHA-256 of an empty string: `pack_kernel` passes no `--flags` (`xtask/src/main.rs:3482–3494`; `onbf-pack/src/main.rs:255`).
 - `framekernel/frame/src/smp.rs:17–18`: "So W^X holds even while an AP starts." The trampoline's frame is written through the direct map (`:524–530`) and mapped executable at its identity address (`:533`), so the one frame is writable and executable at once until the identity mapping goes (`:365`).
@@ -205,7 +205,7 @@ ADR-0015 D6 first asked for "a clean-room process approved in an original-source
 
 **Recommend.**
 
-1. Say what the intermediate specification may hold: facts (register layouts, required sequences, timings, firmware messages), in Origin's own structure and names. No code, no identifiers, and not the reference's file or function structure.
+1. Say what the intermediate specification may hold: facts (register layouts, required sequences, timings, firmware messages), in ORIGINS' own structure and names. No code, no identifiers, and not the reference's file or function structure.
 2. Prefer references under licences compatible with MIT or Apache-2.0 (BSD, ISC, MIT, and the vendor drivers that are dual-licensed), and record a notice.
 3. Before the first such driver is published, run §6's similarity check against the files consulted, and have a person sign it off. Decision item 21 already advises legal advice on AI-written code; this is where it matters most.
 
@@ -213,7 +213,7 @@ ADR-0015 D6 first asked for "a clean-room process approved in an original-source
 
 From the records sweep; the lines quoted were re-read.
 
-- **Provenance (§6).** The ledger is 600 KB of prose, organised by task. By the sweep's count of labelled fields, 3 of its 128 entries carry all ten that §6 lists. `origin-paging` and `origin-abi` have no entry of their own. Five entries still say the licence is not chosen. Neither copy has the fields 7.3 added for reference code (`E:CLAUDE.md:244`), and the consultations already recorded (QEMU, EDK II, and two Linux files at `E:docs/research/2026-11-10-cpu-identification.md:54`) carry no licence and no gap.
+- **Provenance (§6).** The ledger is 600 KB of prose, organised by task. By the sweep's count of labelled fields, 3 of its 128 entries carry all ten that §6 lists. `origins-paging` and `origins-abi` have no entry of their own. Five entries still say the licence is not chosen. Neither copy has the fields 7.3 added for reference code (`E:CLAUDE.md:244`), and the consultations already recorded (QEMU, EDK II, and two Linux files at `E:docs/research/2026-11-10-cpu-identification.md:54`) carry no licence and no gap.
 - **Task contracts (§78).** `TASKS.md` holds results and a backlog. No task states its owner, its dependencies, its security invariants, its performance constraints or its acceptance conditions. The next task, S3-5b, is a name and nothing more (`:76`).
 - **Milestones (§82).** M0, M1 and M2 are marked done (`STATUS.md:35–38`). No record defines an exit test for any milestone. M0 is done while §10's `wcslen` test is outside the loader and CI never runs the §9 and §10 checks (finding 18).
 - **Records the directive names that do not exist:** `docs/ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/engineering/CONTEXT_PROTOCOL.md`, a hardware compatibility database, an SBOM, and `SECURITY.md`, `CODEOWNERS` and `CONTRIBUTING.md` (the last three are TASKS item 12 on the editions branch).
@@ -241,7 +241,7 @@ From the records sweep; the lines quoted were re-read.
 - **Merkle roots are SHA-256,** so collision strength is about 128 bits beneath root keys that use ML-DSA-87. This is acceptable, and should be recorded as accepted.
 - **Timer calibration tries the 8254 first** and spends about two seconds of budget where firmware has gated it (ADR-0013 F3, `:160`). Try CPUID 15h first where it reports a crystal frequency.
 - **ADR-0008's 64 processors against ADR-0014's physical servers:** sizing per-processor state at discovery becomes a precondition of the server-targets amendment.
-- **`origin.directory.oidl:15` writes `version 0.1` by hand,** though `origin-version.toml:3` calls itself the only file where a version is.
+- **`origins.directory.oidl:15` writes `version 0.1` by hand,** though `origins-version.toml:3` calls itself the only file where a version is.
 - **Records out of step:**
   - `README.md` says "There is no kernel yet".
   - `STATUS.md:29` says the trusted base "does not exist yet", four lines after `:25` says it landed.

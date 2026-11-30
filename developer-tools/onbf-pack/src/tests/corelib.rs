@@ -1,4 +1,4 @@
-//! `corelib`: `origin.core` laid out for the kernel (task S4-2; ADR-0011 Amendment 2, L2 and L4
+//! `corelib`: `origins.core` laid out for the kernel (task S4-2; ADR-0011 Amendment 2, L2 and L4
 //! to L7). A library made by hand converts, to the same files twice; and each thing that would
 //! make it more than the listed stubs, or less, is refused, one fixture each.
 
@@ -36,9 +36,9 @@ impl Library {
             soname: Some(LIBRARY),
         };
         for (name, number) in [
-            ("origin_kernel_b", 0),
-            ("origin_kernel_c", 1),
-            ("origin_kernel_a", 2),
+            ("origins_kernel_b", 0),
+            ("origins_kernel_c", 1),
+            ("origins_kernel_a", 2),
         ] {
             library.push(name, &stub(number));
         }
@@ -83,8 +83,8 @@ const RELEASE: &str =
 /// The generator's list for [`Library::good`]: three calls, in number order.
 fn listing() -> Listing {
     Listing::parse(&format!(
-        "# oidl-core-exports 1 origin.kernel\n{RELEASE}\n\
-         0 origin_kernel_b b 0.0\n1 origin_kernel_c c 0.5\n2 origin_kernel_a a 1.2\n"
+        "# oidl-core-exports 1 origins.kernel\n{RELEASE}\n\
+         0 origins_kernel_b b 0.0\n1 origins_kernel_c c 0.5\n2 origins_kernel_a a 1.2\n"
     ))
     .expect("the list reads")
 }
@@ -110,9 +110,9 @@ fn a_library_of_listed_stubs_is_laid_out_with_its_exports_and_pins() {
     assert_eq!(
         exports,
         [
-            ("origin_kernel_a", 16, (1, 2)),
-            ("origin_kernel_b", 0, (0, 0)),
-            ("origin_kernel_c", 8, (0, 5)),
+            ("origins_kernel_a", 16, (1, 2)),
+            ("origins_kernel_b", 0, (0, 0)),
+            ("origins_kernel_c", 8, (0, 5)),
         ]
     );
     // Pins by number: each stub's `syscall` is five bytes in, after the load of its number.
@@ -127,24 +127,24 @@ fn a_library_of_listed_stubs_is_laid_out_with_its_exports_and_pins() {
     }
     assert_eq!(core.release[..4], [0x00, 0x11, 0x22, 0x33]);
     // An import is written as its export's place among the names in order.
-    assert_eq!(listing().export_index("origin_kernel_a"), Some(0));
-    assert_eq!(listing().export_index("origin_kernel_c"), Some(2));
-    assert_eq!(listing().export_index("origin_kernel_d"), None);
+    assert_eq!(listing().export_index("origins_kernel_a"), Some(0));
+    assert_eq!(listing().export_index("origins_kernel_c"), Some(2));
+    assert_eq!(listing().export_index("origins_kernel_d"), None);
 }
 
 #[test]
 fn the_description_is_the_kernels_source_and_the_same_twice() {
     let core = describe(&Library::good().bytes(), &listing()).unwrap();
-    let files = core.rust("ORIGIN_CARRIED").unwrap();
+    let files = core.rust("ORIGINS_CARRIED").unwrap();
     assert_eq!(
         files,
         describe(&Library::good().bytes(), &listing())
             .unwrap()
-            .rust("ORIGIN_CARRIED")
+            .rust("ORIGINS_CARRIED")
             .unwrap()
     );
     let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["origin_core.rs", "origin_core.0.bin"]);
+    assert_eq!(names, ["origins_core.rs", "origins_core.0.bin"]);
     assert_eq!(files[1].1, core.code);
     let text = String::from_utf8(files[0].1.clone()).unwrap();
     assert!(
@@ -152,11 +152,11 @@ fn the_description_is_the_kernels_source_and_the_same_twice() {
         "{text}"
     );
     for line in [
-        "pub(crate) static ORIGIN_CORE: CoreImage = CoreImage {",
+        "pub(crate) static ORIGINS_CORE: CoreImage = CoreImage {",
         "    span: 0x1000,",
-        "    code: include_bytes!(concat!(env!(\"ORIGIN_CARRIED\"), \"/origin_core.0.bin\")),",
-        "        CoreExport { name: \"origin_kernel_a\", offset: 0x10, since: (1, 2) },",
-        "        CoreExport { name: \"origin_kernel_b\", offset: 0x0, since: (0, 0) },",
+        "    code: include_bytes!(concat!(env!(\"ORIGINS_CARRIED\"), \"/origins_core.0.bin\")),",
+        "        CoreExport { name: \"origins_kernel_a\", offset: 0x10, since: (1, 2) },",
+        "        CoreExport { name: \"origins_kernel_b\", offset: 0x0, since: (0, 0) },",
         "    pins: Pins {",
         "        b: 0x5,",
         "        c: 0xd,",
@@ -184,16 +184,16 @@ fn a_stub_with_a_second_syscall_or_none_is_refused() {
     let mut twice = Library::good();
     let mut bytes = stub(3);
     bytes.splice(7..7, [0x0F, 0x05]);
-    twice.push("origin_kernel_d", &bytes);
+    twice.push("origins_kernel_d", &bytes);
     let list = Listing::parse(&format!(
-        "# oidl-core-exports 1 origin.kernel\n{RELEASE}\n\
-         0 origin_kernel_b b 0.0\n1 origin_kernel_c c 0.5\n2 origin_kernel_a a 1.2\n3 origin_kernel_d d 0.0\n"
+        "# oidl-core-exports 1 origins.kernel\n{RELEASE}\n\
+         0 origins_kernel_b b 0.0\n1 origins_kernel_c c 0.5\n2 origins_kernel_a a 1.2\n3 origins_kernel_d d 0.0\n"
     ))
     .unwrap();
     assert_eq!(
         describe(&twice.bytes(), &list),
         Err(CoreError::Syscalls {
-            name: "origin_kernel_d".to_string(),
+            name: "origins_kernel_d".to_string(),
             found: 2
         })
     );
@@ -203,7 +203,7 @@ fn a_stub_with_a_second_syscall_or_none_is_refused() {
     refuses(
         &hidden,
         CoreError::Syscalls {
-            name: "origin_kernel_b".to_string(),
+            name: "origins_kernel_b".to_string(),
             found: 2,
         },
     );
@@ -213,7 +213,7 @@ fn a_stub_with_a_second_syscall_or_none_is_refused() {
     refuses(
         &none,
         CoreError::Syscalls {
-            name: "origin_kernel_b".to_string(),
+            name: "origins_kernel_b".to_string(),
             found: 0,
         },
     );
@@ -233,7 +233,7 @@ fn a_syscall_or_any_other_byte_outside_every_stub_is_refused() {
     refuses(
         &between,
         CoreError::Syscalls {
-            name: "origin_kernel_b".to_string(),
+            name: "origins_kernel_b".to_string(),
             found: 0,
         },
     );
@@ -257,9 +257,9 @@ fn a_syscall_across_two_adjacent_stubs_is_refused() {
         symbols: Vec::new(),
         soname: Some(LIBRARY),
     };
-    across.push("origin_kernel_b", &[0xB8, 0, 0, 0, 0, 0x0F, 0x05, 0x0F]);
-    across.push("origin_kernel_c", &[0x05, 0x0F, 0x05, 0xC3]);
-    across.push("origin_kernel_a", &stub(2));
+    across.push("origins_kernel_b", &[0xB8, 0, 0, 0, 0, 0x0F, 0x05, 0x0F]);
+    across.push("origins_kernel_c", &[0x05, 0x0F, 0x05, 0xC3]);
+    across.push("origins_kernel_a", &stub(2));
     assert_eq!(across.code[7..9], [0x0F, 0x05]);
     refuses(&across, CoreError::StraySyscall(7));
 }
@@ -405,21 +405,21 @@ fn more_or_less_than_one_code_segment_is_refused() {
 fn the_exports_are_exactly_the_listed_entry_points() {
     // One more than the list names.
     let mut more = Library::good();
-    more.push("origin_kernel_helper", &stub(9));
+    more.push("origins_kernel_helper", &stub(9));
     refuses(
         &more,
-        CoreError::Unlisted("origin_kernel_helper".to_string()),
+        CoreError::Unlisted("origins_kernel_helper".to_string()),
     );
     // One fewer.
     let mut fewer = Library::good();
     fewer.symbols.pop();
     fewer.code.truncate(16);
-    refuses(&fewer, CoreError::Missing("origin_kernel_a".to_string()));
+    refuses(&fewer, CoreError::Missing("origins_kernel_a".to_string()));
     // One twice.
     let mut twice = Library::good();
     let again = twice.symbols[0].clone();
     twice.symbols.push(again);
-    refuses(&twice, CoreError::Missing("origin_kernel_b".to_string()));
+    refuses(&twice, CoreError::Missing("origins_kernel_b".to_string()));
 }
 
 #[test]
@@ -427,7 +427,7 @@ fn an_export_that_is_not_a_public_function_inside_the_code_is_refused() {
     let wrong = |edit: fn(&mut Sym)| {
         let mut library = Library::good();
         edit(&mut library.symbols[1]);
-        refuses(&library, CoreError::Export("origin_kernel_c".to_string()));
+        refuses(&library, CoreError::Export("origins_kernel_c".to_string()));
     };
     wrong(|s| s.info = 0x11); // an object
     wrong(|s| s.info = 0x22); // a weak function
@@ -438,14 +438,14 @@ fn an_export_that_is_not_a_public_function_inside_the_code_is_refused() {
     // Two stubs that share bytes.
     let mut overlap = Library::good();
     overlap.symbols[1].value = 0x1004;
-    refuses(&overlap, CoreError::Export("origin_kernel_c".to_string()));
+    refuses(&overlap, CoreError::Export("origins_kernel_c".to_string()));
 }
 
 #[test]
-fn a_library_must_be_origin_core_with_no_entry_no_need_and_nothing_undefined() {
+fn a_library_must_be_origins_core_with_no_entry_no_need_and_nothing_undefined() {
     let mut other = Library::good();
-    other.soname = Some("origin.other");
-    refuses(&other, CoreError::Name("origin.other".to_string()));
+    other.soname = Some("origins.other");
+    refuses(&other, CoreError::Name("origins.other".to_string()));
     let mut unnamed = Library::good();
     unnamed.soname = None;
     refuses(
@@ -494,11 +494,11 @@ fn a_static_image_still_may_not_name_itself() {
 #[test]
 fn the_list_of_exports_is_read_strictly() {
     let good = format!(
-        "# oidl-core-exports 1 origin.kernel\n{RELEASE}\n0 origin_kernel_b b 0.0\n7 origin_kernel_c c 0.5\n"
+        "# oidl-core-exports 1 origins.kernel\n{RELEASE}\n0 origins_kernel_b b 0.0\n7 origins_kernel_c c 0.5\n"
     );
     let list = Listing::parse(&good).unwrap();
-    assert_eq!(list.library, "origin.kernel");
-    assert_eq!(list.symbols(), ["origin_kernel_b", "origin_kernel_c"]);
+    assert_eq!(list.library, "origins.kernel");
+    assert_eq!(list.symbols(), ["origins_kernel_b", "origins_kernel_c"]);
     assert_eq!(list.entries[1].number, 7);
     assert_eq!(list.entries[1].since, (0, 5));
     let refused = |text: &str, line: usize| {
@@ -509,29 +509,29 @@ fn the_list_of_exports_is_read_strictly() {
     };
     refused("", 1);
     refused(&good.replacen("exports 1", "exports 2", 1), 1);
-    refused(&good.replacen("origin.kernel", "", 1), 1);
+    refused(&good.replacen("origins.kernel", "", 1), 1);
     refused(&good.replacen("sha256:", "sha512:", 1), 2);
     refused(&good.replacen("0011", "001", 1), 2);
     refused(&good.replacen("0011", "00AA", 1), 2);
     refused(
-        &format!("# oidl-core-exports 1 origin.kernel\n{RELEASE}\n"),
+        &format!("# oidl-core-exports 1 origins.kernel\n{RELEASE}\n"),
         3,
     );
-    refused(&good.replacen("0 origin", "x origin", 1), 3);
-    refused(&good.replacen("0 origin", "4294967296 origin", 1), 3);
+    refused(&good.replacen("0 origins", "x origins", 1), 3);
+    refused(&good.replacen("0 origins", "4294967296 origins", 1), 3);
     refused(&good.replacen(" b 0.0", " b 0.0 more", 1), 3);
     refused(&good.replacen(" b 0.0", " b", 1), 3);
     refused(&good.replacen(" b 0.0", " b 0", 1), 3);
     refused(&good.replacen(" b 0.0", " B 0.0", 1), 3);
-    refused(&good.replacen("origin_kernel_b", "origin\"kernel", 1), 3);
+    refused(&good.replacen("origins_kernel_b", "origins\"kernel", 1), 3);
     // Numbers ascend, and no symbol or method is named twice.
-    refused(&good.replacen("7 origin", "0 origin", 1), 4);
+    refused(&good.replacen("7 origins", "0 origins", 1), 4);
     refused(
-        &good.replacen("origin_kernel_c c", "origin_kernel_b c", 1),
+        &good.replacen("origins_kernel_c c", "origins_kernel_b c", 1),
         4,
     );
     refused(
-        &good.replacen("origin_kernel_c c", "origin_kernel_c b", 1),
+        &good.replacen("origins_kernel_c c", "origins_kernel_c b", 1),
         4,
     );
 }

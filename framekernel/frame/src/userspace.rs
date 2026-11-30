@@ -39,12 +39,12 @@
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use origin_abi::Error;
-use origin_paging::{
+use origins_abi::Error;
+use origins_paging::{
     Access, AddressSpace, ENTRIES, MapError, PAGE, Table, TableMemory, Translation,
 };
-use origin_sync::shootdown::{Confirmation, Cost, Request, Rounds, Stalled};
-use origin_sync::{SpinGuard, SpinLock};
+use origins_sync::shootdown::{Confirmation, Cost, Request, Rounds, Stalled};
+use origins_sync::{SpinGuard, SpinLock};
 
 use crate::addr::PhysAddr;
 use crate::aliases::{Aliases, Mode};
@@ -855,7 +855,7 @@ impl UserSpace {
     pub fn shares_kernel_half(&self) -> bool {
         let own = self.with_state(|s| s.space.upper_half(&s.tables));
         match (own, crate::vm::kernel_half()) {
-            (Some(own), Some(fixed)) => origin_paging::same_kernel_half(&own, fixed),
+            (Some(own), Some(fixed)) => origins_paging::same_kernel_half(&own, fixed),
             _ => false,
         }
     }

@@ -13,8 +13,8 @@
 use arbitrary::{Result, Unstructured};
 use onbf_format::signature::{Entry, SignatureBlock, Suite};
 use onbf_verify::{key_id, verify_entry, verify_krn_block};
-use origin_boot_uefi::trust::STORE;
-use origin_crypto::{
+use origins_boot_uefi::trust::STORE;
+use origins_crypto::{
     MLDSA65_SIGNATURE_BYTES, MLDSA87_PUBLIC_KEY_BYTES, MLDSA87_SIGNATURE_BYTES, MlDsaError,
     ed25519_verify, mldsa65_verify, mldsa87_verify,
 };
@@ -108,7 +108,7 @@ fn entry(
                 bytes(&mut out, &id);
             }
             4 => {
-                // The chain of Origin Key Certificates: maps, at most four (§7.3, Appendix A).
+                // The chain of ORIGINS Key Certificates: maps, at most four (§7.3, Appendix A).
                 // The parser only skips a certificate's contents, so they are mostly valid
                 // OCBOR-1 bytes, and now and then an arbitrary item.
                 let n = u.int_in_range(0..=2)?;

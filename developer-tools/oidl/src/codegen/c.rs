@@ -35,7 +35,7 @@ fn fixed_c(ty: &Type) -> String {
         Type::Enum(e) => type_name(&e.library, &e.name),
         Type::Bits(b) => type_name(&b.library, &b.name),
         Type::Struct(s) => type_name(&s.library, &s.name),
-        Type::Handle(_) => "origin_handle_t".to_string(),
+        Type::Handle(_) => "origins_handle_t".to_string(),
         Type::Array(..) | Type::Vector(..) | Type::String(_) => "uint8_t".to_string(),
     }
 }
@@ -86,18 +86,18 @@ fn gen_struct(t: &mut Text, s: &Struct) {
     }
     t.shut(format!("}} {name};"));
     t.line(format!(
-        "ORIGIN_OIDL_ASSERT(sizeof({name}) == {}, \"{}.{} size\");",
+        "ORIGINS_OIDL_ASSERT(sizeof({name}) == {}, \"{}.{} size\");",
         s.size, s.library, s.name
     ));
     for field in &s.fields {
         t.line(format!(
-            "ORIGIN_OIDL_ASSERT(offsetof({name}, {}) == {}, \"{}.{}.{} offset\");",
+            "ORIGINS_OIDL_ASSERT(offsetof({name}, {}) == {}, \"{}.{}.{} offset\");",
             field.name, field.offset, s.library, s.name, field.name
         ));
     }
     if s.sized {
         t.line(format!(
-            "ORIGIN_OIDL_ASSERT(offsetof({name}, size) == 0, \"{}.{}.size offset\");",
+            "ORIGINS_OIDL_ASSERT(offsetof({name}, size) == 0, \"{}.{}.size offset\");",
             s.library, s.name
         ));
     }
@@ -182,24 +182,24 @@ fn gen_library(lib: &Library) -> String {
     t.line("extern \"C\" {");
     t.line("#endif");
     t.blank();
-    t.line("#ifndef ORIGIN_OIDL_ASSERT");
+    t.line("#ifndef ORIGINS_OIDL_ASSERT");
     t.line("#ifdef __cplusplus");
-    t.line("#define ORIGIN_OIDL_ASSERT(condition, message) static_assert(condition, message)");
-    t.line("#define ORIGIN_OIDL_NORETURN [[noreturn]]");
+    t.line("#define ORIGINS_OIDL_ASSERT(condition, message) static_assert(condition, message)");
+    t.line("#define ORIGINS_OIDL_NORETURN [[noreturn]]");
     t.line("#else");
-    t.line("#define ORIGIN_OIDL_ASSERT(condition, message) _Static_assert(condition, message)");
-    t.line("#define ORIGIN_OIDL_NORETURN _Noreturn");
+    t.line("#define ORIGINS_OIDL_ASSERT(condition, message) _Static_assert(condition, message)");
+    t.line("#define ORIGINS_OIDL_NORETURN _Noreturn");
     t.line("#endif");
     t.line("#endif");
     t.blank();
-    t.line("#ifndef ORIGIN_OIDL_HANDLE_T");
-    t.line("#define ORIGIN_OIDL_HANDLE_T");
+    t.line("#ifndef ORIGINS_OIDL_HANDLE_T");
+    t.line("#define ORIGINS_OIDL_HANDLE_T");
     t.line("/** A handle: a 64-bit name for a kernel object (ADR-0005 E1). 0 is never valid. */");
     t.line(format!(
-        "typedef uint{}_t origin_handle_t;",
+        "typedef uint{}_t origins_handle_t;",
         layout::HANDLE_BITS
     ));
-    t.line("#define ORIGIN_INVALID_HANDLE ((origin_handle_t)0)");
+    t.line("#define ORIGINS_INVALID_HANDLE ((origins_handle_t)0)");
     t.line("#endif");
     t.blank();
     for c in &lib.consts {
@@ -283,7 +283,7 @@ fn gen_library(lib: &Library) -> String {
                     let params = c_params(method).join(", ");
                     if method.never {
                         t.line(format!(
-                            "ORIGIN_OIDL_NORETURN void {prefix}_{}({params});",
+                            "ORIGINS_OIDL_NORETURN void {prefix}_{}({params});",
                             method.name
                         ));
                     } else {

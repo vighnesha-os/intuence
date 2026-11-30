@@ -15,7 +15,7 @@
 batch 9
 92 thread records ──► 93 index witness + pins ──┐
 94 FPU format check ────────────────────────────┤
-95 moves between tables (origin-sync) ──────────┼──► 96 the move + proofs ──► 98 idle pull + kick
+95 moves between tables (origins-sync) ──────────┼──► 96 the move + proofs ──► 98 idle pull + kick
 97 domains, equal capacity, new machines ───────┘                        └──► 100 affinity
                                                                           (97 feeds 98 and 100) ──► 101 records
 batch 10
@@ -156,7 +156,7 @@ not in these batches
 
 ### TASKS item 106 (P15). Hardware capacity and heat (S9's sources 1 to 3, S17's heat)
 
-- **Files:** a new `framekernel/frame/src/hfi.rs` (the table per package, its MSRs, the thermal interrupt and acknowledgement), `_CPC` through `origin-aml` and Notify 0x85 (ADR-0019), HWP's and AMD CPPC's capability registers where readable, thermal status.
+- **Files:** a new `framekernel/frame/src/hfi.rs` (the table per package, its MSRs, the thermal interrupt and acknowledgement), `_CPC` through `origins-aml` and Notify 0x85 (ADR-0019), HWP's and AMD CPPC's capability registers where readable, thermal status.
 - **Tests:** host tests against table images (a change, an "avoid" row, force idle, efficiency 255) and `_CPC` packages of revisions 2 to 4; under QEMU only the absence paths. **Hybrid placement is shown only on ADR-0009 H4's machines** (M3-6, §74), with records in `docs/hardware/records/`.
 - **Size:** 10.
 

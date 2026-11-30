@@ -659,7 +659,7 @@ fn cargo_s_aliases_are_cargo_run() {
 /// development dependencies are not among them.
 #[test]
 fn a_library_s_dependencies_are_read_from_every_table_that_reaches_it() {
-    let manifest = "[package]\nname = \"x\"\n\n[dependencies]\norigin-crypto.workspace = true\nonbf-format = { path = \"../f\" }\n\"quoted\" = \"1\"\n\n[build-dependencies]\nbuilder = \"1\"\n\n[target.'cfg(unix)'.dependencies]\nunix-only = \"1\"\n\n[target.x86_64-apple-darwin.build-dependencies]\nmac-build = \"1\"\n\n[dependencies.tabled]\npath = \"../t\"\n\n[dev-dependencies]\ntest-only = \"1\"\n\n[target.'cfg(unix)'.dev-dependencies]\nunix-test = \"1\"\n\n[lints]\nworkspace = true\n";
+    let manifest = "[package]\nname = \"x\"\n\n[dependencies]\norigins-crypto.workspace = true\nonbf-format = { path = \"../f\" }\n\"quoted\" = \"1\"\n\n[build-dependencies]\nbuilder = \"1\"\n\n[target.'cfg(unix)'.dependencies]\nunix-only = \"1\"\n\n[target.x86_64-apple-darwin.build-dependencies]\nmac-build = \"1\"\n\n[dependencies.tabled]\npath = \"../t\"\n\n[dev-dependencies]\ntest-only = \"1\"\n\n[target.'cfg(unix)'.dev-dependencies]\nunix-test = \"1\"\n\n[lints]\nworkspace = true\n";
     let found: Vec<String> = library_dependencies(manifest).into_iter().collect();
     assert_eq!(
         found,
@@ -667,7 +667,7 @@ fn a_library_s_dependencies_are_read_from_every_table_that_reaches_it() {
             "builder",
             "mac-build",
             "onbf-format",
-            "origin-crypto",
+            "origins-crypto",
             "quoted",
             "tabled",
             "unix-only"
@@ -723,7 +723,7 @@ fn a_command_line_names_no_crate_but_its_library_and_std() {
         );
         for (planted, crate_named) in [
             ("fn a() { let _ = onbf_verify::key_id; }", "onbf_verify"),
-            ("use origin_crypto::Sha256;", "origin_crypto"),
+            ("use origins_crypto::Sha256;", "origins_crypto"),
             ("extern crate onbf_format;", "onbf_format"),
             (
                 "extern crate somewhere_else as elsewhere;",

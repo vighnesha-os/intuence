@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Scope** | `claude/aml-tolerance`, `6b4c5e09..caeb1008`: point 1 ruled again (`c4e0719d`, `77121794`), G15's stated limits (`fe40b139`), the hand-over's points 2 to 5 (`1abef830`), and the answers to B5-R1 to B5-R9 (`180bc6ad` to `8be81730`, records `caeb1008`). The merge `6b4c5e09` changes nothing in `origin-aml` or the AML proof: in the paths reviewed it touches only `developer-tools/xtask/src/main.rs`, with nothing AML-related |
+| **Scope** | `claude/aml-tolerance`, `6b4c5e09..caeb1008`: point 1 ruled again (`c4e0719d`, `77121794`), G15's stated limits (`fe40b139`), the hand-over's points 2 to 5 (`1abef830`), and the answers to B5-R1 to B5-R9 (`180bc6ad` to `8be81730`, records `caeb1008`). The merge `6b4c5e09` changes nothing in `origins-aml` or the AML proof: in the paths reviewed it touches only `developer-tools/xtask/src/main.rs`, with nothing AML-related |
 | **Who reviewed** | The same AI reviewer, started by the coordinating session. No human has reviewed this code |
 | **Read** | The amendment and the note after it in `t63-g-rulings.md`; `t63-b5-answers-handover.md`, read after the code; every library, kernel and test diff of the range; `op.rs`'s operand table; the ledger's §9 G15 and stated-limit lines; ADR-0013's AML row; the committed review's Status column |
-| **What this is not** | No boot, no `check`, no 1M soak, nothing in release. `origin-aml` host tests only, in a fresh export of `caeb1008`, each run under `cargo xtask exclusive` (listed at the end). The author's 210 and 42 passing host tests are theirs; the full gates have not yet run on this tip |
+| **What this is not** | No boot, no `check`, no 1M soak, nothing in release. `origins-aml` host tests only, in a fresh export of `caeb1008`, each run under `cargo xtask exclusive` (listed at the end). The author's 210 and 42 passing host tests are theirs; the full gates have not yet run on this tip |
 | **Result** | **All nine findings are closed by their commits.** B5-R3's ruling is built, with one residual the author names. Point 1 is built right, and its two stated limits are recorded accurately, apart from the PDF page numbers. **New: 2 Low, 3 Informational.** The most important, **B5-R10**: R3's marking removes from binding *live* names that an abandoned statement made on its way, not only dropped ones. A table-level `While` abandoned on its third pass loses the binding of packages its first two passes stored in a global: reading that global then fails `NotFound`, where G1's pass would give an empty element and a report |
 
 ## Verdicts on B5-R1 to B5-R9
@@ -40,7 +40,7 @@ Checked, case by case:
 - `"AB"` into a 4-bit field: four nibble writes (1, 4, 2, 4) and `Pieces(F4, 4)`, "four writes where the row gives two", as stated.
 - `"A"`: one write of 1, its upper bits lost, as the String row says.
 
-The claim that Origin departs from ACPICA only where `Pieces` reports holds against the ledger's G15. One thing the record shows only by `F32`'s example: a string that fits a field wider than 8 bits departs from the String row too (`"AB"` into a 16-bit field is one write, 0x4241, where the row gives two, leaving 0x0042). That falls under "holds exactly only for fields of 8 bits", but is not spelled out. **The page numbers are not accurate:** B5-R13.
+The claim that ORIGINS departs from ACPICA only where `Pieces` reports holds against the ledger's G15. One thing the record shows only by `F32`'s example: a string that fits a field wider than 8 bits departs from the String row too (`"AB"` into a 16-bit field is one write, 0x4241, where the row gives two, leaving 0x0042). That falls under "holds exactly only for fields of 8 bits", but is not spelled out. **The page numbers are not accurate:** B5-R13.
 
 ## New findings
 
@@ -62,12 +62,12 @@ The claim that Origin departs from ACPICA only where `Pieces` reports holds agai
 
 All in a fresh `git archive caeb1008` at `<scratch>/b5a-copy`, with every file touched; the B5 scratch copy was removed first (its probes kept as `<scratch>/review_b5_round1.rs`). I added `firmware/acpi/aml/src/tests/review_b5a.rs` and `mod review_b5a;`. Each run, from the coordinating worktree: `cargo xtask exclusive -- sh -c 'cd <scratch>/b5a-copy && <command>'`. The first waited about 15 minutes for another session's gates to give up the machine.
 
-- `cargo test -p origin-aml --lib review_b5a -- --nocapture --test-threads=1`: 5 passed (the probes print).
+- `cargo test -p origins-aml --lib review_b5a -- --nocapture --test-threads=1`: 5 passed (the probes print).
   - Q1 as in B5-R10.
   - Q2 was a flawed probe of mine: its target was an integer, so every store failed and was abandoned. It shows nothing about the list.
   - Q3 as above, and Q4 as in B5-R12.
   - Q5: 121 limited runs, every one with its `Loaded`, as in B5-R2.
-- `cargo test -p origin-aml --lib review_b5a::q2b -- --nocapture --test-threads=1`: 1 passed, printing the figures in B5-R11. Memory used is not quoted there: after a collection it still holds the heap's high-water capacity, which the no-name control shows too.
+- `cargo test -p origins-aml --lib review_b5a::q2b -- --nocapture --test-threads=1`: 1 passed, printing the figures in B5-R11. Memory used is not quoted there: after a collection it still holds the heap's high-water capacity, which the no-name control shows too.
 
 ## Resolution
 
@@ -106,4 +106,4 @@ Control `SuppressedAsOne` is caught.
 
 **The nit: fixed, `d852444a`.** `the_skip_asks_the_host_nothing_and_reaches_no_fatal` joins `NoReport`'s list.
 
-**Host tests** under the machine's turn lock, on the tree these commits make (identical to the tree tested), 2026-11-19 13:38 UTC: `origin-aml`'s 215 passed and 1 ignored, and the kernel proof's 43 passed; formatting and both crates' Clippy are clean. The soak at a million cases, `check`, `boot-test`, `boot-matrix` with AML-1 to AML-8 and TASKS 72's harness run once, on the final tip, after your reading.
+**Host tests** under the machine's turn lock, on the tree these commits make (identical to the tree tested), 2026-11-19 13:38 UTC: `origins-aml`'s 215 passed and 1 ignored, and the kernel proof's 43 passed; formatting and both crates' Clippy are clean. The soak at a million cases, `check`, `boot-test`, `boot-matrix` with AML-1 to AML-8 and TASKS 72's harness run once, on the final tip, after your reading.

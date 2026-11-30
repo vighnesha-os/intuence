@@ -52,7 +52,7 @@
 //!   gives the pair is a stale allowance, refused. Two planted controls show it: `cargo fuzz run`
 //!   in `main.rs`, and a lone `run` inside a listed function of `fuzz.rs`.
 //! - **Ended by TASKS item 61** (2026-11-19): item 300's other case, `boot-matrix` re-running
-//!   `xtask boot-test` for each scenario with its `ORIGIN_QEMU_*` settings in the child's
+//!   `xtask boot-test` for each scenario with its `ORIGINS_QEMU_*` settings in the child's
 //!   environment, and items 310, 311 and 312's extension of it to the ten scenario commands
 //!   (`boot-x2apic`, `boot-bridge`, `boot-reserved`, `boot-legacy-free`, `boot-random`,
 //!   `boot-identity`, `boot-sparse`, `boot-many`, `boot-listed`, `boot-acpi`), each allowed
@@ -134,7 +134,7 @@
 //!   exactly, with nothing after it and Unix line endings.
 //! - False refusals, each failing closed (finding N6): a comma inside `<…>` ends a test-only item
 //!   early, so the rest of it is read as library code; G3 refuses a local identifier equal to a
-//!   crate's name (`first_program`, `origin_core`, `xtask`); `.arg("-p").arg("xtask")` is refused,
+//!   crate's name (`first_program`, `origins_core`, `xtask`); `.arg("-p").arg("xtask")` is refused,
 //!   since an option's value is read within one argument list only; and an editor's backup with an
 //!   owned name (`<name>.rs~`) that cannot be read stops `carried`.
 //! - A library that reaches the host through a crate it depends on: the dependencies are held
@@ -278,12 +278,12 @@ const LIBRARY_DEPENDENCIES: &[(&str, &[&str])] = &[
             "onbf-merkle",
             "onbf-sign",
             "onbf-verify",
-            "origin-crypto",
-            "origin-version",
+            "origins-crypto",
+            "origins-version",
         ],
     ),
-    ("developer-tools/onbf-sign", &["origin-crypto"]),
-    ("developer-tools/oidl", &["origin-crypto"]),
+    ("developer-tools/onbf-sign", &["origins-crypto"]),
+    ("developer-tools/oidl", &["origins-crypto"]),
 ];
 
 /// The crates every command line may name besides its own library.
@@ -1274,8 +1274,8 @@ fn boot_x2apic() -> Result {
     let exe = env::current_exe().map_err(|e| format!("cannot find this xtask: {e}"))?;
     for (model, leaf) in [("max,vendor=GenuineIntel", "leaf 1Fh"), ("max", "leaf 0Bh")] {
         let status = boot_test_child(&exe)
-            .env("ORIGIN_QEMU_TOPOLOGY", "x2apic")
-            .env("ORIGIN_QEMU_CPU", model)
+            .env("ORIGINS_QEMU_TOPOLOGY", "x2apic")
+            .env("ORIGINS_QEMU_CPU", model)
             .status()
             .map_err(|e| format!("cannot run boot-test: {e}"))?;
         if !status.success() {

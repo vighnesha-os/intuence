@@ -9,7 +9,7 @@
 use core::fmt::{self, Write as _};
 use std::collections::BTreeSet;
 
-use origin_crypto::Sha256;
+use origins_crypto::Sha256;
 
 use crate::layout::HANDLE_BITS;
 use crate::model::{
@@ -22,7 +22,7 @@ pub const FORMAT: &str = "oidl-fingerprint 2";
 /// The interface id of the hello (§7.7).
 pub fn interface_id(library: &str, interface: &str) -> u64 {
     let mut hash = Sha256::new();
-    hash.update(b"origin.oidl.interface.v1\0");
+    hash.update(b"origins.oidl.interface.v1\0");
     hash.update(format!("{library}.{interface}").as_bytes());
     let digest = hash.finalize();
     let mut first = [0u8; 8];

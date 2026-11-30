@@ -2,14 +2,14 @@
 //! their tests (TASKS item 160, its first step; owner item 376; CLAUDE.md §13).
 //!
 //! The parser crates deny `unwrap`, `expect`, `panic!`, indexing and unchecked arithmetic in
-//! every build but their tests. `framekernel`, `origin-frame`, `origin-paging` and the UEFI
+//! every build but their tests. `framekernel`, `origins-frame`, `origins-paging` and the UEFI
 //! loader do not yet, and a panic there stops the machine. Owner item 376 turns the lints on in
 //! stages, the first three lints, then indexing where the count allows. This command gives the
 //! counts each stage starts from, and changes nothing.
 //!
 //! - **What it runs.** Clippy, on each build `cargo xtask check` lints for a machine target
 //!   ([`CONFIGURATIONS`]): the kernel's library and binary, with the ring-3 programs it carries
-//!   built first as `check` builds them; `origin-frame`; `origin-paging` for both targets; and
+//!   built first as `check` builds them; `origins-frame`; `origins-paging` for both targets; and
 //!   the loader in its three variants. `--lib` and `--bins` only, never `--tests`, so code under
 //!   `#[cfg(test)]` is not compiled and not counted. The lints of [`LINTS`] are added as warnings
 //!   on Clippy's command line. Clippy then lints the workspace's packages the build depends on as
@@ -89,7 +89,7 @@ pub(crate) const LINTS: &[(&str, Stage)] = &[
     ("clippy::unimplemented", Stage::Counted),
 ];
 
-const PAGING_PACKAGE: &str = "origin-paging";
+const PAGING_PACKAGE: &str = "origins-paging";
 
 /// One build Clippy lints: as `cargo xtask check` lints it for its machine target.
 #[derive(Debug)]

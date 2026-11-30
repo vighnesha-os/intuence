@@ -9,7 +9,7 @@
 //! subtraction, the NTT is a fixed sequence of operations, and the rejection checks combine
 //! their results by mask before the one branch on the outcome (see the crate documentation).
 
-use origin_crypto::{Shake128, Shake256};
+use origins_crypto::{Shake128, Shake256};
 
 use crate::wipe;
 use crate::wipe_words;

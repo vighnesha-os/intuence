@@ -381,7 +381,7 @@ const HELD: u64 = 1 << 61;
 
 /// Each processor's plan, as [`Plan::to_bits`], with [`HELD`]. 0: nothing recorded.
 pub(crate) static RECORDS: PerCpu<AtomicU64> = PerCpu::new(
-    "origin_frame::speculation::RECORDS",
+    "origins_frame::speculation::RECORDS",
     AtomicU64::new(0),
     || AtomicU64::new(0),
 );
@@ -481,7 +481,7 @@ impl Default for Ledger {
 
 /// Each processor's ledger of process changes.
 pub(crate) static LEDGERS: PerCpu<Ledger> = PerCpu::new(
-    "origin_frame::speculation::LEDGERS",
+    "origins_frame::speculation::LEDGERS",
     Ledger::new(),
     Ledger::new,
 );

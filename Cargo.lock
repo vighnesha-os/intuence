@@ -6,33 +6,33 @@ version = 4
 name = "first-program"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-kernel-client",
- "origin-rt",
+ "origins-abi",
+ "origins-kernel-client",
+ "origins-rt",
 ]
 
 [[package]]
 name = "framekernel"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-acpi-tables",
- "origin-aml",
- "origin-boot-info",
- "origin-directory",
- "origin-frame",
- "origin-paging",
- "origin-spcr",
- "origin-syscalls",
- "origin-version",
+ "origins-abi",
+ "origins-acpi-tables",
+ "origins-aml",
+ "origins-boot-info",
+ "origins-directory",
+ "origins-frame",
+ "origins-paging",
+ "origins-spcr",
+ "origins-syscalls",
+ "origins-version",
 ]
 
 [[package]]
 name = "oidl"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-crypto",
+ "origins-abi",
+ "origins-crypto",
 ]
 
 [[package]]
@@ -42,16 +42,16 @@ dependencies = [
  "onbf-format",
  "onbf-merkle",
  "onbf-verify",
- "origin-boot-uefi",
- "origin-crypto",
+ "origins-boot-uefi",
+ "origins-crypto",
 ]
 
 [[package]]
 name = "onbf-format"
 version = "0.0.0"
 dependencies = [
- "origin-crypto",
- "origin-version",
+ "origins-crypto",
+ "origins-version",
 ]
 
 [[package]]
@@ -59,7 +59,7 @@ name = "onbf-merkle"
 version = "0.0.0"
 dependencies = [
  "onbf-format",
- "origin-crypto",
+ "origins-crypto",
 ]
 
 [[package]]
@@ -78,8 +78,8 @@ dependencies = [
  "onbf-merkle",
  "onbf-sign",
  "onbf-verify",
- "origin-crypto",
- "origin-version",
+ "origins-crypto",
+ "origins-version",
 ]
 
 [[package]]
@@ -90,7 +90,7 @@ version = "0.0.0"
 name = "onbf-sign"
 version = "0.0.0"
 dependencies = [
- "origin-crypto",
+ "origins-crypto",
 ]
 
 [[package]]
@@ -98,150 +98,150 @@ name = "onbf-verify"
 version = "0.0.0"
 dependencies = [
  "onbf-format",
- "origin-crypto",
+ "origins-crypto",
 ]
 
 [[package]]
-name = "origin-abi"
+name = "origins-abi"
 version = "0.0.0"
 dependencies = [
- "origin-version",
+ "origins-version",
 ]
 
 [[package]]
-name = "origin-acpi-tables"
+name = "origins-acpi-tables"
 version = "0.0.0"
 
 [[package]]
-name = "origin-aml"
-version = "0.0.0"
-dependencies = [
- "origin-acpi-tables",
-]
-
-[[package]]
-name = "origin-boot-info"
+name = "origins-aml"
 version = "0.0.0"
 dependencies = [
- "origin-spcr",
- "origin-version",
+ "origins-acpi-tables",
 ]
 
 [[package]]
-name = "origin-boot-uefi"
+name = "origins-boot-info"
+version = "0.0.0"
+dependencies = [
+ "origins-spcr",
+ "origins-version",
+]
+
+[[package]]
+name = "origins-boot-uefi"
 version = "0.0.0"
 dependencies = [
  "onbf-format",
  "onbf-merkle",
  "onbf-verify",
- "origin-acpi-tables",
- "origin-boot-info",
- "origin-crypto",
- "origin-paging",
- "origin-random",
- "origin-spcr",
- "origin-version",
+ "origins-acpi-tables",
+ "origins-boot-info",
+ "origins-crypto",
+ "origins-paging",
+ "origins-random",
+ "origins-spcr",
+ "origins-version",
 ]
 
 [[package]]
-name = "origin-core"
+name = "origins-core"
 version = "0.0.0"
 
 [[package]]
-name = "origin-crypto"
+name = "origins-crypto"
 version = "0.0.0"
 
 [[package]]
-name = "origin-directory"
+name = "origins-directory"
 version = "0.0.0"
 
 [[package]]
-name = "origin-directory-service"
+name = "origins-directory-service"
 version = "0.0.0"
 dependencies = [
- "origin-directory",
+ "origins-directory",
 ]
 
 [[package]]
-name = "origin-frame"
+name = "origins-frame"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-acpi-tables",
- "origin-boot-info",
- "origin-paging",
- "origin-random",
- "origin-sync",
+ "origins-abi",
+ "origins-acpi-tables",
+ "origins-boot-info",
+ "origins-paging",
+ "origins-random",
+ "origins-sync",
 ]
 
 [[package]]
-name = "origin-kernel-client"
+name = "origins-kernel-client"
 version = "0.0.0"
 
 [[package]]
-name = "origin-paging"
+name = "origins-paging"
 version = "0.0.0"
 dependencies = [
- "origin-boot-info",
+ "origins-boot-info",
 ]
 
 [[package]]
-name = "origin-random"
+name = "origins-random"
 version = "0.0.0"
 dependencies = [
- "origin-crypto",
+ "origins-crypto",
 ]
 
 [[package]]
-name = "origin-rt"
+name = "origins-rt"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-kernel-client",
- "origin-rt-mem",
+ "origins-abi",
+ "origins-kernel-client",
+ "origins-rt-mem",
 ]
 
 [[package]]
-name = "origin-rt-mem"
+name = "origins-rt-mem"
 version = "0.0.0"
 
 [[package]]
-name = "origin-spcr"
+name = "origins-spcr"
 version = "0.0.0"
 dependencies = [
- "origin-acpi-tables",
+ "origins-acpi-tables",
 ]
 
 [[package]]
-name = "origin-sync"
+name = "origins-sync"
 version = "0.0.0"
 
 [[package]]
-name = "origin-syscalls"
-version = "0.0.0"
-dependencies = [
- "origin-abi",
-]
-
-[[package]]
-name = "origin-test-reserved-memory"
+name = "origins-syscalls"
 version = "0.0.0"
 dependencies = [
- "origin-boot-uefi",
- "origin-frame",
+ "origins-abi",
 ]
 
 [[package]]
-name = "origin-version"
+name = "origins-test-reserved-memory"
+version = "0.0.0"
+dependencies = [
+ "origins-boot-uefi",
+ "origins-frame",
+]
+
+[[package]]
+name = "origins-version"
 version = "0.0.0"
 
 [[package]]
 name = "pin-program"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-kernel-client",
- "origin-rt",
+ "origins-abi",
+ "origins-kernel-client",
+ "origins-rt",
 ]
 
 [[package]]
@@ -254,9 +254,9 @@ dependencies = [
  "onbf-merkle",
  "onbf-nversion",
  "onbf-pack",
- "origin-aml",
- "origin-boot-info",
- "origin-crypto",
- "origin-test-reserved-memory",
- "origin-version",
+ "origins-aml",
+ "origins-boot-info",
+ "origins-crypto",
+ "origins-test-reserved-memory",
+ "origins-version",
 ]

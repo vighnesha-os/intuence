@@ -47,7 +47,7 @@ pub use shape::Shape;
 pub use tree::{build, root, verify_tree};
 pub use verify::{NoCache, TrustCache, verify_block};
 
-use origin_crypto::Sha256;
+use origins_crypto::Sha256;
 
 /// Data block and hash block size.
 pub const BLOCK_SIZE: usize = 4096;

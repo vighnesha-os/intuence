@@ -2,7 +2,7 @@
 
 use core::ops::Range;
 
-use origin_crypto::Sha256;
+use origins_crypto::Sha256;
 
 use crate::{
     BLOCK_SIZE, Error, HASH_SIZE, HASHES_PER_BLOCK, MAX_LEVELS, Shape, ZEROS, leaf_hash,

@@ -1,4 +1,6 @@
 # ORIGIN OS — DEFINITIVE PRODUCTION ENGINEERING DIRECTIVE
+
+> The product has been called ORIGINS since 2026-11-30 (decision items 423 and 424). This archived revision keeps the old name as it was written.
 ## Version 7.4 — Original-Source, Rust 1.99.1, Research-Verified Operating System
 
 **Product:** Origin OS, in two editions of one release: Origin Desktop and Origin Server  

@@ -34,18 +34,18 @@ fn the_proof_process_constructors_are_found_as_paths_and_definitions() {
 #[test]
 fn the_call_numbers_are_found_as_a_path_and_in_a_group() {
     for text in [
-        "use origin_abi::syscall as sys;",
-        "let n = origin_abi::syscall::DEBUG_REPORT;",
-        "use origin_abi::{Error, syscall};",
-        "use origin_abi::{start::{self, role}, syscall as numbers};",
+        "use origins_abi::syscall as sys;",
+        "let n = origins_abi::syscall::DEBUG_REPORT;",
+        "use origins_abi::{Error, syscall};",
+        "use origins_abi::{start::{self, role}, syscall as numbers};",
     ] {
         assert!(names_call_numbers(&lex::tokens(text)), "{text}");
     }
     for text in [
-        "use origin_abi::start::role;",
-        "use origin_abi::{Error, start};",
-        "// origin_abi::syscall holds the numbers",
-        "use origin_kernel_client::origin_kernel::kernel::client; client::thread_exit(0);",
+        "use origins_abi::start::role;",
+        "use origins_abi::{Error, start};",
+        "// origins_abi::syscall holds the numbers",
+        "use origins_kernel_client::origins_kernel::kernel::client; client::thread_exit(0);",
     ] {
         assert!(!names_call_numbers(&lex::tokens(text)), "{text}");
     }
@@ -114,9 +114,9 @@ fn the_framework_thread_exit_is_found_as_a_path_and_in_a_group() {
     for text in [
         "cpu::thread_exit()",
         "crate::cpu::thread_exit()",
-        "origin_frame::cpu :: thread_exit()",
+        "origins_frame::cpu :: thread_exit()",
         "use crate::cpu::thread_exit;",
-        "use origin_frame::cpu::{self, thread_exit};",
+        "use origins_frame::cpu::{self, thread_exit};",
         "use crate::cpu::{rdtsc, {thread_exit as leave}};",
     ] {
         assert!(names_thread_exit(&lex::tokens(text)), "{text}");

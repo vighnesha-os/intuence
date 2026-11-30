@@ -442,24 +442,24 @@ fn the_fingerprint_is_pinned() {
 
 #[test]
 fn interface_ids_differ_by_name_and_are_stable() {
-    let a = fingerprint::interface_id("origin.fixture.echo", "echo");
-    let b = fingerprint::interface_id("origin.fixture.echo", "other");
-    let c = fingerprint::interface_id("origin.fixture.calls", "echo");
+    let a = fingerprint::interface_id("origins.fixture.echo", "echo");
+    let b = fingerprint::interface_id("origins.fixture.echo", "other");
+    let c = fingerprint::interface_id("origins.fixture.calls", "echo");
     assert_ne!(a, b);
     assert_ne!(a, c);
-    assert_eq!(a, fingerprint::interface_id("origin.fixture.echo", "echo"));
+    assert_eq!(a, fingerprint::interface_id("origins.fixture.echo", "echo"));
 }
 
 /// The shipped definitions, compiled against the real versions file.
 fn shipped() -> crate::model::Compilation {
     let inputs = [
         (
-            "origin.kernel.oidl",
-            include_str!("../../../../sdk/interfaces/origin.kernel.oidl"),
+            "origins.kernel.oidl",
+            include_str!("../../../../sdk/interfaces/origins.kernel.oidl"),
         ),
         (
-            "origin.directory.oidl",
-            include_str!("../../../../sdk/interfaces/origin.directory.oidl"),
+            "origins.directory.oidl",
+            include_str!("../../../../sdk/interfaces/origins.directory.oidl"),
         ),
     ]
     .iter()
@@ -470,7 +470,7 @@ fn shipped() -> crate::model::Compilation {
     .collect::<Vec<_>>();
     compile(
         &inputs,
-        Some(include_str!("../../../../origin-version.toml")),
+        Some(include_str!("../../../../origins-version.toml")),
     )
     .expect("valid")
 }
@@ -506,12 +506,12 @@ fn the_description_records_the_handle_width_the_generator_emits() {
     let files = crate::codegen::generate(&comp);
     let header = files
         .iter()
-        .find(|f| f.path == "c/origin/kernel.h")
+        .find(|f| f.path == "c/origins/kernel.h")
         .expect("the kernel's header");
     assert!(
         header
             .text
-            .contains(&format!("typedef uint{HANDLE_BITS}_t origin_handle_t;"))
+            .contains(&format!("typedef uint{HANDLE_BITS}_t origins_handle_t;"))
     );
 }
 
@@ -599,12 +599,12 @@ fn a_lock_finding_reads_as_the_command_line_prints_it() {
 #[test]
 fn only_keeps_the_library_asked_for() {
     let comp = shipped();
-    let only = comp.only("origin.directory").unwrap();
+    let only = comp.only("origins.directory").unwrap();
     assert_eq!(only.libraries.len(), 1);
-    assert_eq!(only.libraries[0].name, "origin.directory");
+    assert_eq!(only.libraries[0].name, "origins.directory");
     assert_eq!(
-        comp.only("origin.nothing"),
-        Err("origin.nothing is not among the definitions given".to_string())
+        comp.only("origins.nothing"),
+        Err("origins.nothing is not among the definitions given".to_string())
     );
 }
 
@@ -634,8 +634,8 @@ fn every_output_is_its_generators_files() {
         codegen::generate_server(&comp)
     );
     assert_eq!(
-        codegen::generate_output(&comp, &Output::Library("origin.directory".into())).unwrap(),
-        codegen::generate_library(&comp, "origin.directory").unwrap()
+        codegen::generate_output(&comp, &Output::Library("origins.directory".into())).unwrap(),
+        codegen::generate_library(&comp, "origins.directory").unwrap()
     );
-    assert!(codegen::generate_output(&comp, &Output::Library("origin.kernel".into())).is_err());
+    assert!(codegen::generate_output(&comp, &Output::Library("origins.kernel".into())).is_err());
 }

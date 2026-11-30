@@ -1,4 +1,4 @@
-//! The kernel's PCIe configuration-space parsers and decisions (`origin_frame::pci`, reached as
+//! The kernel's PCIe configuration-space parsers and decisions (`origins_frame::pci`, reached as
 //! `framekernel::pci`; CLAUDE.md §32, §58; ADR-0007 I12), fed configuration space a device
 //! presents (TASKS item 153, the device parsers), in the order the bring-up
 //! (`framekernel/src/pcie.rs`) takes them.
@@ -64,7 +64,7 @@ use framekernel::pci::{
     self, Address, Bar, BarKind, BarRefusal, ConfigSpace, Device, Ecam, Function, LAPIC_BASE,
     LAPIC_SPAN, MAX_BAR_SIZE, McfgError, register,
 };
-use origin_boot_info::MemoryRegion;
+use origins_boot_info::MemoryRegion;
 use std::ops::{ControlFlow, RangeInclusive};
 
 /// The most functions an input describes.
@@ -420,7 +420,7 @@ fn sized(values: &[u32; 6], readback: &[u32; 6], count: u8) -> [Option<Bar>; 6] 
 }
 
 /// Whether `[base, base + bytes)` touches memory that is RAM: every region kind but Reserved
-/// (2), MMIO (5), firmware memory of another use (17) and kinds `origin-boot-info` does not
+/// (2), MMIO (5), firmware memory of another use (17) and kinds `origins-boot-info` does not
 /// know (ADR-0002 B4), and not an empty region.
 fn touches_ram(regions: &[MemoryRegion], base: u64, bytes: u64) -> bool {
     let end = u128::from(base) + u128::from(bytes);

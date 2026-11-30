@@ -26,7 +26,7 @@ use crate::vm;
 /// has located those structures and recorded them as never lent (TASKS item 71), and a range that
 /// overlaps one is refused, wherever it was named from, the middle of the FACS included. Before
 /// lending, the first four bytes are also copied and compared with
-/// `origin_acpi_tables::CHANGES_AFTER_BOOT`, so a structure the tables did not lead to is refused
+/// `origins_acpi_tables::CHANGES_AFTER_BOOT`, so a structure the tables did not lead to is refused
 /// by its signature (the review's addendum, N3). Its reader copies it instead.
 pub fn bytes(addr: u64, len: usize) -> Result<&'static [u8], &'static str> {
     let Some(end) = addr.checked_add(len as u64).filter(|_| addr != 0) else {
@@ -53,7 +53,7 @@ fn guard(addr: u64, end: u64, len: usize) -> Result<(), &'static str> {
     }
     if let Some(mut signature) = (len >= 4).then_some([0u8; 4]) {
         copy(addr, &mut signature)?;
-        if origin_acpi_tables::CHANGES_AFTER_BOOT.contains(&&signature) {
+        if origins_acpi_tables::CHANGES_AFTER_BOOT.contains(&&signature) {
             return Err("the firmware changes it after boot: copy it, never lend it");
         }
     }

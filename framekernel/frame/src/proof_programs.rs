@@ -7,8 +7,8 @@
 
 use core::arch::global_asm;
 
-use origin_abi::{Error, signals, syscall as sys};
-use origin_paging::PAGE;
+use origins_abi::{Error, signals, syscall as sys};
+use origins_paging::PAGE;
 
 /// The read/write scratch memory of every proof process: these programs use it at fixed
 /// addresses.

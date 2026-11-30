@@ -1,7 +1,7 @@
 # The fuzz harnesses' library (TASKS item 144): input writers, the AML host and the oracle.
 # Host-only, in the fuzz workspace (`tests/fuzz/Cargo.toml`); nothing that ships depends on it.
 [package]
-name = "origin-fuzz-harness"
+name = "origins-fuzz-harness"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
@@ -17,12 +17,12 @@ framekernel = { path = "../../../framekernel" }
 onbf-format = { path = "../../../runtime/onbf/format" }
 onbf-merkle = { path = "../../../runtime/onbf/merkle" }
 onbf-verify = { path = "../../../runtime/onbf/verify" }
-origin-acpi-tables = { path = "../../../firmware/acpi/tables" }
-origin-aml = { path = "../../../firmware/acpi/aml" }
-origin-boot-info = { path = "../../../boot/info" }
+origins-acpi-tables = { path = "../../../firmware/acpi/tables" }
+origins-aml = { path = "../../../firmware/acpi/aml" }
+origins-boot-info = { path = "../../../boot/info" }
 # The loader's library, with the test kernel key in its trust store, so the signature path
 # runs against a key a fuzzed block can name (`boot/uefi/src/trust.rs`).
-origin-boot-uefi = { path = "../../../boot/uefi", features = ["test-trust-store"] }
-origin-crypto = { path = "../../../security/crypto" }
+origins-boot-uefi = { path = "../../../boot/uefi", features = ["test-trust-store"] }
+origins-crypto = { path = "../../../security/crypto" }
 # The SPCR's parser, fed directly (TASKS item 153).
-origin-spcr = { path = "../../../firmware/acpi/spcr" }
+origins-spcr = { path = "../../../firmware/acpi/spcr" }

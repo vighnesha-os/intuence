@@ -167,14 +167,14 @@ mod tests {
     #[test]
     fn the_expected_warning_and_its_summaries_are_dropped() {
         let mut input = vec![
-            "   Compiling origin-version v0.0.0 (/w/runtime/version)",
-            "   Compiling origin-sync v0.0.0 (/w/framekernel/frame/sync)",
+            "   Compiling origins-version v0.0.0 (/w/runtime/version)",
+            "   Compiling origins-sync v0.0.0 (/w/framekernel/frame/sync)",
         ];
         input.extend(BLOCK);
         input.extend([
-            "   Compiling origin-syscalls v0.0.0 (/w/framekernel/syscalls)",
-            "warning: `origin-version` (lib) generated 1 warning",
-            "warning: `origin-sync` (lib) generated 1 warning (1 duplicate)",
+            "   Compiling origins-syscalls v0.0.0 (/w/framekernel/syscalls)",
+            "warning: `origins-version` (lib) generated 1 warning",
+            "warning: `origins-sync` (lib) generated 1 warning (1 duplicate)",
             "warning: `framekernel` (bin \"framekernel\") generated 1 warning (1 duplicate)",
             "    Finished `release` profile [optimized] target(s) in 9.87s",
         ]);
@@ -182,9 +182,9 @@ mod tests {
         assert_eq!(
             out,
             [
-                "   Compiling origin-version v0.0.0 (/w/runtime/version)",
-                "   Compiling origin-sync v0.0.0 (/w/framekernel/frame/sync)",
-                "   Compiling origin-syscalls v0.0.0 (/w/framekernel/syscalls)",
+                "   Compiling origins-version v0.0.0 (/w/runtime/version)",
+                "   Compiling origins-sync v0.0.0 (/w/framekernel/frame/sync)",
+                "   Compiling origins-syscalls v0.0.0 (/w/framekernel/syscalls)",
                 "    Finished `release` profile [optimized] target(s) in 9.87s",
             ]
         );
@@ -202,12 +202,12 @@ mod tests {
     fn another_warning_and_every_later_summary_pass_through() {
         let mut input: Vec<&str> = BLOCK.to_vec();
         input.extend([
-            "warning: `origin-version` (lib) generated 1 warning",
+            "warning: `origins-version` (lib) generated 1 warning",
             "warning: unused variable: `x`",
             " --> framekernel/src/lib.rs:1:5",
             "",
             "warning: `framekernel` (lib) generated 1 warning",
-            "warning: `origin-sync` (lib) generated 1 warning (1 duplicate)",
+            "warning: `origins-sync` (lib) generated 1 warning (1 duplicate)",
         ]);
         let (out, dropped) = run(&input);
         assert_eq!(
@@ -217,7 +217,7 @@ mod tests {
                 " --> framekernel/src/lib.rs:1:5",
                 "",
                 "warning: `framekernel` (lib) generated 1 warning",
-                "warning: `origin-sync` (lib) generated 1 warning (1 duplicate)",
+                "warning: `origins-sync` (lib) generated 1 warning (1 duplicate)",
             ]
         );
         assert_eq!(
@@ -234,7 +234,7 @@ mod tests {
     #[test]
     fn other_counts_and_summaries_without_the_warning_pass_through() {
         let (out, dropped) = run(&[
-            "warning: `origin-sync` (lib) generated 1 warning",
+            "warning: `origins-sync` (lib) generated 1 warning",
             "warning: `framekernel` (lib) generated 2 warnings (1 duplicate)",
         ]);
         assert_eq!(out.len(), 2);
@@ -265,7 +265,7 @@ mod tests {
     fn colour_codes_are_ignored_when_matching() {
         let header = "\u{1b}[0m\u{1b}[1m\u{1b}[33mwarning\u{1b}[0m\u{1b}[0m\u{1b}[1m: unknown and unstable feature specified for `-Ctarget-feature`: `harden-sls-ret`\u{1b}[0m";
         let pipe = "\u{1b}[0m  \u{1b}[0m\u{1b}[0m\u{1b}[1m\u{1b}[38;5;12m|\u{1b}[0m";
-        let summary = "\u{1b}[1m\u{1b}[33mwarning\u{1b}[0m\u{1b}[1m:\u{1b}[0m `origin-abi` (lib) generated 1 warning (1 duplicate)";
+        let summary = "\u{1b}[1m\u{1b}[33mwarning\u{1b}[0m\u{1b}[1m:\u{1b}[0m `origins-abi` (lib) generated 1 warning (1 duplicate)";
         let mut input = vec![header, pipe];
         input.extend(&BLOCK[2..]);
         input.push(summary);

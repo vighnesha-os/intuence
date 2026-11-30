@@ -505,7 +505,7 @@ impl core::fmt::Display for HeatClause<'_> {
 /// index numbers among the packages found.
 #[cfg(target_os = "none")]
 pub(crate) static SLOTS: crate::percpu::PerCpu<kernel::Slot> = crate::percpu::PerCpu::new(
-    "origin_frame::hfi::SLOTS",
+    "origins_frame::hfi::SLOTS",
     kernel::Slot::new(),
     kernel::Slot::new,
 );

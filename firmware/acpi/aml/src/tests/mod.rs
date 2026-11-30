@@ -1,5 +1,5 @@
 //! The tests: a host that models region memory and keeps a fake clock, the encoder, and the
-//! tables checked by `origin-acpi-tables`, as the interpreter's callers check them.
+//! tables checked by `origins-acpi-tables`, as the interpreter's callers check them.
 
 mod encode;
 mod host_ops;
@@ -18,13 +18,13 @@ use crate::{
     PciAddress, RegionAccess, TableKey, Value,
 };
 
-/// A definition block checked by `origin-acpi-tables` (its header, length and checksum, and a
+/// A definition block checked by `origins-acpi-tables` (its header, length and checksum, and a
 /// signature of `DSDT`, `SSDT` or `PSDT`), and the integer width its revision would set were it
 /// the DSDT: what the interpreter's callers hand it (B4's contract; B1's ruling (1)).
 pub(crate) fn block(
     table: &[u8],
-) -> Result<(DefinitionBlock<'_>, IntegerWidth), origin_acpi_tables::Error> {
-    let checked = origin_acpi_tables::definition::DefinitionBlock::parse(table)?;
+) -> Result<(DefinitionBlock<'_>, IntegerWidth), origins_acpi_tables::Error> {
+    let checked = origins_acpi_tables::definition::DefinitionBlock::parse(table)?;
     let h = checked.table().header();
     Ok((
         DefinitionBlock {
@@ -546,8 +546,8 @@ pub(crate) fn planted(f: Fault) -> bool {
 /// The span the planted fault `LoadUnchecked` loads without its checks (`load.rs`): the declared
 /// length within the bytes, whatever their checksum and signature. Here, not in `load.rs`, so
 /// that the library's files hold no allocation outside `mem.rs` (the allocation gate).
-pub(crate) fn unchecked_span(bytes: &[u8]) -> Option<origin_acpi_tables::header::Table<'static>> {
-    use origin_acpi_tables::header::{Header, check};
+pub(crate) fn unchecked_span(bytes: &[u8]) -> Option<origins_acpi_tables::header::Table<'static>> {
+    use origins_acpi_tables::header::{Header, check};
     let h = Header::read(bytes).ok()?;
     let mut copy = bytes.get(..usize::try_from(h.length).ok()?)?.to_vec();
     // The checksum made right on a copy, so that the check passes: what is planted is its

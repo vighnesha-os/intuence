@@ -1,5 +1,5 @@
 # libFuzzer dictionary for the `acpi_tables` target (TASKS item 153): the signatures of ACPI 6.6
-# §5.2.6, Table 5.5 and 5.6, that origin-acpi-tables parses or classifies, the FPDT's performance
+# §5.2.6, Table 5.5 and 5.6, that origins-acpi-tables parses or classifies, the FPDT's performance
 # tables and the FACS, then the type and length bytes of the MADT's, SRAT's and PPTT's
 # structures (§5.2.12, §5.2.16, §5.2.31), and the signatures of the RASF's channel (§5.2.20.3)
 # and of a PCC subspace's shared memory after its subspace byte, as the crate's decoders read them.

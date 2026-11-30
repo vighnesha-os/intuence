@@ -4,9 +4,9 @@
 //! - RAX is the call number and RDI, RSI, RDX, R10, R8, R9 the arguments. RAX returns `OK` or
 //!   a negative status; everything else goes through out pointers.
 //! - The call table, the decoding of the arguments and the statuses each call may return come
-//!   from `sdk/interfaces/origin.kernel.oidl`, through the generated crate `origin-syscalls`
+//!   from `sdk/interfaces/origins.kernel.oidl`, through the generated crate `origins-syscalls`
 //!   (ADR-0011 N14). This module implements its `Calls` for [`Process`] and converts at that
-//!   boundary: the layers below keep `origin-abi`'s types.
+//!   boundary: the layers below keep `origins-abi`'s types.
 //! - What a call asks of a handle, its rights and object type, is declared in the definition
 //!   and enforced by the handle table (`docs/spec/OIDL.md` §6): the decoder carries it here,
 //!   and [`need`] hands it to the lookup, so there is no second list of rights.
@@ -23,8 +23,8 @@
 //!   pinning"), which is fixed when the process is made (ADR-0011 Amendment 2, L8):
 //!   - **A process pinned per call** (ADR-0005 B2), which is every process
 //!     `launch::load_program` makes for a program: each call number only from the address of that number's own
-//!     `syscall` instruction in `origin.core`. The check is `rip − 2 == base + offset(number)`:
-//!     the base is where `origin.core` was mapped into the process, recorded then, and the
+//!     `syscall` instruction in `origins.core`. The check is `rip − 2 == base + offset(number)`:
+//!     the base is where `origins.core` was mapped into the process, recorded then, and the
 //!     offsets are the linked image's, read from it by the build (L7). It is the generated
 //!     `pinned`, a `match` on the number whose arms compare, like the dispatcher's, with no
 //!     table indexed by the number or by the address (ADR-0017 Z9, Z10); the return address is
@@ -32,7 +32,7 @@
 //!     through `pin_verdict`, which the image gate reads as compiled. A call that fails it, a number no stub has among them,
 //!     gets no status: the thread stops as a faulting thread does, and its ending records the
 //!     number and the address (Amendment 8, G1). No correct program can make such a call: only
-//!     code outside `origin.core`, or a jump into a stub past the load of its number, can.
+//!     code outside `origins.core`, or a jump into a stub past the load of its number, can.
 //!   - **One of the kernel's own proof processes**: any `syscall` inside the range its creator
 //!     named (A6), and `access_denied` from outside it.
 #![forbid(unsafe_code)]
@@ -43,14 +43,14 @@ use core::fmt::Write as _;
 use crate::handles::Need;
 use crate::usercopy::UserAccess;
 use core::sync::atomic::{AtomicU64, Ordering};
-use origin_abi::{Error, Handle};
-use origin_frame::nospec;
-use origin_frame::once::SetOnce;
-use origin_frame::sync::ports::{Kind, Packet};
-use origin_frame::trap::SyscallOutcome;
-use origin_syscalls::oidl_rt as rt;
-use origin_syscalls::origin_kernel::kernel::server;
-use origin_syscalls::origin_kernel::types as oidl;
+use origins_abi::{Error, Handle};
+use origins_frame::nospec;
+use origins_frame::once::SetOnce;
+use origins_frame::sync::ports::{Kind, Packet};
+use origins_frame::trap::SyscallOutcome;
+use origins_syscalls::oidl_rt as rt;
+use origins_syscalls::origins_kernel::kernel::server;
+use origins_syscalls::origins_kernel::types as oidl;
 
 use crate::channel::Identity;
 use crate::console::Console;
@@ -60,7 +60,7 @@ use crate::memory_object::{self, MemoryObject};
 use crate::pin::{self, CallOrigin, Verdict};
 use crate::process::{Account, Ending, UserContext};
 use crate::{cpu, ipc, port, sched, time};
-use origin_frame::objref::ObjectRef;
+use origins_frame::objref::ObjectRef;
 
 /// The most handles in one message, as a length.
 const MAX_HANDLES: usize = oidl::MAX_MESSAGE_HANDLES as usize;
@@ -98,7 +98,7 @@ pub(crate) fn run(call: u64, args: [u64; 6], rip: u64) -> SyscallOutcome {
     outcome
 }
 
-/// The pin's decision for this kernel's own `origin.core`: [`pin::judge`] with the offsets the
+/// The pin's decision for this kernel's own `origins.core`: [`pin::judge`] with the offsets the
 /// kernel carries. Never inlined, so that the pin is one function of its own in the image, which
 /// `cargo xtask check`'s image gate reads: each offset the immediate of a comparison there, no
 /// indirect jump, no memory operand indexed by a register (the independent review of
@@ -415,8 +415,8 @@ fn copy_out_handles(p: &UserContext, addr: u64, values: &[Handle]) -> Result<(),
 
 /// Writes a `received_handle` record for each of `received` to the caller's memory at `addr`
 /// (ADR-0005 B3): each field little-endian at its offset in the definition. The table holds
-/// only object types and rights the definition declares (`origin-abi`'s values are the
-/// definition's, which `origin-syscalls` tests), so the reader accepts every record.
+/// only object types and rights the definition declares (`origins-abi`'s values are the
+/// definition's, which `origins-syscalls` tests), so the reader accepts every record.
 fn copy_out_records(p: &UserContext, addr: u64, received: &[ipc::Received]) -> Result<(), Error> {
     let mut bytes = [0; RECORD_BYTES * MAX_HANDLES];
     let dst = bytes
@@ -454,7 +454,7 @@ fn debug_write(p: &UserContext, text: rt::UserSlice<u8>) -> Result<(), Error> {
     let dst = bytes.get_mut(..count).ok_or(Error::InvalidArgs)?;
     copy_in(p, dst, text.addr())?;
     let mut line = Console::new();
-    let _ = line.write_str("origin-kernel: user mode: write: ");
+    let _ = line.write_str("origins-kernel: user mode: write: ");
     for &b in dst.iter() {
         let c = if (0x20..0x7F).contains(&b) {
             b as char

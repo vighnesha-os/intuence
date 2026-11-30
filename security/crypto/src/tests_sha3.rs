@@ -434,7 +434,7 @@ fn pi_mapping_rederived_independently() {
 }
 
 /// Throughput of the portable code on the build host. Indicative only: the target is
-/// x86-64. Run with `cargo test -p origin-crypto --release -- --ignored --nocapture throughput`.
+/// x86-64. Run with `cargo test -p origins-crypto --release -- --ignored --nocapture throughput`.
 #[test]
 #[ignore = "benchmark; run explicitly in release mode"]
 fn throughput_sha3() {

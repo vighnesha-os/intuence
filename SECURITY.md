@@ -1,6 +1,6 @@
 # Security policy
 
-Origin OS is in early development. No version has been released, so there is no supported release: a report is read against the `main` branch.
+ORIGINS OS is in early development. No version has been released, so there is no supported release: a report is read against the `main` branch.
 
 ## Reporting a vulnerability
 

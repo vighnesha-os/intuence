@@ -26,7 +26,7 @@ use onbf_format::signature::{self, Role, Suite};
 use onbf_format::{Image, ParseOptions, Profile, SMALL_ALIGN, ocbor};
 use onbf_sign::{ed25519, mldsa87, wipe};
 use onbf_verify::{KrnBlockError, PublicKey, TrustedKey, key_id, verify_krn_block};
-use origin_crypto::{MLDSA87_SIGNATURE_BYTES, Sha256, Sha512};
+use origins_crypto::{MLDSA87_SIGNATURE_BYTES, Sha256, Sha512};
 
 use crate::container::{align_up, put};
 use crate::krn::{self, VerifyError};
@@ -34,7 +34,7 @@ use crate::ocbor::Value;
 
 /// The KRN statement's `id` (errata V3): a KRN manifest has no `id` of its own (K4), and the
 /// loader does not compare this one. ASCII, so errata O1 does not arise.
-pub const KRN_ID: &str = "origin.framekernel";
+pub const KRN_ID: &str = "origins.framekernel";
 
 /// A signer's raw public keys.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -531,7 +531,7 @@ pub fn sign_krn(
     let statement = statement(
         &parsed.header().content_digest,
         KRN_ID,
-        origin_version::VERSION,
+        origins_version::VERSION,
         options.claimed_signing_time,
     );
     let statement_bytes = statement.encode();

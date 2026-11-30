@@ -1,5 +1,5 @@
 //! The NVMe test disk the boot test attaches: a GPT disk (UEFI 2.11 §5.3) with three
-//! partitions, a known pattern in the first, and the mark of Origin's tests on the third, the
+//! partitions, a known pattern in the first, and the mark of ORIGINS' tests on the third, the
 //! only blocks the boot proofs may write (TASKS item 171). The kernel's NVMe driver and GPT
 //! parser are checked against bytes written here, independently of them, and after each boot
 //! the image is compared with what was written here ([`check_writes`]).
@@ -20,16 +20,16 @@ const ENTRY_SIZE: u64 = 128;
 /// Blocks the entry array takes: 128 × 128 bytes.
 const ENTRY_BLOCKS: u64 = ENTRIES * ENTRY_SIZE / BLOCK;
 
-/// Origin partition type GUIDs. Provisional: generated for this test disk; the installer's
+/// ORIGINS partition type GUIDs. Provisional: generated for this test disk; the installer's
 /// partition-layout decision (M9) fixes the real ones.
-pub(crate) const ORIGIN_SYSTEM: &str = "ab846206-03ad-4cf6-b80b-5da764646190";
-pub(crate) const ORIGIN_DATA: &str = "1a0f3667-a459-431f-b1fb-c1d11e0d699a";
-/// The mark of Origin's tests: the type of the partition the boot proofs may overwrite (TASKS
+pub(crate) const ORIGINS_SYSTEM: &str = "ab846206-03ad-4cf6-b80b-5da764646190";
+pub(crate) const ORIGINS_DATA: &str = "1a0f3667-a459-431f-b1fb-c1d11e0d699a";
+/// The mark of ORIGINS' tests: the type of the partition the boot proofs may overwrite (TASKS
 /// item 171). PROVISIONAL: generated (UUID version 4) on 2026-11-27 and accepted the same day by
 /// the owner, owner item 384, as the provisional type on test disks only, to be fixed with M9's
 /// partition-layout decision. The kernel's `blockcache::test_disk::MARK` holds its bytes, and a
 /// host test there ties the two.
-pub(crate) const ORIGIN_PROOF_SCRATCH: &str = "8d4070b7-7072-4d27-9689-81467d6a5735";
+pub(crate) const ORIGINS_PROOF_SCRATCH: &str = "8d4070b7-7072-4d27-9689-81467d6a5735";
 pub(crate) const DISK_GUID: &str = "28a71590-fa80-422c-a428-8dff96984d99";
 pub(crate) const PARTITION_GUIDS: [&str; 3] = [
     "2afdfd45-f1b7-48eb-a489-f495b3541901",
@@ -42,11 +42,11 @@ pub(crate) const LAST_USABLE: u64 = BLOCKS - 1 - 1 - ENTRY_BLOCKS;
 
 /// The partitions: name, type, first and last block. The third carries the mark.
 pub(crate) const PARTITIONS: [(&str, &str, u64, u64); 3] = [
-    ("Origin system A", ORIGIN_SYSTEM, 2048, 10239),
-    ("Origin data", ORIGIN_DATA, 10240, 18431),
+    ("ORIGINS system A", ORIGINS_SYSTEM, 2048, 10239),
+    ("ORIGINS data", ORIGINS_DATA, 10240, 18431),
     (
-        "Origin boot-proof scratch",
-        ORIGIN_PROOF_SCRATCH,
+        "ORIGINS boot-proof scratch",
+        ORIGINS_PROOF_SCRATCH,
         18432,
         LAST_USABLE,
     ),
@@ -72,7 +72,7 @@ pub(crate) const fn cpu_lba(k: u64) -> u64 {
 pub(crate) enum Variant {
     /// [`PARTITIONS`] as they are.
     Marked,
-    /// The third partition's type is Origin data's: everything else the same, and no mark (D1).
+    /// The third partition's type is ORIGINS data's: everything else the same, and no mark (D1).
     Unmarked,
     /// The third partition is 72 blocks, [`SMALL_LAST`] its end, the rest of the disk free:
     /// room for every fixed write and for processor 0's block, not processor 1's (D2).
@@ -88,7 +88,7 @@ impl Variant {
         let mut parts = PARTITIONS;
         match self {
             Self::Marked => {}
-            Self::Unmarked => parts[2].1 = ORIGIN_DATA,
+            Self::Unmarked => parts[2].1 = ORIGINS_DATA,
             Self::Small => parts[2].3 = SMALL_LAST,
         }
         parts
@@ -97,17 +97,17 @@ impl Variant {
     /// The marked partition's first and last blocks, if it has one.
     pub(crate) fn marked(self) -> Option<(u64, u64)> {
         let parts = self.partitions();
-        (parts[2].1 == ORIGIN_PROOF_SCRATCH).then_some((parts[2].2, parts[2].3))
+        (parts[2].1 == ORIGINS_PROOF_SCRATCH).then_some((parts[2].2, parts[2].3))
     }
 }
 
 /// Blocks of the pattern at the start of the first partition.
 pub(crate) const PATTERN_BLOCKS: u64 = 64;
 
-/// The pattern of block `lba`: `ORIGIN NVME LBA 00002048 ` repeated, cut to one block.
+/// The pattern of block `lba`: `ORIGINS NVME LBA 00002048 ` repeated, cut to one block.
 /// The kernel computes the same bytes to check what it reads.
 pub(crate) fn pattern(lba: u64) -> Vec<u8> {
-    let unit = format!("ORIGIN NVME LBA {lba:08} ");
+    let unit = format!("ORIGINS NVME LBA {lba:08} ");
     unit.bytes().cycle().take(BLOCK as usize).collect()
 }
 
@@ -344,7 +344,7 @@ mod tests {
         );
         assert_eq!(&backup[32..40], &1u64.to_le_bytes());
         let lba = 2048;
-        assert_eq!(&d[lba * 512..lba * 512 + 25], b"ORIGIN NVME LBA 00002048 ");
+        assert_eq!(&d[lba * 512..lba * 512 + 26], b"ORIGINS NVME LBA 00002048 ");
         assert_eq!(PARTITIONS[2].3, BLOCKS - 34, "the last usable block");
         assert_eq!(LAST_USABLE, BLOCKS - 34);
         assert_eq!(

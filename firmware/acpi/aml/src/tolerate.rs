@@ -30,7 +30,7 @@
 //! - the load goes on at the next statement, and [`Report::Abandoned`] tells the host.
 //!
 //! What the parser cannot step past fails the table whole and rolls it back, as before step B5:
-//! [`whole_table`]'s kinds. **Skipping the whole statement is Origin's choice**: the ledger says
+//! [`whole_table`]'s kinds. **Skipping the whole statement is ORIGINS' choice**: the ledger says
 //! parsing goes on from where the failure stopped, without reading the unwinding in detail (its
 //! §5); for a lone unresolved name, the common forward call, the two agree (the coordinating
 //! session's ruling on B5's contract, Q1).

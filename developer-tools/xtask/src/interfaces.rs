@@ -2,7 +2,7 @@
 //! `docs/spec/OIDL.md` §13), for each crate in [`CRATES`]:
 //!
 //! - **Fresh.** The crate's committed source is byte for byte what the generator writes from its
-//!   definitions and `origin-version.toml`: no file missing, none added, none changed.
+//!   definitions and `origins-version.toml`: no file missing, none added, none changed.
 //! - **Recorded.** Its lock holds its library's fingerprints: re-recording it, in memory,
 //!   changes nothing. A definition's ABI therefore cannot change without the lock changing
 //!   in the same commit, where a reviewer sees it, even at major 0, where `oidl` itself only
@@ -26,7 +26,7 @@ use oidl::model::Compilation;
 use crate::{OIDL_PACKAGE, Result, collect_files, read_file, repo_root};
 
 /// Where `version compatibility "..."` is read from.
-const VERSIONS: &str = "origin-version.toml";
+const VERSIONS: &str = "origins-version.toml";
 
 /// A crate generated from OIDL definitions, and the lock that records its library.
 struct Generated {
@@ -65,22 +65,22 @@ impl Mode {
 const CRATES: &[Generated] = &[
     // The kernel's system calls: the server side alone, kernel-private.
     Generated {
-        library: "origin.kernel",
-        definitions: &["sdk/interfaces/origin.kernel.oidl"],
+        library: "origins.kernel",
+        definitions: &["sdk/interfaces/origins.kernel.oidl"],
         mode: Mode::ServerOnly,
         committed: "framekernel/syscalls/src",
-        lock: "sdk/interfaces/origin.kernel.lock",
+        lock: "sdk/interfaces/origins.kernel.lock",
     },
-    // The service directory (ADR-0005 C12): its server and client, and origin.kernel's types.
+    // The service directory (ADR-0005 C12): its server and client, and origins.kernel's types.
     Generated {
-        library: "origin.directory",
+        library: "origins.directory",
         definitions: &[
-            "sdk/interfaces/origin.kernel.oidl",
-            "sdk/interfaces/origin.directory.oidl",
+            "sdk/interfaces/origins.kernel.oidl",
+            "sdk/interfaces/origins.directory.oidl",
         ],
-        mode: Mode::Library("origin.directory"),
+        mode: Mode::Library("origins.directory"),
         committed: "sdk/directory/src",
-        lock: "sdk/interfaces/origin.directory.lock",
+        lock: "sdk/interfaces/origins.directory.lock",
     },
 ];
 
@@ -145,8 +145,8 @@ pub(crate) fn regenerate() -> Result {
 }
 
 /// The definitions, each read from the repository's root and named by the path given, compiled
-/// with the `oidl` library against `origin-version.toml`: what `oidl ... --versions
-/// origin-version.toml <definitions>` compiled, run from the root.
+/// with the `oidl` library against `origins-version.toml`: what `oidl ... --versions
+/// origins-version.toml <definitions>` compiled, run from the root.
 pub(crate) fn compile(definitions: &[&str]) -> Result<Compilation> {
     let root = repo_root();
     let mut inputs = Vec::new();
@@ -162,7 +162,7 @@ pub(crate) fn compile(definitions: &[&str]) -> Result<Compilation> {
 }
 
 /// `krate` as the generator writes it: the `oidl` library in process, what `oidl generate
-/// <mode> --versions origin-version.toml <definitions>` wrote.
+/// <mode> --versions origins-version.toml <definitions>` wrote.
 fn generate(krate: &Generated) -> Result<Tree> {
     let compilation = compile(krate.definitions)?;
     let tree: Tree = codegen::generate_output(&compilation, &krate.mode.output())

@@ -6,7 +6,7 @@
 | When | 2026-11-19, from 10:17 UTC (`date -u`). |
 | By | The same AI reviewer as the first report, independent of the author's session. No person has reviewed this. |
 | Spec read again | ACPI 6.6 §5.2.24.4 to §5.2.24.6, through the same PDFKit reader. Each section says that only one of its pointer records will be produced. |
-| Ran | All on scratchpad exports, each command inside `cargo xtask exclusive --`.<br>(1) On an export of `ceac9b0f`: `cargo test -p origin-acpi-tables -p origin-frame --lib`. The crate passed 80 with 1 ignored; `origin-frame` passed 287.<br>(2) Control AT-H3 again at `ceac9b0f`: with the `&& !fadt_seen` guard removed, `only_the_first_valid_fadt_and_fpdt_count` fails.<br>(3) Probe P4, a temporary test removed afterwards (each file compared back to its commit). A listed OEM table, valid with a correct checksum, starts 0x80 bytes before a genuine FACS and declares 0x100 bytes, so its extent holds the FACS's live 64 bytes. The probe was run against both `ceac9b0f` and `b5621ef2`. |
+| Ran | All on scratchpad exports, each command inside `cargo xtask exclusive --`.<br>(1) On an export of `ceac9b0f`: `cargo test -p origins-acpi-tables -p origins-frame --lib`. The crate passed 80 with 1 ignored; `origins-frame` passed 287.<br>(2) Control AT-H3 again at `ceac9b0f`: with the `&& !fadt_seen` guard removed, `only_the_first_valid_fadt_and_fpdt_count` fails.<br>(3) Probe P4, a temporary test removed afterwards (each file compared back to its commit). A listed OEM table, valid with a correct checksum, starts 0x80 bytes before a genuine FACS and declares 0x100 bytes, so its extent holds the FACS's live 64 bytes. The probe was run against both `ceac9b0f` and `b5621ef2`. |
 
 ## Status of T71-1 to T71-8
 

@@ -1,10 +1,10 @@
-# NIST ACVP vectors: SHA3-256, revision 2.0, for origin-crypto's known-answer tests.
+# NIST ACVP vectors: SHA3-256, revision 2.0, for origins-crypto's known-answer tests.
 # Source: https://github.com/usnistgov/ACVP-Server commit 975de31eb83d87039ec88934fdc47d8c312b892d (v1.1.0.43),
 #   gen-val/json-files/SHA3-256-2.0/internalProjection.json
 #   SHA-256 dba4689436c7e440e61dc517210def3e8e09e50c0e9eff29ea66d89bdd0f2c63, 1217364 bytes, vsId 0, isSample False.
-# Changed by Origin OS on 2026-11-08: converted from JSON to these lines by
+# Changed by ORIGINS OS on 2026-11-08: converted from JSON to these lines by
 #   security/crypto/tools/convert_kat_vectors.py, keeping only the vectors that apply to
-#   origin-crypto; hex is lower-case and the empty string is `-`. Acknowledgement to NIST
+#   origins-crypto; hex is lower-case and the empty string is `-`. Acknowledgement to NIST
 #   as the source, and NIST's notice: NOTICE.md beside this file.
 # Host-only test data; never part of the shipping runtime (CLAUDE.md §5).
 #

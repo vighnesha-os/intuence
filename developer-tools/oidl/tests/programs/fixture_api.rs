@@ -3,10 +3,10 @@
 //! tests/generated.rs against the generated crate.
 
 use oidl_generated::oidl_rt as rt;
-use oidl_generated::origin_fixture_echo as e;
-use oidl_generated::origin_fixture_echo::echo::client::EchoClient;
-use oidl_generated::origin_fixture_echo::echo::server as s;
-use oidl_generated::origin_kernel::Error;
+use oidl_generated::origins_fixture_echo as e;
+use oidl_generated::origins_fixture_echo::echo::client::EchoClient;
+use oidl_generated::origins_fixture_echo::echo::server as s;
+use oidl_generated::origins_kernel::Error;
 
 const CHANNEL: u32 = 4;
 const ALL_RIGHTS: u32 = 0xFFFF;
@@ -318,7 +318,7 @@ fn round_trips() {
     assert_eq!(client.ping(&mut s0, s::PingRequestArgs {}).unwrap().value, 77);
 
     // A type from another library crosses unchanged, and a later result arrives at minor 2.
-    let later = oidl_generated::origin_fixture_calls::Mode::from_bits(0x0201).unwrap();
+    let later = oidl_generated::origins_fixture_calls::Mode::from_bits(0x0201).unwrap();
     let reply = client
         .borrowed(&mut s0, s::BorrowedRequestArgs { m: later })
         .unwrap();

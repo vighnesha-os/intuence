@@ -53,7 +53,7 @@ pub fn node_order(
     slit: Option<&Slit>,
     nodes: &[u32],
 ) -> alloc::vec::Vec<(u32, alloc::vec::Vec<u32>)> {
-    origin_frame::domains::node_order(nodes, |from, to| {
+    origins_frame::domains::node_order(nodes, |from, to| {
         slit?.distance(usize::try_from(from).ok()?, usize::try_from(to).ok()?)
     })
 }

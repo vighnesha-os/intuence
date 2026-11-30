@@ -7,7 +7,7 @@
 //! an instruction: the draws a root is given were gathered before, in the asking processor's
 //! own store (TASKS 18b S4).
 
-use origin_crypto::HmacDrbgSha512;
+use origins_crypto::HmacDrbgSha512;
 
 use crate::health::STARTUP_DRAWS;
 use crate::node::{Instruction, Node, PIECE, RESEED_NANOS, RESEED_REQUESTS, passed};

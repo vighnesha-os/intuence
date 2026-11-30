@@ -21,8 +21,8 @@
 
 use alloc::vec::Vec;
 
-use origin_abi::{Error, Handle};
-use origin_frame::nospec;
+use origins_abi::{Error, Handle};
+use origins_frame::nospec;
 
 /// Bits of a handle that hold its slot's index plus one: the top of the value.
 pub const SLOT_BITS: u32 = 24;
@@ -320,7 +320,7 @@ impl<T: Typed + Clone> HandleTable<T> {
 mod tests {
     use super::*;
     use crate::testing::{Rng, cases};
-    use origin_abi::rights::{self, DUPLICATE, READ, TRANSFER, WRITE};
+    use origins_abi::rights::{self, DUPLICATE, READ, TRANSFER, WRITE};
     use std::collections::HashMap;
 
     /// The object type every test object has.

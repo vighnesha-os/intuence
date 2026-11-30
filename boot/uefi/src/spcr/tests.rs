@@ -2,8 +2,8 @@
 //! good, short, mis-summed, without an SPCR, with a memory-mapped SPCR and with a refused one.
 //! The boot scenarios prove the path on QEMU's tables and on the rented board's shapes.
 
-use origin_boot_info::{EARLY_UART_BAUD, EarlyUart, MemoryRegion, RegionKind};
-use origin_spcr::SpcrError;
+use origins_boot_info::{EARLY_UART_BAUD, EarlyUart, MemoryRegion, RegionKind};
+use origins_spcr::SpcrError;
 
 use super::{
     Found, HeaderFault, MAX_SPCR_LENGTH, MAX_XSDT_LENGTH, Missing, Refused, RsdpError, XsdtError,

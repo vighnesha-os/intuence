@@ -1,4 +1,4 @@
-# ADR-0001: Origin Native Binary Format (ONBF)
+# ADR-0001: ORIGINS Native Binary Format (ONBF)
 
 | | |
 |---|---|
@@ -11,7 +11,7 @@
 
 CLAUDE.md v7.0 named four native formats (`.ose`, `.osi`, `.oapp`, `.od`). It left three formats undefined: shared libraries, the kernel image and the release manifest. It also said `.ose` would carry an ELF64 PIE payload "initially".
 
-Origin uses a framekernel. Its memory-safety argument depends on every non-TCB service being *compiled* as safe Rust against the privileged framework (R1).
+ORIGINS uses a framekernel. Its memory-safety argument depends on every non-TCB service being *compiled* as safe Rust against the privileged framework (R1).
 
 Executable and package formats are long-lived ABI commitments. Every binary a third party ships must stay loadable. So these decisions were made before any loader code exists.
 
@@ -41,11 +41,11 @@ Executable and package formats are long-lived ABI commitments. Every binary a th
 
 **Decision.**
 - Vendor drivers run as separate processes, confined by the IOMMU, with device-bound capabilities. They are restarted on failure.
-- Kernel-mode drivers are first-party only, built from Origin source inside the measured kernel image of the unified release.
+- Kernel-mode drivers are first-party only, built from ORIGINS source inside the measured kernel image of the unified release.
 
 **Alternatives.**
-- (b) Origin builds vendor kernel source. This conflicts with CLAUDE.md §3 and §5, which forbid third-party driver code in the runtime.
-- (c) Binary kernel drivers with an Origin signature, as Windows does.
+- (b) ORIGINS builds vendor kernel source. This conflicts with CLAUDE.md §3 and §5, which forbid third-party driver code in the runtime.
+- (c) Binary kernel drivers with an ORIGINS signature, as Windows does.
 
 **Evidence.**
 - A binary loaded into ring 0 cannot show that it was compiled as safe Rust, so it voids the framekernel's TCB argument (R1).
@@ -53,7 +53,7 @@ Executable and package formats are long-lived ABI commitments. Every binary a th
 
 **Trade-offs.**
 - Third-party drivers pay for interrupt delivery and IPC. That overhead is to be measured.
-- Vendors must target the user-mode Origin Driver ABI.
+- Vendors must target the user-mode ORIGINS Driver ABI.
 - Devices that need a high-performance user-mode model, such as GPUs, need careful driver-ABI design.
 
 **Migration consequences.** Loosening this later would need a new ADR and would weaken the TCB argument. Starting strict is the reversible direction.
@@ -64,7 +64,7 @@ Executable and package formats are long-lived ABI commitments. Every binary a th
 - Every ONBF signature carries Ed25519 (RFC 8032) and ML-DSA-65 (FIPS 204), and both must verify.
 - Root, kernel and release keys use Ed25519 with ML-DSA-87.
 - Hashes: SHA-512 for content digests, SHA-256 for Merkle trees.
-- Origin OS contains verification code only.
+- ORIGINS OS contains verification code only.
 
 **Alternatives.**
 - (b) ML-DSA-87 alone.
@@ -90,15 +90,15 @@ Executable and package formats are long-lived ABI commitments. Every binary a th
 - Unverified apps install only after explicit consent.
 - They are per-user and always sandboxed.
 - Their signing key is pinned at first install.
-- Drivers are never accepted from the Unverified tier and always need Origin attestation (spec §7.7).
+- Drivers are never accepted from the Unverified tier and always need ORIGINS attestation (spec §7.7).
 
 **Alternatives.**
-- (b) Origin-signed only.
+- (b) ORIGINS-signed only.
 - (c) Fully open with warnings only.
 
 **Evidence.** On Windows, signing certificates cost money and no OV or EV certificate bypasses SmartScreen reputation (R17). Free, identity-based registration removes that barrier without giving up accountability.
 
-**Trade-offs.** Origin must run a Publisher CA, identity verification and a notary service. The Unverified tier is attack surface, bounded by consent and the sandbox.
+**Trade-offs.** ORIGINS must run a Publisher CA, identity verification and a notary service. The Unverified tier is attack surface, bounded by consent and the sandbox.
 
 **Migration consequences.** Tier policy is signed data. It can tighten or relax without a format change.
 
@@ -115,7 +115,7 @@ Executable and package formats are long-lived ABI commitments. Every binary a th
 - (a) Native-only, with a reserved slot for a sandboxed compatibility runtime.
 - (c) Windows compatibility in version 1.
 
-**Trade-offs.** There is no access to the Windows application catalogue, so Origin's value rests entirely on native apps. In return there is no Win32 reimplementation, no 32-bit legacy paths in kernel entry and context switching, and less attack surface.
+**Trade-offs.** There is no access to the Windows application catalogue, so ORIGINS' value rests entirely on native apps. In return there is no Win32 reimplementation, no 32-bit legacy paths in kernel entry and context switching, and less attack surface.
 
 **Migration consequences.** Adding Windows compatibility later would need a new ADR and a new manifest entry-point type, which is a non-breaking extension. There is no plan for 32-bit support at any point.
 
@@ -129,15 +129,15 @@ The owner accepted all twelve defaults in spec Appendix B:
 5. Merkle-SHA256-4K hashing
 6. zstd for transport, with uncompressed installs
 7. an `x86-64-v3` baseline, shadow stack on by default, IBT later
-8. frame pointers, with `panic=abort` until the Origin `std` exists
+8. frame pointers, with `panic=abort` until the ORIGINS `std` exists
 9. eager binding and full RELRO, with no static constructors
-10. private system calls, with `origin.core` as the only stable ABI
+10. private system calls, with `origins.core` as the only stable ABI
 11. no downgrade except to the version kept locally
 12. "Try" without installing
 
 ## Still open (owned elsewhere)
 
-- **Boot trust anchor**: signing under Microsoft UEFI CA 2023, or Origin keys enrolled in firmware. Owned by the M1 boot ADR (R5).
+- **Boot trust anchor**: signing under Microsoft UEFI CA 2023, or ORIGINS keys enrolled in firmware. Owned by the M1 boot ADR (R5).
 - **Integer key numbers** for the OCBOR-1 schemas: assigned when `onbf-format` is implemented. *Resolved for the policy and the KRN profile on 2026-11-07 (owner decisions K1–K4): `docs/spec/ONBF-manifest-keys.md`. The other profiles follow the same registry.*
 - **User-process ABI details** (TLS model, calling-convention specifics, system-call mechanism): owned by the user-ABI ADR, M4–M6.
 - **Vector icon format**: owned by the UI ADR.

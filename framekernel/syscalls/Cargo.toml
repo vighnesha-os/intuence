@@ -1,6 +1,6 @@
 [package]
-name = "origin-syscalls"
-description = "The Framekernel's system-call table and decoders, generated from sdk/interfaces/origin.kernel.oidl (kernel-private)"
+name = "origins-syscalls"
+description = "The Framekernel's system-call table and decoders, generated from sdk/interfaces/origins.kernel.oidl (kernel-private)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,7 @@ publish.workspace = true
 # types and the server side only: the client and the two named `unsafe` shims are not generated
 # here (docs/spec/OIDL.md §11), so no `unsafe` can reach the kernel through this crate.
 [dev-dependencies]
-origin-abi = { path = "../../runtime/abi" }
+origins-abi = { path = "../../runtime/abi" }
 
 [lints]
 workspace = true

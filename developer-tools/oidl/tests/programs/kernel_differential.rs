@@ -9,8 +9,8 @@
 //! transcription as it was.
 
 use oidl_generated::oidl_rt as rt;
-use oidl_generated::origin_kernel as k;
-use oidl_generated::origin_kernel::kernel::server as s;
+use oidl_generated::origins_kernel as k;
+use oidl_generated::origins_kernel::kernel::server as s;
 
 const INVALID_ARGS: i64 = -1;
 const BAD_HANDLE: i64 = -2;

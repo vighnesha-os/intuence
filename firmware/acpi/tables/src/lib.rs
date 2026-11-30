@@ -1,5 +1,5 @@
-//! `origin-acpi-tables`: the system description tables of ACPI 6.6 §5.2 that a platform in
-//! Origin's declared scope (x86-64) can present, parsed and checked as untrusted input
+//! `origins-acpi-tables`: the system description tables of ACPI 6.6 §5.2 that a platform in
+//! ORIGINS' declared scope (x86-64) can present, parsed and checked as untrusted input
 //! (ADR-0019 A1 and A6, area A; TASKS item 62).
 //!
 //! Parser contract, as `onbf-format`'s: `no_std`, no allocation, no `unsafe`, no panics on any

@@ -7,7 +7,7 @@
 //!
 //! The regeneration commands, in order:
 //! 1. `cargo test --package onbf-format --lib -- --ignored write_nversion_malicious_corpus`;
-//! 2. `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds
+//! 2. `cargo run --manifest-path tests/fuzz/Cargo.toml -p origins-fuzz-harness --example seeds
 //!    -- tests/fuzz/seeds` (the fuzz seeds, then the written inputs in `corpus/built`);
 //! 3. `cargo test --package onbf-first -- --ignored write_corpus_index` (the Merkle inputs,
 //!    `merkle-generated` and INDEX).
@@ -576,7 +576,7 @@ fn text(out: &mut Vec<u8>, t: &str) {
 /// The statement's id in [`sig_entry`]: the expected entry line and the statement's length take
 /// it from here, so they hold whatever it says (TASKS item 215). Under 24 bytes, so its CBOR
 /// head is one byte.
-const ENTRY_ID: &str = "origin-test";
+const ENTRY_ID: &str = "origins-test";
 
 /// One signature entry, as ONBF §7.1 and the signature encodings S1 to S3 lay it out: `role`,
 /// the suite the role requires, a key ID of 32 bytes of `key`, a chain of `chain` empty maps,

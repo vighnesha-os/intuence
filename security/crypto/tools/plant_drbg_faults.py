@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plant one fault at a time in origin-crypto's HMAC and HMAC_DRBG, and see that a test fails.
+"""Plant one fault at a time in origins-crypto's HMAC and HMAC_DRBG, and see that a test fails.
 
 A check of the tests, not of the code (CLAUDE.md §72): each entry of FAULTS is a small wrong
 edit, a step left out, a constant changed, a check dropped. The script makes the edit, runs the
@@ -94,7 +94,7 @@ def run():
     """The crate's HMAC and HMAC_DRBG tests, then NIST's vectors for the generator."""
     code, failed, compile_error = 0, set(), False
     for selection in (["--lib", "hmac"], ["--test", "kat", "drbg"]):
-        r = subprocess.run(["cargo", "test", "-j", "2", "--quiet", "--package", "origin-crypto", *selection],
+        r = subprocess.run(["cargo", "test", "-j", "2", "--quiet", "--package", "origins-crypto", *selection],
                            cwd=ROOT, capture_output=True, text=True)
         out = r.stdout + r.stderr
         failed |= set(re.findall(r"^test (\S+) \.\.\. FAILED", out, re.M))

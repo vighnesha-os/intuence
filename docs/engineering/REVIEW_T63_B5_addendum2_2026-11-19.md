@@ -5,7 +5,7 @@
 | **Scope** | `claude/aml-tolerance`, `743b4c3e..41e6bf18`: `b83fe91a` (B5-R10, B5-R11), `f182d374` (R12), `c252b83a` (R13), `83c76eb8` (R14), `d852444a` (the nit), `41e6bf18` (records) |
 | **Who reviewed** | The same AI reviewer, started by the coordinating session. No human has reviewed this code |
 | **Read** | The coordinating session's last note in `t63-g-rulings.md` (requirements 1 to 4); `t63-b5-addendum-answers-handover.md`; `b83fe91a` in full; the other four commits briefly |
-| **What this is not** | `origin-aml` host tests only, in a fresh export of `41e6bf18`, under `cargo xtask exclusive`. No boot, `check`, soak or release run |
+| **What this is not** | `origins-aml` host tests only, in a fresh export of `41e6bf18`, under `cargo xtask exclusive`. No boot, `check`, soak or release run |
 | **Result** | **R10 and R11 are closed; requirements 1 to 4 hold, with one exception.** R12, R13, R14 and the nit are closed. **New: 1 Low, 1 Informational.** **B5-R15:** a failed table's names that are still reachable are reported unbound and emptied even when they name something, because the table's bytes are released before the pass reads the names from them |
 
 ## B5-R10 and B5-R11 (`b83fe91a`)
@@ -52,7 +52,7 @@
 
 ## What I ran (2026-11-19)
 
-All in a fresh `git archive 41e6bf18` at `<scratch>/b5b-copy`, with every file touched; the previous copy was removed first. I added `tests/review_b5b.rs` and `mod review_b5b;`. I ran it with `cargo xtask exclusive -- sh -c 'cd <scratch>/b5b-copy && cargo test -p origin-aml --lib review_b5b -- --nocapture --test-threads=1'`, which passed 3 tests (Q1 again, Q2b again, Q6), each printing the figures above.
+All in a fresh `git archive 41e6bf18` at `<scratch>/b5b-copy`, with every file touched; the previous copy was removed first. I added `tests/review_b5b.rs` and `mod review_b5b;`. I ran it with `cargo xtask exclusive -- sh -c 'cd <scratch>/b5b-copy && cargo test -p origins-aml --lib review_b5b -- --nocapture --test-threads=1'`, which passed 3 tests (Q1 again, Q2b again, Q6), each printing the figures above.
 
 ## Resolution
 
@@ -66,4 +66,4 @@ Control `ReleaseBeforeBinding` (the bytes released at once, as before) is caught
 
 **B5-R16: recorded** beside CL41 in the records commit after `b028c14b`: the pass's marking counts every slot, garbage not yet collected included (your 12,517 steps against 2,532), so under a tight step limit whether a pass completes can depend on when the collector last ran, as with all charged work; what it binds and reports does not.
 
-**Host tests** under the machine's turn lock on the tree of `b028c14b`, 2026-11-19 15:13 UTC: `origin-aml`'s 216 passed and 1 ignored, and the kernel proof's 43 passed; formatting and both crates' Clippy are clean. The full gates run once, on the final tip.
+**Host tests** under the machine's turn lock on the tree of `b028c14b`, 2026-11-19 15:13 UTC: `origins-aml`'s 216 passed and 1 ignored, and the kernel proof's 43 passed; formatting and both crates' Clippy are clean. The full gates run once, on the final tip.

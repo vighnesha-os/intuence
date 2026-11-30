@@ -522,7 +522,7 @@ fn group_law_sanity() {
 
 /// Verifications per second on the build host. Indicative only: the target is x86-64.
 /// Run with
-/// `cargo test -p origin-crypto --release -- --ignored --nocapture ed25519_throughput`.
+/// `cargo test -p origins-crypto --release -- --ignored --nocapture ed25519_throughput`.
 #[test]
 #[ignore = "benchmark; run explicitly in release mode"]
 fn ed25519_throughput() {

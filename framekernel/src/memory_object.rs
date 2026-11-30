@@ -1,6 +1,6 @@
 //! Memory objects and their mappings (ADR-0005 P3, P7 and P11 as C6, C7 and C8 decide; ADR-0011
 //! N14 step 3, task S3-5b). The rules are [`crate::mapping`]'s, tested on the host; this module
-//! applies them to the framework's address spaces (`origin_frame::userspace`).
+//! applies them to the framework's address spaces (`origins_frame::userspace`).
 //!
 //! - **An object** is its frames, zeroed and committed when it is made, and the charge they cost
 //!   its creator's account. A mapping holds its object and each mapped page its frame
@@ -24,9 +24,9 @@
 
 use alloc::vec::Vec;
 
-use origin_abi::{Error, Handle};
-use origin_frame::objref::ObjectRef;
-use origin_frame::userspace::{Change, ChangeError, SharedFrame, UserSpace};
+use origins_abi::{Error, Handle};
+use origins_frame::objref::ObjectRef;
+use origins_frame::userspace::{Change, ChangeError, SharedFrame, UserSpace};
 
 use crate::cpu::without_interrupts;
 use crate::handles::Need;
@@ -242,7 +242,7 @@ fn put(
             // or with randomness withheld, a kernel-chosen place is `not_supported`.
             without_interrupts(|| target.mappings.lock().room())?;
             // Eight draws that all land on something mapped are `limit` (the note on D5).
-            mapping::place_at_random(asked.pages, || origin_frame::random::next_u64().ok(), take)
+            mapping::place_at_random(asked.pages, || origins_frame::random::next_u64().ok(), take)
         }
     }
 }

@@ -8,7 +8,7 @@
 //! program's own rule: exactly one read-execute segment. Every relocation is base-relative, and
 //! the program imports nothing.
 //!
-//! [`describe_importing`] reads a program linked against `origin.core` (task S4-2; ADR-0011
+//! [`describe_importing`] reads a program linked against `origins.core` (task S4-2; ADR-0011
 //! Amendment 2, L3): its one `DT_NEEDED` names that library, each symbol it leaves undefined is
 //! one of the library's exports, and each `R_X86_64_GLOB_DAT` relocation against one becomes an
 //! import: a slot, and which export goes there. The launch path binds every import before the
@@ -17,8 +17,8 @@
 //! refused here. The description names an export by its place among the library's exports in
 //! name order, which is the order `onbf-pack corelib` writes them in, and carries the release
 //! fingerprint of the list it was bound against, so the kernel can refuse a program bound to
-//! another `origin.core` than the one it carries. The program's own bytes hold no call number
-//! and no offset of `origin.core`.
+//! another `origins.core` than the one it carries. The program's own bytes hold no call number
+//! and no offset of `origins.core`.
 //!
 //! [`Carried::rust`] writes the kernel-private description: one Rust file holding a static of
 //! the kernel's `program::Carried` type, and one file of bytes for each segment that has any.
@@ -39,7 +39,7 @@
 use core::fmt;
 use std::collections::BTreeMap;
 
-use origin_crypto::Sha256;
+use origins_crypto::Sha256;
 
 use crate::corelib::{self, Listing};
 use crate::elf::{self, ElfError, Linking, Permissions};
@@ -91,7 +91,7 @@ pub struct CarriedImport {
     /// The slot's offset from the base: 8-byte aligned, in the file-backed bytes of a
     /// read-only-after-relocation segment, and no relocation slot.
     pub slot: u64,
-    /// Which export of `origin.core` goes there: its place among the exports in name order.
+    /// Which export of `origins.core` goes there: its place among the exports in name order.
     pub export: usize,
     /// The export's name, for the description's comments.
     pub symbol: String,
@@ -112,7 +112,7 @@ pub struct Carried {
     pub relocations: Vec<u64>,
     /// Each import, strictly ascending by slot. Empty for a program that imports nothing.
     pub imports: Vec<CarriedImport>,
-    /// The release fingerprint of the `origin.core` the imports were bound against (the
+    /// The release fingerprint of the `origins.core` the imports were bound against (the
     /// generator's list of its exports). `None` for a program read with no library.
     pub core: Option<[u8; 32]>,
     /// SHA-256 of the linker output it was made from, for the record.
@@ -186,7 +186,7 @@ impl From<ElfError> for CarriedError {
 }
 
 /// Reads `file`, a program's `rust-lld` output, and lays it out for the kernel: with
-/// [`describe_importing`] when it was linked against `origin.core`, whose exports `listing`
+/// [`describe_importing`] when it was linked against `origins.core`, whose exports `listing`
 /// names, and with [`describe`] when `listing` is `None`.
 ///
 /// # Errors
@@ -205,7 +205,7 @@ pub fn describe(file: &[u8]) -> Result<Carried, CarriedError> {
     layout(file, elf::parse(file)?, None)
 }
 
-/// Reads `file`, the `rust-lld` output of a program linked against `origin.core`, whose exports
+/// Reads `file`, the `rust-lld` output of a program linked against `origins.core`, whose exports
 /// `listing` names, and lays it out for the kernel with its imports.
 pub fn describe_importing(file: &[u8], listing: &Listing) -> Result<Carried, CarriedError> {
     let exports = listing.symbols();
@@ -366,7 +366,7 @@ fn is_output(name: &str, file: &str) -> bool {
 /// written there (S4-1's review, finding F9). `present` is every file name in the directory, and
 /// `description` the bytes of its `<name>.rs`, if it has one. `first_line` is the line the
 /// describing command writes first for `name`: [`generated_line`] for a program, and
-/// `corelib::generated_line` for `origin.core`.
+/// `corelib::generated_line` for `origins.core`.
 ///
 /// A directory that holds any file of a description's names for `name` must hold a `<name>.rs`
 /// that begins with that line. Otherwise the directory is not one

@@ -12,8 +12,8 @@ onbf-format.workspace = true
 onbf-merkle.workspace = true
 onbf-sign.workspace = true
 onbf-verify.workspace = true
-origin-crypto.workspace = true
-origin-version.workspace = true
+origins-crypto.workspace = true
+origins-version.workspace = true
 
 [lints]
 workspace = true

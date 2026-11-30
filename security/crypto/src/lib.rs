@@ -1,5 +1,5 @@
-//! `origin-crypto`: established cryptographic algorithms, written from their specifications
-//! (CLAUDE.md §4, §59). Origin OS verifies signatures and never makes them; signing lives in
+//! `origins-crypto`: established cryptographic algorithms, written from their specifications
+//! (CLAUDE.md §4, §59). ORIGINS OS verifies signatures and never makes them; signing lives in
 //! host tools and release infrastructure (ADR-0001 D3).
 //!
 //! This version provides:
@@ -24,7 +24,7 @@
 //! SHA-2 round constants are indexed by round number only, and Keccak-f[1600] reads and
 //! writes lanes at fixed positions only. The Keccak constants are computed at compile time
 //! from their FIPS 202 definitions. Ed25519 verification is variable time by design, because
-//! it handles only public data (ONBF §7.2). Origin's verification paths hash public data.
+//! it handles only public data (ONBF §7.2). ORIGINS' verification paths hash public data.
 //!
 //! Secrets: HMAC and the generator are the only parts that hold any. Neither has a branch or
 //! a memory index that depends on one, and both overwrite what they held: [`HmacSha512`] when

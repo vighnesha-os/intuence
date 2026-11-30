@@ -128,7 +128,7 @@ class Guards(unittest.TestCase):
         self.assertEqual(self.lat.ledger()["rentals"][0]["deleted_by"], "watchdog")
 
     def test_failed_create_reaps_what_appeared(self):
-        server = {"id": "sv_late", "attributes": {"hostname": "origin-bench-a-x", "plan": {"slug": "m4-metal-small"}}}
+        server = {"id": "sv_late", "attributes": {"hostname": "origins-bench-a-x", "plan": {"slug": "m4-metal-small"}}}
         # Listings: the check before buying, then the search after the failed create, in which
         # the server appears only on the second look.
         listings = [[]] + [[], [server]] + [[server]] * 20
@@ -228,11 +228,11 @@ class Guards(unittest.TestCase):
         # Rental A's own form: started by Boot0004 (network) with Boot0002 (the disk) first.
         self.assertIn("started by Boot0004, not by Boot0002", self.lat.started_by(self.OLD_STYLE, "Boot0002"))
         same = self.OLD_STYLE.replace("BootCurrent: 0004", "BootCurrent: 0002")
-        self.assertIn("the entry Origin's loader replaced", self.lat.started_by(same, "Boot0002"))
+        self.assertIn("the entry ORIGINS' loader replaced", self.lat.started_by(same, "Boot0002"))
         self.assertEqual(self.lat.started_by(self.NEW_STYLE, "Boot0002"), "efibootmgr shows no BootCurrent")
 
     def test_boot_result(self):
-        verdict = "\x1b[0morigin-boot: read \\EFI\\ORIGIN\\KERNEL.ONBF (1 MiB)\r\n" \
+        verdict = "\x1b[0morigin-boot: read \\EFI\\ORIGINS\\KERNEL.ONBF (1 MiB)\r\n" \
                   "origin-kernel: boot verdict: degraded: 58 of 59 proofs passed\r\n"
         r = self.lat.boot_result(self.lat.clean(verdict))
         self.assertTrue(r["ended"] and r["loader"])
@@ -244,10 +244,10 @@ class Guards(unittest.TestCase):
         r = self.lat.boot_result("Pre-memory NB Initialization\n")
         self.assertFalse(r["ended"])
         self.assertIn("Pre-memory", r["summary"])
-        self.assertTrue(self.lat.last_boot(r))  # nothing of Origin's: no second boot
+        self.assertTrue(self.lat.last_boot(r))  # nothing of ORIGINS': no second boot
 
     def test_a_bench_boot_names_its_breadcrumbs(self):
-        loader = ("origin-boot: read \\EFI\\ORIGIN\\KERNEL.ONBF (1 MiB)\r\n"
+        loader = ("origin-boot: read \\EFI\\ORIGINS\\KERNEL.ONBF (1 MiB)\r\n"
                   "origin-boot: bench build: no BENCH-STALE-KEY: ExitBootServices gets the firmware's own key\r\n"
                   "origin-boot: exiting boot services; entering the Framekernel\r\n"
                   "origin-boot: bench build: boot services exited on the first call\r\n")
@@ -288,12 +288,12 @@ class Guards(unittest.TestCase):
         for line in ("origin-kernel: panic: panicked at kernel.rs:1:1: boom",
                      "origin-kernel: invalid boot info: BadMagic",
                      "origin-kernel: invalid image: relocations not applied",
-                     "origin-kernel: this CPU is below the x86-64-v3 baseline Origin OS requires "
+                     "origin-kernel: this CPU is below the x86-64-v3 baseline ORIGINS OS requires "
                      "(CLAUDE.md §14); missing: avx2: CPU baseline failed"):
-            r = self.lat.boot_result("origin-boot: read x\norigin-kernel: Origin OS\n" + line + "\n")
+            r = self.lat.boot_result("origin-boot: read x\norigin-kernel: ORIGINS OS\n" + line + "\n")
             self.assertTrue(r["ended"], line)
             self.assertEqual(r["summary"], self.lat.current(line))
-            self.assertFalse(self.lat.last_boot(r))  # Origin ran: boot it again
+            self.assertFalse(self.lat.last_boot(r))  # ORIGINS ran: boot it again
         # A line that only mentions a panic does not end the boot.
         r = self.lat.boot_result("origin-kernel: nmi: no panic here\n")
         self.assertFalse(r["ended"])
@@ -427,23 +427,23 @@ class Guards(unittest.TestCase):
         self.assertEqual(self.lat.clean("\x1b[1;31mred\x1b[0m\r\n\x1b[?25l"), "red\n")
 
     def test_the_install_refuses_every_switch_the_bench_loader_reads(self):
-        # TASKS items 112, 116 and 121: each \\EFI\\ORIGIN\\BENCH-* path any of the loader's
+        # TASKS items 112, 116 and 121: each \\EFI\\ORIGINS\\BENCH-* path any of the loader's
         # sources names is refused on the rented ESP, so a rental takes its own key, reads the
         # FCH's own registers, and resets.
         import re
         sources = sorted((HERE.parent.parent / "boot" / "uefi" / "src").rglob("*.rs"))
         source = "".join(p.read_text() for p in sources)
-        named = set(re.findall(r'"\\\\EFI\\\\ORIGIN\\\\(BENCH-[A-Z-]+)"', source))
+        named = set(re.findall(r'"\\\\EFI\\\\ORIGINS\\\\(BENCH-[A-Z-]+)"', source))
         self.assertEqual(named, {"BENCH-STALE-KEY", "BENCH-AFTER", "BENCH-FCH"})
         self.assertEqual(set(self.lat.BENCH_SWITCHES), named)
         tests = self.lat.refuse_bench_switches()
         for name in named:
-            self.assertIn(f"test ! -e /boot/efi/EFI/ORIGIN/{name}; ", tests)
+            self.assertIn(f"test ! -e /boot/efi/EFI/ORIGINS/{name}; ", tests)
 
     def test_a_reset_build_counts_the_loaders_runs_and_times_them(self):
         # TASKS item 116: no breadcrumbs; the loader's runs within the boot say whether the
         # machine reset itself after the loader's last line.
-        banner = "Origin OS 0.1.0-dev UEFI loader (build 0)\r\n"
+        banner = "ORIGINS OS 0.1.0-dev UEFI loader (build 0)\r\n"
         loader = (banner + "origin-boot: bench build: no BENCH-AFTER: after ExitBootServices the loader "
                   "resets the machine, and the kernel is not entered\r\n"
                   "origin-boot: exiting boot services; entering the Framekernel\r\n")
@@ -487,7 +487,7 @@ class Guards(unittest.TestCase):
     def test_a_minimal_build_counts_the_loaders_runs_and_times_them(self):
         # TASKS item 128 (ruling R128-2): the minimal mode never says BENCH-AFTER; its own text
         # marks a build that resets after the call, with no breadcrumbs.
-        banner = "Origin OS 0.1.0-dev UEFI loader (build 0)\r\n"
+        banner = "ORIGINS OS 0.1.0-dev UEFI loader (build 0)\r\n"
         loader = (banner + "origin-boot: bench build: minimal: the minimal-program mode (ADR-0002 "
                   "Amendment 5): no kernel read\r\n"
                   "origin-boot: bench build: minimal: ExitBootServices next, through the live boot "
@@ -541,7 +541,7 @@ class Guards(unittest.TestCase):
         self.assertIsNotNone(plan(True, None, None, 49)[2])
 
     # A minimal-mode run, as the loader prints it on the SPCR's console.
-    BANNER = b"DXE--Ready to Boot..Origin OS 0.1.0-dev UEFI loader (build 0)\r\n"
+    BANNER = b"DXE--Ready to Boot..ORIGINS OS 0.1.0-dev UEFI loader (build 0)\r\n"
     CONTROL = BANNER + (b"origin-boot: bench build: minimal: the minimal-program mode\r\n"
                         b"origin-boot: bench build: the FCH's registers (read): PMxC0 0x00300800\r\n"
                         b"origin-boot: bench build: minimal: the last reset was not a shutdown: the "
@@ -776,7 +776,7 @@ class Guards(unittest.TestCase):
         self.assertEqual(read(raw, times, [0.0], 244.0)[0]["answer"], "none")
         raw, times = self.pieces((50.0, self.CONTROL), (98.5, self.FIRMWARE), (150.0, self.CALL))
         self.assertEqual(read(raw + self.FIRMWARE, times, [0.0], 400.0)[1]["answer"], "pending")
-        partial = self.BANNER + b"origin-boot: bench build: minimal: the minimal-program mode\r\norigin-bo"
+        partial = self.BANNER + b"origin-boot: bench build: minimal: the minimal-program mode\r\norigins-bo"
         raw, times = self.pieces((50.0, self.CONTROL), (98.5, self.FIRMWARE), (150.0, partial))
         run = read(raw, times, [0.0], 160.0)[1]
         self.assertEqual((run["answer"], run["cut_short"]), ("pending", True))
@@ -1047,7 +1047,7 @@ class Guards(unittest.TestCase):
         self.assertIn("(MAC:<mac>)", out)
         self.assertIn("CLIENT MAC ADDR: <mac>", out)
         self.assertIn("GUID: <guid>", out)
-        # Origin's own lines are kept as they are.
+        # ORIGINS' own lines are kept as they are.
         self.assertIn("origin-kernel: boot verdict: degraded: 64 of 71 proofs passed", out)
         kept = "origin-kernel: APIC IDs 0 2 4 6 8 10; MSI-X 3 of 64; IOVA 0x1000 0x2000"
         self.assertEqual(self.lat.redact(kept, "sv_x", []), kept)
@@ -1095,7 +1095,7 @@ class Guards(unittest.TestCase):
         self.assertNotIn("192.0.2.3", (d / "console-redacted.log").read_text())
 
     def test_the_record_draft_is_redacted_too(self):
-        # A boot that showed nothing of Origin: its summary is the console's last raw line, here
+        # A boot that showed nothing of ORIGINS: its summary is the console's last raw line, here
         # a network boot's, which names the machine's address, its MAC and its GUID (item 232).
         d = self.home / "rental"
         (d / "dump").mkdir(parents=True)
@@ -1117,21 +1117,21 @@ class Guards(unittest.TestCase):
             self.assertNotIn(hidden, record)
         self.assertIn("CLIENT MAC ADDR: <mac>", record)
         self.assertIn("| Result | boot 1: no verdict; last line: ", record)
-        # The rows Origin's own work fills are kept as they are.
+        # The rows ORIGINS' own work fills are kept as they are.
         self.assertIn(f"`KERNEL.ONBF` SHA-256 {self.lat.sha256(image / 'KERNEL.ONBF')}", record)
         self.assertIn("| Source revision | `abc1234`;", record)
 
     def test_the_scope_row_quotes_the_kernels_own_line(self):
-        # The line `origin_frame::cpuident` pins for rental A's processor, the EPYC 4244P.
+        # The line `origins_frame::cpuident` pins for rental A's processor, the EPYC 4244P.
         kernel = ("origin-kernel: CPU identity: AuthenticAMD family 19h (25) model 61h stepping 2 "
                   "(leaf 1 EAX 00A60F12h): older than Zen 5; outside the declared scope, a bench "
                   "machine: AMD family below 1Ah, where Zen 5 begins (ADR-0009 A2); no erratum "
                   "listed for it")
         lscpu = "Vendor ID: AuthenticAMD\nCPU family: 25\nModel: 97\n"
-        row = self.lat.scope_row(["origin-kernel: Origin OS", kernel], lscpu)
+        row = self.lat.scope_row(["origin-kernel: ORIGINS OS", kernel], lscpu)
         self.assertTrue(row.startswith("the kernel's line: AuthenticAMD family 19h (25) model 61h"))
         self.assertNotIn("by hand", row)
-        self.assertIn("by hand", self.lat.scope_row(["origin-kernel: Origin OS"], lscpu))
+        self.assertIn("by hand", self.lat.scope_row(["origin-kernel: ORIGINS OS"], lscpu))
 
     def run_rental_b(self, api, console_text, loader_tail=b"", console=None, boots=3, boot_minutes=8,
                      sleep=None, on_reboot=None):
@@ -1254,7 +1254,7 @@ class Guards(unittest.TestCase):
         t0 = 1_000_800.0
         key = self.lat.add_rental({"server_id": self.REUSED, "plan": "m4-metal-small", "site": "AMS",
                                    "usd_per_hour": 0.81, "deployed_at": t0, "deadline": t0 + 3000,
-                                   "hostname": "origin-bench-a-x"})
+                                   "hostname": "origins-bench-a-x"})
         self.lat.update_rental(key, watchdog_pid=11, deleted_at=t0 + 551, deleted_by="rental")
         return key, dict(self.lat.ledger()["rentals"][0])
 
@@ -1294,7 +1294,7 @@ class Guards(unittest.TestCase):
 
     def test_reap_and_delete_record_a_reused_server_id_on_its_own_row(self):
         _, a = self.rental_a()
-        server = {"id": self.REUSED, "attributes": {"hostname": "origin-bench-b-y",
+        server = {"id": self.REUSED, "attributes": {"hostname": "origins-bench-b-y",
                                                      "plan": {"slug": "m4-metal-small"}}}
         with mock.patch.object(self.lat, "offers", return_value=[(0.81, "AMS", True)]), \
                 mock.patch.object(self.lat, "delete_server", return_value="unconfirmed"), \
@@ -1317,7 +1317,7 @@ class Guards(unittest.TestCase):
         _, a = self.rental_a()
         c = self.lat.add_rental({"server_id": self.REUSED, "usd_per_hour": 0.81,
                                  "deployed_at": 2_000_000.0, "deadline": 2_003_000.0,
-                                 "hostname": "origin-bench-b-z"})
+                                 "hostname": "origins-bench-b-z"})
         args = mock.Mock(server_id=self.REUSED, rental=c, deadline=0.0)
         with mock.patch.object(self.lat, "delete_server", return_value="gone"), \
                 mock.patch("sys.stdout", new_callable=io.StringIO):
@@ -1327,12 +1327,12 @@ class Guards(unittest.TestCase):
         self.assertEqual(rows[1]["deleted_by"], "watchdog")
 
     def test_rows_without_keys_are_told_apart_and_keys_stay_unique(self):
-        old = {"server_id": "sv", "hostname": "origin-bench-a-x", "usd_per_hour": 0.81,
+        old = {"server_id": "sv", "hostname": "origins-bench-a-x", "usd_per_hour": 0.81,
                "deployed_at": 1.0, "deadline": 2.0}
-        self.assertEqual(self.lat.rental_key(old), "origin-bench-a-x-sv")
+        self.assertEqual(self.lat.rental_key(old), "origins-bench-a-x-sv")
         first = self.lat.add_rental(dict(old))
         second = self.lat.add_rental(dict(old))  # the same hostname and ID: still a row of its own
-        self.assertEqual((first, second), ("origin-bench-a-x-sv", "origin-bench-a-x-sv-2"))
+        self.assertEqual((first, second), ("origins-bench-a-x-sv", "origins-bench-a-x-sv-2"))
         self.assertEqual(len(self.lat.ledger()["rentals"]), 2)
         self.assertFalse(self.lat.update_rental("no-such-rental", x=1))
 

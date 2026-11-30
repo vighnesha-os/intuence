@@ -399,7 +399,7 @@ pub struct Library {
     pub transport: Transport,
     /// Its version.
     pub version: Version,
-    /// The `origin-version.toml` key it came from, if any.
+    /// The `origins-version.toml` key it came from, if any.
     pub version_key: Option<String>,
     /// Libraries it uses, by name.
     pub uses: Vec<String>,

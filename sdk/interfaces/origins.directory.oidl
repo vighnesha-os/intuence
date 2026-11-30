@@ -2,18 +2,18 @@
 // services its launcher gave it.
 //
 // Its types, server and client are generated into sdk/directory (`cargo xtask regenerate`, with
-// `oidl generate --library origin.directory`). `cargo xtask check` fails if that code is not what
-// this file generates, or if this file's ABI is not the one origin.directory.lock records. The
+// `oidl generate --library origins.directory`). `cargo xtask check` fails if that code is not what
+// this file generates, or if this file's ABI is not the one origins.directory.lock records. The
 // directory's logic is services/directory. How a launcher fills a directory, and how a provider
 // receives the connections a directory passes it, are not decided yet (step 4): they are not here.
 
 /// The service directory (ADR-0005 C12, ADR-0011 N9). A program finds services only through the
 /// channel its start record names DIRECTORY, and the process its launcher chose serves this
 /// interface on it. What the directory holds is the launcher's choice.
-library origin.directory;
+library origins.directory;
 transport channel;
 version 0.1;
-use origin.kernel;
+use origins.kernel;
 
 /// A program's service directory.
 interface directory {

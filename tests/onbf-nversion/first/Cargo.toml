@@ -12,10 +12,10 @@ publish.workspace = true
 onbf-format.workspace = true
 onbf-merkle.workspace = true
 onbf-verify.workspace = true
-origin-crypto.workspace = true
+origins-crypto.workspace = true
 # The loader's library, host build, for its placement of a KRN image's relocations (the
 # coordinating session's ruling Q4).
-origin-boot-uefi = { path = "../../../boot/uefi" }
+origins-boot-uefi = { path = "../../../boot/uefi" }
 
 [lints]
 workspace = true

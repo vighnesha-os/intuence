@@ -665,7 +665,7 @@ fn the_state_has_a_fixed_size() {
 }
 
 /// Cost on the build host. Indicative only: the target is x86-64. Run with
-/// `cargo test -p origin-crypto --release -- --ignored --nocapture drbg_cost`.
+/// `cargo test -p origins-crypto --release -- --ignored --nocapture drbg_cost`.
 #[test]
 #[ignore = "benchmark; run explicitly in release mode"]
 fn drbg_cost() {

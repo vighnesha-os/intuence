@@ -112,9 +112,9 @@ impl Rng {
     }
 }
 
-/// `default` cases, times `ORIGIN_MUTATION_SCALE` (default 1) for long soaks.
+/// `default` cases, times `ORIGINS_MUTATION_SCALE` (default 1) for long soaks.
 pub(crate) fn cases(default: usize) -> usize {
-    let scale = std::env::var("ORIGIN_MUTATION_SCALE")
+    let scale = std::env::var("ORIGINS_MUTATION_SCALE")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(1)

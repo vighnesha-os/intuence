@@ -1,6 +1,6 @@
 [package]
 name = "onbf-nversion"
-description = "Origin OS, host only: ONBF's two parsers compared on the whole corpus and its mutation sweeps (ONBF §13 item 6; TASKS item 164)"
+description = "ORIGINS OS, host only: ONBF's two parsers compared on the whole corpus and its mutation sweeps (ONBF §13 item 6; TASKS item 164)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

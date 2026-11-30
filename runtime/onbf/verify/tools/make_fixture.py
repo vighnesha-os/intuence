@@ -59,10 +59,10 @@ def cmap(entries):
 
 
 ROLE_KERNEL, SUITE_OSS1R, PROFILE_KRN = 4, 2, 6
-DIGEST = hashlib.sha512(b"origin onbf-verify fixture content").digest()
+DIGEST = hashlib.sha512(b"origins onbf-verify fixture content").digest()
 
-ed_seed = hashlib.sha256(b"origin fixture ed25519 key").digest()
-ml_xi = hashlib.sha256(b"origin fixture ml-dsa-87 key").digest()
+ed_seed = hashlib.sha256(b"origins fixture ed25519 key").digest()
+ml_xi = hashlib.sha256(b"origins fixture ml-dsa-87 key").digest()
 ed_pk = ed.public_key(ed_seed)
 ml_pk, ml_sk = ml.keygen_internal(ml_xi, ml.ML_DSA_87)
 
@@ -74,7 +74,7 @@ statement = cmap([
     (0, uint(1)),
     (1, uint(PROFILE_KRN)),
     (2, bstr(DIGEST)),
-    (3, tstr("origin.framekernel")),
+    (3, tstr("origins.framekernel")),
     (4, tstr("0.1.0-dev")),
     (5, uint(ROLE_KERNEL)),
     (6, uint(1_794_000_000)),

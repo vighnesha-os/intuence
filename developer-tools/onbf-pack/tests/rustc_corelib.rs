@@ -1,6 +1,6 @@
-//! End to end for `origin.core` (task S4-2; ADR-0011 Amendment 2, L2 to L6): compile two naked
+//! End to end for `origins.core` (task S4-2; ADR-0011 Amendment 2, L2 to L6): compile two naked
 //! stubs for the userspace triple with the pinned `rustc`, link them with `rust-lld` as a shared
-//! object named `origin.core`, and describe it with `onbf-pack corelib`. The description holds
+//! object named `origins.core`, and describe it with `onbf-pack corelib`. The description holds
 //! the stubs and nothing else, with one `syscall` each. Then the negative controls: a library
 //! with a second `syscall` in one stub, one with a function nothing lists, and one with writable
 //! data are each refused. And a program linked against the library reads as one that imports
@@ -21,13 +21,13 @@ const STUBS: &str = r#"
 
 #[unsafe(naked)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_kernel_first(a: u32, b: u64, c: u64, d: u64) -> i64 {
+pub unsafe extern "C" fn origins_kernel_first(a: u32, b: u64, c: u64, d: u64) -> i64 {
     core::arch::naked_asm!("mov edi, edi", "mov r10, rcx", "mov eax, 7", "syscall", "ret")
 }
 
 #[unsafe(naked)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_kernel_last(code: u64) -> ! {
+pub unsafe extern "C" fn origins_kernel_last(code: u64) -> ! {
     core::arch::naked_asm!("mov eax, 0", "syscall", "ud2")
 }
 
@@ -41,24 +41,24 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
 const SECOND_SYSCALL: &str = r#"
 #[unsafe(naked)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_kernel_twice(code: u64) -> i64 {
+pub unsafe extern "C" fn origins_kernel_twice(code: u64) -> i64 {
     core::arch::naked_asm!("mov eax, 9", "syscall", "syscall", "ret")
 }
 "#;
 const UNLISTED: &str = r#"
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_kernel_helper(a: u64) -> u64 {
+pub extern "C" fn origins_kernel_helper(a: u64) -> u64 {
     a.wrapping_mul(3)
 }
 "#;
 const WRITABLE: &str = r#"
 #[unsafe(no_mangle)]
-pub static mut ORIGIN_KERNEL_STATE: u64 = 7;
+pub static mut ORIGINS_KERNEL_STATE: u64 = 7;
 "#;
 /// The same that starts at zero: the linker gives it zero-filled memory and no byte in the file.
 const ZEROED: &str = r#"
 #[unsafe(no_mangle)]
-pub static mut ORIGIN_KERNEL_STATE: u64 = 0;
+pub static mut ORIGINS_KERNEL_STATE: u64 = 0;
 "#;
 
 const PROGRAM: &str = r#"
@@ -66,8 +66,8 @@ const PROGRAM: &str = r#"
 #![no_main]
 
 unsafe extern "C" {
-    fn origin_kernel_first(a: u32, b: u64, c: u64, d: u64) -> i64;
-    fn origin_kernel_last(code: u64) -> !;
+    fn origins_kernel_first(a: u32, b: u64, c: u64, d: u64) -> i64;
+    fn origins_kernel_last(code: u64) -> !;
 }
 
 #[panic_handler]
@@ -77,8 +77,8 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
-    let status = unsafe { origin_kernel_first(1, 2, 3, 4) };
-    unsafe { origin_kernel_last(status as u64) }
+    let status = unsafe { origins_kernel_first(1, 2, 3, 4) };
+    unsafe { origins_kernel_last(status as u64) }
 }
 "#;
 
@@ -86,7 +86,7 @@ const RELEASE: &str =
     "release sha256:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
 fn listing(entries: &[&str]) -> Listing {
-    let mut text = format!("# oidl-core-exports 1 origin.kernel\n{RELEASE}\n");
+    let mut text = format!("# oidl-core-exports 1 origins.kernel\n{RELEASE}\n");
     for entry in entries {
         text.push_str(entry);
         text.push('\n');
@@ -96,8 +96,8 @@ fn listing(entries: &[&str]) -> Listing {
 
 fn stubs_listing() -> Listing {
     listing(&[
-        "0 origin_kernel_last last 0.0",
-        "7 origin_kernel_first first 0.3",
+        "0 origins_kernel_last last 0.0",
+        "7 origins_kernel_first first 0.3",
     ])
 }
 
@@ -170,12 +170,12 @@ fn compile(dir: &Path, kind: &str, name: &str, source: &str, extra: &[String]) -
     output
 }
 
-/// Links `source` as the shared object `origin.core`, as `cargo xtask` links `runtime/core`.
+/// Links `source` as the shared object `origins.core`, as `cargo xtask` links `runtime/core`.
 fn library(dir: &Path, source: &str) -> PathBuf {
     compile(
         dir,
         "cdylib",
-        "origin_core",
+        "origins_core",
         source,
         &[format!("link-arg=--soname={LIBRARY}")],
     )
@@ -185,7 +185,7 @@ fn library(dir: &Path, source: &str) -> PathBuf {
 fn a_library_of_naked_stubs_is_described_as_the_stubs_and_nothing_else() {
     let dir = scratch("good");
     let elf = fs::read(library(&dir, STUBS)).unwrap();
-    let core = describe(&elf, &stubs_listing()).expect("origin.core converts");
+    let core = describe(&elf, &stubs_listing()).expect("origins.core converts");
     assert_eq!(
         core,
         describe(&elf, &stubs_listing()).unwrap(),
@@ -194,7 +194,7 @@ fn a_library_of_naked_stubs_is_described_as_the_stubs_and_nothing_else() {
     assert_eq!(core.span, 4096);
     // By name: `first` then `last`. In the code, each is where its symbol says.
     let names: Vec<&str> = core.exports.iter().map(|x| x.name.as_str()).collect();
-    assert_eq!(names, ["origin_kernel_first", "origin_kernel_last"]);
+    assert_eq!(names, ["origins_kernel_first", "origins_kernel_last"]);
     assert_eq!(core.exports[0].since, (0, 3));
     let at = |offset: u64, len: usize| &core.code[offset as usize..][..len];
     // `mov edi, edi`, `mov r10, rcx`, `mov eax, 7`, `syscall`, `ret`.
@@ -234,14 +234,14 @@ fn a_library_that_is_more_than_its_listed_stubs_is_refused() {
     // A second `syscall` in one stub.
     let twice = fs::read(library(&dir, &format!("{STUBS}{SECOND_SYSCALL}"))).unwrap();
     let listed = listing(&[
-        "0 origin_kernel_last last 0.0",
-        "7 origin_kernel_first first 0.3",
-        "9 origin_kernel_twice twice 0.0",
+        "0 origins_kernel_last last 0.0",
+        "7 origins_kernel_first first 0.3",
+        "9 origins_kernel_twice twice 0.0",
     ]);
     assert_eq!(
         describe(&twice, &listed),
         Err(CoreError::Syscalls {
-            name: "origin_kernel_twice".to_string(),
+            name: "origins_kernel_twice".to_string(),
             found: 2
         })
     );
@@ -249,7 +249,7 @@ fn a_library_that_is_more_than_its_listed_stubs_is_refused() {
     let helper = fs::read(library(&dir, &format!("{STUBS}{UNLISTED}"))).unwrap();
     assert_eq!(
         describe(&helper, &stubs_listing()),
-        Err(CoreError::Unlisted("origin_kernel_helper".to_string()))
+        Err(CoreError::Unlisted("origins_kernel_helper".to_string()))
     );
     // Writable data: its segment holds bytes that are not the linker's dynamic table.
     let writable = fs::read(library(&dir, &format!("{STUBS}{WRITABLE}"))).unwrap();
@@ -275,7 +275,7 @@ fn a_library_that_is_more_than_its_listed_stubs_is_refused() {
     let good = fs::read(library(&dir, STUBS)).unwrap();
     assert_eq!(
         describe(&good, &listed),
-        Err(CoreError::Missing("origin_kernel_twice".to_string()))
+        Err(CoreError::Missing("origins_kernel_twice".to_string()))
     );
     let _ = fs::remove_dir_all(&dir);
 }
@@ -301,10 +301,10 @@ fn a_program_linked_against_it_imports_each_call_through_a_relro_slot() {
             exports: &symbols,
         },
     )
-    .expect("the program reads as one that imports from origin.core");
+    .expect("the program reads as one that imports from origins.core");
     let mut imported: Vec<&str> = parsed.imports.iter().map(|i| i.symbol.as_str()).collect();
     imported.sort_unstable();
-    assert_eq!(imported, ["origin_kernel_first", "origin_kernel_last"]);
+    assert_eq!(imported, ["origins_kernel_first", "origins_kernel_last"]);
     for import in &parsed.imports {
         let segment = parsed
             .segments
@@ -334,7 +334,7 @@ fn a_program_linked_against_it_imports_each_call_through_a_relro_slot() {
     laid.sort_unstable();
     assert_eq!(
         laid,
-        [(0, "origin_kernel_first"), (1, "origin_kernel_last")]
+        [(0, "origins_kernel_first"), (1, "origins_kernel_last")]
     );
     assert_eq!(carried.core, Some(list.release));
     for import in &carried.imports {

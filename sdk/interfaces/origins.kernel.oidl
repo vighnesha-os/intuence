@@ -3,14 +3,14 @@
 //
 // The kernel's call table, argument decoding and statuses are generated from this file, into
 // framekernel/syscalls (`cargo xtask regenerate`). `cargo xtask check` fails if that code is not
-// what this file generates, or if this file's ABI is not the one origin.kernel.lock records.
-// Nothing else is generated from it yet: origin.core and its C entry points come with step 4. The
+// what this file generates, or if this file's ABI is not the one origins.kernel.lock records.
+// Nothing else is generated from it yet: origins.core and its C entry points come with step 4. The
 // comparison with the hand-written ABI is in docs/engineering/OIDL_KERNEL_COMPARISON.md.
 
 /// The Framekernel's system calls: what the kernel offers a process (ADR-0005).
-/// Everything here reaches a program only through origin.core (ADR-0011 N5); the numbers are
+/// Everything here reaches a program only through origins.core (ADR-0011 N5); the numbers are
 /// private to the release (CLAUDE.md §42).
-library origin.kernel;
+library origins.kernel;
 transport syscall;
 version compatibility "user-abi";
 
@@ -208,7 +208,7 @@ enum start_role: u32 {
 /// first thread runs, read-only, at a random address that RDI holds at entry. The handle entries
 /// follow, then the arguments and the environment, each string a u32 length and its bytes padded
 /// to 8 with zeros. Exact size, zero padding, at most start_max_handles entries and
-/// start_max_bytes in all. origin-abi's codec reads and writes it.
+/// start_max_bytes in all. origins-abi's codec reads and writes it.
 @since(0.3)
 struct start_header {
     /// Bytes of the whole record, exactly.
@@ -310,7 +310,7 @@ enum packet_kind: u32 {
 struct port_packet {
     /// What the binder gave object_wait_async, unchanged.
     key: u64;
-    /// What made the packet. A new kind is a new minor of origin.kernel: a client decodes this
+    /// What made the packet. A new kind is a new minor of origins.kernel: a client decodes this
     /// field strictly and refuses a kind its minor does not know.
     kind: packet_kind;
     /// The mask the binding asked.

@@ -12,7 +12,7 @@
 
 On 2026-11-10 the owner wrote: "I want kernel as native SDK, similarly, NVME driver, ...etc, all same like USB 4.x and Thunderbolt 4,5, WIFI 6,7 ..etc, Bluetooth 6.0 ...etc with all features as Native SDK".
 
-ADR-0011 already decides the kernel part. Programs reach the kernel only through `origin.core` (N5). Drivers are written against a stable Driver SDK, and the kernel's own crates use the Framekernel SDK (N4). What is new is that each device standard is reachable through a typed interface covering everything its published specification offers.
+ADR-0011 already decides the kernel part. Programs reach the kernel only through `origins.core` (N5). Drivers are written against a stable Driver SDK, and the kernel's own crates use the Framekernel SDK (N4). What is new is that each device standard is reachable through a typed interface covering everything its published specification offers.
 
 Three things limit how fast that can happen. Some specifications and programming interfaces are not public. Some features need licences or certification. And QEMU emulates only part of the hardware.
 
@@ -26,7 +26,7 @@ Each layer is defined once in OIDL (ADR-0011 N7):
 |---|---|---|
 | **Class** | What every device of the kind does | Stable per capability (ADR-0011 N3) |
 | **Standard** | Everything the published standard defines | Versioned with the standard's revision |
-| **Vendor** | Extras a vendor documents in a form Origin may use | Only where such documents exist |
+| **Vendor** | Extras a vendor documents in a form ORIGINS may use | Only where such documents exist |
 
 Drivers are written against the Driver SDK and expose devices through these layers only.
 
@@ -42,7 +42,7 @@ Drivers are written against the Driver SDK and expose devices through these laye
 
 ### D2. Every feature reported truthfully (item 82)
 
-The standard layer defines all of a standard's features. Each device reports which of them it supports, because devices differ: not every drive can sanitize, and not every Wi-Fi card does multi-link operation (P9). An operation is offered only once Origin implements it and has proven it. An unsupported one returns a typed "not supported" status, never a pretended success (§1, rule 14). A hardware feature proven only under QEMU is reported as exactly that (rule 30).
+The standard layer defines all of a standard's features. Each device reports which of them it supports, because devices differ: not every drive can sanitize, and not every Wi-Fi card does multi-link operation (P9). An operation is offered only once ORIGINS implements it and has proven it. An unsupported one returns a typed "not supported" status, never a pretended success (§1, rule 14). A hardware feature proven only under QEMU is reported as exactly that (rule 30).
 
 ### D3. Dangerous operations need their own rights (item 83)
 
@@ -61,20 +61,20 @@ The Wi-Fi and Bluetooth host stacks and the USB4 connection manager run as unpri
 
 ### D5. Thunderbolt 4/5 is part of the USB4 interface (item 84)
 
-Thunderbolt 4 and 5 are built on USB4, so the USB4 interface covers them and there is no separate Thunderbolt SDK. The work follows the public USB4 v2.0 specification (§17). Intel's Thunderbolt licence is read **before** its specification, to confirm it lets Origin publish source written from it. The Thunderbolt name appears in the product only after Intel certification. Until then the product says USB4, and Thunderbolt 3, 4 and 5 interoperability are features reported per D2 (§17, §35).
+Thunderbolt 4 and 5 are built on USB4, so the USB4 interface covers them and there is no separate Thunderbolt SDK. The work follows the public USB4 v2.0 specification (§17). Intel's Thunderbolt licence is read **before** its specification, to confirm it lets ORIGINS publish source written from it. The Thunderbolt name appears in the product only after Intel certification. Until then the product says USB4, and Thunderbolt 3, 4 and 5 interoperability are features reported per D2 (§17, §35).
 
 ### D6. Wi-Fi and Bluetooth drivers wait for a legitimate source (item 85)
 
 The major Wi-Fi chip makers (Intel, MediaTek, Qualcomm, Realtek) publish no programming interface for their chips. As far as was found, the only working drivers are in Linux and BSD source. Translating those to Rust is what §3 forbids. A driver may start only with one of two sources:
 
-1. vendor documentation whose terms let Origin publish source written from it; or
+1. vendor documentation whose terms let ORIGINS publish source written from it; or
 2. a clean-room process approved in an original-source-exception ADR (§18). One person writes a behavioural specification and another implements from that alone, and both are recorded in `SOURCE_PROVENANCE.md` (§6).
 
 Firmware the chips need is shipped under its own licence, as §38 requires.
 
-*Added 2026-11-10, decision item 91 (the owner's rule):* Linux source may be read only as a reference, to understand what vendor documents and the official specifications and standards leave out. It is never copied. Items 92 and 93 (accepted the same day) set how such reading reaches Origin's code:
+*Added 2026-11-10, decision item 91 (the owner's rule):* Linux source may be read only as a reference, to understand what vendor documents and the official specifications and standards leave out. It is never copied. Items 92 and 93 (accepted the same day) set how such reading reaches ORIGINS' code:
 
-- what was learned goes first into Origin's own specification, in Origin's words, citing file, commit and licence;
+- what was learned goes first into ORIGINS' own specification, in ORIGINS' words, citing file, commit and licence;
 - the code is then written from that in a separate session, without the Linux source;
 - each driver's provenance lists the Linux files consulted and the gap each one filled.
 
@@ -89,8 +89,8 @@ This is the clean-room process route 2 above asks for. So a Wi-Fi or Bluetooth d
 
 *Added 2026-11-10, decision item 121 (the design review, finding 16):* route 2 asked for one person to specify and another to implement. Here both are sessions of one model, which was trained on Linux's code (CLAUDE.md §3). Three rules make the split hold:
 
-- The reading session writes down facts: register layouts, required sequences, timings, firmware messages. It writes them in Origin's own structure and names. It carries over no code, no identifiers, and not the reference's arrangement into files and functions.
-- A reference whose licence is compatible with Origin's is preferred: BSD, ISC, MIT, or a vendor driver that is dual-licensed. Its notice is recorded.
+- The reading session writes down facts: register layouts, required sequences, timings, firmware messages. It writes them in ORIGINS' own structure and names. It carries over no code, no identifiers, and not the reference's arrangement into files and functions.
+- A reference whose licence is compatible with ORIGINS' is preferred: BSD, ISC, MIT, or a vendor driver that is dual-licensed. Its notice is recorded.
 - Before the first driver written this way is published, §6's similarity check is run against the files consulted, and a person signs it off. That person is what route 2's second person would have been.
 
 Bluetooth's host-to-controller interface (HCI) is standard, but each vendor's firmware-loading step is not public, so Bluetooth controllers have the same question on a smaller scale.
@@ -101,7 +101,7 @@ Meanwhile, these can be built and tested on the host from public specifications:
 - WPA3's SAE handshake;
 - the Bluetooth host: HCI, L2CAP, ATT and GATT, the security manager, LE Audio.
 
-All of them need key agreement and encryption that Origin does not have yet: P-256, AES-CCM and AES-GCM, AES-CMAC, HMAC-based key derivation. Each is implemented per §59.
+All of them need key agreement and encryption that ORIGINS does not have yet: P-256, AES-CCM and AES-GCM, AES-CMAC, HMAC-based key derivation. Each is implemented per §59.
 
 Before either radio ships, two things need research:
 
@@ -110,7 +110,7 @@ Before either radio ships, two things need research:
 
 ### D7. Displays and restricted documents (item 80)
 
-- **DisplayPort comes first.** HDMI 2.1's high-rate (FRL) modes wait until their licensing allows an open implementation. The HDMI Forum refused AMD's open-source implementation in 2024. AMD posted patches in May 2026, and Linux 7.4 (rc1, 2026-11-01) enables HDMI 2.1 by default in AMD's driver. That arrangement covers AMD's code, not Origin's, and as far as was found HDMI's specification is open only to paying adopters, so the order here stands (§36).
+- **DisplayPort comes first.** HDMI 2.1's high-rate (FRL) modes wait until their licensing allows an open implementation. The HDMI Forum refused AMD's open-source implementation in 2024. AMD posted patches in May 2026, and Linux 7.4 (rc1, 2026-11-01) enables HDMI 2.1 by default in AMD's driver. That arrangement covers AMD's code, not ORIGINS', and as far as was found HDMI's specification is open only to paying adopters, so the order here stands (§36).
 - **Read the Thunderbolt licence before its specification** (D5).
 - **Keep documents whose terms forbid redistribution out of Git.** AMD's IOMMU specification 48882 is the precedent: it is excluded locally and never committed (§17).
 
@@ -125,7 +125,7 @@ Both are re-checked when the work starts (§16).
 
 ### D9. Order (item 87)
 
-1. NVMe and the USB host controller (xHCI) come first, because QEMU emulates both and Origin already drives NVMe there.
+1. NVMe and the USB host controller (xHCI) come first, because QEMU emulates both and ORIGINS already drives NVMe there.
 2. USB4 and Thunderbolt, Wi-Fi and Bluetooth come at M10, on physical hardware. QEMU emulates none of them.
 3. Their protocol logic is tested on the host with the specifications' test vectors.
 4. Nothing is claimed from QEMU alone (§82, rule 30).
@@ -137,7 +137,7 @@ Both are re-checked when the work starts (§16).
 | A stable SDK per driver (an "NVMe driver SDK") | Exactly what each driver offers | The owner already chose promises per capability, not per module (item 34): a stable interface per driver freezes what must change (P8) |
 | Class interfaces only | Small and stable | Loses most of each standard's features, which the owner wants |
 | Raw passthrough for applications | Every feature at once, with no interface work | Any application could wipe a drive, flash firmware or transmit anywhere (P0) |
-| A compatibility layer running Linux or BSD drivers | Wi-Fi and Bluetooth hardware support quickly | Third-party kernel code in the runtime (§3, §5); its security is not Origin's |
+| A compatibility layer running Linux or BSD drivers | Wi-Fi and Bluetooth hardware support quickly | Third-party kernel code in the runtime (§3, §5); its security is not ORIGINS' |
 | Wait until every feature works before exposing any | Interfaces never change | Nothing ships for years; D2 lets features land one at a time |
 
 ## Evidence

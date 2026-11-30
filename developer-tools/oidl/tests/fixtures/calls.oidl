@@ -2,10 +2,10 @@
 // shipping interface, and nothing in the tree depends on it.
 
 /// System calls used only by the generator's tests.
-library origin.fixture.calls;
+library origins.fixture.calls;
 transport syscall;
 version 2.1;
-use origin.kernel;
+use origins.kernel;
 
 /// A set of flags.
 bits mode: u16 {

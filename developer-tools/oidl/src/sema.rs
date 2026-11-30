@@ -36,7 +36,7 @@ pub const MAX_SYSCALL_NUMBER: u64 = 0xFFFF;
 /// `mov eax, imm32`, which is little-endian. Below [`MAX_SYSCALL_NUMBER`] that is 1295
 /// (`0x050F`) alone.
 ///
-/// `origin.core` may hold those two bytes once in each stub, at its `syscall`, and nowhere
+/// `origins.core` may hold those two bytes once in each stub, at its `syscall`, and nowhere
 /// else at any alignment (ADR-0005 B2; §10): the kernel accepts each call number only from
 /// the address of its own, and a second pair inside a stub would be a `syscall` a jump could
 /// reach with that stub's address. The build has always refused such a stub; the number is
@@ -86,7 +86,7 @@ fn parse_version(text: &str) -> Option<Version> {
     })
 }
 
-/// The `[compatibility]` keys of `origin-version.toml`.
+/// The `[compatibility]` keys of `origins-version.toml`.
 fn compatibility_keys(text: &str) -> HashMap<String, String> {
     let mut keys = HashMap::new();
     let mut in_section = false;
@@ -1717,7 +1717,7 @@ fn order(asts: &[LibraryFile]) -> Result<Vec<usize>, Diagnostic> {
     Ok(order)
 }
 
-/// Compiles the given libraries. `versions` is the text of `origin-version.toml`, needed only
+/// Compiles the given libraries. `versions` is the text of `origins-version.toml`, needed only
 /// if a library names a compatibility key.
 pub fn compile(inputs: &[Input], versions: Option<&str>) -> Result<Compilation, Diagnostic> {
     let mut asts = Vec::new();

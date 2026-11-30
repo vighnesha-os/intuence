@@ -370,7 +370,7 @@ fn metadata_tags_are_ignored() {
 
 #[test]
 fn an_undefined_symbol_is_rejected() {
-    // ONBF §6.1.2: no Origin library is declared, so every symbol must be defined.
+    // ONBF §6.1.2: no ORIGINS library is declared, so every symbol must be defined.
     rejects(
         &with_symbols(3, &[7, 0], |_| {}),
         ElfError::UndefinedSymbol { index: 2 },

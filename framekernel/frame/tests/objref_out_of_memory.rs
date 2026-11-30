@@ -6,7 +6,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use origin_frame::objref::ObjectRef;
+use origins_frame::objref::ObjectRef;
 
 /// While set, every allocation fails.
 static REFUSE: AtomicBool = AtomicBool::new(false);

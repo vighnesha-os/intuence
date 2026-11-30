@@ -11,8 +11,8 @@
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use origin_paging::layout::{self, DIRECT_MAP_WINDOW, DIRECT_MAP_WINDOW_SIZE};
-use origin_paging::{
+use origins_paging::layout::{self, DIRECT_MAP_WINDOW, DIRECT_MAP_WINDOW_SIZE};
+use origins_paging::{
     Access, AddressSpace, Attributes, LARGE_PAGE, LeafCensus, LeafSizes, MapError, PAGE, TablePool,
     Translation, kernel_half_is_complete, same_kernel_half,
 };
@@ -20,13 +20,13 @@ use origin_paging::{
 /// The MMIO window (ADR-0004 H2): device registers, mapped uncached on demand. It starts
 /// after the 2 GiB reserved for the framebuffer (ADR-0010).
 const MMIO_BASE: u64 =
-    origin_paging::layout::FRAMEBUFFER_WINDOW + origin_paging::layout::FRAMEBUFFER_WINDOW_SIZE;
+    origins_paging::layout::FRAMEBUFFER_WINDOW + origins_paging::layout::FRAMEBUFFER_WINDOW_SIZE;
 const MMIO_END: u64 = 0xFFFF_F000_0000_0000;
 /// The next free address in the MMIO window.
 static MMIO_NEXT: AtomicU64 = AtomicU64::new(MMIO_BASE);
 
-use origin_boot_info::{MemoryRegion, RegionKind, overlaps_ram};
-use origin_sync::SpinLock;
+use origins_boot_info::{MemoryRegion, RegionKind, overlaps_ram};
+use origins_sync::SpinLock;
 
 use crate::addr::PhysAddr;
 use crate::memory::OwnedFrame;
@@ -216,7 +216,7 @@ pub unsafe fn map_user(virt: u64, phys: u64, access: Access) -> Result<(), MapEr
             access,
             user: true,
             global: false,
-            cache: origin_paging::Cache::WriteBack,
+            cache: origins_paging::Cache::WriteBack,
         };
         k.space.map(&mut k.tables, virt, phys, attributes)
     })?;
@@ -254,7 +254,7 @@ pub unsafe fn unmap(virt: u64) -> Result<u64, MapError> {
 /// changed: nothing splits a page of the direct map after boot (ADR-0004 Amendment 1, A2).
 pub(crate) fn make_guards(pages: &[u64]) -> Result<(), MapError> {
     // The image window is the top of the address space: it ends where the addresses do.
-    use origin_paging::layout::KERNEL_WINDOW;
+    use origins_paging::layout::KERNEL_WINDOW;
     if let Some(&outside) = pages.iter().find(|&&page| page < KERNEL_WINDOW) {
         return Err(MapError::NotMapped(outside));
     }
@@ -304,7 +304,7 @@ pub(crate) fn grow_stack_region(base: u64, from: u64, to: u64) -> Result<(), Map
     // kernel's run.
     let tables = unsafe {
         core::slice::from_raw_parts(
-            core::ptr::with_exposed_provenance::<origin_paging::Table>(
+            core::ptr::with_exposed_provenance::<origins_paging::Table>(
                 crate::phys::to_virt(run) as usize
             ),
             count as usize,
@@ -362,7 +362,7 @@ pub(crate) fn map_stack_pages(virt: u64, frames: &mut [Option<OwnedFrame>]) -> u
 /// Takes the stack-region pages from `virt` out of the kernel's tables, one for each entry of
 /// `out`, and puts there the frames they held (`None` where nothing was mapped). Their
 /// translations may still be cached: the caller shoots down before the addresses or the frames
-/// are used again (`origin_sync::slots::Slots::reclaim`). Outside the region nothing changes.
+/// are used again (`origins_sync::slots::Slots::reclaim`). Outside the region nothing changes.
 pub(crate) fn unmap_stack_pages(virt: u64, out: &mut [Option<OwnedFrame>]) {
     if !in_stack_region(virt, out.len()) {
         return;
@@ -706,10 +706,10 @@ pub fn firmware_bytes(addr: PhysAddr, len: u64) -> Result<&'static [u8], MapErro
 /// `fb` does not describe it. A forged description can only name addresses in the framebuffer
 /// window, never kernel memory, and the memory map must say it is not RAM.
 pub fn framebuffer_region(
-    fb: &origin_boot_info::Framebuffer,
+    fb: &origins_boot_info::Framebuffer,
     regions: &[MemoryRegion],
 ) -> Option<MmioRegion> {
-    let mapping = origin_paging::layout::framebuffer_mapping(fb)?;
+    let mapping = origins_paging::layout::framebuffer_mapping(fb)?;
     if mapping.first_pixel != fb.virtual_base
         || fb.virtual_base == 0
         || overlaps_ram(regions, fb.base, fb.visible_bytes())
@@ -730,7 +730,7 @@ pub fn framebuffer_region(
 /// Whether `addr` is in a window of device memory (the MMIO window or the framebuffer's): a
 /// probe must not read there.
 pub(crate) fn in_device_window(addr: u64) -> bool {
-    use origin_paging::layout::{FRAMEBUFFER_WINDOW, FRAMEBUFFER_WINDOW_SIZE};
+    use origins_paging::layout::{FRAMEBUFFER_WINDOW, FRAMEBUFFER_WINDOW_SIZE};
     (FRAMEBUFFER_WINDOW..FRAMEBUFFER_WINDOW + FRAMEBUFFER_WINDOW_SIZE).contains(&addr)
         || (MMIO_BASE..MMIO_END).contains(&addr)
 }

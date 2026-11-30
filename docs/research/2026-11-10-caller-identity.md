@@ -1,6 +1,6 @@
 # Research: caller identity on channels (2026-11-10)
 
-Backing notes for task S3-2 (CLAUDE.md §16): every channel message stamped with its writer's identity (ADR-0005 Amendment 2, B1), and `channel_read` reporting that identity and each received handle as a record (Amendment 3, B3), under the decisions the owner accepted on 2026-11-09 (Amendment 4, C1–C3). What was read, what it means for Origin, the tests defined before the code, and what stays unknown. These are conceptual references only: **no source code of any of these systems was read** (CLAUDE.md §3). The scoping of the whole step is `docs/research/2026-11-09-n14-step3-scope.md`.
+Backing notes for task S3-2 (CLAUDE.md §16): every channel message stamped with its writer's identity (ADR-0005 Amendment 2, B1), and `channel_read` reporting that identity and each received handle as a record (Amendment 3, B3), under the decisions the owner accepted on 2026-11-09 (Amendment 4, C1–C3). What was read, what it means for ORIGINS, the tests defined before the code, and what stays unknown. These are conceptual references only: **no source code of any of these systems was read** (CLAUDE.md §3). The scoping of the whole step is `docs/research/2026-11-09-n14-step3-scope.md`.
 
 ## Sources
 
@@ -22,13 +22,13 @@ Backing notes for task S3-2 (CLAUDE.md §16): every channel message stamped with
 
 **Most systems that report a sender have the kernel supply it, per message.** Binder gives a service the Linux UID and the process ID of the process that sent the current transaction. QNX's `MsgInfo()` reports the sending process and thread of a received message. Apple's Developer Technical Support calls the audit token "the canonical identifier" and compares it with the one in the Mach message trailer. In each case the sender does not write the value.
 
-**A value the sender states is not identity.** Linux `SCM_CREDENTIALS` lets the sender state a process, user and group ID, which the kernel checks against the sender's own unless it holds a privilege. Binder's work-source UID is set by the caller, and the reference says it cannot be trusted. Origin has no such field: nothing the writer passes reaches the stamp.
+**A value the sender states is not identity.** Linux `SCM_CREDENTIALS` lets the sender state a process, user and group ID, which the kernel checks against the sender's own unless it holds a privilege. Binder's work-source UID is set by the caller, and the reference says it cannot be trusted. ORIGINS has no such field: nothing the writer passes reaches the stamp.
 
-**Identity captured once goes stale.** `SO_PEERCRED` returns the credentials in effect when the socket was connected or created. Whoever writes later, through a descriptor that has been passed on, is not who that answer names. Origin's channel ends move between processes (ADR-0005 P8, A3), so an identity taken when a channel is created or an end is first held would name the wrong writer.
+**Identity captured once goes stale.** `SO_PEERCRED` returns the credentials in effect when the socket was connected or created. Whoever writes later, through a descriptor that has been passed on, is not who that answer names. ORIGINS' channel ends move between processes (ADR-0005 P8, A3), so an identity taken when a channel is created or an end is first held would name the wrong writer.
 
 **A reused process number names the wrong process.** Binder's reference warns against using the PID as a security identifier, because PIDs are reused. Apple's audit token adds a PID version for wrap-around (search results only), and Linux added pidfds to keep naming one process. Zircon's object IDs are 64-bit, unique for the life of the running system and never reused, and 0 is invalid. ADR-0005 C1 chose Zircon's rule for process IDs, and S3-1 built it.
 
-**Identity can be a property of the capability instead.** seL4 delivers, with each message, the badge of the endpoint capability the sender used. The server sets badges when it mints capabilities, one per client, so the badge tells it which client wrote. Origin's ends are capabilities too, but they are moved, not minted per client, so the end says only which channel a message came through. B1 adds who wrote it.
+**Identity can be a property of the capability instead.** seL4 delivers, with each message, the badge of the endpoint capability the sender used. The server sets badges when it mints capabilities, one per client, so the badge tells it which client wrote. ORIGINS' ends are capabilities too, but they are moved, not minted per client, so the end says only which channel a message came through. B1 adds who wrote it.
 
 **A kernel that reports nothing leaves identity to the services.** Zircon's channel read reports no sender. A peer can learn the koid of a channel's other end from `zx_object_get_info`, and the process holding it only with a handle to a process. ADR-0011 N9 asks for more: the reader needs the writer's identity without a handle to it.
 
@@ -38,7 +38,7 @@ Backing notes for task S3-2 (CLAUDE.md §16): every channel message stamped with
 
 **Services that act for others need to separate the two identities.** Binder lets a service reset the calling identity of the current thread before calling interfaces in its own process, so their checks see the service and not its caller.
 
-## What this means for Origin
+## What this means for ORIGINS
 
 1. **Stamped at write time, by `channel_write`.** The kernel takes the identity from the writing thread's process and stores it in the message under the channel lock, with the bytes and the handles. No argument carries it, so a writer cannot set or forge it (B1). It is not taken when the channel is created, because ends move (A3), and not when the message is read, because the writer may have exited by then.
 2. **The identity is `{u64 process; u64 principal}` (C1).** Process IDs come from S3-1's counter: unique for the boot, never reused, 0 the kernel, and they grant nothing. A recorded ID never names a later process. The counter is 64 bits wide, and at one process every nanosecond it would last 584 years.
@@ -60,7 +60,7 @@ Backing notes for task S3-2 (CLAUDE.md §16): every channel message stamped with
 
 - **Program identity**, which C1 leaves to a later minor.
 - **What principal values mean**: who assigns them and how they relate to accounts (CLAUDE.md §57). The kernel treats them as opaque numbers.
-- **Discarding without reading.** Zircon can drop a message that does not fit. Origin's reader cannot drop an unwanted message without room for it. Neither B1 nor B3 needs that.
+- **Discarding without reading.** Zircon can drop a message that does not fit. ORIGINS' reader cannot drop an unwanted message without room for it. Neither B1 nor B3 needs that.
 - **The kernel's principal**, if the kernel ever writes a message.
 - **Thread identity.** QNX also reports the sending thread. C1 does not, because threads are not principals.
 - **What sequential IDs reveal.** A reader learns roughly how many processes were created between two messages. C1 accepts this, since IDs grant nothing. The system-call threat model lists it as open.

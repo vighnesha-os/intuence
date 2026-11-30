@@ -1,9 +1,9 @@
-# Origin OS — twelve-hour continuous run, report
+# ORIGINS OS — twelve-hour continuous run, report
 
 | | |
 |---|---|
 | Run | 2026-11-07 ~21:42 IST → 2026-11-08 ~09:30 IST (continuous, under the owner's delegation; "Keep building" prompts after ~06:00) |
-| Branch | `m0/toolchain-verification` — pushed and open for review as **PR vighnesha-os/origin-os#1** (at the owner's request); **not merged into `main`** |
+| Branch | `m0/toolchain-verification` — pushed and open for review as **PR vighnesha-os/origins#1** (at the owner's request); **not merged into `main`** |
 | Compiler | Rust 1.99.1 stable, edition 2024 (pinned) |
 | Reproduce | `cargo xtask check`, `cargo xtask boot-test`, `cargo xtask boot-matrix` (QEMU 11.1.3 TCG + OVMF) |
 | Attribution | 2026-11-08 commits are co-authored `Claude Opus 4.8`, and `Claude Opus 5.5` from `87b8f93` |
@@ -15,8 +15,8 @@ This report covers the continuation of the twelve-hour run (from ~02:00 IST 2026
 - `cargo xtask check` passes: `rustfmt --check`, workspace Clippy with `-D warnings`, the no-panic object scan on the freestanding crates, and the §11 (`cfg(target_os)`) and §62 (manifest `version`) lints.
 - **522 tests across 27 workspace suites, 0 failures** (6 ignored = the download-gated crypto vectors). **281 of them** are `framekernel` host library tests across **53 modules**.
 - **The OS joins the network**: a virtio-net NIC driver brings the device up, ARP-resolves QEMU's gateway, and obtains a real **DHCP lease (10.0.2.15)** over the wire — Ethernet/ARP/IPv4/UDP (with checksums)/DHCP all live, transmit and receive, proven at boot across `-smp` 1/2/4. Receive is **interrupt-driven**: a thread on another CPU sleeps for each frame and is woken only by the NIC's MSI-X interrupt (`slept 2, woken by the NIC's interrupt 2`), with no-wake and masked-vector negative controls. Transmit is a recycled ring — four descriptors with buffers allocated once, batched kicks, and TX-completion interrupts on their own vector (`8 frames through 4 descriptors … the ring was full 1 times and senders slept 2 times, woken by the TX-completion interrupt 2`). And it **uses the lease**: it pings its gateway from 10.0.2.15, unicast to the resolved MAC, and all four echo replies match (`4 of 4 echo replies …; consistent true`), then **fetches a file over TFTP** — its own initramfs image, byte-identical to the embedded copy (`4608 bytes in 10 blocks (the last empty), identical to the embedded image`).
-- `cargo xtask boot-test` and `cargo xtask boot-matrix` (1, 2 and 4 CPUs) pass; an 8-CPU boot (`ORIGIN_QEMU_SMP=8`) was confirmed. Every kernel feature added this run prints a gated boot marker and has at least one negative control that was shown to fail the boot and then restored.
-- A 40× mutation soak (`ORIGIN_MUTATION_SCALE=40`) over 12 untrusted-input parser suites ran with 0 failures.
+- `cargo xtask boot-test` and `cargo xtask boot-matrix` (1, 2 and 4 CPUs) pass; an 8-CPU boot (`ORIGINS_QEMU_SMP=8`) was confirmed. Every kernel feature added this run prints a gated boot marker and has at least one negative control that was shown to fail the boot and then restored.
+- A 40× mutation soak (`ORIGINS_MUTATION_SCALE=40`) over 12 untrusted-input parser suites ran with 0 failures.
 - **Everything runs under QEMU 11.1.3 (TCG) + OVMF only. No physical-hardware qualification (CLAUDE.md §74).**
 
 ## 2. What was built this run
@@ -33,7 +33,7 @@ Each item was built → host-tested → `cargo xtask check` → committed, with 
 - `entropy`: a bounded-retry `draw`/`fill` layer over RDSEED/RDRAND (`cpu::rdrand`/`cpu::rdseed`), the kernel's first entropy source. **Boot proof:** 16 draws all distinct and non-zero; negative control: a constant source fails the boot. Documented as a true-random source, *not* a DRBG (that needs KATs + review).
 
 ### Filesystem / deployment (§21, §39–§41, §46, §84)
-- **OriginFS v0** (`originfs`): a read-only on-disk parser + image builder against the **Proposed** ADR-0006 (superblock, inode table, 12 direct + 1 single-indirect pointers, linked directory entries). Host-only, **not mounted** — the format decision awaits the owner (§84). A `read_whole` allocation cap was added after the mutation soak found an unbounded-allocation path.
+- **ORIGINSFS v0** (`originsfs`): a read-only on-disk parser + image builder against the **Proposed** ADR-0006 (superblock, inode table, 12 direct + 1 single-indirect pointers, linked directory entries). Host-only, **not mounted** — the format decision awaits the owner (§84). A `read_whole` allocation cap was added after the mutation soak found an unbounded-allocation path.
 - **ustar** (`ustar`): a read-only tar reader (checksum + magic verified).
 - **initramfs** (`initramfs`): extracts a ustar archive into the VFS, creating implicit parents, with the tar **path-traversal defense** (`..`/absolute names refused). **Boot proof:** the kernel embeds `framekernel/assets/initramfs.tar` and extracts it into a VFS at boot (`initramfs: 4 entries … consistent true`); negative control on the entry count. This is the first end-to-end §21 step.
 - **bit allocator** (`bitmap`): the free-space-map / id-pool primitive (lowest-free alloc, exact free count).
@@ -67,21 +67,21 @@ Each item was built → host-tested → `cargo xtask check` → committed, with 
 - **Per-feature discipline:** a pure, host-tested library module; where it runs in the kernel, a boot proof (a serial marker matched by `xtask`) **and** a negative control (inject a fault → the boot test fails → restore).
 - **Model-based tests** against reference oracles where there is one: `std` (UTF-8/UTF-16 codecs), `core::str::from_utf8`, `String::from_utf8_lossy`, `VecDeque` (ring), `BTreeMap` (hash map), `Vec<char>`/`Vec<bool>` (gap buffer, bitmap), a brute-force scan (routing).
 - **Known-answer vectors** for format/algorithm correctness: RFC 4648 (Base64), zlib/gzip output (DEFLATE), the FNV-1a and Adler-32 published values, the semver.org precedence chain. These are test data only; the implementations are original (CLAUDE.md §3, §72).
-- **Mutation soaks** (`crate::testing`, scaled by `ORIGIN_MUTATION_SCALE`): "never panics on mutated input" for every untrusted-input parser — ACPI (incl. SRAT/SLIT), net, TCP, GPT, PCI, NVMe, DNS, DHCP, OriginFS, ustar, DEFLATE/zlib/gzip, JSON.
+- **Mutation soaks** (`crate::testing`, scaled by `ORIGINS_MUTATION_SCALE`): "never panics on mutated input" for every untrusted-input parser — ACPI (incl. SRAT/SLIT), net, TCP, GPT, PCI, NVMe, DNS, DHCP, ORIGINSFS, ustar, DEFLATE/zlib/gzip, JSON.
 - **Security properties that are explicitly tested:** tar path traversal, DNS decompression bombs, JSON nesting-depth overflow, DEFLATE decompression bombs, and bounded allocation on corrupt on-disk inodes.
 
 ## 4. Honest limitations
 
 - **QEMU only.** Nothing is qualified on physical hardware (§74). QEMU TCG does not populate some structures (e.g. CPUID leaf 04h caches), which the relevant lines note.
-- **Many new modules are host-tested libraries, not wired into the live kernel yet.** OriginFS, the text/codec stack, routing, DNS, DHCP, the data-format parsers, the containers — all compile for the kernel target and are proven by host tests, but only NUMA, entropy, the initramfs extraction and the virtio-net NIC (which uses `virtqueue`/`virtio`/`net`) run (and are boot-proven) in the kernel so far. They are the decision/parse layers a driver, syscall or service will call. The IP/UDP/TCP/DHCP logic is proven in host tests and at the link layer (the NIC does a live ARP exchange), but is not yet wired onto the NIC to obtain a lease and route traffic.
-- **OriginFS (ADR-0006) is Proposed, not Accepted.** The parser is host-only and the kernel does not mount it, pending the owner's approval of the on-disk format (§84).
+- **Many new modules are host-tested libraries, not wired into the live kernel yet.** ORIGINSFS, the text/codec stack, routing, DNS, DHCP, the data-format parsers, the containers — all compile for the kernel target and are proven by host tests, but only NUMA, entropy, the initramfs extraction and the virtio-net NIC (which uses `virtqueue`/`virtio`/`net`) run (and are boot-proven) in the kernel so far. They are the decision/parse layers a driver, syscall or service will call. The IP/UDP/TCP/DHCP logic is proven in host tests and at the link layer (the NIC does a live ARP exchange), but is not yet wired onto the NIC to obtain a lease and route traffic.
+- **ORIGINSFS (ADR-0006) is Proposed, not Accepted.** The parser is host-only and the kernel does not mount it, pending the owner's approval of the on-disk format (§84).
 - **No compressor, no DRBG, no SipHash.** DEFLATE is decompression-only; the entropy source is true-random, not a reseedable DRBG; the hash map is not collision-flood-resistant. Each is noted where it would matter, with the reason it is deferred (a DRBG and SipHash need their own KATs/review, §59).
 - **Not done / owner-only:** ADR-0005 (the kernel syscall layer) remains untouched; downloading NIST/Wycheproof vectors and `loom`; choosing a project licence; and merging PR #1 into `main` (the branch itself is pushed, at the owner's request).
 
 ## 5. Suggested next steps
 
-1. **Owner decisions:** accept or revise ADR-0006 (OriginFS) so the read path can be mounted; approve the vector/`loom` downloads so the crypto and concurrency tests can be completed; choose a licence.
-2. **Wire the decision layers into the kernel:** NUMA-aware frame allocation and scheduler placement (the `numa` map is the decision layer, §66); the keyboard IRQ → `ring` → `editbuffer` input path; mounting OriginFS beneath `vfs` once accepted.
+1. **Owner decisions:** accept or revise ADR-0006 (ORIGINSFS) so the read path can be mounted; approve the vector/`loom` downloads so the crypto and concurrency tests can be completed; choose a licence.
+2. **Wire the decision layers into the kernel:** NUMA-aware frame allocation and scheduler placement (the `numa` map is the decision layer, §66); the keyboard IRQ → `ring` → `editbuffer` input path; mounting ORIGINSFS beneath `vfs` once accepted.
 3. **Finish the networking path:** the virtio-net NIC is live end-to-end (TX+RX, ARP, a DHCP lease, pinging the gateway and fetching a file by TFTP on the lease) with an interrupt-driven receive thread over a recycled receive ring and a recycled, interrupt-completed transmit ring. Next: answer ARP and echo requests addressed to us, retransmitting echo requests (DHCP and TFTP already retransmit) and RFC 2131's backoff, a socket API and a long-lived receive service over the rings, mounting or booting from fetched content (a fetched initramfs is now unpacked and checked, then dropped) and the update path, and traffic beyond the gateway. (Correction to an earlier note: pinging slirp's *own* addresses is answered by slirp itself and is deterministic; only pinging outside hosts needs host ICMP sockets. DNS via 10.0.2.3 still depends on the host resolver, so confirm determinism before making it a boot proof — or serve a file with slirp's built-in TFTP server, which reads a host directory and needs no network.)
 4. **Package/runtime:** a dependency resolver over `semver`, and reading real `.osi`/`.oapp` payloads through `ustar` + `deflate`.
 

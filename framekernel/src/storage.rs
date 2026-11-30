@@ -45,7 +45,7 @@
 //! Every failure the driver detects is named (`nvme::Fault`), and a proof thread still waiting
 //! when the boot flow judges it is named with the command it waits for.
 //!
-//! The boot proofs write only inside the one partition that carries the mark of Origin's tests,
+//! The boot proofs write only inside the one partition that carries the mark of ORIGINS' tests,
 //! on the disk the boot test builds (CLAUDE.md P0; TASKS item 171): the disk is named positively
 //! by its geometry and pattern, and the partition by the mark and both GPT copies
 //! (`framekernel::blockcache::test_disk`). Every command passes one guard before it reaches a
@@ -67,15 +67,15 @@ use crate::nvme::{self, Capabilities, Command, Completion, NamespaceInfo, Queues
 use crate::pci::{self, BarKind};
 use crate::vtd;
 use core::sync::atomic::AtomicU64;
-use origin_frame::addr::PhysAddr;
-use origin_frame::dma::DmaPage;
-use origin_frame::mmio::MmioRegion;
-use origin_frame::sync::SpinLock;
+use origins_frame::addr::PhysAddr;
+use origins_frame::dma::DmaPage;
+use origins_frame::mmio::MmioRegion;
+use origins_frame::sync::SpinLock;
 
 use crate::cpu::CpuIndex;
 use crate::dma::DeviceDma;
 use crate::wait::WaitQueue;
-use origin_frame::percpu::PerCpu;
+use origins_frame::percpu::PerCpu;
 
 use crate::console::Console;
 
@@ -207,7 +207,7 @@ impl Nvme {
                 if announced.is_some() {
                     let _ = writeln!(
                         com1,
-                        "origin-kernel: NVMe: the wait for CSTS.RDY to become {} ended after {} ms{}",
+                        "origins-kernel: NVMe: the wait for CSTS.RDY to become {} ended after {} ms{}",
                         u8::from(ready),
                         (now - start) / 1_000_000,
                         if fatal {
@@ -231,7 +231,7 @@ impl Nvme {
                         announced = Some(0);
                         let _ = writeln!(
                             com1,
-                            "origin-kernel: NVMe: waiting up to {} s, as the controller states, for CSTS.RDY to become {}",
+                            "origins-kernel: NVMe: waiting up to {} s, as the controller states, for CSTS.RDY to become {}",
                             ms / 1000,
                             u8::from(ready)
                         );
@@ -240,7 +240,7 @@ impl Nvme {
                         announced = Some(minutes);
                         let _ = writeln!(
                             com1,
-                            "origin-kernel: NVMe: still waiting for CSTS.RDY to become {} after {} s of up to {} s",
+                            "origins-kernel: NVMe: still waiting for CSTS.RDY to become {} after {} s of up to {} s",
                             u8::from(ready),
                             minutes * LONG_WAIT_MS / 1000,
                             ms / 1000
@@ -386,12 +386,12 @@ pub(crate) fn report_writes(com1: &mut Console) {
             span.nsid
         ),
         Err(why) => {
-            alloc::format!("as namespace {nsid} carries no mark of Origin's tests ({why})")
+            alloc::format!("as namespace {nsid} carries no mark of ORIGINS' tests ({why})")
         }
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: the boot proofs sent {w} writes and {f} flushes, {reach}; {r} {} refused",
+        "origins-kernel: NVMe: the boot proofs sent {w} writes and {f} flushes, {reach}; {r} {} refused",
         if r == 1 { "command" } else { "commands" }
     );
 }
@@ -524,7 +524,7 @@ static INTERRUPT_CPU: AtomicU64 = AtomicU64::new(0);
 /// The completion interrupt (`cpu::DEVICE_VECTOR`, registered by [`init`]): counts it on the
 /// processor that took it and wakes the waiter there, which then reads the completion itself.
 /// The processor is read under the trap entry's witness (ADR-0020 S3; TASKS item 93).
-fn on_interrupt(here: origin_frame::trap::Here<'_>) -> origin_frame::irq::Action {
+fn on_interrupt(here: origins_frame::trap::Here<'_>) -> origins_frame::irq::Action {
     let me = crate::cpu::this_cpu(here);
     INTERRUPTS.fetch_add(1, Ordering::Relaxed);
     INTERRUPT_CPU.store(
@@ -540,7 +540,7 @@ fn on_interrupt(here: origin_frame::trap::Here<'_>) -> origin_frame::irq::Action
     {
         n.fetch_add(1, Ordering::Relaxed);
     }
-    origin_frame::irq::Action::Reschedule
+    origins_frame::irq::Action::Reschedule
 }
 
 /// Counts `blocks` waits for a completion by a thread on this processor, which `me` names.
@@ -556,19 +556,19 @@ fn count_blocks(me: crate::cpu::ThisCpu<'_>, blocks: u64) {
 /// read-only proofs that do not need its contents run; on the boot test's disk without the
 /// mark, every proof runs but its writes, which each say so).
 pub(crate) fn init(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: origins_frame::trap::Pinned<'_>,
     com1: &mut Console,
     cpus: &[CpuIndex],
     tsc_hz: u64,
 ) -> bool {
     let Some(dev) = crate::pcie::find(0x01, 0x08, 0x02) else {
-        let _ = writeln!(com1, "origin-kernel: NVMe: no controller");
+        let _ = writeln!(com1, "origins-kernel: NVMe: no controller");
         return true;
     };
-    if origin_frame::irq::register(crate::cpu::DEVICE_VECTOR, on_interrupt).is_err() {
+    if origins_frame::irq::register(crate::cpu::DEVICE_VECTOR, on_interrupt).is_err() {
         let _ = writeln!(
             com1,
-            "origin-kernel: NVMe: its interrupt vector is taken: NVMe failed"
+            "origins-kernel: NVMe: its interrupt vector is taken: NVMe failed"
         );
         return false;
     }
@@ -597,7 +597,7 @@ pub(crate) fn init(
         Err(why) => {
             // Failed after bus mastering went on, or before: either way nobody drives it (I12).
             let _ = crate::pcie::clear_bus_master(dev.function.at);
-            let _ = writeln!(com1, "origin-kernel: NVMe: {why}: NVMe failed");
+            let _ = writeln!(com1, "origins-kernel: NVMe: {why}: NVMe failed");
             return false;
         }
     };
@@ -615,11 +615,11 @@ pub(crate) fn init(
         Some(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: NVMe: per-CPU queues: not proven: {why}"
+                "origins-kernel: NVMe: per-CPU queues: not proven: {why}"
             );
             let _ = writeln!(
                 com1,
-                "origin-kernel: x2APIC: not proven through NVMe: {why}"
+                "origins-kernel: x2APIC: not proven through NVMe: {why}"
             );
             (interrupts, interrupts)
         }
@@ -816,7 +816,7 @@ fn with_driver_out<T>(f: impl FnOnce(&mut Driver) -> T) -> Option<T> {
 /// Prints why set-up stopped at `step`, a command that did not succeed, and gives the short
 /// reason `init` prints after it.
 fn failed_at(com1: &mut Console, step: &str, fault: Fault) -> &'static str {
-    let _ = writeln!(com1, "origin-kernel: NVMe: {step}: {fault}");
+    let _ = writeln!(com1, "origins-kernel: NVMe: {step}: {fault}");
     "a command during set-up did not succeed"
 }
 
@@ -897,7 +897,7 @@ fn bind(
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: {} {:04x}:{:04x}, NVMe {major}.{minor}.{tertiary}; BAR0 {} KiB at {:#x} mapped uncached; up to {} entries per queue, doorbell stride {}, ready timeout {} ms ({timeouts})",
+        "origins-kernel: NVMe: {} {:04x}:{:04x}, NVMe {major}.{minor}.{tertiary}; BAR0 {} KiB at {:#x} mapped uncached; up to {} entries per queue, doorbell stride {}, ready timeout {} ms ({timeouts})",
         f.at,
         f.vendor,
         f.device,
@@ -920,7 +920,7 @@ fn bind(
     // An NVM subsystem shutdown, which no reset ends, is refused at once: the firmware may have
     // set EN during it, and RDY then never rises (the independent review's addendum, N2).
     if let Some(why) = nvme::shutdown_blocks_reset(csts) {
-        let _ = writeln!(com1, "origin-kernel: NVMe: {why}");
+        let _ = writeln!(com1, "origins-kernel: NVMe: {why}");
         return Err("the controller is shut down");
     }
     match nvme::before_reset(cc, csts) {
@@ -929,7 +929,7 @@ fn bind(
         nvme::ResetStep::AwaitReady => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: NVMe: the firmware left the controller enabled and not yet ready: waiting for it before the reset"
+                "origins-kernel: NVMe: the firmware left the controller enabled and not yet ready: waiting for it before the reset"
             );
             if !c.await_csts(com1, true, false)? {
                 return Err(
@@ -943,13 +943,13 @@ fn bind(
     // A shutdown that CSTS still reports after the reset: enabling would wait out its whole
     // timeout for nothing, so it is refused at once, by name (the independent review's F4).
     if let Some(why) = nvme::shutdown_blocks_enable(c.read32(register::CSTS)) {
-        let _ = writeln!(com1, "origin-kernel: NVMe: {why}");
+        let _ = writeln!(com1, "origins-kernel: NVMe: {why}");
         return Err("the controller is shut down");
     }
     let command = dma.enable_bus_master(f.at)?;
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: bus mastering on after the controller was attached and reset: command register {command:#06x}"
+        "origins-kernel: NVMe: bus mastering on after the controller was attached and reset: command register {command:#06x}"
     );
     c.write32(register::AQA, nvme::aqa(ADMIN_ENTRIES));
     c.write64(register::ASQ, c.admin.sq.bus().raw());
@@ -973,7 +973,7 @@ fn bind(
             c.msix_table = Some(table);
             let _ = writeln!(
                 com1,
-                "origin-kernel: NVMe: MSI-X was on when the driver bound: its function mask set {function} and its {} entries masked; INTMS not written",
+                "origins-kernel: NVMe: MSI-X was on when the driver bound: its function mask set {function} and its {} entries masked; INTMS not written",
                 msix.entries
             );
         }
@@ -1001,7 +1001,7 @@ fn bind(
     // pp. 173-174; TASKS item 171).
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: controller ready: model \"{}\", firmware \"{}\", {} namespaces, MDTS {}, controller type {:#x} ({}); its serial number is not printed",
+        "origins-kernel: NVMe: controller ready: model \"{}\", firmware \"{}\", {} namespaces, MDTS {}, controller type {:#x} ({}); its serial number is not printed",
         nvme::text(&info.model),
         nvme::text(&info.firmware),
         info.namespaces,
@@ -1012,7 +1012,7 @@ fn bind(
     if !nvme::io_controller(info.controller_type, version) {
         let _ = writeln!(
             com1,
-            "origin-kernel: NVMe: controller type {:#x} ({}) from an NVMe {major}.{minor} controller: only an I/O controller has I/O queues, and 0h is reserved from 1.4 on",
+            "origins-kernel: NVMe: controller type {:#x} ({}) from an NVMe {major}.{minor} controller: only an I/O controller has I/O queues, and 0h is reserved from 1.4 on",
             info.controller_type,
             nvme::controller_type_name(info.controller_type)
         );
@@ -1022,7 +1022,7 @@ fn bind(
     c.nsid = nsid;
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: namespace {nsid}: {} blocks of {} B ({} MiB); the first of the controller's active NVM namespaces this driver can use ({source}), {refused} refused before it",
+        "origins-kernel: NVMe: namespace {nsid}: {} blocks of {} B ({} MiB); the first of the controller's active NVM namespaces this driver can use ({source}), {refused} refused before it",
         namespace.blocks,
         namespace.block_size,
         (namespace.blocks * u64::from(namespace.block_size)) >> 20
@@ -1045,7 +1045,7 @@ fn bind(
     c.pairs = u16::try_from(sqs.min(cqs)).unwrap_or(u16::MAX).min(wanted);
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: asked for {wanted} I/O queue pairs, allocated {sqs} submission and {cqs} completion queues: {} for the processors' own; I/O queues of {} entries",
+        "origins-kernel: NVMe: asked for {wanted} I/O queue pairs, allocated {sqs} submission and {cqs} completion queues: {} for the processors' own; I/O queues of {} entries",
         c.pairs.saturating_sub(2),
         c.io_entries
     );
@@ -1101,7 +1101,7 @@ fn bind(
         Ok(m) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: NVMe: the mark of Origin's tests: partition {} \"{}\", blocks {}-{} of namespace {}: the boot proofs write there and nowhere else",
+                "origins-kernel: NVMe: the mark of ORIGINS' tests: partition {} \"{}\", blocks {}-{} of namespace {}: the boot proofs write there and nowhere else",
                 m.partition.index + 1,
                 m.partition.name(),
                 m.span.first,
@@ -1112,7 +1112,7 @@ fn bind(
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: NVMe: no mark of Origin's tests ({why}): the boot proofs only read namespace {}",
+                "origins-kernel: NVMe: no mark of ORIGINS' tests ({why}): the boot proofs only read namespace {}",
                 c.nsid
             );
         }
@@ -1131,7 +1131,7 @@ fn bind(
 /// namespaces, or CNS 02h from an older controller (`nvme::active_list_cns`); a controller at
 /// 1.0, which has neither, gets NSID 1 identified directly, as before (the independent
 /// review's F3). The list is walked in order, and each namespace refused is named with its NSID
-/// and reason. Origin supports the NVM Command Set alone: a zoned or key-value namespace is
+/// and reason. ORIGINS supports the NVM Command Set alone: a zoned or key-value namespace is
 /// never listed. One list of 1,024 is walked.
 fn choose_namespace(
     com1: &mut Console,
@@ -1167,7 +1167,7 @@ fn choose_namespace(
             Err(bad) => {
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: NVMe: the active namespace list holds {bad:#x}, which is not a valid NSID above the one before it (NN {}): the walk stops there",
+                    "origins-kernel: NVMe: the active namespace list holds {bad:#x}, which is not a valid NSID above the one before it (NN {}): the walk stops there",
                     info.namespaces
                 );
                 break;
@@ -1195,12 +1195,12 @@ fn choose_namespace(
         refused += 1;
         let _ = writeln!(
             com1,
-            "origin-kernel: NVMe: namespace {nsid}: {why}: not used"
+            "origins-kernel: NVMe: namespace {nsid}: {why}: not used"
         );
     }
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: no active NVM namespace this driver can use ({refused} refused; the list from {source})"
+        "origins-kernel: NVMe: no active NVM namespace this driver can use ({refused} refused; the list from {source})"
     );
     Err("no usable NVM namespace")
 }
@@ -1484,7 +1484,7 @@ extern "sysv64" fn io_thread(_: u64) -> ! {
 /// Proves interrupt-driven completions: MSI-X set up for a second I/O queue, then a thread
 /// on another processor reads through it, blocking for each completion.
 fn prove_interrupts(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: origins_frame::trap::Pinned<'_>,
     com1: &mut Console,
     cpus: &[CpuIndex],
     tsc_hz: u64,
@@ -1505,18 +1505,18 @@ fn prove_interrupts(
         Ok(Err(why)) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: NVMe: interrupt-driven: not proven: {why}"
+                "origins-kernel: NVMe: interrupt-driven: not proven: {why}"
             );
             return true;
         }
         Err(why) => {
-            let _ = writeln!(com1, "origin-kernel: NVMe: MSI-X: {why}: NVMe failed");
+            let _ = writeln!(com1, "origins-kernel: NVMe: MSI-X: {why}: NVMe failed");
             return false;
         }
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: MSI-X: {} vectors, table in BAR{} at offset {:#x}; I/O queue 2 completes to vector 1, sent to {} as IDT vector {:#x}",
+        "origins-kernel: NVMe: MSI-X: {} vectors, table in BAR{} at offset {:#x}; I/O queue 2 completes to vector 1, sent to {} as IDT vector {:#x}",
         msix.entries,
         msix.table_bar,
         msix.table_offset,
@@ -1526,7 +1526,7 @@ fn prove_interrupts(
     if crate::sched::spawn(target, io_thread, 0).is_err() {
         let _ = writeln!(
             com1,
-            "origin-kernel: NVMe: cannot spawn the I/O thread: NVMe failed"
+            "origins-kernel: NVMe: cannot spawn the I/O thread: NVMe failed"
         );
         return false;
     }
@@ -1557,7 +1557,7 @@ fn prove_interrupts(
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: interrupt-driven: {reads} reads of 8 blocks by a thread on {}, each blocking until its completion interrupt: {interrupts} interrupts ({}), {matched} of {} blocks match, {micros} us per read, the longest command {} us{note}{}",
+        "origins-kernel: NVMe: interrupt-driven: {reads} reads of 8 blocks by a thread on {}, each blocking until its completion interrupt: {interrupts} interrupts ({}), {matched} of {} blocks match, {micros} us per read, the longest command {} us{note}{}",
         target.named(),
         if interrupts == 0 {
             alloc::string::String::from("none arrived")
@@ -1725,7 +1725,7 @@ fn prove_gpt(
     let passed = agree || !known;
     let _ = writeln!(
         com1,
-        "origin-kernel: GPT: primary copy {}, backup copy at LBA {} {}, the two agree {agree}{}",
+        "origins-kernel: GPT: primary copy {}, backup copy at LBA {} {}, the two agree {agree}{}",
         State(primary),
         disk.backup_lba,
         State(backup),
@@ -1739,11 +1739,11 @@ fn prove_gpt(
     let shown = if marked {
         alloc::format!("{}", h.disk)
     } else {
-        alloc::string::String::from("not shown (no mark of Origin's tests)")
+        alloc::string::String::from("not shown (no mark of ORIGINS' tests)")
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: GPT: disk {shown}, usable blocks {}-{}, {} entries of {} B, {n} in use",
+        "origins-kernel: GPT: disk {shown}, usable blocks {}-{}, {} entries of {} B, {n} in use",
         h.first_usable, h.last_usable, h.entry_count, h.entry_size
     );
     for p in list.iter().take(*n) {
@@ -1751,7 +1751,7 @@ fn prove_gpt(
         if marked {
             let _ = writeln!(
                 com1,
-                "origin-kernel: GPT: partition {}: \"{}\", type {}, blocks {}-{} ({mib} MiB), unique {}",
+                "origins-kernel: GPT: partition {}: \"{}\", type {}, blocks {}-{} ({mib} MiB), unique {}",
                 p.index + 1,
                 p.name(),
                 p.kind,
@@ -1762,7 +1762,7 @@ fn prove_gpt(
         } else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: GPT: partition {}: type {}, blocks {}-{} ({mib} MiB)",
+                "origins-kernel: GPT: partition {}: type {}, blocks {}-{} ({mib} MiB)",
                 p.index + 1,
                 p.kind,
                 p.first,
@@ -1819,7 +1819,7 @@ fn prove_io(
     let reads_ok = signature && efi && matching == blocks;
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: through I/O queue 1: LBA 0 has the MBR signature {signature}, LBA 1 the GPT signature {efi}, and {matching} of {blocks} blocks from LBA {first} match the boot test's pattern{}",
+        "origins-kernel: NVMe: through I/O queue 1: LBA 0 has the MBR signature {signature}, LBA 1 the GPT signature {efi}, and {matching} of {blocks} blocks from LBA {first} match the boot test's pattern{}",
         if reads_ok { "" } else { ": NVMe failed" }
     );
     // A read past the end must fail with "LBA out of range", not succeed or hang. DNR is not
@@ -1841,7 +1841,7 @@ fn prove_io(
         let (refused, words) = past_end(c)?;
         let _ = writeln!(
             com1,
-            "origin-kernel: NVMe: write proofs: not run: no mark of Origin's tests, so nothing is written to this namespace or flushed; {words}{}",
+            "origins-kernel: NVMe: write proofs: not run: no mark of ORIGINS' tests, so nothing is written to this namespace or flushed; {words}{}",
             if refused { "" } else { ": NVMe failed" }
         );
         return Ok(reads_ok && refused);
@@ -1862,7 +1862,7 @@ fn prove_io(
         Err(fault @ Fault::Refused(_)) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: NVMe: the polled proof's write to LBA {scratch}: {fault}: NVMe failed"
+                "origins-kernel: NVMe: the polled proof's write to LBA {scratch}: {fault}: NVMe failed"
             );
             return Ok(false);
         }
@@ -1895,7 +1895,7 @@ fn prove_io(
     let ok = round_trip && refused;
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: wrote LBA {scratch} (the marked partition's last block), flushed and read it back: match {round_trip}{failed_step}; {words}{}",
+        "origins-kernel: NVMe: wrote LBA {scratch} (the marked partition's last block), flushed and read it back: match {round_trip}{failed_step}; {words}{}",
         if ok { "" } else { ": NVMe failed" }
     );
     Ok(reads_ok && ok)
@@ -2264,7 +2264,7 @@ fn prove_per_cpu(
     }) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: NVMe: per-CPU queues: no driver: NVMe failed"
+            "origins-kernel: NVMe: per-CPU queues: no driver: NVMe failed"
         );
         return false;
     };
@@ -2273,7 +2273,7 @@ fn prove_per_cpu(
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: NVMe: per-CPU queues: {why}: NVMe failed"
+                "origins-kernel: NVMe: per-CPU queues: {why}: NVMe failed"
             );
             return false;
         }
@@ -2299,7 +2299,7 @@ fn prove_per_cpu(
     if expected == 0 && given == 0 && filled == 0 {
         let _ = writeln!(
             com1,
-            "origin-kernel: NVMe: per-CPU queues: not proven: {numbers}{left}"
+            "origins-kernel: NVMe: per-CPU queues: not proven: {numbers}{left}"
         );
         return true;
     }
@@ -2308,7 +2308,7 @@ fn prove_per_cpu(
     let consistent = expected > 0 && given == expected && filled == expected;
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: per-CPU queues: {given} of {} processors have an I/O queue pair and MSI-X vector of their own, {} have none ({numbers}): {expected} expected, {filled} filled{left}{}",
+        "origins-kernel: NVMe: per-CPU queues: {given} of {} processors have an I/O queue pair and MSI-X vector of their own, {} have none ({numbers}): {expected} expected, {filled} filled{left}{}",
         order.len() + left_out.len(),
         (order.len() + left_out.len()).saturating_sub(given),
         if consistent { "" } else { ": NVMe failed" }
@@ -2329,7 +2329,7 @@ fn prove_per_cpu(
         if crate::sched::spawn(cpu, cpu_io_thread, k as u64).is_err() {
             let _ = writeln!(
                 com1,
-                "origin-kernel: NVMe: per-CPU queues: cannot spawn: NVMe failed"
+                "origins-kernel: NVMe: per-CPU queues: cannot spawn: NVMe failed"
             );
             return false;
         }
@@ -2398,11 +2398,11 @@ fn prove_per_cpu(
         };
         let _ = writeln!(
             com1,
-            "origin-kernel: NVMe: {}: {r} reads through its own queue pair, {m} of {} blocks match, its write {}, {interrupts} interrupts on CPU {cpu}, the longest command {longest} us{}{}",
+            "origins-kernel: NVMe: {}: {r} reads through its own queue pair, {m} of {} blocks match, its write {}, {interrupts} interrupts on CPU {cpu}, the longest command {longest} us{}{}",
             cpu.named(),
             8 * CPU_READS,
             if not_run && no_span {
-                alloc::string::String::from("not run (no mark of Origin's tests)")
+                alloc::string::String::from("not run (no mark of ORIGINS' tests)")
             } else if not_run {
                 alloc::string::String::from("not run")
             } else {
@@ -2415,7 +2415,7 @@ fn prove_per_cpu(
     let mib = (reads * 4096 * 1_000_000 / micros.max(1)) >> 20;
     let _ = writeln!(
         com1,
-        "origin-kernel: NVMe: per-CPU queues: {} threads at once, one per CPU, each with its own queue pair and MSI-X vector: {reads} reads, {matched} of {} blocks match, in {} ms ({mib} MiB/s){}",
+        "origins-kernel: NVMe: per-CPU queues: {} threads at once, one per CPU, each with its own queue pair and MSI-X vector: {reads} reads, {matched} of {} blocks match, in {} ms ({mib} MiB/s){}",
         cpus.len(),
         8 * reads,
         micros / 1000,
@@ -2464,7 +2464,7 @@ fn prove_x2apic(com1: &mut Console, online: &[CpuIndex], cpus: &[CpuIndex]) -> b
     if wide.is_empty() && wide_without > 0 {
         let _ = writeln!(
             com1,
-            "origin-kernel: x2APIC: {wide_without} online processors have an APIC ID above 255 and no NVMe queue of their own (ADR-0008 Amendment 1, D6): nothing to prove through NVMe"
+            "origins-kernel: x2APIC: {wide_without} online processors have an APIC ID above 255 and no NVMe queue of their own (ADR-0008 Amendment 1, D6): nothing to prove through NVMe"
         );
         return true;
     }
@@ -2472,7 +2472,7 @@ fn prove_x2apic(com1: &mut Console, online: &[CpuIndex], cpus: &[CpuIndex]) -> b
         let largest = online.iter().filter_map(|c| c.apic_id()).max().unwrap_or(0);
         let _ = writeln!(
             com1,
-            "origin-kernel: x2APIC: no online processor has an APIC ID above 255 (the largest is {largest}): nothing beyond compatibility-format MSI to prove"
+            "origins-kernel: x2APIC: no online processor has an APIC ID above 255 (the largest is {largest}): nothing beyond compatibility-format MSI to prove"
         );
         return true;
     }
@@ -2485,7 +2485,7 @@ fn prove_x2apic(com1: &mut Console, online: &[CpuIndex], cpus: &[CpuIndex]) -> b
     let Some((at, Some(table))) = driver else {
         let _ = writeln!(
             com1,
-            "origin-kernel: x2APIC: NVMe MSI-X is not set up: NVMe failed"
+            "origins-kernel: x2APIC: NVMe MSI-X is not set up: NVMe failed"
         );
         return false;
     };
@@ -2506,7 +2506,7 @@ fn prove_x2apic(com1: &mut Console, online: &[CpuIndex], cpus: &[CpuIndex]) -> b
         ok &= mine;
         let _ = writeln!(
             com1,
-            "origin-kernel: x2APIC: {} is above 255, which a compatibility-format MSI address cannot carry (refused {refused}); its NVMe MSI-X entry {entry} holds only remappable handle {}, whose IRTE sends vector {:#x} to destination {apic_id} after checking source ID {:#06x}: {routed}; {interrupts} NVMe interrupts arrived there, and its threads blocked {blocks} times for a completion and were woken {wakes} times by an interrupt taken there; consistent {mine}{}",
+            "origins-kernel: x2APIC: {} is above 255, which a compatibility-format MSI address cannot carry (refused {refused}); its NVMe MSI-X entry {entry} holds only remappable handle {}, whose IRTE sends vector {:#x} to destination {apic_id} after checking source ID {:#06x}: {routed}; {interrupts} NVMe interrupts arrived there, and its threads blocked {blocks} times for a completion and were woken {wakes} times by an interrupt taken there; consistent {mine}{}",
             cpu.named(),
             irte.map_or(alloc::string::String::from("none"), |i| alloc::format!(
                 "{i}"
@@ -2587,7 +2587,7 @@ pub(crate) fn routed_through_irte(
 /// proof (a driver's DMA went where it had not mapped). Returns whether everything held;
 /// with no IOMMU there is nothing to prove.
 pub(crate) fn prove_iommu(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: origins_frame::trap::Pinned<'_>,
     com1: &mut Console,
     cpus: &[CpuIndex],
     tsc_hz: u64,
@@ -2610,14 +2610,14 @@ pub(crate) fn prove_iommu(
     let Some((dma, at, msix, irq_page, known, entries, namespace, no_interrupts)) = driver else {
         let _ = writeln!(
             com1,
-            "origin-kernel: IOMMU: no NVMe controller is bound, so the proofs through one did not run"
+            "origins-kernel: IOMMU: no NVMe controller is bound, so the proofs through one did not run"
         );
         return true;
     };
     let DeviceDma::Translated(domain) = dma else {
         let _ = writeln!(
             com1,
-            "origin-kernel: IOMMU: the NVMe controller's DMA is not translated{}",
+            "origins-kernel: IOMMU: the NVMe controller's DMA is not translated{}",
             if on { ": IOMMU failed" } else { "" }
         );
         return !on;
@@ -2626,7 +2626,7 @@ pub(crate) fn prove_iommu(
     if !known {
         let _ = writeln!(
             com1,
-            "origin-kernel: IOMMU: the proofs through the NVMe controller skipped: this is not the boot test's disk"
+            "origins-kernel: IOMMU: the proofs through the NVMe controller skipped: this is not the boot test's disk"
         );
         return true;
     }
@@ -2644,7 +2644,7 @@ pub(crate) fn prove_iommu(
     let Some(page) = dma.page() else {
         let _ = writeln!(
             com1,
-            "origin-kernel: IOMMU: no memory for a probe page: IOMMU failed"
+            "origins-kernel: IOMMU: no memory for a probe page: IOMMU failed"
         );
         return false;
     };
@@ -2668,7 +2668,7 @@ pub(crate) fn prove_iommu(
         && walked == Some((phys, vtd::Access::READ_WRITE));
     let _ = writeln!(
         com1,
-        "origin-kernel: IOMMU: translated DMA: the NVMe controller ({at}, source ID {sid:#06x}) read LBA {PROBE_LBA} into IOVA {:#x}, which its domain maps to physical {phys:#x} ({}): {landed} of 8 blocks landed in that physical page; consistent {translated}{}",
+        "origins-kernel: IOMMU: translated DMA: the NVMe controller ({at}, source ID {sid:#06x}) read LBA {PROBE_LBA} into IOVA {:#x}, which its domain maps to physical {phys:#x} ({}): {landed} of 8 blocks landed in that physical page; consistent {translated}{}",
         page.bus().raw(),
         if page.bus().raw() == phys {
             "the same address"
@@ -2701,7 +2701,7 @@ pub(crate) fn prove_iommu(
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: IOMMU: blocked DMA: IOVA {:#x} unmapped ({}), the same read {status}, and the page kept its canary {intact}; fault recorded: {}{}; consistent {blocked}{}",
+        "origins-kernel: IOMMU: blocked DMA: IOVA {:#x} unmapped ({}), the same read {status}, and the page kept its canary {intact}; fault recorded: {}{}; consistent {blocked}{}",
         page.bus().raw(),
         crate::iommu::unmap_words(),
         crate::iommu::Recorded(mine),
@@ -2767,7 +2767,7 @@ pub(crate) fn prove_iommu(
         && released;
     let _ = writeln!(
         com1,
-        "origin-kernel: IOMMU: interrupt remapping: {through} of {} MSI-X entries (NVMe {nvme_routes}, virtio-net {}) {}; {irtes} IRTEs in use; APIC ID {WIDE} accepted (its IRTE reads back destination {}), which compatibility format refuses: {refused}; consistent {remapped}{}{}",
+        "origins-kernel: IOMMU: interrupt remapping: {through} of {} MSI-X entries (NVMe {nvme_routes}, virtio-net {}) {}; {irtes} IRTEs in use; APIC ID {WIDE} accepted (its IRTE reads back destination {}), which compatibility format refuses: {refused}; consistent {remapped}{}{}",
         routes.len(),
         routes.len() - nvme_routes,
         crate::iommu::routing_words(),
@@ -2785,7 +2785,7 @@ pub(crate) fn prove_iommu(
     let blocked_irq = if let Some(why) = no_interrupts {
         let _ = writeln!(
             com1,
-            "origin-kernel: IOMMU: blocked interrupt: not proven: {why}"
+            "origins-kernel: IOMMU: blocked interrupt: not proven: {why}"
         );
         true
     } else {
@@ -2794,7 +2794,7 @@ pub(crate) fn prove_iommu(
 
     // The domains, and what was recorded before the proofs.
     let (domains, _) = crate::iommu::domains();
-    let _ = write!(com1, "origin-kernel: IOMMU: domains:");
+    let _ = write!(com1, "origins-kernel: IOMMU: domains:");
     for d in &domains {
         let _ = write!(
             com1,
@@ -2876,7 +2876,7 @@ fn prove_blocked_interrupt(
             let ok = completed.is_some_and(|c| c.status.ok()) && arrived == 0 && recorded && freed;
             let _ = writeln!(
                 com1,
-                "origin-kernel: IOMMU: blocked interrupt: NVMe MSI-X vector 1 pointed at IRTE {index}, left not present: a read on I/O queue 2 completed {}, {arrived} interrupts arrived; fault recorded: {}{}; vector 1 restored; consistent {ok}{}",
+                "origins-kernel: IOMMU: blocked interrupt: NVMe MSI-X vector 1 pointed at IRTE {index}, left not present: a read on I/O queue 2 completed {}, {arrived} interrupts arrived; fault recorded: {}{}; vector 1 restored; consistent {ok}{}",
                 completed.is_some_and(|c| c.status.ok()),
                 crate::iommu::Recorded(fault),
                 if lost { " (a fault was lost)" } else { "" },
@@ -2887,14 +2887,14 @@ fn prove_blocked_interrupt(
         (_, Err(why)) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: IOMMU: blocked interrupt: {why}: IOMMU failed"
+                "origins-kernel: IOMMU: blocked interrupt: {why}: IOMMU failed"
             );
             false
         }
         (None, Ok(_)) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: IOMMU: blocked interrupt: NVMe MSI-X is not set up: IOMMU failed"
+                "origins-kernel: IOMMU: blocked interrupt: NVMe MSI-X is not set up: IOMMU failed"
             );
             false
         }
@@ -2905,7 +2905,7 @@ fn prove_blocked_interrupt(
 /// it), or `None` if the memory map does not call it the firmware's.
 fn firmware_page(phys: u64) -> Option<[u8; PAGE as usize]> {
     let mut out = [0u8; PAGE as usize];
-    origin_frame::vm::read_firmware(PhysAddr::new(phys), &mut out).ok()?;
+    origins_frame::vm::read_firmware(PhysAddr::new(phys), &mut out).ok()?;
     Some(out)
 }
 
@@ -2926,8 +2926,8 @@ const RESERVED_PROOF_PAGES: u64 = 4;
 /// `reserved::from_ivmd`, so the proof catches a decoding that gets them wrong (TASKS item 40's
 /// review, I4): an RMRR is read and write (VT-d §3.16); an IVMD's ExclusionRange (bit 3) is
 /// read and write, otherwise IR (bit 1) and IW (bit 2) as they are (48882 Table 113).
-fn flags_access(source: crate::iommu::Source) -> origin_frame::vtd::Access {
-    use origin_frame::vtd::Access;
+fn flags_access(source: crate::iommu::Source) -> origins_frame::vtd::Access {
+    use origins_frame::vtd::Access;
     match source {
         crate::iommu::Source::Rmrr => Access::READ_WRITE,
         crate::iommu::Source::Ivmd { flags, .. } if flags & 0b1000 != 0 => Access::READ_WRITE,
@@ -2963,7 +2963,7 @@ fn prove_reserved(com1: &mut Console, domain: crate::iommu::Domain, at: pci::Add
     if spans.is_empty() {
         let _ = writeln!(
             com1,
-            "origin-kernel: IOMMU: reserved memory: none is identity-mapped for the NVMe controller ({} range(s) named by the firmware, {refused} refused), so the proofs through it did not run",
+            "origins-kernel: IOMMU: reserved memory: none is identity-mapped for the NVMe controller ({} range(s) named by the firmware, {refused} refused), so the proofs through it did not run",
             ranges.len()
         );
         return true;
@@ -2974,7 +2974,7 @@ fn prove_reserved(com1: &mut Console, domain: crate::iommu::Domain, at: pci::Add
     let Some(plain) = dma_page() else {
         let _ = writeln!(
             com1,
-            "origin-kernel: IOMMU: reserved memory: no memory for a probe page: IOMMU failed"
+            "origins-kernel: IOMMU: reserved memory: no memory for a probe page: IOMMU failed"
         );
         return false;
     };
@@ -2992,7 +2992,7 @@ fn prove_reserved(com1: &mut Console, domain: crate::iommu::Domain, at: pci::Add
             .map(move |k| (span.base + k * PAGE, access))
     });
     for (page, access) in pages {
-        let walked = crate::iommu::translate(domain, origin_frame::addr::Iova::new(page));
+        let walked = crate::iommu::translate(domain, origins_frame::addr::Iova::new(page));
         let identity = walked == Some((page, access));
         // The access the firmware's bits give, from every range that names the device here.
         let flagged = sources
@@ -3001,11 +3001,11 @@ fn prove_reserved(com1: &mut Console, domain: crate::iommu::Domain, at: pci::Add
                 r.verdict.is_ok()
                     && r.range.is_some_and(|x| {
                         x.span.contains(page)
-                            && matches!(x.use_, origin_frame::reserved::Use::Identity(_))
+                            && matches!(x.use_, origins_frame::reserved::Use::Identity(_))
                     })
             })
             .map(|r| flags_access(r.source))
-            .reduce(|a, b| origin_frame::vtd::Access {
+            .reduce(|a, b| origins_frame::vtd::Access {
                 read: a.read || b.read,
                 write: a.write || b.write,
             });
@@ -3073,7 +3073,7 @@ fn prove_reserved(com1: &mut Console, domain: crate::iommu::Domain, at: pci::Add
             }
             None => (
                 alloc::string::String::from(
-                    "to the disk was not run, as no partition carries the mark of Origin's tests",
+                    "to the disk was not run, as no partition carries the mark of ORIGINS' tests",
                 ),
                 true,
             ),
@@ -3090,7 +3090,7 @@ fn prove_reserved(com1: &mut Console, domain: crate::iommu::Domain, at: pci::Add
                 .any(|(s, _)| s.contains(page));
             let reached = crate::iommu::maps_physical(d.domain, page);
             let fine = if named {
-                crate::iommu::translate(d.domain, origin_frame::addr::Iova::new(page))
+                crate::iommu::translate(d.domain, origins_frame::addr::Iova::new(page))
                     .is_some_and(|(p, _)| p == page)
             } else {
                 reached.is_none()
@@ -3113,7 +3113,7 @@ fn prove_reserved(com1: &mut Console, domain: crate::iommu::Domain, at: pci::Add
         all &= ok;
         let _ = writeln!(
             com1,
-            "origin-kernel: IOMMU: reserved memory proof: page {page:#x} ({}, as the firmware's bits give: {as_flagged}) in the NVMe controller's domain maps to itself: {identity}; the controller's write of LBA {PROBE_LBA} into it {write_words}: {write_ok}; its read of it {read_words}: {read_ok}; {}; other domains: {}; consistent {ok}{}",
+            "origins-kernel: IOMMU: reserved memory proof: page {page:#x} ({}, as the firmware's bits give: {as_flagged}) in the NVMe controller's domain maps to itself: {identity}; the controller's write of LBA {PROBE_LBA} into it {write_words}: {write_ok}; its read of it {read_words}: {read_ok}; {}; other domains: {}; consistent {ok}{}",
             crate::iommu::access_words(access),
             if filled {
                 alloc::string::String::from("the page held the test step's fill")

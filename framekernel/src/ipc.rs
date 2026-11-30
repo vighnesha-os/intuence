@@ -41,11 +41,11 @@ use crate::channel::{Channel, Identity, Message, QUEUE_BYTES, QUEUE_DEPTH, ReadE
 use crate::handles::{HandleTable, Need, Typed};
 use crate::heap::{MAX_BLOCK, MIN_BLOCK, PAGE};
 use crate::quota::footprint;
-use origin_abi::{Error, Handle, ObjectType};
-use origin_frame::objref::ObjectRef;
-use origin_frame::sync::SpinLock;
-use origin_frame::sync::backlog::Backlog;
-use origin_frame::sync::ports::Source;
+use origins_abi::{Error, Handle, ObjectType};
+use origins_frame::objref::ObjectRef;
+use origins_frame::sync::SpinLock;
+use origins_frame::sync::backlog::Backlog;
+use origins_frame::sync::ports::Source;
 
 use crate::cpu::without_interrupts;
 use crate::event::Event;
@@ -290,7 +290,7 @@ pub(crate) const fn channel_cost() -> Option<u64> {
 /// list a message carries is charged with it.
 pub(crate) const fn call_temporaries() -> Option<u64> {
     use crate::quota::{Element, call_temporaries};
-    use origin_abi::limits::{MAX_MESSAGE_BYTES, MAX_MESSAGE_HANDLES};
+    use origins_abi::limits::{MAX_MESSAGE_BYTES, MAX_MESSAGE_HANDLES};
     let lists = [
         Element {
             size: core::mem::size_of::<Gone>(),
@@ -399,7 +399,7 @@ static CLOSED: SpinLock<Option<ObjectRef<KernelChannel>>> = SpinLock::new(None);
 /// the lock. A reaped channel stops counting only once its messages, and the channel itself as far
 /// as the list's reference held it, are freed, so a [`closed_pending`] of 0 seen by a settle on
 /// another processor comes after all of that (TASKS item 81; the review of TASKS item 79, T79-6;
-/// `origin_frame::sync::backlog`).
+/// `origins_frame::sync::backlog`).
 static CLOSED_COUNT: Backlog = Backlog::new();
 
 /// Wake-ups of threads blocked on another processor, for the boot proof.

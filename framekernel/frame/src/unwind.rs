@@ -1,6 +1,6 @@
 //! Frame-pointer stack unwinding (CLAUDE.md §69: kernel panic diagnostics, crash dumps).
 //!
-//! Origin's freestanding images are built with frame pointers (`-C
+//! ORIGINS' freestanding images are built with frame pointers (`-C
 //! force-frame-pointers=yes`, CLAUDE.md §14), so each function's prologue pushes the
 //! caller's RBP and sets RBP to that saved slot. A frame is then two words at RBP: `[RBP]`
 //! is the caller's RBP and `[RBP + 8]` is the return address. [`walk`] follows that chain.

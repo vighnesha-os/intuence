@@ -116,7 +116,7 @@ proofs! {
     Identity "a message's writer" => Refuse;
     Launch "process start" => Refuse;
     RustProgram "a Rust program in ring 3" => Refuse;
-    CorePin "origin.core and the call pin" => Refuse;
+    CorePin "origins.core and the call pin" => Refuse;
     EntryFlags "the flags at a thread's entry" => Refuse;
     Directory "the service directory" => Refuse;
     Memory "memory objects" => Refuse;
@@ -404,7 +404,7 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 71 of 72 proofs passed; 6 did not run; failed: random-number generator (no randomness)\n"
+            "origins-kernel: boot verdict: degraded: 71 of 72 proofs passed; 6 did not run; failed: random-number generator (no randomness)\n"
         );
     }
 
@@ -434,7 +434,7 @@ mod tests {
         assert!(tally.must_stop());
         assert_eq!(
             refusal(tally),
-            "origin-kernel: boot refused: TLB shootdown failed; the kernel stops rather than run without it (ADR-0013)\n"
+            "origins-kernel: boot refused: TLB shootdown failed; the kernel stops rather than run without it (ADR-0013)\n"
         );
     }
 
@@ -447,7 +447,7 @@ mod tests {
         tally.record(Proof::Tlb, false);
         assert_eq!(
             refusal(tally),
-            "origin-kernel: boot refused: kernel heap, TLB shootdown failed; the kernel stops rather than run without them (ADR-0013)\n"
+            "origins-kernel: boot refused: kernel heap, TLB shootdown failed; the kernel stops rather than run without them (ADR-0013)\n"
         );
     }
 
@@ -455,7 +455,7 @@ mod tests {
     fn the_verdict_of_a_clean_boot_is_exact() {
         assert_eq!(
             verdict(passed_all()),
-            "origin-kernel: boot verdict: 78 of 78 proofs passed\n"
+            "origins-kernel: boot verdict: 78 of 78 proofs passed\n"
         );
     }
 
@@ -467,7 +467,7 @@ mod tests {
         tally.record(Proof::Nvme, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 75 of 78 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
+            "origins-kernel: boot verdict: degraded: 75 of 78 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
         );
     }
 
@@ -478,7 +478,7 @@ mod tests {
         tally.record(Proof::PageTables, true);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 76 did not run\n"
+            "origins-kernel: boot verdict: degraded: 2 of 2 proofs passed; 76 did not run\n"
         );
     }
 
@@ -489,7 +489,7 @@ mod tests {
         tally.record(Proof::Raster, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 77 of 78 proofs passed; failed: rasterizer\n"
+            "origins-kernel: boot verdict: degraded: 77 of 78 proofs passed; failed: rasterizer\n"
         );
     }
 

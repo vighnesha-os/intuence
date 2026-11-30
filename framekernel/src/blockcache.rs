@@ -432,7 +432,7 @@ pub mod test_disk {
     /// Its blocks, and their size.
     pub const BLOCKS: u64 = 32768;
     pub const BLOCK_SIZE: u32 = 512;
-    /// The type GUID of the partition the boot proofs may overwrite, the mark of Origin's tests,
+    /// The type GUID of the partition the boot proofs may overwrite, the mark of ORIGINS' tests,
     /// 8d4070b7-7072-4d27-9689-81467d6a5735, as stored on disk. PROVISIONAL: generated (UUID
     /// version 4) on 2026-11-27 and accepted the same day by the owner, owner item 384, on test
     /// disks only, to be fixed with M9's partition-layout decision. xtask's `disk.rs` holds its
@@ -447,11 +447,11 @@ pub mod test_disk {
     /// Bytes of the pattern blocks.
     pub const PATTERN_BYTES: usize = (PATTERN_BLOCKS * BLOCK_SIZE as u64) as usize;
 
-    /// The bytes xtask writes in pattern block `lba`: `ORIGIN NVME LBA 00002048 ` repeated.
+    /// The bytes xtask writes in pattern block `lba`: `ORIGINS NVME LBA 00002048 ` repeated.
     pub fn pattern(lba: u64, out: &mut [u8]) {
-        let mut unit = *b"ORIGIN NVME LBA 00000000 ";
+        let mut unit = *b"ORIGINS NVME LBA 00000000 ";
         let mut v = lba;
-        for i in (16..24).rev() {
+        for i in (17..25).rev() {
             if let Some(d) = unit.get_mut(i) {
                 *d = b'0' + (v % 10) as u8;
             }
@@ -1333,10 +1333,10 @@ mod tests {
             assert!(holds_pattern(xtask::BLOCKS, BS, area(&image)));
             assert_eq!(test_disk::BLOCKS, xtask::BLOCKS);
             assert_eq!(u64::from(BS), xtask::BLOCK);
-            assert_eq!(test_disk::MARK.0, xtask::guid(xtask::ORIGIN_PROOF_SCRATCH));
+            assert_eq!(test_disk::MARK.0, xtask::guid(xtask::ORIGINS_PROOF_SCRATCH));
             assert_eq!(
                 std::format!("{}", test_disk::MARK),
-                xtask::ORIGIN_PROOF_SCRATCH
+                xtask::ORIGINS_PROOF_SCRATCH
             );
             assert_eq!(test_disk::PATTERN_FIRST, xtask::PARTITIONS[0].2);
             assert_eq!(test_disk::PATTERN_BLOCKS, xtask::PATTERN_BLOCKS);
@@ -1430,7 +1430,7 @@ mod tests {
             let mut d = good.clone();
             d[446 + 16 + 4] = 0x07;
             assert_eq!(decide(&d), Err(NoMark::NoProtectiveMbr));
-            // Two marked partitions: Origin data given the mark too.
+            // Two marked partitions: ORIGINS data given the mark too.
             let mut d = good.clone();
             edit_entry(&mut d, 1, |e| e[0..16].copy_from_slice(&test_disk::MARK.0));
             assert_eq!(decide(&d), Err(NoMark::Marks(2)));
@@ -1444,7 +1444,7 @@ mod tests {
             // The mark moved to the data partition: that partition is the span.
             let mut d = good.clone();
             edit_entry(&mut d, 2, |e| {
-                e[0..16].copy_from_slice(&xtask::guid(xtask::ORIGIN_DATA))
+                e[0..16].copy_from_slice(&xtask::guid(xtask::ORIGINS_DATA))
             });
             edit_entry(&mut d, 1, |e| e[0..16].copy_from_slice(&test_disk::MARK.0));
             let m = decide(&d).unwrap();

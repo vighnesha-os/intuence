@@ -246,7 +246,7 @@ pub fn check_system_table_header(hdr: &TableHeader) -> Result<Revision, SystemTa
     if revision < Revision::MINIMUM {
         return Err(SystemTableError::UnsupportedRevision(revision));
     }
-    // `as usize` cannot truncate: usize is at least 32 bits on every Origin target.
+    // `as usize` cannot truncate: usize is at least 32 bits on every ORIGINS target.
     if (hdr.header_size as usize) < size_of::<SystemTable>() {
         return Err(SystemTableError::TooSmall(hdr.header_size));
     }
@@ -546,16 +546,16 @@ mod tests {
 
     #[test]
     fn char16_len_counts_the_units_before_the_first_nul() {
-        // "Origin", then a second string after the first NUL that must not be counted.
-        let s: [u16; 10] = [0x4F, 0x72, 0x69, 0x67, 0x69, 0x6E, 0, 0x4F, 0x53, 0];
-        // SAFETY: `s` is an aligned array with a NUL at unit 6.
-        assert_eq!(unsafe { char16_len(s.as_ptr()) }, 6);
+        // "ORIGINS", then a second string after the first NUL that must not be counted.
+        let s: [u16; 11] = [0x4F, 0x52, 0x49, 0x47, 0x49, 0x4E, 0x53, 0, 0x4F, 0x53, 0];
+        // SAFETY: `s` is an aligned array with a NUL at unit 7.
+        assert_eq!(unsafe { char16_len(s.as_ptr()) }, 7);
         // SAFETY: the string that starts at unit 5 ends at the same NUL.
-        assert_eq!(unsafe { char16_len(s[5..].as_ptr()) }, 1);
-        // SAFETY: unit 6 is the NUL itself: an empty string.
-        assert_eq!(unsafe { char16_len(s[6..].as_ptr()) }, 0);
-        // SAFETY: the string that starts at unit 7 ends at the NUL at unit 9.
-        assert_eq!(unsafe { char16_len(s[7..].as_ptr()) }, 2);
+        assert_eq!(unsafe { char16_len(s[5..].as_ptr()) }, 2);
+        // SAFETY: unit 7 is the NUL itself: an empty string.
+        assert_eq!(unsafe { char16_len(s[7..].as_ptr()) }, 0);
+        // SAFETY: the string that starts at unit 8 ends at the NUL at unit 10.
+        assert_eq!(unsafe { char16_len(s[8..].as_ptr()) }, 2);
     }
 
     #[test]

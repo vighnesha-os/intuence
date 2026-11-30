@@ -59,7 +59,7 @@
 
 use super::{GENERATION_BITS, HandleTable, LAST_GENERATION, MAX_HANDLES, Need, Slot, Typed};
 use alloc::vec::Vec;
-use origin_abi::{Error, Handle};
+use origins_abi::{Error, Handle};
 
 /// The most slots a table holds before the operation a harness proves.
 const S: usize = 2;

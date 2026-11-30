@@ -5,7 +5,7 @@
 use onbf_format::signature::{Role, SignatureBlock};
 use onbf_format::{Flags, Image, ParseOptions, Profile};
 use onbf_verify::{KrnBlockError, PublicKey, TrustedKey, VerifyError};
-use origin_crypto::Sha256;
+use origins_crypto::Sha256;
 
 use super::{KernelError, check_sections, check_signature, verify};
 use crate::trust;

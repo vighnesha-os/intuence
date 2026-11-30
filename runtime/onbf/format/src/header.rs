@@ -18,9 +18,9 @@ pub const MAX_SIGNATURE_BLOCK: u64 = 1 << 20;
 /// `arch` value for x86-64 (LP64), the only one accepted (ONBF-R11).
 pub const ARCH_X86_64: u16 = 1;
 
-// The container version this parser implements must be the one origin-version.toml
+// The container version this parser implements must be the one origins-version.toml
 // records (CLAUDE.md §63), so the two cannot drift apart silently.
-const _: () = assert!(origin_version::ONBF_FORMAT_MAJOR == FORMAT_MAJOR);
+const _: () = assert!(origins_version::ONBF_FORMAT_MAJOR == FORMAT_MAJOR);
 
 /// An ONBF profile (§1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

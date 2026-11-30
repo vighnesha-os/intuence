@@ -1,4 +1,4 @@
-//! The `mldsa65` target (TASKS item 153): `origin-crypto`'s ML-DSA-65 verifier (FIPS 204
+//! The `mldsa65` target (TASKS item 153): `origins-crypto`'s ML-DSA-65 verifier (FIPS 204
 //! Algorithm 3) under real test keys.
 //!
 //! **The keys.** The 13 ML-DSA-65 keys of `security/crypto/tests/vectors/mldsa-differential.txt`,
@@ -24,11 +24,11 @@
 
 use std::sync::OnceLock;
 
-use origin_crypto::{
+use origins_crypto::{
     MLDSA65_PUBLIC_KEY_BYTES, MLDSA65_SIGNATURE_BYTES, MlDsaError, mldsa65_verify,
 };
 
-/// The committed vectors, read where `origin-crypto`'s tests read them.
+/// The committed vectors, read where `origins-crypto`'s tests read them.
 const VECTORS: &str =
     include_str!("../../../../security/crypto/tests/vectors/mldsa-differential.txt");
 

@@ -140,9 +140,9 @@ use super::{
 };
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
-use origin_abi::rights::{READ, WRITE};
-use origin_abi::{Error, map_access, map_flags};
-use origin_frame::usercopy::{USER_END, USER_START};
+use origins_abi::rights::{READ, WRITE};
+use origins_abi::{Error, map_access, map_flags};
+use origins_frame::usercopy::{USER_END, USER_START};
 
 /// `from_bits` for every value: M1, from the definition's `map_access` bits.
 #[kani::proof]

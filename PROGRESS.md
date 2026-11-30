@@ -1,4 +1,4 @@
-# Origin OS progress
+# ORIGINS OS progress
 
 **3.4% of 1,687 requirements are done.** Done is the only state that counts as complete.
 
@@ -82,7 +82,7 @@ Outside these areas: 154 more of `CLAUDE.md` that ask for something to be built,
 
 ## By specification
 
-Each specification, standard and protocol the project relies on, with the requirements that rest on it. The list is [`docs/requirements/specifications.md`](docs/requirements/specifications.md). The figures count Origin's requirements, not how much of a specification is implemented: a specification has many parts that no requirement asks for. No figure claims conformance, which needs the specification's own tests (CLAUDE.md §46). A specification with no requirement yet shows "-".
+Each specification, standard and protocol the project relies on, with the requirements that rest on it. The list is [`docs/requirements/specifications.md`](docs/requirements/specifications.md). The figures count ORIGINS' requirements, not how much of a specification is implemented: a specification has many parts that no requirement asks for. No figure claims conformance, which needs the specification's own tests (CLAUDE.md §46). A specification with no requirement yet shows "-".
 
 | Specification | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
@@ -146,8 +146,8 @@ Each specification, standard and protocol the project relies on, with the requir
 | 8042 keyboard and mouse controller not pinned yet | 2 | 0.0% | 0.0% | 50.0% | 50.0% |
 | Virtual I/O devices (virtio) 1.1 | 1 | 0.0% | 100.0% | 0.0% | 0.0% |
 | Semantic Versioning 2.0.0 | 5 | 40.0% | 40.0% | 0.0% | 20.0% |
-| Origin Native Binary Format (ONBF) docs/spec/ONBF.md | 75 | 0.0% | 1.3% | 22.7% | 76.0% |
-| Origin Interface Definition Language (OIDL) docs/spec/OIDL.md | 39 | 0.0% | 25.6% | 18.0% | 56.4% |
+| ORIGINS Native Binary Format (ONBF) docs/spec/ONBF.md | 75 | 0.0% | 1.3% | 22.7% | 76.0% |
+| ORIGINS Interface Definition Language (OIDL) docs/spec/OIDL.md | 39 | 0.0% | 25.6% | 18.0% | 56.4% |
 
 ## Details
 
@@ -299,12 +299,12 @@ The requirements of each accepted ADR, one for each of its decisions.
 
 | ADR | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| ADR-0001: Origin Native Binary Format (ONBF) | 17 | 0.0% | 5.9% | 35.3% | 58.8% |
+| ADR-0001: ORIGINS Native Binary Format (ONBF) | 17 | 0.0% | 5.9% | 35.3% | 58.8% |
 | ADR-0002: Boot path from UEFI to the Framekernel (M1) | 15 | 0.0% | 86.7% | 0.0% | 13.3% |
 | ADR-0003: Framekernel memory, interrupts, SMP start-up, first scheduler and first user mode (M2, M3, M4 groundwork) | 7 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0004: Virtual address-space layout, higher-half kernel and KASLR | 11 | 0.0% | 81.8% | 18.2% | 0.0% |
 | ADR-0005: Process ABI, capability handles and IPC | 78 | 0.0% | 73.1% | 9.0% | 17.9% |
-| ADR-0006: OriginFS v0, the native filesystem on-disk format | 7 | 0.0% | 0.0% | 71.4% | 28.6% |
+| ADR-0006: ORIGINSFS v0, the native filesystem on-disk format | 7 | 0.0% | 0.0% | 71.4% | 28.6% |
 | ADR-0007: DMA isolation and interrupt remapping with the IOMMU (Intel VT-d and AMD-Vi) | 28 | 0.0% | 96.4% | 0.0% | 3.6% |
 | ADR-0008: Dense CPU indexes for per-CPU state; APIC IDs only as addresses | 14 | 7.1% | 92.9% | 0.0% | 0.0% |
 | ADR-0009: Hardware target scope and the first test machines | 9 | 0.0% | 11.1% | 11.1% | 77.8% |
@@ -312,7 +312,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0011: The native SDK is the only way to the operating system | 39 | 0.0% | 25.6% | 18.0% | 56.4% |
 | ADR-0012: The monotonic clock never goes backwards, whatever the processors' TSCs say | 6 | 0.0% | 83.3% | 16.7% | 0.0% |
 | ADR-0013: What a failed boot proof means on a real machine | 9 | 0.0% | 100.0% | 0.0% | 0.0% |
-| ADR-0014: Origin Server is an edition of the same release, with the same native desktop | 10 | 0.0% | 0.0% | 0.0% | 100.0% |
+| ADR-0014: ORIGINS Server is an edition of the same release, with the same native desktop | 10 | 0.0% | 0.0% | 0.0% | 100.0% |
 | ADR-0015: Every device standard, completely, through the SDK | 9 | 11.1% | 0.0% | 0.0% | 88.9% |
 | ADR-0016: The kernel's random-number generator | 14 | 0.0% | 92.9% | 7.1% | 0.0% |
 | ADR-0017: Speculation and processor hardening | 13 | 0.0% | 61.5% | 0.0% | 38.5% |
@@ -336,7 +336,7 @@ Rules on how the work is done, of `CLAUDE.md` and of the ADRs. They hold at ever
 <details>
 <summary>SP-01. Unified Extensible Firmware Interface (UEFI) 2.11: 45 requirements</summary>
 
-Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: `origin-boot-uefi`, `origin-boot-info`.
+Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: `origins-boot-uefi`, `origins-boot-info`.
 
 | Requirement | State |
 |---|---|
@@ -348,7 +348,7 @@ Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: 
 | A02-B6: Entering the kernel | built |
 | A02-B7: Boot trust anchor (decided 2026-11-07; default order reversed by Amendment 1, 2026-11-10) | not started |
 | A02-B8: Developer mode | built |
-| A02-Am1: Origin-owned keys first | not started |
+| A02-Am1: ORIGINS-owned keys first | not started |
 | A02-Am2: one line on the SPCR's UART before a halt after `ExitBootServices` | built |
 | A02-Am3: a bench build may call `ResetSystem` after `ExitBootServices` | built |
 | A02-Am4: a bench build may reset the machine with no firmware code | built |
@@ -391,7 +391,7 @@ Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: 
 <details>
 <summary>SP-02. Advanced Configuration and Power Interface (ACPI) 6.6: 20 requirements</summary>
 
-Named in CLAUDE.md §17; ADR-0019. §17 baseline: S17-02. Implemented in: `origin-acpi-tables`, `origin-aml`, `framekernel`.
+Named in CLAUDE.md §17; ADR-0019. §17 baseline: S17-02. Implemented in: `origins-acpi-tables`, `origins-aml`, `framekernel`.
 
 | Requirement | State |
 |---|---|
@@ -519,7 +519,7 @@ Named in CLAUDE.md §8, §17. §17 baseline: S17-03. Implemented in: `xtask`.
 <details>
 <summary>SP-04. Intel 64 and IA-32 Architectures Software Developer's Manual current (version 093 read): 79 requirements</summary>
 
-Named in CLAUDE.md §17. §17 baseline: S17-04. Implemented in: `framekernel`, `origin-frame`, `origin-paging`.
+Named in CLAUDE.md §17. §17 baseline: S17-04. Implemented in: `framekernel`, `origins-frame`, `origins-paging`.
 
 | Requirement | State |
 |---|---|
@@ -608,7 +608,7 @@ Named in CLAUDE.md §17. §17 baseline: S17-04. Implemented in: `framekernel`, `
 <details>
 <summary>SP-05. AMD64 Architecture Programmer's Manual current: 79 requirements</summary>
 
-Named in CLAUDE.md §17. §17 baseline: S17-05. Implemented in: `framekernel`, `origin-frame`, `origin-paging`.
+Named in CLAUDE.md §17. §17 baseline: S17-05. Implemented in: `framekernel`, `origins-frame`, `origins-paging`.
 
 | Requirement | State |
 |---|---|
@@ -786,7 +786,7 @@ Named in CLAUDE.md §17. §17 baseline: S17-09. Implemented in: `framekernel`.
 <details>
 <summary>SP-11. Intel Virtualization Technology for Directed I/O (VT-d) 5.20: 33 requirements</summary>
 
-Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-frame`.
+Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origins-frame`.
 
 | Requirement | State |
 |---|---|
@@ -829,7 +829,7 @@ Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-f
 <details>
 <summary>SP-12. AMD I/O Virtualization Technology (IOMMU), document 48882 3.11: 33 requirements</summary>
 
-Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-frame`.
+Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origins-frame`.
 
 | Requirement | State |
 |---|---|
@@ -1077,7 +1077,7 @@ Named in CLAUDE.md §17, §64. §17 baseline: S17-16. Implemented in: none yet.
 <details>
 <summary>SP-26. System V x86-64 psABI 1.0, at commit e1ce0983 of 2025-03-12: 6 requirements</summary>
 
-Named in CLAUDE.md §17, §42. §17 baseline: S17-17. Implemented in: `origin-rt`, `origin-abi`, `origin-syscalls`.
+Named in CLAUDE.md §17, §42. §17 baseline: S17-17. Implemented in: `origins-rt`, `origins-abi`, `origins-syscalls`.
 
 | Requirement | State |
 |---|---|
@@ -1105,7 +1105,7 @@ Named in CLAUDE.md §43; the provenance table. §17 baseline: none. Implemented 
 <details>
 <summary>SP-28. Secure Hash Standard (FIPS 180-4) FIPS 180-4: 17 requirements</summary>
 
-Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origin-crypto`, `origin-random`, `onbf-verify`.
+Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origins-crypto`, `origins-random`, `onbf-verify`.
 
 | Requirement | State |
 |---|---|
@@ -1132,7 +1132,7 @@ Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origin-crypto`,
 <details>
 <summary>SP-29. SHA-3 and SHAKE (FIPS 202) FIPS 202: 1 requirement</summary>
 
-Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origin-crypto`.
+Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origins-crypto`.
 
 | Requirement | State |
 |---|---|
@@ -1143,7 +1143,7 @@ Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origin-crypto`.
 <details>
 <summary>SP-30. ML-DSA (FIPS 204) FIPS 204 with NIST's errata: 1 requirement</summary>
 
-Named in CLAUDE.md §17, §59; ADR-0001. §17 baseline: S17-18. Implemented in: `origin-crypto`, `onbf-verify`.
+Named in CLAUDE.md §17, §59; ADR-0001. §17 baseline: S17-18. Implemented in: `origins-crypto`, `onbf-verify`.
 
 | Requirement | State |
 |---|---|
@@ -1172,7 +1172,7 @@ No requirement rests on it yet.
 <details>
 <summary>SP-33. Ed25519 (RFC 8032) RFC 8032: 1 requirement</summary>
 
-Named in CLAUDE.md §17, §59; ADR-0001. §17 baseline: S17-19. Implemented in: `origin-crypto`, `onbf-verify`.
+Named in CLAUDE.md §17, §59; ADR-0001. §17 baseline: S17-19. Implemented in: `origins-crypto`, `onbf-verify`.
 
 | Requirement | State |
 |---|---|
@@ -1227,7 +1227,7 @@ Named in CLAUDE.md §17, §54. §17 baseline: S17-21. Implemented in: none yet.
 <details>
 <summary>SP-38. Deterministic random bit generators (NIST SP 800-90A) Rev. 1, June 2015: 16 requirements</summary>
 
-Named in CLAUDE.md §17, §59; ADR-0016. §17 baseline: S17-22. Implemented in: `origin-random`, `origin-frame`.
+Named in CLAUDE.md §17, §59; ADR-0016. §17 baseline: S17-22. Implemented in: `origins-random`, `origins-frame`.
 
 | Requirement | State |
 |---|---|
@@ -1253,7 +1253,7 @@ Named in CLAUDE.md §17, §59; ADR-0016. §17 baseline: S17-22. Implemented in: 
 <details>
 <summary>SP-39. Entropy sources (NIST SP 800-90B) January 2018: 15 requirements</summary>
 
-Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origin-random`.
+Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origins-random`.
 
 | Requirement | State |
 |---|---|
@@ -1278,7 +1278,7 @@ Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origi
 <details>
 <summary>SP-40. Random bit generator constructions (NIST SP 800-90C) September 2025: 15 requirements</summary>
 
-Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origin-random`.
+Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origins-random`.
 
 | Requirement | State |
 |---|---|
@@ -1303,7 +1303,7 @@ Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origi
 <details>
 <summary>SP-41. HMAC (FIPS 198-1) July 2008: 15 requirements</summary>
 
-Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origin-crypto`, `origin-random`.
+Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origins-crypto`, `origins-random`.
 
 | Requirement | State |
 |---|---|
@@ -1451,7 +1451,7 @@ Named in CLAUDE.md §68. §17 baseline: none. Implemented in: none yet.
 <details>
 <summary>SP-53. Serial Port Console Redirection (SPCR) and Debug Port 2 (DBG2) tables SPCR table revision 4; DBG2 table 3: 11 requirements</summary>
 
-Named in ADR-0010. §17 baseline: none. Implemented in: `origin-spcr`, `framekernel`.
+Named in ADR-0010. §17 baseline: none. Implemented in: `origins-spcr`, `framekernel`.
 
 | Requirement | State |
 |---|---|
@@ -1550,7 +1550,7 @@ Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`.
 <details>
 <summary>SP-60. Semantic Versioning 2.0.0: 5 requirements</summary>
 
-Named in the provenance table. §17 baseline: none. Implemented in: `origin-version`.
+Named in the provenance table. §17 baseline: none. Implemented in: `origins-version`.
 
 | Requirement | State |
 |---|---|
@@ -1563,9 +1563,9 @@ Named in the provenance table. §17 baseline: none. Implemented in: `origin-vers
 </details>
 
 <details>
-<summary>SP-61. Origin Native Binary Format (ONBF) docs/spec/ONBF.md: 75 requirements</summary>
+<summary>SP-61. ORIGINS Native Binary Format (ONBF) docs/spec/ONBF.md: 75 requirements</summary>
 
-Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf-format`, `onbf-merkle`, `onbf-verify`, `onbf-pack`, `onbf-sign`, `origin-boot-uefi`.
+Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf-format`, `onbf-merkle`, `onbf-verify`, `onbf-pack`, `onbf-sign`, `origins-boot-uefi`.
 
 | Requirement | State |
 |---|---|
@@ -1581,9 +1581,9 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 | A01-def5: Merkle-SHA256-4K hashing | built |
 | A01-def6: zstd for transport, with uncompressed installs | not started |
 | A01-def7: an `x86-64-v3` baseline, shadow stack on by default, IBT later | in progress |
-| A01-def8: frame pointers, with `panic=abort` until the Origin `std` exists | in progress |
+| A01-def8: frame pointers, with `panic=abort` until the ORIGINS `std` exists | in progress |
 | A01-def9: eager binding and full RELRO, with no static constructors | not started |
-| A01-def10: private system calls, with `origin.core` as the only stable ABI | not started |
+| A01-def10: private system calls, with `origins.core` as the only stable ABI | not started |
 | A01-def11: no downgrade except to the version kept locally | not started |
 | A01-def12: "Try" without installing | not started |
 | H-14: `.ose`: ORIGINS System Executable | not started |
@@ -1648,9 +1648,9 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 </details>
 
 <details>
-<summary>SP-62. Origin Interface Definition Language (OIDL) docs/spec/OIDL.md: 39 requirements</summary>
+<summary>SP-62. ORIGINS Interface Definition Language (OIDL) docs/spec/OIDL.md: 39 requirements</summary>
 
-Named in ADR-0011. §17 baseline: none. Implemented in: `oidl`, `origin-syscalls`, `origin-core`.
+Named in ADR-0011. §17 baseline: none. Implemented in: `oidl`, `origins-syscalls`, `origins-core`.
 
 | Requirement | State |
 |---|---|
@@ -1675,23 +1675,23 @@ Named in ADR-0011. §17 baseline: none. Implemented in: `oidl`, `origin-syscalls
 | A11-M6: A GUI test reads the kernel's record of process creation | not started |
 | A11-M7: No interface takes text that its receiver executes or hands to a program | not started |
 | A11-L1: Until the Loader Service exists, step 4's programs reach ring 3 inside the kernel's image | built |
-| A11-L2: `origin.core` is one image per release, with no writable data and nothing to relocate | built |
-| A11-L3: The launch path binds each program's imports from `origin.core` | built |
-| A11-L4: In step 4 `origin.core` holds the generated stubs and nothing else | built |
-| A11-L5: `origin.core` exports exactly the entry points OIDL generates for `origin.kernel`, and its version is `user-abi` | in progress |
+| A11-L2: `origins.core` is one image per release, with no writable data and nothing to relocate | built |
+| A11-L3: The launch path binds each program's imports from `origins.core` | built |
+| A11-L4: In step 4 `origins.core` holds the generated stubs and nothing else | built |
+| A11-L5: `origins.core` exports exactly the entry points OIDL generates for `origins.kernel`, and its version is `user-abi` | in progress |
 | A11-L6: Each stub is a naked function | built |
-| A11-L7: The kernel knows each call's offset in `origin.core` from the build, and records `origin.core`'s base when it maps it | built |
+| A11-L7: The kernel knows each call's offset in `origins.core` from the build, and records `origins.core`'s base when it maps it | built |
 | A11-L8: The kernel's own proof processes keep ADR-0005 A6's range; every other process is pinned per call | built |
 | A11-L9: Step 4 goes ahead with row I2 of the system-call threat model at "Partly" | not started |
-| A11-L10: `origin.diagnostics` 0.1 serves the boot report | not started |
+| A11-L10: `origins.diagnostics` 0.1 serves the boot report | not started |
 | A11-L11: What N8 measures in step 4 | not started |
 | A11-L12: N8's figure on the declared hardware is owed before any performance claim and before release qualification. Step 5 does not wait for it | not started |
 | A11-L13: Each generated stub extends every parameter narrower than 64 bits to its whole register before the call | built |
-| A11-L14: `origin.core` reserves no exit codes at major 0 | not started |
+| A11-L14: `origins.core` reserves no exit codes at major 0 | not started |
 | A11-T1: Host tools are libraries first | built |
-| A11-T2: When Origin hosts its own builds, the same libraries become the Developer SDK | not started |
+| A11-T2: When ORIGINS hosts its own builds, the same libraries become the Developer SDK | not started |
 | A11-T3: CLAUDE.md §49's list gains six SDK areas, each defined once in OIDL (N7) | not started |
-| A11-T4: The desktop shell, Settings, the installer, Origin Setup and the server's management app use only published SDK interfaces | not started |
+| A11-T4: The desktop shell, Settings, the installer, ORIGINS Setup and the server's management app use only published SDK interfaces | not started |
 | A11-T5: A module that more than one SDK domain uses, and that programs outside the release do not, gets an interface in OIDL marked first-party | not started |
 
 </details>
@@ -1798,8 +1798,8 @@ The milestone, feature-area and specification tables, with the number of require
 | 8042 keyboard and mouse controller not pinned yet | 2 | 0 | 0 | 1 | 1 |
 | Virtual I/O devices (virtio) 1.1 | 1 | 0 | 1 | 0 | 0 |
 | Semantic Versioning 2.0.0 | 5 | 2 | 2 | 0 | 1 |
-| Origin Native Binary Format (ONBF) docs/spec/ONBF.md | 75 | 0 | 1 | 17 | 57 |
-| Origin Interface Definition Language (OIDL) docs/spec/OIDL.md | 39 | 0 | 10 | 7 | 22 |
+| ORIGINS Native Binary Format (ONBF) docs/spec/ONBF.md | 75 | 0 | 1 | 17 | 57 |
+| ORIGINS Interface Definition Language (OIDL) docs/spec/OIDL.md | 39 | 0 | 10 | 7 | 22 |
 
 </details>
 

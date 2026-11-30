@@ -484,19 +484,19 @@ fn a_diagnostic_says_where_the_problem_is() {
     assert!(shown.starts_with("f.oidl:4:15:"), "{shown}");
 }
 
-const KERNEL: &str = include_str!("../../../../sdk/interfaces/origin.kernel.oidl");
-const DIRECTORY: &str = include_str!("../../../../sdk/interfaces/origin.directory.oidl");
+const KERNEL: &str = include_str!("../../../../sdk/interfaces/origins.kernel.oidl");
+const DIRECTORY: &str = include_str!("../../../../sdk/interfaces/origins.directory.oidl");
 const ECHO: &str = include_str!("../../tests/fixtures/echo.oidl");
 const CALLS: &str = include_str!("../../tests/fixtures/calls.oidl");
 
 /// The versions file the kernel's definition names its version from (§9): the real one, the
 /// one place each number is written (§62).
-const VERSIONS: &str = include_str!("../../../../origin-version.toml");
+const VERSIONS: &str = include_str!("../../../../origins-version.toml");
 
 fn good_inputs() -> Vec<Input> {
     [
-        ("origin.kernel.oidl", KERNEL),
-        ("origin.directory.oidl", DIRECTORY),
+        ("origins.kernel.oidl", KERNEL),
+        ("origins.directory.oidl", DIRECTORY),
         ("echo.oidl", ECHO),
         ("calls.oidl", CALLS),
     ]
@@ -519,7 +519,7 @@ fn the_shipped_definitions_compile() {
     assert_eq!(comp.max_message_handles, Some(64));
     // The kernel library is built first even though it is not given first.
     let names: Vec<&str> = comp.libraries.iter().map(|l| l.name.as_str()).collect();
-    assert_eq!(names[0], "origin.kernel");
+    assert_eq!(names[0], "origins.kernel");
 }
 
 #[test]
@@ -579,18 +579,18 @@ fn a_method_may_name_a_later_version_and_a_version_key_is_read() {
     let kernel = comp
         .libraries
         .iter()
-        .find(|l| l.name == "origin.kernel")
+        .find(|l| l.name == "origins.kernel")
         .expect("kernel");
     assert_eq!(
         (kernel.version.major, kernel.version.minor),
-        origin_abi::ABI_VERSION,
-        "read from origin-version.toml"
+        origins_abi::ABI_VERSION,
+        "read from origins-version.toml"
     );
     assert_eq!(kernel.version_key.as_deref(), Some("user-abi"));
     let echo = comp
         .libraries
         .iter()
-        .find(|l| l.name == "origin.fixture.echo")
+        .find(|l| l.name == "origins.fixture.echo")
         .expect("echo");
     assert_eq!((echo.version.major, echo.version.minor), (1, 2));
     assert_eq!(echo.version_key, None);
@@ -657,7 +657,7 @@ fn handles_in(ty: &crate::model::Type, found: &mut Vec<crate::model::HandleType>
 }
 
 /// Row O2 of the system-call threat model is closed for step 4 by absence (decision item 206;
-/// ADR-0005 Amendment 8, G2): no call of `origin.kernel` creates a thread or a process. A call
+/// ADR-0005 Amendment 8, G2): no call of `origins.kernel` creates a thread or a process. A call
 /// that hands back a handle to a process or a thread, anywhere in its results, would reopen it,
 /// and this test fails then. So does any other result that is a handle of any type, which could
 /// name a new process or thread, besides `handle_duplicate`'s, which names an object its caller
@@ -668,8 +668,8 @@ fn no_kernel_call_returns_a_new_process_or_thread() {
     let kernel = comp
         .libraries
         .iter()
-        .find(|library| library.name == "origin.kernel")
-        .expect("origin.kernel");
+        .find(|library| library.name == "origins.kernel")
+        .expect("origins.kernel");
     let mut methods = 0;
     for interface in &kernel.interfaces {
         for method in &interface.methods {

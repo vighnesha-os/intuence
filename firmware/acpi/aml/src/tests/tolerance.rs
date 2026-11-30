@@ -105,7 +105,7 @@ fn forward_call_bytes_after_the_name_load_as_statements() {
 #[test]
 fn operand_failure_skips_the_whole_statement() {
     // `Store (UNDF, M)`, `M` a method that would mark `MARK`: the statement is skipped whole, so
-    // `M` is never called (Q1: Origin's choice).
+    // `M` is never called (Q1: ORIGINS' choice).
     let body = [
         name("MARK", zero()),
         method(

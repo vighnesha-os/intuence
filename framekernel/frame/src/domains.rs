@@ -2,7 +2,7 @@
 //! NUMA node (ADR-0020 S8; CLAUDE.md §24, §27; TASKS item 97).
 //!
 //! Built once at boot from what each processor reported about itself (its topology layout and
-//! the caches it shares, `origin_frame::topology`), the SRAT's nodes and, where the firmware has
+//! the caches it shares, `origins_frame::topology`), the SRAT's nodes and, where the firmware has
 //! one, the PPTT's caches. Pure, no `unsafe`, tested on the host; the kernel gathers the reports
 //! and prints the tree.
 //!

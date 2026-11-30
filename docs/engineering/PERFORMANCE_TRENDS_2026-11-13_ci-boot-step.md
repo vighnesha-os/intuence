@@ -1,6 +1,6 @@
 # Performance trends: how long CI's real-CPU boots take, by the runner's processor, to 2026-11-13
 
-**These figures claim nothing** (CLAUDE.md §53; ADR-0018 V9). Every one of them comes from a KVM guest on a GitHub-hosted runner: the `virt` environment, not a declared machine. They measure the runner as much as Origin. They are here so that a reader of a slow run checks the runner's processor before calling the run stuck or a change slow. The figures beside this file are in [PERFORMANCE_TRENDS_2026-11-12.md](PERFORMANCE_TRENDS_2026-11-12.md).
+**These figures claim nothing** (CLAUDE.md §53; ADR-0018 V9). Every one of them comes from a KVM guest on a GitHub-hosted runner: the `virt` environment, not a declared machine. They measure the runner as much as ORIGINS. They are here so that a reader of a slow run checks the runner's processor before calling the run stuck or a change slow. The figures beside this file are in [PERFORMANCE_TRENDS_2026-11-12.md](PERFORMANCE_TRENDS_2026-11-12.md).
 
 ## Why this exists
 
@@ -19,7 +19,7 @@ On 2026-11-13 the first run on `main` after pull request 21 (`c05797c`, run 4334
 
 ## How they were taken
 
-- **Step, min:** the start and end of the step `cargo --locked xtask boot-matrix`, from `gh api repos/vighnesha-os/origin-os/actions/jobs/<job>`. The step "The processor as it is, nothing masked", one more boot after it, is not counted: it took 2.9 and 3.1 minutes on pull request 21's EPYC 9V45 and 5.1 and 5.5 on `main`'s EPYC 7763. A job also spends about five minutes building QEMU before the step.
+- **Step, min:** the start and end of the step `cargo --locked xtask boot-matrix`, from `gh api repos/vighnesha-os/origins/actions/jobs/<job>`. The step "The processor as it is, nothing masked", one more boot after it, is not counted: it took 2.9 and 3.1 minutes on pull request 21's EPYC 9V45 and 5.1 and 5.5 on `main`'s EPYC 7763. A job also spends about five minutes building QEMU before the step.
 - **Processor:** the line `.github/ci/processor-report.sh` prints at the job's start. While a job runs, its log cannot be read, but the same line is in the job's `processor-<runner>` artifact, which is uploaded first.
 - **Kernel boots, Mean and Range:** every `xtask: kernel boot: passed in <s>s` line in the job's log: one for each boot of the matrix, of `boot-x2apic`, `boot-bridge`, `boot-legacy-free` and `boot-random`, and one for the step after. A tree that holds pull request 16's batch (`4267d03` onward) prints 14, 13 of them inside the step; the two older trees in the list print 12, and each of their boots does less. The console's nine boots after `boot-identity` print `xtask: console: … passed` lines instead and are in no mean.
 - **Failed or timed out:** the `xtask:` lines that say a scenario failed or timed out. `cargo xtask` tries no boot a second time.

@@ -1,7 +1,7 @@
 //! Bench builds only (TASKS item 112): how a bench loader hands a bench kernel the I/O port its
 //! breadcrumbs go to. This is not boot info. It travels in RSI, beside the boot info's address in
 //! RDI, from the bench entry stub to `kernel_main`, and nothing but a bench build reads or writes
-//! it: the module exists only under `cfg(origin_bench)`, and in the host tests.
+//! it: the module exists only under `cfg(origins_bench)`, and in the host tests.
 //!
 //! RSI holds `"ORIGIN"` in its high 48 bits and the port in its low 16. A normal loader's entry
 //! stub leaves RSI holding the boot info's address, a direct-map address whose high bits never
@@ -21,12 +21,12 @@ pub const fn register(port: u16) -> u64 {
 }
 
 /// The port `register` hands over: `None` unless its high 48 bits are [`MAGIC`] and its port
-/// passes the rule [`crate::EarlyUart::check`] applies, `origin_spcr::port_block_allowed`, so no
+/// passes the rule [`crate::EarlyUart::check`] applies, `origins_spcr::port_block_allowed`, so no
 /// register can send breadcrumbs to a port boot info could not name (TASKS item 112's review,
 /// R112-3).
 pub fn port(register: u64) -> Option<u16> {
     let port = (register & 0xFFFF) as u16;
-    (register >> 16 == MAGIC && port != 0 && origin_spcr::port_block_allowed(port)).then_some(port)
+    (register >> 16 == MAGIC && port != 0 && origins_spcr::port_block_allowed(port)).then_some(port)
 }
 
 #[cfg(test)]

@@ -38,7 +38,7 @@ concurrency:
 env:
   # QEMU's software CPU on four shared processors is slower than on the development Mac, and the
   # default suits the Mac. A boot that hangs still fails.
-  ORIGIN_BOOT_TEST_TIMEOUT: 600
+  ORIGINS_BOOT_TEST_TIMEOUT: 600
 
 jobs:
   # CLAUDE.md §9 and §10: the toolchain's own checks and the three regression tests, on the
@@ -157,7 +157,7 @@ jobs:
   # pinned Kani and checks its bundle against the digest GitHub publishes. A standard runner,
   # free for a public repository (CLAUDE.md §80). One job for each package of the proof files, so
   # that none passes 120 minutes (the coordinating session's ruling of 2026-11-27, after the one
-  # job took 122), and `origin-frame`'s split by proof file (its ruling Q6 on TASKS item 154,
+  # job took 122), and `origins-frame`'s split by proof file (its ruling Q6 on TASKS item 154,
   # which put that package's job near 120 minutes on an EPYC 7763): `cargo xtask kani-gate` holds
   # this list to the jobs `PROOF_FILES` names, and its host tests show that the jobs together run
   # every harness and every control once.
@@ -166,7 +166,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel, origin-paging]
+        job: [origins-frame-frames, origins-frame-heap, onbf-format, framekernel, origins-paging]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -239,7 +239,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     env:
-      ORIGIN_QEMU_ACCEL: kvm
+      ORIGINS_QEMU_ACCEL: kvm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -264,9 +264,9 @@ jobs:
       - name: The processor as it is, nothing masked
         if: ${{ !cancelled() }}
         env:
-          ORIGIN_QEMU_CPU: host
-          ORIGIN_QEMU_SMP: 4
-          ORIGIN_BOOT_TEST_ONLY: kernel boot
+          ORIGINS_QEMU_CPU: host
+          ORIGINS_QEMU_SMP: 4
+          ORIGINS_BOOT_TEST_ONLY: kernel boot
         run: cargo --locked xtask boot-test
       # A failed boot's evidence (TASKS item 165): its serial log, the last screen boot-test read,
       # the QEMU command line and the line it failed on, under target/xtask/failed-boots, one
@@ -308,7 +308,7 @@ jobs:
       - name: Its zip holds the tables and a manifest
         shell: pwsh
         run: |
-          $zip = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP" -Filter 'OriginFirmware-*.zip' | Select-Object -First 1
+          $zip = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP" -Filter 'ORIGINSFirmware-*.zip' | Select-Object -First 1
           if ($null -eq $zip) { throw 'no zip was written' }
           $out = Join-Path "$env:RUNNER_TEMP" 'unzipped'
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath $out
@@ -498,7 +498,7 @@ jobs:
         run: bash .github/ci/checkout-unchanged.sh
 
   # TASKS item 162 (owner item 378; ADR-0019, row A19-A3): ACPICA's acpiexec as an oracle for the
-  # AML interpreter. The job writes the oracle's blocks with origin-aml's results, downloads
+  # AML interpreter. The job writes the oracle's blocks with origins-aml's results, downloads
   # ACPICA's release 20260930, checks it against the digest GitHub publishes for it (the
   # coordinating session's ruling Q2), builds acpiexec and runs it on the same blocks. Nothing of
   # ACPICA leaves the runner: it is unpacked under RUNNER_TEMP, outside the checkout, and nothing is
@@ -521,7 +521,7 @@ jobs:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
-      - name: Write the blocks, with origin-aml's results
+      - name: Write the blocks, with origins-aml's results
         run: cargo --locked xtask aml-oracle write "$BLOCKS"
       - name: Download ACPICA 20260930 and check it against the pinned digest
         run: |
@@ -547,7 +547,7 @@ jobs:
           echo "ACPIEXEC=$exe" >> "$GITHUB_ENV"
       - name: acpiexec on every block
         # Its help text gives -di as not running _STA or _INI at initialization, and -dr as not
-        # repairing a method's returned value. Origin's side does neither, so the comparison is of
+        # repairing a method's returned value. ORIGINS' side does neither, so the comparison is of
         # the two interpreters alone (the coordinating session's question Q-A). Each output is
         # kept beside its block, on the runner only.
         run: |

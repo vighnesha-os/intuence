@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** by the owner on 2026-11-09, as proposed, with the recommended answer to each of the three questions below (decision sheet item 54). It changes the kernel clock's contract (CLAUDE.md §18). The code is built and boot-tested under QEMU only. Nothing here has shipped. |
 | Requires | CLAUDE.md §68 (monotonic clock, cross-CPU time consistency), §13 (explicit memory ordering), §66 and rule 21 (measure), §73 (Loom), §74 and rule 30 (QEMU is not hardware) |
-| Code | `framekernel/frame/sync/src/floor.rs` (`origin_sync::floor::MonotonicFloor`, re-exported as `origin_frame::sync::floor`), `framekernel/frame/src/monotonic.rs` (the clock's read path), `framekernel/src/time.rs` (the proof and the cost report), `framekernel/frame/sync/src/models.rs`, `developer-tools/xtask/src/{main,loom}.rs` |
+| Code | `framekernel/frame/sync/src/floor.rs` (`origins_sync::floor::MonotonicFloor`, re-exported as `origins_frame::sync::floor`), `framekernel/frame/src/monotonic.rs` (the clock's read path), `framekernel/src/time.rs` (the proof and the cost report), `framekernel/frame/sync/src/models.rs`, `developer-tools/xtask/src/{main,loom}.rs` |
 | Evidence | `docs/research/2026-11-09-tsc-consistency.md`; `docs/engineering/SOURCE_PROVENANCE.md`, "The monotonic clock's floor" |
 | Related | ADR-0003 (the APIC timer), ADR-0008 (CPU indexes), ADR-0009 (hardware targets) |
 
@@ -24,7 +24,7 @@ It is a promise of order, not of rate. Rate is C3; time standing still is C7.
 
 ### C2. The floor: one shared high-water mark, on every read, always
 
-Every reading passes through `origin_sync::floor::MonotonicFloor`, one atomic variable holding the latest time anyone has been given. A reading below it comes back as the floor; a reading above it raises the floor by compare-exchange and is returned.
+Every reading passes through `origins_sync::floor::MonotonicFloor`, one atomic variable holding the latest time anyone has been given. A reading below it comes back as the floor; a reading above it raises the floor by compare-exchange and is returned.
 
 - **Unconditional.** It is not switched off by a passing boot proof, an invariant TSC or running on bare metal. The finding is a machine that passed the proof in 12 boots of 13, so a passing proof of finite length cannot promise the rest of a boot.
 - **No fence on the reading.** A plain RDTSC is used. The floor makes the ordering of the counter read irrelevant to the guarantee: whatever the read returned, the value handed out is one the floor has held. So the LFENCE or RDTSCP that keeping the counter ordered would need is not paid.
@@ -40,7 +40,7 @@ Without the invariant bit a counter may change rate with P-states or stop in dee
 
 ### C4. TSCs that disagree across processors
 
-`time::prove_consistent` stays exactly as strict as it was and keeps its boot line: it is how the kernel finds out whether a machine's raw counters agree, and CI's tolerance of a tiny step under KVM remains in `xtask` only (`kvm_forgives`, PR vighnesha-os/origin-os#4). It decides nothing about the clock: the floor does not depend on it passing.
+`time::prove_consistent` stays exactly as strict as it was and keeps its boot line: it is how the kernel finds out whether a machine's raw counters agree, and CI's tolerance of a tiny step under KVM remains in `xtask` only (`kvm_forgives`, PR vighnesha-os/origins#4). It decides nothing about the clock: the floor does not depend on it passing.
 
 `sched::prove` records the proof's result in the boot's tally, and ADR-0013 decides what it means: Report, because nothing in the clock needs to act on it, the floor being unconditional. A real machine failing `prove_consistent` still prints `: clock failed`, the boot still continues, and the boot's verdict names the proof.
 
@@ -51,7 +51,7 @@ A new boot proof, `time::prove_monotonic`, proves the contract rather than the c
 The kernel neither reads nor writes IA32_TSC_ADJUST in this change.
 
 - It is an Intel-documented MSR. The AMD manuals read for this work list CPUID Fn0000_0007_EBX bits 2:1 as reserved and do not name the MSR (the ledger's gaps say which revisions).
-- QEMU's TCG does not offer it, and asking for it draws a warning and leaves it off. Code that wrote it could not have run anywhere Origin is tested today.
+- QEMU's TCG does not offer it, and asking for it draws a warning and leaves it off. Code that wrote it could not have run anywhere ORIGINS is tested today.
 - C1 does not need it, because the floor holds whatever the counters do.
 - A wrong write moves a processor's counter. The SDM's own advice is to write the same value on every logical processor, but firmware may already have used this MSR to align packages on a multi-socket machine, where equalizing would break counters that were right.
 
@@ -113,7 +113,7 @@ The cost is printed on every boot (`clock: reading it costs …`), so CI on real
 
 Single boots in that table varied widely: the "alone" column ranged from 75 to 320, and "all reading at once" at 2 processors from 170 to 461. TCG translates each instruction, so a `lock cmpxchg` and a load cost differently from silicon, and the host was busy.
 
-Every reader writing the floor on every read, native on the host (Apple M1 Max, `cargo test -p origin-sync --release floor_cost -- --ignored --nocapture`, a measure of cache-line contention on real silicon but not on x86-64): 2 ns with one reader, 17 ns with two, 90 ns with four, 301 ns with eight, 582 ns with ten.
+Every reader writing the floor on every read, native on the host (Apple M1 Max, `cargo test -p origins-sync --release floor_cost -- --ignored --nocapture`, a measure of cache-line contention on real silicon but not on x86-64): 2 ns with one reader, 17 ns with two, 90 ns with four, 301 ns with eight, 582 ns with ten.
 
 These are not numbers for x86-64 hardware. The shape is the point: alone the floor costs one more variable access, and it does not scale when everything reads the clock at once.
 
@@ -123,7 +123,7 @@ A shared cache line is written on every read, so the clock is not scalable under
 
 ## Migration consequences
 
-`monotonic_nanos`'s signature and meaning for existing callers are unchanged except that it can no longer step back. Nothing persistent depends on it. The clock and the floor live in the framework crate (`origin_frame::monotonic`, ADR-0011 N14), since reading the TSC is `unsafe`; the boot proof above the framework reads through `monotonic_reading`.
+`monotonic_nanos`'s signature and meaning for existing callers are unchanged except that it can no longer step back. Nothing persistent depends on it. The clock and the floor live in the framework crate (`origins_frame::monotonic`, ADR-0011 N14), since reading the TSC is `unsafe`; the boot proof above the framework reads through `monotonic_reading`.
 
 ## Threat model (§58)
 

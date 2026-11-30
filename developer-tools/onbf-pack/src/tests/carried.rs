@@ -247,7 +247,7 @@ fn names_are_checked() {
             Err(CarriedError::Variable(bad.to_string()))
         );
     }
-    assert!(carried.rust("first_program_2", "ORIGIN_CARRIED_2").is_ok());
+    assert!(carried.rust("first_program_2", "ORIGINS_CARRIED_2").is_ok());
 }
 
 /// What `stale` is given for a directory: its file names, and its description's bytes.
@@ -258,7 +258,7 @@ fn directory(files: &[&str]) -> Vec<String> {
 #[test]
 fn only_this_tools_own_stale_files_are_removed() {
     let carried = describe(&program().bytes()).unwrap();
-    let files = carried.rust("first", "ORIGIN_CARRIED").unwrap();
+    let files = carried.rust("first", "ORIGINS_CARRIED").unwrap();
     let ours = files[0].1.clone();
     assert_eq!(files[0].0, "first.rs");
     // An empty directory, and one with nothing of this program's: nothing to remove.
@@ -300,7 +300,7 @@ fn only_this_tools_own_stale_files_are_removed() {
 #[test]
 fn a_directory_this_tool_did_not_write_to_is_refused() {
     let carried = describe(&program().bytes()).unwrap();
-    let files = carried.rust("first", "ORIGIN_CARRIED").unwrap();
+    let files = carried.rust("first", "ORIGINS_CARRIED").unwrap();
     let ours = files[0].1.clone();
     // A hand-written `first.rs`: the wrong `--out`.
     assert_eq!(
@@ -322,7 +322,7 @@ fn a_directory_this_tool_did_not_write_to_is_refused() {
         Err(CarriedError::Foreign("first.rs".into()))
     );
     // Another program's description under this one's name.
-    let other = carried.rust("second", "ORIGIN_CARRIED").unwrap();
+    let other = carried.rust("second", "ORIGINS_CARRIED").unwrap();
     assert_eq!(
         stale(
             "first",
@@ -352,7 +352,7 @@ fn read_directory(files: &[(&str, &[u8])]) -> std::collections::BTreeMap<String,
 #[test]
 fn update_writes_what_changed_and_removes_what_is_stale() {
     let carried = describe(&program().bytes()).unwrap();
-    let files = carried.rust("first", "ORIGIN_CARRIED").unwrap();
+    let files = carried.rust("first", "ORIGINS_CARRIED").unwrap();
     let line = carried::generated_line("first");
     let names = |update: &carried::Update<'_>| -> Vec<String> {
         update.write.iter().map(|(name, _)| name.clone()).collect()

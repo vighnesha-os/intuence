@@ -1,4 +1,4 @@
-//! `onbf-format`: the Origin Native Binary Format container parser (`docs/spec/ONBF.md`).
+//! `onbf-format`: the ORIGINS Native Binary Format container parser (`docs/spec/ONBF.md`).
 //!
 //! - **Container:** [`Image::parse`] validates the 128-byte header (§4.2), the section
 //!   table (§4.3, §4.4) and the file layout (§4.1), and exposes the content-digest input
@@ -12,7 +12,7 @@
 //! 1. `Image::parse`;
 //! 2. `verify_content_digest`;
 //! 3. verify the signatures: [`signature::SignatureBlock::parse`] (structure, encodings
-//!    S1–S4), then the verifier checks both signatures with `origin-crypto` (not yet wired);
+//!    S1–S4), then the verifier checks both signatures with `origins-crypto` (not yet wired);
 //! 4. `Section::verify_sha256` on the manifest;
 //! 5. `KrnManifest::decode`;
 //! 6. `KrnManifest::check_against`.
@@ -27,7 +27,7 @@
 //! fuzzing, Kani bounds and an independent second parser.
 //!
 //! SHA-512 is not implemented here: [`Image::verify_content_digest`] takes the hash
-//! function from the caller, so `origin-crypto` can supply it.
+//! function from the caller, so `origins-crypto` can supply it.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![cfg_attr(

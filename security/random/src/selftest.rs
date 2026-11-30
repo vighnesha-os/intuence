@@ -8,7 +8,7 @@
 //!
 //! Everything here is public test data: nothing is overwritten afterwards.
 
-use origin_crypto::{DrbgError, HmacDrbgSha512};
+use origins_crypto::{DrbgError, HmacDrbgSha512};
 
 use crate::kat::VECTORS;
 

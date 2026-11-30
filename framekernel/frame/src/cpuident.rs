@@ -679,7 +679,7 @@ impl Identity {
     }
 }
 
-/// The boot's line, after `origin-kernel: CPU identity: `. One line, whatever the processor.
+/// The boot's line, after `origins-kernel: CPU identity: `. One line, whatever the processor.
 impl fmt::Display for Identity {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s = &self.signature;

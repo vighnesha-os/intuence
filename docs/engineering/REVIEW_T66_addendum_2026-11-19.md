@@ -13,12 +13,12 @@
   - The control and gate logs in `t66-evidence/review-answers.tar.gz`.
 - **On ruling A:** `t66-rulings.md` in the coordination notes still holds only the 03:28Z rulings and has no ruling A. I judged ruling A from the coordinator's message and from its wording in ADR-0013 and `TASKS.md`.
 - **Ran** in a fresh `git archive f700daa0` export, each command inside that copy's `cargo xtask exclusive --`:
-  - `cargo test -p origin-frame --lib -- apic:: stalls::`: 24 passed, including my probe test, which I added to the export only.
+  - `cargo test -p origins-frame --lib -- apic:: stalls::`: 24 passed, including my probe test, which I added to the export only.
   - `cargo test -p framekernel --lib -- runqueue:: rtc::`: 51 passed, including my probe test.
   - `cargo xtask loom`, with the probe files restored to the commit's bytes: all 56 models passed and all 83 negative controls were caught, in 316 s.
-  - `cargo clippy -D warnings` as `check` runs it: `origin-sync --all-targets`, and `origin-frame` and `framekernel` with `--lib --tests`. All three were clean.
+  - `cargo clippy -D warnings` as `check` runs it: `origins-sync --all-targets`, and `origins-frame` and `framekernel` with `--lib --tests`. All three were clean.
   - `cargo fmt --all -- --check` was clean.
-  - Nothing booted. The author's tree was untouched. I read no project source outside Origin's repository.
+  - Nothing booted. The author's tree was untouched. I read no project source outside ORIGINS' repository.
 
 **New findings: Medium 3, Low 3.** IDs continue from T66-R10.
 
@@ -206,9 +206,9 @@
   - A misprogrammed timer ends the window at once (`settled`) and is named before `Short`.
   - The read-back runs on every processor, including the boot processor, on every run.
 - **`875b8c07`, `runqueue::ReadBack`:**
-  - It is plain `Copy` data inside `RunQueue`, behind the queue's lock, with no atomics and no `origin-frame` type.
+  - It is plain `Copy` data inside `RunQueue`, behind the queue's lock, with no atomics and no `origins-frame` type.
   - The comparison moved to `sched::timer_read_back`, kernel-only.
-  - It is sound for Loom: the 56 models and 83 controls pass in my export, including the three controls that edit `runqueue.rs`'s text, and `origin-sync --all-targets` Clippy is clean.
+  - It is sound for Loom: the 56 models and 83 controls pass in my export, including the three controls that edit `runqueue.rs`'s text, and `origins-sync --all-targets` Clippy is clean.
   - It is sound for the kernel: the verdict logic is the same as `4c856ce3`'s, with the comparison now made at tick time against `PERIOD`, which is set once.
 - **T66-R5's ten-gap rule:**
   - It only adds `Stalled` to runs that were `InBounds`, so it introduces no new pass.
@@ -225,7 +225,7 @@
   - "stalled, run again" carries no failure word.
   - No line contains another marker's text.
   - The hex values printed are register contents on failure lines only, not addresses.
-  - The window line begins `origin-kernel: scheduler: window`, so xtask's fair-share forgivers, which need `scheduler: CPU `, never forgive a failing window on the named machines.
+  - The window line begins `origins-kernel: scheduler: window`, so xtask's fair-share forgivers, which need `scheduler: CPU `, never forgive a failing window on the named machines.
   - The markers `APIC timer: 50 interrupts at 100 Hz in ` and the timed-wait fragments are still printed (the first timed-wait line kept its text).
 - **Records:**
   - ADR-0013:591-663 states the rules as built, except for the two wording points in T66-R13.

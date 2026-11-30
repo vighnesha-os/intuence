@@ -290,7 +290,7 @@ mod tests {
     fn parses_a_document() {
         let doc = r#"
           {
-            "name": "origin-os",
+            "name": "origins",
             "version": 7,
             "stable": true,
             "ratio": -12.5e-2,
@@ -300,7 +300,7 @@ mod tests {
           }
         "#;
         let v = parse(doc).unwrap();
-        assert_eq!(v.get("name").and_then(Value::as_str), Some("origin-os"));
+        assert_eq!(v.get("name").and_then(Value::as_str), Some("origins"));
         assert_eq!(v.get("version").and_then(Value::as_i64), Some(7));
         assert_eq!(v.get("stable"), Some(&Value::Bool(true)));
         assert_eq!(

@@ -1,4 +1,4 @@
-//! OriginFS v0: a read-only on-disk filesystem parser and an image builder (ADR-0006,
+//! ORIGINSFS v0: a read-only on-disk filesystem parser and an image builder (ADR-0006,
 //! **Proposed**). The on-disk format decision needs the owner's approval before it is
 //! Accepted; this parser is host-testable and **not mounted by the shipping kernel**
 //! (CLAUDE.md §84). It will plug in beneath `framekernel::vfs` once the ADR is Accepted.
@@ -25,7 +25,7 @@ pub const POINTERS_PER_BLOCK: u64 = (BLOCK / 8) as u64;
 /// Direct pointers in an inode.
 pub const DIRECT: usize = 12;
 /// The superblock magic.
-pub const MAGIC: [u8; 8] = *b"ORIGINFS";
+pub const MAGIC: [u8; 8] = *b"ORIGINSF";
 /// The most live entries one directory may hold. v0 directories can address far more records
 /// than a kernel heap should ever hold on behalf of a crafted image.
 pub const MAX_DIR_ENTRIES: usize = 4096;
@@ -193,7 +193,7 @@ pub struct DirEntry {
     pub name: String,
 }
 
-/// A mounted, read-only OriginFS over a block device.
+/// A mounted, read-only ORIGINSFS over a block device.
 pub struct Fs<'a, D: BlockDevice> {
     device: &'a D,
     sb: Superblock,
@@ -425,7 +425,7 @@ mod tests {
         content: Vec<u8>,
     }
 
-    /// Builds an in-memory OriginFS image: a root directory, named files with content, and
+    /// Builds an in-memory ORIGINSFS image: a root directory, named files with content, and
     /// subdirectories. A deliberately small, correct layout, exercising direct and
     /// single-indirect file blocks. Directories are kept to one block.
     struct Builder {
@@ -617,9 +617,9 @@ mod tests {
     #[test]
     fn builds_parses_and_reads_a_tree() {
         let mut b = Builder::new();
-        b.add(1, "hello.txt", false, b"Hello, OriginFS!\n");
+        b.add(1, "hello.txt", false, b"Hello, ORIGINSFS!\n");
         let etc = b.add(1, "etc", true, &[]);
-        b.add(etc, "hostname", false, b"origin\n");
+        b.add(etc, "hostname", false, b"origins\n");
         // A file that spills past the 12 direct pointers into the single-indirect block.
         let big_len = 15 * BLOCK + 123;
         let big: Vec<u8> = (0..big_len).map(|i| (i % 251) as u8).collect();
@@ -632,9 +632,9 @@ mod tests {
 
         // Small file, nested file, and `.`/`..` resolution.
         let hello = fs.resolve("/hello.txt").unwrap();
-        assert_eq!(fs.read_whole(hello).unwrap(), b"Hello, OriginFS!\n");
+        assert_eq!(fs.read_whole(hello).unwrap(), b"Hello, ORIGINSFS!\n");
         let hostname = fs.resolve("/etc/hostname").unwrap();
-        assert_eq!(fs.read_whole(hostname).unwrap(), b"origin\n");
+        assert_eq!(fs.read_whole(hostname).unwrap(), b"origins\n");
         assert_eq!(fs.resolve("/etc/../etc/./hostname").unwrap(), hostname);
         assert_eq!(names(&fs, etc), [".", "..", "hostname"]);
 
@@ -976,7 +976,7 @@ mod tests {
         let mut b = Builder::new();
         b.add(1, "hello.txt", false, b"hello");
         let etc = b.add(1, "etc", true, &[]);
-        b.add(etc, "hostname", false, b"origin");
+        b.add(etc, "hostname", false, b"origins");
         let base = b.build();
         let mut rng = Rng::new(0x4F46_5353);
         let (mut opened, mut refused, mut touched) = (0u32, 0u32, 0u32);
@@ -1049,7 +1049,7 @@ mod tests {
         let mut b = Builder::new();
         b.add(1, "hello.txt", false, b"hello");
         let etc = b.add(1, "etc", true, &[]);
-        b.add(etc, "hostname", false, b"origin");
+        b.add(etc, "hostname", false, b"origins");
         let big: alloc::vec::Vec<u8> = (0..15 * BLOCK).map(|i| i as u8).collect();
         b.add(1, "big.bin", false, &big);
         let base = b.build();

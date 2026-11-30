@@ -115,7 +115,7 @@ fn apart(_: u64, _: u64) -> bool {
 }
 
 /// `lend`'s same-stack check for the contexts models' stacks (`ctx_stack`): two addresses in one
-/// 64 KiB window of the stacks' area, as `origin_frame::stack::same_slot` answers for the kernel's.
+/// 64 KiB window of the stacks' area, as `origins_frame::stack::same_slot` answers for the kernel's.
 fn one_stack(a: u64, b: u64) -> bool {
     let window = |at: u64| at.checked_sub(0x10_0000).map(|offset| offset / 0x1_0000);
     window(a).is_some() && window(a) == window(b)

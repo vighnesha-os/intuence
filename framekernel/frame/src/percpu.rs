@@ -474,7 +474,7 @@ mod tests {
         assert_eq!(sized.size(5), Ok(5));
         assert_eq!(sized.get(4), Some(&1));
         assert_eq!(sized.get(5), None, "past the count: absent, no panic");
-        let missed = PerCpu::new("origin_frame::tlb::MISSED", 0u8, || 1);
+        let missed = PerCpu::new("origins_frame::tlb::MISSED", 0u8, || 1);
         assert_eq!(missed.get(0), Some(&0), "the boot slot is always there");
         let caught =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| missed.get(1).copied()));
@@ -484,7 +484,7 @@ mod tests {
             .map(|m| *m)
             .unwrap_or_default();
         assert!(
-            message.contains("per-CPU table origin_frame::tlb::MISSED holds 1 indexes, not processor index 1 of the 5"),
+            message.contains("per-CPU table origins_frame::tlb::MISSED holds 1 indexes, not processor index 1 of the 5"),
             "{message}"
         );
         assert_eq!(missed.get(5), None);

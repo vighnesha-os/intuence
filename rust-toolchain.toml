@@ -5,5 +5,5 @@ components = ["rustfmt", "clippy", "rust-src", "llvm-tools"]
 targets = [
     "x86_64-unknown-none",      # Framekernel
     "x86_64-unknown-uefi",      # UEFI boot loader
-    "x86_64-unknown-linux-gnu"  # Origin userspace code generation only (CLAUDE.md §11); never Linux APIs
+    "x86_64-unknown-linux-gnu"  # ORIGINS userspace code generation only (CLAUDE.md §11); never Linux APIs
 ]

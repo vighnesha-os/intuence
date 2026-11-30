@@ -28,7 +28,7 @@
 //!   unset, so that `gh` never falls back to a stored login. It guards against a mistake. It is
 //!   no security boundary: anyone can set those variables.
 //! - **The boundaries** are these:
-//!   - the repository variable `ORIGIN_ISSUES_APPLY`, which only the owner sets, without which
+//!   - the repository variable `ORIGINS_ISSUES_APPLY`, which only the owner sets, without which
 //!     the apply job does not run;
 //!   - that job's `issues: write`, the only write permission it holds;
 //!   - the workflow file itself.
@@ -72,7 +72,7 @@ use super::json::Json;
 use super::{Result, repo_root};
 
 /// The first bytes of every generated issue's body, then the item's number and [`MARKER_END`].
-pub(crate) const MARKER: &str = "<!-- origin-tasks-issue v1 item=";
+pub(crate) const MARKER: &str = "<!-- origins-tasks-issue v1 item=";
 const MARKER_END: &str = " -->";
 
 /// The author of every issue the CI job writes with the workflow's own token.
@@ -1622,7 +1622,7 @@ const WORKFLOW_LINES: &[(&str, &str)] = &[
         "`plan`'s permissions",
     ),
     (
-        "    if: vars.ORIGIN_ISSUES_APPLY == 'true' && github.ref == 'refs/heads/main' && github.event.repository.fork == false\n",
+        "    if: vars.ORIGINS_ISSUES_APPLY == 'true' && github.ref == 'refs/heads/main' && github.event.repository.fork == false\n",
         "`apply`'s conditions",
     ),
     (
@@ -1753,7 +1753,7 @@ pub(crate) struct Environment<'a> {
 /// The live modes' guard: GitHub Actions, the repository it names, an installation token for
 /// `gh` and no other host. It guards against a mistake, such as `gh` falling back to a person's
 /// stored login. It is no security boundary, since anyone can set the variables: the repository
-/// variable `ORIGIN_ISSUES_APPLY`, the job's `issues: write` and the workflow file are the
+/// variable `ORIGINS_ISSUES_APPLY`, the job's `issues: write` and the workflow file are the
 /// boundaries.
 pub(crate) fn guard(environment: Environment<'_>) -> Result<String> {
     if environment.actions != Some("true") {

@@ -8,7 +8,7 @@
 //! rather than BCD). The century lives in the CMOS byte that the ACPI FADT's `CENTURY`
 //! field names (ACPI 6.6 §5.2.9), when it names one.
 //!
-//! The RTC keeps UTC on Origin systems: the firmware's time is set in UTC, and time zones
+//! The RTC keeps UTC on ORIGINS systems: the firmware's time is set in UTC, and time zones
 //! are applied above the kernel (CLAUDE.md §68). The registers are untrusted input: every
 //! field is range-checked, and an invalid BCD digit is an error, not a guess.
 //!
@@ -120,7 +120,7 @@ const fn days_before_year(year: u64) -> u64 {
 }
 
 /// Decodes one register read. The year is `century × 100 + year` with a century register,
-/// else 2000 + year: every platform Origin supports was built after 2000, and a firmware
+/// else 2000 + year: every platform ORIGINS supports was built after 2000, and a firmware
 /// without a century register keeps the RTC within one century.
 pub fn decode(r: &Registers) -> Result<DateTime, Field> {
     let binary = r.status_b & MODE_BINARY != 0;

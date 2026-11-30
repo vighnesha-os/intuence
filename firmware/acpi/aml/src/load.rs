@@ -2,7 +2,7 @@
 //! contract as the coordinating session accepted it on 2026-11-18): a definition block loaded
 //! while an evaluation runs.
 //!
-//! **Every table is checked first** by `origin-acpi-tables`: its header, a length within what
+//! **Every table is checked first** by `origins-acpi-tables`: its header, a length within what
 //! holds it, its checksum, and its signature. No byte of its AML runs before (ADR-0019 T1).
 //!
 //! **The table's term list runs on the engine's frame stack**, inside the running evaluation and
@@ -42,7 +42,7 @@
 //! - `_INI` and `_REG` are not run for what a run-time load adds: that is the ACPI service's to
 //!   decide (G17, Q9).
 
-use origin_acpi_tables::header::{self as tables, HEADER_LEN, Header};
+use origins_acpi_tables::header::{self as tables, HEADER_LEN, Header};
 
 use crate::Interpreter;
 use crate::engine::{BlockKind, Cursor, Frame, Loc, OpFrame, Operand};

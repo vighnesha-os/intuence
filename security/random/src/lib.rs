@@ -1,7 +1,7 @@
-//! `origin-random`: the policy of Origin OS's random-number generator (CLAUDE.md §59;
+//! `origins-random`: the policy of ORIGINS OS's random-number generator (CLAUDE.md §59;
 //! ADR-0016 R2 to R8 and R10; TASKS 18b).
 //!
-//! The mechanism, NIST's HMAC_DRBG over SHA-512, is in `origin-crypto` and makes no entropy.
+//! The mechanism, NIST's HMAC_DRBG over SHA-512, is in `origins-crypto` and makes no entropy.
 //! This crate decides everything around it:
 //!
 //! - **the tests** every draw of RDSEED and RDRAND passes before it is used ([`Health`]);
@@ -18,10 +18,10 @@
 //! is overwritten afterwards (R9); the loader and the host tests implement the same trait. So
 //! all of the policy is tested on the build host.
 //!
-//! **What this is not.** Origin claims no conformance to SP 800-90A, 90B or 90C and no
+//! **What this is not.** ORIGINS claims no conformance to SP 800-90A, 90B or 90C and no
 //! validation (ADR-0016 R1). The tests here catch gross failure of an instruction only.
 //!
-//! Contract, the same as `origin-crypto`'s (ONBF §12): `no_std`, no allocation, no `unsafe`
+//! Contract, the same as `origins-crypto`'s (ONBF §12): `no_std`, no allocation, no `unsafe`
 //! and no panic path. No branch and no memory index depends on a draw, a seed or a state,
 //! except the health tests' comparisons of one draw with another, whose outcome is public:
 //! it decides whether the instruction is used at all.

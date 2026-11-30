@@ -8,12 +8,12 @@
 - **When:** 2026-11-19, from 10:17 UTC (`date -u`).
 - **By whom:** the same AI reviewer as the first review (Claude Opus 5.5), independent of the author session and of the coordinating session. No person has reviewed this.
 - **What I ran**, on an export of `18ced439` (`git archive`, every file touched) in my scratchpad, inside `cargo xtask exclusive` from that copy:
-  - `cargo test -p origin-sync --lib contexts`: 13 passed, 0 failed.
+  - `cargo test -p origins-sync --lib contexts`: 13 passed, 0 failed.
   - `cargo xtask loom` (10:21 to 10:27 UTC): all 61 models passed and all 89 negative controls were caught (123 model runs). L5 took 24 executions with the new load before the swap, and C1 to C6 were each caught by the model the records name.
   - From the answers' evidence, I tabulated the 29 window lines of `answers-gate-boot-matrix-50ec0efb.log` and the one of `boot-test`. Holds were at most 154 and 46 µs, readiness waits at most 10,891 and 14,805 µs, and hold waits at most 179 and 113 µs, all `kept for reuse`, as recorded.
   - I read each control log: W-1 to W-5, P-1 and the baseline print what ADR-0013's second control table says.
   - No boot, `check`, `boot-test` or `boot-matrix` of my own.
-- **Sources:** Origin's repository and the author's logs only. No other project's source was opened.
+- **Sources:** ORIGINS' repository and the author's logs only. No other project's source was opened.
 
 ## Summary
 

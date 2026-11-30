@@ -28,7 +28,7 @@ const USAGE: &str = "\
 usage: onbf-pack krn --input <kernel.elf> --output <kernel.onbf> [options]
        onbf-pack carried --input <program.elf> --name <name> --variable <VAR> --out <dir>
                          [--core-exports <list>]
-       onbf-pack corelib --input <origin.core> --exports <list> --variable <VAR> --out <dir>
+       onbf-pack corelib --input <origins.core> --exports <list> --variable <VAR> --out <dir>
        onbf-pack sign --input <kernel.onbf> --output <signed.onbf> --key <file>
                       --signing-time <seconds>
        onbf-pack keygen --key <file> --public-ed25519 <file> --public-mldsa <file>
@@ -51,14 +51,14 @@ carried lays out a program the kernel carries in its image (ADR-0011 L1; ONBF §
 which the Rust file includes from the directory the environment variable <VAR> names when the
 kernel is compiled. A file whose bytes are already there is left untouched, and an older
 `<name>.*` file the description no longer has is removed.
-  --core-exports LIST  the program is linked against `origin.core`, whose exports LIST names
+  --core-exports LIST  the program is linked against `origins.core`, whose exports LIST names
                        (the generator's core/<library>.exports): each of its imports becomes
                        a slot the kernel's launch path binds (ADR-0011 L3). Without it the
                        program may import nothing.
 
-corelib lays out `origin.core`, the library of system-call stubs the kernel carries and maps
-into every process that is pinned per call (ADR-0011 L2 to L7): `origin_core.rs`, a static the
-kernel compiles in, and `origin_core.0.bin`, its code. <list> is the generator's list of its
+corelib lays out `origins.core`, the library of system-call stubs the kernel carries and maps
+into every process that is pinned per call (ADR-0011 L2 to L7): `origins_core.rs`, a static the
+kernel compiles in, and `origins_core.0.bin`, its code. <list> is the generator's list of its
 exports (`oidl generate` writes it as core/<library>.exports). The image is refused unless it
 is the listed stubs and nothing else, with one `syscall` in each, no writable data and nothing
 to relocate.
@@ -364,7 +364,7 @@ fn describe_carried(mut options: Options) -> Result<String, Failure> {
     ))
 }
 
-/// The generator's list of `origin.core`'s exports, read from `path`.
+/// The generator's list of `origins.core`'s exports, read from `path`.
 fn read_listing(path: &Path) -> Result<corelib::Listing, Failure> {
     let list = String::from_utf8(read_input(path)?)
         .map_err(|_| conversion(format!("{} is not UTF-8", path.display())))?;

@@ -80,7 +80,7 @@ class PublicMetadata(HTMLParser):
 def check_public_page():
     """An independent anonymous endpoint, for rate-limited shared Actions runners."""
     url = "https://github.com/" + REPOSITORY
-    request = Request(url, headers={"User-Agent": "origin-public-file-index", "Cache-Control": "no-cache"})
+    request = Request(url, headers={"User-Agent": "origins-public-file-index", "Cache-Control": "no-cache"})
     with urlopen(request, timeout=30) as response:
         if response.status != 200 or response.geturl() != url:
             raise ValueError("Publication refused: public repository page is unavailable")
@@ -99,7 +99,7 @@ def check_public_page():
 def check_public():
     """Never use authentication to establish public visibility."""
     request = Request("https://api.github.com/repos/" + REPOSITORY,
-                      headers={"Accept": "application/vnd.github+json", "User-Agent": "origin-public-file-index"})
+                      headers={"Accept": "application/vnd.github+json", "User-Agent": "origins-public-file-index"})
     try:
         with urlopen(request, timeout=30) as response:
             metadata = json.load(response)
@@ -181,14 +181,14 @@ def page(title, description, url, body, revision, verification="", noindex=False
     robots = '<meta name="robots" content="noindex">' if noindex else ""
     return f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{esc(title)} · Origin OS</title><meta name="description" content="{esc(description, quote=True)}">
+<title>{esc(title)} · ORIGINS OS</title><meta name="description" content="{esc(description, quote=True)}">
 <link rel="canonical" href="{esc(url, quote=True)}"><link rel="sitemap" type="application/xml" href="{BASE_URL}sitemap.xml">
 {tag}{robots}<style>{STYLE}</style></head><body><a class="skip" href="#main">Skip to content</a>
-<header><nav aria-label="Main navigation"><a href="{BASE_URL}">Origin OS file index</a>
+<header><nav aria-label="Main navigation"><a href="{BASE_URL}">ORIGINS OS file index</a>
 <a href="https://github.com/{REPOSITORY}">GitHub repository</a><a href="{BASE_URL}sitemap.xml">Sitemap</a></nav></header>
 <main id="main">{body}</main><footer>Public files from the main branch · Source revision
 <a href="https://github.com/{REPOSITORY}/commit/{revision}">{revision[:12]}</a>.
-Origin OS is in early development. Source and documentation retain their original licences.</footer></body></html>\n'''
+ORIGINS OS is in early development. Source and documentation retain their original licences.</footer></body></html>\n'''
 
 
 def build(root, output):
@@ -240,7 +240,7 @@ def build(root, output):
         body += '<pre>' + esc(text) + '</pre>'
         target = output / "files" / (web_path(path) + ".html")
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(page(path, f"Read {path}, a public source or documentation file in Origin OS.", url, body, revision), encoding="utf-8")
+        target.write_text(page(path, f"Read {path}, a public source or documentation file in ORIGINS OS.", url, body, revision), encoding="utf-8")
         urls.append(url)
 
     def listing(folder):
@@ -254,16 +254,16 @@ def build(root, output):
         target = output / "tree" / web_path(folder) / "index.html"
         target.parent.mkdir(parents=True, exist_ok=True)
         body = f'<h1>{esc(folder)}/</h1>' + listing(folder)
-        target.write_text(page(folder + "/", f"Browse public files in {folder} in Origin OS.", tree_url(folder), body, revision), encoding="utf-8")
+        target.write_text(page(folder + "/", f"Browse public files in {folder} in ORIGINS OS.", tree_url(folder), body, revision), encoding="utf-8")
         urls.append(tree_url(folder))
-    body = '''<h1>Origin OS: source and documentation</h1>
-<p>Origin OS is an original-source x86-64 operating system written in Rust. Its kernel is the Framekernel.
-Origin Desktop and Origin Server are planned editions sharing one kernel and native SDK. The project is in early development.</p>
+    body = '''<h1>ORIGINS OS: source and documentation</h1>
+<p>ORIGINS OS is an original-source x86-64 operating system written in Rust. Its kernel is the Framekernel.
+ORIGINS Desktop and ORIGINS Server are planned editions sharing one kernel and native SDK. The project is in early development.</p>
 <p>Explore the public source, architecture decisions, specifications, requirements and engineering notes below.
 These static pages work without JavaScript and link to the exact source revision on GitHub.</p>'''
     body += "<h2>Start here</h2><ul>" + "".join(f'<li><a href="{file_url(p)}">{esc(p)}</a></li>' for p in ["README.md", "PROGRESS.md", "docs/ROADMAP.md", "CONTRIBUTING.md", "SECURITY.md"] if p in texts) + "</ul>"
     body += f"<h2>Browse public files</h2><p>{len(texts)} reviewed text files. New files require a publication-list review; key material, raw logs, binary archives and test vectors are excluded.</p>" + listing("")
-    (output / "index.html").write_text(page("Source and documentation", "Browse Origin OS public Rust source, Framekernel documentation, architecture decisions and native SDK specifications.", BASE_URL, body, revision, verification), encoding="utf-8")
+    (output / "index.html").write_text(page("Source and documentation", "Browse ORIGINS OS public Rust source, Framekernel documentation, architecture decisions and native SDK specifications.", BASE_URL, body, revision, verification), encoding="utf-8")
     (output / "404.html").write_text(page("File not found", "This public file page does not exist.", BASE_URL + "404.html", '<h1>File not found</h1><p><a href="' + BASE_URL + '">Browse the current file index</a>.</p>', revision, noindex=True), encoding="utf-8")
     if len(urls) > 50000:
         raise ValueError("Sitemap URL limit exceeded; split the sitemap before publishing")

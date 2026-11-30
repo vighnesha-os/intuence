@@ -12,7 +12,7 @@
 Item 31's ledger (`2026-11-10-loader-reproducible-build.md` §9) found that both images hold the path the toolchain is installed at. At `f654d71`:
 
 - the loader holds one such path, and the kernel eight;
-- each is the source location of a panic in standard-library code that is compiled into Origin's crates, under `library/core/src/slice/` and `library/alloc/src/` (`vec`, `collections/btree`);
+- each is the source location of a panic in standard-library code that is compiled into ORIGINS' crates, under `library/core/src/slice/` and `library/alloc/src/` (`vec`, `collections/btree`);
 - each has the form `/Users/<account>/.rustup/toolchains/1.99.1-aarch64-apple-darwin/lib/rustlib/src/rust/library/…`: the builder's account name and the build host's triple;
 - the kernel also holds seven locations of the form `/rustc/<commit>/library/…`, which come from library code that was compiled when the toolchain was built.
 
@@ -24,8 +24,8 @@ So another account, or another machine, gives strings of another length and cann
 |---|---|---|
 | R1 | The rustc book as published for Rust 1.99.1: "Command-line Arguments" (`--remap-path-prefix`, `--remap-path-scope`) and the chapter "Remap source paths": `doc.rust-lang.org/1.99.1/rustc/command-line-arguments.html` and `…/rustc/remap-source-paths.html` | Read on 2026-11-11 |
 | R2 | The Cargo book as published for 1.99.1, "Configuration": `doc.rust-lang.org/1.99.1/cargo/reference/config.html`, for `build.rustflags`, how values from several sources are joined, `--config`, and the names of environment variables | Read on 2026-11-11 |
-| R3 | Cargo's own source, one file: `src/compiler/build_runner/compilation_files.rs` in `github.com/rust-lang/cargo` at commit `5f94df4789f005f9a352888e8355ffc645b7ed0e`, which is the commit `cargo -vV` reports for 1.99.1. MIT OR Apache-2.0 | Read on 2026-11-12, for §12.6: how a crate's `-C metadata` value is made, which R2 does not say. A build tool's source (CLAUDE.md §4), read after step 2's code was committed; nothing of it is in Origin's code |
-| R4 | The linker's own source, two files: `lld/ELF/SyntheticSections.cpp` and `lld/Common/Version.cpp` in `github.com/rust-lang/llvm-project` at commit `1b9c0d5ff9bbe7634aead059efe6b11a7eeba145`, the commit the pinned `rust-lld` names in what it writes. Apache-2.0 WITH LLVM-exception | Read on 2026-11-12, for §13.3: how the linker makes the string it writes into `.comment`. A build tool's source (CLAUDE.md §4); nothing of it is in Origin's code |
+| R3 | Cargo's own source, one file: `src/compiler/build_runner/compilation_files.rs` in `github.com/rust-lang/cargo` at commit `5f94df4789f005f9a352888e8355ffc645b7ed0e`, which is the commit `cargo -vV` reports for 1.99.1. MIT OR Apache-2.0 | Read on 2026-11-12, for §12.6: how a crate's `-C metadata` value is made, which R2 does not say. A build tool's source (CLAUDE.md §4), read after step 2's code was committed; nothing of it is in ORIGINS' code |
+| R4 | The linker's own source, two files: `lld/ELF/SyntheticSections.cpp` and `lld/Common/Version.cpp` in `github.com/rust-lang/llvm-project` at commit `1b9c0d5ff9bbe7634aead059efe6b11a7eeba145`, the commit the pinned `rust-lld` names in what it writes. Apache-2.0 WITH LLVM-exception | Read on 2026-11-12, for §13.3: how the linker makes the string it writes into `.comment`. A build tool's source (CLAUDE.md §4); nothing of it is in ORIGINS' code |
 | C2 | CI's run 43248605239 at `c34fdab`: its `check` job's log, and the artifact `reproducible-gate-files` it kept | Read and fetched on 2026-11-12, for §13 |
 | C3 | CI's run 43275652672 at `8ae9e9b`: its `check` job's log (job 131383211984), and the artifact `reproducible-gate-files` it kept | Read and fetched on 2026-11-12, for §16 |
 | C1 | CI's logs for this repository: run 43201395354 at `f5ab54f` (its `check` and toolchain jobs) and run 43230979284 at `9e4f79f` (its `check` job) | Read on 2026-11-12, for §12.4 and §12.5 |
@@ -131,7 +131,7 @@ In one turn on the machine, at `dfa8281`:
 - **An image built by plain `cargo build` still holds the path.** Only `xtask` adds the remap. The gate, the boots and CI all build through `xtask`.
 - **Other configuration files can still add flags.** Cargo reads `.cargo/config.toml` from every directory above the checkout, and from Cargo's home. A `target.<triple>.rustflags` there is joined to the repository's. `xtask` does not look for one.
 - **The gate does not look for the bare home directory.** It looks for the toolchain's directory, Cargo's home and the checkout, each as named and with links followed. A home directory can be as short as `/root`, which an image's own text could hold.
-- **A path under eight bytes is not looked for,** and the gate says which. `/src` is in every image, inside the source locations of Origin's own code.
+- **A path under eight bytes is not looked for,** and the gate says which. `/src` is in every image, inside the source locations of ORIGINS' own code.
 
 ## 10. Not verified
 
@@ -300,10 +300,10 @@ Cargo's source says how the value is made (`src/compiler/build_runner/compilatio
 - it includes the lines of `rustc -vV`, but the `host:` line only for a unit built for the host, such as a build script;
 - it includes the values of the units a unit depends on. So a crate that depends on a build script's run takes the host in through it.
 
-Two crates in the images have a build script: `origin-version` (it writes the release's constants from `origin-version.toml`) and `framekernel` (it prints the kernel's link arguments). Seen with `cargo build -v` and the stand-in of §12.5:
+Two crates in the images have a build script: `origins-version` (it writes the release's constants from `origins-version.toml`) and `framekernel` (it prints the kernel's link arguments). Seen with `cargo build -v` and the stand-in of §12.5:
 
-- **Loader:** 8 of its 11 compilations get another `-C metadata` value with CI's host line: the build script, `origin_version`, and six more (`onbf_format`, `onbf_verify`, `origin_boot_info`, `origin_paging`, the loader's library and its binary). `origin_crypto`, `origin_random` and `onbf_merkle` keep theirs.
-- **Kernel:** its symbol names carry each crate's value. Of the ten Origin crates named there, five get another with CI's host line (`framekernel`, `origin_abi`, `origin_boot_info`, `origin_frame`, `origin_paging`) and five keep theirs. With it, `.text` is the same size and other bytes, `.rodata` is 8 bytes shorter, and the string table is 15 bytes shorter: `origin_abi`'s value is one character shorter in each of the 14 names that hold it, and one piece's name is a character shorter.
+- **Loader:** 8 of its 11 compilations get another `-C metadata` value with CI's host line: the build script, `origins_version`, and six more (`onbf_format`, `onbf_verify`, `origins_boot_info`, `origins_paging`, the loader's library and its binary). `origins_crypto`, `origins_random` and `onbf_merkle` keep theirs.
+- **Kernel:** its symbol names carry each crate's value. Of the ten ORIGINS crates named there, five get another with CI's host line (`framekernel`, `origins_abi`, `origins_boot_info`, `origins_frame`, `origins_paging`) and five keep theirs. With it, `.text` is the same size and other bytes, `.rodata` is 8 bytes shorter, and the string table is 15 bytes shorter: `origins_abi`'s value is one character shorter in each of the 14 names that hold it, and one piece's name is a character shorter.
 - The remap changes no unit's value: every one is the same with and without it.
 
 This agrees with item 31's ledger, where a build script given to the loader's own crate reordered its code.
@@ -352,7 +352,7 @@ The batch was pushed at `c34fdab`, whose tree is `41c03c2`'s: item 32 with step 
 
 ### 13.1 What ran on CI for the first time
 
-- `cargo xtask check` passed there: 1,675 host tests, 0 failed, 27 ignored (the Mac runs 1,674: `origin-rt-mem`'s test of the direction flag is compiled only for an x86-64 host, and passed there); Loom, all 53 models and all 78 controls. Nothing after `xtask`'s own tests had run on CI for a tree with item 32 before this (§12.4).
+- `cargo xtask check` passed there: 1,675 host tests, 0 failed, 27 ignored (the Mac runs 1,674: `origins-rt-mem`'s test of the direction flag is compiled only for an x86-64 host, and passed there); Loom, all 53 models and all 78 controls. Nothing after `xtask`'s own tests had run on CI for a tree with item 32 before this (§12.4).
 - The reproducible-build gate passed on CI: each of the ten files was the same from CI's two builds, and free of that machine's paths. The check job's machine was an AMD EPYC 7763 with 4 processors, on the `ubuntu-24.04` image.
 - The step that keeps the gate's files ran. The artifact `reproducible-gate-files` is 1,839,090 bytes as uploaded and holds the ten files from each build, 4.5 MB unpacked. The kernel in it has the digest the log printed, and each file of the second build is the same bytes as the first's.
 
@@ -435,8 +435,8 @@ Not built when this was written; put to the coordinating session, which made it 
 
 ### 14.1 What was changed
 
-- **The release's constants** were written at build time by `runtime/version/build.rs`. They are now a file in the tree, `runtime/version/src/generated.rs`, which the crate includes. `cargo xtask version` writes it from `origin-version.toml`, with the same parser and the same text the script used, now in `runtime/version/manifest.rs`. Its first line says what wrote it. It is a function of `origin-version.toml` alone.
-- **A gate, `version-gate`,** in `cargo xtask check`: the committed file must be exactly what the generator writes from `origin-version.toml`. When it is not, the gate names the first line that differs and the command that rewrites the file.
+- **The release's constants** were written at build time by `runtime/version/build.rs`. They are now a file in the tree, `runtime/version/src/generated.rs`, which the crate includes. `cargo xtask version` writes it from `origins-version.toml`, with the same parser and the same text the script used, now in `runtime/version/manifest.rs`. Its first line says what wrote it. It is a function of `origins-version.toml` alone.
+- **A gate, `version-gate`,** in `cargo xtask check`: the committed file must be exactly what the generator writes from `origins-version.toml`. When it is not, the gate names the first line that differs and the command that rewrites the file.
 - **The kernel's link arguments** were printed by `framekernel/build.rs` for the kernel's binary. The same nine, in the same order, are now in `.cargo/config.toml` under the kernel's target, where the loader's two have been since item 31. The kernel is the one binary built for that target.
 - **Both build scripts are removed.**
 - **The linker's line about itself is fixed** (§14.5), added after §13 found it: one entry in `.cargo/config.toml`, and a check in the reproducible-build gate.
@@ -530,14 +530,14 @@ Before item 44 the same change gave other bytes for the two feature loaders, the
 **On `a81af90`,** the last commit before the linker's line, in one turn on the machine (15:37 to 16:27 UTC):
 
 - **`framekernel/build.rs` put back** (an empty script, removed again afterwards): `image-graph-gate` fails, "the kernel is built from `framekernel`, which has a build script (framekernel/build.rs)".
-- **A build script given to the loader's own package:** it fails, "the loader is built from `origin-boot-uefi`, which has a build script (boot/uefi/build.rs)".
-- With the two original scripts still in place, before `da2b82e`, it named both, for the loader, the kernel and the carried program: `origin-version`'s under all three and `framekernel`'s under the kernel.
-- **A value changed in `origin-version.toml` and the file not rewritten** (`boot-info` 0.6 to 0.7, put back with `git checkout`): `version-gate` fails, names `cargo xtask version`, and shows line 24 as generated and as committed.
+- **A build script given to the loader's own package:** it fails, "the loader is built from `origins-boot-uefi`, which has a build script (boot/uefi/build.rs)".
+- With the two original scripts still in place, before `da2b82e`, it named both, for the loader, the kernel and the carried program: `origins-version`'s under all three and `framekernel`'s under the kernel.
+- **A value changed in `origins-version.toml` and the file not rewritten** (`boot-info` 0.6 to 0.7, put back with `git checkout`): `version-gate` fails, names `cargo xtask version`, and shows line 24 as generated and as committed.
 - `cargo xtask check` passes in 7 min 12 s, both new gates and the reproducible-build gate included: 1,683 host tests, 0 failed, 27 ignored; Loom, all 53 models and all 78 controls. The gate's ten digests are those of §14.3.
 - `cargo xtask boot-test` passes on its first attempt, 11 of 11 scenarios in 129 s; its kernel boot ends `boot verdict: degraded: 63 of 64 proofs passed; failed: speculation controls`.
 - `cargo xtask boot-matrix` passes on its first attempt, with no scenario repeated: 124 of 124 in 40 min 31 s. 21 of its full boots end with that verdict (decision item 154), and the machine with neither random-number instruction ends `degraded: 58 of 60 proofs passed; 4 did not run; failed: speculation controls, random-number generator (no randomness)`, which is what `boot-random` asks of it.
 
-At `da2b82e` `check` had failed, in clippy over `origin-version`'s tests: the generator's function, moved out of the build script, was used by `xtask` and by nothing in the crate's own test build. `a81af90` gives the crate the test it lacked: the file it includes is, to the byte, what the generator writes. No image changed between the two commits.
+At `da2b82e` `check` had failed, in clippy over `origins-version`'s tests: the generator's function, moved out of the build script, was used by `xtask` and by nothing in the crate's own test build. `a81af90` gives the crate the test it lacked: the file it includes is, to the byte, what the generator writes. No image changed between the two commits.
 
 **On `3761692`,** the commit with the linker's line, in one turn (16:28 to 16:37 UTC): the two controls below, the gate, `check` (1,687 host tests, 0 failed, 27 ignored) and `boot-test` (11 of 11) passed. Its `boot-test` is not evidence for the gate's kernel: it booted the kernel one byte off, as §14.5 says.
 
@@ -792,28 +792,28 @@ Nothing while the system runs: no image changed. One more CI job on each push: a
 
 ### 18.5 Watch items, and not verified
 
-- **`origin.core`, when task S4-2 is in the tree.** Its description quotes the SHA-256 of the whole linker output, unloaded sections included (the finding F15 of S4-2's review). For `first-program`, a binary, that whole file was the same on the Mac and on CI's Linux host at `8ae9e9b` (§16.2). A shared library was not among the eleven files, so nothing is shown for it until S4-2's files are in a tree the job runs on.
+- **`origins.core`, when task S4-2 is in the tree.** Its description quotes the SHA-256 of the whole linker output, unloaded sections included (the finding F15 of S4-2's review). For `first-program`, a binary, that whole file was the same on the Mac and on CI's Linux host at `8ae9e9b` (§16.2). A shared library was not among the eleven files, so nothing is shown for it until S4-2's files are in a tree the job runs on.
 - **Whether the job and the command need a change for S4-2's three more kept files.** By reading they take whatever plain files both sides hold. No run has shown it.
 - **The development Mac under the control.** `RUNNER_OS` is not set there, so the Mac's loader would be a third set of bytes (`aa24890d…`, built for the record). The Mac's own gate passes for the reason each runner's does: both of its builds get the same value.
 - No person has reviewed the job.
 
-## 19. Item 50 (2026-11-13): `origin.core` in the relink step
+## 19. Item 50 (2026-11-13): `origins.core` in the relink step
 
-Task S4-2 made `origin.core` a shared library, `liborigin_core.so`, linked with the fixed linker line like each program, and no target directory holding a stale copy of it had been made on purpose. The contract is "50" under "Task contracts" in `TASKS.md`.
+Task S4-2 made `origins.core` a shared library, `liborigins_core.so`, linked with the fixed linker line like each program, and no target directory holding a stale copy of it had been made on purpose. The contract is "50" under "Task contracts" in `TASKS.md`.
 
-**What was found** (at `793299a`, the batch `land/s4-part2` with S4-2): the relink step chose the packages to clean from the stale file's target, and `ring3::carried_packages()` already held `origin-core`. So a stale `liborigin_core.so` would have been cleaned together with every carried program, and a stale program together with `origin-core`: each was linked again, but by two lists kept in step, and with more rebuilt than was stale.
+**What was found** (at `793299a`, the batch `land/s4-part2` with S4-2): the relink step chose the packages to clean from the stale file's target, and `ring3::carried_packages()` already held `origins-core`. So a stale `liborigins_core.so` would have been cleaned together with every carried program, and a stale program together with `origins-core`: each was linked again, but by two lists kept in step, and with more rebuilt than was stale.
 
-**What was changed** (`be7980e`): each linked file is given with the package that links it, by the caller that builds it (`ring3::origin_core`: `origin-core`; `ring3::programs`: each program's own; the kernel's build: `framekernel`). The clean names that package alone, and the choice by target is gone. `image-graph-gate` names `origin-core` as the library the kernel carries.
+**What was changed** (`be7980e`): each linked file is given with the package that links it, by the caller that builds it (`ring3::origins_core`: `origins-core`; `ring3::programs`: each program's own; the kernel's build: `framekernel`). The clean names that package alone, and the choice by target is gone. `image-graph-gate` names `origins-core` as the library the kernel carries.
 
 **The run** (the development Mac, Rust 1.100.0, `be7980e`, under the machine's turn, 12:07 to 12:16 UTC):
 
 | Step | What `xtask` did | Afterwards |
 |---|---|---|
-| The linker's text changed in `.cargo/config.toml` | Its note for `liborigin_core.so`, `first-program` and `pin-program`, and three cleans, one for each: `--package origin-core`, `--package first-program`, `--package pin-program` | Each linked again with the new text |
+| The linker's text changed in `.cargo/config.toml` | Its note for `liborigins_core.so`, `first-program` and `pin-program`, and three cleans, one for each: `--package origins-core`, `--package first-program`, `--package pin-program` | Each linked again with the new text |
 | The text changed back | The same three notes and cleans | The library, the program and the kernel are the reproducible-build gate's bytes |
-| `liborigin_core.so` alone made stale: one byte of its linker line changed in every copy Cargo keeps (two: its own under `build/origin-core/<hash>/out/`, and the outer name) | Its note for `liborigin_core.so`, and one clean, `--package origin-core` | The library is the gate's bytes again; the program and the kernel were not touched |
+| `liborigins_core.so` alone made stale: one byte of its linker line changed in every copy Cargo keeps (two: its own under `build/origins-core/<hash>/out/`, and the outer name) | Its note for `liborigins_core.so`, and one clean, `--package origins-core` | The library is the gate's bytes again; the program and the kernel were not touched |
 | Nothing stale | Nothing linked again | |
 
-The host's `release` directory was there after every step. **`cargo clean --package origin-core` removes the shared library under its outer name**: the check that the file is gone after the clean (TASKS item 52, `5a73299`) did not stop the build. Before this run that was by reading only.
+The host's `release` directory was there after every step. **`cargo clean --package origins-core` removes the shared library under its outer name**: the check that the file is gone after the clean (TASKS item 52, `5a73299`) did not stop the build. Before this run that was by reading only.
 
 **No image changed.** `cargo xtask check` passed on `be7980e` (1,807 host tests, 0 failed, 27 ignored; no warning line). Its gate kept twenty files, and `cargo xtask reproducible-compare` against the files CI's `check` job kept for `793299a` (run 43421978012, job 131873933166, on Linux) found all 40, from both builds, the same bytes. So the change built no image differently, and no boot was run for it.

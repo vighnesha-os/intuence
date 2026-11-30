@@ -1,10 +1,10 @@
-//! `origin.core`, described for the kernel at build time (ADR-0011 Amendment 2, L2 and L4 to
+//! `origins.core`, described for the kernel at build time (ADR-0011 Amendment 2, L2 and L4 to
 //! L7; task S4-2). No ONBF profile: until the Loader Service exists (milestone M6) the kernel
-//! carries `origin.core` in its own image, as it carries its programs ([`crate::carried`]), and
+//! carries `origins.core` in its own image, as it carries its programs ([`crate::carried`]), and
 //! reads no image at run time.
 //!
 //! The input is what `rust-lld` wrote for the crate `runtime/core`: a shared object named
-//! `origin.core`. It is a shared object only so that a program can be linked against it and
+//! `origins.core`. It is a shared object only so that a program can be linked against it and
 //! have its imports named by the linker. Nothing of its dynamic table, its symbol table or its
 //! headers reaches the kernel or a process: no loader exists to read them. [`describe`] takes
 //! from it the bytes of its one read-execute segment, and for each export its name and place,
@@ -48,7 +48,7 @@
 //! the offset the kernel accepts that call number from (L7); `cargo xtask`'s gate works the
 //! same offset out again from a disassembly and compares.
 //!
-//! [`Listing`] is the generator's list of what `origin.core` exports (`core/<library>.exports`,
+//! [`Listing`] is the generator's list of what `origins.core` exports (`core/<library>.exports`,
 //! `docs/spec/OIDL.md` §11): each method's number, C symbol, name and the version it arrived
 //! in, under the release fingerprint of the definition. The description carries that
 //! fingerprint, and the kernel is compiled only if it equals its own dispatcher's.
@@ -58,15 +58,15 @@
 
 use core::fmt;
 
-use origin_crypto::Sha256;
+use origins_crypto::Sha256;
 
 use crate::elf::{self, ElfError, Linking, Permissions};
 use crate::sign::hex;
 
 /// The library's name: its `DT_SONAME`, and what a program's `DT_NEEDED` says.
-pub const LIBRARY: &str = "origin.core";
+pub const LIBRARY: &str = "origins.core";
 /// The name its description has in the kernel, and its files' stem.
-pub const NAME: &str = "origin_core";
+pub const NAME: &str = "origins_core";
 /// What follows `# ` on the first line of the generator's list, before the library's name.
 const LIST_FORMAT: &str = "oidl-core-exports 1";
 /// The two bytes of a `syscall` instruction.
@@ -79,7 +79,7 @@ const PADDING: u8 = 0xCC;
 pub struct Listed {
     /// The call number.
     pub number: u64,
-    /// The C symbol `origin.core` exports for it.
+    /// The C symbol `origins.core` exports for it.
     pub symbol: String,
     /// The method's name: the kernel's name for its pin.
     pub method: String,
@@ -87,7 +87,7 @@ pub struct Listed {
     pub since: (u16, u16),
 }
 
-/// The generator's list of what `origin.core` exports for one library.
+/// The generator's list of what `origins.core` exports for one library.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listing {
     /// The library the entry points are generated from.
@@ -98,7 +98,7 @@ pub struct Listing {
     pub entries: Vec<Listed>,
 }
 
-/// One export of `origin.core`, as the kernel binds an import to it.
+/// One export of `origins.core`, as the kernel binds an import to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CoreExport {
     /// Its name.
@@ -120,7 +120,7 @@ pub struct CorePin {
     pub offset: u64,
 }
 
-/// `origin.core`, laid out for the kernel.
+/// `origins.core`, laid out for the kernel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CoreLib {
     /// The bytes its code maps: a whole number of pages. The image's base is where its first
@@ -138,20 +138,20 @@ pub struct CoreLib {
     pub source_digest: [u8; 32],
 }
 
-/// Why `origin.core` could not be described.
+/// Why `origins.core` could not be described.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CoreError {
     /// The linker output breaks the conversion contract (ONBF §6.1.2).
     Elf(ElfError),
     /// The generator's list does not read: the value says what is wrong, and on which line.
     List(String),
-    /// The shared object is not named `origin.core`; the value is its name.
+    /// The shared object is not named `origins.core`; the value is its name.
     Name(String),
-    /// The image has relocations or imports; the value is how many. `origin.core` has nothing
+    /// The image has relocations or imports; the value is how many. `origins.core` has nothing
     /// to relocate (L2).
     Relocations(usize),
     /// A writable segment is not the linker's dynamic table and nothing more, whether it holds
-    /// bytes or only zero-filled memory: `origin.core` has no writable data (L2). The value is
+    /// bytes or only zero-filled memory: `origins.core` has no writable data (L2). The value is
     /// the segment's RVA.
     WritableData(u64),
     /// An entry of the dynamic table follows its `DT_NULL`: bytes the reader did not read, in
@@ -191,22 +191,22 @@ impl fmt::Display for CoreError {
             ),
             Self::Relocations(n) => write!(
                 f,
-                "the image has {n} relocations or imports; `origin.core` has nothing to relocate (ADR-0011 L2)"
+                "the image has {n} relocations or imports; `origins.core` has nothing to relocate (ADR-0011 L2)"
             ),
             Self::WritableData(rva) => write!(
                 f,
-                "the writable segment at {rva:#x} is more than the linker's dynamic table, in bytes or in zero-filled memory; `origin.core` has no writable data (ADR-0011 L2)"
+                "the writable segment at {rva:#x} is more than the linker's dynamic table, in bytes or in zero-filled memory; `origins.core` has no writable data (ADR-0011 L2)"
             ),
             Self::TableEnd => f.write_str(
-                "an entry of the dynamic table follows its DT_NULL; every byte of `origin.core`'s one writable segment must be a table entry that was read (ADR-0011 L2)",
+                "an entry of the dynamic table follows its DT_NULL; every byte of `origins.core`'s one writable segment must be a table entry that was read (ADR-0011 L2)",
             ),
             Self::CodeSegments(n) => write!(
                 f,
-                "the image has {n} read-execute segments; `origin.core` is one"
+                "the image has {n} read-execute segments; `origins.core` is one"
             ),
             Self::Unlisted(name) => write!(
                 f,
-                "the image exports `{name}`, which the generator's list does not name; `origin.core` exports the generated entry points and nothing else (ADR-0011 L5)"
+                "the image exports `{name}`, which the generator's list does not name; `origins.core` exports the generated entry points and nothing else (ADR-0011 L5)"
             ),
             Self::Missing(name) => {
                 write!(
@@ -228,7 +228,7 @@ impl fmt::Display for CoreError {
             ),
             Self::Stray(at) => write!(
                 f,
-                "the byte at {at:#x} belongs to no stub and is not padding; `origin.core` holds the generated stubs and nothing else (ADR-0011 L4)"
+                "the byte at {at:#x} belongs to no stub and is not padding; `origins.core` holds the generated stubs and nothing else (ADR-0011 L4)"
             ),
             Self::Inconsistent(what) => write!(f, "inconsistent description: {what}"),
         }
@@ -350,7 +350,7 @@ impl Listing {
         })
     }
 
-    /// The symbols `origin.core` exports, for reading a program that imports from it.
+    /// The symbols `origins.core` exports, for reading a program that imports from it.
     #[must_use]
     pub fn symbols(&self) -> Vec<&str> {
         self.entries.iter().map(|e| e.symbol.as_str()).collect()
@@ -375,7 +375,7 @@ fn syscall_pairs(bytes: &[u8]) -> impl Iterator<Item = usize> + '_ {
         .map(|(at, _)| at)
 }
 
-/// Reads `file`, the linker's output for `origin.core`, against `listing`, and lays it out for
+/// Reads `file`, the linker's output for `origins.core`, against `listing`, and lays it out for
 /// the kernel.
 ///
 /// # Errors
@@ -554,8 +554,8 @@ pub fn generated_line() -> String {
 }
 
 impl CoreLib {
-    /// The kernel-private description: `origin_core.rs`, then `origin_core.0.bin`, the code.
-    /// The Rust file defines `pub(crate) static ORIGIN_CORE: CoreImage`, with the kernel's
+    /// The kernel-private description: `origins_core.rs`, then `origins_core.0.bin`, the code.
+    /// The Rust file defines `pub(crate) static ORIGINS_CORE: CoreImage`, with the kernel's
     /// `CoreImage` and `CoreExport` and its generated `Pins` in scope where it is included, and
     /// finds the code in the directory the environment variable `variable` names when the
     /// kernel is compiled.

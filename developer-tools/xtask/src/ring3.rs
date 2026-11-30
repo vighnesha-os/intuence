@@ -1,20 +1,20 @@
-//! The userspace build of CLAUDE.md §11, `origin.core`, and the programs the kernel carries
+//! The userspace build of CLAUDE.md §11, `origins.core`, and the programs the kernel carries
 //! (task S4-1, TASKS item 41, and task S4-2, TASKS item 47; ADR-0011 Amendment 2, L1 to L6).
 //!
-//! - [`generate`] writes the code for `origin.kernel` (the `oidl` library's full output, what
+//! - [`generate`] writes the code for `origins.kernel` (the `oidl` library's full output, what
 //!   `oidl generate` writes with no mode) under the target directory: the client and its imports for `runtime/kernel-client` to include, and
 //!   the stubs, with the list of what they export, for `runtime/core`. Nothing generated is
 //!   committed, so no committed crate holds a shim.
 //! - Every ring-3 build names `--target x86_64-unknown-linux-gnu` and passes
 //!   `.cargo/userspace.toml` with `--config`; nothing else reads that file.
-//! - [`origin_core`] links `runtime/core` as the shared object `origin.core` and has
+//! - [`origins_core`] links `runtime/core` as the shared object `origins.core` and has
 //!   `onbf-pack corelib` describe it for the kernel, which refuses an image that is anything
 //!   but the listed stubs.
-//! - [`programs`] does that, then links each carried program against `origin.core`, so that
+//! - [`programs`] does that, then links each carried program against `origins.core`, so that
 //!   the program holds no stub and the linker names each of its imports; has `onbf-pack
 //!   carried` describe it, imports and all; and returns the directory every kernel build names
 //!   in [`CARRIED_ENV`].
-//! - [`carried_files`] lists what one build wrote for `origin.core` and for each carried
+//! - [`carried_files`] lists what one build wrote for `origins.core` and for each carried
 //!   program, for the reproducible-build gate to read (TASKS item 32).
 //!
 //! Each of these takes the target directory to build into, or `None` for Cargo's own: the gate
@@ -39,47 +39,47 @@ use onbf_pack::{carried, corelib};
 
 use crate::{Result, cargo, read_file, run_step, target_dir};
 
-/// The triple Origin's userspace uses as a code generator only (§11).
+/// The triple ORIGINS' userspace uses as a code generator only (§11).
 pub(crate) const USERSPACE_TARGET: &str = "x86_64-unknown-linux-gnu";
 /// The userspace flags, passed with `--config` to the ring-3 builds alone.
 pub(crate) const USERSPACE_CONFIG: &str = ".cargo/userspace.toml";
 /// The variable `runtime/kernel-client` reads for the generated client's directory.
-const CLIENT_ENV: &str = "ORIGIN_KERNEL_CLIENT";
+const CLIENT_ENV: &str = "ORIGINS_KERNEL_CLIENT";
 /// The variable `runtime/core` reads for the generated stubs' directory.
-const CORE_STUBS_ENV: &str = "ORIGIN_CORE_STUBS";
-/// `origin.core`'s package, the name its linker output has, its `DT_SONAME`, and the name its
+const CORE_STUBS_ENV: &str = "ORIGINS_CORE_STUBS";
+/// `origins.core`'s package, the name its linker output has, its `DT_SONAME`, and the name its
 /// description has in the kernel.
-pub(crate) const CORE_PACKAGE: &str = "origin-core";
-const CORE_LINKED: &str = "liborigin_core.so";
-pub(crate) const CORE_SONAME: &str = "origin.core";
-pub(crate) const CORE_NAME: &str = "origin_core";
+pub(crate) const CORE_PACKAGE: &str = "origins-core";
+const CORE_LINKED: &str = "liborigins_core.so";
+pub(crate) const CORE_SONAME: &str = "origins.core";
+pub(crate) const CORE_NAME: &str = "origins_core";
 /// The stubs' file and the list of what they export, under the generated stubs' directory.
-const CORE_STUBS_FILE: &str = "origin_kernel/kernel.rs";
-const CORE_EXPORTS: &str = "origin_kernel.exports";
-/// Where a program's link finds `origin.core`, as the linker is told: a path from the
+const CORE_STUBS_FILE: &str = "origins_kernel/kernel.rs";
+const CORE_EXPORTS: &str = "origins_kernel.exports";
+/// Where a program's link finds `origins.core`, as the linker is told: a path from the
 /// repository's root, where Cargo runs the compiler of a workspace's package. The same text in
 /// every build, in every target directory and on every machine: Cargo hashes a package's
 /// compiler arguments into what it builds, so a path of one build's own would make that
-/// build's programs its own too (CLAUDE.md §75). [`origin_core`] puts a copy of the library
+/// build's programs its own too (CLAUDE.md §75). [`origins_core`] puts a copy of the library
 /// there before any program is linked.
-const CORE_LINK: &str = "target/xtask/core-link/liborigin_core.so";
+const CORE_LINK: &str = "target/xtask/core-link/liborigins_core.so";
 /// The variable the kernel's `program.rs` reads for the carried programs' descriptions.
-pub(crate) const CARRIED_ENV: &str = "ORIGIN_CARRIED_PROGRAMS";
+pub(crate) const CARRIED_ENV: &str = "ORIGINS_CARRIED_PROGRAMS";
 /// The definition the stubs are generated from.
-const KERNEL_DEFINITION: &str = "sdk/interfaces/origin.kernel.oidl";
+const KERNEL_DEFINITION: &str = "sdk/interfaces/origins.kernel.oidl";
 
 /// Every ring-3 crate, for clippy.
 pub(crate) const CRATES: &[&str] = &[
     CORE_PACKAGE,
-    "origin-kernel-client",
-    "origin-rt",
-    "origin-rt-mem",
+    "origins-kernel-client",
+    "origins-rt",
+    "origins-rt-mem",
     "first-program",
     "pin-program",
 ];
 /// The bodies of the runtime's `mem*` functions: a ring-3 crate the host tests too (S4-1's
 /// review, finding F6).
-pub(crate) const MEM_PACKAGE: &str = "origin-rt-mem";
+pub(crate) const MEM_PACKAGE: &str = "origins-rt-mem";
 
 /// A program the kernel carries: its package and binary, its name in the kernel, and its entry
 /// if that is not the runtime's `_start`.
@@ -100,11 +100,11 @@ const PROGRAMS: &[Program] = &[
     Program {
         package: "pin-program",
         name: "pin_program",
-        entry: Some("origin_pin_entry"),
+        entry: Some("origins_pin_entry"),
     },
 ];
 
-/// The package of each ring-3 image the kernel carries: `origin.core`, then each program.
+/// The package of each ring-3 image the kernel carries: `origins.core`, then each program.
 pub(crate) fn carried_packages() -> impl Iterator<Item = &'static str> {
     core::iter::once(CORE_PACKAGE).chain(PROGRAMS.iter().map(|program| program.package))
 }
@@ -141,7 +141,7 @@ fn files_under(dir: &Path) -> Result<Vec<PathBuf>> {
         .collect())
 }
 
-/// Where one build's generated code for `origin.kernel` is.
+/// Where one build's generated code for `origins.kernel` is.
 pub(crate) struct Generated {
     /// The client's tree: `oidl_rt`, the library's types, its client and its imports, with the
     /// `modules.rs` that `runtime/kernel-client` includes. What [`CLIENT_ENV`] names.
@@ -152,19 +152,19 @@ pub(crate) struct Generated {
 }
 
 impl Generated {
-    /// The generator's list of `origin.core`'s exports.
+    /// The generator's list of `origins.core`'s exports.
     pub(crate) fn exports(&self) -> PathBuf {
         self.core.join(CORE_EXPORTS)
     }
 
-    /// The file of `origin.kernel`'s stubs.
+    /// The file of `origins.kernel`'s stubs.
     pub(crate) fn stubs(&self) -> PathBuf {
         self.core.join(CORE_STUBS_FILE)
     }
 }
 
 /// Refuses a stubs' tree, given as its files, that is not one list of exports and one file of
-/// stubs beside the crate root: `origin.core` is built from one `syscall` interface of one
+/// stubs beside the crate root: `origins.core` is built from one `syscall` interface of one
 /// library. The generator writes stubs for every interface it is given, but three things here
 /// take one: `runtime/core` includes one file of stubs by name, the kernel's `Pins` are one
 /// interface's, and the kernel compiles in one list of exports. With a second interface the
@@ -181,7 +181,7 @@ fn one_interface(files: &[PathBuf]) -> Result {
         return Ok(());
     }
     Err(format!(
-        "the definitions give `origin.core` {stubs} files of stubs and {lists} lists of exports; it is built from one `syscall` interface of one library. `runtime/core` includes one file of stubs, the kernel's `Pins` are one interface's, and the kernel takes one list of exports: a second interface needs each of those changed, not the definition alone (docs/spec/OIDL.md §18)"
+        "the definitions give `origins.core` {stubs} files of stubs and {lists} lists of exports; it is built from one `syscall` interface of one library. `runtime/core` includes one file of stubs, the kernel's `Pins` are one interface's, and the kernel takes one list of exports: a second interface needs each of those changed, not the definition alone (docs/spec/OIDL.md §18)"
     ))
 }
 
@@ -214,7 +214,7 @@ fn mirror(files: &[codegen::Generated], prefix: &str, to: &Path, keep: &[&str]) 
     Ok(())
 }
 
-/// Generates `origin.kernel`'s code in memory, writes each file that changed into place, and
+/// Generates `origins.kernel`'s code in memory, writes each file that changed into place, and
 /// writes the `modules.rs` that `runtime/kernel-client` includes. Returns where the client's
 /// tree and the stubs' tree are.
 pub(crate) fn generate(target: Option<&Path>) -> Result<Generated> {
@@ -231,7 +231,7 @@ pub(crate) fn generate(target: Option<&Path>) -> Result<Generated> {
     for needed in [generated.exports(), generated.stubs()] {
         if !needed.is_file() {
             return Err(format!(
-                "oidl did not write {}: `origin.core` cannot be built",
+                "oidl did not write {}: `origins.core` cannot be built",
                 needed.display()
             ));
         }
@@ -251,14 +251,14 @@ pub(crate) fn generate(target: Option<&Path>) -> Result<Generated> {
     // `Ok(x?)` (`needless_question_mark`). It is allowed on that module alone.
     //
     // The client's tree and nothing of the stubs': a program holds no `syscall`, and reaches
-    // the kernel through the imports the launch path binds to `origin.core` (ADR-0011 L3).
+    // the kernel through the imports the launch path binds to `origins.core` (ADR-0011 L3).
     let modules = format!(
         "// Written by `cargo xtask` (developer-tools/xtask/src/ring3.rs). Do not edit.\n\
          #[rustfmt::skip]\n#[path = \"{}\"]\npub mod oidl_rt;\n\
          #[rustfmt::skip]\n#[allow(clippy::needless_question_mark)]\n\
-         #[path = \"{}\"]\npub mod origin_kernel;\n",
+         #[path = \"{}\"]\npub mod origins_kernel;\n",
         quoted(generated.client.join("oidl_rt.rs"))?,
-        quoted(generated.client.join("origin_kernel/mod.rs"))?,
+        quoted(generated.client.join("origins_kernel/mod.rs"))?,
     );
     write_if_changed(&generated.client.join("modules.rs"), modules.as_bytes())?;
     Ok(generated)
@@ -282,7 +282,7 @@ fn userspace(subcommand: &str, generated: &Generated, target: Option<&Path>) -> 
 }
 
 /// Each program the kernel carries: its package, its name in the kernel, and where the linker
-/// writes it. `origin.core` is not one of them.
+/// writes it. `origins.core` is not one of them.
 pub(crate) fn program_images(target: Option<&Path>) -> Vec<(&'static str, &'static str, PathBuf)> {
     PROGRAMS
         .iter()
@@ -295,7 +295,7 @@ pub(crate) fn carried_dir(target: Option<&Path>) -> PathBuf {
     ring3_dir(target).join("carried")
 }
 
-/// Where the linker writes `origin.core`.
+/// Where the linker writes `origins.core`.
 pub(crate) fn core_linked(target: Option<&Path>) -> PathBuf {
     base_dir(target)
         .join(USERSPACE_TARGET)
@@ -303,14 +303,14 @@ pub(crate) fn core_linked(target: Option<&Path>) -> PathBuf {
         .join(CORE_LINKED)
 }
 
-/// Links `runtime/core` as the shared object `origin.core` and describes it for the kernel
+/// Links `runtime/core` as the shared object `origins.core` and describes it for the kernel
 /// (ADR-0011 Amendment 2, L2 to L7): `onbf-pack corelib` refuses an image that is anything but
 /// the generated stubs, each with one `syscall`, with no writable data and nothing to relocate.
 ///
 /// Its name is given to the linker for this one image: `cargo rustc` passes what follows `--`
 /// to the compiler of this package alone. It has no entry, and `.cargo/userspace.toml` names
 /// none.
-fn origin_core(generated: &Generated, target: Option<&Path>) -> Result {
+fn origins_core(generated: &Generated, target: Option<&Path>) -> Result {
     let mut build = userspace("rustc", generated, target)?;
     build
         .args(["--release", "--package", CORE_PACKAGE, "--", "-C"])
@@ -336,12 +336,12 @@ fn origin_core(generated: &Generated, target: Option<&Path>) -> Result {
     write_if_changed(&crate::repo_root().join(CORE_LINK), &read_file(&linked)?)
 }
 
-/// Builds `origin.core` and every carried program for ring 3 and describes each for the kernel.
+/// Builds `origins.core` and every carried program for ring 3 and describes each for the kernel.
 /// Returns the directory the kernel's builds name in [`CARRIED_ENV`].
 pub(crate) fn programs(target: Option<&Path>) -> Result<PathBuf> {
     let generated = generate(target)?;
-    origin_core(&generated, target)?;
-    // Each program is linked against `origin.core`: the library is one more input of its link,
+    origins_core(&generated, target)?;
+    // Each program is linked against `origins.core`: the library is one more input of its link,
     // given to the compiler of that package alone (`cargo rustc` passes what follows `--` to
     // it), with the program's own entry where it has one.
     let mut builds = Vec::new();
@@ -381,7 +381,7 @@ pub(crate) fn programs(target: Option<&Path>) -> Result<PathBuf> {
     Ok(out)
 }
 
-/// The generator's list of `origin.core`'s exports, read from `path`. `onbf-pack`'s command line
+/// The generator's list of `origins.core`'s exports, read from `path`. `onbf-pack`'s command line
 /// has the same function: keep the two in step (finding F10).
 fn read_listing(path: &Path) -> Result<corelib::Listing> {
     let list = String::from_utf8(read_file(path)?)
@@ -429,8 +429,8 @@ fn write_description(
     Ok(update.write.len())
 }
 
-/// Describes `origin.core`, linked at `linked`, against the generator's list of its exports, into
-/// `out`, in process: what `onbf-pack corelib --variable ORIGIN_CARRIED_PROGRAMS` did.
+/// Describes `origins.core`, linked at `linked`, against the generator's list of its exports, into
+/// `out`, in process: what `onbf-pack corelib --variable ORIGINS_CARRIED_PROGRAMS` did.
 fn describe_core(linked: &Path, exports: &Path, out: &Path) -> Result {
     let listing = read_listing(exports)?;
     let core = corelib::describe(&read_file(linked)?, &listing)
@@ -451,8 +451,8 @@ fn describe_core(linked: &Path, exports: &Path, out: &Path) -> Result {
     Ok(())
 }
 
-/// Describes the program `name`, linked at `elf` against `origin.core`, into `out`, in process:
-/// what `onbf-pack carried --name <name> --variable ORIGIN_CARRIED_PROGRAMS --core-exports
+/// Describes the program `name`, linked at `elf` against `origins.core`, into `out`, in process:
+/// what `onbf-pack carried --name <name> --variable ORIGINS_CARRIED_PROGRAMS --core-exports
 /// <exports>` did.
 fn describe_program(elf: &Path, name: &str, exports: &Path, out: &Path) -> Result {
     let bytes = read_file(elf)?;
@@ -515,10 +515,10 @@ pub(crate) struct CarriedFile {
     pub(crate) path: PathBuf,
 }
 
-/// Every file of `origin.core` and of every carried program built into `target`: the linker's
+/// Every file of `origins.core` and of every carried program built into `target`: the linker's
 /// output, then what `onbf-pack` wrote for it, by name. [`programs`] must have run for
 /// `target`. An image with no segment file is an error: there would be nothing of it to read.
-/// `origin.core`'s one segment file is its code, which the kernel's image holds as each
+/// `origins.core`'s one segment file is its code, which the kernel's image holds as each
 /// program's segments are held.
 pub(crate) fn carried_files(target: Option<&Path>) -> Result<Vec<CarriedFile>> {
     let carried = carried_dir(target);
@@ -627,14 +627,14 @@ mod tests {
     }
 
     #[test]
-    fn origin_core_is_built_from_one_interface_of_one_library() {
+    fn origins_core_is_built_from_one_interface_of_one_library() {
         let files = |names: &[&str]| -> Vec<PathBuf> { names.iter().map(PathBuf::from).collect() };
-        // What the generator writes for `origin.kernel` today.
+        // What the generator writes for `origins.kernel` today.
         assert_eq!(
             one_interface(&files(&[
                 "lib.rs",
-                "origin_kernel.exports",
-                "origin_kernel/kernel.rs"
+                "origins_kernel.exports",
+                "origins_kernel/kernel.rs"
             ])),
             Ok(())
         );
@@ -642,16 +642,16 @@ mod tests {
         for more in [
             &[
                 "lib.rs",
-                "origin_kernel.exports",
-                "origin_kernel/kernel.rs",
-                "origin_kernel/debug.rs",
+                "origins_kernel.exports",
+                "origins_kernel/kernel.rs",
+                "origins_kernel/debug.rs",
             ][..],
             &[
                 "lib.rs",
-                "origin_kernel.exports",
-                "origin_kernel/kernel.rs",
-                "origin_other.exports",
-                "origin_other/calls.rs",
+                "origins_kernel.exports",
+                "origins_kernel/kernel.rs",
+                "origins_other.exports",
+                "origins_other/calls.rs",
             ],
             // And nothing at all.
             &["lib.rs"],

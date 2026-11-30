@@ -17,7 +17,7 @@ use onbf_format::{Flags, Image, Kind, KrnManifest, NO_MERKLE, ParseOptions, Sect
 use onbf_merkle::Shape;
 use onbf_pack::elf::ElfError;
 use onbf_pack::{Error, KrnOptions, Toolchain, krn, relr};
-use origin_crypto::{Sha256, Sha512};
+use origins_crypto::{Sha256, Sha512};
 
 const PROGRAM: &str = r#"
 #![no_std]

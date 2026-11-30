@@ -415,7 +415,7 @@ fn compare_kept(ours: &Path, theirs: &Path) -> Result<Comparison> {
                 found.same.push(format!(
                     "{build}/{name}: {} bytes, the same (SHA-256 {})",
                     our_bytes.len(),
-                    hex(&origin_crypto::Sha256::digest(&our_bytes), "")
+                    hex(&origins_crypto::Sha256::digest(&our_bytes), "")
                 ));
                 continue;
             }
@@ -549,7 +549,7 @@ fn check_pair(
         "xtask: reproducible-build gate: {}: {} bytes, the same from two builds and free of this machine's paths (SHA-256 {})",
         first.name,
         first.bytes.len(),
-        hex(&origin_crypto::Sha256::digest(&first.bytes), "")
+        hex(&origins_crypto::Sha256::digest(&first.bytes), "")
     );
     Ok(())
 }

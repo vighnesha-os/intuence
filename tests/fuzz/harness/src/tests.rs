@@ -7,8 +7,8 @@
 use arbitrary::Unstructured;
 use onbf_format::signature::SignatureBlock;
 use onbf_format::{Image, Kind, KrnManifest, ParseOptions, ocbor};
-use origin_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
-use origin_boot_uefi::{kernel, trust::STORE};
+use origins_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
+use origins_boot_uefi::{kernel, trust::STORE};
 
 use crate::aml::FuzzHost;
 use crate::fixed_bytes;
@@ -234,7 +234,7 @@ fn a_changed_mldsa65_signature_is_refused() {
         for at in [
             sig,
             sig + crate::mldsa::CHALLENGE_BYTES + 100,
-            sig + origin_crypto::MLDSA65_SIGNATURE_BYTES - 1,
+            sig + origins_crypto::MLDSA65_SIGNATURE_BYTES - 1,
         ] {
             let mut t = data.clone();
             t[at] ^= 0x01;
@@ -276,7 +276,7 @@ fn the_mldsa65_control_s_plant_is_reachable() {
     data[z] ^= 0x01;
     assert_eq!(
         crate::mldsa::exercise(&data),
-        Some(Err(origin_crypto::MlDsaError::ChallengeMismatch))
+        Some(Err(origins_crypto::MlDsaError::ChallengeMismatch))
     );
     let caught = std::panic::catch_unwind(|| crate::mldsa::exercise_planted(&data));
     assert!(caught.is_err(), "the plant did not fire");
@@ -328,7 +328,7 @@ fn the_signature_targets_ml_dsa_65_key_is_real() {
         changed[crate::mldsa::CHALLENGE_BYTES] ^= 0x01;
         assert_eq!(
             crate::signature::suite1(&s.message, &s.context, &changed),
-            Some(Err(origin_crypto::MlDsaError::ChallengeMismatch))
+            Some(Err(origins_crypto::MlDsaError::ChallengeMismatch))
         );
     }
     assert_eq!(crate::signature::suite1(b"", b"", &[0; 64]), None);

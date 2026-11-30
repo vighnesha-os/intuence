@@ -8,7 +8,7 @@
 
 use core::mem::{align_of, size_of};
 
-use origin_boot_info::{BootInfo, BootInfoError, KernelSegment, MemoryRegion, RegionKind};
+use origins_boot_info::{BootInfo, BootInfoError, KernelSegment, MemoryRegion, RegionKind};
 
 /// Size of the pages [`MemoryRegion::pages`] counts.
 pub const PAGE_SIZE: u64 = 4096;
@@ -60,7 +60,7 @@ pub fn check_address(addr: usize) -> Result<(), InvalidBootInfo> {
 pub struct RegionArray {
     /// Address of the first [`MemoryRegion`]: non-null and aligned.
     pub addr: usize,
-    /// Number of entries, between 1 and [`origin_boot_info::MAX_REGIONS`].
+    /// Number of entries, between 1 and [`origins_boot_info::MAX_REGIONS`].
     pub len: usize,
 }
 
@@ -88,7 +88,7 @@ pub fn validate(info: &BootInfo) -> Result<RegionArray, InvalidBootInfo> {
 pub struct SegmentArray {
     /// Address of the first [`KernelSegment`]: non-null and aligned.
     pub addr: usize,
-    /// Number of entries, between 1 and [`origin_boot_info::MAX_KERNEL_SEGMENTS`].
+    /// Number of entries, between 1 and [`origins_boot_info::MAX_KERNEL_SEGMENTS`].
     pub len: usize,
 }
 
@@ -101,12 +101,12 @@ pub fn segment_array(info: &BootInfo) -> Result<SegmentArray, InvalidBootInfo> {
 }
 
 /// Checks the kernel segment list the loader passed (see
-/// [`origin_boot_info::check_segments`]).
+/// [`origins_boot_info::check_segments`]).
 pub fn check_kernel_segments(
     segments: &[KernelSegment],
     info: &BootInfo,
 ) -> Result<(), InvalidBootInfo> {
-    origin_boot_info::check_segments(segments, info.kernel_span).map_err(InvalidBootInfo::Header)
+    origins_boot_info::check_segments(segments, info.kernel_span).map_err(InvalidBootInfo::Header)
 }
 
 /// `(addr, len)` of `count` entries of `T` at `addr` if they form a non-null, aligned array
@@ -172,7 +172,7 @@ fn region_end(region: &MemoryRegion) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use origin_boot_info::{MAGIC, MAX_REGIONS, VERSION};
+    use origins_boot_info::{MAGIC, MAX_REGIONS, VERSION};
 
     fn header() -> BootInfo {
         BootInfo {
@@ -194,9 +194,9 @@ mod tests {
             direct_map_base: 0xFFFF_8000_0000_0000,
             kernel_virtual_base: 0xFFFF_FFFF_8000_0000,
             flags: 1,
-            framebuffer: origin_boot_info::Framebuffer::NONE,
+            framebuffer: origins_boot_info::Framebuffer::NONE,
             boot_seed: 0,
-            early_uart: origin_boot_info::EarlyUart::NONE,
+            early_uart: origins_boot_info::EarlyUart::NONE,
         }
     }
 
@@ -403,8 +403,8 @@ mod tests {
             reserved: 0,
         };
         let (r, rx) = (
-            origin_boot_info::SEGMENT_READ,
-            origin_boot_info::SEGMENT_READ | origin_boot_info::SEGMENT_EXECUTE,
+            origins_boot_info::SEGMENT_READ,
+            origins_boot_info::SEGMENT_READ | origins_boot_info::SEGMENT_EXECUTE,
         );
         let ok = [seg(0, 1, r), seg(0x1000, 2, rx)];
         assert_eq!(check_kernel_segments(&ok, &header()), Ok(()));

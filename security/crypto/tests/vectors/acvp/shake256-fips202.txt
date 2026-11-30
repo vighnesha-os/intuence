@@ -1,10 +1,10 @@
-# NIST ACVP vectors: SHAKE-256, revision FIPS202, for origin-crypto's known-answer tests.
+# NIST ACVP vectors: SHAKE-256, revision FIPS202, for origins-crypto's known-answer tests.
 # Source: https://github.com/usnistgov/ACVP-Server commit 975de31eb83d87039ec88934fdc47d8c312b892d (v1.1.0.43),
 #   gen-val/json-files/SHAKE-256-FIPS202/internalProjection.json
 #   SHA-256 a9348d17e009cad62a2baa70160353f5bca936a27116f60dd5811f39b91c6991, 953531 bytes, vsId 0, isSample True.
-# Changed by Origin OS on 2026-11-08: converted from JSON to these lines by
+# Changed by ORIGINS OS on 2026-11-08: converted from JSON to these lines by
 #   security/crypto/tools/convert_kat_vectors.py, keeping only the vectors that apply to
-#   origin-crypto; hex is lower-case and the empty string is `-`. Acknowledgement to NIST
+#   origins-crypto; hex is lower-case and the empty string is `-`. Acknowledgement to NIST
 #   as the source, and NIST's notice: NOTICE.md beside this file.
 # Host-only test data; never part of the shipping runtime (CLAUDE.md §5).
 #

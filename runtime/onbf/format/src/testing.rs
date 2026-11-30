@@ -80,9 +80,9 @@ impl Rng {
     }
 }
 
-/// `default` cases, times `ORIGIN_MUTATION_SCALE` (default 1) for long soak runs.
+/// `default` cases, times `ORIGINS_MUTATION_SCALE` (default 1) for long soak runs.
 pub(crate) fn cases(default: usize) -> usize {
-    let scale = std::env::var("ORIGIN_MUTATION_SCALE")
+    let scale = std::env::var("ORIGINS_MUTATION_SCALE")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(1)
@@ -148,9 +148,9 @@ impl Reached {
     }
 
     /// Fails unless every name in `required` was reached. Prints what was reached when
-    /// `ORIGIN_MUTATION_REPORT` is set (the soak's coverage, for the provenance record).
+    /// `ORIGINS_MUTATION_REPORT` is set (the soak's coverage, for the provenance record).
     pub(crate) fn require(&self, soak: &str, required: &[&str]) {
-        if std::env::var_os("ORIGIN_MUTATION_REPORT").is_some() {
+        if std::env::var_os("ORIGINS_MUTATION_REPORT").is_some() {
             println!("{soak}: {:?}", self.0);
         }
         let missing: Vec<&&str> = required.iter().filter(|n| self.count(n) == 0).collect();

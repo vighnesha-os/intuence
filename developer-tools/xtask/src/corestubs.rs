@@ -1,16 +1,16 @@
-//! `cargo xtask check`'s gates on `origin.core` as it was linked, and on the programs the kernel
+//! `cargo xtask check`'s gates on `origins.core` as it was linked, and on the programs the kernel
 //! carries (ADR-0005 B2; ADR-0011 N13 and Amendment 2, L4 to L8, and Amendment 3, L13; task
 //! S4-2).
 //!
 //! The kernel accepts each call number only from the address of that number's own `syscall`
-//! instruction in `origin.core`. That closes row E8 of the system-call threat model only if the
-//! image really is what the design says: for each method of `origin.kernel` one stub, and in it
+//! instruction in `origins.core`. That closes row E8 of the system-call threat model only if the
+//! image really is what the design says: for each method of `origins.kernel` one stub, and in it
 //! one `syscall`, reached only past the load of that method's own number. This gate reads what
 //! the linker wrote and holds it to that, whatever the compiler and the generator did.
 //!
 //! It takes three things, each made by a different tool, and they must agree:
 //!
-//! - **The definition**, `sdk/interfaces/origin.kernel.oidl`, read here with the `oidl`
+//! - **The definition**, `sdk/interfaces/origins.kernel.oidl`, read here with the `oidl`
 //!   library's front end. What each stub must be is worked out here from each method's
 //!   parameters ([`expected_stub`]), apart from the generator's own writer of stubs.
 //! - **The linked image**, disassembled with the toolchain's own `llvm-objdump`, as the image
@@ -20,7 +20,7 @@
 //!
 //! The rules:
 //!
-//! 1. The image's functions are exactly the definition's methods: `origin_kernel_<method>` for
+//! 1. The image's functions are exactly the definition's methods: `origins_kernel_<method>` for
 //!    each, no other, none missing.
 //! 2. Each stub is, instruction for instruction: the extension of each of its own parameters
 //!    narrower than 64 bits, in register order (L13), with the fourth argument's move from RCX
@@ -61,7 +61,7 @@
 //! # The programs the kernel carries
 //!
 //! The second gate holds each carried program to the other half of L6: it holds no `syscall`
-//! instruction. A program reaches the kernel through `origin.core` alone, by the imports the
+//! instruction. A program reaches the kernel through `origins.core` alone, by the imports the
 //! launch path binds. The kernel's proof programs are excepted by name (L8), each with the
 //! exact number it holds on purpose and the function that holds them ([`PROOF_PROGRAMS`]): so
 //! a stub inlined into one of them is still one too many.
@@ -74,7 +74,7 @@
 //! - The two bytes of `syscall` inside another instruction (an immediate, a displacement) are
 //!   no instruction of the program. They are counted and printed, not refused: a jump into the
 //!   middle of that instruction would run them, and that is exactly a `syscall` from an
-//!   address no stub has, which the kernel's per-call pin stops (the boot proof "origin.core
+//!   address no stub has, which the kernel's per-call pin stops (the boot proof "origins.core
 //!   and the call pin" shows a `syscall` in a program's own code stopped). Refusing the byte
 //!   pair would fail a correct program by chance, more often as programs grow.
 //! - Every such pair in the code the kernel carries is placed against the listing
@@ -100,23 +100,23 @@ use crate::{Result, llvm_tool, read_file, repo_root, ring3};
 /// The kernel's proof programs that hold a `syscall` instruction on purpose (ADR-0011 L8): the
 /// package, how many, and the function that holds them, by a part of its symbol's name.
 ///
-/// `pin-program` holds one, in `own_syscall`: the boot proof "origin.core and the call pin"
+/// `pin-program` holds one, in `own_syscall`: the boot proof "origins.core and the call pin"
 /// makes a call with it and must see the thread stopped.
 const PROOF_PROGRAMS: &[(&str, usize, &str)] = &[("pin-program", 1, "own_syscall")];
 
 /// The definition the stubs are generated from.
-const DEFINITION: &str = "sdk/interfaces/origin.kernel.oidl";
+const DEFINITION: &str = "sdk/interfaces/origins.kernel.oidl";
 /// Where `version compatibility "..."` is read from.
-const VERSIONS: &str = "origin-version.toml";
-/// The library whose entry points `origin.core` exports (L5).
-const LIBRARY: &str = "origin.kernel";
+const VERSIONS: &str = "origins-version.toml";
+/// The library whose entry points `origins.core` exports (L5).
+const LIBRARY: &str = "origins.kernel";
 /// The two bytes of a `syscall` instruction.
 const SYSCALL: [u8; 2] = [0x0F, 0x05];
 
 /// What one stub must be, worked out from the definition.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Stub {
-    /// The C symbol: `origin_kernel_<method>`.
+    /// The C symbol: `origins_kernel_<method>`.
     pub(crate) symbol: String,
     /// The method's name: the kernel's name for its pin.
     pub(crate) method: String,
@@ -357,7 +357,7 @@ pub(crate) fn read_table(description: &str) -> Result<Table> {
     Ok(table)
 }
 
-/// What is wrong with `origin.core`: with its `functions` as linked, the kernel's `table` and
+/// What is wrong with `origins.core`: with its `functions` as linked, the kernel's `table` and
 /// the `code` the kernel includes, against the `stubs` the definition asks for. Empty when
 /// every rule of the module documentation holds.
 pub(crate) fn problems(
@@ -382,7 +382,7 @@ pub(crate) fn problems(
     for function in functions {
         if !stubs.iter().any(|stub| stub.symbol == function.name) {
             problems.push(format!(
-                "the image holds `{}`, which is no method of {LIBRARY}: `origin.core` holds the generated stubs and nothing else (ADR-0011 L4)",
+                "the image holds `{}`, which is no method of {LIBRARY}: `origins.core` holds the generated stubs and nothing else (ADR-0011 L4)",
                 function.name
             ));
         }
@@ -532,7 +532,7 @@ fn disassemble(elf: &Path) -> Result<String> {
     })
 }
 
-/// The gate, over the files of one build: `origin.core` as linked, and the description and the
+/// The gate, over the files of one build: `origins.core` as linked, and the description and the
 /// code `onbf-pack corelib` wrote from it.
 pub(crate) fn gate_files(linked: &Path, description: &Path, code: &Path) -> Result {
     let root = repo_root();
@@ -546,7 +546,7 @@ pub(crate) fn gate_files(linked: &Path, description: &Path, code: &Path) -> Resu
     let problems = problems(&stubs, &functions, &table, &code);
     if !problems.is_empty() {
         return Err(format!(
-            "`origin.core` as linked ({}) is not the definition's stubs with the kernel's table ({} problems):\n  {}",
+            "`origins.core` as linked ({}) is not the definition's stubs with the kernel's table ({} problems):\n  {}",
             linked.display(),
             problems.len(),
             problems.join("\n  ")
@@ -562,7 +562,7 @@ pub(crate) fn gate_files(linked: &Path, description: &Path, code: &Path) -> Resu
         })
         .sum();
     println!(
-        "xtask: origin.core gate: the linked image is {} stubs and nothing else, one for each method of {LIBRARY}; each is the extension of its own narrow parameters ({extended} in all), the load of its own number and one `syscall`, at the offset the kernel's table holds; the code the kernel carries ({} bytes) holds the two bytes of `syscall` {} times, at those offsets and nowhere else",
+        "xtask: origins.core gate: the linked image is {} stubs and nothing else, one for each method of {LIBRARY}; each is the extension of its own narrow parameters ({extended} in all), the load of its own number and one `syscall`, at the offset the kernel's table holds; the code the kernel carries ({} bytes) holds the two bytes of `syscall` {} times, at those offsets and nowhere else",
         stubs.len(),
         code.len(),
         stubs.len()
@@ -619,7 +619,7 @@ pub(crate) fn program_problems(
     };
     match allowed {
         None if !found.is_empty() => problems.push(format!(
-            "the carried program `{package}` holds {} `syscall` instructions ({}): a program reaches the kernel through `origin.core` alone (ADR-0011 L6). Was a stub compiled into it?",
+            "the carried program `{package}` holds {} `syscall` instructions ({}): a program reaches the kernel through `origins.core` alone (ADR-0011 L6). Was a stub compiled into it?",
             found.len(),
             places()
         )),
@@ -802,7 +802,7 @@ fn programs_gate(
     Ok(())
 }
 
-/// `cargo xtask core-gate`, and a step of `check`: builds `origin.core` and the carried
+/// `cargo xtask core-gate`, and a step of `check`: builds `origins.core` and the carried
 /// programs as every build does and holds what was linked to the rules.
 pub(crate) fn gate() -> Result {
     let carried = ring3::programs(None)?;

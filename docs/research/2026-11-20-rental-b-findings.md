@@ -1,14 +1,14 @@
-# Rental B: Origin's loader on a rented bare-metal server, and a kernel the console did not show
+# Rental B: ORIGINS' loader on a rented bare-metal server, and a kernel the console did not show
 
 | | |
 |---|---|
 | Date | 2026-11-20 |
 | Kind | Research ledger (CLAUDE.md §16). Rental B of `docs/research/2026-11-12-first-bare-metal-boot.md` |
 | Decided by | Items 224–236; the owner approved this rental's cost in chat on 2026-11-20 ("Rent it") |
-| Ran | Origin's developer-mode loader and Framekernel at `69ce9ecd` (`main` `ea2293ca` and the rental tool, which changes no image input), three boots |
+| Ran | ORIGINS' developer-mode loader and Framekernel at `69ce9ecd` (`main` `ea2293ca` and the rental tool, which changes no image input), three boots |
 | Tool | `developer-tools/bench/latitude.py rental-b`, at `69ce9ecd` |
-| Record | `docs/hardware/records/2026-11-20-latitude-m4-metal-small.md`, with Origin's serial log beside it |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
+| Record | `docs/hardware/records/2026-11-20-latitude-m4-metal-small.md`, with ORIGINS' serial log beside it |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origins-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing (item 233).
 
@@ -36,7 +36,7 @@ The same model as rental A's, with older firmware:
 
 ## Boot entries
 
-The firmware's order puts `Boot0002` first, the disk entry that starts `\EFI\ubuntu\shimx64.efi`. The provider's running system had been started by `Boot0004`, a network-boot entry, as on rental A. The tool put Origin's loader in `Boot0002`'s file (item 236), and **every one of the three resets started `Boot0002`**: Origin's loader announced itself after the firmware's "Ready to Boot" each time. So the network-boot start was a one-time choice of the provider's, or a disk that was empty then; it did not repeat. No UEFI variable was written and no firmware setting changed (item 231).
+The firmware's order puts `Boot0002` first, the disk entry that starts `\EFI\ubuntu\shimx64.efi`. The provider's running system had been started by `Boot0004`, a network-boot entry, as on rental A. The tool put ORIGINS' loader in `Boot0002`'s file (item 236), and **every one of the three resets started `Boot0002`**: ORIGINS' loader announced itself after the firmware's "Ready to Boot" each time. So the network-boot start was a one-time choice of the provider's, or a disk that was empty then; it did not repeat. No UEFI variable was written and no firmware setting changed (item 231).
 
 ## The console, boot by boot
 
@@ -45,9 +45,9 @@ One serial-over-LAN session lasted the whole rental. **The BMC did not close it 
 Each boot showed the same sequence (boot 1 began with the provider's system shutting down):
 
 1. The firmware's progress text: "Pre-memory NB Initialization", USB and PCI steps, "Supermicro H13SRE-F BIOS Date:04/29/2025 Rev:2.4", the processor, "Ready to Boot".
-2. Origin's loader, through the firmware's console:
+2. ORIGINS' loader, through the firmware's console:
    - <!-- kept: verbatim, TASKS 215 -->`Origin OS 0.1.0-dev UEFI loader (build 0)`<!-- /kept -->; `UEFI 2.9 system table`; `firmware American Megatrends, revision 0x00050023`
-   - `read \EFI\ORIGIN\KERNEL.ONBF (1925512 bytes)`; developer mode and the TEST trust store announced
+   - `read \EFI\ORIGINS\KERNEL.ONBF (1925512 bytes)`; developer mode and the TEST trust store announced
    - `kernel verified: 10 sections, boot info 0.7, entry RVA 0x31000`
    - `random: known-answer test passed; RDSEED healthy, RDRAND healthy; the loader's generator is seeded`
    - `kernel placed at 0x7c89b000`, at a different virtual address each boot (KASLR), with a different direct-map base each boot
@@ -58,8 +58,8 @@ Each boot showed the same sequence (boot 1 began with the provider's system shut
 
 ## What it proves
 
-- **Origin's own code ran on a physical machine for the first time.** The UEFI loader ran three times, on the provider's firmware, to its hand-over: it read the kernel from the EFI system partition, verified the ONBF image, ran its generator's known-answer test and the health tests of RDSEED and RDRAND on a real processor, drew KASLR placements (different on each boot), built page tables over 64 GiB, and exited boot services.
-- **Item 236's method works on this board**: replacing the first boot entry's file starts Origin at every reset, with no variable written.
+- **ORIGINS' own code ran on a physical machine for the first time.** The UEFI loader ran three times, on the provider's firmware, to its hand-over: it read the kernel from the EFI system partition, verified the ONBF image, ran its generator's known-answer test and the health tests of RDSEED and RDRAND on a real processor, drew KASLR placements (different on each boot), built page tables over 64 GiB, and exited boot services.
+- **Item 236's method works on this board**: replacing the first boot entry's file starts ORIGINS at every reset, with no variable written.
 - **The serial console carries the firmware's console**, so whatever the loader prints is seen.
 
 ## What it does not prove
@@ -90,18 +90,18 @@ What runs from `_start` to the first byte the kernel can send to `0x2F8`, at `69
 | 12 | The kernel's own tables (`build_kernel_tables`, `map_framebuffer`, `load_kernel_tables`): the direct map up to the highest RAM, the kernel half's tables, the stacks' region, the switch, the deliberate-fault proofs of W^X | a fault at the switch (a triple fault would reset: not seen), or a refusal: the move below then cannot map the tables, the console stays on COM1, and the refusal goes there | **a direct map over 64 GiB, directories beyond the first 4 GiB** |
 | 13 | The SPCR move (`adopt_firmware_uart`): the first ACPI lookup locates the FACS and the FPDT's records by copy (TASKS item 71), then reads the RSDP and XSDT from ACPI NVS and the SPCR from ACPI data; claims ports `0x2F8`; checks something answers; replays the early log to COM2 | any refusal keeps the console on COM1: **the rest of the boot, verdict included, is invisible here** | **real firmware tables in NVS, an FPDT, a 32-bit FACS pointer** |
 
-**No Origin boot before this one had more than 512 MiB of RAM.** Every QEMU machine in `xtask` has `-m 512M`, all of it below 4 GiB, and the KVM boots in CI use the same machine. Steps 5, 11 and 12 had never handled RAM above 4 GiB.
+**No ORIGINS boot before this one had more than 512 MiB of RAM.** Every QEMU machine in `xtask` has `-m 512M`, all of it below 4 GiB, and the KVM boots in CI use the same machine. Steps 5, 11 and 12 had never handled RAM above 4 GiB.
 
 **So the same images were booted once more under QEMU, with 8 GiB** (2026-11-20, `cargo xtask run` with its memory size raised for that one boot in a local, uncommitted change, under the turn lock). They boot as with 512 MiB: `frame allocator: 2082257 free frames (8133 MiB), bitmap of 80 pages`, `page tables loaded: 411 tables, 8183 MiB direct map`, and `boot verdict: degraded: 70 of 71 proofs passed; failed: speculation controls`, the QEMU verdict decision item 154 keeps. Memory above 4 GiB as such is not the cause, as far as QEMU's map can show. Its size here (64 GiB) and the shape of AMI's map (many more regions, reserved and device ranges above the RAM up to 1 TiB, runtime regions) were not tried.
 
 ### The causes, ranked (Reasoning, from the code and the dump)
 
-1. **The SPCR move itself (step 13).** It reads tables QEMU never had: an RSDP and XSDT in NVS, an FPDT whose records point into reserved memory, a FACS named only by the 32-bit field. Any refusal keeps the whole boot on COM1, which fits what was seen best: no reset, and a kernel that may have run to its verdict unseen. The SPCR itself is the one the QEMU scenario `spcr_uart_scenario` boots (revision 2, a 16550 at `0x2F8`), byte-identical to rental A's, and Origin programs COM2 plainly (DTR, RTS and OUT2, no automatic flow control), so the parse and the takeover are the less likely parts of it.
+1. **The SPCR move itself (step 13).** It reads tables QEMU never had: an RSDP and XSDT in NVS, an FPDT whose records point into reserved memory, a FACS named only by the 32-bit field. Any refusal keeps the whole boot on COM1, which fits what was seen best: no reset, and a kernel that may have run to its verdict unseen. The SPCR itself is the one the QEMU scenario `spcr_uart_scenario` boots (revision 2, a 16550 at `0x2F8`), byte-identical to rental A's, and ORIGINS programs COM2 plainly (DTR, RTS and OUT2, no automatic flow control), so the parse and the takeover are the less likely parts of it.
 2. **AMI's memory map (steps 5, 11, 12).** Not memory above 4 GiB (the 8 GiB boot), but this map's size and shape, which no boot has had. A refusal there is silent here, and if the kernel's own tables are not loaded, the move cannot read the tables either.
 3. **The speculation controls' first writes (step 7).** Both are enumerated by CPUID, so a #GP would be a processor or firmware surprise; possible, not likely.
 4. **The framebuffer (step 6).** Each line is drawn on the BMC's memory through the loader's mapping; slow is possible, a hang unlikely.
 
-Ruled out: the network-boot entry (every reset started Origin's loader); a reset loop or triple fault (none seen in 8 minutes, three times); the identity-map refusal of ADR-0007 A9 (no IVMD, and it comes after the move); the DE_CFG write, never made here (CPUID reports LFENCE serializing); the processor baseline (the provider's Linux reports AVX2, BMI2 and the rest of x86-64-v3).
+Ruled out: the network-boot entry (every reset started ORIGINS' loader); a reset loop or triple fault (none seen in 8 minutes, three times); the identity-map refusal of ADR-0007 A9 (no IVMD, and it comes after the move); the DE_CFG write, never made here (CPUID reports LFENCE serializing); the processor baseline (the provider's Linux reports AVX2, BMI2 and the rest of x86-64-v3).
 
 ### Making the next rental show where it stops
 
@@ -116,5 +116,5 @@ The recommendation goes to the coordinating session: a boot-info change is the o
 
 ## What this rental cannot show
 
-- Anything about Origin's kernel on this machine.
+- Anything about ORIGINS' kernel on this machine.
 - Whether rental A's machine, with its newer firmware, would behave the same.

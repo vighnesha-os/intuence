@@ -16,7 +16,7 @@ use super::super::super::oidl_rt as rt;
 use super::super::types::*;
 
 /// The interface's identity on the wire (§7.7).
-pub const INTERFACE_ID: u64 = 0x64b90f06950b5a55;
+pub const INTERFACE_ID: u64 = 0x72b7ca35feb05282;
 
 /// Method ordinals (§7.1).
 pub mod ordinal {
@@ -36,19 +36,19 @@ pub enum ConnectError {
 
 impl ConnectError {
     /// The status this error is reported as.
-    pub const fn error(self) -> super::super::super::origin_kernel::Error {
+    pub const fn error(self) -> super::super::super::origins_kernel::Error {
         match self {
-            Self::NotFound => super::super::super::origin_kernel::Error::NotFound,
-            Self::Limit => super::super::super::origin_kernel::Error::Limit,
+            Self::NotFound => super::super::super::origins_kernel::Error::NotFound,
+            Self::Limit => super::super::super::origins_kernel::Error::Limit,
         }
     }
 }
 
 impl rt::MethodError for ConnectError {
     fn from_status(status: i64) -> Option<Self> {
-        match super::super::super::origin_kernel::Error::from_raw(status)? {
-            super::super::super::origin_kernel::Error::NotFound => Some(Self::NotFound),
-            super::super::super::origin_kernel::Error::Limit => Some(Self::Limit),
+        match super::super::super::origins_kernel::Error::from_raw(status)? {
+            super::super::super::origins_kernel::Error::NotFound => Some(Self::NotFound),
+            super::super::super::origins_kernel::Error::Limit => Some(Self::Limit),
             _ => None,
         }
     }
@@ -180,7 +180,7 @@ pub fn dispatch<S: DirectoryServer>(server: &mut S, caller: &S::Caller, connecti
     }
     let oidl_body = message.get(rt::HEADER_SIZE..).unwrap_or(&[]);
     if oidl_header.ordinal == rt::HELLO_ORDINAL {
-        let oidl_config = rt::HelloConfig { interface_id: INTERFACE_ID, major: VERSION.0, minor: VERSION.1, not_supported: super::super::super::origin_kernel::Error::NotSupported.raw() };
+        let oidl_config = rt::HelloConfig { interface_id: INTERFACE_ID, major: VERSION.0, minor: VERSION.1, not_supported: super::super::super::origins_kernel::Error::NotSupported.raw() };
         return rt::answer_hello(connection, oidl_header, oidl_body, handles, oidl_config, reply);
     }
     let Some(oidl_minor) = connection.negotiated() else {
@@ -193,7 +193,7 @@ pub fn dispatch<S: DirectoryServer>(server: &mut S, caller: &S::Caller, connecti
             }
             handle_connect(server, caller, oidl_header, oidl_body, handles, oidl_minor, reply, reply_handles)
         }
-        _ => rt::refuse(reply, oidl_header.ordinal, oidl_header.txid, super::super::super::origin_kernel::Error::NotSupported.raw()),
+        _ => rt::refuse(reply, oidl_header.ordinal, oidl_header.txid, super::super::super::origins_kernel::Error::NotSupported.raw()),
     }
 }
 
@@ -202,7 +202,7 @@ fn handle_connect<S: DirectoryServer>(server: &mut S, caller: &S::Caller, oidl_h
     let _ = (&oidl_minor, &reply, &reply_handles, &oidl_header);
     let mut oidl_list = rt::HandleList::new(handles);
     let Ok(oidl_request) = ConnectRequest::decode(oidl_body, &mut oidl_list, oidl_minor) else {
-        return rt::refuse(reply, oidl_header.ordinal, oidl_header.txid, super::super::super::origin_kernel::Error::InvalidArgs.raw());
+        return rt::refuse(reply, oidl_header.ordinal, oidl_header.txid, super::super::super::origins_kernel::Error::InvalidArgs.raw());
     };
     match server.connect(caller, oidl_request) {
         Ok(oidl_args) => {

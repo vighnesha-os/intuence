@@ -1,4 +1,4 @@
-//! The lookup through `origin.directory`'s generated client and stub, over a model of the
+//! The lookup through `origins.directory`'s generated client and stub, over a model of the
 //! directory's handles: the host tests the ledger defines before the code
 //! (`docs/research/2026-11-10-service-directory.md`), and threats D2, D3 and D6-D9 of
 //! `docs/engineering/THREAT_MODEL_SYSCALLS.md`.
@@ -8,12 +8,12 @@ extern crate std;
 use core::cell::Cell;
 use std::vec::Vec;
 
-use origin_directory::oidl_rt::{self as rt, CallError, Handle, RecvHandle};
-use origin_directory::origin_directory::directory::client::DirectoryClient;
-use origin_directory::origin_directory::directory::server::{
+use origins_directory::oidl_rt::{self as rt, CallError, Handle, RecvHandle};
+use origins_directory::origins_directory::directory::client::DirectoryClient;
+use origins_directory::origins_directory::directory::server::{
     ConnectError, ConnectRequestArgs, ConnectResponse, INTERFACE_ID, dispatch, ordinal,
 };
-use origin_directory::origin_kernel::{CHANNEL_RIGHTS, Error, ObjectType, Rights};
+use origins_directory::origins_kernel::{CHANNEL_RIGHTS, Error, ObjectType, Rights};
 
 use super::*;
 
@@ -193,7 +193,7 @@ fn client(directory: &mut Directory<Model, 2>) -> DirectoryClient<Loopback<'_>> 
     };
     let mut buffers = Buffers::new();
     let client = DirectoryClient::new(transport, &mut buffers.scratch()).expect("the hello");
-    assert_eq!(client.minor(), 1, "origin.directory 0.1");
+    assert_eq!(client.minor(), 1, "origins.directory 0.1");
     client
 }
 

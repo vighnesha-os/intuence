@@ -2,7 +2,7 @@
 //! its own, which passes only if the double-fault handler runs on its own interrupt stack and
 //! prints its report.
 //!
-//! **The build.** This module is in the kernel only with `--cfg origin_stack_overflow`, which
+//! **The build.** This module is in the kernel only with `--cfg origins_stack_overflow`, which
 //! `cargo xtask boot-stack-overflow` gives into a target directory of its own. No other image
 //! holds it: the bench gate's F1 keeps the flag's name to its listed files, and F2 refuses this
 //! module's text, "stack overflow boot", in every image a normal build makes. Its two judges are
@@ -38,7 +38,7 @@
 #![forbid(unsafe_code)]
 
 /// How far above a stack's bottom the deepest recorded frame may lie: a frame is under a page.
-#[cfg_attr(not(origin_stack_overflow), allow(dead_code))]
+#[cfg_attr(not(origins_stack_overflow), allow(dead_code))]
 const PAGE: u64 = 4096;
 
 /// Which processors' double-fault stacks hold an address: how many, and the first.
@@ -94,15 +94,15 @@ fn above_bottom(
     deepest.checked_sub(bottom).filter(|&above| above < size)
 }
 
-#[cfg(origin_stack_overflow)]
+#[cfg(origins_stack_overflow)]
 mod boot {
     use core::fmt::Write as _;
     use core::hint::black_box;
     use core::ptr;
     use core::sync::atomic::{AtomicBool, AtomicU64, Ordering, compiler_fence};
 
-    use origin_frame::stack;
-    use origin_frame::trap::ExceptionReport;
+    use origins_frame::stack;
+    use origins_frame::trap::ExceptionReport;
 
     use super::{PAGE, above_bottom, holding};
     use crate::console::Console;
@@ -110,7 +110,7 @@ mod boot {
     use crate::sched;
 
     /// The start of every line this build prints, which F2 looks for in every other image.
-    const LINE: &str = "origin-kernel: stack overflow boot";
+    const LINE: &str = "origins-kernel: stack overflow boot";
     /// How long the boot flow waits for the double fault.
     const WAIT_SECONDS: u64 = 10;
     /// Each level's local, which keeps every frame larger than the call alone.
@@ -311,7 +311,7 @@ mod boot {
     }
 }
 
-#[cfg(origin_stack_overflow)]
+#[cfg(origins_stack_overflow)]
 pub(crate) use boot::{report, run};
 
 #[cfg(test)]

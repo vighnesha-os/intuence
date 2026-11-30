@@ -1,9 +1,9 @@
-//! Prints every value the generated `origin.kernel` module defines, so tests/generated.rs can
-//! compare them with the hand-written `origin-abi`.
+//! Prints every value the generated `origins.kernel` module defines, so tests/generated.rs can
+//! compare them with the hand-written `origins-abi`.
 
 use oidl_generated::oidl_rt as rt;
-use oidl_generated::origin_kernel as k;
-use oidl_generated::origin_kernel::kernel::server::number;
+use oidl_generated::origins_kernel as k;
+use oidl_generated::origins_kernel::kernel::server::number;
 
 fn main() {
     println!("version {} {}", k::VERSION.0, k::VERSION.1);

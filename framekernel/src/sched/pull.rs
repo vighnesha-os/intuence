@@ -6,7 +6,7 @@
 //!
 //! - **The idle pull** ([`idle`]). An application processor's idle flow, before it halts,
 //!   publishes that it is idle, chooses the nearest processor that has a thread waiting
-//!   (`origin_sync::balance`, over the levels of [`crate::balance::Plan`]), and under both run
+//!   (`origins_sync::balance`, over the levels of [`crate::balance::Plan`]), and under both run
 //!   queues' locks takes one thread it may take. It then yields to it.
 //! - **The idle kick** ([`kick`]). A processor that finds, at one of its own upcalls, that a
 //!   thread balancing may take is ready beside what it runs, tells the nearest idle processor
@@ -91,7 +91,7 @@
 //! chooses at the narrowest due level that has one the heaviest crowded processor of its sibling
 //! groups whose published word S7.3's rule accepts: a load above its own by more than the
 //! lightest waiting thread's weight, scaled by its capacity, or by one and a half times that at
-//! a level that crosses a node (`origin_sync::balance::busiest`, with `Load::lightest`), and that
+//! a level that crosses a node (`origins_sync::balance::busiest`, with `Load::lightest`), and that
 //! has a waiting thread its processor judged cold (`Load::cold`). A source where no move of its
 //! lightest waiting thread could even the two out, or whose waiting threads were all judged
 //! cache-hot, is never looked at under the locks (the coordinating session's ruling (c) on the
@@ -240,10 +240,10 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt::Write;
 
-use origin_frame::once::SetOnce;
-use origin_frame::sync::balance::{self as published, Element, Hints, Load, Masks, Victim};
-use origin_frame::sync::{SpinGuard, SpinLock};
-use origin_frame::trap::{Here, InterruptsOff, Pinned, Switch};
+use origins_frame::once::SetOnce;
+use origins_frame::sync::balance::{self as published, Element, Hints, Load, Masks, Victim};
+use origins_frame::sync::{SpinGuard, SpinLock};
+use origins_frame::trap::{Here, InterruptsOff, Pinned, Switch};
 
 use super::{ACTIVE, BALANCE, PERIODIC_HERE, Placed, QUEUES, RunQueue, Unmoved, pinned};
 use crate::balance::{self, CacheFrom, Candidate, Plan};
@@ -268,7 +268,7 @@ struct Setup {
     /// Each processor's levels and their periods. Leaked: made once, never freed, as the
     /// per-processor tables are.
     plan: &'static Plan,
-    /// For each CPU index, its groups, narrowest first, as `origin_sync::balance` takes them.
+    /// For each CPU index, its groups, narrowest first, as `origins_sync::balance` takes them.
     levels: Vec<Vec<&'static [u32]>>,
     /// For each CPU index, whether it takes part in moves (`smp::Online::takes_part_in_moves`).
     takes_part: Vec<bool>,
@@ -344,7 +344,7 @@ pub(crate) fn set_up(com1: &mut Console, online: &crate::smp::Online, tsc_hz: u6
             };
             let _ = writeln!(
                 com1,
-                "origin-kernel: balancing: idle pull and idle kick set up: {taking} of {} processors take part in moves; a cache-hot thread (ran within {} us) stays in its last-level cache, read from {cache}; a thread moves again after more than 1, 4 or 16 ticks, by the widest level its move crosses",
+                "origins-kernel: balancing: idle pull and idle kick set up: {taking} of {} processors take part in moves; a cache-hot thread (ran within {} us) stays in its last-level cache, read from {cache}; a thread moves again after more than 1, 4 or 16 ticks, by the widest level its move crosses",
                 online.cpus().len(),
                 balance::HOT_MICROS,
             );
@@ -353,7 +353,7 @@ pub(crate) fn set_up(com1: &mut Console, online: &crate::smp::Online, tsc_hz: u6
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: balancing: not set up ({why}): no processor pulls or kicks"
+                "origins-kernel: balancing: not set up ({why}): no processor pulls or kicks"
             );
         }
     }
@@ -727,7 +727,7 @@ pub(crate) fn report(com1: &mut Console, tsc_hz: u64) {
         |counter: &AtomicU64| u128::from(of(counter)) * 1_000_000_000 / u128::from(tsc_hz.max(1));
     let _ = writeln!(
         com1,
-        "origin-kernel: balancing: counts since boot: idle passes {}, {} with no crowded processor to look at, {} with a thread of their own ready; pulls {} ({} cache-hot, {} carrying a pending wake-up, {} of a thread moved before); looks that took nothing {}, skipped as busy (its queue lock held) {}; threads passed over: pinned {}, outside their hard affinity {}, moved too recently {}, cache-hot {}, not published {}; moves refused {}, passes stopped {}; kicks {} at ticks, {} at reschedule upcalls, {} at wake-ups or spawns, not sent: {} over the rate, {} with nobody idle; asks {} sent, not sent: {} with the source asked already, {} over the rate; longest idle pass {} ns; its interrupts-off sections: the longest without a move {} ns, with one {} ns, the move itself {} ns; sections over B18's 50 us: {} of {} without a move, {} of {} with one",
+        "origins-kernel: balancing: counts since boot: idle passes {}, {} with no crowded processor to look at, {} with a thread of their own ready; pulls {} ({} cache-hot, {} carrying a pending wake-up, {} of a thread moved before); looks that took nothing {}, skipped as busy (its queue lock held) {}; threads passed over: pinned {}, outside their hard affinity {}, moved too recently {}, cache-hot {}, not published {}; moves refused {}, passes stopped {}; kicks {} at ticks, {} at reschedule upcalls, {} at wake-ups or spawns, not sent: {} over the rate, {} with nobody idle; asks {} sent, not sent: {} with the source asked already, {} over the rate; longest idle pass {} ns; its interrupts-off sections: the longest without a move {} ns, with one {} ns, the move itself {} ns; sections over B18's 50 us: {} of {} without a move, {} of {} with one",
         of(&c.passes),
         of(&c.no_victim),
         of(&c.own),
@@ -769,7 +769,7 @@ pub(crate) fn report(com1: &mut Console, tsc_hz: u64) {
     let longest = u128::from(own.longest) * 1_000_000_000 / u128::from(tsc_hz.max(1));
     let _ = writeln!(
         com1,
-        "origin-kernel: balancing: periodic pull since boot: ticks {} on the processors taking part, {} of them held back by an idle processor; busy ticks that looked {}, with a victim worth a look {}; pulls {} ({} leaving a node, {} cache-hot); looks that took nothing {}, skipped as busy (a queue lock held) {}, stopped {}; moves refused {}; threads passed over: the move would not lower the larger load {}, pinned {}, outside their hard affinity {}, moved too recently {}, cache-hot {}, not published {}; the idle pull's moves that left a node {}; its work on a busy processor's tick (budget B22, a trend; from before its own lock, the wait included): {} ns on average over the {} ticks that looked, the longest {} ns; the periodic pull withheld now: {}",
+        "origins-kernel: balancing: periodic pull since boot: ticks {} on the processors taking part, {} of them held back by an idle processor; busy ticks that looked {}, with a victim worth a look {}; pulls {} ({} leaving a node, {} cache-hot); looks that took nothing {}, skipped as busy (a queue lock held) {}, stopped {}; moves refused {}; threads passed over: the move would not lower the larger load {}, pinned {}, outside their hard affinity {}, moved too recently {}, cache-hot {}, not published {}; the idle pull's moves that left a node {}; its work on a busy processor's tick (budget B22, a trend; from before its own lock, the wait included): {} ns on average over the {} ticks that looked, the longest {} ns; the periodic pull withheld now: {}",
         own.ticks,
         own.held,
         own.looked,
@@ -906,7 +906,7 @@ enum Step {
 /// at most one move. Interrupts are on between them, so a pass holds them off for one look at a
 /// time, which is what budget B18 bounds. The last step is one more short section: this
 /// processor publishes that it is idle, reads who is crowded once more
-/// (`origin_sync::balance::idle_then_choose`, "Neither misses the other"), looks at what that
+/// (`origins_sync::balance::idle_then_choose`, "Neither misses the other"), looks at what that
 /// read found, if anything, and halts in the same stretch, so no interrupt falls between that
 /// read and the halt. The pass's whole length, sections and gaps, is kept as a trend
 /// ([`Counts::longest_pass`]).
@@ -1176,7 +1176,7 @@ enum Pull {
     Asked(u32),
 }
 
-/// Takes `lock` within [`LOCK_TRIES`] tries (`origin_sync::balance::take_within`); counts a look
+/// Takes `lock` within [`LOCK_TRIES`] tries (`origins_sync::balance::take_within`); counts a look
 /// given up if not.
 fn take<T>(lock: &SpinLock<T>) -> Option<SpinGuard<'_, T>> {
     let guard = published::take_within(lock, LOCK_TRIES);
@@ -1213,7 +1213,7 @@ fn pull_from(
     if from == to {
         return Pull::Nothing;
     }
-    // Both queue locks, in index order (`origin_sync::threads`, "Locks"), as `migrate` takes
+    // Both queue locks, in index order (`origins_sync::threads`, "Locks"), as `migrate` takes
     // them, but without a long wait for either.
     let (mut source_guard, mut destination_guard) = if from.get() < to.get() {
         let Some(source) = take(source_queue) else {
@@ -1634,8 +1634,8 @@ fn periodic_look(
     // ruling on TASKS item 99's review: the argument the review could not establish).
     // - **Locks.** Both run-queue locks, taken here in index order with one try each, and, inside
     //   `cpu::move_context`, the move gate after them: the order the run queues' locks keep
-    //   (`origin_sync::threads`, "Locks") and the gate's own documentation and `Moves::relocate`
-    //   require (`origin_sync::contexts`), and the one `migrate` and the idle pull keep. No other
+    //   (`origins_sync::threads`, "Locks") and the gate's own documentation and `Moves::relocate`
+    //   require (`origins_sync::contexts`), and the one `migrate` and the idle pull keep. No other
     //   lock is held. The kernel takes each of these with interrupts off, so the timer cannot have
     //   interrupted their holder on this processor: the context this trap interrupted holds none
     //   of them, and this processor's own queue lock, which the tick's step takes next, is free of

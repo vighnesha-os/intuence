@@ -36,7 +36,7 @@
 
 use onbf_format::Profile;
 use onbf_format::signature::{Entry, Role, SignatureBlock, SignatureError, Suite};
-use origin_crypto::{
+use origins_crypto::{
     Ed25519Error, MlDsaError, Sha256, ed25519_verify, mldsa65_verify, mldsa87_verify,
 };
 

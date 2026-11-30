@@ -4,7 +4,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use origin_boot_info::BootInfo;
+use origins_boot_info::BootInfo;
 
 static DIRECT: AtomicU64 = AtomicU64::new(0);
 static KERNEL_VIRTUAL: AtomicU64 = AtomicU64::new(0);
@@ -38,9 +38,9 @@ pub fn kernel_virtual_base() -> u64 {
 /// itself when it is in none; never a base, in any mode. Reads only atomics, so an exception
 /// handler may call it whatever lock the interrupted code holds.
 pub fn told(addr: u64) -> crate::told::Shown {
-    crate::told::Shown(origin_paging::layout::tell(
+    crate::told::Shown(origins_paging::layout::tell(
         addr,
-        &origin_paging::layout::Bases {
+        &origins_paging::layout::Bases {
             image: kernel_virtual_base(),
             direct_map: DIRECT.load(Ordering::Relaxed),
             stack_region: crate::stack::region().base,

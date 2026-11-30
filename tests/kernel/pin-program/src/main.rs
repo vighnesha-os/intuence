@@ -1,14 +1,14 @@
-//! The program of two boot proofs (task S4-2): "origin.core and the call pin" and "the flags at
+//! The program of two boot proofs (task S4-2): "origins.core and the call pin" and "the flags at
 //! a thread's entry" (`framekernel/src/ipc_proof/core_pin.rs`). The kernel carries it in its
 //! image and launches it pinned per call, like any program that is not one of its assembly
 //! proof programs (ADR-0011 Amendment 2, L8).
 //!
 //! It is a script interpreter, in Rust, for the scripts the kernel's proofs already write for
-//! their assembly interpreter (`origin_frame::proof_programs`): a table of 64-byte steps at
+//! their assembly interpreter (`origins_frame::proof_programs`): a table of 64-byte steps at
 //! [`raw::SCRIPT`], each a call number, a word of flags and six arguments. Where the assembly
 //! interpreter runs `syscall` itself, this one makes each call through the import of that
-//! number ([`calls`]), which the launch path bound to `origin.core`'s stub: so the same script
-//! shows that every call, and every hostile call, gives through `origin.core` what it gives
+//! number ([`calls`]), which the launch path bound to `origins.core`'s stub: so the same script
+//! shows that every call, and every hostile call, gives through `origins.core` what it gives
 //! directly. It holds no stub. What it does hold on purpose, in [`raw`], is what the pin must
 //! stop: one `syscall` instruction of its own, and a jump into the middle of a stub.
 //!
@@ -46,11 +46,11 @@ mod calls;
 #[allow(unsafe_code)]
 mod raw;
 
-use origin_abi::start::role;
-use origin_kernel_client::origin_kernel::kernel::client;
-use origin_rt::Start;
+use origins_abi::start::role;
+use origins_kernel_client::origins_kernel::kernel::client;
+use origins_rt::Start;
 
-origin_rt::main!(main);
+origins_rt::main!(main);
 
 /// The exit code of `flags`.
 const FLAGS_REPORTED: u64 = 0x0046_4C41_4753;

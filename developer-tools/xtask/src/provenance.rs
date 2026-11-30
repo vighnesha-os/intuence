@@ -467,22 +467,22 @@ mod tests {
 
     /// A manifest like the workspace's members.
     const MEMBER: &str = r#"[package]
-name = "origin-thing"
+name = "origins-thing"
 description = "a thing" # with a comment
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-origin-version.workspace = true
-origin-paging = { path = "../paging" }
+origins-version.workspace = true
+origins-paging = { path = "../paging" }
 
 [dev-dependencies]
-origin-abi = { path = "../../runtime/abi" }
+origins-abi = { path = "../../runtime/abi" }
 
 [target.'cfg(loom)'.dependencies]
 loom = "0.7"
 
-[build-dependencies.origin-build]
+[build-dependencies.origins-build]
 path = "../build"
 
 [lints]
@@ -501,9 +501,9 @@ workspace = true
     /// A row for `thing()` with every field filled.
     fn good_row() -> Vec<String> {
         let mut row: Vec<String> = FIELDS.iter().map(|f| format!("about {f}")).collect();
-        row[0] = "`origin-thing` (`framekernel/thing`)".into();
+        row[0] = "`origins-thing` (`framekernel/thing`)".into();
         row[DEPENDENCIES] =
-            "`origin-version`, `origin-paging`; dev: `origin-abi`; `loom`; build: `origin-build`"
+            "`origins-version`, `origins-paging`; dev: `origins-abi`; `loom`; build: `origins-build`"
                 .into();
         row[LICENCE] = "MIT OR Apache-2.0".into();
         row
@@ -519,7 +519,7 @@ workspace = true
             text.push_str(&format!("| {} |\n", row.join(" | ")));
         }
         text.push_str(
-            "\n## `boot/uefi/` (`origin-boot-uefi`)\n\n| Not | The table |\n|---|---|\n| a | b |\n",
+            "\n## `boot/uefi/` (`origins-boot-uefi`)\n\n| Not | The table |\n|---|---|\n| a | b |\n",
         );
         text
     }
@@ -531,15 +531,15 @@ workspace = true
     #[test]
     fn a_manifest_is_read() {
         let krate = thing();
-        assert_eq!(krate.name, "origin-thing");
+        assert_eq!(krate.name, "origins-thing");
         assert_eq!(krate.directory, "framekernel/thing");
         assert_eq!(krate.licence, "MIT OR Apache-2.0");
         let want: BTreeSet<String> = [
             "loom",
-            "origin-abi",
-            "origin-build",
-            "origin-paging",
-            "origin-version",
+            "origins-abi",
+            "origins-build",
+            "origins-paging",
+            "origins-version",
         ]
         .into_iter()
         .map(String::from)
@@ -573,12 +573,12 @@ workspace = true
     #[test]
     fn a_crate_with_no_row_is_refused() {
         let mut other = thing();
-        other.name = "origin-other".into();
+        other.name = "origins-other".into();
         other.directory = "other".into();
         let problems = found(&[good_row()], &[thing(), other]);
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(
-            problems[0].contains("`origin-other` (`other`) has no row"),
+            problems[0].contains("`origins-other` (`other`) has no row"),
             "{problems:?}"
         );
     }
@@ -610,10 +610,10 @@ workspace = true
     #[test]
     fn a_row_that_names_no_crate_is_refused() {
         for name in [
-            "`origin-nothing` (`framekernel/thing`)",
-            "`origin-thing` (`framekernel/elsewhere`)",
-            "`origin-thing`",
-            "origin-thing (framekernel/thing)",
+            "`origins-nothing` (`framekernel/thing`)",
+            "`origins-thing` (`framekernel/elsewhere`)",
+            "`origins-thing`",
+            "origins-thing (framekernel/thing)",
         ] {
             let mut stray = good_row();
             stray[0] = name.into();
@@ -638,10 +638,10 @@ workspace = true
     #[test]
     fn a_dependency_not_named_is_refused() {
         let mut row = good_row();
-        row[DEPENDENCIES] = "`origin-version`, `origin-paging`; dev: origin-abi".into();
+        row[DEPENDENCIES] = "`origins-version`, `origins-paging`; dev: origins-abi".into();
         let problems = found(&[row], &[thing()]);
         assert!(
-            problems.iter().any(|p| p.contains("`origin-abi`")),
+            problems.iter().any(|p| p.contains("`origins-abi`")),
             "{problems:?}"
         );
         assert!(
@@ -649,7 +649,7 @@ workspace = true
             "{problems:?}"
         );
         assert!(
-            problems.iter().any(|p| p.contains("`origin-build`")),
+            problems.iter().any(|p| p.contains("`origins-build`")),
             "{problems:?}"
         );
         assert_eq!(problems.len(), 3, "{problems:?}");

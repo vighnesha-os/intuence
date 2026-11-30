@@ -1,5 +1,5 @@
-//! `cargo xtask aml-oracle`: ACPICA's `acpiexec` as an oracle for Origin's AML interpreter,
-//! `origin-aml` (TASKS item 162; owner item 378; ADR-0019, row A19-A3).
+//! `cargo xtask aml-oracle`: ACPICA's `acpiexec` as an oracle for ORIGINS' AML interpreter,
+//! `origins-aml` (TASKS item 162; owner item 378; ADR-0019, row A19-A3).
 //!
 //! Both interpreters are given the same definition blocks, and three things are compared, block
 //! by block (the coordinating session's rulings of 2026-11-29, Q3):
@@ -12,15 +12,15 @@
 //!   reference's path, nothing, or that the evaluation failed. A failure's kind is not compared,
 //!   since the two interpreters report errors differently.
 //!
-//! **Origin's host refuses every region access and every table request,** as the kernel's boot
+//! **ORIGINS' host refuses every region access and every table request,** as the kernel's boot
 //! proof's host does (Q4), and counts each. An evaluation during which it refused one is left out
 //! of the comparison and counted, and so is a load: what `acpiexec`'s emulation of a region
-//! answers is not Origin's to match.
+//! answers is not ORIGINS' to match.
 //!
 //! **A disagreement is resolved from ACPI 6.6, never by matching ACPICA** (owner item 378). Each
 //! is a finding for the coordinating session. Once ruled, it is listed in the ledger
 //! (`docs/research/2026-11-29-aml-oracle.md`), and the comparison fails on any it does not list
-//! (Q6). Nothing here changes `origin-aml`.
+//! (Q6). Nothing here changes `origins-aml`.
 //!
 //! **xtask starts no third-party program** (Q7). CI's job `aml-oracle` downloads ACPICA's
 //! release 20260930, checks it against the digest `ci.yml` pins, builds `acpiexec` and runs it on
@@ -33,9 +33,9 @@
 //! it cannot read (Q-B). Two limits follow from the rulings of 2026-11-30:
 //!
 //! - **`acpiexec` runs with `-di` and `-dr`:** no `_STA` or `_INI` at initialization, and no
-//!   repair of a method's returned value (Q-A), as Origin's side does neither. So the comparison
+//!   repair of a method's returned value (Q-A), as ORIGINS' side does neither. So the comparison
 //!   says nothing about ACPICA's repair of predefined names' results.
-//! - **An alias is compared by its presence in the namespace.** Origin's public interface
+//! - **An alias is compared by its presence in the namespace.** ORIGINS' public interface
 //!   reports the alias node itself, by design: a namespace walk that followed aliases would count
 //!   each target twice. So its target and its type are compared inside AML instead, by the
 //!   evaluations of the oracle's own `namespace` block (F3).
@@ -43,7 +43,7 @@
 //!   not given to `acpiexec`: as a debugger, it stops there and refuses the rest of its batch.
 //!   ACPI 6.6 §19.6.9 makes `BreakPoint` a Noop outside a debugger, so these could be compared
 //!   once `acpiexec` can run without stopping at one.
-//! - **An evaluation that reads `Timer` is left out** ([`TIMER`] names them): Origin's clock is
+//! - **An evaluation that reads `Timer` is left out** ([`TIMER`] names them): ORIGINS' clock is
 //!   its host's count and `acpiexec`'s the time of day, so `Timer`'s value is never compared.
 //!   The list fails closed: a result that depends on `Timer` and is not listed differs from run
 //!   to run and fails the job, and a listed name its block does not hold fails `write`.
@@ -53,15 +53,15 @@
 //!
 //! - the oracle's own few ([`own_blocks`]), which show each kind of result and of named object,
 //!   and which this module's host tests use;
-//! - each case of `origin-aml`'s test of what each opcode does (`semantics.rs`), with the names its
+//! - each case of `origins-aml`'s test of what each opcode does (`semantics.rs`), with the names its
 //!   check evaluates through its helpers with no arguments, in its order. What a check evaluates
 //!   itself, with `evaluate` and arguments (such as `F0` with 5, 15 and 25), is not recorded,
 //!   so not compared. The file is taken by `#[path]`, with the shims below for its
 //!   `super::` helpers and the five names xtask's root imports for its `crate::` paths. It is
-//!   compiled only outside xtask's tests: its `#[test]`s are `origin-aml`'s. `random.rs`'s blocks
-//!   are not here: that file needs `origin-aml`'s private modules (TASKS item 201).
+//!   compiled only outside xtask's tests: its `#[test]`s are `origins-aml`'s. `random.rs`'s blocks
+//!   are not here: that file needs `origins-aml`'s private modules (TASKS item 201).
 //!
-//! Both are written with `origin-aml`'s test encoder (`encode.rs`, from ACPI 6.6 chapter 20
+//! Both are written with `origins-aml`'s test encoder (`encode.rs`, from ACPI 6.6 chapter 20
 //! alone), taken by `#[path]` as the kernel's boot proof takes it.
 
 use std::collections::BTreeMap;
@@ -69,7 +69,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-use origin_aml::{
+use origins_aml::{
     BridgeBus, BufferAccess, Config, DefinitionBlock, Host, HostError, IntegerWidth, Interpreter,
     Limits, Node, RegionAccess, Report, TableKey, Value,
 };
@@ -81,7 +81,7 @@ use crate::Result;
 #[path = "../../../firmware/acpi/aml/src/tests/encode.rs"]
 mod encode;
 
-// `origin-aml`'s test of each opcode's meaning, for its cases (see the module's documentation).
+// `origins-aml`'s test of each opcode's meaning, for its cases (see the module's documentation).
 // Its runner and its coverage test are not used here.
 #[cfg(not(test))]
 #[allow(dead_code)]
@@ -188,7 +188,7 @@ fn own_blocks() -> Vec<Block> {
                 returns("C5", dword(0xDEAD_BEEF)),
                 returns("C6", qword(0x0123_4567_89AB_CDEF)),
                 returns("C7", revision()),
-                name("S0", string("Origin")),
+                name("S0", string("ORIGINS")),
                 name("B0", buffer(byte(4), &[1, 2, 0xFE, 0xFF])),
                 name(
                     "P0",
@@ -290,7 +290,7 @@ fn canonical(path: &str) -> String {
 // The helpers `semantics.rs` calls through `super::` (`Interp`, `interp`, `load`, `eval`, `int`,
 // `take_ran`), and a host whose answers its checks expect. A case's check is run once here only to
 // learn the names it evaluates, in its order: those are the names the oracle then evaluates on
-// both sides. Whether the check's assertions hold is `origin-aml`'s test, not the oracle's.
+// both sides. Whether the check's assertions hold is `origins-aml`'s test, not the oracle's.
 
 /// A file-name word from a case's name: lower-case letters and digits, `-` for the rest.
 fn slug(name: &str) -> String {
@@ -332,7 +332,7 @@ fn interp(width: IntegerWidth) -> Interp {
 
 /// The case's block as the oracle writes it ([`Block::table`]), loaded.
 #[cfg(not(test))]
-fn load(i: &mut Interp, body: &[B]) -> origin_aml::Result<u32> {
+fn load(i: &mut Interp, body: &[B]) -> origins_aml::Result<u32> {
     let revision = match i.width() {
         IntegerWidth::Bits32 => 1,
         IntegerWidth::Bits64 => 2,
@@ -346,10 +346,10 @@ fn load(i: &mut Interp, body: &[B]) -> origin_aml::Result<u32> {
     })
 }
 
-/// `semantics.rs`'s name for evaluating an AML object: `origin-aml` looks `path` up in its own
+/// `semantics.rs`'s name for evaluating an AML object: `origins-aml` looks `path` up in its own
 /// namespace and runs or reads what is there. Nothing is executed as text. The path is recorded.
 #[cfg(not(test))]
-fn eval(i: &mut Interp, path: &str) -> origin_aml::Result<Option<Value>> {
+fn eval(i: &mut Interp, path: &str) -> origins_aml::Result<Option<Value>> {
     EVALUATED.with(|e| e.borrow_mut().push(canonical(path)));
     i.evaluate(path, &[])
 }
@@ -517,7 +517,7 @@ fn semantics_blocks() -> (Vec<Block>, Vec<String>) {
     (blocks, failed)
 }
 
-// --- Origin's side ---------------------------------------------------------------------------
+// --- ORIGINS' side ---------------------------------------------------------------------------
 
 /// What the host refused during a load or an evaluation, which leaves it out of the comparison.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -531,7 +531,7 @@ enum Touch {
     /// of its batch (the second control run). So an evaluation that reaches one is the debugger's,
     /// not compared, and `write` keeps its name out of what `acpiexec` is given (the ruling Q-D).
     Breakpoint,
-    /// An evaluation [`TIMER`] names, which reads the clock through `Timer`. Origin's clock is
+    /// An evaluation [`TIMER`] names, which reads the clock through `Timer`. ORIGINS' clock is
     /// this host's count and `acpiexec`'s the time of day, so such a result can never be pinned
     /// (the review of 2026-11-30, finding 3, and its ruling). It is still given to `acpiexec`, so
     /// that both run the same sequence; it is only not compared.
@@ -556,7 +556,7 @@ impl Touch {
     }
 }
 
-/// Origin's host for the comparison: it refuses every region access and every table request, as
+/// ORIGINS' host for the comparison: it refuses every region access and every table request, as
 /// the kernel's boot proof's host does (Q4), and counts each, and each `BreakPoint`. It grants
 /// the Global Lock, as that host does. Its clock is a count, 1 µs a reading, so that the same
 /// block gives the same results.
@@ -871,9 +871,9 @@ fn namespace(i: &Interpreter<OracleHost>) -> std::result::Result<Vec<(String, u6
     Ok(out)
 }
 
-/// Origin's results on `table`: a fresh interpreter, its load, its namespace, then each of
+/// ORIGINS' results on `table`: a fresh interpreter, its load, its namespace, then each of
 /// `names` evaluated with no arguments, in order.
-fn run_origin(table: &[u8], names: &[String]) -> std::result::Result<Results, String> {
+fn run_origins(table: &[u8], names: &[String]) -> std::result::Result<Results, String> {
     let h = header(table)?;
     let width = IntegerWidth::from_dsdt_revision(h.revision);
     let config = Config {
@@ -922,7 +922,7 @@ fn run_origin(table: &[u8], names: &[String]) -> std::result::Result<Results, St
 
 /// The evaluations that read the clock through `Timer`, by block slug and path: left out and
 /// counted, as "it read the clock (Timer)" (the ruling of 2026-11-30 on the review's finding 3).
-/// Origin's interpreter reads its host's clock for its time limit on every load and evaluation,
+/// ORIGINS' interpreter reads its host's clock for its time limit on every load and evaluation,
 /// so the host cannot tell a `Timer` apart, and the list names them instead.
 ///
 /// It fails closed: a result that depends on `Timer` and is not listed differs from run to run,
@@ -956,7 +956,7 @@ fn mark_timer(
 }
 
 /// `write <dir>`: each block as `NN-slug.aml`, its names as `NN-slug.names` (one path a line),
-/// and Origin's results as `NN-slug.origin`, into `dir`, which must be new or empty so that no
+/// and ORIGINS' results as `NN-slug.origins`, into `dir`, which must be new or empty so that no
 /// stale block is run beside them.
 fn write(dir: &Path) -> Result {
     if dir.exists() {
@@ -975,7 +975,7 @@ fn write(dir: &Path) -> Result {
     for (k, block) in blocks.iter().enumerate() {
         let stem = format!("{:02}-{}", k + 1, block.slug);
         let table = block.table();
-        let mut results = run_origin(&table, &block.names).map_err(|e| format!("{stem}: {e}"))?;
+        let mut results = run_origins(&table, &block.names).map_err(|e| format!("{stem}: {e}"))?;
         timed +=
             mark_timer(&block.slug, &mut results, TIMER).map_err(|e| format!("{stem}: {e}"))?;
         // One name a line; no line at all when there is none (the review of 2026-11-30,
@@ -987,7 +987,7 @@ fn write(dir: &Path) -> Result {
         for (file, bytes) in [
             (format!("{stem}.aml"), table),
             (format!("{stem}.names"), names.into_bytes()),
-            (format!("{stem}.origin"), results.render().into_bytes()),
+            (format!("{stem}.origins"), results.render().into_bytes()),
         ] {
             let path = dir.join(file);
             fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -1006,7 +1006,7 @@ fn write(dir: &Path) -> Result {
         ));
     }
     println!(
-        "xtask: aml-oracle: {} blocks written to {} ({note}), with origin-aml's results: {evals} \
+        "xtask: aml-oracle: {} blocks written to {} ({note}), with origins-aml's results: {evals} \
          evaluations, of which {regions} are left out as they touched a region, {tables} as they \
          asked for a table, {breakpoints} as they reached a BreakPoint and {clocks} as they read \
          the clock (Timer)",
@@ -1016,11 +1016,11 @@ fn write(dir: &Path) -> Result {
     Ok(())
 }
 
-// --- Origin's results, read back ------------------------------------------------------------
+// --- ORIGINS' results, read back ------------------------------------------------------------
 
-/// Origin's results from the text [`Results::render`] wrote. The inverse of that function, for
+/// ORIGINS' results from the text [`Results::render`] wrote. The inverse of that function, for
 /// the files `write` left beside the blocks.
-fn parse_origin(text: &str) -> std::result::Result<Results, String> {
+fn parse_origins(text: &str) -> std::result::Result<Results, String> {
     let mut lines = text.lines();
     let width = lines
         .next()
@@ -1099,7 +1099,7 @@ fn parse_origin(text: &str) -> std::result::Result<Results, String> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Kind {
     Code(u64),
-    /// An alias. ObjectType gives its base object's type (§19.6.97). Origin's public interface
+    /// An alias. ObjectType gives its base object's type (§19.6.97). ORIGINS' public interface
     /// reports the alias node itself, by design (its `lookup` stops at it, and `object_type` gives
     /// that node's own object's type), so an alias is compared by its presence here. Its target
     /// and type are compared through evaluations of the alias and of `ObjectType` of it (the
@@ -1296,7 +1296,7 @@ fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec,
 
 /// The object dump at `lines[*at]`, indented by `indent` spaces, in the oracle's text.
 ///
-/// An Integer is given whole. Origin's side gives it at the block's width (Q3), so one of
+/// An Integer is given whole. ORIGINS' side gives it at the block's width (Q3), so one of
 /// `acpiexec`'s wider than that width differs, and is never masked into agreeing.
 fn dump(
     lines: &[&str],
@@ -1462,7 +1462,7 @@ struct Disagreement {
     aspect: Aspect,
     /// The name, or empty for the load.
     path: String,
-    origin: String,
+    origins: String,
     acpiexec: String,
 }
 
@@ -1475,7 +1475,7 @@ struct Listed {
     block: &'static str,
     aspect: Aspect,
     path: &'static str,
-    origin: &'static str,
+    origins: &'static str,
     acpiexec: &'static str,
 }
 
@@ -1488,7 +1488,7 @@ const LISTED: &[Listed] = &[
         block: "data",
         aspect: Aspect::Eval,
         path: "\\C7__",
-        origin: "int 0x1",
+        origins: "int 0x1",
         acpiexec: "int 0x20260930",
     },
     Listed {
@@ -1496,20 +1496,20 @@ const LISTED: &[Listed] = &[
         block: "constants",
         aspect: Aspect::Eval,
         path: "\\C7__",
-        origin: "int 0x1",
+        origins: "int 0x1",
         acpiexec: "int 0x20260930",
     },
     // A Device returned by name. It rests on no plain text of ACPI 6.6: Return's argument is a
     // `TermArg => DataRefObject` (§19.2, §20.2.5.3), and a Device is neither data nor a
-    // reference. Origin's reading: a reference to it. ACPICA's: the Device object, which its own
+    // reference. ORIGINS' reading: a reference to it. ACPICA's: the Device object, which its own
     // Store refuses (`R1`). Whether the reference reading is intended is an open question for
-    // `origin-aml`'s owner.
+    // `origins-aml`'s owner.
     Listed {
         finding: "F2",
         block: "data",
         aspect: Aspect::Eval,
         path: "\\R0__",
-        origin: "ref \\DV0_",
+        origins: "ref \\DV0_",
         acpiexec: "failed",
     },
     Listed {
@@ -1517,7 +1517,7 @@ const LISTED: &[Listed] = &[
         block: "data",
         aspect: Aspect::Eval,
         path: "\\R1__",
-        origin: "int 0x6",
+        origins: "int 0x6",
         acpiexec: "failed",
     },
     Listed {
@@ -1525,7 +1525,7 @@ const LISTED: &[Listed] = &[
         block: "load-time-code-and-multi-segment-names",
         aspect: Aspect::Eval,
         path: "\\MN1_",
-        origin: "ref \\_SB_.D1__",
+        origins: "ref \\_SB_.D1__",
         acpiexec: "failed",
     },
     // `RefOf`'s result, which `acpiexec`'s evaluate cannot report: its evaluation interface's
@@ -1535,16 +1535,16 @@ const LISTED: &[Listed] = &[
         block: "data",
         aspect: Aspect::Eval,
         path: "\\R2__",
-        origin: "ref \\DV0_",
+        origins: "ref \\DV0_",
         acpiexec: "failed",
     },
-    // A Device concatenated is "[Device]" (ACPI 6.6 Table 19.31): Origin right.
+    // A Device concatenated is "[Device]" (ACPI 6.6 Table 19.31): ORIGINS right.
     Listed {
         finding: "F5",
         block: "concatenation",
         aspect: Aspect::Eval,
         path: "\\K5__",
-        origin: "str \"x[Device]\"",
+        origins: "str \"x[Device]\"",
         acpiexec: "str \"x[Device Object]\"",
     },
     Listed {
@@ -1552,17 +1552,17 @@ const LISTED: &[Listed] = &[
         block: "concatenation",
         aspect: Aspect::Eval,
         path: "\\K6__",
-        origin: "str \"[Device]y\"",
+        origins: "str \"[Device]y\"",
         acpiexec: "str \"[Device Object]y\"",
     },
-    // ConcatenateResTemplate's new end tag: Origin computes its checksum (§19.6.13), ACPICA writes
+    // ConcatenateResTemplate's new end tag: ORIGINS computes its checksum (§19.6.13), ACPICA writes
     // zero, which §6.4.2.9 treats as a checksum that succeeded. Both valid.
     Listed {
         finding: "F6",
         block: "concatenation",
         aspect: Aspect::Eval,
         path: "\\K7__",
-        origin: "buf [22 01 00 47 01 02 03 04 05 06 07 79 01]",
+        origins: "buf [22 01 00 47 01 02 03 04 05 06 07 79 01]",
         acpiexec: "buf [22 01 00 47 01 02 03 04 05 06 07 79 00]",
     },
     Listed {
@@ -1570,60 +1570,60 @@ const LISTED: &[Listed] = &[
         block: "concatenation",
         aspect: Aspect::Eval,
         path: "\\K9__",
-        origin: "buf [79 87]",
+        origins: "buf [79 87]",
         acpiexec: "buf [79 00]",
     },
     // A Store into `DerefOf (RefOf (IR0))`. The grammar decides: Store's target is a SuperName, and
-    // `DerefOf` is one of its forms (§20.2.2, §20.2.5.4). Origin right.
+    // `DerefOf` is one of its forms (§20.2.2, §20.2.5.4). ORIGINS right.
     Listed {
         finding: "F7",
         block: "references",
         aspect: Aspect::Eval,
         path: "\\RA__",
-        origin: "int 0x1",
+        origins: "int 0x1",
         acpiexec: "failed",
     },
-    // SizeOf of an Integer is a fatal run-time error (ACPI 6.6 §19.6.126): Origin right.
+    // SizeOf of an Integer is a fatal run-time error (ACPI 6.6 §19.6.126): ORIGINS right.
     Listed {
         finding: "F8",
         block: "sizes-and-types",
         aspect: Aspect::Eval,
         path: "\\S4__",
-        origin: "failed",
+        origins: "failed",
         acpiexec: "int 0x8",
     },
-    // ObjectType of `\_SB`, a typeless predefined scope, is 0 (ACPI 6.6 §19.6.97): Origin right.
+    // ObjectType of `\_SB`, a typeless predefined scope, is 0 (ACPI 6.6 §19.6.97): ORIGINS right.
     Listed {
         finding: "F9",
         block: "sizes-and-types",
         aspect: Aspect::Eval,
         path: "\\YG__",
-        origin: "int 0x0",
+        origins: "int 0x0",
         acpiexec: "int 0x6",
     },
-    // An 8-bit CreateField field reads as an Integer (ACPI 6.6 §19.3.5.7, Table 19.7): Origin
+    // An 8-bit CreateField field reads as an Integer (ACPI 6.6 §19.3.5.7, Table 19.7): ORIGINS
     // right.
     Listed {
         finding: "F10",
         block: "buffer-fields",
         aspect: Aspect::Eval,
         path: "\\G3__",
-        origin: "int 0xf",
+        origins: "int 0xf",
         acpiexec: "buf [0f]",
     },
     // ObjectType of a field in a GenericSerialBus region is FieldUnit, 5 (§19.6.97, Table 19.36),
-    // with no access: Origin right. ACPICA reports the node uninitialized.
+    // with no access: ORIGINS right. ACPICA reports the node uninitialized.
     Listed {
         finding: "F11",
         block: "regions-and-fields-read-and-written-thro",
         aspect: Aspect::Eval,
         path: "\\FT2_",
-        origin: "int 0x5",
+        origins: "int 0x5",
         acpiexec: "failed",
     },
-    // `\_OS` names the operating system (ACPI 6.6 §5.7.3): Origin's is owner item 315's. Both
+    // `\_OS` names the operating system (ACPI 6.6 §5.7.3): ORIGINS' is owner item 315's. Both
     // valid.
-    // An External's name, which `acpiexec` lists as an untyped node and Origin does not create.
+    // An External's name, which `acpiexec` lists as an untyped node and ORIGINS does not create.
     // It rests on no plain text of ACPI 6.6: the grammar has DefExternal among the named objects
     // (§20.2.5.2), while §19.6.46 describes External as a directive to the ASL compiler, its
     // opcode information for disassemblers, and says nothing of an interpreter creating a name.
@@ -1632,7 +1632,7 @@ const LISTED: &[Listed] = &[
         block: "what-reaches-the-host",
         aspect: Aspect::Name,
         path: "\\EXT0",
-        origin: "absent",
+        origins: "absent",
         acpiexec: "acpiexec's type Untyped",
     },
     Listed {
@@ -1640,7 +1640,7 @@ const LISTED: &[Listed] = &[
         block: "predefined-objects",
         aspect: Aspect::Eval,
         path: "\\O4__",
-        origin: "str \"Origin OS\"",
+        origins: "str \"ORIGINS OS\"",
         acpiexec: "str \"Microsoft Windows NT\"",
     },
 ];
@@ -1649,7 +1649,7 @@ const LISTED: &[Listed] = &[
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Tally {
     blocks: usize,
-    /// Blocks whose load Origin's host refused something during, so not compared.
+    /// Blocks whose load ORIGINS' host refused something during, so not compared.
     blocks_left_out: usize,
     loads_agree: usize,
     names: usize,
@@ -1688,10 +1688,10 @@ fn eval_text(e: &Eval) -> String {
 }
 
 /// The two interpreters' results on block `slug`, compared: its load, then if both loaded its
-/// namespace and each evaluation Origin's host refused nothing during.
+/// namespace and each evaluation ORIGINS' host refused nothing during.
 fn compare_block(
     slug: &str,
-    origin: &Results,
+    origins: &Results,
     acpi: &Acpiexec,
 ) -> std::result::Result<(Vec<Disagreement>, Tally), String> {
     let mut out = Vec::new();
@@ -1704,7 +1704,7 @@ fn compare_block(
             block: slug.to_string(),
             aspect,
             path: path.to_string(),
-            origin: o,
+            origins: o,
             acpiexec: a,
         });
     };
@@ -1715,7 +1715,7 @@ fn compare_block(
             "failed"
         }
     };
-    match origin.load {
+    match origins.load {
         Load::LeftOut(_) => {
             t.blocks_left_out = 1;
             return Ok((out, t));
@@ -1730,7 +1730,7 @@ fn compare_block(
         }
         Load::Loaded => t.loads_agree = 1,
     }
-    let ours: BTreeMap<&str, u64> = origin.names.iter().map(|(p, k)| (p.as_str(), *k)).collect();
+    let ours: BTreeMap<&str, u64> = origins.names.iter().map(|(p, k)| (p.as_str(), *k)).collect();
     let mut paths: Vec<&str> = ours.keys().copied().collect();
     paths.extend(acpi.names.keys().map(String::as_str));
     paths.sort_unstable();
@@ -1749,12 +1749,12 @@ fn compare_block(
             ),
         }
     }
-    // A path may be evaluated more than once, so each of Origin's evaluations is paired with
+    // A path may be evaluated more than once, so each of ORIGINS' evaluations is paired with
     // `acpiexec`'s of the same path by its occurrence: the k-th with the k-th (the review of
     // 2026-11-30, finding 2). `acpiexec` was given every name but those that reached a
     // `BreakPoint`, so those are not counted.
     let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
-    for (path, eval) in &origin.evals {
+    for (path, eval) in &origins.evals {
         if *eval == Eval::LeftOut(Touch::Breakpoint) {
             t.left_breakpoint += 1;
             continue;
@@ -1792,7 +1792,7 @@ fn is(l: &Listed, d: &Disagreement) -> bool {
     l.block == d.block
         && l.aspect == d.aspect
         && l.path == d.path
-        && l.origin == d.origin
+        && l.origins == d.origins
         && l.acpiexec == d.acpiexec
 }
 
@@ -1826,7 +1826,7 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
         .filter_map(|e| {
             e.file_name()
                 .to_str()
-                .and_then(|n| n.strip_suffix(".origin"))
+                .and_then(|n| n.strip_suffix(".origins"))
                 .map(str::to_string)
         })
         .collect();
@@ -1846,21 +1846,21 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
             return Err(format!("two blocks share the slug {slug}"));
         }
         let outcome = (|| {
-            let origin = parse_origin(&read(stem, "origin")?)?;
+            let origins = parse_origins(&read(stem, "origins")?)?;
             let names: Vec<String> = read(stem, "names")?
                 .lines()
                 .filter(|l| !l.is_empty())
                 .map(str::to_string)
                 .collect();
             let acpi = parse_acpiexec(&read(stem, "acpiexec")?, &names)?;
-            compare_block(slug, &origin, &acpi)
+            compare_block(slug, &origins, &acpi)
         })();
         match outcome {
             Ok((found, t)) => {
                 println!(
                     "xtask: aml-oracle: {stem}: {}",
                     if t.blocks_left_out == 1 {
-                        "left out, as Origin's host refused something during its load".to_string()
+                        "left out, as ORIGINS' host refused something during its load".to_string()
                     } else {
                         format!(
                             "{} names of {} agree, {} evaluations of {} agree, {} left out",
@@ -1895,18 +1895,18 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
             format!("{} {}", d.aspect.word(), d.path)
         };
         println!(
-            "xtask: aml-oracle: [{mark}] {} {what}: origin-aml {}; acpiexec {}",
-            d.block, d.origin, d.acpiexec
+            "xtask: aml-oracle: [{mark}] {} {what}: origins-aml {}; acpiexec {}",
+            d.block, d.origins, d.acpiexec
         );
     }
     for l in &gone {
         println!(
-            "xtask: aml-oracle: [listed {}, not found] {} {} {}: origin-aml {}; acpiexec {}",
+            "xtask: aml-oracle: [listed {}, not found] {} {} {}: origins-aml {}; acpiexec {}",
             l.finding,
             l.block,
             l.aspect.word(),
             l.path,
-            l.origin,
+            l.origins,
             l.acpiexec
         );
     }
@@ -1963,9 +1963,9 @@ mod tests {
     use super::encode::*;
     use super::*;
 
-    fn origin(width: IntegerWidth, body: Vec<B>, names: &[&str]) -> Results {
+    fn origins(width: IntegerWidth, body: Vec<B>, names: &[&str]) -> Results {
         let block = Block::new("test", width, body, names);
-        match run_origin(&block.table(), &block.names) {
+        match run_origins(&block.table(), &block.names) {
             Ok(r) => r,
             Err(e) => panic!("{e}"),
         }
@@ -1987,7 +1987,7 @@ mod tests {
 
     #[test]
     fn an_evaluation_that_touched_a_region_is_left_out_and_a_plain_one_is_compared() {
-        let r = origin(
+        let r = origins(
             IntegerWidth::Bits64,
             vec![
                 op_region("OR0", 1, word(0x80), byte(4)),
@@ -2005,7 +2005,7 @@ mod tests {
 
     #[test]
     fn an_evaluation_that_asked_for_a_table_is_left_out() {
-        let r = origin(
+        let r = origins(
             IntegerWidth::Bits64,
             vec![encode::method(
                 "LT",
@@ -2027,7 +2027,7 @@ mod tests {
 
     #[test]
     fn an_evaluation_that_reached_a_breakpoint_is_left_out_and_not_given_to_acpiexec() {
-        let r = origin(
+        let r = origins(
             IntegerWidth::Bits64,
             vec![
                 encode::method("BP", 0, &[breakpoint(), ret(one())]),
@@ -2039,7 +2039,7 @@ mod tests {
         assert_eq!(*eval_of(&r, "\\PL__"), Eval::Value("int 0x7".into()));
         assert_eq!(r.left_out(), (0, 0, 1, 0));
         assert_eq!(r.acpiexec_names(), ["\\PL__"]);
-        assert_eq!(ok(parse_origin(&r.render())), r);
+        assert_eq!(ok(parse_origins(&r.render())), r);
     }
 
     #[test]
@@ -2050,8 +2050,8 @@ mod tests {
                 returns("C6", qword(0x0123_4567_89AB_CDEF)),
             ]
         };
-        let wide = origin(IntegerWidth::Bits64, body(), &["C2", "C6"]);
-        let narrow = origin(IntegerWidth::Bits32, body(), &["C2", "C6"]);
+        let wide = origins(IntegerWidth::Bits64, body(), &["C2", "C6"]);
+        let narrow = origins(IntegerWidth::Bits32, body(), &["C2", "C6"]);
         assert_eq!(wide.width, 64);
         assert_eq!(narrow.width, 32);
         assert_eq!(
@@ -2074,7 +2074,7 @@ mod tests {
 
     #[test]
     fn the_namespace_holds_what_the_block_made_with_each_type() {
-        let r = origin(
+        let r = origins(
             IntegerWidth::Bits64,
             vec![
                 device("DV0", &[]),
@@ -2102,7 +2102,7 @@ mod tests {
 
     #[test]
     fn a_failed_evaluation_is_failed_whatever_its_kind() {
-        let r = origin(
+        let r = origins(
             IntegerWidth::Bits64,
             vec![
                 encode::method(
@@ -2122,7 +2122,7 @@ mod tests {
 
     #[test]
     fn values_have_the_oracle_s_text() {
-        let r = origin(
+        let r = origins(
             IntegerWidth::Bits64,
             vec![
                 name("S0", string("a\"b\\c")),
@@ -2153,7 +2153,7 @@ mod tests {
 
     #[test]
     fn results_render_one_line_for_each_part() {
-        let r = origin(
+        let r = origins(
             IntegerWidth::Bits32,
             vec![returns("C1", one()), mutex("MX0", 0)],
             &["C1"],
@@ -2185,7 +2185,7 @@ mod tests {
     #[test]
     fn every_block_loads_and_each_of_its_names_is_in_its_namespace() {
         for block in own_blocks() {
-            let r = match run_origin(&block.table(), &block.names) {
+            let r = match run_origins(&block.table(), &block.names) {
                 Ok(r) => r,
                 Err(e) => panic!("{}: {e}", block.slug),
             };
@@ -2208,15 +2208,15 @@ mod tests {
     }
 
     #[test]
-    fn origin_s_results_read_back_as_they_were_written() {
+    fn origins_s_results_read_back_as_they_were_written() {
         for block in own_blocks() {
-            let r = ok(run_origin(&block.table(), &block.names));
-            assert_eq!(ok(parse_origin(&r.render())), r, "{}", block.slug);
+            let r = ok(run_origins(&block.table(), &block.names));
+            assert_eq!(ok(parse_origins(&r.render())), r, "{}", block.slug);
         }
-        assert!(parse_origin("width 16\nload loaded\n").is_err());
-        assert!(parse_origin("width 64\nload maybe\n").is_err());
-        assert!(parse_origin("width 64\nload loaded\nname \\A___ x\n").is_err());
-        assert!(parse_origin("width 64\nload loaded\nother\n").is_err());
+        assert!(parse_origins("width 16\nload loaded\n").is_err());
+        assert!(parse_origins("width 64\nload maybe\n").is_err());
+        assert!(parse_origins("width 64\nload loaded\nname \\A___ x\n").is_err());
+        assert!(parse_origins("width 64\nload loaded\nother\n").is_err());
     }
 
     /// `acpiexec`'s output in the form the control run's log showed, written by hand with this
@@ -2422,7 +2422,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn agreeing_results_give_no_disagreement_and_a_left_out_evaluation_is_counted() {
-        let origin = ok(parse_origin(
+        let origins = ok(parse_origins(
             "width 64\nload loaded\nname \\AX__ 0\nname \\IX__ 1\neval \\IX__ int 0x5\n\
              eval \\RX__ left-out region\neval \\TX__ left-out table\n",
         ));
@@ -2433,7 +2433,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 ("\\RX__", Eval::Value("int 0x0".into())),
             ],
         );
-        let (found, t) = ok(compare_block("b", &origin, &theirs));
+        let (found, t) = ok(compare_block("b", &origins, &theirs));
         assert!(found.is_empty(), "{found:?}");
         assert_eq!(
             t,
@@ -2453,7 +2453,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn each_difference_is_a_disagreement_with_both_results() {
-        let origin = ok(parse_origin(
+        let origins = ok(parse_origins(
             "width 64\nload loaded\nname \\A___ 1\nname \\B___ 8\neval \\A___ int 0x1\n\
              eval \\B___ failed\neval \\C___ nothing\n",
         ));
@@ -2468,14 +2468,14 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 ("\\C___", Eval::Value("int 0x0".into())),
             ],
         );
-        let (found, t) = ok(compare_block("b", &origin, &theirs));
+        let (found, t) = ok(compare_block("b", &origins, &theirs));
         let seen: Vec<(Aspect, &str, &str, &str)> = found
             .iter()
             .map(|d| {
                 (
                     d.aspect,
                     d.path.as_str(),
-                    d.origin.as_str(),
+                    d.origins.as_str(),
                     d.acpiexec.as_str(),
                 )
             })
@@ -2501,24 +2501,24 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
     #[test]
     fn a_load_that_differs_or_was_left_out_stops_the_block_s_comparison() {
         let theirs = acpi(&[("\\A___", Kind::Code(1))], &[]);
-        let failed = ok(parse_origin("width 64\nload failed\neval \\A___ failed\n"));
+        let failed = ok(parse_origins("width 64\nload failed\neval \\A___ failed\n"));
         let (found, t) = ok(compare_block("b", &failed, &theirs));
         assert_eq!(found.len(), 1);
         assert_eq!(
             (
                 found[0].aspect,
-                found[0].origin.as_str(),
+                found[0].origins.as_str(),
                 found[0].acpiexec.as_str()
             ),
             (Aspect::Load, "failed", "loaded")
         );
         assert_eq!((t.loads_agree, t.names, t.evals), (0, 0, 0));
-        let left = ok(parse_origin("width 64\nload left-out region\n"));
+        let left = ok(parse_origins("width 64\nload left-out region\n"));
         let (found, t) = ok(compare_block("b", &left, &theirs));
         assert!(found.is_empty());
         assert_eq!(t.blocks_left_out, 1);
-        // An evaluation Origin made and `acpiexec`'s output does not hold is refused.
-        let more = ok(parse_origin(
+        // An evaluation ORIGINS made and `acpiexec`'s output does not hold is refused.
+        let more = ok(parse_origins(
             "width 64\nload loaded\nname \\A___ 1\neval \\A___ int 0x1\n",
         ));
         assert!(compare_block("b", &more, &theirs).is_err());
@@ -2531,14 +2531,14 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             block: "b",
             aspect: Aspect::Eval,
             path: "\\A___",
-            origin: "int 0x1",
+            origins: "int 0x1",
             acpiexec: "int 0x2",
         }];
         let d = Disagreement {
             block: "b".into(),
             aspect: Aspect::Eval,
             path: "\\A___".into(),
-            origin: "int 0x1".into(),
+            origins: "int 0x1".into(),
             acpiexec: "int 0x2".into(),
         };
         assert_eq!(listed_as(&d, &listed), Some("F9"));
@@ -2549,7 +2549,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 ..d.clone()
             },
             Disagreement {
-                origin: "int 0x4".into(),
+                origins: "int 0x4".into(),
                 ..d.clone()
             },
             Disagreement {
@@ -2567,14 +2567,14 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
     struct Dir(std::path::PathBuf);
 
     impl Dir {
-        fn new(tag: &str, origin: &str, acpiexec: &str) -> Self {
+        fn new(tag: &str, origins: &str, acpiexec: &str) -> Self {
             let d =
                 std::env::temp_dir().join(format!("xtask-aml-oracle-{tag}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&d);
             ok(fs::create_dir_all(&d));
             let mut names = shown_names().join("\n");
             names.push('\n');
-            ok(fs::write(d.join("01-shown.origin"), origin));
+            ok(fs::write(d.join("01-shown.origins"), origins));
             ok(fs::write(d.join("01-shown.names"), names));
             ok(fs::write(d.join("01-shown.acpiexec"), acpiexec));
             Self(d)
@@ -2589,7 +2589,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn compare_passes_on_agreement_and_fails_on_an_unlisted_disagreement_or_unread_output() {
-        let origin = "width 64\nload loaded\nname \\AX__ 0\nname \\BK__ 5\nname \\IX__ 1\n\
+        let origins = "width 64\nload loaded\nname \\AX__ 0\nname \\BK__ 5\nname \\IX__ 1\n\
                       name \\MX__ 8\nname \\SX__ 2\nname \\_SB_.DX__ 6\nname \\_SB_.DX__.VX__ 1\n\
                       eval \\IX__ int 0x5\neval \\SX__ str \"a\\x22b\"\n\
                       eval \\BX__ buf [00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 2f 2f]\n\
@@ -2603,12 +2603,12 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             .map(|l| format!("{l}\n"))
             .collect();
         assert_ne!(without_qx, SHOWN);
-        let agree = Dir::new("agree", origin, &without_qx);
+        let agree = Dir::new("agree", origins, &without_qx);
         assert!(compare_with(&agree.0, &[]).is_ok());
-        // The Processor is a name Origin does not list.
-        let differ = Dir::new("differ", origin, SHOWN);
+        // The Processor is a name ORIGINS does not list.
+        let differ = Dir::new("differ", origins, SHOWN);
         assert!(compare_with(&differ.0, &[]).is_err());
-        let unread = Dir::new("unread", origin, "(no output)");
+        let unread = Dir::new("unread", origins, "(no output)");
         assert!(compare_with(&unread.0, &[]).is_err());
         // A listed finding the directory does not hold fails the comparison, as one gone stale.
         let listed = [Listed {
@@ -2616,7 +2616,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             block: "shown",
             aspect: Aspect::Eval,
             path: "\\IX__",
-            origin: "int 0x5",
+            origins: "int 0x5",
             acpiexec: "int 0x6",
         }];
         assert!(compare_with(&agree.0, &listed).is_err());
@@ -2625,7 +2625,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
     #[test]
     fn a_listed_timer_evaluation_is_left_out_and_a_listed_name_the_block_lacks_is_refused() {
         let body = || vec![returns("TM", timer()), returns("PL", byte(7))];
-        let mut r = origin(IntegerWidth::Bits64, body(), &["TM", "PL"]);
+        let mut r = origins(IntegerWidth::Bits64, body(), &["TM", "PL"]);
         let list = [("b", "\\TM__"), ("other", "\\TM__")];
         assert_eq!(ok(mark_timer("b", &mut r, &list)), 1);
         assert_eq!(*eval_of(&r, "\\TM__"), Eval::LeftOut(Touch::Clock));
@@ -2633,8 +2633,8 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
         assert_eq!(r.left_out(), (0, 0, 0, 1));
         // Still given to `acpiexec`, so that both run the same sequence.
         assert_eq!(r.acpiexec_names(), ["\\TM__", "\\PL__"]);
-        assert_eq!(ok(parse_origin(&r.render())), r);
-        let mut r = origin(IntegerWidth::Bits64, body(), &["TM", "PL"]);
+        assert_eq!(ok(parse_origins(&r.render())), r);
+        let mut r = origins(IntegerWidth::Bits64, body(), &["TM", "PL"]);
         assert!(mark_timer("b", &mut r, &[("b", "\\ZZ__")]).is_err());
     }
 
@@ -2646,7 +2646,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 block: "b",
                 aspect: Aspect::Eval,
                 path: "\\A___",
-                origin: "int 0x1",
+                origins: "int 0x1",
                 acpiexec: "int 0x2",
             },
             Listed {
@@ -2654,7 +2654,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 block: "b",
                 aspect: Aspect::Eval,
                 path: "\\B___",
-                origin: "int 0x3",
+                origins: "int 0x3",
                 acpiexec: "int 0x4",
             },
         ];
@@ -2662,7 +2662,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             block: "b".into(),
             aspect: Aspect::Eval,
             path: "\\A___".into(),
-            origin: "int 0x1".into(),
+            origins: "int 0x1".into(),
             acpiexec: "int 0x2".into(),
         };
         // `\B___` agreed this time: its entry is stale though F9's other entry still occurs.
@@ -2673,7 +2673,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn a_path_evaluated_twice_is_paired_by_occurrence() {
-        let origin = ok(parse_origin(
+        let origins = ok(parse_origins(
             "width 64\nload loaded\nname \\F___ 8\neval \\F___ int 0x7\neval \\F___ int 0x7\n",
         ));
         let theirs = |second: Eval| {
@@ -2686,24 +2686,24 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             )
         };
         // The second evaluation differs: found, not hidden by the first.
-        let (found, t) = ok(compare_block("b", &origin, &theirs(Eval::Failed)));
+        let (found, t) = ok(compare_block("b", &origins, &theirs(Eval::Failed)));
         assert_eq!(found.len(), 1);
         assert_eq!(
-            (found[0].origin.as_str(), found[0].acpiexec.as_str()),
+            (found[0].origins.as_str(), found[0].acpiexec.as_str()),
             ("int 0x7", "failed")
         );
         assert_eq!((t.evals, t.evals_agree), (2, 1));
         // Both agree in order: nothing found.
         let (found, t) = ok(compare_block(
             "b",
-            &origin,
+            &origins,
             &theirs(Eval::Value("int 0x7".into())),
         ));
         assert!(found.is_empty());
         assert_eq!((t.evals, t.evals_agree), (2, 2));
         // A BreakPoint's evaluation is not given to `acpiexec`, so it takes no place in the
         // pairing.
-        let skipped = ok(parse_origin(
+        let skipped = ok(parse_origins(
             "width 64\nload loaded\nname \\F___ 8\neval \\F___ left-out breakpoint\n\
              eval \\F___ int 0x7\n",
         ));
@@ -2718,20 +2718,20 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn an_integer_wider_than_the_block_s_width_differs() {
-        let origin = ok(parse_origin(
+        let origins = ok(parse_origins(
             "width 32\nload loaded\nname \\W___ 8\neval \\W___ int 0xffffffff\n",
         ));
         let theirs = acpi(
             &[("\\W___", Kind::Code(8))],
             &[("\\W___", Eval::Value("int 0x1ffffffff".into()))],
         );
-        let (found, _) = ok(compare_block("b", &origin, &theirs));
+        let (found, _) = ok(compare_block("b", &origins, &theirs));
         assert_eq!(found.len(), 1);
     }
 
     #[test]
     fn a_breakpoint_ranks_before_a_region_so_acpiexec_is_not_given_the_name() {
-        let r = origin(
+        let r = origins(
             IntegerWidth::Bits64,
             vec![
                 op_region("OR0", 1, word(0x80), byte(4)),

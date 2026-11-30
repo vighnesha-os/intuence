@@ -767,7 +767,7 @@ impl rt::Fixed for ReceivedHandle {
 /// first thread runs, read-only, at a random address that RDI holds at entry. The handle entries
 /// follow, then the arguments and the environment, each string a u32 length and its bytes padded
 /// to 8 with zeros. Exact size, zero padding, at most start_max_handles entries and
-/// start_max_bytes in all. origin-abi's codec reads and writes it.
+/// start_max_bytes in all. origins-abi's codec reads and writes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StartHeader {
     /// Bytes of the whole record, exactly.
@@ -1082,7 +1082,7 @@ impl MapRequest {
 pub struct PortPacket {
     /// What the binder gave object_wait_async, unchanged.
     pub key: u64,
-    /// What made the packet. A new kind is a new minor of origin.kernel: a client decodes this
+    /// What made the packet. A new kind is a new minor of origins.kernel: a client decodes this
     /// field strictly and refuses a kind its minor does not know.
     pub kind: PacketKind,
     /// The mask the binding asked.

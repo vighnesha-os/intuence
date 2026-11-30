@@ -1,19 +1,19 @@
-# Contributing to Origin OS
+# Contributing to ORIGINS OS
 
-Origin OS is developed in the open, under MIT OR Apache-2.0. This page says what a contribution from outside the project needs. It states rules that [`CLAUDE.md`](CLAUDE.md), the engineering directive, already sets; where the two differ, the directive decides.
+ORIGINS OS is developed in the open, under MIT OR Apache-2.0. This page says what a contribution from outside the project needs. It states rules that [`CLAUDE.md`](CLAUDE.md), the engineering directive, already sets; where the two differ, the directive decides.
 
 Everyone taking part, in issues, pull requests and Discussions, follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## 1. Every contribution is original
 
-Origin OS is written from scratch (`CLAUDE.md` §3). So is every contribution.
+ORIGINS OS is written from scratch (`CLAUDE.md` §3). So is every contribution.
 
-- **Write it yourself, for this project,** from published specifications, vendor documents, and Origin's own decisions and specifications in [`docs/`](docs).
+- **Write it yourself, for this project,** from published specifications, vendor documents, and ORIGINS' own decisions and specifications in [`docs/`](docs).
 - **Do not copy, translate or restructure code** from Linux, Windows, ReactOS, the BSDs, macOS or any other operating system, driver or GUI framework. Code is not original because it was renamed, rearranged or rewritten in Rust.
 - **Reading other open-source code as a reference** is allowed only as §3 says:
   - for a named reason, such as a device quirk the documents leave out;
   - recorded in [`docs/engineering/SOURCE_PROVENANCE.md`](docs/engineering/SOURCE_PROVENANCE.md): each file, its project, its tag or commit, its licence, the date, the reason, and the gap it filled;
-  - with what was learned written first as facts, in Origin's own words and structure, and the code written from that.
+  - with what was learned written first as facts, in ORIGINS' own words and structure, and the code written from that.
   
   ReactOS is excluded. Leaked or proprietary code is never opened.
 - **Keep restricted material out.** The repository is public. Do not add a specification, firmware image or other file whose terms forbid redistribution (§17, §38).
@@ -46,7 +46,7 @@ Whatever tools you used to write it, you are the one who signs: the declaration 
   Never report a test you did not run.
 - **Follow the code rules** (§13, §11):
   - `unsafe` only in the files the gate lists, and every `unsafe` block with its invariants written beside it;
-  - no Linux API and no `cfg(target_os = "linux")` in Origin's code;
+  - no Linux API and no `cfg(target_os = "linux")` in ORIGINS' code;
   - untrusted input parsed with checked arithmetic and explicit bounds;
   - no placeholder, no pretended success and no fake hardware support: a feature that is not implemented and proven reports "not supported".
 - **Bring the records with the change:** a provenance entry for a new crate or a new source (§6), the requirement rows it moves in [`docs/requirements/`](docs/requirements/README.md), and the progress page, regenerated with `cargo xtask progress`.

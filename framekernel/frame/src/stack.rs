@@ -7,7 +7,7 @@
 //! the bottom of a stack faults on that unmapped space, which is no other stack's (a frame larger
 //! than a page is probed a page at a time, so none can step over it), and which costs no frame:
 //! nothing in the direct map is split or unmapped for it. The region's page tables are made at
-//! boot (`early`), so mapping a stack only fills in entries. The slots are `origin_sync::slots`;
+//! boot (`early`), so mapping a stack only fills in entries. The slots are `origins_sync::slots`;
 //! this module maps and unmaps them.
 //!
 //! The region's base is random (ADR-0004 Amendment 2): placed once, when the kernel builds its
@@ -40,7 +40,7 @@
 //! - **Each processor's kernel-stack record**: the stack an interrupt or a system call from ring 3
 //!   would land on, which the trap entry names from the running context's home (`cpu::resume`,
 //!   TASKS item 77), so it never names a stack the table of contexts does not cover.
-//! - **Each processor's table of contexts** (`cpu::CONTEXTS`, `origin_sync::contexts`). Every
+//! - **Each processor's table of contexts** (`cpu::CONTEXTS`, `origins_sync::contexts`). Every
 //!   thread published to a processor has its home there, an address in its own stack, from its
 //!   publication ([`GuardedStack::publish_first_frame`]) until it has ended and its processor has
 //!   left the stack, or until its spawner withdraws it, never having made it runnable
@@ -77,11 +77,11 @@ use core::arch::asm;
 use core::ptr;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use origin_paging::PAGE;
-use origin_paging::layout::{self, STACK_REGION, STACK_REGION_SIZE};
-pub use origin_sync::shootdown::Stalled;
-pub use origin_sync::slots::State;
-use origin_sync::slots::{Counts, Reclaim, Slots, Taken};
+use origins_paging::PAGE;
+use origins_paging::layout::{self, STACK_REGION, STACK_REGION_SIZE};
+pub use origins_sync::shootdown::Stalled;
+pub use origins_sync::slots::State;
+use origins_sync::slots::{Counts, Reclaim, Slots, Taken};
 
 use crate::cpu::{self, CpuIndex, without_interrupts};
 use crate::descriptors::{KERNEL_CODE, KERNEL_DATA, USER_CODE, USER_DATA};
@@ -106,7 +106,7 @@ const _: () = assert!(
     "the slots fill the region the kernel made tables for"
 );
 const _: () = assert!(
-    MAX_PAGES as u64 <= origin_sync::shootdown::MAX_LISTED_PAGES,
+    MAX_PAGES as u64 <= origins_sync::shootdown::MAX_LISTED_PAGES,
     "a stack's shootdown names its pages"
 );
 
@@ -170,7 +170,7 @@ pub(crate) fn grow(processors: usize) -> Growth {
     let base = region().base;
     match crate::vm::grow_stack_region(base, STACK_REGION_SIZE, size) {
         Ok(()) => {}
-        Err(origin_paging::MapError::OutOfMemory) => return short(true),
+        Err(origins_paging::MapError::OutOfMemory) => return short(true),
         Err(_) => return short(false),
     }
     match without_interrupts(|| REGION.grow((size / SLOT) as usize)) {
@@ -181,7 +181,7 @@ pub(crate) fn grow(processors: usize) -> Growth {
                 short_of_memory: false,
             }
         }
-        Err(origin_sync::slots::Grow::NoMemory) => short(true),
+        Err(origins_sync::slots::Grow::NoMemory) => short(true),
         _ => short(false),
     }
 }

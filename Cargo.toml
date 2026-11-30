@@ -1,4 +1,4 @@
-# Origin OS workspace (CLAUDE.md §81, task T4).
+# ORIGINS OS workspace (CLAUDE.md §81, task T4).
 #
 # Each artifact is built for its own target, so plain `cargo build` / `cargo test` at the
 # root only touch the host crates in `default-members`. Use the xtask for everything else.
@@ -92,18 +92,18 @@ edition = "2024"
 rust-version = "1.100.0"
 publish = false
 # No `version` here or in any member, on purpose: the release identity lives only in
-# `origin-version.toml` and reaches code through the generated `origin-version` crate
+# `origins-version.toml` and reaches code through the generated `origins-version` crate
 # (CLAUDE.md §62). `cargo xtask check` rejects a hand-written crate version.
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
-origin-version = { path = "runtime/version" }
-origin-acpi-tables = { path = "firmware/acpi/tables" }
-origin-spcr = { path = "firmware/acpi/spcr" }
-origin-aml = { path = "firmware/acpi/aml" }
-origin-boot-info = { path = "boot/info" }
-origin-crypto = { path = "security/crypto" }
-origin-random = { path = "security/random" }
+origins-version = { path = "runtime/version" }
+origins-acpi-tables = { path = "firmware/acpi/tables" }
+origins-spcr = { path = "firmware/acpi/spcr" }
+origins-aml = { path = "firmware/acpi/aml" }
+origins-boot-info = { path = "boot/info" }
+origins-crypto = { path = "security/crypto" }
+origins-random = { path = "security/random" }
 onbf-format = { path = "runtime/onbf/format" }
 onbf-merkle = { path = "runtime/onbf/merkle" }
 onbf-verify = { path = "runtime/onbf/verify" }
@@ -113,31 +113,31 @@ onbf-sign = { path = "developer-tools/onbf-sign" }
 unsafe_op_in_unsafe_fn = "deny"
 missing_debug_implementations = "warn"
 unreachable_pub = "warn"
-# `cfg(loom)`: `cargo xtask loom` builds `origin-sync`'s tests against Loom (CLAUDE.md §73), in a
+# `cfg(loom)`: `cargo xtask loom` builds `origins-sync`'s tests against Loom (CLAUDE.md §73), in a
 # scratch workspace of its own: nothing in this workspace depends on Loom.
 # `cfg(kani)`: Kani's proofs (CLAUDE.md §73; owner item 358, TASKS item 143), which only `cargo kani`
 # sets, in its own build under `target/kani`: the `#[cfg(kani)] mod proofs;` lines and the files they
 # name (`cargo xtask kani-gate`). Nothing a normal build makes holds any of it.
-# `cfg(origin_bench)`: the bench build of the loader and the kernel, with breadcrumbs on the
+# `cfg(origins_bench)`: the bench build of the loader and the kernel, with breadcrumbs on the
 # SPCR's UART (TASKS item 112). Only `cargo xtask bench-build` and `boot-bench` set it, into
 # `target/bench`; no image a normal build makes holds any of it (`cargo xtask check`, F1 and F2).
-# `cfg(origin_stack_measure)`: the loader's stack measured by paint before `ExitBootServices`
+# `cfg(origins_stack_measure)`: the loader's stack measured by paint before `ExitBootServices`
 # (TASKS item 127). Only `cargo xtask stack-depth` sets it, into `target/stack-measure`; no normal
 # or bench image holds any of it (the same F1 and F2).
-# `cfg(origin_bench_minimal)`: with `origin_bench`, the bench loader's minimal-program mode
+# `cfg(origins_bench_minimal)`: with `origins_bench`, the bench loader's minimal-program mode
 # (ADR-0002 Amendment 5; TASKS item 128). Only `cargo xtask bench-build --minimal` and
 # `boot-bench` set it, into `target/bench-minimal`; F1 holds its name as it holds the bench flag's.
-# `cfg(origin_bench_bisect)`: with `origin_bench`, the bench loader's bisection mode (ADR-0002
+# `cfg(origins_bench_bisect)`: with `origins_bench`, the bench loader's bisection mode (ADR-0002
 # Amendment 6; TASKS item 131). Only `cargo xtask bench-build --bisect` and `boot-bench` set it,
 # into `target/bench-bisect`; F1 holds its name the same way, and it is never set with
-# `origin_bench_minimal`.
-# `cfg(origin_bench_kernel)`: with `origin_bench`, the bench loader's kernel-entry mode (ADR-0002
+# `origins_bench_minimal`.
+# `cfg(origins_bench_kernel)`: with `origins_bench`, the bench loader's kernel-entry mode (ADR-0002
 # Amendment 7; TASKS item 133). Only `cargo xtask bench-build --kernel` and `boot-bench` set it,
 # into `target/bench-kernel`; F1 holds its name the same way, and it is never set with another mode.
-# `cfg(origin_stack_overflow)`: the kernel's stack-overflow boot (TASKS item 163; owner item 379).
+# `cfg(origins_stack_overflow)`: the kernel's stack-overflow boot (TASKS item 163; owner item 379).
 # Only `cargo xtask boot-stack-overflow` sets it, into `target/stack-overflow`; no normal image
 # holds any of it (F1 and F2, as for the bench flag).
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)', 'cfg(origin_bench)', 'cfg(origin_bench_minimal)', 'cfg(origin_bench_bisect)', 'cfg(origin_bench_kernel)', 'cfg(origin_stack_measure)', 'cfg(origin_stack_overflow)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)', 'cfg(origins_bench)', 'cfg(origins_bench_minimal)', 'cfg(origins_bench_bisect)', 'cfg(origins_bench_kernel)', 'cfg(origins_stack_measure)', 'cfg(origins_stack_overflow)'] }
 
 [workspace.lints.clippy]
 # CLAUDE.md §13 and final rule 5: every unsafe boundary documents its invariants.
@@ -163,7 +163,7 @@ codegen-units = 1
 # Hashing is the hot path of tests and of developer-mode boot verification; optimize it even
 # in dev and test builds. The code uses explicit wrapping arithmetic, so release and debug
 # semantics are identical.
-[profile.dev.package.origin-crypto]
+[profile.dev.package.origins-crypto]
 opt-level = 3
 
 [profile.dev.package.onbf-merkle]

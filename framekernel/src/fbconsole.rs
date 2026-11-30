@@ -30,7 +30,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use origin_boot_info::{Framebuffer, FramebufferError};
+use origins_boot_info::{Framebuffer, FramebufferError};
 
 use crate::font;
 use crate::linequeue::LineQueue;
@@ -427,7 +427,7 @@ impl Painting {
 
 /// What a backlog shows in place of lines it had no room for.
 const LOST_NOTICE: &[u8] =
-    b"origin-kernel: console: the screen fell behind; some lines are on the UART only\n";
+    b"origins-kernel: console: the screen fell behind; some lines are on the UART only\n";
 
 /// Text the console has accepted and the screen has not shown yet, oldest first, and the
 /// character being painted. The caller serializes everything; nothing here waits.
@@ -651,7 +651,7 @@ mod tests {
         s.clear(&cursor, &mut m);
         // The expected glyphs and the bar's column come from the text written, so the test holds
         // whatever it says (TASKS item 215).
-        let written: &[u8] = b"Origin";
+        let written: &[u8] = b"ORIGINS";
         s.write(&cursor, &mut m, written);
         // Each pixel of the characters at columns 0 and 3 is the glyph's or the background.
         for column in [0u32, 3] {

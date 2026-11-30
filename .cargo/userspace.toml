@@ -2,13 +2,13 @@
 #
 # Cargo never reads this file by itself: `cargo xtask` passes it with `--config` to the builds of
 # the ring-3 crates, and to nothing else. Its flags cannot go in `config.toml`: CI's host is
-# `x86_64-unknown-linux-gnu`, the triple Origin's userspace uses as a code generator, so a
+# `x86_64-unknown-linux-gnu`, the triple ORIGINS' userspace uses as a code generator, so a
 # `[target.x86_64-unknown-linux-gnu]` section there would put `panic=abort` and `rust-lld` on
 # every host build and test. Every ring-3 build names `--target x86_64-unknown-linux-gnu`, so
 # these flags reach the ring-3 crates and never the build scripts compiled for the host.
 #
 # The triple is a code generator only (§11): the hard-float System V ABI, with no Linux API.
-# Origin supplies `_start` and the `mem*` functions (`runtime/rt`).
+# ORIGINS supplies `_start` and the `mem*` functions (`runtime/rt`).
 [target.x86_64-unknown-linux-gnu]
 rustflags = [
     # ONBF §6.1.3: the baseline of every first-party image.
@@ -28,9 +28,9 @@ rustflags = [
     # (`.cargo/config.toml`). These come after rustc's own arguments, and in lld the last of
     # two opposing `-z` options wins.
     # No entry is named here. A program's is `_start`, the linker's own default, which
-    # `origin-rt` supplies; `onbf-pack carried` refuses a program whose entry is not in its code,
+    # `origins-rt` supplies; `onbf-pack carried` refuses a program whose entry is not in its code,
     # so one linked without it does not get as far as the kernel. A flag here would also reach
-    # `origin.core`, a library with no entry at all, and the linker warns of an entry it cannot
+    # `origins.core`, a library with no entry at all, and the linker warns of an entry it cannot
     # find; and since these flags come after a package's own on the compiler's command line, no
     # image could then name another entry (task S4-2).
     # No PT_INTERP: nothing loads these images but the kernel's launch path.

@@ -1,4 +1,4 @@
-# ADR-0006: OriginFS v0, the native filesystem on-disk format
+# ADR-0006: ORIGINSFS v0, the native filesystem on-disk format
 
 | | |
 |---|---|
@@ -6,21 +6,21 @@
 | Scope | The on-disk layout of the bring-up filesystem: the superblock, inodes, directories, and how a file's bytes are found. Read only. Writing, crash consistency and the rest of §40 belong to a successor format with its own ADR (F7). |
 | Requires | CLAUDE.md §39 (storage architecture, VFS), §40 (native filesystem requirements), §41 (filesystem correctness) |
 | Builds on | the block layer (a 4 KiB page cache over NVMe), GPT partitions, `onbf-merkle` (for a future integrity option) |
-| Evidence | `docs/research/2026-11-08-originfs-design.md` (v0 against §40 and §41, the alternatives, the NVMe durability contract); the host-tested builder, parser and soak in `framekernel::originfs` |
+| Evidence | `docs/research/2026-11-08-originsfs-design.md` (v0 against §40 and §41, the alternatives, the NVMe durability contract); the host-tested builder, parser and soak in `framekernel::originsfs` |
 
 ## Context
 
 M5 gave the kernel a block device (NVMe), partitions (GPT) and a page cache. The runtime and services (§44, §49) need a file namespace with real files on disk; the in-memory VFS (`framekernel::vfs`) is the interface, and an on-disk filesystem must plug in beneath it. CLAUDE.md §40 asks for an "independently authored, standards-informed filesystem design." This ADR fixes the smallest on-disk format that stores a directory tree and file contents, so a read-only mount can be built and tested now. Durable writes, journalling and snapshots belong to a successor format (F7).
 
-This is a format decision (§84). The owner accepted it on 2026-11-08; until then a parser and a builder were implemented and host-tested against the proposal, and the kernel did not mount OriginFS.
+This is a format decision (§84). The owner accepted it on 2026-11-08; until then a parser and a builder were implemented and host-tested against the proposal, and the kernel did not mount ORIGINSFS.
 
 ## Decisions
 
 ### F1. One 4 KiB block, little-endian, in a GPT partition
-The block size is 4096 bytes, matching the page cache, so one cache page is one filesystem block. All multi-byte fields are little-endian. A volume lives in a GPT partition of the Origin system or data type (the provisional type GUIDs of the test disk; §21 fixes the real ones). Block 0 of the partition is the superblock.
+The block size is 4096 bytes, matching the page cache, so one cache page is one filesystem block. All multi-byte fields are little-endian. A volume lives in a GPT partition of the ORIGINS system or data type (the provisional type GUIDs of the test disk; §21 fixes the real ones). Block 0 of the partition is the superblock.
 
 ### F2. The superblock (block 0)
-Fields: magic `"ORIGINFS"` (8 bytes), `version` (u32, 1), `block_size` (u32, 4096), `total_blocks` (u64), `inode_count` (u64), `inode_table_start` (u64, the first block of the inode table), `data_start` (u64, the first data block), `root_inode` (u32, normally 1; inode 0 is never used), and a CRC-32 over the first 60 bytes with the CRC field zeroed. A superblock whose magic, version, block size or CRC is wrong is refused.
+Fields: magic `"ORIGINSF"` (8 bytes), `version` (u32, 1), `block_size` (u32, 4096), `total_blocks` (u64), `inode_count` (u64), `inode_table_start` (u64, the first block of the inode table), `data_start` (u64, the first data block), `root_inode` (u32, normally 1; inode 0 is never used), and a CRC-32 over the first 60 bytes with the CRC field zeroed. A superblock whose magic, version, block size or CRC is wrong is refused.
 
 ### F3. Inodes (128 bytes each)
 An inode: `kind` (u16: 1 file, 2 directory), `_reserved` (u16), `links` (u32), `size` (u64, file length or directory byte length), `blocks` (u64, allocated blocks), 12 `direct` block pointers (u64 each) and one `single_indirect` block pointer (u64). That fills the 128 bytes: the only spare field is `_reserved`. A block pointer of 0 means "no block" (a hole reads as zeros). The single-indirect block holds `block_size / 8` = 512 further u64 pointers, so a file reaches `(12 + 512) × 4096` = about 2 MiB; a double-indirect pointer is a later revision. Inodes are packed `block_size / 128` = 32 per block, starting at `inode_table_start`; inode *n* is at table offset `n × 128`.
@@ -39,7 +39,7 @@ The research ledger found that v0 cannot grow into the filesystem §40 requires:
 
 ## Consequences
 
-- OriginFS sits beneath `framekernel::vfs`: the same operations (`resolve`, `read`, `list`, `stat`) back onto disk blocks instead of RAM nodes, once mounting is accepted.
+- ORIGINSFS sits beneath `framekernel::vfs`: the same operations (`resolve`, `read`, `list`, `stat`) back onto disk blocks instead of RAM nodes, once mounting is accepted.
 - The 2 MiB single-indirect limit is deliberate for v0. Because of F7 it is not extended: large files (§40) come with the successor format.
 - Integrity (§40) belongs to the successor format. The ledger's candidate keeps each block's checksum in its parent pointer, which v0's pointers have no room for.
 
@@ -65,7 +65,7 @@ None, because nothing has shipped and F7 keeps v0 out of every approved release.
 
 ## Evidence and comparisons
 
-The layout follows the classic Unix inode filesystem (the BSD FFS and Linux ext2 lineage): a superblock, a fixed inode table, direct and indirect block pointers, and linked directory entries with `rec_len`. These are conceptual references; no source is used (CLAUDE.md §3). The read path is proven by a host-tested builder and parser that round-trip a directory tree and file contents. The comparison with journalling, copy-on-write and the other alternatives, written after this design, is in `docs/research/2026-11-08-originfs-design.md`.
+The layout follows the classic Unix inode filesystem (the BSD FFS and Linux ext2 lineage): a superblock, a fixed inode table, direct and indirect block pointers, and linked directory entries with `rec_len`. These are conceptual references; no source is used (CLAUDE.md §3). The read path is proven by a host-tested builder and parser that round-trip a directory tree and file contents. The comparison with journalling, copy-on-write and the other alternatives, written after this design, is in `docs/research/2026-11-08-originsfs-design.md`.
 
 ## Questions for the owner (answered 2026-11-08: the recommended option for all four)
 

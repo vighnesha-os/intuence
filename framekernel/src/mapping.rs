@@ -18,7 +18,7 @@
 //!   interrupts) costs an interval of credit, and at most `burst` units can be spent ahead of
 //!   time. A change is priced before it runs and refused if the budget cannot pay.
 //! - **What a program chose and the kernel then looks something up by** goes through
-//!   `origin_frame::nospec` here, so that it stays in range on a path the processor took by
+//!   `origins_frame::nospec` here, so that it stays in range on a path the processor took by
 //!   guessing a check wrong (ADR-0017 Z9): a request's offset and length, which pick the
 //!   object's frames, and the address and length of a run of pages, which pick the page-table
 //!   entries an address space walks ([`check`], [`user_run`]).
@@ -26,12 +26,12 @@
 
 use alloc::vec::Vec;
 
-use origin_abi::{Error, map_access, map_flags};
-use origin_frame::nospec;
-use origin_frame::usercopy::{USER_END, USER_START};
+use origins_abi::{Error, map_access, map_flags};
+use origins_frame::nospec;
+use origins_frame::usercopy::{USER_END, USER_START};
 
 /// Bytes in a page (the definition's `page_size`).
-pub const PAGE: u64 = origin_abi::PAGE_SIZE;
+pub const PAGE: u64 = origins_abi::PAGE_SIZE;
 /// The most pages one shootdown covers: the framework's round of a change
 /// (`userspace::CHUNK`). Used only to price a change before it runs; what it actually cost is
 /// charged afterwards.
@@ -70,8 +70,8 @@ impl Allow {
     /// The rights a handle needs to map this.
     pub const fn needs(self) -> u32 {
         match self {
-            Self::Read => origin_abi::rights::READ,
-            Self::ReadWrite => origin_abi::rights::READ | origin_abi::rights::WRITE,
+            Self::Read => origins_abi::rights::READ,
+            Self::ReadWrite => origins_abi::rights::READ | origins_abi::rights::WRITE,
         }
     }
 
@@ -532,7 +532,7 @@ impl<T> Mappings<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use origin_abi::rights;
+    use origins_abi::rights;
 
     const RW: u32 = map_access::READ | map_access::WRITE;
     const ALL_RIGHTS: u32 = rights::MEMORY_OBJECT;

@@ -6,7 +6,7 @@
 //! lends them for the kernel's life: the firmware does not change them after boot. The FACS and
 //! the tables the FPDT points to, which it does change (the global lock; records rewritten on
 //! resume), are copied out with volatile reads through `firmware::copy` and never lent (the
-//! independent review's F2). Each is checked whole by `origin-acpi-tables`. One line each says
+//! independent review's F2). Each is checked whole by `origins-acpi-tables`. One line each says
 //! what the table is and what was found; a last line counts them and gives the verdict. Nothing
 //! the kernel does depends on these results yet: the tables it already uses are read where they
 //! always were (`acpi.rs`).
@@ -18,21 +18,21 @@
 use alloc::vec::Vec;
 use core::fmt::Write;
 
-use origin_acpi_tables::boot::{Fpdt, FpdtRecord, PerformanceKind, PerformanceTable};
-use origin_acpi_tables::census::{self, Class};
-use origin_acpi_tables::facs::Facs;
-use origin_acpi_tables::fadt::{Block, Fadt, Field};
-use origin_acpi_tables::header::{HEADER_LEN, Header};
-use origin_acpi_tables::madt::Madt;
-use origin_acpi_tables::srat::Srat;
-use origin_acpi_tables::{CHANGES_AFTER_BOOT, Error, Signature};
+use origins_acpi_tables::boot::{Fpdt, FpdtRecord, PerformanceKind, PerformanceTable};
+use origins_acpi_tables::census::{self, Class};
+use origins_acpi_tables::facs::Facs;
+use origins_acpi_tables::fadt::{Block, Fadt, Field};
+use origins_acpi_tables::header::{HEADER_LEN, Header};
+use origins_acpi_tables::madt::Madt;
+use origins_acpi_tables::srat::Srat;
+use origins_acpi_tables::{CHANGES_AFTER_BOOT, Error, Signature};
 
 use crate::acpi::{Changing, ChangingRanges};
 use crate::acpi_text::{Ascii, Refused, Sig, Whose};
-use origin_frame::reserved::Never;
+use origins_frame::reserved::Never;
 
 /// Where every line of the census starts.
-const LINE: &str = "origin-kernel: acpi: ";
+const LINE: &str = "origins-kernel: acpi: ";
 
 /// The most bytes the census copies of a firmware structure that changes after boot: the FACS
 /// (64 bytes in every version ACPI 6.6 gives) and the FPDT's tables, whose length is the space the
@@ -460,7 +460,7 @@ fn census_at(
         Error::new(
             Signature::new(sig),
             0,
-            origin_acpi_tables::ErrorKind::Signature {
+            origins_acpi_tables::ErrorKind::Signature {
                 found: header.signature,
             },
         )
@@ -826,7 +826,7 @@ mod tests {
         /// The lending registry's guard broken: what the census's live check must catch.
         guard_broken: bool,
         /// Done to the lending registry before the first lookup records what it located.
-        prepare: fn(&mut origin_frame::reserved::Lending),
+        prepare: fn(&mut origins_frame::reserved::Lending),
         /// The first lookup reads the FADT with its FACS pointer zeroed, so locates no FACS, with
         /// no gap to report (a test of the census's own finds, the review of TASKS item 71,
         /// T71-1).
@@ -912,7 +912,7 @@ mod tests {
             };
             let found = crate::acpi::changing_ranges(RSDP, &mut copy);
             let ranges: Vec<(u64, u64)> = found.ranges().iter().map(|&(_, b, e)| (b, e)).collect();
-            let mut registry = origin_frame::reserved::Lending::new();
+            let mut registry = origins_frame::reserved::Lending::new();
             (self.prepare)(&mut registry);
             let kept = registry.never_lend(&ranges);
             let mut fw = Memory {
@@ -934,7 +934,7 @@ mod tests {
         lent: Vec<u64>,
         changing: Option<(ChangingRanges, Never)>,
         /// The lending registry the kernel's lends go through, with the changing ranges in it.
-        registry: origin_frame::reserved::Lending,
+        registry: origins_frame::reserved::Lending,
         /// A lend the registry refused is still made: the guard broken, for a test.
         guard_broken: bool,
     }
@@ -1106,7 +1106,7 @@ mod tests {
 
         let mut m = Machine::new();
         m.prepare = |l| {
-            let full: Vec<(u64, u64)> = (0..origin_frame::reserved::NEVER_SLOTS as u64)
+            let full: Vec<(u64, u64)> = (0..origins_frame::reserved::NEVER_SLOTS as u64)
                 .map(|i| (NOWHERE + i * 0x100, NOWHERE + i * 0x100 + 8))
                 .collect();
             l.never_lend(&full);

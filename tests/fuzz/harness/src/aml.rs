@@ -1,4 +1,4 @@
-//! The AML interpreter (`origin-aml`; ACPI 6.6 chapter 20; ADR-0019 T1) on fuzzed definition
+//! The AML interpreter (`origins-aml`; ACPI 6.6 chapter 20; ADR-0019 T1) on fuzzed definition
 //! blocks, through a host of the harness's own.
 //!
 //! [`FuzzHost`] answers every request from a list of bytes the input carries: region reads,
@@ -14,7 +14,7 @@
 //! the device initialization walk and `_REG`.
 
 use arbitrary::{Result, Unstructured};
-use origin_aml::{
+use origins_aml::{
     BridgeBus, BufferAccess, Config, DefinitionBlock, Host, HostError, IntegerWidth, Interpreter,
     Limits, Node, RegionAccess, Report, Space, TableKey, Trace, Value,
 };

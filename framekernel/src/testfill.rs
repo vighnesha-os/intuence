@@ -8,7 +8,7 @@
 pub const PAGE: usize = 4096;
 
 /// The first 16 bytes of every filled page.
-pub const MAGIC: [u8; 16] = *b"ORIGIN TEST FILL";
+pub const MAGIC: [u8; 16] = *b"ORIGINS TESTFILL";
 
 /// The byte the fill puts at `offset` (below [`PAGE`]) of the page at physical address `page`
 /// (4 KiB aligned): [`MAGIC`], then the page's own address, then bytes that are never zero and

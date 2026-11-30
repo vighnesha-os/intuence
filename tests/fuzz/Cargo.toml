@@ -10,7 +10,7 @@
 # the inputs, plays the AML interpreter's host and judges each run. The harness does not
 # depend on libFuzzer, so its own tests and the seed writer run under plain `cargo test`.
 [package]
-name = "origin-fuzz"
+name = "origins-fuzz"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
@@ -20,7 +20,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "=0.4.13"
-origin-fuzz-harness = { path = "harness" }
+origins-fuzz-harness = { path = "harness" }
 
 [workspace]
 resolver = "3"
@@ -29,7 +29,7 @@ members = [".", "harness"]
 # As in the repository's workspace: hashing and signature verification dominate the
 # harness's own tests (`cargo test`), so they are optimized in test builds too. Fuzz builds
 # are release builds and are optimized throughout.
-[profile.dev.package.origin-crypto]
+[profile.dev.package.origins-crypto]
 opt-level = 3
 
 [profile.dev.package.onbf-merkle]

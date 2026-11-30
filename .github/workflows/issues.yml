@@ -7,7 +7,7 @@
 #   nothing.
 # - `apply` writes the plan, with the workflow's own token and `issues: write`, nothing more, and
 #   then reads GitHub back. It runs only once the owner has set the repository variable
-#   ORIGIN_ISSUES_APPLY to `true` (Settings, then Secrets and variables, then Actions, then
+#   ORIGINS_ISSUES_APPLY to `true` (Settings, then Secrets and variables, then Actions, then
 #   Variables), after reading `plan`'s output. Unsetting it stops the writes, with no change here.
 #   Nothing in the repository sets it. `apply` writes only while its commit is still `main`'s tip.
 # - Runs go one at a time, in order; a newer run waiting replaces an older one that waits.
@@ -56,9 +56,9 @@ jobs:
         run: cargo --locked xtask issues --plan-live
 
   apply:
-    name: apply (only with ORIGIN_ISSUES_APPLY)
+    name: apply (only with ORIGINS_ISSUES_APPLY)
     needs: plan
-    if: vars.ORIGIN_ISSUES_APPLY == 'true' && github.ref == 'refs/heads/main' && github.event.repository.fork == false
+    if: vars.ORIGINS_ISSUES_APPLY == 'true' && github.ref == 'refs/heads/main' && github.event.repository.fork == false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

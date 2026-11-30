@@ -2,7 +2,7 @@
 //! item 4, container cases), and exhaustive truncation, padding and bit-flip sweeps.
 //!
 //! The builder is test scaffolding, not `onbf-pack`. Content digests are real SHA-512 from
-//! `origin-crypto` (a dev-dependency only; the parser itself takes the hash from its
+//! `origins-crypto` (a dev-dependency only; the parser itself takes the hash from its
 //! caller).
 
 use crate::*;
@@ -103,7 +103,7 @@ pub(crate) fn align(x: usize, a: usize) -> usize {
 
 /// SHA-512 over the three content-digest ranges, in order (§4.5).
 pub(crate) fn sha512(parts: &[&[u8]; 3]) -> [u8; 64] {
-    let mut h = origin_crypto::Sha512::new();
+    let mut h = origins_crypto::Sha512::new();
     for part in parts {
         h.update(part);
     }
@@ -1198,7 +1198,7 @@ fn bit_flips_in_header_and_table_are_rejected_outside_free_fields() {
 // ------------------------------------------------------------------ the loader's order (ONBF-R1)
 
 pub(crate) fn sha256(bytes: &[u8]) -> [u8; 32] {
-    origin_crypto::Sha256::digest(bytes)
+    origins_crypto::Sha256::digest(bytes)
 }
 
 /// The test kernel image with a real KRN manifest and its true SHA-256 digest.

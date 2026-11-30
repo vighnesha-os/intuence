@@ -33,10 +33,10 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use core::sync::atomic::Ordering;
 
-use origin_abi::limits::DEADLINE_INFINITE;
-use origin_abi::{Error, OK, ObjectType, packet_kind, rights, signals, syscall as sys};
-use origin_frame::objref::ObjectRef;
-use origin_frame::proof_programs::{self, DATA, SCRIPT, STACK};
+use origins_abi::limits::DEADLINE_INFINITE;
+use origins_abi::{Error, OK, ObjectType, packet_kind, rights, signals, syscall as sys};
+use origins_frame::objref::ObjectRef;
+use origins_frame::proof_programs::{self, DATA, SCRIPT, STACK};
 
 use super::Arg::Imm;
 use super::{
@@ -550,7 +550,7 @@ fn run_rules(
     let Some((process, steps, packets)) = started(e, bsp) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: events: a rules process could not be set up{}",
+            "origins-kernel: events: a rules process could not be set up{}",
             verdict(false)
         );
         return failed;
@@ -566,14 +566,14 @@ fn run_rules(
     if let Some((i, number, got, want)) = first_wrong(&steps, &reports) {
         let _ = writeln!(
             com1,
-            "origin-kernel: events: the {name} rules process: step {i} (call {number:#x}) returned {got}, not {want}{}",
+            "origins-kernel: events: the {name} rules process: step {i} (call {number:#x}) returned {got}, not {want}{}",
             verdict(false)
         );
     }
     if let Some((key, seen)) = first_wrong_packet(&packets, &reports) {
         let _ = writeln!(
             com1,
-            "origin-kernel: events: the {name} rules process: the packet with key {key} was reported as {seen:x?}{}",
+            "origins-kernel: events: the {name} rules process: the packet with key {key} was reported as {seen:x?}{}",
             verdict(false)
         );
     }
@@ -597,20 +597,20 @@ fn rules(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     let rest = first.rest && second.rest && third.rest;
     let _ = writeln!(
         com1,
-        "origin-kernel: events: an event starts with nothing raised; object_signal raises and clears SIGNALED, a signal in both masks ends set, and wait_one sees each state: {events}; a mask with another signal, a handle without signal and a bad pointer are refused: {events}"
+        "origins-kernel: events: an event starts with nothing raised; object_signal raises and clears SIGNALED, a signal in both masks ends set, and wait_one sees each state: {events}; a mask with another signal, a handle without signal and a bad pointer are refused: {events}"
     );
     let _ = writeln!(
         com1,
-        "origin-kernel: ports: a binding on an event and on a channel end becomes one packet when its signal is raised, at once if it already is, twice if made twice, in the order queued: {deliver}; each packet is what was bound and seen: {packets}"
+        "origins-kernel: ports: a binding on an event and on a channel end becomes one packet when its signal is raised, at once if it already is, twice if made twice, in the order queued: {deliver}; each packet is what was bound and seen: {packets}"
     );
     let _ = writeln!(
         com1,
-        "origin-kernel: ports: port_cancel removes an armed binding and a queued packet silently, then not_found: {explicit}; closing the handle a binding was made through queues one canceled packet, another duplicate's close cancels nothing, a move cancels, and a queued signal packet stays with nothing after it: {implicit}"
+        "origins-kernel: ports: port_cancel removes an armed binding and a queued packet silently, then not_found: {explicit}; closing the handle a binding was made through queues one canceled packet, another duplicate's close cancels nothing, a move cancels, and a queued signal packet stays with nothing after it: {implicit}"
     );
     let ok = events && deliver && explicit && implicit && hostile && quotas && packets && rest;
     let _ = writeln!(
         com1,
-        "origin-kernel: ports: hostile binds, waits and cancels are refused in D5's order, and a port cannot be waited on: {hostile}; events, ports and bindings stop at their quotas, and closing a port gives back its bindings' charges: {quotas}; every other call returned what it must, and the three processes ended: {rest}{}",
+        "origins-kernel: ports: hostile binds, waits and cancels are refused in D5's order, and a port cannot be waited on: {hostile}; events, ports and bindings stop at their quotas, and closing a port gives back its bindings' charges: {quotas}; every other call returned what it must, and the three processes ended: {rest}{}",
         verdict(ok)
     );
     ok
@@ -634,7 +634,7 @@ fn no_quota(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
         && statuses_right(&steps, &process.reports());
     let _ = writeln!(
         com1,
-        "origin-kernel: ports: a process given no quota can make no event and no port: {ok}{}",
+        "origins-kernel: ports: a process given no quota can make no event and no port: {ok}{}",
         verdict(ok)
     );
     ok
@@ -647,7 +647,7 @@ fn canceled_wait(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u
     let set_up = |com1: &mut Console| {
         let _ = writeln!(
             com1,
-            "origin-kernel: ports: the canceled wait's process could not be set up{}",
+            "origins-kernel: ports: the canceled wait's process could not be set up{}",
             verdict(false)
         );
         false
@@ -705,7 +705,7 @@ fn canceled_wait(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u
     let ok = in_wait && ended && reports == wanted;
     let _ = writeln!(
         com1,
-        "origin-kernel: ports: a thread in port_wait through a handle another thread closes ends canceled, while a duplicate keeps the port open and empty: {ok}{}",
+        "origins-kernel: ports: a thread in port_wait through a handle another thread closes ends canceled, while a duplicate keeps the port open and empty: {ok}{}",
         verdict(ok)
     );
     ok
@@ -781,7 +781,7 @@ fn binder_exits(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
         && held_after_read == 0;
     let _ = writeln!(
         com1,
-        "origin-kernel: ports: a binder that exits while another process holds the port leaves its 2 bindings as canceled packets, still charged to it ({held_after_exit} after its exit, {held_after_read} once the holder read them): {ok}{}",
+        "origins-kernel: ports: a binder that exits while another process holds the port leaves its 2 bindings as canceled packets, still charged to it ({held_after_exit} after its exit, {held_after_read} once the holder read them): {ok}{}",
         verdict(ok)
     );
     ok
@@ -852,7 +852,7 @@ fn round_trips(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64
         && statuses_right(&s_steps, &sp_.reports());
     let _ = writeln!(
         com1,
-        "origin-kernel: ports: {ROUNDS} round trips by two processes started on {} and {}, each a signal, a port_wait and a fresh bind on either side, took {} us each (QEMU, through the script interpreter, no budget): {ok}{}",
+        "origins-kernel: ports: {ROUNDS} round trips by two processes started on {} and {}, each a signal, a port_wait and a fresh bind on either side, took {} us each (QEMU, through the script interpreter, no budget): {ok}{}",
         bsp.named(),
         far.named(),
         took / ROUNDS / 1000,
@@ -918,7 +918,7 @@ fn kernel_costs(com1: &mut Console) -> bool {
     let ok = ok && none_held;
     let _ = writeln!(
         com1,
-        "origin-kernel: ports: a bind, a signal that delivers it, a take and a clear took {} ns together (QEMU, the kernel's own calls, {TIMES} times, no budget): {ok}{}",
+        "origins-kernel: ports: a bind, a signal that delivers it, a take and a clear took {} ns together (QEMU, the kernel's own calls, {TIMES} times, no budget): {ok}{}",
         took / TIMES,
         verdict(ok)
     );
@@ -956,7 +956,7 @@ pub(crate) fn prove_events_ports(
     let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
     let _ = writeln!(
         com1,
-        "origin-kernel: ports: every process, event, port, binding and packet of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        "origins-kernel: ports: every process, event, port, binding and packet of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         verdict(back)
     );
     rules && none && canceled && exits && trips && costs && back
@@ -975,7 +975,7 @@ pub(crate) fn prove_user_clock(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -
     let fail = |com1: &mut Console| {
         let _ = writeln!(
             com1,
-            "origin-kernel: clock: the reading process could not be set up: user clock failed"
+            "origins-kernel: clock: the reading process could not be set up: user clock failed"
         );
         false
     };
@@ -1024,7 +1024,7 @@ pub(crate) fn prove_user_clock(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -
     let ok = ended && statuses && complete && ordered && inside && after_deadline;
     let _ = writeln!(
         com1,
-        "origin-kernel: clock: {READS} reads from ring 3 never went back: {ordered}; each lies between the kernel's readings before and after: {inside}; a wait to a deadline on the same clock ended after it: {after_deadline}; a bad out pointer is fault: {statuses}; one read every {per_read} ns (QEMU, through the script interpreter){}",
+        "origins-kernel: clock: {READS} reads from ring 3 never went back: {ordered}; each lies between the kernel's readings before and after: {inside}; a wait to a deadline on the same clock ended after it: {after_deadline}; a bad out pointer is fault: {statuses}; one read every {per_read} ns (QEMU, through the script interpreter){}",
         if ok { "" } else { ": user clock failed" }
     );
     ok

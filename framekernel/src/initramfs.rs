@@ -151,7 +151,7 @@ mod tests {
         let archive = ustar_archive(&[
             ("hello.txt", typeflag::REGULAR, b"hi\n"),
             ("etc/", typeflag::DIRECTORY, b""),
-            ("etc/hostname", typeflag::REGULAR, b"origin\n"),
+            ("etc/hostname", typeflag::REGULAR, b"origins\n"),
             // A file whose parent directories are not listed in the archive.
             ("usr/bin/tool", typeflag::REGULAR, b"ELF..."),
         ]);
@@ -160,7 +160,7 @@ mod tests {
         assert_eq!(n, 4);
 
         assert_eq!(read(&vfs, "/hello.txt"), b"hi\n");
-        assert_eq!(read(&vfs, "/etc/hostname"), b"origin\n");
+        assert_eq!(read(&vfs, "/etc/hostname"), b"origins\n");
         assert_eq!(read(&vfs, "/usr/bin/tool"), b"ELF...");
         // The implicit parents exist as directories.
         assert!(vfs.list("/usr").unwrap().contains(&String::from("bin")));
@@ -195,7 +195,7 @@ mod tests {
         let archive = ustar_archive(&[
             ("./", typeflag::DIRECTORY, b""),
             ("./etc/", typeflag::DIRECTORY, b""),
-            ("./etc/hostname", typeflag::REGULAR, b"origin\n"),
+            ("./etc/hostname", typeflag::REGULAR, b"origins\n"),
             ("./hello.txt", typeflag::REGULAR, b"hi\n"),
         ]);
         let mut vfs = Vfs::new(1 << 20, 100);
@@ -204,7 +204,7 @@ mod tests {
             Ok(3),
             "the `./` root is a no-op"
         );
-        assert_eq!(read(&vfs, "/etc/hostname"), b"origin\n");
+        assert_eq!(read(&vfs, "/etc/hostname"), b"origins\n");
         assert_eq!(read(&vfs, "/hello.txt"), b"hi\n");
 
         // A bare `.` is the root too, whichever type flag it carries.
@@ -245,7 +245,7 @@ mod tests {
         let base = ustar_archive(&[
             ("hello.txt", typeflag::REGULAR, b"hi\n"),
             ("etc/", typeflag::DIRECTORY, b""),
-            ("etc/hostname", typeflag::REGULAR, b"origin\n"),
+            ("etc/hostname", typeflag::REGULAR, b"origins\n"),
             ("usr/bin/tool", typeflag::REGULAR, &alloc::vec![9u8; 900]),
             ("a/b", typeflag::SYMLINK, b""),
         ]);

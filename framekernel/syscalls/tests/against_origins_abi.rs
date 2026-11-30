@@ -1,28 +1,28 @@
-//! The generated values against `origin-abi`'s (ADR-0011 N14).
+//! The generated values against `origins-abi`'s (ADR-0011 N14).
 //!
-//! The kernel takes its call table and statuses from the definition. `origin-abi` keeps its public
+//! The kernel takes its call table and statuses from the definition. `origins-abi` keeps its public
 //! items for what still uses them, the layers below the system-call boundary and the ring-3 proof
 //! programs, so the two must stay equal. Moving the call numbers out of the stable crate waits for
 //! step 4.
 
 use std::cell::Cell;
 
-use origin_syscalls::oidl_rt as rt;
-use origin_syscalls::origin_kernel::kernel::server::{self, Calls, number};
-use origin_syscalls::origin_kernel::types as generated;
+use origins_syscalls::oidl_rt as rt;
+use origins_syscalls::origins_kernel::kernel::server::{self, Calls, number};
+use origins_syscalls::origins_kernel::types as generated;
 
 #[test]
 fn the_statuses_are_the_same() {
-    assert_eq!(generated::OK, origin_abi::OK);
-    assert_eq!(generated::Error::ALL.len(), origin_abi::Error::ALL.len());
-    for (ours, theirs) in generated::Error::ALL.iter().zip(origin_abi::Error::ALL) {
+    assert_eq!(generated::OK, origins_abi::OK);
+    assert_eq!(generated::Error::ALL.len(), origins_abi::Error::ALL.len());
+    for (ours, theirs) in generated::Error::ALL.iter().zip(origins_abi::Error::ALL) {
         assert_eq!(ours.raw(), theirs.raw());
         assert_eq!(ours.name(), theirs.name());
     }
     for raw in -20..=5 {
         assert_eq!(
             generated::status_name(raw),
-            origin_abi::status_name(raw),
+            origins_abi::status_name(raw),
             "status {raw}"
         );
     }
@@ -31,7 +31,7 @@ fn the_statuses_are_the_same() {
 #[test]
 fn the_rights_are_the_same() {
     use generated::Rights as R;
-    use origin_abi::rights as abi;
+    use origins_abi::rights as abi;
     for (ours, theirs) in [
         (R::READ, abi::READ),
         (R::WRITE, abi::WRITE),
@@ -52,7 +52,7 @@ fn the_rights_are_the_same() {
 #[test]
 fn the_signals_are_the_same() {
     use generated::Signals as S;
-    use origin_abi::signals as abi;
+    use origins_abi::signals as abi;
     for (ours, theirs) in [
         (S::READABLE, abi::READABLE),
         (S::WRITABLE, abi::WRITABLE),
@@ -68,7 +68,7 @@ fn the_signals_are_the_same() {
 #[test]
 fn the_object_types_are_the_same() {
     use generated::ObjectType as O;
-    use origin_abi::ObjectType as Abi;
+    use origins_abi::ObjectType as Abi;
     let pairs = [
         (O::Process, Abi::Process),
         (O::Thread, Abi::Thread),
@@ -86,7 +86,7 @@ fn the_object_types_are_the_same() {
 
 #[test]
 fn the_call_numbers_are_the_same() {
-    use origin_abi::syscall as abi;
+    use origins_abi::syscall as abi;
     let pairs = [
         (number::THREAD_EXIT, abi::THREAD_EXIT),
         (number::DEBUG_REPORT, abi::DEBUG_REPORT),
@@ -117,8 +117,8 @@ fn the_call_numbers_are_the_same() {
 
 #[test]
 fn the_start_record_is_the_same() {
-    use origin_abi::start;
-    use origin_abi::start::role;
+    use origins_abi::start;
+    use origins_abi::start::role;
     type Header = generated::StartHeader;
     type Entry = generated::StartEntry;
     // The hand-written codec writes the layout the definition states (ADR-0005 C4).
@@ -149,13 +149,13 @@ fn the_start_record_is_the_same() {
         (start::ENTRY, Entry::HANDLE_AT, Entry::ROLE_AT),
         (24, 0, 16)
     );
-    // An entry as origin-abi's codec writes it is the entry the generated decoder reads, all 64
+    // An entry as origins-abi's codec writes it is the entry the generated decoder reads, all 64
     // bits of its handle included; the generated decoder refuses a padding byte that is not zero,
-    // as origin-abi's does.
+    // as origins-abi's does.
     let entry = start::Entry {
         handle: 0xFEDC_BA98_7654_3210,
-        object_type: origin_abi::ObjectType::Channel as u32,
-        rights: origin_abi::rights::CHANNEL,
+        object_type: origins_abi::ObjectType::Channel as u32,
+        rights: origins_abi::rights::CHANNEL,
         role: role::BOOTSTRAP,
     };
     let mut record = [0u8; 128];
@@ -187,7 +187,7 @@ fn the_start_record_is_the_same() {
         whole[start::HEADER + byte] = 1;
         assert!(
             start::decode(&whole[..size]).is_err(),
-            "origin-abi, byte {byte}"
+            "origins-abi, byte {byte}"
         );
     }
     assert_eq!(generated::START_MAX_BYTES as usize, start::MAX_SIZE);
@@ -203,14 +203,14 @@ fn the_start_record_is_the_same() {
     );
     assert_eq!(
         generated::PROCESS_RIGHTS.bits(),
-        origin_abi::rights::PROCESS
+        origins_abi::rights::PROCESS
     );
-    assert_eq!(generated::THREAD_RIGHTS.bits(), origin_abi::rights::THREAD);
+    assert_eq!(generated::THREAD_RIGHTS.bits(), origins_abi::rights::THREAD);
 }
 
 #[test]
 fn the_limits_layouts_and_version_are_the_same() {
-    use origin_abi::limits as abi;
+    use origins_abi::limits as abi;
     assert_eq!(
         generated::MAX_MESSAGE_BYTES as usize,
         abi::MAX_MESSAGE_BYTES
@@ -220,34 +220,34 @@ fn the_limits_layouts_and_version_are_the_same() {
         abi::MAX_MESSAGE_HANDLES
     );
     assert_eq!(generated::DEADLINE_INFINITE, abi::DEADLINE_INFINITE);
-    assert_eq!(generated::ReadSizes::SIZE, origin_abi::read_sizes::SIZE);
+    assert_eq!(generated::ReadSizes::SIZE, origins_abi::read_sizes::SIZE);
     assert_eq!(
         generated::ReadSizes::SIZE_AT,
-        origin_abi::read_sizes::SIZE_AT
+        origins_abi::read_sizes::SIZE_AT
     );
     assert_eq!(
         generated::ReadSizes::BYTES_AT,
-        origin_abi::read_sizes::BYTES_AT
+        origins_abi::read_sizes::BYTES_AT
     );
     assert_eq!(
         generated::ReadSizes::HANDLES_AT,
-        origin_abi::read_sizes::HANDLES_AT
+        origins_abi::read_sizes::HANDLES_AT
     );
     assert_eq!(
         generated::ReadSizes::BASE_SIZE,
-        origin_abi::read_sizes::BASE_SIZE
+        origins_abi::read_sizes::BASE_SIZE
     );
     assert_eq!(
         generated::ReadSizes::SENDER_PROCESS_AT,
-        origin_abi::read_sizes::SENDER_PROCESS_AT
+        origins_abi::read_sizes::SENDER_PROCESS_AT
     );
     assert_eq!(
         generated::ReadSizes::SENDER_PRINCIPAL_AT,
-        origin_abi::read_sizes::SENDER_PRINCIPAL_AT
+        origins_abi::read_sizes::SENDER_PRINCIPAL_AT
     );
     // The record `channel_read` writes for each handle (ADR-0005 B3): 16 bytes since E1, the
     // handle a `u64` first (task S4-0).
-    assert_eq!(origin_abi::received_handle::SIZE, 16);
+    assert_eq!(origins_abi::received_handle::SIZE, 16);
     assert_eq!(generated::ReceivedHandle::OBJECT_TYPE_AT, 8);
     let record = generated::ReceivedHandle {
         handle: 0x0123_4567_89AB_CDEF,
@@ -256,7 +256,7 @@ fn the_limits_layouts_and_version_are_the_same() {
     };
     let mut bytes = [0u8; 16];
     <generated::ReceivedHandle as rt::Fixed>::write(record, &mut bytes).expect("encode");
-    let at = origin_abi::received_handle::HANDLE_AT;
+    let at = origins_abi::received_handle::HANDLE_AT;
     assert_eq!(
         u64::from_le_bytes(bytes[at..at + 8].try_into().expect("8 bytes")),
         0x0123_4567_89AB_CDEF
@@ -267,26 +267,26 @@ fn the_limits_layouts_and_version_are_the_same() {
     );
     assert_eq!(
         <generated::ReceivedHandle as rt::Fixed>::SIZE,
-        origin_abi::received_handle::SIZE
+        origins_abi::received_handle::SIZE
     );
     assert_eq!(
         generated::ReceivedHandle::HANDLE_AT,
-        origin_abi::received_handle::HANDLE_AT
+        origins_abi::received_handle::HANDLE_AT
     );
     assert_eq!(
         generated::ReceivedHandle::OBJECT_TYPE_AT,
-        origin_abi::received_handle::OBJECT_TYPE_AT
+        origins_abi::received_handle::OBJECT_TYPE_AT
     );
     assert_eq!(
         generated::ReceivedHandle::RIGHTS_AT,
-        origin_abi::received_handle::RIGHTS_AT
+        origins_abi::received_handle::RIGHTS_AT
     );
-    assert_eq!(generated::VERSION, origin_abi::ABI_VERSION);
-    assert_eq!(rt::Handle::INVALID.to_abi(), origin_abi::INVALID_HANDLE);
+    assert_eq!(generated::VERSION, origins_abi::ABI_VERSION);
+    assert_eq!(rt::Handle::INVALID.to_abi(), origins_abi::INVALID_HANDLE);
     for raw in 0..=u8::MAX {
         assert_eq!(
             rt::decode_bool(raw),
-            origin_abi::decode_bool(raw),
+            origins_abi::decode_bool(raw),
             "byte {raw:#x}"
         );
     }
@@ -295,9 +295,9 @@ fn the_limits_layouts_and_version_are_the_same() {
 /// Events and ports (ADR-0005 C9, C10, Amendment 7 F1 and F6): their rights and the packet.
 #[test]
 fn events_and_ports_are_the_same() {
-    use origin_abi::{packet_kind, port_packet};
-    assert_eq!(generated::EVENT_RIGHTS.bits(), origin_abi::rights::EVENT);
-    assert_eq!(generated::PORT_RIGHTS.bits(), origin_abi::rights::PORT);
+    use origins_abi::{packet_kind, port_packet};
+    assert_eq!(generated::EVENT_RIGHTS.bits(), origins_abi::rights::EVENT);
+    assert_eq!(generated::PORT_RIGHTS.bits(), origins_abi::rights::PORT);
     assert_eq!(
         <generated::PortPacket as rt::Fixed>::SIZE,
         port_packet::SIZE
@@ -325,12 +325,12 @@ fn events_and_ports_are_the_same() {
 /// Memory objects (ADR-0005 C6-C8): their rights, bits, page size and request layouts.
 #[test]
 fn memory_objects_are_the_same() {
-    use origin_abi::{map_access, map_flags, map_request, object_request};
+    use origins_abi::{map_access, map_flags, map_request, object_request};
     assert_eq!(
         generated::MEMORY_OBJECT_RIGHTS.bits(),
-        origin_abi::rights::MEMORY_OBJECT
+        origins_abi::rights::MEMORY_OBJECT
     );
-    assert_eq!(generated::PAGE_SIZE, origin_abi::PAGE_SIZE);
+    assert_eq!(generated::PAGE_SIZE, origins_abi::PAGE_SIZE);
     assert_eq!(generated::MapAccess::READ.bits(), map_access::READ);
     assert_eq!(generated::MapAccess::WRITE.bits(), map_access::WRITE);
     assert_eq!(generated::MapAccess::EXECUTE.bits(), map_access::EXECUTE);

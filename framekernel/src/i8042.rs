@@ -15,7 +15,7 @@
 
 use core::fmt::Write;
 
-use origin_frame::port::PortRange;
+use origins_frame::port::PortRange;
 
 use crate::console::Console;
 
@@ -114,7 +114,7 @@ pub(crate) fn init(com1: &mut Console, rsdp: u64) -> bool {
     if fadt.is_some_and(|f| f.i8042 == Some(false)) {
         let _ = writeln!(
             com1,
-            "origin-kernel: i8042: the FADT says this platform has none"
+            "origins-kernel: i8042: the FADT says this platform has none"
         );
         return true;
     }
@@ -124,7 +124,7 @@ pub(crate) fn init(com1: &mut Console, rsdp: u64) -> bool {
     else {
         let _ = writeln!(
             com1,
-            "origin-kernel: i8042: its ports are not available: i8042 failed"
+            "origins-kernel: i8042: its ports are not available: i8042 failed"
         );
         return false;
     };
@@ -153,7 +153,7 @@ pub(crate) fn init(com1: &mut Console, rsdp: u64) -> bool {
     let ok = self_test == Some(0x55) && port_test == Some(0x00);
     let _ = writeln!(
         com1,
-        "origin-kernel: i8042: config {config:#04x}; self-test {} (want 0x55), keyboard port test {} (want 0x00){}",
+        "origins-kernel: i8042: config {config:#04x}; self-test {} (want 0x55), keyboard port test {} (want 0x00){}",
         byte(self_test),
         byte(port_test),
         if ok { "" } else { ": i8042 failed" }

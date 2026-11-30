@@ -1,6 +1,6 @@
 [package]
 name = "onbf-second"
-description = "Origin OS, host only: ONBF's second parser, written from docs/spec/ONBF.md and its errata alone by a session that never read onbf-format (ONBF §13 item 6; TASKS item 164)"
+description = "ORIGINS OS, host only: ONBF's second parser, written from docs/spec/ONBF.md and its errata alone by a session that never read onbf-format (ONBF §13 item 6; TASKS item 164)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

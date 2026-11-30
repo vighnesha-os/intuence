@@ -1,10 +1,10 @@
-# NIST ACVP vectors: ML-DSA sigVer, revision FIPS204, for origin-crypto's known-answer tests.
+# NIST ACVP vectors: ML-DSA sigVer, revision FIPS204, for origins-crypto's known-answer tests.
 # Source: https://github.com/usnistgov/ACVP-Server commit 975de31eb83d87039ec88934fdc47d8c312b892d (v1.1.0.43),
 #   gen-val/json-files/ML-DSA-sigVer-FIPS204/internalProjection.json
 #   SHA-256 47cdd6314c7f746d02421ffcba89d4dbc7bb875ac49e07a029fdfc26fba55437, 4533178 bytes, vsId 42, isSample False.
-# Changed by Origin OS on 2026-11-08: converted from JSON to these lines by
+# Changed by ORIGINS OS on 2026-11-08: converted from JSON to these lines by
 #   security/crypto/tools/convert_kat_vectors.py, keeping only the vectors that apply to
-#   origin-crypto; hex is lower-case and the empty string is `-`. Acknowledgement to NIST
+#   origins-crypto; hex is lower-case and the empty string is `-`. Acknowledgement to NIST
 #   as the source, and NIST's notice: NOTICE.md beside this file.
 # Host-only test data; never part of the shipping runtime (CLAUDE.md §5).
 #

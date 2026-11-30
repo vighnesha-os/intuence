@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | **Accepted** by the owner on 2026-11-12, as proposed, with the recommended answer to each of the nine questions at the end (decision sheet items 238 to 246; CLAUDE.md §18). The owner's answer was "Accept all 9", in the coordinating session, to the list the architecture-review session wrote on the owner's "Yes, write them". **Nothing is built:** there is no budgets file, no ledger and no gate yet. **No figure is measured here, and no human has reviewed it.** |
-| Decides | What "zero performance trade-offs" means for Origin, which the owner asked on 2026-11-12, and how every design decision states and records what it costs. It gives decision item 115 (finding 10 of `docs/engineering/DESIGN_REVIEW_2026-11-10.md`; TASKS item 26) its place in the order of work |
+| Decides | What "zero performance trade-offs" means for ORIGINS, which the owner asked on 2026-11-12, and how every design decision states and records what it costs. It gives decision item 115 (finding 10 of `docs/engineering/DESIGN_REVIEW_2026-11-10.md`; TASKS item 26) its place in the order of work |
 | Requires | CLAUDE.md P0, P1, §1 (roles 16, 23 and 36; "Establish performance budgets before measurement", "Measure reproducibly", "Use appropriate distributions", "Report verified completion"), §2, §18, §30, §53, §66, §74, §79; rules 16, 21, 22, 30, 35 and 40 |
 | Performance cost | None, by construction: this ADR changes documents and, with V8, one gate on the build host. It adds nothing to any image |
 | Code | None changed. V8's gate would add to `developer-tools/xtask` |
@@ -34,7 +34,7 @@ What can be met is narrower, and it can be checked: that no cost is paid without
 
 ### V1. No avoidable cost
 
-Origin reads "zero performance trade-offs" as "no avoidable cost". Performance is given up only where all three hold:
+ORIGINS reads "zero performance trade-offs" as "no avoidable cost". Performance is given up only where all three hold:
 
 1. a P0 invariant, a rule of CLAUDE.md or an accepted ADR needs it;
 2. no design we know gives the same result for less;
@@ -121,7 +121,7 @@ ADR-0001 to ADR-0017 are not edited. The ledger lists each of them, with its row
 
 Until a figure comes from declared hardware, the most a document says is "no known avoidable cost; unmeasured on a real processor".
 
-- "Zero-cost", "zero overhead" and "zero performance trade-offs" are not said of Origin as a whole.
+- "Zero-cost", "zero overhead" and "zero performance trade-offs" are not said of ORIGINS as a whole.
 - One mechanism may be called "no cost by construction", with its reason.
 - A rented server's figures are bench figures (decision item 233).
 
@@ -142,7 +142,7 @@ Read on `main` at `04ec842` on 2026-11-12. Nothing here is measured.
 | Alternative | For | Against |
 |---|---|---|
 | Adopt literal zero: no protection may cost time | It is what the words say | It cannot be met with P0 first, and it would need §2 and rule 16 to change. It would also invite calling a cost zero without measuring it |
-| Change nothing: keep each ADR's Trade-offs in prose | No new work | Nobody can say what Origin pays in total, or which cost is the largest, or whether any was looked at twice. ADR-0017's largest cost would stay a sentence |
+| Change nothing: keep each ADR's Trade-offs in prose | No new work | Nobody can say what ORIGINS pays in total, or which cost is the largest, or whether any was looked at twice. ADR-0017's largest cost would stay a sentence |
 | A build switch that turns protections off, for measuring | One build, easy to compare | The switch would be in the tree and one mistake from a release. Role 16 accepts no weakened invariant for convenience. A scripted edit to a copy measures the same thing and leaves nothing behind |
 | Fail CI on a figure now | Regressions are caught early | CI's runners are shared guests with no declared hardware. A threshold there would fail on noise, and decision item 115 already leaves thresholds until declared hardware exists |
 | Put the rule into CLAUDE.md now | Every session reads the directive first | The directive already carries what the rule rests on, and V8's gate reaches every later ADR. A revision for this alone would cost a full pass of the requirements matrix |

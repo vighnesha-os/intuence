@@ -1,13 +1,13 @@
 //! Boot proofs of the address spaces (CLAUDE.md §28, §29; ADR-0004 H2; ADR-0013; N14 step 3,
-//! S3-5a). The mechanism is the framework's (`origin_frame::userspace`, `origin_frame::vm`).
+//! S3-5a). The mechanism is the framework's (`origins_frame::userspace`, `origins_frame::vm`).
 #![forbid(unsafe_code)]
 
 use alloc::vec::Vec;
 use core::fmt::Write;
 
-use origin_frame::objref::ObjectRef;
-use origin_frame::userspace::{Change, ChangeError, SharedFrame, UserFrame, UserSpace};
-use origin_frame::vm::{self, KernelProbe};
+use origins_frame::objref::ObjectRef;
+use origins_frame::userspace::{Change, ChangeError, SharedFrame, UserFrame, UserSpace};
+use origins_frame::vm::{self, KernelProbe};
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex, Probe};
@@ -244,7 +244,7 @@ fn on_which(far: CpuIndex, bsp: CpuIndex) -> &'static str {
 /// What the change should have cost: one page, one shootdown, and one interrupt if the
 /// program runs elsewhere.
 fn cost_right(
-    change: Result<Change, origin_frame::userspace::ChangeError>,
+    change: Result<Change, origins_frame::userspace::ChangeError>,
     far: CpuIndex,
     bsp: CpuIndex,
 ) -> bool {
@@ -286,7 +286,7 @@ fn unmap_before_reuse(com1: &mut Console, far: CpuIndex, bsp: CpuIndex, tsc_hz: 
     let right = free && planted && faulted && !saw && cost_right(cost, far, bsp);
     let _ = writeln!(
         com1,
-        "origin-kernel: address spaces: a page unmapped under a running thread on {}: frame free when the unmap returned: {free}; reused with a secret: {planted}; the thread faulted at {DATA:#x} (#PF error 0x4): {faulted}; it read the secret: {saw}; {cost:?}{}",
+        "origins-kernel: address spaces: a page unmapped under a running thread on {}: frame free when the unmap returned: {free}; reused with a secret: {planted}; the thread faulted at {DATA:#x} (#PF error 0x4): {faulted}; it read the secret: {saw}; {cost:?}{}",
         on_which(far, bsp),
         verdict(right)
     );
@@ -312,7 +312,7 @@ fn a_mapped_reader_sees_the_secret(com1: &mut Console, far: CpuIndex, tsc_hz: u6
         && subject.last_report() == Some(u64::from(SAW_THE_SECRET));
     let _ = writeln!(
         com1,
-        "origin-kernel: address spaces: control: a thread whose page is still mapped reads the same secret: {right}{}",
+        "origins-kernel: address spaces: control: a thread whose page is still mapped reads the same secret: {right}{}",
         verdict(right)
     );
     right
@@ -344,7 +344,7 @@ fn protect_stops_a_writer(com1: &mut Console, far: CpuIndex, bsp: CpuIndex, tsc_
     let right = faulted && readable && cost_right(cost, far, bsp);
     let _ = writeln!(
         com1,
-        "origin-kernel: address spaces: a page made read-only under a running writer on {}: the writer faulted at {DATA:#x} (#PF error 0x7): {faulted}; {cost:?}{}",
+        "origins-kernel: address spaces: a page made read-only under a running writer on {}: the writer faulted at {DATA:#x} (#PF error 0x7): {faulted}; {cost:?}{}",
         on_which(far, bsp),
         verdict(right)
     );
@@ -380,7 +380,7 @@ fn protect_lets_a_reader_write(
         && cost_right(cost, far, bsp);
     let _ = writeln!(
         com1,
-        "origin-kernel: address spaces: a page made writable under a running reader on {}: it wrote without a fault: {right}; {cost:?}{}",
+        "origins-kernel: address spaces: a page made writable under a running reader on {}: it wrote without a fault: {right}; {cost:?}{}",
         on_which(far, bsp),
         verdict(right)
     );
@@ -408,7 +408,7 @@ fn map_under_a_running_thread(com1: &mut Console, far: CpuIndex, tsc_hz: u64) ->
     let right = written && told && ending == Some(Ending::Exited(0)) && read == LATER_VALUE;
     let _ = writeln!(
         com1,
-        "origin-kernel: address spaces: a page mapped under a running thread: it read {read:#x} and exited{}",
+        "origins-kernel: address spaces: a page mapped under a running thread: it read {read:#x} and exited{}",
         verdict(right)
     );
     right
@@ -463,7 +463,7 @@ fn unmap_many(com1: &mut Console, pages: u64, far: CpuIndex, bsp: CpuIndex, tsc_
     let right = told && faulted && cost == Ok(expected);
     let _ = writeln!(
         com1,
-        "origin-kernel: address spaces: {pages} pages unmapped at once under a running thread on {}: it faulted at its page among them: {faulted}; {cost:?}{}",
+        "origins-kernel: address spaces: {pages} pages unmapped at once under a running thread on {}: it faulted at its page among them: {faulted}; {cost:?}{}",
         on_which(far, bsp),
         verdict(right)
     );
@@ -535,7 +535,7 @@ fn shared_between_spaces(
         && second_faulted;
     let _ = writeln!(
         com1,
-        "origin-kernel: address spaces: a frame shared by two spaces: unmapped from the first, its thread faulted: {first_faulted}, the other went on: {second_goes_on}, the frame still in use: {held}; unmapped from the second, its thread faulted: {second_faulted}, the frame free when the unmap returned: {free}{}",
+        "origins-kernel: address spaces: a frame shared by two spaces: unmapped from the first, its thread faulted: {first_faulted}, the other went on: {second_goes_on}, the frame still in use: {held}; unmapped from the second, its thread faulted: {second_faulted}, the frame free when the unmap returned: {free}{}",
         verdict(right)
     );
     right
@@ -575,7 +575,7 @@ fn shared_frames_keep_w_xor_x(com1: &mut Console) -> bool {
         && frame.mappings() == (0, 0);
     let _ = writeln!(
         com1,
-        "origin-kernel: address spaces: W^X across a shared frame's mappings: executable in another space while writable in one, refused: {executable_elsewhere}; at another address in the same space, refused: {executable_beside}; read-only beside it: {read_only}; executable once nothing writes it: {executable}; writable again while executable elsewhere, refused: {writable_again}; from executable to writable in one step, refused: {flipped}{}",
+        "origins-kernel: address spaces: W^X across a shared frame's mappings: executable in another space while writable in one, refused: {executable_elsewhere}; at another address in the same space, refused: {executable_beside}; read-only beside it: {read_only}; executable once nothing writes it: {executable}; writable again while executable elsewhere, refused: {writable_again}; from executable to writable in one step, refused: {flipped}{}",
         verdict(right)
     );
     right
@@ -648,7 +648,7 @@ fn a_run_is_mapped_whole_or_not_at_all(com1: &mut Console) -> bool {
     let right = over && both && limit && whole;
     let _ = writeln!(
         com1,
-        "origin-kernel: address spaces: a run of shared frames is mapped whole or not at all: over a page already mapped, refused with none of it mapped: {over}; with a frame executable in another space, refused with none of it mapped and no count taken: {both}; into 2 MiB that needs a page table once the space has made all it may, refused as a limit with none of it mapped: {limit}; mapped whole: {whole}{}",
+        "origins-kernel: address spaces: a run of shared frames is mapped whole or not at all: over a page already mapped, refused with none of it mapped: {over}; with a frame executable in another space, refused with none of it mapped and no count taken: {both}; into 2 MiB that needs a page table once the space has made all it may, refused as a limit with none of it mapped: {limit}; mapped whole: {whole}{}",
         verdict(right)
     );
     right
@@ -681,9 +681,9 @@ fn the_loop_interrupts_only_the_space(
         .collect();
     let before: Vec<u64> = others
         .iter()
-        .map(|&c| origin_frame::tlb::interrupts_taken(c))
+        .map(|&c| origins_frame::tlb::interrupts_taken(c))
         .collect();
-    let target_before = origin_frame::tlb::interrupts_taken(far);
+    let target_before = origins_frame::tlb::interrupts_taken(far);
     let loaded = subject.memory.processors_loaded();
     let started = cpu::rdtsc();
     let mut total = Change::default();
@@ -700,11 +700,11 @@ fn the_loop_interrupts_only_the_space(
         }
     }
     let cycles = cpu::rdtsc().wrapping_sub(started);
-    let interrupted = origin_frame::tlb::interrupts_taken(far).wrapping_sub(target_before);
+    let interrupted = origins_frame::tlb::interrupts_taken(far).wrapping_sub(target_before);
     let elsewhere = others
         .iter()
         .zip(&before)
-        .map(|(&c, &b)| origin_frame::tlb::interrupts_taken(c).wrapping_sub(b))
+        .map(|(&c, &b)| origins_frame::tlb::interrupts_taken(c).wrapping_sub(b))
         .sum::<u64>();
     // It is still running, and its own page is what ends it.
     let still_running = subject.still_running(tsc_hz);
@@ -725,7 +725,7 @@ fn the_loop_interrupts_only_the_space(
     let micros = cycles / (tsc_hz / 1_000_000).max(1);
     let _ = writeln!(
         com1,
-        "origin-kernel: address spaces: {rounds} maps and unmaps of a page under a thread on {}: {} interrupts, {elsewhere} on processors not in the space; {} us each (QEMU, no budget){}",
+        "origins-kernel: address spaces: {rounds} maps and unmaps of a page under a thread on {}: {} interrupts, {elsewhere} on processors not in the space; {} us each (QEMU, no budget){}",
         on_which(far, bsp),
         total.interrupts,
         micros / rounds.max(1),
@@ -761,7 +761,7 @@ pub(crate) fn prove_kernel_half(com1: &mut Console) -> bool {
     let no_memory = |com1: &mut Console| {
         let _ = writeln!(
             com1,
-            "origin-kernel: address spaces: no memory for the kernel-half proof: address spaces failed"
+            "origins-kernel: address spaces: no memory for the kernel-half proof: address spaces failed"
         );
         false
     };
@@ -771,7 +771,7 @@ pub(crate) fn prove_kernel_half(com1: &mut Console) -> bool {
     let Some(probe) = KernelProbe::new() else {
         let _ = writeln!(
             com1,
-            "origin-kernel: address spaces: cannot map the probe page: address spaces failed"
+            "origins-kernel: address spaces: cannot map the probe page: address spaces failed"
         );
         return false;
     };
@@ -788,7 +788,7 @@ pub(crate) fn prove_kernel_half(com1: &mut Console) -> bool {
     let right = fixed && local && visible && control;
     let _ = writeln!(
         com1,
-        "origin-kernel: address spaces: the kernel half is the same tables in every space: {fixed}; a kernel mapping made at {addr:#x}, in a top-level slot of its own, after a space was created is visible from that space: {visible}; from a space lacking the slot, the same read faults: {control}; the probe page is not global: {local}{}",
+        "origins-kernel: address spaces: the kernel half is the same tables in every space: {fixed}; a kernel mapping made at {addr:#x}, in a top-level slot of its own, after a space was created is visible from that space: {visible}; from a space lacking the slot, the same read faults: {control}; the probe page is not global: {local}{}",
         if right { "" } else { ": address spaces failed" }
     );
     right
@@ -826,7 +826,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
     let (heap_before, frames_before) = before.unwrap_or((0, 0));
     let _ = writeln!(
         com1,
-        "origin-kernel: address spaces: every process and frame of these proofs is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        "origins-kernel: address spaces: every process and frame of these proofs is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         verdict(back)
     );
     ok && back

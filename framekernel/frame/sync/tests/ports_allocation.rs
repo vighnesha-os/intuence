@@ -10,8 +10,8 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-use origin_sync::ports::{Bound, Kernel, Port, Refused, Request, Reservation, Source, Unreserved};
-use origin_sync::wait::Scheduler;
+use origins_sync::ports::{Bound, Kernel, Port, Refused, Request, Reservation, Source, Unreserved};
+use origins_sync::wait::Scheduler;
 
 std::thread_local! {
     /// While set, every allocation this thread asks for fails.

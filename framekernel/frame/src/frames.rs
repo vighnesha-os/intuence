@@ -7,7 +7,7 @@
 //! memory the caller provides, so this module needs no `unsafe` and is tested on the host.
 #![forbid(unsafe_code)]
 
-use origin_boot_info::{MemoryRegion, RegionKind};
+use origins_boot_info::{MemoryRegion, RegionKind};
 
 /// Frame size.
 pub const FRAME: u64 = 4096;
@@ -690,7 +690,7 @@ mod tests {
 
     /// TASKS item 154: `reclaim`'s walk, a plain one over the regions that stops at the
     /// bitmap's end, against the form before it, from the same states. Over 20,000 drawn cases
-    /// (times `ORIGIN_MUTATION_SCALE`: [`crate::testing::cases`]), each a map of up to 4 sorted,
+    /// (times `ORIGINS_MUTATION_SCALE`: [`crate::testing::cases`]), each a map of up to 4 sorted,
     /// disjoint regions of six kind values (one past 31), up to 2 reserved ranges (some
     /// unaligned), and up to 4 reclaims of drawn kinds with frames handed out and given back
     /// before and between them, the two leave the same bitmap, free count and kinds taken over.

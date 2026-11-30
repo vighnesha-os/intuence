@@ -96,16 +96,16 @@ pub const CALLS: [CallInfo; 20] = [
 ];
 
 /// The release fingerprint of the definition this was generated from: its description with
-/// the call numbers in it (§13). An `origin.core` generated from the same definition carries
+/// the call numbers in it (§13). An `origins.core` generated from the same definition carries
 /// the same one, and the kernel is built only against that one (ADR-0011 L7).
 pub const RELEASE_FINGERPRINT: [u8; 32] = [
-    0x29, 0xc7, 0xbd, 0x56, 0x8f, 0xd5, 0x33, 0x92,
-    0x2d, 0x65, 0x06, 0x9c, 0xad, 0x7a, 0x42, 0xf8,
-    0xe5, 0xeb, 0x53, 0x80, 0x4f, 0x6c, 0x8f, 0xbc,
-    0x2d, 0x53, 0x5c, 0xce, 0x2c, 0xa9, 0x02, 0xe4,
+    0xbc, 0xb7, 0xf0, 0x43, 0x5d, 0xb3, 0xd3, 0x22,
+    0xf8, 0xf4, 0x8a, 0x91, 0x87, 0xf7, 0x8b, 0x54,
+    0x8d, 0xb6, 0xcd, 0x4d, 0xf4, 0x7d, 0xd2, 0xc3,
+    0x17, 0x8e, 0xe7, 0x62, 0x0a, 0x9e, 0xd6, 0x62,
 ];
 
-/// Where `origin.core` holds each call's one `syscall` instruction: its offset from the
+/// Where `origins.core` holds each call's one `syscall` instruction: its offset from the
 /// image's base, a field a call. The build fills it from the linked image (ADR-0011 L7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pins {
@@ -181,7 +181,7 @@ impl Pins {
 }
 
 /// Whether call `oidl_number` may be made by the `syscall` instruction at `oidl_offset` from
-/// `origin.core`'s base: only by its own (ADR-0005 B2). A number with no stub may be made from
+/// `origins.core`'s base: only by its own (ADR-0005 B2). A number with no stub may be made from
 /// nowhere. Comparisons alone, with no table indexed by the number (ADR-0017 Z9, Z10).
 #[must_use]
 pub const fn pinned(oidl_pins: &Pins, oidl_number: u64, oidl_offset: u64) -> bool {

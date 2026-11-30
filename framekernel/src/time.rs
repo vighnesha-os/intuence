@@ -40,20 +40,20 @@ use crate::acpi;
 use crate::clock::{self, NANOS_PER_SECOND, Scale};
 use crate::hpet;
 use crate::rtc::{self, DateTime, Registers, SecondMeasurement, SecondVerdict, register};
-use origin_frame::addr::PhysAddr;
-use origin_frame::mmio::MmioRegion;
-use origin_frame::monotonic::monotonic_reading;
-use origin_frame::sync::SpinLock;
-use origin_frame::sync::floor::MonotonicFloor;
+use origins_frame::addr::PhysAddr;
+use origins_frame::mmio::MmioRegion;
+use origins_frame::monotonic::monotonic_reading;
+use origins_frame::sync::SpinLock;
+use origins_frame::sync::floor::MonotonicFloor;
 
 use crate::console::Console;
 use crate::cpu::{self, rdtsc};
-use origin_frame::port;
+use origins_frame::port;
 
 /// Unix time in nanoseconds at monotonic zero; 0 while unknown.
 static BOOT_WALL: AtomicU64 = AtomicU64::new(0);
 
-pub(crate) use origin_frame::monotonic::{entry_tsc, mark_entry, monotonic_nanos, tsc_hz};
+pub(crate) use origins_frame::monotonic::{entry_tsc, mark_entry, monotonic_nanos, tsc_hz};
 
 /// Unix time in nanoseconds, or `None` if the wall clock was never set.
 pub(crate) fn wall_nanos() -> Option<u64> {
@@ -218,13 +218,13 @@ pub(crate) fn init(com1: &mut Console, calibrated_hz: u64, rsdp: u64) -> bool {
         _ => (calibrated_hz, calibrated_by),
     };
     let Some(scale) = Scale::new(hz) else {
-        let _ = writeln!(com1, "origin-kernel: clock: TSC rate 0: clock failed");
+        let _ = writeln!(com1, "origins-kernel: clock: TSC rate 0: clock failed");
         return false;
     };
-    origin_frame::monotonic::publish_scale(scale);
+    origins_frame::monotonic::publish_scale(scale);
     let _ = writeln!(
         com1,
-        "origin-kernel: clock: TSC at {} kHz, from {source}; invariant TSC {}; calibrated against {calibrated_by} at {} kHz; CPUID 15h {}",
+        "origins-kernel: clock: TSC at {} kHz, from {source}; invariant TSC {}; calibrated against {calibrated_by} at {} kHz; CPUID 15h {}",
         hz / 1000,
         invariant_tsc(),
         calibrated_hz / 1000,
@@ -233,7 +233,7 @@ pub(crate) fn init(com1: &mut Console, calibrated_hz: u64, rsdp: u64) -> bool {
     if !invariant_tsc() {
         let _ = writeln!(
             com1,
-            "origin-kernel: clock: this processor does not report an invariant TSC (CPUID 8000_0007h EDX bit 8): the monotonic clock still never steps back, but its rate is only what this boot measured"
+            "origins-kernel: clock: this processor does not report an invariant TSC (CPUID 8000_0007h EDX bit 8): the monotonic clock still never steps back, but its rate is only what this boot measured"
         );
     }
     // The proof that the calibration is right: an independent oscillator agrees with it.
@@ -244,7 +244,7 @@ pub(crate) fn init(com1: &mut Console, calibrated_hz: u64, rsdp: u64) -> bool {
             ok &= second.verdict == SecondVerdict::Confirmed;
             let _ = writeln!(
                 com1,
-                "origin-kernel: clock: one RTC second lasted {} us on the calibrated TSC (+/- {} us, over {} s){}",
+                "origins-kernel: clock: one RTC second lasted {} us on the calibrated TSC (+/- {} us, over {} s){}",
                 micros(second.ticks()),
                 micros(second.error_ticks()),
                 second.seconds,
@@ -260,7 +260,7 @@ pub(crate) fn init(com1: &mut Console, calibrated_hz: u64, rsdp: u64) -> bool {
             ok = false;
             let _ = writeln!(
                 com1,
-                "origin-kernel: clock: the RTC did not complete two updates in {}.{} s: clock failed",
+                "origins-kernel: clock: the RTC did not complete two updates in {}.{} s: clock failed",
                 RTC_BUDGET_TENTHS / 10,
                 RTC_BUDGET_TENTHS % 10
             );
@@ -300,7 +300,7 @@ fn hpet_write(regs: MmioRegion, offset: u64, value: u64) {
 /// HPET is reported and passes.
 fn prove_hpet(com1: &mut Console, rsdp: u64, scale: Scale) -> bool {
     let Ok(table) = crate::firmware::acpi_table(rsdp, b"HPET") else {
-        let _ = writeln!(com1, "origin-kernel: HPET: no table");
+        let _ = writeln!(com1, "origins-kernel: HPET: no table");
         return true;
     };
     let info = match hpet::parse(table) {
@@ -308,7 +308,7 @@ fn prove_hpet(com1: &mut Console, rsdp: u64, scale: Scale) -> bool {
         Err(e) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: HPET: invalid table: {e:?}: HPET failed"
+                "origins-kernel: HPET: invalid table: {e:?}: HPET failed"
             );
             return false;
         }
@@ -318,7 +318,7 @@ fn prove_hpet(com1: &mut Console, rsdp: u64, scale: Scale) -> bool {
         Err(e) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: HPET: cannot map {:#x}: {e:?}: HPET failed",
+                "origins-kernel: HPET: cannot map {:#x}: {e:?}: HPET failed",
                 info.base
             );
             return false;
@@ -328,7 +328,7 @@ fn prove_hpet(com1: &mut Console, rsdp: u64, scale: Scale) -> bool {
     let Some(declared_hz) = hpet::frequency_hz(cap) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: HPET: capabilities {cap:#x} give no usable period: HPET failed"
+            "origins-kernel: HPET: capabilities {cap:#x} give no usable period: HPET failed"
         );
         return false;
     };
@@ -356,7 +356,7 @@ fn prove_hpet(com1: &mut Console, rsdp: u64, scale: Scale) -> bool {
     let agree = advanced && hpet_nanos != 0 && hpet::agree(hpet_nanos, tsc_nanos, 20);
     let _ = writeln!(
         com1,
-        "origin-kernel: HPET: at {:#x}, {} MHz counter (period {period} fs); {} ms elapsed by the HPET, {} ms by the TSC{}",
+        "origins-kernel: HPET: at {:#x}, {} MHz counter (period {period} fs); {} ms elapsed by the HPET, {} ms by the TSC{}",
         info.base,
         declared_hz / 1_000_000,
         hpet_nanos / 1_000_000,
@@ -374,20 +374,20 @@ fn prove_pm_timer(com1: &mut Console, rsdp: u64, scale: Scale) -> bool {
         .ok()
         .and_then(|t| acpi::parse_fadt(t).ok());
     let Some((port, wide)) = fadt.map(|f| (f.pm_timer_port, f.pm_timer_32bit)) else {
-        let _ = writeln!(com1, "origin-kernel: PM timer: no FADT");
+        let _ = writeln!(com1, "origins-kernel: PM timer: no FADT");
         return true;
     };
     let Some(port) = port else {
-        let _ = writeln!(com1, "origin-kernel: PM timer: the FADT provides none");
+        let _ = writeln!(com1, "origins-kernel: PM timer: the FADT provides none");
         return true;
     };
     let mask: u32 = if wide { 0xFFFF_FFFF } else { 0x00FF_FFFF };
     // The PM timer's port as the FADT names it (`X_PM_TMR_BLK` or `PM_TMR_BLK`, chosen by
     // `acpi::parse_fadt`): a read-only 32-bit timer port. A first claim of it succeeds.
-    let Some(timer) = origin_frame::port::PortRange::claim(port, 4) else {
+    let Some(timer) = origins_frame::port::PortRange::claim(port, 4) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: PM timer: its port {port:#x} is not available: PM timer failed"
+            "origins-kernel: PM timer: its port {port:#x} is not available: PM timer failed"
         );
         return false;
     };
@@ -412,7 +412,7 @@ fn prove_pm_timer(com1: &mut Console, rsdp: u64, scale: Scale) -> bool {
     let agree = advanced && hpet::agree(pm_nanos, tsc_nanos, 20);
     let _ = writeln!(
         com1,
-        "origin-kernel: PM timer: {}-bit at port {port:#x}, 3.579545 MHz; {} ms elapsed by the PM timer, {} ms by the TSC{}",
+        "origins-kernel: PM timer: {}-bit at port {port:#x}, 3.579545 MHz; {} ms elapsed by the PM timer, {} ms by the TSC{}",
         if wide { 32 } else { 24 },
         pm_nanos / 1_000_000,
         tsc_nanos / 1_000_000,
@@ -432,14 +432,14 @@ fn set_wall_clock(
     if !rtc_present {
         let _ = writeln!(
             com1,
-            "origin-kernel: wall clock: unknown: the FADT says the platform has no CMOS RTC"
+            "origins-kernel: wall clock: unknown: the FADT says the platform has no CMOS RTC"
         );
         return true;
     }
     let Some((t1, regs)) = reading else {
         let _ = writeln!(
             com1,
-            "origin-kernel: wall clock: no stable RTC reading: clock failed"
+            "origins-kernel: wall clock: no stable RTC reading: clock failed"
         );
         return false;
     };
@@ -448,7 +448,7 @@ fn set_wall_clock(
         Err(field) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: wall clock: the RTC's {field:?} is invalid ({regs:?}): clock failed"
+                "origins-kernel: wall clock: the RTC's {field:?} is invalid ({regs:?}): clock failed"
             );
             return false;
         }
@@ -461,7 +461,7 @@ fn set_wall_clock(
     else {
         let _ = writeln!(
             com1,
-            "origin-kernel: wall clock: the RTC says {when}, beyond the clock's range: clock failed"
+            "origins-kernel: wall clock: the RTC says {when}, beyond the clock's range: clock failed"
         );
         return false;
     };
@@ -472,7 +472,7 @@ fn set_wall_clock(
     let shown = DateTime::from_unix_seconds(now / NANOS_PER_SECOND).unwrap_or(when);
     let _ = writeln!(
         com1,
-        "origin-kernel: wall clock: {shown} (Unix time {}.{:03}), from the CMOS RTC at an update edge ({}, {}-hour, {})",
+        "origins-kernel: wall clock: {shown} (Unix time {}.{:03}), from the CMOS RTC at an update edge ({}, {}-hour, {})",
         now / NANOS_PER_SECOND,
         now % NANOS_PER_SECOND / 1_000_000,
         if regs.status_b & rtc::MODE_BINARY != 0 {
@@ -490,7 +490,7 @@ fn set_wall_clock(
     if regs.status_b & STATUS_B_SET != 0 {
         let _ = writeln!(
             com1,
-            "origin-kernel: wall clock: the RTC's updates are inhibited (register B SET)"
+            "origins-kernel: wall clock: the RTC's updates are inhibited (register B SET)"
         );
     }
     true
@@ -708,7 +708,7 @@ fn run_turns(
             UNTIL.store(1, Ordering::Release);
             let _ = writeln!(
                 com1,
-                "origin-kernel: clock: cannot spawn on CPU {id}: clock failed"
+                "origins-kernel: clock: cannot spawn on CPU {id}: clock failed"
             );
             return None;
         }
@@ -724,7 +724,7 @@ fn run_turns(
         UNTIL.store(1, Ordering::Release);
         let _ = writeln!(
             com1,
-            "origin-kernel: clock: turn-takers did not start: clock failed"
+            "origins-kernel: clock: turn-takers did not start: clock failed"
         );
         return None;
     }
@@ -744,7 +744,7 @@ fn run_turns(
         // Past the 500 ms a run had before TASKS item 66 (the review's T66-R3).
         let _ = writeln!(
             com1,
-            "origin-kernel: clock: a run of turns went on {ran_ms} ms for its {wanted} handoffs, past the former 500 ms"
+            "origins-kernel: clock: a run of turns went on {ran_ms} ms for its {wanted} handoffs, past the former 500 ms"
         );
     }
     let _ = crate::sched::wait_for_others(
@@ -788,7 +788,7 @@ pub(crate) fn prove_consistent(
     let ok = run.done && run.backwards == 0 && interleaved;
     let _ = writeln!(
         com1,
-        "origin-kernel: clock: TSC consistent across {} processors: {} ordered readings, {} handoffs between processors, {} backwards (worst {} ticks){}",
+        "origins-kernel: clock: TSC consistent across {} processors: {} ordered readings, {} handoffs between processors, {} backwards (worst {} ticks){}",
         cpus.len(),
         run.readings,
         run.handoffs,
@@ -837,7 +837,7 @@ extern "sysv64" fn cost_reader(_: u64) -> ! {
 fn report_read_cost(com1: &mut Console, cpus: &[cpu::CpuIndex], bsp: cpu::CpuIndex, tsc_hz: u64) {
     let entry = entry_tsc();
     let bare = ticks_per_read(rdtsc);
-    let unfloored = origin_frame::monotonic::published_scale().map_or(0, |scale| {
+    let unfloored = origins_frame::monotonic::published_scale().map_or(0, |scale| {
         ticks_per_read(|| scale.nanos(rdtsc().saturating_sub(entry)))
     });
     let floored = ticks_per_read(monotonic_nanos);
@@ -863,7 +863,7 @@ fn report_read_cost(com1: &mut Console, cpus: &[cpu::CpuIndex], bsp: cpu::CpuInd
     if !started {
         let _ = writeln!(
             com1,
-            "origin-kernel: clock: reading it costs {floored} ticks alone (RDTSC {bare}, without the floor {unfloored}); processors could not be started to read it at once"
+            "origins-kernel: clock: reading it costs {floored} ticks alone (RDTSC {bare}, without the floor {unfloored}); processors could not be started to read it at once"
         );
         return;
     }
@@ -878,7 +878,7 @@ fn report_read_cost(com1: &mut Console, cpus: &[cpu::CpuIndex], bsp: cpu::CpuInd
     let together = COST_TICKS.load(Ordering::Relaxed) / (aps + 1);
     let _ = writeln!(
         com1,
-        "origin-kernel: clock: reading it costs {floored} ticks alone (RDTSC {bare}, without the floor {unfloored}) and {together} ticks with {} processors reading at once{}",
+        "origins-kernel: clock: reading it costs {floored} ticks alone (RDTSC {bare}, without the floor {unfloored}) and {together} ticks with {} processors reading at once{}",
         aps + 1,
         if finished {
             ""
@@ -935,7 +935,7 @@ pub(crate) fn prove_monotonic(
     let _ = match controls {
         Some((bare, floored)) => writeln!(
             com1,
-            "origin-kernel: clock: monotonic across {} processors: {} readings, {} handoffs between processors, {} backwards, {} held at the floor; control, counters skewed by a second per processor: {} backwards without a floor, {} through one ({} held){outcome}",
+            "origins-kernel: clock: monotonic across {} processors: {} readings, {} handoffs between processors, {} backwards, {} held at the floor; control, counters skewed by a second per processor: {} backwards without a floor, {} through one ({} held){outcome}",
             cpus.len(),
             clock.readings,
             clock.handoffs,
@@ -947,7 +947,7 @@ pub(crate) fn prove_monotonic(
         ),
         None => writeln!(
             com1,
-            "origin-kernel: clock: monotonic across {} processors: {} readings, {} handoffs between processors, {} backwards, {} held at the floor; the controls need a second processor{outcome}",
+            "origins-kernel: clock: monotonic across {} processors: {} readings, {} handoffs between processors, {} backwards, {} held at the floor; the controls need a second processor{outcome}",
             cpus.len(),
             clock.readings,
             clock.handoffs,

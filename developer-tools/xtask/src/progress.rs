@@ -446,7 +446,7 @@ fn page(inputs: &Inputs<'_>) -> std::result::Result<Written, Vec<String>> {
     let w = &mut out;
 
     // 1. The title and one line.
-    let _ = writeln!(w, "# Origin OS progress");
+    let _ = writeln!(w, "# ORIGINS OS progress");
     let _ = writeln!(w);
     let figure = Figure::of(all);
     let _ = writeln!(
@@ -649,7 +649,7 @@ fn page(inputs: &Inputs<'_>) -> std::result::Result<Written, Vec<String>> {
     let _ = writeln!(w);
     let _ = writeln!(
         w,
-        "Each specification, standard and protocol the project relies on, with the requirements that rest on it. The list is [`docs/requirements/specifications.md`](docs/requirements/specifications.md). The figures count Origin's requirements, not how much of a specification is implemented: a specification has many parts that no requirement asks for. No figure claims conformance, which needs the specification's own tests (CLAUDE.md §46). A specification with no requirement yet shows \"-\"."
+        "Each specification, standard and protocol the project relies on, with the requirements that rest on it. The list is [`docs/requirements/specifications.md`](docs/requirements/specifications.md). The figures count ORIGINS' requirements, not how much of a specification is implemented: a specification has many parts that no requirement asks for. No figure claims conformance, which needs the specification's own tests (CLAUDE.md §46). A specification with no requirement yet shows \"-\"."
     );
     let _ = writeln!(w);
     let mut by_spec: Vec<(String, Tally)> = Vec::new();
@@ -1364,7 +1364,7 @@ mod tests {
             assert_eq!(
                 sections,
                 [
-                    "# Origin OS progress",
+                    "# ORIGINS OS progress",
                     "## Overall",
                     "## What the states mean",
                     "## Where the evidence ran",

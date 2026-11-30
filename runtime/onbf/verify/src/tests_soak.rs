@@ -1,18 +1,18 @@
 //! Seeded multi-fault soak of signature verification (ONBF §7.1–§7.2, §13 item 3).
 //!
 //! Every fault here is applied to the reference-signed fixture, which no test can re-sign
-//! (Origin OS has verification code only, §7.2). So "re-sealing" means handing the check
+//! (ORIGINS OS has verification code only, §7.2). So "re-sealing" means handing the check
 //! what it compares against: the statement's own digest and profile as the image's, or a
 //! key's own ID, which lets a hostile statement, signature or key reach the signature code
 //! behind the cheap checks. The order of those checks is judged exactly. The signature
 //! code's own verdicts are counted, and one thing is asserted about them: nothing that
 //! verifies differs from what was signed.
 //!
-//! A failure is reproduced by its seed and case number; `ORIGIN_MUTATION_SCALE` scales the
+//! A failure is reproduced by its seed and case number; `ORIGINS_MUTATION_SCALE` scales the
 //! case counts.
 
 use onbf_format::signature::{Role, SignatureBlock};
-use origin_crypto::Sha256;
+use origins_crypto::Sha256;
 
 use super::tests::{Fixture, fixture};
 use super::*;

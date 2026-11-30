@@ -42,11 +42,11 @@
 
 use core::fmt::Write;
 
-use origin_abi::Error;
+use origins_abi::Error;
 
-use origin_abi::limits::DEADLINE_INFINITE;
-use origin_abi::{OK, map_access, map_flags, rights, signals};
-use origin_frame::proof_programs::{self, SCRIPT, STACK};
+use origins_abi::limits::DEADLINE_INFINITE;
+use origins_abi::{OK, map_access, map_flags, rights, signals};
+use origins_frame::proof_programs::{self, SCRIPT, STACK};
 
 use super::Arg::Imm;
 use super::{CODE, Image, LIMITS, wait};
@@ -63,7 +63,7 @@ use crate::process::{
 };
 use crate::program::{FIRST_PROGRAM, FIRST_PROGRAM_RUN};
 use crate::{memory, sched};
-use origin_frame::objref::ObjectRef;
+use origins_frame::objref::ObjectRef;
 
 /// The creator of the launches, which never runs.
 const CREATOR: Limits = Limits {
@@ -109,8 +109,8 @@ fn snapshot() -> Option<Snapshot> {
         heap: heap.bytes_in_use,
         frames,
         next_id: process::next_id(),
-        stacks: origin_frame::stack::counts().live,
-        retired: origin_frame::stack::counts().retired,
+        stacks: origins_frame::stack::counts().live,
+        retired: origins_frame::stack::counts().retired,
     })
 }
 
@@ -145,13 +145,13 @@ pub(crate) fn prove_kernel_bound(
     let Some(costs) = process::costs() else {
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel bound: the build's costs could not be measured: kernel bound failed"
+            "origins-kernel: kernel bound: the build's costs could not be measured: kernel bound failed"
         );
         return false;
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel bound: costs as this build measures them, in bytes: a process {}; a handle table of 64 entries {}; a channel {}; a memory object {}, and each page of one {} besides its frame; a space's page records once it may map {}; an event {}; a port {}; a binding {}; a thread {}, and the most one system call of it holds that no quota charges {}",
+        "origins-kernel: kernel bound: costs as this build measures them, in bytes: a process {}; a handle table of 64 entries {}; a channel {}; a memory object {}, and each page of one {} besides its frame; a space's page records once it may map {}; an event {}; a port {}; a binding {}; a thread {}, and the most one system call of it holds that no quota charges {}",
         costs.process,
         Limits {
             handles: 64,
@@ -183,7 +183,7 @@ pub(crate) fn prove_kernel_bound(
     let once = process::size_root(u64::MAX).is_none() && ROOT.size() == size;
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel bound: after every earlier proof the root is back at its size, {} KiB: {before}; it cannot be sized again: {once}{}",
+        "origins-kernel: kernel bound: after every earlier proof the root is back at its size, {} KiB: {before}; it cannot be sized again: {once}{}",
         size >> 10,
         verdict(before && once)
     );
@@ -200,7 +200,7 @@ pub(crate) fn prove_kernel_bound(
         None => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: kernel bound: the launches' creator could not be made: kernel bound failed"
+                "origins-kernel: kernel bound: the launches' creator could not be made: kernel bound failed"
             );
             (false, false)
         }
@@ -214,7 +214,7 @@ pub(crate) fn prove_kernel_bound(
     let after = back_whole(tsc_hz);
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel bound: after this proof the root is back at its size: {after}; the most of it the proofs before this one had paid out at once was {} KiB of {} KiB, a figure{}",
+        "origins-kernel: kernel bound: after this proof the root is back at its size: {after}; the most of it the proofs before this one had paid out at once was {} KiB of {} KiB, a figure{}",
         busiest >> 10,
         size >> 10,
         verdict(after)
@@ -241,14 +241,14 @@ fn refusal(
     else {
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel bound: {left} bytes left cannot hold a holder and a launch of {launch}: kernel bound failed"
+            "origins-kernel: kernel bound: {left} bytes left cannot hold a holder and a launch of {launch}: kernel bound failed"
         );
         return false;
     };
     let Some(held) = Process::proof(holder(bytes), (0, 0), BOOT_PROOF_PRINCIPAL) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel bound: the holder could not be made: kernel bound failed"
+            "origins-kernel: kernel bound: the holder could not be made: kernel bound failed"
         );
         return false;
     };
@@ -262,7 +262,7 @@ fn refusal(
     let nothing = settled && before.is_some() && before == snapshot();
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel bound: with all of the root but {} bytes held by a process that never runs, one byte short of what a launch of the first program pays, {launch} bytes: {short}; the launch is refused with LIMIT: {refused}; nothing is left of it, the root, the heap in use, the free frames, the next process ID and the kernel stacks as they were: {nothing}{}",
+        "origins-kernel: kernel bound: with all of the root but {} bytes held by a process that never runs, one byte short of what a launch of the first program pays, {launch} bytes: {short}; the launch is refused with LIMIT: {refused}; nothing is left of it, the root, the heap in use, the free frames, the next process ID and the kernel stacks as they were: {nothing}{}",
         ROOT.left(),
         verdict(short && refused && nothing)
     );
@@ -285,9 +285,9 @@ fn paid_to_the_byte(
 ) -> bool {
     // What this launch maps, page by page, found apart from what it paid (the review's finding
     // B3): the program's segments, its stack and its start record on frames of its own, and
-    // `origin.core`'s pages on frames every process shares.
+    // `origins.core`'s pages on frames every process shares.
     let args: [&[u8]; 1] = [b"run"];
-    let record = origin_abi::start::size_of(2, &args, &[])
+    let record = origins_abi::start::size_of(2, &args, &[])
         .map_or(u64::MAX, |bytes| (bytes as u64).div_ceil(PAGE));
     let image: u64 = FIRST_PROGRAM.segments.iter().map(|s| s.size / PAGE).sum();
     let own = image + FIRST_PROGRAM_RUN.stack_pages + record;
@@ -303,7 +303,7 @@ fn paid_to_the_byte(
         },
     );
     let mut pages = (0, 0);
-    let ran = if origin_frame::random::available() {
+    let ran = if origins_frame::random::available() {
         launch::load_program(creator, &FIRST_PROGRAM, &FIRST_PROGRAM_RUN)
             .ok()
             .is_some_and(|loaded| {
@@ -341,7 +341,7 @@ fn paid_to_the_byte(
     } else {
         true
     };
-    let ran_text = if !origin_frame::random::available() {
+    let ran_text = if !origins_frame::random::available() {
         "not run, no generator"
     } else if ran {
         "true"
@@ -350,7 +350,7 @@ fn paid_to_the_byte(
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel bound: with the holder gone the root has room again: {whole}; a process with the program's limits takes their figure, {figure} bytes, to the byte and gives it back when dropped: {took}; the program launched and run to its end pays {launch} bytes ahead, then holds its figure and its {} pages' {} bytes, each page it maps paid for, until it is gone, then gives everything back: {ran_text}{}",
+        "origins-kernel: kernel bound: with the holder gone the root has room again: {whole}; a process with the program's limits takes their figure, {figure} bytes, to the byte and gives it back when dropped: {took}; the program launched and run to its end pays {launch} bytes ahead, then holds its figure and its {} pages' {} bytes, each page it maps paid for, until it is gone, then gives everything back: {ran_text}{}",
         pages.1,
         pages.0,
         verdict(whole && took && ran)
@@ -369,7 +369,7 @@ fn refund_waits(com1: &mut Console, tsc_hz: u64) -> bool {
     let Some(process) = Process::proof(limits, (0, 0), BOOT_PROOF_PRINCIPAL) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel bound: the channel's creator could not be made: kernel bound failed"
+            "origins-kernel: kernel bound: the channel's creator could not be made: kernel bound failed"
         );
         return false;
     };
@@ -377,7 +377,7 @@ fn refund_waits(com1: &mut Console, tsc_hz: u64) -> bool {
     let Ok((one, two)) = ipc::create_channel(&process.account) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel bound: the channel could not be made: kernel bound failed"
+            "origins-kernel: kernel bound: the channel could not be made: kernel bound failed"
         );
         return false;
     };
@@ -396,7 +396,7 @@ fn refund_waits(com1: &mut Console, tsc_hz: u64) -> bool {
     let back = ROOT.left() == left;
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel bound: a process whose channel outlives it keeps its {paid} bytes out of the root after the process object is dropped: {held}; they come back when the channel goes: {back}{}",
+        "origins-kernel: kernel bound: a process whose channel outlives it keeps its {paid} bytes out of the root after the process object is dropped: {held}; they come back when the channel goes: {back}{}",
         verdict(held && back)
     );
     held && back
@@ -410,7 +410,7 @@ fn threads_counted(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     let Some(process) = made else {
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel bound: the process given no threads could not be made: kernel bound failed"
+            "origins-kernel: kernel bound: the process given no threads could not be made: kernel bound failed"
         );
         return false;
     };
@@ -423,7 +423,7 @@ fn threads_counted(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     drop(process);
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel bound: a process given no threads cannot start one: {refused}; nothing is left of the refusal: {nothing}{}",
+        "origins-kernel: kernel bound: a process given no threads cannot start one: {refused}; nothing is left of the refusal: {nothing}{}",
         verdict(refused && nothing)
     );
     refused && nothing
@@ -458,7 +458,7 @@ fn one_thread_at_a_time(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool 
     let Some((process, kept)) = built else {
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel bound: the process given one thread could not be made: kernel bound failed"
+            "origins-kernel: kernel bound: the process given one thread could not be made: kernel bound failed"
         );
         return false;
     };
@@ -486,7 +486,7 @@ fn one_thread_at_a_time(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool 
     let ok = first && waits && second && nothing && ended;
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel bound: a process given one thread starts it: {}; while it waits a second start is refused: {second}; nothing is left of the refusal: {nothing}; the first ends when let go: {ended}{}",
+        "origins-kernel: kernel bound: a process given one thread starts it: {}; while it waits a second start is refused: {second}; nothing is left of the refusal: {nothing}; the first ends when let go: {ended}{}",
         first && waits,
         verdict(ok)
     );
@@ -499,7 +499,7 @@ fn one_thread_at_a_time(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool 
 /// which maps the object's frames, has not gone, and Q's payment must still be out. Once P's
 /// last reap frees its space, Q's payment comes back, before P's `TERMINATED`.
 fn objects_go_with_the_space(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
-    use origin_frame::userspace;
+    use origins_frame::userspace;
     const PAGES: u64 = 4;
     // Far from the image's code, data and stack, and from every other proof's places.
     const AT: u64 = 0x0000_0020_0000_0000;
@@ -551,7 +551,7 @@ fn objects_go_with_the_space(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> 
     let Some((process, q_paid)) = built else {
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel bound: the object's creator and the process that maps it could not be made: kernel bound failed"
+            "origins-kernel: kernel bound: the object's creator and the process that maps it could not be made: kernel bound failed"
         );
         return false;
     };
@@ -579,7 +579,7 @@ fn objects_go_with_the_space(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> 
     let ok = started && ended && space_kept && still_out && space_gone && back;
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel bound: a memory object another process made, mapped in one whose last thread has ended and is not yet reaped, keeps its maker's {q_paid} bytes out while the space that maps it stands: {}; they come back when the last reap frees that space, before TERMINATED: {}{}",
+        "origins-kernel: kernel bound: a memory object another process made, mapped in one whose last thread has ended and is not yet reaped, keeps its maker's {q_paid} bytes out while the space that maps it stands: {}; they come back when the last reap frees that space, before TERMINATED: {}{}",
         started && ended && space_kept && still_out,
         space_gone && back,
         verdict(ok)
@@ -653,7 +653,7 @@ fn ports_bounded_by_their_creators(com1: &mut Console, tsc_hz: u64) -> bool {
     let Some((two, none, binder, watch, at_two, at_none, events, handles, beyond)) = made else {
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel bound: the bounded ports and their binder could not be made: kernel bound failed"
+            "origins-kernel: kernel bound: the bounded ports and their binder could not be made: kernel bound failed"
         );
         return false;
     };
@@ -697,7 +697,7 @@ fn ports_bounded_by_their_creators(com1: &mut Console, tsc_hz: u64) -> bool {
     let ok = two_armed && armed_two && third && nothing && again && zero && figured;
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel bound: a port whose creator was given two bindings at once takes two from another process: {}; a third is refused with LIMIT: {third}; nothing is left of it, the binder's charge and the port's armed count with the rest: {nothing}; once one fires it takes another: {again}; a port whose creator was given none refuses the first: {zero}; the first creator paid beyond the second its port's index at two, to the byte: {figured} ({beyond} bytes, {index} counted){}",
+        "origins-kernel: kernel bound: a port whose creator was given two bindings at once takes two from another process: {}; a third is refused with LIMIT: {third}; nothing is left of it, the binder's charge and the port's armed count with the rest: {nothing}; once one fires it takes another: {again}; a port whose creator was given none refuses the first: {zero}; the first creator paid beyond the second its port's index at two, to the byte: {figured} ({beyond} bytes, {index} counted){}",
         two_armed && armed_two,
         verdict(ok)
     );

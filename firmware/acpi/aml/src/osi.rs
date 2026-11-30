@@ -3,12 +3,12 @@
 //! **ADR-0019 Amendment 1, decision item 309** (accepted by the owner on 2026-11-14): `\_OSI`
 //! answers `Ones` for each Windows string Microsoft publishes (its page "How to identify the
 //! Windows version in ACPI by using _OSI", last updated 2024-09-11), because Windows answers True
-//! for every earlier version and firmware in Origin's scope is validated against it; `Zero` for
+//! for every earlier version and firmware in ORIGINS' scope is validated against it; `Zero` for
 //! everything else, `Linux` and the other operating systems' strings included, unknown strings,
 //! and each ACPI-defined feature-group string of Table 5.248 until the task that builds that
 //! feature adds it. `\_REV` is 2. This is the one table of answers; a change to it is the owner's.
 //!
-//! **`\_OS` is "Origin OS"**, Origin's own name: ADR-0019 Amendment 2, decision item 315 (the owner,
+//! **`\_OS` is "ORIGINS OS"**, ORIGINS' own name: ADR-0019 Amendment 2, decision item 315 (the owner,
 //! 2026-11-19), after TASKS item 64's reading of G10 and TASKS item 72's run of a server's firmware,
 //! whose only readers of `\_OS` reach it when `\_OSI` is missing.
 
@@ -44,7 +44,7 @@ pub const OSI_STRINGS: &[&[u8]] = &[
 ];
 
 /// `\_OS` (ADR-0019 Amendment 2, decision item 315).
-pub const OS_NAME: &[u8] = b"Origin OS";
+pub const OS_NAME: &[u8] = b"ORIGINS OS";
 
 /// `\_REV` (ADR-0019 Amendment 1, decision item 309).
 pub const REV: u64 = 2;

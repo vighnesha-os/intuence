@@ -1,6 +1,6 @@
 //! The two ML-DSA parameter sets of the ONBF signature suites (ONBF §7.2): ML-DSA-65 for
 //! OSS-1 and ML-DSA-87 for OSS-1R, with the values of FIPS 204 §4 Table 1 and the sizes of
-//! Table 2. ML-DSA-44 is not used by Origin and is not provided.
+//! Table 2. ML-DSA-44 is not used by ORIGINS and is not provided.
 //!
 //! The values are typed from Table 1; `src/tests_mldsa.rs` checks the derived ones against
 //! their definitions (β = τ·η, λ/4, the Table 2 sizes), and the differential vectors and

@@ -2,9 +2,9 @@
 //! definition: each edge the independent review of 2026-11-13 named (finding K2).
 
 use super::*;
-use origin_syscalls::origin_kernel::kernel::server::{CALLS, number};
+use origins_syscalls::origins_kernel::kernel::server::{CALLS, number};
 
-/// Twenty distinct offsets, one a call, as a linked `origin.core` would have them: call `n`'s
+/// Twenty distinct offsets, one a call, as a linked `origins.core` would have them: call `n`'s
 /// `syscall` at `8n + 5`.
 const fn offset(n: u64) -> u64 {
     8 * n + 5
@@ -35,11 +35,11 @@ fn pins() -> Pins {
     }
 }
 
-/// Where the tests put `origin.core`: a page of the programs' region.
+/// Where the tests put `origins.core`: a page of the programs' region.
 const BASE: u64 = 0x0000_0123_4567_8000;
 const PINNED: CallOrigin = CallOrigin::Core { base: Some(BASE) };
 
-/// The return address of a `syscall` at `offset` of `origin.core`.
+/// The return address of a `syscall` at `offset` of `origins.core`.
 const fn returning_from(offset: u64) -> u64 {
     BASE + offset + 2
 }
@@ -182,7 +182,7 @@ fn a_proof_process_is_judged_by_its_range_and_never_stopped() {
 }
 
 #[test]
-fn origin_core_is_mapped_into_a_pinned_process_once_and_into_no_other() {
+fn origins_core_is_mapped_into_a_pinned_process_once_and_into_no_other() {
     let fresh = CallOrigin::Core { base: None };
     assert_eq!(fresh.mapped_at(BASE), Some(PINNED));
     // A second mapping, and a proof process.

@@ -195,7 +195,7 @@ fn a_body_holds_the_marker_the_entries_and_the_text() {
     let items = items();
     let body = body(2, &items[&2]);
     assert!(
-        body.starts_with("<!-- origin-tasks-issue v1 item=2 -->\n"),
+        body.starts_with("<!-- origins-tasks-issue v1 item=2 -->\n"),
         "{body}"
     );
     assert_eq!(marker_item(&body), Some(2));
@@ -439,7 +439,7 @@ fn ordinary_text_is_not_refused() {
         "/home/someone/x",
         "`~/.rustup`, `/var/folders/...`",
         "Rust 1.100.0 and QEMU 11.1.3, on 2026-11-29 at 22:13:20",
-        "`origin_frame::random`, `u8::is_ascii_digit`, `a::b`",
+        "`origins_frame::random`, `u8::is_ascii_digit`, `a::b`",
         "the documentation addresses 192.0.2.1, 198.51.100.7 and 203.0.113.9",
         "00-00-5E-00-53-01 and 2001:db8::1",
         "x86-64-v3 and ADR-0018 V8, a non-users-list, a re-home-d word",
@@ -906,7 +906,7 @@ fn a_workflow_that_could_write_beyond_its_rules_is_refused() {
             "one run at a time",
         ),
         (
-            "vars.ORIGIN_ISSUES_APPLY == 'true' && ",
+            "vars.ORIGINS_ISSUES_APPLY == 'true' && ",
             "",
             "`apply`'s conditions",
         ),

@@ -21,7 +21,7 @@ use onbf_format::{
     Flags, Image, Kind, KrnManifest, ManifestError, NO_MERKLE, ParseOptions, Profile, Section,
 };
 use onbf_merkle::Shape;
-use origin_crypto::{Sha256, Sha512};
+use origins_crypto::{Sha256, Sha512};
 
 use crate::container::{self, SectionSpec};
 use crate::elf::{self, Elf, LoadSegment, Permissions};
@@ -242,8 +242,8 @@ fn manifest(build_id: [u8; 32], entry: u64, options: &KrnOptions) -> Value {
         (
             24,
             Value::Array(vec![
-                Value::Unsigned(u64::from(origin_version::BOOT_INFO_MAJOR)),
-                Value::Unsigned(u64::from(origin_version::BOOT_INFO_MINOR)),
+                Value::Unsigned(u64::from(origins_version::BOOT_INFO_MAJOR)),
+                Value::Unsigned(u64::from(origins_version::BOOT_INFO_MINOR)),
             ]),
         ),
     ]))

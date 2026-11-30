@@ -57,7 +57,7 @@ fn matches_independent_reference_vectors() {
             "build root, size {n}"
         );
         assert_eq!(
-            hex(&origin_crypto::Sha256::digest(&section)),
+            hex(&origins_crypto::Sha256::digest(&section)),
             cols[4],
             "MERKLE section, size {n}"
         );
@@ -68,7 +68,7 @@ fn matches_independent_reference_vectors() {
 
 #[test]
 fn empty_content_root_follows_the_spec_formula() {
-    let mut expected = origin_crypto::Sha256::new();
+    let mut expected = origins_crypto::Sha256::new();
     expected.update(b"ONBF-MERKLE-1");
     expected.update(&0u64.to_le_bytes());
     expected.update(&[0]);

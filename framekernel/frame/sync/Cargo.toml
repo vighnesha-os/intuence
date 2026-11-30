@@ -1,6 +1,6 @@
 [package]
-name = "origin-sync"
-description = "Origin OS kernel synchronization primitives (no_std), stress-tested on the host"
+name = "origins-sync"
+description = "ORIGINS OS kernel synchronization primitives (no_std), stress-tested on the host"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

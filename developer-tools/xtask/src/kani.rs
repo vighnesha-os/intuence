@@ -20,7 +20,7 @@
 //!   harnesses are all in its file's package, which the gate checks.
 //! - **`cargo xtask kani --job <name>`** runs one CI job's: the harnesses of the proof files
 //!   whose [`ProofFile::job`] it is, and each control on them. CI runs one job for each (the
-//!   ruling Q6 on TASKS item 154): each package's, but `origin-frame`'s, split by proof file.
+//!   ruling Q6 on TASKS item 154): each package's, but `origins-frame`'s, split by proof file.
 //!   Together they too run everything once; each job lies within one package, and the host test
 //!   `the_jobs_run_everything_once`, part of `check`, requires each control in one job.
 //! - **`cargo xtask kani --harness <name>`** runs one harness and the controls that name it: what
@@ -65,7 +65,7 @@ struct ProofFile {
     module: &'static str,
     /// The file that declares it, with `#[cfg(kani)] mod proofs;`.
     parent: &'static str,
-    /// The CI job that runs it: one for each package, but `origin-frame`'s, which runs one for
+    /// The CI job that runs it: one for each package, but `origins-frame`'s, which runs one for
     /// each of its proof files (the coordinating session's ruling Q6 on TASKS item 154, after
     /// that item put the package's job near 120 minutes on an EPYC 7763).
     job: &'static str,
@@ -77,19 +77,19 @@ struct ProofFile {
 /// Every file of harnesses.
 const PROOF_FILES: &[ProofFile] = &[
     ProofFile {
-        package: "origin-frame",
+        package: "origins-frame",
         file: "framekernel/frame/src/frames/proofs.rs",
         module: "frames::proofs",
         parent: "framekernel/frame/src/frames.rs",
-        job: "origin-frame-frames",
+        job: "origins-frame-frames",
         kani_args: &[],
     },
     ProofFile {
-        package: "origin-frame",
+        package: "origins-frame",
         file: "framekernel/frame/src/heap/proofs.rs",
         module: "heap::proofs",
         parent: "framekernel/frame/src/heap.rs",
-        job: "origin-frame-heap",
+        job: "origins-frame-heap",
         kani_args: &[],
     },
     // TASKS item 143, step 3: one entry per parent module (the coordinating session's ruling of
@@ -131,11 +131,11 @@ const PROOF_FILES: &[ProofFile] = &[
     // are off (ruling Q8): with them, `translate`'s harness alone passes 5 minutes. Each harness's
     // cover properties and controls show instead that no assumption made it vacuous.
     ProofFile {
-        package: "origin-paging",
+        package: "origins-paging",
         file: "framekernel/paging/src/proofs.rs",
         module: "proofs",
         parent: "framekernel/paging/src/lib.rs",
-        job: "origin-paging",
+        job: "origins-paging",
         kani_args: &["--no-assertion-reach-checks"],
     },
 ];
@@ -877,7 +877,7 @@ const CONTROLS: &[Control] = &[
         harnesses: &["mapping::proofs::check_every_request"],
         expect: &["check is exactly what C6 to C8 and D2 allow, in the module's order"],
     },
-    // TASKS item 156: `origin-paging`. Each of `unmap` and `protect` has a control for each part
+    // TASKS item 156: `origins-paging`. Each of `unmap` and `protect` has a control for each part
     // of its frame check (an entry off the walk, a link on it), one for what it gives, and one
     // that drops its alignment check.
     Control {
@@ -2217,7 +2217,7 @@ pub(crate) fn gate() -> Result {
 }
 
 /// The packages of [`PROOF_FILES`], each once, in the order the list first names them: CI's jobs
-/// until TASKS item 154 split `origin-frame`'s; the host tests still run them as a partition.
+/// until TASKS item 154 split `origins-frame`'s; the host tests still run them as a partition.
 #[cfg(test)]
 fn proof_packages() -> Vec<&'static str> {
     let mut packages = Vec::new();
@@ -2724,7 +2724,7 @@ warning: trailing semicolon in macro used in expression position
             );
         }
         assert_eq!(kani_args_of("no-such-package", &["proofs::x"]), Ok(&[][..]));
-        assert_eq!(kani_args_of("origin-frame", &[]), Ok(&[][..]));
+        assert_eq!(kani_args_of("origins-frame", &[]), Ok(&[][..]));
     }
 
     /// CI's jobs, one for each [`ProofFile::job`] (the coordinating session's ruling Q6 on
@@ -2753,17 +2753,17 @@ warning: trailing semicolon in macro used in expression position
         }
         assert_eq!(
             job_of(
-                "origin-frame",
+                "origins-frame",
                 "frames::proofs::reclaim_takes_over_exactly_its_kind"
             ),
-            Some("origin-frame-frames")
+            Some("origins-frame-frames")
         );
         assert_eq!(
             job_of("onbf-format", "image::proofs::check_padding_is_exact"),
             Some("onbf-format")
         );
-        assert_eq!(job_of("origin-frame", "proofs::x"), None);
-        assert_eq!(job_of("origin-frame", "frames::proofsx::y"), None);
+        assert_eq!(job_of("origins-frame", "proofs::x"), None);
+        assert_eq!(job_of("origins-frame", "frames::proofsx::y"), None);
     }
 
     /// `parts`, run one after another, run every harness of `all` and every control exactly
@@ -2820,10 +2820,10 @@ warning: trailing semicolon in macro used in expression position
             .count();
         assert_eq!(c.len(), naming);
         assert!(check_choice(&all, Choice::Harness("handles::proofs::nothing")).is_err());
-        assert!(check_choice(&all, Choice::Package("origin-abi")).is_err());
+        assert!(check_choice(&all, Choice::Package("origins-abi")).is_err());
         assert!(check_choice(&all, Choice::Package("framekernel")).is_ok());
-        assert!(check_choice(&all, Choice::Job("origin-frame")).is_err());
-        assert!(check_choice(&all, Choice::Job("origin-frame-heap")).is_ok());
+        assert!(check_choice(&all, Choice::Job("origins-frame")).is_err());
+        assert!(check_choice(&all, Choice::Job("origins-frame-heap")).is_ok());
     }
 
     /// The tree's workflow and controls pass; a matrix that leaves a job out or names the old
@@ -2836,22 +2836,22 @@ warning: trailing semicolon in macro used in expression position
         assert_eq!(
             proof_jobs(),
             [
-                "origin-frame-frames",
-                "origin-frame-heap",
+                "origins-frame-frames",
+                "origins-frame-heap",
                 "onbf-format",
                 "framekernel",
-                "origin-paging"
+                "origins-paging"
             ]
         );
-        let line = "        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel, origin-paging]\n";
+        let line = "        job: [origins-frame-frames, origins-frame-heap, onbf-format, framekernel, origins-paging]\n";
         let short = workflow.replace(
             line,
-            "        job: [origin-frame-frames, onbf-format, framekernel, origin-paging]\n",
+            "        job: [origins-frame-frames, onbf-format, framekernel, origins-paging]\n",
         );
         assert_eq!(workflow_problems(&short).len(), 1);
         let old = workflow.replace(
             line,
-            "        job: [origin-frame, onbf-format, framekernel, origin-paging]\n",
+            "        job: [origins-frame, onbf-format, framekernel, origins-paging]\n",
         );
         assert_eq!(workflow_problems(&old).len(), 1);
         let whole = workflow.replace(

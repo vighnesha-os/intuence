@@ -10,7 +10,7 @@ use onbf_format::{
     ARCH_X86_64, ENTRY_SIZE, FORMAT_MAJOR, Flags, HEADER_SIZE, MAGIC, MAX_SECTIONS, PAGE_SIZE,
     Profile, SMALL_ALIGN,
 };
-use origin_crypto::Sha512;
+use origins_crypto::Sha512;
 
 use crate::LayoutError;
 
@@ -47,7 +47,7 @@ pub(crate) fn put(out: &mut [u8], at: usize, src: &[u8]) -> Result<(), LayoutErr
     Ok(())
 }
 
-/// Writes a complete unsigned image with `format_minor` from `origin-version`.
+/// Writes a complete unsigned image with `format_minor` from `origins-version`.
 pub(crate) fn write(profile: Profile, sections: &[SectionSpec]) -> Result<Vec<u8>, LayoutError> {
     let count = u32::try_from(sections.len()).map_err(|_| LayoutError::TooManySections)?;
     if count == 0 || count > MAX_SECTIONS {
@@ -81,7 +81,7 @@ pub(crate) fn write(profile: Profile, sections: &[SectionSpec]) -> Result<Vec<u8
     put(
         &mut out,
         10,
-        &origin_version::ONBF_FORMAT_MINOR.to_le_bytes(),
+        &origins_version::ONBF_FORMAT_MINOR.to_le_bytes(),
     )?;
     put(&mut out, 12, &(profile as u16).to_le_bytes())?;
     put(&mut out, 14, &header_size.to_le_bytes())?;

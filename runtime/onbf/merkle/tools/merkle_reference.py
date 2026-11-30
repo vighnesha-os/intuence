@@ -3,7 +3,7 @@
 
 A deliberately different structure from the Rust crate: whole levels are held as lists
 and hash blocks are materialized, with no streaming. It uses Python's hashlib (OpenSSL)
-for SHA-256, so the vectors check onbf-merkle and origin-crypto together.
+for SHA-256, so the vectors check onbf-merkle and origins-crypto together.
 
 Each vector hashes a deterministic message: byte i of the n-byte content is
 (i + n) mod 251. src/tests.rs rebuilds the same content.

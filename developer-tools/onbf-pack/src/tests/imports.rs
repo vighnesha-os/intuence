@@ -5,8 +5,8 @@
 use super::elf_writer::{Load, Phdr, R, RELATIVE, RW, Sym, TestElf, symbol_tables};
 use crate::elf::{ElfError, Import, Linking, Permissions, SlotProblem, parse, parse_linked};
 
-const LIBRARY: &str = "origin.core";
-const EXPORTS: &[&str] = &["origin_kernel_a", "origin_kernel_b", "origin_kernel_c"];
+const LIBRARY: &str = "origins.core";
+const EXPORTS: &[&str] = &["origins_kernel_a", "origins_kernel_b", "origins_kernel_c"];
 /// `R_X86_64_GLOB_DAT`, for `r_info`'s low half.
 const GLOB_DAT: u64 = 6;
 
@@ -22,7 +22,7 @@ const fn glob_dat(index: u64) -> u64 {
     index << 32 | GLOB_DAT
 }
 
-/// A program that imports `origin_kernel_b` (symbol 1) and `origin_kernel_a` (symbol 2), with a
+/// A program that imports `origins_kernel_b` (symbol 1) and `origins_kernel_a` (symbol 2), with a
 /// slot for each in its RELRO page at 0x3000, a relative relocation beside them, and a
 /// `DT_NEEDED` that names the library. Its tables are at 0x5000.
 fn program(edit: impl FnOnce(&mut Vec<Sym>, &mut TestElf)) -> Vec<u8> {
@@ -32,8 +32,8 @@ fn program(edit: impl FnOnce(&mut Vec<Sym>, &mut TestElf)) -> Vec<u8> {
 /// The same program, with a `DT_NEEDED` for the library unless `needed` is false.
 fn program_needing(needed: bool, edit: impl FnOnce(&mut Vec<Sym>, &mut TestElf)) -> Vec<u8> {
     let mut symbols = vec![
-        Sym::undefined("origin_kernel_b"),
-        Sym::undefined("origin_kernel_a"),
+        Sym::undefined("origins_kernel_b"),
+        Sym::undefined("origins_kernel_a"),
     ];
     let mut elf = TestElf::kernel();
     elf.loads[2] = Load::new(RW, 0x3000, vec![0; 64]).mem(0x1000);
@@ -44,7 +44,7 @@ fn program_needing(needed: bool, edit: impl FnOnce(&mut Vec<Sym>, &mut TestElf))
         (0x3018, glob_dat(2), 0),
     ];
     edit(&mut symbols, &mut elf);
-    let (tables, mut tags, at) = symbol_tables(0x5000, &symbols, &[LIBRARY, "origin.other"]);
+    let (tables, mut tags, at) = symbol_tables(0x5000, &symbols, &[LIBRARY, "origins.other"]);
     elf.loads.push(Load::new(R, 0x5000, tables));
     // Every `DT_NEEDED` the edit asked for by a placeholder gets its string's place.
     for tag in &mut elf.dynamic {
@@ -67,11 +67,11 @@ fn an_importing_program_gives_its_import_slots_by_name() {
         [
             Import {
                 slot: 0x3010,
-                symbol: "origin_kernel_b".to_string()
+                symbol: "origins_kernel_b".to_string()
             },
             Import {
                 slot: 0x3018,
-                symbol: "origin_kernel_a".to_string()
+                symbol: "origins_kernel_a".to_string()
             },
         ]
     );
@@ -109,7 +109,7 @@ fn a_static_reading_refuses_every_part_of_an_import() {
     // With no `DT_NEEDED`: the undefined symbol.
     let mut elf = TestElf::kernel();
     elf.rela = vec![(0x3010, glob_dat(1), 0)];
-    let (tables, tags, _) = symbol_tables(0x5000, &[Sym::undefined("origin_kernel_b")], &[]);
+    let (tables, tags, _) = symbol_tables(0x5000, &[Sym::undefined("origins_kernel_b")], &[]);
     elf.loads.push(Load::new(R, 0x5000, tables));
     elf.dynamic.extend(tags);
     assert_eq!(
@@ -120,7 +120,7 @@ fn a_static_reading_refuses_every_part_of_an_import() {
     let mut elf = TestElf::kernel();
     elf.rela = vec![(0x3010, glob_dat(1), 0)];
     let (tables, tags, _) =
-        symbol_tables(0x5000, &[Sym::function("origin_kernel_b", 0x1000, 4)], &[]);
+        symbol_tables(0x5000, &[Sym::function("origins_kernel_b", 0x1000, 4)], &[]);
     elf.loads.push(Load::new(R, 0x5000, tables));
     elf.dynamic.extend(tags);
     assert_eq!(
@@ -177,7 +177,7 @@ fn a_program_that_leaves_symbols_to_the_library_must_need_it() {
 
 #[test]
 fn an_undefined_symbol_the_library_does_not_export_is_refused() {
-    let unknown = program(|symbols, _| symbols.push(Sym::undefined("origin_kernel_helper")));
+    let unknown = program(|symbols, _| symbols.push(Sym::undefined("origins_kernel_helper")));
     assert_eq!(
         parse_linked(&unknown, importing()),
         Err(ElfError::UndefinedSymbol { index: 3 })
@@ -290,7 +290,7 @@ fn an_import_slot_is_held_to_the_rules_of_a_relocation_slot_and_is_none() {
 fn a_name_that_cannot_be_read_is_refused() {
     // No string table to read a name from.
     let mut elf = TestElf::kernel();
-    let (tables, mut tags, _) = symbol_tables(0x5000, &[Sym::undefined("origin_kernel_b")], &[]);
+    let (tables, mut tags, _) = symbol_tables(0x5000, &[Sym::undefined("origins_kernel_b")], &[]);
     tags.retain(|&(tag, _)| tag != 5);
     elf.loads.push(Load::new(R, 0x5000, tables));
     elf.dynamic.extend(tags);
@@ -302,7 +302,7 @@ fn a_name_that_cannot_be_read_is_refused() {
     );
     // A string table cut short of the name's terminator.
     let mut elf = TestElf::kernel();
-    let (tables, mut tags, _) = symbol_tables(0x5000, &[Sym::undefined("origin_kernel_b")], &[]);
+    let (tables, mut tags, _) = symbol_tables(0x5000, &[Sym::undefined("origins_kernel_b")], &[]);
     for tag in &mut tags {
         if tag.0 == 10 {
             tag.1 = 4;
@@ -335,9 +335,9 @@ use crate::corelib::Listing;
 /// name order.
 fn listing() -> Listing {
     Listing::parse(
-        "# oidl-core-exports 1 origin.kernel\n\
+        "# oidl-core-exports 1 origins.kernel\n\
          release sha256:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff\n\
-         0 origin_kernel_c c 0.0\n1 origin_kernel_a a 0.0\n2 origin_kernel_b b 0.5\n",
+         0 origins_kernel_c c 0.0\n1 origins_kernel_a a 0.0\n2 origins_kernel_b b 0.5\n",
     )
     .expect("the list reads")
 }
@@ -354,8 +354,8 @@ fn a_programs_imports_are_laid_out_as_slots_and_exports_by_name_order() {
     assert_eq!(
         imports,
         [
-            (0x3010, 1, "origin_kernel_b"),
-            (0x3018, 0, "origin_kernel_a")
+            (0x3010, 1, "origins_kernel_b"),
+            (0x3018, 0, "origins_kernel_a")
         ]
     );
     assert_eq!(carried.relocations, [0x3000]);
@@ -370,12 +370,12 @@ fn a_programs_imports_are_laid_out_as_slots_and_exports_by_name_order() {
     assert_eq!(relro.bytes[0x10..0x20], [0; 16]);
     // The relative relocation's addend is in place beside them.
     assert_eq!(relro.bytes[..8], 0x2008u64.to_le_bytes());
-    let files = carried.rust("importer", "ORIGIN_CARRIED").unwrap();
+    let files = carried.rust("importer", "ORIGINS_CARRIED").unwrap();
     let text = String::from_utf8(files[0].1.clone()).unwrap();
     for line in [
         "    imports: &[",
-        "        Import { slot: 0x3010, export: 1, symbol: \"origin_kernel_b\" },",
-        "        Import { slot: 0x3018, export: 0, symbol: \"origin_kernel_a\" },",
+        "        Import { slot: 0x3010, export: 1, symbol: \"origins_kernel_b\" },",
+        "        Import { slot: 0x3018, export: 0, symbol: \"origins_kernel_a\" },",
         "    core: Some([",
         "        0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,",
     ] {
@@ -388,7 +388,7 @@ fn a_programs_imports_are_laid_out_as_slots_and_exports_by_name_order() {
         files,
         describe_importing(&program(|_, _| {}), &listing())
             .unwrap()
-            .rust("importer", "ORIGIN_CARRIED")
+            .rust("importer", "ORIGINS_CARRIED")
             .unwrap(),
         "the same twice"
     );
@@ -424,7 +424,7 @@ fn a_program_that_imports_is_refused_when_no_library_is_named() {
     let plain = describe(&TestElf::kernel().bytes()).unwrap();
     assert!(plain.imports.is_empty() && plain.core.is_none());
     let text =
-        String::from_utf8(plain.rust("plain", "ORIGIN_CARRIED").unwrap()[0].1.clone()).unwrap();
+        String::from_utf8(plain.rust("plain", "ORIGINS_CARRIED").unwrap()[0].1.clone()).unwrap();
     assert!(
         text.contains("    imports: &[\n    ],\n    core: None,\n};\n"),
         "{text}"
@@ -436,9 +436,9 @@ fn an_import_of_a_symbol_the_list_does_not_name_is_refused_by_the_reader() {
     // The list is where the reader's exports come from, so a symbol it lacks never becomes an
     // import: the reader refuses the undefined symbol first.
     let short = Listing::parse(
-        "# oidl-core-exports 1 origin.kernel\n\
+        "# oidl-core-exports 1 origins.kernel\n\
          release sha256:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff\n\
-         0 origin_kernel_a a 0.0\n",
+         0 origins_kernel_a a 0.0\n",
     )
     .unwrap();
     assert_eq!(

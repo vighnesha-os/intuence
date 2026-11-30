@@ -1,8 +1,8 @@
-//! `efi_main`, the entry point of the Origin OS UEFI loader (M1 step 2, ADR-0002).
+//! `efi_main`, the entry point of the ORIGINS OS UEFI loader (M1 step 2, ADR-0002).
 //!
 //! The loader:
 //! 1. validates the system table and boot services;
-//! 2. reads `\EFI\ORIGIN\KERNEL.ONBF` from its own volume (B1);
+//! 2. reads `\EFI\ORIGINS\KERNEL.ONBF` from its own volume (B1);
 //! 3. verifies the image completely (B2);
 //! 4. places it with its relocations (B3);
 //! 5. fills in the boot info (B4);
@@ -15,13 +15,13 @@
 #![no_main]
 // TASKS item 128 (ADR-0002 Amendment 5): a minimal-mode bench build never reaches the full path
 // (`boot` and what only it calls), which the linker then leaves out of the image.
-#![cfg_attr(origin_bench_minimal, allow(dead_code))]
+#![cfg_attr(origins_bench_minimal, allow(dead_code))]
 
 // TASKS item 131's review, R131-11: the two modes are one or the other, never both.
-#[cfg(all(origin_bench_minimal, origin_bench_bisect))]
+#[cfg(all(origins_bench_minimal, origins_bench_bisect))]
 compile_error!("a bench loader is built in the minimal mode or the bisection mode, not both");
 // TASKS item 133: the kernel-entry mode is a mode of its own as well.
-#[cfg(all(origin_bench_kernel, any(origin_bench_minimal, origin_bench_bisect)))]
+#[cfg(all(origins_bench_kernel, any(origins_bench_minimal, origins_bench_bisect)))]
 compile_error!("a bench loader is built in the kernel-entry mode alone, not with another mode");
 
 use core::ffi::c_void;
@@ -31,28 +31,28 @@ use core::panic::PanicInfo;
 use core::ptr;
 use core::sync::atomic::{AtomicPtr, Ordering};
 
-use origin_boot_info::{
+use origins_boot_info::{
     BOOT_SECRET_LEN, BOOT_SEED_LEN, BootInfo, EarlyUart, FLAG_KASLR, Framebuffer, KernelSegment,
     MAX_KERNEL_SEGMENTS, MemoryRegion,
 };
-#[cfg(origin_bench)]
-use origin_boot_uefi::bench;
-use origin_boot_uefi::console::ConOut;
-#[cfg(origin_bench)]
-use origin_boot_uefi::fch;
-use origin_boot_uefi::protocols::{
+#[cfg(origins_bench)]
+use origins_boot_uefi::bench;
+use origins_boot_uefi::console::ConOut;
+#[cfg(origins_bench)]
+use origins_boot_uefi::fch;
+use origins_boot_uefi::protocols::{
     ACPI_20_TABLE, ALLOCATE_ANY_PAGES, BOOT_SERVICES_SIGNATURE, BootServices, CONSOLE_OUT_DEVICE,
     ConfigurationTable, FILE_INFO, FILE_INFO_FILE_SIZE_OFFSET, FILE_MODE_READ, FileProtocol,
     GRAPHICS_OUTPUT_PROTOCOL, GetMemoryMapFn, GraphicsOutputProtocol, Guid, LOADED_IMAGE_PROTOCOL,
     LOCATE_BY_PROTOCOL, LoadedImageProtocol, SIMPLE_FILE_SYSTEM_PROTOCOL, SimpleFileSystemProtocol,
     memory_type,
 };
-use origin_boot_uefi::uefi::{
+use origins_boot_uefi::uefi::{
     self, ExitOutcome, Handle, Revision, SimpleTextOutputProtocol, Status, SystemTable, TableHeader,
 };
-use origin_boot_uefi::{framebuffer, kernel, memmap, place, spcr, trust, uart};
-use origin_paging::layout::{self, Placement};
-use origin_paging::{Access, Attributes, Table, TablePool};
+use origins_boot_uefi::{framebuffer, kernel, memmap, place, spcr, trust, uart};
+use origins_paging::layout::{self, Placement};
+use origins_paging::{Access, Attributes, Table, TablePool};
 
 mod random;
 
@@ -63,7 +63,7 @@ static PANIC_CONSOLE: AtomicPtr<SimpleTextOutputProtocol> = AtomicPtr::new(ptr::
 /// Longest firmware vendor name the loader prints, in `CHAR16` units.
 const VENDOR_UNITS: usize = 64;
 /// Where the Framekernel image lives on the loader's volume (ADR-0002 B1).
-const KERNEL_PATH: &str = "\\EFI\\ORIGIN\\KERNEL.ONBF";
+const KERNEL_PATH: &str = "\\EFI\\ORIGINS\\KERNEL.ONBF";
 /// Largest kernel image the loader will read.
 const MAX_KERNEL_FILE: u64 = 64 << 20;
 /// Kernel stack: 64 KiB.
@@ -89,7 +89,7 @@ const BOOT_INFO_TYPE: u32 = memory_type::LOADER_DATA;
 pub unsafe extern "efiapi" fn efi_main(image: Handle, system_table: *const SystemTable) -> Status {
     // TASKS item 127, a measurement build only: the stack UEFI promises is painted first, from
     // this function's own RSP, and calibrated.
-    #[cfg(origin_stack_measure)]
+    #[cfg(origins_stack_measure)]
     measure::begin(measure::rsp());
     // SAFETY: the caller contract above is exactly `read_system_table`'s precondition;
     // the function checks null, alignment, signature, revision and size before use.
@@ -106,13 +106,13 @@ pub unsafe extern "efiapi" fn efi_main(image: Handle, system_table: *const Syste
     if report_firmware(&st, &mut out).is_err() {
         return out.last_error().unwrap_or(Status::DEVICE_ERROR);
     }
-    #[cfg(origin_stack_measure)]
+    #[cfg(origins_stack_measure)]
     measure::say_calibration(&mut out);
     // TASKS item 128 (decision item 347, ADR-0002 Amendment 5): a minimal-mode bench build does
     // only what the mode lists.
-    #[cfg(origin_bench_minimal)]
+    #[cfg(origins_bench_minimal)]
     let status = minimal::run(image, system_table, &st, &mut out);
-    #[cfg(not(origin_bench_minimal))]
+    #[cfg(not(origins_bench_minimal))]
     let status = match boot(image, system_table, &st, &mut out) {
         Ok(never) => match never {},
         Err(status) => status,
@@ -127,27 +127,27 @@ fn report_firmware(st: &SystemTable, out: &mut ConOut) -> core::fmt::Result {
     // validated system table (UEFI 2.11 §4.3); the copy is bounded by `vendor.len()`.
     let n = unsafe { uefi::copy_char16_string(st.firmware_vendor, &mut vendor) };
     let vendor = vendor.get(..n).unwrap_or(&[]);
-    // The release identity is generated from origin-version.toml (CLAUDE.md §62).
+    // The release identity is generated from origins-version.toml (CLAUDE.md §62).
     writeln!(
         out,
         "{} {} UEFI loader (build {})",
-        origin_version::PRODUCT,
-        origin_version::VERSION,
-        origin_version::BUILD
+        origins_version::PRODUCT,
+        origins_version::VERSION,
+        origins_version::BUILD
     )?;
     writeln!(
         out,
-        "origin-boot: UEFI {} system table",
+        "origins-boot: UEFI {} system table",
         Revision(st.hdr.revision)
     )?;
-    out.write_str("origin-boot: firmware ")?;
+    out.write_str("origins-boot: firmware ")?;
     out.write_char16(vendor)?;
     writeln!(out, ", revision {:#010x}", st.firmware_revision)
 }
 
-/// Prints `origin-boot: <message>` and returns `status`, for `?` chains.
+/// Prints `origins-boot: <message>` and returns `status`, for `?` chains.
 fn fail(out: &mut ConOut, status: Status, args: core::fmt::Arguments<'_>) -> Status {
-    let _ = writeln!(out, "origin-boot: {args}");
+    let _ = writeln!(out, "origins-boot: {args}");
     status
 }
 
@@ -162,10 +162,10 @@ fn boot(
     let bs = boot_services(st)
         .map_err(|s| fail(out, s, format_args!("boot services table is invalid")))?;
     // TASKS item 131 (decision item 352, ADR-0002 Amendment 6): the bisection mode says so first.
-    #[cfg(origin_bench_bisect)]
+    #[cfg(origins_bench_bisect)]
     let _ = writeln!(out, "{}", bench::BISECT_LINE);
     // TASKS item 133: the kernel-entry mode says so first too.
-    #[cfg(origin_bench_kernel)]
+    #[cfg(origins_bench_kernel)]
     let _ = writeln!(out, "{}", bench::KERNEL_LINE);
 
     // B1: read the kernel image.
@@ -182,12 +182,12 @@ fn boot(
     })?;
     let _ = writeln!(
         out,
-        "origin-boot: read {KERNEL_PATH} ({} bytes)",
+        "origins-boot: read {KERNEL_PATH} ({} bytes)",
         file.len()
     );
     // TASKS item 112: in a bench build, whether a QEMU scenario asks for stale map keys. A
     // rented machine's volume never holds the file, so its boots take their natural path.
-    #[cfg(origin_bench)]
+    #[cfg(origins_bench)]
     let stale = {
         let switch = read_bench_file(image, &bs, bench::STALE_KEY_PATH)
             .map(|(contents, len)| bench::stale_calls(contents.get(..len).unwrap_or(&[])));
@@ -215,20 +215,20 @@ fn boot(
     // TASKS item 116: what a bench loader does once `ExitBootServices` has returned. A rented
     // machine's volume never holds the file, so a rental resets the machine and never enters the
     // kernel (`bench::After::Reset`).
-    #[cfg(origin_bench)]
+    #[cfg(origins_bench)]
     let after = {
         let found = read_bench_file(image, &bs, bench::AFTER_PATH)
             .map(|(contents, len)| bench::After::from_contents(contents.get(..len).unwrap_or(&[])));
-        #[cfg(not(origin_bench_kernel))]
+        #[cfg(not(origins_bench_kernel))]
         let _ = writeln!(out, "{}{}", bench::PREFIX, bench::After::said(found));
         // The bisection mode reads it as the full loader does, and ignores its value (ruling Q3 of
         // TASKS item 131).
-        #[cfg(origin_bench_bisect)]
+        #[cfg(origins_bench_bisect)]
         let _ = writeln!(out, "{}", bench::BISECT_AFTER_IGNORED);
         // The kernel-entry mode reads it too, and enters the kernel whatever it says (TASKS item
         // 133's ruling Q5): no switch file decides anything on a rented board. Its line is its own,
         // since the full mode's would say the kernel is not entered (R133-4).
-        #[cfg(origin_bench_kernel)]
+        #[cfg(origins_bench_kernel)]
         let _ = writeln!(
             out,
             "{}",
@@ -238,14 +238,14 @@ fn boot(
                 bench::KERNEL_NO_AFTER
             }
         );
-        #[cfg(origin_bench_kernel)]
+        #[cfg(origins_bench_kernel)]
         let found: Option<Option<bench::After>> = Some(Some(bench::After::Kernel));
         found.flatten().unwrap_or(bench::After::Reset)
     };
     // TASKS item 121: values in place of the FCH's registers, for QEMU scenarios only. A rented
     // machine's volume never holds the file, so a rental reads the registers where the firmware's
     // tables allow it.
-    #[cfg(all(origin_bench, not(origin_bench_bisect)))]
+    #[cfg(all(origins_bench, not(origins_bench_bisect)))]
     let pretend = {
         let found = read_bench_file(image, &bs, fch::SWITCH_PATH)
             .map(|(contents, len)| fch::Pretend::from_contents(contents.get(..len).unwrap_or(&[])));
@@ -254,7 +254,7 @@ fn boot(
     };
     // The bisection mode reads the same file with the same calls; its `mine` names a shutdown,
     // and `noreset` keeps `ResetSystem` out of Amendment 3's order (ruling Q2 of TASKS item 131).
-    #[cfg(origin_bench_bisect)]
+    #[cfg(origins_bench_bisect)]
     let (pretend, after) = {
         let found = read_bench_file(image, &bs, fch::SWITCH_PATH).map(|(contents, len)| {
             fch::BisectSwitch::from_contents(contents.get(..len).unwrap_or(&[]))
@@ -279,19 +279,19 @@ fn boot(
         (switch.map(|s| s.pretend), after)
     };
 
-    #[cfg(origin_stack_measure)]
+    #[cfg(origins_stack_measure)]
     measure::phase_end(measure::Phase::Read, out);
     // B2: verify it.
     if DEVELOPER_MODE {
         let _ = writeln!(
             out,
-            "origin-boot: developer mode: unsigned kernel images are accepted"
+            "origins-boot: developer mode: unsigned kernel images are accepted"
         );
     }
     if trust::HOLDS_TEST_KEY {
         let _ = writeln!(
             out,
-            "origin-boot: TEST trust store: this loader trusts a development key and must never ship"
+            "origins-boot: TEST trust store: this loader trusts a development key and must never ship"
         );
     }
     let v = kernel::verify(file, DEVELOPER_MODE, trust::STORE).map_err(|e| {
@@ -306,19 +306,19 @@ fn boot(
         let short = u64::from_be_bytes([a, b, c, d, e, f, g, h]);
         let _ = writeln!(
             out,
-            "origin-boot: kernel signature verified: origin-kernel, Ed25519 and ML-DSA-87 both good, key ID {short:016x}..."
+            "origins-boot: kernel signature verified: origin-kernel, Ed25519 and ML-DSA-87 both good, key ID {short:016x}..."
         );
     }
     let _ = writeln!(
         out,
-        "origin-boot: kernel verified: {} sections, boot info {}.{}, entry RVA {:#x}",
+        "origins-boot: kernel verified: {} sections, boot info {}.{}, entry RVA {:#x}",
         v.image.section_count(),
         v.manifest.boot_info_abi.0,
         v.manifest.boot_info_abi.1,
         v.manifest.entry
     );
 
-    #[cfg(origin_stack_measure)]
+    #[cfg(origins_stack_measure)]
     measure::phase_end(measure::Phase::Verify, out);
     // B3: place it.
     let span =
@@ -358,7 +358,7 @@ fn boot(
     let (mut generator, started) = unsafe { random::Generator::start(storage, rdseed, rdrand) };
     let _ = writeln!(
         out,
-        "origin-boot: random: known-answer test {}; RDSEED {}, RDRAND {}; {}; the firmware's generator is not asked in this build",
+        "origins-boot: random: known-answer test {}; RDSEED {}, RDRAND {}; {}; the firmware's generator is not asked in this build",
         if started.self_test {
             "passed"
         } else {
@@ -387,13 +387,13 @@ fn boot(
     })?;
     let _ = writeln!(
         out,
-        "origin-boot: kernel placed at {base:#x}, virtual {kernel_virtual:#x} ({span_pages} pages, {relocations} relocations)"
+        "origins-boot: kernel placed at {base:#x}, virtual {kernel_virtual:#x} ({span_pages} pages, {relocations} relocations)"
     );
     let entry = kernel_virtual
         .checked_add(v.manifest.entry)
         .ok_or(Status::LOAD_ERROR)?;
 
-    #[cfg(origin_stack_measure)]
+    #[cfg(origins_stack_measure)]
     measure::phase_end(measure::Phase::Place, out);
     // B4 (boot info 0.2): the kernel's segment table, so it can map its own image with the
     // permissions the verified image declares.
@@ -411,7 +411,7 @@ fn boot(
         )
     })?;
     let segments = segments.get(..segment_count).unwrap_or(&[]);
-    origin_boot_info::check_segments(segments, span).map_err(|e| {
+    origins_boot_info::check_segments(segments, span).map_err(|e| {
         fail(
             out,
             Status::LOAD_ERROR,
@@ -461,7 +461,7 @@ fn boot(
     // The memory map says below whether it can be used; missing or unusable, the boot goes on.
     let mut framebuffer = find_framebuffer(&bs, out);
 
-    #[cfg(origin_stack_measure)]
+    #[cfg(origins_stack_measure)]
     measure::phase_end(measure::Phase::Allocate, out);
     // B5: final memory map, translation, ExitBootServices (one retry, UEFI 2.11 §7.4).
     // Layout: BootInfo, then MAX_KERNEL_SEGMENTS segment slots, then the region array.
@@ -517,10 +517,10 @@ fn boot(
         ));
     }
     // TASKS item 116: the FADT's reset register, read in the same walk in a bench build.
-    #[cfg(origin_bench)]
+    #[cfg(origins_bench)]
     let mut reset_register = Err(bench::NoReset::NoMap);
     // TASKS item 121: the FCH's registers, read in the same walk in a bench build.
-    #[cfg(origin_bench)]
+    #[cfg(origins_bench)]
     let mut fch_seen = FchSeen::not_read(fch::NotRead::NoFadt(bench::NoReset::NoMap));
     // ADR-0010 Amendment 3 (decision item 317; TASKS item 84): the UART the firmware's SPCR
     // names, for the kernel's first line. Read under boot services, only from memory the map
@@ -536,14 +536,14 @@ fn boot(
                 read_described(described, at, bytes)
             });
             let cycles = random::rdtsc().wrapping_sub(start);
-            let _ = writeln!(out, "origin-boot: console: {found}");
+            let _ = writeln!(out, "origins-boot: console: {found}");
             // What the walk cost (cost ledger row CL46): the time-stamp counter's rate is not
             // known here, so it is counted, not timed.
             let _ = writeln!(
                 out,
-                "origin-boot: console: the walk read {read} bytes of firmware memory in {reads} reads, {cycles} time-stamp counter ticks (cost ledger row CL46)"
+                "origins-boot: console: the walk read {read} bytes of firmware memory in {reads} reads, {cycles} time-stamp counter ticks (cost ledger row CL46)"
             );
-            #[cfg(origin_bench)]
+            #[cfg(origins_bench)]
             {
                 reset_register = bench::find_reset(
                     rsdp,
@@ -552,7 +552,7 @@ fn boot(
                 );
                 fch_seen = bench_fch_read(rsdp, described, pretend, false, out);
                 // The bisection mode's `mine` names a shutdown (bit 23), as the minimal mode's.
-                #[cfg(origin_bench_bisect)]
+                #[cfg(origins_bench_bisect)]
                 if let Some(p) = fch_seen.pretend {
                     fch_seen.registers = Some(p.values_minimal(fch_seen.pm1a_event));
                 }
@@ -562,15 +562,15 @@ fn boot(
         Err(_) => {
             let _ = writeln!(
                 out,
-                "origin-boot: console: no SPCR read (the memory map could not be read); the kernel's console starts on COM1 and the screen"
+                "origins-boot: console: no SPCR read (the memory map could not be read); the kernel's console starts on COM1 and the screen"
             );
             EarlyUart::NONE
         }
     };
     // The bisection mode names a register at port 0xCF9 as skipped (Amendment 6, step 5).
-    #[cfg(origin_bench_bisect)]
+    #[cfg(origins_bench_bisect)]
     let reset_register = bench::bisect_register(reset_register);
-    #[cfg(origin_bench)]
+    #[cfg(origins_bench)]
     let _ = writeln!(out, "{}", bench::ResetLine(reset_register));
     // The table pool, sized from the memory map as it stands: the last allocation before the
     // tables are built, so the map they are built from differs from this one by very little.
@@ -596,12 +596,12 @@ fn boot(
     let seed_addr = regions_addr + (capacity * size_of::<MemoryRegion>()) as u64;
     // The bisection mode counts this map's OS-defined types: the last it translates before its
     // last line (Amendment 6, step 2; ruling Q6 of TASKS item 131).
-    #[cfg(origin_bench_bisect)]
+    #[cfg(origins_bench_bisect)]
     let os_types;
     let (root, direct_map_base, table_count, kaslr) = {
-        #[cfg(not(origin_bench_bisect))]
+        #[cfg(not(origins_bench_bisect))]
         let (_, n) = read_memory_map(get_map, map, regions).map_err(|e| e.report(out))?;
-        #[cfg(origin_bench_bisect)]
+        #[cfg(origins_bench_bisect)]
         let n = {
             let (n, types) = bisect::read_memory_map_counting(get_map, map, regions)
                 .map_err(|e| e.report(out))?;
@@ -622,11 +622,11 @@ fn boot(
         let (direct, _) = layout::place(direct_slide.unwrap_or(0), max_physical, span)
             .ok_or(Status::OUT_OF_RESOURCES)?;
         let framebuffer_map = layout::framebuffer_mapping(&framebuffer).filter(|m| {
-            let in_ram = origin_boot_info::overlaps_ram(regions, m.phys, m.bytes);
+            let in_ram = origins_boot_info::overlaps_ram(regions, m.phys, m.bytes);
             if in_ram {
                 let _ = writeln!(
                     out,
-                    "origin-boot: framebuffer at {:#x}: it overlaps RAM in the memory map; not used",
+                    "origins-boot: framebuffer at {:#x}: it overlaps RAM in the memory map; not used",
                     framebuffer.base
                 );
             }
@@ -655,9 +655,9 @@ fn boot(
             .map_err(|e| fail(out, Status::LOAD_ERROR, format_args!("page tables: {e:?}")))?;
         // The entry stub runs its last instructions after loading CR3: map its pages at
         // their identity address, read/execute, in the new tables.
-        #[cfg(not(origin_bench))]
+        #[cfg(not(origins_bench))]
         let stub = (enter_kernel as *const ()).addr() as u64 & !(PAGE as u64 - 1);
-        #[cfg(origin_bench)]
+        #[cfg(origins_bench)]
         let stub = (enter_kernel_bench as *const ()).addr() as u64 & !(PAGE as u64 - 1);
         for page in [stub, stub + PAGE as u64] {
             space
@@ -675,7 +675,7 @@ fn boot(
                 framebuffer.virtual_base = m.first_pixel;
                 let _ = writeln!(
                     out,
-                    "origin-boot: framebuffer: {}x{} at {:#x}, stride {}, red {:#x} green {:#x} blue {:#x}; mapped at {:#x}",
+                    "origins-boot: framebuffer: {}x{} at {:#x}, stride {}, red {:#x} green {:#x} blue {:#x}; mapped at {:#x}",
                     framebuffer.width,
                     framebuffer.height,
                     framebuffer.base,
@@ -689,7 +689,7 @@ fn boot(
             Some(m) => {
                 let _ = writeln!(
                     out,
-                    "origin-boot: framebuffer at {:#x}: could not map {} bytes; not used",
+                    "origins-boot: framebuffer at {:#x}: could not map {} bytes; not used",
                     m.phys, m.bytes
                 );
                 framebuffer = Framebuffer::NONE;
@@ -698,7 +698,7 @@ fn boot(
         }
         let _ = writeln!(
             out,
-            "origin-boot: KASLR: kernel at {kernel_virtual:#x}, direct map at {direct:#x} ({})",
+            "origins-boot: KASLR: kernel at {kernel_virtual:#x}, direct map at {direct:#x} ({})",
             if kaslr {
                 "two requests to the loader's generator"
             } else {
@@ -707,7 +707,7 @@ fn boot(
         );
         let _ = writeln!(
             out,
-            "origin-boot: page tables built: {} tables, {} MiB direct map",
+            "origins-boot: page tables built: {} tables, {} MiB direct map",
             pool.used(),
             stats.direct_bytes >> 20
         );
@@ -744,34 +744,34 @@ fn boot(
     }
     let _ = writeln!(
         out,
-        "origin-boot: random: {}; the loader's generator is uninstantiated, and its state, seed area and stack are overwritten",
+        "origins-boot: random: {}; the loader's generator is uninstantiated, and its state, seed area and stack are overwritten",
         if boot_seed == 0 {
             "no seed for the kernel"
         } else {
             "64 bytes for the kernel's generator and 8 for its stacks' region are in the boot info"
         }
     );
-    #[cfg(origin_stack_measure)]
+    #[cfg(origins_stack_measure)]
     measure::phase_end(measure::Phase::Walks, out);
     // TASKS item 112: the processor state the kernel inherits, in a bench build.
-    #[cfg(origin_bench)]
+    #[cfg(origins_bench)]
     say_entry_state(out);
     // TASKS item 116: the UART as the firmware left it, a line straight to it, and how the reset
     // will go.
     // ADR-0002 Amendment 4's addition (item 348): the live boot services table against the copy,
     // before the last line.
-    #[cfg(origin_bench)]
+    #[cfg(origins_bench)]
     let _ = writeln!(out, "{}", bench_table_line(system_table, st, &bs));
-    #[cfg(origin_bench_bisect)]
+    #[cfg(origins_bench_bisect)]
     let _ = writeln!(out, "{}", bench::OsTypesLine(os_types));
-    #[cfg(origin_bench)]
+    #[cfg(origins_bench)]
     let plan = bench_before_call(st, &bs, early_uart, after, reset_register, fch_seen, out);
-    #[cfg(not(origin_bench_bisect))]
+    #[cfg(not(origins_bench_bisect))]
     let _ = writeln!(
         out,
-        "origin-boot: exiting boot services; entering the Framekernel"
+        "origins-boot: exiting boot services; entering the Framekernel"
     );
-    #[cfg(origin_bench_bisect)]
+    #[cfg(origins_bench_bisect)]
     let _ = writeln!(out, "{}", bench::BISECT_LAST_LINE);
     PANIC_CONSOLE.store(ptr::null_mut(), Ordering::Release);
     // Each call's status, for the line the loader writes if it halts (decision item 342).
@@ -785,9 +785,9 @@ fn boot(
             let n = memmap::carve_loader_regions(regions, n, &loader_regions)
                 .map_err(MapFailure::LoaderRegion)?;
             let info = BootInfo {
-                magic: origin_boot_info::MAGIC,
-                version_major: origin_boot_info::VERSION.0,
-                version_minor: origin_boot_info::VERSION.1,
+                magic: origins_boot_info::MAGIC,
+                version_major: origins_boot_info::VERSION.0,
+                version_minor: origins_boot_info::VERSION.1,
                 size: size_of::<BootInfo>() as u32,
                 regions: regions_addr,
                 region_count: n as u64,
@@ -814,10 +814,10 @@ fn boot(
         },
         |key| {
             // A bench build gives the first `stale` calls a stale key (QEMU scenarios only).
-            #[cfg(origin_bench)]
+            #[cfg(origins_bench)]
             let key = bench::key_for(calls.made(), stale, key);
             // TASKS item 116: the map was read and this call is being made.
-            #[cfg(origin_bench)]
+            #[cfg(origins_bench)]
             if plan.marks {
                 say_on_uart(
                     early_uart,
@@ -831,7 +831,7 @@ fn boot(
             // TASKS item 127, a measurement build only: the last phase's depth, straight to the
             // SPCR's UART (port writes leave the map, and its key, as they were), before the
             // first call.
-            #[cfg(origin_stack_measure)]
+            #[cfg(origins_stack_measure)]
             if calls.made() == 0 {
                 measure::before_call(early_uart);
             }
@@ -844,7 +844,7 @@ fn boot(
             // is a compare of the status in RAX. After an error, the loader's retry, with this
             // same check after it; after a second error, its normal path (the coordinating
             // session's ruling on R121-3).
-            #[cfg(all(origin_bench, not(origin_bench_bisect), not(origin_bench_kernel)))]
+            #[cfg(all(origins_bench, not(origins_bench_bisect), not(origins_bench_kernel)))]
             if status == Status::SUCCESS
                 && let Some(free) = plan.free
             {
@@ -852,7 +852,7 @@ fn boot(
             }
             // ADR-0002 Amendment 6, step 5, as Amendment 5's step 6 and item 349: after
             // EFI_SUCCESS, the status compare, then the triple fault, with nothing between them.
-            #[cfg(origin_bench_bisect)]
+            #[cfg(origins_bench_bisect)]
             if status == Status::SUCCESS {
                 triple_fault();
             }
@@ -863,20 +863,20 @@ fn boot(
     match outcome {
         // The bisection mode, as the minimal mode: a status that is neither EFI_SUCCESS nor an
         // error, which UEFI 2.11 §7.4 does not give; no firmware call (item 349), a line, the halt.
-        #[cfg(origin_bench_bisect)]
+        #[cfg(origins_bench_bisect)]
         ExitOutcome::Exited => {
             let _ = (direct_map_base, stack, root, entry, info_addr);
             mask_interrupts();
             say_on_uart(
                 early_uart,
-                "origin-boot: bench build: bisect: ExitBootServices returned neither EFI_SUCCESS nor an error: halting",
+                "origins-boot: bench build: bisect: ExitBootServices returned neither EFI_SUCCESS nor an error: halting",
             );
             halt()
         }
-        #[cfg(not(origin_bench_bisect))]
+        #[cfg(not(origins_bench_bisect))]
         ExitOutcome::Exited => {
             let stack_top = direct_map_base + stack + (STACK_PAGES * PAGE) as u64;
-            #[cfg(origin_bench)]
+            #[cfg(origins_bench)]
             {
                 mask_interrupts();
                 bench_disturb(early_uart, &plan);
@@ -892,11 +892,11 @@ fn boot(
                         direct_map_base + info_addr,
                         stack_top,
                         root,
-                        origin_boot_info::bench::register(port),
+                        origins_boot_info::bench::register(port),
                     )
                 }
             }
-            #[cfg(not(origin_bench))]
+            #[cfg(not(origins_bench))]
             // SAFETY: boot services have exited; `root` holds complete tables that map the
             // kernel image at `kernel_virtual` (so `entry`, the verified entry point inside
             // its RX segment, ADR-0002 B2), the stack and the boot info in the direct map,
@@ -910,24 +910,24 @@ fn boot(
         // The bisection mode, as the minimal mode (Amendment 6, step 5; ruling Q5 of TASKS item
         // 131): Amendment 2's line, then Amendment 3's order, with the FADT step skipped at port
         // 0xCF9; no UART register read or write-back after the call.
-        #[cfg(origin_bench_bisect)]
+        #[cfg(origins_bench_bisect)]
         ExitOutcome::Halt => {
             mask_interrupts();
             say_halting(early_uart, calls);
             bench_reset(early_uart, &plan)
         }
-        #[cfg(not(origin_bench_bisect))]
+        #[cfg(not(origins_bench_bisect))]
         ExitOutcome::Halt => {
-            #[cfg(origin_bench)]
+            #[cfg(origins_bench)]
             mask_interrupts();
-            #[cfg(origin_bench)]
+            #[cfg(origins_bench)]
             bench_disturb(early_uart, &plan);
             // Decision item 342: why, on the UART boot info would name, before it halts.
             say_halting(early_uart, calls);
             // TASKS item 116: in a bench build, as after a successful call. Not in the kernel-entry
             // mode, whose path after two failed calls is Amendment 2's line and the halt, with no
             // UART register written back (ruling Q5 of TASKS item 133; its review, R133-3).
-            #[cfg(all(origin_bench, not(origin_bench_kernel)))]
+            #[cfg(all(origins_bench, not(origins_bench_kernel)))]
             bench_after_call(early_uart, &plan, calls);
             halt()
         }
@@ -1247,7 +1247,7 @@ fn find_framebuffer(bs: &BootServices, out: &mut ConOut) -> Framebuffer {
     if status.is_error() {
         let _ = writeln!(
             out,
-            "origin-boot: no Graphics Output Protocol ({status:?}): the kernel will have no framebuffer"
+            "origins-boot: no Graphics Output Protocol ({status:?}): the kernel will have no framebuffer"
         );
         return Framebuffer::NONE;
     }
@@ -1263,14 +1263,14 @@ fn find_framebuffer(bs: &BootServices, out: &mut ConOut) -> Framebuffer {
             }
             Err(reason) => {
                 unusable += 1;
-                let _ = writeln!(out, "origin-boot: graphics mode not usable: {reason:?}");
+                let _ = writeln!(out, "origins-boot: graphics mode not usable: {reason:?}");
             }
         }
     }
     if any.is_none() {
         let _ = writeln!(
             out,
-            "origin-boot: {found} Graphics Output handle(s), {unusable} without a usable framebuffer: the kernel will have no framebuffer"
+            "origins-boot: {found} Graphics Output handle(s), {unusable} without a usable framebuffer: the kernel will have no framebuffer"
         );
     }
     any.unwrap_or(Framebuffer::NONE)
@@ -1320,7 +1320,7 @@ fn framebuffer_of(bs: &BootServices, handle: Handle) -> Result<Framebuffer, fram
 /// Boot services must have exited and NX must be supported. `cr3` must hold complete tables
 /// that map this function's pages at their identity address, `entry` (the kernel's verified
 /// entry point), `stack_top` (16-byte aligned) and `boot_info` (a complete `BootInfo`).
-#[cfg(not(origin_bench))]
+#[cfg(not(origins_bench))]
 #[unsafe(naked)]
 unsafe extern "sysv64" fn enter_kernel(entry: u64, boot_info: u64, stack_top: u64, cr3: u64) -> ! {
     core::arch::naked_asm!(
@@ -1364,14 +1364,14 @@ fn read_cr4() -> u64 {
 /// TASKS item 112's entry stub, in a bench build: `enter_kernel`'s steps, with one byte to the
 /// UART `crumbs` names after the CR3 load (`R`) and after the stack switch (`S`), each after a
 /// wait for room of at most 100,000 line-status reads; and `crumbs` handed on in RSI, where
-/// `_start` leaves it for `kernel_main` (`origin_boot_info::bench`). With `crumbs` 0 it writes
+/// `_start` leaves it for `kernel_main` (`origins_boot_info::bench`). With `crumbs` 0 it writes
 /// nothing. The bytes go to the port in `crumbs`' low 16 bits, which the SPCR named and the
 /// shared parser accepted.
 ///
 /// # Safety
 ///
-/// As for `enter_kernel`, and `crumbs` is 0 or `origin_boot_info::bench::register` of such a port.
-#[cfg(origin_bench)]
+/// As for `enter_kernel`, and `crumbs` is 0 or `origins_boot_info::bench::register` of such a port.
+#[cfg(origins_bench)]
 #[unsafe(naked)]
 unsafe extern "sysv64" fn enter_kernel_bench(
     entry: u64,
@@ -1494,7 +1494,7 @@ fn say_halting(early_uart: EarlyUart, calls: uart::ExitCalls) {
 /// TASKS item 112, a bench build: which call succeeded, on the SPCR's UART. Returns its port. Not
 /// compiled into the bisection mode, which triple-faults after a successful call (TASKS item 131's
 /// review, R131-10).
-#[cfg(all(origin_bench, not(origin_bench_bisect)))]
+#[cfg(all(origins_bench, not(origins_bench_bisect)))]
 fn bench_exited(early_uart: EarlyUart, exited: bench::Exited) -> u16 {
     say_on_uart(early_uart, exited)
 }
@@ -1503,7 +1503,7 @@ fn bench_exited(early_uart: EarlyUart, exited: bench::Exited) -> u16 {
 /// registers CPUID says exist ([`bench::reads`]). CR0, CR4, EFER and PAT are printed before the
 /// shadow-stack registers are read, so a read that faults there still leaves the rest on the
 /// console (TASKS item 112's review, R112-2).
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 fn say_entry_state(out: &mut ConOut) {
     let reads = bench::reads(cpuid(0)[0], cpuid(1)[3], cpuid(7)[2]);
     let registers = bench::Registers {
@@ -1522,7 +1522,7 @@ fn say_entry_state(out: &mut ConOut) {
 }
 
 /// The value of CR0.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 fn read_cr0() -> u64 {
     let cr0: u64;
     // SAFETY: as for `read_cr4`: CPL 0, and the flags are left undefined, so not claimed.
@@ -1534,7 +1534,7 @@ fn read_cr0() -> u64 {
 
 /// Model-specific register `msr`. Only for a register CPUID says exists ([`bench::reads`]): any
 /// other takes a #GP, under the firmware's IDT.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 fn rdmsr(msr: u32) -> u64 {
     let (low, high): (u32, u32);
     // SAFETY: CPL 0; the callers read only EFER, which every x86-64 processor has, and the
@@ -1549,7 +1549,7 @@ fn rdmsr(msr: u32) -> u64 {
 /// [`fch::SWITCH_PATH`], from the loader's volume, in a bench build: `None` if there is no such
 /// file, else its first bytes and how many were read. Reads at most 32 bytes into the stack:
 /// nothing is allocated.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 fn read_bench_file(image: Handle, bs: &BootServices, name: &str) -> Option<([u8; 32], usize)> {
     let loaded = protocol::<LoadedImageProtocol>(bs, image, &LOADED_IMAGE_PROTOCOL).ok()?;
     // SAFETY: `HandleProtocol` returned a live `EFI_LOADED_IMAGE_PROTOCOL` for this image.
@@ -1606,31 +1606,31 @@ fn read_bench_file(image: Handle, bs: &BootServices, name: &str) -> Option<([u8;
 }
 
 /// `EFI_STALL` (UEFI 2.11 §7.5.2).
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 type StallFn = unsafe extern "efiapi" fn(microseconds: usize) -> Status;
 /// `EFI_RESET_SYSTEM` (UEFI 2.11 §8.5.1.1). It does not return; a firmware whose does is what the
 /// FADT's register is for.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 type ResetSystemFn =
     unsafe extern "efiapi" fn(reset_type: u32, status: Status, size: usize, data: *const c_void);
 
 /// What a bench loader does after `ExitBootServices` (TASKS item 116), settled before the call.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 struct BenchPlan {
     /// The mode `BENCH-AFTER` asked for.
     after: bench::After,
     /// The UART's registers under the firmware, if the SPCR named one in I/O space. Read only
     /// after the call, which the bisection mode does not do (R131-10).
-    #[cfg_attr(origin_bench_bisect, allow(dead_code))]
+    #[cfg_attr(origins_bench_bisect, allow(dead_code))]
     under: Option<bench::UartState>,
     /// The firmware's `ResetSystem`, if its runtime services table checks.
-    #[cfg_attr(origin_bench_kernel, allow(dead_code))]
+    #[cfg_attr(origins_bench_kernel, allow(dead_code))]
     reset_system: Option<ResetSystemFn>,
     /// The FADT's reset register.
-    #[cfg_attr(origin_bench_kernel, allow(dead_code))]
+    #[cfg_attr(origins_bench_kernel, allow(dead_code))]
     register: Result<bench::ResetRegister, bench::NoReset>,
     /// The time-stamp counter's ticks a millisecond, for the waits.
-    #[cfg_attr(origin_bench_kernel, allow(dead_code))]
+    #[cfg_attr(origins_bench_kernel, allow(dead_code))]
     ticks_per_ms: u64,
     /// Whether the marks before each call are written: only when the line before the call went
     /// out whole and the UART then emptied, so a mark never waits between `GetMemoryMap` and
@@ -1639,7 +1639,7 @@ struct BenchPlan {
     /// TASKS item 121: the reset with no firmware code after a call that returns `EFI_SUCCESS`, in
     /// a run whose last reset was a `0x06` to `0xCF9` or that finds no record of it. Always `None`
     /// in the bisection mode, which never reads it (R131-10).
-    #[cfg_attr(any(origin_bench_bisect, origin_bench_kernel), allow(dead_code))]
+    #[cfg_attr(any(origins_bench_bisect, origins_bench_kernel), allow(dead_code))]
     free: Option<fch::Free>,
 }
 
@@ -1647,7 +1647,7 @@ struct BenchPlan {
 /// firmware's `Stall`, `ResetSystem` from the runtime services table, and the UART the SPCR named
 /// read as the firmware left it, all said on the firmware's console; then one line straight to
 /// that UART.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 fn bench_before_call(
     st: &SystemTable,
     bs: &BootServices,
@@ -1670,15 +1670,15 @@ fn bench_before_call(
     );
     // TASKS item 121: the FCH's registers, the control in a boot's first run, or the reset after
     // the call in a run that follows a `0x06` to `0xCF9` or finds no record.
-    #[cfg(all(not(origin_bench_bisect), not(origin_bench_kernel)))]
+    #[cfg(all(not(origins_bench_bisect), not(origins_bench_kernel)))]
     let free = bench_fch_decide(fch_seen, ticks_per_ms, early_uart, out);
     // The kernel-entry mode prints the FCH's lines and decides nothing on them: no control, and
     // no reset after the call (TASKS item 133's ruling Q5).
-    #[cfg(origin_bench_kernel)]
+    #[cfg(origins_bench_kernel)]
     let free = kernel_entry::fch_lines(fch_seen, out);
     // The bisection mode's decision and control are the minimal mode's (Amendment 6, step 3), and
     // no reset of Amendment 4's follows the call.
-    #[cfg(origin_bench_bisect)]
+    #[cfg(origins_bench_bisect)]
     let free = bisect::decide(fch_seen, early_uart, out);
     // With interrupts masked: a firmware timer callback that wrote the UART while DLAB is set
     // would change its divisor (TASKS item 116's review, R116-6).
@@ -1712,7 +1712,7 @@ fn bench_before_call(
 
 /// Masks interrupts: once `ExitBootServices` has returned, nothing of the firmware's may take one
 /// (TASKS item 116's review, R116-5).
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 fn mask_interrupts() {
     // SAFETY: CPL 0; masking interrupts touches no memory. CLI changes the flags, so the block does
     // not claim to keep them.
@@ -1720,7 +1720,7 @@ fn mask_interrupts() {
 }
 
 /// Runs `f` with interrupts masked, then unmasks them if they were on before.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 fn with_interrupts_masked<T>(f: impl FnOnce() -> T) -> T {
     let flags: u64;
     // SAFETY: CPL 0; PUSHFQ and POP read the flags through the stack, which the block uses and
@@ -1740,7 +1740,7 @@ fn with_interrupts_masked<T>(f: impl FnOnce() -> T) -> T {
 
 /// The time-stamp counter's ticks over [`bench::CALIBRATION_US`] of the firmware's `Stall`, or
 /// `None` if there is no `Stall` or it fails.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 fn count_ticks(bs: &BootServices) -> Option<u64> {
     // SAFETY: `misc[1]` is `Stall` in the validated boot services table (UEFI 2.11 §4.4, whose
     // `HeaderSize` covers it); a raw pointer and an optional function pointer have the same size,
@@ -1755,7 +1755,7 @@ fn count_ticks(bs: &BootServices) -> Option<u64> {
 
 /// `ResetSystem` from the system table's runtime services table, checked: aligned, signed
 /// "RUNTSERV", long enough to hold it, and not null (UEFI 2.11 §4.5.1).
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 fn runtime_reset_system(st: &SystemTable) -> Result<ResetSystemFn, &'static str> {
     let p = st.runtime_services.cast::<u8>().cast_const();
     if p.is_null() || !p.cast::<TableHeader>().is_aligned() {
@@ -1784,7 +1784,7 @@ fn runtime_reset_system(st: &SystemTable) -> Result<ResetSystemFn, &'static str>
 /// ADR-0002 Amendment 4's addition (item 348): the boot services table the firmware's system table
 /// names now, compared byte for byte with the loader's copy over the copy's size, once its
 /// signature and `HeaderSize` check.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 fn bench_table_line(
     system_table: *const SystemTable,
     st: &SystemTable,
@@ -1850,7 +1850,7 @@ fn bench_table_line(
 
 /// [`bench::After::Disturb`]: right after the call returns, what a firmware might do to the UART.
 /// Not compiled into the bisection mode (R131-10).
-#[cfg(all(origin_bench, not(origin_bench_bisect)))]
+#[cfg(all(origins_bench, not(origins_bench_bisect)))]
 fn bench_disturb(early_uart: EarlyUart, plan: &BenchPlan) {
     if plan.after == bench::After::Disturb
         && let Some(under) = plan.under
@@ -1864,7 +1864,7 @@ fn bench_disturb(early_uart: EarlyUart, plan: &BenchPlan) {
 /// was read; then the reset, unless `BENCH-AFTER` asks for the kernel. Not compiled into the
 /// bisection mode, whose path after a second failed call is the minimal mode's, with no UART
 /// register read or write-back (ADR-0002 Amendment 6, step 5; ruling Q5 of TASKS item 131; R131-10).
-#[cfg(all(origin_bench, not(origin_bench_bisect)))]
+#[cfg(all(origins_bench, not(origins_bench_bisect)))]
 fn bench_after_call(early_uart: EarlyUart, plan: &BenchPlan, calls: uart::ExitCalls) {
     if early_uart.is_present() {
         let mut io = LoaderPorts;
@@ -1881,7 +1881,7 @@ fn bench_after_call(early_uart: EarlyUart, plan: &BenchPlan, calls: uart::ExitCa
             },
         );
     }
-    #[cfg(not(origin_bench_kernel))]
+    #[cfg(not(origins_bench_kernel))]
     if !plan.after.enters_kernel() {
         bench_reset(early_uart, plan)
     }
@@ -1891,7 +1891,7 @@ fn bench_after_call(early_uart: EarlyUart, plan: &BenchPlan, calls: uart::ExitCa
 /// line (decision item 344, ADR-0002 Amendment 3: a bench-only exception to B5); if the machine
 /// still runs 2 s later, the FADT's reset register; then the halt. Each step is said on the UART
 /// first. A reset shows on a rented console as a new firmware start, which needs no UART.
-#[cfg(all(origin_bench, not(origin_bench_kernel)))]
+#[cfg(all(origins_bench, not(origins_bench_kernel)))]
 fn bench_reset(early_uart: EarlyUart, plan: &BenchPlan) -> ! {
     mask_interrupts();
     let call = plan
@@ -1935,7 +1935,7 @@ fn bench_reset(early_uart: EarlyUart, plan: &BenchPlan) -> ! {
 }
 
 /// Writes the FADT's reset value to its reset register (ACPI 6.6 §4.8.3.6).
-#[cfg(all(origin_bench, not(origin_bench_kernel)))]
+#[cfg(all(origins_bench, not(origins_bench_kernel)))]
 fn write_reset_register(register: bench::ResetRegister) {
     match register {
         bench::ResetRegister::Io { port, value } => {
@@ -1958,7 +1958,7 @@ fn write_reset_register(register: bench::ResetRegister) {
 }
 
 /// Spins until `ms` milliseconds have passed by the time-stamp counter.
-#[cfg(all(origin_bench, not(origin_bench_kernel)))]
+#[cfg(all(origins_bench, not(origins_bench_kernel)))]
 fn wait_ms(ticks_per_ms: u64, ms: u64) {
     let goal = ticks_per_ms.saturating_mul(ms);
     let start = random::rdtsc();
@@ -1970,7 +1970,7 @@ fn wait_ms(ticks_per_ms: u64, ms: u64) {
 /// TASKS item 121: what the table walk saw of the FCH's power-management block, settled before
 /// the page tables are built. Where it is is said in [`bench_fch_read`], before any register is
 /// read; the values and the decision in [`bench_fch_decide`].
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 #[derive(Clone, Copy)]
 struct FchSeen {
     /// Where the registers are, and whether they were read.
@@ -1979,11 +1979,11 @@ struct FchSeen {
     registers: Option<fch::Registers>,
     /// The FADT's PM1a event block, in system I/O. The kernel-entry mode decides nothing on the
     /// FCH's record, so it does not read this (TASKS item 133).
-    #[cfg_attr(origin_bench_kernel, allow(dead_code))]
+    #[cfg_attr(origins_bench_kernel, allow(dead_code))]
     pm1a_event: Option<u16>,
     /// `BENCH-FCH`, which only QEMU's ESP may hold, or the minimal mode's stand-in table. Not read
     /// by the kernel-entry mode either.
-    #[cfg_attr(origin_bench_kernel, allow(dead_code))]
+    #[cfg_attr(origins_bench_kernel, allow(dead_code))]
     pretend: Option<fch::Pretend>,
     /// `SMIxC0` (ADR-0002 Amendment 4's addition, item 348).
     smi: fch::Smi,
@@ -1991,7 +1991,7 @@ struct FchSeen {
     source: fch::Source,
 }
 
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 impl FchSeen {
     const fn not_read(why: fch::NotRead) -> Self {
         Self {
@@ -2012,7 +2012,7 @@ impl FchSeen {
 /// is read from memory the firmware's map describes. The line saying where they are, and which
 /// check failed if one did, is written before any register is read (TASKS item 121's review,
 /// R121-6).
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 fn bench_fch_read(
     rsdp: u64,
     described: &[MemoryRegion],
@@ -2113,7 +2113,7 @@ fn bench_fch_read(
 ///
 /// [`fch::gate_smi`] must have passed: an AMD processor, a DSDT region holding the register, and
 /// the firmware's page tables, still loaded, mapping it to itself.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 unsafe fn read_smi_control() -> u32 {
     // SAFETY: the caller's contract: memory-mapped I/O the firmware maps to itself; one volatile
     // 32-bit load of a read-write control register, with no effect AMD's documents name.
@@ -2126,7 +2126,7 @@ unsafe fn read_smi_control() -> u32 {
 /// run then makes the call and takes Amendment 3's path. In a run whose last reset was a `0x06` to
 /// `0xCF9`, or that finds no record of the last reset, what [`reset_without_firmware`] does after
 /// a call that returns `EFI_SUCCESS`.
-#[cfg(all(origin_bench, not(origin_bench_bisect), not(origin_bench_kernel)))]
+#[cfg(all(origins_bench, not(origins_bench_bisect), not(origins_bench_kernel)))]
 fn bench_fch_decide(
     seen: FchSeen,
     ticks_per_ms: u64,
@@ -2185,7 +2185,7 @@ fn bench_fch_decide(
 /// time-stamp counter; then a triple fault where the shutdown message reaches the FCH. If the
 /// machine is still running after that (with the shutdown message off, or when `BENCH-FCH` leaves
 /// the triple fault out), the caller goes on to TASKS item 116's path and Amendment 3's order.
-#[cfg(all(origin_bench, not(origin_bench_bisect), not(origin_bench_kernel)))]
+#[cfg(all(origins_bench, not(origins_bench_bisect), not(origins_bench_kernel)))]
 #[inline(always)]
 fn reset_without_firmware(free: fch::Free) {
     if free.cf9 {
@@ -2200,7 +2200,7 @@ fn reset_without_firmware(free: fch::Free) {
 
 /// `0x06`, a warm reset, to the FCH's reset control port `0xCF9`. Not compiled into the bisection
 /// mode, which writes nothing there (ADR-0002 Amendment 6, step 5).
-#[cfg(all(origin_bench, not(origin_bench_bisect), not(origin_bench_kernel)))]
+#[cfg(all(origins_bench, not(origins_bench_bisect), not(origins_bench_kernel)))]
 #[inline(always)]
 fn write_cf9() {
     // SAFETY: CPL 0; port 0xCF9 is the FCH's reset control register, and 0x06 its documented
@@ -2215,7 +2215,7 @@ fn write_cf9() {
 
 /// A triple fault: an IDT with a zero limit, then a breakpoint. Always inlined, so the minimal
 /// mode's path from the call to it holds no `call` (ADR-0002 Amendment 5, step 6).
-#[cfg(all(origin_bench, not(origin_bench_kernel)))]
+#[cfg(all(origins_bench, not(origins_bench_kernel)))]
 #[inline(always)]
 fn triple_fault() -> ! {
     // SAFETY: CPL 0, and only to end a diagnostic run (decision items 345, 347 and 352): after
@@ -2241,8 +2241,8 @@ fn triple_fault() -> ! {
 
 /// Spins until `ticks` time-stamp counter ticks have passed. The bisection mode, which has no
 /// Amendment 4 reset, does not use it (R131-10).
-#[cfg(all(origin_bench, not(origin_bench_kernel)))]
-#[cfg_attr(origin_bench_bisect, allow(dead_code))]
+#[cfg(all(origins_bench, not(origins_bench_kernel)))]
+#[cfg_attr(origins_bench_bisect, allow(dead_code))]
 fn wait_ticks(ticks: u64) {
     let start = random::rdtsc();
     while random::rdtsc().wrapping_sub(start) < ticks {
@@ -2251,7 +2251,7 @@ fn wait_ticks(ticks: u64) {
 }
 
 /// CR3: the firmware's page tables, which stay loaded until the kernel is entered.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 fn read_cr3() -> u64 {
     let cr3: u64;
     // SAFETY: as for `read_cr4`: CPL 0, and the flags are left undefined, so not claimed.
@@ -2269,7 +2269,7 @@ fn read_cr3() -> u64 {
 /// [`fch::gate`] has passed: the processor is AMD's, the firmware's DSDT describes a system-memory
 /// region holding every register read, and the firmware's page tables, still loaded, map its first
 /// and last byte to themselves (TASKS item 121's review, R121-7).
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 unsafe fn read_fch_registers() -> fch::Registers {
     fch::Registers {
         // SAFETY: as above; `PMx00` is 32 bits, 4-aligned.
@@ -2292,7 +2292,7 @@ unsafe fn read_fch_registers() -> fch::Registers {
 /// # Safety
 ///
 /// As for [`read_fch_registers`], and `offset` is a documented 32-bit register's, 4-aligned.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 unsafe fn fch_read32(offset: u64) -> u32 {
     // SAFETY: the caller's contract: memory-mapped I/O the firmware maps to itself; one volatile
     // load, with no effect AMD's documents name.
@@ -2306,7 +2306,7 @@ unsafe fn fch_read32(offset: u64) -> u32 {
 /// # Safety
 ///
 /// As for [`read_fch_registers`], and `offset` is a documented 16-bit register's, 2-aligned.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 unsafe fn fch_read16(offset: u64) -> u16 {
     // SAFETY: as for `fch_read32`, for a 16-bit register.
     unsafe {
@@ -2319,7 +2319,7 @@ unsafe fn fch_read16(offset: u64) -> u16 {
 /// # Safety
 ///
 /// As for [`read_fch_registers`], and `offset` is a documented 8-bit register's.
-#[cfg(origin_bench)]
+#[cfg(origins_bench)]
 unsafe fn fch_read8(offset: u64) -> u8 {
     // SAFETY: as for `fch_read32`, for an 8-bit register.
     unsafe { ptr::with_exposed_provenance::<u8>((fch::PM_BLOCK + offset) as usize).read_volatile() }
@@ -2356,7 +2356,7 @@ fn panic(info: &PanicInfo) -> ! {
     // SAFETY: `p` is null or the console stored from the validated system table; it is
     // cleared before `ExitBootServices`, so it is only non-null while boot services run.
     if let Some(mut out) = unsafe { ConOut::new(p) } {
-        let _ = writeln!(out, "\norigin-boot: panic: {info}");
+        let _ = writeln!(out, "\norigins-boot: panic: {info}");
     }
     loop {
         core::hint::spin_loop();
@@ -2368,16 +2368,16 @@ fn panic(info: &PanicInfo) -> ! {
 /// rented). The rules and the lines are `stackdepth`'s; this holds the volatile accesses to the
 /// stack and the state between phases. The loader has one thread, so the atomics only hold state
 /// between calls.
-#[cfg(origin_stack_measure)]
+#[cfg(origins_stack_measure)]
 mod measure {
     use core::fmt::Write;
     use core::ptr;
     use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
-    use origin_boot_info::EarlyUart;
-    use origin_boot_uefi::console::ConOut;
-    pub(super) use origin_boot_uefi::stackdepth::Phase;
-    use origin_boot_uefi::stackdepth::{
+    use origins_boot_info::EarlyUart;
+    use origins_boot_uefi::console::ConOut;
+    pub(super) use origins_boot_uefi::stackdepth::Phase;
+    use origins_boot_uefi::stackdepth::{
         self, CALIBRATION_BYTES, Calibration, Depth, PAINT, Painted, PhaseLine, Record, Summary,
     };
 
@@ -2531,8 +2531,8 @@ mod measure {
 }
 
 /// TASKS item 128 (decision item 347, ADR-0002 Amendment 5): a bench build's minimal-program mode,
-/// built only by `cargo xtask bench-build --minimal` (`cfg(origin_bench_minimal)`, beside
-/// `origin_bench`). In order, after the first lines `efi_main` already wrote:
+/// built only by `cargo xtask bench-build --minimal` (`cfg(origins_bench_minimal)`, beside
+/// `origins_bench`). In order, after the first lines `efi_main` already wrote:
 /// 1. the memory map, into a buffer static in the image, translated into a static region array:
 ///    no `AllocatePages` or `AllocatePool`;
 /// 2. only the walks Amendment 4 needs (the SPCR, the FADT, the DSDT), its step 1 and its
@@ -2547,20 +2547,20 @@ mod measure {
 /// page tables, searches for no framebuffer, copies no boot services table, calls no `Stall`,
 /// reads no UART register but the line status its lines wait on (the marks, and Amendment 3's
 /// lines after the call), and writes nothing to `0xCF9`.
-#[cfg(origin_bench_minimal)]
+#[cfg(origins_bench_minimal)]
 mod minimal {
     use core::fmt::Write;
     use core::mem::size_of;
     use core::ptr;
     use core::sync::atomic::Ordering;
 
-    use origin_boot_info::{EarlyUart, MemoryRegion};
-    use origin_boot_uefi::console::ConOut;
-    use origin_boot_uefi::protocols::{
+    use origins_boot_info::{EarlyUart, MemoryRegion};
+    use origins_boot_uefi::console::ConOut;
+    use origins_boot_uefi::protocols::{
         BOOT_SERVICES_SIGNATURE, BootServices, ExitBootServicesFn, GetMemoryMapFn,
     };
-    use origin_boot_uefi::uefi::{self, ExitOutcome, Handle, Status, SystemTable, TableHeader};
-    use origin_boot_uefi::{bench, fch, spcr, uart};
+    use origins_boot_uefi::uefi::{self, ExitOutcome, Handle, Status, SystemTable, TableHeader};
+    use origins_boot_uefi::{bench, fch, spcr, uart};
 
     use super::{
         BenchPlan, FchSeen, MapFailure, PANIC_CONSOLE, bench_fch_read, bench_reset, find_rsdp,
@@ -2577,7 +2577,7 @@ mod minimal {
     /// [`bench::MINIMAL_TICKS_PER_MS`], by the counter, with no `Stall`.
     const CONTROL_SPIN: u64 = 50 * bench::MINIMAL_TICKS_PER_MS;
     /// The line before the call, the mode's last through the firmware's console.
-    const LAST_LINE: &str = "origin-boot: bench build: minimal: ExitBootServices next, through the live boot services table";
+    const LAST_LINE: &str = "origins-boot: bench build: minimal: ExitBootServices next, through the live boot services table";
 
     static mut MAP: [u64; MAP_WORDS] = [0; MAP_WORDS];
     static mut REGION_ARRAY: [MemoryRegion; REGIONS] = [MemoryRegion {
@@ -2640,7 +2640,7 @@ mod minimal {
         if live(system_table).is_none() {
             let _ = writeln!(
                 out,
-                "origin-boot: bench build: minimal: the boot services table does not check"
+                "origins-boot: bench build: minimal: the boot services table does not check"
             );
             return Status::INCOMPATIBLE_VERSION;
         }
@@ -2662,7 +2662,7 @@ mod minimal {
                 let described = regions.get(..n).unwrap_or(&[]);
                 let mut read = |at: u64, bytes: &mut [u8]| read_described(described, at, bytes);
                 let found = spcr::find(rsdp, &mut read);
-                let _ = writeln!(out, "origin-boot: console: {found}");
+                let _ = writeln!(out, "origins-boot: console: {found}");
                 let register =
                     bench::find_reset(rsdp, &mut read, |at| bench::in_mmio(described, at));
                 // Under QEMU only: the stand-in table (the coordinating session's ruling Q4).
@@ -2678,7 +2678,7 @@ mod minimal {
                 let _ = failure.report(out);
                 let _ = writeln!(
                     out,
-                    "origin-boot: bench build: minimal: no first memory map (R128-13): no table walk and no FCH read, and the call is made with no control"
+                    "origins-boot: bench build: minimal: no first memory map (R128-13): no table walk and no FCH read, and the call is made with no control"
                 );
                 (
                     EarlyUart::NONE,
@@ -2780,7 +2780,7 @@ mod minimal {
                 mask_interrupts();
                 say_on_uart(
                     early_uart,
-                    "origin-boot: bench build: minimal: ExitBootServices returned neither EFI_SUCCESS nor an error: halting",
+                    "origins-boot: bench build: minimal: ExitBootServices returned neither EFI_SUCCESS nor an error: halting",
                 );
                 halt()
             }
@@ -2797,7 +2797,7 @@ mod minimal {
                 let _ = failure.report(out);
                 let _ = writeln!(
                     out,
-                    "origin-boot: bench build: minimal: no last memory map, or no live ExitBootServices, so no call can be made: halting"
+                    "origins-boot: bench build: minimal: no last memory map, or no live ExitBootServices, so no call can be made: halting"
                 );
                 halt()
             }
@@ -2806,8 +2806,8 @@ mod minimal {
 }
 
 /// TASKS item 131 (decision item 352, ADR-0002 Amendment 6): the bisection mode, a bench build
-/// made only by `cargo xtask bench-build --bisect` (`cfg(origin_bench_bisect)`, beside
-/// `origin_bench`). It is the full bench loader's path, `boot`, with four changes, each at its own
+/// made only by `cargo xtask bench-build --bisect` (`cfg(origins_bench_bisect)`, beside
+/// `origins_bench`). It is the full bench loader's path, `boot`, with four changes, each at its own
 /// `cfg` there:
 /// 1. a line, before the last one, counting the OS-defined types in the memory map the page tables
 ///    were built from ([`read_memory_map_counting`]);
@@ -2822,14 +2822,14 @@ mod minimal {
 ///
 /// The call is made through the loader's copy of the boot services table, as every loader that
 /// stopped made it. Nothing writes `0xCF9`: the full mode's control and reset are not compiled in.
-#[cfg(origin_bench_bisect)]
+#[cfg(origins_bench_bisect)]
 mod bisect {
     use core::fmt::Write;
 
-    use origin_boot_info::{EarlyUart, MemoryRegion};
-    use origin_boot_uefi::console::ConOut;
-    use origin_boot_uefi::protocols::GetMemoryMapFn;
-    use origin_boot_uefi::{bench, fch, memmap};
+    use origins_boot_info::{EarlyUart, MemoryRegion};
+    use origins_boot_uefi::console::ConOut;
+    use origins_boot_uefi::protocols::GetMemoryMapFn;
+    use origins_boot_uefi::{bench, fch, memmap};
 
     use super::{FchSeen, LoaderPorts, MapFailure, mask_interrupts, triple_fault};
 
@@ -2899,8 +2899,8 @@ mod bisect {
 }
 
 /// TASKS item 133 (ADR-0002 Amendment 7; the coordinating session's ruling Q5): the kernel-entry
-/// mode, a bench build made only by `cargo xtask bench-build --kernel` (`cfg(origin_bench_kernel)`,
-/// beside `origin_bench`), for the rental that confirms Amendment 7. It is the full bench loader's
+/// mode, a bench build made only by `cargo xtask bench-build --kernel` (`cfg(origins_bench_kernel)`,
+/// beside `origins_bench`), for the rental that confirms Amendment 7. It is the full bench loader's
 /// path, `boot`, with the bench kernel entered after a successful call, TASKS item 112's path, and
 /// three things left out:
 /// - the FCH's decision: its lines are printed, and nothing is decided on them;
@@ -2913,12 +2913,12 @@ mod bisect {
 /// `EFI_SUCCESS` the line naming the call that
 /// succeeded goes straight to the UART, so a rented console shows that the call returned even if
 /// the kernel then says nothing.
-#[cfg(origin_bench_kernel)]
+#[cfg(origins_bench_kernel)]
 mod kernel_entry {
     use core::fmt::Write;
 
-    use origin_boot_uefi::console::ConOut;
-    use origin_boot_uefi::{bench, fch};
+    use origins_boot_uefi::console::ConOut;
+    use origins_boot_uefi::{bench, fch};
 
     use super::FchSeen;
 

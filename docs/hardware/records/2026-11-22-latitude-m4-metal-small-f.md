@@ -1,5 +1,7 @@
 # Bench boot: Latitude.sh m4-metal-small, 2026-11-22 (rental F, the FCH's reset)
 
+> The product has been called ORIGINS since 2026-11-30 (decision items 423 and 424). The console log beside this record keeps the old name as the machine printed it.
+
 | | |
 |---|---|
 | Machine | Latitude.sh `m4-metal-small`, Amsterdam: AMD EPYC 4244P, CPUID family 19h (25), model 61h (97), stepping 2; board Supermicro H13SRE-F (system AS-3015MR-H10TNR); 12 logical processors; 64 GiB of DDR5 at 5,600 MT/s. The FCH's functions as the provider's system listed them: SMBus `1022:790b` revision 71h, LPC bridge `1022:790e` revision 51h |
@@ -10,11 +12,11 @@
 | The console's gaps | None: the BMC's serial-over-LAN session stayed open from the rental's first restart to its end |
 | Scope | By hand, since the kernel was not entered: AuthenticAMD family 19h, older than Zen 5; outside the declared scope, a bench machine (ADR-0009 A1). Bench equipment: it qualifies nothing and supports no hardware claim (CLAUDE.md §74, §76, rules 30 and 40; item 233) |
 | Environment | A physical machine with no hypervisor; the provider's firmware and BMC |
-| Boot entry | Origin's loader replaced `\EFI\ubuntu\shimx64.efi`, which `Boot0002`, first in `BootOrder`, starts (item 236). The provider's system had been started by `Boot0004`; every firmware start of this rental started `Boot0002`. The ESP held neither `BENCH-STALE-KEY`, `BENCH-AFTER` nor `BENCH-FCH`, as the tool checked before writing, and the loader said so in each run. No UEFI variable was written |
+| Boot entry | ORIGINS' loader replaced `\EFI\ubuntu\shimx64.efi`, which `Boot0002`, first in `BootOrder`, starts (item 236). The provider's system had been started by `Boot0004`; every firmware start of this rental started `Boot0002`. The ESP held neither `BENCH-STALE-KEY`, `BENCH-AFTER` nor `BENCH-FCH`, as the tool checked before writing, and the loader said so in each run. No UEFI variable was written |
 | Speculation controls | Not printed: the kernel was not entered |
 | IOMMU | IVRS present: the same table as rentals A to E. Bring-up not printed |
 | Cost ledger | Row CL46: the loader's walk read 908 bytes of firmware memory in 31 reads in 6,916, 5,434, 6,042, 5,586 and 4,636 ticks, 1.2 to 1.8 µs at the counter's rate the loader measured (3,800,013 to 3,800,015 ticks a millisecond) |
 | Log | `2026-11-22-latitude-m4-metal-small-f.log`, SHA-256 `4488e9285b2bc622d806d25ed55bf689bc1771fd26b467bfecb54d0a58d5d868`: the serial console from boot 1's firmware start to the end of the rental, the provider's own system left out, with IP and MAC addresses, GUIDs and the server's ID removed. Runs of 20 or more spaces, which the firmware uses to place its progress text, are written as line breaks (the treatment of rentals C's to E's logs) |
-| Not kept here | ACPI tables, `lspci -vvv`, `efibootmgr -v`, `dmesg`, CPUID: held privately by the owner (item 232). SHA-256 of the tables Origin reads first: SPCR `2f93c54c877ec205131b5e18fb4601c5806e98a05c1b4983ee0a5f0e2fc71df1`, IVRS `7f8517f6c55cceb3f9b8335bfd831d7f20049d51cf089ccc57e6f8098fdfdbc3`, APIC `9b9e93881d3ee48a0a51f7e6b5db0c809b2ccba34dc715be9e595b808d2664ea`, FACP `2918822e4067ee055656d769964e396783827098adfa48dde5263452d6b5ae8c`, FPDT `ee3c7c272face85db12433c01112474b1d21c4bd71143ebbfd504c32de09bfd9`, DSDT `22ef9ebbf9c351a1d18abb58233b6130c8b542aa22e2409b2a9232f5ec3f2277`, UEFI `3ddc28d8e579dc31dfbc4d263aadb27a74f7a10560d890a7c3e7643c4a3bf39d` |
+| Not kept here | ACPI tables, `lspci -vvv`, `efibootmgr -v`, `dmesg`, CPUID: held privately by the owner (item 232). SHA-256 of the tables ORIGINS reads first: SPCR `2f93c54c877ec205131b5e18fb4601c5806e98a05c1b4983ee0a5f0e2fc71df1`, IVRS `7f8517f6c55cceb3f9b8335bfd831d7f20049d51cf089ccc57e6f8098fdfdbc3`, APIC `9b9e93881d3ee48a0a51f7e6b5db0c809b2ccba34dc715be9e595b808d2664ea`, FACP `2918822e4067ee055656d769964e396783827098adfa48dde5263452d6b5ae8c`, FPDT `ee3c7c272face85db12433c01112474b1d21c4bd71143ebbfd504c32de09bfd9`, DSDT `22ef9ebbf9c351a1d18abb58233b6130c8b542aa22e2409b2a9232f5ec3f2277`, UEFI `3ddc28d8e579dc31dfbc4d263aadb27a74f7a10560d890a7c3e7643c4a3bf39d` |
 
 What happened, and the next step: `docs/research/2026-11-22-rental-f-findings.md`.

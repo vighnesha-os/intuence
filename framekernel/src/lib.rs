@@ -1,7 +1,7 @@
-//! Origin OS Framekernel: M1 entry, M2, and the first M3 steps (CLAUDE.md §19, §24–§28).
+//! ORIGINS OS Framekernel: M1 entry, M2, and the first M3 steps (CLAUDE.md §19, §24–§28).
 //!
-//! The Origin boot loader jumps to `_start` (`frame/entry/main.rs`) after `ExitBootServices`, with
-//! the physical address of an [`origin_boot_info::BootInfo`] in `rdi`. The kernel brings up
+//! The ORIGINS boot loader jumps to `_start` (`frame/entry/main.rs`) after `ExitBootServices`, with
+//! the physical address of an [`origins_boot_info::BootInfo`] in `rdi`. The kernel brings up
 //! its console (the firmware's framebuffer and a UART, ADR-0010), checks that the loader
 //! applied its relocations, validates the boot info, prints a summary of it, loads its own
 //! GDT, TSS and IDT, proves exception handling with a
@@ -13,12 +13,12 @@
 //! periodic interrupts, then starts every application processor the ACPI MADT lists (M3),
 //! proves preemptive kernel threads on every processor, and halts.
 //!
-//! This library is the kernel above the privileged framework (`origin-frame`, the
+//! This library is the kernel above the privileged framework (`origins-frame`, the
 //! `framekernel/frame/` crate, ADR-0011 N6), all of it safe code: `forbid(unsafe_code)` at the
 //! crate root covers every module. What the framework needs is re-exported here from it.
 //! The logic unit-tested on the build host:
 //! - [`acpi`]: RSDP, XSDT and MADT parsing (checksummed) for processor discovery;
-//! - [`aml_proof`]: the boot proof of the AML interpreter (`origin-aml`): its host, which refuses
+//! - [`aml_proof`]: the boot proof of the AML interpreter (`origins-aml`): its host, which refuses
 //!   all hardware, and the proof over the firmware's DSDT and SSDTs;
 //! - [`amdvi`]: AMD IOMMU (AMD-Vi) register, table, command and event encodings and a host
 //!   page-table walker (DMA and interrupt remapping);
@@ -32,7 +32,7 @@
 //! - [`blockcache`]: the block cache's LRU index and write-back bookkeeping;
 //! - [`cache`]: the CPU cache hierarchy from CPUID leaf 04h;
 //! - [`channel`]: one channel's queues, limits and signals (ADR-0005 P8);
-//! - [`core_image`]: `origin.core` as the build laid it out, and the check the kernel's build
+//! - [`core_image`]: `origins.core` as the build laid it out, and the check the kernel's build
 //!   runs on it (task S4-2);
 //! - [`clock`]: monotonic-clock arithmetic (ticks to nanoseconds and back) and the CPUID
 //!   TSC rate;
@@ -63,7 +63,7 @@
 //! - [`linequeue`]: the bounded text queue behind each of the console's two sinks;
 //! - [`net`]: Ethernet/IPv4/ICMP/ARP headers and the Internet checksum;
 //! - [`numa`]: a locality map (CPU/address → node, nearest-node order) from the SRAT/SLIT;
-//! - [`originfs`]: a read-only OriginFS on-disk parser and image builder (ADR-0006,
+//! - [`originsfs`]: a read-only ORIGINSFS on-disk parser and image builder (ADR-0006,
 //!   Proposed; host-tested, not mounted by the kernel pending owner approval, §84);
 //! - [`tcp`]: TCP segments and a minimal connection state machine;
 //! - [`testfill`]: the fill the TEST ONLY firmware step plants in reserved pages, which the
@@ -77,7 +77,7 @@
 //! - [`nvme`]: NVMe controller registers, queue entries and indexes, Identify data;
 //! - [`program`]: the programs the kernel carries in its image, as the build laid them out, and
 //!   the launch path's arithmetic on them (task S4-1);
-//! - [`paging`]: 4-level page tables with structural W^X (the `origin-paging` crate,
+//! - [`paging`]: 4-level page tables with structural W^X (the `origins-paging` crate,
 //!   shared with the loader);
 //! - [`pci`]: the MCFG, ECAM addressing, configuration headers, enumeration and BAR
 //!   sizing over an abstract configuration space;
@@ -112,13 +112,13 @@
 extern crate alloc;
 
 /// TASKS item 112: in a bench build, `$bytes` to the UART the bench loader handed over, the
-/// breadcrumb after one step of the boot (`origin_frame::bench`); in any other build, nothing.
+/// breadcrumb after one step of the boot (`origins_frame::bench`); in any other build, nothing.
 /// Only the kernel's own target has the boot flow that uses it.
 #[cfg_attr(not(target_os = "none"), allow(unused_macros))]
 macro_rules! crumb {
     ($bytes:expr) => {
-        #[cfg(origin_bench)]
-        origin_frame::bench::crumb($bytes);
+        #[cfg(origins_bench)]
+        origins_frame::bench::crumb($bytes);
     };
 }
 
@@ -154,14 +154,14 @@ pub mod mapping;
 pub mod net;
 pub mod numa;
 pub mod nvme;
-pub mod originfs;
+pub mod originsfs;
 pub mod pin;
 pub mod program;
-pub use origin_frame::{
+pub use origins_frame::{
     acpi, amdvi, apic, apstart, bitmap, boot, capacity, clock, cpumap, descriptors, dmar, domains,
     features, frames, heap, ivrs, pci, topology, unwind, usercopy, vtd,
 };
-pub use origin_paging as paging;
+pub use origins_paging as paging;
 pub mod ps2;
 pub mod quota;
 pub mod raster;
@@ -235,7 +235,7 @@ mod program_proof;
 mod sched;
 pub mod settled;
 // TASKS item 163: only in the stack-overflow build, and in the host tests of its two judges.
-#[cfg(any(test, origin_stack_overflow))]
+#[cfg(any(test, origins_stack_overflow))]
 mod stack_overflow;
 #[cfg(target_os = "none")]
 mod stacks;
@@ -261,4 +261,4 @@ pub use kernel::kernel_main;
 #[cfg(target_os = "none")]
 pub(crate) use kernel::{COM1_BASE, INITRAMFS_IMAGE, check_initramfs};
 #[cfg(target_os = "none")]
-pub(crate) use origin_frame::{cpu, firmware, iommu, memory, phys, smp, timer, vm};
+pub(crate) use origins_frame::{cpu, firmware, iommu, memory, phys, smp, timer, vm};

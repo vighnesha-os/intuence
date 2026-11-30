@@ -1,6 +1,6 @@
-//! The SPCR's parser (`origin-spcr`; ADR-0010 E4 and Amendment 3; TASKS item 84), fed directly
-//! (TASKS item 153), in the order every caller runs it: `origin-acpi-tables`' header check,
-//! then [`origin_spcr::parse`] (T84-13).
+//! The SPCR's parser (`origins-spcr`; ADR-0010 E4 and Amendment 3; TASKS item 84), fed directly
+//! (TASKS item 153), in the order every caller runs it: `origins-acpi-tables`' header check,
+//! then [`origins_spcr::parse`] (T84-13).
 //!
 //! Each run is judged:
 //!
@@ -11,9 +11,9 @@
 //!   both ways: a table that breaks none is accepted, with every field as its bytes give it, and
 //!   a refused table breaks the rule its refusal names. The order in which `parse` checks the
 //!   rules is not judged.
-//! - **S3:** [`origin_spcr::Spcr::line_setup`] and the free [`origin_spcr::line_setup`] answer
+//! - **S3:** [`origins_spcr::Spcr::line_setup`] and the free [`origins_spcr::line_setup`] answer
 //!   alike, by the three steps the first's documentation gives, for a few divisor latch values
-//!   drawn from the input; and [`origin_spcr::divisor_for`], on the rates and clocks the bytes
+//!   drawn from the input; and [`origins_spcr::divisor_for`], on the rates and clocks the bytes
 //!   hold, gives a divisor within 2 % of the rate, judged exactly, or `None` only where no
 //!   divisor from 1 to 65,535 is.
 //!
@@ -22,8 +22,8 @@
 //! baud rate at 58, the UART clock at 76 (revision 3 and later) and the precise baud rate at 80
 //! (revision 4).
 
-use origin_acpi_tables::header;
-use origin_spcr::{Access, LineSetup, Spcr, SpcrError, UartAddress};
+use origins_acpi_tables::header;
+use origins_spcr::{Access, LineSetup, Spcr, SpcrError, UartAddress};
 use std::hint::black_box;
 
 const INTERFACE: usize = 36;
@@ -251,12 +251,12 @@ fn expected_setup(spcr: &Spcr, latch: u16) -> LineSetup {
     let clock = match (spcr.clock_hz, spcr.address) {
         (Some(hz), _) => Some(hz),
         (None, _) if latch != 0 => None,
-        (None, UartAddress::Port(_)) => Some(origin_spcr::INPUT_CLOCK_HZ),
+        (None, UartAddress::Port(_)) => Some(origins_spcr::INPUT_CLOCK_HZ),
         (None, UartAddress::Mmio { .. }) => None,
     };
     match (spcr.baud, clock) {
         (Some(baud), Some(hz)) => {
-            origin_spcr::divisor_for(baud, hz).map_or(LineSetup::Keep, LineSetup::Divisor)
+            origins_spcr::divisor_for(baud, hz).map_or(LineSetup::Keep, LineSetup::Divisor)
         }
         _ => LineSetup::Keep,
     }
@@ -271,7 +271,7 @@ fn judge_setup(spcr: &Spcr, latch: u16, setup: LineSetup) {
     );
     assert_eq!(
         setup,
-        origin_spcr::line_setup(spcr.address, spcr.baud, spcr.clock_hz, latch),
+        origins_spcr::line_setup(spcr.address, spcr.baud, spcr.clock_hz, latch),
         "S3: the free line setup disagrees for a latch of {latch:#x}"
     );
 }
@@ -317,10 +317,10 @@ fn judge_divisor(baud: u32, clock_hz: u32, got: Option<u16>) {
 pub fn exercise(t: &[u8], latches: [u16; 3]) {
     if header::check_signature(t, b"SPCR").is_err() {
         // Every caller stops here; the parser is still fed the bytes, as a hostile caller would.
-        let _ = black_box(origin_spcr::parse(t));
+        let _ = black_box(origins_spcr::parse(t));
         return;
     }
-    match origin_spcr::parse(t) {
+    match origins_spcr::parse(t) {
         Ok(spcr) => {
             judge_accepted(t, &spcr);
             for latch in [0, 1].into_iter().chain(latches) {
@@ -330,7 +330,7 @@ pub fn exercise(t: &[u8], latches: [u16; 3]) {
                     let baud = spcr
                         .baud
                         .expect("S3: a divisor for a table that states no rate");
-                    let clock = spcr.clock_hz.unwrap_or(origin_spcr::INPUT_CLOCK_HZ);
+                    let clock = spcr.clock_hz.unwrap_or(origins_spcr::INPUT_CLOCK_HZ);
                     judge_divisor(baud, clock, Some(d));
                 }
             }
@@ -355,7 +355,7 @@ pub fn raw(data: &[u8]) {
         le(table, PRECISE_BAUD, 4) as u32,
         le(table, CLOCK, 4) as u32,
     );
-    judge_divisor(baud, clock, origin_spcr::divisor_for(baud, clock));
+    judge_divisor(baud, clock, origins_spcr::divisor_for(baud, clock));
     if flags & 1 == 1 {
         let mut t = table.to_vec();
         crate::acpi::seal(&mut t);
@@ -438,7 +438,7 @@ mod tests {
         let seeds = seeds();
         let accepted = seeds
             .iter()
-            .filter(|s| origin_spcr::parse(&s[7..]).is_ok())
+            .filter(|s| origins_spcr::parse(&s[7..]).is_ok())
             .count();
         for s in &seeds {
             raw(s);
@@ -471,7 +471,7 @@ mod tests {
     #[should_panic(expected = "S2")]
     fn a_wrong_port_fails_s2() {
         let t = table(2, 0, 1, 8, 1, 0x3F8);
-        let mut spcr = origin_spcr::parse(&t).unwrap();
+        let mut spcr = origins_spcr::parse(&t).unwrap();
         spcr.address = UartAddress::Port(0x2F8);
         judge_accepted(&t, &spcr);
     }
@@ -480,7 +480,7 @@ mod tests {
     #[should_panic(expected = "S2")]
     fn a_wrong_access_fails_s2() {
         let t = table(2, 0x12, 0, 32, 3, 0xFED0_F000);
-        let mut spcr = origin_spcr::parse(&t).unwrap();
+        let mut spcr = origins_spcr::parse(&t).unwrap();
         spcr.address = UartAddress::Mmio {
             base: 0xFED0_F000,
             stride: 4,
@@ -514,7 +514,7 @@ mod tests {
     #[should_panic(expected = "S2")]
     fn accepting_a_broken_table_fails_s2() {
         let good = table(2, 0, 1, 8, 1, 0x3F8);
-        let spcr = origin_spcr::parse(&good).unwrap();
+        let spcr = origins_spcr::parse(&good).unwrap();
         judge_accepted(&table(2, 0x0E, 1, 8, 1, 0x3F8), &spcr);
     }
 
@@ -548,7 +548,7 @@ mod tests {
             (0, 1_843_200),
             (115_200, 0),
         ] {
-            judge_divisor(baud, clock, origin_spcr::divisor_for(baud, clock));
+            judge_divisor(baud, clock, origins_spcr::divisor_for(baud, clock));
         }
         assert_eq!(divisors_within(115_200, 1_880_064), Some((1, 1)));
         assert_eq!(divisors_within(115_200, 1_880_065), None);
@@ -558,7 +558,7 @@ mod tests {
     #[should_panic(expected = "S3")]
     fn a_line_setup_that_keeps_a_stated_rate_fails_s3() {
         let t = table(3, 0, 1, 8, 1, 0x3F8);
-        let spcr = origin_spcr::parse(&t).unwrap();
+        let spcr = origins_spcr::parse(&t).unwrap();
         judge_setup(&spcr, 0, LineSetup::Keep);
     }
 
@@ -568,7 +568,7 @@ mod tests {
     fn the_port_rule_is_the_documented_one() {
         for port in 0..=u16::MAX {
             assert_eq!(
-                origin_spcr::port_block_allowed(port),
+                origins_spcr::port_block_allowed(port),
                 port_ok(port),
                 "port {port:#x}"
             );
@@ -579,7 +579,7 @@ mod tests {
     fn the_16550_types_are_the_documented_ones() {
         for interface in 0..=u8::MAX {
             assert_eq!(
-                origin_spcr::is_16550(interface),
+                origins_spcr::is_16550(interface),
                 compatible(2, interface),
                 "interface {interface:#x}"
             );

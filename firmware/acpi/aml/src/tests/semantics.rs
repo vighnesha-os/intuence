@@ -995,7 +995,7 @@ pub(crate) fn corpus() -> Vec<Case> {
                 assert_eq!(int(i, "O1"), 0);
                 assert_eq!(int(i, "O2"), 0);
                 assert_eq!(int(i, "O3"), u64::MAX);
-                assert_eq!(val(i, "O4"), s("Origin OS"));
+                assert_eq!(val(i, "O4"), s("ORIGINS OS"));
                 assert_eq!(int(i, "O5"), 2);
                 assert_eq!(int(i, "O6"), 9);
             },

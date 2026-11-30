@@ -1,4 +1,4 @@
-//! `origin-sync`: the Framekernel's synchronization primitives (CLAUDE.md §13: explicit
+//! `origins-sync`: the Framekernel's synchronization primitives (CLAUDE.md §13: explicit
 //! memory ordering; §72–§73: concurrency testing).
 //!
 //! A separate `no_std` crate so the primitives, which need `unsafe` (`UnsafeCell`), are
@@ -205,7 +205,7 @@ impl<T> SpinLock<T> {
 ///
 /// ```compile_fail
 /// fn needs_sync<T: Sync>(_: &T) {}
-/// let lock = origin_sync::SpinLock::new(core::cell::Cell::new(0));
+/// let lock = origins_sync::SpinLock::new(core::cell::Cell::new(0));
 /// needs_sync(&lock.lock());
 /// ```
 pub struct SpinGuard<'a, T> {

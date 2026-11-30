@@ -247,7 +247,7 @@ pub fn shouty(name: &str) -> String {
     name.to_ascii_uppercase()
 }
 
-/// `origin.kernel` → `origin_kernel`, the Rust module and C prefix of a library.
+/// `origins.kernel` → `origins_kernel`, the Rust module and C prefix of a library.
 pub fn module(library: &str) -> String {
     library.replace('.', "_")
 }
@@ -294,7 +294,7 @@ mod tests {
             "a collision the validator must catch"
         );
         assert_eq!(shouty("read_sizes"), "READ_SIZES");
-        assert_eq!(module("origin.kernel"), "origin_kernel");
+        assert_eq!(module("origins.kernel"), "origins_kernel");
         assert!(is_reserved_pascal("Result"));
         assert!(!is_reserved_pascal("ReadSizes"));
     }

@@ -1,17 +1,17 @@
-//! Origin OS build orchestration (host only; CLAUDE.md §70, handoff task T4).
+//! ORIGINS OS build orchestration (host only; CLAUDE.md §70, handoff task T4).
 //!
-//! Each Origin artifact is built for its own target, which Cargo alone cannot express on
+//! Each ORIGINS artifact is built for its own target, which Cargo alone cannot express on
 //! stable Rust (per-package targets are unstable). This tool runs the right command for
 //! each crate. It uses std only, no third-party crates. Run it through the alias in
 //! `.cargo/config.toml`: `cargo xtask <command>`.
 #![forbid(unsafe_code)]
 
 mod aml_oracle;
-// `aml_oracle` takes `origin-aml`'s `semantics.rs` by `#[path]` (TASKS item 162), and that file
-// names these five through `crate::`, as it does inside `origin-aml`. Outside xtask's tests only,
+// `aml_oracle` takes `origins-aml`'s `semantics.rs` by `#[path]` (TASKS item 162), and that file
+// names these five through `crate::`, as it does inside `origins-aml`. Outside xtask's tests only,
 // where the file is compiled.
 #[cfg(not(test))]
-use origin_aml::{ErrorKind, INTERPRETER_REVISION, IntegerWidth, TableKey, Value};
+use origins_aml::{ErrorKind, INTERPRETER_REVISION, IntegerWidth, TableKey, Value};
 mod amlalloc;
 mod asmflags;
 mod bench;
@@ -180,7 +180,7 @@ commands:
               another checkout's target/xtask/reproducible/files, with this checkout's own,
               file by file; the directory is read as untrusted data. Builds nothing; run
               reproducible-gate first
-  loom        the Loom models of origin-sync (SpinLock and the wait-queue protocol) and their
+  loom        the Loom models of origins-sync (SpinLock and the wait-queue protocol) and their
               negative controls, each applied to a scratch copy of the source; also part of
               check (CLAUDE.md §73)
   fuzz <target> [--seconds N] | replay <target> <file> | list
@@ -197,7 +197,7 @@ commands:
               job onbf-nversion runs --full
   aml-oracle write <dir> | compare <dir>
               the AML interpreter's oracle (TASKS item 162). write: its definition blocks, the
-              names each one evaluates and origin-aml's results on them, into <dir>, which must
+              names each one evaluates and origins-aml's results on them, into <dir>, which must
               be new or empty. CI's job aml-oracle runs ACPICA's acpiexec (release 20260930,
               built on the runner only) on the same blocks; xtask starts no third-party program.
               compare: reads acpiexec's output beside each block and fails on any disagreement
@@ -208,11 +208,11 @@ commands:
               validation), then their negative controls, each applied to a scratch copy of the
               tree (CLAUDE.md §73; owner item 358). Needs Kani 0.68.0 (.github/ci/install-kani.sh).
               CI's job `kani` runs it, one job for each job of the proof files (a package's, or
-              one proof file's for origin-frame), and not check. With --harness, one harness and
+              one proof file's for origins-frame), and not check. With --harness, one harness and
               the controls that name it, while it is being written; with --package, one
               package's harnesses and the controls on them; with --job, one CI job's; with
               --list, what such a run would run, running nothing
-  panic-counts each panic lint's findings in framekernel, origin-frame, origin-paging and the
+  panic-counts each panic lint's findings in framekernel, origins-frame, origins-paging and the
               loader, outside their tests, on each machine-target build check lints; prints
               the table and writes every finding to target/xtask/panic-counts.txt (TASKS
               item 160; on demand: not part of check)
@@ -254,7 +254,7 @@ commands:
   percpu-gate only the gate on per-processor state (ADR-0008 Amendment 1, D1 and D5):
               every PerCpu table sized by its crate's size_per_cpu, and no MAX_CPUS or
               static array sized by a processor count (part of check; quick)
-  cfg-lint    only the CLAUDE.md §11 lint: no Origin code outside developer-tools/ asks
+  cfg-lint    only the CLAUDE.md §11 lint: no ORIGINS code outside developer-tools/ asks
               whether its target is Linux or Unix (part of check; quick)
   document-gate only the gate on documents and archives: none is tracked, or left in this
               branch's history, outside a short allowlist (part of check; quick)
@@ -312,8 +312,8 @@ commands:
               ADR-0018 (part of check; ADR-0018 V8; quick)
   regenerate rewrites the kernel's generated system-call crate from sdk/interfaces
   version     writes runtime/version/src/generated.rs, the release's constants, from
-              origin-version.toml (CLAUDE.md §62)
-  version-gate only the gate on that file: it is what origin-version.toml generates (part of
+              origins-version.toml (CLAUDE.md §62)
+  version-gate only the gate on that file: it is what origins-version.toml generates (part of
               check; quick)
   image-graph-gate only the gate on what the images are built from: no package under the
               loader, the kernel or a carried program has a build script or is a
@@ -322,8 +322,8 @@ commands:
               only the check the reproducible-build gate makes of each ELF it builds, on
               files named here: `.comment` holds the line .cargo/config.toml fixes for the
               linker, and not the linker's own, which differs between kinds of host
-  core-gate   only the gates on `origin.core` as it was linked and on the programs the kernel
-              carries: the image's functions are the stubs of origin.kernel's methods and
+  core-gate   only the gates on `origins.core` as it was linked and on the programs the kernel
+              carries: the image's functions are the stubs of origins.kernel's methods and
               nothing else; each is the extension of its own narrow parameters, the load of
               its own number and one `syscall`; the offsets the kernel accepts each call
               from are that image's; and no carried program holds a `syscall` instruction,
@@ -343,71 +343,71 @@ environment:
   ORIGIN_XTASK_LOCK_HELD              set by a run that holds the turn, for its own child
                                       processes: a child that finds the turn held by that
                                       process runs inside it instead of waiting for it
-  ORIGIN_LOOM_DEEP                    if set, the Loom models search to their deeper bounds
+  ORIGINS_LOOM_DEEP                    if set, the Loom models search to their deeper bounds
                                       (a long run; the default search is part of check)
-  The ORIGIN_OVMF_, ORIGIN_BOOT_ and ORIGIN_QEMU_ variables below are read once, when a boot
+  The ORIGINS_OVMF_, ORIGINS_BOOT_ and ORIGINS_QEMU_ variables below are read once, when a boot
   command (boot-test, boot-console, run, boot-matrix or one of its scenario commands) starts.
   An empty value is an unset one, and a value a variable does not take is refused. boot-matrix
   and its scenario commands set each machine's own over them in this process, and give none of
   them to another (TASKS item 61); they set each machine's topology, bridge, reserved memory
-  and ACPI tables themselves, so ORIGIN_QEMU_TOPOLOGY, _BRIDGE, _RESERVED and _ACPI are refused
+  and ACPI tables themselves, so ORIGINS_QEMU_TOPOLOGY, _BRIDGE, _RESERVED and _ACPI are refused
   there (boot-test, boot-console and run take them).
-  ORIGIN_OVMF_CODE, ORIGIN_OVMF_VARS  firmware code image and NVRAM template, both or neither
+  ORIGINS_OVMF_CODE, ORIGINS_OVMF_VARS  firmware code image and NVRAM template, both or neither
                                       (default: the EDK2 files installed next to QEMU)
-  ORIGIN_BOOT_MATRIX_ANY_COUNT        on or off: in CI (GITHUB_ACTIONS=true), whether
+  ORIGINS_BOOT_MATRIX_ANY_COUNT        on or off: in CI (GITHUB_ACTIONS=true), whether
                                       boot-matrix runs the 3- and 65-processor machines, the
                                       67-processor sparse machine, the discovery machine,
                                       the SMT machine and the two-package machine;
                                       elsewhere they always run
-  ORIGIN_BOOT_TEST_TIMEOUT            boot-test timeout in seconds (default 120)
-  ORIGIN_BOOT_TEST_ONLY               run only the boot-test or boot-console scenarios whose
+  ORIGINS_BOOT_TEST_TIMEOUT            boot-test timeout in seconds (default 120)
+  ORIGINS_BOOT_TEST_ONLY               run only the boot-test or boot-console scenarios whose
                                       label contains one of these comma-separated strings
-  ORIGIN_QEMU_SMP                     processors QEMU emulates, 1 or more (q35 takes up
+  ORIGINS_QEMU_SMP                     processors QEMU emulates, 1 or more (q35 takes up
                                       to 4096; default 2)
-  ORIGIN_QEMU_NVME_PAIRS              the I/O queue pairs QEMU's NVMe controller allocates
+  ORIGINS_QEMU_NVME_PAIRS              the I/O queue pairs QEMU's NVMe controller allocates
                                       (default 64; at least 2): 2 is the control for a
                                       controller with no pair past the driver's two
-  ORIGIN_QEMU_TOPOLOGY                x2apic: the boot-x2apic machine; sparse: 67
+  ORIGINS_QEMU_TOPOLOGY                x2apic: the boot-x2apic machine; sparse: 67
                                       processors, 64 in package 0 and three at APIC IDs 256,
                                       300 and 412; many: two packages of 144 cores, 288
                                       processors with APIC IDs 0-143 and 256-399; listed: 2
                                       processors of 4096 the MADT lists; smt: one package
                                       of four two-thread cores in two nodes; packages: two
-                                      packages of four cores, a node each (ORIGIN_QEMU_SMP is
+                                      packages of four cores, a node each (ORIGINS_QEMU_SMP is
                                       refused with any of them; ADR-0008 Amendment 1, D7;
                                       ADR-0020 S23); unset: the plain machine of
-                                      ORIGIN_QEMU_SMP processors
-  ORIGIN_QEMU_CPU                     the QEMU CPU model (default max), e.g. max,-avx2 or
+                                      ORIGINS_QEMU_SMP processors
+  ORIGINS_QEMU_CPU                     the QEMU CPU model (default max), e.g. max,-avx2 or
                                       max,vendor=GenuineIntel (which exposes leaf 1Fh on
                                       the boot-x2apic machine)
-  ORIGIN_QEMU_IOMMU                   the IOMMU QEMU emulates: intel (default) or amd; or
+  ORIGINS_QEMU_IOMMU                   the IOMMU QEMU emulates: intel (default) or amd; or
                                       an intel-iommu -device value, booted with the VT-d
                                       markers (e.g. intel-iommu,intremap=off for a
                                       negative control)
-  ORIGIN_QEMU_MACHINE                 extra -machine options, e.g. pit=off,i8042=off for a
+  ORIGINS_QEMU_MACHINE                 extra -machine options, e.g. pit=off,i8042=off for a
                                       machine with no 8254 and no 8042 (the boot-legacy-free
                                       machine)
-  ORIGIN_QEMU_BRIDGE                  on: the NIC behind a PCIe root port (the boot-bridge
+  ORIGINS_QEMU_BRIDGE                  on: the NIC behind a PCIe root port (the boot-bridge
                                       machine); off or unset: not
-  ORIGIN_QEMU_RESERVED                on: a TEST ONLY UEFI application plants firmware-reserved
+  ORIGINS_QEMU_RESERVED                on: a TEST ONLY UEFI application plants firmware-reserved
                                       memory (RMRRs or IVMDs) in QEMU's tables before the
                                       loader starts (the boot-reserved machine); off or unset: not
-  ORIGIN_QEMU_MEMORY                  the machine's RAM: 512M (default), an even number of MiB
+  ORIGINS_QEMU_MEMORY                  the machine's RAM: 512M (default), an even number of MiB
                                       above it, or 1G to 64G (the boot-large machine); above
                                       512M the kernel's memory figures are checked against it
-  ORIGIN_QEMU_SHAPE                   on: a TEST ONLY UEFI application shapes the tables as
+  ORIGINS_QEMU_SHAPE                   on: a TEST ONLY UEFI application shapes the tables as
                                       rental B's board has them (the boot-rented machine); for
                                       boot-test's kernel boot, also an SPCR naming a second UART
                                       at 0x2F8, which carries the markers; not with
-                                      ORIGIN_QEMU_RESERVED, nor on a processor without RDSEED and
+                                      ORIGINS_QEMU_RESERVED, nor on a processor without RDSEED and
                                       RDRAND; off or unset: not
-  ORIGIN_QEMU_ACPI                    on: QEMU builds an NFIT, an HMAT and an SRAT with a generic
+  ORIGINS_QEMU_ACPI                    on: QEMU builds an NFIT, an HMAT and an SRAT with a generic
                                       initiator (the boot-acpi machine; needs
-                                      ORIGIN_QEMU_MACHINE=nvdimm=on,hmat=on); off or unset: not
-  ORIGIN_QEMU_ACCEL                   tcg (default) or kvm: run on a real x86-64 processor (needs
+                                      ORIGINS_QEMU_MACHINE=nvdimm=on,hmat=on); off or unset: not
+  ORIGINS_QEMU_ACCEL                   tcg (default) or kvm: run on a real x86-64 processor (needs
                                       an x86-64 host with /dev/kvm); the devices and firmware
                                       stay QEMU's
-  ORIGIN_QEMU_DEBUG                   on if set and not empty: QEMU logs interrupts and resets
+  ORIGINS_QEMU_DEBUG                   on if set and not empty: QEMU logs interrupts and resets
                                       to target/xtask/qemu-debug.log
   RUSTFLAGS, CARGO_ENCODED_RUSTFLAGS, CARGO_TARGET_<TRIPLE>_RUSTFLAGS for the kernel's, the
   loader's and the ring-3 programs' triples; RUSTC, RUSTC_WRAPPER, RUSTC_WORKSPACE_WRAPPER
@@ -420,26 +420,26 @@ environment:
                                       runs with them, and what it runs may not";
 
 const UEFI_TARGET: &str = "x86_64-unknown-uefi";
-const LOADER_PACKAGE: &str = "origin-boot-uefi";
-const LOADER_BIN: &str = "origin-boot";
+const LOADER_PACKAGE: &str = "origins-boot-uefi";
+const LOADER_BIN: &str = "origins-boot";
 /// TEST ONLY: the UEFI application that plants firmware-reserved memory in QEMU's ACPI tables
-/// before the loader starts (`ORIGIN_QEMU_RESERVED`; TASKS item 40).
-const RESERVED_PACKAGE: &str = "origin-test-reserved-memory";
-const RESERVED_BIN: &str = "origin-test-reserved";
-const VERSION_PACKAGE: &str = "origin-version";
+/// before the loader starts (`ORIGINS_QEMU_RESERVED`; TASKS item 40).
+const RESERVED_PACKAGE: &str = "origins-test-reserved-memory";
+const RESERVED_BIN: &str = "origins-test-reserved";
+const VERSION_PACKAGE: &str = "origins-version";
 const ONBF_FORMAT_PACKAGE: &str = "onbf-format";
-const CRYPTO_PACKAGE: &str = "origin-crypto";
+const CRYPTO_PACKAGE: &str = "origins-crypto";
 /// The random-number generator's policy (ADR-0016 R2): in the loader and the Framekernel.
-const RANDOM_PACKAGE: &str = "origin-random";
+const RANDOM_PACKAGE: &str = "origins-random";
 const MERKLE_PACKAGE: &str = "onbf-merkle";
 const KERNEL_TARGET: &str = "x86_64-unknown-none";
 /// `no_std` libraries embedded in the boot loader and the Framekernel, and the generated crates of
 /// the SDK's interfaces, which the Framekernel's boot proofs use and programs will. Each must be
 /// clippy-clean on every target and free of panic paths (ONBF §12).
-const BOOT_INFO_PACKAGE: &str = "origin-boot-info";
+const BOOT_INFO_PACKAGE: &str = "origins-boot-info";
 const KERNEL_PACKAGE: &str = "framekernel";
 /// The Framekernel's privileged framework (ADR-0011 N6).
-const FRAMEWORK_PACKAGE: &str = "origin-frame";
+const FRAMEWORK_PACKAGE: &str = "origins-frame";
 const PACK_PACKAGE: &str = "onbf-pack";
 /// The host-only signing code (CLAUDE.md §59): never linked into the OS.
 const SIGN_PACKAGE: &str = "onbf-sign";
@@ -450,28 +450,28 @@ const NVERSION_FIRST_PACKAGE: &str = "onbf-first";
 const FREESTANDING_LIBS: &[&str] = &[
     BOOT_INFO_PACKAGE,
     // ACPI 6.6's tables (ADR-0019 A6, area A): the kernel's census of them.
-    "origin-acpi-tables",
+    "origins-acpi-tables",
     // The AML interpreter (ADR-0019 A3), which the kernel's boot proof runs (TASKS item 63, step
     // B3). Its no-panic check is its own (`no_panic_check`), with `alloc`.
     AML_PACKAGE,
     // Microsoft's SPCR, which the loader and the kernel both parse (TASKS item 84).
-    "origin-spcr",
+    "origins-spcr",
     ONBF_FORMAT_PACKAGE,
     MERKLE_PACKAGE,
     CRYPTO_PACKAGE,
     RANDOM_PACKAGE,
-    "origin-sync",
+    "origins-sync",
     "onbf-verify",
-    "origin-paging",
-    "origin-abi",
-    "origin-syscalls",
-    "origin-directory",
+    "origins-paging",
+    "origins-abi",
+    "origins-syscalls",
+    "origins-directory",
 ];
 /// The services' `no_std` logic, which programs will run in ring 3 and the host tests until then.
-const SERVICE_LIBS: &[&str] = &["origin-directory-service"];
+const SERVICE_LIBS: &[&str] = &["origins-directory-service"];
 /// The AML interpreter (ADR-0019 A3; TASKS item 63): `no_std` with `alloc`, in the kernel since
 /// its boot proof (step B3), and the ACPI service's logic when that exists.
-const AML_PACKAGE: &str = "origin-aml";
+const AML_PACKAGE: &str = "origins-aml";
 const QEMU: &str = "qemu-system-x86_64";
 /// Where the emulated RTC starts (UTC), so the boot test can check the wall clock the
 /// kernel reads from it: BCD decoding, the FADT century register and the calendar.
@@ -486,7 +486,7 @@ enum Loader {
     /// `developer-mode`: accepts an unsigned image, says so, and verifies a signed one.
     Developer,
     /// `test-trust-store` only: developer mode is off, so only a signed kernel boots. This is
-    /// what a release build does, but with the test key in place of Origin's own.
+    /// what a release build does, but with the test key in place of ORIGINS' own.
     Verifying,
     /// The bench build (TASKS item 112): `developer-mode`, and the bench flag only
     /// `bench::build_loader` gives, into `target/bench`.
@@ -585,7 +585,7 @@ struct Completed {
     quiet_before_exit: Option<Duration>,
 }
 
-/// The IOMMU QEMU emulates (`ORIGIN_QEMU_IOMMU`, [`Settings::iommu`]): Intel VT-d or AMD-Vi,
+/// The IOMMU QEMU emulates (`ORIGINS_QEMU_IOMMU`, [`Settings::iommu`]): Intel VT-d or AMD-Vi,
 /// or a raw `intel-iommu` device for negative controls.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Iommu {
@@ -622,7 +622,7 @@ impl Iommu {
 }
 
 /// The QEMU arguments of the `boot-acpi` machine beyond the usual ones (TASKS item 62; ADR-0019
-/// A7): `nvdimm=on,hmat=on` go in through `ORIGIN_QEMU_MACHINE`; here, an NVDIMM in node 1 (the
+/// A7): `nvdimm=on,hmat=on` go in through `ORIGINS_QEMU_MACHINE`; here, an NVDIMM in node 1 (the
 /// NFIT), a third node with no memory and no processor holding the NVMe controller as a generic
 /// initiator (SRAT type 5), every distance to it, and latencies, bandwidths and a memory-side
 /// cache for every processor's node and every node with memory (the HMAT). It adds no PCI
@@ -699,7 +699,7 @@ fn numa_node(id: u32, machine: &Machine, acpi: bool) -> String {
 /// and 32 MiB of reserved pages at the top of the RAM. The board's device and reserved ranges
 /// above its RAM, up to just below 1 TiB, need the PI specification's DXE services, which no one
 /// here has read: not shown (the coordinating session's ruling Q3).
-const RENTED_SHAPE: origin_test_reserved_memory::Shape = origin_test_reserved_memory::Shape {
+const RENTED_SHAPE: origins_test_reserved_memory::Shape = origins_test_reserved_memory::Shape {
     acpi_nvs: true,
     facs_32: true,
     fpdt: true,
@@ -718,8 +718,8 @@ const ABSENT_DEVICE: u16 = 0x1F << 3 | 6;
 /// own, one in the interrupt range. Under AMD-Vi, IVMDs for the controller: one read and
 /// write, one read only, and one never to be mapped; one for every device, as an exclusion
 /// range; and one in RAM, refused.
-fn reserved_regions(amd: bool) -> Vec<origin_test_reserved_memory::Region> {
-    use origin_test_reserved_memory::{Placement, Region, Table};
+fn reserved_regions(amd: bool) -> Vec<origins_test_reserved_memory::Region> {
+    use origins_test_reserved_memory::{Placement, Region, Table};
     const NVME: u16 = 2 << 3;
     let rmrr = |placement, device, pages| Region {
         table: Table::Dmar,
@@ -766,7 +766,7 @@ fn reserved_regions(amd: bool) -> Vec<origin_test_reserved_memory::Region> {
     }
 }
 
-/// How QEMU runs the guest's instructions (`ORIGIN_QEMU_ACCEL`).
+/// How QEMU runs the guest's instructions (`ORIGINS_QEMU_ACCEL`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Accel {
     /// QEMU's software CPU: the default, and all an Apple Silicon host has.
@@ -823,21 +823,21 @@ fn nvme_per_cpu_markers_for(machine: &Machine, cpus: u32, pairs: u32) -> Vec<Str
     );
     if queued == 0 {
         return vec![format!(
-            "origin-kernel: NVMe: per-CPU queues: not proven: {numbers}"
+            "origins-kernel: NVMe: per-CPU queues: not proven: {numbers}"
         )];
     }
     std::iter::once(format!(
-        "origin-kernel: NVMe: per-CPU queues: {queued} of {cpus} processors have an I/O queue pair and MSI-X vector of their own, {} have none ({numbers}): {queued} expected, {queued} filled",
+        "origins-kernel: NVMe: per-CPU queues: {queued} of {cpus} processors have an I/O queue pair and MSI-X vector of their own, {} have none ({numbers}): {queued} expected, {queued} filled",
         cpus - queued
     ))
     .chain(queue_order(machine).into_iter().take(queued as usize).map(|index| {
         format!(
-            "origin-kernel: NVMe: {}: 32 reads through its own queue pair, 256 of 256 blocks match, its write read back true, ",
+            "origins-kernel: NVMe: {}: 32 reads through its own queue pair, 256 of 256 blocks match, its write read back true, ",
             machine.named(index)
         )
     }))
     .chain([format!(
-        "origin-kernel: NVMe: per-CPU queues: {queued} threads at once, one per CPU, each with its own queue pair and MSI-X vector: {} reads, {1} of {1} blocks match",
+        "origins-kernel: NVMe: per-CPU queues: {queued} threads at once, one per CPU, each with its own queue pair and MSI-X vector: {} reads, {1} of {1} blocks match",
         32 * queued,
         256 * queued
     )])
@@ -872,7 +872,7 @@ fn queue_order(machine: &Machine) -> Vec<u32> {
 }
 
 /// The processors that get an NVMe queue of their own on a controller that allocates `pairs` I/O
-/// queue pairs (QEMU's default, or `ORIGIN_QEMU_NVME_PAIRS`, at least 2, which limits its
+/// queue pairs (QEMU's default, or `ORIGINS_QEMU_NVME_PAIRS`, at least 2, which limits its
 /// `max_ioqpairs` for the control that shows a controller with none past the driver's two: the
 /// coordinating session's ruling of 2026-11-14): the first this many.
 fn nvme_queued_for(cpus: u32, pairs: u32) -> u32 {
@@ -883,14 +883,14 @@ fn nvme_queued_for(cpus: u32, pairs: u32) -> u32 {
 /// (ADR-0008 Amendment 1, D1; `per_cpu` checks that each is sized).
 const PER_CPU_TABLES: u32 = 31;
 
-/// The cores of each package of the 288-processor run (`ORIGIN_QEMU_TOPOLOGY=many`, outside the
+/// The cores of each package of the 288-processor run (`ORIGINS_QEMU_TOPOLOGY=many`, outside the
 /// gate since decision item 294).
 const MANY_CORES: u32 = 144;
-/// The cores of each package of the gate's large sparse machine (`ORIGIN_QEMU_TOPOLOGY=sparse`,
+/// The cores of each package of the gate's large sparse machine (`ORIGINS_QEMU_TOPOLOGY=sparse`,
 /// decision item 294), and the processors QEMU starts in package 0.
 const SPARSE_CORES: u32 = 157;
 const SPARSE_PRESENT: u32 = 64;
-/// The processors the discovery machine's MADT lists (`ORIGIN_QEMU_TOPOLOGY=listed`): the most
+/// The processors the discovery machine's MADT lists (`ORIGINS_QEMU_TOPOLOGY=listed`): the most
 /// q35 takes, as QEMU 11.1.3 says on 2026-11-13.
 const LISTED: u32 = 4096;
 
@@ -1173,7 +1173,7 @@ fn machine(settings: &Settings) -> Machine {
 }
 
 /// The machine the boot uses: `-smp N` (QEMU numbers the processors 0 to N-1), or with
-/// `ORIGIN_QEMU_TOPOLOGY=x2apic` a sparse one. There, 2 packages of 3 dies × 5 modules × 5
+/// `ORIGINS_QEMU_TOPOLOGY=x2apic` a sparse one. There, 2 packages of 3 dies × 5 modules × 5
 /// cores take 2 + 3 + 3 bits of the APIC ID below the package, so package 1 starts at APIC
 /// ID 256; 150 processors are possible. Present are the boot processor, one cold-plugged at
 /// package 1 (APIC ID 256, docs/research/2026-11-08-x2apic-above-255.md) and one at package 1,
@@ -1371,11 +1371,11 @@ fn topology_markers(machine: &Machine, leaf_1f: bool) -> Vec<String> {
         seen.len()
     };
     let mut markers = vec![format!(
-        "origin-kernel: topology: layout from {source}: thread bits {t}, core bits {core_bits}, module bits {module_bits}, die bits {die_bits}, package from bit {package_at}"
+        "origins-kernel: topology: layout from {source}: thread bits {t}, core bits {core_bits}, module bits {module_bits}, die bits {die_bits}, package from bit {package_at}"
     )];
     for (index, &id) in (0..).zip(&machine.apic_ids) {
         markers.push(format!(
-            "origin-kernel: topology: {}: package {}, die {}, module {}, core {}, thread {}",
+            "origins-kernel: topology: {}: package {}, die {}, module {}, core {}, thread {}",
             machine.named(index),
             id >> package_at,
             field(id, t + core_bits + module_bits, die_bits),
@@ -1387,7 +1387,7 @@ fn topology_markers(machine: &Machine, leaf_1f: bool) -> Vec<String> {
     let listed = g.ids();
     let online = machine.apic_ids.as_slice();
     markers.push(format!(
-        "origin-kernel: topology: the MADT lists {} processors: {} packages, {} dies, {} modules, {} cores, {} threads",
+        "origins-kernel: topology: the MADT lists {} processors: {} packages, {} dies, {} modules, {} cores, {} threads",
         machine.listed,
         distinct(&listed, package_at),
         distinct(&listed, t + core_bits + module_bits),
@@ -1397,13 +1397,13 @@ fn topology_markers(machine: &Machine, leaf_1f: bool) -> Vec<String> {
     ));
     let cpus = machine.cpus();
     markers.push(format!(
-        "origin-kernel: topology: core types: reported by 0 of {cpus} processors; hybrid false"
+        "origins-kernel: topology: core types: reported by 0 of {cpus} processors; hybrid false"
     ));
     markers.push(format!(
-        "origin-kernel: topology: against the MADT: {cpus} processors checked, 0 recorded nothing, 0 have another APIC ID, 0 another layout, 0 an undecodable leaf, 0 no core type although hybrid, 0 a duplicate placement; consistent true"
+        "origins-kernel: topology: against the MADT: {cpus} processors checked, 0 recorded nothing, 0 have another APIC ID, 0 another layout, 0 an undecodable leaf, 0 no core type although hybrid, 0 a duplicate placement; consistent true"
     ));
     markers.push(format!(
-        "origin-kernel: topology: {cpus} logical, {} cores, {} packages ({} threads/core, {} logical/package); consistent true",
+        "origins-kernel: topology: {cpus} logical, {} cores, {} packages ({} threads/core, {} logical/package); consistent true",
         distinct(online, t),
         distinct(online, package_at),
         1u32 << t,
@@ -1522,7 +1522,7 @@ fn domain_tree(machine: &Machine, cache_leaf: bool, leaf_1f: bool) -> String {
         })
         .collect();
     format!(
-        "origin-kernel: domains: {n} processors: {}",
+        "origins-kernel: domains: {n} processors: {}",
         lines.join("; ")
     )
 }
@@ -1588,7 +1588,7 @@ fn domain_markers(machine: &Machine, settings: &Settings, leaf_1f: bool) -> Vec<
         }
     };
     let from = format!(
-        "origin-kernel: domains: from: caches by {} on {n} of {n}; {pptt}; nodes by the SRAT, nearest first: {}",
+        "origins-kernel: domains: from: caches by {} on {n} of {n}; {pptt}; nodes by the SRAT, nearest first: {}",
         leaf.unwrap_or("no cache leaf"),
         order.join(", ")
     );
@@ -1597,25 +1597,25 @@ fn domain_markers(machine: &Machine, settings: &Settings, leaf_1f: bool) -> Vec<
         // to its start; no KVM tree has been measured yet. The findings and capacity lines below
         // stay exact under KVM, and every line is exact under QEMU's software processor.
         if host || settings.accel == Accel::Kvm {
-            format!("origin-kernel: domains: {n} processors: ")
+            format!("origins-kernel: domains: {n} processors: ")
         } else {
             tree
         },
         if settings.accel == Accel::Tcg {
             from
         } else {
-            "origin-kernel: domains: from: caches by ".into()
+            "origins-kernel: domains: from: caches by ".into()
         },
-        "origin-kernel: domains: 0 claims cut, 0 differing from the PPTT, 0 naming another cache level than CPUID, 0 in no node, 0 recorded nothing; levels crossing: none".into(),
+        "origins-kernel: domains: 0 claims cut, 0 differing from the PPTT, 0 naming another cache level than CPUID, 0 in no node, 0 recorded nothing; levels crossing: none".into(),
         // TASKS item 106: under QEMU's software processor no source reports every processor, so
         // every capacity is 1024 (source 5). Under KVM the host's leaf 06H decides, which no CI run
         // has shown yet: held to its start there, as the tree line is.
         if settings.accel == Accel::Tcg {
             format!(
-                "origin-kernel: domains: capacity 1024 on {n} of {n} processors at boot (ADR-0020 S9 source 5: no source reports every processor); consistent true"
+                "origins-kernel: domains: capacity 1024 on {n} of {n} processors at boot (ADR-0020 S9 source 5: no source reports every processor); consistent true"
             )
         } else {
-            "origin-kernel: domains: capacity ".into()
+            "origins-kernel: domains: capacity ".into()
         },
     ]
 }
@@ -1629,45 +1629,45 @@ fn domain_markers(machine: &Machine, settings: &Settings, leaf_1f: bool) -> Vec<
 /// the probe's too, and the round's processors exactly.
 fn capacity_markers(machine: &Machine, settings: &Settings) -> Vec<String> {
     let n = machine.cpus();
-    let probe = "origin-kernel: capacity: MSR probe: RDMSR of the reserved x2APIC address 0x80e raised #GP and was recovered";
+    let probe = "origins-kernel: capacity: MSR probe: RDMSR of the reserved x2APIC address 0x80e raised #GP and was recovered";
     if settings.accel == Accel::Kvm {
         return vec![
-            "origin-kernel: capacity: HFI on ".into(),
-            "origin-kernel: capacity: thermal LVT free on ".into(),
-            "origin-kernel: capacity: HWP on ".into(),
-            "origin-kernel: capacity: _CPC not read in the kernel (ADR-0019 A2); in QEMU's tables on 0 of ".into(),
+            "origins-kernel: capacity: HFI on ".into(),
+            "origins-kernel: capacity: thermal LVT free on ".into(),
+            "origins-kernel: capacity: HWP on ".into(),
+            "origins-kernel: capacity: _CPC not read in the kernel (ADR-0019 A2); in QEMU's tables on 0 of ".into(),
             // Whether KVM faults on 80EH has not been seen: "not run" there is no failure (the
             // coordinating session's ruling of 2026-11-22), so only the line's start is held.
-            "origin-kernel: capacity: MSR probe: ".into(),
-            "origin-kernel: capacity: the round waited ".into(),
+            "origins-kernel: capacity: MSR probe: ".into(),
+            "origins-kernel: capacity: the round waited ".into(),
             format!(
-                "origin-kernel: capacity: thermal vector 0x44 sent to {n} of {n} processors, taken by {n}, "
+                "origins-kernel: capacity: thermal vector 0x44 sent to {n} of {n} processors, taken by {n}, "
             ),
         ];
     }
     let packages = machine.geometry.packages;
     vec![
         format!(
-            "origin-kernel: capacity: HFI on 0 of {n} processors, 0 reading a row of a table in use (0 past their table); packages: {packages}, taken 0, HFI enabled 0, written 0, enabled by the firmware 0, disagreeing 0, an LVT the firmware's 0"
+            "origins-kernel: capacity: HFI on 0 of {n} processors, 0 reading a row of a table in use (0 past their table); packages: {packages}, taken 0, HFI enabled 0, written 0, enabled by the firmware 0, disagreeing 0, an LVT the firmware's 0"
         ),
         format!(
-            "origin-kernel: capacity: thermal LVT free on {n} of {n}, the firmware's on 0, taken on 0 (0 with other enables the firmware set; CPUID.01H:EDX[22] on {n}, with a sensor on 0); heat: not supported: no thermal sensor; AMD heat not supported at M3"
+            "origins-kernel: capacity: thermal LVT free on {n} of {n}, the firmware's on 0, taken on 0 (0 with other enables the firmware set; CPUID.01H:EDX[22] on {n}, with a sensor on 0); heat: not supported: no thermal sensor; AMD heat not supported at M3"
         ),
         format!(
-            "origin-kernel: capacity: HWP on 0 of {n}, on from the firmware on 0, Highest-change interrupt on 0; AMD CPPC on 0 of {n}, on from the firmware on 0; neither is enabled here (power management's, M10)"
+            "origins-kernel: capacity: HWP on 0 of {n}, on from the firmware on 0, Highest-change interrupt on 0; AMD CPPC on 0 of {n}, on from the firmware on 0; neither is enabled here (power management's, M10)"
         ),
-        "origin-kernel: capacity: _CPC not read in the kernel (ADR-0019 A2); in QEMU's tables on 0 of ".into(),
+        "origins-kernel: capacity: _CPC not read in the kernel (ADR-0019 A2); in QEMU's tables on 0 of ".into(),
         probe.into(),
-        "origin-kernel: capacity: the round waited ".into(),
+        "origins-kernel: capacity: the round waited ".into(),
         format!(
-            "origin-kernel: capacity: thermal vector 0x44 sent to {n} of {n} processors, taken by {n}, 0 with a source, 0 quiet; 0 packages asked to enable the HFI, 0 answered; 0 table updates; processors with a register that faulted 0, with an enable not read back 0; source 5, capacity 1024 on {n} of {n}; consistent true"
+            "origins-kernel: capacity: thermal vector 0x44 sent to {n} of {n} processors, taken by {n}, 0 with a source, 0 quiet; 0 packages asked to enable the HFI, 0 answered; 0 table updates; processors with a register that faulted 0, with an enable not read back 0; source 5, capacity 1024 on {n} of {n}; consistent true"
         ),
     ]
 }
 
 /// The start of the line in which the kernel says what the guard let the boot proofs write
 /// (TASKS item 171).
-const WRITES_LINE: &str = "origin-kernel: NVMe: the boot proofs sent ";
+const WRITES_LINE: &str = "origins-kernel: NVMe: the boot proofs sent ";
 
 /// The rest of [`WRITES_LINE`] after the flushes' count: which blocks of namespace 1 the guard
 /// let the writes reach, `marked`, or why none could be, and that it refused `refused` commands.
@@ -1681,7 +1681,7 @@ fn writes_reach(marked: Option<(u64, u64)>, refused: u64) -> String {
             " flushes, which the guard let reach blocks {first}-{last} of namespace 1 alone{refused}"
         ),
         None => format!(
-            " flushes, as namespace 1 carries no mark of Origin's tests (no partition carries it){refused}"
+            " flushes, as namespace 1 carries no mark of ORIGINS' tests (no partition carries it){refused}"
         ),
     }
 }
@@ -1694,7 +1694,7 @@ const POLLED_WRITE_WORDS: &str = "(the marked partition's last block), flushed a
 /// past the end refused (TASKS item 171).
 fn polled_write_marker(lba: u64) -> String {
     format!(
-        "origin-kernel: NVMe: wrote LBA {lba} {POLLED_WRITE_WORDS}: match true; a read at LBA {} (past the end) failed with status type 0 code 0x80 (LBA out of range: true)",
+        "origins-kernel: NVMe: wrote LBA {lba} {POLLED_WRITE_WORDS}: match true; a read at LBA {} (past the end) failed with status type 0 code 0x80 (LBA out of range: true)",
         disk::BLOCKS
     )
 }
@@ -1707,15 +1707,15 @@ fn gpt_markers(variant: disk::Variant) -> Vec<String> {
     let marked = variant.marked();
     let mut markers = vec![
         format!(
-            "origin-kernel: GPT: primary copy valid, backup copy at LBA {} valid, the two agree true",
+            "origins-kernel: GPT: primary copy valid, backup copy at LBA {} valid, the two agree true",
             disk::BLOCKS - 1
         ),
         format!(
-            "origin-kernel: GPT: disk {}, usable blocks 34-{}, 128 entries of 128 B, 3 in use",
+            "origins-kernel: GPT: disk {}, usable blocks 34-{}, 128 entries of 128 B, 3 in use",
             if marked.is_some() {
                 disk::DISK_GUID
             } else {
-                "not shown (no mark of Origin's tests)"
+                "not shown (no mark of ORIGINS' tests)"
             },
             disk::LAST_USABLE
         ),
@@ -1723,22 +1723,22 @@ fn gpt_markers(variant: disk::Variant) -> Vec<String> {
     for (i, (name, kind, first, last)) in parts.iter().enumerate() {
         markers.push(if marked.is_some() {
             format!(
-                "origin-kernel: GPT: partition {}: \"{name}\", type {kind}, blocks {first}-{last} (",
+                "origins-kernel: GPT: partition {}: \"{name}\", type {kind}, blocks {first}-{last} (",
                 i + 1
             )
         } else {
             format!(
-                "origin-kernel: GPT: partition {}: type {kind}, blocks {first}-{last} (",
+                "origins-kernel: GPT: partition {}: type {kind}, blocks {first}-{last} (",
                 i + 1
             )
         });
     }
     markers.push(match marked {
         Some((first, last)) => format!(
-            "origin-kernel: NVMe: the mark of Origin's tests: partition 3 \"{}\", blocks {first}-{last} of namespace 1: the boot proofs write there and nowhere else",
+            "origins-kernel: NVMe: the mark of ORIGINS' tests: partition 3 \"{}\", blocks {first}-{last} of namespace 1: the boot proofs write there and nowhere else",
             parts[2].0
         ),
-        None => "origin-kernel: NVMe: no mark of Origin's tests (no partition carries it): the boot proofs only read namespace 1".into(),
+        None => "origins-kernel: NVMe: no mark of ORIGINS' tests (no partition carries it): the boot proofs only read namespace 1".into(),
     });
     markers
 }
@@ -1757,13 +1757,13 @@ fn boot_scenario(settings: &Settings) -> Scenario {
             scenario
                 .markers
                 .iter()
-                .position(|m| m.starts_with("origin-kernel: ACPI MADT: "))
+                .position(|m| m.starts_with("origins-kernel: ACPI MADT: "))
         })
     {
         for index in (1..machine.cpus()).rev() {
             scenario.markers.insert(
                 at + 1,
-                format!("origin-kernel: {} online after ", machine.named(index)),
+                format!("origins-kernel: {} online after ", machine.named(index)),
             );
         }
         // Before them, the park drill on CPU 1: started into a counting loop, then INIT;
@@ -1772,7 +1772,7 @@ fn boot_scenario(settings: &Settings) -> Scenario {
             scenario.markers.insert(
                 at + 1,
                 format!(
-                    "origin-kernel: SMP: park drill: {} ran a counting loop from the trampoline (count ",
+                    "origins-kernel: SMP: park drill: {} ran a counting loop from the trampoline (count ",
                     machine.named(1)
                 ),
             );
@@ -1825,23 +1825,23 @@ fn boot_scenario(settings: &Settings) -> Scenario {
 fn rdrand_only_markers(scenario: &mut Scenario) {
     swap_marker(
         scenario,
-        "origin-boot: random: known-answer test passed; ",
-        "origin-boot: random: known-answer test passed; RDSEED absent, RDRAND healthy".into(),
+        "origins-boot: random: known-answer test passed; ",
+        "origins-boot: random: known-answer test passed; RDSEED absent, RDRAND healthy".into(),
     );
     swap_marker(
         scenario,
-        "origin-kernel: random: root: known-answer test passed; ",
-        "origin-kernel: random: root: known-answer test passed; RDSEED absent, RDRAND healthy on the boot processor; seeded from RDRAND's 1024 start-up draws, with 4 more of its draws as the nonce; no healthy RDSEED, so its strength is no more than the processor's own generator's".into(),
+        "origins-kernel: random: root: known-answer test passed; ",
+        "origins-kernel: random: root: known-answer test passed; RDSEED absent, RDRAND healthy on the boot processor; seeded from RDRAND's 1024 start-up draws, with 4 more of its draws as the nonce; no healthy RDSEED, so its strength is no more than the processor's own generator's".into(),
     );
     swap_marker(
         scenario,
-        "origin-kernel: random: processor 0: ",
-        "origin-kernel: random: processor 0: RDSEED absent (0 draws passed), RDRAND healthy (2052 draws passed)".into(),
+        "origins-kernel: random: processor 0: ",
+        "origins-kernel: random: processor 0: RDSEED absent (0 draws passed), RDRAND healthy (2052 draws passed)".into(),
     );
     swap_marker(
         scenario,
-        "origin-kernel: random: 16 of 16 values answered, all distinct true; 300 bytes in pieces true; with prediction resistance: ",
-        "origin-kernel: random: 16 of 16 values answered, all distinct true; 300 bytes in pieces true; with prediction resistance: refused, as it must be with no healthy RDSEED here".into(),
+        "origins-kernel: random: 16 of 16 values answered, all distinct true; 300 bytes in pieces true; with prediction resistance: ",
+        "origins-kernel: random: 16 of 16 values answered, all distinct true; 300 bytes in pieces true; with prediction resistance: refused, as it must be with no healthy RDSEED here".into(),
     );
 }
 
@@ -1852,23 +1852,23 @@ fn rdrand_only_markers(scenario: &mut Scenario) {
 /// verdict, which names the generator (ADR-0016 R8).
 fn no_generator_markers(scenario: &mut Scenario) {
     scenario.markers = vec![
-        "origin-boot: UEFI 2.".into(),
-        "origin-boot: random: known-answer test passed; RDSEED absent, RDRAND absent; no generator: the kernel is placed at a fixed address and is handed no seed".into(),
+        "origins-boot: UEFI 2.".into(),
+        "origins-boot: random: known-answer test passed; RDSEED absent, RDRAND absent; no generator: the kernel is placed at a fixed address and is handed no seed".into(),
         "(no generator: fixed placement)".into(),
-        "origin-boot: random: no seed for the kernel; the loader's generator is uninstantiated".into(),
-        "origin-boot: exiting boot services; entering the Framekernel".into(),
+        "origins-boot: random: no seed for the kernel; the loader's generator is uninstantiated".into(),
+        "origins-boot: exiting boot services; entering the Framekernel".into(),
         // No value from the loader, so the kernel stacks' region stays at its fixed base
         // (ADR-0004 Amendment 2, A5.1 and H3), and the kernel says so both times.
         STACK_FIXED_LINE.into(),
-        "origin-kernel: random: the loader's value for the kernel stacks' region: none: the loader handed over no secret area".into(),
-        "origin-kernel: random: no generator: known-answer test passed; on the boot processor RDSEED is absent and RDRAND is absent. Nothing will be launched and nothing placed at a random address (ADR-0016 R8)".into(),
-        "origin-kernel: random: processor 0: RDSEED absent (0 draws passed), RDRAND absent (0 draws passed); its generator NOT seeded".into(),
-        "origin-kernel: random: no generator, so no request is answered; consistent false: random failed".into(),
+        "origins-kernel: random: the loader's value for the kernel stacks' region: none: the loader handed over no secret area".into(),
+        "origins-kernel: random: no generator: known-answer test passed; on the boot processor RDSEED is absent and RDRAND is absent. Nothing will be launched and nothing placed at a random address (ADR-0016 R8)".into(),
+        "origins-kernel: random: processor 0: RDSEED absent (0 draws passed), RDRAND absent (0 draws passed); its generator NOT seeded".into(),
+        "origins-kernel: random: no generator, so no request is answered; consistent false: random failed".into(),
         // The root is sized whatever the generator (ADR-0005 G5).
-        "origin-kernel: kernel bound: the root holds ".into(),
+        "origins-kernel: kernel bound: the root holds ".into(),
         " KiB kept for the kernel's own use; a second sizing is refused and changes nothing: true".into(),
-        "origin-kernel: start: randomness is withheld, so no process is launched and no mapping is placed at a random address: the process-start, Rust-program, origin.core, entry-flags, service-directory and memory-object proofs did not run".into(),
-        "origin-kernel: kernel stacks: the region's base is 2 MiB-aligned with the whole region in PML4 slots 384-447: true; the loader handed over no random value: true, and the region is at its fixed base: true".into(),
+        "origins-kernel: start: randomness is withheld, so no process is launched and no mapping is placed at a random address: the process-start, Rust-program, origins.core, entry-flags, service-directory and memory-object proofs did not run".into(),
+        "origins-kernel: kernel stacks: the region's base is 2 MiB-aligned with the whole region in PML4 slots 384-447: true; the loader handed over no random value: true, and the region is at its fixed base: true".into(),
     ];
     // The bound's proof refuses a launch before any place is drawn, so it runs here too; only
     // the run of the program to its end is left out (ADR-0005 G5).
@@ -1878,7 +1878,7 @@ fn no_generator_markers(scenario: &mut Scenario) {
         "; DHCP lease 0.0.0.0 (".into(),
         "; no random value for a transaction ID or port; consistent false: virtio-net failed"
             .into(),
-        "origin-kernel: boot verdict: degraded: ".into(),
+        "origins-kernel: boot verdict: degraded: ".into(),
         "; 6 did not run; failed: ".into(),
         "random-number generator (no randomness)".into(),
         HALT_LINE.into(),
@@ -1886,9 +1886,9 @@ fn no_generator_markers(scenario: &mut Scenario) {
     // What this machine is expected to say is not a failure here.
     scenario.failures.retain(|failure| {
         ![
-            "origin-kernel: random: no generator",
+            "origins-kernel: random: no generator",
             ": random failed",
-            "origin-boot: random: no seed for the kernel",
+            "origins-boot: random: no seed for the kernel",
             // The network driver asks for no lease without a random transaction ID.
             ": virtio-net failed",
         ]
@@ -1913,16 +1913,16 @@ fn swap_marker(scenario: &mut Scenario, old: &str, new: String) {
 fn no_pit_markers(scenario: &mut Scenario) {
     swap_marker(
         scenario,
-        "origin-kernel: APIC timer calibrated against the PIT: ",
-        "origin-kernel: APIC timer calibrated against the ACPI PM timer: ".into(),
+        "origins-kernel: APIC timer calibrated against the PIT: ",
+        "origins-kernel: APIC timer calibrated against the ACPI PM timer: ".into(),
     );
     // With its marker goes the count's check ([`counts_hold`]): this machine routes none.
     swap_marker(
         scenario,
         PIT_ROUTED,
-        "origin-kernel: I/O APIC: routing not proven: the 8254 is not counting".into(),
+        "origins-kernel: I/O APIC: routing not proven: the 8254 is not counting".into(),
     );
-    let first = "origin-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI 2, edge-triggered, active-high) through IRTE ";
+    let first = "origins-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI 2, edge-triggered, active-high) through IRTE ";
     let start = scenario.markers.iter().position(|m| m == first);
     let end = start.and_then(|s| {
         scenario.markers[s..]
@@ -1935,7 +1935,7 @@ fn no_pit_markers(scenario: &mut Scenario) {
             scenario.markers.splice(
                 s..=e,
                 [
-                    "origin-kernel: I/O APIC: remapped: not proven: the 8254 is not counting"
+                    "origins-kernel: I/O APIC: remapped: not proven: the 8254 is not counting"
                         .into(),
                 ],
             );
@@ -1951,7 +1951,7 @@ fn no_i8042_markers(scenario: &mut Scenario) {
     swap_marker(
         scenario,
         "self-test 0x55 (want 0x55), keyboard port test 0x00 (want 0x00)",
-        "origin-kernel: i8042: the FADT says this platform has none".into(),
+        "origins-kernel: i8042: the FADT says this platform has none".into(),
     );
 }
 
@@ -1970,7 +1970,7 @@ fn kvm_markers(scenario: &mut Scenario, vt_d: bool) {
     let tx = scenario
         .markers
         .iter()
-        .position(|m| m == "origin-kernel: virtio-net TX: ");
+        .position(|m| m == "origins-kernel: virtio-net TX: ");
     match tx {
         Some(at)
             if scenario.markers.get(at + 1).map(String::as_str) == Some("; consistent true") =>
@@ -1991,7 +1991,7 @@ fn kvm_markers(scenario: &mut Scenario, vt_d: bool) {
 /// interrupts again. Every other marker and failure message stays in force.
 fn kvm_pin_markers(scenario: &mut Scenario) {
     let first = " not present: 0 interrupts arrived in 100 ms; fault recorded: source ID 0xffff, interrupt index ";
-    let after = "origin-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE ";
+    let after = "origins-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE ";
     let start = scenario.markers.iter().position(|m| m == first);
     let end = start.and_then(|s| {
         scenario.markers[s..]
@@ -2009,7 +2009,7 @@ fn kvm_pin_markers(scenario: &mut Scenario) {
                     " not present: ",
                     restored,
                     failed,
-                    "origin-kernel: I/O APIC: IRTE ",
+                    "origins-kernel: I/O APIC: IRTE ",
                     " checking source ID 0xff01 instead of 0xff00: ",
                     restored,
                     failed,
@@ -2060,7 +2060,7 @@ const KVM_FORGIVEN_MESSAGES: [&str; 4] = [
 /// frames as they appear, so on a fast enough processor the batch drains as it is queued.
 /// Everything else the proof asks for must still be there.
 fn is_unfilled_tx_ring(line: &str) -> bool {
-    if !line.starts_with("origin-kernel: virtio-net TX: ")
+    if !line.starts_with("origins-kernel: virtio-net TX: ")
         || !line.contains("; the ring was full 0 times and senders slept ")
         || !line.ends_with("; consistent false: virtio-net failed")
     {
@@ -2101,8 +2101,8 @@ fn is_unfilled_tx_ring(line: &str) -> bool {
 
 /// Whether this boot is one of the oversubscribed machines, named, whose scheduler proof's fair
 /// share is not judged ([`oversubscribed_fair_share`]): under QEMU's software processor,
-/// `boot-matrix`'s 65-processor machine (`ORIGIN_QEMU_SMP=65`), the 67-processor sparse machine
-/// (`ORIGIN_QEMU_TOPOLOGY=sparse`) and the 288-processor run (`many`). Each guest processor is a
+/// `boot-matrix`'s 65-processor machine (`ORIGINS_QEMU_SMP=65`), the 67-processor sparse machine
+/// (`ORIGINS_QEMU_TOPOLOGY=sparse`) and the 288-processor run (`many`). Each guest processor is a
 /// host thread, so on those the two workers of one guest processor get the shares the host gives
 /// QEMU's threads. The machines are named, never found from the host's threads (review finding
 /// F9 of 2026-11-14; decision item 308, ADR-0013 Amendment 2): every other machine, those of 1
@@ -2130,7 +2130,7 @@ fn oversubscribed_for(accel: Accel, topology: Topology, _host_threads: usize) ->
 /// measures how the host schedules QEMU's threads, not the kernel, so fairness is not shown
 /// there; preemption, which the two workers running and switching show, is still held.
 fn oversubscribed_fair_share(line: &str) -> Option<(u64, u64)> {
-    if !line.starts_with("origin-kernel: scheduler: CPU ")
+    if !line.starts_with("origins-kernel: scheduler: CPU ")
         || !line.ends_with(" context switches: scheduler failed")
     {
         return None;
@@ -2158,7 +2158,7 @@ const KVM_FAIR_SHARE_FACTOR: u64 = 4;
 /// runner's virtual processors share physical cores: a Xeon 8370C showed 2.1 to 2.5 times.
 /// TCG holds the proof to a factor of two.
 fn is_uneven_fair_share(line: &str) -> bool {
-    if !line.starts_with("origin-kernel: scheduler: CPU ")
+    if !line.starts_with("origins-kernel: scheduler: CPU ")
         || !line.ends_with(" context switches: scheduler failed")
     {
         return false;
@@ -2182,7 +2182,7 @@ fn is_uneven_fair_share(line: &str) -> bool {
 /// The two lines of [`kvm_pin_markers`], exactly as KVM leaves them: no fault was recorded and
 /// the interrupts came back.
 fn is_pin_limit(line: &str) -> bool {
-    line.starts_with("origin-kernel: I/O APIC: IRTE ")
+    line.starts_with("origins-kernel: I/O APIC: IRTE ")
         && (line.contains(" not present: ") || line.contains(" checking source ID "))
         && line.contains("; fault recorded: none; IRTE restored, ")
         && line.ends_with(" again: true; consistent false: I/O APIC failed")
@@ -2200,7 +2200,7 @@ const KVM_TSC_STEP_LIMIT: u64 = 1000;
 /// this, so neither is forgiven. TCG, whose processors share one clock, holds the proof to
 /// zero.
 fn is_small_tsc_step(line: &str) -> bool {
-    if !line.starts_with("origin-kernel: clock: TSC consistent across ") {
+    if !line.starts_with("origins-kernel: clock: TSC consistent across ") {
         return false;
     }
     let tail = " ticks): clock failed";
@@ -2228,9 +2228,9 @@ fn number_before(text: &str, word: &str) -> Option<u64> {
 
 /// What the kernel says when no firmware-reserved range is identity-mapped for the NVMe
 /// controller: QEMU's own tables name none.
-const NO_RESERVED_LINE: &str = "origin-kernel: IOMMU: reserved memory: none is identity-mapped for the NVMe controller (0 range(s) named by the firmware, 0 refused), so the proofs through it did not run";
+const NO_RESERVED_LINE: &str = "origins-kernel: IOMMU: reserved memory: none is identity-mapped for the NVMe controller (0 range(s) named by the firmware, 0 refused), so the proofs through it did not run";
 
-/// The `boot-reserved` machine (`ORIGIN_QEMU_RESERVED=on`; TASKS item 40): the TEST ONLY
+/// The `boot-reserved` machine (`ORIGINS_QEMU_RESERVED=on`; TASKS item 40): the TEST ONLY
 /// application plants [`reserved_regions`] before the loader starts, says where, and the kernel
 /// reports each range it was given, with its verdict, and proves each page identity-mapped for
 /// the NVMe controller. Which page is where depends on the firmware's allocations, so the
@@ -2238,40 +2238,40 @@ const NO_RESERVED_LINE: &str = "origin-kernel: IOMMU: reserved memory: none is i
 fn reserved_markers(scenario: &mut Scenario, amd: bool) {
     let fixture: Vec<String> = if amd {
         vec![
-            "origin-test-reserved: TEST ONLY: planting reserved memory in the firmware's tables",
-            "origin-test-reserved: IVMD type 0x21 flags 0b0111 0x",
+            "origins-test-reserved: TEST ONLY: planting reserved memory in the firmware's tables",
+            "origins-test-reserved: IVMD type 0x21 flags 0b0111 0x",
             "(reserved pages) for DeviceID 0x0010",
-            "origin-test-reserved: IVMD type 0x21 flags 0b0011 0x",
+            "origins-test-reserved: IVMD type 0x21 flags 0b0011 0x",
             "(reserved pages) for DeviceID 0x0010",
-            "origin-test-reserved: IVMD type 0x20 flags 0b1000 0x",
+            "origins-test-reserved: IVMD type 0x20 flags 0b1000 0x",
             "(reserved pages) for DeviceID 0x0000",
-            "origin-test-reserved: IVMD type 0x22 flags 0b0000 0x",
+            "origins-test-reserved: IVMD type 0x22 flags 0b0000 0x",
             "(reserved pages) for DeviceID 0x0010",
-            "origin-test-reserved: IVMD type 0x21 flags 0b0111 0x",
+            "origins-test-reserved: IVMD type 0x21 flags 0b0111 0x",
             "(loader-data pages) for DeviceID 0x00fe",
-            "origin-test-reserved: IVMD type 0x21 flags 0b0111 0x",
+            "origins-test-reserved: IVMD type 0x21 flags 0b0111 0x",
             "(reserved pages without the test fill) for DeviceID 0x0010",
-            "origin-test-reserved: IVMD type 0x21 flags 0b0111 0x",
+            "origins-test-reserved: IVMD type 0x21 flags 0b0111 0x",
             "(the table's own pages) for DeviceID 0x00fe",
-            "origin-test-reserved: IVMD type 0x20 flags 0b0000 0x",
+            "origins-test-reserved: IVMD type 0x20 flags 0b0000 0x",
             "(reserved pages) for DeviceID 0x0000",
-            "origin-test-reserved: the XSDT now names IVRS at 0x",
-            "origin-test-reserved: starting the loader",
+            "origins-test-reserved: the XSDT now names IVRS at 0x",
+            "origins-test-reserved: starting the loader",
         ]
     } else {
         vec![
-            "origin-test-reserved: TEST ONLY: planting reserved memory in the firmware's tables",
-            "origin-test-reserved: RMRR 0x",
+            "origins-test-reserved: TEST ONLY: planting reserved memory in the firmware's tables",
+            "origins-test-reserved: RMRR 0x",
             "(reserved pages) for 00:02.0",
-            "origin-test-reserved: RMRR 0x",
+            "origins-test-reserved: RMRR 0x",
             "(loader-data pages) for 00:1f.6",
-            "origin-test-reserved: RMRR 0xfee00000-0xfee00fff (a fixed address) for 00:1f.6",
-            "origin-test-reserved: RMRR 0x",
+            "origins-test-reserved: RMRR 0xfee00000-0xfee00fff (a fixed address) for 00:1f.6",
+            "origins-test-reserved: RMRR 0x",
             "(reserved pages without the test fill) for 00:02.0",
-            "origin-test-reserved: RMRR 0x",
+            "origins-test-reserved: RMRR 0x",
             "(the table's own pages) for 00:1f.6",
-            "origin-test-reserved: the XSDT now names DMAR at 0x",
-            "origin-test-reserved: starting the loader",
+            "origins-test-reserved: the XSDT now names DMAR at 0x",
+            "origins-test-reserved: starting the loader",
         ]
     }
     .into_iter()
@@ -2284,25 +2284,25 @@ fn reserved_markers(scenario: &mut Scenario, amd: bool) {
         "): refused (it is writable and overlaps the firmware table the kernel holds at 0x";
     let (after, kernel): (&str, Vec<String>) = if amd {
         (
-            "origin-kernel: IOMMU: IVRS revision 1, IVinfo 0x2801 (EFR support true, 40-bit physical and 0-bit virtual addresses, pre-boot DMA protection false); 1 IOMMU(s) in 2 IVHD(s), 8 memory definition(s)",
+            "origins-kernel: IOMMU: IVRS revision 1, IVinfo 0x2801 (EFR support true, 40-bit physical and 0-bit virtual addresses, pre-boot DMA protection false); 1 IOMMU(s) in 2 IVHD(s), 8 memory definition(s)",
             vec![
-                "origin-kernel: IOMMU: reserved memory 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0x".into(),
                 ", flags 0b0111; for DeviceID 0x0010 (00:02.0) in segment 0): identity-mapped, read and write, ".into(),
-                "origin-kernel: IOMMU: reserved memory 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0x".into(),
                 ", flags 0b0011; for DeviceID 0x0010 (00:02.0) in segment 0): identity-mapped, read only, ".into(),
-                "origin-kernel: IOMMU: reserved memory 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0x".into(),
                 " (IVMD type 0x20 at offset 0x".into(),
                 format!(", flags 0b1000; every device of the IOMMU at 0xfed80000): identity-mapped, read and write, {mapped}"),
-                "origin-kernel: IOMMU: reserved memory 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0x".into(),
                 ", flags 0b0000; for DeviceIDs 0x0010-0x0018 in segment 0): never mapped for the devices it names".into(),
-                "origin-kernel: IOMMU: reserved memory 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0x".into(),
                 format!(", flags 0b0111; for DeviceID 0x00fe (00:1f.6) in segment 0{refused_ram}"),
                 " reserved or EFI runtime memory), so the devices it names cannot be attached".into(),
-                "origin-kernel: IOMMU: reserved memory 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0x".into(),
                 ", flags 0b0111; for DeviceID 0x0010 (00:02.0) in segment 0): identity-mapped, read and write, ".into(),
-                "origin-kernel: IOMMU: reserved memory 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0x".into(),
                 format!(", flags 0b0111; for DeviceID 0x00fe (00:1f.6) in segment 0{refused_lent}"),
-                "origin-kernel: IOMMU: reserved memory 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0x".into(),
                 " (IVMD type 0x20 at offset 0x".into(),
                 ", flags 0b0000; every device in the system, on every IOMMU): never mapped for the devices it names".into(),
             ],
@@ -2311,22 +2311,22 @@ fn reserved_markers(scenario: &mut Scenario, amd: bool) {
         (
             "every device's DMA faults until its driver attaches it; 0 stale fault(s) cleared",
             vec![
-                "origin-kernel: IOMMU: reserved memory 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0x".into(),
                 format!("; for 00:02.0): identity-mapped, read and write, {mapped}"),
-                "origin-kernel: IOMMU: reserved memory 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0x".into(),
                 format!("; for 00:1f.6{refused_ram}"),
                 " reserved or EFI runtime memory), so the devices it names cannot be attached".into(),
-                "origin-kernel: IOMMU: reserved memory 0xfee00000-0xfee00fff (RMRR at offset 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0xfee00000-0xfee00fff (RMRR at offset 0x".into(),
                 "; for 00:1f.6): refused (it overlaps the interrupt range), so the devices it names cannot be attached".into(),
-                "origin-kernel: IOMMU: reserved memory 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0x".into(),
                 format!("; for 00:02.0): identity-mapped, read and write, {mapped}"),
-                "origin-kernel: IOMMU: reserved memory 0x".into(),
+                "origins-kernel: IOMMU: reserved memory 0x".into(),
                 format!("; for 00:1f.6{refused_lent}"),
             ],
         )
     };
     if amd {
-        let old = "origin-kernel: IOMMU: IVRS revision 1, IVinfo 0x2801 (EFR support true, 40-bit physical and 0-bit virtual addresses, pre-boot DMA protection false); 1 IOMMU(s) in 2 IVHD(s), 0 memory definition(s)";
+        let old = "origins-kernel: IOMMU: IVRS revision 1, IVinfo 0x2801 (EFR support true, 40-bit physical and 0-bit virtual addresses, pre-boot DMA protection false); 1 IOMMU(s) in 2 IVHD(s), 0 memory definition(s)";
         match scenario.markers.iter().position(|m| m == old) {
             Some(i) => scenario.markers[i] = after.into(),
             None => scenario
@@ -2344,7 +2344,7 @@ fn reserved_markers(scenario: &mut Scenario, amd: bool) {
     }
     match scenario.markers.iter().position(|m| m == NO_RESERVED_LINE) {
         Some(i) => {
-            scenario.markers[i] = "origin-kernel: IOMMU: reserved memory proof: page 0x".into()
+            scenario.markers[i] = "origins-kernel: IOMMU: reserved memory proof: page 0x".into()
         }
         None => scenario
             .markers
@@ -2362,7 +2362,7 @@ fn check_reserved_boot(done: &Completed, settings: &Settings) -> Result {
     let planted: Vec<&str> = done
         .serial
         .lines()
-        .filter_map(|l| l.strip_prefix("origin-test-reserved: "))
+        .filter_map(|l| l.strip_prefix("origins-test-reserved: "))
         .filter_map(|l| {
             l.split_whitespace()
                 .find(|t| t.starts_with("0x") && t.contains('-'))
@@ -2376,7 +2376,7 @@ fn check_reserved_boot(done: &Completed, settings: &Settings) -> Result {
         ));
     }
     for span in &planted {
-        let line = format!("origin-kernel: IOMMU: reserved memory {span} (");
+        let line = format!("origins-kernel: IOMMU: reserved memory {span} (");
         if !done.serial.contains(&line) {
             return Err(format!(
                 "the kernel did not report the planted range {span}"
@@ -2388,7 +2388,7 @@ fn check_reserved_boot(done: &Completed, settings: &Settings) -> Result {
     let copy = done
         .serial
         .lines()
-        .find_map(|l| l.strip_prefix("origin-test-reserved: the XSDT now names "))
+        .find_map(|l| l.strip_prefix("origins-test-reserved: the XSDT now names "))
         .and_then(|l| l.split_whitespace().nth(2))
         .ok_or("the application did not say where its table copy is")?;
     let held = format!("overlaps the firmware table the kernel holds at {copy})");
@@ -2400,7 +2400,7 @@ fn check_reserved_boot(done: &Completed, settings: &Settings) -> Result {
     let proofs: Vec<&str> = done
         .serial
         .lines()
-        .filter(|l| l.contains("origin-kernel: IOMMU: reserved memory proof: page 0x"))
+        .filter(|l| l.contains("origins-kernel: IOMMU: reserved memory proof: page 0x"))
         .collect();
     let count = |access: &str, write: &str, fill: &str, others: &str| {
         proofs
@@ -2457,31 +2457,31 @@ fn check_reserved_boot(done: &Completed, settings: &Settings) -> Result {
     Ok(())
 }
 
-/// The `boot-bridge` machine (`ORIGIN_QEMU_BRIDGE=on`): the NIC at 01:00.0 behind a PCIe root
+/// The `boot-bridge` machine (`ORIGINS_QEMU_BRIDGE=on`): the NIC at 01:00.0 behind a PCIe root
 /// port at 00:04.0, one more function than the default machine.
 fn bridge_markers(scenario: &mut Scenario, settings: &Settings) {
     let amd = settings.iommu == Iommu::Amd;
     let count = if amd { 9 } else { 8 };
     let swaps: [(&str, String); 6] = [
         (
-            "origin-kernel: PCIe: bus mastering: the firmware left it on for 7 of 7 functions (",
-            "origin-kernel: PCIe: bus mastering: the firmware left it on for 8 of 8 functions (".into(),
+            "origins-kernel: PCIe: bus mastering: the firmware left it on for 7 of 7 functions (",
+            "origins-kernel: PCIe: bus mastering: the firmware left it on for 8 of 8 functions (".into(),
         ),
         (
-            "origin-kernel: PCIe: bus mastering: 1 of 7 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
-            "origin-kernel: PCIe: bus mastering: 3 of 8 functions have a PCI Express capability; Transactions Pending clear on 3 of them after waiting ".into(),
+            "origins-kernel: PCIe: bus mastering: 1 of 7 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
+            "origins-kernel: PCIe: bus mastering: 3 of 8 functions have a PCI Express capability; Transactions Pending clear on 3 of them after waiting ".into(),
         ),
         (
             "functions on 1 buses; every BAR sized with decoding off and restored: true",
             "functions on 2 buses; every BAR sized with decoding off and restored: true".into(),
         ),
         (
-            "origin-kernel: PCIe: bus mastering: off on all 7 functions before any driver attached: true",
-            "origin-kernel: PCIe: bus mastering: off on all 8 functions before any driver attached: true".into(),
+            "origins-kernel: PCIe: bus mastering: off on all 7 functions before any driver attached: true",
+            "origins-kernel: PCIe: bus mastering: off on all 8 functions before any driver attached: true".into(),
         ),
         (
-            "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 5; IOMMU translating true; consistent true",
-            "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 01:00.0 domain 2) and the 1 bridge(s) above them, off on the other 5; IOMMU translating true; consistent true".into(),
+            "origins-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 5; IOMMU translating true; consistent true",
+            "origins-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 01:00.0 domain 2) and the 1 bridge(s) above them, off on the other 5; IOMMU translating true; consistent true".into(),
         ),
         (" 00:03.0 domain 2 (", " 01:00.0 domain 2 (".into()),
     ];
@@ -2497,12 +2497,12 @@ fn bridge_markers(scenario: &mut Scenario, settings: &Settings) {
     // The AMD-Vi device table reaches the highest DeviceID, now on bus 1.
     if amd {
         swap(
-            "origin-kernel: IOMMU: unit 0 at 0xfed80000 (segment 0, IVHD type 0x11 of 2, IOMMU function 00:05.0, capability at 0x40): 9 device entries up to DeviceID 0x00fb, I/O APIC 0 (DeviceID 0x00a0)",
-            "origin-kernel: IOMMU: unit 0 at 0xfed80000 (segment 0, IVHD type 0x11 of 2, IOMMU function 00:05.0, capability at 0x40): 10 device entries up to DeviceID 0x01ff, I/O APIC 0 (DeviceID 0x00a0)".into(),
+            "origins-kernel: IOMMU: unit 0 at 0xfed80000 (segment 0, IVHD type 0x11 of 2, IOMMU function 00:05.0, capability at 0x40): 9 device entries up to DeviceID 0x00fb, I/O APIC 0 (DeviceID 0x00a0)",
+            "origins-kernel: IOMMU: unit 0 at 0xfed80000 (segment 0, IVHD type 0x11 of 2, IOMMU function 00:05.0, capability at 0x40): 10 device entries up to DeviceID 0x01ff, I/O APIC 0 (DeviceID 0x00a0)".into(),
         );
         swap(
-            "origin-kernel: IOMMU: unit 0: device table of 256 entries at 0x",
-            "origin-kernel: IOMMU: unit 0: device table of 512 entries at 0x".into(),
+            "origins-kernel: IOMMU: unit 0: device table of 256 entries at 0x",
+            "origins-kernel: IOMMU: unit 0: device table of 512 entries at 0x".into(),
         );
     }
     for m in &mut scenario.markers {
@@ -2533,20 +2533,20 @@ fn x2apic_markers(machine: &Machine, settings: &Settings) -> Vec<String> {
     if wide.is_empty() && all_wide > 0 {
         // ADR-0008 Amendment 1, D6: none of them has an NVMe queue of its own.
         return vec![format!(
-            "origin-kernel: x2APIC: {all_wide} online processors have an APIC ID above 255 and no NVMe queue of their own (ADR-0008 Amendment 1, D6): nothing to prove through NVMe"
+            "origins-kernel: x2APIC: {all_wide} online processors have an APIC ID above 255 and no NVMe queue of their own (ADR-0008 Amendment 1, D6): nothing to prove through NVMe"
         )];
     }
     if wide.is_empty() {
         let largest = machine.apic_ids.iter().copied().max().unwrap_or(0);
         return vec![format!(
-            "origin-kernel: x2APIC: no online processor has an APIC ID above 255 (the largest is {largest})"
+            "origins-kernel: x2APIC: no online processor has an APIC ID above 255 (the largest is {largest})"
         )];
     }
     wide.into_iter()
         .flat_map(|(k, index, id)| {
             [
                 format!(
-                    "origin-kernel: x2APIC: {} is above 255, which a compatibility-format MSI address cannot carry (refused true); its NVMe MSI-X entry {} holds only remappable handle ",
+                    "origins-kernel: x2APIC: {} is above 255, which a compatibility-format MSI address cannot carry (refused true); its NVMe MSI-X entry {} holds only remappable handle ",
                     machine.named(index),
                     2 + k
                 ),
@@ -2559,7 +2559,7 @@ fn x2apic_markers(machine: &Machine, settings: &Settings) -> Vec<String> {
         .collect()
 }
 
-/// The AMD-Vi boot (`ORIGIN_QEMU_IOMMU=amd`): the IOMMU's own PCI function, its bring-up from
+/// The AMD-Vi boot (`ORIGINS_QEMU_IOMMU=amd`): the IOMMU's own PCI function, its bring-up from
 /// the IVRS, and the AMD-Vi wording of the IOMMU proofs replace the VT-d markers; every
 /// other marker is the same. Two lines pin what QEMU 11.1's `amd-iommu` does not do (research
 /// ledger `docs/research/2026-11-08-amd-vi-iommu.md` §2.5): its events carry address 0, and
@@ -2570,35 +2570,35 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
     let swaps: [(String, Vec<String>); 14] = [
         // The ACPI census names the IOMMU's table (TASKS item 62).
         (
-            "origin-kernel: acpi: DMAR rev ".into(),
-            vec!["origin-kernel: acpi: IVRS rev ".into()],
+            "origins-kernel: acpi: DMAR rev ".into(),
+            vec!["origins-kernel: acpi: IVRS rev ".into()],
         ),
         (
-            "origin-kernel: PCIe: 00:02.0 1b36:0010 class 01:08:02 NVMe controller; BAR0 mem64 16 KiB at ".into(),
+            "origins-kernel: PCIe: 00:02.0 1b36:0010 class 01:08:02 NVMe controller; BAR0 mem64 16 KiB at ".into(),
             vec![
-                "origin-kernel: PCIe: 00:02.0 1b36:0010 class 01:08:02 NVMe controller; BAR0 mem64 16 KiB at ".into(),
-                "origin-kernel: PCIe: 00:05.0 1022:1419 class 08:06:00 IOMMU".into(),
+                "origins-kernel: PCIe: 00:02.0 1b36:0010 class 01:08:02 NVMe controller; BAR0 mem64 16 KiB at ".into(),
+                "origins-kernel: PCIe: 00:05.0 1022:1419 class 08:06:00 IOMMU".into(),
             ],
         ),
         (
-            "origin-kernel: IOMMU: DMAR: host address width 48 bits, interrupt remapping true".into(),
-            vec!["origin-kernel: IOMMU: IVRS revision 1, IVinfo 0x2801 (EFR support true, 40-bit physical and 0-bit virtual addresses, pre-boot DMA protection false); 1 IOMMU(s) in 2 IVHD(s), 0 memory definition(s)".into()],
+            "origins-kernel: IOMMU: DMAR: host address width 48 bits, interrupt remapping true".into(),
+            vec!["origins-kernel: IOMMU: IVRS revision 1, IVinfo 0x2801 (EFR support true, 40-bit physical and 0-bit virtual addresses, pre-boot DMA protection false); 1 IOMMU(s) in 2 IVHD(s), 0 memory definition(s)".into()],
         ),
         (
-            "origin-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 7 PCI scope(s), I/O APIC 0 (source ID 0xff00)".into(),
-            vec!["origin-kernel: IOMMU: unit 0 at 0xfed80000 (segment 0, IVHD type 0x11 of 2, IOMMU function 00:05.0, capability at 0x40): 9 device entries up to DeviceID 0x00fb, I/O APIC 0 (DeviceID 0x00a0)".into()],
+            "origins-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 7 PCI scope(s), I/O APIC 0 (source ID 0xff00)".into(),
+            vec!["origins-kernel: IOMMU: unit 0 at 0xfed80000 (segment 0, IVHD type 0x11 of 2, IOMMU function 00:05.0, capability at 0x40): 9 device entries up to DeviceID 0x00fb, I/O APIC 0 (DeviceID 0x00a0)".into()],
         ),
         (
-            "origin-kernel: IOMMU: unit 0: VT-d 1.0; CAP 0x".into(),
-            vec!["origin-kernel: IOMMU: unit 0: AMD-Vi capability revision 0, IOTLB true, not-present entries cached true; EFR 0x29d7 (register 0x29d7, IVRS image 0x29d7): x2APIC true, guest APIC true, INVALIDATE_IOMMU_ALL true, 6-level host tables, performance counters false; EFR2 0x0: 512 interrupts per function".into()],
+            "origins-kernel: IOMMU: unit 0: VT-d 1.0; CAP 0x".into(),
+            vec!["origins-kernel: IOMMU: unit 0: AMD-Vi capability revision 0, IOTLB true, not-present entries cached true; EFR 0x29d7 (register 0x29d7, IVRS image 0x29d7): x2APIC true, guest APIC true, INVALIDATE_IOMMU_ALL true, 6-level host tables, performance counters false; EFR2 0x0: 512 interrupts per function".into()],
         ),
         (
             "queued invalidation true, interrupt remapping true, extended interrupt mode true".into(),
             vec![],
         ),
         (
-            "origin-kernel: IOMMU: unit 0: queued invalidation on (256 descriptors); empty root table at 0x".into(),
-            vec!["origin-kernel: IOMMU: unit 0: device table of 256 entries at 0x".into()],
+            "origins-kernel: IOMMU: unit 0: queued invalidation on (256 descriptors); empty root table at 0x".into(),
+            vec!["origins-kernel: IOMMU: unit 0: device table of 256 entries at 0x".into()],
         ),
         (
             "interrupt remapping on (256 entries, 32-bit x2APIC destinations, compatibility format blocked); translation on (GSTS 0x".into(),
@@ -2618,13 +2618,13 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
         ),
         (
             format!(
-                "origin-kernel: IOMMU: interrupt remapping: {} of {} MSI-X entries (NVMe {}, virtio-net 2) hold only a remappable handle with data 0",
+                "origins-kernel: IOMMU: interrupt remapping: {} of {} MSI-X entries (NVMe {}, virtio-net 2) hold only a remappable handle with data 0",
                 3 + queued,
                 3 + queued,
                 1 + queued
             ),
             vec![format!(
-                "origin-kernel: IOMMU: interrupt remapping: {} of {} MSI-X entries (NVMe {}, virtio-net 2) hold only an index into their device's own interrupt remapping table, whose IRTE holds the vector and the x2APIC destination",
+                "origins-kernel: IOMMU: interrupt remapping: {} of {} MSI-X entries (NVMe {}, virtio-net 2) hold only an index into their device's own interrupt remapping table, whose IRTE holds the vector and the x2APIC destination",
                 3 + queued,
                 3 + queued,
                 1 + queued
@@ -2663,7 +2663,7 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
     }
     // The I/O APIC's pins are routed through IRTEs under VT-d only: under AMD-Vi the kernel
     // reports that they stay masked, in one line, where the VT-d proof's lines were.
-    let first = "origin-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI 2, edge-triggered, active-high) through IRTE ";
+    let first = "origins-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI 2, edge-triggered, active-high) through IRTE ";
     let start = scenario.markers.iter().position(|m| m == first);
     let end = start.and_then(|s| {
         scenario.markers[s..]
@@ -2675,7 +2675,7 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
         (Some(s), Some(e)) => {
             scenario.markers.splice(
                 s..=e,
-                ["origin-kernel: I/O APIC: remapped: not under AMD-Vi yet: the I/O APIC's device table entry blocks its fixed interrupts until it has an interrupt table, so its pins stay masked".into()],
+                ["origins-kernel: I/O APIC: remapped: not under AMD-Vi yet: the I/O APIC's device table entry blocks its fixed interrupts until it has an interrupt table, so its pins stay masked".into()],
             );
         }
         _ => scenario
@@ -2699,12 +2699,12 @@ fn balancing_verdict(cpus: u32) -> String {
     let three = if cpus >= 3 { "true" } else { "not run" };
     let beside = if cpus >= 4 { "true" } else { "not run" };
     format!(
-        "origin-kernel: scheduler: load balancing: spread true, each held two true, two alone {three}, kick true, uneven by two {three}, beside idle processors {beside}, uneven by one {three}, three and two {three}, hot only {three}; periodic pulls of a cache-hot thread since boot 0; the periodic pull withheld at the start false; heap, frames and stacks back true; settled true and true"
+        "origins-kernel: scheduler: load balancing: spread true, each held two true, two alone {three}, kick true, uneven by two {three}, beside idle processors {beside}, uneven by one {three}, three and two {three}, hot only {three}; periodic pulls of a cache-hot thread since boot 0; the periodic pull withheld at the start false; heap, frames and stacks back true; settled true and true"
     )
 }
 
 fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
-    use origin_version::{BUILD, PRODUCT, VERSION};
+    use origins_version::{BUILD, PRODUCT, VERSION};
     let cpus = machine.cpus();
     let queued = nvme_queued_for(cpus, settings.nvme_pairs);
     // The processor the interrupt-driven NVMe and virtio-net threads run on: the first
@@ -2717,104 +2717,104 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
         loader: Loader::Verifying,
         markers: vec![
             format!("{PRODUCT} {VERSION} UEFI loader (build {BUILD})"),
-            "origin-boot: UEFI 2.".into(),
-            "origin-boot: read \\EFI\\ORIGIN\\KERNEL.ONBF (".into(),
-            "origin-boot: TEST trust store: this loader trusts a development key and must never ship".into(),
-            "origin-boot: kernel signature verified: origin-kernel, Ed25519 and ML-DSA-87 both good, key ID ".into(),
-            "origin-boot: kernel verified: ".into(),
+            "origins-boot: UEFI 2.".into(),
+            "origins-boot: read \\EFI\\ORIGINS\\KERNEL.ONBF (".into(),
+            "origins-boot: TEST trust store: this loader trusts a development key and must never ship".into(),
+            "origins-boot: kernel signature verified: origin-kernel, Ed25519 and ML-DSA-87 both good, key ID ".into(),
+            "origins-boot: kernel verified: ".into(),
             // The loader's own random-number generator (ADR-0016 R10): the self-test passed
             // and an instruction passed its start-up test.
-            "origin-boot: random: known-answer test passed; ".into(),
+            "origins-boot: random: known-answer test passed; ".into(),
             "; the loader's generator is seeded".into(),
-            "origin-boot: kernel placed at ".into(),
+            "origins-boot: kernel placed at ".into(),
             // The SPCR's UART for the kernel's first line (ADR-0010 Amendment 3; TASKS item 84):
             // QEMU's tables have no SPCR.
             LOADER_NO_SPCR.into(),
             // What the walk cost (cost ledger row CL46).
-            "origin-boot: console: the walk read ".into(),
+            "origins-boot: console: the walk read ".into(),
             // The firmware's framebuffer, for the kernel's console (ADR-0010).
             format!(
-                "origin-boot: framebuffer: {QEMU_DISPLAY} at 0x"
+                "origins-boot: framebuffer: {QEMU_DISPLAY} at 0x"
             ),
             // Two slides, each from its own request.
-            "origin-boot: KASLR: kernel at 0xffffffff".into(),
+            "origins-boot: KASLR: kernel at 0xffffffff".into(),
             "(two requests to the loader's generator)".into(),
-            "origin-boot: page tables built: ".into(),
+            "origins-boot: page tables built: ".into(),
             // The kernel's seed is handed over and the loader's generator is gone.
-            "origin-boot: random: 64 bytes for the kernel's generator and 8 for its stacks' region are in the boot info; the loader's generator is uninstantiated, and its state, seed area and stack are overwritten".into(),
-            "origin-boot: exiting boot services; entering the Framekernel".into(),
+            "origins-boot: random: 64 bytes for the kernel's generator and 8 for its stacks' region are in the boot info; the loader's generator is uninstantiated, and its state, seed area and stack are overwritten".into(),
+            "origins-boot: exiting boot services; entering the Framekernel".into(),
             // Attached before anything else is printed, so everything below is also on the
             // screen; `check_screen` holds the kernel to that.
-            format!("origin-kernel: console: framebuffer {QEMU_DISPLAY} at 0x"),
+            format!("origins-kernel: console: framebuffer {QEMU_DISPLAY} at 0x"),
             KERNEL_NO_LOADER_UART.into(),
-            format!("origin-kernel: {PRODUCT} {VERSION} Framekernel (build {BUILD})"),
+            format!("origins-kernel: {PRODUCT} {VERSION} Framekernel (build {BUILD})"),
             format!(
-                "origin-kernel: boot info {}.{}, ",
-                origin_version::BOOT_INFO_MAJOR,
-                origin_version::BOOT_INFO_MINOR
+                "origins-kernel: boot info {}.{}, ",
+                origins_version::BOOT_INFO_MAJOR,
+                origins_version::BOOT_INFO_MINOR
             ),
-            "origin-kernel: loaded at ".into(),
+            "origins-kernel: loaded at ".into(),
             // Boot info 0.2: the verified segment table, in RVA order (R, RX, the RELRO part
             // of the data, which the loader hands over without write access, then RW).
-            "origin-kernel: kernel segment 0: R at ".into(),
-            "origin-kernel: kernel segment 1: RX at ".into(),
-            "origin-kernel: kernel segment 2: R at ".into(),
-            "origin-kernel: kernel segment 3: RW at ".into(),
-            "origin-kernel: GDT, TSS and IDT loaded (32 exception vectors)".into(),
+            "origins-kernel: kernel segment 0: R at ".into(),
+            "origins-kernel: kernel segment 1: RX at ".into(),
+            "origins-kernel: kernel segment 2: R at ".into(),
+            "origins-kernel: kernel segment 3: RW at ".into(),
+            "origins-kernel: GDT, TSS and IDT loaded (32 exception vectors)".into(),
             // An image offset, never the image's base (ADR-0004 Amendment 2, A6.2).
-            "origin-kernel: exception 3 (#BP breakpoint) at rip image +0x".into(),
-            "origin-kernel: breakpoint handled; resuming".into(),
+            "origins-kernel: exception 3 (#BP breakpoint) at rip image +0x".into(),
+            "origins-kernel: breakpoint handled; resuming".into(),
             // CPU features: QEMU's `max` CPU has every x86-64-v3 feature, so the kernel must
             // find the baseline met (CLAUDE.md §14); below it, the kernel refuses to boot.
-            "origin-kernel: CPU: x86-64 level 3 (baseline v3 true)".into(),
+            "origins-kernel: CPU: x86-64 level 3 (baseline v3 true)".into(),
             // ADR-0009 A2: the core generation and the declared scope; what it says depends
             // on the processor, so only its start is fixed (`boot-identity` fixes all of it).
-            "origin-kernel: CPU identity: ".into(),
+            "origins-kernel: CPU identity: ".into(),
             // A frame-pointer backtrace of a known call chain (CLAUDE.md §69).
-            "origin-kernel: backtrace: 4 frames from a known call chain, all in the kernel image true".into(),
-            "origin-kernel: frame allocator: ".into(),
-            "origin-kernel: page tables loaded: ".into(),
-            "origin-kernel: higher half: kernel image identity address mapped false, direct-map alias mapped false".into(),
-            "origin-kernel: page protection: write to kernel code at ".into(),
+            "origins-kernel: backtrace: 4 frames from a known call chain, all in the kernel image true".into(),
+            "origins-kernel: frame allocator: ".into(),
+            "origins-kernel: page tables loaded: ".into(),
+            "origins-kernel: higher half: kernel image identity address mapped false, direct-map alias mapped false".into(),
+            "origins-kernel: page protection: write to kernel code at ".into(),
             "faulted (#PF error 0x3)".into(),
-            "origin-kernel: page protection: write to read-only kernel data at ".into(),
-            "origin-kernel: page protection: instruction fetch from writable data at ".into(),
+            "origins-kernel: page protection: write to read-only kernel data at ".into(),
+            "origins-kernel: page protection: instruction fetch from writable data at ".into(),
             "faulted (#PF error 0x11)".into(),
-            "origin-kernel: page protection: read of page 0 at 0x0 faulted (#PF error 0x0)".into(),
-            "origin-kernel: page protection: read of the boot stack's guard page at ".into(),
+            "origins-kernel: page protection: read of page 0 at 0x0 faulted (#PF error 0x0)".into(),
+            "origins-kernel: page protection: read of the boot stack's guard page at ".into(),
             // QEMU's firmware publishes no SPCR, so the console keeps COM1 (ADR-0010).
-            format!("origin-kernel: console: {NO_SPCR}"),
+            format!("origins-kernel: console: {NO_SPCR}"),
             // After the switch, so this also proves the direct map.
-            "origin-kernel: allocated, wrote and freed 3 frames at ".into(),
+            "origins-kernel: allocated, wrote and freed 3 frames at ".into(),
             // Threat T4 (ADR-0007 I12): as soon as the kernel can reach configuration space,
             // bus mastering is cleared on every function and read back. OVMF leaves it on for
             // all of them (QEMU resets them all clear).
-            "origin-kernel: PCIe: ECAM for segment 0, buses 0-255, at 0x".into(),
+            "origins-kernel: PCIe: ECAM for segment 0, buses 0-255, at 0x".into(),
             ": uncached true, 2 MiB pages".into(),
-            "origin-kernel: PCIe: bus mastering: the firmware left it on for 7 of 7 functions (".into(),
+            "origins-kernel: PCIe: bus mastering: the firmware left it on for 7 of 7 functions (".into(),
             "; every cleared function reads back clear: true".into(),
-            "origin-kernel: heap: Vec of 100000 u64, 2000 boxes, B-tree of 1000 keys, a string: "
+            "origins-kernel: heap: Vec of 100000 u64, 2000 boxes, B-tree of 1000 keys, a string: "
                 .into(),
-            "origin-kernel: heap: everything freed; ".into(),
-            "origin-kernel: page protection: SMEP: supervisor fetch from a user page at 0x7fffffffe000 faulted (#PF error 0x11)".into(),
-            "origin-kernel: page protection: SMAP: supervisor read of a user page at 0x7fffffffe000 faulted (#PF error 0x1)".into(),
-            "origin-kernel: x2APIC enabled: APIC ID 0, ".into(),
-            "origin-kernel: APIC timer calibrated against the PIT: ".into(),
-            "origin-kernel: APIC timer: 50 interrupts at 100 Hz in ".into(),
+            "origins-kernel: heap: everything freed; ".into(),
+            "origins-kernel: page protection: SMEP: supervisor fetch from a user page at 0x7fffffffe000 faulted (#PF error 0x11)".into(),
+            "origins-kernel: page protection: SMAP: supervisor read of a user page at 0x7fffffffe000 faulted (#PF error 0x1)".into(),
+            "origins-kernel: x2APIC enabled: APIC ID 0, ".into(),
+            "origins-kernel: APIC timer calibrated against the PIT: ".into(),
+            "origins-kernel: APIC timer: 50 interrupts at 100 Hz in ".into(),
             // The wait for Transactions Pending, once the TSC is calibrated: none is pending.
-            "origin-kernel: PCIe: bus mastering: 1 of 7 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ".into(),
-            "origin-kernel: NMI taken on its own stack (IST2): frame at image +0x".into(),
+            "origins-kernel: PCIe: bus mastering: 1 of 7 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ".into(),
+            "origins-kernel: NMI taken on its own stack (IST2): frame at image +0x".into(),
             // The clocks (CLAUDE.md §68): the TSC rate proven against one RTC second, and
             // the wall clock read from the RTC, which `qemu_command` starts at RTC_BASE.
-            "origin-kernel: clock: TSC at ".into(),
-            "origin-kernel: clock: one RTC second lasted ".into(),
-            format!("origin-kernel: wall clock: {RTC_BASE_MARKER}"),
+            "origins-kernel: clock: TSC at ".into(),
+            "origins-kernel: clock: one RTC second lasted ".into(),
+            format!("origins-kernel: wall clock: {RTC_BASE_MARKER}"),
             // The HPET: discovered via ACPI, its counter rate cross-checked against the TSC.
-            "origin-kernel: HPET: at 0xfed00000, 100 MHz counter".into(),
+            "origins-kernel: HPET: at 0xfed00000, 100 MHz counter".into(),
             // The ACPI PM timer: a second independent time source cross-checked vs the TSC.
-            "origin-kernel: PM timer: 24-bit at port 0x608, 3.579545 MHz;".into(),
+            "origins-kernel: PM timer: 24-bit at port 0x608, 3.579545 MHz;".into(),
             // I/O APIC: the PIT's IRQ0 routed through it (IRQ0 -> GSI 2 via an override).
-            "origin-kernel: I/O APIC: id 0, 24 entries at 0xfec00000 (GSI base 0); routing the PIT's IRQ0 via GSI 2 to vector 0x41 on CPU 0".into(),
+            "origins-kernel: I/O APIC: id 0, 24 entries at 0xfec00000 (GSI base 0); routing the PIT's IRQ0 via GSI 2 to vector 0x41 on CPU 0".into(),
             // The line's count is left out, and read by `pit_routed` (TASKS item 135).
             PIT_ROUTED.into(),
             // Intel VT-d (CLAUDE.md §32, §58; ADR-0007): before the application processors
@@ -2822,76 +2822,76 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             // whose scope lists every PCI function and the I/O APIC), the unit's capabilities,
             // then queued invalidation, interrupt remapping and translation on, so every DMA
             // faults until a driver attaches its device.
-            "origin-kernel: IOMMU: DMAR: host address width 48 bits, interrupt remapping true".into(),
-            "origin-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 7 PCI scope(s), I/O APIC 0 (source ID 0xff00)".into(),
-            "origin-kernel: IOMMU: unit 0: VT-d 1.0; CAP 0x".into(),
+            "origins-kernel: IOMMU: DMAR: host address width 48 bits, interrupt remapping true".into(),
+            "origins-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 7 PCI scope(s), I/O APIC 0 (source ID 0xff00)".into(),
+            "origins-kernel: IOMMU: unit 0: VT-d 1.0; CAP 0x".into(),
             "queued invalidation true, interrupt remapping true, extended interrupt mode true".into(),
-            "origin-kernel: IOMMU: unit 0: queued invalidation on (256 descriptors); empty root table at 0x".into(),
+            "origins-kernel: IOMMU: unit 0: queued invalidation on (256 descriptors); empty root table at 0x".into(),
             "interrupt remapping on (256 entries, 32-bit x2APIC destinations, compatibility format blocked); translation on (GSTS 0x".into(),
             "every device's DMA faults until its driver attaches it; 0 stale fault(s) cleared".into(),
-            "origin-kernel: IOMMU: translating ".into(),
+            "origins-kernel: IOMMU: translating ".into(),
             // The random-number generator's root and the boot processor's own generator
             // (ADR-0016 R5, R13), before another processor starts: the self-test passed and
             // an instruction passed its start-up test.
             // The loader's value for the kernel stacks' region (decision item 166): taken once,
             // by the code that places that region while the kernel builds its page tables
             // (`stack::draw_region`), so a take at this point is refused.
-            "origin-kernel: random: the loader's value for the kernel stacks' region: taken once before this point, and a take here was refused".into(),
-            "origin-kernel: random: root: known-answer test passed; ".into(),
+            "origins-kernel: random: the loader's value for the kernel stacks' region: taken once before this point, and a take here was refused".into(),
+            "origins-kernel: random: root: known-answer test passed; ".into(),
             "; the loader's seed mixed in and overwritten where it lay; the boot processor's generator seeded".into(),
             // M3: every processor QEMU emulates (`-smp`, see `machine`) comes online. The
             // MADT lists every possible processor; each enabled one gets a CPU index.
             format!(
-                "origin-kernel: ACPI MADT: {} processors, {cpus} enabled (largest APIC ID listed {})",
+                "origins-kernel: ACPI MADT: {} processors, {cpus} enabled (largest APIC ID listed {})",
                 machine.listed, machine.highest
             ),
             // ADR-0008 Amendment 1, D3: every per-CPU table holds every index, sized at
             // discovery, the stacks' region has room, and nothing held a processor back.
             format!(
-                "origin-kernel: CPU indexes: {cpus} given at discovery ({cpus} to start, 0 reserved for online-capable processors); {PER_CPU_TABLES} per-CPU tables hold {cpus} each, "
+                "origins-kernel: CPU indexes: {cpus} given at discovery ({cpus} to start, 0 reserved for online-capable processors); {PER_CPU_TABLES} per-CPU tables hold {cpus} each, "
             ),
             format!(
                 "; kernel stacks' region: room for {} processors, at most 262144 in its reserved address space; x2APIC IDs are 32-bit, 0 with the broadcast ID refused; held back: none",
                 cpus.max(64)
             ),
             format!(
-                "origin-kernel: SMP: {cpus} of {cpus} enabled processors online; trampoline identity pages removed true"
+                "origins-kernel: SMP: {cpus} of {cpus} enabled processors online; trampoline identity pages removed true"
             ),
             // D8: one at a time, and the total printed.
             format!(
-                "origin-kernel: SMP: application processors started one at a time (ADR-0008 C7, Amendment 1 D8): {} in ",
+                "origins-kernel: SMP: application processors started one at a time (ADR-0008 C7, Amendment 1 D8): {} in ",
                 cpus - 1
             ),
             "; 0 never sent INIT for want of memory".into(),
             // Every processor's interrupt stacks end at a guard page, and each processor set
             // its own control state (CLAUDE.md §24, §58).
             format!(
-                "origin-kernel: page protection: interrupt-stack guard pages: {0} of {0} faulted (4 per processor)",
+                "origins-kernel: page protection: interrupt-stack guard pages: {0} of {0} faulted (4 per processor)",
                 4 * cpus
             ),
             format!(
-                "origin-kernel: CPU state: machine checks raise #MC, x87 errors raise #MF, ring 3 has no RDPMC, FSGSBASE or SYSENTER, no debug breakpoint armed: {cpus} of {cpus} processors"
+                "origins-kernel: CPU state: machine checks raise #MC, x87 errors raise #MF, ring 3 has no RDPMC, FSGSBASE or SYSENTER, no debug breakpoint armed: {cpus} of {cpus} processors"
             ),
             // ADR-0020 S6 (TASKS item 94): every processor saves its FPU state as the boot
             // processor does, and so takes part in moves. The XCR0, the sizes and the area
             // depend on the processor model, so only the line's frame is fixed.
-            "origin-kernel: FPU format: the boot processor's XCR0 ".into(),
+            "origins-kernel: FPU format: the boot processor's XCR0 ".into(),
             format!("; {cpus} of {cpus} processors alike, every one taking part in moves"),
             // ADR-0017: what the processors reported and set as they started (which controls
             // depends on the machine, so only the line's start is fixed), and the lookup
             // that every index and address from ring 3 goes through, in both its forms.
             if cpus == 1 {
-                "origin-kernel: speculation: 1 processor: on: ".into()
+                "origins-kernel: speculation: 1 processor: on: ".into()
             } else {
-                format!("origin-kernel: speculation: {cpus} processors alike: on: ")
+                format!("origins-kernel: speculation: {cpus} processors alike: on: ")
             },
             "; lookups: ".into(),
             "; not offered: ".into(),
-            "origin-kernel: nospec: both forms keep an index and an address in range: yes; in use: ".into(),
+            "origins-kernel: nospec: both forms keep an index and an address in range: yes; in use: ".into(),
             " ns masked and ".into(),
-            "origin-kernel: reclaimed ".into(),
+            "origins-kernel: reclaimed ".into(),
             // A boot step out of turn, or run twice, does nothing (ADR-0011 N6).
-            "origin-kernel: boot steps: out of turn refused true; a second run refused true".into(),
+            "origins-kernel: boot steps: out of turn refused true; a second run refused true".into(),
         ]
         .into_iter()
         // CPU topology from CPUID (leaf 1Fh, 0Bh): each processor, the layout, the MADT.
@@ -2907,11 +2907,11 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
         .chain([
             // NUMA from the ACPI SRAT (QEMU is booted with two -numa nodes): every online
             // processor is placed in a node and memory is present.
-            "origin-kernel: numa: ".into(),
+            "origins-kernel: numa: ".into(),
             "; consistent true".into(),
             // Inter-node distances from the ACPI SLIT (QEMU -numa dist): diagonal 10, every
             // off-diagonal >= 10.
-            "origin-kernel: slit: ".into(),
+            "origins-kernel: slit: ".into(),
             "; consistent true".into(),
         ])
         // The scheduling domains (ADR-0020 S8; TASKS item 97).
@@ -2927,80 +2927,80 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
         .chain([
             // The random-number generator (ADR-0016): every processor has one, requests are
             // answered with values that differ, and its stack holds only zeros after a request.
-            "origin-kernel: random: processor 0: ".into(),
+            "origins-kernel: random: processor 0: ".into(),
             "; its generator seeded".into(),
-            "origin-kernel: random: 16 of 16 values answered, all distinct true; 300 bytes in pieces true; with prediction resistance: ".into(),
-            "origin-kernel: random: cost: a 64-byte request ".into(),
+            "origins-kernel: random: 16 of 16 values answered, all distinct true; 300 bytes in pieces true; with prediction resistance: ".into(),
+            "origins-kernel: random: cost: a 64-byte request ".into(),
             "; only zeros on it after a request: true".into(),
-            "origin-kernel: random: every processor has a generator true; consistent true".into(),
-            // `origin.core` into its one set of frames, before any process exists (task S4-2;
+            "origins-kernel: random: every processor has a generator true; consistent true".into(),
+            // `origins.core` into its one set of frames, before any process exists (task S4-2;
             // ADR-0011 L2).
-            "origin-kernel: origin.core: ".into(),
+            "origins-kernel: origins.core: ".into(),
             " bytes of code, the stubs of 20 calls and nothing else, written once into 1 frames and read back as written, the rest of each page the linker's int3; every process pinned per call maps them read-execute (free frames fell by ".into(),
             // The kernel's root, sized once before the first process (ADR-0005 G5; task S4-3).
-            "origin-kernel: kernel bound: the root holds ".into(),
+            "origins-kernel: kernel bound: the root holds ".into(),
             " KiB of free frames less a reserve of ".into(),
             " KiB kept for the kernel's own use; a second sizing is refused and changes nothing: true".into(),
             // ADR-0020 S7 (TASKS item 98): balancing was set up, on every machine, before the
             // scheduler's first proof. Without this line no processor pulls, and with two or more
             // processors the migration proofs' pulled phases fail (the review of TASKS item 98,
             // R98-3).
-            "origin-kernel: balancing: idle pull and idle kick set up: ".into(),
+            "origins-kernel: balancing: idle pull and idle kick set up: ".into(),
             // The guard is in the kernel stacks' region, whose addresses the boot never prints
             // (ADR-0004 Amendment 2, A6.3).
-            "origin-kernel: page protection: the first thread's stack guard page faulted (#PF error 0x0)".into(),
+            "origins-kernel: page protection: the first thread's stack guard page faulted (#PF error 0x0)".into(),
             // M3: two non-yielding threads per processor, all preempted and all running.
-            "origin-kernel: scheduler: CPU 0: workers 0 and 1 counted ".into(),
+            "origins-kernel: scheduler: CPU 0: workers 0 and 1 counted ".into(),
             format!(
-                "origin-kernel: preemptive multitasking: {} non-yielding threads on {cpus} CPUs all ran",
+                "origins-kernel: preemptive multitasking: {} non-yielding threads on {cpus} CPUs all ran",
                 2 * cpus
             ),
             // Stride scheduling: shares follow the weights 1 : 4 : 16 on one CPU.
-            "origin-kernel: scheduler: weights 1, 4 and 16 on CPU ".into(),
+            "origins-kernel: scheduler: weights 1, 4 and 16 on CPU ".into(),
             " per mille (ideal 47, 190 and 761)".into(),
             // FPU/SIMD state is saved and restored across context switches.
-            "origin-kernel: scheduler: 3 SIMD threads kept their XMM state across ".into(),
+            "origins-kernel: scheduler: 3 SIMD threads kept their XMM state across ".into(),
             " corruptions".into(),
-            "origin-kernel: scheduler: yield alternated ".into(),
+            "origins-kernel: scheduler: yield alternated ".into(),
             // A thread is created whole or not at all, and a refused one queues nothing (TASKS
             // item 75).
-            "origin-kernel: scheduler: spawns refused for want of an FPU area (Err(Full)), at their publication (Err(Full)) and on a full queue (Err(Full)) give back".into(),
+            "origins-kernel: scheduler: spawns refused for want of an FPU area (Err(Full)), at their publication (Err(Full)) and on a full queue (Err(Full)) give back".into(),
             // M4 groundwork: ring 3, the one DPL-3 gate, and crash isolation.
-            "origin-kernel: user mode: good program: reported Some(42), exited with Some(0); kernel carries on".into(),
-            "origin-kernel: user mode: kernel read: reported Some(7), ended by vector 14 (error 0x5".into(),
-            "origin-kernel: user mode: privileged instruction: reported Some(9), ended by vector 13 (error 0x0); kernel carries on".into(),
-            "origin-kernel: user mode: two compute-bound user processes at once finished in ".into(),
+            "origins-kernel: user mode: good program: reported Some(42), exited with Some(0); kernel carries on".into(),
+            "origins-kernel: user mode: kernel read: reported Some(7), ended by vector 14 (error 0x5".into(),
+            "origins-kernel: user mode: privileged instruction: reported Some(9), ended by vector 13 (error 0x0); kernel carries on".into(),
+            "origins-kernel: user mode: two compute-bound user processes at once finished in ".into(),
             "reports 0b110; kernel stack follows every switch".into(),
-            "origin-kernel: user mode: int 0x80 is not a way in: reported Some(77), ended by vector 13 (error 0x402); kernel carries on".into(),
-            "origin-kernel: user mode: write: hello from ring 3".into(),
-            "origin-kernel: user mode: copy from user: valid buffer -> OK, kernel address -> FAULT, unmapped user address -> FAULT; kernel carries on".into(),
-            "origin-kernel: processes: PML4 ".into(),
+            "origins-kernel: user mode: int 0x80 is not a way in: reported Some(77), ended by vector 13 (error 0x402); kernel carries on".into(),
+            "origins-kernel: user mode: write: hello from ring 3".into(),
+            "origins-kernel: user mode: copy from user: valid buffer -> OK, kernel address -> FAULT, unmapped user address -> FAULT; kernel carries on".into(),
+            "origins-kernel: processes: PML4 ".into(),
             "at once and read back 0x400800 from 0x500000 (own values only: 0x400800); not mapped in the kernel's tables: true".into(),
-            format!("origin-kernel: clock: TSC consistent across {cpus} processors: "),
+            format!("origins-kernel: clock: TSC consistent across {cpus} processors: "),
             // ADR-0012: no caller is ever given less than before, on any processor; and what a
             // read costs, measured (CLAUDE.md rule 21).
-            format!("origin-kernel: clock: monotonic across {cpus} processors: "),
-            "origin-kernel: clock: reading it costs ".into(),
+            format!("origins-kernel: clock: monotonic across {cpus} processors: "),
+            "origins-kernel: clock: reading it costs ".into(),
             // Every CPU printed its lines at once; `console_lines_intact` checks each one.
             format!(
-                "origin-kernel: console: {cpus} processors printed {CONSOLE_LINES} lines each at once"
+                "origins-kernel: console: {cpus} processors printed {CONSOLE_LINES} lines each at once"
             ),
             // A thread's line, drawn a section at a time with interrupts on between them.
-            "origin-kernel: console: a line drawn by a thread: ".into(),
-            "origin-kernel: console: a thread's line took ".into(),
+            "origins-kernel: console: a line drawn by a thread: ".into(),
+            "origins-kernel: console: a thread's line took ".into(),
             // Lines from a writer that cannot wait fill the UART's queue, and the next writer
             // waits for room: `unwaited_lines_whole` reads each of them back.
-            "origin-kernel: console: a line that had to wait for room: ".into(),
+            "origins-kernel: console: a line that had to wait for room: ".into(),
             " lines from a writer that cannot wait filled the UART's queue".into(),
             // ADR-0004 H5: global kernel pages on every CPU, nothing global in the lower
             // half; and TLB shootdowns: every other CPU's next read of each unmapped page
             // faults.
             format!(
-                "origin-kernel: TLB: global pages on {cpus} of {cpus} processors; kernel's tables: Some(LeafCensus {{ upper_global: "
+                "origins-kernel: TLB: global pages on {cpus} of {cpus} processors; kernel's tables: Some(LeafCensus {{ upper_global: "
             ),
             ", upper_local: 0, lower_global: 0, lower_local: 0 })".into(),
             format!(
-                "origin-kernel: TLB: {} other processors cached 3 pages; after one single-page shootdown (",
+                "origins-kernel: TLB: {} other processors cached 3 pages; after one single-page shootdown (",
                 cpus - 1
             ),
             format!(
@@ -3010,12 +3010,12 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             ),
             // Kernel wait queues: an in-order producer/consumer transfer between CPUs, and
             // a cross-CPU ping-pong whose wake-ups go by IPI.
-            "origin-kernel: wait queues: 10000 of 10000 items from CPU ".into(),
+            "origins-kernel: wait queues: 10000 of 10000 items from CPU ".into(),
             ", in order true, in ".into(),
-            "origin-kernel: wait queues: ping-pong between CPU 0 and CPU ".into(),
+            "origins-kernel: wait queues: ping-pong between CPU 0 and CPU ".into(),
             ": 1000 round trips, ".into(),
             // Timed waits: one times out at its deadline, one is signalled first.
-            "origin-kernel: wait queues: an unsignalled 50 ms timed wait timed out true after ".into(),
+            "origins-kernel: wait queues: an unsignalled 50 ms timed wait timed out true after ".into(),
             "ms; a 2000 ms timed wait signalled early returned in ".into(),
             " ms, timed out false".into(),
         ])
@@ -3032,11 +3032,11 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
         .chain(events_ports_markers())
         .chain(stack_markers(machine))
         .chain([
-            "origin-kernel: scheduler: exited threads' stacks reaped on their own CPUs: heap ".into(),
+            "origins-kernel: scheduler: exited threads' stacks reaped on their own CPUs: heap ".into(),
             // The framework's measured stack in a thread that yields on it (TASKS item 68), after
             // the comparison above (T68-5): the boot flow ran meanwhile, the thread's own stack
             // stayed in use (ruling A1), and the reap gave it back rather than leaking it (T68-1).
-            "origin-kernel: measured stack: in a thread, 32 levels and a yield at the deepest: ".into(),
+            "origins-kernel: measured stack: in a thread, 32 levels and a yield at the deepest: ".into(),
             "; switched away and back true after ".into(),
             " yields; its own stack in use meanwhile true; value right true; ended true; its own stack given back after the reap true (".into(),
             "); passed".into(),
@@ -3048,10 +3048,10 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             // A failure ends its line ": scheduler failed", a boot failure below. Each has a second
             // phase, in which the idle processors pull its threads (TASKS item 98), with a line of
             // its own after the first phase's.
-            "origin-kernel: scheduler: thread migration: integrity: ".into(),
-            "origin-kernel: scheduler: thread migration: integrity, pulled: ".into(),
-            "origin-kernel: scheduler: thread migration: delivery: ".into(),
-            "origin-kernel: scheduler: thread migration: delivery, pulled: ".into(),
+            "origins-kernel: scheduler: thread migration: integrity: ".into(),
+            "origins-kernel: scheduler: thread migration: integrity, pulled: ".into(),
+            "origins-kernel: scheduler: thread migration: delivery: ".into(),
+            "origins-kernel: scheduler: thread migration: delivery, pulled: ".into(),
         ])
         .chain(if cpus >= 2 {
             // Delivery's pulled phase saw a wake-up cross a pull with its token untaken. The
@@ -3076,34 +3076,34 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
                 // Q1 and Q8, (b) on its round's stop, and R99-1 to R99-7 on its review), and the
                 // verdict counts its pulls of a cache-hot thread, none (S10), and finds it not
                 // withheld (R99-4).
-                "origin-kernel: scheduler: load balancing: spread: ".into(),
-                "origin-kernel: scheduler: load balancing: each held two: ".into(),
-                "origin-kernel: scheduler: load balancing: two alone: ".into(),
-                "origin-kernel: scheduler: load balancing: kick: ".into(),
-                "origin-kernel: scheduler: load balancing: uneven by two: ".into(),
-                "origin-kernel: scheduler: load balancing: beside idle processors: ".into(),
-                "origin-kernel: scheduler: load balancing: uneven by one: ".into(),
-                "origin-kernel: scheduler: load balancing: three and two: ".into(),
-                "origin-kernel: scheduler: load balancing: hot only: ".into(),
+                "origins-kernel: scheduler: load balancing: spread: ".into(),
+                "origins-kernel: scheduler: load balancing: each held two: ".into(),
+                "origins-kernel: scheduler: load balancing: two alone: ".into(),
+                "origins-kernel: scheduler: load balancing: kick: ".into(),
+                "origins-kernel: scheduler: load balancing: uneven by two: ".into(),
+                "origins-kernel: scheduler: load balancing: beside idle processors: ".into(),
+                "origins-kernel: scheduler: load balancing: uneven by one: ".into(),
+                "origins-kernel: scheduler: load balancing: three and two: ".into(),
+                "origins-kernel: scheduler: load balancing: hot only: ".into(),
                 balancing_verdict(cpus),
                 // "thread affinity" (Refuse; ADR-0020 S11, S23; TASKS item 100): its two phases
                 // and its verdict, required on every machine of two or more processors (ADR-0013
                 // R8). A failure also ends its line ": scheduler failed".
-                "origin-kernel: scheduler: affinity: directed: ".into(),
-                "origin-kernel: scheduler: affinity: pulls: ".into(),
-                "origin-kernel: scheduler: affinity: directed true, pulls true; heap, frames and stacks back true; interned sets held afterwards none true; settled true and true".into(),
+                "origins-kernel: scheduler: affinity: directed: ".into(),
+                "origins-kernel: scheduler: affinity: pulls: ".into(),
+                "origins-kernel: scheduler: affinity: directed true, pulls true; heap, frames and stacks back true; interned sets held afterwards none true; settled true and true".into(),
             ]
         } else {
             vec![
-                "origin-kernel: scheduler: load balancing: ".into(),
+                "origins-kernel: scheduler: load balancing: ".into(),
                 ": not run".into(),
-                "origin-kernel: scheduler: affinity: fewer than two processors take part in moves (1): not run".into(),
+                "origins-kernel: scheduler: affinity: fewer than two processors take part in moves (1): not run".into(),
             ]
         })
         .chain([
             // ADR-0017 Z3: the scheduler noted each change of process, with one barrier for
             // each where the processor has IBPB and none where it has not.
-            "origin-kernel: ibpb: ".into(),
+            "origins-kernel: ibpb: ".into(),
             format!(
                 " changes of process on {cpus} processor{}, ",
                 if cpus == 1 { "" } else { "s" }
@@ -3112,48 +3112,48 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
         .chain(capacity_markers(machine, settings))
         .chain([
             // M5 groundwork: q35's functions listed with their BARs sized and restored.
-            "origin-kernel: PCIe: 00:00.0 8086:29c0 class 06:00:00 host bridge".into(),
-            "origin-kernel: PCIe: 00:01.0 1234:1111 class 03:00:00 VGA-compatible display controller; BAR0 mem32 prefetchable 16 MiB at ".into(),
-            "origin-kernel: PCIe: 00:02.0 1b36:0010 class 01:08:02 NVMe controller; BAR0 mem64 16 KiB at ".into(),
-            "origin-kernel: PCIe: 00:1f.0 8086:2918 class 06:01:00 ISA bridge".into(),
-            "origin-kernel: PCIe: 00:1f.2 8086:2922 class 01:06:01 SATA controller (AHCI); BAR4 I/O 32 B at ".into(),
+            "origins-kernel: PCIe: 00:00.0 8086:29c0 class 06:00:00 host bridge".into(),
+            "origins-kernel: PCIe: 00:01.0 1234:1111 class 03:00:00 VGA-compatible display controller; BAR0 mem32 prefetchable 16 MiB at ".into(),
+            "origins-kernel: PCIe: 00:02.0 1b36:0010 class 01:08:02 NVMe controller; BAR0 mem64 16 KiB at ".into(),
+            "origins-kernel: PCIe: 00:1f.0 8086:2918 class 06:01:00 ISA bridge".into(),
+            "origins-kernel: PCIe: 00:1f.2 8086:2922 class 01:06:01 SATA controller (AHCI); BAR4 I/O 32 B at ".into(),
             "; BAR5 mem32 4 KiB at ".into(),
             "functions on 1 buses; every BAR sized with decoding off and restored: true".into(),
             // T4: re-read before any driver binds; nothing turned bus mastering back on.
-            "origin-kernel: PCIe: bus mastering: off on all 7 functions before any driver attached: true".into(),
+            "origins-kernel: PCIe: bus mastering: off on all 7 functions before any driver attached: true".into(),
             // M5: the NVMe driver against the test disk `disk` writes (CLAUDE.md §33).
-            "origin-kernel: NVMe: 00:02.0 1b36:0010, NVMe 1.".into(),
+            "origins-kernel: NVMe: 00:02.0 1b36:0010, NVMe 1.".into(),
             // T4: only after the controller has a domain and has been reset.
-            "origin-kernel: NVMe: bus mastering on after the controller was attached and reset: command register 0x0007".into(),
+            "origins-kernel: NVMe: bus mastering on after the controller was attached and reset: command register 0x0007".into(),
             // TASKS item 171: no serial number; `check_storage_evidence` holds that no kernel line
             // has QEMU's.
-            "origin-kernel: NVMe: controller ready: model \"QEMU NVMe Ctrl\", firmware \"".into(),
+            "origins-kernel: NVMe: controller ready: model \"QEMU NVMe Ctrl\", firmware \"".into(),
             "; its serial number is not printed".into(),
             format!(
-                "origin-kernel: NVMe: namespace 1: {} blocks of {} B ({} MiB)",
+                "origins-kernel: NVMe: namespace 1: {} blocks of {} B ({} MiB)",
                 disk::BLOCKS,
                 disk::BLOCK,
                 (disk::BLOCKS * disk::BLOCK) >> 20
             ),
             format!(
-                "origin-kernel: NVMe: asked for {} I/O queue pairs, allocated ",
+                "origins-kernel: NVMe: asked for {} I/O queue pairs, allocated ",
                 2 + cpus
             ),
         ])
         // The disk's GPT, both copies checked, its partitions as `disk` wrote them, and the mark
-        // of Origin's tests on the third (TASKS item 171); then the polled proofs, which write
+        // of ORIGINS' tests on the third (TASKS item 171); then the polled proofs, which write
         // in that partition alone.
         .chain(gpt_markers(disk::Variant::Marked))
         .chain([
-            "origin-kernel: NVMe: through I/O queue 1: LBA 0 has the MBR signature true, LBA 1 the GPT signature true, and 8 of 8 blocks from LBA 2048 match the boot test's pattern".into(),
+            "origins-kernel: NVMe: through I/O queue 1: LBA 0 has the MBR signature true, LBA 1 the GPT signature true, and 8 of 8 blocks from LBA 2048 match the boot test's pattern".into(),
             polled_write_marker(disk::POLLED_LBA),
             // Interrupt-driven completions: MSI-X vector 1 to another CPU (q35's NVMe has
             // 65 vectors, the table in BAR 0), a thread there blocking for each one.
             format!(
-                "origin-kernel: NVMe: MSI-X: 65 vectors, table in BAR0 at offset 0x2000; I/O queue 2 completes to vector 1, sent to {target} as IDT vector 0x40"
+                "origins-kernel: NVMe: MSI-X: 65 vectors, table in BAR0 at offset 0x2000; I/O queue 2 completes to vector 1, sent to {target} as IDT vector 0x40"
             ),
             format!(
-                "origin-kernel: NVMe: interrupt-driven: 64 reads of 8 blocks by a thread on {target}, each blocking until its completion interrupt: "
+                "origins-kernel: NVMe: interrupt-driven: 64 reads of 8 blocks by a thread on {target}, each blocking until its completion interrupt: "
             ),
             format!("(the last on {target}), 512 of 512 blocks match"),
             // Per-CPU queues: every CPU at once through its own queue pair and vector, the
@@ -3161,62 +3161,62 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
         ])
         // ADR-0008 Amendment 1, D6: a queue of its own while the controller has one left. The
         // proof is demanded on every configuration that gives one; only a controller limited to
-        // the driver's two pairs (`ORIGIN_QEMU_NVME_PAIRS=2`) is expected to say "not proven".
+        // the driver's two pairs (`ORIGINS_QEMU_NVME_PAIRS=2`) is expected to say "not proven".
         .chain(nvme_per_cpu_markers_for(machine, cpus, settings.nvme_pairs))
         // Processors above APIC ID 255: NVMe interrupts reach them live through IRTEs.
         .chain(x2apic_markers(machine, settings))
         .chain([
             // The block cache over NVMe: cold misses fetch, re-reads hit, eviction and
             // write-back work (CLAUDE.md §39).
-            "origin-kernel: block cache: 4 pages (512 B blocks, 8 per page): 32 of 32 blocks matched the pattern; 4 device reads cold, re-reading 4 resident pages did 0 more (32 hits, 4 misses)".into(),
+            "origins-kernel: block cache: 4 pages (512 B blocks, 8 per page): 32 of 32 blocks matched the pattern; 4 device reads cold, re-reading 4 resident pages did 0 more (32 hits, 4 misses)".into(),
             format!(
-                "origin-kernel: block cache: a 5th page evicted the LRU clean page (one read, no write-back: true); wrote LBA {}, flushed (1 device writes), evicted and read back changed: true",
+                "origins-kernel: block cache: a 5th page evicted the LRU clean page (one read, no write-back: true); wrote LBA {}, flushed (1 device writes), evicted and read back changed: true",
                 disk::CACHE_LBA
             ),
             // The virtio-net NIC brought up (features, MAC, DRIVER_OK, MSI-X); a receive thread
             // woken only by the NIC's interrupt resolves the gateway by ARP and takes a DHCP
             // lease (CLAUDE.md §31, §54).
             // T4: only after the device has its domain.
-            "origin-kernel: virtio-net: bus mastering on after the device got its DMA path: command register 0x0007".into(),
-            "origin-kernel: virtio-net: 52:54:00:aa:bb:cc, features_ok true".into(),
+            "origins-kernel: virtio-net: bus mastering on after the device got its DMA path: command register 0x0007".into(),
+            "origins-kernel: virtio-net: 52:54:00:aa:bb:cc, features_ok true".into(),
             format!("; receive thread on {target}: slept "),
             format!(", the last on {target}); consistent true"),
             // Its transmit ring: more frames than descriptors, every one completed and its
             // descriptor reclaimed and reused; the TX-completion interrupt fired.
-            "origin-kernel: virtio-net TX: ".into(),
+            "origins-kernel: virtio-net TX: ".into(),
             "; consistent true".into(),
             // Traffic on the lease: the gateway answers every echo request sent from the
             // leased address to the MAC ARP resolved.
-            "origin-kernel: virtio-net ping: 10.0.2.15 -> 10.0.2.2 (52:55:0a:00:02:02): 4 of 4 echo replies".into(),
+            "origins-kernel: virtio-net ping: 10.0.2.15 -> 10.0.2.2 (52:55:0a:00:02:02): 4 of 4 echo replies".into(),
             "; consistent true".into(),
             // A file over the lease: the kernel's initramfs image fetched by TFTP from the
             // gateway (4608 bytes = nine full blocks and an empty tenth), identical to the
             // embedded copy, through recycled receive buffers.
-            "origin-kernel: virtio-net TFTP: initramfs.tar from 10.0.2.2: 4608 bytes in 10 blocks (the last empty), identical to the embedded image".into(),
+            "origins-kernel: virtio-net TFTP: initramfs.tar from 10.0.2.2: 4608 bytes in 10 blocks (the last empty), identical to the embedded image".into(),
             "; consistent true".into(),
             // The fetched file — not the embedded copy — unpacked into a fresh VFS and read back.
-            "origin-kernel: virtio-net initramfs: the fetched image extracted into a fresh VFS: 4 entries; /etc/hostname true, implicit /boot dir true; consistent true".into(),
+            "origins-kernel: virtio-net initramfs: the fetched image extracted into a fresh VFS: 4 entries; /etc/hostname true, implicit /boot dir true; consistent true".into(),
             // The IOMMU's proofs through the NVMe controller (both drivers above already ran
             // through their own domains): a DMA through an IOVA lands in the physical page it
             // maps; after an unmap the same DMA is blocked and recorded; every MSI-X entry is a
             // handle to an IRTE, and an APIC ID above 255 is accepted; an interrupt through a
             // not-present IRTE is blocked and recorded; and nothing else faulted.
-            "origin-kernel: IOMMU: translated DMA: the NVMe controller (00:02.0, source ID 0x0010) read LBA 2048 into IOVA 0x".into(),
+            "origins-kernel: IOMMU: translated DMA: the NVMe controller (00:02.0, source ID 0x0010) read LBA 2048 into IOVA 0x".into(),
             "(not the same address): 8 of 8 blocks landed in that physical page; consistent true".into(),
-            "origin-kernel: IOMMU: blocked DMA: IOVA 0x".into(),
+            "origins-kernel: IOMMU: blocked DMA: IOVA 0x".into(),
             "and the page kept its canary true; fault recorded: source ID 0x0010, write at 0x".into(),
             "reason 0x5 (write to a page not mapped writable); consistent true".into(),
             format!(
-                "origin-kernel: IOMMU: interrupt remapping: {} of {} MSI-X entries (NVMe {}, virtio-net 2) hold only a remappable handle with data 0",
+                "origins-kernel: IOMMU: interrupt remapping: {} of {} MSI-X entries (NVMe {}, virtio-net 2) hold only a remappable handle with data 0",
                 3 + queued,
                 3 + queued,
                 1 + queued
             ),
             "APIC ID 300 accepted (its IRTE reads back destination 300), which compatibility format refuses: true; consistent true".into(),
-            "origin-kernel: IOMMU: blocked interrupt: NVMe MSI-X vector 1 pointed at IRTE ".into(),
+            "origins-kernel: IOMMU: blocked interrupt: NVMe MSI-X vector 1 pointed at IRTE ".into(),
             "left not present: a read on I/O queue 2 completed true, 0 interrupts arrived; fault recorded: source ID 0x0010, interrupt index ".into(),
             "reason 0x22 (interrupt table entry not present); vector 1 restored; consistent true".into(),
-            "origin-kernel: IOMMU: domains: 00:02.0 domain 1 (".into(),
+            "origins-kernel: IOMMU: domains: 00:02.0 domain 1 (".into(),
             " 00:03.0 domain 2 (".into(),
             "no other function has a context entry, so its DMA faults; IOVAs from 0x40000000; faults recorded before the proofs: 0; consistent true".into(),
             // Firmware-reserved memory (ADR-0007 questions 4 and 8): QEMU's tables name none,
@@ -3234,78 +3234,78 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             // none arrive and the unit records reason 0x22. QEMU's I/O APIC sends its messages
             // without a requester ID, so the fault carries 0xffff and the source-ID check
             // cannot be shown under QEMU: the kernel says so, and the IRTE is restored.
-            "origin-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI 2, edge-triggered, active-high) through IRTE ".into(),
+            "origins-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI 2, edge-triggered, active-high) through IRTE ".into(),
             format!(
                 "the redirection entry reads back in remappable format with that index, vector 0x41 and mask clear: true; the IRTE reads back vector 0x41 to {target}, edge-triggered like the pin, checking source ID 0xff00 (I/O APIC 0's, from the DMAR): true; the two agree: true"
             ),
-            "origin-kernel: I/O APIC: remapped: ".into(),
+            "origins-kernel: I/O APIC: remapped: ".into(),
             format!(" PIT interrupts arrived on {target} through IRTE "),
             ", 0 on other CPUs; fault recorded: none; consistent true".into(),
-            "origin-kernel: I/O APIC: IRTE ".into(),
+            "origins-kernel: I/O APIC: IRTE ".into(),
             " not present: 0 interrupts arrived in 100 ms; fault recorded: source ID 0xffff, interrupt index ".into(),
             format!(
                 "reason 0x22 (interrupt table entry not present), from a message without a requester ID (the DMAR names 0xff00); IRTE restored, 5 interrupts arrived on {target} again: true; consistent true"
             ),
-            "origin-kernel: I/O APIC: IRTE ".into(),
+            "origins-kernel: I/O APIC: IRTE ".into(),
             " checking source ID 0xff01 instead of 0xff00: ".into(),
             "fault recorded: none; the source-ID check cannot be shown on this platform".into(),
             "; consistent true".into(),
-            "origin-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE ".into(),
+            "origins-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE ".into(),
             " released: true".into(),
             // T4: with every driver bound, bus mastering is on exactly for the attached
             // functions and the bridges above them.
-            "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 5; IOMMU translating true; consistent true".into(),
+            "origins-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 5; IOMMU translating true; consistent true".into(),
             // The in-memory VFS (CLAUDE.md §39): a file built, read back, listed and removed.
-            "origin-kernel: vfs: built /etc/origin/hostname (read back true), listed 1 entry, removed all back to 1 node".into(),
+            "origins-kernel: vfs: built /etc/origins/hostname (read back true), listed 1 entry, removed all back to 1 node".into(),
             // §21: the embedded ustar initramfs extracts into a VFS (contents and an
             // implicit parent directory checked).
-            "origin-kernel: initramfs: 4 entries into the VFS; /etc/hostname true, implicit /boot dir true; consistent true".into(),
+            "origins-kernel: initramfs: 4 entries into the VFS; /etc/hostname true, implicit /boot dir true; consistent true".into(),
             // The software rasterizer: the kernel's scene CRC matches the host-proven one.
-            "origin-kernel: raster: 160x48 scene rendered, CRC 0x912df877 (expected 0x912df877)".into(),
+            "origins-kernel: raster: 160x48 scene rendered, CRC 0x912df877 (expected 0x912df877)".into(),
             // The i8042 PS/2 controller answers its self-tests (CLAUDE.md §56).
             "self-test 0x55 (want 0x55), keyboard port test 0x00 (want 0x00)".into(),
             // The network packet layer: an ICMP echo built, parsed and replied via loopback.
-            "origin-kernel: net: 65-byte Ethernet/IPv4/ICMP echo built, parsed and replied; a UDP datagram round-tripped true; payload and checksums intact true".into(),
+            "origins-kernel: net: 63-byte Ethernet/IPv4/ICMP echo built, parsed and replied; a UDP datagram round-tripped true; payload and checksums intact true".into(),
             // TCP: a full loopback connection establishes, carries data and closes.
-            "origin-kernel: tcp: loopback connection established, 30-byte payload delivered, and closed: true".into(),
+            "origins-kernel: tcp: loopback connection established, 28-byte payload delivered, and closed: true".into(),
             // The monotonic timer queue: three deadlines fire in order (one cancelled).
-            "origin-kernel: timers: 3 deadlines (1 cancelled) fired in order [10, 20, 30], worst lateness ".into(),
+            "origins-kernel: timers: 3 deadlines (1 cancelled) fired in order [10, 20, 30], worst lateness ".into(),
             // Integration: a /sys tree built in the VFS from live discovered facts.
-            "origin-kernel: sysfs: built /sys with 4 facts (4 subtrees): ".into(),
+            "origins-kernel: sysfs: built /sys with 4 facts (4 subtrees): ".into(),
             "bus/pci/count=7, block/nvme0/size_mib=16; read back pci count Some(7)".into(),
             // A line sent to the UART in sections (`console::prove_uart_sections`, near the
             // end so its lines are on the screen for the screen check): on the UART before
             // its writer goes on; an interrupt taken before it was all sent, whose handler's
             // line came after it on the wire; a breakpoint in the middle of another; every
             // section one FIFO load at most; and what a section costs, measured (rule 21).
-            "origin-kernel: console: a line sent on the UART a section at a time: ".into(),
-            "origin-kernel: console: a line sent in sections while an interrupt waits: ".into(),
-            "origin-kernel: console: this line comes from an interrupt handler".into(),
-            "origin-kernel: console: a line sent in sections with a breakpoint in the middle: ".into(),
-            "origin-kernel: exception 3 (#BP breakpoint) at rip".into(),
-            "origin-kernel: breakpoint handled; resuming".into(),
-            "origin-kernel: console: a line took ".into(),
-            "origin-kernel: console: UART: ".into(),
+            "origins-kernel: console: a line sent on the UART a section at a time: ".into(),
+            "origins-kernel: console: a line sent in sections while an interrupt waits: ".into(),
+            "origins-kernel: console: this line comes from an interrupt handler".into(),
+            "origins-kernel: console: a line sent in sections with a breakpoint in the middle: ".into(),
+            "origins-kernel: exception 3 (#BP breakpoint) at rip".into(),
+            "origins-kernel: breakpoint handled; resuming".into(),
+            "origins-kernel: console: a line took ".into(),
+            "origins-kernel: console: UART: ".into(),
             // A line drawn in sections (`console::prove_sections`, last so its lines are
             // on the screen for the screen check): an interrupt taken before it was finished,
             // whose handler's line queued behind it; a breakpoint in the middle of another;
             // every section at most 1 KiB of pixels; and what drawing a line costs, measured
             // (CLAUDE.md rule 21).
-            "origin-kernel: console: a line drawn in sections while an interrupt waits: ".into(),
-            "origin-kernel: console: this line comes from an interrupt handler".into(),
-            "origin-kernel: console: a line drawn in sections with a breakpoint in the middle: ".into(),
-            "origin-kernel: exception 3 (#BP breakpoint) at rip".into(),
-            "origin-kernel: breakpoint handled; resuming".into(),
-            "origin-kernel: console: a line took ".into(),
-            "origin-kernel: console: framebuffer: ".into(),
+            "origins-kernel: console: a line drawn in sections while an interrupt waits: ".into(),
+            "origins-kernel: console: this line comes from an interrupt handler".into(),
+            "origins-kernel: console: a line drawn in sections with a breakpoint in the middle: ".into(),
+            "origins-kernel: exception 3 (#BP breakpoint) at rip".into(),
+            "origins-kernel: breakpoint handled; resuming".into(),
+            "origins-kernel: console: a line took ".into(),
+            "origins-kernel: console: framebuffer: ".into(),
             // ADR-0013: every proof was recorded. Whether it passed is the failure list's
             // job, line by line: a proof a machine forgives can fail here too.
-            "origin-kernel: boot verdict: ".into(),
+            "origins-kernel: boot verdict: ".into(),
             format!(
                 " of {} proofs passed",
                 framekernel::bootproof::Proof::ALL.len()
             ),
-            "origin-kernel: M1 entry complete; halting".into(),
+            "origins-kernel: M1 entry complete; halting".into(),
         ])
         .collect(),
         failures: qemu_boot_failures(),
@@ -3328,7 +3328,7 @@ fn acpi_markers(acpi: bool) -> Vec<String> {
     let other = "another specification's: header checked";
     let mut markers = Vec::new();
     let mut table = |signature: &str, outcomes: &[&str]| {
-        markers.push(format!("origin-kernel: acpi: {signature} rev "));
+        markers.push(format!("origins-kernel: acpi: {signature} rev "));
         markers.extend(outcomes.iter().map(|o| (*o).to_string()));
     };
     table("RSDT", &["checked: "]);
@@ -3361,12 +3361,12 @@ fn acpi_markers(acpi: bool) -> Vec<String> {
     table("WAET", &[other]);
     markers.extend(
         [
-            "origin-kernel: acpi: FADT: ",
-            "origin-kernel: acpi: DSDT rev ",
+            "origins-kernel: acpi: FADT: ",
+            "origins-kernel: acpi: DSDT rev ",
             "checked",
-            "origin-kernel: acpi: FACS version ",
+            "origins-kernel: acpi: FACS version ",
             "checked",
-            "origin-kernel: acpi: the RSDT's and XSDT's OEM table IDs are the FADT's: true",
+            "origins-kernel: acpi: the RSDT's and XSDT's OEM table IDs are the FADT's: true",
             " tables: ",
             // Every QEMU machine here gives tables that break no rule the census reports.
             " refused, 0 reported, ",
@@ -3382,7 +3382,7 @@ fn acpi_markers(acpi: bool) -> Vec<String> {
 /// only when the two are equal to the byte at both.
 fn measured_stack_markers() -> Vec<String> {
     [
-        "origin-kernel: measured stack: at boot, on 32768 bytes: 8 levels: ",
+        "origins-kernel: measured stack: at boot, on 32768 bytes: 8 levels: ",
         " sampled, value right true; 64 levels: ",
         " sampled, value right true; ",
         " bytes a level; an empty closure ",
@@ -3399,27 +3399,27 @@ fn measured_stack_markers() -> Vec<String> {
 /// answered nothing but refusals and given the Global Lock back, and the heap back.
 fn aml_markers(acpi: bool) -> Vec<String> {
     let mut markers: Vec<String> = vec![
-        "origin-kernel: aml: DSDT rev ".into(),
+        "origins-kernel: aml: DSDT rev ".into(),
         ": loaded as table 0".into(),
     ];
     if acpi {
-        markers.push("origin-kernel: aml: SSDT rev ".into());
+        markers.push("origins-kernel: aml: SSDT rev ".into());
         markers.push(": loaded as table 1".into());
     }
     markers.extend(
         [
-            "origin-kernel: aml: named results: ",
+            "origins-kernel: aml: named results: ",
             "; all true",
-            "origin-kernel: aml: walk: ",
+            "origins-kernel: aml: walk: ",
             " 0 failed otherwise; HPET's _STA refused in SystemMemory true; ",
             " processors, each _STA refused in SystemIO true; ",
             " links (LNKx), each _STA refused in PCI_Config true",
             // TASKS item 106: QEMU's processors have no `_CPC` (M2).
-            "origin-kernel: aml: walk: _CPC on 0 of ",
+            "origins-kernel: aml: walk: _CPC on 0 of ",
             " processors: 0 with an Integer Highest, 0 with a register (not read: ADR-0019 A2), 0 refused, 0 not read otherwise",
-            "origin-kernel: aml: the host: ",
+            "origins-kernel: aml: the host: ",
             "; answered otherwise 0; Global Lock taken ",
-            "origin-kernel: aml: ",
+            "origins-kernel: aml: ",
             " bytes of AML loaded in ",
             "; named results true; heap back true; passed",
         ]
@@ -3435,7 +3435,7 @@ fn nvme_image(work: &Path) -> PathBuf {
 
 /// The serial number xtask gives QEMU's NVMe controller (`qemu_command`), which no kernel line may
 /// hold (TASKS item 171).
-const NVME_SERIAL: &str = "ORIGIN0001";
+const NVME_SERIAL: &str = "ORIGINS0001";
 
 /// After every boot, whatever it booted (TASKS item 171; the coordinating session's rulings of
 /// 2026-11-27):
@@ -3470,7 +3470,7 @@ fn check_storage_evidence(done: &Completed, scenario: &Scenario, work: &Path) ->
 /// The first kernel line of `text` that holds the NVMe controller's serial number.
 fn serial_line(text: &str) -> Option<&str> {
     text.lines()
-        .find(|l| l.contains("origin-kernel:") && l.contains(NVME_SERIAL))
+        .find(|l| l.contains("origins-kernel:") && l.contains(NVME_SERIAL))
 }
 
 /// Whether `scenario`'s markers require the polled proof's write, so that its disk must have
@@ -3571,18 +3571,18 @@ fn memory_figures(serial: &str, ram: u64, reserved: u64) -> Result {
             .filter(|_| line.contains(after))
             .ok_or_else(|| format!("{line:?} does not give its figure"))
     };
-    let usable = figure("origin-kernel: boot info ", " MiB usable", " MiB usable")?;
+    let usable = figure("origins-kernel: boot info ", " MiB usable", " MiB usable")?;
     let free = figure(
-        "origin-kernel: frame allocator: ",
+        "origins-kernel: frame allocator: ",
         " MiB)",
         " free frames (",
     )?;
     let direct = figure(
-        "origin-kernel: page tables loaded: ",
+        "origins-kernel: page tables loaded: ",
         " MiB direct map",
         " MiB direct map",
     )?;
-    let numa = figure("origin-kernel: numa: ", " MiB; ", " memory ranges, ")?;
+    let numa = figure("origins-kernel: numa: ", " MiB; ", " memory ranges, ")?;
     let room = ram.saturating_sub(reserved);
     let mut wrong = Vec::new();
     if usable > room || usable + FIRMWARE_ALLOWANCE_MIB < room {
@@ -3622,10 +3622,10 @@ fn memory_figures(serial: &str, ram: u64, reserved: u64) -> Result {
 fn rented_firmware_markers(settings: &Settings) -> Vec<String> {
     let shaping = if settings.shape == Shape::SpcrRefused {
         [
-            "origin-test-reserved: TEST ONLY: shaping the firmware's tables with the SPCR in RAM the kernel owns",
-            "origin-test-reserved: the XSDT now names SPCR at 0x",
+            "origins-test-reserved: TEST ONLY: shaping the firmware's tables with the SPCR in RAM the kernel owns",
+            "origins-test-reserved: the XSDT now names SPCR at 0x",
             " (loader data, RAM the kernel owns) in place of the firmware's at 0x",
-            "origin-test-reserved: starting the loader",
+            "origins-test-reserved: starting the loader",
         ]
         .map(String::from)
         .to_vec()
@@ -3653,36 +3653,36 @@ fn rented_firmware_markers(settings: &Settings) -> Vec<String> {
 /// The application's lines when it shapes the tables as rental B's board has them.
 fn rented_shaping_markers(settings: &Settings) -> Vec<String> {
     [
-        "origin-test-reserved: TEST ONLY: shaping the firmware's tables as rental B's board has them",
-        "origin-test-reserved: reserved 0x",
+        "origins-test-reserved: TEST ONLY: shaping the firmware's tables as rental B's board has them",
+        "origins-test-reserved: reserved 0x",
         " (8192 pages) at the top of the RAM",
-        "origin-test-reserved: the firmware's FADT names the FACS by FIRMWARE_CTRL 0x",
-        "origin-test-reserved: the XSDT now names FACP at 0x",
+        "origins-test-reserved: the firmware's FADT names the FACS by FIRMWARE_CTRL 0x",
+        "origins-test-reserved: the XSDT now names FACP at 0x",
         "by FIRMWARE_CTRL alone",
-        "origin-test-reserved: FPDT at 0x",
+        "origins-test-reserved: FPDT at 0x",
         "in reserved pages",
-        "origin-test-reserved: the XSDT is copied to 0x",
+        "origins-test-reserved: the XSDT is copied to 0x",
         " (ACPI NVS), ",
-        "origin-test-reserved: the RSDT is copied to 0x",
+        "origins-test-reserved: the RSDT is copied to 0x",
         " (ACPI NVS), ",
-        "origin-test-reserved: the RSDP is copied to 0x",
+        "origins-test-reserved: the RSDP is copied to 0x",
         if settings.shape == Shape::KernelRefused {
             " (loader data, RAM the kernel owns), and the configuration table names it"
         } else {
             " (ACPI NVS), and the configuration table names it"
         },
-        "origin-test-reserved: starting the loader",
+        "origins-test-reserved: starting the loader",
     ]
     .map(String::from)
     .to_vec()
 }
 
 /// The loader's last line, after which only the kernel prints.
-const HANDOVER_LINE: &str = "origin-boot: exiting boot services; entering the Framekernel";
+const HANDOVER_LINE: &str = "origins-boot: exiting boot services; entering the Framekernel";
 
 /// The kernel's line when it cannot read the SPCR the loader read: the RSDP's copy is in RAM it
 /// owns (`boot-rented`'s machine with the kernel's reading refused; TASKS item 84).
-const REFUSED_STAYS: &str = "origin-kernel: console: no usable ACPI SPCR table (cannot map an ACPI table); the UART stays at I/O port 0x3f8, and the loader's at I/O port 0x2f8";
+const REFUSED_STAYS: &str = "origins-kernel: console: no usable ACPI SPCR table (cannot map an ACPI table); the UART stays at I/O port 0x3f8, and the loader's at I/O port 0x2f8";
 
 /// `boot-rented`'s machine with the kernel's reading refused (TASKS item 84; rental B's case):
 /// the loader reads the SPCR under boot services and names COM2; the kernel, which can read no
@@ -3693,7 +3693,7 @@ const REFUSED_STAYS: &str = "origin-kernel: console: no usable ACPI SPCR table (
 /// line naming COM2 on COM1 ([`check_refused_boot`]).
 fn refused_scenario(scenario: &mut Scenario) {
     scenario.markers = vec![
-        format!("origin-kernel: console: framebuffer {QEMU_DISPLAY} at 0x"),
+        format!("origins-kernel: console: framebuffer {QEMU_DISPLAY} at 0x"),
         KERNEL_WRITES_COM2.to_string(),
         REFUSED_STAYS.to_string(),
         BOOT_VERDICT.to_string(),
@@ -3716,7 +3716,7 @@ fn refused_scenario(scenario: &mut Scenario) {
 /// pending through the I/O APIC, which only the MADT names (the screen's proof, which does not
 /// touch a UART, fails the same way). The boot goes on to its verdict and halt.
 const NEEDS_THE_TABLES: &[&str] = &[
-    "origin-kernel: ACPI processor discovery failed",
+    "origins-kernel: ACPI processor discovery failed",
     ": topology failed",
     ": acpi tables failed",
     "; aml failed",
@@ -3741,7 +3741,7 @@ const REFUSED_VERDICT_FAILED: &[&str] = &[
 ];
 
 /// How the kernel's verdict line starts.
-const BOOT_VERDICT: &str = "origin-kernel: boot verdict: ";
+const BOOT_VERDICT: &str = "origins-kernel: boot verdict: ";
 
 /// [`refused_scenario`]'s check: the UART the loader named carries the kernel's lines from the
 /// first, as the boot's markers say; COM1, the firmware's console, carries the application's and
@@ -3818,15 +3818,15 @@ fn check_spcr_refused_boot(done: &Completed, settings: &Settings) -> Result {
 /// The machine with the SPCR alone in RAM the kernel owns (TASKS item 84's review, T84-3): both
 /// UARTs are written to for the whole boot, and every other table is read, so the console's
 /// proofs run as on any machine. Its markers are the console's: every line of the kernel boot's
-/// that starts `origin-kernel: console:`, in order, with the loader's UART and the refused move in
+/// that starts `origins-kernel: console:`, in order, with the loader's UART and the refused move in
 /// place of "none" and "no SPCR", then a verdict and the halt.
 fn spcr_refused_scenario(scenario: &mut Scenario) {
-    let console = "origin-kernel: console: ";
+    let console = "origins-kernel: console: ";
     let mut markers = Vec::new();
     for marker in scenario.markers.drain(..) {
         if marker == KERNEL_NO_LOADER_UART {
             markers.push(KERNEL_WRITES_COM2.to_string());
-        } else if marker.starts_with("origin-kernel: console: no usable ACPI SPCR table") {
+        } else if marker.starts_with("origins-kernel: console: no usable ACPI SPCR table") {
             markers.push(SPCR_REFUSED_PREFIX.to_string());
         } else if marker.starts_with(console) {
             markers.push(marker);
@@ -3884,7 +3884,7 @@ fn verdict_failed_beyond<'a>(serial: &'a str, allowed: &[&str]) -> Result<Vec<&'
 }
 
 /// How the line about a refused SPCR starts, whatever the reason (T84-3).
-const SPCR_REFUSED_PREFIX: &str = "origin-kernel: console: no usable ACPI SPCR table (";
+const SPCR_REFUSED_PREFIX: &str = "origins-kernel: console: no usable ACPI SPCR table (";
 /// How a refused move ends its line when the loader's UART is kept with COM1 (ruling Q1).
 const STAYS_WITH_THE_LOADERS: &str =
     "; the UART stays at I/O port 0x3f8, and the loader's at I/O port 0x2f8";
@@ -3895,10 +3895,10 @@ const STAYS_WITH_THE_LOADERS: &str =
 /// either may have alone, and none is expected.
 fn same_kernel_lines(com1: &str, named: &str, upto: Option<&str>) -> Result {
     let named = serial::clean(named.as_bytes());
-    let lost = "origin-kernel: console: some lines were lost here";
+    let lost = "origins-kernel: console: some lines were lost here";
     let kernel = |text: &str| -> Vec<String> {
         text.lines()
-            .filter(|l| l.starts_with("origin-kernel:") && !l.starts_with(lost))
+            .filter(|l| l.starts_with("origins-kernel:") && !l.starts_with(lost))
             .map(str::to_string)
             .collect()
     };
@@ -3939,11 +3939,11 @@ fn check_same_port_named(com1: &str, named: &str) -> Result {
     };
     let loader = port_after(
         com1,
-        "origin-boot: console: the SPCR names a UART at I/O port ",
+        "origins-boot: console: the SPCR names a UART at I/O port ",
     );
     let kernel = port_after(
         named,
-        "origin-kernel: console: the loader named the SPCR's UART at I/O port ",
+        "origins-kernel: console: the loader named the SPCR's UART at I/O port ",
     );
     match (loader, kernel) {
         (Some(a), Some(b)) if a == b => Ok(()),
@@ -3991,7 +3991,7 @@ fn rented_scenario(scenario: &mut Scenario, shape: Shape) {
     // The usual machine has no SPCR; this one's names COM2, which the loader names and the
     // kernel writes to from its first line. The console moves there for good (below), or, with
     // the SPCR alone in RAM the kernel owns, the kernel refuses it and keeps both UARTs.
-    let no_spcr = "origin-kernel: console: no usable ACPI SPCR table";
+    let no_spcr = "origins-kernel: console: no usable ACPI SPCR table";
     match scenario.markers.iter().position(|m| m.starts_with(no_spcr)) {
         Some(at) if shape == Shape::SpcrRefused => {
             scenario.markers[at] = SPCR_REFUSED_PREFIX.to_string();
@@ -4026,22 +4026,22 @@ fn rented_scenario(scenario: &mut Scenario, shape: Shape) {
     };
     insert_before(
         scenario,
-        "origin-kernel: allocated, wrote and freed 3 frames at ",
+        "origins-kernel: allocated, wrote and freed 3 frames at ",
         &[TAKEN_OVER_LINE, TAKEN_BYTES],
     );
     insert_before(
         scenario,
-        "origin-kernel: acpi: FADT: ",
-        &["origin-kernel: acpi: FPDT rev 1"],
+        "origins-kernel: acpi: FADT: ",
+        &["origins-kernel: acpi: FPDT rev 1"],
     );
     insert_before(
         scenario,
         " tables: ",
         &[
             // The FPDT's tables, read after the FADT's, DSDT's and FACS's lines.
-            "origin-kernel: acpi: FBPT, 56 bytes: checked: 1 records",
-            "origin-kernel: acpi: S3PT, 32 bytes: checked: 1 records",
-            "origin-kernel: acpi: never lent, as the firmware changes them after boot: FACS 0x",
+            "origins-kernel: acpi: FBPT, 56 bytes: checked: 1 records",
+            "origins-kernel: acpi: S3PT, 32 bytes: checked: 1 records",
+            "origins-kernel: acpi: never lent, as the firmware changes them after boot: FACS 0x",
             ", FBPT 0x",
             ", S3PT 0x",
             "; 3 kept",
@@ -4066,47 +4066,47 @@ fn qemu_boot_failures() -> Vec<&'static str> {
 /// Output that fails any kernel boot the moment it appears, under QEMU or on a machine.
 fn boot_failures() -> Vec<&'static str> {
     vec![
-        "origin-boot: panic:",
-        "origin-kernel: panic:",
-        "origin-boot: kernel rejected",
+        "origins-boot: panic:",
+        "origins-kernel: panic:",
+        "origins-boot: kernel rejected",
         // The loader's generator: a failed self-test, no generator, or a stack that ran over.
-        "origin-boot: random: known-answer test FAILED",
-        "origin-boot: random: no seed for the kernel",
+        "origins-boot: random: known-answer test FAILED",
+        "origins-boot: random: no seed for the kernel",
         "ran over its stack",
         "kernel stacks' region: WRONG",
-        "origin-kernel: invalid boot info",
-        "origin-kernel: invalid image",
+        "origins-kernel: invalid boot info",
+        "origins-kernel: invalid image",
         // ADR-0013: a proof whose failure stops the boot said so.
-        "origin-kernel: boot refused",
+        "origins-kernel: boot refused",
         "(#DF double fault)",
         "(#GP general protection)",
         "(#PF page fault)",
         "(#UD invalid opcode)",
-        "origin-kernel: machine check:",
-        "origin-kernel: no usable region can hold",
-        "origin-kernel: frame allocator exhausted",
+        "origins-kernel: machine check:",
+        "origins-kernel: no usable region can hold",
+        "origins-kernel: frame allocator exhausted",
         "did not keep its contents",
         "could not be freed",
-        "origin-kernel: page tables not built",
-        "origin-kernel: page protection violated",
-        "origin-kernel: the processor has no NX bit",
-        "origin-kernel: no code or read-only segment to probe",
+        "origins-kernel: page tables not built",
+        "origins-kernel: page protection violated",
+        "origins-kernel: the processor has no NX bit",
+        "origins-kernel: no code or read-only segment to probe",
         "RWX at",
-        "origin-kernel: the processor has no x2APIC",
-        "origin-kernel: APIC timer calibration failed",
+        "origins-kernel: the processor has no x2APIC",
+        "origins-kernel: APIC timer calibration failed",
         ": APIC timer is wrong",
         "is unusable",
         "(reserved) at rip",
-        "origin-kernel: heap contents are wrong",
-        "origin-kernel: heap leaked",
-        "origin-kernel: ACPI processor discovery failed",
-        "origin-kernel: AP start-up not possible",
+        "origins-kernel: heap contents are wrong",
+        "origins-kernel: heap leaked",
+        "origins-kernel: ACPI processor discovery failed",
+        "origins-kernel: AP start-up not possible",
         ": AP start-up failed",
         ": boot steps failed",
         ": scheduler failed",
         // ADR-0020 S20 (TASKS item 96): moves withdrawn after an inconsistency, during the proofs
         // or after them. The kernel goes on, and the scenario fails, under QEMU or on a machine.
-        "origin-kernel: scheduler: pinned mode:",
+        "origins-kernel: scheduler: pinned mode:",
         ": topology failed",
         ": CPU baseline failed",
         ": numa failed",
@@ -4115,12 +4115,12 @@ fn boot_failures() -> Vec<&'static str> {
         "; aml failed",
         "measured stack failed",
         ": random failed",
-        "origin-kernel: random: no generator",
+        "origins-kernel: random: no generator",
         "with prediction resistance: WRONG",
         ": initramfs failed",
         ": virtio-net failed",
         "supervisor isolation from user pages incomplete",
-        "origin-kernel: cannot map the user probe page",
+        "origins-kernel: cannot map the user probe page",
         ": user isolation failed",
         ": NMI stack failed",
         ": higher half failed",
@@ -4132,8 +4132,8 @@ fn boot_failures() -> Vec<&'static str> {
         ": ipc failed",
         ": start failed",
         ": rust program failed",
-        ": origin.core failed",
-        "origin.core could not be written",
+        ": origins.core failed",
+        "origins.core could not be written",
         ": entry flags failed",
         ": directory failed",
         ": memory failed",
@@ -4183,19 +4183,19 @@ const QEMU_DISPLAY: &str = "1280x800";
 const NO_SPCR: &str =
     "no usable ACPI SPCR table (table not listed in the XSDT); the UART stays at I/O port 0x3f8";
 /// What the loader says when the firmware has no SPCR (`boot/uefi/src/spcr.rs`; TASKS item 84).
-const LOADER_NO_SPCR: &str = "origin-boot: console: no SPCR (the XSDT lists none); the kernel's console starts on COM1 and the screen";
+const LOADER_NO_SPCR: &str = "origins-boot: console: no SPCR (the XSDT lists none); the kernel's console starts on COM1 and the screen";
 /// What the kernel says when the loader named no UART (`console.rs`; TASKS item 84).
-const KERNEL_NO_LOADER_UART: &str = "origin-kernel: console: the loader named no UART from the SPCR; COM1 and the screen until the SPCR is read";
+const KERNEL_NO_LOADER_UART: &str = "origins-kernel: console: the loader named no UART from the SPCR; COM1 and the screen until the SPCR is read";
 /// Every scenario here boots the whole kernel, so it ends with this line.
-const HALT_LINE: &str = "origin-kernel: M1 entry complete; halting";
+const HALT_LINE: &str = "origins-kernel: M1 entry complete; halting";
 
 /// How the line starts that the scheduler proof prints when every worker's share was even.
-const EVEN_SHARES_LINE: &str = "origin-kernel: preemptive multitasking: ";
+const EVEN_SHARES_LINE: &str = "origins-kernel: preemptive multitasking: ";
 
 /// The stacks proof's last line, as far as its live count (`stacks::prove`), and the parts the
 /// checker requires after it: nothing kept for reuse, retired or lost, and every count as before.
 const STACKS_GIVEN_BACK: &str =
-    "origin-kernel: kernel stacks: every stack the proof made is given back: Counts { live: ";
+    "origins-kernel: kernel stacks: every stack the proof made is given back: Counts { live: ";
 const STACKS_NONE_LOST: &str = ", idle: 0, retired: 0, lost: 0, pages: ";
 const STACKS_AS_BEFORE: &str = " }, as before: true";
 
@@ -4207,7 +4207,7 @@ const IOAPIC_FAILED: &str = ": I/O APIC failed";
 /// whose own bound fell would still be held to this one ([`pit_routed`]).
 const PIT_PROOF_TICKS: u64 = 20;
 /// How the I/O APIC proof's line starts, before the count it took.
-const PIT_ROUTED_HEAD: &str = "origin-kernel: I/O APIC: ";
+const PIT_ROUTED_HEAD: &str = "origins-kernel: I/O APIC: ";
 /// The I/O APIC proof's line after its count, which is that line's marker (TASKS item 135;
 /// ADR-0013 R1(b)). The kernel's proof passes on [`PIT_PROOF_TICKS`] interrupts or more
 /// (`taken >= PROOF_TICKS`) and prints the count it took, which can pass the bound: the
@@ -4316,11 +4316,11 @@ fn stack_window_lines(serial: &str) -> Vec<&str> {
 
 /// The start of the kernel stacks proof's line about the region's base: a boot that printed it
 /// placed the region, so its base can be read (A6.4).
-const STACK_PROOF_LINE: &str = "origin-kernel: kernel stacks: the region's base is 2 MiB-aligned";
+const STACK_PROOF_LINE: &str = "origins-kernel: kernel stacks: the region's base is 2 MiB-aligned";
 
 /// The kernel's line, as it builds its tables, for a region left at its fixed base: the loader
 /// handed over no random value for it (ADR-0004 Amendment 2, A5.1 and H3).
-const STACK_FIXED_LINE: &str = "origin-kernel: kernel stacks: the loader handed over no random value: the region is at its fixed base";
+const STACK_FIXED_LINE: &str = "origins-kernel: kernel stacks: the loader handed over no random value: the region is at its fixed base";
 
 /// Where each full kernel boot records the base it placed the kernel stacks' region at, read
 /// through QEMU's monitor (ADR-0004 Amendment 2, A6.4). `boot-matrix` empties it and then checks
@@ -4334,7 +4334,7 @@ fn stack_bases_file() -> PathBuf {
 fn kernel_physical_base(serial: &str) -> Option<u64> {
     let line = serial
         .lines()
-        .find(|l| l.starts_with("origin-kernel: loaded at "))?;
+        .find(|l| l.starts_with("origins-kernel: loaded at "))?;
     let from = line.find("(physical 0x")? + "(physical 0x".len();
     let digits = line.get(from..)?;
     let end = digits.find(|c: char| !c.is_ascii_hexdigit())?;
@@ -4523,7 +4523,7 @@ fn check_screen(done: &Completed) -> Result {
 /// The check itself: `image` against everything the log says the console printed.
 fn check_screen_text(image: &screen::Image, serial: &str) -> Result {
     let start = serial
-        .find("origin-kernel: console: framebuffer")
+        .find("origins-kernel: console: framebuffer")
         .ok_or("the serial log has no framebuffer console line")?;
     let text = serial.get(start..).ok_or("serial log out of bounds")?;
     // The markers can be seen a moment before the serial port's last newline arrives; the
@@ -4555,18 +4555,18 @@ fn settled_screen(monitor: &mut ChildStdin, path: &Path, serial: &str) -> Result
 
 /// Developer mode: an unsigned kernel still boots (ADR-0002 B8), and the loader says so.
 fn developer_scenario() -> Scenario {
-    use origin_version::{BUILD, PRODUCT, VERSION};
+    use origins_version::{BUILD, PRODUCT, VERSION};
     Scenario {
         quiet: None,
         label: "developer mode unsigned kernel",
         loader: Loader::Developer,
         markers: vec![
-            "origin-boot: read \\EFI\\ORIGIN\\KERNEL.ONBF (".into(),
-            "origin-boot: developer mode: unsigned kernel images are accepted".into(),
-            "origin-boot: kernel verified: ".into(),
-            format!("origin-kernel: {PRODUCT} {VERSION} Framekernel (build {BUILD})"),
+            "origins-boot: read \\EFI\\ORIGINS\\KERNEL.ONBF (".into(),
+            "origins-boot: developer mode: unsigned kernel images are accepted".into(),
+            "origins-boot: kernel verified: ".into(),
+            format!("origins-kernel: {PRODUCT} {VERSION} Framekernel (build {BUILD})"),
         ],
-        failures: vec!["origin-boot: kernel rejected", "origin-boot: panic:"],
+        failures: vec!["origins-boot: kernel rejected", "origins-boot: panic:"],
         check: None,
         stderr: vec![],
         capture: Capture::Com1,
@@ -4583,8 +4583,8 @@ fn refusal_scenario(
     details: &[&str],
 ) -> Scenario {
     let mut markers = vec![
-        "origin-boot: read \\EFI\\ORIGIN\\KERNEL.ONBF (".to_string(),
-        format!("origin-boot: kernel rejected: {message}"),
+        "origins-boot: read \\EFI\\ORIGINS\\KERNEL.ONBF (".to_string(),
+        format!("origins-boot: kernel rejected: {message}"),
     ];
     markers.extend(details.iter().map(|d| (*d).to_string()));
     Scenario {
@@ -4593,9 +4593,9 @@ fn refusal_scenario(
         loader,
         markers,
         failures: vec![
-            "origin-kernel:",
-            "origin-boot: panic:",
-            "origin-boot: kernel verified",
+            "origins-kernel:",
+            "origins-boot: panic:",
+            "origins-boot: kernel verified",
         ],
         check: None,
         stderr: vec![],
@@ -4615,34 +4615,34 @@ fn address_space_markers(cpus: u32) -> Vec<String> {
     };
     let cost = format!("Ok(Change {{ pages: 1, shootdowns: 1, interrupts: {one} }})");
     vec![
-        "origin-kernel: address spaces: the kernel half is the same tables in every space: true; a kernel mapping made at 0xfffff00000000000, in a top-level slot of its own, after a space was created is visible from that space: true; from a space lacking the slot, the same read faults: true; the probe page is not global: true".into(),
+        "origins-kernel: address spaces: the kernel half is the same tables in every space: true; a kernel mapping made at 0xfffff00000000000, in a top-level slot of its own, after a space was created is visible from that space: true; from a space lacking the slot, the same read faults: true; the probe page is not global: true".into(),
         format!(
-            "origin-kernel: address spaces: a page unmapped under a running thread on {far}: frame free when the unmap returned: true; reused with a secret: true; the thread faulted at 0x500000 (#PF error 0x4): true; it read the secret: false; {cost}"
+            "origins-kernel: address spaces: a page unmapped under a running thread on {far}: frame free when the unmap returned: true; reused with a secret: true; the thread faulted at 0x500000 (#PF error 0x4): true; it read the secret: false; {cost}"
         ),
-        "origin-kernel: address spaces: control: a thread whose page is still mapped reads the same secret: true".into(),
+        "origins-kernel: address spaces: control: a thread whose page is still mapped reads the same secret: true".into(),
         format!(
-            "origin-kernel: address spaces: a page made read-only under a running writer on {far}: the writer faulted at 0x500000 (#PF error 0x7): true; {cost}"
-        ),
-        format!(
-            "origin-kernel: address spaces: a page made writable under a running reader on {far}: it wrote without a fault: true; {cost}"
-        ),
-        "origin-kernel: address spaces: a page mapped under a running thread: it read 0x1234 and exited".into(),
-        format!(
-            "origin-kernel: address spaces: 5 pages unmapped at once under a running thread on {far}: it faulted at its page among them: true; Ok(Change {{ pages: 5, shootdowns: 1, interrupts: {one} }})"
+            "origins-kernel: address spaces: a page made read-only under a running writer on {far}: the writer faulted at 0x500000 (#PF error 0x7): true; {cost}"
         ),
         format!(
-            "origin-kernel: address spaces: 200 pages unmapped at once under a running thread on {far}: it faulted at its page among them: true; Ok(Change {{ pages: 200, shootdowns: 2, interrupts: {} }})",
+            "origins-kernel: address spaces: a page made writable under a running reader on {far}: it wrote without a fault: true; {cost}"
+        ),
+        "origins-kernel: address spaces: a page mapped under a running thread: it read 0x1234 and exited".into(),
+        format!(
+            "origins-kernel: address spaces: 5 pages unmapped at once under a running thread on {far}: it faulted at its page among them: true; Ok(Change {{ pages: 5, shootdowns: 1, interrupts: {one} }})"
+        ),
+        format!(
+            "origins-kernel: address spaces: 200 pages unmapped at once under a running thread on {far}: it faulted at its page among them: true; Ok(Change {{ pages: 200, shootdowns: 2, interrupts: {} }})",
             2 * one
         ),
-        "origin-kernel: address spaces: a frame shared by two spaces: unmapped from the first, its thread faulted: true, the other went on: true, the frame still in use: true; unmapped from the second, its thread faulted: true, the frame free when the unmap returned: true".into(),
-        "origin-kernel: address spaces: W^X across a shared frame's mappings: executable in another space while writable in one, refused: true; at another address in the same space, refused: true; read-only beside it: true; executable once nothing writes it: true; writable again while executable elsewhere, refused: true; from executable to writable in one step, refused: true".into(),
-        "origin-kernel: address spaces: a run of shared frames is mapped whole or not at all: over a page already mapped, refused with none of it mapped: true; with a frame executable in another space, refused with none of it mapped and no count taken: true; into 2 MiB that needs a page table once the space has made all it may, refused as a limit with none of it mapped: true; mapped whole: true".into(),
+        "origins-kernel: address spaces: a frame shared by two spaces: unmapped from the first, its thread faulted: true, the other went on: true, the frame still in use: true; unmapped from the second, its thread faulted: true, the frame free when the unmap returned: true".into(),
+        "origins-kernel: address spaces: W^X across a shared frame's mappings: executable in another space while writable in one, refused: true; at another address in the same space, refused: true; read-only beside it: true; executable once nothing writes it: true; writable again while executable elsewhere, refused: true; from executable to writable in one step, refused: true".into(),
+        "origins-kernel: address spaces: a run of shared frames is mapped whole or not at all: over a page already mapped, refused with none of it mapped: true; with a frame executable in another space, refused with none of it mapped and no count taken: true; into 2 MiB that needs a page table once the space has made all it may, refused as a limit with none of it mapped: true; mapped whole: true".into(),
         format!(
-            "origin-kernel: address spaces: 64 maps and unmaps of a page under a thread on {far}: {} interrupts, 0 on processors not in the space; ",
+            "origins-kernel: address spaces: 64 maps and unmaps of a page under a thread on {far}: {} interrupts, 0 on processors not in the space; ",
             64 * one
         ),
         " us each (QEMU, no budget)".into(),
-        "origin-kernel: address spaces: every process and frame of these proofs is gone: ".into(),
+        "origins-kernel: address spaces: every process and frame of these proofs is gone: ".into(),
     ]
 }
 
@@ -4657,7 +4657,7 @@ fn stack_markers(machine: &Machine) -> Vec<String> {
     let windows = if cpus > 1 {
         vec![
             format!(
-                "origin-kernel: kernel stacks: a thread's own stack, asked about from {} while {reader} switched it out (its switch decided, the thread's frame not yet saved): in use, and covered by the table of contexts: true (held ",
+                "origins-kernel: kernel stacks: a thread's own stack, asked about from {} while {reader} switched it out (its switch decided, the thread's frame not yet saved): in use, and covered by the table of contexts: true (held ",
                 machine.named(0)
             ),
             " us); while it ended: the same: true (held ".into(),
@@ -4665,7 +4665,7 @@ fn stack_markers(machine: &Machine) -> Vec<String> {
         ]
     } else {
         vec![
-            "origin-kernel: kernel stacks: a thread's own stack in its switch windows: not asked, with one processor".into(),
+            "origins-kernel: kernel stacks: a thread's own stack in its switch windows: not asked, with one processor".into(),
         ]
     };
     let mut markers = vec![
@@ -4673,18 +4673,18 @@ fn stack_markers(machine: &Machine) -> Vec<String> {
         // over a random value and the region's base is drawn from it (A5.1). The line names
         // neither the base nor the value (A6). The machine with neither instruction has its
         // own list (`no_generator_markers`).
-        "origin-kernel: kernel stacks: the region's base is 2 MiB-aligned with the whole region in PML4 slots 384-447: true; drawn from the loader's random value, taken once: true, so not its fixed base: true".into(),
+        "origins-kernel: kernel stacks: the region's base is 2 MiB-aligned with the whole region in PML4 slots 384-447: true; drawn from the loader's random value, taken once: true, so not its fixed base: true".into(),
         format!(
-            "origin-kernel: kernel stacks: stacks of 4, 16 and 64 KiB each in a slot of its own in the region, every page read/write, not executable and global: true; the page below each, the bottom of its slot and the bottom of the next faulted: 9 of 9; the application processors' interrupt stacks, as their TSSs name them, in the region with the page below each faulting: {interrupt_stacks} of {interrupt_stacks}"
+            "origins-kernel: kernel stacks: stacks of 4, 16 and 64 KiB each in a slot of its own in the region, every page read/write, not executable and global: true; the page below each, the bottom of its slot and the bottom of the next faulted: 9 of 9; the application processors' interrupt stacks, as their TSSs name them, in the region with the page below each faulting: {interrupt_stacks} of {interrupt_stacks}"
         ),
-        "origin-kernel: kernel stacks: the direct map has every 2 MiB page it was built with: true (".into(),
+        "origins-kernel: kernel stacks: the direct map has every 2 MiB page it was built with: true (".into(),
         format!(
-            "origin-kernel: kernel stacks: a stack's 4 pages read on {reader}, then the stack freed and reclaimed: 4 of 4 reads there faulted and 0 saw the old pages; its slot, the one its last byte was in: true, free again: true"
+            "origins-kernel: kernel stacks: a stack's 4 pages read on {reader}, then the stack freed and reclaimed: 4 of 4 reads there faulted and 0 saw the old pages; its slot, the one its last byte was in: true, free again: true"
         ),
     ];
     markers.extend(windows);
     markers.extend([
-        "origin-kernel: kernel stacks: 64 stacks of 16384 bytes made and freed: all made true; making one took ".into(),
+        "origins-kernel: kernel stacks: 64 stacks of 16384 bytes made and freed: all made true; making one took ".into(),
         " (QEMU, no budget)".into(),
         STACKS_GIVEN_BACK.into(),
         STACKS_NONE_LOST.into(),
@@ -4696,58 +4696,58 @@ fn stack_markers(machine: &Machine) -> Vec<String> {
 fn ipc_markers(boot: String, far: String) -> Vec<String> {
     let mut markers = vec![
         format!(
-            "origin-kernel: ipc: ping-pong: two ring-3 processes on {boot} and {far} exchanged 1000 messages each way, every one checked in ring 3"
+            "origins-kernel: ipc: ping-pong: two ring-3 processes on {boot} and {far} exchanged 1000 messages each way, every one checked in ring 3"
         ),
-        "origin-kernel: ipc: ping-pong round trip: ".into(),
+        "origins-kernel: ipc: ping-pong round trip: ".into(),
     ];
     markers.extend([
-        "origin-kernel: ipc: bad handles: handle 0 -> BAD_HANDLE, a live handle -> OK, its low 32 bits alone -> BAD_HANDLE, its slot at a generation never issued -> BAD_HANDLE, never issued -> BAD_HANDLE, bits above 32 -> BAD_HANDLE, wait on a bad handle -> BAD_HANDLE, closed -> BAD_HANDLE, stale, slot reused -> BAD_HANDLE, another process's -> BAD_HANDLE, wait on another process's -> BAD_HANDLE".to_string(),
-        "origin-kernel: ipc: too few rights: write without WRITE -> ACCESS_DENIED, read without READ -> ACCESS_DENIED, wait without WAIT -> ACCESS_DENIED, duplicate without DUPLICATE -> ACCESS_DENIED, send without TRANSFER -> ACCESS_DENIED".into(),
-        "origin-kernel: ipc: rights only shrink: adding WRITE -> INVALID_ARGS, an undefined right -> INVALID_ARGS, dropping DUPLICATE -> OK, the copy cannot write -> ACCESS_DENIED, the copy can read -> SHOULD_WAIT".into(),
-        "origin-kernel: ipc: bad pointers: write from the kernel -> FAULT, from unmapped -> FAULT, across the end of mapped -> FAULT, from address 0 -> FAULT, wrapping past the top -> FAULT, from the top page -> FAULT, read into the kernel -> FAULT, into unmapped -> FAULT, into code -> FAULT, into read-only memory -> FAULT, sizes in the kernel -> FAULT, a handle record across the end of mapped -> FAULT, create out to the kernel -> FAULT, create out to read-only -> FAULT, duplicate out to the kernel -> FAULT, duplicate out to read-only -> FAULT, wait out to read-only -> FAULT, wait out to the kernel -> FAULT, handle list in the kernel -> FAULT, zero length names no memory -> OK, the empty message arrived -> 0x0".into(),
-        "origin-kernel: ipc: sizes and numbers: one byte too many -> INVALID_ARGS, one handle too many -> INVALID_ARGS, no signals -> INVALID_ARGS, an undefined signal -> INVALID_ARGS, a sizes structure too small -> INVALID_ARGS, an unknown call number -> NOT_SUPPORTED, an event with no quota for one -> LIMIT".into(),
-        "origin-kernel: ipc: queues: empty -> SHOULD_WAIT, nothing by deadline 0 -> TIMED_OUT, written -> OK, readable -> OK, observed -> 0x3, 4-byte buffer -> BUFFER_TOO_SMALL, it needs -> 0x10, still there -> OK, received -> 0x10".into(),
-        "origin-kernel: ipc: a full queue: the write after the last -> SHOULD_WAIT, not writable -> TIMED_OUT, writable again after a read -> OK".into(),
-        "origin-kernel: ipc: a closed peer: sees PEER_CLOSED -> OK, observed -> 0x5, write -> PEER_CLOSED, the message sent before the close -> OK, read past the close -> PEER_CLOSED, READABLE will never rise -> TIMED_OUT".into(),
-        "origin-kernel: ipc: handle transfer: send -> OK, the sender's handle is gone -> BAD_HANDLE, received -> OK, with one handle -> 0x1, its record names a channel -> 0x4, with the rights it was sent with -> 0x73, the moved handle writes -> OK, and the other end reads -> OK, it kept its rights -> OK".into(),
-        "origin-kernel: ipc: transfers that would break the graph: an end through its own channel -> INVALID_ARGS, the peer end through its own channel -> INVALID_ARGS, the same handle twice -> INVALID_ARGS, an end with another handle -> INVALID_ARGS, that end, alone again -> OK, into the first channel -> OK, a cycle through two queues -> INVALID_ARGS, a stale handle in the list -> BAD_HANDLE".into(),
-        "origin-kernel: ipc: every hostile call returned its status and the process exited by itself (".into(),
+        "origins-kernel: ipc: bad handles: handle 0 -> BAD_HANDLE, a live handle -> OK, its low 32 bits alone -> BAD_HANDLE, its slot at a generation never issued -> BAD_HANDLE, never issued -> BAD_HANDLE, bits above 32 -> BAD_HANDLE, wait on a bad handle -> BAD_HANDLE, closed -> BAD_HANDLE, stale, slot reused -> BAD_HANDLE, another process's -> BAD_HANDLE, wait on another process's -> BAD_HANDLE".to_string(),
+        "origins-kernel: ipc: too few rights: write without WRITE -> ACCESS_DENIED, read without READ -> ACCESS_DENIED, wait without WAIT -> ACCESS_DENIED, duplicate without DUPLICATE -> ACCESS_DENIED, send without TRANSFER -> ACCESS_DENIED".into(),
+        "origins-kernel: ipc: rights only shrink: adding WRITE -> INVALID_ARGS, an undefined right -> INVALID_ARGS, dropping DUPLICATE -> OK, the copy cannot write -> ACCESS_DENIED, the copy can read -> SHOULD_WAIT".into(),
+        "origins-kernel: ipc: bad pointers: write from the kernel -> FAULT, from unmapped -> FAULT, across the end of mapped -> FAULT, from address 0 -> FAULT, wrapping past the top -> FAULT, from the top page -> FAULT, read into the kernel -> FAULT, into unmapped -> FAULT, into code -> FAULT, into read-only memory -> FAULT, sizes in the kernel -> FAULT, a handle record across the end of mapped -> FAULT, create out to the kernel -> FAULT, create out to read-only -> FAULT, duplicate out to the kernel -> FAULT, duplicate out to read-only -> FAULT, wait out to read-only -> FAULT, wait out to the kernel -> FAULT, handle list in the kernel -> FAULT, zero length names no memory -> OK, the empty message arrived -> 0x0".into(),
+        "origins-kernel: ipc: sizes and numbers: one byte too many -> INVALID_ARGS, one handle too many -> INVALID_ARGS, no signals -> INVALID_ARGS, an undefined signal -> INVALID_ARGS, a sizes structure too small -> INVALID_ARGS, an unknown call number -> NOT_SUPPORTED, an event with no quota for one -> LIMIT".into(),
+        "origins-kernel: ipc: queues: empty -> SHOULD_WAIT, nothing by deadline 0 -> TIMED_OUT, written -> OK, readable -> OK, observed -> 0x3, 4-byte buffer -> BUFFER_TOO_SMALL, it needs -> 0x10, still there -> OK, received -> 0x10".into(),
+        "origins-kernel: ipc: a full queue: the write after the last -> SHOULD_WAIT, not writable -> TIMED_OUT, writable again after a read -> OK".into(),
+        "origins-kernel: ipc: a closed peer: sees PEER_CLOSED -> OK, observed -> 0x5, write -> PEER_CLOSED, the message sent before the close -> OK, read past the close -> PEER_CLOSED, READABLE will never rise -> TIMED_OUT".into(),
+        "origins-kernel: ipc: handle transfer: send -> OK, the sender's handle is gone -> BAD_HANDLE, received -> OK, with one handle -> 0x1, its record names a channel -> 0x4, with the rights it was sent with -> 0x73, the moved handle writes -> OK, and the other end reads -> OK, it kept its rights -> OK".into(),
+        "origins-kernel: ipc: transfers that would break the graph: an end through its own channel -> INVALID_ARGS, the peer end through its own channel -> INVALID_ARGS, the same handle twice -> INVALID_ARGS, an end with another handle -> INVALID_ARGS, that end, alone again -> OK, into the first channel -> OK, a cycle through two queues -> INVALID_ARGS, a stale handle in the list -> BAD_HANDLE".into(),
+        "origins-kernel: ipc: every hostile call returned its status and the process exited by itself (".into(),
         "; user-copy faults recovered: 0".into(),
         // N14 step 3, S3-5b: the memory calls' corpus, in a process of its own.
-        "origin-kernel: ipc: memory objects: a request in the kernel -> FAULT, a request of the wrong size -> INVALID_ARGS, no bytes -> INVALID_ARGS, not whole pages -> INVALID_ARGS, past the quota -> LIMIT, its handle into the kernel -> FAULT, one page -> OK, wait on it -> ACCESS_DENIED, give it EXECUTE -> INVALID_ARGS".into(),
-        "origin-kernel: ipc: memory maps: a bad process handle -> BAD_HANDLE, a channel for the process -> WRONG_TYPE, a process handle without WRITE -> ACCESS_DENIED, a channel for the object -> WRONG_TYPE, an object handle without MAP -> ACCESS_DENIED, a request in the kernel -> FAULT, the address into the kernel -> FAULT, a request of the wrong size -> INVALID_ARGS, an undefined access -> INVALID_ARGS, an undefined flag -> INVALID_ARGS, write without read -> INVALID_ARGS, write and execute -> INVALID_ARGS, execute -> ACCESS_DENIED, write without WRITE -> ACCESS_DENIED, a misaligned offset -> INVALID_ARGS, no length -> INVALID_ARGS, past the object -> INVALID_ARGS, in the kernel half -> INVALID_ARGS, at address 0 -> INVALID_ARGS, at the top page -> INVALID_ARGS, an address without FIXED -> INVALID_ARGS, mapped -> OK, over it -> INVALID_ARGS".into(),
-        "origin-kernel: ipc: memory unmap and protect: unmap without WRITE -> ACCESS_DENIED, unmap where nothing is -> INVALID_ARGS, unmap none of it -> INVALID_ARGS, unmap more than it -> INVALID_ARGS, unmap not whole pages -> INVALID_ARGS, protect to nothing -> INVALID_ARGS, protect with an undefined bit -> INVALID_ARGS, protect to execute -> ACCESS_DENIED, protect where nothing is -> INVALID_ARGS, protect to read-only -> OK, protect back to writable -> ACCESS_DENIED, unmap -> OK, unmap again -> INVALID_ARGS".into(),
-        "origin-kernel: ipc: every hostile memory call returned its status and the process exited by itself (49 calls)".into(),
+        "origins-kernel: ipc: memory objects: a request in the kernel -> FAULT, a request of the wrong size -> INVALID_ARGS, no bytes -> INVALID_ARGS, not whole pages -> INVALID_ARGS, past the quota -> LIMIT, its handle into the kernel -> FAULT, one page -> OK, wait on it -> ACCESS_DENIED, give it EXECUTE -> INVALID_ARGS".into(),
+        "origins-kernel: ipc: memory maps: a bad process handle -> BAD_HANDLE, a channel for the process -> WRONG_TYPE, a process handle without WRITE -> ACCESS_DENIED, a channel for the object -> WRONG_TYPE, an object handle without MAP -> ACCESS_DENIED, a request in the kernel -> FAULT, the address into the kernel -> FAULT, a request of the wrong size -> INVALID_ARGS, an undefined access -> INVALID_ARGS, an undefined flag -> INVALID_ARGS, write without read -> INVALID_ARGS, write and execute -> INVALID_ARGS, execute -> ACCESS_DENIED, write without WRITE -> ACCESS_DENIED, a misaligned offset -> INVALID_ARGS, no length -> INVALID_ARGS, past the object -> INVALID_ARGS, in the kernel half -> INVALID_ARGS, at address 0 -> INVALID_ARGS, at the top page -> INVALID_ARGS, an address without FIXED -> INVALID_ARGS, mapped -> OK, over it -> INVALID_ARGS".into(),
+        "origins-kernel: ipc: memory unmap and protect: unmap without WRITE -> ACCESS_DENIED, unmap where nothing is -> INVALID_ARGS, unmap none of it -> INVALID_ARGS, unmap more than it -> INVALID_ARGS, unmap not whole pages -> INVALID_ARGS, protect to nothing -> INVALID_ARGS, protect with an undefined bit -> INVALID_ARGS, protect to execute -> ACCESS_DENIED, protect where nothing is -> INVALID_ARGS, protect to read-only -> OK, protect back to writable -> ACCESS_DENIED, unmap -> OK, unmap again -> INVALID_ARGS".into(),
+        "origins-kernel: ipc: every hostile memory call returned its status and the process exited by itself (49 calls)".into(),
     ]);
     for how in ["exits", "faults"] {
         markers.extend([
-            "origin-kernel: ipc: the peer of a process that: woken -> OK, observed -> 0x4, write -> PEER_CLOSED, read -> PEER_CLOSED".to_string(),
+            "origins-kernel: ipc: the peer of a process that: woken -> OK, observed -> 0x4, write -> PEER_CLOSED, read -> PEER_CLOSED".to_string(),
             // TASKS item 134: the process starts only once its peer is seen blocked, so the
             // wake-up crosses processors on every schedule.
-            format!("origin-kernel: ipc: when a process {how}: its handles close (0 left), and its peer on {far}, seen blocked in wait_one before the process started: true, blocked "),
+            format!("origins-kernel: ipc: when a process {how}: its handles close (0 left), and its peer on {far}, seen blocked in wait_one before the process started: true, blocked "),
             "woke and saw PEER_CLOSED".into(),
         ]);
     }
     markers.extend([
-        "origin-kernel: ipc: a thread in wait_one on a handle another thread closes completes with CANCELED".to_string(),
-        "origin-kernel: ipc: quotas: a fifth channel -> LIMIT, a thirteenth handle -> LIMIT, one more after a close -> OK, still working -> OK".into(),
-        "origin-kernel: ipc: a writer over its byte quota: the first -> OK, the second -> OK, the third is over the quota -> LIMIT, the peer answers -> OK, the answer -> OK, written after the peer read -> OK".into(),
-        "origin-kernel: ipc: its peer, unaffected: the first -> OK, the second -> OK, its answer -> OK".into(),
-        "origin-kernel: ipc: queued messages are charged to their sender and refunded on read and close: 0 and 0 bytes still charged".into(),
-        "origin-kernel: ipc: transfers into nested ends: nested to the limit -> OK, a link deeper -> LIMIT".into(),
-        "origin-kernel: ipc: a full-size message: sixty-four KiB -> OK, received -> OK, bytes -> 0x10000".into(),
-        "origin-kernel: ipc: 64 KiB through a channel and back, byte for byte: true".into(),
-        "origin-kernel: ipc: registers: every register but RAX, RCX and R11 survives a system call: true".into(),
-        "origin-kernel: ipc: a process's system calls are accepted only from its pinned code range: every call refused, and it ended by its own fault".into(),
-        "origin-kernel: ipc: a program that loaded a null GS was interrupted and made system calls, and the kernel used its own GS (reports [1, 0])".into(),
-        "origin-kernel: ipc: a program with RFLAGS.AC set took interrupts and made a system call: the flag reached kernel code 0 times, and stayed set in ring 3: true".into(),
-        "origin-kernel: ipc: a process without the developer calls gets NOT_SUPPORTED: true".into(),
-        "origin-kernel: ipc: sidt from ring 3 with UMIP on: refused, the process ended by vector 13".into(),
-        "origin-kernel: ipc: a program that single-stepped itself ended by #DB, taken on its own interrupt stack: true".into(),
-        "origin-kernel: ipc: a fault inside a user copy comes back as a failed copy, not a dead kernel: 1 fault recovered".into(),
-        "origin-kernel: ipc: every process's memory, handles, channels and queued messages are gone: heap ".into(),
+        "origins-kernel: ipc: a thread in wait_one on a handle another thread closes completes with CANCELED".to_string(),
+        "origins-kernel: ipc: quotas: a fifth channel -> LIMIT, a thirteenth handle -> LIMIT, one more after a close -> OK, still working -> OK".into(),
+        "origins-kernel: ipc: a writer over its byte quota: the first -> OK, the second -> OK, the third is over the quota -> LIMIT, the peer answers -> OK, the answer -> OK, written after the peer read -> OK".into(),
+        "origins-kernel: ipc: its peer, unaffected: the first -> OK, the second -> OK, its answer -> OK".into(),
+        "origins-kernel: ipc: queued messages are charged to their sender and refunded on read and close: 0 and 0 bytes still charged".into(),
+        "origins-kernel: ipc: transfers into nested ends: nested to the limit -> OK, a link deeper -> LIMIT".into(),
+        "origins-kernel: ipc: a full-size message: sixty-four KiB -> OK, received -> OK, bytes -> 0x10000".into(),
+        "origins-kernel: ipc: 64 KiB through a channel and back, byte for byte: true".into(),
+        "origins-kernel: ipc: registers: every register but RAX, RCX and R11 survives a system call: true".into(),
+        "origins-kernel: ipc: a process's system calls are accepted only from its pinned code range: every call refused, and it ended by its own fault".into(),
+        "origins-kernel: ipc: a program that loaded a null GS was interrupted and made system calls, and the kernel used its own GS (reports [1, 0])".into(),
+        "origins-kernel: ipc: a program with RFLAGS.AC set took interrupts and made a system call: the flag reached kernel code 0 times, and stayed set in ring 3: true".into(),
+        "origins-kernel: ipc: a process without the developer calls gets NOT_SUPPORTED: true".into(),
+        "origins-kernel: ipc: sidt from ring 3 with UMIP on: refused, the process ended by vector 13".into(),
+        "origins-kernel: ipc: a program that single-stepped itself ended by #DB, taken on its own interrupt stack: true".into(),
+        "origins-kernel: ipc: a fault inside a user copy comes back as a failed copy, not a dead kernel: 1 fault recovered".into(),
+        "origins-kernel: ipc: every process's memory, handles, channels and queued messages are gone: heap ".into(),
         "; threads run before their state existed: 0".into(),
-        "origin-kernel: ipc: a status its call does not declare reached the system-call boundary 0 times".into(),
+        "origins-kernel: ipc: a status its call does not declare reached the system-call boundary 0 times".into(),
     ]);
     markers
 }
@@ -4755,22 +4755,22 @@ fn ipc_markers(boot: String, far: String) -> Vec<String> {
 /// The proofs of process and thread objects (ADR-0005 P3, P9, P11; `ipc_proof::prove_objects`).
 fn object_markers(far: &str) -> Vec<String> {
     let mut markers = vec![
-        "origin-kernel: ipc: a process's memory goes when its last thread is reaped, with the process object still held: 0 spaces freed while a thread ran, 1 when TERMINATED was raised".to_string(),
-        "origin-kernel: ipc: object types: a process is no channel -> WRONG_TYPE, a thread is no channel -> WRONG_TYPE, the type comes before the rights -> WRONG_TYPE, a live process -> TIMED_OUT, raises nothing -> 0x0, a live thread -> TIMED_OUT, raises nothing either -> 0x0, waiting needs WAIT -> ACCESS_DENIED, a duplicate waits -> TIMED_OUT, and cannot duplicate -> ACCESS_DENIED, a process handle travels -> OK, the sender's is gone -> BAD_HANDLE, the received one waits -> TIMED_OUT, a thread handle closes -> OK".into(),
+        "origins-kernel: ipc: a process's memory goes when its last thread is reaped, with the process object still held: 0 spaces freed while a thread ran, 1 when TERMINATED was raised".to_string(),
+        "origins-kernel: ipc: object types: a process is no channel -> WRONG_TYPE, a thread is no channel -> WRONG_TYPE, the type comes before the rights -> WRONG_TYPE, a live process -> TIMED_OUT, raises nothing -> 0x0, a live thread -> TIMED_OUT, raises nothing either -> 0x0, waiting needs WAIT -> ACCESS_DENIED, a duplicate waits -> TIMED_OUT, and cannot duplicate -> ACCESS_DENIED, a process handle travels -> OK, the sender's is gone -> BAD_HANDLE, the received one waits -> TIMED_OUT, a thread handle closes -> OK".into(),
     ];
     for how in ["exits", "faults"] {
         markers.extend([
-            "origin-kernel: ipc: the waiter on a process that: woken -> OK, observed -> 0x10, and it stays raised -> OK".to_string(),
+            "origins-kernel: ipc: the waiter on a process that: woken -> OK, observed -> 0x10, and it stays raised -> OK".to_string(),
             // TASKS item 134, as the channel's case: the waiter is seen blocked first.
-            format!("origin-kernel: ipc: when a process {how}: TERMINATED reached the thread waiting on it on {far}, seen blocked in wait_one before the process started: true, blocked "),
+            format!("origins-kernel: ipc: when a process {how}: TERMINATED reached the thread waiting on it on {far}, seen blocked in wait_one before the process started: true, blocked "),
         ]);
     }
     markers.extend([
-        "origin-kernel: ipc: a thread waiting for another thread: a thread still running -> TIMED_OUT, joined -> OK, observed -> 0x10, and it stays raised -> OK".to_string(),
-        "origin-kernel: ipc: a thread in wait_one on a process handle another thread closes completes with CANCELED".into(),
-        "origin-kernel: ipc: a thread in wait_one on a process handle another thread sends away completes with CANCELED".into(),
-        "origin-kernel: ipc: process IDs: 16 processes created and dropped in turn, each ID above the last and none of them 0: true".into(),
-        "origin-kernel: ipc: every process and thread object and all they held are gone: heap ".into(),
+        "origins-kernel: ipc: a thread waiting for another thread: a thread still running -> TIMED_OUT, joined -> OK, observed -> 0x10, and it stays raised -> OK".to_string(),
+        "origins-kernel: ipc: a thread in wait_one on a process handle another thread closes completes with CANCELED".into(),
+        "origins-kernel: ipc: a thread in wait_one on a process handle another thread sends away completes with CANCELED".into(),
+        "origins-kernel: ipc: process IDs: 16 processes created and dropped in turn, each ID above the last and none of them 0: true".into(),
+        "origins-kernel: ipc: every process and thread object and all they held are gone: heap ".into(),
     ]);
     markers
 }
@@ -4778,18 +4778,18 @@ fn object_markers(far: &str) -> Vec<String> {
 /// The proof of a message's writer (ADR-0005 B1, C1, C2; `ipc_proof::prove_identity`).
 fn identity_markers() -> Vec<String> {
     vec![
-        "origin-kernel: ipc: a message's writer: the message written before its end moved to another process names its writer, process and principal: true; the one written after names the new writer: true; a read too small for it names the writer too: true; none names the reader: true".into(),
-        "origin-kernel: ipc: a reader that gives read_sizes' first size, 12: its read -> OK, its counts -> 7 bytes, and nothing written past them: true".into(),
-        "origin-kernel: ipc: the identity proof's processes and all they held are gone: heap ".into(),
+        "origins-kernel: ipc: a message's writer: the message written before its end moved to another process names its writer, process and principal: true; the one written after names the new writer: true; a read too small for it names the writer too: true; none names the reader: true".into(),
+        "origins-kernel: ipc: a reader that gives read_sizes' first size, 12: its read -> OK, its counts -> 7 bytes, and nothing written past them: true".into(),
+        "origins-kernel: ipc: the identity proof's processes and all they held are gone: heap ".into(),
     ]
 }
 
 /// The process start proof (ADR-0005 P6, C1, C4-C6; `ipc_proof::prove_launch`).
 fn launch_markers() -> Vec<String> {
     vec![
-        "origin-kernel: start: two children launched from their creator found their start records in RDI, read-only at random addresses: each record, read back in ring 3, has its size, version, 4 entries with C6's rights, 2 arguments and 1 environment string: true; each start handle works: true; each child's message names it and its creator's principal: true; writing its record faulted there: true".into(),
-        "origin-kernel: start: the two records are at different addresses: true; a record over 64 KiB is refused: true; a launch refused after its child held a handle gives everything back: true".into(),
-        "origin-kernel: start: every launched process and all they held are gone: heap ".into(),
+        "origins-kernel: start: two children launched from their creator found their start records in RDI, read-only at random addresses: each record, read back in ring 3, has its size, version, 4 entries with C6's rights, 2 arguments and 1 environment string: true; each start handle works: true; each child's message names it and its creator's principal: true; writing its record faulted there: true".into(),
+        "origins-kernel: start: the two records are at different addresses: true; a record over 64 KiB is refused: true; a launch refused after its child held a handle gives everything back: true".into(),
+        "origins-kernel: start: every launched process and all they held are gone: heap ".into(),
     ]
 }
 
@@ -4797,33 +4797,33 @@ fn launch_markers() -> Vec<String> {
 /// kernel carries it in its image, and launches it six times at random bases.
 fn rust_program_markers() -> Vec<String> {
     vec![
-        "origin-kernel: rust program: first_program ran in ring 3 from the kernel's image at random bases, 6 times: each found its start record in RDI and read its header and 3 entries as written: true; ran at its base plus its entry: true; its tables mapped each page of its span as described, and its stack writable and never executable between two unmapped pages: true; every relocated slot held its value plus the base: true; read its data through relocated pointers: true; the runtime's mem functions copy, move, fill and compare: true; wrote on BOOTSTRAP, named as the writer: true; ended with its exit code: true".into(),
-        "origin-kernel: rust program: two launches differ in base and stack: true; a write to its code faulted there: true; a jump into its data faulted there as a fetch: true; a write to its relocated read-only data faulted there: true; a panic ended it with the runtime's exit code: true; a launch refused before anything was made took nothing: true; a launch refused part-way through mapping, at the bound on its page tables, gave back every frame, table and heap byte it took: true".into(),
-        "origin-kernel: rust program: loading and starting it took ".into(),
-        "origin-kernel: rust program: every launched process and all they held are gone: heap ".into(),
+        "origins-kernel: rust program: first_program ran in ring 3 from the kernel's image at random bases, 6 times: each found its start record in RDI and read its header and 3 entries as written: true; ran at its base plus its entry: true; its tables mapped each page of its span as described, and its stack writable and never executable between two unmapped pages: true; every relocated slot held its value plus the base: true; read its data through relocated pointers: true; the runtime's mem functions copy, move, fill and compare: true; wrote on BOOTSTRAP, named as the writer: true; ended with its exit code: true".into(),
+        "origins-kernel: rust program: two launches differ in base and stack: true; a write to its code faulted there: true; a jump into its data faulted there as a fetch: true; a write to its relocated read-only data faulted there: true; a panic ended it with the runtime's exit code: true; a launch refused before anything was made took nothing: true; a launch refused part-way through mapping, at the bound on its page tables, gave back every frame, table and heap byte it took: true".into(),
+        "origins-kernel: rust program: loading and starting it took ".into(),
+        "origins-kernel: rust program: every launched process and all they held are gone: heap ".into(),
     ]
 }
 
-/// `origin.core` and the per-call pin, and the flags at a thread's entry (task S4-2; ADR-0005 B2,
+/// `origins.core` and the per-call pin, and the flags at a thread's entry (task S4-2; ADR-0005 B2,
 /// G1, H1; ADR-0011 L2, L3, L6 to L8, L13; `ipc_proof::prove_core_pin` and `prove_entry_flags`):
-/// the kernel writes `origin.core` into its frames once, and the second program it carries, a
+/// the kernel writes `origins.core` into its frames once, and the second program it carries, a
 /// script interpreter in Rust, makes every call through it and is stopped where it must be.
 fn core_pin_markers() -> Vec<String> {
     vec![
-        "origin-kernel: core: the binding: before its thread starts, each of pin_program's ".into(),
-        " import slots holds the address of its export in its own origin.core, on a page it cannot write: true; and each of first_program's ".into(),
-        "origin-kernel: core: a Rust program made every one of origin.kernel's 20 calls through origin.core: 20 calls of its script, each reported through debug_report, each with the status it must give, then thread_exit: true".into(),
-        "origin-kernel: core: the hostile scripts of \"IPC and handles\", made through the stubs, gave call for call the statuses they give directly, and each process exited by itself: ".into(),
+        "origins-kernel: core: the binding: before its thread starts, each of pin_program's ".into(),
+        " import slots holds the address of its export in its own origins.core, on a page it cannot write: true; and each of first_program's ".into(),
+        "origins-kernel: core: a Rust program made every one of origins.kernel's 20 calls through origins.core: 20 calls of its script, each reported through debug_report, each with the status it must give, then thread_exit: true".into(),
+        "origins-kernel: core: the hostile scripts of \"IPC and handles\", made through the stubs, gave call for call the statuses they give directly, and each process exited by itself: ".into(),
         " IPC calls (the one call number no method has is left out: no stub can ask it): true; 49 memory calls: true".into(),
-        "origin-kernel: core: one call through origin.core, as it is pinned: ".into(),
-        "origin-kernel: core: the per-call pin: a syscall in the program's own code stopped the thread, its ending naming call 1 and the address the program reported for that instruction: true; a jump to debug_report's syscall with channel_create's number stopped it, naming call 5 and the stub's address: true; a number no stub has, 9999, stopped it there too: true; and debug_report's own number with bit 32 set, 0x100000001, there too: true".into(),
-        "origin-kernel: core: the kernel's proof processes keep their range: a call from outside it was refused with a status and the process went on to its own fault: true; a call number no method has answered NOT_SUPPORTED: true".into(),
-        "origin-kernel: core: origin.core in a process: a write to its page faulted there: true; memory_unmap and memory_protect of its range, a fixed memory_map over it, and a fixed memory_map of two pages from one page below it each answered INVALID_ARGS, and calls through it went on: true; its 1 pages were still mapped read-execute on the same frames afterwards: true; three processes, two of the pin program and one of the first, hold it on one set of frames, executable in ".into(),
+        "origins-kernel: core: one call through origins.core, as it is pinned: ".into(),
+        "origins-kernel: core: the per-call pin: a syscall in the program's own code stopped the thread, its ending naming call 1 and the address the program reported for that instruction: true; a jump to debug_report's syscall with channel_create's number stopped it, naming call 5 and the stub's address: true; a number no stub has, 9999, stopped it there too: true; and debug_report's own number with bit 32 set, 0x100000001, there too: true".into(),
+        "origins-kernel: core: the kernel's proof processes keep their range: a call from outside it was refused with a status and the process went on to its own fault: true; a call number no method has answered NOT_SUPPORTED: true".into(),
+        "origins-kernel: core: origins.core in a process: a write to its page faulted there: true; memory_unmap and memory_protect of its range, a fixed memory_map over it, and a fixed memory_map of two pages from one page below it each answered INVALID_ARGS, and calls through it went on: true; its 1 pages were still mapped read-execute on the same frames afterwards: true; three processes, two of the pin program and one of the first, hold it on one set of frames, executable in ".into(),
         " spaces and writable in none: true, each at a base of its own: true; the kernel's own write path into a process's pages refused a page of it: true".into(),
-        "origin-kernel: core: narrow parameters: through its stub, a call whose 32-bit parameter has bits set above it, in the second, third and fourth registers, is the same call with them clear, 4 calls: true; the same registers in a direct call by a proof process are each INVALID_ARGS: true".into(),
-        "origin-kernel: core: every process it launched and all they held are gone: heap ".into(),
-        "; origin.core's own frames stay, mapped by no process: true, and still hold the image word for word as it was written at boot: true".into(),
-        "origin-kernel: entry flags: a program's first instruction pushed RFLAGS, ".into(),
+        "origins-kernel: core: narrow parameters: through its stub, a call whose 32-bit parameter has bits set above it, in the second, third and fourth registers, is the same call with them clear, 4 calls: true; the same registers in a direct call by a proof process are each INVALID_ARGS: true".into(),
+        "origins-kernel: core: every process it launched and all they held are gone: heap ".into(),
+        "; origins.core's own frames stay, mapped by no process: true, and still hold the image word for word as it was written at boot: true".into(),
+        "origins-kernel: entry flags: a program's first instruction pushed RFLAGS, ".into(),
         // Not the register's value: ADR-0005 H1 promises eight bits of it and no more, and the
         // kernel's proof judges those (the review of 2026-11-13, finding K11).
         ": the direction flag and the six status flags clear and interrupts on: true".into(),
@@ -4833,9 +4833,9 @@ fn core_pin_markers() -> Vec<String> {
 /// The service directory proof (ADR-0005 C11, C12; ADR-0011 N9; `ipc_proof::prove_directory`).
 fn directory_markers() -> Vec<String> {
     vec![
-        "origin-kernel: directory: a launcher started a directory, a service and a client; the client's connect, and the request it wrote on its own end before any reply, reached the service through the directory: true; the service read that request stamped with the client's process and principal, not the directory's: true; the client read the service's reply stamped with the service's process: true".into(),
-        "origin-kernel: directory: the client's replies, read in ring 3 and decoded by the generated client: ok for the interface and major the directory holds: true; not_found (-14) for a major it does not hold: true; that connection's end reports peer_closed: true; the service answered ok for the end passed to it: true".into(),
-        "origin-kernel: directory: the directory, the service, the client and all they held are gone: heap ".into(),
+        "origins-kernel: directory: a launcher started a directory, a service and a client; the client's connect, and the request it wrote on its own end before any reply, reached the service through the directory: true; the service read that request stamped with the client's process and principal, not the directory's: true; the client read the service's reply stamped with the service's process: true".into(),
+        "origins-kernel: directory: the client's replies, read in ring 3 and decoded by the generated client: ok for the interface and major the directory holds: true; not_found (-14) for a major it does not hold: true; that connection's end reports peer_closed: true; the service answered ok for the end passed to it: true".into(),
+        "origins-kernel: directory: the directory, the service, the client and all they held are gone: heap ".into(),
     ]
 }
 
@@ -4843,19 +4843,19 @@ fn directory_markers() -> Vec<String> {
 /// Amendment 7; `ipc_proof::prove_events_ports`, `ipc_proof::prove_user_clock`).
 fn events_ports_markers() -> Vec<String> {
     vec![
-        "origin-kernel: events: an event starts with nothing raised; object_signal raises and clears SIGNALED, a signal in both masks ends set, and wait_one sees each state: true; a mask with another signal, a handle without signal and a bad pointer are refused: true".into(),
-        "origin-kernel: ports: a binding on an event and on a channel end becomes one packet when its signal is raised, at once if it already is, twice if made twice, in the order queued: true; each packet is what was bound and seen: true".into(),
-        "origin-kernel: ports: port_cancel removes an armed binding and a queued packet silently, then not_found: true; closing the handle a binding was made through queues one canceled packet, another duplicate's close cancels nothing, a move cancels, and a queued signal packet stays with nothing after it: true".into(),
-        "origin-kernel: ports: hostile binds, waits and cancels are refused in D5's order, and a port cannot be waited on: true; events, ports and bindings stop at their quotas, and closing a port gives back its bindings' charges: true; every other call returned what it must, and the three processes ended: true".into(),
-        "origin-kernel: ports: a process given no quota can make no event and no port: true".into(),
-        "origin-kernel: ports: a thread in port_wait through a handle another thread closes ends canceled, while a duplicate keeps the port open and empty: true".into(),
-        "origin-kernel: ports: a binder that exits while another process holds the port leaves its 2 bindings as canceled packets, still charged to it (2 after its exit, 0 once the holder read them): true".into(),
-        "origin-kernel: ports: 30 round trips by two processes started on ".into(),
+        "origins-kernel: events: an event starts with nothing raised; object_signal raises and clears SIGNALED, a signal in both masks ends set, and wait_one sees each state: true; a mask with another signal, a handle without signal and a bad pointer are refused: true".into(),
+        "origins-kernel: ports: a binding on an event and on a channel end becomes one packet when its signal is raised, at once if it already is, twice if made twice, in the order queued: true; each packet is what was bound and seen: true".into(),
+        "origins-kernel: ports: port_cancel removes an armed binding and a queued packet silently, then not_found: true; closing the handle a binding was made through queues one canceled packet, another duplicate's close cancels nothing, a move cancels, and a queued signal packet stays with nothing after it: true".into(),
+        "origins-kernel: ports: hostile binds, waits and cancels are refused in D5's order, and a port cannot be waited on: true; events, ports and bindings stop at their quotas, and closing a port gives back its bindings' charges: true; every other call returned what it must, and the three processes ended: true".into(),
+        "origins-kernel: ports: a process given no quota can make no event and no port: true".into(),
+        "origins-kernel: ports: a thread in port_wait through a handle another thread closes ends canceled, while a duplicate keeps the port open and empty: true".into(),
+        "origins-kernel: ports: a binder that exits while another process holds the port leaves its 2 bindings as canceled packets, still charged to it (2 after its exit, 0 once the holder read them): true".into(),
+        "origins-kernel: ports: 30 round trips by two processes started on ".into(),
         " us each (QEMU, through the script interpreter, no budget): true".into(),
-        "origin-kernel: ports: a bind, a signal that delivers it, a take and a clear took ".into(),
+        "origins-kernel: ports: a bind, a signal that delivers it, a take and a clear took ".into(),
         " ns together (QEMU, the kernel's own calls, 1000 times, no budget): true".into(),
-        "origin-kernel: ports: every process, event, port, binding and packet of the proof is gone: heap ".into(),
-        "origin-kernel: clock: 30 reads from ring 3 never went back: true; each lies between the kernel's readings before and after: true; a wait to a deadline on the same clock ended after it: true; a bad out pointer is fault: true; one read every ".into(),
+        "origins-kernel: ports: every process, event, port, binding and packet of the proof is gone: heap ".into(),
+        "origins-kernel: clock: 30 reads from ring 3 never went back: true; each lies between the kernel's readings before and after: true; a wait to a deadline on the same clock ended after it: true; a bad out pointer is fault: true; one read every ".into(),
         " ns (QEMU, through the script interpreter)".into(),
     ]
 }
@@ -4865,13 +4865,13 @@ fn events_ports_markers() -> Vec<String> {
 /// to its end needs to place it.
 fn kernel_bound_markers(generator: bool) -> Vec<String> {
     let mut markers: Vec<String> = vec![
-        "origin-kernel: kernel bound: costs as this build measures them, in bytes: a process ".into(),
-        "origin-kernel: kernel bound: after every earlier proof the root is back at its size, ".into(),
+        "origins-kernel: kernel bound: costs as this build measures them, in bytes: a process ".into(),
+        "origins-kernel: kernel bound: after every earlier proof the root is back at its size, ".into(),
         " KiB: true; it cannot be sized again: true".into(),
-        "origin-kernel: kernel bound: with all of the root but ".into(),
+        "origins-kernel: kernel bound: with all of the root but ".into(),
         " bytes held by a process that never runs, one byte short of what a launch of the first program pays, ".into(),
         " bytes: true; the launch is refused with LIMIT: true; nothing is left of it, the root, the heap in use, the free frames, the next process ID and the kernel stacks as they were: true".into(),
-        "origin-kernel: kernel bound: with the holder gone the root has room again: true; a process with the program's limits takes their figure, ".into(),
+        "origins-kernel: kernel bound: with the holder gone the root has room again: true; a process with the program's limits takes their figure, ".into(),
         " bytes, to the byte and gives it back when dropped: true; the program launched and run to its end pays ".into(),
     ];
     markers.push(if generator {
@@ -4880,14 +4880,14 @@ fn kernel_bound_markers(generator: bool) -> Vec<String> {
         " bytes, each page it maps paid for, until it is gone, then gives everything back: not run, no generator".into()
     });
     markers.extend([
-        "origin-kernel: kernel bound: a process whose channel outlives it keeps its ".into(),
+        "origins-kernel: kernel bound: a process whose channel outlives it keeps its ".into(),
         " bytes out of the root after the process object is dropped: true; they come back when the channel goes: true".into(),
-        "origin-kernel: kernel bound: a process given no threads cannot start one: true; nothing is left of the refusal: true".into(),
-        "origin-kernel: kernel bound: a process given one thread starts it: true; while it waits a second start is refused: true; nothing is left of the refusal: true; the first ends when let go: true".into(),
-        "origin-kernel: kernel bound: a memory object another process made, mapped in one whose last thread has ended and is not yet reaped, keeps its maker's ".into(),
+        "origins-kernel: kernel bound: a process given no threads cannot start one: true; nothing is left of the refusal: true".into(),
+        "origins-kernel: kernel bound: a process given one thread starts it: true; while it waits a second start is refused: true; nothing is left of the refusal: true; the first ends when let go: true".into(),
+        "origins-kernel: kernel bound: a memory object another process made, mapped in one whose last thread has ended and is not yet reaped, keeps its maker's ".into(),
         " bytes out while the space that maps it stands: true; they come back when the last reap frees that space, before TERMINATED: true".into(),
-        "origin-kernel: kernel bound: a port whose creator was given two bindings at once takes two from another process: true; a third is refused with LIMIT: true; nothing is left of it, the binder's charge and the port's armed count with the rest: true; once one fires it takes another: true; a port whose creator was given none refuses the first: true; the first creator paid beyond the second its port's index at two, to the byte: true".into(),
-        "origin-kernel: kernel bound: after this proof the root is back at its size: true; the most of it the proofs before this one had paid out at once was ".into(),
+        "origins-kernel: kernel bound: a port whose creator was given two bindings at once takes two from another process: true; a third is refused with LIMIT: true; nothing is left of it, the binder's charge and the port's armed count with the rest: true; once one fires it takes another: true; a port whose creator was given none refuses the first: true; the first creator paid beyond the second its port's index at two, to the byte: true".into(),
+        "origins-kernel: kernel bound: after this proof the root is back at its size: true; the most of it the proofs before this one had paid out at once was ".into(),
     ]);
     markers
 }
@@ -4895,21 +4895,21 @@ fn kernel_bound_markers(generator: bool) -> Vec<String> {
 /// The memory-object proof (ADR-0005 P7, P11, C6-C8; `ipc_proof::prove_memory`).
 fn memory_markers() -> Vec<String> {
     vec![
-        "origin-kernel: memory: two processes share an object by passing its handle, and each reads what the other wrote: true; protect to read-only refuses an increase and makes a write fault at the mapping: true; unmap makes a read fault there: true".into(),
-        "origin-kernel: memory: a fixed address over a mapping is refused, and the mapping keeps what was written to it: true; execute is refused: true; a handle without write maps nothing writable, and one without read maps nothing: true; two random placements are apart, page-aligned and in their region: true; closing the handle leaves the mapping working: true".into(),
-        "origin-kernel: memory: the quota refuses an object past its bound and takes one again once an object is closed; a closed object still mapped keeps its charge; a third mapping past the limit of two is refused: true; once the process has ended its account owes nothing: true".into(),
-        "origin-kernel: memory: mapping into another process needs write on its handle, and with it the two share the frame: true; unmapping there needs it too, and the other's next read faults: true".into(),
-        "origin-kernel: memory: a hostile unmap loop is refused with should_wait once its budget is spent, changing nothing: true; it is served again once the budget refills: true".into(),
-        "origin-kernel: memory: a map whose address cannot be written to its caller leaves no page and no record, though the caller's budget pays for nothing: true; what taking it back cost is charged, and the caller's next unmap must wait: true".into(),
-        "origin-kernel: memory: a fixed run over a page of the program's own is refused whole, and the page stays: true; a mapping of an object's later pages maps those pages' frames: true; a run past the space's page tables is refused with limit and leaves no page and no record: true".into(),
-        "origin-kernel: memory: an unmap and a protect of a mapping whose map has not returned yet are told to wait (should_wait): true; so are those of a mapping another change holds: true; the refusals changed nothing and spent nothing: true".into(),
-        "origin-kernel: memory: in a space at its bound of page tables, a fixed run that needs one more table and lies over a mapping's page is invalid_args: true; so is one over a page of the program's own: true; a protect that asks for more than a mapping allows is told to wait while another call holds the mapping, and is denied once it is free: true".into(),
-        "origin-kernel: memory: every other call of the proof's programs returned what its script says, and each program ended as it should: true".into(),
-        "origin-kernel: memory: map, protect and unmap of 16 pages took ".into(),
+        "origins-kernel: memory: two processes share an object by passing its handle, and each reads what the other wrote: true; protect to read-only refuses an increase and makes a write fault at the mapping: true; unmap makes a read fault there: true".into(),
+        "origins-kernel: memory: a fixed address over a mapping is refused, and the mapping keeps what was written to it: true; execute is refused: true; a handle without write maps nothing writable, and one without read maps nothing: true; two random placements are apart, page-aligned and in their region: true; closing the handle leaves the mapping working: true".into(),
+        "origins-kernel: memory: the quota refuses an object past its bound and takes one again once an object is closed; a closed object still mapped keeps its charge; a third mapping past the limit of two is refused: true; once the process has ended its account owes nothing: true".into(),
+        "origins-kernel: memory: mapping into another process needs write on its handle, and with it the two share the frame: true; unmapping there needs it too, and the other's next read faults: true".into(),
+        "origins-kernel: memory: a hostile unmap loop is refused with should_wait once its budget is spent, changing nothing: true; it is served again once the budget refills: true".into(),
+        "origins-kernel: memory: a map whose address cannot be written to its caller leaves no page and no record, though the caller's budget pays for nothing: true; what taking it back cost is charged, and the caller's next unmap must wait: true".into(),
+        "origins-kernel: memory: a fixed run over a page of the program's own is refused whole, and the page stays: true; a mapping of an object's later pages maps those pages' frames: true; a run past the space's page tables is refused with limit and leaves no page and no record: true".into(),
+        "origins-kernel: memory: an unmap and a protect of a mapping whose map has not returned yet are told to wait (should_wait): true; so are those of a mapping another change holds: true; the refusals changed nothing and spent nothing: true".into(),
+        "origins-kernel: memory: in a space at its bound of page tables, a fixed run that needs one more table and lies over a mapping's page is invalid_args: true; so is one over a page of the program's own: true; a protect that asks for more than a mapping allows is told to wait while another call holds the mapping, and is denied once it is free: true".into(),
+        "origins-kernel: memory: every other call of the proof's programs returned what its script says, and each program ended as it should: true".into(),
+        "origins-kernel: memory: map, protect and unmap of 16 pages took ".into(),
         " us (QEMU; the kernel's own calls, in a space no processor holds)".into(),
-        "origin-kernel: memory: unmapping a page of a shared object from a space a thread is reading it in took ".into(),
+        "origins-kernel: memory: unmapping a page of a shared object from a space a thread is reading it in took ".into(),
         " us (QEMU, no budget); the thread then faulted at the page: true; the object stays mapped in its creator's space: true".into(),
-        "origin-kernel: memory: every process, object and mapping of the proof is gone: heap ".into(),
+        "origins-kernel: memory: every process, object and mapping of the proof is gone: heap ".into(),
     ]
 }
 
@@ -4922,14 +4922,14 @@ fn tamper_scenario() -> Scenario {
         label: "tampered kernel",
         loader: Loader::Developer,
         markers: vec![
-            "origin-boot: read \\EFI\\ORIGIN\\KERNEL.ONBF (".into(),
-            "origin-boot: kernel rejected: section ".into(),
+            "origins-boot: read \\EFI\\ORIGINS\\KERNEL.ONBF (".into(),
+            "origins-boot: kernel rejected: section ".into(),
             "does not match its digest".into(),
         ],
         failures: vec![
-            "origin-kernel:",
-            "origin-boot: panic:",
-            "origin-boot: kernel verified",
+            "origins-kernel:",
+            "origins-boot: panic:",
+            "origins-boot: kernel verified",
         ],
         check: None,
         stderr: vec![],
@@ -4946,20 +4946,20 @@ const CONSOLE_LINES: usize = 20;
 const CONSOLE_PAYLOAD: usize = 60;
 
 /// The kernel's console serializes whole lines across processors. In its proof every CPU
-/// prints [`CONSOLE_LINES`] lines at once, each `origin-kernel: console: CPU {id} line {k}
+/// prints [`CONSOLE_LINES`] lines at once, each `origins-kernel: console: CPU {id} line {k}
 /// of 20: ` followed by [`CONSOLE_PAYLOAD`] copies of the letter `a + id % 26`. Every one
 /// must arrive whole and in order; a line that mixed two processors' bytes fails. No line
-/// of the whole log may hold two `origin-kernel:` prefixes either.
+/// of the whole log may hold two `origins-kernel:` prefixes either.
 fn console_lines_intact(text: &str, cpus: usize) -> Result {
     if let Some(line) = text
         .lines()
-        .find(|l| l.matches("origin-kernel:").count() > 1)
+        .find(|l| l.matches("origins-kernel:").count() > 1)
     {
         return Err(format!("two kernel lines ran together: {line:?}"));
     }
     let mut seen = std::collections::BTreeMap::<u64, Vec<usize>>::new();
     for line in text.lines() {
-        let Some(rest) = line.strip_prefix("origin-kernel: console: CPU ") else {
+        let Some(rest) = line.strip_prefix("origins-kernel: console: CPU ") else {
             continue;
         };
         let (id, k) =
@@ -4981,18 +4981,18 @@ const LONG_LINE_FILL: usize = 60;
 /// The long lines the console's proofs print, by their prefixes. Interrupts and reports come
 /// in the middle of them, and each is many sections long on both sinks.
 const LONG_LINES: [&str; 7] = [
-    "origin-kernel: console: a line drawn by a thread: ",
-    "origin-kernel: console: a line that had to wait for room: ",
-    "origin-kernel: console: a line sent on the UART a section at a time: ",
-    "origin-kernel: console: a line sent in sections while an interrupt waits: ",
-    "origin-kernel: console: a line sent in sections with a breakpoint in the middle: ",
-    "origin-kernel: console: a line drawn in sections while an interrupt waits: ",
-    "origin-kernel: console: a line drawn in sections with a breakpoint in the middle: ",
+    "origins-kernel: console: a line drawn by a thread: ",
+    "origins-kernel: console: a line that had to wait for room: ",
+    "origins-kernel: console: a line sent on the UART a section at a time: ",
+    "origins-kernel: console: a line sent in sections while an interrupt waits: ",
+    "origins-kernel: console: a line sent in sections with a breakpoint in the middle: ",
+    "origins-kernel: console: a line drawn in sections while an interrupt waits: ",
+    "origins-kernel: console: a line drawn in sections with a breakpoint in the middle: ",
 ];
 
 /// Every long line must have reached the UART once and whole: the dots, all of them and
 /// nothing else, where a load that overran the UART's FIFO would lose some, and an interrupt's
-/// or a report's line sent in the middle would show. (Such a line also has two `origin-kernel:`
+/// or a report's line sent in the middle would show. (Such a line also has two `origins-kernel:`
 /// prefixes on it, which [`console_lines_intact`] refuses.)
 fn long_lines_whole(text: &str) -> Result {
     for prefix in LONG_LINES {
@@ -5014,7 +5014,7 @@ fn long_lines_whole(text: &str) -> Result {
 /// The lines of a writer that cannot wait (`console::prove_room`), `0..n`, each with its dots:
 /// the queue must lose none of them, send none twice and keep their order.
 fn unwaited_lines_whole(text: &str) -> Result {
-    const PREFIX: &str = "origin-kernel: console: a line that cannot wait: ";
+    const PREFIX: &str = "origins-kernel: console: a line that cannot wait: ";
     let mut next = 0;
     for line in text.lines().filter(|l| l.contains(PREFIX)) {
         let whole = line.strip_prefix(PREFIX).and_then(|rest| {
@@ -5327,7 +5327,7 @@ fn boot_matrix(base: &Settings) -> Result {
         boot_listed(base)?;
     } else {
         println!(
-            "xtask: boot-matrix: the machines of ADR-0008 Amendment 1, D7 (3 and 65 processors, the 67-processor sparse machine, the discovery machine) and of ADR-0020 S23 (the SMT machine, the two-package machine) are not run in CI until each one's time has been measured and accepted (set ORIGIN_BOOT_MATRIX_ANY_COUNT=on to run them)"
+            "xtask: boot-matrix: the machines of ADR-0008 Amendment 1, D7 (3 and 65 processors, the 67-processor sparse machine, the discovery machine) and of ADR-0020 S23 (the SMT machine, the two-package machine) are not run in CI until each one's time has been measured and accepted (set ORIGINS_BOOT_MATRIX_ANY_COUNT=on to run them)"
         );
     }
     // ADR-0004 Amendment 2, A6.4: the boots placed the kernel stacks' region apart.
@@ -5377,7 +5377,7 @@ fn matrix_runs(base: &Settings, counts: &[u32]) -> Vec<MachineRun> {
 /// A boot's timeout for `cpus` processors: the default, and two seconds more for each processor
 /// past four. A boot under QEMU's software processor starts each AP one at a time and runs every
 /// per-processor proof on each (ADR-0008 Amendment 1, D8), so it grows with the count. A timeout
-/// the person set (`ORIGIN_BOOT_TEST_TIMEOUT`, in `base`) is kept.
+/// the person set (`ORIGINS_BOOT_TEST_TIMEOUT`, in `base`) is kept.
 fn timeout_for(base: &Settings, cpus: u32) -> Duration {
     base.timeout.unwrap_or_else(|| {
         DEFAULT_BOOT_TEST_TIMEOUT + Duration::from_secs(2 * u64::from(cpus.saturating_sub(4)))
@@ -5605,25 +5605,25 @@ fn console_scenario(
 /// log is checked to hold the loader's line naming it, and to stop at the line announcing the
 /// move; this UART's, to start with the kernel's first line ([`check_spcr_console`]).
 fn spcr_uart_scenario() -> Scenario {
-    use origin_version::{BUILD, PRODUCT, VERSION};
+    use origins_version::{BUILD, PRODUCT, VERSION};
     console_scenario(
         "console: UART named by the SPCR",
         Capture::SpcrUart,
         console_markers(&[
             // Everything before the move, written here as it was printed: the first kernel
             // lines of the boot.
-            "origin-kernel: console: framebuffer ",
+            "origins-kernel: console: framebuffer ",
             KERNEL_WRITES_COM2,
-            &format!("origin-kernel: {PRODUCT} {VERSION} Framekernel (build {BUILD})"),
-            "origin-kernel: GDT, TSS and IDT loaded (32 exception vectors)",
-            "origin-kernel: page tables loaded: ",
+            &format!("origins-kernel: {PRODUCT} {VERSION} Framekernel (build {BUILD})"),
+            "origins-kernel: GDT, TSS and IDT loaded (32 exception vectors)",
+            "origins-kernel: page tables loaded: ",
             TAKEN_OVER_LINE,
             TAKEN_BYTES,
             // After the move: only this UART has these.
-            "origin-kernel: allocated, wrote and freed 3 frames at ",
-            "origin-kernel: TLB: ",
-            "origin-kernel: GPT: partition 2",
-            "origin-kernel: sysfs: built /sys with 4 facts",
+            "origins-kernel: allocated, wrote and freed 3 frames at ",
+            "origins-kernel: TLB: ",
+            "origins-kernel: GPT: partition 2",
+            "origins-kernel: sysfs: built /sys with 4 facts",
         ]),
         Some(|work| spcr_args(work, &spcr_table(0, gas_io(SPCR_PORT), 7), &[])),
         Some(check_spcr_console),
@@ -5632,17 +5632,17 @@ fn spcr_uart_scenario() -> Scenario {
 
 /// The loader's line, on its console (COM1 under OVMF), naming the SPCR's UART at `0x2F8`
 /// (TASKS item 84).
-const LOADER_NAMES_COM2: &str = "origin-boot: console: the SPCR names a UART at I/O port 0x2f8 (interface 0x0, 115200 baud): the kernel writes to it from its first line";
+const LOADER_NAMES_COM2: &str = "origins-boot: console: the SPCR names a UART at I/O port 0x2f8 (interface 0x0, 115200 baud): the kernel writes to it from its first line";
 /// The kernel's line about the UART the loader named, on COM1, that UART and the screen.
-const KERNEL_WRITES_COM2: &str = "origin-kernel: console: the loader named the SPCR's UART at I/O port 0x2f8 (interface 0x0): written to from the first line, beside COM1, as the firmware set it";
+const KERNEL_WRITES_COM2: &str = "origins-kernel: console: the loader named the SPCR's UART at I/O port 0x2f8 (interface 0x0): written to from the first line, beside COM1, as the firmware set it";
 /// The line announcing the move to the UART the loader named, the last one COM1 may ever carry.
-const TAKEN_OVER_LINE: &str = "origin-kernel: console: the ACPI SPCR (revision 2, interface 0x0) names a UART at I/O port 0x2f8: the console has written there since its first line, so nothing is sent again; COM1 stops";
+const TAKEN_OVER_LINE: &str = "origins-kernel: console: the ACPI SPCR (revision 2, interface 0x0) names a UART at I/O port 0x2f8: the console has written there since its first line, so nothing is sent again; COM1 stops";
 /// After [`TAKEN_OVER_LINE`], on that UART alone: what writing there from the first line cost
 /// (cost ledger row CL46).
 const TAKEN_BYTES: &str =
     " bytes of text went to that UART before the move, beside COM1 (cost ledger row CL46)";
 /// The line announcing a move to a UART the loader did not name, the last COM1 carries.
-const MOVED_LINE: &str = "origin-kernel: console: the ACPI SPCR (revision 2, interface 0x0) names a UART at I/O port 0x2f8: moving the console there";
+const MOVED_LINE: &str = "origins-kernel: console: the ACPI SPCR (revision 2, interface 0x0) names a UART at I/O port 0x2f8: moving the console there";
 /// The bytes of [`long_spcr_table`]: more than the loader reads (1,024).
 const LONG_SPCR: u32 = 1100;
 
@@ -5666,7 +5666,7 @@ fn check_moved_with_a_replay(done: &Completed, _settings: &Settings) -> Result {
     check_com1_stopped_at(done, MOVED_LINE)?;
     let com1 = serial::clean(done.com1.as_deref().unwrap_or("").as_bytes());
     let refused = format!(
-        "origin-boot: console: the SPCR was refused (it declares {LONG_SPCR} bytes, more than the loader reads (1024)); the kernel's console starts on COM1 and the screen"
+        "origins-boot: console: the SPCR was refused (it declares {LONG_SPCR} bytes, more than the loader reads (1024)); the kernel's console starts on COM1 and the screen"
     );
     if !com1.contains(&refused) {
         return Err(format!("COM1, the loader's console, lacks {refused:?}"));
@@ -5706,10 +5706,10 @@ fn check_spcr_console(done: &Completed, settings: &Settings) -> Result {
 /// the line saying the loader named it (TASKS item 84).
 fn check_first_line_on_the_uart(serial: &str) -> Result {
     let text = serial::clean(serial.as_bytes());
-    let mut kernel_lines = text.lines().filter(|l| l.starts_with("origin-kernel:"));
+    let mut kernel_lines = text.lines().filter(|l| l.starts_with("origins-kernel:"));
     let first = kernel_lines.next();
     let second = kernel_lines.next();
-    if !first.is_some_and(|l| l.starts_with("origin-kernel: console: framebuffer "))
+    if !first.is_some_and(|l| l.starts_with("origins-kernel: console: framebuffer "))
         || second != Some(KERNEL_WRITES_COM2)
     {
         return Err(format!(
@@ -5731,7 +5731,7 @@ fn check_com1_stopped_at(done: &Completed, moved: &str) -> Result {
     let text = serial::clean(com1.as_bytes());
     let kernel_lines: Vec<&str> = text
         .lines()
-        .filter(|l| l.starts_with("origin-kernel:"))
+        .filter(|l| l.starts_with("origins-kernel:"))
         .collect();
     if kernel_lines.last().copied() != Some(moved) {
         return Err(format!(
@@ -5761,12 +5761,12 @@ fn console_scenarios() -> Vec<Scenario> {
             Capture::SpcrUart,
             console_markers(&[
                 // Everything before the move, sent again after it.
-                "origin-kernel: console: framebuffer ",
+                "origins-kernel: console: framebuffer ",
                 KERNEL_NO_LOADER_UART,
                 MOVED_LINE,
-                "origin-kernel: console: the UART is now at I/O port 0x2f8, as the firmware set it; ",
+                "origins-kernel: console: the UART is now at I/O port 0x2f8, as the firmware set it; ",
                 REPLAYED,
-                "origin-kernel: allocated, wrote and freed 3 frames at ",
+                "origins-kernel: allocated, wrote and freed 3 frames at ",
             ]),
             Some(|work| spcr_args(work, &long_spcr_table(), &[])),
             Some(check_moved_with_a_replay),
@@ -5775,11 +5775,11 @@ fn console_scenarios() -> Vec<Scenario> {
             "console: SPCR naming COM1 itself",
             Capture::Com1,
             console_markers(&[
-                "origin-boot: console: the SPCR names a UART at I/O port 0x3f8 (interface 0x0, 115200 baud): the kernel writes to it from its first line",
-                "origin-kernel: console: the loader named the SPCR's UART at I/O port 0x3f8: COM1, written to from the first line",
-                "origin-kernel: console: the ACPI SPCR (revision 2, interface 0x0) names a UART at I/O port 0x3f8: moving the console there",
-                "origin-kernel: console: the UART is now at I/O port 0x3f8, as the firmware set it; 0 bytes of earlier output sent to it again, 0 did not fit",
-                "origin-kernel: allocated, wrote and freed 3 frames at ",
+                "origins-boot: console: the SPCR names a UART at I/O port 0x3f8 (interface 0x0, 115200 baud): the kernel writes to it from its first line",
+                "origins-kernel: console: the loader named the SPCR's UART at I/O port 0x3f8: COM1, written to from the first line",
+                "origins-kernel: console: the ACPI SPCR (revision 2, interface 0x0) names a UART at I/O port 0x3f8: moving the console there",
+                "origins-kernel: console: the UART is now at I/O port 0x3f8, as the firmware set it; 0 bytes of earlier output sent to it again, 0 did not fit",
+                "origins-kernel: allocated, wrote and freed 3 frames at ",
             ]),
             Some(|work| spcr_args(work, &spcr_table(0, gas_io(0x3F8), 7), &[])),
             None,
@@ -5791,14 +5791,14 @@ fn console_scenarios() -> Vec<Scenario> {
             "console: SPCR naming a UART that takes no bytes",
             Capture::Com1,
             console_markers(&[
-                "origin-boot: console: the SPCR names a UART at I/O port 0x2e8 (interface 0x0, 115200 baud): the kernel writes to it from its first line",
+                "origins-boot: console: the SPCR names a UART at I/O port 0x2e8 (interface 0x0, 115200 baud): the kernel writes to it from its first line",
                 // Given up on after one bounded wait, during the kernel's first line.
-                "origin-kernel: console: the loader's UART stopped taking bytes; serial output there off",
+                "origins-kernel: console: the loader's UART stopped taking bytes; serial output there off",
                 // Said as it is by then, not as it was attached (T84-9).
-                "origin-kernel: console: the loader named the SPCR's UART at I/O port 0x2e8 (interface 0x0): written to from the first line, and it stopped taking bytes there; COM1 and the screen until the SPCR is read",
-                "origin-kernel: console: the ACPI SPCR (revision 2, interface 0x0) names a UART at I/O port 0x2e8: moving the console there",
-                "origin-kernel: console: the UART at I/O port 0x2e8 takes no bytes; the UART stays at I/O port 0x3f8",
-                "origin-kernel: allocated, wrote and freed 3 frames at ",
+                "origins-kernel: console: the loader named the SPCR's UART at I/O port 0x2e8 (interface 0x0): written to from the first line, and it stopped taking bytes there; COM1 and the screen until the SPCR is read",
+                "origins-kernel: console: the ACPI SPCR (revision 2, interface 0x0) names a UART at I/O port 0x2e8: moving the console there",
+                "origins-kernel: console: the UART at I/O port 0x2e8 takes no bytes; the UART stays at I/O port 0x3f8",
+                "origins-kernel: allocated, wrote and freed 3 frames at ",
             ]),
             Some(|work| {
                 spcr_args(
@@ -5818,10 +5818,10 @@ fn console_scenarios() -> Vec<Scenario> {
             "console: SPCR for an interface this kernel cannot drive",
             Capture::Com1,
             console_markers(&[
-                "origin-boot: console: the SPCR was refused (Interface(3)); the kernel's console starts on COM1 and the screen",
+                "origins-boot: console: the SPCR was refused (Interface(3)); the kernel's console starts on COM1 and the screen",
                 KERNEL_NO_LOADER_UART,
-                "origin-kernel: console: the ACPI SPCR table was refused (Interface(3)); the UART stays at I/O port 0x3f8",
-                "origin-kernel: allocated, wrote and freed 3 frames at ",
+                "origins-kernel: console: the ACPI SPCR table was refused (Interface(3)); the UART stays at I/O port 0x3f8",
+                "origins-kernel: allocated, wrote and freed 3 frames at ",
             ]),
             Some(|work| spcr_args(work, &spcr_table(3, gas_io(SPCR_PORT), 7), &[])),
             None,
@@ -5830,10 +5830,10 @@ fn console_scenarios() -> Vec<Scenario> {
             "console: SPCR naming a port with no UART",
             Capture::Com1,
             console_markers(&[
-                "origin-boot: console: the SPCR names a UART at I/O port 0x2e8 (interface 0x0, 115200 baud): the kernel writes to it from its first line",
-                "origin-kernel: console: the loader named the SPCR's UART at I/O port 0x2e8, which cannot be used (nothing answers at that address); COM1 and the screen until the SPCR is read",
-                "origin-kernel: console: the ACPI SPCR names a UART at I/O port 0x2e8 that cannot be used (nothing answers at that address); the UART stays at I/O port 0x3f8",
-                "origin-kernel: allocated, wrote and freed 3 frames at ",
+                "origins-boot: console: the SPCR names a UART at I/O port 0x2e8 (interface 0x0, 115200 baud): the kernel writes to it from its first line",
+                "origins-kernel: console: the loader named the SPCR's UART at I/O port 0x2e8, which cannot be used (nothing answers at that address); COM1 and the screen until the SPCR is read",
+                "origins-kernel: console: the ACPI SPCR names a UART at I/O port 0x2e8 that cannot be used (nothing answers at that address); the UART stays at I/O port 0x3f8",
+                "origins-kernel: allocated, wrote and freed 3 frames at ",
             ]),
             Some(|work| spcr_args(work, &spcr_table(0, gas_io(0x2E8), 7), &[])),
             None,
@@ -5842,10 +5842,10 @@ fn console_scenarios() -> Vec<Scenario> {
             "console: SPCR naming registers in RAM",
             Capture::Com1,
             console_markers(&[
-                "origin-boot: console: the SPCR names a UART in memory space at 0x1000000: the kernel moves to it once its page tables are live; the kernel's console starts on COM1 and the screen",
+                "origins-boot: console: the SPCR names a UART in memory space at 0x1000000: the kernel moves to it once its page tables are live; the kernel's console starts on COM1 and the screen",
                 KERNEL_NO_LOADER_UART,
-                "origin-kernel: console: the ACPI SPCR names a UART at physical address 0x1000000 (registers 4 bytes apart, 4 bytes wide) that cannot be used (its registers are in RAM); the UART stays at I/O port 0x3f8",
-                "origin-kernel: allocated, wrote and freed 3 frames at ",
+                "origins-kernel: console: the ACPI SPCR names a UART at physical address 0x1000000 (registers 4 bytes apart, 4 bytes wide) that cannot be used (its registers are in RAM); the UART stays at I/O port 0x3f8",
+                "origins-kernel: allocated, wrote and freed 3 frames at ",
             ]),
             Some(|work| {
                 let mut base = [0u8; 12];
@@ -5864,7 +5864,7 @@ fn console_scenarios() -> Vec<Scenario> {
             "console: a UART that stops taking bytes",
             Capture::Screen,
             console_markers(&[&format!(
-                "origin-kernel: console: the UART was given up on after {} polls; nothing more is sent to it, and the screen said so at once: true",
+                "origins-kernel: console: the UART was given up on after {} polls; nothing more is sent to it, and the screen said so at once: true",
                 framekernel::serial::TX_POLL_LIMIT
             )]),
             Some(|_| {
@@ -5881,9 +5881,9 @@ fn console_scenarios() -> Vec<Scenario> {
             "console: no display",
             Capture::Com1,
             console_markers(&[
-                "origin-boot: no Graphics Output Protocol",
-                "origin-kernel: console: the loader found no framebuffer; output goes to the UART only",
-                &format!("origin-kernel: console: {NO_SPCR}"),
+                "origins-boot: no Graphics Output Protocol",
+                "origins-kernel: console: the loader found no framebuffer; output goes to the UART only",
+                &format!("origins-kernel: console: {NO_SPCR}"),
             ]),
             Some(|_| Ok(vec!["-vga".into(), "none".into()])),
             None,
@@ -5892,7 +5892,7 @@ fn console_scenarios() -> Vec<Scenario> {
             "console: no UART at all",
             Capture::Screen,
             // Read from the screen: the last screenful of lines, the only record of the boot.
-            console_markers(&["origin-kernel: sysfs: built /sys with 4 facts"]),
+            console_markers(&["origins-kernel: sysfs: built /sys with 4 facts"]),
             None,
             None,
         ),
@@ -5900,7 +5900,7 @@ fn console_scenarios() -> Vec<Scenario> {
 }
 
 /// The console scenarios (`boot-console`), each a whole boot on the machine `settings` describe.
-/// Its filter (`ORIGIN_BOOT_TEST_ONLY`) selects by label, as for `boot-test`.
+/// Its filter (`ORIGINS_BOOT_TEST_ONLY`) selects by label, as for `boot-test`.
 fn boot_console(settings: &Settings) -> Result {
     let krn_path = pack_kernel(&build_kernel()?)?;
     let (trusted, _) = test_keys()?;
@@ -5924,7 +5924,7 @@ fn boot_console(settings: &Settings) -> Result {
 /// `boot-disk` (TASKS item 171; ADR-0013's controls D1 and D2): the kernel boot on the Intel
 /// VT-d machine with 2 processors, each time with another NVMe test disk staged in place of the
 /// marked one, and its bytes judged after the boot by `check_storage_evidence`:
-/// - **unmarked disk**: the third partition's type is Origin data's, all else the same. Every
+/// - **unmarked disk**: the third partition's type is ORIGINS data's, all else the same. Every
 ///   proof that reads runs and passes; every write proof says it did not run; the guard sent no
 ///   write and no flush; no kernel line names the disk's GUID, a partition's unique GUID or its
 ///   name; and the image is byte for byte the one staged;
@@ -6010,13 +6010,13 @@ fn unmarked_disk_scenario(settings: &Settings) -> Scenario {
         &mut scenario,
         &polled_write_marker(disk::POLLED_LBA),
         format!(
-            "origin-kernel: NVMe: write proofs: not run: no mark of Origin's tests, so nothing is written to this namespace or flushed; a read at LBA {} (past the end) failed with status type 0 code 0x80 (LBA out of range: true)",
+            "origins-kernel: NVMe: write proofs: not run: no mark of ORIGINS' tests, so nothing is written to this namespace or flushed; a read at LBA {} (past the end) failed with status type 0 code 0x80 (LBA out of range: true)",
             disk::BLOCKS
         ),
     );
     for index in queue_order(&machine) {
         let old = format!(
-            "origin-kernel: NVMe: {}: 32 reads through its own queue pair, 256 of 256 blocks match, its write read back true, ",
+            "origins-kernel: NVMe: {}: 32 reads through its own queue pair, 256 of 256 blocks match, its write read back true, ",
             machine.named(index)
         );
         if scenario.markers.contains(&old) {
@@ -6024,7 +6024,7 @@ fn unmarked_disk_scenario(settings: &Settings) -> Scenario {
                 &mut scenario,
                 &old,
                 format!(
-                    "origin-kernel: NVMe: {}: 32 reads through its own queue pair, 256 of 256 blocks match, its write not run (no mark of Origin's tests), ",
+                    "origins-kernel: NVMe: {}: 32 reads through its own queue pair, 256 of 256 blocks match, its write not run (no mark of ORIGINS' tests), ",
                     machine.named(index)
                 ),
             );
@@ -6033,10 +6033,10 @@ fn unmarked_disk_scenario(settings: &Settings) -> Scenario {
     swap_marker(
         &mut scenario,
         &format!(
-            "origin-kernel: block cache: a 5th page evicted the LRU clean page (one read, no write-back: true); wrote LBA {}, flushed (1 device writes), evicted and read back changed: true",
+            "origins-kernel: block cache: a 5th page evicted the LRU clean page (one read, no write-back: true); wrote LBA {}, flushed (1 device writes), evicted and read back changed: true",
             disk::CACHE_LBA
         ),
-        "origin-kernel: block cache: a 5th page evicted the LRU clean page (one read, no write-back: true); write-back not run: no mark of Origin's tests, so nothing is written".into(),
+        "origins-kernel: block cache: a 5th page evicted the LRU clean page (one read, no write-back: true); write-back not run: no mark of ORIGINS' tests, so nothing is written".into(),
     );
     swap_markers(
         &mut scenario,
@@ -6071,7 +6071,7 @@ fn check_unmarked_boot(done: &Completed, settings: &Settings) -> Result {
         if let Some(line) = done
             .serial
             .lines()
-            .find(|l| l.contains("origin-kernel:") && l.contains(id))
+            .find(|l| l.contains("origins-kernel:") && l.contains(id))
         {
             return Err(format!(
                 "a kernel line names {id}, which identifies a disk without the mark: {line:?}"
@@ -6102,7 +6102,7 @@ fn small_partition_scenario(settings: &Settings) -> Scenario {
     let order = queue_order(&machine);
     if let Some(&second) = order.get(1) {
         let old = format!(
-            "origin-kernel: NVMe: {}: 32 reads through its own queue pair, 256 of 256 blocks match, its write read back true, ",
+            "origins-kernel: NVMe: {}: 32 reads through its own queue pair, 256 of 256 blocks match, its write read back true, ",
             machine.named(second)
         );
         let refused = disk::cpu_lba(1);
@@ -6111,7 +6111,7 @@ fn small_partition_scenario(settings: &Settings) -> Scenario {
             &[old],
             vec![
                 format!(
-                    "origin-kernel: NVMe: {}: 32 reads through its own queue pair, 256 of 256 blocks match, its write read back false, ",
+                    "origins-kernel: NVMe: {}: 32 reads through its own queue pair, 256 of 256 blocks match, its write read back false, ",
                     machine.named(second)
                 ),
                 format!(
@@ -6122,7 +6122,7 @@ fn small_partition_scenario(settings: &Settings) -> Scenario {
         );
     }
     match scenario.markers.iter().position(|m| {
-        m.starts_with("origin-kernel: NVMe: per-CPU queues: ") && m.contains(" threads at once, ")
+        m.starts_with("origins-kernel: NVMe: per-CPU queues: ") && m.contains(" threads at once, ")
     }) {
         Some(i) => scenario
             .markers
@@ -6139,7 +6139,7 @@ fn small_partition_scenario(settings: &Settings) -> Scenario {
     }
     scenario
         .markers
-        .retain(|m| !m.starts_with("origin-kernel: block cache: "));
+        .retain(|m| !m.starts_with("origins-kernel: block cache: "));
     swap_markers(
         &mut scenario,
         &[WRITES_LINE.into(), writes_reach(Some(disk::MARKED), 0)],
@@ -6152,8 +6152,8 @@ fn small_partition_scenario(settings: &Settings) -> Scenario {
     // The verdict names the NVMe proof among those that failed (the review's R171-2).
     swap_markers(
         &mut scenario,
-        &["origin-kernel: boot verdict: ".into()],
-        vec!["origin-kernel: boot verdict: ".into(), "degraded: ".into()],
+        &["origins-kernel: boot verdict: ".into()],
+        vec!["origins-kernel: boot verdict: ".into(), "degraded: ".into()],
     );
     match scenario
         .markers
@@ -6179,7 +6179,7 @@ fn small_partition_scenario(settings: &Settings) -> Scenario {
 }
 
 /// Runs `boot-test`'s kernel boot in this process under each IOMMU with firmware-reserved
-/// memory planted in QEMU's tables by the TEST ONLY application (`ORIGIN_QEMU_RESERVED=on`;
+/// memory planted in QEMU's tables by the TEST ONLY application (`ORIGINS_QEMU_RESERVED=on`;
 /// TASKS item 40; ADR-0007 questions 4 and 8): the kernel identity-maps what it may trust for
 /// the NVMe controller, refuses the rest by name, and proves the maps by DMA.
 fn boot_reserved(base: &Settings) -> Result {
@@ -6321,7 +6321,7 @@ fn rented_runs(base: &Settings) -> Vec<MachineRun> {
     runs
 }
 
-/// Runs the kernel boot on the ACPI machine (`ORIGIN_QEMU_ACPI=on`; TASKS item 62; ADR-0019 A6
+/// Runs the kernel boot on the ACPI machine (`ORIGINS_QEMU_ACPI=on`; TASKS item 62; ADR-0019 A6
 /// area A, A7): two processors, and the tables QEMU builds that the usual machine lacks, an NFIT
 /// for an NVDIMM, an HMAT, and an SRAT with a generic initiator, each checked by the kernel's
 /// census of its ACPI tables.
@@ -6347,7 +6347,7 @@ fn acpi_runs(base: &Settings) -> Vec<MachineRun> {
 }
 
 /// Runs the kernel boot on a machine with no 8254 and no 8042 (ADR-0013 F2, F3), the
-/// legacy-free shape of the machines Origin targets.
+/// legacy-free shape of the machines ORIGINS targets.
 fn boot_legacy_free(base: &Settings) -> Result {
     boot_machines(legacy_free_runs(base))?;
     println!("xtask: boot-legacy-free passed (no 8254, no 8042)");
@@ -6405,17 +6405,17 @@ const CPU_IDENTITIES: [(&str, &str, &str); 2] = [
         // Intel's microcode notes: PTL-H, 06-CC-02.
         "max,vendor=GenuineIntel,family=6,model=204,stepping=2",
         "a Panther Lake, in the declared scope",
-        "origin-kernel: CPU identity: GenuineIntel family 06h (6) model CCh stepping 2 (leaf 1 EAX 000C06C2h): Panther Lake; in the declared scope: a 2026 Intel generation, listed by its family-6 model (ADR-0009 A2); reported under a hypervisor, which can report any identity; no erratum listed for it",
+        "origins-kernel: CPU identity: GenuineIntel family 06h (6) model CCh stepping 2 (leaf 1 EAX 000C06C2h): Panther Lake; in the declared scope: a 2026 Intel generation, listed by its family-6 model (ADR-0009 A2); reported under a hypervisor, which can report any identity; no erratum listed for it",
     ),
     (
         // Rental A's AMD EPYC 4244P (docs/research/2026-11-12-rental-a-findings.md): Zen 4.
         "max,vendor=AuthenticAMD,family=25,model=97,stepping=2",
         "rental A's EPYC 4244P, outside it",
-        "origin-kernel: CPU identity: AuthenticAMD family 19h (25) model 61h stepping 2 (leaf 1 EAX 00A60F12h): older than Zen 5; outside the declared scope, a bench machine: AMD family below 1Ah, where Zen 5 begins (ADR-0009 A2); reported under a hypervisor, which can report any identity; no erratum listed for it",
+        "origins-kernel: CPU identity: AuthenticAMD family 19h (25) model 61h stepping 2 (leaf 1 EAX 00A60F12h): older than Zen 5; outside the declared scope, a bench machine: AMD family below 1Ah, where Zen 5 begins (ADR-0009 A2); reported under a hypervisor, which can report any identity; no erratum listed for it",
     ),
 ];
 
-/// Where `ORIGIN_QEMU_CPU` is one of [`CPU_IDENTITIES`], the boot must print that identity's
+/// Where `ORIGINS_QEMU_CPU` is one of [`CPU_IDENTITIES`], the boot must print that identity's
 /// whole line in place of the line's start. The rest of the boot is held to every other
 /// marker, its verdict and the halt line among them: the kernel never refuses a machine for
 /// its identity (A2).
@@ -6426,7 +6426,7 @@ fn cpu_identity_marker(scenario: &mut Scenario, settings: &Settings) {
     {
         swap_marker(
             scenario,
-            "origin-kernel: CPU identity: ",
+            "origins-kernel: CPU identity: ",
             (*line).to_string(),
         );
     }
@@ -6468,7 +6468,7 @@ fn identity_runs(base: &Settings) -> Vec<MachineRun> {
 }
 
 /// Runs `boot-test` in this process with the NIC behind a PCIe root port
-/// (`ORIGIN_QEMU_BRIDGE=on`), under each IOMMU: bus mastering must be cleared on the bridge at
+/// (`ORIGINS_QEMU_BRIDGE=on`), under each IOMMU: bus mastering must be cleared on the bridge at
 /// the quiesce and opened again above the device its driver attached (ADR-0007 I12). QEMU
 /// itself ignores a bridge's Bus Master Enable, so this proves the kernel's path logic and the
 /// read-backs, not the bridge's effect on traffic (the research ledger says so).
@@ -6494,7 +6494,7 @@ fn bridge_runs(base: &Settings) -> Vec<MachineRun> {
         .collect()
 }
 
-/// Runs `boot-test` in this process on the sparse machine (`ORIGIN_QEMU_TOPOLOGY=x2apic`, see
+/// Runs `boot-test` in this process on the sparse machine (`ORIGINS_QEMU_TOPOLOGY=x2apic`, see
 /// `machine`): processors at APIC IDs 256 and 412 must come online, run threads, and take the
 /// NVMe interrupts routed to them through interrupt remapping.
 ///
@@ -6893,7 +6893,7 @@ fn check() -> Result {
         build_loader(loader)?;
     }
     image::gate(&build_kernel()?)?;
-    // `origin.core` as that build linked it, against the definition and the kernel's table;
+    // `origins.core` as that build linked it, against the definition and the kernel's table;
     // and no `syscall` in a program the kernel carries.
     corestubs::gate()?;
     no_panic_check()?;
@@ -7103,7 +7103,7 @@ fn signing_has_no_secret_branches() -> Result {
     Ok(())
 }
 
-/// CLAUDE.md §59: Origin OS contains verification code only. The crate with the signing
+/// CLAUDE.md §59: ORIGINS OS contains verification code only. The crate with the signing
 /// algorithms must not be a dependency of anything that ships.
 fn signing_stays_off_the_os_lint() -> Result {
     for package in [LOADER_PACKAGE, KERNEL_PACKAGE] {
@@ -7157,7 +7157,7 @@ const NO_PANIC_ALLOWED_PARTS: &[&str] = &[
     "4core3str8converts9from_utf8",
 ];
 
-/// What the AML interpreter's object (`origin-aml`, TASKS item 63) may reference beyond
+/// What the AML interpreter's object (`origins-aml`, TASKS item 63) may reference beyond
 /// [`NO_PANIC_ALLOWED`], matched by length-prefixed parts of the mangled name, for this crate
 /// alone:
 /// - the allocator's entry points (`__rust_alloc`, `__rust_dealloc`, `__rust_realloc`,
@@ -7178,22 +7178,22 @@ const NO_PANIC_AML_PARTS: &[&str] = &[
     "4core3fmt3num",
 ];
 
-/// The one library whose symbols `origin-aml`'s object may reference (TASKS item 63, B4's
-/// contract, Q11): `origin-acpi-tables`, which checks every table `Load`, `LoadTable` and
+/// The one library whose symbols `origins-aml`'s object may reference (TASKS item 63, B4's
+/// contract, Q11): `origins-acpi-tables`, which checks every table `Load`, `LoadTable` and
 /// `DataTableRegion` read. Two conditions make the allowance sound, and the check holds both:
 /// - only the symbols that library's own object defines are allowed, not those of any other
 ///   freestanding library, nor anything that library itself references;
 /// - that library passes its own no-panic check, in the same run and before this allowance is
 ///   used, so that what it defines is free of panic paths.
-const NO_PANIC_AML_LIBRARY: &str = "origin-acpi-tables";
+const NO_PANIC_AML_LIBRARY: &str = "origins-acpi-tables";
 
-/// What `origin-aml`'s object must define: the concrete instantiation and the engine's loop.
+/// What `origins-aml`'s object must define: the concrete instantiation and the engine's loop.
 const NO_PANIC_AML_REQUIRED: &[&str] = &["14no_panic_probe", "10run_frames"];
 
 /// Freestanding libraries whose object rightly holds no symbols at all: every item in them is
 /// generic, so nothing is compiled until a user instantiates it, and the no-panic check has
 /// nothing of theirs to read. Listed by name so that nothing else can pass having shown nothing.
-const NO_PANIC_NO_SYMBOLS: &[&str] = &["origin-sync"];
+const NO_PANIC_NO_SYMBOLS: &[&str] = &["origins-sync"];
 
 /// What `nm` says about `obj` for `flag`. A failing `nm` is an error, not an empty list.
 fn nm_symbols(nm: &Path, obj: &Path, flag: &str) -> Result<Vec<String>> {
@@ -7244,7 +7244,7 @@ fn no_panic_check() -> Result {
     }
     let mut defined = std::collections::HashSet::new();
     let mut referenced = Vec::new();
-    // What `origin-acpi-tables`' own object defines: all `origin-aml` may use of it (Q11).
+    // What `origins-acpi-tables`' own object defines: all `origins-aml` may use of it (Q11).
     let mut aml_library = std::collections::HashSet::new();
     for (package, obj) in &objects {
         let own = nm_symbols(&nm, obj, "--defined-only")?;
@@ -7284,7 +7284,7 @@ fn no_panic_check() -> Result {
             undefined.len()
         );
     }
-    // The library `origin-aml` may use passed above, or this run has already failed.
+    // The library `origins-aml` may use passed above, or this run has already failed.
     if !referenced.iter().any(|(p, _)| **p == NO_PANIC_AML_LIBRARY) {
         return Err(format!(
             "no-panic check: {NO_PANIC_AML_LIBRARY} was not checked, so {AML_PACKAGE} may not use it"
@@ -7507,7 +7507,7 @@ fn manifest_problems(metadata: &str) -> Result<Vec<String>> {
     Ok(problems)
 }
 
-/// What is wrong with the Loom workspace's lock file: it must hold `origin-sync` and exactly the
+/// What is wrong with the Loom workspace's lock file: it must hold `origins-sync` and exactly the
 /// approved crates, each from the approved source at its pinned checksum.
 fn model_lock_problems(lock: &str) -> Vec<String> {
     let mut problems = Vec::new();
@@ -7515,7 +7515,7 @@ fn model_lock_problems(lock: &str) -> Vec<String> {
     for package in locked_packages(lock) {
         let shown = format!("{} {}", package.name, package.version);
         match (package.source.as_deref(), package.checksum.as_deref()) {
-            (None, None) if package.name == "origin-sync" => {}
+            (None, None) if package.name == "origins-sync" => {}
             (Some(APPROVED_SOURCE), Some(checksum)) => {
                 let pinned = format!("{shown} {checksum}");
                 match APPROVED_THIRD_PARTY.iter().find(|a| **a == pinned) {
@@ -7619,7 +7619,7 @@ fn llvm_tool(name: &str) -> Result<PathBuf> {
     }
 }
 
-/// CLAUDE.md §62: a version is written by hand only in origin-version.toml. No Cargo
+/// CLAUDE.md §62: a version is written by hand only in origins-version.toml. No Cargo
 /// manifest may declare a package version, including `version.workspace = true`.
 fn manifest_version_lint() -> Result {
     let root = repo_root();
@@ -7657,13 +7657,13 @@ fn manifest_version_lint() -> Result {
         Ok(())
     } else {
         Err(format!(
-            "crate versions must come from origin-version.toml, not Cargo manifests (CLAUDE.md §62):\n{}",
+            "crate versions must come from origins-version.toml, not Cargo manifests (CLAUDE.md §62):\n{}",
             hits.join("\n")
         ))
     }
 }
 
-/// CLAUDE.md §11: Origin code compiles for the `x86_64-unknown-linux-gnu` triple only as a
+/// CLAUDE.md §11: ORIGINS code compiles for the `x86_64-unknown-linux-gnu` triple only as a
 /// code generator, so it must never ask whether its target is Linux, or Unix, or which C
 /// library it has: `target_os = "linux"`, `cfg(unix)`, `target_family` and `target_env`
 /// (`targetcfg` has the rule). Host developer tools (`developer-tools/`) run on Linux or macOS
@@ -7728,7 +7728,7 @@ fn linux_cfg_lint() -> Result {
         Ok(())
     } else {
         Err(format!(
-            "Origin code is compiled for the Linux triple only as a code generator, and must not ask whether its target is Linux or Unix (CLAUDE.md §11):\n  {}\nuse `target_os = \"none\"` for the kernel, `target_os = \"uefi\"` for the loader, or no condition at all",
+            "ORIGINS code is compiled for the Linux triple only as a code generator, and must not ask whether its target is Linux or Unix (CLAUDE.md §11):\n  {}\nuse `target_os = \"none\"` for the kernel, `target_os = \"uefi\"` for the loader, or no condition at all",
             hits.join("\n  ")
         ))
     }
@@ -7762,7 +7762,7 @@ fn collect_files(
 // ------------------------------------------------------------------ build
 
 /// Builds the EFI application with `loader`'s feature and returns the path of
-/// `origin-boot.efi`.
+/// `origins-boot.efi`.
 fn build_loader(loader: Loader) -> Result<PathBuf> {
     match loader {
         Loader::Bench => bench::build_loader(),
@@ -7807,8 +7807,8 @@ fn build_reserved_fixture() -> Result<PathBuf> {
 }
 
 /// Builds the EFI application with `feature`, or with none, into `target`, or into Cargo's own
-/// target directory, and returns the path of `origin-boot.efi`. With no feature the trust
-/// store is empty: the loader a release builds, until Origin has keys of its own.
+/// target directory, and returns the path of `origins-boot.efi`. With no feature the trust
+/// store is empty: the loader a release builds, until ORIGINS has keys of its own.
 fn build_loader_in(feature: Option<&str>, target: Option<&Path>) -> Result<PathBuf> {
     build_loader_with(feature, target, &toolchain::image_config()?)
 }
@@ -8170,7 +8170,7 @@ fn substituted(krn: &[u8]) -> Result<Vec<u8>> {
     out.get_mut(entry + 64..entry + 96)
         .ok_or("section table outside the file")?
         .copy_from_slice(&root);
-    let mut digest = origin_crypto::Sha512::new();
+    let mut digest = origins_crypto::Sha512::new();
     for range in [0..32, 112..128, 128..table_end] {
         digest.update(out.get(range).ok_or("header outside the file")?);
     }
@@ -8197,8 +8197,8 @@ struct Staged {
     nvme: PathBuf,
 }
 
-/// The firmware a boot uses: the two files `settings` name (`ORIGIN_OVMF_CODE` and
-/// `ORIGIN_OVMF_VARS`, read with the other settings), or EDK2's beside QEMU.
+/// The firmware a boot uses: the two files `settings` name (`ORIGINS_OVMF_CODE` and
+/// `ORIGINS_OVMF_VARS`, read with the other settings), or EDK2's beside QEMU.
 fn find_firmware(settings: &Settings) -> Result<Firmware> {
     let (code, vars) = match &settings.ovmf {
         Some((code, vars)) => (code.clone(), vars.clone()),
@@ -8222,7 +8222,7 @@ fn find_firmware(settings: &Settings) -> Result<Firmware> {
     for p in [&code, &vars] {
         if !p.is_file() {
             return Err(format!(
-                "firmware file not found: {} (set ORIGIN_OVMF_CODE and ORIGIN_OVMF_VARS)",
+                "firmware file not found: {} (set ORIGINS_OVMF_CODE and ORIGINS_OVMF_VARS)",
                 p.display()
             ));
         }
@@ -8254,16 +8254,16 @@ fn stage(kernel: &[u8], loader: Loader, settings: &Settings) -> Result<Staged> {
     let boot_dir = esp.join("EFI").join("BOOT");
     fs::create_dir_all(&boot_dir).map_err(|e| format!("{}: {e}", boot_dir.display()))?;
     // Where the loader looks for the Framekernel (ADR-0002 B1).
-    let origin_dir = esp.join("EFI").join("ORIGIN");
-    fs::create_dir_all(&origin_dir).map_err(|e| format!("{}: {e}", origin_dir.display()))?;
+    let origins_dir = esp.join("EFI").join("ORIGINS");
+    fs::create_dir_all(&origins_dir).map_err(|e| format!("{}: {e}", origins_dir.display()))?;
     if settings.reserved || settings.shape.is_on() {
         // TEST ONLY (TASKS items 40 and 83): the application that plants firmware-reserved
         // memory, and shapes the tables as rental B's board has them, starts first, and starts
-        // the unchanged loader from \EFI\ORIGIN\LOADER.EFI.
+        // the unchanged loader from \EFI\ORIGINS\LOADER.EFI.
         let fixture = build_reserved_fixture()?;
         fs::copy(&fixture, boot_dir.join("BOOTX64.EFI"))
             .map_err(|e| format!("copy {}: {e}", fixture.display()))?;
-        fs::copy(&efi, origin_dir.join("LOADER.EFI"))
+        fs::copy(&efi, origins_dir.join("LOADER.EFI"))
             .map_err(|e| format!("copy {}: {e}", efi.display()))?;
         let regions = if settings.reserved {
             reserved_regions(settings.iommu == Iommu::Amd)
@@ -8271,27 +8271,27 @@ fn stage(kernel: &[u8], loader: Loader, settings: &Settings) -> Result<Staged> {
             Vec::new()
         };
         let shape = match settings.shape {
-            Shape::Off => origin_test_reserved_memory::Shape::default(),
+            Shape::Off => origins_test_reserved_memory::Shape::default(),
             Shape::Rented => RENTED_SHAPE,
-            Shape::KernelRefused => origin_test_reserved_memory::Shape {
+            Shape::KernelRefused => origins_test_reserved_memory::Shape {
                 rsdp_in_ram: true,
                 ..RENTED_SHAPE
             },
-            Shape::SpcrRefused => origin_test_reserved_memory::Shape {
+            Shape::SpcrRefused => origins_test_reserved_memory::Shape {
                 spcr_in_ram: true,
-                ..origin_test_reserved_memory::Shape::default()
+                ..origins_test_reserved_memory::Shape::default()
             },
         };
         let mut config = vec![0u8; 1024];
-        let len = origin_test_reserved_memory::encode(&regions, shape, &mut config)
+        let len = origins_test_reserved_memory::encode(&regions, shape, &mut config)
             .ok_or("too many reserved regions")?;
-        fs::write(origin_dir.join("RESERVED.CFG"), &config[..len])
+        fs::write(origins_dir.join("RESERVED.CFG"), &config[..len])
             .map_err(|e| format!("write RESERVED.CFG: {e}"))?;
     } else {
         fs::copy(&efi, boot_dir.join("BOOTX64.EFI"))
             .map_err(|e| format!("copy {}: {e}", efi.display()))?;
     }
-    fs::write(origin_dir.join("KERNEL.ONBF"), kernel)
+    fs::write(origins_dir.join("KERNEL.ONBF"), kernel)
         .map_err(|e| format!("write KERNEL.ONBF: {e}"))?;
     // A fresh NVRAM copy for every boot, so no run inherits variables from an earlier one.
     let vars = work.join("ovmf-vars.fd");
@@ -8392,7 +8392,7 @@ fn qemu_command(s: &Staged, settings: &Settings) -> Result<Command> {
         .arg("-drive")
         .arg(qemu_path_arg("if=none,id=nvme0,format=raw,file=", &s.nvme)?)
         .args(["-device", &{
-            let mut device = "nvme,serial=ORIGIN0001,drive=nvme0".to_string();
+            let mut device = "nvme,serial=ORIGINS0001,drive=nvme0".to_string();
             if settings.nvme_pairs != QEMU_NVME_PAIRS {
                 device.push_str(&format!(",max_ioqpairs={}", settings.nvme_pairs));
             }
@@ -8586,15 +8586,15 @@ fn com1_last_kernel_line(com1: Option<&str>) -> String {
     };
     let text = serial::clean(com1.as_bytes());
     let last_of = |prefix: &str| text.lines().rev().find(|l| l.starts_with(prefix));
-    let last = match last_of("origin-kernel: ") {
+    let last = match last_of("origins-kernel: ") {
         Some(line) => format!("; COM1's last kernel line: {line:?}"),
         // No kernel line: what the application and the loader said last, which the firmware's
         // later text would hide (the review's T83-7).
         None => {
             let mut said = String::from("; COM1 has no kernel line");
             for (whose, prefix) in [
-                ("the application's", "origin-test-reserved: "),
-                ("the loader's", "origin-boot: "),
+                ("the application's", "origins-test-reserved: "),
+                ("the loader's", "origins-boot: "),
             ] {
                 if let Some(line) = last_of(prefix) {
                     said.push_str(&format!("; {whose} last line: {line:?}"));
@@ -8609,7 +8609,7 @@ fn com1_last_kernel_line(com1: Option<&str>) -> String {
     };
     // What the console decided about the firmware's UART, which says why a boot stayed on COM1.
     match text.lines().rev().find(|l| {
-        l.starts_with("origin-kernel: console: ")
+        l.starts_with("origins-kernel: console: ")
             && (l.contains("SPCR") || l.contains("the UART at"))
     }) {
         Some(line) if !last.contains(line) => format!("{last}; its console's UART: {line:?}"),
@@ -8823,7 +8823,7 @@ fn run_scenario(
         for line in text.lines() {
             if let Some((first, second)) = oversubscribed_fair_share(line) {
                 let cpu = line
-                    .strip_prefix("origin-kernel: scheduler: ")
+                    .strip_prefix("origins-kernel: scheduler: ")
                     .and_then(|rest| rest.split_once(':'))
                     .map_or("a processor", |(cpu, _)| cpu);
                 println!(
@@ -8934,9 +8934,9 @@ fn run_scenario(
     match verdict {
         Ok(()) => {
             for line in text.lines().filter(|l| {
-                l.starts_with("Origin OS")
-                    || l.starts_with("origin-boot:")
-                    || l.starts_with("origin-kernel:")
+                l.starts_with("ORIGINS OS")
+                    || l.starts_with("origins-boot:")
+                    || l.starts_with("origins-kernel:")
             }) {
                 println!("  | {line}");
             }
@@ -9177,25 +9177,25 @@ mod disk_scenario_tests {
         // D1: no write anywhere, and nothing that identifies the disk.
         assert!(has(
             &d1,
-            "origin-kernel: GPT: disk not shown (no mark of Origin's tests), usable blocks 34-32734, 128 entries of 128 B, 3 in use"
+            "origins-kernel: GPT: disk not shown (no mark of ORIGINS' tests), usable blocks 34-32734, 128 entries of 128 B, 3 in use"
         ));
         assert!(has(
             &d1,
-            "origin-kernel: NVMe: no mark of Origin's tests (no partition carries it): the boot proofs only read namespace 1"
+            "origins-kernel: NVMe: no mark of ORIGINS' tests (no partition carries it): the boot proofs only read namespace 1"
         ));
         assert!(has(
             &d1,
-            "origin-kernel: block cache: a 5th page evicted the LRU clean page (one read, no write-back: true); write-back not run: no mark of Origin's tests, so nothing is written"
+            "origins-kernel: block cache: a 5th page evicted the LRU clean page (one read, no write-back: true); write-back not run: no mark of ORIGINS' tests, so nothing is written"
         ));
         assert!(has(
             &d1,
-            "origin-kernel: NVMe: the boot proofs sent 0 writes and 0 flushes, as namespace 1 carries no mark of Origin's tests (no partition carries it); 0 commands refused"
+            "origins-kernel: NVMe: the boot proofs sent 0 writes and 0 flushes, as namespace 1 carries no mark of ORIGINS' tests (no partition carries it); 0 commands refused"
         ));
         for index in queue_order(&machine) {
             assert!(has(
                 &d1,
                 &format!(
-                    "origin-kernel: NVMe: {}: 32 reads through its own queue pair, 256 of 256 blocks match, its write not run (no mark of Origin's tests), ",
+                    "origins-kernel: NVMe: {}: 32 reads through its own queue pair, 256 of 256 blocks match, its write not run (no mark of ORIGINS' tests), ",
                     machine.named(index)
                 )
             ));
@@ -9209,12 +9209,12 @@ mod disk_scenario_tests {
         ));
         assert!(has(
             &d2,
-            "origin-kernel: NVMe: the boot proofs sent 2 writes and 2 flushes, which the guard let reach blocks 18432-18503 of namespace 1 alone; 1 command refused"
+            "origins-kernel: NVMe: the boot proofs sent 2 writes and 2 flushes, which the guard let reach blocks 18432-18503 of namespace 1 alone; 1 command refused"
         ));
         let verdict = d2
             .markers
             .iter()
-            .position(|m| m == "origin-kernel: boot verdict: ")
+            .position(|m| m == "origins-kernel: boot verdict: ")
             .unwrap();
         assert_eq!(d2.markers[verdict + 1], "degraded: ");
         assert_eq!(d2.markers[verdict + 3], "; failed: ");
@@ -9222,7 +9222,7 @@ mod disk_scenario_tests {
         assert!(
             !d2.markers
                 .iter()
-                .any(|m| m.starts_with("origin-kernel: block cache: "))
+                .any(|m| m.starts_with("origins-kernel: block cache: "))
         );
         assert!(!d2.failures.contains(&": NVMe failed"));
         assert!(main.failures.contains(&": NVMe failed") && d1.failures.contains(&": NVMe failed"));
@@ -9233,9 +9233,9 @@ mod disk_scenario_tests {
 
     #[test]
     fn the_serial_is_looked_for_in_the_kernel_s_lines() {
-        let printed = "origin-kernel: NVMe: controller ready: model \"QEMU NVMe Ctrl\", serial \"ORIGIN0001\", firmware \"11.1.3\"";
-        let firmware = "BdsDxe: loading Boot0002 \"UEFI QEMU NVMe Ctrl ORIGIN0001 1\"";
-        let now = "origin-kernel: NVMe: controller ready: model \"QEMU NVMe Ctrl\", firmware \"11.1.3\", 256 namespaces, MDTS 7, controller type 0x1 (an I/O controller); its serial number is not printed";
+        let printed = "origins-kernel: NVMe: controller ready: model \"QEMU NVMe Ctrl\", serial \"ORIGINS0001\", firmware \"11.1.3\"";
+        let firmware = "BdsDxe: loading Boot0002 \"UEFI QEMU NVMe Ctrl ORIGINS0001 1\"";
+        let now = "origins-kernel: NVMe: controller ready: model \"QEMU NVMe Ctrl\", firmware \"11.1.3\", 256 namespaces, MDTS 7, controller type 0x1 (an I/O controller); its serial number is not printed";
         assert_eq!(
             serial_line(&format!("{firmware}\n{now}\n{printed}\n")),
             Some(printed)
@@ -9267,10 +9267,10 @@ mod rented_scenario_tests {
         for required in [
             KERNEL_WRITES_COM2,
             TAKEN_OVER_LINE,
-            "origin-kernel: acpi: FPDT rev 1",
-            "origin-kernel: acpi: FBPT, 56 bytes: checked: 1 records",
-            "origin-kernel: acpi: S3PT, 32 bytes: checked: 1 records",
-            "origin-kernel: acpi: never lent, as the firmware changes them after boot: FACS 0x",
+            "origins-kernel: acpi: FPDT rev 1",
+            "origins-kernel: acpi: FBPT, 56 bytes: checked: 1 records",
+            "origins-kernel: acpi: S3PT, 32 bytes: checked: 1 records",
+            "origins-kernel: acpi: never lent, as the firmware changes them after boot: FACS 0x",
             "; 3 kept",
         ] {
             assert!(has(required), "{required}");
@@ -9285,19 +9285,19 @@ mod rented_scenario_tests {
             !scenario
                 .markers
                 .iter()
-                .any(|m| m.starts_with("origin-boot: "))
+                .any(|m| m.starts_with("origins-boot: "))
         );
         assert!(!has(HANDOVER_LINE));
         let at = |m: &str| scenario.markers.iter().position(|x| x == m).unwrap();
         assert!(at(KERNEL_WRITES_COM2) < at(TAKEN_OVER_LINE));
-        assert!(at(TAKEN_OVER_LINE) < at("origin-kernel: acpi: FPDT rev 1"));
-        assert!(at("origin-kernel: acpi: FPDT rev 1") < at("origin-kernel: acpi: FADT: "));
-        assert!(at("origin-kernel: acpi: FADT: ") < at("; 3 kept"));
+        assert!(at(TAKEN_OVER_LINE) < at("origins-kernel: acpi: FPDT rev 1"));
+        assert!(at("origins-kernel: acpi: FPDT rev 1") < at("origins-kernel: acpi: FADT: "));
+        assert!(at("origins-kernel: acpi: FADT: ") < at("; 3 kept"));
         let com1 = rented_firmware_markers(&settings);
         assert!(com1.iter().any(|m| m == HANDOVER_LINE));
         assert!(
             com1.iter()
-                .any(|m| m == "origin-test-reserved: starting the loader")
+                .any(|m| m == "origins-test-reserved: starting the loader")
         );
         assert!(com1.iter().any(|m| m == LOADER_NAMES_COM2));
         assert!(!com1.iter().any(|m| m == LOADER_NO_SPCR));
@@ -9324,7 +9324,7 @@ mod rented_scenario_tests {
         for kept in [
             "(#PF page fault)",
             ": scheduler failed",
-            "origin-kernel: boot refused",
+            "origins-kernel: boot refused",
         ] {
             assert!(scenario.failures.contains(&kept), "{kept}");
         }
@@ -9372,13 +9372,13 @@ mod rented_scenario_tests {
             scenario
                 .markers
                 .iter()
-                .all(|m| m.starts_with("origin-kernel: console: ")
+                .all(|m| m.starts_with("origins-kernel: console: ")
                     || m == BOOT_VERDICT
                     || m == HALT_LINE)
         );
         assert!(scenario.markers.iter().any(|m| {
             m.ends_with(" lines from a writer that cannot wait filled the UART's queue")
-                || m.starts_with("origin-kernel: console: a line took ")
+                || m.starts_with("origins-kernel: console: a line took ")
         }));
         let has = |m: &str| scenario.markers.iter().any(|x| x == m);
         assert!(has(KERNEL_WRITES_COM2));
@@ -9397,7 +9397,7 @@ mod rented_scenario_tests {
         assert!(com1.iter().any(|m| m == LOADER_NAMES_COM2));
         assert!(
             com1.iter()
-                .any(|m| m == "origin-test-reserved: the XSDT now names SPCR at 0x")
+                .any(|m| m == "origins-test-reserved: the XSDT now names SPCR at 0x")
         );
         assert!(!com1.iter().any(|m| m.contains("reserved 0x")));
     }
@@ -9405,29 +9405,29 @@ mod rented_scenario_tests {
     /// T84-4 and T84-14's checks fail on the faults they name.
     #[test]
     fn the_two_uarts_are_compared_line_by_line() {
-        let com1 = "origin-kernel: a\norigin-kernel: b\norigin-boot: x\n";
+        let com1 = "origins-kernel: a\norigins-kernel: b\norigins-boot: x\n";
         assert_eq!(
-            same_kernel_lines(com1, "origin-kernel: a\norigin-kernel: b\n", None),
+            same_kernel_lines(com1, "origins-kernel: a\norigins-kernel: b\n", None),
             Ok(())
         );
         // A line doubled, lost, or out of order on the SPCR's UART.
         for named in [
-            "origin-kernel: a\norigin-kernel: a\norigin-kernel: b\n",
-            "origin-kernel: b\n",
-            "origin-kernel: b\norigin-kernel: a\n",
+            "origins-kernel: a\norigins-kernel: a\norigins-kernel: b\n",
+            "origins-kernel: b\n",
+            "origins-kernel: b\norigins-kernel: a\n",
         ] {
             assert!(same_kernel_lines(com1, named, None).is_err(), "{named:?}");
         }
         // Up to the take-over line, then whatever follows on that UART alone.
-        let named = "origin-kernel: a\norigin-kernel: b\norigin-kernel: after\n";
+        let named = "origins-kernel: a\norigins-kernel: b\norigins-kernel: after\n";
         assert_eq!(
-            same_kernel_lines(com1, named, Some("origin-kernel: b")),
+            same_kernel_lines(com1, named, Some("origins-kernel: b")),
             Ok(())
         );
-        assert!(same_kernel_lines(com1, named, Some("origin-kernel: c")).is_err());
+        assert!(same_kernel_lines(com1, named, Some("origins-kernel: c")).is_err());
         // The ports read from the two lines.
-        let loader = "origin-boot: console: the SPCR names a UART at I/O port 0x2f8 (interface 0x0, 115200 baud): …";
-        let kernel = "origin-kernel: console: the loader named the SPCR's UART at I/O port 0x2f8 (interface 0x0): …";
+        let loader = "origins-boot: console: the SPCR names a UART at I/O port 0x2f8 (interface 0x0, 115200 baud): …";
+        let kernel = "origins-kernel: console: the loader named the SPCR's UART at I/O port 0x2f8 (interface 0x0): …";
         assert_eq!(check_same_port_named(loader, kernel), Ok(()));
         assert!(check_same_port_named(loader, &kernel.replace("0x2f8", "0x3e8")).is_err());
         assert!(check_same_port_named("", kernel).is_err());
@@ -9441,10 +9441,10 @@ mod memory_figure_tests {
     /// The four lines, as the kernel prints them (TASKS item 83's boots of 2026-11-20).
     fn boot(usable: u64, free: u64, direct: u64, numa: u64) -> String {
         format!(
-            "origin-kernel: boot info 0.7, 44 memory regions, {usable} MiB usable\n\
-             origin-kernel: frame allocator: 16761756 free frames ({free} MiB), bitmap of 528 pages at 0x100000\n\
-             origin-kernel: page tables loaded: 467 tables, {direct} MiB direct map, 502 image pages, 5067 4 KiB and 32755 2 MiB leaves; global pages true\n\
-             origin-kernel: numa: 2 nodes, 2 cpus, 4 memory ranges, {numa} MiB; consistent true\n"
+            "origins-kernel: boot info 0.7, 44 memory regions, {usable} MiB usable\n\
+             origins-kernel: frame allocator: 16761756 free frames ({free} MiB), bitmap of 528 pages at 0x100000\n\
+             origins-kernel: page tables loaded: 467 tables, {direct} MiB direct map, 502 image pages, 5067 4 KiB and 32755 2 MiB leaves; global pages true\n\
+             origins-kernel: numa: 2 nodes, 2 cpus, 4 memory ranges, {numa} MiB; consistent true\n"
         )
     }
 
@@ -9499,7 +9499,7 @@ mod memory_figure_tests {
             let e = memory_figures(&serial, 65536, 32).unwrap_err();
             assert!(e.contains(says), "{says}: {e}");
         }
-        let e = memory_figures("origin-kernel: boot info 0.7\n", 8192, 0).unwrap_err();
+        let e = memory_figures("origins-kernel: boot info 0.7\n", 8192, 0).unwrap_err();
         assert!(e.contains("does not give its figure"), "{e}");
         let e = memory_figures("", 8192, 0).unwrap_err();
         assert!(e.starts_with("no line starting"), "{e}");
@@ -9526,12 +9526,12 @@ mod com1_report_tests {
         assert_eq!(
             failed_boot_logs(
                 Capture::Com1AndScreen,
-                "origin-kernel: a\n",
+                "origins-kernel: a\n",
                 unread,
                 None,
                 &settings
             ),
-            [("serial.log", "origin-kernel: a\n".to_string())]
+            [("serial.log", "origins-kernel: a\n".to_string())]
         );
         assert_eq!(
             failed_boot_logs(Capture::SpcrUart, "u\n", b"", Some("c\n"), &settings),
@@ -9547,12 +9547,12 @@ mod com1_report_tests {
     #[test]
     fn a_screen_failure_names_the_screen_s_rows() {
         let rows = [
-            "origin-kernel: page tables: failed".to_string(),
-            "origin-kernel: boot refused: kernel page tables failed".to_string(),
+            "origins-kernel: page tables: failed".to_string(),
+            "origins-kernel: boot refused: kernel page tables failed".to_string(),
         ];
         assert_eq!(
-            screen_failure("origin-kernel: boot refused", &rows),
-            "the screen shows \"origin-kernel: boot refused\"; it showed:\norigin-kernel: page tables: failed\norigin-kernel: boot refused: kernel page tables failed"
+            screen_failure("origins-kernel: boot refused", &rows),
+            "the screen shows \"origins-kernel: boot refused\"; it showed:\norigins-kernel: page tables: failed\norigins-kernel: boot refused: kernel page tables failed"
         );
     }
 
@@ -9563,29 +9563,29 @@ mod com1_report_tests {
         assert_eq!(com1_last_kernel_line(None), "");
         assert_eq!(com1_last_kernel_line(Some("")), "; COM1 has nothing");
         assert_eq!(
-            com1_last_kernel_line(Some("BdsDxe: loading\r\norigin-boot: exiting\n")),
-            "; COM1 has no kernel line; the loader's last line: \"origin-boot: exiting\"; its last line: \"origin-boot: exiting\""
+            com1_last_kernel_line(Some("BdsDxe: loading\r\norigins-boot: exiting\n")),
+            "; COM1 has no kernel line; the loader's last line: \"origins-boot: exiting\"; its last line: \"origins-boot: exiting\""
         );
         // The application failed, and the firmware went on to other boot options.
         assert_eq!(
             com1_last_kernel_line(Some(
-                "origin-test-reserved: AllocatePages failed: EFI_OUT_OF_RESOURCES\nBdsDxe: loading Boot0003\n"
+                "origins-test-reserved: AllocatePages failed: EFI_OUT_OF_RESOURCES\nBdsDxe: loading Boot0003\n"
             )),
-            "; COM1 has no kernel line; the application's last line: \"origin-test-reserved: AllocatePages failed: EFI_OUT_OF_RESOURCES\"; its last line: \"BdsDxe: loading Boot0003\""
+            "; COM1 has no kernel line; the application's last line: \"origins-test-reserved: AllocatePages failed: EFI_OUT_OF_RESOURCES\"; its last line: \"BdsDxe: loading Boot0003\""
         );
-        let stayed = "origin-kernel: a\norigin-kernel: console: no usable ACPI SPCR table (x); the UART stays at I/O port 0x3f8\norigin-kernel: M1 entry complete; halting\n";
+        let stayed = "origins-kernel: a\norigins-kernel: console: no usable ACPI SPCR table (x); the UART stays at I/O port 0x3f8\norigins-kernel: M1 entry complete; halting\n";
         let said = com1_last_kernel_line(Some(stayed));
         assert!(
             said.starts_with(
-                "; COM1's last kernel line: \"origin-kernel: M1 entry complete; halting\""
+                "; COM1's last kernel line: \"origins-kernel: M1 entry complete; halting\""
             ),
             "{said}"
         );
         assert!(
-            said.ends_with("its console's UART: \"origin-kernel: console: no usable ACPI SPCR table (x); the UART stays at I/O port 0x3f8\""),
+            said.ends_with("its console's UART: \"origins-kernel: console: no usable ACPI SPCR table (x); the UART stays at I/O port 0x3f8\""),
             "{said}"
         );
-        let moved = "origin-kernel: console: the ACPI SPCR (revision 2, interface 0x0) names a UART at I/O port 0x2f8: moving the console there\n";
+        let moved = "origins-kernel: console: the ACPI SPCR (revision 2, interface 0x0) names a UART at I/O port 0x2f8: moving the console there\n";
         assert_eq!(
             com1_last_kernel_line(Some(moved)),
             format!("; COM1's last kernel line: {:?}", moved.trim_end())
@@ -9607,7 +9607,7 @@ mod dependency_tests {
         let lock = r#"version = 4
 
 [[package]]
-name = "origin-sync"
+name = "origins-sync"
 version = "0.0.0"
 dependencies = [
  "loom",
@@ -9623,7 +9623,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
             locked_packages(lock),
             vec![
                 LockedPackage {
-                    name: "origin-sync".to_string(),
+                    name: "origins-sync".to_string(),
                     version: "0.0.0".to_string(),
                     source: None,
                     checksum: None,
@@ -9644,7 +9644,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
     #[test]
     fn the_root_lock_may_hold_workspace_packages_only() {
-        let own = "version = 4\n\n[[package]]\nname = \"origin-sync\"\nversion = \"0.0.0\"\n";
+        let own = "version = 4\n\n[[package]]\nname = \"origins-sync\"\nversion = \"0.0.0\"\n";
         assert!(root_lock_problems(own).is_empty());
 
         let registry = format!(
@@ -9864,7 +9864,7 @@ mod gate_tests {
         assert_eq!(require_symbols("onbf-format", obj, 3), Ok(()));
         let err = require_symbols("onbf-format", obj, 0).unwrap_err();
         assert!(err.contains("nothing was checked"), "{err}");
-        assert_eq!(require_symbols("origin-sync", obj, 0), Ok(()));
+        assert_eq!(require_symbols("origins-sync", obj, 0), Ok(()));
     }
 
     /// Function `name` with `branches` branch lines of the given mnemonic and some noise.
@@ -9977,8 +9977,8 @@ mod nvme_marker_tests {
             );
         }
         let nvme = nvme_per_cpu_markers_for(&m, 67, QEMU_NVME_PAIRS);
-        assert!(nvme[1].starts_with("origin-kernel: NVMe: CPU 64 (APIC ID 256): "));
-        assert!(nvme[4].starts_with("origin-kernel: NVMe: CPU 0 (APIC ID 0): "));
+        assert!(nvme[1].starts_with("origins-kernel: NVMe: CPU 64 (APIC ID 256): "));
+        assert!(nvme[4].starts_with("origins-kernel: NVMe: CPU 0 (APIC ID 0): "));
         // A machine with no processor above 255 keeps table order.
         assert_eq!(queue_order(&dense(3)), [0, 1, 2]);
     }
@@ -10026,7 +10026,7 @@ mod nvme_marker_tests {
         assert_eq!(
             limited,
             [
-                "origin-kernel: NVMe: per-CPU queues: not proven: the controller allocated 2 submission and 2 completion queues, has 65 MSI-X vectors, and BAR 0 holds the doorbells of 1535 I/O queues; the driver keeps 2 of each"
+                "origins-kernel: NVMe: per-CPU queues: not proven: the controller allocated 2 submission and 2 completion queues, has 65 MSI-X vectors, and BAR 0 holds the doorbells of 1535 I/O queues; the driver keeps 2 of each"
             ]
         );
         // Three pairs give one processor a queue: proven again.
@@ -10050,7 +10050,7 @@ mod pit_routed_tests {
     /// The I/O APIC proof's line as the kernel prints it for `count` interrupts.
     fn line(count: &str) -> String {
         format!(
-            "origin-kernel: I/O APIC: {count} PIT interrupts routed through the I/O APIC in 207 ms"
+            "origins-kernel: I/O APIC: {count} PIT interrupts routed through the I/O APIC in 207 ms"
         )
     }
 
@@ -10071,7 +10071,7 @@ mod pit_routed_tests {
         }
         // Among a boot's other lines, the remapped proof's own count beside it.
         let boot = format!(
-            "origin-kernel: I/O APIC: id 0, 24 entries at 0xfec00000 (GSI base 0); routing the PIT's IRQ0 via GSI 2 to vector 0x41 on CPU 0\n{}\norigin-kernel: I/O APIC: remapped: 3 PIT interrupts arrived on CPU 1 (APIC ID 1) through IRTE 5 in 200 ms\n",
+            "origins-kernel: I/O APIC: id 0, 24 entries at 0xfec00000 (GSI base 0); routing the PIT's IRQ0 via GSI 2 to vector 0x41 on CPU 0\n{}\norigins-kernel: I/O APIC: remapped: 3 PIT interrupts arrived on CPU 1 (APIC ID 1) through IRTE 5 in 200 ms\n",
             line("21")
         );
         assert_eq!(pit_routed(&boot), Ok(21));
@@ -10097,15 +10097,15 @@ mod pit_routed_tests {
             format!("{}: I/O APIC failed", line("20")),
             format!("{} and more", line("20")),
             format!("x{}", line("20")),
-            "origin-kernel: I/O APIC: 20 PIT interrupts routed through the I/O APIC in "
+            "origins-kernel: I/O APIC: 20 PIT interrupts routed through the I/O APIC in "
                 .to_string(),
-            "origin-kernel: I/O APIC: 20 PIT interrupts routed through the I/O APIC in  ms"
+            "origins-kernel: I/O APIC: 20 PIT interrupts routed through the I/O APIC in  ms"
                 .to_string(),
-            "origin-kernel: I/O APIC: 20 PIT interrupts routed through the I/O APIC in 207ms"
+            "origins-kernel: I/O APIC: 20 PIT interrupts routed through the I/O APIC in 207ms"
                 .to_string(),
-            "origin-kernel: I/O APIC: 20 PIT interrupts routed through the I/O APIC in soon ms"
+            "origins-kernel: I/O APIC: 20 PIT interrupts routed through the I/O APIC in soon ms"
                 .to_string(),
-            "origin-kernel: another proof: 20 PIT interrupts routed through the I/O APIC in 207 ms"
+            "origins-kernel: another proof: 20 PIT interrupts routed through the I/O APIC in 207 ms"
                 .to_string(),
         ];
         for text in &malformed {
@@ -10116,7 +10116,7 @@ mod pit_routed_tests {
             );
         }
         // No such line at all.
-        let absent = pit_routed("origin-kernel: I/O APIC: none in the MADT\n").unwrap_err();
+        let absent = pit_routed("origins-kernel: I/O APIC: none in the MADT\n").unwrap_err();
         assert!(absent.starts_with("no line holds "), "{absent}");
         assert!(pit_routed("").is_err());
     }
@@ -10133,7 +10133,7 @@ mod pit_routed_tests {
         assert_eq!(markers.iter().filter(|m| **m == PIT_ROUTED).count(), 1);
         assert!(markers.iter().all(|m| !m.contains("20 PIT interrupts")));
         let at = markers.iter().position(|m| *m == PIT_ROUTED).unwrap();
-        let routing = "origin-kernel: I/O APIC: id 0, 24 entries at 0xfec00000 (GSI base 0); routing the PIT's IRQ0 via GSI 2 to vector 0x41 on CPU 0";
+        let routing = "origins-kernel: I/O APIC: id 0, 24 entries at 0xfec00000 (GSI base 0); routing the PIT's IRQ0 via GSI 2 to vector 0x41 on CPU 0";
         assert_eq!(markers[at - 1], routing);
 
         let window = &markers[at - 1..=at];
@@ -10159,9 +10159,9 @@ mod pit_routed_tests {
         assert!(!markers.contains(&PIT_ROUTED));
         assert!(
             markers
-                .contains(&"origin-kernel: I/O APIC: routing not proven: the 8254 is not counting")
+                .contains(&"origins-kernel: I/O APIC: routing not proven: the 8254 is not counting")
         );
-        let boot = "origin-kernel: I/O APIC: routing not proven: the 8254 is not counting on this machine (absent or gated), so there are no PIT interrupts to route\n";
+        let boot = "origins-kernel: I/O APIC: routing not proven: the 8254 is not counting on this machine (absent or gated), so there are no PIT interrupts to route\n";
         assert_eq!(counts_hold(boot, &markers), Ok(()));
         // The same text under the plain machine's markers is refused: the line is owed there.
         assert!(counts_hold(boot, &[PIT_ROUTED]).is_err());
@@ -10173,16 +10173,16 @@ mod pit_routed_tests {
     /// line that says nothing of a failure.
     #[test]
     fn the_verdict_holds_the_count_once_every_marker_is_there() {
-        let routing = "origin-kernel: I/O APIC: id 0";
-        let markers = [routing, PIT_ROUTED, "origin-kernel: IOMMU: "];
-        let failures = [": I/O APIC failed", "origin-kernel: panic:"];
+        let routing = "origins-kernel: I/O APIC: id 0";
+        let markers = [routing, PIT_ROUTED, "origins-kernel: IOMMU: "];
+        let failures = [": I/O APIC failed", "origins-kernel: panic:"];
         let boot = |count: &str, tail: &str| format!("{routing}\n{}\n{tail}", line(count));
         // The last marker has not come: no verdict yet, whatever the count.
         for count in ["19", "20", "21"] {
             let so_far = boot(count, "");
             assert_eq!(verdict_so_far(&so_far, &so_far, &failures, &markers), None);
         }
-        let whole = |count: &str| boot(count, "origin-kernel: IOMMU: DMAR\n");
+        let whole = |count: &str| boot(count, "origins-kernel: IOMMU: DMAR\n");
         for count in ["20", "21", "4000"] {
             let text = whole(count);
             assert_eq!(
@@ -10205,24 +10205,24 @@ mod pit_routed_tests {
                 "the serial output contains \": I/O APIC failed\"".to_string()
             ))
         );
-        let failed = format!("{}origin-kernel: panic: x\n", whole("21"));
+        let failed = format!("{}origins-kernel: panic: x\n", whole("21"));
         assert!(matches!(
             verdict_so_far(&failed, &failed, &failures, &markers),
-            Some(Err(e)) if e.contains("origin-kernel: panic:")
+            Some(Err(e)) if e.contains("origins-kernel: panic:")
         ));
         // A failure only in the line not yet complete is not judged: `judged` leaves it out.
         let text = whole("21");
         assert_eq!(
             verdict_so_far(
                 &text,
-                &format!("{text}origin-kernel: panic:"),
+                &format!("{text}origins-kernel: panic:"),
                 &failures,
                 &markers
             ),
             Some(Ok(()))
         );
         // A scenario without the counted marker is held to no count.
-        let plain = [routing, "origin-kernel: IOMMU: "];
+        let plain = [routing, "origins-kernel: IOMMU: "];
         let text = whole("19");
         assert_eq!(
             verdict_so_far(&text, &text, &failures, &plain),
@@ -10236,9 +10236,9 @@ mod pit_routed_tests {
     #[test]
     fn a_scenario_read_from_the_screen_holds_no_counted_marker() {
         assert!(screen_can_hold(&[PIT_ROUTED]).is_err());
-        assert!(screen_can_hold(&["origin-kernel: I/O APIC: id 0", PIT_ROUTED]).is_err());
+        assert!(screen_can_hold(&["origins-kernel: I/O APIC: id 0", PIT_ROUTED]).is_err());
         assert_eq!(
-            screen_can_hold(&["origin-kernel: sysfs: built /sys with 4 facts"]),
+            screen_can_hold(&["origins-kernel: sysfs: built /sys with 4 facts"]),
             Ok(())
         );
         assert_eq!(screen_can_hold(&[]), Ok(()));
@@ -10273,7 +10273,7 @@ mod pit_routed_tests {
         );
         assert!(source.contains("let ok = taken >= PROOF_TICKS;"));
         assert!(source.contains(
-            "\"origin-kernel: I/O APIC: {taken} PIT interrupts routed through the I/O APIC in {} ms{}\","
+            "\"origins-kernel: I/O APIC: {taken} PIT interrupts routed through the I/O APIC in {} ms{}\","
         ));
     }
 }
@@ -10285,7 +10285,7 @@ mod oversubscribed_tests {
         oversubscribed_for,
     };
 
-    const UNEVEN: &str = "origin-kernel: scheduler: CPU 0: workers 0 and 1 counted 720000 and 7273000, 27 context switches: scheduler failed";
+    const UNEVEN: &str = "origins-kernel: scheduler: CPU 0: workers 0 and 1 counted 720000 and 7273000, 27 context switches: scheduler failed";
 
     /// Review finding F9 of 2026-11-14 and decision item 308 (ADR-0013 Amendment 2): the
     /// allowance is keyed to the machines, by name, never to the host's threads.
@@ -10305,7 +10305,7 @@ mod oversubscribed_tests {
                 );
             }
             // The named machines fix their own processors (a count set with one is refused
-            // since TASKS item 61); an empty `ORIGIN_QEMU_TOPOLOGY` is the plain machine.
+            // since TASKS item 61); an empty `ORIGINS_QEMU_TOPOLOGY` is the plain machine.
             for other in [Topology::X2apic, Topology::Listed] {
                 assert!(!oversubscribed_for(Accel::Tcg, other, host), "{other:?}");
             }
@@ -10451,7 +10451,7 @@ mod oversubscribed_tests {
             !checker_forgives(&few, Accel::Tcg, true),
             "too few rounds: fails"
         );
-        let other = "origin-kernel: scheduler: workers did not exit: scheduler failed";
+        let other = "origins-kernel: scheduler: workers did not exit: scheduler failed";
         assert!(
             !checker_forgives(other, Accel::Tcg, true),
             "no other scheduler line"
@@ -10496,7 +10496,7 @@ mod tests {
     fn the_fixtures_fill_is_the_one_the_kernel_recognises() {
         for page in [0x1000, 0x1FB3_1000, 0x7A00_0000, 0xFF_FFFF_F000] {
             let planted: Vec<u8> = (0..framekernel::testfill::PAGE as u64)
-                .map(|o| origin_test_reserved_memory::fill_byte(page, o))
+                .map(|o| origins_test_reserved_memory::fill_byte(page, o))
                 .collect();
             assert!(
                 framekernel::testfill::holds_fill(page, &planted),
@@ -10504,7 +10504,7 @@ mod tests {
             );
             // What the application puts in its pages without the fill is not the fill.
             let other: Vec<u8> = (0..framekernel::testfill::PAGE as u64)
-                .map(|o| origin_test_reserved_memory::fill_byte(page + 0x10_0000, o))
+                .map(|o| origins_test_reserved_memory::fill_byte(page + 0x10_0000, o))
                 .collect();
             assert!(
                 !framekernel::testfill::holds_fill(page, &other),
@@ -10518,30 +10518,30 @@ mod tests {
     #[test]
     fn a_boot_log_naming_a_stack_window_address_is_caught() {
         let log = "\
-origin-kernel: loaded at 0xffffffff80600000 (physical 0x7e50000), span 0x13000 bytes\n\
-origin-kernel: direct map at 0xffff800000000000 and 0xffffbfffffffffff\n\
-origin-kernel: page protection: stack guard page at 0xffffc00000001000 faulted\n\
-origin-kernel: framebuffer at 0xffffe00000000000\n\
-origin-kernel: the last page 0xFFFFDFFFFFFFF000, in capitals\n\
-origin-kernel: two numbers, 0x1000 then 0xffffd8a4c0000000, in a line\n\
-origin-kernel: a long run 0xffffc00000000000123 is no address\n";
+origins-kernel: loaded at 0xffffffff80600000 (physical 0x7e50000), span 0x13000 bytes\n\
+origins-kernel: direct map at 0xffff800000000000 and 0xffffbfffffffffff\n\
+origins-kernel: page protection: stack guard page at 0xffffc00000001000 faulted\n\
+origins-kernel: framebuffer at 0xffffe00000000000\n\
+origins-kernel: the last page 0xFFFFDFFFFFFFF000, in capitals\n\
+origins-kernel: two numbers, 0x1000 then 0xffffd8a4c0000000, in a line\n\
+origins-kernel: a long run 0xffffc00000000000123 is no address\n";
         assert_eq!(
             stack_window_lines(log),
             [
-                "origin-kernel: page protection: stack guard page at 0xffffc00000001000 faulted",
-                "origin-kernel: the last page 0xFFFFDFFFFFFFF000, in capitals",
-                "origin-kernel: two numbers, 0x1000 then 0xffffd8a4c0000000, in a line",
+                "origins-kernel: page protection: stack guard page at 0xffffc00000001000 faulted",
+                "origins-kernel: the last page 0xFFFFDFFFFFFFF000, in capitals",
+                "origins-kernel: two numbers, 0x1000 then 0xffffd8a4c0000000, in a line",
             ]
         );
-        assert!(stack_window_lines("origin-kernel: 0x").is_empty());
+        assert!(stack_window_lines("origins-kernel: 0x").is_empty());
     }
 
     #[test]
     fn the_kernels_physical_base_is_read_from_its_boot_line() {
-        let line = "origin-kernel: loaded at 0xffffffff80600000 (physical 0x7e50000), span 0x13000 bytes; direct map at 0xffff800000000000 (KASLR)\n";
+        let line = "origins-kernel: loaded at 0xffffffff80600000 (physical 0x7e50000), span 0x13000 bytes; direct map at 0xffff800000000000 (KASLR)\n";
         assert_eq!(kernel_physical_base(line), Some(0x7e5_0000));
         assert_eq!(
-            kernel_physical_base("origin-kernel: loaded at somewhere\n"),
+            kernel_physical_base("origins-kernel: loaded at somewhere\n"),
             None
         );
     }
@@ -10588,7 +10588,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         let elf = elf_with(&[
             ("_ZN4core3fmt5write17h0123E", 0x1000),
             (
-                "_ZN12origin_frame5stack17STACK_REGION_BASE17h4567E",
+                "_ZN13origins_frame5stack17STACK_REGION_BASE17h4567E",
                 0x13_6008,
             ),
         ]);
@@ -10666,12 +10666,12 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
     }
 
     fn proof(cpus: u64) -> String {
-        let mut text = String::from("origin-kernel: SMP: up\n");
+        let mut text = String::from("origins-kernel: SMP: up\n");
         for k in 0..CONSOLE_LINES {
             for id in 0..cpus {
                 let letter = char::from(b'a' + (id % 26) as u8);
                 text += &format!(
-                    "origin-kernel: console: CPU {id} line {k} of {CONSOLE_LINES}: {}\n",
+                    "origins-kernel: console: CPU {id} line {k} of {CONSOLE_LINES}: {}\n",
                     letter.to_string().repeat(CONSOLE_PAYLOAD)
                 );
             }
@@ -10733,15 +10733,15 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
             .markers
             .iter()
             .filter(|m| {
-                m.starts_with("origin-kernel: I/O APIC: remapped")
-                    || m.starts_with("origin-kernel: I/O APIC: IRTE")
+                m.starts_with("origins-kernel: I/O APIC: remapped")
+                    || m.starts_with("origins-kernel: I/O APIC: IRTE")
             })
             .collect();
         assert_eq!(remapped.len(), 1);
         assert!(remapped[0].contains("not under AMD-Vi yet"));
     }
 
-    /// The QEMU options each IOMMU adds (what `ORIGIN_QEMU_IOMMU` selects is read in
+    /// The QEMU options each IOMMU adds (what `ORIGINS_QEMU_IOMMU` selects is read in
     /// `settings.rs`, and tested there).
     #[test]
     fn each_iommu_adds_its_devices() {
@@ -10767,21 +10767,21 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         };
         assert_eq!(
             tree(Topology::Smt, false, true),
-            "origin-kernel: domains: 8 processors: core, L2 4x2 [0-1|2-3|4-5|6-7]; node 2x4 [0-3|4-7]; last-level cache, package 1x8 [0-7]"
+            "origins-kernel: domains: 8 processors: core, L2 4x2 [0-1|2-3|4-5|6-7]; node 2x4 [0-3|4-7]; last-level cache, package 1x8 [0-7]"
         );
         assert_eq!(
             tree(Topology::Smt, false, false),
-            "origin-kernel: domains: 8 processors: core 4x2 [0-1|2-3|4-5|6-7]; node 2x4 [0-3|4-7]; package 1x8 [0-7]"
+            "origins-kernel: domains: 8 processors: core 4x2 [0-1|2-3|4-5|6-7]; node 2x4 [0-3|4-7]; package 1x8 [0-7]"
         );
         assert_eq!(
             tree(Topology::Packages, false, true),
-            "origin-kernel: domains: 8 processors: last-level cache, package, node 2x4 [0-3|4-7]"
+            "origins-kernel: domains: 8 processors: last-level cache, package, node 2x4 [0-3|4-7]"
         );
         // With no cache leaf (an AMD guest under QEMU's software processor) its PPTT alone gives
         // the caches (the review's R97-2).
         assert_eq!(
             tree(Topology::Packages, false, false),
-            "origin-kernel: domains: 8 processors: last-level cache, package, node 2x4 [0-3|4-7]"
+            "origins-kernel: domains: 8 processors: last-level cache, package, node 2x4 [0-3|4-7]"
         );
         // Control C2's PPTT on the SMT machine: an L3 a node, met with CPUID's L3 a package.
         let mut c2 = machine(&Settings {
@@ -10794,36 +10794,36 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         });
         assert_eq!(
             domain_tree(&c2, true, false),
-            "origin-kernel: domains: 8 processors: core, L2 4x2 [0-1|2-3|4-5|6-7]; last-level cache, node 2x4 [0-3|4-7]; package 1x8 [0-7]"
+            "origins-kernel: domains: 8 processors: core, L2 4x2 [0-1|2-3|4-5|6-7]; last-level cache, node 2x4 [0-3|4-7]; package 1x8 [0-7]"
         );
         assert_eq!(
             tree(Topology::Plain(1), false, false),
-            "origin-kernel: domains: 1 processors: core, package, node 1x1 [0]"
+            "origins-kernel: domains: 1 processors: core, package, node 1x1 [0]"
         );
         assert_eq!(
             tree(Topology::Plain(4), false, true),
-            "origin-kernel: domains: 4 processors: last-level cache, package, node 1x4 [0-3]"
+            "origins-kernel: domains: 4 processors: last-level cache, package, node 1x4 [0-3]"
         );
         // The ACPI machine names each processor's node: a node each, so no node level.
         assert_eq!(
             tree(Topology::Plain(2), true, false),
-            "origin-kernel: domains: 2 processors: package 1x2 [0-1]"
+            "origins-kernel: domains: 2 processors: package 1x2 [0-1]"
         );
         assert_eq!(
             tree(Topology::X2apic, false, false),
-            "origin-kernel: domains: 3 processors: package, node 2 groups [0|1-2]"
+            "origins-kernel: domains: 3 processors: package, node 2 groups [0|1-2]"
         );
         assert_eq!(
             tree(Topology::Sparse, false, false),
-            "origin-kernel: domains: 67 processors: package, node 2 groups [0-63|64-66]"
+            "origins-kernel: domains: 67 processors: package, node 2 groups [0-63|64-66]"
         );
         assert_eq!(
             tree(Topology::Many, false, false),
-            "origin-kernel: domains: 288 processors: package, node 2x144 [0-143|144-287]"
+            "origins-kernel: domains: 288 processors: package, node 2x144 [0-143|144-287]"
         );
         assert_eq!(
             tree(Topology::Listed, false, false),
-            "origin-kernel: domains: 2 processors: package, node 1x2 [0-1]"
+            "origins-kernel: domains: 2 processors: package, node 1x2 [0-1]"
         );
         // Leaf 1Fh shows the x2APIC machine's dies, one processor each: no die level.
         let x2apic = machine(&Settings {
@@ -10832,7 +10832,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         });
         assert_eq!(
             domain_tree(&x2apic, true, true),
-            "origin-kernel: domains: 3 processors: last-level cache, package, node 2 groups [0|1-2]"
+            "origins-kernel: domains: 3 processors: last-level cache, package, node 2 groups [0|1-2]"
         );
         assert_eq!(index_ranges(&[0, 1, 2, 5, 7, 8]), "0-2,5,7-8");
     }
@@ -10940,37 +10940,37 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         let intel = topology_markers(&sparse, true);
         assert_eq!(
             intel[0],
-            "origin-kernel: topology: layout from leaf 1Fh: thread bits 0, core bits 3, module bits 3, die bits 2, package from bit 8"
+            "origins-kernel: topology: layout from leaf 1Fh: thread bits 0, core bits 3, module bits 3, die bits 2, package from bit 8"
         );
         assert_eq!(
             intel[1],
-            "origin-kernel: topology: CPU 0 (APIC ID 0): package 0, die 0, module 0, core 0, thread 0"
+            "origins-kernel: topology: CPU 0 (APIC ID 0): package 0, die 0, module 0, core 0, thread 0"
         );
         assert_eq!(
             intel[3],
-            "origin-kernel: topology: CPU 2 (APIC ID 412): package 1, die 2, module 3, core 4, thread 0"
+            "origins-kernel: topology: CPU 2 (APIC ID 412): package 1, die 2, module 3, core 4, thread 0"
         );
         assert_eq!(
             intel[4],
-            "origin-kernel: topology: the MADT lists 150 processors: 2 packages, 6 dies, 30 modules, 150 cores, 150 threads"
+            "origins-kernel: topology: the MADT lists 150 processors: 2 packages, 6 dies, 30 modules, 150 cores, 150 threads"
         );
         assert_eq!(
             intel[7],
-            "origin-kernel: topology: 3 logical, 3 cores, 2 packages (1 threads/core, 256 logical/package); consistent true"
+            "origins-kernel: topology: 3 logical, 3 cores, 2 packages (1 threads/core, 256 logical/package); consistent true"
         );
         // Leaf 0Bh on the same machine: no dies or modules are visible.
         let amd = topology_markers(&sparse, false);
         assert_eq!(
             amd[0],
-            "origin-kernel: topology: layout from leaf 0Bh: thread bits 0, core bits 8, module bits 0, die bits 0, package from bit 8"
+            "origins-kernel: topology: layout from leaf 0Bh: thread bits 0, core bits 8, module bits 0, die bits 0, package from bit 8"
         );
         assert_eq!(
             amd[3],
-            "origin-kernel: topology: CPU 2 (APIC ID 412): package 1, die 0, module 0, core 156, thread 0"
+            "origins-kernel: topology: CPU 2 (APIC ID 412): package 1, die 0, module 0, core 156, thread 0"
         );
         assert_eq!(
             amd[4],
-            "origin-kernel: topology: the MADT lists 150 processors: 2 packages, 2 dies, 2 modules, 150 cores, 150 threads"
+            "origins-kernel: topology: the MADT lists 150 processors: 2 packages, 2 dies, 2 modules, 150 cores, 150 threads"
         );
         // A plain -smp 4 machine: one package of 4 single-thread cores.
         let plain = Machine {
@@ -10993,25 +10993,25 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         let m = topology_markers(&plain, false);
         assert_eq!(
             m[0],
-            "origin-kernel: topology: layout from leaf 0Bh: thread bits 0, core bits 2, module bits 0, die bits 0, package from bit 2"
+            "origins-kernel: topology: layout from leaf 0Bh: thread bits 0, core bits 2, module bits 0, die bits 0, package from bit 2"
         );
         assert_eq!(
             m[4],
-            "origin-kernel: topology: CPU 3 (APIC ID 3): package 0, die 0, module 0, core 3, thread 0"
+            "origins-kernel: topology: CPU 3 (APIC ID 3): package 0, die 0, module 0, core 3, thread 0"
         );
         assert_eq!(
             m[5],
-            "origin-kernel: topology: the MADT lists 4 processors: 1 packages, 1 dies, 1 modules, 4 cores, 4 threads"
+            "origins-kernel: topology: the MADT lists 4 processors: 1 packages, 1 dies, 1 modules, 4 cores, 4 threads"
         );
         assert_eq!(
             m[8],
-            "origin-kernel: topology: 4 logical, 4 cores, 1 packages (1 threads/core, 4 logical/package); consistent true"
+            "origins-kernel: topology: 4 logical, 4 cores, 1 packages (1 threads/core, 4 logical/package); consistent true"
         );
         assert!(!plain.geometry.has_extended_levels());
         assert!(sparse.geometry.has_extended_levels());
     }
 
-    /// Each accelerator's `-machine` value (which `ORIGIN_QEMU_ACCEL` selects is read in
+    /// Each accelerator's `-machine` value (which `ORIGINS_QEMU_ACCEL` selects is read in
     /// `settings.rs`, and tested there).
     #[test]
     fn each_accelerator_has_its_machine() {
@@ -11045,11 +11045,11 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
     #[test]
     fn the_pulled_phases_are_never_forgiven() {
         let failing = [
-            "origin-kernel: scheduler: thread migration: integrity, pulled: 12 threads declared for balancing, run with interrupts on, started on CPU 1 of 65 processors, 59 of them occupied, 4 left to pull (at most 4); 0 pulls by idle processors, 0 of a thread moved before, 0 asks, kicks 0 at ticks, 0 at reschedule upcalls and 0 at wake-ups or spawns, 0 moves back by the boot flow (0 refused); threads moved while they held their word 0 (not exercised); a second processor in a context 0 times, canaries changed 0 times, threads run before their state existed 0; a pull of a thread moved before: no, in 30 s; bounds since boot: held true; spawned true; ended true; occupants ended true; heap, frames and stacks back true: scheduler failed",
-            "origin-kernel: scheduler: thread migration: delivery, pulled: 12 receivers declared for balancing and one pinned sender, started on CPU 1 of 67 processors, 61 of them occupied, 4 left to pull (at most 4); 264 tokens posted, 263 taken, 1 receivers short: scheduler failed",
-            "origin-kernel: scheduler: thread migration: integrity: 8 movable threads on 4 processors, 1563 moves: scheduler failed",
-            "origin-kernel: scheduler: thread migration: delivery: 8 movable receivers and 4 pinned senders: scheduler failed",
-            "origin-kernel: scheduler: thread migration: integrity, pulled: balancing is not set up: nothing to pull: scheduler failed",
+            "origins-kernel: scheduler: thread migration: integrity, pulled: 12 threads declared for balancing, run with interrupts on, started on CPU 1 of 65 processors, 59 of them occupied, 4 left to pull (at most 4); 0 pulls by idle processors, 0 of a thread moved before, 0 asks, kicks 0 at ticks, 0 at reschedule upcalls and 0 at wake-ups or spawns, 0 moves back by the boot flow (0 refused); threads moved while they held their word 0 (not exercised); a second processor in a context 0 times, canaries changed 0 times, threads run before their state existed 0; a pull of a thread moved before: no, in 30 s; bounds since boot: held true; spawned true; ended true; occupants ended true; heap, frames and stacks back true: scheduler failed",
+            "origins-kernel: scheduler: thread migration: delivery, pulled: 12 receivers declared for balancing and one pinned sender, started on CPU 1 of 67 processors, 61 of them occupied, 4 left to pull (at most 4); 264 tokens posted, 263 taken, 1 receivers short: scheduler failed",
+            "origins-kernel: scheduler: thread migration: integrity: 8 movable threads on 4 processors, 1563 moves: scheduler failed",
+            "origins-kernel: scheduler: thread migration: delivery: 8 movable receivers and 4 pinned senders: scheduler failed",
+            "origins-kernel: scheduler: thread migration: integrity, pulled: balancing is not set up: nothing to pull: scheduler failed",
         ];
         for line in failing {
             for accel in [Accel::Tcg, Accel::Kvm] {
@@ -11065,7 +11065,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         let at = s
             .markers
             .iter()
-            .position(|x| x == "origin-kernel: scheduler: thread migration: delivery, pulled: ")
+            .position(|x| x == "origins-kernel: scheduler: thread migration: delivery, pulled: ")
             .unwrap();
         let window: Vec<&str> = s.markers[at..at + 3].iter().map(String::as_str).collect();
         assert_eq!(
@@ -11074,7 +11074,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         );
         let log = |said: &str| {
             format!(
-                "origin-kernel: scheduler: thread migration: delivery, pulled: 12 receivers declared for balancing and one pinned sender; wake-ups that crossed a pull with their token untaken {said}; bounds since boot: held true\norigin-kernel: ibpb: \n"
+                "origins-kernel: scheduler: thread migration: delivery, pulled: 12 receivers declared for balancing and one pinned sender; wake-ups that crossed a pull with their token untaken {said}; bounds since boot: held true\norigins-kernel: ibpb: \n"
             )
         };
         assert!(serial::contains_in_order(
@@ -11088,8 +11088,8 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
     }
 
     /// As the kernel printed them on a real AMD EPYC (Actions run 42547942738).
-    const KVM_NOT_PRESENT: &str = "origin-kernel: I/O APIC: IRTE 5 not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
-    const KVM_WRONG_SOURCE: &str = "origin-kernel: I/O APIC: IRTE 5 checking source ID 0xff01 instead of 0xff00: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+    const KVM_NOT_PRESENT: &str = "origins-kernel: I/O APIC: IRTE 5 not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+    const KVM_WRONG_SOURCE: &str = "origins-kernel: I/O APIC: IRTE 5 checking source ID 0xff01 instead of 0xff00: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
 
     #[test]
     fn kvm_forgives_only_the_two_lines_qemu_cannot_pass() {
@@ -11102,15 +11102,15 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
             // A fault was recorded, so QEMU did act on the entry: not this limit.
             KVM_NOT_PRESENT.replace("fault recorded: none", "fault recorded: source ID 0x0010"),
             // Every other I/O APIC proof.
-            "origin-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE 5 released: false; 0 fault(s) recorded after: I/O APIC failed".to_string(),
-            "origin-kernel: I/O APIC: remapped: 0 PIT interrupts arrived on CPU 1 (APIC ID 1) through IRTE 5 in 200 ms, 0 on other CPUs; fault recorded: none; consistent false: I/O APIC failed".to_string(),
+            "origins-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE 5 released: false; 0 fault(s) recorded after: I/O APIC failed".to_string(),
+            "origins-kernel: I/O APIC: remapped: 0 PIT interrupts arrived on CPU 1 (APIC ID 1) through IRTE 5 in 200 ms, 0 on other CPUs; fault recorded: none; consistent false: I/O APIC failed".to_string(),
         ] {
             assert!(!kvm_forgives(&line), "{line}");
         }
     }
 
     /// As the kernel printed it on an AMD EPYC 9V45 (Actions run 42555218264).
-    const KVM_TSC_STEP: &str = "origin-kernel: clock: TSC consistent across 2 processors: 261609 ordered readings, 261083 handoffs between processors, 1 backwards (worst 16 ticks): clock failed";
+    const KVM_TSC_STEP: &str = "origins-kernel: clock: TSC consistent across 2 processors: 261609 ordered readings, 261083 handoffs between processors, 1 backwards (worst 16 ticks): clock failed";
 
     #[test]
     fn kvm_forgives_only_a_rare_tiny_step_back_in_the_tsc() {
@@ -11123,7 +11123,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
             // It failed for another reason: too few handoffs, or a thread that never ended.
             KVM_TSC_STEP.replace("1 backwards (worst 16", "0 backwards (worst 0"),
             // Another clock proof.
-            "origin-kernel: clock: TSC rate 0: clock failed".to_string(),
+            "origins-kernel: clock: TSC rate 0: clock failed".to_string(),
         ] {
             assert!(!kvm_forgives(&line), "{line}");
         }
@@ -11134,7 +11134,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
     }
 
     /// As the kernel printed it on an AMD EPYC 9V45 (Actions run 42561135158).
-    const KVM_TX_UNFILLED: &str = "origin-kernel: virtio-net TX: 25 frames through 4 descriptors (buffers allocated once), 25 completions reclaimed, 4 of 4 free at the end; the ring was full 0 times and senders slept 2 times, woken by the TX-completion interrupt 2 (of 22); consistent false: virtio-net failed";
+    const KVM_TX_UNFILLED: &str = "origins-kernel: virtio-net TX: 25 frames through 4 descriptors (buffers allocated once), 25 completions reclaimed, 4 of 4 free at the end; the ring was full 0 times and senders slept 2 times, woken by the TX-completion interrupt 2 (of 22); consistent false: virtio-net failed";
 
     #[test]
     fn kvm_forgives_only_a_tx_ring_that_never_filled() {
@@ -11159,7 +11159,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
     }
 
     /// As the kernel printed it on a Xeon 8370C (Actions run 42561135174).
-    const KVM_UNEVEN_SHARE: &str = "origin-kernel: scheduler: CPU 0: workers 0 and 1 counted 1600936 and 653292, 51 context switches: scheduler failed";
+    const KVM_UNEVEN_SHARE: &str = "origins-kernel: scheduler: CPU 0: workers 0 and 1 counted 1600936 and 653292, 51 context switches: scheduler failed";
 
     #[test]
     fn kvm_forgives_only_a_moderately_uneven_share() {
@@ -11171,8 +11171,8 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
             // Too few rounds to mean anything.
             KVM_UNEVEN_SHARE.replace("51 context", "14 context"),
             // Other scheduler failures.
-            "origin-kernel: workers did not exit: scheduler failed".to_string(),
-            "origin-kernel: cannot spawn on CPU 1: scheduler failed".to_string(),
+            "origins-kernel: workers did not exit: scheduler failed".to_string(),
+            "origins-kernel: cannot spawn on CPU 1: scheduler failed".to_string(),
         ] {
             assert!(!kvm_forgives(&line), "{line}");
         }
@@ -11191,7 +11191,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
     /// without it. The phrase is the AML proof's own (`aml_proof.rs`).
     #[test]
     fn the_not_qemu_line_fails_qemu_boots_only() {
-        let line = "origin-kernel: aml: the DSDT's OEM ID \"OEMID \" and OEM table ID \"TABLEID \" are not QEMU's: the proof runs only on QEMU's own tables (ADR-0019 A3) and ran no AML; passed";
+        let line = "origins-kernel: aml: the DSDT's OEM ID \"OEMID \" and OEM table ID \"TABLEID \" are not QEMU's: the proof runs only on QEMU's own tables (ADR-0019 A3) and ran no AML; passed";
         assert!(qemu_boot_failures().iter().any(|f| line.contains(f)));
         assert!(!boot_failures().iter().any(|f| line.contains(f)));
         let proof = fs::read_to_string(repo_root().join("framekernel/src/aml_proof.rs")).unwrap();
@@ -11208,7 +11208,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         let known = format!("a\n{KVM_NOT_PRESENT}\n{KVM_WRONG_SOURCE}\nb\n");
         assert!(Accel::Tcg.judged(&known).contains(IOAPIC_FAILED));
         assert!(!Accel::Kvm.judged(&known).contains(IOAPIC_FAILED));
-        let another = format!("{known}origin-kernel: I/O APIC: x{IOAPIC_FAILED}\n");
+        let another = format!("{known}origins-kernel: I/O APIC: x{IOAPIC_FAILED}\n");
         assert!(Accel::Kvm.judged(&another).contains(IOAPIC_FAILED));
 
         let failures = boot_failures();
@@ -11254,7 +11254,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         let on_kvm = format!("{KVM_NOT_PRESENT}\n{KVM_WRONG_SOURCE}\n");
         assert!(serial::contains_in_order(&on_kvm, &window));
         let on_tcg = format!(
-            "origin-kernel: I/O APIC: IRTE 5 not present: 0 interrupts arrived in 100 ms; fault recorded: source ID 0xffff, interrupt index 5, reason 0x22 (interrupt table entry not present), from a message without a requester ID (the DMAR names 0xff00); IRTE restored, 5 interrupts arrived on {target} again: true; consistent true\n"
+            "origins-kernel: I/O APIC: IRTE 5 not present: 0 interrupts arrived in 100 ms; fault recorded: source ID 0xffff, interrupt index 5, reason 0x22 (interrupt table entry not present), from a message without a requester ID (the DMAR names 0xff00); IRTE restored, 5 interrupts arrived on {target} again: true; consistent true\n"
         );
         assert!(!serial::contains_in_order(&on_tcg, &window));
     }
@@ -11270,13 +11270,13 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         let at = s
             .markers
             .iter()
-            .position(|m| m == "origin-kernel: virtio-net TX: ")
+            .position(|m| m == "origins-kernel: virtio-net TX: ")
             .unwrap();
         assert_ne!(s.markers[at + 1], "; consistent true");
-        let boot = format!("{KVM_TX_UNFILLED}\norigin-kernel: virtio-net ping: x; consistent true");
+        let boot = format!("{KVM_TX_UNFILLED}\norigins-kernel: virtio-net ping: x; consistent true");
         let window = [
             s.markers[at].as_str(),
-            "origin-kernel: virtio-net ping: ",
+            "origins-kernel: virtio-net ping: ",
             "; consistent true",
         ];
         assert!(serial::contains_in_order(&boot, &window));
@@ -11286,7 +11286,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         let tx = other
             .markers
             .iter()
-            .position(|m| m == "origin-kernel: virtio-net TX: ")
+            .position(|m| m == "origins-kernel: virtio-net TX: ")
             .unwrap();
         other.markers[tx + 1] = "something else".to_string();
         kvm_markers(&mut other, true);
@@ -11309,7 +11309,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
                 .iter()
                 .any(|m| m.starts_with(EVEN_SHARES_LINE))
         );
-        let per_cpu = "origin-kernel: scheduler: CPU 0: workers 0 and 1 counted ";
+        let per_cpu = "origins-kernel: scheduler: CPU 0: workers 0 and 1 counted ";
         assert!(plain.markers.iter().any(|m| m == per_cpu));
 
         for vt_d in [true, false] {
@@ -11465,7 +11465,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         (0..count)
             .map(|k| {
                 format!(
-                    "origin-kernel: console: a line that cannot wait: {k}: {}\n",
+                    "origins-kernel: console: a line that cannot wait: {k}: {}\n",
                     ".".repeat(LONG_LINE_FILL)
                 )
             })
@@ -11504,7 +11504,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         let mixed = good.replacen(
             &format!(": {}", ".".repeat(LONG_LINE_FILL)),
             &format!(
-                ": {}origin-kernel: exception 3\n{}",
+                ": {}origins-kernel: exception 3\n{}",
                 ".".repeat(10),
                 ".".repeat(LONG_LINE_FILL - 10)
             ),
@@ -11534,12 +11534,12 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         );
         assert!(console_lines_intact(&mixed, 2).is_err());
         // One line lost.
-        let lost = good.replacen("origin-kernel: console: CPU 1 line 7", "x", 1);
+        let lost = good.replacen("origins-kernel: console: CPU 1 line 7", "x", 1);
         assert!(console_lines_intact(&lost, 2).is_err());
         // Two lines run together.
         let joined = good.replacen(
-            "\norigin-kernel: console: CPU 0 line 5",
-            "origin-kernel: console: CPU 0 line 5",
+            "\norigins-kernel: console: CPU 0 line 5",
+            "origins-kernel: console: CPU 0 line 5",
             1,
         );
         assert!(console_lines_intact(&joined, 2).is_err());

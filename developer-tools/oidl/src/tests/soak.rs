@@ -8,11 +8,11 @@ use crate::sema::{Input, compile};
 use crate::testing::{Rng, cases};
 use crate::{codegen, corpus, fingerprint, wire};
 
-const KERNEL: &str = include_str!("../../../../sdk/interfaces/origin.kernel.oidl");
+const KERNEL: &str = include_str!("../../../../sdk/interfaces/origins.kernel.oidl");
 const ECHO: &str = include_str!("../../tests/fixtures/echo.oidl");
 const CALLS: &str = include_str!("../../tests/fixtures/calls.oidl");
 /// The real versions file, which the kernel's definition names its version from (§9).
-const VERSIONS: &str = include_str!("../../../../origin-version.toml");
+const VERSIONS: &str = include_str!("../../../../origins-version.toml");
 
 fn render(tokens: &[lex::Spanned]) -> String {
     let mut out = String::new();

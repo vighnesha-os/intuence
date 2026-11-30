@@ -63,7 +63,7 @@ class BuildTest(unittest.TestCase):
 
     def test_committed_allowlist_only_and_crawl_graph(self):
         hostile = '<script>alert("x")</script><img src=x onerror=alert(1)>'
-        self.write("README.md", "Origin overview\n" + hostile)
+        self.write("README.md", "ORIGINS overview\n" + hostile)
         self.write("docs/a space & ü.md", "A public specification")
         self.write("unlisted.md", "not approved for publication")
         self.commit(["README.md", "docs/a space & ü.md", "removed.md"])
@@ -73,7 +73,7 @@ class BuildTest(unittest.TestCase):
         home = (self.output / "index.html").read_text()
         file_page = (self.output / "files/README.md.html").read_text()
         self.assertIn("test-verification", home)
-        self.assertIn("Origin overview", file_page)
+        self.assertIn("ORIGINS overview", file_page)
         self.assertNotIn("uncommitted local content", file_page)
         self.assertIn("&lt;script&gt;", file_page)
         self.assertFalse((self.output / "files/unlisted.md.html").exists())

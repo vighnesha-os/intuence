@@ -5,7 +5,7 @@
 //! parser must agree in both directions. An accepted block must also re-encode from the
 //! parsed view to exactly its own bytes.
 //!
-//! A failure is reproduced by its seed and case number; `ORIGIN_MUTATION_SCALE` scales the
+//! A failure is reproduced by its seed and case number; `ORIGINS_MUTATION_SCALE` scales the
 //! case counts.
 
 use crate::signature::{MAGIC, MAX_ENTRIES, Role, SignatureBlock, SignatureError, Suite};
@@ -29,7 +29,7 @@ fn statement(role: u64) -> V {
         (0, V::U(1)),
         (1, V::U(6)),
         (2, V::B(vec![0xAB; 64])),
-        (3, V::T("origin.framekernel".to_owned())),
+        (3, V::T("origins.framekernel".to_owned())),
         (4, V::T("0.1.0-dev".to_owned())),
         (5, V::U(role)),
         (6, V::U(1_794_000_000)),
@@ -168,7 +168,7 @@ fn entry_fault(e: &mut Fields, rng: &mut Rng) {
         }
         21 => {
             if let Some((_, V::M(st))) = e.iter_mut().find(|(k, _)| *k == 5) {
-                set(st, 3, V::T(format!("origin.{}", rng.below(1000))));
+                set(st, 3, V::T(format!("origins.{}", rng.below(1000))));
                 set(st, 1, V::U(rng.edge_u64()));
                 set(st, 6, V::U(rng.edge_u64()));
             }

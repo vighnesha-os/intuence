@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""An independent reference for how `origin-random` puts seeds together (ADR-0016 R5, R6).
+"""An independent reference for how `origins-random` puts seeds together (ADR-0016 R5, R6).
 
 It writes `security/random/src/testdata/seed_reference.txt`: what a generator must give after
 a scripted start, a reseed, a reseed that falls back to RDRAND, a reseed from the root and a
@@ -34,8 +34,8 @@ HmacDrbg = reference.HmacDrbg
 
 MASK = (1 << 64) - 1
 TSC = 0x1122334455667788
-ROOT_LABEL = b"Origin OS random root, 1"
-PROCESSOR_LABEL = b"Origin OS random processor, 1"
+ROOT_LABEL = b"ORIGINS OS random root, 1"
+PROCESSOR_LABEL = b"ORIGINS OS random processor, 1"
 RDSEED, RDRAND = 1, 2
 
 
@@ -133,7 +133,7 @@ def scenario_e():
 
 def render():
     lines = [
-        "# What origin-random's generators must give after scripted starts and reseeds.",
+        "# What origins-random's generators must give after scripted starts and reseeds.",
         "# Written by security/random/tools/seed_reference.py; do not edit by hand.",
         "# Lines: <name> <64 bytes of output, hex>",
     ]

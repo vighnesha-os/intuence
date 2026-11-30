@@ -1,10 +1,10 @@
-# NIST ACVP vectors: hmacDRBG, revision 1.0, for origin-crypto's known-answer tests.
+# NIST ACVP vectors: hmacDRBG, revision 1.0, for origins-crypto's known-answer tests.
 # Source: https://github.com/usnistgov/ACVP-Server commit 975de31eb83d87039ec88934fdc47d8c312b892d (v1.1.0.43),
 #   gen-val/json-files/hmacDRBG-1.0/internalProjection.json
 #   SHA-256 e448746775d602cf1e445f0d100601752fb33f29b1baad0915acd45f8f908e66, 1160048 bytes, vsId 0, isSample False.
-# Changed by Origin OS on 2026-11-10: converted from JSON to these lines by
+# Changed by ORIGINS OS on 2026-11-10: converted from JSON to these lines by
 #   security/crypto/tools/convert_kat_vectors.py, keeping only the vectors that apply to
-#   origin-crypto; hex is lower-case and the empty string is `-`. Acknowledgement to NIST
+#   origins-crypto; hex is lower-case and the empty string is `-`. Acknowledgement to NIST
 #   as the source, and NIST's notice: NOTICE.md beside this file.
 # Host-only test data; never part of the shipping runtime (CLAUDE.md §5).
 #

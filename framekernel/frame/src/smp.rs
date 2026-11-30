@@ -52,8 +52,8 @@ use core::fmt::Write;
 use core::ptr;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
 
-use origin_boot_info::{MemoryRegion, RegionKind};
-use origin_paging::{Access, PAGE};
+use origins_boot_info::{MemoryRegion, RegionKind};
+use origins_paging::{Access, PAGE};
 
 use crate::acpi::{self, Processor};
 use crate::apstart::{Handshake, Outcome, Refusal};
@@ -100,14 +100,14 @@ const ARG: u64 = 0x40;
 // The trampoline. It is assembled for TRAMPOLINE and TRAMPOLINE_DATA (0x8000 and 0x9000);
 // every address in it is a constant, so it has no relocations.
 global_asm!(
-    ".pushsection .text.origin_ap_trampoline, \"ax\", @progbits",
+    ".pushsection .text.origins_ap_trampoline, \"ax\", @progbits",
     ".balign 16",
-    ".globl origin_ap_trampoline_start",
-    ".hidden origin_ap_trampoline_start",
-    ".globl origin_ap_trampoline_end",
-    ".hidden origin_ap_trampoline_end",
+    ".globl origins_ap_trampoline_start",
+    ".hidden origins_ap_trampoline_start",
+    ".globl origins_ap_trampoline_end",
+    ".hidden origins_ap_trampoline_end",
     ".code16",
-    "origin_ap_trampoline_start:",
+    "origins_ap_trampoline_start:",
     "cli",
     "cld",
     "xorw %ax, %ax",
@@ -118,9 +118,9 @@ global_asm!(
     "movl %cr0, %eax",
     "orl $1, %eax",
     "movl %eax, %cr0",
-    "ljmp $0x08, $(origin_ap_trampoline_32 - origin_ap_trampoline_start + 0x8000)",
+    "ljmp $0x08, $(origins_ap_trampoline_32 - origins_ap_trampoline_start + 0x8000)",
     ".code32",
-    "origin_ap_trampoline_32:",
+    "origins_ap_trampoline_32:",
     "movw $0x10, %ax",
     "movw %ax, %ds",
     "movw %ax, %es",
@@ -141,9 +141,9 @@ global_asm!(
     "andl $0x9FFFFFFF, %eax",
     "orl $0x80010000, %eax",
     "movl %eax, %cr0",
-    "ljmp $0x18, $(origin_ap_trampoline_64 - origin_ap_trampoline_start + 0x8000)",
+    "ljmp $0x18, $(origins_ap_trampoline_64 - origins_ap_trampoline_start + 0x8000)",
     ".code64",
-    "origin_ap_trampoline_64:",
+    "origins_ap_trampoline_64:",
     "movw $0x10, %ax",
     "movw %ax, %ds",
     "movw %ax, %es",
@@ -157,14 +157,14 @@ global_asm!(
     "cli",
     "hlt",
     "jmp 1b",
-    "origin_ap_trampoline_end:",
+    "origins_ap_trampoline_end:",
     ".popsection",
     options(att_syntax),
 );
 
 unsafe extern "C" {
-    static origin_ap_trampoline_start: u8;
-    static origin_ap_trampoline_end: u8;
+    static origins_ap_trampoline_start: u8;
+    static origins_ap_trampoline_end: u8;
 }
 
 /// What the boot processor hands one AP, and how its start-up was settled.
@@ -284,7 +284,7 @@ pub fn start(
     else {
         let _ = writeln!(
             com1,
-            "origin-kernel: AP start-up needs the boot data and a calibrated TSC: AP start-up failed"
+            "origins-kernel: AP start-up needs the boot data and a calibrated TSC: AP start-up failed"
         );
         return online;
     };
@@ -295,7 +295,7 @@ pub fn start(
     let Some(lapic) = X2Apic::here(me) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: the local APIC is not in x2APIC mode: AP start-up failed"
+            "origins-kernel: the local APIC is not in x2APIC mode: AP start-up failed"
         );
         return online;
     };
@@ -303,7 +303,7 @@ pub fn start(
     if me.index() != CpuIndex::BOOT || CpuIndex::BOOT.apic_id() != Some(bsp) {
         let _ = writeln!(
             com1,
-            "origin-kernel: the CPU-local area names {}, not APIC ID {bsp}: AP start-up failed",
+            "origins-kernel: the CPU-local area names {}, not APIC ID {bsp}: AP start-up failed",
             me.index().named()
         );
         return online;
@@ -313,7 +313,7 @@ pub fn start(
     if STARTED.swap(true, Ordering::AcqRel) {
         let _ = writeln!(
             com1,
-            "origin-kernel: AP start-up has run already: nothing started"
+            "origins-kernel: AP start-up has run already: nothing started"
         );
         return online;
     }
@@ -330,7 +330,7 @@ pub fn start(
     let (map, disagreeing) = match discover(info.acpi_rsdp, bsp) {
         Ok(found) => found,
         Err(e) => {
-            let _ = writeln!(com1, "origin-kernel: ACPI processor discovery failed: {e}");
+            let _ = writeln!(com1, "origins-kernel: ACPI processor discovery failed: {e}");
             return online;
         }
     };
@@ -348,7 +348,7 @@ pub fn start(
     }
     let _ = write!(
         com1,
-        "origin-kernel: ACPI MADT: {} processors, {} enabled{capable} (largest APIC ID listed {}); CPU index 0 for the boot processor (APIC ID {bsp})",
+        "origins-kernel: ACPI MADT: {} processors, {} enabled{capable} (largest APIC ID listed {}); CPU index 0 for the boot processor (APIC ID {bsp})",
         map.listed(),
         map.enabled(),
         map.highest().unwrap_or(bsp),
@@ -411,7 +411,7 @@ pub fn start(
     let identity = match prepare(regions) {
         Ok(identity) => identity,
         Err(why) => {
-            let _ = writeln!(com1, "origin-kernel: AP start-up not possible: {why}");
+            let _ = writeln!(com1, "origins-kernel: AP start-up not possible: {why}");
             return online;
         }
     };
@@ -450,13 +450,13 @@ pub fn start(
                 }
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: CPU {index} (APIC ID {apic_id}) online after {micros} us: own GDT, TSS and IDT, x2APIC",
+                    "origins-kernel: CPU {index} (APIC ID {apic_id}) online after {micros} us: own GDT, TSS and IDT, x2APIC",
                 );
             }
             Err(NotStarted::NoFpuRoom(needs)) => {
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: CPU {index} (APIC ID {apic_id}): its enabled XSAVE state needs {needs} bytes, more than the kernel's {}-byte areas; parked by INIT: AP start-up failed",
+                    "origins-kernel: CPU {index} (APIC ID {apic_id}): its enabled XSAVE state needs {needs} bytes, more than the kernel's {}-byte areas; parked by INIT: AP start-up failed",
                     cpu::fpu_area_size()
                 );
             }
@@ -464,13 +464,13 @@ pub fn start(
                 no_memory += 1;
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: CPU {index} (APIC ID {apic_id}): {why}: never sent INIT, stays in firmware: AP start-up failed"
+                    "origins-kernel: CPU {index} (APIC ID {apic_id}): {why}: never sent INIT, stays in firmware: AP start-up failed"
                 );
             }
             Err(NotStarted::Failed(why)) => {
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: CPU {index} (APIC ID {apic_id}): {why}: AP start-up failed"
+                    "origins-kernel: CPU {index} (APIC ID {apic_id}): {why}: AP start-up failed"
                 );
             }
         }
@@ -481,7 +481,7 @@ pub fn start(
     if let Err(e) = code.unmap().and_then(|_| data.unmap()) {
         let _ = writeln!(
             com1,
-            "origin-kernel: trampoline mappings not removed: {e:?}: AP start-up failed"
+            "origins-kernel: trampoline mappings not removed: {e:?}: AP start-up failed"
         );
     }
     online.complete = online.count == map.started()
@@ -491,7 +491,7 @@ pub fn start(
     let leftover = vm::is_mapped(TRAMPOLINE) || vm::is_mapped(TRAMPOLINE_DATA);
     let _ = writeln!(
         com1,
-        "origin-kernel: SMP: {} of {} enabled processors online; trampoline identity pages removed {}{}",
+        "origins-kernel: SMP: {} of {} enabled processors online; trampoline identity pages removed {}{}",
         online.count,
         map.enabled(),
         !leftover,
@@ -500,7 +500,7 @@ pub fn start(
     let tried = to_start.saturating_sub(1);
     let _ = writeln!(
         com1,
-        "origin-kernel: SMP: application processors started one at a time (ADR-0008 C7, Amendment 1 D8): {tried} in {} ms, {} us each on average; {no_memory} never sent INIT for want of memory",
+        "origins-kernel: SMP: application processors started one at a time (ADR-0008 C7, Amendment 1 D8): {tried} in {} ms, {} us each on average; {no_memory} never sent INIT for want of memory",
         start_micros / 1000,
         start_micros.checked_div(tried as u64).unwrap_or(0),
     );
@@ -511,19 +511,19 @@ pub fn start(
     if bsp_guards.is_ok() && proven == expected {
         let _ = writeln!(
             com1,
-            "origin-kernel: page protection: interrupt-stack guard pages: {proven} of {expected} faulted (4 per processor)"
+            "origins-kernel: page protection: interrupt-stack guard pages: {proven} of {expected} faulted (4 per processor)"
         );
     } else {
         let _ = writeln!(
             com1,
-            "origin-kernel: page protection violated: interrupt-stack guard pages: {proven} of {expected} faulted ({})",
+            "origins-kernel: page protection violated: interrupt-stack guard pages: {proven} of {expected} faulted ({})",
             bsp_guards.err().unwrap_or("an application processor's")
         );
     }
     let holding = cpu::cpu_states_holding(online.cpus());
     let _ = writeln!(
         com1,
-        "origin-kernel: CPU state: machine checks raise #MC, x87 errors raise #MF, ring 3 has no RDPMC, FSGSBASE or SYSENTER, no debug breakpoint armed: {holding} of {} processors{}",
+        "origins-kernel: CPU state: machine checks raise #MC, x87 errors raise #MF, ring 3 has no RDPMC, FSGSBASE or SYSENTER, no debug breakpoint armed: {holding} of {} processors{}",
         online.count,
         if holding == online.count {
             ""
@@ -547,7 +547,7 @@ fn report_fpu_formats(
     let _ = match cpu::boot_fpu_format() {
         Some(boot) => write!(
             com1,
-            "origin-kernel: FPU format: the boot processor's XCR0 {:#x} and {} bytes of enabled XSAVE state, in areas of {} bytes; {alike} of {} processors alike",
+            "origins-kernel: FPU format: the boot processor's XCR0 {:#x} and {} bytes of enabled XSAVE state, in areas of {} bytes; {alike} of {} processors alike",
             boot.xcr0,
             boot.enabled_size,
             cpu::fpu_area_size(),
@@ -555,7 +555,7 @@ fn report_fpu_formats(
         ),
         None => write!(
             com1,
-            "origin-kernel: FPU format: the boot processor's was not recorded; {alike} of {} processors alike",
+            "origins-kernel: FPU format: the boot processor's was not recorded; {alike} of {} processors alike",
             online.count,
         ),
     };
@@ -599,7 +599,7 @@ fn report_bounds(
     let by_memory = map.indexed().min(room).saturating_sub(sizing.reached);
     let _ = write!(
         com1,
-        "origin-kernel: CPU indexes: {} given at discovery ({} to start, {} reserved for online-capable processors); {} per-CPU tables hold {count} each, {} bytes per index, allocated once{}; kernel stacks' region: room for {room} processors, at most {REGION_ROOM} in its reserved address space; x2APIC IDs are 32-bit, {} with the broadcast ID refused; held back: ",
+        "origins-kernel: CPU indexes: {} given at discovery ({} to start, {} reserved for online-capable processors); {} per-CPU tables hold {count} each, {} bytes per index, allocated once{}; kernel stacks' region: room for {room} processors, at most {REGION_ROOM} in its reserved address space; x2APIC IDs are 32-bit, {} with the broadcast ID refused; held back: ",
         map.indexed(),
         map.started(),
         map.reserved(),
@@ -643,7 +643,7 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 /// §27; ADR-0008 C2). A hybrid part's leaves can differ between logical processors, so each
 /// processor writes its own slot on itself ([`record_topology`]), before it reports online.
 pub(crate) static TOPOLOGY: PerCpu<crate::sync::SpinLock<Option<CpuTopology>>> = PerCpu::new(
-    "origin_frame::smp::TOPOLOGY",
+    "origins_frame::smp::TOPOLOGY",
     crate::sync::SpinLock::new(None),
     || crate::sync::SpinLock::new(None),
 );
@@ -778,8 +778,8 @@ fn prepare(regions: &[MemoryRegion]) -> Result<[vm::IdentityMapping; 2], &'stati
     if root > u64::from(u32::MAX) {
         return Err("the PML4 is above 4 GiB, out of reach of 32-bit code");
     }
-    let start = (&raw const origin_ap_trampoline_start).addr();
-    let end = (&raw const origin_ap_trampoline_end).addr();
+    let start = (&raw const origins_ap_trampoline_start).addr();
+    let end = (&raw const origins_ap_trampoline_end).addr();
     let len = end
         .checked_sub(start)
         .filter(|&l| l as u64 <= PAGE)
@@ -1062,7 +1062,7 @@ fn drill_and_report(
             let parked = d.after == 0;
             let _ = writeln!(
                 com1,
-                "origin-kernel: SMP: park drill: {} ran a counting loop from the trampoline (count {} at INIT); 10 ms after INIT, its count moved {} in {STILL_MICROS} us: parked {parked}{}",
+                "origins-kernel: SMP: park drill: {} ran a counting loop from the trampoline (count {} at INIT); 10 ms after INIT, its count moved {} in {STILL_MICROS} us: parked {parked}{}",
                 index.named(),
                 d.at_init,
                 d.after,
@@ -1077,7 +1077,7 @@ fn drill_and_report(
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: SMP: park drill: {}: {why}: AP start-up failed",
+                "origins-kernel: SMP: park drill: {}: {why}: AP start-up failed",
                 index.named()
             );
             true

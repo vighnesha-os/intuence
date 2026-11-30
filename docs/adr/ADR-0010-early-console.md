@@ -17,7 +17,7 @@ Until this ADR the kernel's only console was a 16550 at the fixed I/O port `0x3F
 
 ### E1. Boot info 0.4: a `Framebuffer` (the ABI decision; accepted by the owner on 2026-11-08)
 
-`origin-boot-info` appends one 48-byte structure at offset 128 and `size_of::<BootInfo>()` becomes 176. The version in `origin-version.toml` becomes 0.4. The kernel accepts only its own major-0 version, and the KRN manifest records it (ADR-0002 B4).
+`origins-boot-info` appends one 48-byte structure at offset 128 and `size_of::<BootInfo>()` becomes 176. The version in `origins-version.toml` becomes 0.4. The kernel accepts only its own major-0 version, and the KRN manifest records it (ADR-0002 B4).
 
 | Offset | Field | Meaning |
 |---|---|---|
@@ -28,7 +28,7 @@ Until this ADR the kernel's only console was a 16550 at the fixed I/O port `0x3F
 | 32 | `stride: u32` | bytes from one row to the next |
 | 36, 40, 44 | `red_mask`, `green_mask`, `blue_mask: u32` | the bits of a little-endian 32-bit pixel holding each channel |
 
-The pixel format is carried as masks, so the kernel sees one representation instead of the firmware's enumeration. This follows ADR-0002 B4: "the loader translates the UEFI map so the kernel never sees UEFI structures". `origin_boot_info::Framebuffer::check` is the contract and runs in both the loader and the kernel. It requires whole 32-bit pixels, a stride of at least `width * 4` that is a multiple of 4, a size that covers the visible rows, an end below 2^52, and disjoint contiguous masks of 16 bits or fewer. The loader takes whichever mode the firmware is already displaying and never calls `SetMode`: it picks the first Graphics Output handle the firmware uses as a console, else the first usable one.
+The pixel format is carried as masks, so the kernel sees one representation instead of the firmware's enumeration. This follows ADR-0002 B4: "the loader translates the UEFI map so the kernel never sees UEFI structures". `origins_boot_info::Framebuffer::check` is the contract and runs in both the loader and the kernel. It requires whole 32-bit pixels, a stride of at least `width * 4` that is a multiple of 4, a size that covers the visible rows, an end below 2^52, and disjoint contiguous masks of 16 bits or fewer. The loader takes whichever mode the firmware is already displaying and never calls `SetMode`: it picks the first Graphics Output handle the firmware uses as a console, else the first usable one.
 
 ### E2. Where the framebuffer is mapped
 
@@ -79,7 +79,7 @@ The ABI grows by one structure, and a loader built for 0.3 is incompatible, whic
 
 ## Migration consequences
 
-Boot info is at major 0, so no compatibility is promised, and every boot-info consumer is built from this tree. Nothing on disk depends on it. Accepting this ADR needs only this status line changed; a different E1 layout means updating `origin-boot-info`, the loader and the kernel in one commit.
+Boot info is at major 0, so no compatibility is promised, and every boot-info consumer is built from this tree. Nothing on disk depends on it. Accepting this ADR needs only this status line changed; a different E1 layout means updating `origins-boot-info`, the loader and the kernel in one commit.
 
 ## Threat model (§58)
 
@@ -166,7 +166,7 @@ The framebuffer mapping is kernel-only, writable and never executable, in the ke
 
 **Why.** E4 starts the console on COM1, and moves it to the SPCR's UART only after the kernel's own page tables are live. Its alternatives table turned down reading the SPCR in the loader because "early lines are replayed anyway, and the screen shows them meanwhile". Rental B is the case where neither holds (2026-11-20; `docs/research/2026-11-20-rental-b-findings.md`, on `claude/rental-b-readiness-33dcba` until it lands).
 - **The machine.** On a rented server, the operator's console is the BMC's serial-over-LAN on COM2, at port `0x2F8`. COM1 is a real 16550A that nobody watches, and the screen is not captured.
-- **What ran.** Origin's loader ran to its hand-over on all three boots. No kernel line reached the console.
+- **What ran.** ORIGINS' loader ran to its hand-over on all three boots. No kernel line reached the console.
 - **What cannot be told.** Nothing shows whether the kernel stopped before the move, refused it, or ran to its verdict on COM1.
 
 On any server whose console is not COM1, a stop before the move is invisible.
@@ -177,8 +177,8 @@ On any server whose console is not COM1, a stop before the move is invisible.
   - If the table names a 16550-compatible UART in I/O space that the parser accepts, the loader records that UART in boot info. Otherwise it records none.
   - Nothing about the SPCR ever stops the loader (E5).
 - **Boot info 0.8.** One fixed structure is appended, holding the UART's I/O port base and, when the table states them, its rate and clock.
-  - Its exact layout is TASKS item 84's. It is checked by `origin_boot_info` in both the loader and the kernel, as E1's `Framebuffer` is.
-  - The version in `origin-version.toml` becomes 0.8. The kernel accepts only its own version (ADR-0002 B4).
+  - Its exact layout is TASKS item 84's. It is checked by `origins_boot_info` in both the loader and the kernel, as E1's `Framebuffer` is.
+  - The version in `origins-version.toml` becomes 0.8. The kernel accepts only its own version (ADR-0002 B4).
   - The loader translates the table, so the kernel never sees an ACPI structure in boot info.
 - **The kernel.** From `kernel_main`'s first line, every line goes to that UART as well as to COM1, and to the screen as E3 and its amendments say, with Amendment 2's section-at-a-time sends.
   - The port is claimed as the SPCR's port is claimed today, so no driver takes it later.
@@ -193,7 +193,7 @@ On any server whose console is not COM1, a stop before the move is invisible.
 - `boot/uefi`: finding the SPCR before `ExitBootServices`.
 - The SPCR parser, moved to a crate both build.
 - `framekernel/src/console.rs` and `serial.rs`.
-- `origin-version.toml`.
+- `origins-version.toml`.
 - `developer-tools/xtask`: in a boot-console scenario whose SPCR names COM2, the kernel's first line must be on COM2.
 
 **Alternatives.**

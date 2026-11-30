@@ -170,7 +170,7 @@ fn a_program_linked_with_a_writable_code_segment_is_refused() {
     );
 }
 
-/// The userspace flags name no entry (task S4-2: they reach `origin.core` too, which has none),
+/// The userspace flags name no entry (task S4-2: they reach `origins.core` too, which has none),
 /// so a program's entry is the linker's default, `_start`. A program with no `_start` is linked
 /// all the same, with a warning and an entry of 0, and the description refuses it: the kernel
 /// never carries a program it could only start at address 0 (the review of 2026-11-13,
@@ -194,7 +194,7 @@ fn a_program_with_no_start_is_refused() {
 /// Runs `onbf-pack carried` on `elf` for the program `probe`, into `out`.
 fn carried_into(elf: &Path, out: &Path) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_onbf-pack"))
-        .args(["carried", "--name", "probe", "--variable", "ORIGIN_PROBE"])
+        .args(["carried", "--name", "probe", "--variable", "ORIGINS_PROBE"])
         .arg("--input")
         .arg(elf)
         .arg("--out")

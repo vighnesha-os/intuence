@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-11-09 |
-| For | `origin_frame::monotonic`, `framekernel/src/time.rs`, `origin_sync::floor`, and `docs/adr/ADR-0012-monotonic-clock.md` (Accepted 2026-11-09) |
+| For | `origins_frame::monotonic`, `framekernel/src/time.rs`, `origins_sync::floor`, and `docs/adr/ADR-0012-monotonic-clock.md` (Accepted 2026-11-09) |
 | Requires | CLAUDE.md §16 (research first), §68 (monotonic clock, cross-CPU time consistency), §66 (measure scaling), §74 and rule 30 (QEMU is not hardware) |
 | Method | Primary sources first: the current Intel SDM and AMD's manuals. Other kernels and hypervisors were studied through their published documentation, for concepts only; no operating-system source was opened or copied (CLAUDE.md §3). QEMU was queried and booted as the test machine. |
 
@@ -49,9 +49,9 @@ So a monotonic clock across processors cannot be obtained from the hardware by r
 
 ## 4. How others deal with this (concepts only)
 
-| System | Approach, as documented | What Origin takes from it |
+| System | Approach, as documented | What ORIGINS takes from it |
 |---|---|---|
-| Windows (M1) | Boot-time check, then TSC or a platform timer; the check is what makes the promise | A platform timer always works but costs a microsecond per read, and needs an argument for when the TSC is good enough. A finite check is the argument, and Origin's finding is a machine where a finite check passed and the machine still stepped later. |
+| Windows (M1) | Boot-time check, then TSC or a platform timer; the check is what makes the promise | A platform timer always works but costs a microsecond per read, and needs an argument for when the TSC is good enough. A finite check is the argument, and ORIGINS' finding is a machine where a finite check passed and the machine still stepped later. |
 | KVM paravirtual clock (K1, K2) | A per-boot flag says whether readings across vCPUs are monotonic | The state with the flag clear exists and has to be handled by the guest; the guest cannot assume a hypervisor's counters agree. |
 | Ordo (O1) | Measure the largest offset, treat anything within it as unordered | Needs a bound that holds for the whole boot. Neither vendor gives one, and the CI finding is a case where a measured clean boot was not a bound. |
 
@@ -76,4 +76,4 @@ So nothing outside the proof itself compares raw TSC values across processors to
 
 ## 7. The option that was not available: IA32_TSC_ADJUST
 
-Intel documents a way to move a logical processor's counter (I4) that would repair a constant offset between processors, and the Linux, Windows and Fuchsia designs I recall use it or their own equivalent; that recollection is why it was examined, and it is not evidence. Reasons it is not used yet are recorded in ADR-0012 C5. Two facts from this ledger matter most: it is not in AMD's published manuals as read (A4), and QEMU's TCG does not offer it (Q1), so code using it could not have run anywhere Origin is tested today.
+Intel documents a way to move a logical processor's counter (I4) that would repair a constant offset between processors, and the Linux, Windows and Fuchsia designs I recall use it or their own equivalent; that recollection is why it was examined, and it is not evidence. Reasons it is not used yet are recorded in ADR-0012 C5. Two facts from this ledger matter most: it is not in AMD's published manuals as read (A4), and QEMU's TCG does not offer it (Q1), so code using it could not have run anywhere ORIGINS is tested today.

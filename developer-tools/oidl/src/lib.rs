@@ -1,4 +1,4 @@
-//! `oidl`: the Origin interface language (`docs/spec/OIDL.md`, ADR-0011 N7). Host only; it is
+//! `oidl`: the ORIGINS interface language (`docs/spec/OIDL.md`, ADR-0011 N7). Host only; it is
 //! not part of the shipping OS.
 //!
 //! - [`parse`] reads one definition into a syntax tree ([`lex`] and [`ast`]), treating the file
@@ -23,7 +23,7 @@
 //! and `std`.
 //!
 //! The owner accepted the format on 2026-11-09 (`docs/spec/OIDL.md` §19, CLAUDE.md §84). Generated
-//! code is written to a directory the caller names; no Origin OS component uses it yet.
+//! code is written to a directory the caller names; no ORIGINS OS component uses it yet.
 #![forbid(unsafe_code)]
 #![cfg_attr(
     not(test),

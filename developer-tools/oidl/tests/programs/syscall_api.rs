@@ -5,11 +5,11 @@
 use std::sync::Mutex;
 
 use oidl_generated::oidl_rt as rt;
-use oidl_generated::origin_fixture_calls as f;
-use oidl_generated::origin_fixture_calls::calls::server as cs;
-use oidl_generated::origin_kernel as k;
-use oidl_generated::origin_kernel::kernel::client as kc;
-use oidl_generated::origin_kernel::kernel::server as ks;
+use oidl_generated::origins_fixture_calls as f;
+use oidl_generated::origins_fixture_calls::calls::server as cs;
+use oidl_generated::origins_kernel as k;
+use oidl_generated::origins_kernel::kernel::client as kc;
+use oidl_generated::origins_kernel::kernel::server as ks;
 
 // --- The mock kernel: the C entry points the safe client links against -------------------------
 
@@ -47,18 +47,18 @@ fn reset() {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_kernel_thread_exit(_code: u64) -> ! {
+pub extern "C" fn origins_kernel_thread_exit(_code: u64) -> ! {
     unreachable!()
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_kernel_debug_report(value: u64) -> i64 {
+pub extern "C" fn origins_kernel_debug_report(value: u64) -> i64 {
     with(|m| {
         m.calls.push(format!("debug_report {value}"));
         m.status
     })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_kernel_debug_write(text: *const u8, count: u64) -> i64 {
+pub unsafe extern "C" fn origins_kernel_debug_write(text: *const u8, count: u64) -> i64 {
     let bytes = unsafe { core::slice::from_raw_parts(text, count as usize) };
     let shown = String::from_utf8_lossy(bytes).into_owned();
     with(|m| {
@@ -67,14 +67,14 @@ pub unsafe extern "C" fn origin_kernel_debug_write(text: *const u8, count: u64) 
     })
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_kernel_handle_close(handle: u64) -> i64 {
+pub extern "C" fn origins_kernel_handle_close(handle: u64) -> i64 {
     with(|m| {
         m.calls.push(format!("handle_close {handle}"));
         m.status
     })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_kernel_handle_duplicate(handle: u64, rights: u32, out: *mut u64) -> i64 {
+pub unsafe extern "C" fn origins_kernel_handle_duplicate(handle: u64, rights: u32, out: *mut u64) -> i64 {
     with(|m| {
         m.calls.push(format!("handle_duplicate {handle} {rights}"));
         if m.status == 0 {
@@ -84,7 +84,7 @@ pub unsafe extern "C" fn origin_kernel_handle_duplicate(handle: u64, rights: u32
     })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_kernel_channel_create(out: *mut u64) -> i64 {
+pub unsafe extern "C" fn origins_kernel_channel_create(out: *mut u64) -> i64 {
     with(|m| {
         m.calls.push("channel_create".to_string());
         if m.status == 0 {
@@ -98,7 +98,7 @@ pub unsafe extern "C" fn origin_kernel_channel_create(out: *mut u64) -> i64 {
     })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_kernel_channel_write(
+pub unsafe extern "C" fn origins_kernel_channel_write(
     end: u64,
     bytes: *const u8,
     bytes_count: u64,
@@ -113,7 +113,7 @@ pub unsafe extern "C" fn origin_kernel_channel_write(
     })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_kernel_channel_read(
+pub unsafe extern "C" fn origins_kernel_channel_read(
     end: u64,
     bytes: *mut u8,
     bytes_capacity: u64,
@@ -155,7 +155,7 @@ pub unsafe extern "C" fn origin_kernel_channel_read(
     })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_kernel_wait_one(
+pub unsafe extern "C" fn origins_kernel_wait_one(
     handle: u64,
     signals: u32,
     deadline: u64,
@@ -169,7 +169,7 @@ pub unsafe extern "C" fn origin_kernel_wait_one(
     })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_kernel_event_create(out: *mut u64) -> i64 {
+pub unsafe extern "C" fn origins_kernel_event_create(out: *mut u64) -> i64 {
     with(|m| {
         m.calls.push("event_create".to_string());
         unsafe { out.write(21) };
@@ -177,14 +177,14 @@ pub unsafe extern "C" fn origin_kernel_event_create(out: *mut u64) -> i64 {
     })
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_kernel_object_signal(object: u64, clear: u32, set: u32) -> i64 {
+pub extern "C" fn origins_kernel_object_signal(object: u64, clear: u32, set: u32) -> i64 {
     with(|m| {
         m.calls.push(format!("object_signal {object} {clear} {set}"));
         m.status
     })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_kernel_port_wait(port: u64, deadline: u64, packet: *mut u8) -> i64 {
+pub unsafe extern "C" fn origins_kernel_port_wait(port: u64, deadline: u64, packet: *mut u8) -> i64 {
     with(|m| {
         m.calls.push(format!("port_wait {port} {deadline}"));
         if let Some(bytes) = m.next_packet {
@@ -194,7 +194,7 @@ pub unsafe extern "C" fn origin_kernel_port_wait(port: u64, deadline: u64, packe
     })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_kernel_clock_read(nanos: *mut u64) -> i64 {
+pub unsafe extern "C" fn origins_kernel_clock_read(nanos: *mut u64) -> i64 {
     with(|m| {
         m.calls.push("clock_read".to_string());
         unsafe { nanos.write(m.clock) };
@@ -204,15 +204,15 @@ pub unsafe extern "C" fn origin_kernel_clock_read(nanos: *mut u64) -> i64 {
 
 // The fixture's entry points. Only the records calls run here; the others exist for the link.
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_fixture_calls_scalars(_a: u8, _b: i16, _c: u32, _d: i64, _e: u8, _f: i32) -> i64 {
+pub extern "C" fn origins_fixture_calls_scalars(_a: u8, _b: i16, _c: u32, _d: i64, _e: u8, _f: i32) -> i64 {
     unreachable!()
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_fixture_calls_modes(_g: u16, _h: u64, _n: u64) -> i64 {
+pub extern "C" fn origins_fixture_calls_modes(_g: u16, _h: u64, _n: u64) -> i64 {
     unreachable!()
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_fixture_calls_buffers(
+pub extern "C" fn origins_fixture_calls_buffers(
     _text: *const u8,
     _text_count: u64,
     _data: *const u32,
@@ -223,7 +223,7 @@ pub extern "C" fn origin_fixture_calls_buffers(
     unreachable!()
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_fixture_calls_struct_io(
+pub extern "C" fn origins_fixture_calls_struct_io(
     _input: *const u8,
     _output: *mut u8,
     _buffer: *mut u8,
@@ -232,23 +232,23 @@ pub extern "C" fn origin_fixture_calls_struct_io(
     unreachable!()
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_fixture_calls_gated() -> i64 {
+pub extern "C" fn origins_fixture_calls_gated() -> i64 {
     unreachable!()
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_fixture_calls_rights(_h: u64) -> i64 {
+pub extern "C" fn origins_fixture_calls_rights(_h: u64) -> i64 {
     unreachable!()
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_fixture_calls_newer(_x: u64) -> i64 {
+pub extern "C" fn origins_fixture_calls_newer(_x: u64) -> i64 {
     unreachable!()
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_fixture_calls_unimplemented() -> i64 {
+pub extern "C" fn origins_fixture_calls_unimplemented() -> i64 {
     unreachable!()
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn origin_fixture_calls_results(
+pub extern "C" fn origins_fixture_calls_results(
     _r_bool: *mut u8,
     _r_kind: *mut i32,
     _r_mode: *mut u16,
@@ -259,7 +259,7 @@ pub extern "C" fn origin_fixture_calls_results(
     unreachable!()
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_fixture_calls_records_in(
+pub unsafe extern "C" fn origins_fixture_calls_records_in(
     input: *const u8,
     input_count: u64,
     two: *const u8,
@@ -274,7 +274,7 @@ pub unsafe extern "C" fn origin_fixture_calls_records_in(
     })
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn origin_fixture_calls_records_out(
+pub unsafe extern "C" fn origins_fixture_calls_records_out(
     output: *mut u8,
     output_capacity: u64,
     pair_out: *mut u8,
@@ -451,7 +451,7 @@ fn client_paths() {
         })
     );
     // A kind this minor does not know, or 0, is a protocol error at the client, not a value: a
-    // new kind is a new minor of origin.kernel.
+    // new kind is a new minor of origins.kernel.
     for kind in [0u32, 3] {
         packet[8..12].copy_from_slice(&kind.to_le_bytes());
         with(|m| m.next_packet = Some(packet));
@@ -599,7 +599,7 @@ fn status(outcome: cs::Outcome) -> i64 {
 /// Vectors and arrays of structs through the safe client (ADR-0005 C3): encoded and decoded
 /// field by field, each record checked, never more than the bound or the caller's slice.
 fn records() {
-    use oidl_generated::origin_fixture_calls::calls::client as fc;
+    use oidl_generated::origins_fixture_calls::calls::client as fc;
     let filler = <f::Record as rt::Fixed>::FILLER;
     reset();
     let first = f::Record { a: 0x0102_0304, m: f::Mode::READ_ONLY.union(f::Mode::FAST), k: f::Kind::Minus };

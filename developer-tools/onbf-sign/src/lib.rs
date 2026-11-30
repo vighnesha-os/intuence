@@ -1,7 +1,7 @@
 //! `onbf-sign`: Ed25519 and ML-DSA-87 **signing**, for the build host only (ONBF §7.2,
 //! CLAUDE.md §59).
 //!
-//! Origin OS itself contains verification code only. This crate holds the signing half, written
+//! ORIGINS OS itself contains verification code only. This crate holds the signing half, written
 //! from RFC 8032 and FIPS 204 for the owner's decision of 2026-11-08 (host signing in original
 //! Rust rather than through OpenSSL). It must never be linked into the OS; `cargo xtask check`
 //! enforces that.
@@ -11,14 +11,14 @@
 //!
 //! It reaches nothing of the host: every seed and ML-DSA's per-signature randomness `rnd` are
 //! arguments, which its caller fills (ADR-0011 Amendment 4, T1; `cargo xtask host-tools-gate`
-//! holds it for the forms it reads, and holds this crate's dependencies to `origin-crypto`). On
+//! holds it for the forms it reads, and holds this crate's dependencies to `origins-crypto`). On
 //! the build host that caller is `onbf-pack`'s command line or `xtask`, each
 //! reading the operating system's generator itself.
 //!
-//! Hashing reuses `origin-crypto`'s SHA-512, SHAKE128 and SHAKE256, whose state updates have no
+//! Hashing reuses `origins-crypto`'s SHA-512, SHAKE128 and SHAKE256, whose state updates have no
 //! data-dependent branches or table lookups (see that crate's documentation). Everything else
 //! is written here and shares no arithmetic with the verifiers, so a signature made by this
-//! crate that `origin-crypto` accepts is agreement between two independent implementations.
+//! crate that `origins-crypto` accepts is agreement between two independent implementations.
 //!
 //! ## Side-channel assessment (CLAUDE.md §59)
 //!
@@ -56,7 +56,7 @@
 //! use volatile writes: [`wipe`] and [`wipe_words`] overwrite buffers and pass them to
 //! `black_box`, which the compiler treats as an opaque use but does not promise to honour.
 //! Secrets are written in place, to avoid copies from returns and moves, but coverage is
-//! incomplete: `origin-crypto`'s hasher state is not wiped (see `SOURCE_PROVENANCE.md`, the
+//! incomplete: `origins-crypto`'s hasher state is not wiped (see `SOURCE_PROVENANCE.md`, the
 //! SHA-2 entry), and Rust moves leave old bytes behind. Release signing belongs in an HSM
 //! (ONBF §7.2, CLAUDE.md §60), not this crate.
 #![forbid(unsafe_code)]

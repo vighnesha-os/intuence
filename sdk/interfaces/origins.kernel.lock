@@ -1,0 +1,9 @@
+# oidl-fingerprint 2: one line per library and minor (docs/spec/OIDL.md §13)
+origins.kernel 0.0 sha256:2ced6427e47a1dbc88ede5732d5e3ed2b587ec9f4977bf5a96022e5289d16bf3
+origins.kernel 0.1 sha256:2ced6427e47a1dbc88ede5732d5e3ed2b587ec9f4977bf5a96022e5289d16bf3
+origins.kernel 0.2 sha256:f4d49cf5a38f0b8400ce680bb0a08a03cd17c2433ab6a1317087a6b289bfddff
+origins.kernel 0.3 sha256:2133dd1a76dc2269eb89b03856e198b9c65b91980779d8f0010420b91656ed85
+origins.kernel 0.4 sha256:9848574a32601d2648638247d392214a7820f50147aef7cbc9bde346ed9be367
+origins.kernel 0.5 sha256:f7b61d9ea8d817ce0aa29d4e483ee42482b4f262960d0cbc65d8261f1c14a46c
+origins.kernel 0.6 sha256:c4dc751d00d7099a3de751c8727a8adbeccbd33d0f3d1803051373c170ed95d9
+origins.kernel 0.7 sha256:c4dc751d00d7099a3de751c8727a8adbeccbd33d0f3d1803051373c170ed95d9

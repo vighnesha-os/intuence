@@ -1,0 +1,3 @@
+# oidl-fingerprint 2: one line per library and minor (docs/spec/OIDL.md §13)
+origins.directory 0.0 sha256:c2879896a957f39ab029ed7866f47f98e86f61927ab7f72d8d2176db45806e0e
+origins.directory 0.1 sha256:c2879896a957f39ab029ed7866f47f98e86f61927ab7f72d8d2176db45806e0e

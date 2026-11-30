@@ -35,8 +35,8 @@ unsafe fn char16_len(s: *const u16) -> usize {
     n
 }
 
-/// "Origin" as UCS-2, NUL-terminated.
-static NAME: [u16; 7] = [0x4F, 0x72, 0x69, 0x67, 0x69, 0x6E, 0];
+/// "ORIGINS" as UCS-2, NUL-terminated.
+static NAME: [u16; 8] = [0x4F, 0x52, 0x49, 0x47, 0x49, 0x4E, 0x53, 0];
 
 /// UEFI entry point. Returns `EFI_SUCCESS` (0) when the length is computed correctly.
 #[unsafe(no_mangle)]
@@ -44,5 +44,5 @@ pub extern "efiapi" fn efi_main(_image: *mut c_void, _system_table: *mut c_void)
     let p = core::hint::black_box(NAME.as_ptr());
     // SAFETY: `NAME` is a static array ending in a 0 terminator.
     let len = unsafe { char16_len(p) };
-    if len == 6 { 0 } else { 1 }
+    if len == 7 { 0 } else { 1 }
 }

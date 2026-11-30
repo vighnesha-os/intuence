@@ -1,7 +1,7 @@
 //! The kernel's thread records (ADR-0020 S1; TASKS item 92): every thread's state, from its spawn
 //! to its reap, in a record of its own, which names it to the wait queues and ports
 //! (`sched::ThreadRef`) and through which a wake-up finds it wherever it runs. The record, the
-//! block and that wake-up are `origin_sync::threads`; this module says what a record holds here,
+//! block and that wake-up are `origins_sync::threads`; this module says what a record holds here,
 //! and keeps one block of records per processor.
 //!
 //! **Numbers.** Record `index` of processor `cpu`'s block is number `cpu` × [`PER_CPU`] +
@@ -42,12 +42,12 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use origin_frame::objref::ObjectRef;
-use origin_frame::percpu::PerCpu;
-use origin_frame::stack::{FpuArea, GuardedStack};
-use origin_frame::sync::SpinLock;
-use origin_frame::sync::exits::Mark;
-use origin_frame::sync::threads::{Block, Empty, Record, take_from_any};
+use origins_frame::objref::ObjectRef;
+use origins_frame::percpu::PerCpu;
+use origins_frame::stack::{FpuArea, GuardedStack};
+use origins_frame::sync::SpinLock;
+use origins_frame::sync::exits::Mark;
+use origins_frame::sync::threads::{Block, Empty, Record, take_from_any};
 
 use crate::cpu::{CpuIndex, ThisCpu, without_interrupts};
 use crate::process::UserContext;
@@ -61,7 +61,7 @@ const _: () = assert!(
     "a block holds a record for every thread its run queue and zombie list can hold, and a spawn's"
 );
 
-// A record's location names its slot in 16 bits (`origin_sync::threads::Location`).
+// A record's location names its slot in 16 bits (`origins_sync::threads::Location`).
 const _: () = assert!(CAPACITY <= u16::MAX as usize, "a slot fits a location");
 
 // A record is two 64-byte lines, as TASKS item 92 measured it: its pin count (TASKS item 93), its
@@ -263,7 +263,7 @@ pub(crate) fn number_of(record: &Record<State>) -> Option<u32> {
 }
 
 /// A record for a new thread on processor `cpu`, from that processor's block or, if it is used up,
-/// from the next block round that has one (`origin_sync::threads::take_from_any`; TASKS item 96),
+/// from the next block round that has one (`origins_sync::threads::take_from_any`; TASKS item 96),
 /// given its next generation (`Block::take`), and resolved for its run-queue slot ([`Placed`]).
 /// `None` if no block holds a free record (the review's R92-18).
 pub(crate) fn take(cpu: CpuIndex) -> Option<Placed> {

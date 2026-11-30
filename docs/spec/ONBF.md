@@ -1,4 +1,4 @@
-# Origin Native Binary Format (ONBF)
+# ORIGINS Native Binary Format (ONBF)
 
 | | |
 |---|---|
@@ -18,7 +18,7 @@ The keywords MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
 ## 1. What ONBF is
 
-ONBF is **one** binary container: one parser, one integrity scheme and one signature scheme for every native Origin artifact. Each artifact kind is a **profile** of the container.
+ONBF is **one** binary container: one parser, one integrity scheme and one signature scheme for every native ORIGINS artifact. Each artifact kind is a **profile** of the container.
 
 | ID | Profile | Extension | What it is | How it lives on disk |
 |---|---|---|---|---|
@@ -27,7 +27,7 @@ ONBF is **one** binary container: one parser, one integrity scheme and one signa
 | 3 | APP | `.oapp` | Sealed, read-only application image (executables + resources) | Stored as-is; **never extracted** |
 | 4 | PKG | `.osi` | Signed installer: one or more APP/LIB/DRV payloads plus install-screen text | Unpacked into the blob store, then discarded |
 | 5 | DRV | `.od` | Driver package: driver binary, device-match rules, firmware, privileges | Stored in the driver store |
-| 6 | KRN | `.onbf` | Framekernel image, loaded by the Origin boot loader | Part of the system deployment |
+| 6 | KRN | `.onbf` | Framekernel image, loaded by the ORIGINS boot loader | Part of the system deployment |
 | 7 | SYS | `.onbf` | Signed unified release manifest (CLAUDE.md §62–63) | Part of the system deployment |
 | 8 | SYM | `.osym` | Detached debug symbols, keyed by build ID; never installed on user machines | Symbol server |
 
@@ -44,14 +44,14 @@ Everything in ONBF is 64-bit x86-64. There is no 32-bit path and no foreign-form
 | # | Decision | Chosen | Where it shows in this spec |
 |---|---|---|---|
 | D1 | `.ose` payload | **Native ONBF segments.** ELF64 exists only as linker output on the build host. | §6.1.2: `onbf-pack` converts it; the loader never parses ELF |
-| D2 | Third-party drivers | **User mode only.** Kernel-mode drivers are first-party, built from Origin source in the unified release. | §6.4, §8.4 |
+| D2 | Third-party drivers | **User mode only.** Kernel-mode drivers are first-party, built from ORIGINS source in the unified release. | §6.4, §8.4 |
 | D3 | Signature algorithms | **Hybrid Ed25519 + ML-DSA-65.** Root, kernel and release keys use Ed25519 + ML-DSA-87. Both signatures must verify. | §7.1, §7.2 |
-| D4 | Who may publish | **Open, in tiers.** Registration is free. Unverified apps need consent and are always sandboxed. Drivers always need Origin attestation. | §7.5, §7.7 |
+| D4 | Who may publish | **Open, in tiers.** Registration is free. Unverified apps need consent and are always sandboxed. Drivers always need ORIGINS attestation. | §7.5, §7.7 |
 | D5 | Platform scope | **64-bit only.** No Windows `.exe` or `.msi` support, and no 32-bit support of any kind. There is no foreign-format handler. | ONBF-R11, §4.2 `arch` |
 
 The full alternatives, evidence and trade-offs are in ADR-0001. The Appendix B defaults are approved.
 
-Still open, for the M1 boot ADR: the boot trust anchor (signing under Microsoft UEFI CA 2023, or Origin keys enrolled in firmware). ONBF does not depend on it (§8.1).
+Still open, for the M1 boot ADR: the boot trust anchor (signing under Microsoft UEFI CA 2023, or ORIGINS keys enrolled in firmware). ONBF does not depend on it (§8.1).
 
 ---
 
@@ -64,7 +64,7 @@ Still open, for the M1 boot ADR: the boot trust anchor (signing under Microsoft 
 - **ONBF-R5 W^X always.** No mapping and no section is ever both writable and executable.
 - **ONBF-R6 One valid reading.** Reserved fields MUST be zero. Unknown REQUIRED sections are rejected. Trailing or unreferenced bytes are rejected. Non-canonical encodings are rejected. Two correct parsers therefore can never disagree about a file.
 - **ONBF-R7 No compiler layouts.** Parsers decode every field explicitly from byte slices: no `transmute`, no casting of untrusted bytes to structs (CLAUDE.md §42). A boolean that crosses an ABI or IPC boundary is a `u8` checked to be 0 or 1. Any other value in a Rust `bool` is undefined behaviour, and the Rust 1.99.1 FFI-bool regression (R2) shows how fragile this boundary is.
-- **ONBF-R8 Separate versions.** The container version, Origin userspace ABI version, driver ABI version, manifest schema version and product release version are independent numbers (CLAUDE.md §63).
+- **ONBF-R8 Separate versions.** The container version, ORIGINS userspace ABI version, driver ABI version, manifest schema version and product release version are independent numbers (CLAUDE.md §63).
 - **ONBF-R9 Reproducible.** Signed content contains no build timestamps and no host paths. Tables are sorted and encodings deterministic. The same inputs produce bit-identical output (CLAUDE.md §60, §75).
 - **ONBF-R10 Bounded.** Every count, size and nesting depth has a hard limit (Appendix A). Parsing is O(input) with no recursion on untrusted depth.
 - **ONBF-R11 64-bit only (D5).**
@@ -176,7 +176,7 @@ The manifest is a constrained **deterministic CBOR** profile: RFC 8949 "core det
 - **Identifiers** (app IDs, paths) MUST be NFC-normalized UTF-8.
 - **Limits:** depth ≤ 16, ≤ 65,536 items per container, text ≤ 64 KiB, manifest ≤ 1 MiB.
 
-Developers write a TOML source manifest (`origin.toml`). The host tool `onbf-pack` compiles it to OCBOR-1, so no device-side code ever parses TOML. Integer key numbers are assigned when `onbf-format` is implemented (an open item in ADR-0001). The field lists below are normative in content.
+Developers write a TOML source manifest (`origins.toml`). The host tool `onbf-pack` compiles it to OCBOR-1, so no device-side code ever parses TOML. Integer key numbers are assigned when `onbf-format` is implemented (an open item in ADR-0001). The field lists below are normative in content.
 
 ---
 
@@ -186,7 +186,7 @@ Developers write a TOML source manifest (`origin.toml`). The host tool `onbf-pac
 
 **Image descriptor (manifest):**
 
-- `abi` = Origin userspace ABI `{major, minor}` (CLAUDE.md §42)
+- `abi` = ORIGINS userspace ABI `{major, minor}` (CLAUDE.md §42)
 - `kind` = exe | lib
 - `entry` RVA (exe only)
 - `image_span` ≤ 2 GiB, which keeps the x86-64 small code model valid
@@ -216,15 +216,15 @@ Developers write a TOML source manifest (`origin.toml`). The host tool `onbf-pac
 
 - Imports are `{dep_index, symbol, min_abi_minor, slot_rva}`, bound eagerly at load: full RELRO, no lazy PLT.
 - Exports are sorted by name: `{name, rva, kind, since_abi_minor}`.
-- A missing symbol fails the launch with a typed error that the shell shows as "needs Origin version X". It never crashes later.
+- A missing symbol fails the launch with a typed error that the shell shows as "needs ORIGINS version X". It never crashes later.
 
-**Syscalls are not ABI.** System-call numbers are private to a release. The only stable binary interface is the C ABI of the Origin system libraries (`origin.core` and the SDK libraries; CLAUDE.md §49). The kernel accepts system calls only from `origin.core`'s code range (syscall-origin pinning).
+**Syscalls are not ABI.** System-call numbers are private to a release. The only stable binary interface is the C ABI of the ORIGINS system libraries (`origins.core` and the SDK libraries; CLAUDE.md §49). The kernel accepts system calls only from `origins.core`'s code range (syscall-origin pinning).
 
 #### 6.1.1 TLS and unwinding
 - x86-64 thread pointer in FS. Static TLS for executables and system libraries; descriptor-based TLS for plugins. The details belong to the user-ABI ADR (CLAUDE.md §42).
-- All Origin code is built with `-C force-frame-pointers=yes`, so crash stacks and profiling work without unwinding.
+- All ORIGINS code is built with `-C force-frame-pointers=yes`, so crash stacks and profiling work without unwinding.
 - UNWIND sections carry DWARF CFI for runtimes that unwind.
-- Until the Origin `std` port exists, userspace Rust uses `panic=abort`: stable `no_std` cannot define an unwinding personality (research note, T4).
+- Until the ORIGINS `std` port exists, userspace Rust uses `panic=abort`: stable `no_std` cannot define an unwinding personality (research note, T4).
 
 #### 6.1.2 Conversion from linker output (`onbf-pack`, D1)
 Input: an ELF64 x86-64 `ET_DYN` (PIE) produced by `rust-lld`.
@@ -236,7 +236,7 @@ Input: an ELF64 x86-64 `ET_DYN` (PIE) produced by `rust-lld`.
 - text relocations
 - any relocation type other than RELATIVE, GLOB_DAT, JUMP_SLOT (converted to eager binding) and the TLS types allowed by the ABI ADR
 - non-empty `.init_array`, `.fini_array` or `.preinit_array` (v1 has no static constructors)
-- an undefined symbol not exported by a declared Origin library
+- an undefined symbol not exported by a declared ORIGINS library
 - an image span over 2 GiB
 - an unknown dynamic tag
 
@@ -274,7 +274,7 @@ Determinism test: the same ELF and the same manifest must produce byte-identical
 - `launch` policy
 - `update` source (repository ID + channel)
 - `data_schema` version
-- `requires` (minimum Origin ABI and release; ISA; GPU/NPU features)
+- `requires` (minimum ORIGINS ABI and release; ISA; GPU/NPU features)
 - `privacy` declarations
 
 The publisher name shown anywhere in the UI comes **only** from the verified certificate, never from the manifest.
@@ -294,7 +294,7 @@ An `.oapp` can be run straight from Downloads without installing (the "Try" acti
 - package `id`, `version`
 - `payloads[]`, each {profile, id, version, Merkle root, content_size, required/optional, ISA variant}
 - `scope` (user | system)
-- `depends` (minimum Origin ABI and release; runtime packs by id and version range; no arbitrary app-to-app graphs)
+- `depends` (minimum ORIGINS ABI and release; runtime packs by id and version range; no arbitrary app-to-app graphs)
 - `disk_space` upper bound
 - localized `title`, `summary`, `release_notes`; optional `license` text, shown before installing
 - `replaces` / `upgrade_from`
@@ -309,7 +309,7 @@ A bare `.oapp` that the user opens is handled as a PKG with one payload.
 - `id`, `version`
 - `driver_abi` {major, minor}
 - `class`: user-mode, or built-in (first-party only, per D2)
-- `match[]`, with deterministic precedence (exact device > subsystem > class; vendor > Origin generic; then highest version):
+- `match[]`, with deterministic precedence (exact device > subsystem > class; vendor > ORIGINS generic; then highest version):
   - PCI vendor/device/subsystem/class/revision
   - USB VID/PID/bcdDevice/class/subclass/protocol/interface
   - ACPI `_HID`/`_CID`
@@ -381,13 +381,13 @@ Ed25519 uses RFC 8032 verification with strict canonical-encoding checks, so the
 | Suite | Use | Public key | Signature |
 |---|---|---|---|
 | OSS-1: Ed25519 + ML-DSA-65 | publishers, notary, driver attestation | 32 + 1,952 B | 64 + 3,309 B |
-| OSS-1R: Ed25519 + ML-DSA-87 | Origin root, kernel and release keys | 32 + 2,592 B | 64 + 4,627 B |
+| OSS-1R: Ed25519 + ML-DSA-87 | ORIGINS root, kernel and release keys | 32 + 2,592 B | 64 + 4,627 B |
 
 - **Hashes:** SHA-512 for content digests, SHA-256 for Merkle trees, SHAKE-128/256 inside ML-DSA (R7–R9).
-- **Verification only:** Origin OS contains verification code only. Verification handles only public data, so it has no secret-dependent timing to defend. It is implemented originally from FIPS 180-4, FIPS 202, FIPS 204 and RFC 8032, with known-answer tests and differential tests (CLAUDE.md §59).
-- **Signing:** happens in Origin's release infrastructure (HSM) and in host developer tools.
+- **Verification only:** ORIGINS OS contains verification code only. Verification handles only public data, so it has no secret-dependent timing to defend. It is implemented originally from FIPS 180-4, FIPS 202, FIPS 204 and RFC 8032, with known-answer tests and differential tests (CLAUDE.md §59).
+- **Signing:** happens in ORIGINS' release infrastructure (HSM) and in host developer tools.
 
-### 7.3 Origin Key Certificates (no X.509 in the package path)
+### 7.3 ORIGINS Key Certificates (no X.509 in the package path)
 
 An OKC is an OCBOR map, signed by its issuer with both algorithms:
 
@@ -398,7 +398,7 @@ ASN.1/X.509 parsing never runs in the package trust path. X.509 remains only whe
 ### 7.4 Hierarchy
 
 ```text
-Origin Root (offline, k-of-n, OSS-1R)
+ORIGINS Root (offline, k-of-n, OSS-1R)
  ├─ Kernel CA ─────────────── origin-kernel keys
  ├─ Release CA ────────────── origin-release keys (threshold)
  ├─ Driver Attestation CA ─── origin-driver-attest keys
@@ -434,8 +434,8 @@ Root rotation uses TUF-style chained root metadata: each new root is signed by a
 | Tier | How a publisher gets it | What its software may do |
 |---|---|---|
 | Verified | Free registration. The Publisher CA checks identity; the certificate binds the publisher's ID namespace. | Everything its capabilities declare, through the normal install sheet |
-| Notarized | Verified, plus an Origin notary counter-signature after automated checks | The same, with the "Notarized" badge |
-| Unverified | A self-generated key with no Origin certificate | Installs only after an explicit consent screen, per-user scope only. Always sandboxed: no system services, drivers, extension handlers or `codegen.jit`. Updates must be signed by the same key, which is pinned at first install. |
+| Notarized | Verified, plus an ORIGINS notary counter-signature after automated checks | The same, with the "Notarized" badge |
+| Unverified | A self-generated key with no ORIGINS certificate | Installs only after an explicit consent screen, per-user scope only. Always sandboxed: no system services, drivers, extension handlers or `codegen.jit`. Updates must be signed by the same key, which is pinned at first install. |
 
 Drivers (`.od`) are never accepted from the Unverified tier, and they always need the origin-driver-attest signature. Tier policy is signed data, so it can be tightened or relaxed without changing the format.
 
@@ -447,15 +447,15 @@ Drivers (`.od`) are never accepted from the Unverified tier, and they always nee
 
 ```text
 UEFI firmware (Secure Boot db)
-  └─ verifies ─ Origin Boot Loader (PE32+, Authenticode; signer decided in the boot ADR)
-        └─ verifies ─ KRN (origin-kernel) and SYS (origin-release), using Origin roots compiled into the loader
+  └─ verifies ─ ORIGINS Boot Loader (PE32+, Authenticode; signer decided in the boot ADR)
+        └─ verifies ─ KRN (origin-kernel) and SYS (origin-release), using ORIGINS roots compiled into the loader
               ├─ checks the anti-rollback security version
               ├─ measures KRN and SYS digests into OS-designated TPM PCRs
               └─ passes boot info + SYS root ─ Framekernel
                     └─ Package Service verifies apps and drivers against the trust store
 ```
 
-The first link stays classical (RSA/SHA-256 Authenticode) until firmware supports post-quantum algorithms. Every link Origin controls uses the D3 suite.
+The first link stays classical (RSA/SHA-256 Authenticode) until firmware supports post-quantum algorithms. Every link ORIGINS controls uses the D3 suite.
 
 Microsoft's 2011 Secure Boot CAs expired in June and October 2026. Third-party loaders are now signed under Microsoft UEFI CA 2023, which requires an annual independent security audit. Secured-core PCs may not trust that CA by default (R5). This is why the signer is a boot-ADR decision.
 
@@ -488,7 +488,7 @@ The shell asks the Loader Service (through the SDK) to launch an app. The Loader
 
 Startup cost is mapping only: no extraction, no decompression and no copying, because installed images are uncompressed and 4 KiB aligned.
 
-**Until the Loader Service exists** (decision item 197, 2026-11-12; ADR-0011 Amendment 2, L1): the first-party programs of ADR-0011 N14 step 4 are carried inside the KRN image, which its signature covers, and described by a table the build writes into the kernel. The kernel's launch path places each at a random base, applies its relative relocations, binds its imports from `origin.core` and makes them read-only, then starts it. No ONBF image is parsed at run time. The steps above become the Loader Service's when it exists (M6).
+**Until the Loader Service exists** (decision item 197, 2026-11-12; ADR-0011 Amendment 2, L1): the first-party programs of ADR-0011 N14 step 4 are carried inside the KRN image, which its signature covers, and described by a table the build writes into the kernel. The kernel's launch path places each at a random base, applies its relative relocations, binds its imports from `origins.core` and makes them read-only, then starts it. No ONBF image is parsed at run time. The steps above become the Loader Service's when it exists (M6).
 
 ### 8.4 Driver hosting (Device Service, user mode)
 
@@ -538,7 +538,7 @@ If power is lost during staging, the staging area is garbage-collected at next b
 
 ### 9.2 What replaces installer scripts
 
-| Windows installers do this with code | Origin does it declaratively |
+| Windows installers do this with code | ORIGINS does it declaratively |
 |---|---|
 | Registry keys, file associations, protocols | `file_types` and `url_schemes` in the manifest |
 | Services and scheduled tasks | `entry_points` with restart and power policy |
@@ -562,7 +562,7 @@ If power is lost during staging, the staging area is garbage-collected at next b
 
 ## 10. Native GUI surfaces (SDK-first, CLAUDE.md §48)
 
-All of these are first-party Origin UI apps. Each calls typed SDK services and never a CLI:
+All of these are first-party ORIGINS UI apps. Each calls typed SDK services and never a CLI:
 - **Install sheet:**
   - icon, name, verified publisher badge (Verified / Notarized / Unverified)
   - version, size
@@ -584,10 +584,10 @@ All of these are first-party Origin UI apps. Each calls typed SDK services and n
 - **Security:** the publishers you allowed, revoked items, integrity events.
 
 Typed APIs, sketched:
-- `origin::install`: `inspect`, `begin`, `progress`, `cancel`, `commit`, `uninstall`, `rollback`, `repair`
-- `origin::apps`: `list`, `info`, `permissions`, `set_permission`
-- `origin::devices`: `tree`, `driver_info`, `restart_driver`, `rollback_driver`
-- `origin::updates`: `check`, `plan`, `apply`, `schedule`
+- `origins::install`: `inspect`, `begin`, `progress`, `cancel`, `commit`, `uninstall`, `rollback`, `repair`
+- `origins::apps`: `list`, `info`, `permissions`, `set_permission`
+- `origins::devices`: `tree`, `driver_info`, `restart_driver`, `rollback_driver`
+- `origins::updates`: `check`, `plan`, `apply`, `schedule`
 
 ---
 
@@ -595,12 +595,12 @@ Typed APIs, sketched:
 
 The Windows facts below come from Microsoft's own documentation as of November 2026 (research note R17–R20). Microsoft has not announced a "Windows 12"; the newest release is Windows 11 26H2 (R20). The comparison is therefore with Windows 11.
 
-| Area | Windows 11 today (sourced) | Origin with ONBF |
+| Area | Windows 11 today (sourced) | ORIGINS with ONBF |
 |---|---|---|
 | Install-time code | MSI custom actions can run elevated. Microsoft's PowerShell team is leaving MSI because custom actions and scripts cause inconsistent behaviour (R17). | No install-time code at all (ONBF-R3) |
 | Number of formats | WinGet has to handle EXE, MSI, WiX, Burn, Inno, Nullsoft, MSIX, ZIP and portable installers (R17) | One container family, one verifier |
 | Modern packaging | MSIX cannot carry drivers, per-user services or in-process shell extensions (R17) | One `.osi` carries apps, libraries, services, out-of-process extensions and drivers in one signed transaction |
-| Kernel drivers | Microsoft must sign them through its Dev Portal, which requires an EV certificate. Trust in legacy cross-signed drivers is being removed from April 2026 (R18). | Third-party code never runs in the kernel (D2). Drivers run in user mode, confined by the IOMMU, with Origin attestation. |
+| Kernel drivers | Microsoft must sign them through its Dev Portal, which requires an EV certificate. Trust in legacy cross-signed drivers is being removed from April 2026 (R18). | Third-party code never runs in the kernel (D2). Drivers run in user mode, confined by the IOMMU, with ORIGINS attestation. |
 | Driver failures | A third-party kernel component can stop the whole machine, as in the July 2024 CrowdStrike outage. Microsoft's 2026 Driver Quality Initiative now moves third-party kernel drivers to user mode or Microsoft class drivers (R18). | A crashed driver is restarted. The kernel never panics because of it (§8.4). |
 | Code integrity | Memory integrity (HVCI) is on by default only for clean installs on compatible hardware. The vulnerable-driver blocklist is not guaranteed to block every driver (R18). | Every executable page is verified against a signed Merkle root, on every machine, all the time (ONBF-R2, R4) |
 | Publisher trust | No OV or EV certificate bypasses SmartScreen reputation (R17) | Free publisher registration. The tier (Verified / Notarized / Unverified) is shown plainly (D4). |
@@ -617,13 +617,13 @@ The Windows facts below come from Microsoft's own documentation as of November 2
 |---|---|---|---|---|
 | `onbf-format`: header, sections, OCBOR-1, signature block | `runtime/onbf/` (new shared dir) | `no_std`, no alloc | `forbid` | M0–M2, host-testable (§84 step 13) |
 | `onbf-merkle` | `runtime/onbf/` | `no_std` | `forbid` | M0–M2 |
-| `origin-crypto`: SHA-2, SHA-3/SHAKE, Ed25519 verify, ML-DSA verify | `security/crypto/` | `no_std` | only in one reviewed SIMD module | M0–M2 |
+| `origins-crypto`: SHA-2, SHA-3/SHAKE, Ed25519 verify, ML-DSA verify | `security/crypto/` | `no_std` | only in one reviewed SIMD module | M0–M2 |
 | `onbf-pack`, `onbf-sign`, `onbf-inspect` | `developer-tools/` | host, `std` | `forbid` | M6–M7 |
-| Loader Service and linker | `runtime/ose/`, `runtime/linker/` | Origin userspace | as needed, documented | M6 |
-| Package Service | `services/packages/` | Origin userspace | — | M7 |
-| Driver store and Device Service | `services/devices/` | Origin userspace | — | M7, M10 |
+| Loader Service and linker | `runtime/ose/`, `runtime/linker/` | ORIGINS userspace | as needed, documented | M6 |
+| Package Service | `services/packages/` | ORIGINS userspace | — | M7 |
+| Driver store and Device Service | `services/devices/` | ORIGINS userspace | — | M7, M10 |
 
-The boot loader uses `onbf-format`, `onbf-merkle` and `origin-crypto` to verify KRN and SYS by the end of M1–M2, so the boot chain is never "temporarily unsigned" in release builds.
+The boot loader uses `onbf-format`, `onbf-merkle` and `origins-crypto` to verify KRN and SYS by the end of M1–M2, so the boot chain is never "temporarily unsigned" in release builds.
 
 Parser contract for `onbf-format`:
 - no panics: `deny(clippy::panic, unwrap_used, indexing_slicing, arithmetic_side_effects)`
@@ -631,12 +631,12 @@ Parser contract for `onbf-format`:
 - typed errors
 - no partial results
 
-Host developer tools MAY use approved crates (CLAUDE.md §5). If the tools later ship on Origin itself, those crates must be replaced with original code.
+Host developer tools MAY use approved crates (CLAUDE.md §5). If the tools later ship on ORIGINS itself, those crates must be replaced with original code.
 
 ## 13. Test obligations (exit criteria for M6/M7)
 
 1. **Known-answer tests:** RFC 8032 (Ed25519), NIST ACVP (ML-DSA), FIPS 180-4 / FIPS 202 vectors, and Wycheproof Ed25519 edge cases.
-2. **Differential tests:** `origin-crypto` against reference implementations, on the host only. Round-trip property tests: pack → parse → pack is byte-identical.
+2. **Differential tests:** `origins-crypto` against reference implementations, on the host only. Round-trip property tests: pack → parse → pack is byte-identical.
 3. **Structure-aware fuzzing** of the header, section table, OCBOR-1, signature block and IMAGE_FS. Fuzz tooling that needs nightly runs only in an isolated host test path (CLAUDE.md §12).
 4. **Malicious corpus**, each case rejected with the right error:
    - overlapping or misaligned sections; counts beyond limits; integer overflow; truncation; trailing data
@@ -678,12 +678,12 @@ Host developer tools MAY use approved crates (CLAUDE.md §5). If the tools later
 1. ONBF is the umbrella format; the 8 profiles are in §1, with `.osl` added for shared libraries.
 2. The Framekernel image and the release manifest use ONBF profiles (KRN, SYS).
 3. Manifest encoding is OCBOR-1, compiled from a TOML source.
-4. No X.509/ASN.1 in the package trust path; Origin Key Certificates instead.
+4. No X.509/ASN.1 in the package trust path; ORIGINS Key Certificates instead.
 5. Merkle-SHA256-4K for all mapped content; SHA-512 for content digests.
 6. zstd (decompression only, original code from RFC 8878) for transport; installed images are uncompressed.
 7. `x86-64-v3` ISA baseline; shadow stack on by default; IBT reserved until stable `rustc` supports it.
-8. Frame pointers on everywhere; `panic=abort` in userspace until the Origin `std` port.
+8. Frame pointers on everywhere; `panic=abort` in userspace until the ORIGINS `std` port.
 9. Eager binding and full RELRO; no lazy PLT; no static constructors in ABI v1.
-10. System calls private to each release; only `origin.core` is a stable ABI; syscall-origin pinning.
+10. System calls private to each release; only `origins.core` is a stable ABI; syscall-origin pinning.
 11. No downgrade except to the locally retained previous version.
 12. `.oapp` can run without installing ("Try").

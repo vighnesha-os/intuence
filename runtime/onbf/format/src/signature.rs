@@ -8,7 +8,7 @@
 //! non-empty printable ASCII, which is trivially NFC (errata O1). The
 //! cryptographic checks
 //! (the content digest, both signatures over [`Statement::bytes`] with the role's context
-//! string, the certificate chain) belong to the verifier, which uses `origin-crypto`.
+//! string, the certificate chain) belong to the verifier, which uses `origins-crypto`.
 //!
 //! ```text
 //! SignatureBlock = "ONBFSIG1" ‖ le32 version = 1 ‖ le32 entry_count (1–8) ‖ Entry*
@@ -34,11 +34,11 @@ pub enum Role {
     Publisher = 1,
     /// A notary.
     Notary = 2,
-    /// Origin's attestation of a third-party driver.
+    /// ORIGINS' attestation of a third-party driver.
     DriverAttest = 3,
-    /// Origin's kernel signing key.
+    /// ORIGINS' kernel signing key.
     Kernel = 4,
-    /// Origin's release signing key.
+    /// ORIGINS' release signing key.
     Release = 5,
 }
 
@@ -67,7 +67,7 @@ impl Role {
         }
     }
 
-    /// The suite this role must use (§7.2): Origin's kernel and release keys use OSS-1R,
+    /// The suite this role must use (§7.2): ORIGINS' kernel and release keys use OSS-1R,
     /// everyone else OSS-1.
     pub const fn suite(self) -> Suite {
         match self {

@@ -12,7 +12,7 @@
 ## 1. What this is
 
 ONBF has two parsers:
-- the first is `onbf-format`, with `onbf-merkle`, `onbf-verify` and `origin-crypto`;
+- the first is `onbf-format`, with `onbf-merkle`, `onbf-verify` and `origins-crypto`;
 - the second is `onbf-second`, written from the four specification documents by a session that never read the first.
 
 Each side **renders** what it makes of an input as text in the form below. The comparator (`tests/onbf-nversion/compare`) requires the two renderings to be identical. Two correct parsers can never disagree about a file (ONBF-R6). In practice a difference is one of three things:
@@ -32,7 +32,7 @@ Each entry of `tests/onbf-nversion/known-disagreements` records which of the thr
 **The adapter renders what the first implementation does.**
 - It never adds a check to match this document, and never drops one.
 - Where the first implementation makes a check this document does not list, or lacks one it does, the comparison shows the difference. That is its purpose.
-- The adapter may compute what a rendering needs and the first implementation does not return, such as a SHA-256 of bytes the first implementation accepted. It does so with the first implementation's own code (`origin-crypto`).
+- The adapter may compute what a rendering needs and the first implementation does not return, such as a SHA-256 of bytes the first implementation accepted. It does so with the first implementation's own code (`origins-crypto`).
 - Where the first implementation cannot make a stage's checks apart from another stage's, the stage is `unimplemented` (§3.1), and only in the cases §3.3 lists. The adapter's author tells the coordinating session which stages those are, and why.
 
 ## 2. The interface
@@ -213,7 +213,7 @@ An unsigned image renders `sigblock none`. Otherwise the block is `file[signatur
   - `version` is text matching SemVer 2.0.0's grammar. *(Reading A6.)*
   - `role` equals the entry's `role`; `claimed_signing_time` is an unsigned integer.
 - B6. **Image modes only:** a KRN block has exactly one entry, with role 4 (V2).
-- B7. No signature is verified, on either side: that is `origin-crypto`'s work (§13 items 1–2). This stage renders what the block *says*.
+- B7. No signature is verified, on either side: that is `origins-crypto`'s work (§13 items 1–2). This stage renders what the block *says*.
 
 **Rendered on `ok`:**
 

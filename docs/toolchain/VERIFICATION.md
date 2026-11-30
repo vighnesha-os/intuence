@@ -143,23 +143,23 @@ PE: mz=4d5a pe_offset=120 signature=50450000 machine=6486 optional_magic=0b02 su
 
 ```text
 objects in the loader's library: 1
-origin_boot_uefi-f423d4c5b66e6798.origin_boot_uefi.53bef814f9477525-cgu.0.rcgu.o:
-00000000 T _RNvNtCs7bMe39j7wgH_16origin_boot_uefi4uefi10char16_len
+origins_boot_uefi-f423d4c5b66e6798.origins_boot_uefi.53bef814f9477525-cgu.0.rcgu.o:
+00000000 T _RNvNtCs7bMe39j7wgH_17origins_boot_uefi4uefi10char16_len
          U wcslen
 Disassembly of section .text:
-0000000000000000 <_RNvNtCs7bMe39j7wgH_16origin_boot_uefi4uefi10char16_len>:
+0000000000000000 <_RNvNtCs7bMe39j7wgH_17origins_boot_uefi4uefi10char16_len>:
        0:      	pushq	%rbp
        1:      	movq	%rsp, %rbp
        4:      	popq	%rbp
-       5:      	jmp	0xa <_RNvNtCs7bMe39j7wgH_16origin_boot_uefi4uefi10char16_len+0xa>
+       5:      	jmp	0xa <_RNvNtCs7bMe39j7wgH_17origins_boot_uefi4uefi10char16_len+0xa>
 		0000000000000006:  IMAGE_REL_AMD64_REL32	wcslen
 
 ```
 
-### PASS: §10 wcslen: the loader links with that call in its library (origin-boot.efi, PE32+ x86-64 EFI application) (#163614)
+### PASS: §10 wcslen: the loader links with that call in its library (origins-boot.efi, PE32+ x86-64 EFI application) (#163614)
 
 ```text
-cargo build --locked --release --target x86_64-unknown-uefi --package origin-boot-uefi --bin origin-boot
+cargo build --locked --release --target x86_64-unknown-uefi --package origins-boot-uefi --bin origins-boot
 PE: mz=4d5a pe_offset=120 signature=50450000 machine=6486 optional_magic=0b02 subsystem=0a00
 
 ```
@@ -304,17 +304,17 @@ crates, from tests/fuzz/Cargo.lock:
   onbf-format 0.0.0
   onbf-merkle 0.0.0
   onbf-verify 0.0.0
-  origin-acpi-tables 0.0.0
-  origin-aml 0.0.0
-  origin-boot-info 0.0.0
-  origin-boot-uefi 0.0.0
-  origin-crypto 0.0.0
-  origin-fuzz 0.0.0
-  origin-fuzz-harness 0.0.0
-  origin-paging 0.0.0
-  origin-random 0.0.0
-  origin-spcr 0.0.0
-  origin-version 0.0.0
+  origins-acpi-tables 0.0.0
+  origins-aml 0.0.0
+  origins-boot-info 0.0.0
+  origins-boot-uefi 0.0.0
+  origins-crypto 0.0.0
+  origins-fuzz 0.0.0
+  origins-fuzz-harness 0.0.0
+  origins-paging 0.0.0
+  origins-random 0.0.0
+  origins-spcr 0.0.0
+  origins-version 0.0.0
   r-efi 6.0.0
   shlex 2.0.1
 build, exit code 0: 33 compiler command lines, 26 with sancov-module, 0 with a -Z flag

@@ -9,12 +9,12 @@
 //! 8 GiB of content costs one path per case (plus a zeroed buffer of the MERKLE section's
 //! length). Small trees are built whole, to check `build` and `root` as well.
 //!
-//! A failure is reproduced by its seed and case number; `ORIGIN_MUTATION_SCALE` scales the
+//! A failure is reproduced by its seed and case number; `ORIGINS_MUTATION_SCALE` scales the
 //! case counts.
 
 use std::collections::HashSet;
 
-use origin_crypto::Sha256;
+use origins_crypto::Sha256;
 
 use crate::testing::{Reached, Rng, cases, mutate};
 use crate::*;

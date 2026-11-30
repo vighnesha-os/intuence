@@ -13,12 +13,12 @@
 //! those pages into a new process, each with its final permissions, before its first thread
 //! exists.
 //!
-//! A program reaches the kernel only through `origin.core` ([`crate::core_image`]; ADR-0011
+//! A program reaches the kernel only through `origins.core` ([`crate::core_image`]; ADR-0011
 //! Amendment 2, L3; task S4-2). The build links it against that library and records each of its
 //! imports: a slot in its read-only-after-relocation data, and which export goes there. The
 //! launch path writes the export's address into the slot, in the process's own mapping of
-//! `origin.core`, before the first thread exists; the program's bytes hold no call number and
-//! no offset of `origin.core`.
+//! `origins.core`, before the first thread exists; the program's bytes hold no call number and
+//! no offset of `origins.core`.
 //!
 //! Where programs go is the kernel's own layout until the Loader Service decides it (M6), and is
 //! not an interface: every base and every stack at a random page of `[PROGRAM_LOW,
@@ -74,20 +74,20 @@ pub struct Import {
     /// The slot's offset from the program's base: the launch path writes the export's address
     /// into the 8 bytes there.
     pub slot: u64,
-    /// Which export of `origin.core`: its place in [`CoreImage::exports`].
+    /// Which export of `origins.core`: its place in [`CoreImage::exports`].
     pub export: usize,
     /// That export's name, as the linker's relocation named it: [`check`] refuses an import
     /// whose place names another (the independent review of 2026-11-13, finding K6).
     pub symbol: &'static str,
 }
 
-/// Where `origin.core` is in the process a program is built for: its base there, and its
+/// Where `origins.core` is in the process a program is built for: its base there, and its
 /// description.
 #[derive(Clone, Copy, Debug)]
 pub struct CoreAt<'a> {
-    /// The address of `origin.core`'s first page in that process.
+    /// The address of `origins.core`'s first page in that process.
     pub base: u64,
-    /// `origin.core`, as the kernel carries it.
+    /// `origins.core`, as the kernel carries it.
     pub image: &'a CoreImage,
 }
 
@@ -107,7 +107,7 @@ pub struct Carried {
     pub relocations: &'static [u64],
     /// Each import, strictly ascending by slot.
     pub imports: &'static [Import],
-    /// The release fingerprint of the `origin.core` the build bound the imports against, or
+    /// The release fingerprint of the `origins.core` the build bound the imports against, or
     /// `None` for a program built against none.
     pub core: Option<[u8; 32]>,
 }
@@ -126,8 +126,8 @@ pub enum LayoutError {
     /// bytes, or its value plus the base overflows.
     Relocation,
     /// An import slot is out of order, misaligned, not in a RELRO segment's bytes, or also a
-    /// relocation slot; it names an export `origin.core` does not have, or its place and its
-    /// name are two exports; or the program was bound against another `origin.core` than the
+    /// relocation slot; it names an export `origins.core` does not have, or its place and its
+    /// name are two exports; or the program was bound against another `origins.core` than the
     /// one the kernel carries.
     Import,
 }
@@ -138,7 +138,7 @@ pub enum LayoutError {
 /// relocation slots strictly ascending, 8-byte aligned, each inside the bytes of a writable or
 /// RELRO segment; and import slots strictly ascending, 8-byte aligned, each inside the bytes of
 /// a RELRO segment and no relocation slot, each naming by place and by name the same export of
-/// `core`, which is the `origin.core` the program was bound against.
+/// `core`, which is the `origins.core` the program was bound against.
 pub fn check(carried: &Carried, core: &CoreImage) -> Result<(), LayoutError> {
     if carried.span == 0 || !carried.span.is_multiple_of(PAGE) || carried.span > MAX_SPAN {
         return Err(LayoutError::Span);
@@ -180,7 +180,7 @@ pub fn check(carried: &Carried, core: &CoreImage) -> Result<(), LayoutError> {
         }
         previous = Some(slot);
     }
-    // A program bound against some `origin.core` is launched only beside that one: an export's
+    // A program bound against some `origins.core` is launched only beside that one: an export's
     // place means nothing in another.
     if carried.core.is_some_and(|bound| bound != core.release)
         || (carried.core.is_none() && !carried.imports.is_empty())
@@ -304,8 +304,8 @@ pub fn fill_page(
     Ok(())
 }
 
-/// The address `import`'s slot must hold in a process whose `origin.core` is at `core`: where
-/// the export it names starts there. `None` if `origin.core` has no such export.
+/// The address `import`'s slot must hold in a process whose `origins.core` is at `core`: where
+/// the export it names starts there. `None` if `origins.core` has no such export.
 #[must_use]
 pub fn bound(import: &Import, core: CoreAt<'_>) -> Option<u64> {
     core.base
@@ -326,18 +326,18 @@ pub fn relocated(carried: &Carried, slot: u64, base: u64) -> Option<u64> {
 }
 
 // The descriptions `onbf-pack carried` wrote for this build (`cargo xtask` names their directory
-// in ORIGIN_CARRIED_PROGRAMS), and what each program is given, written beside its image
+// in ORIGINS_CARRIED_PROGRAMS), and what each program is given, written beside its image
 // (ADR-0005 G6).
 #[cfg(target_os = "none")]
 include!(concat!(
     env!(
-        "ORIGIN_CARRIED_PROGRAMS",
-        "build the kernel with `cargo xtask`, which builds the programs it carries and names their descriptions' directory in ORIGIN_CARRIED_PROGRAMS"
+        "ORIGINS_CARRIED_PROGRAMS",
+        "build the kernel with `cargo xtask`, which builds the programs it carries and names their descriptions' directory in ORIGINS_CARRIED_PROGRAMS"
     ),
     "/first_program.rs"
 ));
 #[cfg(target_os = "none")]
-include!(concat!(env!("ORIGIN_CARRIED_PROGRAMS"), "/pin_program.rs"));
+include!(concat!(env!("ORIGINS_CARRIED_PROGRAMS"), "/pin_program.rs"));
 
 /// What the first program is given (ADR-0005 G6), each kind deliberately: its three start
 /// handles, room for the one message it writes, and the developer calls, since it reports to its

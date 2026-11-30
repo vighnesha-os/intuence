@@ -18,7 +18,7 @@
 //! - **Nothing else**: firmware runtime memory, ACPI NVS, other MMIO, reserved and unknown
 //!   regions stay unmapped until a driver maps what it owns.
 
-use origin_boot_info::{
+use origins_boot_info::{
     Framebuffer, KernelSegment, MAX_FRAMEBUFFER_BYTES, MemoryRegion, RegionKind, SEGMENT_EXECUTE,
     SEGMENT_WRITE,
 };
@@ -176,7 +176,7 @@ impl Offset {
 
 /// An address as a crash report prints it (ADR-0004 Amendment 2, A6.2): its offset from the
 /// base of the sliding window it is in, or the address itself when it is in none, which then
-/// gives no base away. The framework prints it (`origin_frame::told`); this crate does no
+/// gives no base away. The framework prints it (`origins_frame::told`); this crate does no
 /// formatting, which its no-panic check forbids (ONBF §12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Told {
@@ -445,7 +445,7 @@ mod tests {
     use super::*;
     use crate::{Table, TablePool};
     use core::sync::atomic::AtomicU64;
-    use origin_boot_info::SEGMENT_READ;
+    use origins_boot_info::SEGMENT_READ;
 
     const POOL_BASE: u64 = 0x80_0000;
     const KERNEL: u64 = 0x1E0B_0000;
@@ -863,7 +863,7 @@ mod tests {
 
     /// ADR-0004 Amendment 2, A6.2: a crash report tells an address in a sliding window as its
     /// offset from that window's base, above or below it, and any other address as itself
-    /// (`origin_frame::told` prints it).
+    /// (`origins_frame::told` prints it).
     #[test]
     fn a_crash_report_tells_addresses_as_offsets_from_the_bases() {
         let bases = Bases {

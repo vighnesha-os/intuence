@@ -1,5 +1,5 @@
 //! The boot proof of the kernel stacks' region (ADR-0004 Amendment 1, A2; CLAUDE.md §25, §28;
-//! ADR-0013), and what a stack costs. The mechanism is the framework's (`origin_frame::stack`).
+//! ADR-0013), and what a stack costs. The mechanism is the framework's (`origins_frame::stack`).
 //!
 //! - **Below every stack is unmapped space.** For a stack of each size the kernel makes, the
 //!   page below it, the bottom of its slot and the bottom of the next slot fault, while each page
@@ -33,8 +33,8 @@ use core::hint::black_box;
 use core::ptr;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use origin_frame::once::SetOnce;
-use origin_frame::stack::{self, GuardedStack, StackSlot, State};
+use origins_frame::once::SetOnce;
+use origins_frame::stack::{self, GuardedStack, StackSlot, State};
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex, Probe, rdtsc};
@@ -94,7 +94,7 @@ fn guarded(stack: &GuardedStack) -> (bool, u32) {
 /// none, it is the fixed base. Nothing it prints names the value, the base or an address in the
 /// region (A5.3, A6).
 fn placed_at_random(com1: &mut Console) -> bool {
-    use origin_frame::random::{self, StackValue};
+    use origins_frame::random::{self, StackValue};
     let region = stack::region();
     let in_window = layout::is_stack_region_base(region.base);
     let fixed = region.base == layout::STACK_REGION;
@@ -112,14 +112,14 @@ fn placed_at_random(com1: &mut Console) -> bool {
     let _ = if region.drawn {
         writeln!(
             com1,
-            "origin-kernel: kernel stacks: the region's base is 2 MiB-aligned with the whole region in PML4 slots 384-447: {in_window}; drawn from the loader's random value, taken once: {}, so not its fixed base: {}{verdict}",
+            "origins-kernel: kernel stacks: the region's base is 2 MiB-aligned with the whole region in PML4 slots 384-447: {in_window}; drawn from the loader's random value, taken once: {}, so not its fixed base: {}{verdict}",
             value == StackValue::Taken,
             !fixed
         )
     } else {
         writeln!(
             com1,
-            "origin-kernel: kernel stacks: the region's base is 2 MiB-aligned with the whole region in PML4 slots 384-447: {in_window}; the loader handed over no random value: {}, and the region is at its fixed base: {fixed}{verdict}",
+            "origins-kernel: kernel stacks: the region's base is 2 MiB-aligned with the whole region in PML4 slots 384-447: {in_window}; the loader handed over no random value: {}, and the region is at its fixed base: {fixed}{verdict}",
             value == StackValue::None
         )
     };
@@ -136,7 +136,7 @@ fn interrupt_stacks_guarded(cpu: CpuIndex) -> u32 {
     let size = cpu::IST_STACK_SIZE as u64;
     tops.into_iter()
         .filter(|&top| {
-            origin_frame::stack::slot_top(top - 1) == Some(top)
+            origins_frame::stack::slot_top(top - 1) == Some(top)
                 && (top - size..top).step_by(PAGE as usize).all(stack_page)
                 && faults(top - size - PAGE)
         })
@@ -220,7 +220,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
     ok &= guards_ok;
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel stacks: stacks of 4, 16 and 64 KiB each in a slot of its own in the region, every page read/write, not executable and global: {placed}; the page below each, the bottom of its slot and the bottom of the next faulted: {below} of {}; the application processors' interrupt stacks, as their TSSs name them, in the region with the page below each faulting: {aps} of {}{}",
+        "origins-kernel: kernel stacks: stacks of 4, 16 and 64 KiB each in a slot of its own in the region, every page read/write, not executable and global: {placed}; the page below each, the bottom of its slot and the bottom of the next faulted: {below} of {}; the application processors' interrupt stacks, as their TSSs name them, in the region with the page below each faulting: {aps} of {}{}",
         3 * SIZES.len(),
         4 * ap_count,
         if guards_ok {
@@ -236,7 +236,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
             let whole = now.large == boot.large && now.huge == boot.huge;
             let _ = writeln!(
                 com1,
-                "origin-kernel: kernel stacks: the direct map has every 2 MiB page it was built with: {whole} ({} 2 MiB and {} 4 KiB leaves; {} and {} when the kernel's tables went live){}",
+                "origins-kernel: kernel stacks: the direct map has every 2 MiB page it was built with: {whole} ({} 2 MiB and {} 4 KiB leaves; {} and {} when the kernel's tables went live){}",
                 now.large,
                 now.small,
                 boot.large,
@@ -248,7 +248,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
         None => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: kernel stacks: the direct map's leaves cannot be counted: kernel stacks failed"
+                "origins-kernel: kernel stacks: the direct map's leaves cannot be counted: kernel stacks failed"
             );
             false
         }
@@ -271,7 +271,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
     ok &= clean;
     let _ = write!(
         com1,
-        "origin-kernel: kernel stacks: every stack the proof made is given back: {after:?}, as before: {clean}{}",
+        "origins-kernel: kernel stacks: every stack the proof made is given back: {after:?}, as before: {clean}{}",
         crate::sched::not_settled(settled_before, settled_after)
     );
     if !clean {
@@ -293,7 +293,7 @@ fn reclaimed_out_of_reach(
     let Some(made) = GuardedStack::new(MEASURED) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel stacks: no memory for the reclaimed stack: kernel stacks failed"
+            "origins-kernel: kernel stacks: no memory for the reclaimed stack: kernel stacks failed"
         );
         return false;
     };
@@ -306,7 +306,7 @@ fn reclaimed_out_of_reach(
         if crate::sched::spawn(cpu, reader, 0).is_err() {
             let _ = writeln!(
                 com1,
-                "origin-kernel: kernel stacks: cannot spawn on CPU {cpu}: kernel stacks failed"
+                "origins-kernel: kernel stacks: cannot spawn on CPU {cpu}: kernel stacks failed"
             );
             return false;
         }
@@ -355,7 +355,7 @@ fn reclaimed_out_of_reach(
     let ok = cached && own && free && faulted == pages && stale == 0;
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel stacks: a stack's {pages} pages read on {reader}, then the stack freed and reclaimed: {faulted} of {pages} reads there faulted and {stale} saw the old pages; its slot, the one its last byte was in: {own}, free again: {free}{}",
+        "origins-kernel: kernel stacks: a stack's {pages} pages read on {reader}, then the stack freed and reclaimed: {faulted} of {pages} reads there faulted and {stale} saw the old pages; its slot, the one its last byte was in: {own}, free again: {free}{}",
         if ok { "" } else { ": kernel stacks failed" }
     );
     ok
@@ -428,7 +428,7 @@ fn cost(com1: &mut Console, tsc_hz: u64) -> bool {
     let ok = all && reused && alone > 0;
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel stacks: {ROUNDS} stacks of {MEASURED} bytes made and freed: all made {ok}; making one took {} ns from fresh frames, {} ns from one kept for reuse; freeing one {} ns; reclaiming one {} ns with {} interrupts ({alone} of {} reclaimed here) (QEMU, no budget)",
+        "origins-kernel: kernel stacks: {ROUNDS} stacks of {MEASURED} bytes made and freed: all made {ok}; making one took {} ns from fresh frames, {} ns from one kept for reuse; freeing one {} ns; reclaiming one {} ns with {} interrupts ({alone} of {} reclaimed here) (QEMU, no budget)",
         nanos_each(fresh, ROUNDS, tsc_hz),
         nanos_each(kept, stack::IDLE, tsc_hz),
         nanos_each(freed, ROUNDS, tsc_hz),
@@ -657,7 +657,7 @@ fn switch_windows(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: 
     let Some(cpu) = cpus.iter().copied().find(|&c| c != bsp) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel stacks: a thread's own stack in its switch windows: not asked, with one processor, where no other can drop it while its own is in a window"
+            "origins-kernel: kernel stacks: a thread's own stack in its switch windows: not asked, with one processor, where no other can drop it while its own is in a window"
         );
         return true;
     };
@@ -670,7 +670,7 @@ fn switch_windows(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: 
     if crate::sched::spawn(cpu, windowed, 0).is_err() {
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel stacks: cannot spawn on {}: kernel stacks failed",
+            "origins-kernel: kernel stacks: cannot spawn on {}: kernel stacks failed",
             cpu.named()
         );
         return false;
@@ -708,7 +708,7 @@ fn switch_windows(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: 
         && !gave_up;
     let _ = writeln!(
         com1,
-        "origin-kernel: kernel stacks: a thread's own stack, asked about from {} while {} switched it out (its switch decided, the thread's frame not yet saved): in use, and covered by the table of contexts: {} (held {} us); while it ended: the same: {} (held {} us); given back by its processor's reap, not leaked: {given_back} ({how}); the boot flow waited {} and {} us for the thread to be ready, then {} and {} us for its processor to be held{}{}",
+        "origins-kernel: kernel stacks: a thread's own stack, asked about from {} while {} switched it out (its switch decided, the thread's frame not yet saved): in use, and covered by the table of contexts: {} (held {} us); while it ended: the same: {} (held {} us); given back by its processor's reap, not leaked: {given_back} ({how}); the boot flow waited {} and {} us for the thread to be ready, then {} and {} us for its processor to be held{}{}",
         bsp.named(),
         cpu.named(),
         switched_out.asked,

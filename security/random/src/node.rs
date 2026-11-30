@@ -6,7 +6,7 @@
 //! reseed, or answers one piece of a request. The loops are in `drive`, between steps, and see
 //! only what a step reports, which is never a draw.
 
-use origin_crypto::HmacDrbgSha512;
+use origins_crypto::HmacDrbgSha512;
 
 use crate::health::{Condition, Fault, Health, Offer, STARTUP_DRAWS};
 use crate::seed;

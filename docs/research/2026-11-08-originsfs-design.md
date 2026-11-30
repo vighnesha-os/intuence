@@ -1,9 +1,9 @@
-# Research ledger: OriginFS v0 against CLAUDE.md §40 and §41
+# Research ledger: ORIGINSFS v0 against CLAUDE.md §40 and §41
 
 | | |
 |---|---|
 | Date | 2026-11-08 |
-| For | `docs/adr/ADR-0006-originfs.md` (**Proposed**) and `framekernel::originfs` |
+| For | `docs/adr/ADR-0006-originsfs.md` (**Proposed**) and `framekernel::originsfs` |
 | Requires | CLAUDE.md §16 (research first), §18 (ADR content), §39–§41 (storage and filesystem), §84 (format decisions) |
 | Method | Written **after** v0 was designed and built, so it checks a decision instead of informing one; §16 asks for this first. Concepts only, from published papers and the device specification (§3); no filesystem source code was read. |
 | Question | Can the crash consistency, integrity and snapshots §40 requires fit v0's layout, or is v0 a format to replace? |
@@ -29,7 +29,7 @@
 
 ## 2. What v0 is
 
-From `framekernel/src/originfs.rs` and ADR-0006:
+From `framekernel/src/originsfs.rs` and ADR-0006:
 - A 4 KiB block, a superblock at block 0 (CRC-32 over its first 60 bytes), a **fixed inode table**, then data blocks.
 - A 128-byte inode: `kind` 2, `_reserved` 2, `links` 4, `size` 8, `blocks` 8, 12 direct pointers 96, one single-indirect pointer 8. That is exactly 128 bytes, so the only spare field is the 2-byte `_reserved`. ADR-0006 F3's "the rest reserved zero" was wrong and is corrected.
 - Block pointers are bare `u64`s, with no checksum, generation or flags. Files reach about 2 MiB.

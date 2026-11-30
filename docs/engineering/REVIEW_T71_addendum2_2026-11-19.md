@@ -6,7 +6,7 @@
 | When | 2026-11-19, from 13:15 UTC (`date -u`). |
 | By | The same AI reviewer as the two earlier reports, independent of the author's session. No person has reviewed this. |
 | Spec read again | ACPI 6.6 §5.2.24.8 to §5.2.24.11 (Tables 5.129 to 5.134) through the same PDFKit reader: the FBPT, S3PT and MBPT headers, and what each one's Length must at least include. |
-| Ran | On a scratchpad export of `5c9648b5`, every command inside `cargo xtask exclusive --`:<br>(1) `cargo test -p origin-acpi-tables -p origin-frame --lib`: 80 passed with 1 ignored, and 296 passed.<br>(2) Probe P4 again, plus eight edge probes in one temporary test, removed afterwards (the file was compared back to the commit). Each probe adds listed OEM tables to the test machine and runs `changing_ranges`. It then puts the result into a real `Lending` registry and tries to lend each table. |
+| Ran | On a scratchpad export of `5c9648b5`, every command inside `cargo xtask exclusive --`:<br>(1) `cargo test -p origins-acpi-tables -p origins-frame --lib`: 80 passed with 1 ignored, and 296 passed.<br>(2) Probe P4 again, plus eight edge probes in one temporary test, removed afterwards (the file was compared back to the commit). Each probe adds listed OEM tables to the test machine and runs `changing_ranges`. It then puts the result into a real `Lending` registry and tries to lend each table. |
 
 ## Status of T71-9, T71-10 and T71-11
 

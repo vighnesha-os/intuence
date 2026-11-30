@@ -17,9 +17,9 @@
 //! read without it (`crate::affinity`, "The interned sets").
 #![forbid(unsafe_code)]
 
-use origin_frame::once::SetOnce;
-use origin_frame::sync::SpinLock;
-use origin_frame::sync::threads::{HARD_UNSET, Record};
+use origins_frame::once::SetOnce;
+use origins_frame::sync::SpinLock;
+use origins_frame::sync::threads::{HARD_UNSET, Record};
 
 use crate::affinity::{Bits, Counts, Hard};
 use crate::cpu::{CpuIndex, without_interrupts};
@@ -200,7 +200,7 @@ pub(crate) fn set_affinity(
     let (result, owed) = crate::cpu::without_interrupts_off(|off| {
         let mut owed = None;
         let mut result = Err(Unchanged::Unmoved(Unmoved::Moving));
-        for _ in 0..origin_frame::sync::threads::WAKE_TRIES {
+        for _ in 0..origins_frame::sync::threads::WAKE_TRIES {
             let Some(at) = record.location() else {
                 result = Err(Unchanged::Unmoved(Unmoved::Gone));
                 break;
@@ -262,7 +262,7 @@ pub(crate) fn set_affinity(
 fn in_place(
     record: &'static Record<threads::State>,
     thread: super::ThreadRef,
-    at: origin_frame::sync::threads::Location,
+    at: origins_frame::sync::threads::Location,
     from: CpuIndex,
     packed: u32,
     hard: Hard,
@@ -298,7 +298,7 @@ fn in_place(
     reason = "one directed move's whole context, as `move_once` takes it"
 )]
 fn directed(
-    off: origin_frame::trap::InterruptsOff<'_>,
+    off: origins_frame::trap::InterruptsOff<'_>,
     record: &'static Record<threads::State>,
     thread: super::ThreadRef,
     from: u32,

@@ -7,4 +7,4 @@
 #[rustfmt::skip]
 pub mod oidl_rt;
 #[rustfmt::skip]
-pub mod origin_kernel;
+pub mod origins_kernel;

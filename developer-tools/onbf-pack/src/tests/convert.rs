@@ -7,7 +7,7 @@ use onbf_format::{
     Section,
 };
 use onbf_merkle::{NoCache, Shape};
-use origin_crypto::{Sha256, Sha512};
+use origins_crypto::{Sha256, Sha512};
 
 use super::elf_writer::{
     Load, PT_DYNAMIC, PT_GNU_STACK, PT_LOAD, Phdr, R, READ_ONLY_DATA, RELATIVE, RW, RX, RawElf,
@@ -47,7 +47,7 @@ fn inspect(bytes: &[u8]) -> Inspected<'_> {
 
     let h = image.header();
     assert_eq!(h.format_major, 1);
-    assert_eq!(h.format_minor, origin_version::ONBF_FORMAT_MINOR);
+    assert_eq!(h.format_minor, origins_version::ONBF_FORMAT_MINOR);
     assert_eq!(h.profile, Profile::Krn);
     assert_eq!((h.signature_block_offset, h.signature_block_size), (0, 0));
     // Header reserved bytes and arch.
@@ -193,8 +193,8 @@ fn without_relocations() {
     assert_eq!(
         m.boot_info_abi,
         (
-            origin_version::BOOT_INFO_MAJOR,
-            origin_version::BOOT_INFO_MINOR
+            origins_version::BOOT_INFO_MAJOR,
+            origins_version::BOOT_INFO_MINOR
         )
     );
     assert_eq!(m.toolchain.rustc, o.toolchain.rustc);

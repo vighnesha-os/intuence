@@ -213,7 +213,7 @@ fn sha512_constants_extend_the_sha256_constants() {
 
 /// Throughput of the portable code on the build host. Indicative only: the target is
 /// x86-64, and SHA-NI is not used yet. Run with
-/// `cargo test -p origin-crypto --release -- --ignored --nocapture throughput`.
+/// `cargo test -p origins-crypto --release -- --ignored --nocapture throughput`.
 #[test]
 #[ignore = "benchmark; run explicitly in release mode"]
 fn throughput() {

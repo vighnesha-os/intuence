@@ -10,7 +10,7 @@
 //! Address Structure of 16550-based UARTs, April 2023; ACPI 6.6 §5.2.6 (the table header).
 //!
 //! Firmware tables are untrusted input. Its callers check a table's header and checksum first,
-//! with `origin-acpi-tables`' one implementation of those rules, and [`parse`] then looks at
+//! with `origins-acpi-tables`' one implementation of those rules, and [`parse`] then looks at
 //! every field before using it, needs no `unsafe` and never panics. It
 //! refuses anything a kernel could not drive or that would make it touch the wrong thing: an
 //! address space or access it does not implement, an unaligned register, and I/O ports below
@@ -210,7 +210,7 @@ pub const fn is_16550(interface: u8) -> bool {
     matches!(interface, 0x00 | 0x01 | 0x12 | 0x14)
 }
 
-/// Parses a checked SPCR: one that `origin_acpi_tables::header::check_signature(table, b"SPCR")`
+/// Parses a checked SPCR: one that `origins_acpi_tables::header::check_signature(table, b"SPCR")`
 /// accepted, the one implementation of the header's rules, which the kernel's `acpi::check_table`
 /// and the loader both run first (TASKS item 84's review, T84-13).
 ///
@@ -398,7 +398,7 @@ mod tests {
 
     fn sealed(mut t: Vec<u8>) -> Vec<u8> {
         seal(&mut t);
-        assert!(origin_acpi_tables::header::check_signature(&t, b"SPCR").is_ok());
+        assert!(origins_acpi_tables::header::check_signature(&t, b"SPCR").is_ok());
         t
     }
 
@@ -690,7 +690,7 @@ mod tests {
                 t[4..8].copy_from_slice(&len.to_le_bytes());
                 seal(&mut t);
             }
-            let _ = origin_acpi_tables::header::check_signature(&t, b"SPCR");
+            let _ = origins_acpi_tables::header::check_signature(&t, b"SPCR");
             let Ok(s) = parse(&t) else {
                 refused += 1;
                 continue;

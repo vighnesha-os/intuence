@@ -5,7 +5,7 @@
 | From | Claude Code, local, in `~/work/origin-os` (follows `2026-11-07-handoff.md`) |
 | Directive | `CLAUDE.md` v7.1 |
 | Owner | Vighnesha |
-| Branch | `m0/toolchain-verification` — pushed and open for review as PR vighnesha-os/origin-os#1 (at the owner's request, 2026-11-08); **not merged into `main`** |
+| Branch | `m0/toolchain-verification` — pushed and open for review as PR vighnesha-os/origins#1 (at the owner's request, 2026-11-08); **not merged into `main`** |
 
 ## 1. Done in this session
 
@@ -15,10 +15,10 @@
 | T2 experiments | E1–E4 repeated on 1.99.1. E1–E3 unchanged. E4 confirmed, plus two new findings: the prebuilt `libcore` for the Linux triple needs `rust_eh_personality` even under `panic=abort`, and mem* definitions must use the exact C signatures. | `docs/research/2026-11-07-onbf.md` §2.1 |
 | T7 QEMU/OVMF | QEMU 11.1.3 and edk2-stable202408 installed through Homebrew (owner approved). Firmware hashes are in VERIFICATION.md. | ledger §2.1 |
 | T4 workspace | Virtual workspace, strict unsafe lints, `cargo xtask` (check / build / boot-test / run). | `Cargo.toml`, `developer-tools/xtask/` |
-| T8 step 1 | `boot/uefi` (`origin-boot-uefi`): validates the system table, prints to ConOut, returns `EFI_UNSUPPORTED`. `boot-test` passes in 1.8 s, and OVMF confirms it received `Unsupported`. | `SOURCE_PROVENANCE.md` |
-| T5 versioning | `origin-version.toml` plus the generated `origin-version` crate. The loader banner reads <!-- kept: verbatim, TASKS 215 -->`Origin OS 0.1.0-dev UEFI loader (build 0)`<!-- /kept -->. `xtask check` rejects a version in any Cargo manifest. | `SOURCE_PROVENANCE.md` |
+| T8 step 1 | `boot/uefi` (`origins-boot-uefi`): validates the system table, prints to ConOut, returns `EFI_UNSUPPORTED`. `boot-test` passes in 1.8 s, and OVMF confirms it received `Unsupported`. | `SOURCE_PROVENANCE.md` |
+| T5 versioning | `origins-version.toml` plus the generated `origins-version` crate. The loader banner reads <!-- kept: verbatim, TASKS 215 -->`Origin OS 0.1.0-dev UEFI loader (build 0)`<!-- /kept -->. `xtask check` rejects a version in any Cargo manifest. | `SOURCE_PROVENANCE.md` |
 | T9 part 1 | `runtime/onbf/format` (`onbf-format`), the container layer: header, section table, layout, Merkle cross-references and the content-digest input. 74-case malicious corpus plus truncation, padding and bit-flip sweeps. The owner decided C1–C14: C12 (uncompressed manifests), C13 (reject every unknown kind) and C14 (empty sections only for SEGMENT) changed the parser. | `docs/spec/ONBF-errata.md` |
-| SHA-2 | `security/crypto` (`origin-crypto`): SHA-256 and SHA-512 from FIPS 180-4, with constants derived by script. Known-answer tests, 310 differential vectors (hashlib and shasum agree), streaming splits. Portable code runs at 285/462 MiB/s on the M1 host. The new `xtask check` no-panic step proves that neither freestanding library's release object references a panic routine. | `SOURCE_PROVENANCE.md` |
+| SHA-2 | `security/crypto` (`origins-crypto`): SHA-256 and SHA-512 from FIPS 180-4, with constants derived by script. Known-answer tests, 310 differential vectors (hashlib and shasum agree), streaming splits. Portable code runs at 285/462 MiB/s on the M1 host. The new `xtask check` no-panic step proves that neither freestanding library's release object references a panic routine. | `SOURCE_PROVENANCE.md` |
 | Merkle | `runtime/onbf/merkle` (`onbf-merkle`): `root`, `build`, and `verify_block` with a trust cache, using G2 and G3. No 4 KiB buffers, a few hundred bytes of stack. It agrees with an independent Python reference on 17 sizes up to 3 levels, and on every block-swap, tamper and padding attack. Its root runs at 279 MiB/s, about 2% over plain SHA-256. It is panic-free in the kernel target. | `SOURCE_PROVENANCE.md`, errata R1–R3 |
 | OCBOR-1 + KRN manifest | In `onbf-format`: the `ocbor` validator and `Cursor`, plus `KrnManifest::decode`/`check_against` and `Section::verify_sha256` for the ONBF-R1 order. RFC 8949 Appendix A examples, a manifest corpus, an end-to-end loader-order test, and the canonical-encoding property over every bit flip. Panic-free in the kernel target. | `SOURCE_PROVENANCE.md`, errata R4–R5 |
 
@@ -33,13 +33,13 @@ KRN, the Framekernel image, is an ONBF profile (ONBF §6.5), and only the boot l
 1. **T9 `onbf-format`** in `runtime/onbf/format/`.
    - **Done:** the container layer, the OCBOR-1 validator, and the KRN manifest decoder.
    - **Remaining:** the signature-block structure (§7.1).
-   - **SHA-256 and SHA-512 are done** (`origin-crypto`). `Image::verify_content_digest(…)` can now be called with `origin_crypto::Sha512`.
+   - **SHA-256 and SHA-512 are done** (`origins-crypto`). `Image::verify_content_digest(…)` can now be called with `origins_crypto::Sha512`.
 2. **`onbf-merkle` is done**: Merkle-SHA256-4K (§4.6), with G2, G3 and R1–R3. **Still to do:** connect it to `onbf-format` sections, so that a section's `digest` is checked as its Merkle root against the MERKLE section.
 3. **A conversion path for KRN**: an `onbf-pack` subset that turns the kernel's ELF linker output into KRN. G4 and G5 are decided and enforced by `onbf-format`. The KRN manifest keys are decided (`docs/spec/ONBF-manifest-keys.md`, K1–K4), and decoding is done. **Still needed:**
    - the host-side `onbf-pack` itself: ELF64 PIE input → KRN segments, MERKLE sections via `onbf-merkle`, and the OCBOR-1 manifest encoder;
    - the CPU-feature CPUID tests, verified against the Intel SDM and AMD APM.
 4. **M1 step 2**:
-   - a *Proposed* boot ADR covering the boot-info structure and its ABI version (add it to `origin-version.toml [compatibility]` then), KASLR and relocation, and the trust anchor;
+   - a *Proposed* boot ADR covering the boot-info structure and its ABI version (add it to `origins-version.toml [compatibility]` then), KASLR and relocation, and the trust anchor;
    - a `framekernel` crate for `x86_64-unknown-none` that writes to COM1;
    - the loader steps: memory map, load KRN, `ExitBootServices` (clear `PANIC_CONSOLE` first), jump;
    - `boot-test` assertions on COM1 output, with an `isa-debug-exit` exit path.
@@ -49,9 +49,9 @@ KRN, the Framekernel image, is an ONBF profile (ONBF §6.5), and only the boot l
 - Merge `m0/toolchain-verification` into `main`, and push. Both are the owner's call; nothing has been pushed.
 - A project licence. Every provenance entry says "not chosen yet".
 - ONBF gap G1 (no section kind for SYM's DWARF data) in `docs/spec/ONBF-errata.md`. C1–C14, G2–G5 and the manifest-key policy K1–K4 were decided on 2026-11-07. Next decision on the critical path: the boot ADR (boot-info structure, KASLR, trust anchor), which is needed for M1 step 2.
-- The boot trust anchor (Microsoft UEFI CA 2023, or Origin keys enrolled in firmware) for the boot ADR.
+- The boot trust anchor (Microsoft UEFI CA 2023, or ORIGINS keys enrolled in firmware) for the boot ADR.
 - Whether to install Rosetta 2 for the *executed* FFI-bool test (§10). Only the assembly-level check exists so far.
-- The starting release values in `origin-version.toml` (`0.1.0-dev`, build 0, SVN 0) are a development default. Change them if you prefer others.
+- The starting release values in `origins-version.toml` (`0.1.0-dev`, build 0, SVN 0) are a development default. Change them if you prefer others.
 
 ## 4. Environment facts worth keeping
 
@@ -96,13 +96,13 @@ Still running when this was written: the ML-DSA-65/87 verification agent (its ow
 | 9332e52 | ADR-0003 (Proposed) |
 | 44b3684 | reclaim loader and boot-services memory (40 MiB) |
 | 9aac7da, bf79fce | thread lifecycle (yield, sleep, exit) and the stack reaper |
-| be93105 | `origin-sync`: the spin lock as a host-tested crate |
+| be93105 | `origins-sync`: the spin lock as a host-tested crate |
 | 5e3fbd3 | GS-based CPU-local area; switch cost measured (~18 % less) |
 | a520df2, 398f3c5 | ring 3: one DPL-3 gate, crash isolation, RSP0 per switch |
 
 Lessons: a negative control must be checked to have **rebuilt and booted** (two attempts here proved nothing: one did not compile, one used `timeout`, which macOS lacks). The boot flow runs with IF=0, so any wait in it must open interrupt windows, or time stops.
 
-How to see it all: `cargo xtask boot-test` (default 2 CPUs; `ORIGIN_QEMU_SMP=1..8` also pass) and `cargo xtask check`.
+How to see it all: `cargo xtask boot-test` (default 2 CPUs; `ORIGINS_QEMU_SMP=1..8` also pass) and `cargo xtask check`.
 
 ### Continued, 19:55–20:05 IST
 
@@ -133,7 +133,7 @@ Final state at 20:20: `cargo xtask check` and `cargo xtask boot-matrix` pass; th
 | Commit | What |
 |---|---|
 | 008008c | ADR-0004 accepted as proposed |
-| 226346a | `origin-paging`: the page-table library shared by loader and kernel |
+| 226346a | `origins-paging`: the page-table library shared by loader and kernel |
 | ceccf62 | the higher-half kernel with KASLR (H1–H4), boot info 0.3 |
 
 **The kernel no longer runs identity-mapped.** RAM is at `direct_map_base + physical` (use `phys::to_virt`/`to_phys`), the image at `kernel_virtual_base`; the lower half is empty and belongs to user space. Next: per-process address spaces sharing the kernel half (M4), then H5 (global pages, PCIDs).
@@ -170,7 +170,7 @@ The owner asked for the design to be finalised with the recommended options, fol
 | `48e7f01` | Network packet layer: Ethernet/IPv4/ICMP/ARP and the Internet checksum |
 | `2335c2d` | TCP: segments and a minimal connection state machine |
 | `7750afb` | UDP datagrams and a monotonic timer queue |
-| `1091e35` | `origin-sync`: a reader-writer spin lock, backing the PCIe device list |
+| `1091e35` | `origins-sync`: a reader-writer spin lock, backing the PCIe device list |
 | `ed14eac` | A live `/sys` tree in the VFS; an 8-CPU + mutation-soak verification pass |
 | `f740193` | Seeded mutation tests for the net and TCP parsers |
 | `b4c3fde` | I/O APIC interrupt routing, proven by routing the PIT's IRQ0 |
@@ -178,18 +178,18 @@ The owner asked for the design to be finalised with the recommended options, fol
 | `c9e63d2` | CPU topology from CPUID leaf 0Bh |
 | `fe6be25` | CPU cache hierarchy from CPUID leaf 04h |
 | `e275027` | Records: STATUS milestone rows and this handoff's commit list |
-| `dc4ba79` | OriginFS v0 read-only parser + image builder (ADR-0006, Proposed; host-only, not mounted — §84) |
+| `dc4ba79` | ORIGINSFS v0 read-only parser + image builder (ADR-0006, Proposed; host-only, not mounted — §84) |
 | `3c038fc` | NUMA discovery from the ACPI SRAT (proven at boot with two `-numa` nodes) |
 | `f95384e` | NUMA distances from the ACPI SLIT |
 | `ec9c729` | NUMA locality map (CPU/address → node, nearest-node order, self-nearest) |
 | `a017bc6` | Streaming UTF-8 decoder for the text engine (byte-exact vs `core::str` over 20k fuzzed inputs) |
 | `a5b139b` | Gap buffer for editable text (50k-op model test) |
-| `ca9d3ce` | Records: STATUS and handoff for the NUMA/OriginFS/text work |
+| `ca9d3ce` | Records: STATUS and handoff for the NUMA/ORIGINSFS/text work |
 | `ca44453` | Hardware entropy: RDSEED/RDRAND with bounded retries (boot-proven) |
 | `36cfaf9` | Glob pattern matching for names and paths |
 | `a34f0a9` | IPv4 longest-prefix-match routing table (bit trie, oracle-tested) |
 | `54e2aea` | DNS message parsing with bounded name decompression |
-| `32f3ae1` | Mutation soaks for SRAT/SLIT/DNS/OriginFS; cap `read_whole` |
+| `32f3ae1` | Mutation soaks for SRAT/SLIT/DNS/ORIGINSFS; cap `read_whole` |
 | `5774b7f` | Fixed-size bit allocator (lowest-free, model-tested) |
 | `34ec628` | Records: STATUS/handoff + the ~04:20 verification pass |
 | `ff23487` | ustar (tar) archive reader |
@@ -255,7 +255,7 @@ controls where they run in the kernel:
   `slit: 2 localities, local 10 (true), …, from 0 [0, 1]; consistent true` at `-smp`
   1/2/4/8. Three negative controls (SRAT entry offset, SLIT matrix offset, inverted
   nearest-node comparator) each fail the boot and were restored.
-- **OriginFS v0 (§39–§41, §84).** A read-only on-disk filesystem parser and image builder
+- **ORIGINSFS v0 (§39–§41, §84).** A read-only on-disk filesystem parser and image builder
   against the **Proposed** ADR-0006 (superblock, inode table, 12 direct + 1 single-indirect
   pointers, linked directory entries). Host-only, **not mounted** — the format decision
   awaits the owner. The kernel binary does not reference it, so the no-panic object is
@@ -290,7 +290,7 @@ Six more commits:
   a decompression bomb is a clean `None`. The round-trip test caught a real `rdlength`
   offset bug. Host-tested.
 - `32f3ae1` **Mutation soaks + a fix.** "Never panics on mutated input" soaks for SRAT/
-  SLIT/DNS/OriginFS; the soak found that `OriginFS::read_whole` allocated `inode.size`
+  SLIT/DNS/ORIGINSFS; the soak found that `ORIGINSFS::read_whole` allocated `inode.size`
   unbounded, now capped to v0's addressing (~2 MiB).
 - `5774b7f` **Bit allocator (§40, §29).** `bitmap::Bitmap` (lowest-free alloc, exact free
   count), 60 000-op model test; the primitive for an FS free-space map and id pools.
@@ -379,7 +379,7 @@ interrupt-driven (MSI-X), add a socket API, and route real traffic on the lease.
 ### Continued (2026-11-08, ~07:50–09:30 IST): the network path, interrupt-driven and recovering
 
 Owner prompts in this stretch: "Keep building" (repeatedly), a request to open a pull request
-(done: **vighnesha-os/origin-os#1**, ready for review, pushed and its description refreshed after
+(done: **vighnesha-os/origins#1**, ready for review, pushed and its description refreshed after
 every commit — **not merged**; merging stays the owner's), and a request for this handoff.
 
 Each commit below was built, passed `cargo xtask check`, was boot-proven at `-smp` 1/2/4, and
@@ -469,7 +469,7 @@ but nothing is production-grade or tested on 2026+ hardware.** Findings:
 - **Fixed now:** the x86-64-v3 baseline was misread (every v3 CPU graded v2, an OSXSAVE-ordering
   bug — see `SOURCE_PROVENANCE.md`, CPU feature discovery) and only reported. It is now detected
   correctly and **enforced**: a CPU below v3 is refused at boot with the missing features named
-  (`ORIGIN_QEMU_CPU=max,-avx2` shows it). An earlier note blaming QEMU for "level 2" was wrong.
+  (`ORIGINS_QEMU_CPU=max,-avx2` shows it). An earlier note blaming QEMU for "level 2" was wrong.
 - **Missing 2026+-platform requirements (in priority order for the next session):** CET shadow
   stacks (§14 says enforce; there is no CET code; QEMU's TCG cannot model CET, so it needs KVM on
   CET hardware or bare metal); the **IOMMU** (Intel VT-d / AMD-Vi) with **interrupt remapping**
@@ -580,7 +580,7 @@ The checkpoint above listed "decouple the CPU index from the APIC ID" under *Nex
 
 | Commit | What |
 |---|---|
-| `351e630` | `framekernel::cpumap` (8 host tests); `CpuIndex` and per-CPU state by index in `cpu`, `smp`, `sched`, `tlb`, `storage`, `virtionet`, `wait`, `console`, `time`, `user`; MADT and SRAT lists sized from the table; the x2APIC proof; xtask `boot-x2apic`, `ORIGIN_QEMU_TOPOLOGY`, `ORIGIN_QEMU_IOMMU`; research ledger `docs/research/2026-11-08-x2apic-above-255.md`; ADR-0008 (Proposed) |
+| `351e630` | `framekernel::cpumap` (8 host tests); `CpuIndex` and per-CPU state by index in `cpu`, `smp`, `sched`, `tlb`, `storage`, `virtionet`, `wait`, `console`, `time`, `user`; MADT and SRAT lists sized from the table; the x2APIC proof; xtask `boot-x2apic`, `ORIGINS_QEMU_TOPOLOGY`, `ORIGINS_QEMU_IOMMU`; research ledger `docs/research/2026-11-08-x2apic-above-255.md`; ADR-0008 (Proposed) |
 | (records) | provenance, STATUS, TASKS, this section |
 
 The machine: `-smp 1,maxcpus=150,sockets=2,dies=3,modules=5,cores=5,threads=1` plus `-device max-x86_64-cpu,socket-id=1,die-id=0,module-id=0,core-id=0,thread-id=0`. Dies take 2 bits of the APIC ID and modules and cores 3 each, so package 1 starts at APIC ID 256. `cargo xtask boot-x2apic` shows:
@@ -766,7 +766,7 @@ work. Its commits are **local and not pushed**.
 | Commit | What |
 |---|---|
 | `313fa35` | research (`docs/research/2026-11-08-amd-vi-iommu.md`); `ivrs`, the ACPI IVRS parser; `amdvi`, the AMD-Vi encodings and host-table walker (14 host tests, a mutation soak); PCI class 08:06 named |
-| `6e2426a` | `iommu::amd`, behind the existing `iommu` entry points; the neutral `iommu::Fault` and `iommu::route` for the proofs; xtask `ORIGIN_QEMU_IOMMU=amd`, its markers, QEMU-stderr checks, and `boot-matrix` over both IOMMUs |
+| `6e2426a` | `iommu::amd`, behind the existing `iommu` entry points; the neutral `iommu::Fault` and `iommu::route` for the proofs; xtask `ORIGINS_QEMU_IOMMU=amd`, its markers, QEMU-stderr checks, and `boot-matrix` over both IOMMUs |
 | (records) | ADR-0007's AMD-Vi section (Proposed), provenance, STATUS, TASKS, this section |
 
 What the AMD-Vi boot shows (at `-smp` 2):
@@ -781,7 +781,7 @@ IOMMU: interrupt remapping: 5 of 5 MSI-X entries (NVMe 3, virtio-net 2) hold onl
 IOMMU: blocked interrupt: NVMe MSI-X vector 1 pointed at IRTE 3, left not present: … 0 interrupts arrived; fault recorded: none; vector 1 restored; consistent true
 ```
 
-Negative controls, each failing `ORIGIN_QEMU_IOMMU=amd cargo xtask boot-test`, then restored from
+Negative controls, each failing `ORIGINS_QEMU_IOMMU=amd cargo xtask boot-test`, then restored from
 git: N1 no page invalidation on unmap (the canary is overwritten, no fault); N2 IOVAs never
 mapped (an NVMe command times out); N3 virtio-net never attached (no ARP, no lease); N4 the
 DTE never routes interrupts to the device's table (no NVMe interrupt; QEMU reports the refusal);
@@ -828,14 +828,14 @@ the inventory, the per-parser results and the bugs.
 
 **Result:** 55 new tests. The workspace went from 579 to 634 tests (0 failed, 6 ignored); the
 `framekernel` library runs in 1.0 s (0.92 s before). A default run is about 1.3 million mutated
-inputs; `ORIGIN_MUTATION_SCALE=n` multiplies it.
+inputs; `ORIGINS_MUTATION_SCALE=n` multiplies it.
 
 **Gates on the final tree:** `cargo xtask check`; `cargo xtask boot-test` (both IOMMUs); `cargo
-xtask boot-matrix` (Intel VT-d and AMD-Vi at 1, 2 and 4 CPUs). `ORIGIN_MUTATION_SCALE=10` (debug,
-overflow checks on) and `ORIGIN_MUTATION_SCALE=100` (release) both pass in seconds.
+xtask boot-matrix` (Intel VT-d and AMD-Vi at 1, 2 and 4 CPUs). `ORIGINS_MUTATION_SCALE=10` (debug,
+overflow checks on) and `ORIGINS_MUTATION_SCALE=100` (release) both pass in seconds.
 
 **The 13 library bugs** (each with a regression test shown to fail without its fix):
-`cache::decode` (`sub[2] + 1` wrapped at `ECX = FFFFFFFFh`); `originfs` (`inode_table_start +
+`cache::decode` (`sub[2] + 1` wrapped at `ECX = FFFFFFFFh`); `originsfs` (`inode_table_start +
 table_blocks`, behind the CRC that kept the old soak out); `virtqueue::free_chain` and
 `FreeList` (a device-reported id panicked or double-freed); `virtio::find_caps` (read past 100h,
 took the last instance, took short capabilities and reserved BARs); `nvme::identify_namespace`
@@ -908,7 +908,7 @@ by the object check, so what a soak finds here is a rule of the specification no
   shape can accept, which is the caller's contract, not a forgery path.
 - When adding an ONBF check, name a refusal in the soak's `*_REFUSALS` list and its model, and the
   floor keeps the check reached. To see what each soak reached, run with
-  `ORIGIN_MUTATION_REPORT=1 ... -- --nocapture`.
+  `ORIGINS_MUTATION_REPORT=1 ... -- --nocapture`.
 - A multi-fault soak needs layouts rebuilt after each fault, and sometimes composite faults: a
   flipped MAPPABLE bit only counts once the layout is canonical again, and the DWARF rule needed
   two fields changed together, which did not happen by chance in 24,000 cases.
@@ -936,20 +936,20 @@ The owner asked the VT-d session to merge its four follow-up branches into its o
 |---|---|
 | fast-forward to `db16a9c` | the CPU-index work (`claude/eloquent-kapitsa-840594`) and AP parking (`claude/priceless-cartwright-2c1803`) |
 | `56c6c90` | merge of the I/O APIC branch (`claude/bold-williams-a8e3ff`), ported to CPU indexes |
-| `3aa34e4` | merge of AMD-Vi (`claude/upbeat-dijkstra-0d25fe`): the I/O APIC proof on the neutral fault record and skipped under AMD-Vi; `ORIGIN_QEMU_IOMMU` reconciled |
+| `3aa34e4` | merge of AMD-Vi (`claude/upbeat-dijkstra-0d25fe`): the I/O APIC proof on the neutral fault record and skipped under AMD-Vi; `ORIGINS_QEMU_IOMMU` reconciled |
 | (records) | provenance ("Integration: the IOMMU follow-ups merged"), STATUS, this section |
 
 Gates on the final tree (`3aa34e4`):
 - `cargo xtask check`: 579 tests, 0 failures, 6 ignored.
 - `boot-matrix`: Intel VT-d and AMD-Vi, each at 1, 2 and 4 CPUs.
 - `boot-x2apic`: CPU 1, at APIC ID 256, now also takes the I/O APIC's IRQ0 through its IRTE (20 interrupts in 201 ms, none elsewhere).
-- Controls: `ORIGIN_QEMU_IOMMU=intel-iommu,intremap=off` still fails `boot-x2apic`, and a `virtio-iommu-pci` value is refused before QEMU starts.
+- Controls: `ORIGINS_QEMU_IOMMU=intel-iommu,intremap=off` still fails `boot-x2apic`, and a `virtio-iommu-pci` value is refused before QEMU starts.
 
 After the first merge, `check` failed once on formatting: the call to `route_ioapic_pin` fit on one line once it took `apic`. The merged AMD-Vi marker test then failed once on a wrong count in my own new assertion. Both are fixed, and nothing else failed.
 
 #### What to know
 
-- **`ORIGIN_QEMU_IOMMU`:** `intel` (default), `amd`, or an `intel-iommu` `-device` value booted
+- **`ORIGINS_QEMU_IOMMU`:** `intel` (default), `amd`, or an `intel-iommu` `-device` value booted
   with the VT-d markers (for negative controls); anything else is refused.
 - **I/O APIC pins:** routed through IRTEs under VT-d only. Under AMD-Vi
   `iommu::routes_ioapic_pins()` is false, `irq::prove_remapped` says so, and the pins stay
@@ -1007,7 +1007,7 @@ Gates on the final tree:
 - `cargo xtask check`: 681 tests, 0 failures, 6 ignored.
 - `boot-matrix`: Intel VT-d and AMD-Vi, each at 1, 2 and 4 CPUs.
 - `boot-x2apic`: processors at APIC IDs 256 and 412, under leaves 1Fh and 0Bh.
-- Controls: `ORIGIN_QEMU_IOMMU=intel-iommu,intremap=off` still fails `boot-x2apic`, and a `virtio-iommu-pci` value is refused before QEMU starts.
+- Controls: `ORIGINS_QEMU_IOMMU=intel-iommu,intremap=off` still fails `boot-x2apic`, and a `virtio-iommu-pci` value is refused before QEMU starts.
 
 #### What to know
 
@@ -1023,7 +1023,7 @@ Gates on the final tree:
 The owner asked whether the decision sheet's recommendations had been checked against CLAUDE.md. They had not, fully, so the sheet (`docs/engineering/OWNER_DECISIONS.md`) was corrected, and its steps A–C were done on `claude/interesting-carson-ae7c83`. **Nothing is pushed, and no code changed.**
 
 - **§18:** trade-offs and migration consequences added to ADR-0006, 0007 and 0008; alternatives added to ADR-0006.
-- **§16, §40:** `docs/research/2026-11-08-originfs-design.md`. OriginFS v0 cannot grow into the filesystem §40 requires. New proposed decision F7: v0 is a bring-up format that never ships in an approved release. F3's "the rest reserved zero" was wrong (the inode is full) and is corrected.
+- **§16, §40:** `docs/research/2026-11-08-originsfs-design.md`. ORIGINSFS v0 cannot grow into the filesystem §40 requires. New proposed decision F7: v0 is a bring-up format that never ships in an approved release. F3's "the rest reserved zero" was wrong (the inode is full) and is corrected.
 - **§58:** `docs/engineering/THREAT_MODEL_IOMMU.md`, the repository's first threat model. 24 threats, 9 still open.
 
 #### Next
@@ -1061,13 +1061,13 @@ On `claude/interesting-carson-ae7c83`, **not pushed**. The table is the last sec
 - **Before real hardware:** protected memory regions (`PMEN.EPM`); the threat model's list.
 - **The owner:** item 23 (then 10–12); items 21, 22 and 24. Items 7 and 25 were accepted on 2026-11-08.
 
-### Continued (2026-11-08, ~15:00–15:50 IST): external known-answer vectors for `origin-crypto` (CRYPTO-KAT)
+### Continued (2026-11-08, ~15:00–15:50 IST): external known-answer vectors for `origins-crypto` (CRYPTO-KAT)
 
 On branch **`claude/amazing-einstein-4eb320`** (on `b3efe8a`, not pushed): owner decision 19's downloads, fetched after each file's name, source and size were confirmed with the owner. Evidence: `SOURCE_PROVENANCE.md`, "External known-answer vectors" (sources, hashes, the exceptions, the errata table, the planted faults).
 
-- **`security/crypto/tests/kat/`** runs 3,882 vectors through the public API: NIST ACVP for SHA-256, SHA-512, SHA3-256, SHA3-512, SHAKE128, SHAKE256 and ML-DSA-65/87 signature verification, and all 210 of Wycheproof's Ed25519. All pass. `cargo xtask check` picks them up through `cargo test --package origin-crypto`, about 4 s more.
+- **`security/crypto/tests/kat/`** runs 3,882 vectors through the public API: NIST ACVP for SHA-256, SHA-512, SHA3-256, SHA3-512, SHAKE128, SHAKE256 and ML-DSA-65/87 signature verification, and all 210 of Wycheproof's Ed25519. All pass. `cargo xtask check` picks them up through `cargo test --package origins-crypto`, about 4 s more.
 - **The data** (`tests/vectors/acvp/`, `tests/vectors/wycheproof/`, 6.5 MB) is the applicable subset, converted by `tools/convert_kat_vectors.py` from upstream files at pinned commits and SHA-256 hashes, and committed with NIST's notice and Apache-2.0's `LICENSE`, because the public repository needs both to redistribute them.
-- **`ORIGIN_KAT_SCALE`** is the largest large-data vector in GiB (default 1; 8 runs all 16, about 1 min; 0 none).
+- **`ORIGINS_KAT_SCALE`** is the largest large-data vector in GiB (default 1; 8 runs all 16, about 1 min; 0 none).
 - **Errata:** the FIPS 204 errata sheet's 12 entries are recorded; one check changed (`UseHint`'s upper bound, asserted over all of Z_q).
 
 #### What to know
@@ -1096,20 +1096,20 @@ On branch **`claude/adoring-hopper-a8f66b`** (on `claude/interesting-carson-ae7c
 | The boots: 11 scenarios, each naming its loader build | `developer-tools/xtask/src/main.rs` |
 | The test key: public halves only, `TEST-ONLY-…`, README | `boot/uefi/trust/` |
 
-**Result, on the final code:** `cargo xtask check` (719 tests, 0 failures, 6 ignored), `boot-test` (11 of 11), `boot-matrix` (both IOMMUs at 1, 2 and 4 CPUs) and `boot-x2apic` pass, each on the first attempt once the host was quiet, with the signed kernel as the main boot and developer mode off. The signatures are made by `onbf-sign`, and verified by `origin-crypto` and OpenSSL. 36 negative controls were applied and restored, each failing its named check. Two fresh reviewing agents read the work: the first found no way to get a refused image accepted and six low-severity points (five fixed, the sixth recorded); the second found no signature-correctness bug in the signer and three real problems (a compiled data branch in Ed25519, gaps in wiping, a key-file overwrite), all fixed.
+**Result, on the final code:** `cargo xtask check` (719 tests, 0 failures, 6 ignored), `boot-test` (11 of 11), `boot-matrix` (both IOMMUs at 1, 2 and 4 CPUs) and `boot-x2apic` pass, each on the first attempt once the host was quiet, with the signed kernel as the main boot and developer mode off. The signatures are made by `onbf-sign`, and verified by `origins-crypto` and OpenSSL. 36 negative controls were applied and restored, each failing its named check. Two fresh reviewing agents read the work: the first found no way to get a refused image accepted and six low-severity points (five fixed, the sixth recorded); the second found no signature-correctness bug in the signer and three real problems (a compiled data branch in Ed25519, gaps in wiping, a key-file overwrite), all fixed.
 
 **The owner decided on 2026-11-08** (errata, "Decided readings of §7" and "Decided for certificate chains"): V1–V6 as recommended; host signing in **Rust** rather than OpenSSL; O2 `origin/onbf/1/okc`; O3 **expiry against signed time** (so chains wait for SYS); O4 **exact IDs only**; O5 bare public keys; and best-effort zeroization accepted for host development keys (no `unsafe` volatile wipe; release keys belong in an HSM).
 
 #### What to know
 
-- **Three loader builds.** No feature: the trust store is empty and every kernel is refused. `test-trust-store`: the test key is trusted, developer mode is off; it is what `boot-test` boots. `developer-mode`: includes the test key and also accepts unsigned images. The two builds with the test key do not compile with a non-zero build number in `origin-version.toml`.
+- **Three loader builds.** No feature: the trust store is empty and every kernel is refused. `test-trust-store`: the test key is trusted, developer mode is off; it is what `boot-test` boots. `developer-mode`: includes the test key and also accepts unsigned images. The two builds with the test key do not compile with a non-zero build number in `origins-version.toml`.
 - **`onbf-sign` is host only.** `cargo xtask check` fails if the loader or the kernel can reach it, over every target and feature. It also counts the conditional branches of `ed25519::sign` in the release assembly: LLVM turned the reduction's mask into data branches once, `black_box` stopped it, and the check keeps it stopped.
 - `onbf-pack keygen` writes one key file (`--key`, mode 0600, magic `ONBFKEY1`, or `ONBFTKEY` for a key from `--insecure-test-seed`) and two public-key files, and never overwrites anything. `sign` takes `--key` and `--signing-time`, refuses a key file others can read, and refuses `--output` equal to the key.
 - OpenSSL is out of the signing path and optional: `openssl_accepts_these_signatures` uses it as an outside check when installed. Signing is hedged with fresh randomness (`/dev/urandom`), so a signature differs from run to run; the container, digest and statement stay byte-identical.
 - `xtask` regenerates the test keys into `target/xtask/test-keys/` from text constants and refuses to boot if `boot/uefi/trust/` no longer matches them. *(Correction of 2026-11-14, TASKS item 60: `xtask` now derives them in memory and writes no key file.)* The Rust key generation reproduces those public keys, which OpenSSL made from the same seeds.
 - **A heavily loaded host fails the boot gates, in kernel proofs this work does not touch.** With several sessions running at once (load average 70–140), the kernel's clock proof failed (`the RTC did not complete two updates in 1.2 s`, `one RTC second lasted 742615 us`), and the timer-queue proof (`: timers failed`, which wants 2 ms lateness at most); both need QEMU to keep real time under TCG. In those boots the loader's signature line had already passed. The session [Make the RTC wait survive a loaded host](#local_aa5e8e22-45d8-4e7d-a14b-85de4eb4439a) (branch `claude/musing-hamilton-587f7b`) is fixing the RTC wait. If a gate fails with one of those lines on a busy machine, check the load before suspecting the change.
 - `kernel::verify` takes the trust store as an argument (`trust::STORE` in `main`), so the host tests pass their own.
-- `ORIGIN_BOOT_TEST_ONLY=<label,label>` runs a subset of the scenarios. The summary says how many ran, and a name that matches nothing is an error.
+- `ORIGINS_BOOT_TEST_ONLY=<label,label>` runs a subset of the scenarios. The summary says how many ran, and a name that matches nothing is an error.
 - The tamper helpers (`tampered`, `flipped`, `substituted`) sit next to the scenario list in `boot_test_scenarios`. A new refusal is a `refusal_scenario` line plus a `KernelError` message.
 
 #### Open for the owner
@@ -1118,7 +1118,7 @@ On branch **`claude/adoring-hopper-a8f66b`** (on `claude/interesting-carson-ae7c
 
 #### Not done
 
-- OKC chains, the Kernel CA and the Origin root (decided: O2–O5; they wait for SYS's signed time).
+- OKC chains, the Kernel CA and the ORIGINS root (decided: O2–O5; they wait for SYS's signed time).
 - Release signing and HSM key handling (§60); ML-DSA-65 (OSS-1), until a role needs it; a timing measurement of the signer.
 - B7's Secure Boot first stage; anti-rollback and TPM measurement (§7.6, §8.1).
 
@@ -1165,7 +1165,7 @@ The tree before the last merge failed six times on the clock proofs before it pa
 
 - Item 23: compare the two AMD manuals with AMD's own copies. Items 10–12 and ADR-0007's acceptance follow it.
 - Which reading of the hardware target, then which machines.
-- Review and merge: PR vighnesha-os/origin-os#1, and the pull request stacked on it.
+- Review and merge: PR vighnesha-os/origins#1, and the pull request stacked on it.
 - Whether to merge these. None is on this branch:
 
 | Branch | Tip | What |
@@ -1225,7 +1225,7 @@ The task assumed a stall distorting a slice. Measuring first showed something br
 
 ### Continued (2026-11-08, ~19:30–19:50 IST): the clock and scheduler proof fixes merged
 
-On branch **`claude/interesting-carson-ae7c83`**, merge commit `31b4347`, bringing in `118834b` (which contains `20b8817`), on the owner's word, and pushed to PR vighnesha-os/origin-os#2, again on the owner's word. The kernel code merged without conflict; `docs/STATUS.md` and this file kept both sides.
+On branch **`claude/interesting-carson-ae7c83`**, merge commit `31b4347`, bringing in `118834b` (which contains `20b8817`), on the owner's word, and pushed to PR vighnesha-os/origins#2, again on the owner's word. The kernel code merged without conflict; `docs/STATUS.md` and this file kept both sides.
 
 The code diff was read before merging. It changes the boot proofs and the boot-time PIT calibration, and no ABI or format. No accuracy bound was loosened: the RTC's 1 %, the timer queue's 2 ms, the HPET and PM timer's 2 % and the scheduler's share bound are as they were, and the share bound is now pinned by a host test. What changed is that a proof whose run was visibly stalled may measure again. The RTC proof's time budget grew to 3.2 s, spent only when an edge was spoiled.
 
@@ -1250,7 +1250,7 @@ The code diff was read before merging. It changes the boot proofs and the boot-t
 
 ### Continued (2026-11-08, ~19:55–20:10 IST): the AMD manuals checked and the hardware scope decided
 
-The owner told Claude to do both ("You do"). On branch **`claude/interesting-carson-ae7c83`**, pushed to PR vighnesha-os/origin-os#2 on the owner's word.
+The owner told Claude to do both ("You do"). On branch **`claude/interesting-carson-ae7c83`**, pushed to PR vighnesha-os/origins#2 on the owner's word.
 
 **Sheet item 23, the AMD manuals: byte-identical to AMD's own copies.** Compared through the desktop app's browser pane, on AMD's Technical Information Portal.
 
@@ -1278,7 +1278,7 @@ The owner accepted sheet items 10–12 (ADR-0007 questions 6–8) as recommended
 
 Status words left stale by earlier acceptances in `docs/STATUS.md` and `docs/engineering/TASKS.md` (ADR-0006, ADR-0008, errata V1–V6) are corrected in the same commit. Dated provenance headings and research ledgers keep the status they had when written.
 
-Pushed to PR vighnesha-os/origin-os#2 on the owner's word, with the PR's description updated.
+Pushed to PR vighnesha-os/origins#2 on the owner's word, with the PR's description updated.
 
 ### Continued (2026-11-08, ~20:20–22:30 IST): the early console, for ADR-0009 H6 (ADR-0010, accepted)
 
@@ -1332,7 +1332,7 @@ Measuring first showed neither proof was timing the kernel. In 36,000 firings at
 
 ### Continued (2026-11-09, ~03:20–03:35 IST): the early console and the wait-queue and timer proof fixes merged
 
-On branch **`claude/interesting-carson-ae7c83`**, on the owner's word ("Yes, merge both"): merge commits `8040882` (the early console, `a96bf7b`, ADR-0010) and `31c3d39` (the wait-queue and timer proofs, `cc375ac`). Pushed to PR vighnesha-os/origin-os#2 on the owner's word, with the PR's description updated.
+On branch **`claude/interesting-carson-ae7c83`**, on the owner's word ("Yes, merge both"): merge commits `8040882` (the early console, `a96bf7b`, ADR-0010) and `31c3d39` (the wait-queue and timer proofs, `cc375ac`). Pushed to PR vighnesha-os/origins#2 on the owner's word, with the PR's description updated.
 
 Both diffs were read before merging: the loader's and the kernel's changes, the SPCR parser, the framebuffer console and the screen-dump proof, the timer verdicts and the ping-pong's rule. No code conflicted, and `framekernel/src/main.rs`, the one code file both change, merged automatically. The conflicts were records only and kept both sides' facts. No bound was loosened: a timer may still be at most 2 ms late, and only a mean round trip under 2000 µs passes a run.
 
@@ -1406,11 +1406,11 @@ Gates on the final tree: `cargo xtask check` (698 tests, 0 failures, 6 ignored),
   - `cpu::enter_user`, `cpu::copy_from_user`, `cpu::EFAULT`, `cpu::cpu_local_base` and `vm::user_readable` are gone. Copies go through `syscall::copy_in`/`copy_out` (checked against the caller's tables) and `cpu::copy_user`.
   - `sched::spawn_user` starts a thread in ring 3 from an IRETQ frame; the `int 0x80` gate no longer exists.
   - `framekernel::channel::Channel::try_new(depth, bytes)` replaces `new` (queues are bounded in messages and bytes, and pre-reserved); `HandleTable::insert` is fallible on allocation; `reserve`, `check_all`, `take_all` are new.
-  - `origin_abi`: `status_name`, `Error::name`, `decode_bool`, `rights::CHANNEL`, `signals::ALL`, `read_sizes`.
+  - `origins_abi`: `status_name`, `Error::name`, `decode_bool`, `rights::CHANNEL`, `signals::ALL`, `read_sizes`.
   - xtask: `ipc_markers`, the failure string `: ipc failed`, and changed marker text for the user-mode lines (`EFAULT` became `FAULT`, the two user threads became processes).
 - **Boot proofs are timing-sensitive under host load.** The clock, HPET, PM-timer and timer proofs (not this work) can fail on a machine under heavy load from other boots; a re-run settles it. The session "Make the RTC wait survive a loaded host" is on that.
-- **ADR-0005 Amendment 1 is Accepted** (the owner, 2026-11-08, the recommended option of each item), and the code implements it: channel-end rights, cancellation, the transfer rules, the `out_sizes` layout, when a process ends, the syscall origin before `origin.core`.
-- A boolean system-call argument is `origin_abi::decode_bool`; this slice has none yet, so nothing calls it from the dispatcher.
+- **ADR-0005 Amendment 1 is Accepted** (the owner, 2026-11-08, the recommended option of each item), and the code implements it: channel-end rights, cancellation, the transfer rules, the `out_sizes` layout, when a process ends, the syscall origin before `origins.core`.
+- A boolean system-call argument is `origins_abi::decode_bool`; this slice has none yet, so nothing calls it from the dispatcher.
 - An independent review found, and these commits fixed: a new thread runnable before its state was recorded (dangerous for ring 3, harmless before for kernel threads; `spawn_with` holds the queue lock), no reaping while a processor stays busy (now from every system call; a CPU running only user spins still needs the planned per-CPU reaper), the developer-only calls open to everyone (`Limits::debug_calls`), `sidt` revealing the KASLR slide (UMIP on), `cli`/`sti` not being compiler barriers. Open, recorded in `SOURCE_PROVENANCE.md`: a process's kernel half is a snapshot from creation time, which matters once processes outlive early boot.
 
 #### Next
@@ -1422,17 +1422,17 @@ Gates on the final tree: `cargo xtask check` (698 tests, 0 failures, 6 ignored),
 
 On `claude/unruffled-morse-eade76`, based on `claude/interesting-carson-ae7c83` at `b3efe8a`, **not pushed**.
 
-- **`loom` 0.7.2** is a `[target.'cfg(loom)'.dev-dependencies]` entry of `origin-sync`, after the owner approved its exact version, licences, transitive crates and sizes (`SOURCE_PROVENANCE.md`, "Loom models"; owner decision 20). `cargo xtask check` now fails if a shipping crate gains a third-party dependency, or if `Cargo.lock` holds one that is not on `APPROVED_THIRD_PARTY` at its approved version: **changing that list is a new approval**.
-- **The wait-queue protocol moved**, unchanged, from `framekernel/src/wait.rs` to `origin_sync::wait` (`framekernel/sync/src/wait.rs`): `WaitQueue<T, N>` over a `Scheduler` trait. The kernel keeps a `WaitQueue` type that forwards to it, and all its boot proofs.
+- **`loom` 0.7.2** is a `[target.'cfg(loom)'.dev-dependencies]` entry of `origins-sync`, after the owner approved its exact version, licences, transitive crates and sizes (`SOURCE_PROVENANCE.md`, "Loom models"; owner decision 20). `cargo xtask check` now fails if a shipping crate gains a third-party dependency, or if `Cargo.lock` holds one that is not on `APPROVED_THIRD_PARTY` at its approved version: **changing that list is a new approval**.
+- **The wait-queue protocol moved**, unchanged, from `framekernel/src/wait.rs` to `origins_sync::wait` (`framekernel/sync/src/wait.rs`): `WaitQueue<T, N>` over a `Scheduler` trait. The kernel keeps a `WaitQueue` type that forwards to it, and all its boot proofs.
 - **`cargo xtask loom`** (part of `check`) runs 18 models of the real code, `SpinLock`, `RwLock`, `wait` and the real `RunQueue`, then 22 negative controls, each applied to a scratch copy of the source (`developer-tools/xtask/src/loom.rs`). Every model has at least one control.
 - **Read `framekernel/sync/src/models.rs` before trusting these models:** its header says what is proved and what is not (the bounds, interrupts, the context switch, fairness, the machine). The bounds per model and the deep results are in `SOURCE_PROVENANCE.md`.
 - **A spin bound had to be added** (`prim::spin_loop`, models only): with two threads spinning on one lock, Loom's search is unbounded whatever the preemption bound, and past a bound it now runs each execution to its end without branching. Raising the bound from 4 to 8 changes nothing for the two-thread SpinLock and waker/waiter models.
-- **Don't take the newest `origin_sync-*` binary from `target/loom/release/deps` for an experiment.** The controls' binaries are there too. One of them made a "deadlock" that took a while to tell apart from a real one.
+- **Don't take the newest `origins_sync-*` binary from `target/loom/release/deps` for an experiment.** The controls' binaries are there too. One of them made a "deadlock" that took a while to tell apart from a real one.
 
 #### Evidence (Rust 1.99.1 stable; commits `9efadd2`, `d60af7c`, `48cd052`, and the commits that add the `RwLock` and timed boot-flow models)
 
 - `cargo xtask check`: passes; 26 test binaries, 702 passed, 0 failed, 6 ignored (the download-gated crypto vectors). The no-panic check and the new dependency check hold for the shipping crates.
-- `cargo xtask loom`: 18 models pass (530,152 executions), all 22 negative controls caught (29 model runs). `ORIGIN_LOOM_DEEP=1 cargo xtask loom`: 18 models pass over 26,174,404 executions in about 20 minutes.
+- `cargo xtask loom`: 18 models pass (530,152 executions), all 22 negative controls caught (29 model runs). `ORIGINS_LOOM_DEEP=1 cargo xtask loom`: 18 models pass over 26,174,404 executions in about 20 minutes.
 - `cargo xtask boot-matrix` passes on this code (VT-d and AMD-Vi at 1, 2 and 4 CPUs, then the sparse machine under leaves 1Fh and 0Bh), with the wait-queue boot proofs unchanged, and with them the default `boot-test` configuration. Boots during another session's CPU stress test (load average above 100) failed at the `clock` proof, before any wait-queue code runs; these passing runs came on a quiet machine. That is the RTC flake recorded above, and the `musing-hamilton` worktree has uncommitted edits to `framekernel/src/time.rs`.
 - Security review: no change to any privileged interface. `loom` and its crates are host-only and enforced out of the shipping crates by `cargo xtask check`.
 
@@ -1465,7 +1465,7 @@ The owner: "You review and merge them, review extremely very good design, securi
 
 The owner asked for the SDK-first decision to be written. `docs/adr/ADR-0011-native-sdk.md` is **Proposed**, with its research ledger at `docs/research/2026-11-09-native-sdk.md` (§16). Nothing in it is built. Committed on `claude/interesting-carson-ae7c83` on top of what merged to `main`, and landed on `main` on the owner's word once accepted.
 
-In short: every capability is defined once in a typed interface, and GUI, command-line tools, shell, terminal and recovery are clients with no private doors. Stable promises go per capability, not per module. The kernel is below the SDK and reached only through `origin.core`, and inside it the Framekernel becomes an SDK of its own: one privileged crate holding every `unsafe`, with safe services above. One original interface language generates the Rust, the C ABI, the messages and the docs. The SDK is not a security boundary, so checks live in the kernel and the services. The exceptions are a closed list.
+In short: every capability is defined once in a typed interface, and GUI, command-line tools, shell, terminal and recovery are clients with no private doors. Stable promises go per capability, not per module. The kernel is below the SDK and reached only through `origins.core`, and inside it the Framekernel becomes an SDK of its own: one privileged crate holding every `unsafe`, with safe services above. One original interface language generates the Rust, the C ABI, the messages and the docs. The SDK is not a security boundary, so checks live in the kernel and the services. The exceptions are a closed list.
 
 #### Open for the owner
 
@@ -1486,7 +1486,7 @@ The next work, in ADR-0011 N14's order, starts with the Framekernel framework cr
 
 The owner cannot buy test machines and asked what can be tried today. The research is `docs/research/2026-11-09-testing-without-buying-hardware.md`.
 
-**Tried, on branch `trial/real-x86` only** (GitHub Actions, free): `ORIGIN_QEMU_ACCEL=kvm` in xtask, and a workflow that boots the kernel with KVM. Run 42547942738 on an AMD EPYC 7763: all 8 boots reached the last line (a TCG control, the VT-d model at 1, 2 and 4 CPUs, the AMD-Vi model at 2 and 4 CPUs, the sparse x2APIC machine and `-cpu host`). Run 42550240456, on `ubuntu-26.04`: QEMU reports CET shadow stacks can reach a guest. In KVM mode the harness only checks that the boot reached the end, so the logs were read by hand. The trial branch is not merged.
+**Tried, on branch `trial/real-x86` only** (GitHub Actions, free): `ORIGINS_QEMU_ACCEL=kvm` in xtask, and a workflow that boots the kernel with KVM. Run 42547942738 on an AMD EPYC 7763: all 8 boots reached the last line (a TCG control, the VT-d model at 1, 2 and 4 CPUs, the AMD-Vi model at 2 and 4 CPUs, the sparse x2APIC machine and `-cpu host`). Run 42550240456, on `ubuntu-26.04`: QEMU reports CET shadow stacks can reach a guest. In KVM mode the harness only checks that the boot reached the end, so the logs were read by hand. The trial branch is not merged.
 
 #### What to know
 

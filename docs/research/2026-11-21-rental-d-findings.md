@@ -7,9 +7,9 @@
 | Decided by | Items 224–236, 317 and 342; TASKS item 112 (the bench build); the owner approved this rental's cost in chat on 2026-11-21 |
 | Ran | TASKS item 112's bench build at `0fc45e51`: the bench loader and the bench kernel, three boots |
 | Tool | `developer-tools/bench/latitude.py rental-b`, at `0fc45e51` |
-| Record | `docs/hardware/records/2026-11-21-latitude-m4-metal-small-d.md`, with Origin's serial log beside it |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
-| Sources read | Origin's own code at `0fc45e51`. The machine's own output: its serial console, and from the private dump the provider's system's `dmesg`, serial-port list, DMI strings and ACPI tables (FADT, DSDT). The owner's copy of UEFI 2.11 (§3.1.2, §7.4, §7.5.1, §8.5.1.1), paraphrased. No operating system's source (CLAUDE.md §3) |
+| Record | `docs/hardware/records/2026-11-21-latitude-m4-metal-small-d.md`, with ORIGINS' serial log beside it |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origins-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
+| Sources read | ORIGINS' own code at `0fc45e51`. The machine's own output: its serial console, and from the private dump the provider's system's `dmesg`, serial-port list, DMI strings and ACPI tables (FADT, DSDT). The owner's copy of UEFI 2.11 (§3.1.2, §7.4, §7.5.1, §8.5.1.1), paraphrased. No operating system's source (CLAUDE.md §3) |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing (item 233), and no requirements row changes.
 
@@ -72,7 +72,7 @@ One serial-over-LAN session lasted the whole rental. Each boot showed the same s
 ## What it does not prove
 
 - Whether `ExitBootServices` returned.
-- Anything about Origin's kernel on this machine.
+- Anything about ORIGINS' kernel on this machine.
 - Anything about the declared scope (ADR-0009 A1).
 
 ## Where it stops
@@ -85,8 +85,8 @@ In the bench build at `0fc45e51`, in order:
 |---|---|---|---|
 | L1 | The panic console is given up. The memory map is read and translated, the kernel image carved out, and the boot info written | `boot/uefi/src/main.rs:615–657` | Nothing. A failure here, before the first call, is reported on the firmware's console, and none was seen |
 | L2 | `ExitBootServices`, with the firmware's own key. One retry if the first call reports a changed key | `main.rs:665`, `boot/uefi/src/uefi.rs:377` | Nothing |
-| L3a | It succeeded: `origin-boot: bench build: boot services exited on the first call` (or `… on the retry …`) | `main.rs:675` | The whole line. Each byte waits for room for at most 100,000 status reads; a byte that never finds room ends the line |
-| L3b | It failed: decision item 342's line, `origin-boot: ExitBootServices failed (…): halting`, then the halt | `main.rs:701` | The whole line, the same way |
+| L3a | It succeeded: `origins-boot: bench build: boot services exited on the first call` (or `… on the retry …`) | `main.rs:675` | The whole line. Each byte waits for room for at most 100,000 status reads; a byte that never finds room ends the line |
+| L3b | It failed: decision item 342's line, `origins-boot: ExitBootServices failed (…): halting`, then the halt | `main.rs:701` | The whole line, the same way |
 | L4 | The entry stub: `R` after the CR3 load, `S` after the stack switch and a write to the new stack | `main.rs:1142` | `R` and `S`, each written **even if** its wait found no room |
 | K1–K8 | The kernel's steps to its first line | `framekernel/src/kernel.rs` | `1` to `8`. Each waits for room, and the kernel gives up a byte that finds none |
 
@@ -97,20 +97,20 @@ None of these bytes was seen, so one of two things happened:
 
 ### The readings
 
-**A1. `ExitBootServices` does not return on this firmware**, when Origin's loader calls it:
+**A1. `ExitBootServices` does not return on this firmware**, when ORIGINS' loader calls it:
 - It may hang inside the call, or in a handler the firmware runs as boot services end.
 - One cause explains rentals B, C and D: in each, the first byte that would have shown comes after the return.
-- But the provider's own system ends boot services on this firmware and then uses COM2 (rental C's E1). So A1 needs something Origin's loader does before the call that the provider's loader does not do. Nothing in L1 or before is known to be such a thing.
+- But the provider's own system ends boot services on this firmware and then uses COM2 (rental C's E1). So A1 needs something ORIGINS' loader does before the call that the provider's loader does not do. Nothing in L1 or before is known to be such a thing.
 
 **A2. The loader stops in L1, before the call.**
 - A panic or a fault in the loader's own code, silent because the panic console was given up just before.
 - Unlikely: the same map reading and translation ran twice before in this boot (`main.rs:432` and `main.rs:453`), on a map that differs only by the allocations in between.
-- A panic spins with interrupts as they were, under boot services, and the firmware's watchdog would then reset the machine. UEFI 2.11 §3.1.2 requires the boot manager to arm a 5-minute watchdog before it starts a boot option; §7.5.1 says an expired watchdog resets the platform; and Origin's loader never calls `SetWatchdogTimer`. No reset came in any of the six 8-minute windows (rentals C and D).
+- A panic spins with interrupts as they were, under boot services, and the firmware's watchdog would then reset the machine. UEFI 2.11 §3.1.2 requires the boot manager to arm a 5-minute watchdog before it starts a boot option; §7.5.1 says an expired watchdog resets the platform; and ORIGINS' loader never calls `SetWatchdogTimer`. No reset came in any of the six 8-minute windows (rentals C and D).
 - A fault, taken by the firmware's exception handler with interrupts off, would get no such reset. So this is weighed down, not excluded.
 
 **B1. The call returns, but the UART stops transmitting, or transmits unreadably, after the firmware's exit handling changes its registers.**
 - The coordinating session's first reading was that this needs two conditions: it would also need the kernel to stop before K7 on rental C, because K7 programs the UART. That is true for any change K7 undoes: K7 sets the line control (8N1), the FIFO, the interrupt enable, and DTR, RTS and OUT2 (which also clears loopback).
-- **It is not true for the divisor.** With the SPCR's revision 2 (no clock field) and a nonzero latch, `origin_spcr::line_setup` keeps the latch K7 finds (`firmware/acpi/spcr/src/lib.rs:173–187`, from `framekernel/src/console.rs:1158–1165`).
+- **It is not true for the divisor.** With the SPCR's revision 2 (no clock field) and a nonzero latch, `origins_spcr::line_setup` keeps the latch K7 finds (`firmware/acpi/spcr/src/lib.rs:173–187`, from `framekernel/src/console.rs:1158–1165`).
 - So a divisor changed to another nonzero value as boot services end would have been kept by rental C's kernel too. That is **one cause** for rentals C and D.
 - Weighing against it: a wrong rate on a physical UART usually shows as stray bytes, and none came. It shows nothing only if the console drops them, or if the console's UART is a virtual one, where the rate does not matter.
 
@@ -118,13 +118,13 @@ None of these bytes was seen, so one of two things happened:
 - **One cause** for rentals C and D. Rental C's kernel probes the loader's UART at K7 and refuses it when the status reads as all ones (`framekernel/src/console.rs:1151`). It then goes on with COM1 alone, which nobody watches.
 - For the provider's system, which uses COM2 after boot services end, the port would have to be switched back on.
 - The DSDT shows the platform can do that: both COM ports are devices that the operating system can disable (`_DIS`) and configure and enable (`_SRS`), with `_STA`, `_CRS` and `_PRS`. That is the pattern of a configurable Super I/O logical device.
-- Nothing shows the firmware switching it off at `ExitBootServices`, and Origin evaluates no device's `_SRS`.
+- Nothing shows the firmware switching it off at `ExitBootServices`, and ORIGINS evaluates no device's `_SRS`.
 
 ### The ranking
 
 **A1 and B (B1 with the divisor, or B2) cannot be ranked from what was seen.** Each is one cause for rentals B, C and D, each is silent, and the watchdog does not separate them.
 - The watchdog weighs only against stopping inside boot services with the timer still running.
-- A1 needs Origin's call to differ from the provider's in a way no one has found.
+- A1 needs ORIGINS' call to differ from the provider's in a way no one has found.
 - B needs the firmware to touch the console UART, or its path, as it exits. That is the kind of thing a firmware that redirects its console to a UART does.
 
 So I lean slightly to B, but do not rank it first. A2 comes last.
@@ -160,8 +160,8 @@ The bench loader only; the bench kernel is unchanged and not entered. Every boot
 | What the console shows | What it means | What follows |
 |---|---|---|
 | No line from step 2 | Raw writes to `0x2F8` do not reach the console even while the firmware owns the UART | Step 1's values say what the firmware does differently; the resets still say whether the call returns |
-| Step 2's line and `X`; nothing more; **no reset** | **A1**: `ExitBootServices` does not return | Free work first: list everything Origin's loader does before the call that a minimal UEFI program does not. Then a rental with a bench loader that calls `ExitBootServices` as early as it can, and halves the difference |
-| Step 2's line and `X`; nothing more; **resets** | **B2**, or a change that putting the firmware's values back does not undo | Read the device's ACPI objects (`_STA`, `_SRS`) with Origin's AML interpreter, offline; the next bench loader evaluates them after the call |
+| Step 2's line and `X`; nothing more; **no reset** | **A1**: `ExitBootServices` does not return | Free work first: list everything ORIGINS' loader does before the call that a minimal UEFI program does not. Then a rental with a bench loader that calls `ExitBootServices` as early as it can, and halves the difference |
+| Step 2's line and `X`; nothing more; **resets** | **B2**, or a change that putting the firmware's values back does not undo | Read the device's ACPI objects (`_STA`, `_SRS`) with ORIGINS' AML interpreter, offline; the next bench loader evaluates them after the call |
 | Step 4's second line only, then resets | **B1**: the firmware's exit handling changed the UART's registers, and the line says which | A design decision for ADR-0010: the kernel must not keep a latch it finds after `ExitBootServices`, for example by taking the loader's value through boot info. Then a rental with the kernel |
 | Both of step 4's lines, then resets | Raw writes work after the call; rental D's silence did not repeat | A rental with the kernel and its breadcrumbs |
 
@@ -187,4 +187,4 @@ A raw marker before the call, then K7's programming and a line after it. Rank 1 
 ## What this rental cannot show
 
 - Whether `ExitBootServices` returned.
-- Anything about Origin's kernel on this machine.
+- Anything about ORIGINS' kernel on this machine.

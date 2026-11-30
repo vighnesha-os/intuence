@@ -1,7 +1,7 @@
 //! TASKS item 112: the bench build of the loader and the kernel, with breadcrumbs on the SPCR's
 //! UART, and what keeps it out of every other image.
 //!
-//! A bench build is the same source with one more compiler flag, `--cfg origin_bench`, given
+//! A bench build is the same source with one more compiler flag, `--cfg origins_bench`, given
 //! for both freestanding targets ([`toolchain::bench_config`]), into a target directory of its own
 //! ([`target`]). Only [`build`] (`cargo xtask bench-build`) and [`boot`] (`cargo xtask
 //! boot-bench`) give it. The loader is the developer-mode loader with the TEST trust store, so it
@@ -40,15 +40,15 @@ use crate::{
 };
 
 /// The text every bench image holds and no other image may (F2): the start of the bench lines'
-/// second word pair, `origin-boot: bench build:` and `origin-kernel: bench build:`.
+/// second word pair, `origins-boot: bench build:` and `origins-kernel: bench build:`.
 pub(crate) const MARKER: &[u8] = b"bench build";
 
 /// The flag's name, which only [`FILES`] may hold (F1).
-const CFG: &str = "origin_bench";
+const CFG: &str = "origins_bench";
 
 /// The minimal mode's flag (ADR-0002 Amendment 5; TASKS item 128), given with [`CFG`]; only
 /// [`MINIMAL_FILES`] may hold it (F1, the coordinating session's ruling Q2).
-const MINIMAL_CFG: &str = "origin_bench_minimal";
+const MINIMAL_CFG: &str = "origins_bench_minimal";
 
 /// The text every minimal-mode image holds, beside [`MARKER`], and no full bench image may.
 pub(crate) const MINIMAL_MARKER: &[u8] = b"bench build: minimal";
@@ -59,7 +59,7 @@ const STAND_IN_SIGNATURE: &[u8] = b"OXFC";
 
 /// The bisection mode's flag (ADR-0002 Amendment 6; TASKS item 131), given with [`CFG`]; only
 /// [`BISECT_FILES`] may hold it (F1, the coordinating session's ruling Q1).
-const BISECT_CFG: &str = "origin_bench_bisect";
+const BISECT_CFG: &str = "origins_bench_bisect";
 
 /// The text every bisection-mode image holds, beside [`MARKER`], and no other image may.
 pub(crate) const BISECT_MARKER: &[u8] = b"bench build: bisect";
@@ -85,7 +85,7 @@ const BISECT_FILES: &[(&str, &str)] = &[
 
 /// The kernel-entry mode's flag (ADR-0002 Amendment 7; TASKS item 133), given with [`CFG`]; only
 /// [`KERNEL_FILES`] may hold it (F1; the coordinating session's ruling Q5).
-const KERNEL_CFG: &str = "origin_bench_kernel";
+const KERNEL_CFG: &str = "origins_bench_kernel";
 
 /// The text every kernel-entry image holds, beside [`MARKER`], and no other image may.
 pub(crate) const KERNEL_MARKER: &[u8] = b"bench build: kernel";
@@ -403,7 +403,7 @@ pub(crate) fn build_minimal() -> Result<(PathBuf, PathBuf)> {
             "xtask: bench-build --minimal: {}: {} bytes, SHA-256 {}",
             path.display(),
             bytes.len(),
-            crate::reproducible::hex(&origin_crypto::Sha256::digest(&bytes), "")
+            crate::reproducible::hex(&origins_crypto::Sha256::digest(&bytes), "")
         );
     }
     Ok((loader, kernel))
@@ -453,7 +453,7 @@ pub(crate) fn build_bisect() -> Result<(PathBuf, PathBuf)> {
             "xtask: bench-build --bisect: {}: {} bytes, SHA-256 {}",
             path.display(),
             bytes.len(),
-            crate::reproducible::hex(&origin_crypto::Sha256::digest(&bytes), "")
+            crate::reproducible::hex(&origins_crypto::Sha256::digest(&bytes), "")
         );
     }
     Ok((loader, kernel))
@@ -499,7 +499,7 @@ pub(crate) fn build_kernel() -> Result<(PathBuf, PathBuf)> {
             "xtask: bench-build --kernel: {}: {} bytes, SHA-256 {}",
             path.display(),
             bytes.len(),
-            crate::reproducible::hex(&origin_crypto::Sha256::digest(&bytes), "")
+            crate::reproducible::hex(&origins_crypto::Sha256::digest(&bytes), "")
         );
     }
     Ok((loader, kernel))
@@ -943,7 +943,7 @@ pub(crate) fn build() -> Result<(PathBuf, PathBuf)> {
             "xtask: bench-build: {}: {} bytes, SHA-256 {}",
             path.display(),
             bytes.len(),
-            crate::reproducible::hex(&origin_crypto::Sha256::digest(&bytes), "")
+            crate::reproducible::hex(&origins_crypto::Sha256::digest(&bytes), "")
         );
     }
     // ADR-0002 Amendment 7 (TASKS item 133's ruling Q4): the full bench loader, like every other.
@@ -1180,9 +1180,9 @@ fn clippy() -> Result {
             "--package",
             crate::KERNEL_PACKAGE,
             "--package",
-            "origin-frame",
+            "origins-frame",
             "--package",
-            "origin-boot-info",
+            "origins-boot-info",
             "--target",
         ])
         .arg(crate::KERNEL_TARGET)
@@ -1196,130 +1196,130 @@ fn clippy() -> Result {
 }
 
 /// The bench loader's line on the SPCR's UART when the first call succeeds.
-const FIRST_CALL: &str = "origin-boot: bench build: boot services exited on the first call";
+const FIRST_CALL: &str = "origins-boot: bench build: boot services exited on the first call";
 /// ... when the retry succeeds after a stale key.
-const RETRY: &str = "origin-boot: bench build: boot services exited on the retry; the first call returned EFI_INVALID_PARAMETER [the first call was given a stale key: BENCH-STALE-KEY]";
+const RETRY: &str = "origins-boot: bench build: boot services exited on the retry; the first call returned EFI_INVALID_PARAMETER [the first call was given a stale key: BENCH-STALE-KEY]";
 /// ... when both calls fail: every loader's line before it halts (decision item 342), how it
 /// begins and the whole of it under OVMF with two stale keys. It is the normal build's line, so
 /// it does not say "bench build".
 const HALTING_START: &str =
-    "origin-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER";
-const HALTING: &str = "origin-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER, retry EFI_INVALID_PARAMETER): halting";
+    "origins-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER";
+const HALTING: &str = "origins-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER, retry EFI_INVALID_PARAMETER): halting";
 /// The bench loader's lines on its console (COM1 under OVMF) about the switch.
 const NO_SWITCH: &str =
-    "origin-boot: bench build: no BENCH-STALE-KEY: ExitBootServices gets the firmware's own key";
+    "origins-boot: bench build: no BENCH-STALE-KEY: ExitBootServices gets the firmware's own key";
 const SWITCH_ONCE: &str =
-    "origin-boot: bench build: BENCH-STALE-KEY: the first ExitBootServices call gets a stale key";
+    "origins-boot: bench build: BENCH-STALE-KEY: the first ExitBootServices call gets a stale key";
 const SWITCH_TWICE: &str =
-    "origin-boot: bench build: BENCH-STALE-KEY: both ExitBootServices calls get a stale key";
+    "origins-boot: bench build: BENCH-STALE-KEY: both ExitBootServices calls get a stale key";
 /// How the bench loader's state line begins, on its console.
-const STATE: &str = "origin-boot: bench build: entry state: CR0 ";
+const STATE: &str = "origins-boot: bench build: entry state: CR0 ";
 /// The loader's last line on its console.
-const LAST_LOADER_LINE: &str = "origin-boot: exiting boot services; entering the Framekernel";
+const LAST_LOADER_LINE: &str = "origins-boot: exiting boot services; entering the Framekernel";
 /// The breadcrumbs, on a line of their own: the stub's two, then the kernel's eight.
 pub(crate) const CRUMBS: &str = "RS12345678";
 /// The bench kernel's line about its breadcrumbs.
-const SAID_PORT: &str = "origin-kernel: bench build: breadcrumbs went to I/O port 0x2f8";
+const SAID_PORT: &str = "origins-kernel: bench build: breadcrumbs went to I/O port 0x2f8";
 const SAID_NONE: &str =
-    "origin-kernel: bench build: no breadcrumbs: the loader handed over no port";
+    "origins-kernel: bench build: no breadcrumbs: the loader handed over no port";
 /// How long the halting scenario's UART must stay silent after its line.
 const QUIET: Duration = Duration::from_secs(20);
 
 // TASKS item 116's lines.
 /// On the loader's console: no `BENCH-AFTER`, as on a rental; and each mode a QEMU scenario asks
 /// for.
-const NO_AFTER: &str = "origin-boot: bench build: no BENCH-AFTER: after ExitBootServices the loader resets the machine, and the kernel is not entered";
-const AFTER_KERNEL: &str = "origin-boot: bench build: BENCH-AFTER kernel: after ExitBootServices the loader enters the kernel, or halts after a failed call";
-const AFTER_FADT: &str = "origin-boot: bench build: BENCH-AFTER fadt: after ExitBootServices the loader resets the machine through the FADT's reset register, without calling ResetSystem";
-const AFTER_DISTURB: &str = "origin-boot: bench build: BENCH-AFTER disturb: after ExitBootServices the loader turns the UART's loopback on and changes its divisor, then writes the firmware's values back, then resets the machine";
+const NO_AFTER: &str = "origins-boot: bench build: no BENCH-AFTER: after ExitBootServices the loader resets the machine, and the kernel is not entered";
+const AFTER_KERNEL: &str = "origins-boot: bench build: BENCH-AFTER kernel: after ExitBootServices the loader enters the kernel, or halts after a failed call";
+const AFTER_FADT: &str = "origins-boot: bench build: BENCH-AFTER fadt: after ExitBootServices the loader resets the machine through the FADT's reset register, without calling ResetSystem";
+const AFTER_DISTURB: &str = "origins-boot: bench build: BENCH-AFTER disturb: after ExitBootServices the loader turns the UART's loopback on and changes its divisor, then writes the firmware's values back, then resets the machine";
 /// On the loader's console, before the call: how the reset will go, the FADT's register, and
 /// the UART as the firmware left it.
-const RESET_PLAN: &str = "origin-boot: bench build: ResetSystem is at 0x";
-const RESET_REGISTER: &str = "origin-boot: bench build: the FADT's reset register: write ";
+const RESET_PLAN: &str = "origins-boot: bench build: ResetSystem is at 0x";
+const RESET_REGISTER: &str = "origins-boot: bench build: the FADT's reset register: write ";
 const UNDER_FIRMWARE: &str =
-    "origin-boot: bench build: the UART at I/O port 0x2f8 under the firmware: ";
+    "origins-boot: bench build: the UART at I/O port 0x2f8 under the firmware: ";
 /// Straight to the SPCR's UART: before the call, the marks before each call, after it, and the
 /// reset's lines.
 const BEFORE_CALL: &str =
-    "origin-boot: bench build: this line went straight to the UART, before ExitBootServices";
+    "origins-boot: bench build: this line went straight to the UART, before ExitBootServices";
 const MARK_FIRST: &str = "X";
 const MARK_RETRY: &str = "Y";
-const AFTER_CALL: &str = "origin-boot: bench build: after ExitBootServices (";
+const AFTER_CALL: &str = "origins-boot: bench build: after ExitBootServices (";
 /// How the line after the call begins, for each way the calls ended in the scenarios.
 const AFTER_FIRST: &str =
-    "origin-boot: bench build: after ExitBootServices (first call EFI_SUCCESS) the UART read ";
-const AFTER_RETRY: &str = "origin-boot: bench build: after ExitBootServices (first call EFI_INVALID_PARAMETER, retry EFI_SUCCESS) the UART read ";
-const AFTER_BOTH_FAILED: &str = "origin-boot: bench build: after ExitBootServices (first call EFI_INVALID_PARAMETER, retry EFI_INVALID_PARAMETER) the UART read ";
+    "origins-boot: bench build: after ExitBootServices (first call EFI_SUCCESS) the UART read ";
+const AFTER_RETRY: &str = "origins-boot: bench build: after ExitBootServices (first call EFI_INVALID_PARAMETER, retry EFI_SUCCESS) the UART read ";
+const AFTER_BOTH_FAILED: &str = "origins-boot: bench build: after ExitBootServices (first call EFI_INVALID_PARAMETER, retry EFI_INVALID_PARAMETER) the UART read ";
 const WRITTEN_BACK: &str = "; the firmware's values are written back";
-const RESET_SOON: &str = "origin-boot: bench build: a cold reset through the firmware's ResetSystem in 5 s, and the FADT's reset register 2 s later if the machine still runs";
-const FADT_SOON: &str = "origin-boot: bench build: a reset through the FADT's reset register in 7 s: ResetSystem is not called";
+const RESET_SOON: &str = "origins-boot: bench build: a cold reset through the firmware's ResetSystem in 5 s, and the FADT's reset register 2 s later if the machine still runs";
+const FADT_SOON: &str = "origins-boot: bench build: a reset through the FADT's reset register in 7 s: ResetSystem is not called";
 const FADT_WRITE: &str =
-    "origin-boot: bench build: ResetSystem was not called (BENCH-AFTER fadt): writing ";
+    "origins-boot: bench build: ResetSystem was not called (BENCH-AFTER fadt): writing ";
 /// How long a reset scenario waits, after its last marker, for QEMU to exit: the loader's 5 s or
 /// 7 s, and room for a slow host.
 const RESET_WITHIN: Duration = Duration::from_secs(30);
 
 // TASKS item 121: the FCH's lines on the loader's console, and how long QEMU took to exit.
-const NO_FCH: &str = "origin-boot: bench build: no BENCH-FCH: the FCH's registers are read where the firmware's tables allow it";
-const FCH_SWITCH: &str = "origin-boot: bench build: BENCH-FCH: the FCH's registers are not read; the switch's values stand in for them";
-const FCH_WHERE: &str = "origin-boot: bench build: the FCH's power-management block at 0xfed80300 (AMD's documents; TASKS item 121): ";
+const NO_FCH: &str = "origins-boot: bench build: no BENCH-FCH: the FCH's registers are read where the firmware's tables allow it";
+const FCH_SWITCH: &str = "origins-boot: bench build: BENCH-FCH: the FCH's registers are not read; the switch's values stand in for them";
+const FCH_WHERE: &str = "origins-boot: bench build: the FCH's power-management block at 0xfed80300 (AMD's documents; TASKS item 121): ";
 /// QEMU's DSDT describes no region there, on an AMD processor; or the processor is not AMD's.
 const FCH_QEMU_NOT_READ: [&str; 2] = [
     "not read, the DSDT describes no system-memory region with constant bounds that holds it",
     "not read, the processor is not AMD's",
 ];
 const FCH_BY_SWITCH: &str = "not read; BENCH-FCH's values stand in";
-const FCH_REGISTERS: &str = "origin-boot: bench build: the FCH's registers (BENCH-FCH's): ";
-const FCH_NO_CONTROL: &str = "origin-boot: bench build: no FCH control: ExitBootServices is called, and Amendment 3's path follows it";
-const FCH_CONTROL: &str = "origin-boot: bench build: the last reset was not a 0x06 to 0xcf9 (the reset pin (bit 16)): the boot's first run, the control: 0x06 to 0xcf9 now, and ExitBootServices is not called";
-const FCH_AFTER_CALL: &str = "origin-boot: bench build: the last reset was a 0x06 to 0xcf9 (PMxC0 bit 19), as the control writes: ExitBootServices is called; when a call returns EFI_SUCCESS, 0x06 to 0xcf9 is the first thing after it, then a triple fault";
-const FCH_NO_RECORD: &str = "origin-boot: bench build: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called; when a call returns EFI_SUCCESS, 0x06 to 0xcf9 is the first thing after it, then a triple fault";
-const FCH_CONTRADICTS: &str = "origin-boot: bench build: the FCH's registers contradict AMD's documents (PMx00 reads all ones): no control; ExitBootServices is called, and Amendment 3's path follows it";
-const FCH_CONTROL_FAILED: &str = "origin-boot: bench build: 0xcf9 did not reset the machine within 100 ms: ExitBootServices is called, and Amendment 3's path follows it";
+const FCH_REGISTERS: &str = "origins-boot: bench build: the FCH's registers (BENCH-FCH's): ";
+const FCH_NO_CONTROL: &str = "origins-boot: bench build: no FCH control: ExitBootServices is called, and Amendment 3's path follows it";
+const FCH_CONTROL: &str = "origins-boot: bench build: the last reset was not a 0x06 to 0xcf9 (the reset pin (bit 16)): the boot's first run, the control: 0x06 to 0xcf9 now, and ExitBootServices is not called";
+const FCH_AFTER_CALL: &str = "origins-boot: bench build: the last reset was a 0x06 to 0xcf9 (PMxC0 bit 19), as the control writes: ExitBootServices is called; when a call returns EFI_SUCCESS, 0x06 to 0xcf9 is the first thing after it, then a triple fault";
+const FCH_NO_RECORD: &str = "origins-boot: bench build: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called; when a call returns EFI_SUCCESS, 0x06 to 0xcf9 is the first thing after it, then a triple fault";
+const FCH_CONTRADICTS: &str = "origins-boot: bench build: the FCH's registers contradict AMD's documents (PMx00 reads all ones): no control; ExitBootServices is called, and Amendment 3's path follows it";
+const FCH_CONTROL_FAILED: &str = "origins-boot: bench build: 0xcf9 did not reset the machine within 100 ms: ExitBootServices is called, and Amendment 3's path follows it";
 /// A reset through `0xCF9` ends QEMU at once; the triple fault comes after `slow`'s 5 s wait.
 const CF9_AT_ONCE: Duration = Duration::from_millis(2_500);
 
 // TASKS item 128: the minimal mode's lines (ADR-0002 Amendment 5) and Amendment 4's addition's.
 const MIN_START: &str =
-    "origin-boot: bench build: minimal: the minimal-program mode (ADR-0002 Amendment 5)";
+    "origins-boot: bench build: minimal: the minimal-program mode (ADR-0002 Amendment 5)";
 // TASKS item 131 (ADR-0002 Amendment 6): the bisection mode's lines.
 const BIS_START: &str =
-    "origin-boot: bench build: bisect: the bisection mode (ADR-0002 Amendment 6)";
-const BIS_AFTER_IGNORED: &str = "origin-boot: bench build: bisect: BENCH-AFTER's value is ignored: this mode never enters the kernel, and after a successful call it triple-faults";
-const BIS_CONTROL: &str = "origin-boot: bench build: bisect: the last reset was not a shutdown (the reset pin (bit 16)): the boot's first run, the control: a triple fault now, and ExitBootServices is not called";
-const BIS_MINE: &str = "origin-boot: bench build: bisect: the last reset was a shutdown (PMxC0 bit 23), as the control's triple fault writes: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it";
-const BIS_NO_RECORD: &str = "origin-boot: bench build: bisect: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it";
-const BIS_NO_RECORD_BITS_CLEAR: &str = "origin-boot: bench build: bisect: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it, though PMx74 bit 17 and PMx08 bit 20 are not both set, so a shutdown may not reset this system (decision item 349)";
-const BIS_LAST: &str = "origin-boot: bench build: bisect: ExitBootServices next, through the loader's copy of the boot services table";
-const BIS_NOT_READ: &str = "origin-boot: bench build: bisect: the FCH's registers were not read: no control in this boot: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it, though PMx74 bit 17 and PMx08 bit 20 are not both set, so a shutdown may not reset this system (decision item 349)";
-const BIS_BITS_CLEAR: &str = "origin-boot: bench build: bisect: the last reset was the reset pin (bit 16), but a shutdown cannot reset this system (PMx74 bit 17 and PMx08 bit 20 are not both set): no control in this boot: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it, though PMx74 bit 17 and PMx08 bit 20 are not both set, so a shutdown may not reset this system (decision item 349)";
+    "origins-boot: bench build: bisect: the bisection mode (ADR-0002 Amendment 6)";
+const BIS_AFTER_IGNORED: &str = "origins-boot: bench build: bisect: BENCH-AFTER's value is ignored: this mode never enters the kernel, and after a successful call it triple-faults";
+const BIS_CONTROL: &str = "origins-boot: bench build: bisect: the last reset was not a shutdown (the reset pin (bit 16)): the boot's first run, the control: a triple fault now, and ExitBootServices is not called";
+const BIS_MINE: &str = "origins-boot: bench build: bisect: the last reset was a shutdown (PMxC0 bit 23), as the control's triple fault writes: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it";
+const BIS_NO_RECORD: &str = "origins-boot: bench build: bisect: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it";
+const BIS_NO_RECORD_BITS_CLEAR: &str = "origins-boot: bench build: bisect: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it, though PMx74 bit 17 and PMx08 bit 20 are not both set, so a shutdown may not reset this system (decision item 349)";
+const BIS_LAST: &str = "origins-boot: bench build: bisect: ExitBootServices next, through the loader's copy of the boot services table";
+const BIS_NOT_READ: &str = "origins-boot: bench build: bisect: the FCH's registers were not read: no control in this boot: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it, though PMx74 bit 17 and PMx08 bit 20 are not both set, so a shutdown may not reset this system (decision item 349)";
+const BIS_BITS_CLEAR: &str = "origins-boot: bench build: bisect: the last reset was the reset pin (bit 16), but a shutdown cannot reset this system (PMx74 bit 17 and PMx08 bit 20 are not both set): no control in this boot: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it, though PMx74 bit 17 and PMx08 bit 20 are not both set, so a shutdown may not reset this system (decision item 349)";
 const BIS_NO_RESET: &str =
-    "origin-boot: bench build: BENCH-FCH's noreset: Amendment 3's order calls no ResetSystem";
-const BIS_NO_OS_TYPE: &str = "origin-boot: bench build: bisect: the memory map the page tables were built from holds no region of an OS-defined type (0x80000000 and above), in ";
-const BIS_CF9_SKIPPED: &str = "origin-boot: bench build: ResetSystem was not called (BENCH-FCH's noreset), and the FADT gives no usable reset register (RESET_REG is I/O port 0xcf9, which the bisection mode never writes (ADR-0002 Amendment 6)): halting";
+    "origins-boot: bench build: BENCH-FCH's noreset: Amendment 3's order calls no ResetSystem";
+const BIS_NO_OS_TYPE: &str = "origins-boot: bench build: bisect: the memory map the page tables were built from holds no region of an OS-defined type (0x80000000 and above), in ";
+const BIS_CF9_SKIPPED: &str = "origins-boot: bench build: ResetSystem was not called (BENCH-FCH's noreset), and the FADT gives no usable reset register (RESET_REG is I/O port 0xcf9, which the bisection mode never writes (ADR-0002 Amendment 6)): halting";
 // TASKS item 133: the kernel-entry mode's three lines.
-const KER_START: &str = "origin-boot: bench build: kernel: the kernel-entry mode (TASKS item 133, ADR-0002 Amendment 7)";
-const KER_AFTER_IGNORED: &str = "origin-boot: bench build: kernel: BENCH-AFTER's value is ignored: this mode enters the kernel after a successful call, and halts after two failed calls";
-const KER_NO_AFTER: &str = "origin-boot: bench build: kernel: no BENCH-AFTER; this mode enters the kernel after a successful call, and halts after two failed calls";
-const KER_FCH: &str = "origin-boot: bench build: kernel: the FCH's record decides nothing in this mode: no control, and no reset after the call";
+const KER_START: &str = "origins-boot: bench build: kernel: the kernel-entry mode (TASKS item 133, ADR-0002 Amendment 7)";
+const KER_AFTER_IGNORED: &str = "origins-boot: bench build: kernel: BENCH-AFTER's value is ignored: this mode enters the kernel after a successful call, and halts after two failed calls";
+const KER_NO_AFTER: &str = "origins-boot: bench build: kernel: no BENCH-AFTER; this mode enters the kernel after a successful call, and halts after two failed calls";
+const KER_FCH: &str = "origins-boot: bench build: kernel: the FCH's record decides nothing in this mode: no control, and no reset after the call";
 /// The full loader's lines before the call that the bisection mode keeps (Amendment 6, step 1).
 const FULL_WORK: [&str; 4] = [
-    "origin-boot: read \\EFI\\ORIGIN\\KERNEL.ONBF",
-    "origin-boot: kernel verified",
-    "origin-boot: random: ",
-    "origin-boot: page tables built",
+    "origins-boot: read \\EFI\\ORIGINS\\KERNEL.ONBF",
+    "origins-boot: kernel verified",
+    "origins-boot: random: ",
+    "origins-boot: page tables built",
 ];
-const MIN_STAND_IN: &str = "origin-boot: bench build: minimal: the stand-in table (OXFC): the FCH's registers are not read; its values stand in for them (QEMU only)";
-const MIN_CONTROL: &str = "origin-boot: bench build: minimal: the last reset was not a shutdown (the reset pin (bit 16)): the boot's first run, the control: a triple fault now, and ExitBootServices is not called";
-const MIN_MINE: &str = "origin-boot: bench build: minimal: the last reset was a shutdown (PMxC0 bit 23), as the control's triple fault writes: ExitBootServices is called through the live boot services table; after EFI_SUCCESS, a triple fault and nothing before it";
-const MIN_NO_RECORD: &str = "origin-boot: bench build: minimal: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called through the live boot services table; after EFI_SUCCESS, a triple fault and nothing before it";
-const MIN_NO_RECORD_BITS_CLEAR: &str = "origin-boot: bench build: minimal: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called through the live boot services table; after EFI_SUCCESS, a triple fault and nothing before it, though PMx74 bit 17 and PMx08 bit 20 are not both set, so a shutdown may not reset this system (decision item 349)";
-const MIN_LAST: &str = "origin-boot: bench build: minimal: ExitBootServices next, through the live boot services table";
-const MIN_HALT_SOON: &str = "origin-boot: bench build: no reset: ResetSystem is not called and the FADT gives no usable reset register; a halt in 7 s";
-const MIN_CF9_SKIPPED: &str = "origin-boot: bench build: ResetSystem was not called (the stand-in table's noreset), and the FADT gives no usable reset register (RESET_REG is I/O port 0xcf9, which the minimal mode never writes (ADR-0002 Amendment 5)): halting";
-const SMI_LINE: &str = "origin-boot: bench build: the FCH's SMI control for a write to 0xCF9 (SMIxC0 at 0xfed802c0, bits 27:26; ADR-0002 Amendment 4's addition): ";
-const SMI_GIVEN: &str = "origin-boot: bench build: the FCH's SMI control for a write to 0xCF9 (SMIxC0 at 0xfed802c0, bits 27:26; ADR-0002 Amendment 4's addition): 0x04000000 (a stand-in's): a write of bit 2 to 0xCF9 raises an SMI, so the firmware's SMM code handles it";
-const TABLE_LINE: &str = "origin-boot: bench build: the boot services table (ADR-0002 Amendment 4's addition): the system table names it at ";
+const MIN_STAND_IN: &str = "origins-boot: bench build: minimal: the stand-in table (OXFC): the FCH's registers are not read; its values stand in for them (QEMU only)";
+const MIN_CONTROL: &str = "origins-boot: bench build: minimal: the last reset was not a shutdown (the reset pin (bit 16)): the boot's first run, the control: a triple fault now, and ExitBootServices is not called";
+const MIN_MINE: &str = "origins-boot: bench build: minimal: the last reset was a shutdown (PMxC0 bit 23), as the control's triple fault writes: ExitBootServices is called through the live boot services table; after EFI_SUCCESS, a triple fault and nothing before it";
+const MIN_NO_RECORD: &str = "origins-boot: bench build: minimal: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called through the live boot services table; after EFI_SUCCESS, a triple fault and nothing before it";
+const MIN_NO_RECORD_BITS_CLEAR: &str = "origins-boot: bench build: minimal: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called through the live boot services table; after EFI_SUCCESS, a triple fault and nothing before it, though PMx74 bit 17 and PMx08 bit 20 are not both set, so a shutdown may not reset this system (decision item 349)";
+const MIN_LAST: &str = "origins-boot: bench build: minimal: ExitBootServices next, through the live boot services table";
+const MIN_HALT_SOON: &str = "origins-boot: bench build: no reset: ResetSystem is not called and the FADT gives no usable reset register; a halt in 7 s";
+const MIN_CF9_SKIPPED: &str = "origins-boot: bench build: ResetSystem was not called (the stand-in table's noreset), and the FADT gives no usable reset register (RESET_REG is I/O port 0xcf9, which the minimal mode never writes (ADR-0002 Amendment 5)): halting";
+const SMI_LINE: &str = "origins-boot: bench build: the FCH's SMI control for a write to 0xCF9 (SMIxC0 at 0xfed802c0, bits 27:26; ADR-0002 Amendment 4's addition): ";
+const SMI_GIVEN: &str = "origins-boot: bench build: the FCH's SMI control for a write to 0xCF9 (SMIxC0 at 0xfed802c0, bits 27:26; ADR-0002 Amendment 4's addition): 0x04000000 (a stand-in's): a write of bit 2 to 0xCF9 raises an SMI, so the firmware's SMM code handles it";
+const TABLE_LINE: &str = "origins-boot: bench build: the boot services table (ADR-0002 Amendment 4's addition): the system table names it at ";
 const AFTER_THE_WAIT: Duration = Duration::from_secs(4);
 
 /// The SPCR naming COM2, as `boot-console`'s scenario gives it.
@@ -1333,7 +1333,7 @@ pub(crate) fn spcr(work: &Path) -> Result<Vec<String>> {
 
 /// Writes the switch `name` with `contents` on the ESP `stage` has just laid out.
 fn write_switch(work: &Path, name: &str, contents: &[u8]) -> Result {
-    let path = work.join("esp").join("EFI").join("ORIGIN").join(name);
+    let path = work.join("esp").join("EFI").join("ORIGINS").join(name);
     fs::write(&path, contents).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -1546,7 +1546,7 @@ fn spcr_stand_in_ignored(work: &Path) -> Result<Vec<String>> {
 /// bench kernel's line after the line naming the UART.
 fn kernel_markers(said: &str) -> Vec<String> {
     console_markers(&[
-        "origin-kernel: console: framebuffer ",
+        "origins-kernel: console: framebuffer ",
         KERNEL_WRITES_COM2,
         said,
         TAKEN_OVER_LINE,
@@ -2043,7 +2043,7 @@ fn check_after(done: &Completed, want: &[&str], reset: bool) -> Result {
         });
     }
     let com1 = serial::clean(done.com1.as_deref().unwrap_or("").as_bytes());
-    if reset && (done.serial.contains("origin-kernel:") || com1.contains("origin-kernel:")) {
+    if reset && (done.serial.contains("origins-kernel:") || com1.contains("origins-kernel:")) {
         return Err("a kernel line was written, though the loader resets the machine".into());
     }
     Ok(())
@@ -2078,13 +2078,13 @@ fn check_crumbs(
         || next.get(1) != Some(&CRUMBS)
         || !next
             .get(2)
-            .is_some_and(|l| l.starts_with("origin-kernel: console: framebuffer "))
+            .is_some_and(|l| l.starts_with("origins-kernel: console: framebuffer "))
     {
         return Err(format!(
             "on the SPCR's UART the loader's line {first:?} should be followed by the line after the call, {CRUMBS:?} on its own, then the kernel's first line; it is followed by {next:?}"
         ));
     }
-    if let Some(early) = lines[..at].iter().find(|l| l.starts_with("origin-kernel:")) {
+    if let Some(early) = lines[..at].iter().find(|l| l.starts_with("origins-kernel:")) {
         return Err(format!(
             "the SPCR's UART holds a kernel line before the loader's: {early:?}"
         ));
@@ -2193,7 +2193,7 @@ fn check_halt_in(done: &Completed, after_line: &str, kernel: bool) -> Result {
     }
     let uart = serial::clean(done.serial.as_bytes());
     let com1 = serial::clean(done.com1.as_deref().unwrap_or("").as_bytes());
-    if uart.contains("origin-kernel:") || com1.contains("origin-kernel:") {
+    if uart.contains("origins-kernel:") || com1.contains("origins-kernel:") {
         return Err("a kernel line was written, though the loader halted".into());
     }
     Ok(())
@@ -2345,7 +2345,7 @@ fn check_fch_control(done: &Completed, _settings: &Settings) -> Result {
     if uart.contains(BEFORE_CALL) || uart.lines().any(|l| l == MARK_FIRST) {
         return Err("the line before the call or its mark was written: the call was made".into());
     }
-    let last = com1.lines().rev().find(|l| l.starts_with("origin-boot:"));
+    let last = com1.lines().rev().find(|l| l.starts_with("origins-boot:"));
     if last != Some(FCH_CONTROL) {
         return Err(format!(
             "the loader's last line should be the control's: {last:?}"
@@ -2477,11 +2477,11 @@ fn check_minimal_console(done: &Completed, decision: &str) -> Result {
     }
     for absent in [
         "BENCH-",
-        "origin-boot: read \\EFI\\ORIGIN\\KERNEL.ONBF",
-        "origin-boot: kernel verified",
-        "origin-boot: random:",
-        "origin-boot: page tables built",
-        "origin-boot: framebuffer:",
+        "origins-boot: read \\EFI\\ORIGINS\\KERNEL.ONBF",
+        "origins-boot: kernel verified",
+        "origins-boot: random:",
+        "origins-boot: page tables built",
+        "origins-boot: framebuffer:",
         TABLE_LINE,
         LAST_LOADER_LINE,
     ] {
@@ -2509,7 +2509,7 @@ fn after_minimal_last(done: &Completed) -> Result<Vec<String>> {
 fn check_minimal_control(done: &Completed, _settings: &Settings) -> Result {
     check_minimal_console(done, MIN_CONTROL)?;
     let com1 = serial::clean(done.com1.as_deref().unwrap_or("").as_bytes());
-    let last = com1.lines().rev().find(|l| l.starts_with("origin-boot:"));
+    let last = com1.lines().rev().find(|l| l.starts_with("origins-boot:"));
     if last != Some(MIN_CONTROL) {
         return Err(format!(
             "the loader's last line should be the control's: {last:?}"
@@ -2647,7 +2647,7 @@ fn check_bisect_console_with(done: &Completed, decision: &str, switch: bool) -> 
             "the bisection-mode loader wrote {LAST_LOADER_LINE:?}: it never enters the kernel"
         ));
     }
-    if done.serial.contains("origin-kernel:") || com1.contains("origin-kernel:") {
+    if done.serial.contains("origins-kernel:") || com1.contains("origins-kernel:") {
         return Err("a kernel line was written: the bisection mode never enters the kernel".into());
     }
     Ok(())
@@ -2676,7 +2676,7 @@ fn after_bisect_last(done: &Completed) -> Result<Vec<String>> {
 fn check_bisect_control(done: &Completed, _settings: &Settings) -> Result {
     check_bisect_console(done, BIS_CONTROL)?;
     let com1 = serial::clean(done.com1.as_deref().unwrap_or("").as_bytes());
-    let last = com1.lines().rev().find(|l| l.starts_with("origin-boot:"));
+    let last = com1.lines().rev().find(|l| l.starts_with("origins-boot:"));
     if last != Some(BIS_CONTROL) {
         return Err(format!(
             "the loader's last line should be the control's: {last:?}"
@@ -2830,7 +2830,7 @@ fn check_normal_loader(done: &Completed, settings: &Settings) -> Result {
                 "{name} holds breadcrumbs ({line:?}) though the normal loader handed over no port"
             ));
         }
-        if text.contains("origin-boot: bench build:") {
+        if text.contains("origins-boot: bench build:") {
             return Err(format!(
                 "{name} holds a bench loader's line under the normal loader"
             ));
@@ -2867,7 +2867,7 @@ pub(crate) fn boot(settings: &Settings) -> Result {
         .into_iter()
         .map(|scenario| (scenario, kernel.clone()))
         .collect();
-    // `ORIGIN_BOOT_TEST_ONLY` picks scenarios by label, as for `boot-console`.
+    // `ORIGINS_BOOT_TEST_ONLY` picks scenarios by label, as for `boot-console`.
     let chosen = crate::select_scenarios(&all, &settings.only)?;
     for (scenario, kernel) in &chosen {
         run_scenario(scenario, kernel, settings, None)?;
@@ -2991,7 +2991,7 @@ mod tests {
         // TASKS item 127: nor a stack measurement's.
         let measured = crate::stack_depth::target()
             .join("normal")
-            .join("origin-boot.efi");
+            .join("origins-boot.efi");
         let err = refuse(&measured, "signing").unwrap_err();
         assert!(err.contains("stack measurement"), "{err}");
         assert!(
@@ -3011,7 +3011,7 @@ mod tests {
         fs::create_dir_all(copy.parent().unwrap()).unwrap();
         fs::write(
             &copy,
-            b"ONBF... origin-kernel: bench build: breadcrumbs ...",
+            b"ONBF... origins-kernel: bench build: breadcrumbs ...",
         )
         .unwrap();
         let err = crate::sign_kernel(&copy, &key, "KERNEL.signed.ONBF").unwrap_err();
@@ -3035,9 +3035,9 @@ mod tests {
         assert!(is_crumb_line(CRUMBS));
         assert!(is_crumb_line("RS1234"));
         assert!(!is_crumb_line(""));
-        assert!(!is_crumb_line("origin-kernel: x"));
-        assert!(holds(b"origin-boot: bench build: x", MARKER));
-        assert!(!holds(b"origin-boot: benchbuild", MARKER));
+        assert!(!is_crumb_line("origins-kernel: x"));
+        assert!(holds(b"origins-boot: bench build: x", MARKER));
+        assert!(!holds(b"origins-boot: benchbuild", MARKER));
         assert!(HALTING.starts_with(HALTING_START));
     }
 
@@ -3202,13 +3202,13 @@ mod tests {
     }
 
     /// TASKS item 133's ruling Q4, the positive control on a real image: the batch's loader before
-    /// Amendment 7, whose path `ORIGIN_OS_TYPES_CONTROL` names, is refused. Run by hand in the
-    /// task's turn: `ORIGIN_OS_TYPES_CONTROL=<loader> cargo test -p xtask -- --ignored
+    /// Amendment 7, whose path `ORIGINS_OS_TYPES_CONTROL` names, is refused. Run by hand in the
+    /// task's turn: `ORIGINS_OS_TYPES_CONTROL=<loader> cargo test -p xtask -- --ignored
     /// the_batch_s_loader_is_refused_for_its_old_types`.
     #[test]
-    #[ignore = "needs a loader built before ADR-0002 Amendment 7, named by ORIGIN_OS_TYPES_CONTROL"]
+    #[ignore = "needs a loader built before ADR-0002 Amendment 7, named by ORIGINS_OS_TYPES_CONTROL"]
     fn the_batch_s_loader_is_refused_for_its_old_types() {
-        let path = std::env::var("ORIGIN_OS_TYPES_CONTROL").expect("ORIGIN_OS_TYPES_CONTROL");
+        let path = std::env::var("ORIGINS_OS_TYPES_CONTROL").expect("ORIGINS_OS_TYPES_CONTROL");
         let err = check_no_os_types(Path::new(&path)).unwrap_err();
         assert!(
             err.contains("0x80000003") && err.contains("0x80000002"),
@@ -3299,7 +3299,7 @@ mod tests {
         // The line a planted OS-defined type gives (BC-1) is not the no-OS-type line.
         assert_eq!(
             no_os_type_count(
-                "origin-boot: bench build: bisect: the memory map the page tables were built from holds 1 region(s) of an OS-defined type (0x80000000 and above), the first 0x80000003, in 135 descriptors"
+                "origins-boot: bench build: bisect: the memory map the page tables were built from holds 1 region(s) of an OS-defined type (0x80000000 and above), the first 0x80000003, in 135 descriptors"
             ),
             None
         );

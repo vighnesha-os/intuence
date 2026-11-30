@@ -262,7 +262,7 @@ fn wiped_buffers_read_as_zero() {
 }
 
 /// Throughput on the build host. Indicative only: the target is x86-64. Run with
-/// `cargo test -p origin-crypto --release -- --ignored --nocapture hmac_throughput`.
+/// `cargo test -p origins-crypto --release -- --ignored --nocapture hmac_throughput`.
 #[test]
 #[ignore = "benchmark; run explicitly in release mode"]
 fn hmac_throughput() {

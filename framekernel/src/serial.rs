@@ -23,8 +23,8 @@ use core::fmt;
 use crate::linequeue::LineQueue;
 
 /// The UART input clock on PC-compatible platforms, the line setup and the divisor rule, which
-/// the SPCR's reading needs too: in `origin-spcr`, shared with the loader (TASKS item 84).
-pub use origin_spcr::{INPUT_CLOCK_HZ, LineSetup, divisor_for};
+/// the SPCR's reading needs too: in `origins-spcr`, shared with the loader (TASKS item 84).
+pub use origins_spcr::{INPUT_CLOCK_HZ, LineSetup, divisor_for};
 /// Line speed in bits per second.
 pub const BAUD: u32 = 115_200;
 /// Baud-rate divisor. The UART samples each bit 16 times, so the divisor is
@@ -333,7 +333,7 @@ impl<R: UartRegisters> fmt::Write for Uart16550<R> {
 
 /// What the UART is told in place of lines its queue had no room for.
 const TX_LOST_NOTICE: &[u8] =
-    b"origin-kernel: console: some lines were lost here: the UART fell behind\n";
+    b"origins-kernel: console: some lines were lost here: the UART fell behind\n";
 
 /// What one [`TxQueue::pump`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

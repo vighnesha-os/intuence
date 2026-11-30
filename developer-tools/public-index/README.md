@@ -44,7 +44,7 @@ Run from the repository root:
 ```sh
 python3 -m unittest discover -s developer-tools/public-index -p 'test_*.py' -v
 python3 developer-tools/public-index/build.py --candidates
-python3 developer-tools/public-index/build.py --output /tmp/origin-public-site-new
+python3 developer-tools/public-index/build.py --output /tmp/origins-public-site-new
 ```
 
 `--candidates` lists eligible paths, **not permission to publish them**. Review

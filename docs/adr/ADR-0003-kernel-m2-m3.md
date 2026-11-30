@@ -52,7 +52,7 @@ Ring-3 code reaches the kernel only through `int 0x80` (DPL 3); every other gate
 
 ## Evidence
 
-All in QEMU 11.1.3 (TCG, `-cpu max`, OVMF), `cargo xtask boot-test`, with `ORIGIN_QEMU_SMP` = 2, 4 and 8. Every proof has a negative control that makes the boot test fail. See `docs/engineering/SOURCE_PROVENANCE.md` (framekernel M2 and M3) for the numbers.
+All in QEMU 11.1.3 (TCG, `-cpu max`, OVMF), `cargo xtask boot-test`, with `ORIGINS_QEMU_SMP` = 2, 4 and 8. Every proof has a negative control that makes the boot test fail. See `docs/engineering/SOURCE_PROVENANCE.md` (framekernel M2 and M3) for the numbers.
 
 ## Consequences and open points
 

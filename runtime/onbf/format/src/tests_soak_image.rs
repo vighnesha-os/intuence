@@ -10,7 +10,7 @@
 //! raw bytes (nothing re-sealed), header and table fields (content digest re-sealed), and
 //! the section model (offsets, sizes, padding and digest all rebuilt by the builder).
 //!
-//! A failure is reproduced by its seed and case number; `ORIGIN_MUTATION_SCALE` scales the
+//! A failure is reproduced by its seed and case number; `ORIGINS_MUTATION_SCALE` scales the
 //! case counts.
 
 use crate::testing::{Reached, Rng, cases, mutate, mutate_window};

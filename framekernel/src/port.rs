@@ -1,6 +1,6 @@
 //! Ports and the bindings that fill them (ADR-0005 C9, P9; Amendment 7 F2–F4, F7, F9, F11–F16,
 //! F18; task S3-6): the kernel's side of the framework's protocol,
-//! `origin_frame::sync::ports` (task S3-6a), and the four calls built on it.
+//! `origins_frame::sync::ports` (task S3-6a), and the four calls built on it.
 //!
 //! - A port is a [`KernelPort`]: the protocol's [`Port`], how many handles reach it, and the
 //!   account of the process that made it, charged one port until the port is freed (F7).
@@ -26,10 +26,10 @@
 use core::ops::Deref;
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use origin_abi::{Error, Handle};
-use origin_frame::objref::ObjectRef;
-use origin_frame::sync::SpinLock;
-use origin_frame::sync::ports::{
+use origins_abi::{Error, Handle};
+use origins_frame::objref::ObjectRef;
+use origins_frame::sync::SpinLock;
+use origins_frame::sync::ports::{
     self, Bound, Packet, Port, Refused, Request, Reservation, Source, TakeError, Unreserved,
 };
 

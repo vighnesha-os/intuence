@@ -25,7 +25,7 @@
 //! (ADR-0011 Amendment 2, L2 and L3), each chosen by its caller with [`Linking`] and each as
 //! strict about everything else:
 //!
-//! - [`Linking::Library`], for `origin.core`: a shared object with a `DT_SONAME`, no entry point,
+//! - [`Linking::Library`], for `origins.core`: a shared object with a `DT_SONAME`, no entry point,
 //!   no dependency and nothing undefined. Its defined dynamic symbols are returned as exports.
 //! - [`Linking::Importing`], for a program linked against one named library: its one
 //!   `DT_NEEDED` names that library, each undefined symbol is one of the library's exports, and
@@ -46,7 +46,7 @@ use core::fmt;
 
 use crate::relr::{self, RelrError};
 
-/// Page size of every Origin mapping, and the only accepted `p_align`.
+/// Page size of every ORIGINS mapping, and the only accepted `p_align`.
 pub const PAGE_SIZE: u64 = 4096;
 const PAGE_MASK: u64 = PAGE_SIZE - 1;
 /// Largest image span: the page-rounded end of the highest segment (ONBF §6.1, errata G4).
@@ -241,8 +241,8 @@ pub enum Linking<'a> {
     /// A static PIE: no library, no undefined symbol, and base-relative relocations only. The
     /// KRN image, and a program that imports nothing.
     Static,
-    /// A program linked against one Origin library (ONBF §6.1.2: an undefined symbol must be
-    /// "exported by a declared Origin library"). `DT_NEEDED` may name `library` and nothing
+    /// A program linked against one ORIGINS library (ONBF §6.1.2: an undefined symbol must be
+    /// "exported by a declared ORIGINS library"). `DT_NEEDED` may name `library` and nothing
     /// else; an undefined symbol must be one of `exports`; and an `R_X86_64_GLOB_DAT`
     /// relocation against one is an import.
     Importing {
@@ -491,7 +491,7 @@ pub enum ElfError {
     /// `PT_LOAD`.
     SymbolTable(&'static str),
     /// A dynamic symbol the image does not define (ONBF §6.1.2: "an undefined symbol not
-    /// exported by a declared Origin library"): no library is declared, or the declared one
+    /// exported by a declared ORIGINS library"): no library is declared, or the declared one
     /// does not export it.
     UndefinedSymbol {
         /// Its index in the dynamic symbol table.
@@ -632,7 +632,7 @@ impl fmt::Display for ElfError {
             E::SymbolTable(why) => write!(f, "dynamic symbol table: {why}"),
             E::UndefinedSymbol { index } => write!(
                 f,
-                "dynamic symbol {index} is undefined, and no declared Origin library exports it (ONBF §6.1.2)"
+                "dynamic symbol {index} is undefined, and no declared ORIGINS library exports it (ONBF §6.1.2)"
             ),
             E::SymbolName { index } => write!(
                 f,

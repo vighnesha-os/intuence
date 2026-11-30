@@ -1,5 +1,5 @@
 name: Bug report
-description: Origin OS does something its specification or documentation says it should not.
+description: ORIGINS OS does something its specification or documentation says it should not.
 title: "Bug: "
 labels: ["bug"]
 body:

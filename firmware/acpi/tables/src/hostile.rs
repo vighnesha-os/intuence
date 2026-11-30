@@ -6,7 +6,7 @@
 //! header check is reached); one to four mutations of a sample, repaired three times in four; and
 //! tables generated from nothing but a signature, whose structures have types drawn from those the
 //! table defines and lengths, offsets and counts drawn towards the boundaries. The counts are
-//! multiplied by `ORIGIN_MUTATION_SCALE` for a long soak.
+//! multiplied by `ORIGINS_MUTATION_SCALE` for a long soak.
 
 use crate::census::{self, Class, Seen};
 use crate::testing::{Rng, cases, mutate, seal};

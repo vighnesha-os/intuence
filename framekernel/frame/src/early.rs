@@ -16,7 +16,7 @@
 //!   changes, and the allocator and the page tables stay inside this module until the
 //!   framework's own memory and address-space owners take them over.
 //!
-//! The entry contract, which `_start` relies on: the Origin boot loader calls it after
+//! The entry contract, which `_start` relies on: the ORIGINS boot loader calls it after
 //! `ExitBootServices`, with the physical address of a [`BootInfo`] in `rdi` (System V; null, or
 //! readable, with region and segment arrays, if the header is valid, that are readable and are
 //! never written afterwards: the loader leaves that memory to the kernel for good; the one
@@ -33,11 +33,11 @@ use core::marker::PhantomData;
 use core::ptr;
 use core::slice;
 
-use origin_boot_info::{
+use origins_boot_info::{
     BootInfo, KernelSegment, MemoryRegion, RegionKind, SEGMENT_EXECUTE, SEGMENT_WRITE,
 };
-use origin_paging::layout::{self, Placement};
-use origin_paging::{Access, AddressSpace, PAGE, Table, TablePool};
+use origins_paging::layout::{self, Placement};
+use origins_paging::{Access, AddressSpace, PAGE, Table, TablePool};
 
 use crate::boot::{self, InvalidBootInfo, MemorySummary};
 use crate::frames::{self, FrameAllocator};
@@ -168,7 +168,7 @@ impl Entry {
         let segments = unsafe { slice::from_raw_parts(first, segment_array.len) };
         boot::check_kernel_segments(segments, &info)?;
         // The loader's seed is taken only from where it may lie; anything else is no seed.
-        let boot_seed = origin_boot_info::boot_seed(
+        let boot_seed = origins_boot_info::boot_seed(
             &info,
             phys::to_phys(self.boot_info.addr() as u64),
             regions,
@@ -306,7 +306,7 @@ impl Early {
         else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: the memory map needs more page tables than can be counted"
+                "origins-kernel: the memory map needs more page tables than can be counted"
             );
             return false;
         };
@@ -318,7 +318,7 @@ impl Early {
         else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: no usable region can hold the {pages}-page frame bitmap and table pool"
+                "origins-kernel: no usable region can hold the {pages}-page frame bitmap and table pool"
             );
             return false;
         };
@@ -349,13 +349,13 @@ impl Early {
         let frames = match FrameAllocator::new(bitmap, regions, &[(home.base, pages), trampoline]) {
             Ok(a) => a,
             Err(e) => {
-                let _ = writeln!(com1, "origin-kernel: frame allocator: {e:?}");
+                let _ = writeln!(com1, "origins-kernel: frame allocator: {e:?}");
                 return false;
             }
         };
         let _ = writeln!(
             com1,
-            "origin-kernel: frame allocator: {} free frames ({} MiB), bitmap of {} pages at {:#x}",
+            "origins-kernel: frame allocator: {} free frames ({} MiB), bitmap of {} pages at {:#x}",
             frames.free_frames(),
             (frames.free_frames() * frames::FRAME) >> 20,
             bitmap_pages,
@@ -382,7 +382,7 @@ impl Early {
         if !cpu::nx_supported() {
             let _ = writeln!(
                 com1,
-                "origin-kernel: the processor has no NX bit; W^X cannot be enforced"
+                "origins-kernel: the processor has no NX bit; W^X cannot be enforced"
             );
             return None;
         }
@@ -416,12 +416,12 @@ impl Early {
                 let _ = if region.drawn {
                     writeln!(
                         com1,
-                        "origin-kernel: kernel stacks: the region's base is drawn from the loader's random value"
+                        "origins-kernel: kernel stacks: the region's base is drawn from the loader's random value"
                     )
                 } else {
                     writeln!(
                         com1,
-                        "origin-kernel: kernel stacks: the loader handed over no random value: the region is at its fixed base"
+                        "origins-kernel: kernel stacks: the loader handed over no random value: the region is at its fixed base"
                     )
                 };
                 Some(KernelTables {
@@ -431,7 +431,7 @@ impl Early {
                 })
             }
             Err(e) => {
-                let _ = writeln!(com1, "origin-kernel: page tables not built: {e:?}");
+                let _ = writeln!(com1, "origins-kernel: page tables not built: {e:?}");
                 None
             }
         }
@@ -479,7 +479,7 @@ impl Early {
         unsafe { vm::install(space, tables, self.data.regions) };
         let _ = writeln!(
             com1,
-            "origin-kernel: page tables loaded: {} tables, {} MiB direct map, {} image pages, {} 4 KiB and {} 2 MiB leaves; global pages {global}",
+            "origins-kernel: page tables loaded: {} tables, {} MiB direct map, {} image pages, {} 4 KiB and {} 2 MiB leaves; global pages {global}",
             used,
             stats.direct_bytes >> 20,
             stats.image_pages,
@@ -492,7 +492,7 @@ impl Early {
         let alias = vm::is_mapped(phys::to_virt(info.kernel_base));
         let _ = writeln!(
             com1,
-            "origin-kernel: higher half: kernel image identity address mapped {identity}, direct-map alias mapped {alias}{}",
+            "origins-kernel: higher half: kernel image identity address mapped {identity}, direct-map alias mapped {alias}{}",
             if identity || alias {
                 ": higher half failed"
             } else {
@@ -545,7 +545,7 @@ impl Early {
         if !(smep && smap) {
             let _ = writeln!(
                 com1,
-                "origin-kernel: SMEP {smep}, SMAP {smap}: supervisor isolation from user pages incomplete"
+                "origins-kernel: SMEP {smep}, SMAP {smap}: supervisor isolation from user pages incomplete"
             );
             return false;
         }
@@ -567,7 +567,7 @@ impl Early {
         // nothing else ever uses it, and ring 3 runs no code in this address space yet.
         let mapped = unsafe { vm::map_user(USER_PROBE_PAGE, phys, Access::ReadExecute) };
         if mapped.is_err() {
-            let _ = writeln!(com1, "origin-kernel: cannot map the user probe page");
+            let _ = writeln!(com1, "origins-kernel: cannot map the user probe page");
             ok = false;
         } else {
             // SAFETY: the user page holds `PROBE_RETURN`.
@@ -583,14 +583,14 @@ impl Early {
                     {
                         let _ = writeln!(
                             com1,
-                            "origin-kernel: page protection: {what} at {USER_PROBE_PAGE:#x} faulted (#PF error {error:#x})"
+                            "origins-kernel: page protection: {what} at {USER_PROBE_PAGE:#x} faulted (#PF error {error:#x})"
                         );
                     }
                     other => {
                         ok = false;
                         let _ = writeln!(
                             com1,
-                            "origin-kernel: page protection violated: {what}: {other:?}"
+                            "origins-kernel: page protection violated: {what}: {other:?}"
                         );
                     }
                 }
@@ -638,7 +638,7 @@ fn prove_protections(com1: &mut dyn Write, info: &BootInfo, segments: &[KernelSe
         first(SEGMENT_EXECUTE, SEGMENT_WRITE),
         first(0, SEGMENT_WRITE | SEGMENT_EXECUTE),
     ) else {
-        let _ = writeln!(com1, "origin-kernel: no code or read-only segment to probe");
+        let _ = writeln!(com1, "origins-kernel: no code or read-only segment to probe");
         return false;
     };
     let read = |addr: u64| {
@@ -678,14 +678,14 @@ fn prove_protections(com1: &mut dyn Write, info: &BootInfo, segments: &[KernelSe
             cpu::Probe::Faulted { error, address } if error == expected && address == addr => {
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: page protection: {what} at {addr:#x} faulted (#PF error {error:#x})"
+                    "origins-kernel: page protection: {what} at {addr:#x} faulted (#PF error {error:#x})"
                 );
             }
             other => {
                 all = false;
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: page protection violated: {what} at {addr:#x}: {other:?}"
+                    "origins-kernel: page protection violated: {what} at {addr:#x}: {other:?}"
                 );
             }
         }
@@ -698,7 +698,7 @@ fn prove_frames(com1: &mut dyn Write, alloc: &mut FrameAllocator<'_>) -> bool {
     let mut got = [0u64; 3];
     for (i, slot) in got.iter_mut().enumerate() {
         let Some(addr) = alloc.allocate() else {
-            let _ = writeln!(com1, "origin-kernel: frame allocator exhausted");
+            let _ = writeln!(com1, "origins-kernel: frame allocator exhausted");
             return false;
         };
         let p = ptr::with_exposed_provenance_mut::<u64>(phys::to_virt(addr) as usize);
@@ -712,7 +712,7 @@ fn prove_frames(com1: &mut dyn Write, alloc: &mut FrameAllocator<'_>) -> bool {
         if back != pattern {
             let _ = writeln!(
                 com1,
-                "origin-kernel: frame {addr:#x} did not keep its contents"
+                "origins-kernel: frame {addr:#x} did not keep its contents"
             );
             return false;
         }
@@ -720,13 +720,13 @@ fn prove_frames(com1: &mut dyn Write, alloc: &mut FrameAllocator<'_>) -> bool {
     }
     for &addr in &got {
         if alloc.free(addr).is_err() {
-            let _ = writeln!(com1, "origin-kernel: frame {addr:#x} could not be freed");
+            let _ = writeln!(com1, "origins-kernel: frame {addr:#x} could not be freed");
             return false;
         }
     }
     let _ = writeln!(
         com1,
-        "origin-kernel: allocated, wrote and freed 3 frames at {:#x}, {:#x}, {:#x}",
+        "origins-kernel: allocated, wrote and freed 3 frames at {:#x}, {:#x}, {:#x}",
         got[0], got[1], got[2]
     );
     true

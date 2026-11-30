@@ -2,7 +2,7 @@
 //! relocations (ADR-0002 B3; ONBF §6.1).
 
 use onbf_format::{Flags, Image, Kind};
-use origin_boot_info::{KernelSegment, SEGMENT_EXECUTE, SEGMENT_READ, SEGMENT_WRITE};
+use origins_boot_info::{KernelSegment, SEGMENT_EXECUTE, SEGMENT_READ, SEGMENT_WRITE};
 
 /// Why an image could not be placed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,9 +213,9 @@ mod tests {
     use super::*;
     use core::sync::atomic::AtomicU64;
     use onbf_format::ParseOptions;
-    use origin_boot_info::{MemoryRegion, RegionKind, SEGMENT_READ};
-    use origin_paging::layout::{self, Placement};
-    use origin_paging::{Table, TablePool};
+    use origins_boot_info::{MemoryRegion, RegionKind, SEGMENT_READ};
+    use origins_paging::layout::{self, Placement};
+    use origins_paging::{Table, TablePool};
 
     const BASE: u64 = 0x20_0000;
 

@@ -5,7 +5,7 @@
 //! key's private half is derived from public text (see that directory's README), so it
 //! proves the code path and nothing else, and every boot of such a build says so. A build
 //! without the feature trusts nothing and refuses every kernel, which is the safe failure
-//! until Origin's own root and kernel keys exist (ADR-0002 B7, B8; errata V4).
+//! until ORIGINS' own root and kernel keys exist (ADR-0002 B7, B8; errata V4).
 //!
 //! Certificate chains (ONBF §7.3–§7.4) are not implemented: these are the signers themselves,
 //! not roots (errata V1).
@@ -39,8 +39,8 @@ pub static STORE: &[TrustedKey<'static>] = &[
 pub const HOLDS_TEST_KEY: bool = cfg!(feature = "test-trust-store");
 
 // "Must never ship" (CLAUDE.md §59), enforced: a released build has a non-zero build number
-// (`origin-version.toml`), so a loader holding the test key cannot be built for one.
+// (`origins-version.toml`), so a loader holding the test key cannot be built for one.
 const _: () = assert!(
-    !HOLDS_TEST_KEY || origin_version::BUILD == 0,
+    !HOLDS_TEST_KEY || origins_version::BUILD == 0,
     "a loader holding the test key cannot be a released build"
 );

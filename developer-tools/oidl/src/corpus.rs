@@ -269,7 +269,7 @@ impl Sink {
             self.truncated = true;
             return;
         }
-        let hash = origin_crypto::Sha256::digest(line.as_bytes());
+        let hash = origins_crypto::Sha256::digest(line.as_bytes());
         let mut first = [0u8; 8];
         first.copy_from_slice(hash.get(..8).unwrap_or(&[0; 8]));
         if self.seen.insert(u64::from_le_bytes(first)) {

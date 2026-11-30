@@ -48,7 +48,7 @@ These are accepted rules, not new decisions (finding F10). Each hardware test be
 | M0-2 | §10's three regression tests pass, the `wcslen` test inside the `no_std` UEFI loader, run by `verify.sh` | S10-01 to S10-04, S10-06 |
 | M0-3 | CI runs on every pull request and on `main` with exactly the pinned compiler, its commit checked, `--locked`, `verify.sh` and `cargo xtask check` | S8-07, S8-10 |
 | M0-4 | `cargo xtask check` passes: each artifact built for its own target, the release profile linked, the freestanding libraries checked on both targets | S11-01, S11-02, S12-01, S84-06, S84-11 |
-| M0-5 | The release identity is generated from `origin-version.toml`, and a lint refuses a hand-written crate version | S62-01, S62-16, S62-17, S84-07 |
+| M0-5 | The release identity is generated from `origins-version.toml`, and a lint refuses a hand-written crate version | S62-01, S62-16, S62-17, S84-07 |
 | M0-6 | `Cargo.lock` holds only the workspace's packages, and the one host-only exception (Loom) is approved and pinned | S5-01, S5-10 |
 | M0-7 | The records are kept: the requirements matrix and the provenance table, each read by a gate in `cargo xtask check`; a §78 contract for each task, following `docs/engineering/TASK_CONTRACT_TEMPLATE.md` and checked in review; the ADRs, the research ledgers and the decision sheet | S6-01 to S6-13, S78-01 to S78-11, S79-06 to S79-09, S84-08 |
 
@@ -62,7 +62,7 @@ These are accepted rules, not new decisions (finding F10). Each hardware test be
 | S13-10, S14-01 to S14-11, S14-16 | The compiler and linker reviews, overflow checks and the integer features (TASKS item 22) |
 | S18-15, S18-16 | ADRs for original-source exceptions and for hardware qualification |
 | S72-01, S72-02, S72-04, S72-06, S72-08 | Unit, integration, model-based, concurrency and kernel boot testing |
-| S79-02 to S79-05, S79-13 | `CLAUDE.md`, `origin-version.toml`, `rust-toolchain.toml`, the specifications and the session handoffs kept |
+| S79-02 to S79-05, S79-13 | `CLAUDE.md`, `origins-version.toml`, `rust-toolchain.toml`, the specifications and the session handoffs kept |
 | S84-01, S84-04, S84-12 | The repository inspected, QEMU and OVMF verified, boot tests run and captured |
 | A18-V2, A18-V5, A18-V8 | The performance cost policy's record, its cost ledger and the gate on later ADRs' costs (ADR-0018; placed when landing, after ADR-0018 reached the batch) |
 
@@ -92,7 +92,7 @@ These are accepted rules, not new decisions (finding F10). Each hardware test be
 | M1-4 | Negative controls: a tampered image, a wrong key and a bad signature are each refused with their own message | S19-03 |
 | M1-5 | M1-1 to M1-4 pass on at least one physical machine in ADR-0009 Amendment 1's scope, with a record under `docs/hardware/records/` | the rows above |
 
-Origin's own kernel key belongs to the signing ceremony (§60, TASKS item 6) before the first public release (item 268), and so to M13. Given to a later milestone: Secure Boot with Origin's own keys (S19-12, S19-15) to M9 by item 266; recovery boot (S19-13) to M12 by rule 3. S19-14 is a rule that binds now. `ONBF.md` §12 has the loader verify SYS as well as KRN, and §8.1 has it check the rollback floor and measure into the TPM: those wait for ADR-0002's Amendment 2 (TASKS item 28) and are M12's (finding F9).
+ORIGINS' own kernel key belongs to the signing ceremony (§60, TASKS item 6) before the first public release (item 268), and so to M13. Given to a later milestone: Secure Boot with ORIGINS' own keys (S19-12, S19-15) to M9 by item 266; recovery boot (S19-13) to M12 by rule 3. S19-14 is a rule that binds now. `ONBF.md` §12 has the loader verify SYS as well as KRN, and §8.1 has it check the rollback floor and measure into the TPM: those wait for ADR-0002's Amendment 2 (TASKS item 28) and are M12's (finding F9).
 
 M1-5 needs the prerequisites in "Before a first boot on a machine in scope".
 
@@ -110,7 +110,7 @@ M1-5 needs the prerequisites in "Before a first boot on a machine in scope".
 | S13-01, S13-03, S13-08, S13-09 | `no_std`, explicit panic handling, defined stack and calling conventions, checked parsing of what the firmware hands over |
 | A13-R1 to A13-Am1 | What a failed boot proof means (ADR-0013): the test policy every boot runs under, on each declared machine (moved from M0 by item 269) |
 
-**Marked against the tests, 2026-11-12: built, not done.** M1-1 to M1-4 pass under QEMU's software processor and as guests under KVM in CI (`cargo xtask boot-test`, `boot-matrix`; `docs/STATUS.md`), signed with a test key only. M1-5 fails: no Origin code has run on a physical machine. The one rented machine so far ran Ubuntu, was a Zen 4 bench machine outside the declared scope, and qualifies nothing (`main`, `docs/research/2026-11-12-rental-a-findings.md`).
+**Marked against the tests, 2026-11-12: built, not done.** M1-1 to M1-4 pass under QEMU's software processor and as guests under KVM in CI (`cargo xtask boot-test`, `boot-matrix`; `docs/STATUS.md`), signed with a test key only. M1-5 fails: no ORIGINS code has run on a physical machine. The one rented machine so far ran Ubuntu, was a Zen 4 bench machine outside the declared scope, and qualifies nothing (`main`, `docs/research/2026-11-12-rental-a-findings.md`).
 
 ## M2. CPU and memory
 
@@ -260,7 +260,7 @@ Given elsewhere by rule 3: hot-plug and external-device authorization (S31-12, S
 | Rows | Subject |
 |---|---|
 | S82-06 | The milestone's own sentence |
-| A06-F1 to A06-F5 | OriginFS v0, the read-only bring-up format that never ships (ADR-0006) |
+| A06-F1 to A06-F5 | ORIGINSFS v0, the read-only bring-up format that never ships (ADR-0006) |
 | A06-M1 | ORIGINSFS v0's magic, ADR-0006 Amendment 1 (item 427), built by TASKS item 215's run |
 | A07-I1 to A07-A9 | The IOMMU under VT-d and AMD-Vi (ADR-0007) |
 | S18-07, S18-08 | ADRs for the Driver ABI and the filesystem |
@@ -288,13 +288,13 @@ A19-Am2 was placed here on 2026-11-19 by the coordinating session under item 264
 
 **Accepted: decision item 262; `ONBF.md` §13 and §8.2 by item 267.** **State, 2026-11-12: not started on this tree.** In short: TASKS item 41 (task S4-1) builds the native Rust user runtime on its own branch; nothing of M6 is on this tree yet (matrix row S82-07).
 
-§82: "Implement Origin executable ABI, `.ose` loader and native Rust user runtime." Scope: both editions, on hardware. Matrix row S82-07.
+§82: "Implement ORIGINS executable ABI, `.ose` loader and native Rust user runtime." Scope: both editions, on hardware. Matrix row S82-07.
 
 | Test | Passes when | Rows |
 |---|---|---|
 | M6-1 | The userspace ABI is written and versioned: calling convention, stack, registers, TLS, start-up, allocation, dynamic linking, shared libraries, unwinding, notifications, version negotiation, 64-bit only | S42-01 to S42-04, S42-07 to S42-16 |
 | M6-2 | The `.ose` loader verifies and loads an ONBF executable, refuses malformed and hostile images, and is fuzzed | S43-01 to S43-14 |
-| M6-3 | The Origin runtime: start-up, allocation, threads, TLS, synchronization, files, time, standard I/O, async I/O, panics and shutdown | S44-01 to S44-07, S44-09 to S44-17 |
+| M6-3 | The ORIGINS runtime: start-up, allocation, threads, TLS, synchronization, files, time, standard I/O, async I/O, panics and shutdown | S44-01 to S44-07, S44-09 to S44-17 |
 | M6-4 | Userspace is built for its own target and never for Linux's APIs | S11-03 to S11-07 |
 | M6-5 | Starting a program is a capability, with the manifest gate, no interpreter in the base image and an empty environment by default (ADR-0011 Amendment 1) | S48-05 to S48-10 |
 | M6-6 | M6-1 to M6-5 on a physical machine in scope, with a record | the rows above |
@@ -308,11 +308,11 @@ Given elsewhere by item 262: networking in the runtime (S44-08) to M10, with the
 |---|---|
 | S82-07 | The milestone's own sentence |
 | H-14, H-18, H-19 | `.ose` and `.osl`, and every native format a profile of ONBF |
-| A01-D1, A01-def1, A01-def7 to A01-def10 | ONBF: one container with native segments; `.osl`; the `x86-64-v3` baseline and shadow stack; frame pointers and `panic=abort`; eager binding and full RELRO; private system calls with `origin.core` the only stable ABI |
+| A01-D1, A01-def1, A01-def7 to A01-def10 | ONBF: one container with native segments; `.osl`; the `x86-64-v3` baseline and shadow stack; frame pointers and `panic=abort`; eager binding and full RELRO; private system calls with `origins.core` the only stable ABI |
 | A05-B2, A05-E2, A05-G1, A05-G7, A05-G11 | A system call accepted only from its own stub; arguments and environment for the program alone; a launcher that fills a directory; the Diagnostics service's boot report |
 | A11-N3 to A11-N5, A11-N7, A11-N8, A11-N10 | The SDK's interfaces, its three promises, the kernel below it, one definition generated everywhere at three costs, versions |
 | A11-M1 to A11-M5 | The launch capability, the release gate over manifests, no command interpreter, an empty environment (ADR-0011 Amendment 1) |
-| A11-L1 to A11-L11 | Step 4: `origin.core`, its stubs, the launch path, the diagnostics interface (ADR-0011 Amendment 2) |
+| A11-L1 to A11-L11 | Step 4: `origins.core`, its stubs, the launch path, the diagnostics interface (ADR-0011 Amendment 2) |
 | A14-S6 | Software written for other systems: Rust `std` first, and a POSIX layer only under an ADR of its own here |
 | S14-15 | Shadow stacks, guard pages, W^X, full RELRO and frame pointers in every image |
 | S18-10 | An ADR for the executable format |
@@ -372,17 +372,17 @@ Not started. The tree holds groundwork only: the ONBF container parser knows eac
 
 | Rows | Subject |
 |---|---|
-| A11-T2, S49-37 | The packing and signing libraries as the Developer tools SDK, once Origin hosts its own builds (ADR-0011 Amendment 4; CLAUDE.md 7.9 §49) |
+| A11-T2, S49-37 | The packing and signing libraries as the Developer tools SDK, once ORIGINS hosts its own builds (ADR-0011 Amendment 4; CLAUDE.md 7.9 §49) |
 
 ## M8. Native graphics
 
 **Proposed, by the rule of item 256.** **State, 2026-11-12: not started; groundwork only: a software rasterizer, an in-memory file tree and text codecs (matrix row S82-09).**
 
-§82: "Implement Origin UI, software renderer, compositor and first graphical applications." Scope: both editions, on hardware. Matrix row S82-09.
+§82: "Implement ORIGINS UI, software renderer, compositor and first graphical applications." Scope: both editions, on hardware. Matrix row S82-09.
 
 | Test | Passes when | Rows |
 |---|---|---|
-| M8-1 | Origin UI: windows, controls, layout, events, menus, dialogs, notifications, clipboard, drag and drop, the accessibility tree, themes, scaling and animation | S50-01 to S50-18 |
+| M8-1 | ORIGINS UI: windows, controls, layout, events, menus, dialogs, notifications, clipboard, drag and drop, the accessibility tree, themes, scaling and animation | S50-01 to S50-18 |
 | M8-2 | The text engine: Unicode 18.0 data, normalization, segmentation, line breaking, bidirectional text, shaping, fallback, emoji, input methods and editing, tested in Telugu, Hindi, Arabic, Latin and mixed direction | S51-01 to S51-18 |
 | M8-3 | The compositor, with its software fallback, as a security boundary between programs, with a threat model for §52's four rules written before it is designed (`THREAT_MODEL_SYSTEM.md`) | S52-01 to S52-20 |
 | M8-4 | Smoothness measured against the provisional budgets, reported as figures with no claim | S53-01 to S53-10 |
@@ -407,8 +407,8 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 
 | Rows | Subject |
 |---|---|
-| A11-T3 | Six SDK areas for §49: Origin UI, Windows and display, Desktop shell, Settings, Time and Developer tools (ADR-0011 Amendment 4) |
-| S49-32 to S49-34 | The SDK for Origin UI, windows and display, and the desktop shell (CLAUDE.md 7.9 §49) |
+| A11-T3 | Six SDK areas for §49: ORIGINS UI, Windows and display, Desktop shell, Settings, Time and Developer tools (ADR-0011 Amendment 4) |
+| S49-32 to S49-34 | The SDK for ORIGINS UI, windows and display, and the desktop shell (CLAUDE.md 7.9 §49) |
 
 ## M9. Installable operating system
 
@@ -418,14 +418,14 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 
 | Test | Passes when | Rows |
 |---|---|---|
-| M9-1 | The installer, from media to a booted installed system: storage discovery, GPT, the system partition, deployments, user data, recovery, formatting, encryption, safe disk choice, progress and verification. Storage encryption designed and built, with AC2 decided again with it, before Origin can be installed (`THREAT_MODEL_SYSTEM.md`, EX1) | S21-01 to S21-19 |
+| M9-1 | The installer, from media to a booted installed system: storage discovery, GPT, the system partition, deployments, user data, recovery, formatting, encryption, safe disk choice, progress and verification. Storage encryption designed and built, with AC2 decided again with it, before ORIGINS can be installed (`THREAT_MODEL_SYSTEM.md`, EX1) | S21-01 to S21-19 |
 | M9-2 | The installer is a native GUI over typed APIs, with no hidden command | S22-01 to S22-03 |
-| M9-3 | Origin Setup, offline as well: language, keyboard, time zone, account, credentials, device name, network, encryption, privacy and accessibility | S23-01 to S23-13 |
-| M9-4 | Accounts and sessions: local accounts, credentials stored hashed, locking, switching, administrative authorization, recovery and deletion, before Origin can be installed (`THREAT_MODEL_SYSTEM.md`) | S57-01 to S57-13 |
+| M9-3 | ORIGINS Setup, offline as well: language, keyboard, time zone, account, credentials, device name, network, encryption, privacy and accessibility | S23-01 to S23-13 |
+| M9-4 | Accounts and sessions: local accounts, credentials stored hashed, locking, switching, administrative authorization, recovery and deletion, before ORIGINS can be installed (`THREAT_MODEL_SYSTEM.md`) | S57-01 to S57-13 |
 | M9-5 | The filesystem's remaining features for an installed system | S40-05 to S40-13, S40-15, S40-17 |
 | M9-6 | Every setting and management task in the native GUI; no terminal needed | S48-11 to S48-13, S48-17, S48-18 |
 | M9-7 | M9-1 to M9-6 and M9-8 on a physical machine in scope, with a record | the rows above |
-| M9-8 | Secure Boot with Origin's own keys: the installer guides their enrolment, and the installed system boots with Secure Boot on, with a test key until the signing ceremony (ADR-0002 B7 and Amendment 1; `THREAT_MODEL_SYSTEM.md`, "the Secure Boot keys"; item 266) | S19-12, S19-15, S58-01, A02-B7, A02-Am1 |
+| M9-8 | Secure Boot with ORIGINS' own keys: the installer guides their enrolment, and the installed system boots with Secure Boot on, with a test key until the signing ceremony (ADR-0002 B7 and Amendment 1; `THREAT_MODEL_SYSTEM.md`, "the Secure Boot keys"; item 266) | S19-12, S19-15, S58-01, A02-B7, A02-Am1 |
 
 The installer needs a USB keyboard on a real machine, and USB and HID are placed in M10 (finding F6, as under M8). M9-8 is accepted for its rows only: the rest of M9's tests are proposed. The release manifest's verification, the rollback floor and measured boot stay in M12, with ADR-0002's Amendment 2 (TASKS item 28). M9-7 needs the prerequisites in "Before a first boot on a machine in scope".
 
@@ -457,7 +457,7 @@ The installer needs a USB keyboard on a real machine, and USB and HID are placed
 |---|---|---|
 | M10-1 | USB through xHCI: hubs, enumeration, every transfer type, HID, mass storage, audio, networking and video, with descriptors fuzzed | S34-01 to S34-16 |
 | M10-2 | USB4 and Thunderbolt: the connection manager, tunnels, bandwidth, docks, hot-plug and DMA protection, with external-device authorization | S35-01 to S35-14, S31-12, S32-12, S32-13 |
-| M10-3 | Networking: Ethernet, IPv4 and IPv6, TCP, UDP, DHCP, DNS, routing, the firewall, sockets, TLS, Wi-Fi and Bluetooth; and networking in the Origin runtime, through the network service | S54-01 to S54-21, S44-08 |
+| M10-3 | Networking: Ethernet, IPv4 and IPv6, TCP, UDP, DHCP, DNS, routing, the firewall, sockets, TLS, Wi-Fi and Bluetooth; and networking in the ORIGINS runtime, through the network service | S54-01 to S54-21, S44-08 |
 | M10-4 | Audio and peripherals | S55-01 to S55-12, S56-01 to S56-13 |
 | M10-5 | Power, suspend and resume, with the clocks across sleep | S67-01 to S67-13, S68-08, S31-11 |
 | M10-6 | Every device standard through the SDK's three layers, each feature reported truthfully, dangerous operations behind rights of their own | S31-17 to S31-21, rows A15-* |
@@ -484,7 +484,7 @@ The installer needs a USB keyboard on a real machine, and USB and HID are placed
 | Test | Passes when | Rows |
 |---|---|---|
 | M11-1 | A native driver for one supported GPU: modesetting, memory, command submission, synchronization, shaders, composition, video, compute, reset and recovery, with the display fallback kept | S36-01 to S36-15 |
-| M11-2 | The Origin Compute API over CPU, GPU and NPU, with discovery, tensors, asynchronous execution, recovery and a CPU fallback | S37-01 to S37-10 |
+| M11-2 | The ORIGINS Compute API over CPU, GPU and NPU, with discovery, tensors, asynchronous execution, recovery and a CPU fallback | S37-01 to S37-10 |
 | M11-3 | M11-1 and M11-2 on a physical machine in scope, with a record | S74-12 |
 
 M11-3 needs the prerequisites in "Before a first boot on a machine in scope".
@@ -511,7 +511,7 @@ M11-3 needs the prerequisites in "Before a first boot on a machine in scope".
 | M12-5 | The release manifest verified by the loader with the SYS profile, the rollback floor, and the TPM and measured boot where supported (ADR-0002 Amendment 2, TASKS item 28; `ONBF.md` §8.1, §12) | S58-02, S58-03 |
 | M12-6 | M12-1 to M12-5 on a physical machine in scope, with power interrupted during an update, with a record | the rows above |
 
-Secure Boot with Origin's own keys moved from M12-5 to M9-8 (item 266). M12-6 needs the prerequisites in "Before a first boot on a machine in scope".
+Secure Boot with ORIGINS' own keys moved from M12-5 to M9-8 (item 266). M12-6 needs the prerequisites in "Before a first boot on a machine in scope".
 
 **Further rows placed here: proposed (item 264).**
 
@@ -535,7 +535,7 @@ Secure Boot with Origin's own keys moved from M12-5 to M9-8 (item 266). M12-6 ne
 |---|---|---|
 | M13-1 | The hardware test matrix, run on the declared configurations, with records; the Server edition as a KVM guest first, then on physical servers in scope through their BMC console | S74-01, S74-02, S74-06, S74-07, S74-09, S74-17, S74-18, A14-S3 |
 | M13-2 | Reproducible release candidates, rebuilt independently and compared | S75-01 to S75-09 |
-| M13-3 | Release qualification: every test §76 lists, a trademark search, and the key ceremony (§60) with Origin's own root and kernel keys, before the first public release (`THREAT_MODEL_SYSTEM.md`; item 268) | S76-01 to S76-19 |
+| M13-3 | Release qualification: every test §76 lists, a trademark search, and the key ceremony (§60) with ORIGINS' own root and kernel keys, before the first public release (`THREAT_MODEL_SYSTEM.md`; item 268) | S76-01 to S76-19 |
 | M13-4 | Performance, smoothness and multicore scaling measured on declared hardware against accepted budgets | S53-11 to S53-13, S66-01 to S66-10 |
 | M13-5 | Reliability: crash dumps, supervision, watchdogs, persistent failure records, safe mode and long-duration stress | S69-01 to S69-11 |
 | M13-6 | Supply chain, privacy and security review: SBOM, signing, advisories, the privacy defaults, and an independent review of every sensitive boundary | S60-01 to S60-11, S61-01 to S61-09 |

@@ -6,7 +6,7 @@
 //! re-encode to exactly its own bytes (RFC 8949 deterministic encoding, ONBF-R6). The KRN
 //! schema is judged the same way: from the tree, by key lookup, not by decoding in order.
 //!
-//! A failure is reproduced by its seed and case number; `ORIGIN_MUTATION_SCALE` scales the
+//! A failure is reproduced by its seed and case number; `ORIGINS_MUTATION_SCALE` scales the
 //! case counts.
 
 use crate::ocbor::{self, Cursor, Item, MAX_DOCUMENT, OcborErrorKind as K};

@@ -20,7 +20,7 @@
 //!   they started, so nothing a process left behind leaked.
 //!
 //! The ring-3 programs are written in assembly and carried in the kernel's image as data,
-//! like any other payload (`origin_frame::proof_programs`, the only place assembly may live). The script interpreter runs tables of system calls the kernel
+//! like any other payload (`origins_frame::proof_programs`, the only place assembly may live). The script interpreter runs tables of system calls the kernel
 //! writes into each process's memory, so a hostile sequence is a table with the status each
 //! call must return beside it.
 
@@ -31,15 +31,15 @@ use core::fmt::Write;
 use core::sync::atomic::Ordering;
 
 use crate::paging::{Access, PAGE};
-use origin_abi::limits::{DEADLINE_INFINITE, MAX_MESSAGE_BYTES};
-use origin_abi::{
+use origins_abi::limits::{DEADLINE_INFINITE, MAX_MESSAGE_BYTES};
+use origins_abi::{
     Error, Handle, OK, ObjectType, read_sizes, received_handle, rights, signals, start,
     status_name, syscall as sys,
 };
 
-use origin_frame::objref::ObjectRef;
-use origin_frame::proof_programs::{self, DATA, ENTRY_RDI, SCRIPT, STACK};
-use origin_frame::userspace::{self, UserFrame};
+use origins_frame::objref::ObjectRef;
+use origins_frame::proof_programs::{self, DATA, ENTRY_RDI, SCRIPT, STACK};
+use origins_frame::userspace::{self, UserFrame};
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex};
@@ -107,7 +107,7 @@ const _: () = assert!(
 );
 
 /// A test message.
-const TEXT: &[u8; 16] = b"origin ipc proof";
+const TEXT: &[u8; 16] = b"origins ipcproof";
 
 // ------------------------------------------------------------------ scripted calls
 
@@ -577,7 +577,7 @@ fn check_groups(com1: &mut Console, groups: &[Group], reports: &[u64]) -> bool {
             } else if !right {
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: ipc: {}: a setup step {} returned {shown}: ipc failed",
+                    "origins-kernel: ipc: {}: a setup step {} returned {shown}: ipc failed",
                     group.title, s.number as i64
                 );
             }
@@ -585,7 +585,7 @@ fn check_groups(com1: &mut Console, groups: &[Group], reports: &[u64]) -> bool {
         ok &= group_ok;
         let _ = writeln!(
             com1,
-            "origin-kernel: ipc: {}: {text}{}",
+            "origins-kernel: ipc: {}: {text}{}",
             group.title,
             if group_ok { "" } else { ": ipc failed" }
         );
@@ -628,7 +628,7 @@ enum Via<'a> {
     /// The assembly interpreter, by its own `syscall` instructions, under the range its creator
     /// names (ADR-0005 A6): one of the kernel's proof processes.
     Direct,
-    /// The Rust interpreter the kernel carries, through `origin.core`'s stubs, pinned per call
+    /// The Rust interpreter the kernel carries, through `origins.core`'s stubs, pinned per call
     /// (ADR-0005 B2; task S4-2), launched by this creator.
     Core(&'a Process),
 }
@@ -643,7 +643,7 @@ struct Scripted {
 
 impl Scripted {
     /// A process under `limits` that will run a script: the assembly interpreter at [`CODE`],
-    /// or the carried Rust interpreter, as `via` says. A process made through `origin.core`
+    /// or the carried Rust interpreter, as `via` says. A process made through `origins.core`
     /// gets two handles more than `limits` gives, for the process and thread handles its start
     /// record holds, so that a script finds the same room in its table either way.
     fn new(limits: Limits, via: Via<'_>) -> Option<Self> {
@@ -678,12 +678,12 @@ impl Scripted {
     }
 }
 
-/// Whether `origin.core` has a stub for `step`'s call: a pseudo-step is the interpreter's own,
+/// Whether `origins.core` has a stub for `step`'s call: a pseudo-step is the interpreter's own,
 /// and a number no method has can be asked of the kernel only by a `syscall` that is no
 /// stub's.
 fn has_stub(step: &Step) -> bool {
     (step.number as i64) < 0
-        || origin_syscalls::origin_kernel::kernel::server::CALLS
+        || origins_syscalls::origins_kernel::kernel::server::CALLS
             .iter()
             .any(|call| call.number == step.number)
 }
@@ -751,7 +751,7 @@ fn ping_pong(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) 
         && (far == bsp || wakes > 0);
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: ping-pong: two ring-3 processes on {} and {} exchanged {} messages each way, every one checked in ring 3; the processes blocked in wait_one {} and {} times, and {} wake-ups crossed processors{}",
+        "origins-kernel: ipc: ping-pong: two ring-3 processes on {} and {} exchanged {} messages each way, every one checked in ring 3; the processes blocked in wait_one {} and {} times, and {} wake-ups crossed processors{}",
         bsp.named(),
         far.named(),
         ROUNDS,
@@ -763,7 +763,7 @@ fn ping_pong(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) 
     if right {
         let _ = writeln!(
             com1,
-            "origin-kernel: ipc: ping-pong round trip: {} ns between two processors",
+            "origins-kernel: ipc: ping-pong round trip: {} ns between two processors",
             micros * 1000 / ROUNDS.max(1)
         );
     }
@@ -1140,11 +1140,11 @@ const fn hostile_request(k: u64) -> u64 {
 
 /// The hostile process's memory requests, each at `hostile_request(k)`.
 fn hostile_requests() -> [Vec<u8>; 20] {
-    use origin_abi::{map_flags::FIXED, object_request as object};
-    const SIZE: u32 = origin_abi::map_request::SIZE;
-    const READ: u32 = origin_abi::map_access::READ;
-    const WRITE: u32 = origin_abi::map_access::WRITE;
-    const EXECUTE: u32 = origin_abi::map_access::EXECUTE;
+    use origins_abi::{map_flags::FIXED, object_request as object};
+    const SIZE: u32 = origins_abi::map_request::SIZE;
+    const READ: u32 = origins_abi::map_access::READ;
+    const WRITE: u32 = origins_abi::map_access::WRITE;
+    const EXECUTE: u32 = origins_abi::map_access::EXECUTE;
     [
         object_request(object::SIZE, PAGE),
         object_request(12, PAGE),
@@ -1334,7 +1334,7 @@ fn memory_map_steps(kernel: u64) -> Vec<Step> {
 /// Unmapping and protecting it: without WRITE, anything but the whole mapping, accesses that
 /// are malformed or add something; then reduced, refused an increase, unmapped, and gone.
 fn memory_change_steps() -> Vec<Step> {
-    use origin_abi::map_access::{EXECUTE, READ, WRITE};
+    use origins_abi::map_access::{EXECUTE, READ, WRITE};
     let invalid = Error::InvalidArgs.raw();
     let denied = Error::AccessDenied.raw();
     let own = h(HOSTILE_SELF);
@@ -1441,7 +1441,7 @@ struct HostileRun {
 }
 
 /// Runs the hostile script in a process made as `via` says, and returns what it did with the
-/// other process's handle value. Made through `origin.core`, the script is less the one step
+/// other process's handle value. Made through `origins.core`, the script is less the one step
 /// that asks for a call number no method has: there is no stub to ask through.
 fn hostile_run(via: Via<'_>, bsp: CpuIndex, tsc_hz: u64) -> Option<(HostileRun, Handle)> {
     // Another process with a live handle whose value is not live in the hostile process:
@@ -1506,7 +1506,7 @@ fn hostile(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     let right = run.ended && groups_ok && run.exited && foreign >> GENERATION_BITS == 41;
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: every hostile call returned its status and the process exited by itself ({} calls); user-copy faults recovered: {}{}",
+        "origins-kernel: ipc: every hostile call returned its status and the process exited by itself ({} calls); user-copy faults recovered: {}{}",
         run.reports.len(),
         cpu::user_copy_faults(),
         if right { "" } else { ": ipc failed" }
@@ -1526,7 +1526,7 @@ fn hostile_memory(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     let right = ended && groups_ok && run.exited;
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: every hostile memory call returned its status and the process exited by itself ({} calls){}",
+        "origins-kernel: ipc: every hostile memory call returned its status and the process exited by itself ({} calls){}",
         reports.len(),
         if right { "" } else { ": ipc failed" }
     );
@@ -1678,7 +1678,7 @@ fn exit_closes(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64
         ok &= right;
         let _ = writeln!(
             com1,
-            "origin-kernel: ipc: when a process {label}: its handles close ({handles_left} left), and its peer on {}, seen blocked in wait_one before the process started: {peer_blocked}, blocked {} times, woke and saw PEER_CLOSED; {} wake-ups crossed processors{}",
+            "origins-kernel: ipc: when a process {label}: its handles close ({handles_left} left), and its peer on {}, seen blocked in wait_one before the process started: {peer_blocked}, blocked {} times, woke and saw PEER_CLOSED; {} wake-ups crossed processors{}",
             far.named(),
             waiter.blocked(),
             wakes,
@@ -1745,7 +1745,7 @@ fn cancel(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> 
     let right = ended && in_wait && canceled && process.ending() == Some(Ending::Exited(0));
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: a thread in wait_one on a handle another thread closes completes with {}{}",
+        "origins-kernel: ipc: a thread in wait_one on a handle another thread closes completes with {}{}",
         if canceled {
             "CANCELED"
         } else {
@@ -1911,7 +1911,7 @@ fn byte_quota(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64)
         && peer.ending() == Some(Ending::Exited(0));
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: queued messages are charged to their sender and refunded on read and close: {} and {} bytes still charged{}",
+        "origins-kernel: ipc: queued messages are charged to their sender and refunded on read and close: {} and {} bytes still charged{}",
         charged.0,
         charged.1,
         if right { "" } else { ": ipc failed" }
@@ -2025,7 +2025,7 @@ fn big_message(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     let right = ended && groups_ok && intact && process.ending() == Some(Ending::Exited(0));
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: 64 KiB through a channel and back, byte for byte: {intact}{}",
+        "origins-kernel: ipc: 64 KiB through a channel and back, byte for byte: {intact}{}",
         if right { "" } else { ": ipc failed" }
     );
     right
@@ -2064,7 +2064,7 @@ impl core::fmt::Display for NotRun {
 fn not_run(com1: &mut Console, program: &str, why: NotRun) -> bool {
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: the {program} program was not run: {why}: ipc failed"
+        "origins-kernel: ipc: the {program} program was not run: {why}: ipc failed"
     );
     false
 }
@@ -2124,7 +2124,7 @@ fn abi_and_entry(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     ok &= right;
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: registers: every register but RAX, RCX and R11 survives a system call: {right}{}",
+        "origins-kernel: ipc: registers: every register but RAX, RCX and R11 survives a system call: {right}{}",
         if right { "" } else { ": ipc failed" }
     );
 
@@ -2153,7 +2153,7 @@ fn abi_and_entry(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     ok &= right;
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: a process's system calls are accepted only from its pinned code range: {}, and it ended by its own fault{}",
+        "origins-kernel: ipc: a process's system calls are accepted only from its pinned code range: {}, and it ended by its own fault{}",
         if refused {
             "every call refused"
         } else {
@@ -2173,7 +2173,7 @@ fn abi_and_entry(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     ok &= right;
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: a program that loaded a null GS was interrupted and made system calls, and the kernel used its own GS (reports {:?}){}",
+        "origins-kernel: ipc: a program that loaded a null GS was interrupted and made system calls, and the kernel used its own GS (reports {:?}){}",
         process.reports(),
         if right { "" } else { ": ipc failed" }
     );
@@ -2201,7 +2201,7 @@ fn abi_and_entry(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     ok &= right;
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: a program with RFLAGS.AC set took interrupts and made a system call: the flag reached kernel code {leaks} times, and stayed set in ring 3: {flag_was_set}{}",
+        "origins-kernel: ipc: a program with RFLAGS.AC set took interrupts and made a system call: the flag reached kernel code {leaks} times, and stayed set in ring 3: {flag_was_set}{}",
         if right { "" } else { ": ipc failed" }
     );
 
@@ -2227,7 +2227,7 @@ fn abi_and_entry(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     ok &= right;
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: a process without the developer calls gets NOT_SUPPORTED: {right}{}",
+        "origins-kernel: ipc: a process without the developer calls gets NOT_SUPPORTED: {right}{}",
         if right { "" } else { ": ipc failed" }
     );
 
@@ -2254,7 +2254,7 @@ fn abi_and_entry(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     ok &= right;
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: sidt from ring 3 with UMIP {}: {}{}",
+        "origins-kernel: ipc: sidt from ring 3 with UMIP {}: {}{}",
         if umip { "on" } else { "unavailable" },
         if refused {
             "refused, the process ended by vector 13"
@@ -2299,7 +2299,7 @@ fn abi_and_entry(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     ok &= right;
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: a program that single-stepped itself ended by #DB, taken on its own interrupt stack: {on_its_stack}{}",
+        "origins-kernel: ipc: a program that single-stepped itself ended by #DB, taken on its own interrupt stack: {on_its_stack}{}",
         if right { "" } else { ": ipc failed" }
     );
     ok
@@ -2316,7 +2316,7 @@ fn copy_fault_recovered(com1: &mut Console) -> bool {
     let right = !completed && recovered == 1 && buffer == [0; 16];
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: a fault inside a user copy comes back as a failed copy, not a dead kernel: {recovered} fault recovered{}",
+        "origins-kernel: ipc: a fault inside a user copy comes back as a failed copy, not a dead kernel: {recovered} fault recovered{}",
         if right { "" } else { ": ipc failed" }
     );
     right
@@ -2507,7 +2507,7 @@ fn process_terminated(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_
         ok &= right;
         let _ = writeln!(
             com1,
-            "origin-kernel: ipc: when a process {label}: TERMINATED reached the thread waiting on it on {}, seen blocked in wait_one before the process started: {waiter_blocked}, blocked {} times; {} wake-ups crossed processors{}",
+            "origins-kernel: ipc: when a process {label}: TERMINATED reached the thread waiting on it on {}, seen blocked in wait_one before the process started: {waiter_blocked}, blocked {} times; {} wake-ups crossed processors{}",
             far.named(),
             waiter.blocked(),
             wakes,
@@ -2656,7 +2656,7 @@ fn memory_goes_with_the_last_thread(
         && process.ending() == Some(Ending::Exited(0));
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: a process's memory goes when its last thread is reaped, with the process object still held: {while_running} spaces freed while a thread ran, {at_terminated} when TERMINATED was raised{}",
+        "origins-kernel: ipc: a process's memory goes when its last thread is reaped, with the process object still held: {while_running} spaces freed while a thread ran, {at_terminated} when TERMINATED was raised{}",
         if right { "" } else { ": ipc failed" }
     );
     right
@@ -2678,7 +2678,7 @@ fn process_ids(com1: &mut Console) -> bool {
     }
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: process IDs: {PROCESSES} processes created and dropped in turn, each ID above the last and none of them 0: {ascending}{}",
+        "origins-kernel: ipc: process IDs: {PROCESSES} processes created and dropped in turn, each ID above the last and none of them 0: {ascending}{}",
         if ascending { "" } else { ": ipc failed" }
     );
     ascending
@@ -2756,7 +2756,7 @@ fn cancel_on_any_object(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, ts
         ok &= right;
         let _ = writeln!(
             com1,
-            "origin-kernel: ipc: a thread in wait_one on a process handle another thread {how} completes with {}{}",
+            "origins-kernel: ipc: a thread in wait_one on a process handle another thread {how} completes with {}{}",
             if canceled {
                 "CANCELED"
             } else {
@@ -2802,7 +2802,7 @@ pub(crate) fn prove_objects(
     let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: every process and thread object and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        "origins-kernel: ipc: every process and thread object and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         if back { "" } else { ": ipc failed" }
     );
     ok && back
@@ -2998,13 +2998,13 @@ fn writer_identity(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz:
         ended && writers_ok && statuses_ok && names_a && names_b && too_small_names_a && not_reader;
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: a message's writer: the message written before its end moved to another process names its writer, process and principal: {names_a}; the one written after names the new writer: {names_b}; a read too small for it names the writer too: {too_small_names_a}; none names the reader: {not_reader}{}",
+        "origins-kernel: ipc: a message's writer: the message written before its end moved to another process names its writer, process and principal: {names_a}; the one written after names the new writer: {names_b}; a read too small for it names the writer too: {too_small_names_a}; none names the reader: {not_reader}{}",
         if identity_right { "" } else { ": ipc failed" }
     );
     if !identity_right {
         let _ = writeln!(
             com1,
-            "origin-kernel: ipc: a message's writer: A is ({:#x}, {PRINCIPAL_A:#x}), B is ({:#x}, {PRINCIPAL_B:#x}); seen {too_small:x?}, {first_seen:x?}, {second_seen:x?}; ended {ended}, writers {writers_ok}, statuses {statuses_ok}",
+            "origins-kernel: ipc: a message's writer: A is ({:#x}, {PRINCIPAL_A:#x}), B is ({:#x}, {PRINCIPAL_B:#x}); seen {too_small:x?}, {first_seen:x?}, {second_seen:x?}; ended {ended}, writers {writers_ok}, statuses {statuses_ok}",
             a.id(),
             b.id()
         );
@@ -3012,7 +3012,7 @@ fn writer_identity(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz:
     let old_right = ended && statuses_ok && counted == Some(THIRD_LEN) && untouched;
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: a reader that gives read_sizes' first size, 12: its read -> {}, its counts -> {} bytes, and nothing written past them: {untouched}{}",
+        "origins-kernel: ipc: a reader that gives read_sizes' first size, 12: its read -> {}, its counts -> {} bytes, and nothing written past them: {untouched}{}",
         reports
             .get(16)
             .map_or("nothing", |&s| status_name(s as i64)),
@@ -3048,7 +3048,7 @@ pub(crate) fn prove_identity(
     let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: the identity proof's processes and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        "origins-kernel: ipc: the identity proof's processes and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         if back { "" } else { ": ipc failed" }
     );
     ok && back
@@ -3060,7 +3060,7 @@ pub(crate) fn prove_identity(
 /// of it, or any other, shows (C1).
 const PRINCIPAL_CREATOR: u64 = 0xC4EA_7012_0000_0007;
 /// The arguments and environment every launched child gets.
-const LAUNCH_ARGS: [&[u8]; 2] = [b"origin", b"start record"];
+const LAUNCH_ARGS: [&[u8]; 2] = [b"origins", b"start record"];
 const LAUNCH_ENV: [&[u8]; 1] = [b"ROLE=child"];
 /// The start-record entries in the order the launch path writes them, with what each must be:
 /// role, object type and rights (C5, C6).
@@ -3177,8 +3177,8 @@ fn launch_one(creator: &Process, cpu: CpuIndex, tsc_hz: u64) -> Option<Launch> {
         && bytes.len() == launched.size
         && decoded.is_some_and(|r| {
             let entries: Vec<start::Entry> = r.entries().collect();
-            r.abi == origin_abi::ABI_VERSION
-                && r.abi_min_minor == origin_abi::ABI_VERSION.1
+            r.abi == origins_abi::ABI_VERSION
+                && r.abi_min_minor == origins_abi::ABI_VERSION.1
                 && entries.len() == START_ENTRIES.len()
                 && entries
                     .iter()
@@ -3314,19 +3314,19 @@ pub(crate) fn prove_launch(
         let launched_right = record_right && handles_work && names_creator && faulted_there;
         let _ = writeln!(
             com1,
-            "origin-kernel: start: two children launched from their creator found their start records in RDI, read-only at random addresses: each record, read back in ring 3, has its size, version, 4 entries with C6's rights, 2 arguments and 1 environment string: {record_right}; each start handle works: {handles_work}; each child's message names it and its creator's principal: {names_creator}; writing its record faulted there: {faulted_there}{}",
+            "origins-kernel: start: two children launched from their creator found their start records in RDI, read-only at random addresses: each record, read back in ring 3, has its size, version, 4 entries with C6's rights, 2 arguments and 1 environment string: {record_right}; each start handle works: {handles_work}; each child's message names it and its creator's principal: {names_creator}; writing its record faulted there: {faulted_there}{}",
             if launched_right { "" } else { ": start failed" }
         );
         let refused_right = apart && too_large && gave_back;
         let _ = writeln!(
             com1,
-            "origin-kernel: start: the two records are at different addresses: {apart}; a record over 64 KiB is refused: {too_large}; a launch refused after its child held a handle gives everything back: {gave_back}{}",
+            "origins-kernel: start: the two records are at different addresses: {apart}; a record over 64 KiB is refused: {too_large}; a launch refused after its child held a handle gives everything back: {gave_back}{}",
             if refused_right { "" } else { ": start failed" }
         );
         let took = |launch: &Option<Launch>| launch.as_ref().map_or(0, |l| l.micros);
         let _ = writeln!(
             com1,
-            "origin-kernel: start: the launch path took {} us and {} us (placing the record, then granting, writing and starting)",
+            "origins-kernel: start: the launch path took {} us and {} us (placing the record, then granting, writing and starting)",
             took(&first),
             took(&second)
         );
@@ -3346,7 +3346,7 @@ pub(crate) fn prove_launch(
     let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
     let _ = writeln!(
         com1,
-        "origin-kernel: start: every launched process and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        "origins-kernel: start: every launched process and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         if back { "" } else { ": start failed" }
     );
     ok && back
@@ -3393,7 +3393,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
     let followed = sched::wakes_followed();
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: every process's memory, handles, channels and queued messages are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}), {elapsed} ms for the whole proof; threads run before their state existed: {unready}{unsettled}{}",
+        "origins-kernel: ipc: every process's memory, handles, channels and queued messages are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}), {elapsed} ms for the whole proof; threads run before their state existed: {unready}{unsettled}{}",
         if back && unready == 0 && followed == 0 {
             ""
         } else {
@@ -3406,7 +3406,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
     let declared = undeclared == 0;
     let _ = writeln!(
         com1,
-        "origin-kernel: ipc: a status its call does not declare reached the system-call boundary {undeclared} times{}{}",
+        "origins-kernel: ipc: a status its call does not declare reached the system-call boundary {undeclared} times{}{}",
         match first {
             Some((call, status)) => alloc::format!(" (the first: {} from {call})", status.name()),
             None => alloc::string::String::new(),

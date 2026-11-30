@@ -18,7 +18,7 @@
 //!   - §5.6: page protection.
 //!
 //! It models what one walk gives in long mode with 4-level paging, CR0.WP = 1 and CR4.PGE = 1,
-//! as Origin runs. The processor is Intel or AMD, its MAXPHYADDR is `max_phys_bits`, it may
+//! as ORIGINS runs. The processor is Intel or AMD, its MAXPHYADDR is `max_phys_bits`, it may
 //! have 1 GiB pages or not, and EFER.NXE may be set or clear.
 //!
 //! It leaves out:
@@ -234,8 +234,8 @@ mod tests {
         gib_pages: true,
         nxe: true,
     };
-    /// Processors in Origin's scope, for the builder's tables.
-    const ORIGIN: [Processor; 4] = [INTEL_52, INTEL_46, AMD_52, AMD_48];
+    /// Processors in ORIGINS' scope, for the builder's tables.
+    const ORIGINS: [Processor; 4] = [INTEL_52, INTEL_46, AMD_52, AMD_48];
 
     const BASE: u64 = 0x100_0000;
 
@@ -544,7 +544,7 @@ mod tests {
                     if let Some(t) = t {
                         leaves[(t.size.trailing_zeros() / 9 - 1) as usize] += 1;
                     }
-                    for cpu in ORIGIN {
+                    for cpu in ORIGINS {
                         let w = walk(cpu, reader(&mem), space.root(), v);
                         assert!(same(t, w), "{cpu:?} at {v:#x}: translate {t:?}, walk {w:?}");
                         checked += 1;

@@ -15,10 +15,10 @@
 use arbitrary::Unstructured;
 use onbf_format::signature::SignatureBlock;
 use onbf_format::{Image, KrnManifest, ParseOptions};
-use origin_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
-use origin_boot_uefi::{kernel, trust::STORE};
-use origin_fuzz_harness::aml::{FuzzHost, RAW_PREFIX};
-use origin_fuzz_harness::{aml, fixed_bytes, mldsa, ocbor, onbf, signature};
+use origins_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
+use origins_boot_uefi::{kernel, trust::STORE};
+use origins_fuzz_harness::aml::{FuzzHost, RAW_PREFIX};
+use origins_fuzz_harness::{aml, fixed_bytes, mldsa, ocbor, onbf, signature};
 use std::path::{Path, PathBuf};
 
 /// Seeds per target.
@@ -186,13 +186,13 @@ fn main() {
     // ONBF's N-version corpus (TASKS item 164): what the `*_built` writers make of these seeds,
     // written only when they are the committed seeds, so seeds written elsewhere never replace
     // the corpus's inputs.
-    let committed = origin_fuzz_harness::seeds_dir().canonicalize().ok();
+    let committed = origins_fuzz_harness::seeds_dir().canonicalize().ok();
     if root.canonicalize().ok() != committed {
         println!("not the committed seeds: tests/onbf-nversion/corpus/built is left as it is");
         return;
     }
-    let built = origin_fuzz_harness::nversion_built(&root).expect("the seeds can be read");
-    let dir = origin_fuzz_harness::nversion_built_dir();
+    let built = origins_fuzz_harness::nversion_built(&root).expect("the seeds can be read");
+    let dir = origins_fuzz_harness::nversion_built_dir();
     if dir.exists() {
         std::fs::remove_dir_all(&dir).expect("the old written inputs can be removed");
     }

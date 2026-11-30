@@ -1,4 +1,4 @@
-//! Kani's proofs of `origin-paging`'s page tables (CLAUDE.md §73; TASKS items 156, 196 and
+//! Kani's proofs of `origins-paging`'s page tables (CLAUDE.md §73; TASKS items 156, 196 and
 //! 197; rows S73-02 and S73-12). Built only by `cargo kani` (`cfg(kani)`), which no build of
 //! the kernel, the loader or any image sets.
 //!

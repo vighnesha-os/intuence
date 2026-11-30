@@ -4,7 +4,7 @@
 //! in constant time: no branch or memory index depends on them (see the crate documentation).
 //! The message and the public results are not secret.
 
-use origin_crypto::Sha512;
+use origins_crypto::Sha512;
 
 use crate::{wipe, wipe_u64};
 

@@ -2,7 +2,7 @@
 
 Instructions for any AI agent working in this repository, whatever tool runs it. People read [`CONTRIBUTING.md`](CONTRIBUTING.md); the same rules bind both.
 
-Origin OS is an original x86-64 operating system for desktops and servers, written in Rust: its own UEFI loader, kernel (the Framekernel), drivers and native SDK. It is in early development. [`PROGRESS.md`](PROGRESS.md) says how much is done.
+ORIGINS OS is an original x86-64 operating system for desktops and servers, written in Rust: its own UEFI loader, kernel (the Framekernel), drivers and native SDK. It is in early development. [`PROGRESS.md`](PROGRESS.md) says how much is done.
 
 **The directive decides.** [`CLAUDE.md`](CLAUDE.md) is the engineering directive: the requirements and the policy. This file is how to work under it. Where the two differ, the directive is right and this file has a defect: say so.
 
@@ -48,15 +48,15 @@ cargo xtask                                 # lists every command and every gate
 
 Each is enforced by a gate in `cargo xtask check`, by review, or both. Do not weaken a gate to pass it.
 
-- **Write original code.** Never copy, translate or restructure code from another operating system, driver or framework. You were trained on such code: write from the specification and Origin's own documents, not from recall of an implementation.
-- **Reading reference code is a separate job.** If a task needs to read open-source code for a gap the documents leave, the session that reads writes down facts in Origin's own words, with file, commit, licence, date and reason, and does not write the code. A different session writes the code from those notes. ReactOS, leaked code and proprietary code are never opened (directive §3).
+- **Write original code.** Never copy, translate or restructure code from another operating system, driver or framework. You were trained on such code: write from the specification and ORIGINS' own documents, not from recall of an implementation.
+- **Reading reference code is a separate job.** If a task needs to read open-source code for a gap the documents leave, the session that reads writes down facts in ORIGINS' own words, with file, commit, licence, date and reason, and does not write the code. A different session writes the code from those notes. ReactOS, leaked code and proprietary code are never opened (directive §3).
 - **No third-party runtime dependency.** The root `Cargo.lock` holds only this workspace's packages. Host-only development tools need the owner's approval too (§5).
 - **`unsafe` only where the gate lists it.** In the kernel that is the listed files of `framekernel/frame`; every other file forbids it. Each `unsafe` site has its invariants written beside it (§13; `cargo xtask unsafe-gate`).
-- **No Linux API, and no `cfg(target_os = "linux")`,** in Origin's code. The Linux triple is a code generator only (§11).
+- **No Linux API, and no `cfg(target_os = "linux")`,** in ORIGINS' code. The Linux triple is a code generator only (§11).
 - **The pinned compiler, stable only.** Do not change `rust-toolchain.toml`, and do not use an unstable feature (§8, §12).
 - **Every client is an SDK client.** No first-party component starts another program to do its work, parses another program's text, or reads the environment (§48).
 - **Booleans crossing an ABI or IPC boundary are a `u8`** checked to be 0 or 1. Untrusted input is parsed with checked arithmetic and explicit bounds.
-- **No version in a Cargo manifest.** The release identity is only in `origin-version.toml` (§62).
+- **No version in a Cargo manifest.** The release identity is only in `origins-version.toml` (§62).
 - **Nothing pretended.** No placeholder, no stub that reports success, no fake hardware support. What is not implemented and proven returns "not supported".
 - **No padding.** Write the smallest correct change. Do not add code or documents to make work look larger (§7).
 
@@ -121,7 +121,7 @@ A task is not finished until these are true in the same pull request:
 | `framekernel/` (the rest) | The kernel built on the framework | Forbids `unsafe`; depends on the framework, never the reverse |
 | `firmware/acpi/` | ACPI tables and the AML interpreter | Firmware data is untrusted input |
 | `security/` | Cryptography and the random-number generator | Established algorithms only; vectors and review before any change lands |
-| `runtime/` | ONBF, the ring-3 runtime, `origin.core`, the version | Formats and ABI are the owner's decisions |
+| `runtime/` | ONBF, the ring-3 runtime, `origins.core`, the version | Formats and ABI are the owner's decisions |
 | `sdk/`, `services/` | Interface definitions and system services | Interfaces are defined once, in the interface language; bindings are generated |
 | `developer-tools/` | `xtask`, the packer and signer, the interface compiler | Host tools are libraries first |
 | `docs/` | Decisions, specifications, requirements, research, records | The repository is the memory: write lessons here |

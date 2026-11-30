@@ -99,7 +99,7 @@
 
 use super::{BITS, FRAME, FrameAllocator, FrameError, MAX_RESERVED};
 use crate::boot::summarize;
-use origin_boot_info::{MemoryRegion, RegionKind};
+use origins_boot_info::{MemoryRegion, RegionKind};
 
 /// Bitmap words at most: 128 frames.
 const WORDS: usize = 2;

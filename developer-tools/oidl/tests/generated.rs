@@ -12,16 +12,16 @@ use std::sync::{Mutex, OnceLock};
 use oidl::model::{Compilation, ConstKind};
 use oidl::{Input, codegen, compile, corpus, fingerprint};
 
-const KERNEL: &str = include_str!("../../../sdk/interfaces/origin.kernel.oidl");
-const DIRECTORY: &str = include_str!("../../../sdk/interfaces/origin.directory.oidl");
+const KERNEL: &str = include_str!("../../../sdk/interfaces/origins.kernel.oidl");
+const DIRECTORY: &str = include_str!("../../../sdk/interfaces/origins.directory.oidl");
 const ECHO: &str = include_str!("fixtures/echo.oidl");
 const CALLS: &str = include_str!("fixtures/calls.oidl");
-const VERSIONS: &str = include_str!("../../../origin-version.toml");
+const VERSIONS: &str = include_str!("../../../origins-version.toml");
 
 fn inputs() -> Vec<Input> {
     [
-        ("origin.kernel.oidl", KERNEL),
-        ("origin.directory.oidl", DIRECTORY),
+        ("origins.kernel.oidl", KERNEL),
+        ("origins.directory.oidl", DIRECTORY),
         ("echo.oidl", ECHO),
         ("calls.oidl", CALLS),
     ]
@@ -236,7 +236,7 @@ fn unsafe_appears_only_in_the_named_shims() {
         if !path.ends_with(".rs") || path.ends_with("corpus_check.rs") {
             continue;
         }
-        // The two named shims (§11): a `syscall` client's imports, and `origin.core`'s stubs,
+        // The two named shims (§11): a `syscall` client's imports, and `origins.core`'s stubs,
         // which are a tree of their own. That tree's root declares them and holds no code.
         let is_stubs_root = path == "core/lib.rs";
         let is_shim = path.ends_with("/abi.rs") || (path.starts_with("core/") && !is_stubs_root);
@@ -348,7 +348,7 @@ fn the_server_side_is_the_same_code_without_the_client_or_the_shims() {
 /// their types; no shim and no `unsafe`; and it builds alone, for the kernel's target too.
 #[test]
 fn a_library_crate_is_its_server_and_client_and_the_types_it_uses() {
-    const ECHO_LIBRARY: &str = "origin.fixture.echo";
+    const ECHO_LIBRARY: &str = "origins.fixture.echo";
     let comp = compilation();
     let everything = all_files(&comp);
     let files = codegen::generate_library(&comp, ECHO_LIBRARY).expect("a channel library");
@@ -381,7 +381,7 @@ fn a_library_crate_is_its_server_and_client_and_the_types_it_uses() {
             .join("\n");
         assert!(!code.contains("unsafe"), "{}: unsafe", file.path);
         let full = everything.get(&format!("rust/{}", file.path));
-        if file.path.starts_with("origin_fixture_echo/") || file.path == "oidl_rt.rs" {
+        if file.path.starts_with("origins_fixture_echo/") || file.path == "oidl_rt.rs" {
             assert_eq!(full, Some(&file.text), "{}", file.path);
         } else if file.path != "lib.rs" {
             // A used library: its types as the full output writes them, and no interface.
@@ -419,31 +419,31 @@ fn a_library_crate_is_its_server_and_client_and_the_types_it_uses() {
     );
 
     // A syscall library's client is the shims, and an unknown library is no library.
-    let refused = codegen::generate_library(&comp, "origin.kernel").expect_err("syscall");
+    let refused = codegen::generate_library(&comp, "origins.kernel").expect_err("syscall");
     assert!(refused.contains("syscall"), "{refused}");
-    assert!(codegen::generate_library(&comp, "origin.no.such").is_err());
+    assert!(codegen::generate_library(&comp, "origins.no.such").is_err());
 
-    // A library given but not used is left out: here one that uses only origin.kernel.
+    // A library given but not used is left out: here one that uses only origins.kernel.
     let mut with_other = inputs();
     with_other.push(Input {
         file: "other.oidl".to_string(),
-        text: b"/// o\nlibrary origin.fixture.other;\ntransport channel;\nversion 0.1;\nuse origin.kernel;\n/// i\ninterface other {\n    /// m\n    method ping = 1 () errors() requires none;\n}\n".to_vec(),
+        text: b"/// o\nlibrary origins.fixture.other;\ntransport channel;\nversion 0.1;\nuse origins.kernel;\n/// i\ninterface other {\n    /// m\n    method ping = 1 () errors() requires none;\n}\n".to_vec(),
     });
     let wider = compile(&with_other, Some(VERSIONS)).expect("valid");
-    let other = codegen::generate_library(&wider, "origin.fixture.other").expect("channel");
+    let other = codegen::generate_library(&wider, "origins.fixture.other").expect("channel");
     let other_paths: Vec<&str> = other.iter().map(|file| file.path.as_str()).collect();
     assert_eq!(
         other_paths,
         [
             "lib.rs",
             "oidl_rt.rs",
-            "origin_fixture_other/mod.rs",
-            "origin_fixture_other/other/client.rs",
-            "origin_fixture_other/other/mod.rs",
-            "origin_fixture_other/other/server.rs",
-            "origin_fixture_other/types.rs",
-            "origin_kernel/mod.rs",
-            "origin_kernel/types.rs",
+            "origins_fixture_other/mod.rs",
+            "origins_fixture_other/other/client.rs",
+            "origins_fixture_other/other/mod.rs",
+            "origins_fixture_other/other/server.rs",
+            "origins_fixture_other/types.rs",
+            "origins_kernel/mod.rs",
+            "origins_kernel/types.rs",
         ]
     );
 
@@ -548,7 +548,7 @@ fn compile_c(language: &str, standard: &str, dir: &Path, source: &str, name: &st
 #[test]
 fn the_c_headers_compile_under_every_standard_from_the_oldest_to_the_newest() {
     let tree = tree();
-    let source = "#include <origin/kernel.h>\n#include <origin/fixture/echo.h>\n#include <origin/fixture/calls.h>\nint main(void) { return (int)ORIGIN_KERNEL_MAX_MESSAGE_HANDLES * 0; }\n";
+    let source = "#include <origins/kernel.h>\n#include <origins/fixture/echo.h>\n#include <origins/fixture/calls.h>\nint main(void) { return (int)ORIGINS_KERNEL_MAX_MESSAGE_HANDLES * 0; }\n";
     for standard in C_STANDARDS {
         compile_c("c", standard, &tree.dir, source, "headers.c");
     }
@@ -556,18 +556,18 @@ fn the_c_headers_compile_under_every_standard_from_the_oldest_to_the_newest() {
         compile_c("c++", standard, &tree.dir, source, "headers.cpp");
     }
     // The compilers check the layout assertions; pin one, so a removed assertion is noticed.
-    let kernel = &tree.files["c/origin/kernel.h"];
-    assert!(kernel.contains("ORIGIN_OIDL_ASSERT(sizeof(origin_kernel_read_sizes_t) == 32"));
+    let kernel = &tree.files["c/origins/kernel.h"];
+    assert!(kernel.contains("ORIGINS_OIDL_ASSERT(sizeof(origins_kernel_read_sizes_t) == 32"));
     assert!(kernel.contains(
-        "ORIGIN_OIDL_ASSERT(offsetof(origin_kernel_read_sizes_t, sender_principal) == 24"
+        "ORIGINS_OIDL_ASSERT(offsetof(origins_kernel_read_sizes_t, sender_principal) == 24"
     ));
     assert!(
-        kernel.contains("ORIGIN_OIDL_ASSERT(offsetof(origin_kernel_read_sizes_t, handles) == 8")
+        kernel.contains("ORIGINS_OIDL_ASSERT(offsetof(origins_kernel_read_sizes_t, handles) == 8")
     );
     // channel_read's handles are records, which C passes as the generated struct (ADR-0005 B3).
-    assert!(kernel.contains("origin_kernel_received_handle_t *handles, uint64_t handles_capacity"));
+    assert!(kernel.contains("origins_kernel_received_handle_t *handles, uint64_t handles_capacity"));
     // Booleans cross the C ABI as bytes (CLAUDE.md §10).
-    let echo = &tree.files["c/origin/fixture/calls.h"];
+    let echo = &tree.files["c/origins/fixture/calls.h"];
     assert!(echo.contains("uint8_t e"), "{echo}");
     assert!(
         !echo.contains(" bool ") && !echo.contains("_Bool"),
@@ -768,75 +768,75 @@ fn the_corpus_passes_and_every_planted_fault_fails_it() {
         ),
         (
             "enums are not closed",
-            "rust/origin_fixture_echo/types.rs",
+            "rust/origins_fixture_echo/types.rs",
             "let value = Self::from_raw(raw).ok_or(rt::WireError::Enum)?;",
             "let value = Self::from_raw(raw).unwrap_or(Self::Red);",
         ),
         (
             "a newer enum member is accepted early",
-            "rust/origin_fixture_echo/types.rs",
+            "rust/origins_fixture_echo/types.rs",
             "if minor < value.since_minor() {",
             "if false {",
         ),
         (
             "undeclared bits are accepted",
-            "rust/origin_fixture_echo/types.rs",
+            "rust/origins_fixture_echo/types.rs",
             "if raw & !Self::known(minor) != 0 {",
             "if false {",
         ),
         (
             "struct padding is not checked",
-            "rust/origin_fixture_echo/types.rs",
+            "rust/origins_fixture_echo/types.rs",
             "rt::check_zero(oidl_bytes, 1, 3)?;",
             "",
         ),
         (
             "message padding is not checked",
-            "rust/origin_fixture_echo/echo/server.rs",
+            "rust/origins_fixture_echo/echo/server.rs",
             "oidl_r.zero(1, 1)?;",
             "",
         ),
         (
             "@nonzero is not checked",
-            "rust/origin_fixture_echo/echo/server.rs",
+            "rust/origins_fixture_echo/echo/server.rs",
             "if nz == 0 {",
             "if false {",
         ),
         (
             "the capability gate is open",
-            "rust/origin_kernel/kernel/server.rs",
+            "rust/origins_kernel/kernel/server.rs",
             "if !oidl_calls.holds(Capability::KernelDebug) {",
             "if false {",
         ),
         (
             "a register value may be wider than its type",
-            "rust/origin_fixture_calls/calls/server.rs",
+            "rust/origins_fixture_calls/calls/server.rs",
             "u32::try_from(oidl_a2).map_err(|_| ScalarsError::InvalidArgs)?",
             "oidl_a2 as u32",
         ),
         (
             "a register bool is coerced",
-            "rust/origin_fixture_calls/calls/server.rs",
+            "rust/origins_fixture_calls/calls/server.rs",
             "u8::try_from(oidl_a4).ok().and_then(rt::decode_bool).ok_or(ScalarsError::InvalidArgs)?",
             "(oidl_a4 != 0)",
         ),
         (
             "a register enum is not closed",
-            "rust/origin_fixture_calls/calls/server.rs",
+            "rust/origins_fixture_calls/calls/server.rs",
             "and_then(Kind::from_raw).ok_or(ScalarsError::InvalidArgs)?",
             "and_then(Kind::from_raw).unwrap_or(Kind::One)",
         ),
         (
             "a later result is read at an older minor",
-            "rust/origin_fixture_echo/echo/server.rs",
+            "rust/origins_fixture_echo/echo/server.rs",
             "let oidl_count_note = if oidl_minor >= 1 {",
             "let oidl_count_note = if true {",
         ),
         (
             "another library's members are gated by this library's minor",
-            "rust/origin_fixture_echo/echo/server.rs",
-            "let m: super::super::super::origin_fixture_calls::Mode = oidl_r.field(0, u16::MAX)?;",
-            "let m: super::super::super::origin_fixture_calls::Mode = oidl_r.field(0, oidl_minor)?;",
+            "rust/origins_fixture_echo/echo/server.rs",
+            "let m: super::super::super::origins_fixture_calls::Mode = oidl_r.field(0, u16::MAX)?;",
+            "let m: super::super::super::origins_fixture_calls::Mode = oidl_r.field(0, oidl_minor)?;",
         ),
         (
             "a pointer's count is not bounded",
@@ -846,21 +846,21 @@ fn the_corpus_passes_and_every_planted_fault_fails_it() {
         ),
         (
             "a register bits value may be zero",
-            "rust/origin_kernel/kernel/server.rs",
+            "rust/origins_kernel/kernel/server.rs",
             "if signals.bits() == 0 {",
             "if false {",
         ),
         (
             "undeclared register bits are accepted",
-            "rust/origin_kernel/types.rs",
+            "rust/origins_kernel/types.rs",
             "if raw & !Self::ALL.0 == 0 {",
             "if true {",
         ),
-        // origin.kernel has no reserved call since 0.6 (ADR-0005 Amendment 7): the fixture's.
+        // origins.kernel has no reserved call since 0.6 (ADR-0005 Amendment 7): the fixture's.
         (
             "a reserved call succeeds",
-            "rust/origin_fixture_calls/calls/server.rs",
-            "number::UNIMPLEMENTED => super::super::super::origin_kernel::Error::NotSupported.raw(),",
+            "rust/origins_fixture_calls/calls/server.rs",
+            "number::UNIMPLEMENTED => super::super::super::origins_kernel::Error::NotSupported.raw(),",
             "number::UNIMPLEMENTED => 0,",
         ),
     ];
@@ -936,7 +936,7 @@ fn the_fixture_api_round_trips_and_the_server_refuses_what_it_must() {
 }
 
 /// A copy of the shared tree. `syscall_api.rs` defines the C entry points itself, a mock kernel;
-/// the real ones are `origin.core`'s, under `core/`, and the client's crate under `rust/` holds
+/// the real ones are `origins.core`'s, under `core/`, and the client's crate under `rust/` holds
 /// none of them, so nothing has to be taken out for an x86-64 host.
 fn syscall_api_files() -> BTreeMap<String, String> {
     tree().files.clone()
@@ -1031,7 +1031,7 @@ fn stubs_listing(dir: &Path) -> String {
         "--crate-type",
         "rlib",
         "--crate-name",
-        "origin_core_stubs",
+        "origins_core_stubs",
     ])
     .args(["--target", "x86_64-unknown-linux-gnu"])
     .args([
@@ -1119,7 +1119,7 @@ fn each_stub_is_its_extensions_its_own_number_one_syscall_and_the_return() {
     // The fixture's `scalars`: a byte, a signed 16-bit value, 32 bits, 64 bits in the fourth
     // register, a boolean and a signed 32-bit enumeration (L13).
     assert_eq!(
-        listed(&listing, "origin_fixture_calls_scalars"),
+        listed(&listing, "origins_fixture_calls_scalars"),
         [
             "movzx edi, dil",
             "movsx rsi, si",
@@ -1138,7 +1138,7 @@ fn each_stub_is_its_extensions_its_own_number_one_syscall_and_the_return() {
 /// register.
 fn widen_definition() -> String {
     let mut text = String::from(
-        "/// Fixture: narrow parameters.\nlibrary origin.fixture.widen;\ntransport syscall;\nversion 1.0;\nuse origin.kernel;\n\
+        "/// Fixture: narrow parameters.\nlibrary origins.fixture.widen;\ntransport syscall;\nversion 1.0;\nuse origins.kernel;\n\
          /// Flags.\nbits flags: u16 {\n    /// A bit.\n    one = 0;\n}\n\
          /// A choice.\nenum choice: u8 {\n    /// One.\n    one = 1;\n}\n\
          /// A signed choice, with a member below zero.\nenum sign: i8 {\n    /// Below.\n    minus = -1;\n    /// None.\n    none = 0;\n}\n\
@@ -1192,7 +1192,7 @@ fn widen_definition() -> String {
 fn a_stub_extends_each_narrow_type_in_each_register() {
     let inputs = vec![
         Input {
-            file: "origin.kernel.oidl".to_string(),
+            file: "origins.kernel.oidl".to_string(),
             text: KERNEL.as_bytes().to_vec(),
         },
         Input {
@@ -1275,7 +1275,7 @@ fn a_stub_extends_each_narrow_type_in_each_register() {
         wanted.push("syscall".to_string());
         wanted.push("ret".to_string());
         assert_eq!(
-            listed(&listing, &format!("origin_fixture_widen_six_{ty}")),
+            listed(&listing, &format!("origins_fixture_widen_six_{ty}")),
             wanted,
             "six parameters of {ty}"
         );
@@ -1283,7 +1283,7 @@ fn a_stub_extends_each_narrow_type_in_each_register() {
 }
 
 /// The client's crate holds no stub: a program that links it holds no `syscall` of its own, and
-/// reaches the kernel through `origin.core`'s entry points alone (ADR-0011 L3, L6).
+/// reaches the kernel through `origins.core`'s entry points alone (ADR-0011 L3, L6).
 #[test]
 fn the_clients_tree_holds_no_stub() {
     let tree = tree();
@@ -1299,13 +1299,13 @@ fn the_clients_tree_holds_no_stub() {
         checked += 1;
     }
     assert!(checked > 10, "{checked} files");
-    let stubs = &tree.files["core/origin_kernel/kernel.rs"];
+    let stubs = &tree.files["core/origins_kernel/kernel.rs"];
     assert_eq!(
         stubs.matches("\"syscall\",").count(),
         compilation()
             .libraries
             .iter()
-            .find(|l| l.name == "origin.kernel")
+            .find(|l| l.name == "origins.kernel")
             .expect("kernel")
             .interfaces[0]
             .methods
@@ -1314,7 +1314,7 @@ fn the_clients_tree_holds_no_stub() {
     );
 }
 
-/// The list of `origin.core`'s exports names every method once, with its number, its C symbol and
+/// The list of `origins.core`'s exports names every method once, with its number, its C symbol and
 /// the version it arrived in, under the definition's release fingerprint (ADR-0011 L5, L7).
 #[test]
 fn the_list_of_exports_names_every_method_with_its_number_and_version() {
@@ -1323,13 +1323,13 @@ fn the_list_of_exports_names_every_method_with_its_number_and_version() {
     let kernel = comp
         .libraries
         .iter()
-        .find(|l| l.name == "origin.kernel")
+        .find(|l| l.name == "origins.kernel")
         .expect("kernel");
-    let list = &tree.files["core/origin_kernel.exports"];
+    let list = &tree.files["core/origins_kernel.exports"];
     let mut lines = list.lines();
     assert_eq!(
         lines.next(),
-        Some(format!("# {} origin.kernel", codegen::rust::EXPORTS_FORMAT).as_str())
+        Some(format!("# {} origins.kernel", codegen::rust::EXPORTS_FORMAT).as_str())
     );
     let release = fingerprint::fingerprints(kernel)
         .last()
@@ -1346,18 +1346,18 @@ fn the_list_of_exports_names_every_method_with_its_number_and_version() {
         assert_eq!(
             *line,
             format!(
-                "{} origin_kernel_{} {} {}.{}",
+                "{} origins_kernel_{} {} {}.{}",
                 method.ordinal, method.name, method.name, method.since.major, method.since.minor
             )
         );
     }
     // Calls that arrived with a later minor say so: the memory calls came with 0.5.
     assert!(
-        rest.contains(&"12 origin_kernel_memory_map memory_map 0.5"),
+        rest.contains(&"12 origins_kernel_memory_map memory_map 0.5"),
         "{list}"
     );
     // The same fingerprint is in the kernel's side, so the two can be compared at build time.
-    let server = &tree.files["rust/origin_kernel/kernel/server.rs"];
+    let server = &tree.files["rust/origins_kernel/kernel/server.rs"];
     let bytes: Vec<String> = release.iter().map(|b| format!("{b:#04x},")).collect();
     for row in bytes.chunks(8) {
         assert!(server.contains(&row.join(" ")), "{}", row.join(" "));
@@ -1373,7 +1373,7 @@ fn the_pin_accepts_each_number_at_its_own_offset_alone() {
     let kernel = comp
         .libraries
         .iter()
-        .find(|l| l.name == "origin.kernel")
+        .find(|l| l.name == "origins.kernel")
         .expect("kernel");
     let methods = &kernel.interfaces[0].methods;
     let fields: Vec<String> = methods
@@ -1383,7 +1383,7 @@ fn the_pin_accepts_each_number_at_its_own_offset_alone() {
         .collect();
     let numbers: Vec<String> = methods.iter().map(|m| m.ordinal.to_string()).collect();
     let source = format!(
-        r#"use oidl_generated::origin_kernel::kernel::server::{{Pins, pinned}};
+        r#"use oidl_generated::origins_kernel::kernel::server::{{Pins, pinned}};
 
 fn main() {{
     let pins = Pins {{
@@ -1440,7 +1440,7 @@ fn map_of(output: &str) -> BTreeMap<String, String> {
 
 #[test]
 fn the_generated_values_equal_the_hand_written_abi() {
-    use origin_abi::{
+    use origins_abi::{
         Error, OK, ObjectType, limits, read_sizes, received_handle, rights, signals, syscall,
     };
     let tree = tree();
@@ -1452,7 +1452,7 @@ fn the_generated_values_equal_the_hand_written_abi() {
         &["-A", "warnings"],
     );
     let map = map_of(&out);
-    let (major, minor) = origin_abi::ABI_VERSION;
+    let (major, minor) = origins_abi::ABI_VERSION;
     assert!(out.contains(&format!("version {major} {minor}\n")), "{out}");
     assert_eq!(map["ok"], OK.to_string());
     for error in Error::ALL {
@@ -1568,14 +1568,14 @@ fn the_generated_values_equal_the_hand_written_abi() {
     );
     assert_eq!(
         map["handle INVALID"],
-        origin_abi::INVALID_HANDLE.to_string()
+        origins_abi::INVALID_HANDLE.to_string()
     );
     assert_eq!(map["bool 0"], "false");
     assert_eq!(map["bool 1"], "true");
     assert!(!map.contains_key("bool 2"));
     for raw in 0..=255u8 {
         assert_eq!(
-            origin_abi::decode_bool(raw).map(|b| b.to_string()),
+            origins_abi::decode_bool(raw).map(|b| b.to_string()),
             map.get(&format!("bool {raw}")).cloned(),
             "byte {raw:#x}"
         );
@@ -1584,7 +1584,7 @@ fn the_generated_values_equal_the_hand_written_abi() {
 
 #[test]
 fn the_definition_has_exactly_the_hand_written_abi_s_statuses_rights_signals_and_numbers() {
-    use origin_abi::{Error, ObjectType, syscall};
+    use origins_abi::{Error, ObjectType, syscall};
     let comp = compilation();
     let status = comp.status.as_ref().expect("status");
     let declared: Vec<i128> = status.members.iter().map(|m| m.value).collect();
@@ -1597,7 +1597,7 @@ fn the_definition_has_exactly_the_hand_written_abi_s_statuses_rights_signals_and
     let kernel = comp
         .libraries
         .iter()
-        .find(|l| l.name == "origin.kernel")
+        .find(|l| l.name == "origins.kernel")
         .expect("kernel");
     let numbers: BTreeMap<&str, u32> = kernel.interfaces[0]
         .methods
@@ -1657,10 +1657,10 @@ fn the_definition_has_exactly_the_hand_written_abi_s_statuses_rights_signals_and
             i128::from(ObjectType::Timer as u32),
         ]
     );
-    // The version comes from origin-version.toml, the one place it is written (§62).
+    // The version comes from origins-version.toml, the one place it is written (§62).
     assert_eq!(
         (kernel.version.major, kernel.version.minor),
-        (origin_abi::ABI_VERSION.0, origin_abi::ABI_VERSION.1)
+        (origins_abi::ABI_VERSION.0, origins_abi::ABI_VERSION.1)
     );
     let channel_rights = kernel
         .consts
@@ -1670,7 +1670,7 @@ fn the_definition_has_exactly_the_hand_written_abi_s_statuses_rights_signals_and
     assert!(matches!(channel_rights.kind, ConstKind::Bits(_)));
     assert_eq!(
         channel_rights.value,
-        i128::from(origin_abi::rights::CHANNEL)
+        i128::from(origins_abi::rights::CHANNEL)
     );
 }
 
@@ -1772,9 +1772,9 @@ fn the_command_line_checks_generates_and_guards_the_lock() {
     assert!(ok, "{text}");
     assert!(text.contains("files written"), "{text}");
     assert!(out_dir.join("rust/oidl_rt.rs").is_file());
-    assert!(out_dir.join("c/origin/kernel.h").is_file());
-    assert!(out_dir.join("abi/origin.kernel.fingerprint").is_file());
-    assert!(out_dir.join("corpus/origin.kernel.corpus").is_file());
+    assert!(out_dir.join("c/origins/kernel.h").is_file());
+    assert!(out_dir.join("abi/origins.kernel.fingerprint").is_file());
+    assert!(out_dir.join("corpus/origins.kernel.corpus").is_file());
 
     // The server side alone: a crate at the top of the directory, and nothing else.
     let server_dir = cli.dir.join("server");
@@ -1791,14 +1791,14 @@ fn the_command_line_checks_generates_and_guards_the_lock() {
     let (ok, text) = cli.run(&args);
     assert!(ok, "{text}");
     assert!(server_dir.join("lib.rs").is_file());
-    assert!(server_dir.join("origin_kernel/kernel/server.rs").is_file());
+    assert!(server_dir.join("origins_kernel/kernel/server.rs").is_file());
     for absent in [
         "rust",
         "c",
         "abi",
         "corpus",
         "doc",
-        "origin_kernel/kernel/abi.rs",
+        "origins_kernel/kernel/abi.rs",
     ] {
         assert!(!server_dir.join(absent).exists(), "{absent}");
     }

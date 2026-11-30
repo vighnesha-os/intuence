@@ -6,7 +6,7 @@
 | Kind | Research ledger (CLAUDE.md §16). Rental F's findings, rank 1 (`docs/research/2026-11-22-rental-f-findings.md`); the rank-2 list's candidate 2 (`docs/research/2026-11-21-loader-before-the-call.md`); TASKS item 127 |
 | Decided by | The coordinating session's rulings on TASKS item 127's contract, Q1 to Q6, 2026-11-22 |
 | Ran | `cargo xtask stack-depth`: first at `cad07768` (three scenarios, 9 boots, 05:14 to 05:16 UTC), then at `d1c63ef4` (four scenarios, 12 boots, 05:41 to 05:42 UTC), in turns of the development Mac; QEMU 11.1.3's software processor (TCG) with OVMF, one processor; Rust 1.100.0 |
-| Read | UEFI 2.11 §2.3.4, from the owner's copy (PDF pp. 112–113, printed pp. 28–29), paraphrased. Origin's own code and its own builds' link maps and disassembly. No other project's source |
+| Read | UEFI 2.11 §2.3.4, from the owner's copy (PDF pp. 112–113, printed pp. 28–29), paraphrased. ORIGINS' own code and its own builds' link maps and disassembly. No other project's source |
 | By | An AI session (the TASKS 112/116/121/127 session); no person |
 
 ## The answer
@@ -29,7 +29,7 @@ UEFI 2.11 §2.3.4 (x64 platforms) says that while boot services run, an image ha
 
 ## The method
 
-- **A measurement build.** A new flag, `cfg(origin_stack_measure)`, is given only by `cargo xtask stack-depth`, into `target/stack-measure`. The build is the developer-mode loader, normal or bench, never signed and never rented. TASKS item 112's F1 and F2 hold the flag and its text, "stack measure", as they hold the bench build's.
+- **A measurement build.** A new flag, `cfg(origins_stack_measure)`, is given only by `cargo xtask stack-depth`, into `target/stack-measure`. The build is the developer-mode loader, normal or bench, never signed and never rented. TASKS item 112's F1 and F2 hold the flag and its text, "stack measure", as they hold the bench build's.
 - **The paint.** In `efi_main`'s first statement the loader reads RSP. It writes a pattern into every 8-byte word from 128 KiB below that RSP up to 512 bytes below the painter's own RSP. That is exactly the stack UEFI promises, and nothing beyond it.
 - **The calibration, the positive control.** A function writes every word of a 64 KiB array on its own frame, and the scan must find that array's lowest word, or a word at most 512 bytes below it.
 - **The phases.** At the end of each of six phases, the lowest word that no longer holds the pattern is the deepest point written since the last paint. Its distance from `efi_main`'s RSP is the phase's depth. The phase's line is then printed, and the range below the current RSP is painted again. The phases:
@@ -67,14 +67,14 @@ Bytes below `efi_main`'s RSP after its prologue, the range over three boots; the
   - the normal build, 21,920 bytes, `efi_main`'s own 1,888 included;
   - the bench build, 22,080 bytes, with `efi_main`'s own 2,048.
 
-  Both run `efi_main` → `kernel::verify` (1,536) → `onbf_verify::verify_krn_block` (3,136) → `origin_crypto::mldsa::mldsa87_verify` (13,312) → `mldsa::sample::add_matrix_entry_product` (1,056) → `sha3::Shake128::finalize_xof` (560) → …, in eight functions.
+  Both run `efi_main` → `kernel::verify` (1,536) → `onbf_verify::verify_krn_block` (3,136) → `origins_crypto::mldsa::mldsa87_verify` (13,312) → `mldsa::sample::add_matrix_entry_product` (1,056) → `sha3::Shake128::finalize_xof` (560) → …, in eight functions.
 - **No recursion** over direct calls.
 - **The two methods agree to the byte.** The signed scenario's quietest boot wrote 20,032 bytes below `efi_main`'s RSP, which with `efi_main`'s 1,888 is 21,920, exactly the static chain. The other boots' extra 1,320 bytes, in the phase that calls no firmware, are OVMF's timer interrupt landing at the deepest point.
 - **The deepest indirect call is:**
   - 3,200 bytes down (normal);
   - 8,352 bytes down (bench).
 
-  In the bench loader that is within the DSDT scan's walk, whose reads go through a closure, so the indirect call there is Origin's own.
+  In the bench loader that is within the DSDT scan's walk, whose reads go through a closure, so the indirect call there is ORIGINS' own.
 
 **The loader's largest frames** are ML-DSA's verifications: `mldsa87_verify` reserves 13,312 bytes and `mldsa65_verify` 11,184. Only a signed kernel runs them, and the rentals' kernels were unsigned.
 

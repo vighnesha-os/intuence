@@ -13,7 +13,7 @@
 //!
 //! A queue keeps its waiters' names, `sched::ThreadRef`: each thread's record and the record's
 //! generation, not where the thread runs. A wake-up finds the thread through its record's location
-//! (`origin_frame::sync::threads::wake`; ADR-0020 S1, TASKS item 92), so a name stays good if the
+//! (`origins_frame::sync::threads::wake`; ADR-0020 S1, TASKS item 92), so a name stays good if the
 //! thread moves, and a name kept past its thread's reap wakes no one.
 //!
 //! Lock order: a wait queue's lock, then whatever its condition reads. A waker never holds
@@ -21,7 +21,7 @@
 //!
 //! The user-visible waiting of ADR-0005 P9 (`ipc::wait_one`) is built on these queues.
 //!
-//! The protocol itself is `origin_frame::sync::wait`, generic over the scheduler so the Loom models
+//! The protocol itself is `origins_frame::sync::wait`, generic over the scheduler so the Loom models
 //! run it (`cargo xtask loom`); this module instantiates it for kernel threads.
 #![forbid(unsafe_code)]
 
@@ -30,8 +30,8 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::bootproof::{Proof, Tally};
 use crate::runqueue::{RoundTrips, TimedWait, judge_round_trips, judge_timed_waits, per_mille};
-use origin_frame::sync::SpinLock;
-use origin_frame::sync::wait::{self, TimedOut};
+use origins_frame::sync::SpinLock;
+use origins_frame::sync::wait::{self, TimedOut};
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex, rdtsc};
@@ -356,7 +356,7 @@ fn prove_timed(com1: &mut Console, far: CpuIndex, bsp: CpuIndex, tsc_hz: u64) ->
         let Some(run) = run_timed(far, bsp, tsc_hz) else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: wait queues: cannot spawn: wait queues failed"
+                "origins-kernel: wait queues: cannot spawn: wait queues failed"
             );
             return Results::FAILED;
         };
@@ -365,7 +365,7 @@ fn prove_timed(com1: &mut Console, far: CpuIndex, bsp: CpuIndex, tsc_hz: u64) ->
             // every run, the repeated ones too (the addendum review's T66-R16).
             let _ = writeln!(
                 com1,
-                "origin-kernel: waited {} ms for the timed waiters to return, past the former 4000 ms, run {attempts} of {TIMED_ATTEMPTS}",
+                "origins-kernel: waited {} ms for the timed waiters to return, past the former 4000 ms, run {attempts} of {TIMED_ATTEMPTS}",
                 run.waited_ms
             );
         }
@@ -387,7 +387,7 @@ fn prove_timed(com1: &mut Console, far: CpuIndex, bsp: CpuIndex, tsc_hz: u64) ->
         // under the console's 160-byte split as far as they can be (the review's T66-R7).
         let _ = writeln!(
             com1,
-            "origin-kernel: wait queues: an unsignalled {SHORT_MS} ms timed wait timed out {} after {} ms; a {LONG_MS} ms timed wait signalled early returned in {} ms, timed out {}",
+            "origins-kernel: wait queues: an unsignalled {SHORT_MS} ms timed wait timed out {} after {} ms; a {LONG_MS} ms timed wait signalled early returned in {} ms, timed out {}",
             run.short & 1 == 1,
             s.waited_ms,
             l.waited_ms,
@@ -395,7 +395,7 @@ fn prove_timed(com1: &mut Console, far: CpuIndex, bsp: CpuIndex, tsc_hz: u64) ->
         );
         let _ = writeln!(
             com1,
-            "origin-kernel: wait queues: timed waits: ticks lost {} and {}, boot flow away {} per mille, run {attempts} of {TIMED_ATTEMPTS}{}{}",
+            "origins-kernel: wait queues: timed waits: ticks lost {} and {}, boot flow away {} per mille, run {attempts} of {TIMED_ATTEMPTS}{}{}",
             s.ticks_lost(hz),
             l.ticks_lost(hz),
             run.away,
@@ -416,7 +416,7 @@ fn prove_timed(com1: &mut Console, far: CpuIndex, bsp: CpuIndex, tsc_hz: u64) ->
     } else {
         let _ = writeln!(
             com1,
-            "origin-kernel: wait queues: timed waits did not return within {} s (the {SHORT_MS} ms one {}, the {LONG_MS} ms one {}): wait queues failed",
+            "origins-kernel: wait queues: timed waits did not return within {} s (the {SHORT_MS} ms one {}, the {LONG_MS} ms one {}): wait queues failed",
             sched::OTHERS_PATIENCE,
             if run.short == 0 {
                 "still waiting"
@@ -499,7 +499,7 @@ fn prove_ping_pong(com1: &mut Console, bsp: CpuIndex, far: CpuIndex, tsc_hz: u64
         let Some(run) = run_ping_pong(bsp, far, tsc_hz) else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: wait queues: cannot spawn: wait queues failed"
+                "origins-kernel: wait queues: cannot spawn: wait queues failed"
             );
             return Results::FAILED;
         };
@@ -519,7 +519,7 @@ fn prove_ping_pong(com1: &mut Console, bsp: CpuIndex, far: CpuIndex, tsc_hz: u64
     if run.done && far == bsp {
         let _ = writeln!(
             com1,
-            "origin-kernel: wait queues: ping-pong between CPU {bsp} and CPU {far}: {ROUNDS} round trips, {mean} us each (one processor){failed}"
+            "origins-kernel: wait queues: ping-pong between CPU {bsp} and CPU {far}: {ROUNDS} round trips, {mean} us each (one processor){failed}"
         );
     } else if run.done {
         let retried = if attempts > 1 {
@@ -529,12 +529,12 @@ fn prove_ping_pong(com1: &mut Console, bsp: CpuIndex, far: CpuIndex, tsc_hz: u64
         };
         let _ = writeln!(
             com1,
-            "origin-kernel: wait queues: ping-pong between CPU {bsp} and CPU {far}: {ROUNDS} round trips, {mean} us each, woken by IPI (boot flow away for {away} per mille of the run, run {attempts} of {PING_ATTEMPTS}){retried}{failed}"
+            "origins-kernel: wait queues: ping-pong between CPU {bsp} and CPU {far}: {ROUNDS} round trips, {mean} us each, woken by IPI (boot flow away for {away} per mille of the run, run {attempts} of {PING_ATTEMPTS}){retried}{failed}"
         );
     } else {
         let _ = writeln!(
             com1,
-            "origin-kernel: wait queues: ping-pong between CPU {bsp} and CPU {far}: {ROUNDS} round trips did not finish within 5 s: wait queues failed"
+            "origins-kernel: wait queues: ping-pong between CPU {bsp} and CPU {far}: {ROUNDS} round trips did not finish within 5 s: wait queues failed"
         );
     }
     Results {
@@ -568,7 +568,7 @@ pub(crate) fn prove(
     if spawned.iter().any(Result::is_err) {
         let _ = writeln!(
             com1,
-            "origin-kernel: wait queues: cannot spawn: wait queues failed"
+            "origins-kernel: wait queues: cannot spawn: wait queues failed"
         );
         proofs.record(Proof::WaitQueues, false);
         return;
@@ -582,7 +582,7 @@ pub(crate) fn prove(
         && IN_ORDER.load(Ordering::Relaxed);
     let _ = writeln!(
         com1,
-        "origin-kernel: wait queues: {received} of {ITEMS} items from CPU {far} to CPU {bsp} through a {RING}-slot ring, in order {}, in {} ms; the producer blocked {} times and the consumer {}{}",
+        "origins-kernel: wait queues: {received} of {ITEMS} items from CPU {far} to CPU {bsp} through a {RING}-slot ring, in order {}, in {} ms; the producer blocked {} times and the consumer {}{}",
         IN_ORDER.load(Ordering::Relaxed),
         micros / 1000,
         PRODUCER_BLOCKS.load(Ordering::Relaxed),

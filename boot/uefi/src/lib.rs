@@ -1,6 +1,6 @@
-//! Origin OS UEFI boot loader, M1 step 2 (CLAUDE.md §19; ADR-0002, Proposed).
+//! ORIGINS OS UEFI boot loader, M1 step 2 (CLAUDE.md §19; ADR-0002, Proposed).
 //!
-//! The loader validates the system table, reads `\EFI\ORIGIN\KERNEL.ONBF` from its own
+//! The loader validates the system table, reads `\EFI\ORIGINS\KERNEL.ONBF` from its own
 //! volume, verifies it completely (ADR-0002 B2), places it in memory with its relocations,
 //! fills in the boot info, exits boot services and enters the Framekernel.
 //!
@@ -11,10 +11,10 @@
 //! (CLAUDE.md §3, §5).
 #![cfg_attr(not(test), no_std)]
 
-#[cfg(any(test, origin_bench))]
+#[cfg(any(test, origins_bench))]
 pub mod bench;
 pub mod console;
-#[cfg(any(test, origin_bench))]
+#[cfg(any(test, origins_bench))]
 pub mod fch;
 pub mod framebuffer;
 pub mod kernel;
@@ -22,7 +22,7 @@ pub mod memmap;
 pub mod place;
 pub mod protocols;
 pub mod spcr;
-#[cfg(any(test, origin_stack_measure))]
+#[cfg(any(test, origins_stack_measure))]
 pub mod stackdepth;
 pub mod text;
 pub mod trust;

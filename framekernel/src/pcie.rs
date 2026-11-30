@@ -36,10 +36,10 @@ use crate::acpi::{self, IoApic};
 use crate::hpet;
 pub(crate) use crate::pci::Device;
 use crate::pci::{self, Address, Bar, BarKind, ConfigSpace, Ecam, Function};
-use origin_boot_info::{MemoryRegion, RegionKind};
-use origin_frame::addr::PhysAddr;
-use origin_frame::mmio::MmioRegion;
-use origin_frame::sync::{RwLock, SpinLock};
+use origins_boot_info::{MemoryRegion, RegionKind};
+use origins_frame::addr::PhysAddr;
+use origins_frame::mmio::MmioRegion;
+use origins_frame::sync::{RwLock, SpinLock};
 
 use crate::console::Console;
 use crate::cpu::CpuIndex;
@@ -183,7 +183,7 @@ fn map_window(
     if overlaps_ram {
         let _ = writeln!(
             com1,
-            "origin-kernel: PCIe: the ECAM window at {phys:#x} overlaps RAM: PCIe failed"
+            "origins-kernel: PCIe: the ECAM window at {phys:#x} overlaps RAM: PCIe failed"
         );
         return None;
     }
@@ -192,7 +192,7 @@ fn map_window(
         Err(e) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: PCIe: cannot map the ECAM window: {e:?}: PCIe failed"
+                "origins-kernel: PCIe: cannot map the ECAM window: {e:?}: PCIe failed"
             );
             return None;
         }
@@ -203,7 +203,7 @@ fn map_window(
         leaf.is_some_and(|t| t.uncached && t.writable && !t.executable && t.phys == phys);
     let _ = writeln!(
         com1,
-        "origin-kernel: PCIe: ECAM for segment {}, buses {}-{}, at {phys:#x} ({}), mapped at {virt:#x}: uncached {uncached}, {} pages; IA32_PAT {pat:#x} on the boot processor{}",
+        "origins-kernel: PCIe: ECAM for segment {}, buses {}-{}, at {phys:#x} ({}), mapped at {virt:#x}: uncached {uncached}, {} pages; IA32_PAT {pat:#x} on the boot processor{}",
         ecam.segment,
         ecam.start_bus,
         ecam.end_bus,
@@ -222,7 +222,7 @@ fn map_window(
 /// page tables and heap exist, on the boot processor alone. `None` (reported) if segment 0's
 /// window cannot be used; the later PCIe steps then do not run.
 pub(crate) fn quiesce(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: origins_frame::trap::Pinned<'_>,
     com1: &mut Console,
     rsdp: u64,
     regions: &'static [MemoryRegion],
@@ -235,14 +235,14 @@ pub(crate) fn quiesce(
     if crate::cpu::pat_ready(&[bsp]) != 1 {
         let _ = writeln!(
             com1,
-            "origin-kernel: PCIe: PAT entry 3 is not uncached on the boot processor (IA32_PAT {pat:#x}): PCIe failed"
+            "origins-kernel: PCIe: PAT entry 3 is not uncached on the boot processor (IA32_PAT {pat:#x}): PCIe failed"
         );
         return None;
     }
     let mcfg = match crate::firmware::acpi_table(rsdp, b"MCFG") {
         Ok(t) => t,
         Err(e) => {
-            let _ = writeln!(com1, "origin-kernel: PCIe: no MCFG ({e}): PCIe failed");
+            let _ = writeln!(com1, "origins-kernel: PCIe: no MCFG ({e}): PCIe failed");
             return None;
         }
     };
@@ -255,7 +255,7 @@ pub(crate) fn quiesce(
         Err(e) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: PCIe: invalid MCFG: {e:?}: PCIe failed"
+                "origins-kernel: PCIe: invalid MCFG: {e:?}: PCIe failed"
             );
             return None;
         }
@@ -276,7 +276,7 @@ pub(crate) fn quiesce(
         q.windows.extend(raw.window());
         let _ = writeln!(
             com1,
-            "origin-kernel: PCIe: MCFG allocation at {:#x} for segment {} refused ({why:?}): its functions are not stopped: PCIe failed",
+            "origins-kernel: PCIe: MCFG allocation at {:#x} for segment {} refused ({why:?}): its functions are not stopped: PCIe failed",
             raw.base, raw.segment
         );
     }
@@ -318,14 +318,14 @@ pub(crate) fn quiesce(
     if !segment_zero {
         let _ = writeln!(
             com1,
-            "origin-kernel: PCIe: the MCFG has no usable segment 0: PCIe failed"
+            "origins-kernel: PCIe: the MCFG has no usable segment 0: PCIe failed"
         );
         return None;
     }
     let cleared = q.functions.len() - q.own.len();
     let _ = write!(
         com1,
-        "origin-kernel: PCIe: bus mastering: the firmware left it on for {} of {cleared} functions ({}); every cleared function reads back clear: {}",
+        "origins-kernel: PCIe: bus mastering: the firmware left it on for {} of {cleared} functions ({}); every cleared function reads back clear: {}",
         left_on.len(),
         Names(&left_on),
         refused.is_empty()
@@ -411,7 +411,7 @@ pub(crate) fn settle(com1: &mut Console, q: &mut Quiesce, tsc_hz: u64) -> bool {
     let since_entry = done.saturating_sub(crate::time::entry_tsc());
     let _ = write!(
         com1,
-        "origin-kernel: PCIe: bus mastering: {} of {} functions have a PCI Express capability; Transactions Pending clear on {} of them after waiting {} us (limit {SETTLE_MS} ms); clearing took {} us and finished {} us after kernel entry",
+        "origins-kernel: PCIe: bus mastering: {} of {} functions have a PCI Express capability; Transactions Pending clear on {} of them after waiting {} us (limit {SETTLE_MS} ms); clearing took {} us and finished {} us after kernel entry",
         express.len(),
         cleared.len(),
         express.len() - pending.len(),
@@ -471,7 +471,7 @@ pub(crate) fn check_quiet(com1: &mut Console, q: &mut Quiesce) -> bool {
     let quiet = stuck.is_empty();
     let _ = write!(
         com1,
-        "origin-kernel: PCIe: bus mastering: off on all {n} functions before any driver attached: {}",
+        "origins-kernel: PCIe: bus mastering: off on all {n} functions before any driver attached: {}",
         on.is_empty()
     );
     if on.is_empty() {
@@ -499,7 +499,7 @@ pub(crate) fn prove_bus_mastering(com1: &mut Console, q: &mut Quiesce) -> bool {
     if crate::iommu::status() == pci::IommuStatus::Absent {
         let _ = writeln!(
             com1,
-            "origin-kernel: PCIe: bus mastering: no IOMMU on this platform, so nothing here confines a device to check"
+            "origins-kernel: PCIe: bus mastering: no IOMMU on this platform, so nothing here confines a device to check"
         );
         return true;
     }
@@ -549,7 +549,7 @@ pub(crate) fn prove_bus_mastering(com1: &mut Console, q: &mut Quiesce) -> bool {
     let total = q.functions.len() - q.own.len() - q.hardwired.len();
     let _ = write!(
         com1,
-        "origin-kernel: PCIe: bus mastering: on for exactly the {} attached function(s) (",
+        "origins-kernel: PCIe: bus mastering: on for exactly the {} attached function(s) (",
         attached.len()
     );
     for (i, d) in domains.iter().enumerate() {
@@ -592,7 +592,7 @@ pub(crate) fn reserved_ranges(
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: PCIe: the platform's reserved ranges cannot be listed ({why}): PCIe failed"
+                "origins-kernel: PCIe: the platform's reserved ranges cannot be listed ({why}): PCIe failed"
             );
             None
         }
@@ -630,7 +630,7 @@ fn platform_ranges(rsdp: u64) -> Result<Vec<(u64, u64)>, &'static str> {
 /// decoding off. Returns whether the listing succeeded; [`quiesce`] must have run. `flow` is the
 /// boot flow's witness, under which its PAT is checked (ADR-0020 S3; TASKS item 93).
 pub(crate) fn init(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: origins_frame::trap::Pinned<'_>,
     com1: &mut Console,
     q: &mut Quiesce,
     cpus: &[CpuIndex],
@@ -642,7 +642,7 @@ pub(crate) fn init(
     if ready != cpus.len() {
         let _ = writeln!(
             com1,
-            "origin-kernel: PCIe: PAT entry 3 is uncached on only {ready} of {} processors (IA32_PAT {pat:#x}): PCIe failed",
+            "origins-kernel: PCIe: PAT entry 3 is uncached on only {ready} of {} processors (IA32_PAT {pat:#x}): PCIe failed",
             cpus.len()
         );
         return false;
@@ -650,7 +650,7 @@ pub(crate) fn init(
     let Some(mut space) = crate::cpu::without_interrupts(|| ECAM.lock().take()) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: PCIe: segment 0 was not mapped: PCIe failed"
+            "origins-kernel: PCIe: segment 0 was not mapped: PCIe failed"
         );
         return false;
     };
@@ -661,7 +661,7 @@ pub(crate) fn init(
         Err(n) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: PCIe: more than {n} functions; listing the first {n}"
+                "origins-kernel: PCIe: more than {n} functions; listing the first {n}"
             );
             n
         }
@@ -682,7 +682,7 @@ pub(crate) fn init(
             }
             let _ = writeln!(
                 com1,
-                "origin-kernel: PCIe: {} was not seen by the quiesce: bus mastering was on {}, stopped {stopped}{}",
+                "origins-kernel: PCIe: {} was not seen by the quiesce: bus mastering was on {}, stopped {stopped}{}",
                 f.at,
                 outcome.was_on,
                 if stopped { "" } else { ": PCIe failed" }
@@ -720,7 +720,7 @@ pub(crate) fn init(
     pci::validate_bars(&mut devices, regions, reserved, |at, bar, why| {
         let _ = writeln!(
             com1,
-            "origin-kernel: PCIe: {at} BAR{} of {} at {:#x} refused and treated as unimplemented: {why}",
+            "origins-kernel: PCIe: {at} BAR{} of {} at {:#x} refused and treated as unimplemented: {why}",
             bar.index,
             Size(bar.size),
             bar.address
@@ -738,7 +738,7 @@ pub(crate) fn init(
     };
     let _ = write!(
         com1,
-        "origin-kernel: PCIe: {n} functions on {} buses; every BAR sized with decoding off and restored: {restored}; PAT entry 3 uncached on {ready} processors (IA32_PAT {pat:#x})",
+        "origins-kernel: PCIe: {n} functions on {} buses; every BAR sized with decoding off and restored: {restored}; PAT entry 3 uncached on {ready} processors (IA32_PAT {pat:#x})",
         buses.len(),
     );
     if restored {
@@ -760,7 +760,7 @@ pub(crate) fn init(
 fn report(com1: &mut Console, f: &Function, bars: &[Option<Bar>; 6], own: bool) {
     let _ = write!(
         com1,
-        "origin-kernel: PCIe: {} {:04x}:{:04x} class {:02x}:{:02x}:{:02x}",
+        "origins-kernel: PCIe: {} {:04x}:{:04x} class {:02x}:{:02x}:{:02x}",
         f.at, f.vendor, f.device, f.class, f.subclass, f.prog_if
     );
     if let Some(name) = pci::class_name(f.class, f.subclass, f.prog_if) {

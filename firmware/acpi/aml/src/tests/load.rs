@@ -1876,10 +1876,10 @@ fn planted_faults_are_caught_by_the_load_tests() {
 // --- CL41's indicative figure ------------------------------------------------------------------
 
 /// The harness behind CL41's indicative figure for the check a table passes before `Load` or
-/// `LoadTable` runs it (`origin-acpi-tables`' header, length and checksum; the review of B4's
+/// `LoadTable` runs it (`origins-acpi-tables`' header, length and checksum; the review of B4's
 /// records): tables of 36 bytes to 496,594 (the discovery machine's DSDT), each checked in a
 /// loop of about 200 MB, seven times, the median printed. Run by hand, in release:
-/// `cargo test --release -p origin-aml --lib tests::load::cl41_table_check_cost -- --ignored
+/// `cargo test --release -p origins-aml --lib tests::load::cl41_table_check_cost -- --ignored
 /// --nocapture`.
 #[test]
 #[ignore = "a measurement, run by hand in release for CL41"]
@@ -1893,7 +1893,7 @@ fn cl41_table_check_cost() {
             let start = std::time::Instant::now();
             for _ in 0..rounds {
                 let r =
-                    origin_acpi_tables::header::check_signature(std::hint::black_box(&t), b"SSDT");
+                    origins_acpi_tables::header::check_signature(std::hint::black_box(&t), b"SSDT");
                 std::hint::black_box(r.is_ok());
             }
             times.push(start.elapsed().as_nanos() as f64 / rounds as f64);

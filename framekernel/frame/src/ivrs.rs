@@ -1120,7 +1120,7 @@ mod tests {
     use super::*;
     use alloc::vec::Vec;
 
-    /// The IVRS QEMU 11.1.3 builds for this repository's AMD boot (`ORIGIN_QEMU_IOMMU=amd`: q35,
+    /// The IVRS QEMU 11.1.3 builds for this repository's AMD boot (`ORIGINS_QEMU_IOMMU=amd`: q35,
     /// the IOMMU's function pinned at 00:05.0, `amd-iommu,intremap=on,xtsup=on,dma-remap=on`),
     /// byte for byte as the kernel read it from the firmware: revision 1, IVinfo 0x2801, and
     /// one IOMMU at 0xfed80000 described twice — an IVHD 10h and an IVHD 11h — each selecting

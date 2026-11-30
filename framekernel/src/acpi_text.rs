@@ -1,12 +1,12 @@
-//! How the census of ACPI tables (`acpi_census`; TASKS item 62) words what `origin-acpi-tables`
+//! How the census of ACPI tables (`acpi_census`; TASKS item 62) words what `origins-acpi-tables`
 //! found. The words live here, in the kernel, and not in the crate: the crate is one of the
 //! freestanding libraries whose release objects may reference no formatting beyond
 //! `Formatter::write_str` (the no-panic check, ONBF §12), and numbers need `core::fmt`.
 
 use core::fmt;
 
-use origin_acpi_tables::census::{Class, Summary};
-use origin_acpi_tables::{Error, ErrorKind, Signature};
+use origins_acpi_tables::census::{Class, Summary};
+use origins_acpi_tables::{Error, ErrorKind, Signature};
 
 /// A signature: printable ASCII as itself, anything else as `?`.
 #[derive(Debug)]
@@ -166,7 +166,7 @@ impl fmt::Display for Whose {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use origin_acpi_tables::census;
+    use origins_acpi_tables::census;
 
     /// A table with `signature` and `body`, its length and checksum set.
     fn table(signature: &[u8; 4], body: &[u8]) -> Vec<u8> {

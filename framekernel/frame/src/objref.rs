@@ -5,7 +5,7 @@ use alloc::alloc::{Layout, alloc, dealloc};
 use core::ops::Deref;
 use core::ptr::NonNull;
 
-use origin_sync::refcount::RefCount;
+use origins_sync::refcount::RefCount;
 
 /// A counted reference to a kernel object, created with [`ObjectRef::try_new`], which
 /// reports an allocation failure instead of stopping the kernel the way `Arc::new` would
@@ -89,14 +89,14 @@ impl<T> Clone for ObjectRef<T> {
     ///
     /// # Panics
     ///
-    /// With more references than the count can hold (`origin_sync::refcount::MAX_REFERENCES`),
+    /// With more references than the count can hold (`origins_sync::refcount::MAX_REFERENCES`),
     /// as `Arc` aborts: in the kernel a panic halts and never unwinds, so the count can never
     /// be brought back down to zero while references remain.
     fn clone(&self) -> Self {
         // SAFETY: as in `deref`.
         let counted = unsafe { self.inner.as_ref() };
         if counted.count.retain().is_err() {
-            panic!("origin-frame: an object has more references than its count can hold");
+            panic!("origins-frame: an object has more references than its count can hold");
         }
         Self { inner: self.inner }
     }

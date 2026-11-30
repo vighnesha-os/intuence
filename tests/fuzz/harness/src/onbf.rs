@@ -12,9 +12,9 @@
 use arbitrary::{Result, Unstructured};
 use onbf_format::{Flags, Image, Integrity, Kind, KrnManifest, ParseOptions, Section};
 use onbf_merkle::{NoCache, Shape};
-use origin_boot_info::{KernelSegment, MAX_KERNEL_SEGMENTS};
-use origin_boot_uefi::{kernel, place, trust::STORE};
-use origin_crypto::{Sha256, Sha512};
+use origins_boot_info::{KernelSegment, MAX_KERNEL_SEGMENTS};
+use origins_boot_uefi::{kernel, place, trust::STORE};
+use origins_crypto::{Sha256, Sha512};
 
 use crate::ocbor::{KrnFields, krn_manifest};
 
@@ -183,7 +183,7 @@ pub fn image(u: &mut Unstructured<'_>) -> Result<Vec<u8>> {
             None => u.arbitrary()?,
         },
         boot_info: if u.ratio(15, 16)? {
-            origin_boot_info::VERSION
+            origins_boot_info::VERSION
         } else {
             u.arbitrary()?
         },

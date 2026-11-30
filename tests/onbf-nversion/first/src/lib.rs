@@ -2,12 +2,12 @@
 //!
 //! [`render`] writes what the first implementation makes of an input, in the text that
 //! `tests/onbf-nversion/VERDICT.md` defines. The first implementation is `onbf-format`, with
-//! `onbf-merkle`, `onbf-verify` and `origin-crypto`, and the loader's placement of a KRN image's
-//! relocations (`origin-boot-uefi`, host build).
+//! `onbf-merkle`, `onbf-verify` and `origins-crypto`, and the loader's placement of a KRN image's
+//! relocations (`origins-boot-uefi`, host build).
 //!
 //! Each stage line comes only from the first implementation's own calls. This crate adds no
 //! check and drops none. What it computes itself is the text, the SHA-256 and SHA-512 digests a
-//! line names (with `origin-crypto`), and which stages are skipped after a refusal. A stage the
+//! line names (with `origins-crypto`), and which stages are skipped after a refusal. A stage the
 //! first implementation cannot judge apart from another is `unimplemented`, only in VERDICT
 //! §3.3's cases U1 to U3.
 //!
@@ -37,8 +37,8 @@ use onbf_format::{
     ocbor,
 };
 use onbf_verify::{KrnBlockError, verify_krn_block};
-use origin_boot_uefi::place;
-use origin_crypto::{Sha256, Sha512};
+use origins_boot_uefi::place;
+use origins_crypto::{Sha256, Sha512};
 
 /// A KRN image whose segments span more than this many bytes is not placed, so its `relocs`
 /// stage is `unimplemented` (VERDICT §3.3, case U3): 32 MiB.

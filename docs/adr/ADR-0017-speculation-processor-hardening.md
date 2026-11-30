@@ -35,7 +35,7 @@ Each decision names the processors it applies to by what CPUID reports, never by
 - One framework module reads, on every processor as it starts: CPUID leaf 07H (subleaves 0, 1 and 2), Fn8000_0008 and Fn8000_0021, and `IA32_ARCH_CAPABILITIES` where CPUID.07H.00H:EDX[29] says it exists. It keeps the result for each processor: the cores of a hybrid part may differ.
 - It sets the controls of Z2 to Z7 on that processor before the processor runs anything else, and again after a resume from sleep, since a processor's reset clears them.
 - Every boot prints one line: the controls that are on, and by name anything this ADR needs that the processor does not offer. The same facts are later served through a typed interface, like every other piece of system state (§48).
-- **It never refuses to boot on this ground,** as ADR-0009 A2 never refuses on the scope. Every machine Origin can be tested on today lacks something here. A machine that lacks a control is a bench machine: no claim rests on it (§76).
+- **It never refuses to boot on this ground,** as ADR-0009 A2 never refuses on the scope. Every machine ORIGINS can be tested on today lacks something here. A machine that lacks a control is a bench machine: no claim rests on it (§76).
 
 ### Z2. Indirect branches in the kernel: the hardware isolation, set once
 
@@ -48,8 +48,8 @@ Each decision names the processors it applies to by what CPUID reports, never by
 | Neither | Runs without it and says so (Z1). The older way, writing IBRS on every entry, is not built |
 
 - **No retpolines.** Both vendors prefer the hardware control on these processors, and the stable compiler has no supported way to emit them (Z10).
-- **No clearing of the return predictor on entry.** Intel's answer for entries from user mode is SMEP. AMD's is SMEP, user and kernel ranges that do not overlap, and an unmapped page between them. Origin has all three (ADR-0004 H1). That unmapped page becomes an invariant of this ADR as well.
-- **`IPRED_DIS_S` stays off.** Intel offers it for systems where privileged code runs code a user wrote. Origin's rule is that it has none: the kernel never interprets or compiles anything a program supplies, as no first-party interface takes text to execute (§48).
+- **No clearing of the return predictor on entry.** Intel's answer for entries from user mode is SMEP. AMD's is SMEP, user and kernel ranges that do not overlap, and an unmapped page between them. ORIGINS has all three (ADR-0004 H1). That unmapped page becomes an invariant of this ADR as well.
+- **`IPRED_DIS_S` stays off.** Intel offers it for systems where privileged code runs code a user wrote. ORIGINS' rule is that it has none: the kernel never interprets or compiles anything a program supplies, as no first-party interface takes text to execute (§48).
 - **Registers are cleared on entry.** After the entry path has saved a program's registers, it zeroes them: on a system call, every general-purpose register that does not carry an argument; on any other entry from ring 3, all of them. AMD recommends it for every processor (mitigation G-1): a speculative path then has no program-chosen value to work with.
 
 ### Z3. IBPB between programs
@@ -103,7 +103,7 @@ Each decision names the processors it applies to by what CPUID reports, never by
 
 ### Z9. One primitive for every index and address that comes from ring 3
 
-A new framework module, `origin_frame::nospec`, with a safe interface:
+A new framework module, `origins_frame::nospec`, with a safe interface:
 
 - **An index.** Given an index and a length, it returns the index if it is in range and nothing otherwise. The value it returns has also been through a sequence that keeps it in range when the processor has guessed the check wrong.
 - **A user address.** Given an address, it returns one that is in the user half. Under a wrong guess, an address outside the half becomes one that cannot be read.
@@ -143,7 +143,7 @@ No nightly compiler is used (§12).
 ### Z11. What the kernel does not build
 
 - **No page-table isolation, no buffer clearing on exit, no L1D flush.** Intel's 2026 generations are not affected by what those answer, and AMD says it has built no processor with the Meltdown behaviour. ADR-0004 H5 stands. The kernel reads the bits that say so, and reports a processor on which one is missing (Z1).
-- **No mitigation for the software-only issues of a hypervisor** (post-barrier return predictions, guest to host predictor isolation). Origin runs no guests. The ADR that adds virtualization must read those documents first.
+- **No mitigation for the software-only issues of a hypervisor** (post-barrier return predictions, guest to host predictor isolation). ORIGINS runs no guests. The ADR that adds virtualization must read those documents first.
 - **No reading of energy counters by unprivileged programs.** This is a rule for the Power interface when it is designed.
 
 ### Z12. A guard for nested NMIs on the IDT path
@@ -159,7 +159,7 @@ On the path Z6 keeps for processors without FRED:
 
 - **The vendors' documents:** the ledger, with each document's number, revision, date, size and hash, and what was and was not read. Its §3.1 has `IA32_ARCH_CAPABILITIES` bit by bit; §3.3 to §3.6 the controls and the issues that still apply; §3.7 to §3.9 FRED, LASS and shadow stacks; §3.11 what each vendor promises about masking; §4 what two family 1Ah models report.
 - **The compiler:** Rust 1.99.1 stable, asked on the development machine and given one probe file to compile five ways (ledger §3.12).
-- **Origin's code:** read at `2fbaea6` (ledger §7).
+- **ORIGINS' code:** read at `2fbaea6` (ledger §7).
 - **Not evidence:** no processor in scope was run, no control was set on any machine, and nothing was measured.
 
 ## Alternatives
@@ -178,12 +178,12 @@ On the path Z6 keeps for processors without FRED:
 | The IDT path only | Nothing new to build | Keeps the hazards E3 to E5 and E12 on processors that offer the cure |
 | No supervisor shadow stacks | Less work; safe Rust already removes most ways to corrupt a return address | The framework is `unsafe` code, and ADR-0009 H3 already asks every declared machine for shadow stacks |
 | Supervisor shadow stacks on the IDT path first | Covers Zen 5 at once | Needs the token, and a promise AMD does not publish |
-| `IPRED_DIS_S` and SSBD always on | More is covered by default | Costs nobody has measured, against attacks the vendors say need a runtime Origin does not have |
+| `IPRED_DIS_S` and SSBD always on | More is covered by default | Costs nobody has measured, against attacks the vendors say need a runtime ORIGINS does not have |
 | A nightly compiler for retpolines, IBT and a stack protector | All three become available | §12 keeps release builds on stable. None is needed on a processor in scope |
 
 ## Trade-offs
 
-- **Every boundary between two programs costs an IBPB,** and Origin's design puts a boundary in every service call. This is the largest cost here and nobody has measured it. Z3 pays it until there is a number and a safe way to pay less.
+- **Every boundary between two programs costs an IBPB,** and ORIGINS' design puts a boundary in every service call. This is the largest cost here and nobody has measured it. Z3 pays it until there is a number and a safe way to pay less.
 - **Two entry paths** are twice the most delicate code in the kernel, and the IDT path stays for as long as Zen 5 is in scope. Each needs its own proofs.
 - **The masking table rests on the vendors' words,** and on Intel having published nothing new. A table row is cheap to change; a wrong row is silent.
 - **A processor without the controls still boots** and runs programs. Z1 says so on every boot, and that is all it does.
@@ -212,7 +212,7 @@ On the path Z6 keeps for processors without FRED:
 | | To steer a sibling thread's branches | Z5 | Timing and contention between siblings (accepted by name) |
 | | To use a kernel memory bug to return somewhere else | Z8 | Zen 5 until step 3; any processor until step 2 is built |
 | Anything that raises a second NMI | To corrupt the first one's frame | Z6, Z12 | Nothing known, once built |
-| A hypervisor above Origin | To withhold or misreport a control | Nothing: a guest cannot check its host | Accepted in the system model |
+| A hypervisor above ORIGINS | To withhold or misreport a control | Nothing: a guest cannot check its host | Accepted in the system model |
 | A processor outside the scope | To be affected by what Z11 does not build | Z1 reports it | The machine is unprotected and says so |
 
 ## As built: task 19b (2026-11-10)
@@ -221,18 +221,18 @@ The decisions above stand as accepted. This section records what building six of
 
 | Decision | Where it is | What the code does that the text above does not say |
 |---|---|---|
-| Z1 | `origin_frame::speculation` (the decision and the record, safe code), `cpu::read_speculation` and `cpu::init_speculation` | Each processor runs it from `load_tables`, before anything else. The plan and whether the registers read back are kept per processor in one atomic word. **Not built:** the pass after a resume from sleep (there is no sleep yet), and the typed interface |
+| Z1 | `origins_frame::speculation` (the decision and the record, safe code), `cpu::read_speculation` and `cpu::init_speculation` | Each processor runs it from `load_tables`, before anything else. The plan and whether the registers read back are kept per processor in one atomic word. **Not built:** the pass after a resume from sleep (there is no sleep yet), and the typed interface |
 | Z2 | The same; the trap entry in `cpu.rs` | `IA32_SPEC_CTRL` is written whole, once, where any bit of it is enumerated. The entry zeroes every general-purpose register but RSP and RDI, on every entry, not only from ring 3: the saved values come back from the frame. RBP is zeroed by a conditional move for an entry from ring 3 only, because from ring 0 it is the chain a backtrace follows |
 | Z3 | `speculation::Ledger`, `cpu::entering_process`, one call in the scheduler's `follow_thread` | The first process a processor takes up counts as a change. The barrier is issued at the switch, which is before the thread can reach ring 3 |
 | Z5 | The same plan | STIBP follows AMD's two bits (Fn8000_0008_EBX[15] and [17]) whatever the maker's name, as every setting follows its own bit |
-| Z9 | `origin_frame::nospec`; two sequences in `cpu.rs` | **The form's table is `nospec::choose`,** because the CPU identification table (TASKS item 16) does not exist yet. The mask is CMP and CMOVAE, which is on both vendors' lists. **A third thing goes through it besides an index and an address: a count** that sizes a piece of a kernel buffer (`nospec::length`), at three places in `syscall.rs` when this was built. **Since 2026-11-11 the four memory calls go through it too.** They were written before the rule and reviewed against it then: a request record's size in `syscall.rs`, and a count of pages in `mapping.rs`, where the address of a run of pages also passes `nospec::user_address` before an address space is asked (`766b5d0`, `bc7beda`, `1c0d99f`). `THREAT_MODEL_SYSCALLS.md` has the list. **That review found a walk with no clamp:** the walk of a space's page tables that `UserSpace::check_user`, `copy_in` and `copy_out` make by a program's address, before the copies clamp it. **The framework clamps it since 2026-11-11, at its own boundary** (`0fbcd9f`, in this batch since the merge `a4540ad`): `UserSpace::checked` passes each page its walk visits through `nospec::user_address`, and `map_shared_run`, `unmap` and `protect` pass their address through it right after their range check, whatever the caller. The list shows both since `ccbb086` (in this batch since the merge `3ea8393`): the walk has a row of its own, and the mapping calls' row says that their address is clamped twice, in the kernel and again in the framework, and their count by the kernel alone. **AMD's LFENCE control** is set only where the processor does not report Fn8000_0021_EAX[2], its family is one AMD's mitigation G-2 says has the register, and no hypervisor runs it (ledger §3.14) |
+| Z9 | `origins_frame::nospec`; two sequences in `cpu.rs` | **The form's table is `nospec::choose`,** because the CPU identification table (TASKS item 16) does not exist yet. The mask is CMP and CMOVAE, which is on both vendors' lists. **A third thing goes through it besides an index and an address: a count** that sizes a piece of a kernel buffer (`nospec::length`), at three places in `syscall.rs` when this was built. **Since 2026-11-11 the four memory calls go through it too.** They were written before the rule and reviewed against it then: a request record's size in `syscall.rs`, and a count of pages in `mapping.rs`, where the address of a run of pages also passes `nospec::user_address` before an address space is asked (`766b5d0`, `bc7beda`, `1c0d99f`). `THREAT_MODEL_SYSCALLS.md` has the list. **That review found a walk with no clamp:** the walk of a space's page tables that `UserSpace::check_user`, `copy_in` and `copy_out` make by a program's address, before the copies clamp it. **The framework clamps it since 2026-11-11, at its own boundary** (`0fbcd9f`, in this batch since the merge `a4540ad`): `UserSpace::checked` passes each page its walk visits through `nospec::user_address`, and `map_shared_run`, `unmap` and `protect` pass their address through it right after their range check, whatever the caller. The list shows both since `ccbb086` (in this batch since the merge `3ea8393`): the walk has a row of its own, and the mapping calls' row says that their address is clamped twice, in the kernel and again in the framework, and their count by the kernel alone. **AMD's LFENCE control** is set only where the processor does not report Fn8000_0021_EAX[2], its family is one AMD's mitigation G-2 says has the register, and no hypervisor runs it (ledger §3.14) |
 | Z10 | `.cargo/config.toml`; `developer-tools/xtask/src/image.rs` | See Amendment 1 below. The gate also reads the trap entry, since no boot proof can see Z2's register clearing from inside. It found one return nobody had listed: the far return that reloads CS in `load_tables` |
 
 **Boot proofs and their rows (ADR-0013):** "speculation controls" (Report, item 131), "index and address clamps" (Refuse) and "IBPB at each change of process" (Refuse). The first fails on a processor that offers none of the controls, so every boot under QEMU's software processor ends `degraded: 58 of 59 proofs passed; failed: speculation controls`. The owner kept that as built (decision item 154); a row that passes when the kernel set everything the machine offers, and only prints what is lacking, was offered and not chosen.
 
 **What no test here shows.** What a processor does on a wrongly guessed path: no boot proof can, and QEMU's processor does not speculate. That any control takes effect: the development machine's emulator has none, so every write is unexercised until CI's boots under KVM. The costs: the figures the boot prints are an emulator's.
 
-*Z9's form, 2026-11-12 (TASKS item 16; this note changes no decision):* the CPU identification table now exists, as `origin_frame::cpuident`, and the form is its column, as "Migration consequences" foresaw. `nospec::choose` and `Maker` moved into it, and the plan and the clamp proof read the form from it. The answer is unchanged for every maker and every family: a host test compares the table with the rule of item 132, written again from its text, for every family up to 10EH. The row above still names `nospec::choose` as it stood when 19b was built.
+*Z9's form, 2026-11-12 (TASKS item 16; this note changes no decision):* the CPU identification table now exists, as `origins_frame::cpuident`, and the form is its column, as "Migration consequences" foresaw. `nospec::choose` and `Maker` moved into it, and the plan and the clamp proof read the form from it. The answer is unchanged for every maker and every family: a host test compares the table with the rule of item 132, written again from its text, for every family up to 10EH. The row above still names `nospec::choose` as it stood when 19b was built.
 
 ### Amendment 1: the toolchain's prebuilt libraries are outside Z10 (decision item 152)
 
@@ -251,7 +251,7 @@ The decisions above stand as accepted. This section records what building six of
 | Option | Why not |
 |---|---|
 | Pin a nightly compiler for `-Z build-std` | It closes the gap. It also changes the compiler baseline: §12's exception process, a second toolchain in CI, and a build the stable compiler cannot reproduce. Offered and not chosen |
-| Origin's own `memcpy`, `memmove`, `memset` and `memcmp` in the framework | Shrinks the gap by a few returns. `core::fmt` and the division helper stay. Not ruled out for later |
+| ORIGINS' own `memcpy`, `memmove`, `memset` and `memcmp` in the framework | Shrinks the gap by a few returns. `core::fmt` and the division helper stay. Not ruled out for later |
 | Let the gate fail on the libraries | No build would pass |
 
 **Trade-offs.** A stated part of the accepted Z10 does not reach the 113 returns in those libraries, about a tenth of the image's, and 33 of them have no INT3. What stands against it: the exposure is straight-line speculation past a return, on AMD processors, in formatting, byte searching and comparison, vector growth and 128-bit division, and two tables indexed by a formatter's alignment, which no program chooses directly. What it buys: one compiler, the stable one.
@@ -272,11 +272,11 @@ The decisions above stand as accepted. This section records what building six of
 
 - **Z10 keeps the option for as long as the pinned compiler accepts it** (item 280). The image gate stays what holds the protection: it reads every return the build compiled. The one line the build prints in place of the compiler's repeated warning says, on every build, that the compiler has announced the error.
 - **Every compiler upgrade (CLAUDE.md §15) checks by name that the option is still accepted and that the image gate still passes** (item 280). An upgrade to a release that refuses the option stops there and comes back to the owner with what exists that day: a stable replacement, holding the compiler at the last release that accepts the option, or another means.
-- **Origin tells the Rust project, on that issue, that it relies on `harden-sls-ret` on stable Rust** (item 281). The owner posts it, in the owner's own words, from the facts the coordinating session lists. No session posts it. *(Narrowed on 2026-11-13, after the acceptance: as put, the item also let the owner approve a text for a session to post. The Rust project's moderation policy, read that day, treats machine-written and automated comments as spam, and a commenter on this issue was suspended under it. So the text is the owner's and so is the posting.)*
+- **ORIGINS tells the Rust project, on that issue, that it relies on `harden-sls-ret` on stable Rust** (item 281). The owner posts it, in the owner's own words, from the facts the coordinating session lists. No session posts it. *(Narrowed on 2026-11-13, after the acceptance: as put, the item also let the owner approve a text for a session to post. The Rust project's moderation policy, read that day, treats machine-written and automated comments as spam, and a commenter on this issue was suspended under it. So the text is the owner's and so is the posting.)*
 
 **Why the option stays, when Z10 turned retpolines off over a warning of this kind.** Z10's table has retpolines off because their only means is "a target feature the compiler warns will become an error", and Z2 uses a hardware control in their place. For straight-line speculation past a return there is no hardware control: AMD asks for the INT3 on every one of its processors (ledger §3.6, mitigation G-5). Dropping the option would remove a protection, which §2's first priority does not allow for convenience.
 
-**Options that were put.** (a) As decided. (b) Drop the option now and keep the INT3 only in hand-written assembly: compiled code loses the protection. (c) Hold the compiler at 1.99.1: it avoids nothing, since the option is the same there and a later release would still refuse it. (d) Have Origin's own tool insert the INT3 after compilation: a rewrite of compiled code that is not designed and has no evidence.
+**Options that were put.** (a) As decided. (b) Drop the option now and keep the INT3 only in hand-written assembly: compiled code loses the protection. (c) Hold the compiler at 1.99.1: it avoids nothing, since the option is the same there and a later release would still refuse it. (d) Have ORIGINS' own tool insert the INT3 after compilation: a rewrite of compiled code that is not designed and has no evidence.
 
 **Migration consequences.** None in the kernel's code. `developer-tools/xtask/src/expected_warning.rs` matches the compiler's warning line for line, so it changes with the compiler (task 52). If a stable replacement arrives together with a stable way to rebuild the standard libraries, it could also close Amendment 1's gap; that is a decision for that day.
 
@@ -297,7 +297,7 @@ The decisions above stand as accepted. This section records what building six of
 
 1. **Accept Z1 to Z12 as the policy,** to be built as TASKS item 19b with its own contract? **Recommended: yes.** **Yes (2026-11-10, item 124).**
 2. **IBPB at every change of process** until trust classes exist and the cost is measured (Z3)? **Recommended: yes.** P0 comes before P1, and there is no number yet to argue from. The alternative is IBPB only between different principals, which leaves a sandboxed program free to aim at the same user's other programs. **Yes (2026-11-10, item 125).**
-3. **SMT on,** with branch isolation between sibling threads, and the remaining timing channels accepted by name (Z5)? **Recommended: yes.** The alternative is SMT off by default on Origin Server. **Yes (2026-11-10, item 126).**
+3. **SMT on,** with branch isolation between sibling threads, and the remaining timing channels accepted by name (Z5)? **Recommended: yes.** The alternative is SMT off by default on ORIGINS Server. **Yes (2026-11-10, item 126).**
 4. **FRED wherever every processor reports it, with the IDT path kept for the rest** (Z6), and ADR-0003 K8 and ADR-0005 P4 amended to say so when it is built? **Recommended: yes.** **Yes (2026-11-10, item 127).**
 5. **On AMD, FRED waits** for AMD's own text or for proofs on a machine that has it (Z6)? **Recommended: yes.** **Yes (2026-11-10, item 128).**
 6. **An INT3 after every RET through a target feature the stable compiler accepts with a warning** (Z10)? §12 keeps the build on stable features, and this one is in between: not nightly, not supported. **Recommended: yes, with the gate that reads the image.** The alternative is to harden only the hand-written assembly. **Yes (2026-11-10, item 129).**

@@ -26,7 +26,7 @@
 //! coordinating session.
 //!
 //! **The seeds** are written by the harness's own writers (`tests/fuzz/harness/examples/seeds.rs`,
-//! run by hand: `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness
+//! run by hand: `cargo run --manifest-path tests/fuzz/Cargo.toml -p origins-fuzz-harness
 //! --example seeds -- tests/fuzz/seeds`), and committed.
 //!
 //! **What it cannot show:** fuzzing finds bugs and proves nothing (matrix row S73-12); a run
@@ -831,7 +831,7 @@ mod tests {
         // Every [[bin]] but the smoke targets and the targets' controls is a target here.
         for line in fuzz.lines().filter_map(|l| l.strip_prefix("name = \"")) {
             let name = line.trim_end_matches('"');
-            if name.starts_with("origin-fuzz")
+            if name.starts_with("origins-fuzz")
                 || name.starts_with("smoke_")
                 || TARGETS.iter().any(|t| t.control == Some(name))
             {

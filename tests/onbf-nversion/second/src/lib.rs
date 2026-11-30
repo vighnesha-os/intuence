@@ -2,14 +2,14 @@
 //!
 //! Written from `docs/spec/ONBF.md`, `ONBF-errata.md` (normative), `ONBF-manifest-keys.md` and
 //! `ONBF-signature-encoding.md` alone, by a session that never read `onbf-format`, `onbf-merkle`,
-//! `onbf-verify`, `onbf-pack`, `onbf-sign`, `origin-crypto`'s hash and signature code, the boot
+//! `onbf-verify`, `onbf-pack`, `onbf-sign`, `origins-crypto`'s hash and signature code, the boot
 //! loader's or the kernel's image-reading code, or the ONBF fuzz targets. Its one job is to be
 //! compared with the first implementation: [`render`] gives the text of
 //! `tests/onbf-nversion/VERDICT.md`, and the comparator in `tests/onbf-nversion/compare` requires
 //! it to equal the first implementation's on every input. A difference is a specification bug
 //! (ONBF-R6), settled by the owner in the errata.
 //!
-//! Host only and test equipment only: never linked into Origin OS. It has no dependencies, not
+//! Host only and test equipment only: never linked into ORIGINS OS. It has no dependencies, not
 //! even on the workspace's crates, so its SHA-256, SHA-512, Merkle tree and OCBOR-1 decoder are
 //! its own, and it forbids `unsafe`. It never panics on any input: it takes the parser lints of
 //! ONBF §12 (it may allocate, which §12 forbids `onbf-format`).

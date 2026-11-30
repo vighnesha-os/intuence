@@ -249,7 +249,7 @@ impl Hints {
     ///
     /// Inlined, so that its allocation is compiled in its caller's crate (the kernel's balancing
     /// set-up), not in this freestanding library's object, which the no-panic check (ONBF §12)
-    /// holds to no allocator and no panic path, as the rest of `origin-sync` that allocates is
+    /// holds to no allocator and no panic path, as the rest of `origins-sync` that allocates is
     /// generic and compiled where it is used.
     #[inline]
     pub fn new(processors: usize) -> Option<Self> {

@@ -2,7 +2,7 @@
 //! Amendment 3, decision item 317; TASKS item 84).
 //!
 //! Before `ExitBootServices` the loader follows the RSDP to the XSDT, takes the first table the
-//! XSDT lists as `SPCR` whose header checks, and parses it with `origin-spcr`, the kernel's own
+//! XSDT lists as `SPCR` whose header checks, and parses it with `origins-spcr`, the kernel's own
 //! parser. A 16550 in I/O space is named in boot info's [`EarlyUart`], and the kernel writes to
 //! it from its first line. Anything else names none: the kernel still reads the SPCR itself once
 //! its page tables are live (ADR-0010 E4).
@@ -10,19 +10,19 @@
 //! Every byte is read through the caller's `read`, which refuses memory the firmware's map does
 //! not describe ([`described`]), and every read is bounded by a length checked first. Nothing
 //! here stops the loader: every outcome is one line and, at worst, no early UART (ADR-0010 E5).
-//! The RSDP and XSDT checks are the kernel's (`origin_frame::acpi::parse_rsdp`, `check_table`):
+//! The RSDP and XSDT checks are the kernel's (`origins_frame::acpi::parse_rsdp`, `check_table`):
 //! signature, both RSDP checksums, revision 2 or later, lengths, and a whole-table checksum.
 
 use core::fmt;
 
-use origin_acpi_tables::ErrorKind;
-use origin_acpi_tables::header::{HEADER_LEN as HEADER_LENGTH, check_signature};
-use origin_boot_info::{
+use origins_acpi_tables::ErrorKind;
+use origins_acpi_tables::header::{HEADER_LEN as HEADER_LENGTH, check_signature};
+use origins_boot_info::{
     EARLY_UART_BAUD, EARLY_UART_CLOCK, EarlyUart, EarlyUartError, MemoryRegion, RegionKind,
 };
-use origin_spcr::{SpcrError, UartAddress};
+use origins_spcr::{SpcrError, UartAddress};
 
-/// Bytes of an ACPI 2.0 or later RSDP that Origin reads (ACPI 6.6 §5.2.5.3).
+/// Bytes of an ACPI 2.0 or later RSDP that ORIGINS reads (ACPI 6.6 §5.2.5.3).
 pub const RSDP_LENGTH: usize = 36;
 /// The longest XSDT walked: 64 KiB, room for 8,187 tables, far more than any firmware lists. The
 /// kernel reads up to 16 MiB itself; a longer one names no UART here, and keeps the walk short
@@ -82,7 +82,7 @@ pub enum Missing {
 /// Why the SPCR found names no early UART.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
-    /// Its header does not check (`origin-acpi-tables`' rules), and no later SPCR in the XSDT
+    /// Its header does not check (`origins-acpi-tables`' rules), and no later SPCR in the XSDT
     /// does.
     Header(HeaderFault),
     /// It declares more than [`MAX_SPCR_LENGTH`] bytes: no later SPCR is looked at, since the
@@ -245,7 +245,7 @@ pub(crate) fn parse_rsdp(b: &[u8; RSDP_LENGTH]) -> Result<u64, RsdpError> {
     if (length as usize) < RSDP_LENGTH {
         return Err(RsdpError::Length(length));
     }
-    // The extended checksum covers `length` bytes; the 36 defined ones are what Origin reads.
+    // The extended checksum covers `length` bytes; the 36 defined ones are what ORIGINS reads.
     if !sums_to_zero(b) {
         return Err(RsdpError::Checksum);
     }
@@ -320,7 +320,7 @@ fn spcr_at(
             })
         })?
         .bytes();
-    Ok(match origin_spcr::parse(table) {
+    Ok(match origins_spcr::parse(table) {
         Err(why) => Found::Refused(Refused::Parse(why)),
         Ok(spcr) => match spcr.address {
             UartAddress::Mmio { base, .. } => Found::Memory(base),

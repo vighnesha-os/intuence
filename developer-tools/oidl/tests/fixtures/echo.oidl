@@ -2,11 +2,11 @@
 // shipping interface, and nothing in the tree depends on it.
 
 /// A service used only by the generator's tests.
-library origin.fixture.echo;
+library origins.fixture.echo;
 transport channel;
 version 1.2;
-use origin.kernel;
-use origin.fixture.calls;
+use origins.kernel;
+use origins.fixture.calls;
 
 /// A struct with interior padding.
 struct point {

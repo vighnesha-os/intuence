@@ -7,9 +7,9 @@
 | Decided by | Items 224–236, 317, 342, 344, 345 and 346; TASKS item 121 (a bench reset with no firmware code, ADR-0002 Amendment 4); the owner's "Rent it" on 2026-11-22, through the coordinating session |
 | Ran | TASKS item 121's bench build at `12a4e081`: the bench loader, and the bench kernel it checks but does not enter; three boots, five loader runs |
 | Tool | `developer-tools/bench/latitude.py rental-b`, checked by the coordinating session's guarded script against `73df0f4e`'s bytes (records only since `12a4e081`), and run by that script |
-| Record | `docs/hardware/records/2026-11-22-latitude-m4-metal-small-f.md`, with Origin's serial log beside it |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
-| Sources read | Origin's own code at `12a4e081`. The machine's own output: its serial console and its arrival times, and from the private dump the provider's system's DMI strings, PCI list and the ACPI tables' hashes. The coordinating session's run log, for its times. AMD's PPR for Family 19h Model 11h B2 (55901, revision 0.47, 2024-08-28; its ZIP's SHA-256 `e47c7461141fe424567ac14edfcedc6e5e85c9d3e23491f77795c0fbea385e8e`, the bytes rental E's ledger read as its [C], and [C] here too), volume 5, read again on 2026-11-22 from AMD's own site and paraphrased. No operating system's or other project's source was read |
+| Record | `docs/hardware/records/2026-11-22-latitude-m4-metal-small-f.md`, with ORIGINS' serial log beside it |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origins-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
+| Sources read | ORIGINS' own code at `12a4e081`. The machine's own output: its serial console and its arrival times, and from the private dump the provider's system's DMI strings, PCI list and the ACPI tables' hashes. The coordinating session's run log, for its times. AMD's PPR for Family 19h Model 11h B2 (55901, revision 0.47, 2024-08-28; its ZIP's SHA-256 `e47c7461141fe424567ac14edfcedc6e5e85c9d3e23491f77795c0fbea385e8e`, the bytes rental E's ledger read as its [C], and [C] here too), volume 5, read again on 2026-11-22 from AMD's own site and paraphrased. No operating system's or other project's source was read |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing (item 233), and no requirements row changes.
 
@@ -118,17 +118,17 @@ Rental F's DSDT is rental C's, and its SSDT1 is new. The normal loader reads the
 
 **What it means.** The loader reads the registers just after the firmware's console has written the run's previous line, the FCH's decision line, 223 bytes. At 115,200 baud a byte takes 87 µs, and the firmware's console returns as soon as its last bytes are in the UART's FIFO. A busy transmitter at that instant is what a working UART shows.
 
-**THRE does set.** The next line goes straight to the UART through Origin's own writer, which waits for THRE before every byte, for at most 100,000 status reads, and abandons the line if it never comes (`uart.rs`). Every byte of that line arrived, and so did every byte of `X`, written after the memory map and immediately before the call. So THRE set within that bound for every byte, right up to the call.
+**THRE does set.** The next line goes straight to the UART through ORIGINS' own writer, which waits for THRE before every byte, for at most 100,000 status reads, and abandons the line if it never comes (`uart.rs`). Every byte of that line arrived, and so did every byte of `X`, written after the memory map and immediately before the call. So THRE set within that bound for every byte, right up to the call.
 
 **Could the firmware's exit wait on THRE for ever?** Only if THRE stopped setting at the call. A handler in the exit (the console redirection's, say) would have to stop the transmitter first and then wait on it: turn the FIFO or the port's decode off, set loopback, or find the BMC's side no longer taking bytes. Nothing seen shows that. The provider's own system calls `ExitBootServices` through the same console redirection, and its call returns.
 
-**One difference remains.** Origin's loaders make the call while the UART still holds bytes: `X` and its line end, written straight (bench builds), or, very likely, the end of the last line through the firmware (rentals B and C's normal loader: a 16-byte FIFO takes 1.4 ms to empty). Whether the provider's system makes the call with an empty transmitter is not known.
+**One difference remains.** ORIGINS' loaders make the call while the UART still holds bytes: `X` and its line end, written straight (bench builds), or, very likely, the end of the last line through the firmware (rentals B and C's normal loader: a 16-byte FIFO takes 1.4 ms to empty). Whether the provider's system makes the call with an empty transmitter is not known.
 
-**Its rank:** below the stack's depth, the copied table and a minimal program, and above nothing. The evidence leans against it, and the next step's minimal program tests it for free if it writes its mark straight to the UART before the call, as Origin's loaders do.
+**Its rank:** below the stack's depth, the copied table and a minimal program, and above nothing. The evidence leans against it, and the next step's minimal program tests it for free if it writes its mark straight to the UART before the call, as ORIGINS' loaders do.
 
 ## The next step, ranked
 
-The list of what Origin's loader does before the call that a minimal program does not (`docs/research/2026-11-21-loader-before-the-call.md`) names the candidates under A. Ranked with this rental's two new points:
+The list of what ORIGINS' loader does before the call that a minimal program does not (`docs/research/2026-11-21-loader-before-the-call.md`) names the candidates under A. Ranked with this rental's two new points:
 
 1. **The stack's depth on the firmware's stack, measured under QEMU (that list's candidate 2; free). Done by TASKS item 127 the same day, and ranked last since** (`docs/research/2026-11-22-loader-stack-depth.md`).
    - **The rentals' path** (an unsigned kernel): at most 10,312 bytes of the 128 KiB UEFI promises, 7.9%.
@@ -140,7 +140,7 @@ The list of what Origin's loader does before the call that a minimal program doe
    Both are reads before the call; whether they need an owner item is the coordinating session's call, as for the PM block's reads.
 3. **The next rental: a minimal program, with the triple fault first after the call** (an owner item and an amendment; about $0.81, the ledger then $5.67 of $10).
    - **What it is:** a bench mode that does only what a minimal program does (the memory map, then the call), plus the FCH's reads its control needs, and writes `X` straight to the UART before the call as the loaders do. After a successful call: the triple fault, with no `0xCF9` write. The boot's first run triple-faults as the control.
-   - **If it returns** (a third run, and the shutdown path shown to reset by its control): the call returns on this firmware for a program from this ESP, and the cause is something Origin's loader adds; the list is then bisected, a rental each, starting with its candidate 1, the OS-defined memory types.
+   - **If it returns** (a third run, and the shutdown path shown to reset by its control): the call returns on this firmware for a program from this ESP, and the cause is something ORIGINS' loader adds; the list is then bisected, a rental each, starting with its candidate 1, the OS-defined memory types.
    - **If it hangs too:** nothing on the list is the cause. What is left is how the firmware starts a program from `Boot0002` on this ESP, and the console's state at the call.
    - Either way it rules out A′ and 2′ for that program, and it tests the UART's busy transmitter at the call for free.
 4. **The OS-defined memory types** (that list's candidate 1; a rental): only after 3 shows the minimal program returns.

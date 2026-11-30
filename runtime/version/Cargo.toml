@@ -1,6 +1,6 @@
 [package]
-name = "origin-version"
-description = "Origin OS release identity, generated from origin-version.toml (CLAUDE.md §62)"
+name = "origins-version"
+description = "ORIGINS OS release identity, generated from origins-version.toml (CLAUDE.md §62)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

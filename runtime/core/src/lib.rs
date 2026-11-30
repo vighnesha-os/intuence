@@ -1,10 +1,10 @@
-//! `origin.core`: the kernel's only door (ADR-0011 N5; Amendment 2, L2 to L6; task S4-2).
+//! `origins.core`: the kernel's only door (ADR-0011 N5; Amendment 2, L2 to L6; task S4-2).
 //!
-//! It holds the generated entry points of `origin.kernel` and nothing else: for each call one
-//! naked function, `origin_kernel_<method>`, with the C calling convention on the outside and
+//! It holds the generated entry points of `origins.kernel` and nothing else: for each call one
+//! naked function, `origins_kernel_<method>`, with the C calling convention on the outside and
 //! the system-call convention of ADR-0005 P4 on the inside, and exactly one `syscall`
 //! instruction, so that the kernel can accept each call number from its own address alone
-//! (ADR-0005 B2). `oidl generate` writes them from `sdk/interfaces/origin.kernel.oidl` into the
+//! (ADR-0005 B2). `oidl generate` writes them from `sdk/interfaces/origins.kernel.oidl` into the
 //! target directory at each ring-3 build (`developer-tools/xtask/src/ring3.rs`), and this file
 //! includes that one file. The call numbers are private to the release (CLAUDE.md §42): they
 //! are here and in the kernel's dispatcher, and in no program.
@@ -22,7 +22,7 @@
 //!
 //! From the independent review of 2026-11-13 (findings F11, F16, and its second question):
 //!
-//! - **No frame.** All Origin code is built with frame pointers (ONBF §6.1.1), and the flag is
+//! - **No frame.** All ORIGINS code is built with frame pointers (ONBF §6.1.1), and the flag is
 //!   kept for this crate too, but a naked function has no frame. A frame-pointer walk that
 //!   starts inside a stub therefore skips the stub's caller unless it takes the return address
 //!   at RSP first. That is for whatever writes ADR-0005 P10's crash record to do.
@@ -41,10 +41,10 @@
 
 include!(concat!(
     env!(
-        "ORIGIN_CORE_STUBS",
-        "build origin.core with `cargo xtask`, which generates origin.kernel's stubs and names their directory in ORIGIN_CORE_STUBS"
+        "ORIGINS_CORE_STUBS",
+        "build origins.core with `cargo xtask`, which generates origins.kernel's stubs and names their directory in ORIGINS_CORE_STUBS"
     ),
-    "/origin_kernel/kernel.rs"
+    "/origins_kernel/kernel.rs"
 ));
 
 /// What a `no_std` library linked by itself must name, and nothing ever reaches: the stubs are

@@ -4,11 +4,11 @@
 //!   (`tests/vectors/ed25519-sign.txt`), byte for byte: keys and signatures.
 //! - ML-DSA-87: every key and signature in `mldsa-differential.txt`, byte for byte, from an
 //!   independent pure-Python FIPS 204 implementation whose output matched OpenSSL 4.1.0.
-//! - Independent verification: everything signed here must pass `origin-crypto`'s strict
+//! - Independent verification: everything signed here must pass `origins-crypto`'s strict
 //!   verifiers (separate arithmetic).
 //! - The arithmetic helpers against simple definitions, exhaustively where they are small.
 
-use origin_crypto::{ed25519_verify, mldsa87_verify};
+use origins_crypto::{ed25519_verify, mldsa87_verify};
 
 use crate::ed25519;
 use crate::ed25519::testing::{
@@ -38,7 +38,7 @@ fn arr<const M: usize>(s: &str) -> [u8; M] {
 
 /// A small deterministic generator (a counter hashed with SHA-512) for the property tests.
 fn rng_bytes(label: &str, counter: u64, out: &mut [u8]) {
-    use origin_crypto::Sha512;
+    use origins_crypto::Sha512;
     let mut filled = 0;
     let mut block = 0u64;
     while filled < out.len() {

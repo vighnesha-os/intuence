@@ -65,11 +65,11 @@ use crate::quota::{
 };
 pub(crate) use crate::quota::{Limits, MemoryLimits, ObjectLimits};
 use crate::runqueue::QueueError;
-use origin_abi::{Error, Handle, signals};
-use origin_frame::objref::ObjectRef;
-use origin_frame::sync::SpinLock;
-use origin_frame::sync::ports::Source;
-use origin_frame::userspace::{ChangeError, UserFrame, UserSpace};
+use origins_abi::{Error, Handle, signals};
+use origins_frame::objref::ObjectRef;
+use origins_frame::sync::SpinLock;
+use origins_frame::sync::ports::Source;
+use origins_frame::userspace::{ChangeError, UserFrame, UserSpace};
 
 use crate::cpu::{CpuIndex, without_interrupts};
 use crate::ipc::{self, Object};
@@ -400,8 +400,8 @@ const fn element((size, align): (usize, usize)) -> Element {
 ///   two tables of page records, eight records' bytes in each (`quota::eight_a_page`).
 pub(crate) fn costs() -> Option<Costs> {
     use crate::memory::OwnedFrame;
-    use origin_frame::sync::ports::{Port, Reservation};
-    use origin_frame::userspace::{
+    use origins_frame::sync::ports::{Port, Reservation};
+    use origins_frame::userspace::{
         MAX_TABLES, MAX_USER_PAGES, PAGE_RECORD, SHARED_FRAME, SharedFrame,
     };
 
@@ -460,7 +460,7 @@ pub(crate) fn costs() -> Option<Costs> {
 // framework's (`Port::index_at_bound`, which its host test holds to the real index), for every
 // bound up to 4,096 and for the largest there is (ADR-0005 I1).
 const _: () = {
-    use origin_frame::sync::ports::Port as FramePort;
+    use origins_frame::sync::ports::Port as FramePort;
     let first = FramePort::<Ports>::FIRST_INDEX_SLOTS;
     let mut bound = 0;
     while bound <= 4_096 {
@@ -472,9 +472,9 @@ const _: () = {
     let (most, old) = crate::quota::index_at_bound(usize::MAX, first);
     let (frame_most, frame_old) = FramePort::<Ports>::index_at_bound(usize::MAX);
     assert!(most == frame_most && old == frame_old);
-    assert!(core::mem::size_of::<origin_frame::userspace::SharedFrame>() == 8);
+    assert!(core::mem::size_of::<origins_frame::userspace::SharedFrame>() == 8);
     // A page record is in the range that host test holds eight elements a page for.
-    let (record, align) = origin_frame::userspace::PAGE_RECORD;
+    let (record, align) = origins_frame::userspace::PAGE_RECORD;
     assert!(record >= 16 && record <= 1024 && record % 8 == 0 && align <= 8);
 };
 
@@ -626,7 +626,7 @@ impl Process {
 
     /// A new process that `creator` starts, pinned per call (ADR-0005 B2; ADR-0011 L8): the
     /// launch path's way in for every program that is not a proof process. It acts for the
-    /// creator's principal, as [`proof_child_of`](Self::proof_child_of) says for a proof process. Until `origin.core` is mapped
+    /// creator's principal, as [`proof_child_of`](Self::proof_child_of) says for a proof process. Until `origins.core` is mapped
     /// into it ([`map_core`](Self::map_core)) none of its calls would be accepted, and it has
     /// no thread to make one.
     ///
@@ -712,7 +712,7 @@ impl Process {
 
     /// Copies `bytes` to `offset` bytes into the frame `frame` (from [`Process::map_page`]).
     ///
-    /// Never into a frame of `origin.core`: those are written once, at boot, by
+    /// Never into a frame of `origins.core`: those are written once, at boot, by
     /// `core_image::install` alone, and every pinned process maps the same ones. `false` then,
     /// as for a frame this space does not map (the independent review of 2026-11-13, finding
     /// K1). The framework's own `UserSpace::write_frame` does not refuse it; a rule there is
@@ -742,16 +742,16 @@ impl Process {
         self.translate(virt).is_some()
     }
 
-    /// Maps `origin.core` into this process at `base`, read-execute, on the one set of frames
+    /// Maps `origins.core` into this process at `base`, read-execute, on the one set of frames
     /// every process shares, and records `base` as where its calls must come from (ADR-0011
     /// Amendment 2, L2 and L7). Once: only a process made by
-    /// [`pinned_child_of`](Self::pinned_child_of) that has no `origin.core` yet, and only
+    /// [`pinned_child_of`](Self::pinned_child_of) that has no `origins.core` yet, and only
     /// before the process is shared, while its creator holds it alone.
     ///
     /// # Errors
     ///
     /// `INVALID_ARGS` for a proof process, for a second mapping, and for a place that is not
-    /// free pages of the user half; `NO_MEMORY` if `origin.core` is not installed or the tables
+    /// free pages of the user half; `NO_MEMORY` if `origins.core` is not installed or the tables
     /// cannot be made; `LIMIT` at the bound on a space's page tables. Nothing is mapped and no
     /// base is recorded on any of them.
     ///

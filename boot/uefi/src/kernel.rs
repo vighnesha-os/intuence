@@ -7,7 +7,7 @@ use onbf_format::{
     NO_MERKLE, ParseOptions, Profile, Section,
 };
 use onbf_verify::{KrnBlockError, TrustedKey, VerifyError, verify_krn_block};
-use origin_crypto::{Sha256, Sha512};
+use origins_crypto::{Sha256, Sha512};
 
 /// Why the loader refused a kernel image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,10 +161,10 @@ pub fn verify<'a>(
     manifest
         .check_against(&image)
         .map_err(KernelError::Manifest)?;
-    if manifest.boot_info_abi != origin_boot_info::VERSION {
+    if manifest.boot_info_abi != origins_boot_info::VERSION {
         return Err(KernelError::BootInfoVersion {
             wanted: manifest.boot_info_abi,
-            provided: origin_boot_info::VERSION,
+            provided: origins_boot_info::VERSION,
         });
     }
     if manifest.cpu_features.0 != 0 {

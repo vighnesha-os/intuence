@@ -15,13 +15,13 @@
   - The evidence archive `answers2-rounds.tar.gz`: `controls11`, `controls12`, `ev8` and `ev9`.
 - **Ran,** in a fresh `git archive 16e4fa13` export, under that copy's `cargo xtask exclusive --`:
   - **Host tests:**
-    - `origin-frame` `apic::` and `stalls::`: 24 passed.
+    - `origins-frame` `apic::` and `stalls::`: 24 passed.
     - `framekernel` `runqueue::` and `rtc::`: 56 passed, including one probe test I added to the export only, then removed.
   - **`cargo xtask loom`:** all 61 models passed and all 89 negative controls were caught.
-  - **Clippy:** `-D warnings` on `origin-sync --all-targets`, and on `origin-frame` and `framekernel` with `--lib --tests`. All clean.
+  - **Clippy:** `-D warnings` on `origins-sync --all-targets`, and on `origins-frame` and `framekernel` with `--lib --tests`. All clean.
   - **`cargo fmt --check`:** clean.
   - **A Python model of `sample_period` and `PeriodSample`,** written line for line from `timer.rs:741-774` and `apic.rs:463-490`, kept in the scratchpad's `sim/`.
-  - Nothing booted. The author's tree was untouched. No project source outside Origin's repository was read.
+  - Nothing booted. The author's tree was untouched. No project source outside ORIGINS' repository was read.
 
 **New findings: Low 3.** IDs continue from T66-R17. No High and no Medium.
 

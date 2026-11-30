@@ -152,7 +152,7 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use origin_frame::sync::SpinLock;
+use origins_frame::sync::SpinLock;
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex, rdtsc};
@@ -808,7 +808,7 @@ fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, Outcome)
     let ok = spawned == wanted && every.is_some() && ended;
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: spread: {spawned} of {wanted} threads that never yield started on CPU {first}, {} processors taking part; every processor held one, with every thread counted: {}; held by processor then {lie:?}, {SHARE_SECONDS} s after the wait for each to hold two {lie_after:?}; shares of a processor over those {SHARE_SECONDS} s {lowest} to {highest} per mille; the threads saw themselves on another processor {moved} times; {}; ended {ended}{}",
+        "origins-kernel: scheduler: load balancing: spread: {spawned} of {wanted} threads that never yield started on CPU {first}, {} processors taking part; every processor held one, with every thread counted: {}; held by processor then {lie:?}, {SHARE_SECONDS} s after the wait for each to hold two {lie_after:?}; shares of a processor over those {SHARE_SECONDS} s {lowest} to {highest} per mille; the threads saw themselves on another processor {moved} times; {}; ended {ended}{}",
         cpus.len(),
         after_ms(every, tsc_hz),
         after.since(before),
@@ -821,7 +821,7 @@ fn spread(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) -> (bool, Outcome)
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: each held two: {spawned} threads on {count} processors, every processor holding {lowest_wanted} to {highest_wanted} of them (within one of their mean) and no two but CPU {} more than one apart, the boot flow counted in neither; capacities {} at its start and {} at its end; reached: {}, from when every processor held one (budget B24's 100 ms, a trend); held by processor then {lie_even:?}, CPU {} holding {} of them, {} with its boot flow, against a bound of {} (one above the most another holds; within {}, close {}, bounded {}); {}{}",
+        "origins-kernel: scheduler: load balancing: each held two: {spawned} threads on {count} processors, every processor holding {lowest_wanted} to {highest_wanted} of them (within one of their mean) and no two but CPU {} more than one apart, the boot flow counted in neither; capacities {} at its start and {} at its end; reached: {}, from when every processor held one (budget B24's 100 ms, a trend); held by processor then {lie_even:?}, CPU {} holding {} of them, {} with its boot flow, against a bound of {} (one above the most another holds; within {}, close {}, bounded {}); {}{}",
         CpuIndex::BOOT,
         said(&capacities_at_start),
         said(&capacities_at_end),
@@ -855,7 +855,7 @@ fn two_alone(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64
     let (Some(&on), true) = (cpus.get(1), cpus.len() >= 3) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: load balancing: two alone: needs three processors taking part ({}): not run",
+            "origins-kernel: scheduler: load balancing: two alone: needs three processors taking part ({}): not run",
             cpus.len()
         );
         return Outcome::NotRun;
@@ -863,7 +863,7 @@ fn two_alone(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64
     let Ok(on_index) = u32::try_from(on.get()) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: load balancing: two alone: CPU {on}'s index does not fit 32 bits: not run"
+            "origins-kernel: scheduler: load balancing: two alone: CPU {on}'s index does not fit 32 bits: not run"
         );
         return Outcome::NotRun;
     };
@@ -879,7 +879,7 @@ fn two_alone(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64
     if sharing == 0 {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: load balancing: two alone: no processor taking part beside CPU {on} and the boot processor shares its last-level cache: not run (across one, nothing takes the waiting one of two that alternate today, R98-1)"
+            "origins-kernel: scheduler: load balancing: two alone: no processor taking part beside CPU {on} and the boot processor shares its last-level cache: not run (across one, nothing takes the waiting one of two that alternate today, R98-1)"
         );
         return Outcome::NotRun;
     }
@@ -931,7 +931,7 @@ fn two_alone(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64
     let ok = spawned && started && there && in_place && apart.is_some() && asks >= 1 && ended;
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: two alone: two threads that never yield, allowed CPU {on} alone until both had started (spawned {spawned}, started {started}, both held there {there}), then any processor, in place {in_place}; another processor took one: {}, through asks to CPU {on} {asks} ({sharing} processors beside it share its last-level cache; across one it would not, R98-1), asks held back meanwhile by the asker's rate {over_rate} and as not the first of the source's tick {not_first}; held by processor {lie:?}; since the spawn: {}; ended {ended}{}",
+        "origins-kernel: scheduler: load balancing: two alone: two threads that never yield, allowed CPU {on} alone until both had started (spawned {spawned}, started {started}, both held there {there}), then any processor, in place {in_place}; another processor took one: {}, through asks to CPU {on} {asks} ({sharing} processors beside it share its last-level cache; across one it would not, R98-1), asks held back meanwhile by the asker's rate {over_rate} and as not the first of the source's tick {not_first}; held by processor {lie:?}; since the spawn: {}; ended {ended}{}",
         after_ms(apart, tsc_hz),
         after.since(before),
         if ok { "" } else { ": scheduler failed" }
@@ -966,7 +966,7 @@ fn kick(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64) -> 
     let Ok(on_index) = u32::try_from(on.get()) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: load balancing: kick: CPU {on}'s index does not fit 32 bits: scheduler failed"
+            "origins-kernel: scheduler: load balancing: kick: CPU {on}'s index does not fit 32 bits: scheduler failed"
         );
         return false;
     };
@@ -1065,7 +1065,7 @@ fn kick(com1: &mut Console, online: &Online, cpus: &[CpuIndex], tsc_hz: u64) -> 
         waking && all_ran == WAKEES && local == total && kicked == local && elsewhere >= 1 && ended;
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: kick: {WAKEES} threads declared for balancing, allowed CPU {on} alone until all had blocked, blocked beside a thread on CPU {on} that never yields (blocked {parked}, {local} of them on CPU {on}, then widened to any processor in place {widened}, waker started {waking}), woken one at a time: {all_ran} ran; of the {local} wake-ups made on CPU {on}, kicks sent {kicked}, threads that ran on another processor {elsewhere}; from the wake-up to running: median {median} ns, largest {largest} ns; each wake-up's offset from CPU {on}'s last tick, both readings on that processor's own counter, {offsets} us, and the processor each wakee ran on {ran_on} (TASKS item 207; judged by nothing); {}; ended {ended}{}",
+        "origins-kernel: scheduler: load balancing: kick: {WAKEES} threads declared for balancing, allowed CPU {on} alone until all had blocked, blocked beside a thread on CPU {on} that never yields (blocked {parked}, {local} of them on CPU {on}, then widened to any processor in place {widened}, waker started {waking}), woken one at a time: {all_ran} ran; of the {local} wake-ups made on CPU {on}, kicks sent {kicked}, threads that ran on another processor {elsewhere}; from the wake-up to running: median {median} ns, largest {largest} ns; each wake-up's offset from CPU {on}'s last tick, both readings on that processor's own counter, {offsets} us, and the processor each wakee ran on {ran_on} (TASKS item 207; judged by nothing); {}; ended {ended}{}",
         after.since(before),
         if ok { "" } else { ": scheduler failed" }
     );
@@ -1203,7 +1203,7 @@ fn pair_case(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64, case: Pair) -> 
     if cpus.len() < 3 {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: load balancing: {name}: needs three processors taking part ({}): not run",
+            "origins-kernel: scheduler: load balancing: {name}: needs three processors taking part ({}): not run",
             cpus.len()
         );
         return Outcome::NotRun;
@@ -1211,7 +1211,7 @@ fn pair_case(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64, case: Pair) -> 
     let Some((a, b, step, size)) = pair(cpus, case == Pair::UnevenByTwo) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: load balancing: {name}: no pair of processors found: scheduler failed"
+            "origins-kernel: scheduler: load balancing: {name}: no pair of processors found: scheduler failed"
         );
         return Outcome::Failed;
     };
@@ -1229,7 +1229,7 @@ fn pair_case(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64, case: Pair) -> 
     if case == Pair::Beside && beside.is_empty() {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: load balancing: {name}: no idle processor beside the pair (CPU {a} and CPU {b}; the boot processor runs the boot flow): not run"
+            "origins-kernel: scheduler: load balancing: {name}: no idle processor beside the pair (CPU {a} and CPU {b}; the boot processor runs the boot flow): not run"
         );
         return Outcome::NotRun;
     }
@@ -1383,7 +1383,7 @@ fn pair_case(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64, case: Pair) -> 
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: {name}: {on_a} threads that {} on CPU {a} and {on_b} that never yield on CPU {b}, each allowed those two alone; capacities {} and {} at its start, {} and {} at its end; a move between them made at a level of {size} processors, {}, {}, every {} ticks{beside_said}; spawned {spawned}, started {started}; {}; shares of a processor over {SHARE_SECONDS} s {shares:?} per mille (a trend); {periodic}; the idle pull meanwhile: {}; ended {ended}{}",
+        "origins-kernel: scheduler: load balancing: {name}: {on_a} threads that {} on CPU {a} and {on_b} that never yield on CPU {b}, each allowed those two alone; capacities {} and {} at its start, {} and {} at its end; a move between them made at a level of {size} processors, {}, {}, every {} ticks{beside_said}; spawned {spawned}, started {started}; {}; shares of a processor over {SHARE_SECONDS} s {shares:?} per mille (a trend); {periodic}; the idle pull meanwhile: {}; ended {ended}{}",
         if case == Pair::HotOnly {
             "yield at once"
         } else {
@@ -1427,7 +1427,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         let pass = cpus.len() < 2;
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: load balancing: {} processors take part in moves, moves withdrawn {withdrawn}, balancing set up {}: not run{}",
+            "origins-kernel: scheduler: load balancing: {} processors take part in moves, moves withdrawn {withdrawn}, balancing set up {}: not run{}",
             cpus.len(),
             pull::is_set_up(),
             if pass { "" } else { ": scheduler failed" }
@@ -1438,7 +1438,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
     let counts = || {
         (
             crate::memory::stats().map(|(h, f)| (h.bytes_in_use, f)),
-            origin_frame::stack::counts().live,
+            origins_frame::stack::counts().live,
         )
     };
     let before = counts();
@@ -1482,7 +1482,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         && settled_after.is_ok();
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: spread {spread_ok}, each held two {}, two alone {}, kick {kick_ok}, uneven by two {}, beside idle processors {}, uneven by one {}, three and two {}, hot only {}; periodic pulls of a cache-hot thread since boot {hot_taken}; the periodic pull withheld at the start {withheld}; heap, frames and stacks back {back}; settled {} and {}{}",
+        "origins-kernel: scheduler: load balancing: spread {spread_ok}, each held two {}, two alone {}, kick {kick_ok}, uneven by two {}, beside idle processors {}, uneven by one {}, three and two {}, hot only {}; periodic pulls of a cache-hot thread since boot {hot_taken}; the periodic pull withheld at the start {withheld}; heap, frames and stacks back {back}; settled {} and {}{}",
         even.word(),
         alone.word(),
         by_two.word(),

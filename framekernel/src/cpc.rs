@@ -17,9 +17,9 @@
 
 use alloc::vec::Vec;
 
-use origin_aml::Value;
-use origin_frame::capacity::{self, CpcElement, CpcError};
-use origin_frame::once::SetOnce;
+use origins_aml::Value;
+use origins_frame::capacity::{self, CpcElement, CpcError};
+use origins_frame::once::SetOnce;
 
 /// One element of a `_CPC` package as `capacity::cpc_highest` reads it: an Integer, a Buffer (a
 /// register's resource template), or anything else.

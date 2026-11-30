@@ -11,12 +11,12 @@ A loader built with the Cargo feature `test-trust-store`, or with `developer-mod
 includes it, compiles these keys in and says so on every boot:
 
 ```text
-origin-boot: TEST trust store: this loader trusts a development key and must never ship
+origins-boot: TEST trust store: this loader trusts a development key and must never ship
 ```
 
 A loader built without those features has an empty trust store and refuses every kernel: the
-safe failure, until Origin's own root and kernel keys exist. A build that holds these keys
-cannot be built with a non-zero build number (`origin-version.toml`), which release
+safe failure, until ORIGINS' own root and kernel keys exist. A build that holds these keys
+cannot be built with a non-zero build number (`origins-version.toml`), which release
 engineering sets, so a released loader cannot hold them.
 
 No private key is stored in this repository, and none is written to disk by the boot tests.

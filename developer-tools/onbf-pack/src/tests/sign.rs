@@ -13,7 +13,7 @@ use std::rc::Rc;
 use onbf_format::signature::{Role, SignatureBlock};
 use onbf_format::{Image, ParseOptions};
 use onbf_verify::{KrnBlockError, PublicKey, TrustedKey, VerifyError, key_id, verify_krn_block};
-use origin_crypto::Sha512;
+use origins_crypto::Sha512;
 
 use super::elf_writer::TestElf;
 use super::options;
@@ -221,7 +221,7 @@ impl Random for Counter {
     fn fill(&mut self, out: &mut [u8]) -> Result<(), RandomError> {
         for chunk in out.chunks_mut(32) {
             self.0 += 1;
-            let block = origin_crypto::Sha256::digest(&self.0.to_le_bytes());
+            let block = origins_crypto::Sha256::digest(&self.0.to_le_bytes());
             chunk.copy_from_slice(&block[..chunk.len()]);
         }
         Ok(())
@@ -282,7 +282,7 @@ fn host_key_signatures_verify_end_to_end() {
     let blocks = SignatureBlock::parse(block).unwrap();
     let entry = blocks.entries().next().unwrap();
     assert_eq!(entry.statement.id, crate::sign::KRN_ID);
-    assert_eq!(entry.statement.version, origin_version::VERSION);
+    assert_eq!(entry.statement.version, origins_version::VERSION);
     assert_eq!(
         entry.statement.claimed_signing_time,
         OPTIONS.claimed_signing_time

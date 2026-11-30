@@ -641,7 +641,7 @@ impl core::fmt::Display for Fault {
 }
 
 /// The blocks of one namespace the boot proofs may change: those of the one partition that
-/// carries the mark of Origin's tests (TASKS item 171; `blockcache::test_disk::mark`). Inclusive
+/// carries the mark of ORIGINS' tests (TASKS item 171; `blockcache::test_disk::mark`). Inclusive
 /// at both ends, as a GPT entry's StartingLBA and EndingLBA are (UEFI 2.11 §5.3.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Writable {
@@ -692,7 +692,7 @@ impl core::fmt::Display for Refusal {
         match *self {
             Self::NotMarked { opcode: op } => write!(
                 f,
-                "{} to a namespace no partition marked for Origin's tests lets the boot proofs change",
+                "{} to a namespace no partition marked for ORIGINS' tests lets the boot proofs change",
                 if op == opcode::FLUSH {
                     "a flush"
                 } else {
@@ -1673,7 +1673,7 @@ mod tests {
 
     /// The serial number [`identify_data`] writes, padded with spaces to its 20-byte field: the
     /// tests take it from here, so they hold whatever its length (TASKS item 215).
-    const SERIAL: &[u8] = b"ORIGIN0001";
+    const SERIAL: &[u8] = b"ORIGINS0001";
 
     fn identify_data() -> [u8; 4096] {
         let mut d = [0u8; 4096];
@@ -2530,13 +2530,13 @@ mod tests {
                 Refusal::NotMarked {
                     opcode: opcode::WRITE,
                 },
-                "refused: a write to a namespace no partition marked for Origin's tests lets the boot proofs change",
+                "refused: a write to a namespace no partition marked for ORIGINS' tests lets the boot proofs change",
             ),
             (
                 Refusal::NotMarked {
                     opcode: opcode::FLUSH,
                 },
-                "refused: a flush to a namespace no partition marked for Origin's tests lets the boot proofs change",
+                "refused: a flush to a namespace no partition marked for ORIGINS' tests lets the boot proofs change",
             ),
             (
                 Refusal::OtherNamespace {

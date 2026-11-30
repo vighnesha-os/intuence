@@ -26,10 +26,10 @@ use crate::net::{self, Arp, EthFrame, Ipv4, Mac, arp_op, ethertype};
 use crate::pci::{self, Address};
 use crate::virtio::{self, feature, status};
 use crate::virtqueue::{self, Descriptor, F_WRITE, RingMemory};
-use origin_frame::addr::PhysAddr;
-use origin_frame::dma::{DmaFrame, DmaPage};
-use origin_frame::mmio::MmioRegion;
-use origin_frame::sync::SpinLock;
+use origins_frame::addr::PhysAddr;
+use origins_frame::dma::{DmaFrame, DmaPage};
+use origins_frame::mmio::MmioRegion;
+use origins_frame::sync::SpinLock;
 
 use crate::console::Console;
 use crate::dma::DeviceDma;
@@ -85,7 +85,7 @@ static NET_WAKES: AtomicU64 = AtomicU64::new(0);
 /// The NIC's interrupt vector (`cpu::NET_VECTOR`), registered at bring-up: records the
 /// used-buffer interrupt and wakes the receive thread, which then reads the used ring itself. The
 /// processor it records is read under the trap entry's witness (ADR-0020 S3; TASKS item 93).
-fn on_interrupt(here: origin_frame::trap::Here<'_>) -> origin_frame::irq::Action {
+fn on_interrupt(here: origins_frame::trap::Here<'_>) -> origins_frame::irq::Action {
     NET_IRQS.fetch_add(1, Ordering::Relaxed);
     NET_IRQ_CPU.store(
         (crate::cpu::this_cpu(here).index().get() as u64).saturating_add(1),
@@ -94,7 +94,7 @@ fn on_interrupt(here: origin_frame::trap::Here<'_>) -> origin_frame::irq::Action
     if NET_WAIT.wake_one() {
         NET_WAKES.fetch_add(1, Ordering::Relaxed);
     }
-    origin_frame::irq::Action::Reschedule
+    origins_frame::irq::Action::Reschedule
 }
 
 /// The bytes of the common configuration structure this driver uses: through the 64-bit
@@ -256,12 +256,12 @@ static DEVICE_FAULTS: AtomicU64 = AtomicU64::new(0);
 /// The NIC's TX-completion vector (`cpu::NET_TX_VECTOR`), registered at bring-up: counts it
 /// and wakes a transmitter waiting for a descriptor, which then reclaims the completions
 /// itself.
-fn on_tx_interrupt(_: origin_frame::trap::Here<'_>) -> origin_frame::irq::Action {
+fn on_tx_interrupt(_: origins_frame::trap::Here<'_>) -> origins_frame::irq::Action {
     TX_IRQS.fetch_add(1, Ordering::Relaxed);
     if TX_WAIT.wake_one() {
         TX_WAKES.fetch_add(1, Ordering::Relaxed);
     }
-    origin_frame::irq::Action::Reschedule
+    origins_frame::irq::Action::Reschedule
 }
 
 /// Set by the receive thread once its buffers are posted, just before it sleeps for the
@@ -1148,7 +1148,7 @@ fn fetch_tftp(rx: &mut RxRing, our_mac: Mac, server_mac: Mac, ours: Ipv4) {
     let Some(n) = tftp::read_request(TFTP_FILE, &mut request) else {
         return;
     };
-    let Ok(random) = origin_frame::random::next_u64() else {
+    let Ok(random) = origins_frame::random::next_u64() else {
         timed_out(waiting::NO_RANDOM, 0);
         return;
     };
@@ -1250,7 +1250,7 @@ fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Option<Ipv4> {
 
     /// A new transaction ID, or `None` (recorded) with no generator to ask for one.
     fn new_xid() -> Option<u32> {
-        let random = origin_frame::random::next_u64().ok();
+        let random = origins_frame::random::next_u64().ok();
         if random.is_none() {
             timed_out(waiting::NO_RANDOM, 0);
         }
@@ -1363,7 +1363,7 @@ fn reset_completed(common: MmioRegion) -> bool {
 /// Brings up the virtio-net device, hands its queues to a receive thread on another
 /// processor (the boot one when there is no other), and reports the result (CLAUDE.md §54).
 pub(crate) fn prove(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: origins_frame::trap::Pinned<'_>,
     com1: &mut Console,
     cpus: &[crate::cpu::CpuIndex],
     tsc_hz: u64,
@@ -1371,26 +1371,26 @@ pub(crate) fn prove(
     let Some(dev) = crate::pcie::find(0x02, 0x00, 0x00) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: virtio-net: no network device (none to bring up)"
+            "origins-kernel: virtio-net: no network device (none to bring up)"
         );
         return;
     };
     if dev.function.vendor != VIRTIO_VENDOR {
         let _ = writeln!(
             com1,
-            "origin-kernel: virtio-net: network device {:04x}:{:04x} is not virtio",
+            "origins-kernel: virtio-net: network device {:04x}:{:04x} is not virtio",
             dev.function.vendor, dev.function.device
         );
         return;
     }
     let at: Address = dev.function.at;
     // Its two interrupts reach this driver: registered before the device can send them.
-    if origin_frame::irq::register(crate::cpu::NET_VECTOR, on_interrupt).is_err()
-        || origin_frame::irq::register(crate::cpu::NET_TX_VECTOR, on_tx_interrupt).is_err()
+    if origins_frame::irq::register(crate::cpu::NET_VECTOR, on_interrupt).is_err()
+        || origins_frame::irq::register(crate::cpu::NET_TX_VECTOR, on_tx_interrupt).is_err()
     {
         let _ = writeln!(
             com1,
-            "origin-kernel: virtio-net: its interrupt vectors are taken: virtio-net failed"
+            "origins-kernel: virtio-net: its interrupt vectors are taken: virtio-net failed"
         );
         return;
     }
@@ -1399,7 +1399,7 @@ pub(crate) fn prove(
     if crate::pcie::enable_memory(at).is_none() {
         let _ = writeln!(
             com1,
-            "origin-kernel: virtio-net: memory decoding did not turn on: virtio-net failed"
+            "origins-kernel: virtio-net: memory decoding did not turn on: virtio-net failed"
         );
         return;
     }
@@ -1421,7 +1421,7 @@ pub(crate) fn prove(
     else {
         let _ = writeln!(
             com1,
-            "origin-kernel: virtio-net: modern capabilities missing: virtio-net failed"
+            "origins-kernel: virtio-net: modern capabilities missing: virtio-net failed"
         );
         return;
     };
@@ -1433,7 +1433,7 @@ pub(crate) fn prove(
     ) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: virtio-net: cannot map BARs: virtio-net failed"
+            "origins-kernel: virtio-net: cannot map BARs: virtio-net failed"
         );
         return;
     };
@@ -1444,7 +1444,7 @@ pub(crate) fn prove(
     if !reset_completed(common) {
         let _ = writeln!(
             com1,
-            "origin-kernel: virtio-net: the device did not finish its reset: virtio-net failed"
+            "origins-kernel: virtio-net: the device did not finish its reset: virtio-net failed"
         );
         return;
     }
@@ -1464,7 +1464,7 @@ pub(crate) fn prove(
     let Some(accepted) = virtio::negotiate(device_features, wanted) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: virtio-net: no VIRTIO_F_VERSION_1: virtio-net failed"
+            "origins-kernel: virtio-net: no VIRTIO_F_VERSION_1: virtio-net failed"
         );
         return;
     };
@@ -1480,7 +1480,7 @@ pub(crate) fn prove(
         // A device that refuses the features is unusable (virtio 1.1 §3.1.1): no bus mastering.
         let _ = writeln!(
             com1,
-            "origin-kernel: virtio-net: the device refused the negotiated features: virtio-net failed"
+            "origins-kernel: virtio-net: the device refused the negotiated features: virtio-net failed"
         );
         return;
     }
@@ -1491,7 +1491,7 @@ pub(crate) fn prove(
         match DeviceDma::attach(at) {
             Ok(d) => d,
             Err(why) => {
-                let _ = writeln!(com1, "origin-kernel: virtio-net: {why}: virtio-net failed");
+                let _ = writeln!(com1, "origins-kernel: virtio-net: {why}: virtio-net failed");
                 return;
             }
         }
@@ -1505,11 +1505,11 @@ pub(crate) fn prove(
         Ok(command) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: virtio-net: bus mastering on after the device got its DMA path: command register {command:#06x}"
+                "origins-kernel: virtio-net: bus mastering on after the device got its DMA path: command register {command:#06x}"
             );
         }
         Err(why) => {
-            let _ = writeln!(com1, "origin-kernel: virtio-net: {why}: virtio-net failed");
+            let _ = writeln!(com1, "origins-kernel: virtio-net: {why}: virtio-net failed");
             return;
         }
     }
@@ -1644,7 +1644,7 @@ pub(crate) fn prove(
     let ip = (lease as u32).to_be_bytes();
     let _ = writeln!(
         com1,
-        "origin-kernel: virtio-net: {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}, features_ok {features_ok}, link_up {link_up}, DRIVER_OK {driver_ok}; ARP 10.0.2.2 -> {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}; DHCP lease {}.{}.{}.{} ({dhcp_retransmits} retransmitted after a {dhcp_ms} ms timeout, the first DISCOVER dropped on purpose); receive thread on {}: slept {blocked}, woken by the NIC's interrupt {wakes} (of {irqs} MSI-X interrupts, {last}){rx_note}; consistent {}{}",
+        "origins-kernel: virtio-net: {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}, features_ok {features_ok}, link_up {link_up}, DRIVER_OK {driver_ok}; ARP 10.0.2.2 -> {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}; DHCP lease {}.{}.{}.{} ({dhcp_retransmits} retransmitted after a {dhcp_ms} ms timeout, the first DISCOVER dropped on purpose); receive thread on {}: slept {blocked}, woken by the NIC's interrupt {wakes} (of {irqs} MSI-X interrupts, {last}){rx_note}; consistent {}{}",
         mac[0],
         mac[1],
         mac[2],
@@ -1694,7 +1694,7 @@ pub(crate) fn prove(
         && tx_irqs > 0;
     let _ = writeln!(
         com1,
-        "origin-kernel: virtio-net TX: {sent} frames through {N_TX} descriptors (buffers allocated once), {reclaimed} completions reclaimed, {free} of {N_TX} free at the end; the ring was full {tx_full} times and senders slept {tx_slept} times, woken by the TX-completion interrupt {tx_wakes} (of {tx_irqs}); consistent {}{}",
+        "origins-kernel: virtio-net TX: {sent} frames through {N_TX} descriptors (buffers allocated once), {reclaimed} completions reclaimed, {free} of {N_TX} free at the end; the ring was full {tx_full} times and senders slept {tx_slept} times, woken by the TX-completion interrupt {tx_wakes} (of {tx_irqs}); consistent {}{}",
         tx_ok,
         if tx_ok { "" } else { ": virtio-net failed" }
     );
@@ -1715,7 +1715,7 @@ pub(crate) fn prove(
     let ping_ok = finished && gateway != 0 && lease & (1 << 32) != 0 && replies == u64::from(PINGS);
     let _ = writeln!(
         com1,
-        "origin-kernel: virtio-net ping: {}.{}.{}.{} -> 10.0.2.2 ({:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}): {replies} of {PINGS} echo replies (identifier, sequence and data matched); round trip min/avg/max {min}/{avg}/{max} us{ping_note}; consistent {}{}",
+        "origins-kernel: virtio-net ping: {}.{}.{}.{} -> 10.0.2.2 ({:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}): {replies} of {PINGS} echo replies (identifier, sequence and data matched); round trip min/avg/max {min}/{avg}/{max} us{ping_note}; consistent {}{}",
         ip[0],
         ip[1],
         ip[2],
@@ -1760,7 +1760,7 @@ pub(crate) fn prove(
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: virtio-net TFTP: {TFTP_FILE} from 10.0.2.2: {bytes} bytes in {blocks} blocks{}, {outcome}; {retransmits} retransmitted after a {} ms timeout (the first read request is dropped on purpose); the receive ring's {N_RX} buffers carried {frames} frames ({recycled} recycled){tftp_note}; consistent {}{}",
+        "origins-kernel: virtio-net TFTP: {TFTP_FILE} from 10.0.2.2: {bytes} bytes in {blocks} blocks{}, {outcome}; {retransmits} retransmitted after a {} ms timeout (the first read request is dropped on purpose); the receive ring's {N_RX} buffers carried {frames} frames ({recycled} recycled){tftp_note}; consistent {}{}",
         if complete && bytes.is_multiple_of(crate::tftp::BLOCK as u64) {
             " (the last empty)"
         } else {
@@ -1779,7 +1779,7 @@ pub(crate) fn prove(
     let unpacked_ok = fetched.is_some() && check.ok;
     let _ = writeln!(
         com1,
-        "origin-kernel: virtio-net initramfs: the fetched image extracted into a fresh VFS: {} entries; /etc/hostname {}, implicit /boot dir {}; consistent {}{}",
+        "origins-kernel: virtio-net initramfs: the fetched image extracted into a fresh VFS: {} entries; /etc/hostname {}, implicit /boot dir {}; consistent {}{}",
         check.entries,
         check.hostname,
         check.implicit_dir,

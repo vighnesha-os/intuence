@@ -35,7 +35,7 @@
 | How `id_namespaces` match an `id` | §7.1, S4 | Not needed yet | **O4, open** |
 | What a trust-store root *is*: a key, a self-signed OKC, or TUF-style root metadata | §7.4, §8.1 | The store holds raw public keys; a release build has none and refuses everything | **O5, open; V4, Proposed** |
 | How many entries a KRN block holds | §7.5 names one role, §7.1 allows up to 8 | Exactly one (ONBF-R6: nothing unchecked) | **V2, Proposed** |
-| The statement's `id` and `version` for a KRN | S3 says "from its manifest"; the KRN manifest has neither (K4) | `origin.framekernel`; the release version; the loader compares neither | **V3, Proposed** |
+| The statement's `id` and `version` for a KRN | S3 says "from its manifest"; the KRN manifest has neither (K4) | `origins.framekernel`; the release version; the loader compares neither | **V3, Proposed** |
 | Developer mode and a signed image | B8 only says it accepts unsigned ones | A signed image is verified in every mode | **V5, Proposed** |
 | The signing time against ONBF-R9 | §7.1 puts it in the statement; R9 forbids build timestamps | The caller supplies it; no build reads the clock | **V6, Proposed** |
 | The statement `id`'s NFC rule | errata O1 | **Untouched.** The KRN `id` is ASCII, and the loader never normalizes | O1 stays open |
@@ -50,12 +50,12 @@ So signing lives in a new host-only crate, `developer-tools/onbf-sign` (ONBF §1
 
 | Decision | Why |
 |---|---|
-| A crate of its own, not `origin-crypto` | `origin-crypto` ships in the loader and the kernel, and ONBF §7.2 says the OS contains verification code only. `cargo xtask check` now fails if the loader or the kernel can reach `onbf-sign`. |
-| Only the hashes are reused from `origin-crypto` | Their state updates have no data-dependent branches or table lookups. The signing arithmetic is written separately, so a signature that the verifiers accept is agreement between two implementations. |
+| A crate of its own, not `origins-crypto` | `origins-crypto` ships in the loader and the kernel, and ONBF §7.2 says the OS contains verification code only. `cargo xtask check` now fails if the loader or the kernel can reach `onbf-sign`. |
+| Only the hashes are reused from `origins-crypto` | Their state updates have no data-dependent branches or table lookups. The signing arithmetic is written separately, so a signature that the verifiers accept is agreement between two implementations. |
 | ML-DSA-87 only, Ed25519 | The kernel role's suite (OSS-1R). ML-DSA-65 (OSS-1) is added when a role needs it. |
 | OpenSSL kept only as a test cross-check | It verifies what `onbf-sign` produces (`openssl_accepts_these_signatures`, skipped if no OpenSSL is installed). The committed test public keys were made by OpenSSL from the same seeds, so `test_keys_come_from_their_seed_only` also shows the two derive identical keys. Nothing else uses it, and `boot-test` no longer needs it. |
 
-Validation: the Ed25519 signer against RFC 8032 and 296 more vectors from `ed25519_reference.py signvectors` (seed, public key, signature), and the ML-DSA-87 signer against all 13 keys and 52 signatures in `mldsa-differential.txt`, which the independent Python reference produced and OpenSSL 4.1.0 matched byte for byte; every signature must also pass `origin-crypto`'s strict verifiers.
+Validation: the Ed25519 signer against RFC 8032 and 296 more vectors from `ed25519_reference.py signvectors` (seed, public key, signature), and the ML-DSA-87 signer against all 13 keys and 52 signatures in `mldsa-differential.txt`, which the independent Python reference produced and OpenSSL 4.1.0 matched byte for byte; every signature must also pass `origins-crypto`'s strict verifiers.
 
 The side-channel assessment is in `developer-tools/onbf-sign/src/lib.rs`: fixed-width arithmetic with masks, doubling and adding on every scalar bit, and rejection decisions made only on the combined result of each check. What it does not establish is stated there too: compiler and processor behaviour are assumed, not proven, and there is no timing measurement yet. Zeroization is best effort because the crate forbids `unsafe`, so it cannot use volatile writes; the owner accepted that for host development keys (2026-11-08). Release signing still belongs in an HSM (ONBF §7.2, CLAUDE.md §60).
 
@@ -69,7 +69,7 @@ The boot tests must sign with something, and the loader must trust it. A develop
   - *Correction of 2026-11-14 (TASKS item 60; ADR-0011 Amendment 4, T1):* `xtask` now derives both test keys in memory with `onbf-pack`'s library and signs in process; it writes no key file, and `target/xtask/test-keys/` is no longer made. Key files are written and read only by `onbf-pack`'s command line, which keeps the checks above.
 - The repository holds only the public halves, in `boot/uefi/trust/`, named `TEST-ONLY-…`, with a README. `xtask` checks them against the derived key before it boots anything.
 - Only a loader built with `test-trust-store` (or `developer-mode`, which includes it) compiles them in, and it prints a warning on every boot. A build without the feature trusts nothing and refuses every kernel.
-- "Must never ship" is enforced, not only stated: a loader holding the test key does not compile with a non-zero build number (`origin-version.toml`), which release engineering sets for a released build.
+- "Must never ship" is enforced, not only stated: a loader holding the test key does not compile with a non-zero build number (`origins-version.toml`), which release engineering sets for a released build.
 
 ## 5. Threats considered
 

@@ -29,7 +29,7 @@
 //!   every item under a `cfg` that requires `test` (`#[cfg(test)]`, `#[cfg(all(test, …))]`), found
 //!   by the lexer ([`test_spans`]). A file one path reaches as code is code: xtask's
 //!   `image_inputs.rs` makes `runtime/version/manifest.rs` a module of its own, so that file counts,
-//!   in `origin-version`'s row, although the version crate's tests include it too. A file no `mod`
+//!   in `origins-version`'s row, although the version crate's tests include it too. A file no `mod`
 //!   reaches is judged by its name: in a `tests` directory or named `tests.rs`. The table gives, for
 //!   each crate, how many instrumented lines its own test build left out so. Not handled: a
 //!   `#[path]` on an inline module, a `cfg_attr` that sets a path, and a `mod` of a file that one
@@ -812,7 +812,7 @@ pub(crate) fn is_test_file(relative: &Path) -> bool {
 /// Whether a `cfg` predicate, the tokens between `cfg(` and its `)`, holds only in a test build:
 /// `test`; `all(…)` with such a predicate among its arguments; or `any(…)` whose every argument is
 /// one. `not(…)` never is, and neither is anything else (the review of TASKS item 161, finding 1:
-/// `origin-sync`'s test modules are under `cfg(all(test, not(loom)))`).
+/// `origins-sync`'s test modules are under `cfg(all(test, not(loom)))`).
 pub(crate) fn requires_test(predicate: &[Token<'_>]) -> bool {
     match predicate {
         [single] => single.is_ident("test"),

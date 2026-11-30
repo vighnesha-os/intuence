@@ -189,8 +189,8 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use origin_frame::sync::SpinLock;
-use origin_frame::trap::Pinned;
+use origins_frame::sync::SpinLock;
+use origins_frame::trap::Pinned;
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex, rdtsc};
@@ -612,7 +612,7 @@ impl Moves {
 }
 
 /// xorshift64: the mover's and the senders' choices, the same sequence for the same seed. Not a
-/// source of randomness for anything else (ADR-0016 keeps that to `origin_frame::random`).
+/// source of randomness for anything else (ADR-0016 keeps that to `origins_frame::random`).
 struct Choice(u64);
 
 impl Choice {
@@ -731,7 +731,7 @@ fn spawn_movable(cpus: &[CpuIndex], entry: extern "sysv64" fn(u64) -> !) -> bool
 fn counts() -> (Option<(u64, u64)>, usize) {
     (
         memory::stats().map(|(h, f)| (h.bytes_in_use, f)),
-        origin_frame::stack::counts().live,
+        origins_frame::stack::counts().live,
     )
 }
 
@@ -997,14 +997,14 @@ fn describe_stuck(shared: &Shared, why: &str) {
         );
         let _ = writeln!(
             Console::new(),
-            "origin-kernel: scheduler: thread migration: state when {why}: thread {i}: {state}; running on {}",
+            "origins-kernel: scheduler: thread migration: state when {why}: thread {i}: {state}; running on {}",
             thread.running_on.load(Ordering::Relaxed)
         );
     }
     if let Some(name) = shared.capacity.name() {
         let _ = writeln!(
             Console::new(),
-            "origin-kernel: scheduler: thread migration: state when {why}: the capacity phase's thread: {}; running on {}",
+            "origins-kernel: scheduler: thread migration: state when {why}: the capacity phase's thread: {}; running on {}",
             sched::describe_thread(name),
             shared.capacity.running_on.load(Ordering::Relaxed)
         );
@@ -1012,13 +1012,13 @@ fn describe_stuck(shared: &Shared, why: &str) {
     for (i, pair) in shared.pairs.iter().enumerate() {
         let _ = writeln!(
             Console::new(),
-            "origin-kernel: scheduler: thread migration: state when {why}: pair {i}: turn {}",
+            "origins-kernel: scheduler: thread migration: state when {why}: pair {i}: turn {}",
             pair.turn.load(Ordering::Relaxed)
         );
     }
     let _ = writeln!(
         Console::new(),
-        "origin-kernel: scheduler: thread migration: state when {why}: {}",
+        "origins-kernel: scheduler: thread migration: state when {why}: {}",
         sched::describe_cpus()
     );
 }
@@ -1223,7 +1223,7 @@ fn integrity_by_moves(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc
     if cpus.len() < 2 {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: thread migration: integrity: fewer than two processors take part in moves ({}): nothing to move",
+            "origins-kernel: scheduler: thread migration: integrity: fewer than two processors take part in moves ({}): nothing to move",
             cpus.len()
         );
         return true;
@@ -1311,7 +1311,7 @@ fn integrity_by_moves(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc
     let (source, destination) = (capacity.source, capacity.destination);
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: thread migration: integrity: {threads} movable threads on {} processors, {made} moves, refused: {refusals}; a second processor in a context {failed_swaps} times, canaries changed {changed} times, threads run before their state existed {unready}; every processor a source and a destination: {}; a move's critical section: median {median} ticks ({} ns), largest {largest} ticks ({} ns); scans that made the gated pass {}, the longest {longest_gate} ticks ({} ns); spawned {spawned}; ended {ended}; heap, frames and stacks back {back}{}{}{}",
+        "origins-kernel: scheduler: thread migration: integrity: {threads} movable threads on {} processors, {made} moves, refused: {refusals}; a second processor in a context {failed_swaps} times, canaries changed {changed} times, threads run before their state existed {unready}; every processor a source and a destination: {}; a move's critical section: median {median} ticks ({} ns), largest {largest} ticks ({} ns); scans that made the gated pass {}, the longest {longest_gate} ticks ({} ns); spawned {spawned}; ended {ended}; heap, frames and stacks back {back}{}{}{}",
         cpus.len(),
         match covered_after {
             Some(after) => alloc::format!("yes, after {} ms", nanos(after, tsc_hz) / 1_000_000),
@@ -1330,7 +1330,7 @@ fn integrity_by_moves(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc
     );
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: thread migration: at capacity: the phase's own thread started on CPU {source} {}; CPU {destination} filled with {} threads, full {}; {} moves into it refused as full, {} made; the thread stayed on CPU {source} {}; CPU {source} filled with {}, full {}; the move out of it made {}; moves tried: {} into the full queue, {} to move the thread out; every filler ended {}; in {} ms{}",
+        "origins-kernel: scheduler: thread migration: at capacity: the phase's own thread started on CPU {source} {}; CPU {destination} filled with {} threads, full {}; {} moves into it refused as full, {} made; the thread stayed on CPU {source} {}; CPU {source} filled with {}, full {}; the move out of it made {}; moves tried: {} into the full queue, {} to move the thread out; every filler ended {}; in {} ms{}",
         capacity.started,
         capacity.filled,
         capacity.full,
@@ -1560,7 +1560,7 @@ fn delivery_by_moves(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc_
     if cpus.len() < 2 {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: thread migration: delivery: fewer than two processors take part in moves ({}): nothing to move{}",
+            "origins-kernel: scheduler: thread migration: delivery: fewer than two processors take part in moves ({}): nothing to move{}",
             cpus.len(),
             match pinned::entered() {
                 Some((trigger, _)) =>
@@ -1724,7 +1724,7 @@ fn delivery_by_moves(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc_
     let pinned_mode = pinned::entered();
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: thread migration: delivery: {receivers} movable receivers and {} pinned senders, {posted} tokens posted, {taken} taken, {short} receivers short; spawned {spawned}; ended {ended}; heap, frames and stacks back {back}; {made} moves, {carried} carrying a pending wake-up, {carried_token} of them with a token not yet taken, refused: {refusals}; wake-ups followed {follows} moves of movable threads, the most one followed {most}, {over_eight} followed more than 8, {unclassed} of threads gone before they were counted; a sender's wake-up that followed a move: longest {} ticks ({} ns) with {} follows; one that followed none: longest {} ticks ({} ns); senders' wake-up sections: {wakes}; their null sections, each as long as their wake-ups' recent median: {nulls}{}{}{}",
+        "origins-kernel: scheduler: thread migration: delivery: {receivers} movable receivers and {} pinned senders, {posted} tokens posted, {taken} taken, {short} receivers short; spawned {spawned}; ended {ended}; heap, frames and stacks back {back}; {made} moves, {carried} carrying a pending wake-up, {carried_token} of them with a token not yet taken, refused: {refusals}; wake-ups followed {follows} moves of movable threads, the most one followed {most}, {over_eight} followed more than 8, {unclassed} of threads gone before they were counted; a sender's wake-up that followed a move: longest {} ticks ({} ns) with {} follows; one that followed none: longest {} ticks ({} ns); senders' wake-up sections: {wakes}; their null sections, each as long as their wake-ups' recent median: {nulls}{}{}{}",
         cpus.len(),
         spans.0,
         nanos(spans.0, tsc_hz),
@@ -1798,7 +1798,7 @@ fn withhold(com1: &mut Console, proof: &str) -> Option<pull::PeriodicWithheld> {
     if withheld.is_none() {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: thread migration: {proof}: pulled: the periodic pull was withheld already: scheduler failed"
+            "origins-kernel: scheduler: thread migration: {proof}: pulled: the periodic pull was withheld already: scheduler failed"
         );
     }
     withheld
@@ -2215,7 +2215,7 @@ fn pulled_cannot_run(com1: &mut Console, proof: &str, cpus: &[CpuIndex]) -> Opti
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: thread migration: {proof}, pulled: {why}: nothing to pull{}",
+        "origins-kernel: scheduler: thread migration: {proof}, pulled: {why}: nothing to pull{}",
         if pass { "" } else { ": scheduler failed" }
     );
     Some(pass)
@@ -2338,7 +2338,7 @@ fn integrity_by_pulls(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc
         && pinned_mode.is_none();
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: thread migration: integrity, pulled: {threads} threads declared for balancing, run with interrupts on, started on CPU {source} of {} processors, {occupants} of them occupied, {free} left to pull (at most {PULLERS_MOST}), with {helpers} helpers of the phase's own pinned to them, woken {} times; {} pulls by idle processors, {} of a thread moved before, {} asks, kicks {} at ticks, {} at reschedule upcalls and {} at wake-ups or spawns, {helper_moves} moves back by the helpers in {helper_tries} tries, {} by the boot flow ({} refused); threads moved while they held their word {moved_holding}{}; a second processor in a context {failed_swaps} times, canaries changed {changed} times, threads run before their state existed {unready}; a pull of a thread moved before: {}; {}; spawned {spawned}; ended {ended}; occupants ended {vacated}; heap, frames and stacks back {back}{}{}{}",
+        "origins-kernel: scheduler: thread migration: integrity, pulled: {threads} threads declared for balancing, run with interrupts on, started on CPU {source} of {} processors, {occupants} of them occupied, {free} left to pull (at most {PULLERS_MOST}), with {helpers} helpers of the phase's own pinned to them, woken {} times; {} pulls by idle processors, {} of a thread moved before, {} asks, kicks {} at ticks, {} at reschedule upcalls and {} at wake-ups or spawns, {helper_moves} moves back by the helpers in {helper_tries} tries, {} by the boot flow ({} refused); threads moved while they held their word {moved_holding}{}; a second processor in a context {failed_swaps} times, canaries changed {changed} times, threads run before their state existed {unready}; a pull of a thread moved before: {}; {}; spawned {spawned}; ended {ended}; occupants ended {vacated}; heap, frames and stacks back {back}{}{}{}",
         cpus.len(),
         pulled.helped,
         did.pulls,
@@ -2487,7 +2487,7 @@ fn delivery_by_pulls(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc_
     let pinned_mode = pinned::entered();
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: thread migration: delivery, pulled: {receivers} receivers declared for balancing and one pinned sender, started on CPU {source} of {} processors, {occupants} of them occupied, {free} left to pull (at most {PULLERS_MOST}); {posted} tokens posted, {taken} taken, {short} receivers short; {} pulls by idle processors, {} carrying a pending wake-up, {} of a thread moved before, {} asks, kicks {} at ticks, {} at reschedule upcalls and {} at wake-ups or spawns, {} moves back by the boot flow ({} refused); wake-ups that crossed a pull with their token untaken {crossed}: {}; {}; spawned {spawned}; ended {ended}; occupants ended {vacated}; heap, frames and stacks back {back}{}{}{}",
+        "origins-kernel: scheduler: thread migration: delivery, pulled: {receivers} receivers declared for balancing and one pinned sender, started on CPU {source} of {} processors, {occupants} of them occupied, {free} left to pull (at most {PULLERS_MOST}); {posted} tokens posted, {taken} taken, {short} receivers short; {} pulls by idle processors, {} carrying a pending wake-up, {} of a thread moved before, {} asks, kicks {} at ticks, {} at reschedule upcalls and {} at wake-ups or spawns, {} moves back by the boot flow ({} refused); wake-ups that crossed a pull with their token untaken {crossed}: {}; {}; spawned {spawned}; ended {ended}; occupants ended {vacated}; heap, frames and stacks back {back}{}{}{}",
         cpus.len(),
         did.pulls,
         did.carrying,

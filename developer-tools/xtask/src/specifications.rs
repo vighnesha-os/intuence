@@ -50,9 +50,9 @@ const COLUMNS: [&str; 8] = [
     "Crates",
 ];
 
-/// What a specification is: a published standard, a vendor's document, Origin's own
+/// What a specification is: a published standard, a vendor's document, ORIGINS' own
 /// specification, or the toolchain.
-const KINDS: [&str; 4] = ["standard", "vendor", "origin", "toolchain"];
+const KINDS: [&str; 4] = ["standard", "vendor", "origins", "toolchain"];
 
 /// The words that open each of §17's baseline statements, as the matrix quotes them.
 const BASELINE: &str = "Initial reference baseline:";
@@ -413,11 +413,11 @@ mod tests {
 
     #[test]
     fn the_provenance_tables_first_cells_name_the_crates() {
-        let ledger = "| Module name | Authoring |\n|---|---|\n| `framekernel` (`framekernel`) | Claude |\n| `uefi_smoke.rs` | Claude |\n| `origin-aml` (`firmware/acpi/aml`) | Claude |\n";
+        let ledger = "| Module name | Authoring |\n|---|---|\n| `framekernel` (`framekernel`) | Claude |\n| `uefi_smoke.rs` | Claude |\n| `origins-aml` (`firmware/acpi/aml`) | Claude |\n";
         let found = crates_of(ledger);
         assert_eq!(
             found,
-            ["framekernel".to_string(), "origin-aml".to_string()].into()
+            ["framekernel".to_string(), "origins-aml".to_string()].into()
         );
     }
 

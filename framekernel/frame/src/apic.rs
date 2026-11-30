@@ -7,7 +7,7 @@
 //! register; Intel 82C54 CHMOS Programmable Interval Timer data sheet: control word, mode 0
 //! and the 1.193182 MHz input clock of the PC platform.
 //!
-//! Origin targets 2026-era Intel and AMD platforms, which all implement x2APIC, so only
+//! ORIGINS targets 2026-era Intel and AMD platforms, which all implement x2APIC, so only
 //! x2APIC mode (MSR access, no MMIO mapping) is supported. Everything here is arithmetic
 //! and register encodings, tested on the host; the binary does the MSR and port I/O.
 #![forbid(unsafe_code)]
@@ -784,7 +784,7 @@ impl core::fmt::Display for CountLine {
                 .unwrap_or(u64::MAX)
         };
         let c = &self.figures;
-        write!(f, "origin-kernel: APIC timer: run {}: ", self.run)?;
+        write!(f, "origins-kernel: APIC timer: run {}: ", self.run)?;
         match c.least_bracket {
             Some(b) => write!(
                 f,
@@ -1414,7 +1414,7 @@ mod tests {
         };
         assert_eq!(
             alloc::format!("{}", undisturbed.line(1, 1_000_000_000)),
-            "origin-kernel: APIC timer: run 1: brackets from 400 ns, steps to 1 us; spoiled: \
+            "origins-kernel: APIC timer: run 1: brackets from 400 ns, steps to 1 us; spoiled: \
              0 gap, 0 short, 0 wide, 0 flat, 0 aside; best +/-200 ppm"
         );
         let undecided = CountFigures {
@@ -1427,7 +1427,7 @@ mod tests {
         };
         assert_eq!(
             alloc::format!("{}", undecided.line(4, 2_800_000_000)),
-            "origin-kernel: APIC timer: run 4: brackets from 300000 ns, steps to 600 us; spoiled: \
+            "origins-kernel: APIC timer: run 4: brackets from 300000 ns, steps to 600 us; spoiled: \
              0 gap, 0 short, 24 wide, 0 flat, 2 aside; best +/-33266 ppm"
         );
         // Every figure at its widest: each is capped, and a run's number has one digit (`timer.rs`
@@ -1444,7 +1444,7 @@ mod tests {
         };
         assert_eq!(
             alloc::format!("{}", widest.line(9, 1)),
-            "origin-kernel: APIC timer: run 9: brackets from 999999+ ns, steps to 99999+ us; \
+            "origins-kernel: APIC timer: run 9: brackets from 999999+ ns, steps to 99999+ us; \
              spoiled: 99+ gap, 99+ short, 99+ wide, 99+ flat, 99+ aside; best +/-99999+ ppm"
         );
         let nothing = CountFigures::default();
@@ -1462,7 +1462,7 @@ mod tests {
         }
         assert_eq!(
             alloc::format!("{}", nothing.line(1, 1)),
-            "origin-kernel: APIC timer: run 1: no reads, steps to 0 us; spoiled: 0 gap, 0 short, \
+            "origins-kernel: APIC timer: run 1: no reads, steps to 0 us; spoiled: 0 gap, 0 short, \
              0 wide, 0 flat, 0 aside; best none"
         );
     }

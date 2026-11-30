@@ -5,11 +5,11 @@ use crate::model::{Compilation, Method};
 use crate::sema::{Input, compile};
 use crate::wire::{HandleInfo, Reason, check_message};
 
-const KERNEL: &str = include_str!("../../../../sdk/interfaces/origin.kernel.oidl");
+const KERNEL: &str = include_str!("../../../../sdk/interfaces/origins.kernel.oidl");
 const ECHO: &str = include_str!("../../tests/fixtures/echo.oidl");
 const CALLS: &str = include_str!("../../tests/fixtures/calls.oidl");
 /// The real versions file, which the kernel's definition names its version from (§9).
-const VERSIONS: &str = include_str!("../../../../origin-version.toml");
+const VERSIONS: &str = include_str!("../../../../origins-version.toml");
 
 fn compilation() -> Compilation {
     let inputs = [("k", KERNEL), ("e", ECHO), ("c", CALLS)]
@@ -25,7 +25,7 @@ fn compilation() -> Compilation {
 fn method<'c>(comp: &'c Compilation, name: &str) -> &'c Method {
     comp.libraries
         .iter()
-        .find(|l| l.name == "origin.fixture.echo")
+        .find(|l| l.name == "origins.fixture.echo")
         .expect("echo")
         .interfaces[0]
         .methods
@@ -46,7 +46,7 @@ const HANDLE: HandleInfo = HandleInfo {
 };
 
 fn verdict(method: &Method, bytes: &[u8], handles: &[HandleInfo]) -> Result<(), Reason> {
-    check_message(method, "origin.fixture.echo", true, 2, bytes, handles)
+    check_message(method, "origins.fixture.echo", true, 2, bytes, handles)
 }
 
 #[test]
@@ -212,7 +212,7 @@ fn each_violation_gets_its_own_reason_in_the_specified_order() {
 #[test]
 fn the_corpus_is_bounded_on_a_huge_message() {
     // A message near the limit must not make the corpus unbounded (§14).
-    let definition = "/// lib\nlibrary test.big;\ntransport channel;\nversion 1.65535;\nuse origin.kernel;\n/// i\ninterface i {\n/// m\nmethod m = 1 (a: array<u8, 8192>) errors() requires none;\n}\n";
+    let definition = "/// lib\nlibrary test.big;\ntransport channel;\nversion 1.65535;\nuse origins.kernel;\n/// i\ninterface i {\n/// m\nmethod m = 1 (a: array<u8, 8192>) errors() requires none;\n}\n";
     let inputs = vec![
         Input {
             file: "k".to_string(),
@@ -244,12 +244,12 @@ fn a_one_way_message_has_no_transaction_id_and_a_response_has_one() {
         0, 0, 0, 0, 0, 0, 0, 0, // inline: count 0, padding
     ];
     assert_eq!(
-        check_message(note, "origin.fixture.echo", true, 2, &body, &[]),
+        check_message(note, "origins.fixture.echo", true, 2, &body, &[]),
         Ok(())
     );
     body[12] = 3;
     assert_eq!(
-        check_message(note, "origin.fixture.echo", true, 2, &body, &[]),
+        check_message(note, "origins.fixture.echo", true, 2, &body, &[]),
         Err(Reason::Txid)
     );
 
@@ -259,12 +259,12 @@ fn a_one_way_message_has_no_transaction_id_and_a_response_has_one() {
         5, 0, 0, 0, 0, 0, 0, 0, // value
     ];
     assert_eq!(
-        check_message(ping, "origin.fixture.echo", false, 2, &response, &[]),
+        check_message(ping, "origins.fixture.echo", false, 2, &response, &[]),
         Ok(())
     );
     response[12] = 0;
     assert_eq!(
-        check_message(ping, "origin.fixture.echo", false, 2, &response, &[]),
+        check_message(ping, "origins.fixture.echo", false, 2, &response, &[]),
         Err(Reason::Txid)
     );
 }

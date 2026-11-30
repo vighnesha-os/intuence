@@ -152,7 +152,7 @@ impl Cmos {
 /// none. The ports are not claimed: the console claims them a step after the first breadcrumbs,
 /// and a claim here would refuse that. [`crate::bench::start`] took `port` from the bench
 /// loader's hand-over and refused the system's ports ([`RESERVED`]).
-#[cfg(all(origin_bench, target_os = "none"))]
+#[cfg(all(origins_bench, target_os = "none"))]
 pub fn bench_write(port: u16, bytes: &[u8]) {
     for &byte in bytes {
         let mut room = false;
@@ -175,7 +175,7 @@ pub fn bench_write(port: u16, bytes: &[u8]) {
 }
 
 /// Line-status reads one breadcrumb byte may wait for room, as `serial::TX_POLL_LIMIT`.
-#[cfg(all(origin_bench, target_os = "none"))]
+#[cfg(all(origins_bench, target_os = "none"))]
 const BENCH_POLLS: u32 = 100_000;
 
 /// Writes `value` to I/O port `port`.

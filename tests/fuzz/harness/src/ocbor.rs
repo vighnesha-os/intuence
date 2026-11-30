@@ -341,7 +341,7 @@ impl KrnFields {
             build_id: u.arbitrary()?,
             entry: u.arbitrary()?,
             boot_info: if u.ratio(7, 8)? {
-                origin_boot_info::VERSION
+                origins_boot_info::VERSION
             } else {
                 u.arbitrary()?
             },

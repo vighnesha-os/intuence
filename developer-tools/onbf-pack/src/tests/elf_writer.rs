@@ -189,7 +189,7 @@ pub(crate) fn text(len: usize) -> Vec<u8> {
 
 /// The bytes of [`TestElf::kernel`]'s read-only load. A test that checks that load's size or
 /// content takes it from here, so the check holds whatever the bytes say (TASKS item 215).
-pub(crate) const READ_ONLY_DATA: &[u8] = b"origin read-only data";
+pub(crate) const READ_ONLY_DATA: &[u8] = b"origins read-only data";
 
 impl TestElf {
     /// RX text at 0x1000 (entry), R data at 0x2000, RW data at 0x3000 with bss.

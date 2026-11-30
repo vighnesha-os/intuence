@@ -14,7 +14,7 @@
 //! the crate by `tools/ed25519_reference.py`.
 
 use crate::support::{data_lines, unhex};
-use origin_crypto::ed25519_verify;
+use origins_crypto::ed25519_verify;
 use std::collections::BTreeMap;
 
 const FILE: &str = include_str!("../vectors/wycheproof/ed25519.txt");

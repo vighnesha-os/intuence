@@ -8,7 +8,7 @@
 //!
 //! QEMU 11.1 builds its DMAR (VT-d) and IVRS (AMD-Vi) with no RMRR and no IVMD, and appends the
 //! tables `-acpitable` gives after its own, so the kernel, which reads the first valid table of
-//! a signature, never sees one with reserved memory. The application runs before Origin's
+//! a signature, never sees one with reserved memory. The application runs before ORIGINS'
 //! loader: it allocates each region in pages the firmware's memory map then reports as
 //! reserved, copies QEMU's table with the structures below appended into ACPI memory, points
 //! the XSDT's entry at the copy, and starts the unchanged loader. The kernel then meets the
@@ -265,7 +265,7 @@ pub fn decode(b: &[u8], out: &mut [Region; MAX_REGIONS]) -> Result<(usize, Shape
 }
 
 /// The first 16 bytes of every page the application fills.
-pub const FILL_MAGIC: [u8; 16] = *b"ORIGIN TEST FILL";
+pub const FILL_MAGIC: [u8; 16] = *b"ORIGINS TESTFILL";
 
 /// The byte the application puts at `offset` (below [`PAGE`]) of the reserved page at physical
 /// address `page`: [`FILL_MAGIC`], then the page's own address, then bytes that are never zero
@@ -739,7 +739,7 @@ mod tests {
     /// range and its one device.
     #[test]
     fn the_kernel_reads_the_planted_rmrr() {
-        use origin_frame::dmar::{self, BridgeBuses, Requester};
+        use origins_frame::dmar::{self, BridgeBuses, Requester};
         struct NoBridges;
         impl BridgeBuses for NoBridges {
             fn buses(&mut self, _: Requester) -> Option<(u8, u8)> {
@@ -788,7 +788,7 @@ mod tests {
     /// with the IOMMU before them.
     #[test]
     fn the_kernel_reads_the_planted_ivmds() {
-        use origin_frame::ivrs;
+        use origins_frame::ivrs;
         let mut old = vec![0u8; 48];
         old[..4].copy_from_slice(b"IVRS");
         old[8] = 1;
@@ -973,12 +973,12 @@ mod tests {
     }
 
     /// The shapes as the application leaves them, in a pretend physical memory, read by the
-    /// kernel's own locator and lookup (`origin_frame::acpi`), as `firmware::acpi_table` reads
+    /// kernel's own locator and lookup (`origins_frame::acpi`), as `firmware::acpi_table` reads
     /// them at the console's move: the FACS (by the 32-bit field), the FBPT and the S3PT are
     /// located and recorded as never lent, and the SPCR the XSDT lists is found and lent.
     #[test]
     fn the_kernels_locator_reads_the_shaped_tables() {
-        use origin_frame::acpi::{self, Changing};
+        use origins_frame::acpi::{self, Changing};
         // Addresses as the board's map has them, in their kinds' ranges: the RSDP, XSDT and FACS
         // in ACPI NVS, the FADT, FPDT, DSDT and SPCR in ACPI data, the FBPT and S3PT in
         // reserved memory.
