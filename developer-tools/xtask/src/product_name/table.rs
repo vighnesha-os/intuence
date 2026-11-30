@@ -189,6 +189,36 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
+    // The Ed25519 and ML-DSA reference scripts derive their keys, seeds and messages from these
+    // bytes, and each committed vector file is a script's output, byte for byte. Renamed, a
+    // rerun would make other vectors than the files hold (the final run's survey, 2026-11-30).
+    Keep {
+        name: "the reference scripts' derivation labels and messages, which their committed vectors were made from",
+        scope: Scope::Form {
+            text: "origin-crypto/ed25519/",
+            files: &["security/crypto/tools/ed25519_reference.py"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the reference scripts' derivation labels and messages, which their committed vectors were made from",
+        scope: Scope::Form {
+            text: "origin-crypto/mldsa/",
+            files: &["security/crypto/tools/mldsa_reference.py"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the reference scripts' derivation labels and messages, which their committed vectors were made from",
+        scope: Scope::Form {
+            text: "b\"Origin OS\"",
+            files: &[
+                "security/crypto/tools/ed25519_reference.py",
+                "security/crypto/tools/mldsa_reference.py",
+            ],
+            end: End::Any,
+        },
+    },
     // ONBF's format bytes (part 6, ruling Q4): its signatures' contexts and its role names, and
     // what is named after a role.
     Keep {
