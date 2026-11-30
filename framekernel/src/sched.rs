@@ -1512,9 +1512,10 @@ pub(crate) fn has_room(cpu: CpuIndex) -> bool {
 }
 
 /// This processor's own TSC at its queue's last tick that took the balanced step
-/// ([`RunQueue::mark_tsc`], 0 before the first), and its TSC now, read together in one section
-/// with interrupts off, under its own queue's lock, as [`has_room`] reads a queue. It takes no
-/// other processor's lock, and both readings are this processor's (N10). Only the kick case of
+/// ([`RunQueue::mark_tsc`], 0 before the first), read under its own queue's lock as [`has_room`]
+/// reads a queue, and its TSC just after, both in one section with interrupts off (its review's
+/// R207-3). It takes no other processor's lock, and both readings are this processor's (N10).
+/// Only the kick case of
 /// "load balancing" calls it, to place each wake-up after its waker's own tick (TASKS item 207).
 pub(crate) fn last_tick_here() -> (u64, u64) {
     without_interrupts_here(|here| {

@@ -64,13 +64,15 @@
 //!   blocked, the boot flow widens each to any processor in place, which sends nothing. So every
 //!   wake-up is made on the waker's processor, and each boot judges all of them, whenever the
 //!   processors run (TASKS item 194). Each wake-up waits at least [`BETWEEN_WAKES`] after the last,
-//!   then for its processor's next tick, found by reading that queue's tick mark on its own
-//!   counter, and wakes a tenth of a period after it ([`after_next_tick`], TASKS item 207). So the
-//!   kicked processor has nine tenths of a period before that processor's next tick could run the
-//!   woken thread there first, and each wake-up is in a tick of its own: a wake-up sends no kick
-//!   once its processor has sent its one balancing interrupt for that tick, and none of the
-//!   tick's own is sent where no thread declared for balancing waits there, as none does once the
-//!   last woken one has run. Before item 207 the wake-ups were spaced by the monotonic clock alone,
+//!   then until every wakee it has woken has ended, then for its processor's next tick, found by
+//!   reading that queue's tick mark on its own counter, and wakes at least a tenth and at most half
+//!   of a period after it ([`after_next_tick`], TASKS item 207; its review's R207-1 and R207-2).
+//!   So the kicked processor has at least half a period, less the moment from the waker's last
+//!   reading to the wake-up, before that processor's next tick could run the woken thread there
+//!   first. And each wake-up is in a tick of its own: a wake-up sends no kick once its processor
+//!   has sent its one balancing interrupt for that tick, and the tick before it sends none of its
+//!   own, since no thread declared for balancing waits there once every woken one has ended.
+//!   Before item 207 the wake-ups were spaced by the monotonic clock alone,
 //!   three periods apart, so each kept the phase the first had against that processor's tick, and
 //!   where that phase fell within the kicked processor's wake-up latency before the tick, every
 //!   wake-up was run there by the tick first (CI run 46290352827); and a processor held without a
@@ -170,14 +172,17 @@ const STEP_MICROS: u64 = 3000;
 /// Between two wake-ups of the kick case, in nanoseconds, at least: three ticks. Each wake-up then
 /// waits for its processor's next tick, and [`AFTER_TICK`] after it (TASKS item 207).
 const BETWEEN_WAKES: u64 = 30_000_000;
-/// The kick case's waker wakes each wakee this fraction of a period after its own processor's
-/// tick, δ = T/10 (TASKS item 207; the coordinating session's ruling Q3 on its contract). The
-/// kicked processor then has nine tenths of a period before the waker's processor's next tick
-/// could run the woken thread there first.
+/// The kick case's waker wakes each wakee at least a period divided by this after its own
+/// processor's tick, δ = T/10 (TASKS item 207; the coordinating session's ruling Q3 on its
+/// contract), and at most half a period after it (its review's R207-1). The kicked processor then
+/// has at least half a period before the waker's processor's next tick could run the woken thread
+/// there first.
 const AFTER_TICK: u64 = 10;
-/// How often, in nanoseconds of the monotonic clock, the waker reads its processor's tick mark:
-/// about every twentieth of a period until the next tick, every hundredth after it.
+/// How often, in nanoseconds of the monotonic clock, the waker reads its processor's tick mark
+/// until the next tick: about every twentieth of a period.
 const POLL_NANOS: u64 = 1_000_000_000 / crate::timer::HZ / 20;
+/// How often it reads it after that tick, until [`AFTER_TICK`]'s share of a period has passed:
+/// about every hundredth of a period (its review's R207-4).
 const POLL_FINE_NANOS: u64 = 1_000_000_000 / crate::timer::HZ / 100;
 
 /// One thread of a case.
@@ -196,8 +201,9 @@ struct Thread {
     woken_at: AtomicU64,
     ran_at: AtomicU64,
     ran_on: AtomicU64,
-    /// Kick: the TSC ticks from the waker's processor's last tick to this wakee's wake-up, both on
-    /// that processor's own counter, or 0 if it was not woken so (TASKS item 207).
+    /// Kick: the TSC ticks from the waker's processor's latest tick to the waker's last reading
+    /// before this wakee's wake-up, both on that processor's own counter, or 0 if it was not woken
+    /// so (TASKS item 207). A tick between that reading and the wake-up is not shown.
     offset: AtomicU64,
 }
 
@@ -359,19 +365,26 @@ fn wait(shared: &Shared, nanos: u64) {
     }
 }
 
-/// The kick case's waker's wait for its own processor's next tick, and [`AFTER_TICK`] of a period
-/// after it (TASKS item 207; the coordinating session's rulings Q1 to Q3 on its contract). It
-/// reads that tick's mark and its own TSC together (`sched::last_tick_here`), so every figure is
-/// one processor's (N10); the waits between readings are on the monotonic clock. It returns the
-/// TSC ticks from the latest tick's mark to its last reading, or 0 if the case was told to stop.
+/// The kick case's waker's wait for its own processor's next tick, then until at least a period
+/// divided by [`AFTER_TICK`] and at most half a period has passed since it (TASKS item 207; the
+/// coordinating session's rulings Q1 to Q3 on its contract; its review's R207-1). A reading
+/// already past half a period since the latest tick, as when the processor was held, waits for
+/// the tick after it instead. It reads that tick's mark and its own TSC together
+/// (`sched::last_tick_here`), so every figure is one processor's (N10); the waits between
+/// readings are on the monotonic clock. It returns the TSC ticks from the latest tick's mark to
+/// its last reading, or 0 if the case was told to stop.
 ///
-/// The mark is set at each tick of a queue holding a thread declared for balancing, and the
-/// waker's processor holds one while any wakee is still blocked there, as one is at each wake-up.
-/// It runs after [`BETWEEN_WAKES`] and before the wake-up, when no wakee waits on that processor,
-/// so the queue lock it takes is never the one a kicked processor's pass meets.
+/// The mark is the TSC at the start of that tick's balanced step, after the interrupt's delivery
+/// and the periodic pull, so the margin before the next tick is that much less. The mark is set at
+/// each tick of a queue holding a thread declared for balancing, and the waker's processor holds
+/// one while any wakee is still blocked there, as one is at each wake-up. The waker calls this
+/// only once every wakee it has woken has ended, so no woken thread waits on that processor while
+/// it runs, and the queue lock it takes is never the one a kicked processor's pass meets while a
+/// woken thread waits there (its review's R207-2).
 fn after_next_tick(shared: &Shared) -> u64 {
     let after = shared.tick / AFTER_TICK;
-    let (before, _) = sched::last_tick_here();
+    let latest = shared.tick / 2;
+    let (mut before, _) = sched::last_tick_here();
     loop {
         if shared.stop.load(Ordering::Relaxed) {
             return 0;
@@ -382,6 +395,11 @@ fn after_next_tick(shared: &Shared) -> u64 {
             continue;
         }
         let since = now.wrapping_sub(mark);
+        if since > latest {
+            // Held past half a period since that tick: wait for the next one.
+            before = mark;
+            continue;
+        }
         if since >= after {
             return since;
         }
@@ -389,15 +407,24 @@ fn after_next_tick(shared: &Shared) -> u64 {
     }
 }
 
-/// The kick case's waker: never yields, and wakes each wakee in turn, each a tenth of a period
-/// after its processor's tick ([`after_next_tick`]).
+/// The kick case's waker: never yields, and wakes each wakee in turn, once every wakee it has
+/// woken has ended, each at least a tenth and at most half of a period after its processor's tick
+/// ([`after_next_tick`]).
 extern "sysv64" fn waker(_: u64) -> ! {
     let Some(shared) = shared() else {
         sched::finish(|| {});
     };
     shared.started.fetch_add(1, Ordering::AcqRel);
-    for thread in shared.threads.iter().take(WAKEES) {
+    for (woken, thread) in shared.threads.iter().take(WAKEES).enumerate() {
         wait(&shared, BETWEEN_WAKES);
+        // Every wakee woken so far has ended, so none waits here at the tick this one follows
+        // (its review's R207-2). Only wakees end before the waker does. A wait ended by `stop`
+        // means the case's time ran out with a woken wakee not yet ended, and the case then fails
+        // on `all_ran` already.
+        let woken = u64::try_from(woken).unwrap_or(u64::MAX);
+        while shared.ended.load(Ordering::Acquire) < woken && !shared.stop.load(Ordering::Relaxed) {
+            wait(&shared, POLL_NANOS);
+        }
         let offset = after_next_tick(&shared);
         thread.offset.store(offset, Ordering::Release);
         thread
