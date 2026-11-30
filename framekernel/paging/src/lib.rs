@@ -196,7 +196,8 @@ pub struct LeafSizes {
 pub enum MapError {
     /// The address is not aligned to the page size.
     Misaligned(u64),
-    /// The virtual address is not canonical (bits 63:47 are not all equal).
+    /// The virtual address is not canonical (bits 63:47 are not all equal), or is in the kernel
+    /// half for a user page.
     NonCanonical(u64),
     /// The physical range reaches 2^52 or beyond.
     PhysicalRange(u64),
@@ -494,9 +495,8 @@ impl AddressSpace {
     /// Gives every PML4 entry 256–511 that has none a table of its own (ADR-0004 H2), and
     /// returns how many it made. Afterwards no mapping of the kernel half ever writes the
     /// PML4, so a copy of these entries stays right for as long as the kernel runs: a mapping
-    /// made later is found through tables that every copy already points at. The one
-    /// exception is a user leaf mapped there with `map` or `map_large`, which sets USER on its
-    /// PML4 entry; a copy taken before does not see that.
+    /// made later is found through tables that every copy already points at. No user page is
+    /// mapped there: `map`, `map_large` and `map_user` refuse one (TASKS item 197).
     ///
     /// Only for the kernel's own address space, once, before any copy is taken. On
     /// [`MapError::OutOfMemory`] the entries already made stay, and a later call makes the rest.
@@ -666,6 +666,11 @@ impl AddressSpace {
         if !is_canonical(virt) {
             return Err(MapError::NonCanonical(virt));
         }
+        // A user page in the kernel half would open the links above it to user mode (`next_table`
+        // sets USER on each), the kernel's own PML4 entries among them (TASKS item 197).
+        if attributes.user && virt >= 1 << 47 {
+            return Err(MapError::NonCanonical(virt));
+        }
         if phys
             .checked_add(size)
             .is_none_or(|end| end > PHYSICAL_LIMIT)
@@ -795,10 +800,7 @@ impl AddressSpace {
     /// On those tables the leaf's rights are the effective rights: every link the builder
     /// makes is present and writable, user where a user leaf lies below, never NX, and never
     /// PS. TASKS item 156's reference test checks this for every builder operation, against a
-    /// walk written from the vendors' manuals; Kani does not prove it. One exception: a user
-    /// leaf mapped into the kernel half with `map` or `map_large` sets USER on the kernel's own
-    /// PML4 entry, and a copy of the kernel half taken before (`upper_half`) keeps it clear, so
-    /// in that copy `translate` reports the page user where the processor denies it.
+    /// walk written from the vendors' manuals; Kani does not prove it.
     ///
     /// On tables built otherwise it can differ from the processor. It reports the leaf's
     /// rights where a link narrows them. It does not check reserved bits, a PML4E's PS among
@@ -1770,6 +1772,55 @@ mod tests {
             Err(MapError::OutOfMemory)
         );
         assert_eq!(small.used(), 2, "the PDPT stays");
+    }
+
+    /// TASKS item 197: `map` and `map_large` refuse a user page in the kernel half, before they
+    /// read or make a table, so the kernel's links there stay closed to user mode. A kernel page
+    /// there, and a user page in the lower half, still map.
+    #[test]
+    fn a_user_page_in_the_kernel_half_is_refused() {
+        let tables = arena(8);
+        let mut mem = TablePool::new(&tables, ARENA_BASE);
+        let mut space = AddressSpace::new(&mut mem).unwrap();
+        let user = Attributes {
+            user: true,
+            ..Attributes::kernel(Access::ReadWrite)
+        };
+        let low = 0xFFFF_8000_0000_0000;
+        space
+            .map(&mut mem, low, 0x5000, Attributes::kernel(Access::ReadWrite))
+            .unwrap();
+        let links: [u64; 3] = core::array::from_fn(|i| raw(&mem, &space, low, i as u32 + 1));
+        let used = mem.used();
+        assert_eq!(
+            space.map(&mut mem, low + PAGE, 0x6000, user),
+            Err(MapError::NonCanonical(low + PAGE))
+        );
+        assert_eq!(
+            space.map_large(&mut mem, low + LARGE_PAGE, 0x20_0000, user),
+            Err(MapError::NonCanonical(low + LARGE_PAGE))
+        );
+        let top = 0u64.wrapping_sub(PAGE);
+        assert_eq!(
+            space.map(&mut mem, top, 0x6000, user),
+            Err(MapError::NonCanonical(top))
+        );
+        assert_eq!(mem.used(), used, "no table made");
+        for (i, link) in links.iter().enumerate() {
+            assert_eq!(
+                raw(&mem, &space, low, i as u32 + 1),
+                *link,
+                "a link unchanged"
+            );
+            assert_eq!(link & USER, 0, "closed to user mode");
+        }
+        assert!(
+            space.translate(&mem, low + PAGE).is_none(),
+            "nothing mapped"
+        );
+        assert!(!space.translate(&mem, low).unwrap().user);
+        space.map(&mut mem, 0x40_0000, 0x6000, user).unwrap();
+        assert!(space.translate(&mem, 0x40_0000).unwrap().user);
     }
 
     #[test]
