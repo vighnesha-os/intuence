@@ -171,7 +171,11 @@ pub fn check_table(table: &[u8], expected: &[u8; 4]) -> Result<(), AcpiError> {
 /// What a refusal by `origins-acpi-tables` is, in this module's words: a header's signature, length
 /// or checksum as [`check_table`] gives them; anything else at its offset, through `entry` (a
 /// walk error, which leaves the next structure unlocated).
-fn refused(table: &[u8], e: origins_acpi_tables::Error, entry: fn(usize) -> AcpiError) -> AcpiError {
+fn refused(
+    table: &[u8],
+    e: origins_acpi_tables::Error,
+    entry: fn(usize) -> AcpiError,
+) -> AcpiError {
     let length = || u32::try_from(table.len()).unwrap_or(u32::MAX);
     match e.kind {
         ErrorKind::Signature { found } => AcpiError::Signature(found.0),

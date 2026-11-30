@@ -2084,7 +2084,10 @@ fn check_crumbs(
             "on the SPCR's UART the loader's line {first:?} should be followed by the line after the call, {CRUMBS:?} on its own, then the kernel's first line; it is followed by {next:?}"
         ));
     }
-    if let Some(early) = lines[..at].iter().find(|l| l.starts_with("origins-kernel:")) {
+    if let Some(early) = lines[..at]
+        .iter()
+        .find(|l| l.starts_with("origins-kernel:"))
+    {
         return Err(format!(
             "the SPCR's UART holds a kernel line before the loader's: {early:?}"
         ));

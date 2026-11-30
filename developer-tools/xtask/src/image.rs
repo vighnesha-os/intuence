@@ -540,8 +540,9 @@ pub(crate) fn pin_problems(listing: &str, pins: &BTreeMap<String, u64>) -> Vec<S
         return problems;
     }
     if pins.is_empty() {
-        problems
-            .push("the kernel carries no offset of `origins.core`: nothing to look for".to_string());
+        problems.push(
+            "the kernel carries no offset of `origins.core`: nothing to look for".to_string(),
+        );
     }
     let mut compared: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
     for instruction in &instructions {

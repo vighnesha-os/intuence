@@ -435,7 +435,11 @@ fn a_syscall_at_an_offset_the_kernels_table_does_not_hold_is_refused() {
         "{found:#?}"
     );
     let mut table = good.clone();
-    table.exports.get_mut("origins_kernel_clock_read").unwrap().0 += 4;
+    table
+        .exports
+        .get_mut("origins_kernel_clock_read")
+        .unwrap()
+        .0 += 4;
     let found = problems(&stubs, &functions, &table, &code);
     assert!(
         found
@@ -445,7 +449,11 @@ fn a_syscall_at_an_offset_the_kernels_table_does_not_hold_is_refused() {
     );
     // A version that is not the method's.
     let mut table = good.clone();
-    table.exports.get_mut("origins_kernel_memory_map").unwrap().1 = (0, 0);
+    table
+        .exports
+        .get_mut("origins_kernel_memory_map")
+        .unwrap()
+        .1 = (0, 0);
     let found = problems(&stubs, &functions, &table, &code);
     assert!(
         found.iter().any(|p| p.contains("arrived in 0.0")),
@@ -926,7 +934,8 @@ fn the_gate_refuses_a_really_linked_image_with_a_planted_fault() {
     let refused = gate_on(&byte).expect_err("a byte the disassembler cannot decode");
     // The pinned disassembler prints `<unknown>` for it: both rules speak.
     assert!(
-        refused.contains("origins_kernel_handle_close: the disassembler could not decode the bytes")
+        refused
+            .contains("origins_kernel_handle_close: the disassembler could not decode the bytes")
             && refused.contains("linked:   <unknown>; mov eax, 0x3; syscall; ret"),
         "{refused}"
     );

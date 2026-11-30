@@ -1730,7 +1730,11 @@ fn compare_block(
         }
         Load::Loaded => t.loads_agree = 1,
     }
-    let ours: BTreeMap<&str, u64> = origins.names.iter().map(|(p, k)| (p.as_str(), *k)).collect();
+    let ours: BTreeMap<&str, u64> = origins
+        .names
+        .iter()
+        .map(|(p, k)| (p.as_str(), *k))
+        .collect();
     let mut paths: Vec<&str> = ours.keys().copied().collect();
     paths.extend(acpi.names.keys().map(String::as_str));
     paths.sort_unstable();

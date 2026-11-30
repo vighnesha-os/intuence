@@ -10158,8 +10158,9 @@ mod pit_routed_tests {
         assert!(markers.iter().all(|m| !m.starts_with("xtask: the marker")));
         assert!(!markers.contains(&PIT_ROUTED));
         assert!(
-            markers
-                .contains(&"origins-kernel: I/O APIC: routing not proven: the 8254 is not counting")
+            markers.contains(
+                &"origins-kernel: I/O APIC: routing not proven: the 8254 is not counting"
+            )
         );
         let boot = "origins-kernel: I/O APIC: routing not proven: the 8254 is not counting on this machine (absent or gated), so there are no PIT interrupts to route\n";
         assert_eq!(counts_hold(boot, &markers), Ok(()));
@@ -11273,7 +11274,8 @@ origins-kernel: a long run 0xffffc00000000000123 is no address\n";
             .position(|m| m == "origins-kernel: virtio-net TX: ")
             .unwrap();
         assert_ne!(s.markers[at + 1], "; consistent true");
-        let boot = format!("{KVM_TX_UNFILLED}\norigins-kernel: virtio-net ping: x; consistent true");
+        let boot =
+            format!("{KVM_TX_UNFILLED}\norigins-kernel: virtio-net ping: x; consistent true");
         let window = [
             s.markers[at].as_str(),
             "origins-kernel: virtio-net ping: ",

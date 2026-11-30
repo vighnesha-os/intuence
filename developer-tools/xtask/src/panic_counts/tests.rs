@@ -240,7 +240,10 @@ fn a_finding_two_builds_report_counts_once() {
     counts.add(2, "origins-paging", finding(10, 12));
     counts.add(3, "origins-paging", finding(10, 12));
     counts.add(3, "origins-paging", finding(11, 12));
-    assert_eq!(counts.count("origins-paging", "clippy::indexing_slicing"), 2);
+    assert_eq!(
+        counts.count("origins-paging", "clippy::indexing_slicing"),
+        2
+    );
     // `t[i][j]`: the outer and the inner indexing start at one place and end at two.
     let mut nested = Counts::default();
     nested.add(

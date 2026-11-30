@@ -584,8 +584,9 @@ mod tests {
         let summary = read(&dir.join("boot.txt"));
         // The markers were looked for on the screen, so the missing one is the screen's.
         assert!(
-            summary
-                .contains("first marker missing from the screen's rows: \"origins-kernel: second\""),
+            summary.contains(
+                "first marker missing from the screen's rows: \"origins-kernel: second\""
+            ),
             "{summary}"
         );
 

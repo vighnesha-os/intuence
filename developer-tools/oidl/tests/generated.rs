@@ -565,7 +565,9 @@ fn the_c_headers_compile_under_every_standard_from_the_oldest_to_the_newest() {
         kernel.contains("ORIGINS_OIDL_ASSERT(offsetof(origins_kernel_read_sizes_t, handles) == 8")
     );
     // channel_read's handles are records, which C passes as the generated struct (ADR-0005 B3).
-    assert!(kernel.contains("origins_kernel_received_handle_t *handles, uint64_t handles_capacity"));
+    assert!(
+        kernel.contains("origins_kernel_received_handle_t *handles, uint64_t handles_capacity")
+    );
     // Booleans cross the C ABI as bytes (CLAUDE.md §10).
     let echo = &tree.files["c/origins/fixture/calls.h"];
     assert!(echo.contains("uint8_t e"), "{echo}");

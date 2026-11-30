@@ -20,7 +20,8 @@ pub const PANIC: &str = "origins-kernel: panic: ";
 /// Printed, without `core::fmt`, when the loader did not apply the image's relocations.
 /// Formatting needs relocated pointers (vtables and string tables), so this text is passed
 /// to `write_str` as it is.
-pub const RELOCATIONS_NOT_APPLIED: &str = "origins-kernel: invalid image: relocations not applied\n";
+pub const RELOCATIONS_NOT_APPLIED: &str =
+    "origins-kernel: invalid image: relocations not applied\n";
 
 /// Prints the banner and the boot-info summary. `_start` prints [`HALT_LINE`] last, after
 /// the CPU tables are loaded and exceptions are proven ([`write_halt`]).

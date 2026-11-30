@@ -975,7 +975,8 @@ mod tests {
             ring3::CORE_PACKAGE,
         );
         assert!(
-            message.contains("liborigins_core.so is still there after `cargo clean` of origins-core"),
+            message
+                .contains("liborigins_core.so is still there after `cargo clean` of origins-core"),
             "{message}"
         );
         let words = |target: &str, packages: &[&str]| -> Vec<String> {

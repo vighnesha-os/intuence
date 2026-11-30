@@ -254,7 +254,10 @@ pub(crate) fn bench_config() -> Result<Vec<String>> {
 /// The bench build's own entries: the flag, joined by Cargo to the remap and to
 /// `.cargo/config.toml`'s flags.
 fn bench_entries() -> Vec<String> {
-    entries_for(&[UEFI_TARGET, KERNEL_TARGET], r#"["--cfg","origins_bench"]"#)
+    entries_for(
+        &[UEFI_TARGET, KERNEL_TARGET],
+        r#"["--cfg","origins_bench"]"#,
+    )
 }
 
 /// [`image_config`] and, for the UEFI target only, `--cfg origins_bench` and `--cfg

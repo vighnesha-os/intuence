@@ -590,7 +590,8 @@ fn direct_target(operands: &str) -> Option<u64> {
 /// and the `stackdepth` rules), which the normal and bench loaders do not hold: its frames, the
 /// calibration's 64 KiB among them, are left out of the chain.
 fn is_measurement(mangled: &str) -> bool {
-    mangled.contains("12origins_boot7measure") || mangled.contains("17origins_boot_uefi10stackdepth")
+    mangled.contains("12origins_boot7measure")
+        || mangled.contains("17origins_boot_uefi10stackdepth")
 }
 
 /// Whether the function named `mangled` is a stack probe: it walks down a frame its caller is

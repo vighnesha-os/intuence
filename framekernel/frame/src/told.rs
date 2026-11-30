@@ -29,7 +29,9 @@ impl core::fmt::Display for Shown {
 mod tests {
     use super::*;
     use alloc::string::ToString;
-    use origins_paging::layout::{Bases, DIRECT_MAP_WINDOW, KERNEL_WINDOW, stack_region_base, tell};
+    use origins_paging::layout::{
+        Bases, DIRECT_MAP_WINDOW, KERNEL_WINDOW, stack_region_base, tell,
+    };
 
     /// As printed: an offset and its window's name, above or below the base, and never a base;
     /// an address in no sliding window as itself.

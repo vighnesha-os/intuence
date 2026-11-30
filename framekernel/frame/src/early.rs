@@ -638,7 +638,10 @@ fn prove_protections(com1: &mut dyn Write, info: &BootInfo, segments: &[KernelSe
         first(SEGMENT_EXECUTE, SEGMENT_WRITE),
         first(0, SEGMENT_WRITE | SEGMENT_EXECUTE),
     ) else {
-        let _ = writeln!(com1, "origins-kernel: no code or read-only segment to probe");
+        let _ = writeln!(
+            com1,
+            "origins-kernel: no code or read-only segment to probe"
+        );
         return false;
     };
     let read = |addr: u64| {

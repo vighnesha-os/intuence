@@ -184,8 +184,9 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, String> {
         parse_semver(v).map_err(|e| format!("origins-version.toml:{line}: version {v:?}: {e}"))?;
     let (build, _) = integer("release", "build")?;
     let (svn, line) = integer("release", "security-version")?;
-    let security_version = u32::try_from(svn)
-        .map_err(|_| format!("origins-version.toml:{line}: security-version must fit in 32 bits"))?;
+    let security_version = u32::try_from(svn).map_err(|_| {
+        format!("origins-version.toml:{line}: security-version must fit in 32 bits")
+    })?;
     let (f, line) = string("compatibility", "onbf-format")?;
     let onbf_format = parse_major_minor(f)
         .map_err(|e| format!("origins-version.toml:{line}: onbf-format {f:?}: {e}"))?;
