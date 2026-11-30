@@ -41,11 +41,11 @@ fn fails(i: &mut Interp, path: &str, kind: ErrorKind) {
 }
 
 /// One case: a block and what must hold after it is loaded.
-struct Case {
-    name: &'static str,
-    width: IntegerWidth,
-    body: Vec<B>,
-    check: fn(&mut Interp),
+pub(crate) struct Case {
+    pub(crate) name: &'static str,
+    pub(crate) width: IntegerWidth,
+    pub(crate) body: Vec<B>,
+    pub(crate) check: fn(&mut Interp),
 }
 
 fn case(name: &'static str, body: Vec<B>, check: fn(&mut Interp)) -> Case {
@@ -66,7 +66,7 @@ fn case32(name: &'static str, body: Vec<B>, check: fn(&mut Interp)) -> Case {
     }
 }
 
-fn corpus() -> Vec<Case> {
+pub(crate) fn corpus() -> Vec<Case> {
     vec![
         case(
             "constants",

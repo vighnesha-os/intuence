@@ -254,6 +254,7 @@ dependencies = [
  "onbf-merkle",
  "onbf-nversion",
  "onbf-pack",
+ "origin-aml",
  "origin-boot-info",
  "origin-crypto",
  "origin-test-reserved-memory",
