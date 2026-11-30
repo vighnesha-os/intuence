@@ -8895,6 +8895,148 @@ No person has reviewed it.
 | Performance constraints | No kernel path changes: the tick and switch paths' static counts are unchanged |
 | Acceptance | The kick case passes on every `boot-matrix` machine; C207-1 and C207-2 caught; C207-3 reported; the gates clean; one independent AI review, answered. Met except "C207-1 and C207-2 caught": neither was caught by the case's verdict, recorded as run under the ruling (c), with TASKS item 213 for the verdict. No person has reviewed it |
 
+
+### 208. The published word stale after a yield: part 1, the counter (TASKS item 203's finding, Q4; ADR-0020 S7, S7.3; ADR-0018 V1, V3)
+
+Built by lane A of batch 13 on `claude/b13-lane-a-t208`, cut from TASKS item 207's cleared tip `70e41bc8` (the ruling Q6), on 2026-11-30. The coordinating session ruled:
+- the contract (`t208-contract.md` in the coordination notes), Q1 to Q7 (`t208-rulings.md`);
+- the independent review's answers, Q1 to Q3 on it, with its acceptance of the two departures below;
+- C208-1's result, after the turn ("Ruling on C208-1, after the turn at `0e519f04`").
+
+One item, two hand-overs (the ruling Q7). This is part 1's. Part 2 measures ways 2 and 2b in scratch exports and brings the figures to the coordinating session; the design it chooses, if any, is the second hand-over. If neither way is taken, this entry gains the figures and the reason, and the item closes with part 1.
+
+No person has reviewed it.
+
+**Why.** A queue publishes its word at its balanced ticks, its reschedule upcalls, the wake-ups and spawns made ready there, a look under its lock that took nothing, and a move. It does not publish at a yield, a sleep, a block or an exit. So until its next publication its word can say that a cold thread waits when that thread has been switched in (TASKS item 203's finding: CPU 0's boot flow yields to the thread its tick judged cold), or show a waiting count, a load or a lightest weight the queue no longer has. ADR-0020 S7 allows that: "a stale read only picks a worse candidate". What was not known is how often a look under the locks takes nothing because of it, against the reasons already counted. TASKS item 99's note puts the periodic pull's looks that take nothing at 53 to 67 % on 65 and 67 processors.
+
+**Part 1: the counter** (`a833ac6c`; the review's answers in `0e519f04`). Report only: no thread's or processor's choice reads it.
+- **Where it counts.** At each look under both locks that took nothing: the periodic pull in `periodic_look`, the idle pull at `pull_from`'s two `return Pull::Nothing` points that follow a look. The source's lock is held, and every publication of its word is made under that lock.
+- **What counts as stale.** The word as it stands under the lock would have drawn the look, and the word the queue would publish now does not:
+  - the periodic pull: S7.3's rule (`balance::periodic_stale`: a surplus and `worth_a_look`), against the puller's load and capacity the choice itself used (the review's R208-3);
+  - the idle pull: a surplus (`balance::idle_stale`).
+  - The word compared is the word under the lock. One the source republished between the choice and the lock is read in its new form, so such a look goes uncounted: **the count is a lower bound** (R208-7).
+- **Why, from the source's own state** (`RunQueue::left_since_mark`). At each balanced tick, `mark` stores one word (`Balancing::mark_current`): the slot that ran (bits 0 to 7), the queue's switches (low 16 bits, 8 to 23) and ticks (low 16 bits, 24 to 39), and the slot's generation (low 24 bits, 40 to 63). The classifier checks, in this order, and the bins follow the order of the checks, not the order things happened (R208-5):
+  1. no mark, or none from the queue's last tick: **no mark from its last tick**;
+  2. no switch since the mark: **its runner not having left**, so another processor changed the queue (as `sched::migrate` does, which publishes neither queue);
+  3. the slot free, or another generation in it: **after an exit or a move away**;
+  4. its pass charged: **after a yield**;
+  5. in `ran`: **after a block, a sleep or a wake-up's preemption**;
+  6. none of these after a switch: no mark (otherwise unreachable; R208-10).
+  - **The aliasing limit.** The low bits wrap only after 65,536 ticks or switches between a mark and a look. A mark exactly a multiple of 65,536 ticks old reads as made at the last tick, and one exactly a multiple of 65,536 switches old reads as its runner not having left.
+- **Five bins, refining the ruled four** (the ruling Q2 on the review). The contract's "other" splits into "its runner not having left" and "no mark from its last tick", so that `migrate`'s cases are no longer mixed with marks too old to tell by. Before the review's answers an upcall that preempted nothing put a runner that never left in the block bin (R208-1), and a mark from before a stretch with no balanced thread could name a context long gone (R208-2). The switches and ticks in the word answer both.
+- **R1's mechanism.** The periodic line also counts the pass-overs replaced by a look at another level that moved nothing (`PassOver::replaced_by`), whether or not the wider level was due (R208-4).
+- **The lines.** Both "looks that took nothing" gain the five bins: "of them, the source's word stale under its lock: after a yield N, after a block, a sleep or a wake-up's preemption N, after an exit or a move away N, with what ran at its last tick not having left N, with no mark from its last tick N". The periodic line also gains "pass-overs replaced by a look at another level that moved nothing N".
+- **Host tests** (`runqueue.rs` and `balance.rs`): one for each of the classifier's five rules, each failing alone without its rule (the controls below); the periodic and idle stale rules, the periodic one with a word with no surplus, a look that crosses a node, and a capacity other than 1024 (R208-8); the replacement rule.
+
+**The two departures from the contract,** both report or test only, accepted by the coordinating session's ruling on the review:
+1. **The counts are reported again after the last proof** (`sched.rs`). The migration proofs print them before the balancing proof runs, so no line covered "each held two", where most periodic looks are made. "counts since boot" now appears three times a boot. `git grep` finds no reader of it in `developer-tools/` or `tests/`, and `boot-test` and `boot-matrix` passed with it (below). Since that put part 1 in `sched.rs`, `last_tick_here`'s documentation nit from 207's clearance is fixed in `a833ac6c`, as ruled.
+2. **C208-3's plant.** A spawn onto a busy processor cannot leave its word overstating the queue, since a spawn only adds to it, so the contract's plant could not reach "other". The plant removes instead the idle pull's publication of its source after a move, which leaves the source's runner where it was. The contract's host test for a spawn became the test for a runner that has not left.
+
+**Cost** (the ruling Q3: report wiring, no ledger row; `cost-gate` asked for none).
+- **The switch path:** nothing is edited. `Balancing` grows by one word, which moves the fields a switch reads by eight bytes (R208-9; the B1 pairs below).
+- **The tick path:** at a balanced tick's mark, four values it has in hand packed into one word, and one store; at a periodic tick with a pass-over set, a compare of levels.
+- **The look path:** on a look that took nothing only, under the locks the look holds already, the published word's comparison and the classifier's few loads. The word the queue would publish now is computed once, for the comparison and for the publication that follows (R208-6).
+- **The static counts,** base `70e41bc8` against the tip, by `llvm-objdump` of the release kernels with addresses masked, as (instructions, calls, locked instructions):
+  - `cpu::resume` and `cpu::dispatch` are identical.
+  - `on_yield`, `on_block`, `on_sleep`, `on_reschedule`, `on_exit`, `wake`, `RunQueue::switch`, `RunQueue::floor` and `reap` are the base's instructions, with only their constants different once `llvm-objdump`'s comments are dropped. The per-processor queue's stride is 8 bytes larger, and the fields after `Balancing` lie 8 bytes further on.
+  - `tick_balanced`: (294, 3, 1) to (311, 3, 1), the mark's packing. `on_tick`: (607, 27, 5) to (623, 27, 5), the levels' compare.
+  - `periodic_look`: (858, 33, 18) to (893, 36, 19). `pull_from`: (482, 17, 22) to (533, 21, 20). In the source their additions are on a look that took nothing (the review's verdicts (b) and (f)). The compiled code is not traced instruction by instruction, and why `pull_from` has two locked instructions fewer is not explained.
+  - `mark`, `periodic` and `count_stale` are inlined in both images.
+
+**Gates.** Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power, in one turn of the machine at `0e519f04` (10:49 to 11:53 UTC, 2026-11-30; the ruling Q3 on the review).
+- `check` passed (to 11:05), its quick gates among them; then `boot-test` (11:06) and `boot-matrix` (11:42), each at its first run, with no rerun allowance. `target/xtask/failed-boots` was absent after each step and at the end.
+- **`boot-matrix`:** 49 kernel boots, each machine's verdict the one it expects. Each boot reports the counts three times: 147 lines of each pull's.
+- **Before the turn,** a dry run built every export (the base and eleven plants) and passed it through both Clippy runs, not only rustfmt (207's lesson). In the turn, each export was built and linted again before any boot. All passed.
+- A turn queued at `a833ac6c` was stopped by its process group, under the ruling on the review, since it would have measured code about to change. No child was left, and nothing of it is used here.
+
+**Controls.** Plants in exports, never committed. Each compiled and passed both Clippy runs.
+- **The host controls** (the ruling Q5): eight, one for each rule. Each ran `cargo test -p framekernel --lib -- runqueue:: balance::` under the turn, and each run showed "92 passed; 1 failed", that one being exactly its named test by full path:
+
+| Control | Planted | Its one failed test |
+|---|---|---|
+| h1 | `left_since_mark` without its yield rule | `runqueue::tests::a_runner_that_yielded_since_the_mark_is_named_so` |
+| h2 | without its block rule | `runqueue::tests::a_runner_that_blocked_or_slept_since_the_mark_is_named_so` |
+| h3 | without its gone rule | `runqueue::tests::a_runner_that_exited_or_moved_away_since_the_mark_is_named_gone` |
+| h4 | without its no-mark rule (none, or not from the last tick) | `runqueue::tests::a_queue_with_no_mark_from_its_last_tick_is_named_unmarked` |
+| h8 | without its no-switch rule (R208-1) | `runqueue::tests::a_runner_that_has_not_left_is_named_stayed` |
+| h5 | `periodic_stale` not asking the word now | `balance::tests::a_periodic_look_drawn_by_a_word_gone_stale_is_counted` |
+| h6 | `idle_stale` asking the opposite of the word now | `balance::tests::an_idle_look_drawn_by_a_word_gone_stale_is_counted` |
+| h7 | `replaced_by` counting a look that moved one | `balance::tests::a_pass_over_replaced_by_a_look_at_another_level_is_counted` |
+
+- **The boot controls,** two boots each through `boot-test`'s `kernel boot`. C208-1 and C208-2 ran on the two-package machine (`ORIGIN_QEMU_TOPOLOGY=packages`, the AMD IOMMU, `max,vendor=GenuineIntel`, 8 processors) and C208-3 on the default machine (2 processors). In C208-1 and C208-2, each case's "the periodic pull meanwhile" line also printed the periodic pull's counts since the boot, so that the plant is counted on the line of the case it acts in. Figures are each boot's last report, unless a case is named:
+
+| Control | Planted | Boot 1 | Boot 2 |
+|---|---|---|---|
+| C208-1 | The pass-over's store removed (C203-4's plant) | "each held two" reached after **13,504 ms**. In that case the periodic pull's looks that took nothing were **85, of them 84 stale after a yield**. "Three and two" added 194 more, none stale. Periodic by the end: 291, of them 84 after a yield | "each held two" reached after **399 ms**, with 2 looks that took nothing, none stale. "Three and two" added 194, none stale. By the end: 197, none stale |
+| C208-2 | C208-1, and the queue's word republished after a yield, a sleep and a block where it still holds a balanced thread (way 2's form, as a measurement only) | "each held two" after 280 ms. Periodic: 207 looks that took nothing, none stale. Idle: 8,677, of them after a yield 82 | after 200 ms. Periodic: 239, none stale. Idle: 8,095, of them after a yield 92 |
+| C208-3 | The idle pull's publication of its source after a move removed | Idle: 247 looks that took nothing, of them with the runner not having left **14** | Idle: 260, with the runner not having left **15** |
+
+**What the controls show** (the coordinating session's ruling on C208-1).
+- **C208-1** is for the yield bin on a real stall.
+  - Boot 1 shows it: 84 of the case's 85 looks that took nothing were named "after a yield", near TASKS item 203's finding of 188 of 191.
+  - Boot 2 is the plant not reaching its path, not the counter failing.
+  - Host control h1 carries the yield bin deterministically. The boot control is supplementary.
+  - **The contract's "each held two not reached in 30 s"** was not met in either boot. Its reason is unproven. The kernel changed in two places since TASKS item 203's records (`9e4bdd83`): TASKS item 207, in `balance_proof.rs`, `runqueue.rs` and `sched.rs`; and this item's counter, its mark's word and `Balancing` 8 bytes larger. Either could move the timing of CPU 0's yield. Neither is chosen.
+  - `### 203.` is left as run: C203-4's "not reached in 30 s" was true at its commit. This entry records what the same plant did at `0e519f04`.
+- **C208-2 shows less than the contract expected.**
+  - Its periodic yield bin of 0 in both boots does not set it apart, since C208-1's boot 2 was 0 too.
+  - Its evidence is the idle line. The yield bin fell from 329 and 373 under C208-1 (225 to 373 over all three reports) to 82 and 92 under C208-2 (80 to 92), in both boots. That is partial: the plant republishes only where the queue still holds a balanced thread, so it does not show that republishing after a yield removes the bin.
+  - Nothing in part 1 rests on C208-2. Part 2 measures ways 2 and 2b directly.
+- **C208-3** reaches "its runner not having left": 14 and 15 on the idle line, against 0 in the four unplanted boots of the tip on the same machine (`boot-test`'s and the three B1 boots below).
+- No more C208-1 boots are made in this item. If part 2 needs the periodic pull's stall reproduced, part 2's contract proposes a deterministic plant, and the coordinating session rules on it then.
+
+**The figures at the tip** (`boot-matrix`'s 49 kernel boots, the pass-over in place; each boot's last report). A trend under QEMU's software processor, judging nothing.
+- **The periodic pull:** stale on at most 3 % of its looks that took nothing in every boot, all of those after a yield.
+  - The worst was 3 of 110, on the SMT machine. The two-package machine had 1 of 106, and the 65- and 67-processor boots 1 of 83, 0 of 89 and 0 of 114.
+  - The 3-processor machines' 100 looks that took nothing each had none stale.
+- **The idle pull:**
+  - 2 processors: 28 to 57 % stale, most 45 to 57 %, about 200 looks that took nothing a boot (34 boots: the matrix's two and `boot-matrix`'s other runs);
+  - 3 processors: 59 to 75 % (4 boots);
+  - 4 processors: 9.9 and 9.7 % (237 of 2,387 and 230 of 2,370);
+  - the 8-processor machines: 5.8 and 5.9 %;
+  - 65 and 67 processors: 0.5 to 0.6 %.
+  - Mostly after a yield. The two-package machine's 519 split as after a yield 357, a block, a sleep or a preemption 27, an exit or a move 23, the runner not having left 12, no mark 100.
+- **"Pass-overs replaced by a look at another level that moved nothing":** 0 in every boot. (B)'s condition, above 0 in two boots (the ruling Q2), is not met at the tip.
+- **Against the ruling Q2's threshold,** 10 % of a pull's looks that took nothing, crossed in a second boot too:
+  - the periodic pull stays far under it in every boot;
+  - the idle pull crosses it in every boot of two or three processors, and stays under it from four.
+  - Part 2 brings what follows from that to the coordinating session.
+
+**B1 in pairs** (the review's R208-9; the ruling Q3 on it): `70e41bc8` against the tip, alternating, six boots of `kernel boot` on the default machine, the base from its export and the tip from the tree.
+
+| Pair | Build | B1, TSC cycles per context switch | Wait-queue ping-pong, each round trip | IPC round trip |
+|---|---|---|---|---|
+| 1 | base | 1,695 | 27 µs | 82,858 ns |
+| 2 | tip | 1,688 | 25 µs | 67,385 ns |
+| 3 | tip | 1,833 | 24 µs | 80,353 ns |
+| 4 | base | 1,814 | 24 µs | 75,597 ns |
+| 5 | base | 1,696 | 29 µs | 70,312 ns |
+| 6 | tip | 1,696 | 25 µs | 68,790 ns |
+
+- **B1 stands.** The tip's median, 1,696, is inside the base's spread of 1,695 to 1,814, so the ruled stop for R208-9 did not fire, and `Balancing`'s 8 bytes need no ledger row.
+- The ping-pong and the IPC round trip are figures only: three boots under QEMU's software processor support no claim that the tip is faster or slower.
+
+**Review.** One AI reviewer, independent of the author and given the code and the properties, not the author's argument (`docs/engineering/REVIEW_T208_2026-11-30.md`). It read `70e41bc8..a833ac6c` through git, ran nothing and did not open xtask's `main.rs`. No person has reviewed it.
+- **What it found sound:** report only; the word read under the source's lock before `publish`; the idle pull counting only at its two `Nothing` returns; the replacement test as specified; each test failing alone under its rule's removal; no overflow; no `unsafe`, no new lock, no double count.
+- **Findings:** one bug in the figures (R208-1), three minor (R208-2 to R208-4) and six nits, each answered in `0e519f04`.
+
+**Limits.**
+- **The count is a lower bound** (R208-7), and the aliasing limit above.
+- **The bins name how the mark's runner left, not why the word was stale.** A runner that left more than once is binned by the first check it meets.
+- **C208-1 reached its path in one boot of two,** and its 30 s stall was not seen. Why the stall now ends sooner is unproven (above).
+- **C208-2 is partial:** it republishes only on queues that still hold a balanced thread.
+- **QEMU's software processor only,** on the development Mac. CI's real-processor jobs will give the same lines later.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 208 (part 1) |
+| Objective | Count the looks under the locks that took nothing because the source's published word was stale, by how the source's runner left, so that part 2 can decide on ways 2, 2b and (B) from figures |
+| Source ownership | `framekernel/src/runqueue.rs` (`Balancing::mark_current`, `runner_word`, `field`, `Left`, `left_since_mark`, `mark`, the host tests), `framekernel/src/balance.rs` (`periodic_stale`, `idle_stale`, `PassOver::replaced_by`, the host tests), `framekernel/src/sched/pull.rs` (`count_stale`, `Stale`, the stale bins and the replacement count on both pulls' lines, `periodic_look`'s inputs, `publish_as`, the module documentation), `framekernel/src/sched.rs` (the report after the last proof, `last_tick_here`'s documentation), and the records named in the records' commit |
+| Architecture contract | ADR-0020 S7 and S7.3; ADR-0018 V1 and V3. No ABI or format change |
+| Security invariants | Unchanged: report counters only; no new lock, message or capability; no `unsafe` |
+| Performance constraints | Nothing on the switch path; the tick path's mark one packed store; the look path's work only on a look that took nothing. Shown by the static counts and B1 in pairs |
+| Acceptance | The counter's lines on every `boot-matrix` machine; each classifier rule caught by exactly its host test; C208-1 to C208-3 run, two boots each; B1 inside the base's spread; the gates clean; one independent AI review, answered. Met, with C208-1 reaching its path in one boot of two and C208-2 partial, recorded as run under the coordinating session's ruling. No person has reviewed it |
+
 ### 153, the device parsers. The kernel's parsers of what a device hands it, fuzzed through the kernel library's host build (CLAUDE.md §72; rows S72-05 and S73-12)
 
 Built by batch 12's lane D on `claude/b12-lane-d-t153-devices`. It was cut at `10c4ab99057e4b3b6794cd0640c01f5b2b54d7d3`, the crates part's cleared tip. It is the second piece of this item's line: "PCIe capability lists, NVMe's Identify data and completions, and the virtio network device's descriptors".
