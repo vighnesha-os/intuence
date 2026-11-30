@@ -33,9 +33,10 @@ server "at the end of the billing cycle"). So keep the Mac plugged in, its lid o
 until `status` shows the server deleted.
 
 The API token is read from `~/.config/origins-bench/latitude.token`, which must be mode 0600. It
-is sent only to https://api.latitude.sh and never printed. Raw dumps from the machine (ACPI
-tables, `dmesg`, `lspci`) stay under `~/.local/state/origins-bench/`, outside the repository: they
-are the board maker's data and carry serial numbers and addresses.
+is sent only to https://api.latitude.sh and never printed. While a directory from before the
+product was renamed exists, the tool refuses to start (TASKS item 215). Raw dumps from the
+machine (ACPI tables, `dmesg`, `lspci`) stay under `~/.local/state/origins-bench/`, outside the
+repository: they are the board maker's data and carry serial numbers and addresses.
 
 Commands:
   preflight                  read-only: projects, prices and stock per site, servers, keys
@@ -76,6 +77,11 @@ TOKEN = CONFIG / "latitude.token"
 KEY = CONFIG / "id_ed25519"
 STATE = Path.home() / ".local" / "state" / "origins-bench"
 LEDGER = STATE / "ledger.json"
+# The directories this tool used before the product's name became ORIGINS (TASKS item 215). The
+# tool never moves them: while either exists it refuses to read the token, the ledger or the key,
+# so that a second ledger can never split what the spend cap counts (decision item 225).
+OLD_CONFIG = Path.home() / ".config" / "origin-bench"
+OLD_STATE = Path.home() / ".local" / "state" / "origin-bench"
 HOST_PREFIX = "origins-bench-"
 # The plans this tool may rent, and why (the plan's section 3).
 PLANS = {"m4-metal-small": "EPYC 4244P, Zen 4", "f4-metal-large": "EPYC 9275F, Zen 5"}
@@ -113,6 +119,22 @@ def stamp(t=None):
     return datetime.fromtimestamp(t or now(), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def refuse_old_directories():
+    """Stops before the token, the ledger or the key is read while a directory from before the
+    rename exists, naming each move. Where the new directory exists too, it asks for a merge by
+    hand: the spend cap counts only the new ledger."""
+    found = [(old, new) for old, new in ((OLD_CONFIG, CONFIG), (OLD_STATE, STATE)) if old.exists()]
+    if not found:
+        return
+    steps = [
+        f"both {old} and {new} exist: merge {old} into {new} by hand, then remove {old}"
+        if new.exists() else f"move {old} to {new}"
+        for old, new in found
+    ]
+    die("the bench's directories were renamed with the product (TASKS item 215), and nothing was "
+        f"read: {'; '.join(steps)}. The spend cap counts only {LEDGER}.")
+
+
 def private_dir(path):
     path.mkdir(parents=True, exist_ok=True)
     path.chmod(0o700)
@@ -123,6 +145,7 @@ def private_dir(path):
 
 
 def token():
+    refuse_old_directories()
     try:
         info = TOKEN.stat()
     except FileNotFoundError:
@@ -259,6 +282,7 @@ def delete_server(server_id):
 
 
 def ledger():
+    refuse_old_directories()
     if LEDGER.exists():
         return json.loads(LEDGER.read_text())
     return {"rentals": []}
@@ -268,6 +292,7 @@ def ledger():
 def ledger_for_update():
     """The ledger under an exclusive lock, written back when the block ends without an error.
     The rental and its watchdog both write it."""
+    refuse_old_directories()
     private_dir(STATE)
     with open(STATE / "ledger.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -292,6 +317,11 @@ def worst_case(rental):
     else:
         end = max(rental["deadline"], now()) + MARGIN_MINUTES * 60
     return clock_hours(rental["deployed_at"], end) * rental["usd_per_hour"]
+
+
+def spent_so_far(book):
+    """What the ledger's rentals may have cost at worst: what the spend cap counts."""
+    return sum(worst_case(r) for r in book["rentals"])
 
 
 def planned_worst_case(max_minutes, usd_per_hour):
@@ -366,6 +396,7 @@ def confirm_deleted(key, result, by):
 
 
 def ensure_key(project):
+    refuse_old_directories()
     private_dir(CONFIG)
     if not KEY.exists():
         subprocess.run(
@@ -509,7 +540,7 @@ def cmd_preflight(args):
         a = s["attributes"]
         print(f"  {s['id']} {a.get('hostname')} {a.get('status')}")
     book = ledger()
-    spent = sum(worst_case(r) for r in book["rentals"])
+    spent = spent_so_far(book)
     print(f"ledger: {len(book['rentals'])} rentals, worst case ${spent:.2f} of the ${args.cap_usd:.2f} cap")
 
 
@@ -646,7 +677,7 @@ def rent(args, kind, work, check=None):
     if not found:
         die(f"{args.plan} is not in stock{' at ' + args.site if args.site else ''}")
     hour, site, instant = found[0]
-    spent = sum(worst_case(r) for r in ledger()["rentals"])
+    spent = spent_so_far(ledger())
     this = planned_worst_case(args.max_minutes, hour)
     print(f"would rent {args.plan} ({PLANS[args.plan]}) at {site}, ${hour:.2f}/h, hourly billing, "
           f"{'instant deploy' if instant else 'standard deploy'}; deleted within {args.max_minutes} "

@@ -275,6 +275,25 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
+    // The bench tool names those directories too, to refuse to start while either exists (TASKS
+    // item 215): two lines of its own, which no run before it held; they share the name above, so
+    // a run on a tree before them finds the name used.
+    Keep {
+        name: "the bench's data, where it was written and still is (ruling Q6)",
+        scope: Scope::Form {
+            text: "OLD_CONFIG = Path.home() / \".config\" / \"origin-bench\"",
+            files: &["developer-tools/bench/latitude.py"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the bench's data, where it was written and still is (ruling Q6)",
+        scope: Scope::Form {
+            text: "OLD_STATE = Path.home() / \".local\" / \"state\" / \"origin-bench\"",
+            files: &["developer-tools/bench/latitude.py"],
+            end: End::Any,
+        },
+    },
     // The PS/2 test types its sentence from a table of keys, which the rename leaves alone, so
     // the record of what it types keeps the old spelling.
     Keep {

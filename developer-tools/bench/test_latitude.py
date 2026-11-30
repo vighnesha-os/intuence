@@ -1337,5 +1337,69 @@ class Guards(unittest.TestCase):
         self.assertFalse(self.lat.update_rental("no-such-rental", x=1))
 
 
+
+class OldDirectories(unittest.TestCase):
+    """TASKS item 215: the bench refuses to start while a directory from before the product's
+    rename exists, so that two ledgers can never split the spend the cap counts (decision item
+    225). Every test runs under a temporary HOME and sends nothing."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.lat = load(self.home)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def refused(self, call):
+        """The message `call` stops with; it must stop."""
+        err = io.StringIO()
+        with mock.patch.object(sys, "stderr", err), self.assertRaises(SystemExit):
+            call()
+        return err.getvalue()
+
+    def nothing_leaves(self):
+        """Nothing may reach the network or make a key, even if the check were gone."""
+        stop = AssertionError("reached past the check")
+        return (mock.patch.object(self.lat, "api", side_effect=stop),
+                mock.patch.object(self.lat.subprocess, "run", side_effect=stop))
+
+    def test_an_old_config_directory_stops_the_token_and_the_key(self):
+        self.lat.OLD_CONFIG.mkdir(parents=True)
+        api, run = self.nothing_leaves()
+        with api, run:
+            for call in (self.lat.token, lambda: self.lat.ensure_key("project")):
+                message = self.refused(call)
+                self.assertIn(f"move {self.lat.OLD_CONFIG} to {self.lat.CONFIG}", message)
+        self.assertFalse(self.lat.CONFIG.exists())
+
+    def test_an_old_state_directory_stops_the_ledger(self):
+        self.lat.OLD_STATE.mkdir(parents=True)
+        for call in (self.lat.ledger, lambda: self.lat.ledger_for_update().__enter__()):
+            message = self.refused(call)
+            self.assertIn(f"move {self.lat.OLD_STATE} to {self.lat.STATE}", message)
+            self.assertIn(f"The spend cap counts only {self.lat.LEDGER}.", message)
+        self.assertFalse(self.lat.STATE.exists())
+
+    def test_old_and_new_directories_together_are_refused_with_a_merge(self):
+        for old, new in ((self.lat.OLD_CONFIG, self.lat.CONFIG), (self.lat.OLD_STATE, self.lat.STATE)):
+            old.mkdir(parents=True)
+            new.mkdir(parents=True)
+        message = self.refused(self.lat.ledger)
+        for old, new in ((self.lat.OLD_CONFIG, self.lat.CONFIG), (self.lat.OLD_STATE, self.lat.STATE)):
+            self.assertIn(f"both {old} and {new} exist: merge {old} into {new} by hand", message)
+        self.assertIn(f"The spend cap counts only {self.lat.LEDGER}.", message)
+
+    def test_after_the_move_the_cap_counts_the_moved_ledger(self):
+        # Eight rentals of one clock hour at $0.81: the $6.48 the bench has spent.
+        start = 3600 * 500000 + 10
+        rentals = [{"deployed_at": start, "deleted_at": start + 60, "deadline": start + 60,
+                    "usd_per_hour": 0.81} for _ in range(8)]
+        self.lat.OLD_STATE.mkdir(parents=True)
+        (self.lat.OLD_STATE / "ledger.json").write_text(json.dumps({"rentals": rentals}))
+        self.refused(self.lat.ledger)
+        self.lat.OLD_STATE.rename(self.lat.STATE)
+        self.assertAlmostEqual(self.lat.spent_so_far(self.lat.ledger()), 6.48, places=9)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -191,6 +191,10 @@ fn the_kept_forms_stay() {
             "docs/research/2026-11-20-rental-b-findings.md",
             "under the owner's `~/.local/state/origin-bench/`.",
         ),
+        (
+            "developer-tools/bench/latitude.py",
+            "OLD_STATE = Path.home() / \".local\" / \"state\" / \"origin-bench\"",
+        ),
         ("docs/a.md", "the system-call origin before it"),
         (
             "boot/uefi/src/bench.rs",
