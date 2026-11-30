@@ -306,16 +306,16 @@ Extension keys (≥ 1000) are not rendered, on either side.
 
 Without a RELOCS section, the line is `relocs none`. With a compressed RELOCS section, it is `relocs unchecked`.
 
-ONBF names the encoding only as "RELR-style": "an address word followed by bitmap words that cover the next 63 slots" (§6.1), in "the greedy SHT_RELR encoding" (P7). Errata A24 (owner item 400) decides what ONBF does not state, with P5 and P7 binding readers:
+ONBF names the encoding only as "RELR-style": "an address word followed by bitmap words that cover the next 63 slots" (§6.1), in "the greedy SHT_RELR encoding" (P7). Errata A24 (owner items 400 and 426) decides what ONBF does not state, with P5 and P7 binding readers. Item 426 words A24's greedy example as R5's rule below:
 
 - R1. The content is a sequence of le64 words, so `content_size` is a multiple of 8.
 - R2. **Words.** A word with bit 0 clear is an *address*: a slot at that RVA. The next base is the address + 8. A word with bit 0 set is a *bitmap*: each set bit `k` of 1–63 is a slot at `base + 8 × (k − 1)`, and the next base is `base + 8 × 63`. The first word is an address.
 - R3. **Address words** are multiples of 8. All arithmetic is checked; an overflow is refused.
 - R4. **Slots strictly ascend** (P5). An address word after the first is at least the running base.
-- R5. **Greedy (P7),** after an address word or a bitmap word alike, as ruled for TASKS item 191 (Q2). With R4 this accepts exactly the greedy encoder's output:
+- R5. **Greedy (P7),** after an address word or a bitmap word alike, as ruled for TASKS item 191 (Q2) and as A24 words it since owner item 426. With R4 this accepts exactly the greedy encoder's output:
   - No bitmap word is empty (exactly 1).
   - An address word after the first is at least the running base + 8 × 63, so that no bitmap could have covered it.
-- R6. **Targets (§6.1; errata A24, owner item 400).** Every slot's eight bytes lie inside the file-backed bytes, `[mem_offset, mem_offset + content_size)`, of one SEGMENT with WRITE (RW, with or without RELRO), as A4 reads `entry`. A slot in the zero-filled tail up to `mem_size`, or one crossing `content_size`, is refused. Its 8-byte alignment follows from R2 and R3. Until TASKS item 191 the tail was allowed.
+- R6. **Targets (§6.1; errata A24, owner items 400 and 426).** Every slot's eight bytes lie inside the file-backed bytes, `[mem_offset, mem_offset + content_size)`, of one SEGMENT with WRITE (RW, with or without RELRO), as A4 reads `entry`. A slot in the zero-filled tail up to `mem_size`, or one crossing `content_size`, is refused. Its 8-byte alignment follows from R2 and R3. Until TASKS item 191 the tail was allowed.
 
 Rendered: `relocs ok slots=<count> slots_sha256=<sha256 of every slot RVA as le64, in ascending order>`.
 
