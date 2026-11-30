@@ -8895,7 +8895,6 @@ No person has reviewed it.
 | Performance constraints | No kernel path changes: the tick and switch paths' static counts are unchanged |
 | Acceptance | The kick case passes on every `boot-matrix` machine; C207-1 and C207-2 caught; C207-3 reported; the gates clean; one independent AI review, answered. Met except "C207-1 and C207-2 caught": neither was caught by the case's verdict, recorded as run under the ruling (c), with TASKS item 213 for the verdict. No person has reviewed it |
 
-
 ### 208. The published word stale after a yield: part 1, the counter (TASKS item 203's finding, Q4; ADR-0020 S7, S7.3; ADR-0018 V1, V3)
 
 Built by lane A of batch 13 on `claude/b13-lane-a-t208`, cut from TASKS item 207's cleared tip `70e41bc8` (the ruling Q6), on 2026-11-30. The coordinating session ruled:
