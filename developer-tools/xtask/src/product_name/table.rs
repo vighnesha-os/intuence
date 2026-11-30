@@ -601,12 +601,22 @@ pub(super) const FIXES: &[Fix] = &[
     },
 ];
 
-/// Regions found by a file's shape: (file, its numbered rows' cells, a section's heading).
-pub(super) const SHAPED: &[(&str, bool, Option<&str>)] = &[(
-    "docs/engineering/OWNER_DECISIONS.md",
-    true,
-    Some("### The product is ORIGINS (items 423 and 424)"),
-)];
+/// Regions found by a file's shape: (a file or a pattern, whether its numbered rows' cells are
+/// kept, the headings whose sections are kept whole). A section ends at the next heading of its
+/// level or higher (ruling Q9 and its extension of 2026-11-30: each quotes the old forms only as
+/// what they replace).
+pub(super) const SHAPED: &[(&str, bool, &[&str])] = &[
+    (
+        "docs/engineering/OWNER_DECISIONS.md",
+        true,
+        &[
+            "### The product is ORIGINS (items 423 and 424)",
+            "### The rename's open points, the mirror's timing and A24's wording (items 425 to 429)",
+        ],
+    ),
+    // ADR-0006, under its name before the rename and after it.
+    ("docs/adr/ADR-0006-*.md", false, &["## Amendment 1 "]),
+];
 
 /// Part 14's dated note, added once after a kept document's first line.
 pub(super) const NOTES: &[(&str, &str)] = &[
