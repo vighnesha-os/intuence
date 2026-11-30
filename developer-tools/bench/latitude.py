@@ -1916,7 +1916,9 @@ def write_record(args, rental, results):
     installed = (rental.dir / "installed.txt").read_text() if (rental.dir / "installed.txt").exists() else ""
     log = redact(console_text, rental.server_id, [rental.ip])
     (rental.dir / "console-redacted.log").write_text(log)
-    origin = [l.strip() for l in log.splitlines() if KERNEL_LINE in l]
+    # The kernel's lines read as today's, like every other reading here: a kept console's rows
+    # are filled too (ruling Q7). The redacted log above keeps the console's own bytes.
+    origin = [l.strip() for l in current(log).splitlines() if KERNEL_LINE in l]
     pick = lambda word: next((l for l in origin if word in l.lower()), "not printed")
     date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     rows = [
