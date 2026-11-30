@@ -291,8 +291,10 @@ fn the_sheet_keeps_its_cells_and_the_renames_record() {
         "{:?}",
         judged(sheet, s)
     );
-    // The same text in another file keeps nothing.
-    assert_eq!(refused("docs/a.md", s).len(), 6);
+    // The same text in another file keeps nothing: five are renamed, and the one after "of" is
+    // left for a person.
+    assert_eq!(refused("docs/a.md", s).len(), 5);
+    assert_eq!(left("docs/a.md", s), vec!["after \"of\""]);
 }
 
 #[test]
@@ -674,10 +676,8 @@ fn another_bodys_name_is_kept_and_a_doubtful_one_left_for_a_person() {
     assert_eq!(renamed("CONTRIBUTING.md", dco), dco);
     // Not renamed, and refused by the gate, until a person decides.
     for (s, why) in [
-        (
-            "a Certificate of Origin for the goods",
-            "after \"Certificate\"",
-        ),
+        ("a Certificate of Origin for the goods", "after \"of\""),
+        ("the Certificate Origin field", "after \"Certificate\""),
         ("the country of origin of a part", "after \"of\""),
         ("the scope of Origin is wide", "after \"of\""),
         ("an Acme Origin cloud", "after a capitalised word"),
