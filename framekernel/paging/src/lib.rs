@@ -19,7 +19,8 @@
 //!
 //! TASKS item 156 proves with Kani (`proofs.rs`, within the bounds it states) `translate`,
 //! `TablePool`'s contract, `unmap`, `protect`, `index`, and the refusals of `map_user` in the
-//! kernel half and of `map_large` for a misaligned page; TASKS item 196, `TablePool::extend`.
+//! kernel half and of `map_large` for a misaligned page; TASKS item 196, `TablePool::extend`;
+//! TASKS item 197, the refusals of `map` and `map_large` for a user page in the kernel half.
 //! `map` and `map_large` otherwise, their refusals when a table is refused, and `split_large`
 //! are not proved by Kani. They rest on this crate's host tests and on `reference.rs`'s, which
 //! hold the builder's tables against a walk written from the vendors' manuals.
