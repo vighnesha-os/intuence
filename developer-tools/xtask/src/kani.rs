@@ -1471,7 +1471,10 @@ const CONTROLS: &[Control] = &[
         file: PAGING,
         from: "        attributes: Attributes,\n        level: u32,\n    ) -> Result<(), MapError> {\n        let size = PAGE << (9 * level);\n",
         to: "        attributes: Attributes,\n        level: u32,\n    ) -> Result<(), MapError> {\n        let _ = mem.allocate_table();\n        let size = PAGE << (9 * level);\n",
-        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        harnesses: &[
+            "proofs::map_refuses_a_user_page_in_the_kernel_half",
+            "proofs::map_large_refuses_a_misaligned_page",
+        ],
         expect: &["no table taken"],
     },
     // TASKS item 202: `reserve` refuses a run that is no user run, first (R1), and `place` gives
@@ -1515,6 +1518,26 @@ const CONTROLS: &[Control] = &[
         to: "    let slots",
         harnesses: &["mapping::proofs::a_place_is_a_run_inside_the_region"],
         expect: &["no pages, and pages that fit nowhere, have no place"],
+    },
+    // TASKS item 209: H3 and H7 give their model one table to hand out, as R196-2 gave H10's, so
+    // that a table taken before the refusal is seen. `map_user` refuses the kernel half before it
+    // calls `map`, so `map-takes-a-table-before-its-checks`, planted in `map_at`, never reaches
+    // H7: each harness has a control of its own, planted in the function it calls.
+    Control {
+        name: "map-large-takes-a-table-before-its-checks",
+        file: PAGING,
+        from: "        self.map_at(mem, virt, phys, attributes, 1)\n",
+        to: "        let _ = mem.allocate_table();\n        self.map_at(mem, virt, phys, attributes, 1)\n",
+        harnesses: &["proofs::map_large_refuses_a_misaligned_page"],
+        expect: &["no table taken"],
+    },
+    Control {
+        name: "map-user-takes-a-table-before-its-check",
+        file: PAGING,
+        from: "        access: Access,\n    ) -> Result<(), MapError> {\n        if virt >= 1 << 47 {\n",
+        to: "        access: Access,\n    ) -> Result<(), MapError> {\n        let _ = mem.allocate_table();\n        if virt >= 1 << 47 {\n",
+        harnesses: &["proofs::map_user_refuses_the_kernel_half"],
+        expect: &["no table taken"],
     },
 ];
 

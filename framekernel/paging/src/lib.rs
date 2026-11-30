@@ -1208,6 +1208,7 @@ mod tests {
         let mut mem = TablePool::new(&tables, ARENA_BASE);
         let mut space = AddressSpace::new(&mut mem).unwrap();
         let rw = kernel(Access::ReadWrite);
+        let used = mem.used();
         assert_eq!(
             space.map(&mut mem, 0x1001, 0, rw),
             Err(MapError::Misaligned(0x1001))
@@ -1229,6 +1230,8 @@ mod tests {
             space.map(&mut mem, 0x1000, PHYSICAL_LIMIT, rw),
             Err(MapError::PhysicalRange(PHYSICAL_LIMIT))
         );
+        // A refusal takes no table (TASKS item 209).
+        assert_eq!(mem.used(), used, "no table taken by a refusal");
         assert!(
             space
                 .map(&mut mem, 0xFFFF_8000_0000_0000, 0x1000, rw)
@@ -1440,10 +1443,16 @@ mod tests {
             None,
             "not in the kernel's half"
         );
+        let used = mem.used();
         assert_eq!(
             a.map_user(&mut mem, high, 0, Access::Read),
             Err(MapError::NonCanonical(high)),
             "user mappings stay in the lower half"
+        );
+        assert_eq!(
+            mem.used(),
+            used,
+            "no table taken by the refusal (TASKS item 209)"
         );
     }
 

@@ -1,5 +1,5 @@
-//! Kani's proofs of `origin-paging`'s page tables (CLAUDE.md §73; TASKS items 156, 196 and
-//! 197; rows S73-02 and S73-12). Built only by `cargo kani` (`cfg(kani)`), which no build of
+//! Kani's proofs of `origin-paging`'s page tables (CLAUDE.md §73; TASKS items 156, 196, 197
+//! and 209; rows S73-02 and S73-12). Built only by `cargo kani` (`cfg(kani)`), which no build of
 //! the kernel, the loader or any image sets.
 //!
 //! # What is proved, and within which bounds
@@ -21,11 +21,11 @@
 //! first run's (H9). H1, H3, H4, H5, H7 and H10 run on [`Model`], which keeps that contract and
 //! promises nothing more: its frame `i` is at `base + i * PAGE`, it holds the first `used`, and
 //! it hands out the next one, or `None` once its `N` tables are used. No harness lets it hand one
-//! out: H1 only reads, H3 and H7 give it no table, H10 gives it one and asserts that it is not
-//! taken, and H4 and H5 assert that nothing was taken. (So the zeroing the contract asks for is
-//! the harnesses': the tables past `used` are never written.) Each table is its own object
-//! (`[&Table; N]`), so that a table's identity is a pointer and not an offset into one large
-//! object.
+//! out: H1 only reads; H3, H7 and H10 give it one and assert that it is not taken (TASKS item
+//! 209 for H3 and H7); and H4 and H5 assert that nothing was taken. (So the zeroing the
+//! contract asks for is the harnesses': the tables past `used` are never written.) Each table
+//! is its own object (`[&Table; N]`), so that a table's identity is a pointer and not an offset
+//! into one large object.
 //!
 //! **The tables' contents.** H1's tables are zero except at the four entries a walk of its
 //! address can read in each, at any depth, which hold values Kani chooses ([`seed`]). The
@@ -555,11 +555,13 @@ fn rights(access: Access) -> u64 {
 }
 
 /// H3: `map_large` refuses a frame or an address that is not 2 MiB-aligned, before it reads or
-/// takes a table: the memory holds none.
+/// takes a table. The memory holds no table, so a read fails, but it has one to hand out, so a
+/// table taken is seen (TASKS item 209, as R196-2 gave H10).
 #[kani::proof]
 fn map_large_refuses_a_misaligned_page() {
-    let mut mem: Model<'_, 0> = Model {
-        tables: [],
+    let spare = zero();
+    let mut mem: Model<'_, 1> = Model {
+        tables: [&spare],
         base: BASE,
         used: 0,
     };
@@ -695,15 +697,17 @@ fn protect_changes_only_the_rights() {
     kani::cover(large && walk.level() == 2, "refused: a 1 GiB page");
 }
 
-/// H7: `map_user` refuses the kernel half before it reads or takes a table: the memory holds
-/// none. Since TASKS item 197, `map_at` refuses a user page there too, so `map_user`'s own check
+/// H7: `map_user` refuses the kernel half before it reads or takes a table. The memory holds no
+/// table, so a read fails, but it has one to hand out, so a table taken is seen (TASKS item
+/// 209). Since TASKS item 197, `map_at` refuses a user page there too, so `map_user`'s own check
 /// is a second line: with it planted away (`map-user-takes-the-kernel-half`), an aligned page is
 /// refused the same way, and H7 fails only through the order of the errors, `Misaligned` first
 /// (the review's R196-5).
 #[kani::proof]
 fn map_user_refuses_the_kernel_half() {
-    let mut mem: Model<'_, 0> = Model {
-        tables: [],
+    let spare = zero();
+    let mut mem: Model<'_, 1> = Model {
+        tables: [&spare],
         base: BASE,
         used: 0,
     };
