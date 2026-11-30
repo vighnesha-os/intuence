@@ -444,3 +444,55 @@ jobs:
           overwrite: true
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh
+
+  # What the host tests cover (owner item 377; TASKS item 161; CLAUDE.md §72): each crate
+  # `cargo xtask check` tests on the host, built with the pinned stable compiler's
+  # `-C instrument-coverage` and counted with its own `llvm-tools`. Lines and functions, by each
+  # crate's own tests and by all; no branches, which stable Rust cannot count. These x86-64
+  # figures are the reference: the development Mac compiles no x86-64-only code for its host.
+  #
+  # The job fails nothing (ruling Q5): no threshold gates a merge, and a build, a test or a tool
+  # step that fails under coverage leaves the job green. The command still fails then, so its
+  # step shows as failed, the summary's first line names what failed, and a warning on the run's
+  # page names the package. `check` fails on any test that fails without coverage.
+  #
+  # The summary is a table of counts. The lcov files in the artifact name functions and lines:
+  # the session that writes `onbf-second` (ONBF §13 item 6, TASKS item 164) must not open them
+  # (ruling Q9).
+  coverage:
+    name: coverage of the host tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      # Its own limit, inside the job's, so that a run too long for the runner fails this step,
+      # which `continue-on-error` keeps from failing the job, and the steps after it still run.
+      - name: Measure what the host tests cover
+        continue-on-error: true
+        timeout-minutes: 50
+        run: cargo --locked xtask coverage
+      - name: The figures
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f target/xtask/coverage/summary.md ]; then
+            cat target/xtask/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "**Coverage wrote no report: its step failed before the figures.**" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=coverage::cargo xtask coverage wrote no report"
+          fi
+      - name: Keep the table and the lcov files
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: target/xtask/coverage
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh
