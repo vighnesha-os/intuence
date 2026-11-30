@@ -376,7 +376,7 @@ Never claim that automated similarity scanning can mathematically prove independ
 
 The repository is public, so outside contributions need the same traceability. Keep in it:
 
-- `CONTRIBUTING.md`: Developer Certificate of ORIGINS sign-off, and a declaration that each contribution is original under §3.
+- `CONTRIBUTING.md`: Developer Certificate of Origin sign-off, and a declaration that each contribution is original under §3.
 - `SECURITY.md`: how to report a vulnerability privately (§60).
 - `CODEOWNERS`: owners for the kernel and SDK interfaces (§78).
 
