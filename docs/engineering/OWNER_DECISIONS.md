@@ -2011,11 +2011,12 @@ TASKS item 148 asked whether ADR-0020 Amendment 1's ask (item 355) is needed, un
 - **Not accepted, and given no numbers:** H to J, which would move the directive's text out of `CLAUDE.md` and have sessions read it by section. `CLAUDE.md` is unchanged, and a session that loads it still loads all of it.
 - **Open under item 415:** `CONTRIBUTING.md` §2 says a pull request whose commits lack the sign-off is not merged, and no commit on `main` carries a `Signed-off-by` line. Item 415 does not settle that: whether the owner's own commits and agent-written commits need the sign-off is left open, as a question for a lawyer. `CONTRIBUTING.md` is not changed here.
 - **What is built:** `AGENTS.md` (items 409 and 416) and the two `CODEOWNERS` lines (item 411), in this pull request (item 410). Items 412 and 414 are TASKS items 210 and 211, not started. Item 413 writes nothing until a folder's next task. Item 415 is a rule from this merge on.
-- **Not changed:** any requirement, ADR or gate. The public file index's list is yours and is not touched, so `AGENTS.md` is not on the published index.
+- **Not changed:** no requirement's state changes, and no ADR or gate changes. The public file index's list is yours and is not touched, so `AGENTS.md` is not on the published index.
 - **Checked against:** CLAUDE.md 7.9 §1 (the engineering requirements and "Reserve the owner's decisions"), §3, §5, §6, §7, §8, §11 to §13, §48, §53, §62, §78, §79 and §83; `CONTRIBUTING.md`; `CODE_OF_CONDUCT.md`; `SECURITY.md`; and `main` at `e4b97544` for every path and command the file names.
 - **Review:** the draft was written by an AI session and its practice was checked by the coordinating session. No person has reviewed it.
 - **Performance cost** (ADR-0018 V3): none; no code changes.
-- **Where it is written:** this sheet; `AGENTS.md`; `CODEOWNERS`; TASKS items 210 and 211.
+- **Item 416 after the merge:** when you merge this pull request, the coordinating session records item 416's text as accepted by that merge, with its row in the requirements README, in its next records pull request.
+- **Where it is written:** this sheet; `AGENTS.md`; `CODEOWNERS`; TASKS items 210 and 211; rows S79-15 (item 414) and S6-17 (item 415) of the requirements matrix; and the requirements README's list, for items 409 to 413.
 
 ### The issue mirror switched on, and the public index kept current (items 417 to 420): Accepted 2026-11-30
 

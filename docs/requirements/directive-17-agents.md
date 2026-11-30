@@ -33,7 +33,7 @@ One row for each statement of CLAUDE.md in §77 to §80. The columns and their r
 | S79-12 | Maintain: Build evidence. | build | eng/host | 28 | not-started | - | - | - | - | none | - | - |
 | S79-13 | Maintain: Session handoffs. | build | eng/host | 28 | built | docs/engineering/handoffs | It is in the repository and current at every merge, and a check says so. | file:docs/engineering/handoffs | host | none | Kept by hand. Nothing checks that it is current. | - |
 | S79-14 | A change to `CLAUDE.md`, an ADR or the decision sheet lands on `main` through a pull request of its own as soon as the owner accepts it. It does not wait for a batch of code (decision item 106). | rule | eng/host | 28 | not-started | - | - | - | - | none | - | 106 |
-| S79-15 | Do not rely on one AI context window to remember the project. | rule | eng/host | 28 | not-started | - | - | - | - | none | - | - |
+| S79-15 | Do not rely on one AI context window to remember the project. | rule | eng/host | 28 | not-started | - | - | - | - | none | - | 414 |
 | S80-01 | Use Claude Code Cloud where actually supported and configured. | rule | eng/host | 28 | not-started | - | - | - | - | none | - | - |
 | S80-02 | Cloud runs may implement, test, review and prepare pull requests. | info | - | 28 | - | - | - | - | - | none | - | - |
 | S80-03 | Do not assume unlimited execution, token availability or background activity. | rule | eng/host | 28 | not-started | - | - | - | - | none | - | - |
