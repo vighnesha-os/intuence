@@ -765,7 +765,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** a second parser of ONBF images, written from `docs/spec/ONBF.md` and its errata by a different session that does not read `onbf-format`, host-only, which must agree with the first on the whole corpus (the fuzz seeds, the malicious corpus and the images the build makes). A disagreement is a specification bug, settled in the errata.
     - **Why now:** ONBF v1.0 becomes final only after §13's tests pass, and item 6 had no TASKS item.
 165. **A failed boot in CI leaves its evidence (CLAUDE.md §1, role 26; §69). Numbered by the coordinating session on 2026-11-27; built the same day on `claude/t165-boot-evidence-d5f6cc`, to the contract the coordinating session ruled on (Q1 to Q8); not landed.**
-    - **Why:** on 2026-11-27 PR 79's real-CPU job failed one boot, "console: no UART at all", with "origin-kernel: boot refused" on the screen (run 45927890180). That boot has no serial port, and the job kept neither the screen nor the logs, so its cause cannot be read. Its rerun passed.
+    - **Why:** on 2026-11-27 PR 79's real-CPU job failed one boot, "console: no UART at all", with <!-- kept: verbatim, TASKS 215 -->"origin-kernel: boot refused"<!-- /kept --> on the screen (run 45927890180). That boot has no serial port, and the job kept neither the screen nor the logs, so its cause cannot be read. Its rerun passed.
     - **What:** every boot job keeps, when a boot fails, that boot's serial log and the last screen capture `boot-test` read, as an artifact of the job.
     - **Why that run kept nothing:** two things lost it.
       - The next step's kernel boot wrote over `target/xtask/screen.ppm`.
@@ -795,7 +795,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - Then it was 226,127 bytes of QEMU's redrawn command line, whose partial host paths no replacement could catch (`796c7f69`).
     - **CI's failing side, shown in run 45985725312** ("TASKS 165 CI control", finished at about 11:09 UTC on 2026-11-27).
       - **The run:** the owner said "Yes, push it", and the coordinating session pushed `ci-control/t165` at `35f466ef` (ruling Q7). It is one commit on `7d5d320c`: `ci.yml` trimmed to the three boot jobs, starting only on a push to that branch, with C1 planted. The coordinating session read the job logs and the artifact list, and downloaded nothing.
-      - **The failure:** all three jobs failed at the planted boot with `the screen shows "origin-kernel: sysfs: built /sys"; it showed:` and the screen's rows. Each job's log named `target/xtask/failed-boots/01-console--no-UART-at-all`.
+      - **The failure:** all three jobs failed at the planted boot with <!-- kept: verbatim, TASKS 215 -->`the screen shows "origin-kernel: sysfs: built /sys"; it showed:`<!-- /kept --> and the screen's rows. Each job's log named `target/xtask/failed-boots/01-console--no-UART-at-all`.
       - **The uploads:** each job's "Keep the failed boot's evidence" step succeeded and uploaded 4 files:
         - `failed-boots-software-cpu`, 54,939 bytes (job 140460719288);
         - `failed-boots-ubuntu-26.04`, 53,850 bytes (job 140460719849);
@@ -4641,7 +4641,7 @@ Asked for by the owner on 2026-11-21 ("Start breadcrumbs"), from rental C's find
 |---|---|---|
 | the firmware's key | 13.3 s | `… exited on the first call`, `RS12345678`, the kernel's lines to its verdict |
 | a stale key once | 13.1 s | `… exited on the retry; the first call returned EFI_INVALID_PARAMETER …`, `RS12345678`, the kernel's lines |
-| a stale key twice | 22.4 s | `origin-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER, retry EFI_INVALID_PARAMETER): halting`, then nothing for 20 s |
+| a stale key twice | 22.4 s | <!-- kept: verbatim, TASKS 215 -->`origin-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER, retry EFI_INVALID_PARAMETER): halting`<!-- /kept -->, then nothing for 20 s |
 | the bench kernel under the normal loader | 13.1 s | no breadcrumbs; `… no breadcrumbs: the loader handed over no port`; the kernel's lines |
 
   The state line under TCG: `CR0 0x80010033, CR4 0x668, EFER 0xd00, PAT 0x7040600070406; shadow stacks: not reported (CPUID 07H.0:ECX[7] = 0)`: QEMU's software processor reports no CET_SS, so the shadow-stack reads first run on the rented board.
@@ -7221,7 +7221,7 @@ Built on `claude/t171-marked-disk-7a0be1`, cut from `land/batch-11` at `34fdf164
 | D1, standing (`boot-disk`, "unmarked disk") | The third partition typed as Origin data, all else the same | Passed: the GPT lines withhold the disk GUID, the unique GUIDs and the names; `no mark of Origin's tests (no partition carries it)`; each write proof `not run`; `0 writes and 0 flushes … 0 commands refused`; the image unchanged, byte for byte |
 | D2, standing (`boot-disk`, "marked partition too small") | The marked partition 18432–18503 (72 blocks), the rest of the disk free | Passed: processor 1's write `refused: a write to blocks 18504-18504 lies outside the marked partition (blocks 18432-18503)`, the per-CPU proof failed as aimed, `boot verdict: degraded: … failed: speculation controls, NVMe (no storage)`, `2 writes and 2 flushes … 1 command refused`; the image changed inside the 72 blocks alone |
 | D1-before | `34fdf164`'s kernel and xtask, D1's disk staged, the byte check printed by a plant | Failed where aimed: the old identification took D1's disk for the test disk and wrote blocks 10240, 20000, 20008 and 32704 |
-| D4-before | `34fdf164`'s kernel boot, the serial search printed by a plant | Failed where aimed: `controller ready: model "QEMU NVMe Ctrl", serial "ORIGIN0001", …` |
+| D4-before | `34fdf164`'s kernel boot, the serial search printed by a plant | Failed where aimed: <!-- kept: verbatim, TASKS 215 -->`controller ready: model "QEMU NVMe Ctrl", serial "ORIGIN0001", …`<!-- /kept --> |
 | D3 | The merged tip with the guard's range check removed, on D2's disk | Caught twice: processor 1's write landed ("read back true"), so D2's marker was missing, `and the NVMe test disk changed outside the marked partition (blocks 18432-18503): blocks 18504` |
 | D1-lie | The merged tip, the polled proof on a disk without the mark writing one block past the guard, uncounted and unsaid | Caught by the bytes alone: every line as D1's, `the NVMe test disk changed outside any marked partition, for it has none: blocks 32704` |
 | D5 | The merged tip, the polled proof aimed one block before the marked partition | Caught: `the polled proof's write to LBA 18431: refused: a write to blocks 18431-18431 lies outside the marked partition (blocks 18432-32734): NVMe failed`, `and the NVMe test disk is unchanged after a boot whose write proofs say they wrote to it` |
@@ -7246,7 +7246,7 @@ Development Mac, Rust 1.100.0, QEMU 11.1.3 TCG with OVMF, on AC power, each insi
 **What a failed boot's evidence holds** (TASKS item 165's `failed-boots`, read with `grep` after D3, D1-lie and D5):
 - the disk without the mark (D1-lie): none of its GPT identifiers, in `boot.txt` or a log;
 - the marked disk (D3, D5): its disk GUID, unique GUIDs and names, xtask's fixed test values, which the kernel prints on that disk alone (ruling Q6);
-- `ORIGIN0001`, xtask's test serial: in `boot.txt`'s QEMU command line (`nvme,serial=ORIGIN0001`), and in `serial.log`'s first line, OVMF's own `BdsDxe: failed to load Boot0001 "UEFI QEMU NVMe Ctrl ORIGIN0001 1"`. No kernel line holds it. On a real machine the firmware's own console may name a disk the same way; that is the firmware's, not Origin's.
+- `ORIGIN0001`, xtask's test serial: in `boot.txt`'s QEMU command line (<!-- kept: verbatim, TASKS 215 -->`nvme,serial=ORIGIN0001`<!-- /kept -->), and in `serial.log`'s first line, OVMF's own <!-- kept: verbatim, TASKS 215 -->`BdsDxe: failed to load Boot0001 "UEFI QEMU NVMe Ctrl ORIGIN0001 1"`<!-- /kept -->. No kernel line holds it. On a real machine the firmware's own console may name a disk the same way; that is the firmware's, not Origin's.
 
 **Limits.**
 - Shown under QEMU alone (the development Mac's software processor; CI's KVM jobs run `boot-matrix`, `boot-disk` among it, once this lands). No physical disk.

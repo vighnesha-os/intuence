@@ -37,8 +37,8 @@ The three boots were alike; only the counts and addresses that change from boot 
    - `ResetSystem is at 0x985969e8; the time-stamp counter counted, over the firmware's Stall, 3800015 ticks a millisecond` (3,800,013 in boot 2);
    - the entry state, the same as rental D's;
    - `the UART at I/O port 0x2f8 under the firmware: IER 0x00, LCR 0x03, MCR 0x03, LSR 0x00, MSR 0xb0, scratch 0xaa, divisor 0x0001`.
-2. `origin-boot: bench build: this line went straight to the UART, before ExitBootServices`: written with `in` and `out` to the port, not through the firmware.
-3. `origin-boot: exiting boot services; entering the Framekernel`, the loader's last line through the firmware.
+2. <!-- kept: verbatim, TASKS 215 -->`origin-boot: bench build: this line went straight to the UART, before ExitBootServices`<!-- /kept -->: written with `in` and `out` to the port, not through the firmware.
+3. <!-- kept: verbatim, TASKS 215 -->`origin-boot: exiting boot services; entering the Framekernel`<!-- /kept -->, the loader's last line through the firmware.
 4. `X`, written to the port after the memory map was read and immediately before the call, in the same half second as line 3.
 5. Nothing more within the boot: no line after the call, no `Y` (no retry), and no new firmware start.
 
