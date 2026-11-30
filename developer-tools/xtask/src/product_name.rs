@@ -229,6 +229,10 @@ fn bare_word(bytes: &[u8], i: usize) -> bool {
 /// nested marker is an error.
 fn regions(path: &str, bytes: &[u8]) -> Result<Vec<(Range<usize>, &'static str)>> {
     let mut out = Vec::new();
+    // Regions are a document's: only Markdown is read for them (code names the markers).
+    if !path.ends_with(".md") {
+        return Ok(out);
+    }
     let text = String::from_utf8_lossy(bytes);
     let mut from = 0;
     while let Some(open) = text[from..].find(REGION_OPEN).map(|o| o + from) {
@@ -250,26 +254,26 @@ fn regions(path: &str, bytes: &[u8]) -> Result<Vec<(Range<usize>, &'static str)>
     if text[from..].contains(REGION_CLOSE) {
         return Err(format!("{path}: a kept region closes that never opened"));
     }
-    for (file, rows, section) in table::SHAPED {
-        if path != *file {
+    for (pattern, rows, headings) in table::SHAPED {
+        if !matches_path(pattern, path) {
             continue;
         }
         let mut at = 0;
-        let mut in_section = false;
-        let mut section_start = 0;
+        // The section being kept: where it starts, and its heading's level.
+        let mut open: Option<(usize, usize)> = None;
         for line in text.split_inclusive('\n') {
             let start = at;
             at += line.len();
-            if let Some(heading) = section
-                && line.starts_with('#')
-            {
-                if in_section {
-                    out.push((section_start..start, "the rename's own record (ruling Q9)"));
-                    in_section = false;
+            let level = line.bytes().take_while(|&b| b == b'#').count();
+            if level > 0 && line.as_bytes().get(level) == Some(&b' ') {
+                if let Some((from, kept_level)) = open
+                    && level <= kept_level
+                {
+                    out.push((from..start, "the rename's own record (ruling Q9)"));
+                    open = None;
                 }
-                if line.starts_with(heading) {
-                    in_section = true;
-                    section_start = start;
+                if open.is_none() && headings.iter().any(|h| line.starts_with(h)) {
+                    open = Some((start, level));
                 }
             }
             if *rows
@@ -285,8 +289,8 @@ fn regions(path: &str, bytes: &[u8]) -> Result<Vec<(Range<usize>, &'static str)>
                 }
             }
         }
-        if in_section {
-            out.push((section_start..at, "the rename's own record (ruling Q9)"));
+        if let Some((from, _)) = open {
+            out.push((from..at, "the rename's own record (ruling Q9)"));
         }
     }
     Ok(out)

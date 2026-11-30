@@ -288,6 +288,34 @@ fn the_sheet_keeps_its_cells_and_the_renames_record() {
 }
 
 #[test]
+fn a_kept_section_runs_to_a_heading_of_its_level_or_higher() {
+    let sheet = "docs/engineering/OWNER_DECISIONS.md";
+    let s = "### The rename's open points, the mirror's timing and A24's wording (items 425 to 429): Accepted\n\nIn place of OriginFS's magic.\n\n#### Inside\n\nOrigin OS still kept.\n\n## Next part\n\nOrigin renamed.\n";
+    assert_eq!(
+        refused(sheet, s),
+        vec![Kind::ShortName],
+        "{:?}",
+        judged(sheet, s)
+    );
+    // ADR-0006's amendment, under the file's name before the rename and after it.
+    let adr = "# ADR-0006\n\nOriginFS.\n\n## Amendment 1 (Accepted, 2026-11-30): the magic\n\nIn place of `\"ORIGINFS\"`.\n";
+    for path in [
+        "docs/adr/ADR-0006-originfs.md",
+        "docs/adr/ADR-0006-originsfs.md",
+    ] {
+        assert_eq!(refused(path, adr), vec![Kind::Filesystem], "{path}");
+    }
+}
+
+#[test]
+fn code_that_names_the_markers_opens_no_region() {
+    let s =
+        format!("const A: &str = \"{REGION_OPEN}\"; Origin; const B: &str = \"{REGION_CLOSE}\";");
+    assert!(regions("x/a.rs", s.as_bytes()).unwrap().is_empty());
+    assert_eq!(refused("x/a.rs", &s), vec![Kind::ShortName]);
+}
+
+#[test]
 fn a_hand_fix_applies_once_and_then_finds_its_work_done() {
     let path = "framekernel/src/ipc_proof.rs";
     let once = renamed(path, "const TEXT: &[u8; 16] = b\"origin ipc proof\";");
