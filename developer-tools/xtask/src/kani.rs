@@ -1461,6 +1461,15 @@ const CONTROLS: &[Control] = &[
         harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
         expect: &["a user page in the kernel half is refused"],
     },
+    // The review's R196-2: a table taken before the checks, which H10's model now shows.
+    Control {
+        name: "map-takes-a-table-before-its-checks",
+        file: PAGING,
+        from: "        attributes: Attributes,\n        level: u32,\n    ) -> Result<(), MapError> {\n        let size = PAGE << (9 * level);\n",
+        to: "        attributes: Attributes,\n        level: u32,\n    ) -> Result<(), MapError> {\n        let _ = mem.allocate_table();\n        let size = PAGE << (9 * level);\n",
+        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        expect: &["no table taken"],
+    },
 ];
 
 /// The check Kani 0.68.0 reports for a panic whose message core formats at run time, as a

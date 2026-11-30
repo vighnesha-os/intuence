@@ -697,6 +697,9 @@ impl AddressSpace {
     /// architectural limit, and a processor with fewer physical address bits treats the bits
     /// above its own as reserved, so a walk to such a page faults. The callers map only
     /// frames the firmware reported.
+    ///
+    /// A user page in the kernel half is refused with [`MapError::NonCanonical`], before any
+    /// table is read (TASKS item 197).
     pub fn map(
         &mut self,
         mem: &mut impl TableMemory,
@@ -708,7 +711,8 @@ impl AddressSpace {
     }
 
     /// Maps the 2 MiB page at `virt` to `phys`, which must lie below the processor's
-    /// MAXPHYADDR as for [`map`](Self::map).
+    /// MAXPHYADDR as for [`map`](Self::map). A user page in the kernel half is refused as by
+    /// `map`.
     pub fn map_large(
         &mut self,
         mem: &mut impl TableMemory,
@@ -1786,9 +1790,10 @@ mod tests {
         assert_eq!(small.used(), 2, "the PDPT stays");
     }
 
-    /// TASKS item 197: `map` and `map_large` refuse a user page in the kernel half, before they
-    /// read or make a table, so the kernel's links there stay closed to user mode. A kernel page
-    /// there, and a user page in the lower half, still map.
+    /// TASKS item 197: `map` and `map_large` refuse a user page in the kernel half, with no table
+    /// made and no link changed, so the kernel's links there stay closed to user mode. A kernel
+    /// page there, and a user page in the lower half, still map. (That they refuse before they
+    /// read a table is H10's.)
     #[test]
     fn a_user_page_in_the_kernel_half_is_refused() {
         let tables = arena(8);
