@@ -1186,7 +1186,7 @@ const CONTROLS: &[Control] = &[
         harnesses: &["mapping::proofs::close_gives_every_object_back_and_takes_no_more"],
         expect: &["close: none left, and none to come", "after close, no room"],
     },
-    // From the review of item 168 (R168-2, R168-4, R168-8): D5's first step, each operation
+    // From the review of item 168 (R168-2, R168-4, R168-8): the quotas' first step, each operation
     // R3 and R4 read, the invariant's own assertion, the induction's base, and `user_run`.
     Control {
         name: "room-limit-before-ended",
@@ -1472,8 +1472,9 @@ const CONTROLS: &[Control] = &[
         expect: &["no table taken"],
     },
     // TASKS item 202: `reserve` refuses a run that is no user run, first (R1), and `place` gives
-    // no place for no pages (P1). One control drops each half of the refusal, one moves it after
-    // the quotas, and one drops `place`'s.
+    // no place for no pages (P1). One control drops each half of the refusal (the second drops
+    // every bound of the user half: alignment, the lower bound, the end and its overflow), one
+    // moves it after the quotas, and one drops `place`'s.
     Control {
         name: "reserve-takes-a-run-of-no-pages",
         file: MAPPING,
@@ -1486,7 +1487,7 @@ const CONTROLS: &[Control] = &[
         ],
     },
     Control {
-        name: "reserve-takes-a-run-past-the-user-half",
+        name: "reserve-takes-a-run-outside-the-user-half",
         file: MAPPING,
         from: "        if pages == 0 || user_range_end(base, pages).is_none() {\n",
         to: "        if pages == 0 {\n",
