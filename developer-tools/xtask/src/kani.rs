@@ -1355,37 +1355,38 @@ const CONTROLS: &[Control] = &[
         harnesses: &["heap::proofs::allocate_keeps_the_heap_whole"],
         expect: &["the step keeps the slab table new set"],
     },
-    // TASKS item 196: `TablePool::extend`'s refusals (H9). One control drops each refusal, one
-    // moves each edge it takes by one (a run beside the first, a run that ends at 2^64), and one
-    // records the run before it checks.
+    // TASKS item 196: `TablePool::extend`'s refusals (H9). One control drops each refusal (the
+    // limit's by putting back the old one, 2^64: the review's R196-4), one moves each edge it
+    // takes by one (a run beside the first, a run that ends at 2^52), and one records the run
+    // before it checks.
     Control {
-        name: "extend-takes-a-run-past-2-to-the-64",
+        name: "extend-takes-a-run-past-2-to-the-52",
         file: PAGING,
-        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > 1 << 64 || !apart {\n",
-        to: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || !apart {\n",
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        to: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT << 12 || !apart {\n",
         harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
         expect: &[
-            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^64, once",
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
         ],
     },
     Control {
         name: "extend-takes-an-unaligned-base",
         file: PAGING,
-        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > 1 << 64 || !apart {\n",
-        to: "        if self.more.is_some() || end > 1 << 64 || !apart {\n",
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        to: "        if self.more.is_some() || end > LIMIT || !apart {\n",
         harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
         expect: &[
-            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^64, once",
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
         ],
     },
     Control {
         name: "extend-takes-a-second-run-again",
         file: PAGING,
-        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > 1 << 64 || !apart {\n",
-        to: "        if !base.is_multiple_of(PAGE) || end > 1 << 64 || !apart {\n",
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        to: "        if !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
         harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
         expect: &[
-            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^64, once",
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
         ],
     },
     Control {
@@ -1395,24 +1396,24 @@ const CONTROLS: &[Control] = &[
         to: "        let apart = end < first_start || first_end < start;\n",
         harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
         expect: &[
-            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^64, once",
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
         ],
     },
     Control {
-        name: "extend-refuses-a-run-that-ends-at-2-to-the-64",
+        name: "extend-refuses-a-run-that-ends-at-2-to-the-52",
         file: PAGING,
-        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > 1 << 64 || !apart {\n",
-        to: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end >= 1 << 64 || !apart {\n",
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n",
+        to: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end >= LIMIT || !apart {\n",
         harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
         expect: &[
-            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^64, once",
+            "extend takes exactly a run apart from the first, frame-aligned, ending by 2^52, once",
         ],
     },
     Control {
         name: "extend-records-the-run-before-it-checks",
         file: PAGING,
-        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > 1 << 64 || !apart {\n            return false;\n        }\n        self.more = Some(Run::new(tables, base));\n        true\n",
-        to: "        let had = self.more.replace(Run::new(tables, base)).is_some();\n        !had && base.is_multiple_of(PAGE) && end <= 1 << 64 && apart\n",
+        from: "        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {\n            return false;\n        }\n        self.more = Some(Run::new(tables, base));\n        true\n",
+        to: "        let had = self.more.replace(Run::new(tables, base)).is_some();\n        !had && base.is_multiple_of(PAGE) && end <= LIMIT && apart\n",
         harnesses: &["proofs::extend_takes_exactly_a_run_apart"],
         expect: &["a run refused changes nothing"],
     },

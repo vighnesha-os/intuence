@@ -290,9 +290,11 @@ impl<'a> TablePool<'a> {
     ///
     /// `base` must be a frame's address, a multiple of [`PAGE`], or the pool breaks
     /// [`TableMemory`]'s promise of 4 KiB-aligned frames. `base + tables.len() * PAGE` must not
-    /// pass 2^64: `allocate_table` adds to `base` unchecked, and the kernel builds with
-    /// overflow checks on. Neither is checked here. The callers pass frame addresses from the
-    /// firmware's memory map, below 2^52.
+    /// pass 2^52 (`PHYSICAL_LIMIT`): a link holds bits 51:12 of its table's address, so a table
+    /// at or above 2^52 would be linked as another frame (TASKS item 196's review, R196-4), and
+    /// past 2^64 `allocate_table`, which adds to `base` unchecked, would overflow. Neither is
+    /// checked here. The callers pass frame addresses from the firmware's memory map, below
+    /// 2^52.
     pub const fn new(tables: &'a [Table], base: u64) -> Self {
         Self {
             first: Run::new(tables, base),
@@ -304,16 +306,18 @@ impl<'a> TablePool<'a> {
     /// once the first run is used up. `false`, and nothing changed:
     /// - if a second run was added already;
     /// - if `base` is not a frame's address, a multiple of [`PAGE`];
-    /// - if the run would end past 2^64;
+    /// - if the run would end past 2^52 (`PHYSICAL_LIMIT`), since a link holds bits 51:12 of its
+    ///   table's address (TASKS item 196's review, R196-4);
     /// - unless the run ends by the first run's start or starts at or after the first run's end.
     ///
-    /// So every frame of a run it takes has an address, 4 KiB-aligned as [`TableMemory`]
+    /// So every frame of a run it takes is below 2^52, 4 KiB-aligned as [`TableMemory`]
     /// promises, and none of them is one of the first run's (TASKS item 196).
     pub fn extend(&mut self, tables: &'a [Table], base: u64) -> bool {
+        const LIMIT: u128 = PHYSICAL_LIMIT as u128;
         let (start, end) = span(base, tables.len());
         let (first_start, first_end) = span(self.first.base, self.first.tables.len());
         let apart = end <= first_start || first_end <= start;
-        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > 1 << 64 || !apart {
+        if self.more.is_some() || !base.is_multiple_of(PAGE) || end > LIMIT || !apart {
             return false;
         }
         self.more = Some(Run::new(tables, base));
@@ -982,24 +986,24 @@ mod tests {
         assert_eq!((mem.used(), mem.remaining()), (3, 0));
     }
 
-    /// TASKS item 196: `extend` refuses a second run that would end past 2^64, or whose base is
-    /// not a frame's address, and takes one that ends at 2^64, whose frames it then hands out
-    /// with their addresses. The first run is in use before, as the kernel's is when its stack
-    /// region grows, and stays as it was (the review's R196-1).
+    /// TASKS item 196: `extend` refuses a second run that would end past 2^52 (the review's
+    /// R196-4), or whose base is not a frame's address, and takes one that ends at 2^52, whose
+    /// frames it then hands out with their addresses. The first run is in use before, as the
+    /// kernel's is when its stack region grows, and stays as it was (R196-1).
     #[test]
-    fn a_pool_refuses_a_second_run_past_2_to_the_64_or_unaligned() {
+    fn a_pool_refuses_a_second_run_past_2_to_the_52_or_unaligned() {
         let tables = arena(1);
         let more = arena(2);
-        let top = 0u64.wrapping_sub(2 * PAGE);
+        let top = PHYSICAL_LIMIT - 2 * PAGE;
         let mut mem = TablePool::new(&tables, ARENA_BASE);
         assert_eq!(mem.allocate_table(), Some(ARENA_BASE));
-        assert!(!mem.extend(&more, top + PAGE), "a run that ends past 2^64");
+        assert!(!mem.extend(&more, top + PAGE), "a run that ends past 2^52");
         assert!(
             !mem.extend(&more, ARENA_BASE + 0x10_0000 + 8),
             "a base that is no frame's address"
         );
         assert_eq!((mem.used(), mem.remaining()), (1, 0), "nothing changed");
-        assert!(mem.extend(&more, top), "a run that ends at 2^64");
+        assert!(mem.extend(&more, top), "a run that ends at 2^52");
         assert_eq!(
             (mem.used(), mem.remaining()),
             (1, 2),
