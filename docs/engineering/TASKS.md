@@ -7611,3 +7611,90 @@ H3's and H7's own "no table taken" cannot fail either, for the same reason as R1
 - **Not proved:** concurrency, and the machine code rustc 1.100.0 makes.
 - **CI** has not run H10 or its controls.
 - **No person has reviewed it.**
+
+### 202. `Mappings::reserve` refuses a run that is not a user run, and `place` gives no place for no pages (TASKS item 168's ruling Q3 (b); CLAUDE.md §2 P0 and §73; rows S73-02, S73-07 and S73-12)
+
+Assigned by the coordinating session on 2026-11-30 as lane B's item after TASKS items 196 and 197, for batch 13, under its contract (`t202-contract.md` in the coordination notes; its rulings are `t202-rulings.md`). It was built on `claude/b12-lane-b-kani-cf74e4`, on top of items 196 and 197 (`76f92069`).
+
+**Why.** Item 168's prototypes found two runs the code took that no caller gives (`### 168.`, "What the prototypes found"):
+- **`reserve`** checked neither that a run has a page nor that it lies inside the user half. `overlaps(base, 0)` is false at a record's own base, so a run of no pages was taken there, and two records then shared a base: `begin`, `end`, `made`, `remove` and `get` find only the first. A run that ends past `u64::MAX` would overflow `Record::end`, which adds unchecked: a panic, in a kernel built with overflow checks (§14).
+- **`place(random, 0)`** could return `PLACE_HIGH`, one past the region it documents.
+
+No caller reached either: `check` refuses no pages and gives a fixed run only through `user_run` (U1), and `place`'s runs of a page or more are user runs (P1). So R1 assumed a user run, and P1 carved out no pages. Ruling Q3 (b) of item 168 made the refusals TASKS item 202.
+
+**What was built.**
+- **`eb7f1ce8`:** `reserve` refuses first, before `room`, a run that is not a user run, with `invalid_args` and the object back. `place` gives `None` for no pages. The docs of `place`, `place_at_random` and `reserve`, and two host tests.
+- **`f86efe74`:** the harnesses drop their assumption, and the module's texts follow.
+- **`4333ca6b`:** four controls, and R1's order message in two of item 168's.
+- **`5ff66a78`:** the review's R202-1, R202-2, R202-4 and R202-5, in `mapping.rs`.
+- **`8b1703df`:** R202-6 and R202-7, in the harnesses, with R1's two arms of the same error made one.
+- **`87a8bc3a`:** R202-8, in `kani.rs`.
+- **The records' commit,** with this entry and the review record.
+
+**The rulings applied.**
+- **Q1, the order.** The check is first, by D5's order: what is asked, then the quotas, then the placement. The one answer that changes is the limit's: a run that is not a user run, given at the limit, now gets `invalid_args`, where it got `limit` before, since `room` came first. An ended process gives `invalid_args` either way.
+- **Q2, the predicate.** `pages == 0 || user_range_end(base, pages).is_none()`: exactly `a_user_run`, which U1 proves `user_run` is. `user_run` also clamps through `nospec`. `reserve` needs no `nospec` and its doc says why: it only refuses and records, and indexes nothing by the run. The mapping is made from `check`'s clamped run for a fixed address, and at `place`'s place, with `check`'s count of pages, for a place the kernel chooses.
+- **Q6, `memory_object.rs` unchanged.** `put`'s `take` reads `reserve`'s `invalid_args` as "over another mapping": it calls `room`, and on success answers that the place is taken. That is right only because `check` and `place` are proved to give user runs. `reserve`'s doc says so, and so does the proofs' not-proved list. A caller that passed any other run would be told "taken" for a run that is malformed, and would need an error of its own (see Limits).
+
+**The host tests.**
+- **`reserve_refuses_a_run_that_is_not_a_user_run`:** two records allowed, one made. Eight runs are each refused with `Err((InvalidArgs, 9))`: no pages at the mapping's base, no pages beside it, a base that is no page's, below the user half, at its end, past it, past `u64::MAX`, and `u64::MAX` pages. Every run but the first lies clear of the mapping, so only the new check can refuse it (R202-1). Nothing changes. Then a run beside it is taken. At the limit, a run of no pages, a base that is no page's and a base below the user half each get `invalid_args` (what is asked, before the quota, R202-2), and a user run gets `limit`.
+- **`no_pages_have_no_place`:** `place(random, 0)` is `None` for five numbers, among them `PLACE_HIGH`'s slot and `u64::MAX`, and `place_at_random` for no pages is `invalid_args`.
+
+**The host controls** (ruling Q5), each run once in a copy of `87a8bc3a` with one plant, by `cargo test --package framekernel --lib -- --exact` and the test's full path. Each run counted exactly one failed test, its named one: `test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 624 filtered out`.
+- **Without `pages == 0 ||`:** `mapping::tests::reserve_refuses_a_run_that_is_not_a_user_run` fails at "no pages at a mapping's base", with `Ok(())` against `Err((InvalidArgs, 9))`.
+- **Without the user-half test** (the check as `if pages == 0`): the same test fails at "a base that is no page's", the same way.
+- **Without the alignment check** (`user_range_end(base & !(PAGE - 1), pages)`, R202-1): the same test fails at "a base that is no page's", the same way.
+- **With the user-half test after the quota** (no pages refused first, R202-2): the same test fails at "what is asked, before the quota: a base that is no page's", with `Err((Limit, 3))` against `Err((InvalidArgs, 3))`.
+- **`place` without its check:** `mapping::tests::no_pages_have_no_place` fails at `0x0`, with `Some(17592186044416)` (`PLACE_LOW`) against `None`.
+
+The prototype's runs, in a copy of `76f92069` with the change applied, had only the first three controls:
+- **Turn 1** (07:53 UTC) named the tests without their module (`tests::…`), so each of its three runs matched none: `test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 625 filtered out`. They do not count.
+- **Turn 2** (07:58 UTC) named them in full, and each of the three counted `test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 624 filtered out`.
+
+**The harnesses** (`mapping/proofs.rs`):
+- **R1** (`reserve_beside_none` to `reserve_beside_three`): for every base and count of pages, `reserve` refuses in the order: no user run, an ended process, the limit, another mapping. A refusal changes nothing and gives the object back; a success adds exactly the new record, busy, after the others; the mappings stay whole. New covers: a run past the user half, refused (no records), and no pages at the other record's base, refused (one record: the finding's case).
+- **P1:** no pages, and pages that fit nowhere, get no place (a new cover, no pages); one page or more that fit get a page of the region with the run inside it, which is a run of the user half.
+- **P2** draws one page or more. **P3's stand-in** answers `None` for no pages, so it still answers for every function with P1's property, `place` among them.
+
+**The Kani controls** (`kani.rs`), with Kani's time in the heavy turn. Each plant passed Clippy first, and each was caught on its expected checks alone:
+
+| Control | Plant | Caught by | Failed checks | Time |
+|---|---|---|---|---|
+| `reserve-takes-a-run-of-no-pages` | the check without `pages == 0 \|\|` | R1 at no records | the mappings stay whole; R1's order | 2.04 s |
+| `reserve-takes-a-run-outside-the-user-half` | the check as `if pages == 0` | R1 at no records | the same two | 1.93 s |
+| `reserve-limit-before-the-run` | the check after `room` | R1 at no records | R1's order | 2.00 s |
+| `place-places-no-pages` | `place` without its check | P1 | no pages, and pages that fit nowhere, have no place | 0.17 s |
+| `reserve-placement-before-the-limit` (item 168's, its expected message only) | item 168's | R1 at 1, 2 and 3 records | R1's order | 3.56, 5.13 and 7.65 s |
+| `room-limit-before-ended` (item 168's, its expected message only) | item 168's | R1 at no records, and `get_room_and_overlaps_read_the_records` | R1's order; `room`'s | 2.05 and 6.38 s |
+
+Every other control of the job was caught as before.
+
+**The turns,** under the turn lock, on AC power with no sleep:
+- **The prototype,** in a scratch copy of `76f92069` with the change applied (2026-11-30, turns at 07:53 and 07:58 UTC): fmt, the 23 mapping host tests and Clippy clean; P1, P2, P3 and R1 at 0 to 3 records verified; the six controls caught; the host controls' runs above. Its figures are in the contract.
+- **The heavy turn** (2026-11-30, 09:04:13 to 10:17:15 UTC, at `87a8bc3a`, after 3,042 s waiting for the lock):
+  - in a copy of `87a8bc3a`, `cargo clippy --package framekernel --lib --tests -- -D warnings` clean unplanted and on each of the six plants, then the five host controls, in 25 s;
+  - `cargo xtask kani --job framekernel`: 54 harnesses verified, every cover satisfied, and 55 controls caught (item 168's 51 and these 4), in 1,226 s, beside item 168's 1,168 s. The two are from different turns, so the comparison is a guide only;
+  - R1 at 0 to 3 records verified in 2.04, 3.64, 5.20 and 7.86 s, where item 168 took 1.57, 3.03, 4.71 and 6.63 s: 18.7 s for 15.9 s, about a sixth more, at most 0.43 GB. P1, P2 and P3 took 0.16, 0.36 and 5.28 s. No run of R1 or of its controls went over 0.65 GB;
+  - `cargo xtask check`: passed in 987 s, with the framekernel host tests (624 passed, the two new among them, and 1 ignored), Loom's 96 models and 148 controls in 726 s, and the 14 doctest controls in 23 s;
+  - `cargo xtask boot-test`: 11 of 11 scenarios, in 66 s;
+  - `cargo xtask boot-matrix`: passed in 2,078 s;
+  - `target/xtask/failed-boots` was absent.
+
+**CI.** No change to the jobs (Q10). Item 168's `framekernel` job took 24.8 minutes in CI's run 46286281009 at `ccd0651b`, for 1,168 s here. This item's full run took 1,226 s here, 58 s more. Most of that is the four new controls: in the prototype each took 10 to 12 s to build, and here 6.1 s to verify in all; R1 takes 2.8 s more. By the same ratio, the job would take about 26 minutes on CI. CI has not run it.
+
+**The review.** One independent AI review of the code commits `eb7f1ce8`, `f86efe74` and `4333ca6b` (`docs/engineering/REVIEW_T202_2026-11-30.md`). It was given the diff, item 168's ruling Q3 (b) and the properties of the contract's §5 with their rulings, and not the author's argument. It found no High or Medium defect, and eight findings:
+- **R202-1 (Low):** two of the host test's runs were refused by the overlap check as well, so alignment was not tested alone. The runs now lie clear of the mapping, with a host control for alignment alone.
+- **R202-2 (Low):** the host test checked the order at the limit only for no pages. It now asks a misaligned base and one below the user half there too, with a host control.
+- **R202-3 (Low):** row S73-07 was stale. It is corrected in the records' commit.
+- **R202-4 and R202-5:** `reserve`'s note on `nospec` and `place_at_random`'s doc, corrected.
+- **R202-6 and R202-7:** two covers now need the refusal, and two drop a redundant bound.
+- **R202-8:** one control renamed, and one comment corrected.
+
+The reviewer was unsure of R1's cost, measured above, and of whether a pass runs Clippy over `cfg(kani)` code. None does, and R1's two arms of the same error are one now anyway. Each finding is answered in a commit naming it, and the review record has the table. **No person has reviewed it.**
+
+**Limits.**
+- **`put`'s reading of `invalid_args`** is right only for user runs (Q6). It is read, not proved: `memory_object.rs` builds only for the kernel's target. A caller passing anything else needs its own error.
+- **R1's bound:** at most three records before, as item 168's argument says.
+- **Not proved:** concurrency (the records sit behind the process's lock), and the machine code rustc 1.100.0 makes.
+- **CI** has not run the changed harnesses or the new controls.
+- **No person has reviewed it.**
