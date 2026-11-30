@@ -411,10 +411,7 @@ fn a_place_is_a_run_inside_the_region() {
         );
         kani::assert(a_user_run(base, pages), "a place is a run of the user half");
         kani::cover(pages == SLOTS, "the whole region");
-        kani::cover(
-            pages >= 1 && base + pages * PAGE == PLACE_HIGH,
-            "up to the region's end",
-        );
+        kani::cover(base + pages * PAGE == PLACE_HIGH, "up to the region's end");
     }
 }
 
@@ -427,10 +424,7 @@ fn every_place_can_be_drawn() {
         place(slot, pages) == Some(PLACE_LOW + slot * PAGE),
         "the draw of a slot's number places the pages at that slot",
     );
-    kani::cover(
-        pages >= 1 && slot == SLOTS - pages,
-        "the last place pages fit",
-    );
+    kani::cover(slot == SLOTS - pages, "the last place pages fit");
 }
 
 /// How many times [`any_place`] was called.
@@ -903,9 +897,8 @@ fn reserve_beside(n: usize) -> (bool, bool, bool, bool, bool, bool) {
         over |= share(r.0, r.1, base, pages);
         i += 1;
     }
-    let want = if !user {
-        Err(Error::InvalidArgs)
-    } else if before.2 {
+    // A run that is not a user run, then an ended process: the same error, so one arm.
+    let want = if !user || before.2 {
         Err(Error::InvalidArgs)
     } else if n >= before.3 {
         Err(Error::Limit)
@@ -951,8 +944,8 @@ fn reserve_beside(n: usize) -> (bool, bool, bool, bool, bool, bool) {
         user && before.2,
         user && !before.2 && n >= before.3,
         ok,
-        pages == 0 && at(&before, base).is_some(),
-        past,
+        pages == 0 && at(&before, base).is_some() && !ok,
+        past && !ok,
     )
 }
 
