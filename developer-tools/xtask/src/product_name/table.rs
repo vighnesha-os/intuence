@@ -798,6 +798,33 @@ pub(super) const FIXES: &[Fix] = &[
         new: "alt=\"ORIGINS OS logo\"",
         why: "README's logo alt text (owner item 429)",
     },
+    // The kernel's network proofs send payloads that name the product, which become two bytes
+    // shorter (Q11); the boot markers and their description give the packets' sizes (the final
+    // run's pre-flight boot, 2026-12-01).
+    Fix {
+        path: "developer-tools/xtask/src/main.rs",
+        old: "origins-kernel: net: 65-byte Ethernet/IPv4/ICMP echo built",
+        new: "origins-kernel: net: 63-byte Ethernet/IPv4/ICMP echo built",
+        why: "the echo proof's boot marker, its request two bytes shorter",
+    },
+    Fix {
+        path: "developer-tools/xtask/src/main.rs",
+        old: "origins-kernel: tcp: loopback connection established, 30-byte payload delivered",
+        new: "origins-kernel: tcp: loopback connection established, 28-byte payload delivered",
+        why: "the TCP proof's boot marker, its payload two bytes shorter",
+    },
+    Fix {
+        path: "docs/engineering/SOURCE_PROVENANCE.md",
+        old: "a 65-byte Ethernet/IPv4/ICMP echo request is built",
+        new: "a 63-byte Ethernet/IPv4/ICMP echo request is built",
+        why: "the echo proof's description, its request two bytes shorter",
+    },
+    Fix {
+        path: "docs/engineering/SOURCE_PROVENANCE.md",
+        old: "tcp: loopback connection established, 30-byte payload delivered",
+        new: "tcp: loopback connection established, 28-byte payload delivered",
+        why: "the TCP proof's description, its payload two bytes shorter",
+    },
 ];
 
 /// Regions found by a file's shape: (a file or a pattern, whether its numbered rows' cells are
