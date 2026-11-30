@@ -177,6 +177,14 @@ fn the_kept_forms_stay() {
             "const FILE_NAME: &str = \"origin-xtask-turn.lock\";",
         ),
         (
+            "developer-tools/xtask/src/turns.rs",
+            "pub(crate) const HELD: &str = \"ORIGIN_XTASK_LOCK_HELD\";",
+        ),
+        (
+            "developer-tools/xtask/src/main.rs",
+            "  ORIGIN_XTASK_LOCK_HELD              set by a run that holds the turn",
+        ),
+        (
             "developer-tools/bench/latitude.py",
             "((\"origin-kernel:\", KERNEL_LINE),)",
         ),
@@ -633,6 +641,15 @@ fn only_the_old_names_of_the_variables_xtask_reads_are_refused() {
     // An unrelated variable with the same first letters passes, as do the new names.
     let others = names(&["ORIGIN_FOO", "ORIGINS_LOOM_DEEP", "ORIGINAL"]);
     assert!(refuse_old_names(others, &read, &families).is_ok());
+}
+
+#[test]
+fn the_turn_locks_variable_is_not_refused_until_step_2() {
+    // The old tree's `exclusive` gives its children the turn lock's variable under the name it
+    // has kept, and the rename's own run is such a child: the guard must let it through.
+    let set = ["ORIGIN_XTASK_LOCK_HELD".to_string()].into_iter();
+    assert!(refuse_old_names(set, &read_variables(), &[crate::loom::SEARCH_FAMILY]).is_ok());
+    assert!(read_variables().contains(&crate::turns::HELD));
 }
 
 /// What the judgement rule leaves for a person in `s`, at `path`.
