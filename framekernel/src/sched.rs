@@ -74,8 +74,178 @@ pub(crate) static PERIODIC_HERE: PerCpu<pull::Own> = PerCpu::new(
     pull::Own::new(),
     pull::Own::new,
 );
-/// Set by the boot processor once every AP's threads are queued.
+/// Set by the boot processor once every AP's threads are queued. Each application processor
+/// then waits its place in the period before it starts its timer ([`TickPhase`]).
 static GO: AtomicBool = AtomicBool::new(false);
+
+/// Where in the period each processor's tick falls (TASKS item 203; ADR-0020 S7.3's note of
+/// 2026-11-29).
+///
+/// Every processor's timer runs in periodic mode with one calibrated count. Started together, at
+/// `GO`, their ticks would fall within microseconds of each other for the whole boot wherever the
+/// timers keep their period, as KVM's do. A busy processor makes its periodic look at its tick,
+/// with one try at the source's queue lock, and the source takes that lock in its own tick: on a
+/// KVM runner the look then failed at nearly every tick of a boot, and "each held two" was not
+/// relieved in 30 s (CI run 46271949621).
+///
+/// So the processors' ticks are spread evenly over the period. Before `GO` the boot processor
+/// gives the processor at place `k` of the `n` online ones a wait of `k`·T/`n`, itself at place 0
+/// ([`stagger`]). Each application processor waits that long on its own TSC from when it sees
+/// `GO`, before it makes itself a shootdown target (`tlb::mark_online`) and so before anything
+/// sends it a shootdown it would have to answer with interrupts off; then it starts its timer as
+/// before. No processor's counter is compared with another's (N10): each times only its own wait.
+/// A processor brought online later finds no place and waits nothing (ADR-0020 S21's online path
+/// is not built).
+///
+/// Each entry also keeps what the processor applied, on its own counter, for the line that shows
+/// it ([`say_tick_phases`]): its TSC when it saw `GO`, just before it started its timer, and at
+/// the first tick the preemption window noted.
+struct TickPhase {
+    /// The wait from seeing `GO` to the timer's start, in TSC ticks: written by the boot processor
+    /// before `GO`, read by the processor after it.
+    wait: AtomicU64,
+    /// This processor's own TSC when it saw `GO`, and just before it started its timer: written
+    /// by it once. Zero until then.
+    saw_go: AtomicU64,
+    started: AtomicU64,
+    /// This processor's own TSC at the first tick the preemption window's first run noted, and
+    /// its queue's ticks before that run (0 when that tick was its first): written by the boot
+    /// flow from the window's watch.
+    first_tick: AtomicU64,
+    ticks_before: AtomicU64,
+}
+
+impl TickPhase {
+    const fn new() -> Self {
+        Self {
+            wait: AtomicU64::new(0),
+            saw_go: AtomicU64::new(0),
+            started: AtomicU64::new(0),
+            first_tick: AtomicU64::new(0),
+            ticks_before: AtomicU64::new(0),
+        }
+    }
+}
+
+/// The processors' [`TickPhase`]s, by CPU index: made once by [`stagger`], before `GO`, and never
+/// freed, as balancing's tables are not.
+static TICK_PHASES: origin_frame::once::SetOnce<&'static [TickPhase]> =
+    origin_frame::once::SetOnce::new();
+
+/// Processor `index`'s [`TickPhase`], once [`stagger`] has made them.
+fn tick_phase(index: CpuIndex) -> Option<&'static TickPhase> {
+    TICK_PHASES.get().and_then(|phases| phases.get(index.get()))
+}
+
+/// Gives each online processor its wait ([`TickPhase`]): the boot processor at place 0, the others
+/// in `cpus`' order, `k`·T/`n` for the processor at place `k` of `n`, T being `tsc_hz`'s period at
+/// [`timer::HZ`]. Before `GO`: the store that sets `GO` publishes them. Its table is allocated
+/// here, once, before the proofs' heap is measured.
+fn stagger(cpus: &[CpuIndex], indexes: usize, tsc_hz: u64) {
+    if TICK_PHASES.get().is_some() {
+        return;
+    }
+    let table: alloc::vec::Vec<TickPhase> = (0..indexes).map(|_| TickPhase::new()).collect();
+    if TICK_PHASES.set(table.leak()).is_err() {
+        return;
+    }
+    let period = tsc_hz / timer::HZ;
+    let n = u64::try_from(cpus.len()).unwrap_or(u64::MAX).max(1);
+    let others = cpus.iter().copied().filter(|&cpu| cpu != CpuIndex::BOOT);
+    for (place, cpu) in (1..).zip(others) {
+        if let Some(phase) = tick_phase(cpu) {
+            phase
+                .wait
+                .store(period.saturating_mul(place) / n, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Keeps, for each processor, the first tick the preemption window's first run noted and its
+/// queue's ticks before that run ([`TickPhase`]): each tick's TSC is that processor's own.
+fn note_first_ticks(cpus: &[CpuIndex], watches: &[TickWatch]) {
+    for (&cpu, watch) in cpus.iter().zip(watches) {
+        if let Some(phase) = tick_phase(cpu) {
+            phase.first_tick.store(watch.first, Ordering::Relaxed);
+            phase
+                .ticks_before
+                .store(watch.ticks_from, Ordering::Relaxed);
+        }
+    }
+}
+
+/// The line that shows where each processor's tick falls, as it applied it (TASKS item 203; the
+/// coordinating session's ruling Q5 on its contract, and its acceptance of the first tick in
+/// place of one inside the balancing proof). For the online processors in index order, from each
+/// one's own counter alone:
+/// - from seeing `GO` to just before its timer's start: its wait, with its start-up after it (the
+///   TLB flush that makes it a shootdown target, its idle flag and `ACTIVE`), so the boot
+///   processor's figure is not zero;
+/// - its first tick's phase from its own `GO`, modulo the period. A tick far from `GO` would carry
+///   the calibration's error once for every period since, so the first tick is used. The figure
+///   wraps where the start-up and the tick's delivery outlast the period's remainder, and under
+///   QEMU's software processor a first tick delivered late says nothing.
+///
+/// It shows the stagger as each processor applied it, not the processors' phases relative to one
+/// another, which would need two processors' counters compared (N10). A reading of 0 is taken as
+/// not recorded. A trend: it judges nothing.
+fn say_tick_phases(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) {
+    let period = (tsc_hz / timer::HZ).max(1);
+    let micros = |ticks: u64| ticks.saturating_mul(1_000_000) / tsc_hz.max(1);
+    let mut waits = alloc::vec::Vec::new();
+    let mut phases = alloc::vec::Vec::new();
+    let mut every_first = true;
+    for &cpu in cpus {
+        let phase = tick_phase(cpu);
+        let read = |field: fn(&TickPhase) -> &AtomicU64| {
+            phase.map_or(0, |phase| field(phase).load(Ordering::Relaxed))
+        };
+        let (go, started, first) = (
+            read(|p| &p.saw_go),
+            read(|p| &p.started),
+            read(|p| &p.first_tick),
+        );
+        waits.push((go != 0 && started != 0).then(|| micros(started.wrapping_sub(go))));
+        phases.push((go != 0 && first != 0).then(|| micros(first.wrapping_sub(go) % period)));
+        every_first &= phase.is_some() && first != 0 && read(|p| &p.ticks_before) == 0;
+    }
+    let listed = |values: &[Option<u64>]| {
+        let mut text = alloc::string::String::from("[");
+        for (i, value) in values.iter().enumerate() {
+            let _ = match value {
+                Some(value) => write!(text, "{}{value}", if i == 0 { "" } else { ", " }),
+                None => write!(text, "{}?", if i == 0 { "" } else { ", " }),
+            };
+        }
+        text.push(']');
+        text
+    };
+    let n = cpus.len();
+    let _ = writeln!(
+        com1,
+        "origin-kernel: scheduler: tick phases: {n} processor{}, the one at place k starting its timer k/{n} of a period after it saw GO, the boot processor at place 0 (TASKS item 203); on each one's own counter, for the online processors in index order: from seeing GO to its timer's start, its wait and start-up, {} us, its first tick's phase from its own GO, modulo the period of {} us, {} us; each of those ticks its processor's first since its timer started: {every_first}; they show the stagger as each processor applied it, not the processors' phases relative to one another (a trend, judged by nothing)",
+        if n == 1 { "" } else { "s" },
+        listed(&waits),
+        micros(period),
+        listed(&phases),
+    );
+}
+
+/// This processor's own TSC just before its timer started, 0 if not recorded ([`TickPhase`]):
+/// what its first watched tick counts from (`RunQueue::note_tick`; TASKS item 203's review,
+/// R203-1).
+fn timer_started(here: origin_frame::trap::Here<'_>) -> u64 {
+    tick_phase(cpu::this_cpu(here).index()).map_or(0, |phase| phase.started.load(Ordering::Relaxed))
+}
+
+/// Records, on this processor's own counter, that it saw `GO` at `saw_go` and starts its timer
+/// now ([`TickPhase`]).
+fn note_started(me: ThisCpu<'_>, saw_go: u64) {
+    if let Some(phase) = tick_phase(me.index()) {
+        phase.saw_go.store(saw_go, Ordering::Relaxed);
+        phase.started.store(rdtsc(), Ordering::Relaxed);
+    }
+}
 
 pub(crate) mod affinity;
 pub(crate) mod pull;
@@ -187,7 +357,11 @@ pub(crate) fn on_tick(interrupted: u64, switch: &Switch) -> u64 {
         // back takes the trap entry's witness by value, which is zero-sized, so the closure is as
         // the function item it replaces (review finding R93-9).
         if q.watching() {
-            q.note_tick(rdtsc(), move || timer_read_back(here));
+            q.note_tick(
+                rdtsc(),
+                move || timer_read_back(here),
+                move || timer_started(here),
+            );
         }
         // The queue's step, and what balancing does at a tick (TASKS item 98).
         Some(pull::tick(q, interrupted, here))
@@ -2138,7 +2312,8 @@ fn spawn_with_parts(
 }
 
 /// An application processor's scheduler: waits until the boot processor has queued its
-/// threads, then starts its own timer and idles with interrupts on; the timer preempts the
+/// threads, then for its place in the period ([`TickPhase`]), then starts its own timer and
+/// idles with interrupts on; the timer preempts the
 /// idle loop to run the queue's threads. Only the idle pull's pass, and the step from it to the
 /// halt, run with interrupts off (`pull::idle`).
 pub(crate) fn run_ap(flow: Pinned<'static>, lapic: &X2Apic) -> ! {
@@ -2146,6 +2321,13 @@ pub(crate) fn run_ap(flow: Pinned<'static>, lapic: &X2Apic) -> ! {
     // in `smp::ap_entry` with interrupts off and passed down (TASKS item 93).
     let me = cpu::this_cpu(flow.here());
     while !GO.load(Ordering::Acquire) {
+        core::hint::spin_loop();
+    }
+    // This processor's place in the period (TASKS item 203): its wait, on its own TSC, before it
+    // is a shootdown target, with interrupts off, so that its ticks do not fall with the others'.
+    let saw_go = rdtsc();
+    let wait = tick_phase(me.index()).map_or(0, |phase| phase.wait.load(Ordering::Relaxed));
+    while rdtsc().wrapping_sub(saw_go) < wait {
         core::hint::spin_loop();
     }
     // The boot processor split large pages and unmapped guard pages while this processor
@@ -2162,6 +2344,7 @@ pub(crate) fn run_ap(flow: Pinned<'static>, lapic: &X2Apic) -> ! {
     if let Some(active) = ACTIVE.this(me) {
         active.store(true, Ordering::Release);
     }
+    note_started(me, saw_go);
     timer::start_periodic(lapic);
     // The idle flow runs with interrupts on from here, as its first halt left them before the
     // idle pull (`cpu::idle`): a tick or a reschedule interrupt preempts its reap (the review of
@@ -3134,6 +3317,8 @@ pub(crate) fn prove(
     pull::set_up(com1, online, tsc_hz);
     // The interned sets of processors (TASKS item 100), kept for good as balancing's tables are.
     affinity::set_up(QUEUES.indexes());
+    // Each processor's place in the period (TASKS item 203), its table kept for good too.
+    stagger(cpus, QUEUES.indexes(), tsc_hz);
     // Give every online processor's boot/idle context an FPU area before the baseline is
     // measured, so the first switch on it can save its state and the leak check is fair.
     for &id in cpus {
@@ -3171,6 +3356,8 @@ pub(crate) fn prove(
         return;
     };
     let bsp = me.index();
+    // The boot processor is at place 0 of the period: it waits nothing (TASKS item 203).
+    let saw_go = rdtsc();
     GO.store(true, Ordering::Release);
     if let Some(active) = ACTIVE.this(me) {
         active.store(true, Ordering::Release);
@@ -3184,6 +3371,7 @@ pub(crate) fn prove(
         proofs.record(Proof::Preemption, false);
         return;
     }
+    note_started(me, saw_go);
     timer::start_periodic(&lapic);
     // The first thread's guard page must be unmapped. It is in the kernel stacks' region, so
     // these lines name neither it nor anything else there (ADR-0004 Amendment 2, A6.3).
@@ -3237,6 +3425,9 @@ pub(crate) fn prove(
             return;
         }
         let run = run_window(cpus, tsc_hz, workers as u64, u64::from(attempts));
+        if attempts == 1 {
+            note_first_ticks(cpus, &run.watches);
+        }
         let verdict = judge_run(&run, cpus, tsc_hz);
         // Every run is judged on correctness first: a failure there fails at once and is
         // never repeated, and a repeat starts only once every worker of this run has exited
@@ -3266,6 +3457,7 @@ pub(crate) fn prove(
             cpu::idle_disabling();
         }
     };
+    say_tick_phases(com1, cpus, tsc_hz);
     let elapsed_ms = run.elapsed_ms;
     let mut ok = run.exited && verdict == WindowVerdict::InBounds;
     if !run.exited {

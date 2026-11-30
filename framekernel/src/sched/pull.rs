@@ -72,10 +72,14 @@
 //! stride that alternate at every tick (two balanced threads; one balanced and one pinned; on
 //! the boot processor, the boot flow and one balanced thread), the waiting one has always run
 //! within the last tick when a tick comes. It is in fact not cache-hot from one window after
-//! the tick until the next tick, but nothing judges then: only its own processor judges, at its
-//! own upcalls, the idle processors' ticks fall with it, and an ask sent at a tick finds the
-//! thread still hot. So that one thread is not taken across caches (the reviews' R98-1 and
-//! D98-5; a limit, recorded with the item).
+//! the tick until the next tick, but only its own processor judges, at its own ticks and
+//! upcalls, and at each of its ticks it has just run. A processor beyond the cache reads that
+//! judgement and refuses the thread as hot before it would ask (`screen` judges hotness before
+//! publication), so it sends no ask that would bring an upcall. Only an upcall made for another
+//! reason, such as an ask from within the cache, could judge it cold before the next tick, and
+//! nothing bounds when one comes. So that one thread is not taken across caches by any bound (the
+//! reviews' R98-1 and D98-5; a limit, recorded with the item; re-derived for TASKS item 203's
+//! spread ticks, its review's R203-7).
 //!
 //! # The periodic pull (ADR-0020 S7.3; TASKS item 99)
 //!
@@ -101,6 +105,30 @@
 //! So a busy processor evens out with its siblings to within one thread's weight, and no closer:
 //! two threads beside one are left as they are, since moving one would only swap which processor
 //! is the heavier (S7's note of 2026-11-28; the coordinating session's ruling Q1 on the contract).
+//!
+//! **The pass-over** (TASKS item 203; S7.3's note on it; the coordinating session's ruling Q1 on
+//! its finding). A look that moved nothing, for whatever reason (nothing to take under the locks,
+//! a lock held at its one try, a move refused or to be tried later, no room here, moves
+//! withdrawn), passes its source over at that level's next look (`balance::PassOver`, one word in
+//! this processor's [`Own`]): that look then goes to the busiest other source worth one at the
+//! level, or to a wider due level, or to none. A move ends it, and so does that level's next look.
+//! It is there for a word that stays wrong for a whole period. A queue whose flow yields publishes
+//! nothing at the yield: after a tick whose step picks that flow, with a waiting thread judged
+//! cold, the flow's yield runs that thread at once, and the word says "a cold thread waits" until
+//! the next tick. Since the ticks are spread, a looker reads a source's word at the same point of
+//! its period at every look at a level, and with `busiest`'s fixed tie the same source won every
+//! look and gave nothing, while another as heavy beside it was never looked at (TASKS item 203's
+//! finding: on the two 8-processor machines under QEMU, "each held two" was not reached). After a
+//! look that moved nothing, the next look at that level may so compare with a source that is not
+//! the busiest, a departure from S7.3's words that its note names.
+//!
+//! The word itself stays wrong, and the pass-over bounds what it costs only where one source's
+//! word stays wrong: to every other look at its level. A second source whose word stays wrong at a
+//! narrower level can still keep a wider level from being looked at, since the pass-over is one
+//! word for every level and then alternates with period 2 against that level's even period; and
+//! two stale sources at one level alternate, while a third there is never looked at (limits; TASKS
+//! item 203's review, R1; TASKS item 208 is to count such looks, and to weigh a word for each
+//! level beside republishing at a yield).
 //!
 //! **The hold.** S7 has the periodic pull keep the machine fair "where every processor is busy",
 //! and that is read as its precondition, refined (S7's note of 2026-11-28; the coordinating
@@ -129,7 +157,13 @@
 //! was started at. So a pair would be relieved only where the earliest asker's ask reaches the
 //! source at least the cache-hot window after its tick, and the pull ends before its next one
 //! (TASKS item 148's F4; its review's R148-3), unless one of the ways item 148 lists for the owner
-//! is added.
+//! is added. Since TASKS item 203 those phases are spread: the processor at place `k` of `n`
+//! starts its timer `k`/`n` of a period after it sees `GO` (`sched::TickPhase`), so whether an
+//! asker is that late depends on `n` and on the asker's place against the source's. That holds
+//! where each timer keeps its period and every processor saw `GO` at once; one held back at
+//! `GO` (a virtual processor its host had descheduled), or uneven delivery under QEMU's software
+//! processor, shifts its phase, and no line shows that (N10). F4's estimate, which took the phases
+//! as independent, is qualified in ADR-0020 S7.3's note on TASKS item 203.
 //!
 //! A move leaves a NUMA node only by this pull at a level that crosses one, past its larger
 //! threshold, or by the idle pull's outward search when no nearer level had a crowded processor
@@ -145,6 +179,17 @@
 //! look at one crowded one at the same tick do not queue on its lock with interrupts off (the
 //! review's R98-7; the coordinating session's ruling of 2026-11-25). A kick is made under its own processor's queue lock
 //! alone. The published elements and the hints are atomics.
+//!
+//! A look made at a tick, the periodic pull's and an idle pass's, would meet a source in its own
+//! tick, holding its own lock for the step, if their ticks fell together: and with every timer
+//! started at `GO`, on a machine whose timers keep their period, they would for the whole boot,
+//! so that one try failed at nearly every tick (TASKS item 203, on a KVM runner). The processors'
+//! ticks are spread over the period instead (`sched::TickPhase`), so a look at one processor's
+//! tick does not fall in its source's own tick wherever their places lie farther apart than that
+//! tick takes. The source's lock is still taken by whatever else takes it: its own yields, blocks,
+//! sleeps and upcalls, spawns onto it, moves, wake-ups and other looks. On a machine of many
+//! processors adjacent places are a period over their number apart, about 150 us on 65, which a
+//! tick under QEMU's software processor can outlast (TASKS item 203's review, R203-5).
 //!
 //! # Interrupts off
 //!
@@ -501,6 +546,10 @@ pub(crate) struct Own {
     looked: AtomicU64,
     work: AtomicU64,
     longest: AtomicU64,
+    /// The source its last look moved nothing from, at its level, which that level's next look
+    /// passes over ([`balance::PassOver`]'s word; TASKS item 203). Read and written only by this
+    /// processor, at its ticks.
+    passed: AtomicU64,
 }
 
 impl Own {
@@ -511,6 +560,7 @@ impl Own {
             looked: AtomicU64::new(0),
             work: AtomicU64::new(0),
             longest: AtomicU64::new(0),
+            passed: AtomicU64::new(0),
         }
     }
 }
@@ -1448,20 +1498,26 @@ pub(super) fn periodic(switch: &Switch) {
             .step(index, level)
             .is_some_and(|step| balance::worth_a_look(own.load, load, capacity, step.crosses_node))
     };
+    // The pass-over (TASKS item 203; ADR-0020 S7.3's note): the source this processor's last look
+    // moved nothing from is passed over at that level's next look, so a word that stays wrong for
+    // a whole period does not win every look at a fixed phase.
+    let passed = balance::PassOver::from_word(here.passed.load(Relaxed));
     let victim = published::busiest(
         mine,
         &setup.masks.crowded,
         levels,
         due,
         element,
-        |cpu, _| setup.takes_part(cpu as usize),
+        |cpu, level| setup.takes_part(cpu as usize) && !passed.refuses(cpu, level),
         worth,
     );
     let mut owed = None;
-    if let Some(victim) = victim {
+    let look = victim.map(|victim| {
         count(&PERIODIC.chosen, 1);
-        periodic_look(switch.interrupts_off(), me, victim, setup, &mut owed);
-    }
+        let moved = periodic_look(switch.interrupts_off(), me, victim, setup, &mut owed);
+        (victim.cpu, victim.level, moved)
+    });
+    here.passed.store(passed.after(due, look).word(), Relaxed);
     let work = rdtsc().saturating_sub(began);
     bump(&here.work, work);
     if work > here.longest.load(Relaxed) {
@@ -1478,29 +1534,30 @@ pub(super) fn periodic(switch: &Switch) {
 /// the two loads (`balance::worth_pulling`, with both loads from the censuses under the locks and
 /// the thread's weight scaled by this processor's capacity), the lowest pass first; and its move.
 /// A pinned-mode line owed by a refused move is left in `owed` for the caller, which writes it
-/// once the locks are dropped.
+/// once the locks are dropped. `true` if a thread moved: a look that moved nothing passes its
+/// source over at that level's next look ([`balance::PassOver`]).
 fn periodic_look(
     off: InterruptsOff<'_>,
     me: ThisCpu<'_>,
     victim: Victim,
     setup: &Setup,
     owed: &mut Option<(pinned::Trigger, CpuIndex)>,
-) {
+) -> bool {
     let p = &PERIODIC;
     let to = me.index();
     let (Some(from), Some(step)) = (
         CpuIndex::new(victim.cpu as usize),
         setup.plan.step(to.get(), victim.level),
     ) else {
-        return;
+        return false;
     };
     let (Some(source_queue), Some(destination_queue)) =
         (QUEUES.get(from.get()), QUEUES.get(to.get()))
     else {
-        return;
+        return false;
     };
     if from == to {
-        return;
+        return false;
     }
     let locked = if from.get() < to.get() {
         published::take_within(source_queue, LOCK_TRIES).and_then(|source| {
@@ -1513,13 +1570,13 @@ fn periodic_look(
     };
     let Some((mut source_guard, mut destination_guard)) = locked else {
         count(&p.contended, 1);
-        return;
+        return false;
     };
     let (source, destination) = (&mut *source_guard, &mut *destination_guard);
     // Under the source's lock (S20).
     if pinned::withdrawn() || !destination.has_room() {
         count(&p.stopped, 1);
-        return;
+        return false;
     }
     let capacity = crate::capacity::current(to.get());
     let census = source.census();
@@ -1563,7 +1620,7 @@ fn periodic_look(
         // What the victim's queue holds now, so that a word gone stale stops naming it.
         publish(from.get(), source, setup);
         count(&p.nothing, 1);
-        return;
+        return false;
     };
     // Counted apart from the tests above, as the idle pull counts them ([`Counts::too_soon`]).
     if !source.settled(candidate.slot, step.period) {
@@ -1630,9 +1687,16 @@ fn periodic_look(
         Ok(_) => {
             count(&p.pulls, 1);
             count(&p.pulls_across_nodes, u64::from(step.crosses_node));
+            true
         }
-        Err(Unmoved::TryLater) => count(&p.nothing, 1),
-        Err(_) => count(&p.refused, 1),
+        Err(Unmoved::TryLater) => {
+            count(&p.nothing, 1);
+            false
+        }
+        Err(_) => {
+            count(&p.refused, 1);
+            false
+        }
     }
 }
 

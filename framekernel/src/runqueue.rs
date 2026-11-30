@@ -199,16 +199,19 @@ pub const PREEMPTION_ROUNDS: u64 = 15;
 
 /// What a processor's own periodic timer did while the preemption proof watched it (TASKS item
 /// 66, the review's T66-R1): every gap between its ticks on the TSC, the first from the moment
-/// the watch was armed, kept as the longest; the time of the processor's [`PREEMPTION_ROUNDS`]th
-/// context switch since then (the addendum review's T66-R15); and the timer's programming as the
-/// processor read it back at its first tick. The proof's window is counted in these very ticks,
-/// so their rate is checked here: the programming against what the boot processor's timed proof
-/// ran with, the switches against the TSC.
+/// the watch was armed, or, for a first run armed before the queue's first tick, from this
+/// processor's own timer start ([`RunQueue::note_tick`]), kept as the longest; the time of the
+/// processor's [`PREEMPTION_ROUNDS`]th context switch since then (the addendum review's
+/// T66-R15); and the timer's programming as the processor read it back at its first tick. The
+/// proof's window is counted in these very ticks, so their rate is checked here: the programming
+/// against what the boot processor's timed proof ran with, the switches against the TSC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TickWatch {
     /// Whether ticks are being noted.
     pub armed: bool,
-    /// The TSC when the watch was armed, and at the last tick noted.
+    /// Where the watch counts from: the TSC when it was armed, or, for a first run armed before
+    /// the queue's first tick, this processor's own TSC just before its timer started
+    /// ([`RunQueue::note_tick`]); and the TSC at the last tick noted.
     pub start: u64,
     pub last: u64,
     /// The programmed period, in TSC ticks.
@@ -225,6 +228,10 @@ pub struct TickWatch {
     /// The timer's programming as this processor read it back at its first tick, against the
     /// programming the tick proof timed.
     pub read_back: ReadBack,
+    /// The TSC at the first tick noted, 0 until then, and the queue's tick count when the watch
+    /// was armed: for the line that shows where each processor's tick falls (TASKS item 203).
+    pub first: u64,
+    pub ticks_from: u64,
 }
 
 /// A processor's timer as read back at its first watched tick, against the initial count, divide
@@ -255,6 +262,8 @@ impl TickWatch {
             switches_from: 0,
             at_switches: 0,
             read_back: ReadBack::Unread,
+            first: 0,
+            ticks_from: 0,
         }
     }
 
@@ -636,6 +645,7 @@ impl<R: Copy> RunQueue<R> {
     pub fn arm_watch(&mut self, now: u64, period: u64) {
         self.watch = TickWatch {
             switches_from: self.switches,
+            ticks_from: self.ticks,
             ..TickWatch::armed(now, period)
         };
     }
@@ -651,10 +661,32 @@ impl<R: Copy> RunQueue<R> {
         self.watch.armed
     }
 
-    /// Notes a tick taken at TSC `now`, if the ticks are being watched; at the first, also the
-    /// timer's programming as `read_back` reads it back on this processor.
-    pub fn note_tick(&mut self, now: u64, read_back: impl FnOnce() -> ReadBack) {
+    /// Notes a tick taken at TSC `now`, if the ticks are being watched; at the first, also its
+    /// TSC and the timer's programming as `read_back` reads it back on this processor.
+    ///
+    /// At the first, where the queue had ticked nothing when the watch was armed, the watch is
+    /// measured from `started`, this processor's own TSC just before its timer started, if it
+    /// is known (not 0) and not after `now`: its first gap and its rounds then count from where
+    /// its own timer began, on its own counter, as they did when every timer started at `GO`
+    /// (TASKS item 203's review, R203-1 and R203-2). A watch armed on a queue that had already
+    /// ticked (`ticks_from` not 0), as every later run's is, keeps the time it was armed: the
+    /// boot flow's reading in `run_window`, on the boot processor's counter, against this
+    /// processor's ticks, which TASKS item 206 takes up (N10; TASKS item 203's review, R4).
+    pub fn note_tick(
+        &mut self,
+        now: u64,
+        read_back: impl FnOnce() -> ReadBack,
+        started: impl FnOnce() -> u64,
+    ) {
         if self.watch.first_tick() {
+            if self.watch.ticks_from == 0 {
+                let started = started();
+                if started != 0 && started <= now {
+                    self.watch.start = started;
+                    self.watch.last = started;
+                }
+            }
+            self.watch.first = now;
             self.watch.note_read_back(read_back());
         }
         self.watch.note(now);
@@ -1688,6 +1720,58 @@ mod tests {
         let mut q = RunQueue::new();
         q.arm_watch(0, P);
         assert_eq!(q.watch().switches_from, q.switches());
+    }
+
+    #[test]
+    fn a_first_run_counts_from_the_processors_own_timer_start() {
+        // TASKS item 203's review, R203-1: armed before the queue's first tick, the watch counts
+        // its first gap and its rounds from this processor's own timer start, so a timer started
+        // a place later in the period than the arming does not show a gap of two periods.
+        let mut q = RunQueue::new();
+        q.arm_watch(100, P);
+        q.note_tick(100 + 19 * P / 10, || ReadBack::AsTimed, || 100 + 9 * P / 10);
+        let w = q.watch();
+        assert_eq!(
+            (w.start, w.last, w.longest),
+            (100 + 9 * P / 10, 100 + 19 * P / 10, P)
+        );
+        assert_eq!(w.first, 100 + 19 * P / 10);
+        // Not known, or after the tick: the arming's time is kept.
+        let mut q = RunQueue::new();
+        q.arm_watch(100, P);
+        q.note_tick(100 + P, || ReadBack::AsTimed, || 0);
+        assert_eq!((q.watch().start, q.watch().longest), (100, P));
+        let mut q = RunQueue::new();
+        q.arm_watch(100, P);
+        q.note_tick(100 + P, || ReadBack::AsTimed, || 100 + 2 * P);
+        assert_eq!((q.watch().start, q.watch().longest), (100, P));
+        // Armed with the timer already running (a later run): the arming's time is kept.
+        let mut q = RunQueue::new();
+        let _ = q.tick(0x1000);
+        q.arm_watch(100, P);
+        q.note_tick(100 + P, || ReadBack::AsTimed, || 50);
+        assert_eq!((q.watch().start, q.watch().longest), (100, P));
+    }
+
+    #[test]
+    fn the_watch_keeps_its_first_ticks_time_and_the_ticks_before_it() {
+        // TASKS item 203: the first tick noted is stamped, a later one is not, and the queue's own
+        // ticks before the watch are kept. Nothing is stamped while the watch is not armed.
+        let mut q = RunQueue::new();
+        q.note_tick(3, || ReadBack::AsTimed, || 0);
+        assert_eq!(q.watch().first, 0);
+        let _ = q.tick(0x1000);
+        q.arm_watch(5, P);
+        assert_eq!(q.watch().ticks_from, 1);
+        q.note_tick(7, || ReadBack::AsTimed, || 0);
+        q.note_tick(9, || ReadBack::AsTimed, || 0);
+        let w = q.watch();
+        assert_eq!((w.first, w.ticks, w.read_back), (7, 2, ReadBack::AsTimed));
+        // Armed again, it starts again.
+        q.arm_watch(11, P);
+        assert_eq!(q.watch().first, 0);
+        q.note_tick(13, || ReadBack::AsTimed, || 0);
+        assert_eq!(q.watch().first, 13);
     }
 
     /// The verdict and the runs a proof makes over `runs`, each a verdict, its correctness and how

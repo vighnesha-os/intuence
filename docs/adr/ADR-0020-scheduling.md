@@ -385,6 +385,39 @@ Idle pull and kicks keep the machine **work-conserving**: no processor idles whi
 - The source's side of (a) is already built: its reschedule upcall judges before its kick (`rescheduled_balanced`).
 - Evidence: TASKS item 148's F4, F6 and E3. E3's figures are QEMU's, and its phases claim nothing about hardware or KVM.
 
+**Note of 2026-11-29 (TASKS item 203; the coordinating session's rulings Q1 to Q8 on its contract): the processors' ticks spread over the period.** No decision of S7.3 changes. This is how its look is kept off the source's own tick.
+- **What was found** (CI run 46271949621, KVM on an Intel runner): "each held two" on the sparse 3-processor machine was not relieved in 30 s, 375 of 376 looks skipped as busy. The other sparse machine needed 16 s, 198 of 200. Read from the code and the counts; no phase was measured in any log.
+  - Every processor started its periodic timer at `GO`, in periodic mode with one count, so their ticks fell within microseconds of each other for the whole boot wherever the timers keep their period.
+  - A busy processor's periodic look is made at its tick with one try at the source's queue lock (S7, "Locks"), and the source takes that lock in its own tick. Where a boot's offset put the try inside that hold, it failed at nearly every tick.
+- **As built:** before `GO` the boot processor gives the processor at place `k` of the `n` online ones a wait of `k`·T/`n`, itself at place 0. Each application processor waits that long on its own TSC from when it sees `GO`, with interrupts off and before it is a shootdown target, then starts its timer as before (`sched::TickPhase`). No processor's counter is compared with another's (N10). In run 1 of the preemption window, a processor's first gap and its rounds count from its own timer's start (the review's R203-1).
+- **Costs:**
+  - **on the switch path, nothing;** at each application processor's start, a wait of under one period, once;
+  - **energy (CL63, unmeasured, owed):** an otherwise idle package wakes `n` times a period instead of about once. On laptops and desktops that can keep it out of its deeper idle states. Origin has no tickless idle and no package idle policy yet (M10). To revisit when idle power management or tickless idle is designed.
+- **On the note of 2026-11-29 above: F4 qualified** (TASKS item 148). That note's sentence "each application processor's periodic timer keeps, for the whole boot, the phase it was started at" still holds. But F4's estimate, "(1 − H/T)^k", took the askers' phases as independent and evenly spread.
+  - Before this item they were near-equal wherever the timers keep their period, so the earliest asker was within H, and (a) as written would have relieved no pair there.
+  - Since this item they are `k`·T/`n` apart, so whether an asker is late enough depends on `n` and on its place against the source's, not on the boot.
+  - (a) is pursued only with item 148's option (iv), the source holding the thread back at its next tick (owner item 408; TASKS item 198).
+- **Limits:**
+  - The stagger holds where each timer keeps its period and every processor saw `GO` at once. A virtual processor descheduled at `GO`, or uneven delivery under QEMU's software processor, shifts its phase, and no line shows that.
+  - A processor brought online later finds no place and waits nothing (S21's online path is not built).
+  - Only CI shows KVM. One green run on an AMD runner, or on an Intel one, shows nothing about the fix.
+- **Evidence:** TASKS item 203's entry.
+
+**Note of 2026-11-30 (TASKS item 203; the coordinating session's ruling Q1 on its finding, and (A) on its second review's R1): the pass-over.** A periodic look that moved nothing, for whatever reason, passes its source over at that level's next look. That look goes to the busiest other source worth a look at the level, or, if none is, to a wider due level, or to none.
+- **The word:** one in each processor's state, written only by that processor at its own ticks (`balance::PassOver`). A move clears it at once, and so does that level's next due tick.
+- **It departs from this decision's words.** After a look that moved nothing, the next look at that level may compare with a source that is not the busiest. Like the cold bit (R99-2), it only keeps a look away from a source whose published word shows it wrongly.
+- **What is unchanged:** a move must still lower the larger of the two loads, and a tick still makes at most one look and one move. If the owner reads it as a change to S7.3, it becomes an amendment then.
+- **Why it is needed:** a queue whose flow yields publishes nothing at the yield.
+  - After a tick whose step picks that flow, with a waiting thread judged cold, the flow's yield runs that thread at once, and the word says "a cold thread waits" until the next tick.
+  - With the ticks spread, a looker reads a source's word at the same point of its period at every look at a level. With `busiest`'s fixed tie, the same source then won every look and gave nothing, while another as heavy beside it was never looked at.
+  - On the two 8-processor machines under QEMU, "each held two" was then not reached in 30 s.
+- **Its limits** (the second review's R1). The word itself stays wrong, and the pass-over bounds what it costs only where one source's word stays wrong: to every other look at its level.
+  - A second source whose word stays wrong at a narrower level can still keep a wider level from being looked at, since the pass-over is one word for every level and then alternates with period 2 against that level's even period.
+  - Two stale sources at one level alternate, and a third there is never looked at.
+  - TASKS item 208 counts such looks, and weighs republishing at a yield beside one word for each level.
+- **Cost: CL64, unmeasured, owed.** On every tick, `on_tick` grows from (561, 26, 5) to (607, 27, 5) instructions, calls and locked instructions. That is the pass-over's load, check and store, and one direct call, with the tick watch's first-tick bookkeeping. Nothing changes on the switch path.
+- **Evidence:** TASKS item 203's entry (C203-4: with the word never set, "each held two" is not reached on the two-package machine).
+
 ### S8. Scheduling domains from each processor's own reports
 
 **Decision.** At boot, each processor reads its own reports, and the kernel builds a tree of domains, narrowest first:

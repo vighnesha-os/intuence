@@ -293,6 +293,88 @@ pub const fn due(tick: u64, period: u64) -> bool {
     period != 0 && tick.is_multiple_of(period)
 }
 
+/// The periodic pull's pass-over (ADR-0020 S7.3's note on TASKS item 203; the coordinating
+/// session's ruling Q1 on its finding): the source a busy processor's last look moved nothing
+/// from, with the level it was found at, which that level's next look passes over. Any look that
+/// moved nothing sets it, whatever the reason: nothing to take under the locks, a lock held at its
+/// one try, a move refused or to be tried later, no room, moves withdrawn.
+///
+/// It is there for a published word that stays wrong for a whole period: a queue whose flow
+/// yields publishes nothing at the yield, so after a tick that left a thread judged cold and a
+/// yield that runs it, its word says "a cold thread waits" until its next tick. A looker whose tick
+/// sits at a fixed point of that source's period, as the spread ticks put it, reads the word the
+/// same way at each of its looks at that level. With `busiest`'s fixed tie, the same source would
+/// then win every look and give nothing, and another as heavy beside it would never be looked at.
+/// Passed over, the next look at that level goes to the busiest other source worth a look there,
+/// or, if none is, to a wider due level or to none. So after a look that moved nothing, the next
+/// look at that level may compare with a source that is not the busiest: the departure from S7.3's
+/// words that the note names. A move still has to lower the larger of the two loads, and a tick
+/// still makes at most one look and one move.
+///
+/// The word itself stays wrong, and the pass-over bounds what it costs only where one source's
+/// word stays wrong: to every other look at its level. It is one word for every level, so a second
+/// source whose word stays wrong at a narrower level can still keep a wider level from being
+/// looked at: the pass-over then alternates with period 2 against that level's even period. Two
+/// stale sources at one level alternate, and a third there is never looked at. These are limits
+/// (TASKS item 203's review, R1; TASKS item 208 weighs a word for each level).
+///
+/// One word, written only by its own processor at its own ticks; 0 is nothing passed over.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PassOver(u64);
+
+impl PassOver {
+    /// Nothing passed over.
+    pub const NONE: Self = Self(0);
+
+    /// What a look at processor `cpu`, found at `level` of the looker's plan, sets when it moves
+    /// nothing: nothing if the level does not fit the word, which no plan's levels come near.
+    pub fn of(cpu: u32, level: usize) -> Self {
+        u32::try_from(level)
+            .ok()
+            .and_then(|level| level.checked_add(1))
+            .map_or(Self::NONE, |level| {
+                Self((u64::from(level) << 32) | u64::from(cpu))
+            })
+    }
+
+    /// The pass-over its processor keeps as `word`.
+    pub const fn from_word(word: u64) -> Self {
+        Self(word)
+    }
+
+    /// As its processor keeps it.
+    pub const fn word(self) -> u64 {
+        self.0
+    }
+
+    /// The level it was set at, if anything is passed over.
+    fn level(self) -> Option<usize> {
+        (self.0 >> 32)
+            .checked_sub(1)
+            .and_then(|level| usize::try_from(level).ok())
+    }
+
+    /// Whether a look at `level` passes over processor `cpu`.
+    pub fn refuses(self, cpu: u32, level: usize) -> bool {
+        self.level() == Some(level) && self.0 & u64::from(u32::MAX) == u64::from(cpu)
+    }
+
+    /// What is passed over after a tick whose due levels `due` marks, and whose look, if it made
+    /// one, was at `look`'s processor and level and moved a thread or not:
+    /// - after a move, nothing, so its source may be looked at again;
+    /// - after a look that moved nothing, that look's source at its level;
+    /// - with no look, nothing once its level was due (that level's look was made without it),
+    ///   and itself while its level was not.
+    pub fn after(self, due: impl Fn(usize) -> bool, look: Option<(u32, usize, bool)>) -> Self {
+        match look {
+            Some((_, _, true)) => Self::NONE,
+            Some((cpu, level, false)) => Self::of(cpu, level),
+            None if self.level().is_some_and(&due) => Self::NONE,
+            None => self,
+        }
+    }
+}
+
 /// What a queue publishes of its waiting threads (`origin_sync::balance::Load`), from the slots
 /// that wait (`waiting`, a bit a slot), those its processor judged not cache-hot (`cold`, as
 /// `RunQueue::cold` gives them) and each slot's weight: the lightest weight among the waiting
@@ -771,6 +853,153 @@ mod tests {
                 assert!(due(tick, 1));
             }
         }
+    }
+
+    /// TASKS item 203: a look that moved nothing passes its source over at that level's next look
+    /// only; a move, or that level's look made without it, ends it, so the source is looked at
+    /// again.
+    #[test]
+    fn a_look_that_moved_nothing_passes_its_source_over_at_that_levels_next_look() {
+        // Level 1 is the node, due every 16 ticks; level 0 the core, due every tick.
+        let node = |level: usize| level <= 1;
+        let core = |level: usize| level == 0;
+        // Processor 4's look across the node at processor 0 moved nothing.
+        let passed = PassOver::NONE.after(node, Some((0, 1, false)));
+        assert_eq!(passed, PassOver::of(0, 1));
+        assert!(passed.refuses(0, 1));
+        assert!(!passed.refuses(0, 0) && !passed.refuses(3, 1) && !passed.refuses(1, 1));
+        // The ticks at which only the core is due, with no look: kept.
+        let passed = passed.after(core, None);
+        assert!(passed.refuses(0, 1));
+        // The node's next look: processor 0 passed over, processor 3 looked at, and a thread
+        // moved. Nothing is passed over, so processor 0 may be looked at again.
+        let moved = passed.after(node, Some((3, 1, true)));
+        assert_eq!(moved, PassOver::NONE);
+        assert!(!moved.refuses(0, 1));
+        // Had that look moved nothing, its own source would be passed over next.
+        assert_eq!(passed.after(node, Some((3, 1, false))), PassOver::of(3, 1));
+        // With no other source worth a look, that level's due tick ends it too.
+        assert_eq!(passed.after(node, None), PassOver::NONE);
+        // The word round-trips, and nothing passed over refuses nothing.
+        assert_eq!(PassOver::from_word(passed.word()), passed);
+        assert!(!PassOver::NONE.refuses(0, 0));
+        assert_eq!(PassOver::default(), PassOver::NONE);
+        assert_eq!(PassOver::NONE.after(node, None), PassOver::NONE);
+        // A level whose mark would not fit the word is nothing passed over (the review's R7).
+        let widest = u32::MAX as usize;
+        assert_eq!(PassOver::of(3, widest), PassOver::NONE);
+        assert!(PassOver::of(3, widest - 1).refuses(3, widest - 1));
+    }
+
+    /// TASKS item 203's limit (its review's R1): the pass-over is one word for every level, so a
+    /// second source whose word stays wrong at a narrower level makes it alternate with period 2,
+    /// and against the wider level's even period the same parity comes at each of that level's
+    /// looks: here processor 6, whose word stays wrong too, wins every look at the node, and
+    /// processor 7, beside it and worth a look, is never looked at.
+    #[test]
+    fn a_second_stale_source_at_a_narrower_level_keeps_a_wider_source_from_being_looked_at() {
+        use origin_frame::sync::balance::{Element, Masks, Victim, busiest};
+        let elements: Vec<Element> = (0..8).map(|_| Element::new()).collect();
+        let masks = Masks::new(8).unwrap();
+        let thread = 1024;
+        // Processor 4 runs one thread; 5, its core's sibling, and 6 and 7 in its node, three each.
+        for (cpu, held) in [1u8, 1, 1, 1, 1, 3, 3, 3].into_iter().enumerate() {
+            let waiting = held - 1;
+            let load = Load {
+                runnable: held,
+                waiting,
+                load: u32::from(held) * thread,
+                lightest: if waiting == 0 { 0 } else { 1024 },
+                cold: waiting != 0,
+            };
+            elements[cpu].publish(cpu, load, &masks.crowded);
+        }
+        let all: Vec<u32> = (0..8).collect();
+        let levels: [&[u32]; 3] = [&[4, 5], &[4, 5, 6, 7], &all];
+        let periods = [1, 16, 16];
+        let element = |cpu: u32| elements.get(cpu as usize);
+        let worth = |load: Load, level: usize| worth_a_look(thread, load, 1024, level == 2);
+        // The words of 5 and 6 stay wrong: a look at either moves nothing. A look at 7 would move.
+        let mut passed = PassOver::NONE;
+        let mut at_the_node = Vec::new();
+        for tick in 1..=128u64 {
+            let is_due = |level: usize| periods.get(level).is_some_and(|&p| due(tick, p));
+            let victim = busiest(
+                4,
+                &masks.crowded,
+                &levels,
+                is_due,
+                element,
+                |cpu, level| !passed.refuses(cpu, level),
+                worth,
+            );
+            if let Some(Victim { cpu, level: 1 }) = victim {
+                at_the_node.push(cpu);
+            }
+            let look = victim.map(|v| (v.cpu, v.level, v.cpu == 7));
+            passed = passed.after(is_due, look);
+        }
+        // Eight looks at the node in 128 ticks, every one at processor 6, none at 7.
+        assert_eq!(at_the_node, [6; 8]);
+    }
+
+    /// TASKS item 203, with `busiest` as the periodic pull calls it: the only source worth a look
+    /// at its level, passed over, sends the look to a wider due level, or to none.
+    #[test]
+    fn the_only_source_worth_a_look_passed_over_sends_the_look_wider_or_nowhere() {
+        use origin_frame::sync::balance::{Element, Masks, Victim, busiest};
+        let elements: Vec<Element> = (0..8).map(|_| Element::new()).collect();
+        let masks = Masks::new(8).unwrap();
+        let thread = 1024;
+        // Processor 4 runs one thread, processor 6 beside it in its node three, and processor 0,
+        // beyond the node, four.
+        for (cpu, held) in [4u8, 1, 1, 1, 1, 1, 3, 1].into_iter().enumerate() {
+            let waiting = held - 1;
+            let load = Load {
+                runnable: held,
+                waiting,
+                load: u32::from(held) * thread,
+                lightest: if waiting == 0 { 0 } else { 1024 },
+                cold: waiting != 0,
+            };
+            elements[cpu].publish(cpu, load, &masks.crowded);
+        }
+        let all: Vec<u32> = (0..8).collect();
+        // Processor 4's core {4, 5}, its node {4..8} and the machine; the machine's level
+        // crosses a node.
+        let levels: [&[u32]; 3] = [&[4, 5], &[4, 5, 6, 7], &all];
+        let element = |cpu: u32| elements.get(cpu as usize);
+        let worth = |load: Load, level: usize| worth_a_look(thread, load, 1024, level == 2);
+        let look = |due: &dyn Fn(usize) -> bool, passed: PassOver| {
+            busiest(
+                4,
+                &masks.crowded,
+                &levels,
+                due,
+                element,
+                |cpu, level| !passed.refuses(cpu, level),
+                worth,
+            )
+        };
+        let every = |_: usize| true;
+        let to_the_node = |level: usize| level <= 1;
+        // Not passed over: processor 6, the only one worth a look in the node.
+        assert_eq!(
+            look(&every, PassOver::NONE),
+            Some(Victim { cpu: 6, level: 1 })
+        );
+        // Passed over at the node: the look goes to the machine's level, to processor 0.
+        assert_eq!(
+            look(&every, PassOver::of(6, 1)),
+            Some(Victim { cpu: 0, level: 2 })
+        );
+        // With the machine's level not due, to none.
+        assert_eq!(look(&to_the_node, PassOver::of(6, 1)), None);
+        // Passed over at another level, processor 6 is still looked at in the node.
+        assert_eq!(
+            look(&every, PassOver::of(6, 2)),
+            Some(Victim { cpu: 6, level: 1 })
+        );
     }
 
     /// S9: load is weight over capacity, and capacity 0 is the heaviest there is.
