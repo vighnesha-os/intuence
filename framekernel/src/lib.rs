@@ -178,6 +178,12 @@ pub mod testfill;
 #[cfg(test)]
 #[path = "../frame/src/testing.rs"]
 mod testing;
+// TASKS item 213: the kick case's placement check, a file of the kernel's `balance_proof` that
+// imports nothing, compiled here too so that its host tests run (the coordinating session's ruling
+// Q4 on its contract).
+#[cfg(test)]
+#[path = "balance_proof/phase.rs"]
+mod balance_proof_phase;
 pub mod text;
 pub mod tftp;
 pub mod timers;
