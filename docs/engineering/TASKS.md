@@ -11171,7 +11171,11 @@ Assigned by the coordinating session to lane C on 2026-12-01 and ruled on its co
   - the plants above, and TASKS item 219's.
 
   The tree was clean at the end.
-- The `check` turn: on this entry's commit; its result is added in the commit after it.
+- The `check` turn: 07:44:42 to 08:03:10 UTC, at `bf756bbd`, this entry's first commit. It ran:
+  - the document, provenance, requirements, roadmap, progress and issues gates;
+  - `cargo xtask check`: passed in 1,105 s, `onbf-nversion` agreeing.
+
+  The tree was clean at the end.
 
 **Limits.**
 - One interface is pinned. The others come from the same function.
