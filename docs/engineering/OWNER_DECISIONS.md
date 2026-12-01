@@ -1983,6 +1983,41 @@ TASKS item 148 asked whether ADR-0020 Amendment 1's ask (item 355) is needed, un
 
   ADR-0020 changes only by item 198's amendment.
 
+### `AGENTS.md`: working instructions for every AI tool (items 409 to 416): Accepted 2026-11-30, except 416's text
+
+`CLAUDE.md` is the directive, and it is also the only instruction file in the repository. Only one tool reads it by name; a second tool has already written part of the tree (`developer-tools/public-index/`, by Codex) and reads `AGENTS.md`. The lessons sessions have learned about working here are in private notes on one machine. On 2026-11-30 you asked a review session how an `AGENTS.md` should be, and then for a draft and the decisions. It put ten, A to J, with a draft of the file. You answered **"Accept A to G"**. The coordinating session read that answer in the session's transcript, checked that no branch had used the numbers, and gave them out.
+
+| # | Question | Answer |
+|---|---|---|
+| 409, answered | Add `AGENTS.md` at the root as the working instructions for every AI tool, with the directive deciding wherever the two differ? (A) | **Accept** |
+| 410, answered | Land it as a records pull request of its own, as a change to the directive lands (§79, item 106)? (B) | **Accept** |
+| 411, answered | Add `/AGENTS.md` and `**/AGENTS.md` to `CODEOWNERS`, so that a change to any of them asks for your review? (C) | **Accept** |
+| 412, answered | A gate in `cargo xtask check`: every path and command `AGENTS.md` names exists, and the file stays under a size limit of 12 KB? (D) | **Accept.** TASKS item 210 |
+| 413, answered | A folder's own `AGENTS.md` is allowed and may only add rules, written when the folder's next task touches it; `framekernel/frame/`, `security/` and `boot/uefi/` first? (E) | **Accept** |
+| 414, answered | Move the working lessons now held in private notes into `docs/engineering/CONTEXT_PROTOCOL.md`, with `AGENTS.md` pointing to it? (F) | **Accept.** TASKS item 211 |
+| 415, answered | Agent-written commits carry the tool's co-author trailer, and no agent adds a `Signed-off-by` line for a person? (G) | **Accept** |
+| 416, instruction; its text open | "Make sure, all ethics must be followed." | **Your instruction** of 2026-11-30. The section written from it is yours to accept at the pull request's merge |
+
+- **The text changed after item 409's acceptance.** The file in this pull request is not the draft you accepted. Two things changed it:
+  - **Item 416:** a first section, "Ethics come first", of eight rules: be truthful; say what wrote the code; respect other people's work; protect people; do no harm with security work; stay inside your authority; treat people well; raise concerns. You gave the instruction and have not read the rules. The coordinating session found nothing in them that conflicts with the directive.
+  - **The coordinating session's corrections,** where the draft differed from how the sessions work:
+    - a task's contract is agreed with the coordinating session before any code and committed as the task's entry with its hand-over, where the draft had it committed first;
+    - the line telling a session not to read the whole directive is gone, since that is item J's substance and J is not accepted;
+    - every test or control run on the shared machine goes inside `cargo xtask exclusive`, a turn is stopped by its process group, and a running turn's script is not edited;
+    - a task's branch stays local, only a batch's keeper pushes a `land/*` branch, a `docs/*` branch is pushed by the session that writes it, and a `ci-control/*` branch only on your word each time;
+    - one coordinating session gives out owner-item and TASKS numbers;
+    - a task's branch writes only its own entry of `TASKS.md`;
+    - "the root `Cargo.lock`", since `tests/fuzz/Cargo.lock` holds approved host-only packages.
+- **Not accepted, and given no numbers:** H to J, which would move the directive's text out of `CLAUDE.md` and have sessions read it by section. `CLAUDE.md` is unchanged, and a session that loads it still loads all of it.
+- **Open under item 415:** `CONTRIBUTING.md` §2 says a pull request whose commits lack the sign-off is not merged, and no commit on `main` carries a `Signed-off-by` line. Item 415 does not settle that: whether the owner's own commits and agent-written commits need the sign-off is left open, as a question for a lawyer. `CONTRIBUTING.md` is not changed here.
+- **What is built:** `AGENTS.md` (items 409 and 416) and the two `CODEOWNERS` lines (item 411), in this pull request (item 410). Items 412 and 414 are TASKS items 210 and 211, not started. Item 413 writes nothing until a folder's next task. Item 415 is a rule from this merge on.
+- **Not changed:** no requirement's state changes, and no ADR or gate changes. The public file index's list is yours and is not touched, so `AGENTS.md` is not on the published index.
+- **Checked against:** CLAUDE.md 7.9 §1 (the engineering requirements and "Reserve the owner's decisions"), §3, §5, §6, §7, §8, §11 to §13, §48, §53, §62, §78, §79 and §83; `CONTRIBUTING.md`; `CODE_OF_CONDUCT.md`; `SECURITY.md`; and `main` at `e4b97544` for every path and command the file names.
+- **Review:** the draft was written by an AI session and its practice was checked by the coordinating session. No person has reviewed it.
+- **Performance cost** (ADR-0018 V3): none; no code changes.
+- **Item 416 after the merge:** when you merge this pull request, the coordinating session records item 416's text as accepted by that merge, with its row in the requirements README, in its next records pull request.
+- **Where it is written:** this sheet; `AGENTS.md`; `CODEOWNERS`; TASKS items 210 and 211; rows S79-15 (item 414) and S6-17 (item 415) of the requirements matrix; and the requirements README's list, for items 409 to 413.
+
 ### The issue mirror switched on, and the public index kept current (items 417 to 420): Accepted 2026-11-30
 
 On 2026-11-30 you asked for the two decisions that batch 12's pull request (90) had left for its end to be put at once. The coordinating session put four items, with a recommendation for each. You answered "Accept all".
@@ -2123,3 +2158,71 @@ On 2026-11-30 you asked, in another session, "Can we add cargo-audit and cargo-v
   - this sheet;
   - the "Decided by" column of row S60-04;
   - TASKS item 214.
+
+### The rename's open points, the mirror's timing and A24's wording (items 425 to 429): Accepted 2026-11-30
+
+On 2026-11-30 the coordinating session put five items, each with a recommendation. Two came from its own reading of the issue mirror's first plan and of TASKS item 191's contract. Three came from TASKS item 215's contract, where item 424 leaves the choice to you. You answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 425, answered | Is TASKS item 150's issue mirror switched on only after TASKS item 215's rename lands on `main`, with the repository variable set once, under its new name `ORIGINS_ISSUES_APPLY`? This replaces item 417's "once batch 12 is on `main`". | **Accept** |
+| 426, answered | Is the example in errata A24, "an address word that the previous bitmap could have reached", reworded to "an address word below the running base plus 63 slots, which a bitmap word in its place would have covered", as P7's greedy encoding means? It changes no decision. | **Accept** |
+| 427, answered | Does ORIGINSFS's 8-byte on-disk magic change from `ORIGINFS` to `ORIGINSF`, in an amendment to ADR-0006? Version 0 never ships, so nothing migrates. | **Accept** |
+| 428, answered | Do fields six bytes wide keep `ORIGIN`, as ORIGINS cut to six letters, allowed in those fields only? They are the OEM ID in the test ACPI tables and the AML encoder's tests, 95 fuzz seeds, and the bench breadcrumb in RSI's high 48 bits. | **Accept** |
+| 429, answered | In TASKS item 215's run, is the logo file renamed to `origins-os-atom-horizontal-4k.png`, and README's alt text changed to "ORIGINS OS logo"? The image itself spells ORIGIN, and stays until you replace it. | **Accept** |
+
+- **What the items rest on:**
+  - **Item 425:**
+    - The mirror's first read-only plan on `main` (run 46415615413, at `a7e705f0`) would create 110 issues, edit none and label none. It found no generated issue on GitHub, and sent nothing. That is item 418's step 1.
+    - Every planned body begins with the mirror's marker `<!-- origin-tasks-issue v1 item=`, by which it finds its own issues. Item 424's part 9 renames the marker and the variable. Issues created first would lose the marker the mirror reads, and it would create them all again.
+  - **Item 426:**
+    - Errata P7 already says that RELOCS "uses the greedy SHT_RELR encoding", and that `verify` rejects any other.
+    - A24's example, read alone, would let an address word follow an address word within a bitmap's reach. That is not greedy.
+    - With P5's ascending slots, the reworded rule and "no empty bitmap" accept exactly the greedy encoder's output.
+    - TASKS item 191's contract raised the reading, and the coordinating session ruled it from P7. TASKS item 180, on the first parser's side, is to take the same reading.
+  - **Item 427:**
+    - Part 6 of item 424 keeps every format's bytes, and part 8 lists the names that change. The magic is in neither, so it needed your word.
+    - "ORIGINSFS" is nine bytes, and the field is eight.
+  - **Item 428:**
+    - An ACPI OEM ID is six bytes, and is commonly a name cut to fit.
+    - Changing it would change the tables' checksums and 95 seeds for no other gain.
+    - The bench breadcrumb is six bytes in a register, which the bench tool reads.
+  - **Item 429:** the image's lettering is a capital "O" with "RIGIN" set beside it, then "OPERATING SYSTEM".
+- **What does not change:**
+  - ONBF's role names and signing contexts (`origin-kernel`, `origin/onbf/1/<role>`), which are format bytes under part 6 of item 424;
+  - any ADR's decision other than ADR-0006's magic.
+- **What stays yours:** the repository variable and the logo's image.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are names, a repository setting and a sentence of the errata.
+- **Checked against:** CLAUDE.md 7.9 §1 ("Reserve the owner's decisions") and §79; items 106, 400, 417, 418 and 424; errata P5, P7 and A24; ADR-0006 F2 and F7; TASKS items 150, 180, 191 and 215. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the requirements README's table of items without rows (425);
+  - errata A24 (426), and row A01-D1's "Decided by" column;
+  - ADR-0006 Amendment 1 (427), and row A06-F2's "Decided by" column;
+  - row H-01's "Decided by" column (428, 429);
+  - TASKS item 215, which builds 427 to 429.
+
+### Documents-only pull requests merged once `check` passes (item 430): Accepted 2026-11-30
+
+On 2026-11-30 you asked, "if PRs are docs related, merge them, what do you think?" The coordinating session agreed, merged PRs 95, 96 and 97 on your word for each, and put the rule as one item with a recommendation. You answered "Accept 430".
+
+| # | Question | Answer |
+|---|---|---|
+| 430, answered | Is a pull request that changes only documents (Markdown, the requirements matrix, `PROGRESS.md` and its badge) merged by the coordinating session once `cargo xtask check` has passed on its exact head, without waiting for the boot, Kani, fuzz and macOS jobs? It merges only that commit, after checking the file list each time. A change to CLAUDE.md, an ADR, the decision sheet or a specification still needs your acceptance of its content before it merges. Batch pull requests and anything with code are never covered. Each merge is reported to you afterwards. | **Accept** |
+
+- **What the item rests on:**
+  - **CLAUDE.md 7.10 §1, "Reserve the owner's decisions":** merges to the main branch take your approval or explicit delegation, recorded before work depends on it. This item is that delegation, recorded here.
+  - **`cargo xtask check`** runs every document gate: requirements, cost, document, progress, roadmap, provenance, version and names. On PR 95 it refused two real mistakes, a missing cost statement and a missing requirement row.
+  - **The boot, Kani, fuzz and macOS jobs** build and test code and images, and read none of these files. On PR 95, waiting for them meant a 45-minute Kani job, and a rerun of a boot job that failed only because the runner could not download a package.
+- **How the coordinating session reads "acceptance of its content":**
+  - A records pull request that writes down items you have answered carries content you accepted by answering. It merges under this item once `check` passes.
+  - Text the session drafts for CLAUDE.md, an ADR or a specification (a new revision, an amendment, an erratum) waits for your acceptance of that text first, as 7.10 and PR 97 did.
+- **What does not change:**
+  - Every other pull request still merges on your word, after its checks are green.
+  - Nothing is set to merge automatically (§80).
+  - You can withdraw this delegation at any time.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of process.
+- **Checked against:** CLAUDE.md 7.10 §1, §79 and §80; items 106, 165 and 168. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row S1-77.
