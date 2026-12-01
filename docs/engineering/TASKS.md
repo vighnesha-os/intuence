@@ -11141,3 +11141,69 @@ The reviewer was unsure of the job's time, given above, and whether Kani reports
 - **Not proved:** concurrency, and the machine code rustc 1.100.0 makes.
 - **CI** has not run it.
 - **No person has reviewed it.**
+
+### 218. One interface identifier held to a known answer (the independent review of TASKS item 215's run, F12; OIDL §7.7)
+
+Assigned by the coordinating session to lane C on 2026-12-01 and ruled on its contract (`t218-219-contract.md` in the coordination notes, Q1 and Q2), with no separate review. It was built on `claude/b14-lane-c-t218-219`, cut from `land/batch-13` at `baa318cb`, for batch 14.
+
+**What was built.**
+- **The commit:** `be74e57a` adds `the_directory_interface_id_is_its_known_answer` to `developer-tools/oidl/src/tests/fingerprints.rs`. No code changed.
+- **What it pins:** `interface_id("origin.directory", "directory")` must be `0x64b9_0f06_950b_5a55`.
+  - This is the shipped interface. Its generated server, `sdk/directory`, holds the same value as `INTERFACE_ID`.
+- **How the value was computed:** on 2026-12-01, outside the crate, with neither `origin_crypto` nor `oidl`, in two ways that agree:
+  - Python's `hashlib`, which prints `0x64b90f06950b5a55`;
+  - macOS's `shasum -a 256`, whose first eight bytes, `555a0b95060fb964`, give the same value read little-endian.
+
+  Both commands and their output are in the test's comment.
+
+**The plants** (Q1). Each was a one-off change, made in the worktree under the turn lock and put back with `git checkout`:
+- **P1, the label:** `origin.oidl.interface.v1` becomes `…v2`. Only the new test fails, of the crate's 81 (`cargo test --package oidl --no-fail-fast`).
+- **P2, the derivation:** `from_le_bytes` becomes `from_be_bytes`. The same: only the new test fails. No other test of the crate notices either change, since each one derives its identifiers from the same function.
+- **The restored tree:** the fingerprint tests pass again. 25 of 25.
+
+**The rename.** The value carries the product's name twice: in the label and in the library's name. The later rename changes it. That run computes the new value again outside the crate, in the same two ways, and sets it by hand, as a hand fix that its contract states.
+
+**Turns.**
+- The short turn: 06:42:58 to 06:45:02 UTC, at `76d31299`. It ran:
+  - `cargo fmt --all --check`;
+  - `oidl`'s 81 tests and `origin-random`'s 100, all passing;
+  - Clippy on both crates with `-D warnings`, clean;
+  - the plants above, and TASKS item 219's.
+
+  The tree was clean at the end.
+- The `check` turn: on this entry's commit; its result is added in the commit after it.
+
+**Limits.**
+- One interface is pinned. The others come from the same function.
+- CI has not run it.
+- There was no independent review, by the coordinating session's ruling: no unsafe code and no cryptographic change. **No person has reviewed it.**
+
+### 219. A planted fault on the processor's label (the independent review of TASKS item 215's run, F13; ADR-0016)
+
+Assigned and built with TASKS item 218, on the same branch, under the same contract (Q3).
+
+**What was built.**
+- **The commit:** `76d31299` adds one entry to `security/random/tools/plant_faults.py`'s `FAULTS`, "seed: another label for a processor", beside the root label's.
+- **What it plants:** `PROCESSOR_LABEL`'s text `Origin OS random processor, 1` becomes `…, 2`.
+  - It is the same length, so `seed.rs`'s compile-time bound still holds, and the fault reaches the tests rather than the compiler.
+  - It is not in `MODEL`: it is a fault for the plain tests.
+
+**What catches it.**
+- **By hand, in the worktree** (`cargo test --package origin-random --no-fail-fast`), so that every failing test is named: Four tests fail, and no others:
+  - `tests::start::start_up_draws_of_an_instruction_that_has_since_failed_are_not_in_the_seed`, which builds a processor's expected head from its own literal label;
+  - three tests of `tests::reference`, which hold the values of the independent `tools/seed_reference.py`: `a_dry_rdseed_hands_the_reseed_to_rdrand_and_its_draws_go_in_beside`, `a_root_with_one_instruction_takes_four_further_draws_for_its_nonce` and `three_processors_a_reseed_the_root_and_prediction_resistance`.
+
+  None is the model's.
+- **Through the script** (`plant_faults.py <root> "another label for a"`): its baseline, both label faults and its restored run. It ran at `76d31299`:
+  - the baseline passes;
+  - entry 47 (the root's) is caught by 4 tests, none of them the model's;
+  - entry 48 (the processor's) is caught by 4 tests, none of them the model's;
+  - the restored tree passes.
+- **`--strings`:** every entry still occurs exactly once. It prints nothing: no entry is out of date.
+
+**The rename.** The rename tool renames the entry's text as it renamed the root label's (TASKS item 215, part 13, check (d)). The later run's contract names both entries among what it checks.
+
+**Limits.**
+- **The two label faults are caught by the same four tests,** since each of them checks a root and its processors together. So no test name tells the two apart, as the contract had expected. Each fault is caught, and nothing else fails.
+- CI does not run `plant_faults.py`: it runs by hand.
+- There was no independent review, by the coordinating session's ruling. **No person has reviewed it.**
