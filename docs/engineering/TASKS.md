@@ -7775,7 +7775,7 @@ The line's other question:
   The figures beside them come from other turns, so they are a guide only.
 
 **The full local run** (ruling Q4), at the lowest priority on the Mac:
-- **How it ran.** `cargo xtask kani`, with no job named, on an export of `7d227feb`, under the turn lock. A launcher queued it only when no other lane's turn was waiting. Its first attempt, at 13:34 UTC, was stopped by its process group before it took the lock, when lane D's turn arrived. The second held the lock from 14:21:56 to 16:44:37 UTC, on AC power, and the power log shows no sleep or wake in that time.
+- **How it ran.** `cargo xtask kani`, with no job named, on an export of `7d227feb`, under the turn lock. The run is of TASKS item 204's code: `7d227feb` is its final code tip. TASKS item 209's code came after it, and rests on 209's own jobs. A launcher queued it only when no other lane's turn was waiting. Its first attempt, at 13:34 UTC, was stopped by its process group before it took the lock, when lane D's turn arrived. The second held the lock from 14:21:56 to 16:44:37 UTC, on AC power, and the power log shows no sleep or wake in that time.
 - **The result:** 92 harnesses verified, every cover property satisfied, and 134 controls caught, each by the harnesses its table names, in 8,562 s. The harnesses ran first, in 2,894 s. The scratch copy was made 0.2 s after the last of them, and the controls took 5,667 s.
 
 **Beside the last local job figures.** Each package's share of the full run is read from the modification times of its harnesses' and controls' logs. `origin-frame`'s proofs and controls are unchanged since item 177.
