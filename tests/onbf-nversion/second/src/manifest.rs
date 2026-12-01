@@ -22,6 +22,8 @@ const DWARF_NAMES: [&str; 11] = [
 ];
 /// K3: the CPU-feature bits the registry defines, 0–5.
 const CPU_FEATURE_BITS: u64 = 0x3f;
+/// Errata A32: `boot_info_abi`'s `major` and `minor` are each a u16.
+const ABI_PART_MAX: u64 = 0xffff;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Toolchain {
@@ -123,6 +125,8 @@ pub(crate) fn schema(top: &Item, p: u16) -> Result<Manifest, Refusal> {
                 [a, b] => (a.uint().ok_or(Refusal("M"))?, b.uint().ok_or(Refusal("M"))?),
                 _ => return Err(Refusal("M")),
             };
+            // Errata A32 (owner item 407): each is a u16.
+            rule(major <= ABI_PART_MAX && minor <= ABI_PART_MAX, "M")?;
             Ok(Manifest::Krn(Krn {
                 build_id: bytes32(f.req(1, "M")?)?,
                 toolchain: toolchain(f.req(2, "M")?)?,
