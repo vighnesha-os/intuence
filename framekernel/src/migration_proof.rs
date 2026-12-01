@@ -164,10 +164,12 @@
 //!   (`pull::Counts::pulls_carrying`) is printed beside it; it includes stale ones, and is not
 //!   the condition. A crossing is a race the kernel does not promise, so a correct kernel could
 //!   reach the budget without one: the line then says "not exercised", and the phase neither
-//!   fails nor withdraws moves for it. `xtask`'s markers require "exercised" on every QEMU
-//!   machine with two or more processors, 65 and 67 included, and forgive nothing there (the
-//!   coordinating session's ruling T1-5, as the ACPI census's precedent: the kernel reports, and
-//!   `xtask` requires it on QEMU).
+//!   fails nor withdraws moves for it. `xtask`'s markers require "exercised" on every machine
+//!   with two or more processors under QEMU's software processor, 65 and 67 included, and forgive
+//!   nothing there (the coordinating session's ruling T1-5, as the ACPI census's precedent: the
+//!   kernel reports, and `xtask` requires it). Under KVM, where it was missed once in 406 boots,
+//!   they require the line's outcome, either one, and a crossing once in a `boot-matrix` run
+//!   (TASKS item 221).
 //!
 //! Both phases also fail where more than [`PULLERS_MOST`] processors were left to pull, which is
 //! [`occupied`]'s construction built wrong, and if a bound of the balancer was passed, as the run queues counted it
@@ -2368,8 +2370,9 @@ fn integrity_by_pulls(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc
 /// enters pinned mode, as the first phase's does. It runs until a wake-up crosses a pull with its
 /// token untaken, or for its budget: a crossing is a race the kernel does not promise, so its
 /// line says "not exercised" without one and the phase withdraws nothing for it; `xtask`'s
-/// markers require the crossing on every QEMU machine (the coordinating session's ruling T1-5,
-/// as the ACPI census's precedent).
+/// markers require the crossing on every machine under QEMU's software processor (the
+/// coordinating session's ruling T1-5, as the ACPI census's precedent), and under KVM once in a
+/// `boot-matrix` run (TASKS item 221).
 fn delivery_by_pulls(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
     let cpus = taking_part(online);
     if let Some(pass) = pulled_cannot_run(com1, "delivery", &cpus) {
