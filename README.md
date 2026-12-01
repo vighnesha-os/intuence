@@ -16,6 +16,8 @@
 
 Origin OS is an original-source operating system for x86-64, written in Rust. It has its own kernel (the Framekernel), its own drivers and its own native SDK. It is planned as two editions of one release, Origin Desktop and Origin Server, which share one kernel, one SDK and the native desktop.
 
+The word "framekernel", and the design it names, come from the Asterinas project: a kernel in two parts, a small framework that alone may use `unsafe` Rust, and services written only in safe Rust on top of it. See [The Framekernel Architecture](https://asterinas.github.io/book/kernel/the-framekernel-architecture.html) in the Asterinas Book, and Peng et al., [*Asterinas: A Linux ABI-Compatible, Rust-Based Framekernel OS with a Small and Sound TCB*](https://arxiv.org/abs/2506.03876) (USENIX ATC 2025). The kernel here is this project's own code. Its [provenance record](docs/engineering/SOURCE_PROVENANCE.md) lists no Asterinas source among the references consulted.
+
 It is in early development: [`PROGRESS.md`](PROGRESS.md) says how much is done.
 
 - **The directive.** [`CLAUDE.md`](CLAUDE.md) is the engineering directive that every change follows.
