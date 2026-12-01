@@ -11452,7 +11452,7 @@ Assigned and built with TASKS item 218, on the same branch, under the same contr
 
 Built by lane A on `claude/b14-lane-a-t102`, cut from `c4868dd7` with main `a2c333d5` merged, on 2026-12-01.
 - It follows the coordinating session's rulings on its contract (`t102-contract.md`): Q1 to Q5, and (A) on B23's case.
-- No person has reviewed it.
+- No person has reviewed it. As shared kernel scheduling code, it is on TASKS item 225's list for the first human review.
 
 **What it builds.**
 - **Classes:** every thread is Background, Normal or Interactive, read from its weight's band: 1 to 3, 4 to 32, above 32. So the class travels with the weight on a move, and S16 will lend it with the weight.
