@@ -4,9 +4,9 @@ One row for each statement of CLAUDE.md in §48 to §53. The columns and their r
 
 | ID | Requirement | Kind | Scope | Owner | State | Implementation | Acceptance | Evidence | Env | Review | Limitations | Decided by |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| S48-01 | Every first-party component must obtain OS functionality only through genuine native Origin SDK interfaces (ADR-0011). | rule | both/hw | 19 | not-started | - | - | - | - | none | - | 33, 39 |
-| S48-02 | This binds GUI applications, the desktop, the installer, Origin Setup, the recovery console, command-line tools, the shell, the terminal and system services calling one another. None has a private door: a command-line tool has no power the SDK does not offer. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
-| S48-03 | The valid architecture is: Client → Origin SDK → authenticated native service → Framekernel/driver. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
+| S48-01 | Every first-party component must obtain OS functionality only through genuine native ORIGINS SDK interfaces (ADR-0011). | rule | both/hw | 19 | not-started | - | - | - | - | none | - | 33, 39 |
+| S48-02 | This binds GUI applications, the desktop, the installer, ORIGINS Setup, the recovery console, command-line tools, the shell, the terminal and system services calling one another. None has a private door: a command-line tool has no power the SDK does not offer. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
+| S48-03 | The valid architecture is: Client → ORIGINS SDK → authenticated native service → Framekernel/driver. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
 | S48-04 | The following is prohibited for ordinary OS functionality: Client → hidden shell command → CLI program → operating-system operation. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
 | S48-05 | No first-party component starts another program to do its work or parses another program's text output. | rule | both/hw | 19 | not-started | - | - | - | - | none | - | - |
 | S48-06 | A mechanism enforces this, not review alone (ADR-0011 Amendment 1, decision item 108): Starting a program is a capability. Only the session launcher, the shell, the terminal and developer tools may declare it, and a release gate checks every first-party manifest. | rule | both/hw | 19 | not-started | - | - | - | - | none | - | 108 |
@@ -14,14 +14,14 @@ One row for each statement of CLAUDE.md in §48 to §53. The columns and their r
 | S48-08 | A mechanism enforces this, not review alone (ADR-0011 Amendment 1, decision item 108): The base image holds no command interpreter. The shell and the terminal are an optional developer package. | build | both/hw | 19 | not-started | - | - | - | - | none | - | 108 |
 | S48-09 | A mechanism enforces this, not review alone (ADR-0011 Amendment 1, decision item 108): No system library reads the environment. A child's environment is empty unless its launcher sets it, and first-party services take their configuration through typed interfaces, never through arguments. | rule | both/hw | 19 | not-started | - | - | - | - | none | - | 108 |
 | S48-10 | A mechanism enforces this, not review alone (ADR-0011 Amendment 1, decision item 108): No interface takes text that its receiver executes or hands to a program. | rule | both/hw | 19 | not-started | - | - | - | - | none | - | 108 |
-| S48-11 | Programs reach the Framekernel only through the SDK, by way of `origin.core`. The Framekernel does not call the SDK. | build | both/hw | 19 | not-started | - | - | - | - | none | - | 38 |
+| S48-11 | Programs reach the Framekernel only through the SDK, by way of `origins.core`. The Framekernel does not call the SDK. | build | both/hw | 19 | not-started | - | - | - | - | none | - | 38 |
 | S48-12 | The terminal may exist as an optional development tool. It is an ordinary SDK client and is not the graphical desktop's control plane. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
 | S48-13 | The only exceptions are ADR-0011 N12's closed list: code that implements the SDK's guarantees or runs where no SDK can exist yet. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
-| S48-14 | Origin Server is administered the same way. Every administrative operation is available in the native GUI, and none needs a terminal (ADR-0014 S4 and Amendment 1, decision item 117): on its own console; | build | server/virt | 50 | not-started | - | - | - | - | none | - | 74, 117 |
-| S48-15 | Origin Server is administered the same way. Every administrative operation is available in the native GUI, and none needs a terminal (ADR-0014 S4 and Amendment 1, decision item 117): from the native management app on another Origin machine, over an authenticated, encrypted connection; | build | server/virt | 50 | not-started | - | - | - | - | none | - | 74, 117 |
-| S48-16 | Origin Server is administered the same way. Every administrative operation is available in the native GUI, and none needs a terminal (ADR-0014 S4 and Amendment 1, decision item 117): in a remote desktop session, which must exist before the Server edition ships. | build | server/virt | 50 | not-started | - | - | - | - | none | - | 74, 117 |
+| S48-14 | ORIGINS Server is administered the same way. Every administrative operation is available in the native GUI, and none needs a terminal (ADR-0014 S4 and Amendment 1, decision item 117): on its own console; | build | server/virt | 50 | not-started | - | - | - | - | none | - | 74, 117 |
+| S48-15 | ORIGINS Server is administered the same way. Every administrative operation is available in the native GUI, and none needs a terminal (ADR-0014 S4 and Amendment 1, decision item 117): from the native management app on another ORIGINS machine, over an authenticated, encrypted connection; | build | server/virt | 50 | not-started | - | - | - | - | none | - | 74, 117 |
+| S48-16 | ORIGINS Server is administered the same way. Every administrative operation is available in the native GUI, and none needs a terminal (ADR-0014 S4 and Amendment 1, decision item 117): in a remote desktop session, which must exist before the Server edition ships. | build | server/virt | 50 | not-started | - | - | - | - | none | - | 74, 117 |
 | S48-17 | Neither edition needs a terminal or a web page to administer. | rule | both/hw | 19 | not-started | - | - | - | - | none | - | - |
-| S48-18 | Installing without an operator and configuring many machines are done through the SDK as well: Origin Setup applies a signed, declarative provisioning document. No script runs (ONBF-R3). | rule | both/hw | 19 | not-started | - | - | - | - | none | - | 117 |
+| S48-18 | Installing without an operator and configuring many machines are done through the SDK as well: ORIGINS Setup applies a signed, declarative provisioning document. No script runs (ONBF-R3). | rule | both/hw | 19 | not-started | - | - | - | - | none | - | 117 |
 | S49-01 | Implement typed SDKs for: Applications. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
 | S49-02 | Implement typed SDKs for: Processes. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
 | S49-03 | Implement typed SDKs for: Threads. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
@@ -47,7 +47,7 @@ One row for each statement of CLAUDE.md in §48 to §53. The columns and their r
 | S49-23 | Implement typed SDKs for: Localization. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
 | S49-24 | Implement typed SDKs for: Compute. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
 | S49-25 | Implement typed SDKs for: Diagnostics. | build | both/hw | 19 | not-started | - | - | - | - | none | - | - |
-| S49-32 | Implement typed SDKs for: Origin UI. | build | both/hw | 19 | not-started | - | - | - | - | none | - | 297 |
+| S49-32 | Implement typed SDKs for: ORIGINS UI. | build | both/hw | 19 | not-started | - | - | - | - | none | - | 297 |
 | S49-33 | Implement typed SDKs for: Windows and display. | build | both/hw | 19 | not-started | - | - | - | - | none | - | 297 |
 | S49-34 | Implement typed SDKs for: Desktop shell. | build | both/hw | 19 | not-started | - | - | - | - | none | - | 297 |
 | S49-35 | Implement typed SDKs for: Settings. | build | both/hw | 19 | not-started | - | - | - | - | none | - | 297 |
@@ -57,7 +57,7 @@ One row for each statement of CLAUDE.md in §48 to §53. The columns and their r
 | S49-27 | Implement typed SDKs for: Service management. | build | both/hw | 19 | not-started | - | - | - | - | none | - | 81 |
 | S49-28 | Implement typed SDKs for: Hardware health. | build | both/hw | 19 | not-started | - | - | - | - | none | - | 81 |
 | S49-29 | Implement typed SDKs for: Remote desktop. | build | both/hw | 19 | not-started | - | - | - | - | none | - | 81 |
-| S49-30 | The last four serve Origin Server first (ADR-0014 S7). Device technologies follow §31's three layers (ADR-0015). | info | - | 19 | - | - | - | - | - | none | - | - |
+| S49-30 | The last four serve ORIGINS Server first (ADR-0014 S7). Device technologies follow §31's three layers (ADR-0015). | info | - | 19 | - | - | - | - | - | none | - | - |
 | S49-38 | A module that several of these SDKs use, and that programs outside the release do not, has a first-party interface with no promise across releases (ADR-0011 Amendment 4). | build | both/hw | 19 | not-started | - | - | - | - | none | - | 299 |
 | S49-31 | Support stable versioned APIs and a C-compatible ABI. | build | both/hw | 19 | partial | developer-tools/oidl, sdk/interfaces | Every SDK interface is versioned, has a generated C header, and keeps its ABI across a major version. | file:developer-tools/oidl/tests/generated.rs, xtask:interface-gate | host | none | The interface language versions each interface and generates a C header, which its tests compile. No SDK library is built from one. | - |
 | S50-01 | Build: Native windows. | build | both/hw | 20 | not-started | - | - | - | - | none | - | - |

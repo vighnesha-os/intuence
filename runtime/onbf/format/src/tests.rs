@@ -1061,6 +1061,65 @@ fn malicious_corpus_is_rejected_with_the_right_error() {
     assert!(cases.len() >= 65, "corpus has {} cases", cases.len());
 }
 
+// ------------------------------------------------------------------ the N-version corpus
+
+/// Where ONBF's N-version check (TASKS item 164) keeps the malicious corpus: one file per case,
+/// in the list's order, numbered and nameless, so neither a case's name nor its expected error
+/// reaches the second parser's author. Every case is read in the mode `image`.
+fn nversion_malicious_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../tests/onbf-nversion/corpus/malicious")
+}
+
+fn nversion_malicious_files() -> Vec<(String, Vec<u8>)> {
+    header_cases()
+        .into_iter()
+        .chain(section_cases())
+        .enumerate()
+        .map(|(i, (_, img, _, _))| (format!("{:04}.onbf", i + 1), img))
+        .collect()
+}
+
+/// Writes the malicious corpus for the N-version check: `cargo test --package onbf-format
+/// --lib -- --ignored write_nversion_malicious_corpus`. Then
+/// `cargo test --package onbf-first -- --ignored write_corpus_index` rewrites the corpus's INDEX.
+#[test]
+#[ignore = "writes tests/onbf-nversion/corpus/malicious; run by hand"]
+fn write_nversion_malicious_corpus() {
+    let dir = nversion_malicious_dir();
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    for (name, bytes) in nversion_malicious_files() {
+        std::fs::write(dir.join(name), bytes).unwrap();
+    }
+}
+
+#[test]
+fn the_nversion_malicious_corpus_is_current() {
+    let want = nversion_malicious_files();
+    let dir = nversion_malicious_dir();
+    let mut found: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    found.sort();
+    let names: Vec<&String> = want.iter().map(|(n, _)| n).collect();
+    assert_eq!(
+        found.iter().collect::<Vec<_>>(),
+        names,
+        "the malicious corpus's files are not the list's: rerun write_nversion_malicious_corpus"
+    );
+    for (name, bytes) in &want {
+        let on_disk = std::fs::read(dir.join(name)).unwrap();
+        assert!(
+            on_disk == *bytes,
+            "{name} is stale: rerun write_nversion_malicious_corpus"
+        );
+    }
+}
+
 // ------------------------------------------------------------------ sweeps
 
 #[test]

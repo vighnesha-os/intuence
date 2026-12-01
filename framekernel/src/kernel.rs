@@ -140,7 +140,11 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         exit: sched::on_exit,
         syscall: syscall::run,
         user_fault: syscall::user_fault,
+        #[cfg(not(origin_stack_overflow))]
         report_exception: console::report_exception,
+        // TASKS item 163: the console's report, and for a double fault the stack it ran on.
+        #[cfg(origin_stack_overflow)]
+        report_exception: crate::stack_overflow::report,
     });
     // The pin's mint, to the scheduler, before any thread exists (TASKS item 93, the ruling's Q3).
     sched::take_pin_mint();
@@ -449,6 +453,10 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         // run to the end and are judged together (ADR-0013 R4): the proofs after a failure
         // use only the kernel's fixed programs, and the operator sees every result.
         sched::prove(flow, &mut com1, &online, tsc_hz, &mut proofs);
+        // TASKS item 163, the stack-overflow build only: every processor's scheduler now runs, and
+        // a thread on the last one overflows its stack. It never returns.
+        #[cfg(origin_stack_overflow)]
+        crate::stack_overflow::run(&mut com1, &online, tsc_hz);
         // ADR-0017 Z3, after the proofs above have run several processes in ring 3.
         proofs.record(Proof::Ibpb, prove_ibpb(flow, &mut com1, online.cpus()));
         // ADR-0020 S9 and S17 (TASKS item 106): what the hardware reports of capacity and heat, and

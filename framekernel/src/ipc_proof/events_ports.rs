@@ -791,9 +791,10 @@ fn binder_exits(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
 /// process's log keeps 128.
 const ROUNDS: u64 = 30;
 
-/// Two processes on two processors take turns, each signalling the other's event and waiting on
-/// its own port, binding afresh each time: what one signal costs to reach a `port_wait`, through
-/// the script interpreter (QEMU figures, no budget).
+/// Two processes started on two processors take turns, each signalling the other's event and
+/// waiting on its own port, binding afresh each time: what one signal costs to reach a
+/// `port_wait`, through the script interpreter (QEMU figures, no budget). Their threads may then
+/// run anywhere (TASKS item 100): the case judges statuses, so its line says where they started.
 fn round_trips(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> bool {
     let far = cpus.iter().copied().find(|&c| c != bsp).unwrap_or(bsp);
     let (Some(mut w), Some(mut s)) = (
@@ -851,7 +852,7 @@ fn round_trips(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64
         && statuses_right(&s_steps, &sp_.reports());
     let _ = writeln!(
         com1,
-        "origin-kernel: ports: {ROUNDS} round trips between {} and {}, each a signal, a port_wait and a fresh bind on either side, took {} us each (QEMU, through the script interpreter, no budget): {ok}{}",
+        "origin-kernel: ports: {ROUNDS} round trips by two processes started on {} and {}, each a signal, a port_wait and a fresh bind on either side, took {} us each (QEMU, through the script interpreter, no budget): {ok}{}",
         bsp.named(),
         far.named(),
         took / ROUNDS / 1000,

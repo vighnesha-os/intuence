@@ -1,6 +1,10 @@
 //! Writes each fuzz target's first seeds (TASKS item 144; the coordinating session's ruling
 //! Q9) into `<directory>/<target>/`: `cargo xtask fuzz seeds` runs it.
 //!
+//! It then writes what the `*_built` targets' writers make of those seeds into
+//! `tests/onbf-nversion/corpus/built`, for ONBF's N-version check (TASKS item 164). After it,
+//! `cargo test --package onbf-first -- --ignored write_corpus_index` rewrites the corpus's INDEX.
+//!
 //! The seeds come from the harness's own writers, driven by a fixed generator, so the same
 //! files come out on every run. For a target that reads raw bytes, a seed is a writer's output
 //! that its parser accepts. For a target that writes its own input (`*_built`), a seed is the
@@ -14,7 +18,7 @@ use onbf_format::{Image, KrnManifest, ParseOptions};
 use origin_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
 use origin_boot_uefi::{kernel, trust::STORE};
 use origin_fuzz_harness::aml::{FuzzHost, RAW_PREFIX};
-use origin_fuzz_harness::{aml, fixed_bytes, ocbor, onbf, signature};
+use origin_fuzz_harness::{aml, fixed_bytes, mldsa, ocbor, onbf, signature};
 use std::path::{Path, PathBuf};
 
 /// Seeds per target.
@@ -124,13 +128,8 @@ fn main() {
         {
             sig.keep(&block);
         }
-        let mut u = Unstructured::new(&data);
-        let built = (|| {
-            let digest: [u8; 64] = u.arbitrary()?;
-            let profile = if u.ratio(7, 8)? { 6 } else { u.arbitrary()? };
-            signature::block(&mut u, &digest, profile)
-        })();
-        if built.is_ok_and(|b| SignatureBlock::parse(&b).is_ok()) {
+        // The target's own writer, so the seeds cannot drift from what it draws.
+        if signature::written(&data).is_some_and(|(_, _, b)| SignatureBlock::parse(&b).is_ok()) {
             sig_built.keep(&data);
         }
 
@@ -154,6 +153,23 @@ fn main() {
         }
     }
 
+    // `mldsa65` (TASKS item 153): every committed ML-DSA-65 signature, in the target's layout,
+    // so the fuzzer starts at the end of the verifier. They are not written through `Seeds`,
+    // whose count suits writers that draw: these are the 52 vectors themselves.
+    let dir65 = root.join("mldsa65");
+    if dir65.exists() {
+        std::fs::remove_dir_all(&dir65).expect("the old seeds can be removed");
+    }
+    std::fs::create_dir_all(&dir65).expect("the seed directory can be made");
+    for (i, v) in mldsa::vectors().signatures.iter().enumerate() {
+        std::fs::write(dir65.join(format!("seed-{i:02}")), mldsa::seed(v))
+            .expect("a seed can be written");
+    }
+    println!(
+        "{}: {} seeds",
+        dir65.display(),
+        mldsa::vectors().signatures.len()
+    );
     for s in [
         &image,
         &image_built,
@@ -167,4 +183,22 @@ fn main() {
     ] {
         println!("{}: {} seeds", s.dir.display(), s.written);
     }
+    // ONBF's N-version corpus (TASKS item 164): what the `*_built` writers make of these seeds,
+    // written only when they are the committed seeds, so seeds written elsewhere never replace
+    // the corpus's inputs.
+    let committed = origin_fuzz_harness::seeds_dir().canonicalize().ok();
+    if root.canonicalize().ok() != committed {
+        println!("not the committed seeds: tests/onbf-nversion/corpus/built is left as it is");
+        return;
+    }
+    let built = origin_fuzz_harness::nversion_built(&root).expect("the seeds can be read");
+    let dir = origin_fuzz_harness::nversion_built_dir();
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).expect("the old written inputs can be removed");
+    }
+    std::fs::create_dir_all(&dir).expect("the written inputs' directory can be made");
+    for (name, bytes) in &built {
+        std::fs::write(dir.join(name), bytes).expect("a written input can be written");
+    }
+    println!("{}: {} written inputs", dir.display(), built.len());
 }

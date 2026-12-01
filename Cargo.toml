@@ -46,6 +46,11 @@ members = [
     "tests/emulator/reserved-memory",
     "tests/kernel/first-program",
     "tests/kernel/pin-program",
+    # ONBF's N-version check: the comparison, the first implementation's side and the second
+    # parser (ONBF §13 item 6; TASKS item 164).
+    "tests/onbf-nversion/compare",
+    "tests/onbf-nversion/first",
+    "tests/onbf-nversion/second",
 ]
 # The fuzz workspace (TASKS item 144) is a workspace of its own, with its own lock, so that no
 # build of this workspace resolves `libfuzzer-sys` or `arbitrary` (CLAUDE.md §5).
@@ -78,6 +83,8 @@ default-members = [
     "runtime/version",
     "security/crypto",
     "security/random",
+    "tests/onbf-nversion/compare",
+    "tests/onbf-nversion/second",
 ]
 
 [workspace.package]
@@ -127,7 +134,10 @@ unreachable_pub = "warn"
 # `cfg(origin_bench_kernel)`: with `origin_bench`, the bench loader's kernel-entry mode (ADR-0002
 # Amendment 7; TASKS item 133). Only `cargo xtask bench-build --kernel` and `boot-bench` set it,
 # into `target/bench-kernel`; F1 holds its name the same way, and it is never set with another mode.
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)', 'cfg(origin_bench)', 'cfg(origin_bench_minimal)', 'cfg(origin_bench_bisect)', 'cfg(origin_bench_kernel)', 'cfg(origin_stack_measure)'] }
+# `cfg(origin_stack_overflow)`: the kernel's stack-overflow boot (TASKS item 163; owner item 379).
+# Only `cargo xtask boot-stack-overflow` sets it, into `target/stack-overflow`; no normal image
+# holds any of it (F1 and F2, as for the bench flag).
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)', 'cfg(origin_bench)', 'cfg(origin_bench_minimal)', 'cfg(origin_bench_bisect)', 'cfg(origin_bench_kernel)', 'cfg(origin_stack_measure)', 'cfg(origin_stack_overflow)'] }
 
 [workspace.lints.clippy]
 # CLAUDE.md §13 and final rule 5: every unsafe boundary documents its invariants.
@@ -160,6 +170,19 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.onbf-sign]
+opt-level = 3
+
+# ONBF's second parser hashes every input it is given, and its comparison gives it tens of
+# thousands (TASKS item 164).
+[profile.dev.package.onbf-second]
+opt-level = 3
+
+[profile.dev.package.onbf-nversion]
+opt-level = 3
+
+# The first side renders the same inputs: unoptimised, the fast form's comparison took 15.3 s on
+# 2026-11-28, over the 10 s it may add to `cargo xtask check` (TASKS item 164).
+[profile.dev.package.onbf-first]
 opt-level = 3
 
 # The mutation soaks walk tens of thousands of definitions.

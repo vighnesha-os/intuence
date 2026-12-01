@@ -498,6 +498,7 @@ fn the_commands_that_set_their_machines_refuse_the_person_s() {
             "boot-domains",
             "boot-large",
             "boot-rented",
+            "boot-stack-overflow",
         ]
     );
     for command in ["boot-test", "boot-console", "run"] {

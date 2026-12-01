@@ -126,13 +126,17 @@ proofs! {
     ThreadsReaped "thread reaping" => Report;
     MeasuredStackThread "measured stack in a thread" => Report;
     KernelBound "the kernel-wide bound" => Refuse;
-    // Moves between processors (ADR-0020 S6, S20, S23; TASKS item 96), after every proof above,
-    // whose threads never move.
+    // Moves between processors (ADR-0020 S6, S20, S23; TASKS item 96), after every proof above.
+    // Since TASKS item 100 those proofs' user threads may move too, but for the ones each names
+    // pinned.
     MigrationIntegrity "thread migration: integrity" => Refuse;
     MigrationDelivery "thread migration: delivery" => Withdraw("no thread moves");
     // What the idle pull, the idle kick and the ask do with threads declared for balancing
     // (ADR-0020 S7, Amendment 1; TASKS item 98, the ruling R2): after the migration proofs.
     LoadBalancing "load balancing" => Report;
+    // Hard affinity (ADR-0020 S11, S23; TASKS item 100): no thread of the proof switched in outside
+    // its hard affinity, directed moves into a new one, the movers' refusals.
+    Affinity "affinity" => Refuse;
     Ibpb "IBPB at each change of process" => Refuse;
     HardwareCapacity "hardware capacity" => Report;
     // Devices.
@@ -255,7 +259,7 @@ mod tests {
 
     /// Every proof whose failure stops the boot (ADR-0013 R1). Changing this list changes
     /// what a real machine does: change the ADR with it.
-    const REFUSING: [Proof; 29] = [
+    const REFUSING: [Proof; 30] = [
         Proof::PageTables,
         Proof::FrameAllocator,
         Proof::Heap,
@@ -284,6 +288,7 @@ mod tests {
         Proof::Stacks,
         Proof::KernelBound,
         Proof::MigrationIntegrity,
+        Proof::Affinity,
         Proof::Ibpb,
     ];
 
@@ -322,7 +327,7 @@ mod tests {
 
     #[test]
     fn the_table_has_one_row_per_proof_in_order() {
-        assert_eq!(Proof::ALL.len(), 77);
+        assert_eq!(Proof::ALL.len(), 78);
         for (i, &proof) in Proof::ALL.iter().enumerate() {
             assert_eq!(proof as usize, i, "{proof:?} is out of order");
             assert!(!proof.name().is_empty(), "{proof:?} has no name");
@@ -399,7 +404,7 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 70 of 71 proofs passed; 6 did not run; failed: random-number generator (no randomness)\n"
+            "origin-kernel: boot verdict: degraded: 71 of 72 proofs passed; 6 did not run; failed: random-number generator (no randomness)\n"
         );
     }
 
@@ -450,7 +455,7 @@ mod tests {
     fn the_verdict_of_a_clean_boot_is_exact() {
         assert_eq!(
             verdict(passed_all()),
-            "origin-kernel: boot verdict: 77 of 77 proofs passed\n"
+            "origin-kernel: boot verdict: 78 of 78 proofs passed\n"
         );
     }
 
@@ -462,7 +467,7 @@ mod tests {
         tally.record(Proof::Nvme, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 74 of 77 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
+            "origin-kernel: boot verdict: degraded: 75 of 78 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
         );
     }
 
@@ -473,7 +478,7 @@ mod tests {
         tally.record(Proof::PageTables, true);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 75 did not run\n"
+            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 76 did not run\n"
         );
     }
 
@@ -484,7 +489,7 @@ mod tests {
         tally.record(Proof::Raster, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 76 of 77 proofs passed; failed: rasterizer\n"
+            "origin-kernel: boot verdict: degraded: 77 of 78 proofs passed; failed: rasterizer\n"
         );
     }
 

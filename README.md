@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/branding/origin-os-atom-horizontal-4k.png" alt="Origin Operating System — atom logo" width="920">
+  <img src="assets/branding/origin-os-atom-horizontal-4k.png" alt="Origins Operating System — atom logo" width="920" height="230">
 </p>
 
 <p align="center">An original x86-64 operating system, written in Rust.</p>
@@ -7,10 +7,12 @@
 <p align="center">Founder and Maintainer: <a href="https://github.com/vighnesha-os">VIGHNESHA BOJJA</a></p>
 
 <p align="center">
-  <a href="https://github.com/vighnesha-os/origin-os/actions/workflows/ci.yml"><img src="https://github.com/vighnesha-os/origin-os/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="Test x86-64"></a>
+  <a href="https://github.com/vighnesha-os/origins/actions/workflows/ci.yml"><img src="https://github.com/vighnesha-os/origins/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="Test x86-64"></a>
+  <a href="https://octocounts.com/github/vighnesha-os/origins/tree/main"><img src="https://api.octocounts.com/badge/vighnesha-os/origins/branch/main" alt="OctoCounts: lines of code on main"></a>
+  <a href="PROGRESS.md"><img src="assets/badges/requirements-done.svg" alt="Requirements done: the share and count are on the progress page"></a>
 </p>
 
-[Browse the public source and documentation index](https://vighnesha-os.github.io/origin-os/).
+[Browse the public source and documentation index](https://vighnesha-os.github.io/origins/).
 
 Origin OS is an original-source operating system for x86-64, written in Rust. It has its own kernel (the Framekernel), its own drivers and its own native SDK. It is planned as two editions of one release, Origin Desktop and Origin Server, which share one kernel, one SDK and the native desktop.
 

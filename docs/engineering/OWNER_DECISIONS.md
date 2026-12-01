@@ -1866,3 +1866,363 @@ TASKS item 171 keeps the geometry and the pattern, makes the permission a partit
   - this sheet;
   - the "Decided by" column of row S39-04;
   - TASKS item 171.
+
+### ONBF v1.0's readings from the two parsers' comparison (items 385 to 407): Accepted 2026-11-28
+
+TASKS item 164 built a second ONBF parser from the specification alone and compared it with the production parser on 2.8 million inputs. Its author recorded 30 places where the specification leaves room for more than one reading (`tests/onbf-nversion/READINGS.md`, A1 to A30). ONBF-R6 asks for exactly one. The coordinating session checked each against `ONBF.md`, the errata, the key registry, the signature encodings, this sheet and the production code, then put one item for each open reading, two more found on the way, and a recommendation for each. You answered "Accept all 23".
+
+| # | Question | Answer |
+|---|---|---|
+| 385, answered | A1: does an EXE or LIB manifest hold only key 0 and keys of 1000 and above until its schema is assigned, the registry's "Profile requirements" table governing its first table? | **Accept** |
+| 386, answered | A2: does `toolchain` (key 2) need all four of its sub-keys? | **Accept** |
+| 387, answered | A3: does `cet` (key 4) need both sub-keys, with `ibt` false and `shstk` either value? | **Accept** |
+| 388, answered | A4: does `entry` (key 5) lie in an RX SEGMENT's file-backed bytes, not its zero-filled tail? | **Accept** |
+| 389, answered | A5: do readers refuse a KRN image whose `build_id` is not the SHA-256 of its SEGMENTs' content in table order, the loader adding that check? | **Accept** |
+| 390, answered | A6: is a statement's `version` checked against Semantic Versioning 2.0.0's grammar? | **Accept** |
+| 391, answered | A7: is entry key 8 (`log_proof`) absent in v1, so an entry holding it is refused? | **Accept** |
+| 392, answered | A8: are every entry key and every statement key required, `chain` present and possibly empty? | **Accept** |
+| 393, answered | A9: is a skipped extension value still checked as OCBOR-1 and counted toward the limits, with NFC left to the writer? | **Accept** |
+| 394, answered | A10: does `entry_size` count the map alone, the map filling it and the entries filling the block exactly? | **Accept** |
+| 395, answered | A11: does the section-table check refuse a KRN image with no SEGMENT? | **Accept** |
+| 396, answered | A12: does §4.4's Profiles column list what each profile may hold, MANIFEST standing anywhere in the table? | **Accept** |
+| 397, answered | A13: is a MERKLE section referenced by `merkle_index` from anywhere in the table, P7's placement binding the writer only? | **Accept** |
+| 398, answered | A21: must SEGMENT be MAPPABLE, may IMAGE_FS be, and may no other kind be? | **Accept** |
+| 399, answered | A22: does §6.1's permission rule (R, RW optionally RELRO, or RX) bind every SEGMENT in every profile? | **Accept** |
+| 400, answered | A24: do the errata state RELR's word format, readers refusing slots that do not ascend and encodings that are not greedy, every slot in a writable SEGMENT's file-backed bytes? | **Accept** |
+| 401, answered | A25: may an image hold at most one each of STRINGS, RESOURCES, RELOCS, IMPORTS, EXPORTS, TLS, UNWIND, IMAGE_FS and DEBUG_LINK? | **Accept** |
+| 402, answered | A27: under compression 1, must `stored_size` be at least 1, refused at the section table? | **Accept** |
+| 403, answered | A28: does the signature-block parser refuse a non-empty `chain`, in every profile and mode? | **Accept** |
+| 404, answered | A29: is a block with two entries of the same role and key ID refused? | **Accept** |
+| 405, answered | A30: does the signature-block parser refuse a statement `profile` outside 1–8? | **Accept** |
+| 406, answered | D164-6: in v1, do signature entries and statements hold no keys of 1000 and above (strict), in place of the key policy's "skipped by readers"? | **Accept** |
+| 407, answered | Is each of `boot_info_abi`'s `major` and `minor` (key 24) a u16, as the loader reads them? | **Accept** |
+
+- **What was found first:**
+  - **Nine readings were already settled** by the specification's own words or the errata, so no item was put for them:
+    - A14 (§4.6, C10);
+    - A15 (C11);
+    - A16 (§4.2, V5);
+    - A17 (S2 and §7.2: one required suite per role);
+    - A18 (§5);
+    - A19 (§4.3);
+    - A20 (C7);
+    - A23 (ONBF-R6, C3, C4);
+    - A26 (key 25, G1).
+  - **Where the parsers already differed:** ten of the comparison's twelve causes are readings (A5, A11, A21, A24 ×3, A25, A28, A29, A30). The other two, D164-6 and D164-8, are production defects (TASKS items 181 and 182).
+  - **Two more were found by checking the production code:**
+    - production refuses a `boot_info_abi` value above 65,535, where the registry says only "unsigned integers" (407);
+    - production would accept a compressed section that stores no bytes (A27).
+- **What the items decide:** the readings in `ONBF-errata.md`'s new section, "Decided readings from the two parsers' comparison", A1 to A13, A21, A22, A24, A25 and A27 to A32. Each is normative, as the errata's preamble says. A31 is item 406 and A32 item 407.
+- **What changes, and where:**
+  - **The production parser:**
+    - TASKS item 180 takes A5 (`build_id` in the loader) and A24;
+    - TASKS item 189 takes the section-table rules (A11, A21, A25, A27);
+    - TASKS item 190 takes the signature-block parser's (A28, A30).
+
+    TASKS item 181 closes under 406: production already refuses those keys.
+  - **The second parser** (TASKS item 191, after batch 12 is on `main`):
+    - A24's tail rule (R6 narrowed to the file-backed bytes);
+    - A29;
+    - 406;
+    - 407.
+  - **The comparison:** each cause in `tests/onbf-nversion/known-disagreements` goes when its fix lands. ONBF §13 item 6 is met, within the comparison's limits U1 to U3, once that file is empty.
+- **What does not change:**
+  - ONBF's byte layouts: every item is a validation rule.
+  - The format's version (C5).
+  - What `onbf-pack` writes: every recommendation matches it.
+- **Performance cost** (ADR-0018 V3): one SHA-256 pass over the kernel's segments at boot (389), and comparisons at parse time for the rest. TASKS items 180, 189 and 190 state theirs with their results.
+- **Where it is written:**
+  - this sheet;
+  - `docs/spec/ONBF-errata.md`;
+  - the "Decided by" column of rows A01-D1 (the container's rules: 385 to 389, 393, 395 to 402 and 407) and A01-D3 (the signature block's: 390 to 392, 394 and 403 to 406);
+  - TASKS items 179 to 181 and 189 to 191.
+
+### The ask stays, and the ask that judges is pursued with a hold at the next tick (item 408): Accepted 2026-11-29
+
+TASKS item 148 asked whether ADR-0020 Amendment 1's ask (item 355) is needed, under ADR-0018 V1. The ask's control, C98-3, which removes it, had not been caught: every proof passed without it. Item 148 found why. The "two alone" case's threads could be pulled before they ever ran on their processor, so the case passed without reaching the state it names. Rebuilt so that only the ask can pass it, the case passes through an ask on every machine of three or more processors, and fails without it on the three machines tried. The same item gathered the evidence on TASKS item 99's candidate (a), the ask that judges, which the coordinating session put to you with it as one decision. You answered "Accept all 5".
+
+| # | Question | Answer |
+|---|---|---|
+| 408 (1), answered | Does the ask stay? The rebuilt "two alone" case passes only through it, so its cost (CL62) buys that case. | **Accept** |
+| 408 (2), answered | Is candidate (a) pursued only with a way that closes its gap? As written, it relieves a pair across a cache only when the first idle processor's ask reaches the busy one at least 1 ms after the busy one's tick: about 3 times in 100 with 32 idle processors. | **Accept** |
+| 408 (3), answered | Is that way item 148's option (iv), the busy processor holding the waiting thread back at its next tick? | **Accept** |
+| 408 (4), answered | Is it built as a new TASKS item in the next scheduling batch, not batch 12, with a contract first and an amendment to ADR-0020 for your acceptance before it ships? | **Accept** |
+| 408 (5), answered | Until then, does TASKS item 99's limit stand as recorded: on parts with several last-level caches, the periodic pull may be held back most of the time, unmeasured? | **Accept** |
+
+- **What was found first** (TASKS item 148's F2 to F6, at `fef5e946` on `claude/b12-lane-a-t148`, cleared for batch 12):
+  - **Within a last-level cache, only the ask relieves two threads that alternate** (F2). The waiting one is always the one its processor's tick has just switched out. No tick's kick counts it, and no idle processor's pass may take it until its processor publishes it. Only a reschedule upcall publishes it, and in this case only the ask sends one.
+  - **Across a last-level cache, nothing relieves them today, the ask included** (F3, R98-1). The ask is never sent for a thread refused as cache-hot.
+  - **The busy processor's side of (a) is built** (F6). Its reschedule upcall already judges its queue's threads by its own TSC before its kick, so (a) adds only the asker's trigger.
+  - **Its gap** (F4):
+    - The busy processor judges a thread cold only H (1 ms) after its tick's mark, in a tick of 10 ms, and takes one ask a tick.
+    - Each processor's timer keeps the phase it started at. So where the first asker is within H of the busy processor's tick, every ask finds the thread hot.
+    - With k askers at evenly spread phases, the chance that a boot's first asker is late enough is about (1 − H/T)^k: 0.73 for 3, 0.03 for 32.
+    - This rests on reading the code. Under QEMU (item 148's E3) the phases were not fixed, and QEMU's phases claim nothing about hardware or KVM.
+  - **(a) would not reach TASKS item 99's D1 window** (F5): no processor is idle there to ask.
+- **The ways put** (item 148's (i) to (v)):
+  - **(i)** The busy processor judges again at its mark plus H, on its own timer. It is bounded, but it needs a timer the kernel does not have, and it changes the timer the preemption proof checks.
+  - **(ii), (iii) and (v)** An asker asks again after a kick, or at a moment of its own choosing, or each processor's tick starts at a chosen phase. None closes the gap by a bound.
+  - **(iv), chosen:**
+    - A busy processor that such an ask finds with the thread still hot notes it.
+    - At its next tick the thread is cold, so it leaves it waiting and published, and its kick tells an idle processor across the cache.
+    - It is bounded by one tick, every step still waits on an event, and it needs no new timer.
+    - Amendment 1 rejected it for the same-cache case, since it changes the tick's step and delays a pull by up to a tick.
+- **What it decides:**
+  - The ask stays as Amendment 1 has it. Nothing in batch 12 changes for it.
+  - (a) with (iv) is TASKS item 198:
+    - a contract, then an amendment to ADR-0020 for your acceptance before it ships;
+    - its proof case is "two alone" across a cache, on QEMU's two-package machine, with a control;
+    - TASKS item 99's hold is removed only if the proof cases pass without it.
+- **What does not change:** ADR-0020 as accepted, with Amendment 1 and its bounds; N10, that no processor judges by another's TSC; and every limit TASKS items 99 and 148 record.
+- **Checked against:** CLAUDE.md 7.9 §2, §26, §27, §53 and §83; ADR-0020 S7, S10, S23 and Amendment 1; ADR-0018 V1 and V3; ADR-0013 R1 (b); TASKS items 99 and 148 at `fef5e946`; and `sched/pull.rs`'s `rescheduled_balanced`, read for F6. The check was made by the coordinating session.
+- **Performance cost** (ADR-0018 V3): none now. TASKS item 198 states the cost of its change to the tick's step with its results. CL62 stands.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row A20-Am1;
+  - TASKS item 198.
+
+  ADR-0020 changes only by item 198's amendment.
+
+### `AGENTS.md`: working instructions for every AI tool (items 409 to 416): Accepted 2026-11-30, except 416's text
+
+`CLAUDE.md` is the directive, and it is also the only instruction file in the repository. Only one tool reads it by name; a second tool has already written part of the tree (`developer-tools/public-index/`, by Codex) and reads `AGENTS.md`. The lessons sessions have learned about working here are in private notes on one machine. On 2026-11-30 you asked a review session how an `AGENTS.md` should be, and then for a draft and the decisions. It put ten, A to J, with a draft of the file. You answered **"Accept A to G"**. The coordinating session read that answer in the session's transcript, checked that no branch had used the numbers, and gave them out.
+
+| # | Question | Answer |
+|---|---|---|
+| 409, answered | Add `AGENTS.md` at the root as the working instructions for every AI tool, with the directive deciding wherever the two differ? (A) | **Accept** |
+| 410, answered | Land it as a records pull request of its own, as a change to the directive lands (§79, item 106)? (B) | **Accept** |
+| 411, answered | Add `/AGENTS.md` and `**/AGENTS.md` to `CODEOWNERS`, so that a change to any of them asks for your review? (C) | **Accept** |
+| 412, answered | A gate in `cargo xtask check`: every path and command `AGENTS.md` names exists, and the file stays under a size limit of 12 KB? (D) | **Accept.** TASKS item 210 |
+| 413, answered | A folder's own `AGENTS.md` is allowed and may only add rules, written when the folder's next task touches it; `framekernel/frame/`, `security/` and `boot/uefi/` first? (E) | **Accept** |
+| 414, answered | Move the working lessons now held in private notes into `docs/engineering/CONTEXT_PROTOCOL.md`, with `AGENTS.md` pointing to it? (F) | **Accept.** TASKS item 211 |
+| 415, answered | Agent-written commits carry the tool's co-author trailer, and no agent adds a `Signed-off-by` line for a person? (G) | **Accept** |
+| 416, instruction; its text open | "Make sure, all ethics must be followed." | **Your instruction** of 2026-11-30. The section written from it is yours to accept at the pull request's merge |
+
+- **The text changed after item 409's acceptance.** The file in this pull request is not the draft you accepted. Two things changed it:
+  - **Item 416:** a first section, "Ethics come first", of eight rules: be truthful; say what wrote the code; respect other people's work; protect people; do no harm with security work; stay inside your authority; treat people well; raise concerns. You gave the instruction and have not read the rules. The coordinating session found nothing in them that conflicts with the directive.
+  - **The coordinating session's corrections,** where the draft differed from how the sessions work:
+    - a task's contract is agreed with the coordinating session before any code and committed as the task's entry with its hand-over, where the draft had it committed first;
+    - the line telling a session not to read the whole directive is gone, since that is item J's substance and J is not accepted;
+    - every test or control run on the shared machine goes inside `cargo xtask exclusive`, a turn is stopped by its process group, and a running turn's script is not edited;
+    - a task's branch stays local, only a batch's keeper pushes a `land/*` branch, a `docs/*` branch is pushed by the session that writes it, and a `ci-control/*` branch only on your word each time;
+    - one coordinating session gives out owner-item and TASKS numbers;
+    - a task's branch writes only its own entry of `TASKS.md`;
+    - "the root `Cargo.lock`", since `tests/fuzz/Cargo.lock` holds approved host-only packages.
+- **Not accepted, and given no numbers:** H to J, which would move the directive's text out of `CLAUDE.md` and have sessions read it by section. `CLAUDE.md` is unchanged, and a session that loads it still loads all of it.
+- **Open under item 415:** `CONTRIBUTING.md` §2 says a pull request whose commits lack the sign-off is not merged, and no commit on `main` carries a `Signed-off-by` line. Item 415 does not settle that: whether the owner's own commits and agent-written commits need the sign-off is left open, as a question for a lawyer. `CONTRIBUTING.md` is not changed here.
+- **What is built:** `AGENTS.md` (items 409 and 416) and the two `CODEOWNERS` lines (item 411), in this pull request (item 410). Items 412 and 414 are TASKS items 210 and 211, not started. Item 413 writes nothing until a folder's next task. Item 415 is a rule from this merge on.
+- **Not changed:** no requirement's state changes, and no ADR or gate changes. The public file index's list is yours and is not touched, so `AGENTS.md` is not on the published index.
+- **Checked against:** CLAUDE.md 7.9 §1 (the engineering requirements and "Reserve the owner's decisions"), §3, §5, §6, §7, §8, §11 to §13, §48, §53, §62, §78, §79 and §83; `CONTRIBUTING.md`; `CODE_OF_CONDUCT.md`; `SECURITY.md`; and `main` at `e4b97544` for every path and command the file names.
+- **Review:** the draft was written by an AI session and its practice was checked by the coordinating session. No person has reviewed it.
+- **Performance cost** (ADR-0018 V3): none; no code changes.
+- **Item 416 after the merge:** when you merge this pull request, the coordinating session records item 416's text as accepted by that merge, with its row in the requirements README, in its next records pull request.
+- **Where it is written:** this sheet; `AGENTS.md`; `CODEOWNERS`; TASKS items 210 and 211; rows S79-15 (item 414) and S6-17 (item 415) of the requirements matrix; and the requirements README's list, for items 409 to 413.
+
+### The issue mirror switched on, and the public index kept current (items 417 to 420): Accepted 2026-11-30
+
+On 2026-11-30 you asked for the two decisions that batch 12's pull request (90) had left for its end to be put at once. The coordinating session put four items, with a recommendation for each. You answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 417, answered | Is TASKS item 150's issue mirror switched on once batch 12 is on `main`? It would create about 110 issues titled "TASKS n: …", one for each open item, in the public repository. | **Accept** |
+| 418, answered | Is it switched on in these steps? (1) The coordinating session reads the first read-only plan on `main` and gives you its count before anything is written. (2) You set your own watch on the repository to "Participating and @mentions" for the first run, so that it sends you no notification for each issue. (3) You set the repository variable `ORIGIN_ISSUES_APPLY` to `true`. (4) You run the workflow once by hand. (5) You run it again, and it plans nothing: the first evidence on GitHub that a rerun changes nothing, whose link the records carry. | **Accept** |
+| 419, answered | Is the public index kept current from now on? Each records pull request proposes the additions to `developer-tools/public-index/files.json`: source and documents only, never fuzz seeds, corpus files, test vectors, hardware logs, keys or binaries. You approve the list when you merge. | **Accept** |
+| 420, answered | Is there one catch-up pull request after batch 12 merges? It adds, by item 419's rule, the source and documents among the files added to `main` since 2026-11-24 and batch 12's new files, from the list the index's own `--candidates` gives, for your review. | **Accept** |
+
+- **What the items rest on:**
+  - **TASKS item 150** is in batch 12, not yet on `main`.
+    - Its workflow's `plan` runs read-only on every push to `main`. Its `apply` writes only while the repository variable is `true`, with `issues: write` and nothing more.
+    - Its dry run at the batch's head would create 112 issues. The figure at the merge depends on the items open then.
+    - It uses one label, `task`, which already exists on GitHub (item 371).
+    - Nothing has contacted GitHub yet, so idempotence there is unshown until step 5.
+  - **The public index:**
+    - `files.json` has listed the same 763 files since your approval of 2026-11-24. Two later commits moved paths in it, for TASKS item 137 and the repository's new name.
+    - 127 files added to `main` since then are not listed. Batch 12 adds 464 more: 249 fuzz seeds, 137 corpus files, 56 Rust files, 14 Markdown files and 8 others.
+    - The index's own policy already refuses some kinds of file, and its README says that `--candidates` is not permission to publish.
+- **What stays yours:**
+  - **The repository's settings:** the variable, and your own watch. The coordinating session changes neither.
+  - **The list of files to publish,** which you approve at each merge.
+- **To stop the mirror:** delete the variable, or set it to anything but `true`. `plan` keeps running read-only.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are repository settings, a CI job and a list of files.
+- **Checked against:** CLAUDE.md 7.9 §1 ("Report verified completion"), §61 and §79; items 367 to 373; `developer-tools/public-index/README.md`; TASKS item 150's hand-over. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the requirements README's table of items without rows;
+  - TASKS item 150's records, when its first run on GitHub is recorded.
+
+### cargo-deny on CI (item 421): Accepted 2026-11-30
+
+On 2026-11-30 you asked, in another session, "Can we add cargo-deny also?", and had it sent to the coordinating session to be put as one item. That session read your words there, checked the repository's lock files, and put five parts with a recommendation for each. You answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 421 (1), answered | Is cargo-deny approved as a host-only tool on CI only, never on the development Mac? It is pinned to an exact version, installed with `--locked`, and gets a provenance entry. | **Accept** |
+| 421 (2), answered | On every pull request, does it check all three lock files for licences (compatible with MIT OR Apache-2.0), sources (crates.io only, no git and no other registry) and bans? | **Accept** |
+| 421 (3), answered | Does its advisory check run each day on a schedule, not on pull requests, so that a new advisory raises an alert without failing unrelated work? It downloads the advisory database on each run, on GitHub's runners. | **Accept** |
+| 421 (4), answered | Does a failing scheduled run open no issue? It shows as a failed run, and the coordinating session numbers a TASKS item for it, so that issues stay a view of `TASKS.md` (items 367 and 368). | **Accept** |
+| 421 (5), answered | Is it built as TASKS item 212 in batch 13, with a contract first? The contract settles the exact version, the configuration and its licence list, how the Loom workspace's lock is checked, and three negative controls: a disallowed licence, a git source and a crate with a known advisory. | **Accept** |
+
+- **What the item rests on:**
+  - **The root `Cargo.lock`** holds no package from outside the workspace, and `cargo xtask check`'s dependency check refuses one (ROADMAP M0-6).
+  - **The Loom workspace's lock,** `developer-tools/xtask/src/loom.lock`, holds 30 third-party crates, each pinned by name, version and checksum, as approved on 2026-11-08.
+  - **The fuzz workspace's lock,** `tests/fuzz/Cargo.lock`, holds 10. xtask checks only that the root lock does not resolve `libfuzzer-sys` or `arbitrary`.
+  - **No earlier decision** names cargo-deny, cargo-audit or cargo-vet, and item 380's declined list does not include it.
+- **What it adds:** licence and advisory checks over those 40 crates, and source and ban checks over the fuzz lock. Pinned crates never update, so an advisory published after their approval would otherwise go unseen.
+- **What it costs:**
+  - a third-party tool, and what it brings, in CI's supply chain;
+  - one download a day;
+  - little to check today.
+- **What does not change:** CLAUDE.md §5's rule that shipping runtime code depends on no third-party crate, and the dependency check that enforces it.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a CI job, and nothing changes in Origin's code.
+- **Checked against:** CLAUDE.md 7.9 §4, §5, §60 and §75; items 364, 366, 367, 368 and 380; ROADMAP M0-6; xtask's `dependency_check` and `fuzz.rs`. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row S60-08;
+  - TASKS item 212.
+
+### The product is ORIGINS (items 423 and 424): 2026-11-30
+
+On 2026-11-30 you gave two instructions in another session: **"Always refer ORIGINS or ORIGINS OS not Origin OS, update everywhere"**, and, once you had read how the rename would be done, **"Update all, don't leave single reference"**. The coordinating session read both in that session's transcript. Item 423 records them: they are your instructions, and need no acceptance. Item 424 is how the rename is done. It was put with fifteen parts, three of them changed by your second instruction, and you answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 423, instruction | "Always refer ORIGINS or ORIGINS OS not Origin OS, update everywhere"; then "Update all, don't leave single reference". | **Your instruction** |
+| 424 (1), answered | "ORIGINS OS" for the product in full and "ORIGINS" as the short form, always in capitals? | **Accept** |
+| 424 (2), answered | The editions and components follow: ORIGINS Desktop, ORIGINS Server, ORIGINS SDK, ORIGINS UI, ORIGINS Compositor, ORIGINS Setup? | **Accept** |
+| 424 (3), answered | The possessive is "ORIGINS'" or a rewording, never "ORIGINS's"? | **Accept** |
+| 424 (4), answered | `CLAUDE.md` changes as a new revision through its own pull request, with one line saying the product was called Origin OS until 2026-11-30? | **Accept** |
+| 424 (5), answered | The text throughout the repository is rewritten: ADRs, research, specifications, documents and past decision entries' own prose, apart from what part 14 keeps? | **Accept** |
+| 424 (6), answered | The formats keep their acronyms and extensions (ONBF, `.ose`, `.osi`, `.oapp`, `.od`, `.osl`), and only their expansions change, such as "ORIGINS Native Binary Format"? No byte of any format changes for this. | **Accept** |
+| 424 (7), answered | OriginFS, version 0, which never ships, becomes ORIGINSFS? | **Accept** |
+| 424 (8), answered | The bytes that carry the name change in the same task, with the boot proofs and tools that read them: the kernel's path on the boot volume and the bench paths beside it, the GPT partition labels, the boot banner, the `_OS` name of item 315, the product string of the release identity, and the bench tool's paths? Nothing has shipped, so nothing migrates. | **Accept** |
+| 424 (9), answered | The identifiers are renamed too, about 7,300 uses in all, in lowercase `origins` where the language requires it and `ORIGINS_` for environment variables? See the list below the table. | **Accept** |
+| 424 (10), answered | What lies outside the tree (the repository's description and topics, the logo's file names and text, the published index, the "Origin OS" project board) is changed by you, or by the coordinating session on your word? | **Accept** |
+| 424 (11), answered | One task, TASKS item 215, and a gate in `cargo xtask check` that refuses the old name anywhere in the tree outside part 14's allowlist? | **Accept** |
+| 424 (12), answered | Item 77's trademark search now concerns "ORIGINS", which has not been searched, and is yours to arrange? | **Accept** |
+| 424 (13), answered | The random-number generator's two seeding labels (`security/random/src/seed.rs`) and the interface compiler's fingerprint label (`origin.oidl.interface.v1`) change too? | **Accept** |
+| 424 (14), answered | What cannot honestly or safely change is kept by name? See the list below the table. A kept document gets a dated note that the product is now ORIGINS. | **Accept** |
+| 424 (15), answered | The rename is a committed script (TASKS item 215), run once on `main` after pull requests 90, 93 and 94 merge, and by each open branch on itself before it lands, so that their conflicts are mechanical? Its gates are the full `cargo xtask check`, `boot-matrix`, the reproducible-build comparison and CI's Kani jobs. | **Accept** |
+
+**Part 9's identifiers:**
+- the 24 `origin-*` crates and their `origin_*` paths;
+- the `origin.*` interface names, `origin.core` among them, which is part of the userspace ABI;
+- the boot log prefixes `origin-kernel:` and `origin-boot:`, which the boot checks match: about 1,570 uses in code;
+- the `ORIGIN_*` environment variables, `origin-version.toml`, and 24 file names;
+- the issue mirror's repository variable of item 418. If the mirror is switched on before the rename, you set the variable again under its new name.
+
+**Part 13's cost:** the generator's derivation and every interface fingerprint change. So the tests and records that depend on them are regenerated, and ADR-0016 and the interface compiler's records say so. The cryptographic change gets an independent review, as CLAUDE.md §59 asks.
+
+**What part 14 keeps:**
+- **Git's history:** commit messages, merged pull request titles, tags and branch names. Rewriting it would break every clone and every hash the records cite.
+- **Verbatim records:**
+  - your quoted words;
+  - machine output in logs, and recorded CI lines;
+  - the archived directive revisions (`docs/engineering/CLAUDE-v7.*.md`), which record what was in force;
+  - this sheet's questions as they were put to you.
+- **Words that are not the product's name:**
+  - git's `origin` remote and `origin/main`;
+  - the English "origin" and "original";
+  - vivo's "OriginOS" (item 77);
+  - the repository's old name where the record of its rename cites it;
+  - the name of the development machine's own working folder.
+
+- **What does not change:** any format's bytes beyond part 8's names, any ADR's decision, and any requirement's meaning. Only the name changes.
+- **Performance cost** (ADR-0018 V3): none, by construction. Names change, and no code path changes length.
+- **Checked against:** CLAUDE.md 7.9's header, §1 ("Reserve the owner's decisions"), §59, §62, §76, §79 and §84; items 77, 315, 384, 416 and 418; ADR-0016; and `main` at `e4b97544` for the counts. The check was made by the coordinating session and the session that put the first draft of the questions.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row H-01 (item 424; an instruction is named by the item that carries it out);
+  - TASKS item 215.
+
+### cargo-vet on CI, and cargo-audit declined (item 422): Accepted 2026-11-30
+
+On 2026-11-30 you asked, in another session, "Can we add cargo-audit and cargo-vet also?", and then "Yes, send cargo-vet to the coordinator". The coordinating session read both in that session's transcript, checked them against item 421 and CLAUDE.md, and put five parts with a recommendation for each. You answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 422 (1), answered | Is cargo-audit declined, and recorded as considered? Item 421's daily advisory check reads the same advisory database. Its audit of the crates built into a binary has nothing to find, since ORIGINS' images carry no third-party crate. | **Accept** |
+| 422 (2), answered | Is cargo-vet approved as a host-only tool on CI only, never on the development Mac? It is pinned to an exact version, installed with `--locked`, and gets a provenance entry. | **Accept** |
+| 422 (3), answered | Does it run in imports-only mode? It accepts the audits published by named organisations that employ reviewers. The imports are pinned in a committed lock, CI runs with `--locked` so that a pull request fetches nothing, and changing the imports is a reviewed pull request. Every crate they do not cover is a listed exemption. A new or changed third-party crate then fails CI until it is covered or listed. | **Accept** |
+| 422 (4), answered | Is no audit recorded in ORIGINS' name until a person performs one? An agent certifying a crate would claim a review that did not happen (item 416; CLAUDE.md §1). | **Accept** |
+| 422 (5), answered | Is it built as TASKS item 214, after item 212 in the same lane, with a contract first? The contract settles the version, which audit sets are imported and why each is trusted, how many of the 40 crates they cover today, how the Loom workspace's lock is given to the tool (as for item 212), and two negative controls: a crate with no audit, and an exemption removed. | **Accept** |
+
+- **What it adds:** a gate on any change to the 40 host-only third-party crates (Loom's 30 and the fuzzers' 10), and a record of who reviewed each, where item 421 checks licences, sources and advisories.
+- **What it costs:**
+  - a second third-party tool in CI's supply chain;
+  - a `supply-chain/` directory to keep;
+  - a step at every dependency update.
+- **Its value today is small,** since all 40 crates are host-only and Loom's are already pinned by checksum.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a CI job, and no code changes.
+- **Checked against:** CLAUDE.md 7.9 §1, §4, §5 and §60; items 380, 416 and 421; xtask's `dependency_check`. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row S60-04;
+  - TASKS item 214.
+
+### The rename's open points, the mirror's timing and A24's wording (items 425 to 429): Accepted 2026-11-30
+
+On 2026-11-30 the coordinating session put five items, each with a recommendation. Two came from its own reading of the issue mirror's first plan and of TASKS item 191's contract. Three came from TASKS item 215's contract, where item 424 leaves the choice to you. You answered "Accept all".
+
+| # | Question | Answer |
+|---|---|---|
+| 425, answered | Is TASKS item 150's issue mirror switched on only after TASKS item 215's rename lands on `main`, with the repository variable set once, under its new name `ORIGINS_ISSUES_APPLY`? This replaces item 417's "once batch 12 is on `main`". | **Accept** |
+| 426, answered | Is the example in errata A24, "an address word that the previous bitmap could have reached", reworded to "an address word below the running base plus 63 slots, which a bitmap word in its place would have covered", as P7's greedy encoding means? It changes no decision. | **Accept** |
+| 427, answered | Does ORIGINSFS's 8-byte on-disk magic change from `ORIGINFS` to `ORIGINSF`, in an amendment to ADR-0006? Version 0 never ships, so nothing migrates. | **Accept** |
+| 428, answered | Do fields six bytes wide keep `ORIGIN`, as ORIGINS cut to six letters, allowed in those fields only? They are the OEM ID in the test ACPI tables and the AML encoder's tests, 95 fuzz seeds, and the bench breadcrumb in RSI's high 48 bits. | **Accept** |
+| 429, answered | In TASKS item 215's run, is the logo file renamed to `origins-os-atom-horizontal-4k.png`, and README's alt text changed to "ORIGINS OS logo"? The image itself spells ORIGIN, and stays until you replace it. | **Accept** |
+
+- **What the items rest on:**
+  - **Item 425:**
+    - The mirror's first read-only plan on `main` (run 46415615413, at `a7e705f0`) would create 110 issues, edit none and label none. It found no generated issue on GitHub, and sent nothing. That is item 418's step 1.
+    - Every planned body begins with the mirror's marker `<!-- origin-tasks-issue v1 item=`, by which it finds its own issues. Item 424's part 9 renames the marker and the variable. Issues created first would lose the marker the mirror reads, and it would create them all again.
+  - **Item 426:**
+    - Errata P7 already says that RELOCS "uses the greedy SHT_RELR encoding", and that `verify` rejects any other.
+    - A24's example, read alone, would let an address word follow an address word within a bitmap's reach. That is not greedy.
+    - With P5's ascending slots, the reworded rule and "no empty bitmap" accept exactly the greedy encoder's output.
+    - TASKS item 191's contract raised the reading, and the coordinating session ruled it from P7. TASKS item 180, on the first parser's side, is to take the same reading.
+  - **Item 427:**
+    - Part 6 of item 424 keeps every format's bytes, and part 8 lists the names that change. The magic is in neither, so it needed your word.
+    - "ORIGINSFS" is nine bytes, and the field is eight.
+  - **Item 428:**
+    - An ACPI OEM ID is six bytes, and is commonly a name cut to fit.
+    - Changing it would change the tables' checksums and 95 seeds for no other gain.
+    - The bench breadcrumb is six bytes in a register, which the bench tool reads.
+  - **Item 429:** the image's lettering is a capital "O" with "RIGIN" set beside it, then "OPERATING SYSTEM".
+- **What does not change:**
+  - ONBF's role names and signing contexts (`origin-kernel`, `origin/onbf/1/<role>`), which are format bytes under part 6 of item 424;
+  - any ADR's decision other than ADR-0006's magic.
+- **What stays yours:** the repository variable and the logo's image.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are names, a repository setting and a sentence of the errata.
+- **Checked against:** CLAUDE.md 7.9 §1 ("Reserve the owner's decisions") and §79; items 106, 400, 417, 418 and 424; errata P5, P7 and A24; ADR-0006 F2 and F7; TASKS items 150, 180, 191 and 215. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the requirements README's table of items without rows (425);
+  - errata A24 (426), and row A01-D1's "Decided by" column;
+  - ADR-0006 Amendment 1 (427), and row A06-F2's "Decided by" column;
+  - row H-01's "Decided by" column (428, 429);
+  - TASKS item 215, which builds 427 to 429.
+
+### Documents-only pull requests merged once `check` passes (item 430): Accepted 2026-11-30
+
+On 2026-11-30 you asked, "if PRs are docs related, merge them, what do you think?" The coordinating session agreed, merged PRs 95, 96 and 97 on your word for each, and put the rule as one item with a recommendation. You answered "Accept 430".
+
+| # | Question | Answer |
+|---|---|---|
+| 430, answered | Is a pull request that changes only documents (Markdown, the requirements matrix, `PROGRESS.md` and its badge) merged by the coordinating session once `cargo xtask check` has passed on its exact head, without waiting for the boot, Kani, fuzz and macOS jobs? It merges only that commit, after checking the file list each time. A change to CLAUDE.md, an ADR, the decision sheet or a specification still needs your acceptance of its content before it merges. Batch pull requests and anything with code are never covered. Each merge is reported to you afterwards. | **Accept** |
+
+- **What the item rests on:**
+  - **CLAUDE.md 7.10 §1, "Reserve the owner's decisions":** merges to the main branch take your approval or explicit delegation, recorded before work depends on it. This item is that delegation, recorded here.
+  - **`cargo xtask check`** runs every document gate: requirements, cost, document, progress, roadmap, provenance, version and names. On PR 95 it refused two real mistakes, a missing cost statement and a missing requirement row.
+  - **The boot, Kani, fuzz and macOS jobs** build and test code and images, and read none of these files. On PR 95, waiting for them meant a 45-minute Kani job, and a rerun of a boot job that failed only because the runner could not download a package.
+- **How the coordinating session reads "acceptance of its content":**
+  - A records pull request that writes down items you have answered carries content you accepted by answering. It merges under this item once `check` passes.
+  - Text the session drafts for CLAUDE.md, an ADR or a specification (a new revision, an amendment, an erratum) waits for your acceptance of that text first, as 7.10 and PR 97 did.
+- **What does not change:**
+  - Every other pull request still merges on your word, after its checks are green.
+  - Nothing is set to merge automatically (§80).
+  - You can withdraw this delegation at any time.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of process.
+- **Checked against:** CLAUDE.md 7.10 §1, §79 and §80; items 106, 165 and 168. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the "Decided by" column of row S1-77.

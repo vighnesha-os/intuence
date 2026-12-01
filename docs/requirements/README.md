@@ -4,7 +4,7 @@ CLAUDE.md §1 makes 100% coverage of approved requirements the completion target
 
 | | |
 |---|---|
-| Directive revision | 7.9 |
+| Directive revision | 7.10 |
 | Version | The matrix is versioned with the repository: a commit's matrix is checked against that commit's directive, ADRs and tree. |
 | The figure | Printed by `cargo xtask requirements-gate`, and not written here, so it cannot go stale. |
 | Evidence so far | Host tests, QEMU, and guests under KVM in CI. On a physical machine only Origin's loader has run: three boots of a rented bench server on 2026-11-20, outside the declared scope (`docs/hardware/records/2026-11-20-latitude-m4-metal-small.md`). The kernel is not shown to have run there, and no row's evidence is that record (CLAUDE.md §74; decision item 233). |
@@ -84,7 +84,7 @@ No kernel, loader or driver row can be `done` today: their scope is hardware, an
 - `virt` rests on CI's jobs that run `cargo xtask boot-matrix` under KVM (`.github/workflows/ci.yml`). Their results are in CI and in `docs/STATUS.md`, not in the tree's files.
 - Under KVM the boot tests forgive four things that QEMU cannot show there, or that assume a software processor's timing: the last two steps of the VT-d pin proof, a small step of the TSC, a virtio-net ring that did not fill, and uneven fair shares (`kvm_forgives` in `developer-tools/xtask/src/main.rs`). QEMU's software processor proves those. A row whose proofs run in both says `virt`.
 - A row whose evidence ran on hardware names its record: a file under `docs/hardware/records/` that holds a table with a row for each of Machine, Firmware, Source revision, Date and Result. The gate reads it. No other file under `docs/hardware/` is a record, the shortlist of machines to buy among them. The first record, `2026-11-20-latitude-m4-metal-small.md` (rental B, a bench server outside the declared scope), is named by no row, and no row is `done` on it (decision item 233).
-- `agent` in the Review column means a record of a review covers the row's implementation: `docs/engineering/PRE_MERGE_REVIEW_2026-11-09.md`, `REVIEW_S3-5A_2026-11-10.md`, `REVIEW_S3-5B_2026-11-10.md`, `REVIEW_H2-STACKS_2026-11-10.md`, `REVIEW_T58_2026-11-14.md` (ADR-0008 Amendment 1's rows, D1 to D8, as built by TASKS item 58, and ADR-0013 Amendment 2's row, F9's fix), `REVIEW_T59_2026-11-14.md` (the S33 rows of the NVMe driver as TASKS item 59 left it at `97250ed`), `REVIEW_T63_B1_2026-11-14.md` and `REVIEW_T63_B2_2026-11-14.md` (ADR-0019's rows A3, A5 and Amendment 1, as built by TASKS item 63), and `REVIEW_T171_2026-11-27.md` (rows S33-01, S33-10, S39-02, S39-04 and S61-07 as TASKS item 171 changed them) in the same directory, or the two reviews of task 18b that `docs/engineering/TASKS.md` records. All are AI reviewers' work. The first read the code as it stood on 2026-11-09 and lists the files no reviewer opened: rows built from those files, and rows for work that came later with no review of its own, say `none`. Code the first review read and that has changed since, the move of the privileged code into the framework crate among the changes, has had no second reading.
+- `agent` in the Review column means a record of a review covers the row's implementation: `docs/engineering/PRE_MERGE_REVIEW_2026-11-09.md`, `REVIEW_S3-5A_2026-11-10.md`, `REVIEW_S3-5B_2026-11-10.md`, `REVIEW_H2-STACKS_2026-11-10.md`, `REVIEW_T58_2026-11-14.md` (ADR-0008 Amendment 1's rows, D1 to D8, as built by TASKS item 58, and ADR-0013 Amendment 2's row, F9's fix), `REVIEW_T59_2026-11-14.md` (the S33 rows of the NVMe driver as TASKS item 59 left it at `97250ed`), `REVIEW_T63_B1_2026-11-14.md` and `REVIEW_T63_B2_2026-11-14.md` (ADR-0019's rows A3, A5 and Amendment 1, as built by TASKS item 63), `REVIEW_T171_2026-11-27.md` (rows S33-01, S33-10, S39-02, S39-04 and S61-07 as TASKS item 171 changed them), `REVIEW_T92_2026-11-20.md` (row A20-S1, the thread records, as TASKS item 92 built them), `REVIEW_T93_2026-11-21.md` (rows A20-S2 and A20-S3, the pin and the witness, as TASKS item 93 built them), `REVIEW_T94_2026-11-21.md` (rows A20-S6 and A20-S23, the FPU format and its proof, TASKS item 94), `REVIEW_T95_2026-11-21.md` (rows A20-S4 and A20-S5, the moves between the tables of contexts, TASKS item 95), `REVIEW_T96_2026-11-22.md` (rows A20-S1, A20-S2, A20-S4 to A20-S6, A20-S20, A20-S23 and S26-15, the move, its proofs and pinned mode as TASKS item 96 built them, though not its later floor fix), `REVIEW_T97_2026-11-21.md` (rows A20-S8, A20-S9, A20-S23, S27-03 to S27-05 and S27-10, the domains and equal capacity, TASKS item 97), `REVIEW_T98_2026-11-23.md` (rows A20-S5, A20-S7, A20-S10, A20-S23, A20-Am1, S26-07, S27-03 and S27-06, the idle pull, the kick and the ask, TASKS item 98), `REVIEW_T106_2026-11-22.md` (rows A20-S9, A20-S17, A20-S23, S27-04 and S27-10, the hardware's capacity and heat and its proof, TASKS item 106), `REVIEW_T100_2026-11-28.md` (rows A20-S2, A20-S11, A20-S23, S25-09 and S26-08 as TASKS item 100 built them; the eight before it were added to this list by TASKS item 101) and `REVIEW_T99_2026-11-29.md` (rows A20-S7, A20-S10, A20-S23, S26-07, S27-05 and S27-06 as TASKS item 99 built them, two reviews: the change and its answers), `REVIEW_T148_2026-11-29.md` (rows A20-S7 and A20-Am1's two-alone case as TASKS item 148 rebuilt it), `REVIEW_T194_2026-11-29.md` (row A20-S7's kick case as TASKS item 194 rebuilt it), `REVIEW_T203_2026-11-30.md` (row A20-S7's periodic pull, with the processors' ticks spread and the pass-over, as TASKS item 203 built them; two reviews and their answers), `REVIEW_T207_2026-11-30.md` (row A20-S7's kick case as TASKS item 207 placed its wake-ups), `REVIEW_T208_2026-11-30.md` (row A20-S7's count of the looks a stale published word drew, as TASKS item 208's part 1 built it), `REVIEW_T213_2026-11-30.md` (row A20-S7's kick case as TASKS item 213 made its verdict see the placement) in the same directory, or the two reviews of task 18b that `docs/engineering/TASKS.md` records. All are AI reviewers' work. The first read the code as it stood on 2026-11-09 and lists the files no reviewer opened: rows built from those files, and rows for work that came later with no review of its own, say `none`. Code the first review read and that has changed since, the move of the privileged code into the framework crate among the changes, has had no second reading.
 - The second step-3 batch's work (memory objects, the kernel stacks' region and its slide, the kernel's random-number generator, events, ports and `clock_read`) is recorded in `docs/STATUS.md` under QEMU's software processor only. Its rows say `emu`, and so does a row that names one of its proofs beside older ones.
 
 ## Acceptance criteria
@@ -99,25 +99,25 @@ A row quotes a statement. The directive's headings, its code blocks (§8's `rust
 
 | Part | Headings and code blocks |
 |---|---|
-| 00 | 8fb3e01751526add5d63d5d517a8f8621660dda3b500f24f7c4f076a9a244138 |
+| 00 | 5016f26563934be42f5b4f9b505758b6e267c7f6d96bbd3f98841328b2692746 |
 | 01 | 9574396467ce88db554ffc3f9463d575fadd2d4a78e739c7e2f9c8ab2f8e252f |
-| 02 | 1da37825b5c4a35fe5f1408b44dc4a2e9e9f44412a1d2079addc78cfc43bb5cc |
-| 03 | 8db217ade4bd8371cae157a19d571cc0d9083f72209dff868794cb40b6c59e4c |
+| 02 | 2c491e2346004aaa65912d9f05cb94e384bbefa396ecc00096dea308f2c5b65f |
+| 03 | fecae2e6ebdf3ebf3cc15346d23052ec9feb572e845627ec5d1236dfaff0510f |
 | 04 | 0c31aadbb4e67324b30a914452e8fb910f3ae2910c0c95da512ec18a0d316935 |
-| 05 | 21101169dacc3ce7ef8852f62b5d41f03bba5a1fc3599bda9762c299ded41c8c |
+| 05 | f15e93f0ebb0190897ae98b3d1f38ade3d22966fb7bde3dd444b8edd12a09fc3 |
 | 06 | 0727dd4c05d1e5b9d06349d50ea10275424260949f1e0e5ede3f1f11c53db918 |
 | 07 | 76eafee36394c6391c5b2645005aa7d409b69ec228a71df1539c7ae7aaf8489d |
 | 08 | c1fae620c99305460bdca8acb6ba87ed048b5010af7be38c6bd656d6368a0268 |
-| 09 | 254f5e753bfb1ce41ef2582a2d65c600f2009bd1e30d334dc0a13f958e402595 |
-| 10 | 91b5dbfd1e2a35835d587714f660cf08c2d48e0d3db2384e19002ac675709894 |
+| 09 | 4c9394b8e0d037d35446544d8ce39670f3311b0cd16759ba160806791a4db3bc |
+| 10 | 90531133b03aafff257bd4a0adc99116296c4cd85b5e83ad5b6ffbee46e87386 |
 | 11 | 7e08edbdda7b69aa4fe9f29df35881cd940900621b344903f2a5d54f167b6062 |
 | 12 | ba9a64354cfa536144fc4db510b3bafa08f7214027919fc7b174ecd84806fa13 |
 | 13 | 7672b9b030938006495901222993d738724455d8bfb74ebb62e86ad386edc551 |
 | 14 | 224a445a3fd7c0c441625ad45f722e4665a5fdecdb5bd03c01365a3278345c99 |
-| 15 | 1b7bf177601008c3e66c0a05dbd491f28a3930a68e7c18492617fbe1322358ae |
+| 15 | bd32448d360450b497a7fe703c404f105f5cd4acd6feaa038a0d135ef630908b |
 | 16 | ff95730353156b1a0c4288535e73052866023a6a4e6429980358a1cd61e75fc2 |
 | 17 | 3f01f61de978143238058df16eb60f850d0cb390330e486d2b0ddb154051c193 |
-| 18 | 56fb4a2251f330f8f40de34917084cee0639afcb1dfb994e365171e91daa9960 |
+| 18 | eaf354a4f87ec9fc1de593d108cf3b2e8a4be31bf0497a8b5271a57d87fab942 |
 | 19 | 4bc703e94e3122c59df2beb2c93b9a2f0d02109d4d6874472255dcb036f5e5f4 |
 | 20 | 85e1453a710b02df34d8760c6d774d407ec4b617b87af3f798d0a69e5e685388 |
 | 21 | 6670da65798f7994914b091f524374f1eb2308d2fd8e26efadd7074ffe3caf45 |
@@ -163,6 +163,9 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 380 | none | A decision not to adopt nine proposed test tools and practices (cargo-nextest, static_assertions, trybuild, rstest, mockall, insta, Criterion, cargo-mutants for now, `custom_test_frameworks`) and bolero beyond item 375. No statement of the directive or decision of an ADR carries a tool that is declined. |
 | 167, 190 | none | How task 18b and the randomized model of its policy land: through pull request 16. Rules of process. |
 | 224–228, 231–236, 343 | none | How rented bench machines are used: the provider, the budget cap, who signs up and holds the credentials, the order of the rentals, how Origin boots there (items 231 and 236), what is kept and where, what a bench record may claim, no self-hosted runner, and rentals through Latitude's API (`docs/research/2026-11-12-first-bare-metal-boot.md`); item 343, a second bench board, was accepted and then withdrawn the same day. Rules of process for bench equipment, which ADR-0009 A1 keeps outside the declared scope. |
+| 409–413 | none | `AGENTS.md`, the working instructions for every AI tool: the file and its pull request, its code owners, a gate on it (TASKS item 210), and a folder's own file. Rules of how agents work in the repository, which no statement of the directive or decision of an ADR carries. |
+| 417, 418, 425 | none | When and how the owner switches on TASKS item 150's issue mirror: once TASKS item 215's rename is on `main` (item 425, in place of item 417's "once batch 12 is on `main`"), through the repository variable `ORIGINS_ISSUES_APPLY`, after the first read-only plan is read, with a second run that plans nothing. A repository setting and its steps, which no statement of the directive or decision of an ADR carries. |
+| 419, 420 | none | What the public index publishes and when: each records pull request proposes the additions to `files.json`, source and documents only, and one catch-up pull request after batch 12. A rule of publication, which no statement of the directive or decision of an ADR carries. |
 
 ## Scope changes
 

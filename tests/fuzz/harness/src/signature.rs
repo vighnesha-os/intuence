@@ -4,17 +4,19 @@
 //! A fuzzed signature never verifies, so what is reached is everything before the arithmetic
 //! succeeds: the block's framing, each entry's OCBOR-1 map and statement, the key and digest
 //! checks of `onbf-verify`, and the signature verifiers' decoding of what they are given.
-//! The verifiers are also called directly on each entry's signature bytes, with the test
-//! kernel key, because `verify_entry` stops at the first signature that fails and so never
-//! hands a fuzzed ML-DSA signature to its verifier.
+//! The verifiers are also called directly on each entry's signature bytes, because
+//! `verify_entry` stops at the first signature that fails and so never hands a fuzzed ML-DSA
+//! signature to its verifier: Ed25519 and ML-DSA-87 with the test kernel key, and ML-DSA-65 with
+//! a real ML-DSA-65 test key (TASKS item 153). No committed ML-DSA-65 signature is over an ONBF
+//! statement, so no input here passes ML-DSA-65's comparison of c̃ under that key either.
 
 use arbitrary::{Result, Unstructured};
 use onbf_format::signature::{Entry, SignatureBlock, Suite};
 use onbf_verify::{key_id, verify_entry, verify_krn_block};
 use origin_boot_uefi::trust::STORE;
 use origin_crypto::{
-    MLDSA65_PUBLIC_KEY_BYTES, MLDSA65_SIGNATURE_BYTES, MLDSA87_PUBLIC_KEY_BYTES,
-    MLDSA87_SIGNATURE_BYTES, ed25519_verify, mldsa65_verify, mldsa87_verify,
+    MLDSA65_SIGNATURE_BYTES, MLDSA87_PUBLIC_KEY_BYTES, MLDSA87_SIGNATURE_BYTES, MlDsaError,
+    ed25519_verify, mldsa65_verify, mldsa87_verify,
 };
 
 use crate::ocbor::{bytes, head, item, text, uint};
@@ -260,9 +262,9 @@ pub fn exercise(block: &[u8], content_digest: &[u8; 64], profile: u64) {
     let _ = verify_krn_block(block, STORE, content_digest);
 }
 
-/// The signature verifiers on an entry's signatures, with the test kernel key. ML-DSA-65 has
-/// no trusted key in the loader's store, so the first 1,952 bytes of the ML-DSA-87 key stand in:
-/// any bytes decode as a public key, and what is fuzzed is the signature's decoding.
+/// The signature verifiers on an entry's signatures: Ed25519 and ML-DSA-87 with the test kernel
+/// key, and ML-DSA-65, which has no key in the loader's store, with a real ML-DSA-65 test key
+/// (TASKS item 153: [`crate::mldsa::suite1_key`]).
 fn verifiers(e: &Entry<'_>) {
     let Some(trusted) = STORE.first() else {
         return;
@@ -280,18 +282,25 @@ fn verifiers(e: &Entry<'_>) {
             }
         }
         Suite::Oss1 => {
-            let pk = trusted
-                .key
-                .mldsa
-                .get(..MLDSA65_PUBLIC_KEY_BYTES)
-                .and_then(|k| <&[u8; MLDSA65_PUBLIC_KEY_BYTES]>::try_from(k).ok());
-            if let (Some(pk), Ok(sig)) =
-                (pk, <&[u8; MLDSA65_SIGNATURE_BYTES]>::try_from(e.sig_mldsa))
-            {
-                let _ = mldsa65_verify(pk, e.statement.bytes, e.role.context(), sig);
-            }
+            let _ = suite1(e.statement.bytes, e.role.context(), e.sig_mldsa);
         }
     }
+}
+
+/// A suite-1 entry's ML-DSA-65 check, as [`verifiers`] makes it: against the real test key
+/// [`crate::mldsa::suite1_key`], or `None` if the signature is not 3,309 bytes.
+pub(crate) fn suite1(
+    statement: &[u8],
+    context: &[u8],
+    sig_mldsa: &[u8],
+) -> Option<Result<(), MlDsaError>> {
+    let sig = <&[u8; MLDSA65_SIGNATURE_BYTES]>::try_from(sig_mldsa).ok()?;
+    Some(mldsa65_verify(
+        crate::mldsa::suite1_key(),
+        statement,
+        context,
+        sig,
+    ))
 }
 
 /// The content digest the raw target's statements are checked against, and that the seeds'
@@ -303,15 +312,24 @@ pub fn raw(data: &[u8]) {
     exercise(data, &RAW_DIGEST, 6);
 }
 
+/// What the `signature_built` target writes from `data`'s choices: the content digest and
+/// profile a block is written against, and the block, if the writer finishes. ONBF's
+/// N-version corpus (TASKS item 164) exports the block.
+pub fn written(data: &[u8]) -> Option<([u8; 64], u64, Vec<u8>)> {
+    let mut u = Unstructured::new(data);
+    let digest: [u8; 64] = u.arbitrary().ok()?;
+    let profile = if u.ratio(7, 8).ok()? {
+        6
+    } else {
+        u.arbitrary().ok()?
+    };
+    let b = block(&mut u, &digest, profile).ok()?;
+    Some((digest, profile, b))
+}
+
 /// The `signature_built` target: a block written from `data`'s choices, then its readers.
 pub fn built(data: &[u8]) {
-    let mut u = Unstructured::new(data);
-    let written = (|| {
-        let digest: [u8; 64] = u.arbitrary()?;
-        let profile = if u.ratio(7, 8)? { 6 } else { u.arbitrary()? };
-        Ok::<_, arbitrary::Error>((digest, profile, block(&mut u, &digest, profile)?))
-    })();
-    if let Ok((digest, profile, b)) = written {
+    if let Some((digest, profile, b)) = written(data) {
         exercise(&b, &digest, profile);
     }
 }

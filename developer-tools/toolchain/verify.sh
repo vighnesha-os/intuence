@@ -9,6 +9,8 @@
 #                                                       so a run leaves its checkout unchanged)
 #
 # Every result written to the report comes from a command this script ran on this machine.
+# The script unsets RUSTUP_TOOLCHAIN before its first rustup call and reports what it held, so
+# every check judges the toolchain rust-toolchain.toml selects, under Cargo too (TASKS item 175).
 # Exit status: 0 if no check failed, 1 if any failed, 2 on usage errors.
 # Written for the bash 3.2 that ships with macOS; also runs on Linux bash.
 #
@@ -47,10 +49,177 @@ PIN_FILE="$SCRIPT_DIR/rustc-commit-hash"
 if [ -z "$REPORT" ]; then REPORT="$REPO/docs/toolchain/VERIFICATION.md"; fi
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/origin-verify.XXXXXX") || exit 2
 trap 'rm -rf "$WORK"' EXIT
+# One spelling of the run's directory, the physical one, is handed to every tool, so the
+# filter in `finish` has one form to find (macOS's TMPDIR ends in a slash and lies under a
+# symbolic link).
+WORK=$(cd "$WORK" && pwd -P) || exit 2
 cd "$REPO" || exit 2   # rustup reads rust-toolchain.toml from the current directory
+
+# ---------------------------------------------------------------- the account's paths (TASKS item 158)
+# The report is committed to a public repository, so it must not name the account that ran
+# the script. `finish` passes the whole report through `paths scrub`, which replaces, as
+# literal text and longest first: a path in the run's directory by its name there, a path in
+# the repository by its path from the repository's root, the temporary root by the word
+# $TMPDIR (macOS's per-user folder above it by $TMPDIR/..) and the home folder by `~`. Each is
+# taken in both spellings, as `pwd` and `pwd -P` give it, since a child that asks for its
+# working directory gets the physical one. A match counts only where the path ends: at the
+# end of the line, at a `/`, or before a character no path name holds, so that /home/runner
+# does not take /home/runneradmin with it. An empty string, or `/`, is never a pattern (a
+# container may set HOME=/). The filtered report is then searched for what the filter should
+# have removed (`paths kinds`). Anything left is a FAIL, and each line that holds it is
+# withheld (`paths withhold`), so that not even a failed run writes the account's paths into
+# the repository or into CI's public summary.
+# physical DIR: DIR without symbolic links, or nothing if it is empty or no directory
+physical() { [ -n "$1" ] || return 0; (cd "$1" 2>/dev/null && pwd -P) || true; }
+# unslashed PATH: PATH without its trailing slashes (`/` stays `/`)
+unslashed() {
+  local p="$1"
+  while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p=${p%/}; done
+  printf '%s' "$p"
+}
+ACCOUNT=$(id -un 2>/dev/null || true)
+HOME_L=$(unslashed "${HOME:-}")
+HOME_P=$(physical "$HOME_L")
+TEMP_L=""; TEMP_P=""
+case "$(unslashed "${TMPDIR:-}")" in
+  ""|/|/tmp) ;;   # unset, or the shared root: it names no account
+  *) TEMP_L=$(unslashed "$TMPDIR"); TEMP_P=$(physical "$TEMP_L") ;;
+esac
+REPO_P=$(physical "$REPO")
+# The root as the system's getcwd() gives it, which is what rustup and Cargo name. bash's own
+# `pwd -P` resolves symbolic links but keeps the spelling it was given, and macOS's file system
+# takes /users/NAME for /Users/Name and firmlinked paths too (TASKS item 175's review).
+REPO_CWD=$( (cd "$REPO" 2>/dev/null && /bin/pwd -P) 2>/dev/null || true)
+# The list `paths` reads, three lines an entry: R, a text and what replaces it; or B (the text
+# as a whole path) or P (the text anywhere), a text and the kind it names. A file, not awk's
+# arguments or the environment of every tool, so that no character of a path means anything
+# to awk and no other program is handed the list.
+PATHS_LIST="$WORK/account-paths"
+: > "$PATHS_LIST"
+pattern() {
+  case "$2" in ""|/|*'
+'*) return ;; esac
+  printf '%s\n%s\n%s\n' "$1" "$2" "$3" >> "$PATHS_LIST"
+}
+pattern R "$WORK/" ""
+pattern R "$WORK" "."
+pattern R "$REPO/" ""
+pattern R "$REPO_P/" ""
+pattern R "$REPO" "."
+pattern R "$REPO_P" "."
+pattern R "$REPO_CWD/" ""
+pattern R "$REPO_CWD" "."
+for p in "$TEMP_L" "$TEMP_P"; do
+  pattern R "$p" '$TMPDIR'
+  case "$p" in /*/T) pattern R "${p%/T}" '$TMPDIR/..' ;; esac
+done
+pattern R "$HOME_L" "~"
+pattern R "$HOME_P" "~"
+pattern B "$HOME_L" "home folder"
+pattern B "$HOME_P" "home folder"
+for p in "$TEMP_L" "$TEMP_P"; do
+  pattern B "$p" "temporary folder"
+  case "$p" in /*/T) pattern B "${p%/T}" "temporary folder" ;; esac
+done
+pattern B "$WORK" "temporary folder"
+pattern P "/var/folders/" "temporary folder"   # macOS's per-user folders, each named for its account
+# The name is searched for anywhere after these prefixes, a longer folder name included: the
+# search is never narrower than what the report must not hold.
+if [ -n "$ACCOUNT" ]; then
+  pattern P "/Users/$ACCOUNT" "name in a path"
+  pattern P "/home/$ACCOUNT" "name in a path"
+  pattern P "-Users-$ACCOUNT" "name in a path"   # a path written as one name, as some tools do
+  pattern P "-home-$ACCOUNT" "name in a path"
+fi
+# paths MODE: standard input to standard output. scrub: every R entry replaced, the longest
+# first. withhold: every line that holds a B or P entry replaced by a line that names the kind.
+# kinds: only the kinds found, comma-separated, never the text, so that they are safe to print.
+# Exit status 3 if the list is empty or cannot be read: the filter never passes text unread.
+PATHS_AWK='
+function hit(s, f, plain,   k, off, a) {
+  off = 0
+  while ((k = index(substr(s, off + 1), f)) > 0) {
+    k += off
+    if (plain || substr(f, length(f)) == "/") return k
+    a = substr(s, k + length(f), 1)
+    if (a == "" || a !~ AFTER) return k
+    off = k
+  }
+  return 0
+}
+BEGIN {
+  AFTER = "[-A-Za-z0-9._]"
+  mode = ENVIRON["PATHS_MODE"]; list = ENVIRON["PATHS_LIST"]
+  nr = 0; nf = 0
+  while ((getline kind < list) > 0) {
+    if ((getline text < list) <= 0 || (getline arg < list) <= 0) break
+    if (text == "") continue
+    if (kind == "R") { nr++; rf[nr] = text; rt[nr] = arg }
+    else { nf++; ff[nf] = text; fk[nf] = arg; fp[nf] = (kind == "P") }
+  }
+  close(list)
+  if (nr == 0) exit 3
+  for (i = 2; i <= nr; i++) {
+    f = rf[i]; t = rt[i]
+    for (j = i - 1; j >= 1 && length(rf[j]) < length(f); j--) { rf[j + 1] = rf[j]; rt[j + 1] = rt[j] }
+    rf[j + 1] = f; rt[j + 1] = t
+  }
+}
+mode == "scrub" {
+  line = $0
+  for (i = 1; i <= nr; i++) {
+    out = ""
+    while ((k = hit(line, rf[i], 0)) > 0) {
+      out = out substr(line, 1, k - 1) rt[i]
+      line = substr(line, k + length(rf[i]))
+    }
+    line = out line
+  }
+  print line
+  next
+}
+{
+  found = ""
+  for (i = 1; i <= nf; i++) if (hit($0, ff[i], fp[i])) { seen[fk[i]] = 1; if (found == "") found = fk[i] }
+  if (mode == "withhold") {
+    if (found == "") print
+    else print "[withheld: this line names the account that ran the script, by its " found "]"
+  }
+}
+END {
+  if (mode == "kinds") {
+    s = ""
+    for (i = 1; i <= nf; i++) if ((fk[i] in seen) && !(fk[i] in said)) { said[fk[i]] = 1; s = s (s == "" ? "" : ", ") fk[i] }
+    printf "%s", s
+  }
+}'
+paths() { LC_ALL=C PATHS_MODE="$1" PATHS_LIST="$PATHS_LIST" awk "$PATHS_AWK"; }
 
 # In check mode rustup must not download anything on its own.
 if [ "$MODE" = "check" ]; then export RUSTUP_AUTO_INSTALL=0; fi
+
+# ---------------------------------------------------------------- RUSTUP_TOOLCHAIN (TASKS item 175)
+# rustup takes RUSTUP_TOOLCHAIN before a directory override or rust-toolchain.toml. Its proxy
+# for `cargo` sets the variable in Cargo's environment, and Cargo hands it to every program it
+# starts, so under `cargo xtask` it names the toolchain Cargo was started with. This script
+# verifies what the repository pins (CLAUDE.md §9). So, in both modes and before its first
+# rustup call, it keeps the value and unsets the variable: from here on rustup's proxies choose
+# as they would without it, by rust-toolchain.toml unless a directory override comes first,
+# which the toolchain check below fails. Other variables that choose or change a compiler
+# (RUSTC, CARGO, RUSTFLAGS and the like) are not judged here (TASKS item 175's limits).
+# The value is reported in the toolchain check's evidence and never failed on. That evidence
+# passes through the filter like all evidence, which shortens a path. A value that still names
+# the account after the filter, as a custom toolchain's name may, is not written.
+if [ -n "${RUSTUP_TOOLCHAIN+set}" ]; then
+  CALLER_TOOLCHAIN="RUSTUP_TOOLCHAIN: '$RUSTUP_TOOLCHAIN' when the script started; unset, so this check and every later one judge rust-toolchain.toml"
+  case "$(printf '%s\n' "$RUSTUP_TOOLCHAIN" | paths scrub)" in
+    *"$ACCOUNT"*)
+      [ -n "$ACCOUNT" ] && CALLER_TOOLCHAIN="RUSTUP_TOOLCHAIN: set when the script started, to a value that names the account and is not written; unset, so this check and every later one judge rust-toolchain.toml" ;;
+  esac
+else
+  CALLER_TOOLCHAIN="RUSTUP_TOOLCHAIN: not set"
+fi
+unset RUSTUP_TOOLCHAIN
 
 PASS=0; FAIL=0; INFO=0
 BODY="$WORK/body.md"
@@ -85,8 +254,27 @@ hex() { od -An -tx1 -j "$2" -N "$3" "$1" 2>/dev/null | tr -d ' \n'; }
 u32le() { od -An -tu4 -j "$2" -N 4 "$1" 2>/dev/null | tr -d ' \n'; }
 
 finish() {
-  local stamp
+  local stamp kinds
   stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  local filtered="$WORK/body-filtered.md" scrubbed="$WORK/body-scrubbed.md" ok=1
+  if paths scrub < "$BODY" > "$filtered" && kinds=$(paths kinds < "$filtered"); then
+    if [ -n "$kinds" ]; then
+      # Exit status 1; the report is written with each line that names the account withheld,
+      # so that a person sees which section's evidence held it and nothing leaks.
+      record FAIL "The report would have named the account that ran this script (its $kinds): those lines are withheld (TASKS item 158)"
+      paths scrub < "$BODY" > "$scrubbed" && paths withhold < "$scrubbed" > "$filtered" || ok=0
+    fi
+  else
+    ok=0
+  fi
+  if [ "$ok" -ne 1 ]; then
+    # The filter itself failed: no evidence is written, only the counts and this FAIL, whose
+    # title the script wrote and holds no path.
+    local title="The filter that keeps the account's paths out of this report failed, so no evidence is written (TASKS item 158)"
+    kinds="unknown"
+    record FAIL "$title"
+    printf '### FAIL: %s\n\n' "$title" > "$filtered"
+  fi
   mkdir -p "$(dirname "$REPORT")"
   {
     echo "# Toolchain verification"
@@ -100,10 +288,14 @@ finish() {
     echo "| FAIL | $FAIL |"
     echo "| INFO | $INFO |"
     echo
-    cat "$BODY"
+    if [ -z "$kinds" ]; then
+      echo "Paths below are written relative to the repository's root or to the run's temporary directory, or under \`\$TMPDIR\` or \`~\` (the home folder). The script checked that the report names neither the account's home folder, nor its temporary folder, nor its name in a path (TASKS item 158)."
+      echo
+    fi
+    cat "$filtered"
   } > "$REPORT"
   echo
-  echo "PASS $PASS, FAIL $FAIL, INFO $INFO. Report: $REPORT"
+  echo "PASS $PASS, FAIL $FAIL, INFO $INFO. Report: $REPORT" | paths scrub | paths withhold
   if [ "$FAIL" -eq 0 ]; then exit 0; else exit 1; fi
 }
 
@@ -156,9 +348,38 @@ else
   record FAIL "The pin is written the same in rust-toolchain.toml, Cargo.toml and this script" "$out"
 fi
 
+# rustup names the toolchain it chose and why, as one line. The check passes only if that line
+# is the pinned toolchain chosen by this repository's own rust-toolchain.toml. A directory
+# override, the default, a file in another directory or the variable fails it, even when the
+# toolchain they choose is the pinned one. rustup names the file by its absolute path, as
+# getcwd() gives it, so each spelling of the repository's root is taken. Anything rustup writes
+# besides its one line, a warning included, fails the check, and the evidence shows it. The line
+# is compared here in full and written only as evidence, through the filter, which shortens
+# the path to the repository's own.
+active="$WORK/active-line.txt"
+rustup show active-toolchain > "$active" 2>&1
 out="$WORK/active.txt"
-rustup show active-toolchain > "$out" 2>&1
-if grep -q "^${EXPECTED}-" "$out"; then
+{ echo "$CALLER_TOOLCHAIN"; cat "$active"; } > "$out"
+chosen_by_file() {
+  local line root tail name
+  line=$(cat "$active")
+  for root in "$REPO" "$REPO_P" "$REPO_CWD"; do
+    [ -n "$root" ] || continue
+    tail=" (overridden by '$root/rust-toolchain.toml')"
+    case "$line" in
+      "$EXPECTED"-*"$tail")
+        name=${line%"$tail"}
+        # One toolchain name: no space, quote or line break hidden in what `*` took. The
+        # characters are listed, not given as ranges, so that no locale widens them.
+        case "$name" in
+          *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-]*) ;;
+          *) return 0 ;;
+        esac ;;
+    esac
+  done
+  return 1
+}
+if chosen_by_file; then
   record PASS "rust-toolchain.toml selects Rust $EXPECTED in this repository" "$out"
 else
   record FAIL "rust-toolchain.toml selects Rust $EXPECTED in this repository" "$out"
@@ -668,7 +889,7 @@ fi
 out="$WORK/kani.txt"
 {
   kani_version=$(sed -n 's/^KANI_VERSION=//p' .github/ci/install-kani.sh)
-  kani_dir="$HOME/.kani/kani-$kani_version"
+  kani_dir="${HOME:-}/.kani/kani-$kani_version"
   echo "pinned: $kani_version (.github/ci/install-kani.sh, with the bundles' SHA-256)"
   installed=$(cargo install --list 2>/dev/null | sed -n 's/^kani-verifier v\([^:]*\):$/\1/p')
   echo "installed driver: ${installed:-none} (cargo install --list)"

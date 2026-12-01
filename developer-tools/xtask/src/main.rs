@@ -6,11 +6,18 @@
 //! `.cargo/config.toml`: `cargo xtask <command>`.
 #![forbid(unsafe_code)]
 
+mod aml_oracle;
+// `aml_oracle` takes `origin-aml`'s `semantics.rs` by `#[path]` (TASKS item 162), and that file
+// names these five through `crate::`, as it does inside `origin-aml`. Outside xtask's tests only,
+// where the file is compiled.
+#[cfg(not(test))]
+use origin_aml::{ErrorKind, INTERPRETER_REVISION, IntegerWidth, TableKey, Value};
 mod amlalloc;
 mod asmflags;
 mod bench;
 mod corestubs;
 mod costs;
+mod coverage;
 mod disk;
 mod doctests;
 mod documents;
@@ -21,11 +28,15 @@ mod host_tools;
 mod image;
 mod image_inputs;
 mod interfaces;
+mod issues;
+mod json;
 mod kani;
 mod lex;
 mod listed_names;
 mod loom;
 mod mnemonics;
+mod nversion;
+mod panic_counts;
 mod per_cpu;
 mod progress;
 mod provenance;
@@ -40,6 +51,8 @@ mod settings;
 mod settle;
 mod specifications;
 mod stack_depth;
+// The kernel's stack overflowed on purpose (TASKS item 163).
+mod stack_overflow;
 mod targetcfg;
 mod toolchain;
 mod turns;
@@ -80,8 +93,8 @@ commands:
               signature and tampered content, each with its own message
   boot-matrix boot-test with each IOMMU (Intel VT-d, AMD-Vi) and 1, 2 and 4 processors,
               one after another, then boot-x2apic, boot-bridge, boot-disk, boot-legacy-free,
-              boot-random, boot-identity, boot-console, boot-large, boot-rented and
-              boot-bench
+              boot-random, boot-identity, boot-console, boot-large, boot-rented,
+              boot-bench and boot-stack-overflow
   boot-bridge boot-test with the NIC behind a PCIe root port (both IOMMUs): bus mastering is
               cleared on the bridge too and opened again above the device its driver attached
   boot-reserved  the kernel boot with firmware-reserved memory (RMRRs, IVMDs) a TEST ONLY UEFI
@@ -111,6 +124,10 @@ commands:
   boot-identity the kernel boot on two processors QEMU is told to report (ADR-0009 A2): a
               Panther Lake, in the declared scope, and rental A's Zen 4 EPYC, outside it;
               each must print its own CPU identity line and still reach its verdict
+  boot-stack-overflow  Clippy over the kernel built for it, that build, and two boots in
+              which a kernel thread overflows its stack into its guard page (TASKS item 163):
+              on CPU 3 of 4 and on the boot processor alone, each must report the double
+              fault from that processor's double-fault stack, then halt; part of boot-matrix
   boot-x2apic boot-test on a sparse topology: the boot processor at APIC ID 0 and processors
               at APIC IDs 256 and 412, above what 8-bit APIC IDs reach (the MADT lists
               150 possible processors); twice, on a CPU model with CPUID leaf 1Fh and on
@@ -171,6 +188,20 @@ commands:
               (TASKS item 144): the control, then one target for a fixed time (default 60 s,
               at most 300 s unless CI is set; the long runs are CI's), or one input replayed.
               Not part of check, which replays kept crashes as host tests instead
+  onbf-nversion [--full]
+              ONBF's two parsers compared (ONBF §13 item 6; TASKS item 164): Clippy and the
+              tests of onbf-second and onbf-nversion, the kernel image built, packed and signed
+              as the boots do, then every input of the corpus, those images and the mutation
+              sweeps rendered on both sides (tests/onbf-nversion/VERDICT.md). Fails on any
+              disagreement known-disagreements does not list. check runs the fast form; CI's
+              job onbf-nversion runs --full
+  aml-oracle write <dir> | compare <dir>
+              the AML interpreter's oracle (TASKS item 162). write: its definition blocks, the
+              names each one evaluates and origin-aml's results on them, into <dir>, which must
+              be new or empty. CI's job aml-oracle runs ACPICA's acpiexec (release 20260930,
+              built on the runner only) on the same blocks; xtask starts no third-party program.
+              compare: reads acpiexec's output beside each block and fails on any disagreement
+              the ledger (docs/research/2026-11-29-aml-oracle.md) does not list
   kani [--harness <name> | --package <name> | --job <name>]
   kani [--package <name> | --job <name>] --list
               Kani's proofs (the frame allocator, the heap, the ONBF parsers and capability
@@ -181,6 +212,24 @@ commands:
               the controls that name it, while it is being written; with --package, one
               package's harnesses and the controls on them; with --job, one CI job's; with
               --list, what such a run would run, running nothing
+  panic-counts each panic lint's findings in framekernel, origin-frame, origin-paging and the
+              loader, outside their tests, on each machine-target build check lints; prints
+              the table and writes every finding to target/xtask/panic-counts.txt (TASKS
+              item 160; on demand: not part of check)
+  issues [--plan-live | --apply]
+              GitHub's issues as a view of TASKS.md (TASKS item 150; owner items 367 and
+              368). Alone, the dry run: it reads only TASKS.md, sends nothing, and prints
+              every issue the first apply would create. --plan-live and --apply are the CI
+              job's (.github/workflows/issues.yml), which reads GitHub's issues and, with
+              --apply, writes the difference with the job's own token; both refuse outside
+              GitHub Actions, and no session runs them
+  coverage    what the host tests cover, crate by crate (TASKS item 161; owner item 377):
+              each crate check tests on the host, built with stable -C instrument-coverage
+              in target/coverage and run by cargo test; lines and functions, by its own
+              tests and by all, test code left out; no branches (stable has none). Writes
+              target/xtask/coverage: summary.md and each crate's lcov records. CI's job
+              `coverage` runs it; it fails only when a build, a test or a tool step does,
+              never on a figure (not part of check)
   kani-gate   only what can be checked of the proofs without Kani: each harness has a
               control whose text is in its file once, and cfg(kani) is only on the proof
               modules' lines (part of check; quick)
@@ -231,13 +280,21 @@ commands:
   roadmap-gate only the gate on docs/ROADMAP.md: every counted build row of the
               requirements matrix placed in one milestone or listed as in none, and
               every row it names in the matrix (part of check; CLAUDE.md §82; quick)
-  progress    writes PROGRESS.md, at the root, from the requirements matrix, CLAUDE.md's and
+  progress    writes PROGRESS.md and its badge from the requirements matrix, CLAUDE.md's and
               the ADRs' headings and docs/ROADMAP.md: the share of requirements in each of
               the four states, overall, by milestone and by feature area, with the sections,
               the ADRs, the standing rules and the exact counts as details. Run it when a
               row's state changes (TASKS items 43 and 137; quick)
-  progress-gate only the gate on PROGRESS.md: the committed page is the one the
-              tree generates, byte for byte (part of check; quick)
+  progress-gate only the gate on PROGRESS.md: the committed page and its badge are
+              the ones the tree generates, byte for byte, and README.md shows the badge
+              (part of check; quick)
+  issues-gate only the gate on TASKS.md as GitHub's issues would show it: every item
+              has a title, the closed list names real items, and no title or body would
+              name a home folder, the notes folder, an address, a key, a person or another
+              issue (TASKS item 150; part of check; quick)
+  coverage-gate only the gate on coverage's list: every workspace member is placed,
+              covered or not with its reason, and the covered ones are the packages check's
+              test steps name, with the same tests (TASKS item 161; part of check; quick)
   cost-gate   only the gate on the cost ledger in docs/engineering/PERFORMANCE_BUDGETS.md:
               each row's decision and figure, the list of ADR-0001 to ADR-0017, and a
               Performance cost statement in every ADR or amendment accepted after
@@ -377,6 +434,8 @@ const PACK_PACKAGE: &str = "onbf-pack";
 const SIGN_PACKAGE: &str = "onbf-sign";
 /// The interface-language tool (docs/spec/OIDL.md): host only.
 const OIDL_PACKAGE: &str = "oidl";
+/// TEST ONLY: the first side of ONBF's N-version check (TASKS item 164), host only.
+const NVERSION_FIRST_PACKAGE: &str = "onbf-first";
 const FREESTANDING_LIBS: &[&str] = &[
     BOOT_INFO_PACKAGE,
     // ACPI 6.6's tables (ADR-0019 A6, area A): the kernel's census of them.
@@ -811,7 +870,7 @@ fn nvme_queued_for(cpus: u32, pairs: u32) -> u32 {
 
 /// The per-CPU tables the kernel sizes at discovery, the framework's and the kernel crate's
 /// (ADR-0008 Amendment 1, D1; `per_cpu` checks that each is sized).
-const PER_CPU_TABLES: u32 = 30;
+const PER_CPU_TABLES: u32 = 31;
 
 /// The cores of each package of the 288-processor run (`ORIGIN_QEMU_TOPOLOGY=many`, outside the
 /// gate since decision item 294).
@@ -2618,6 +2677,21 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
         .push("failed to remap interrupt from devid 0x10");
 }
 
+/// "load balancing"'s verdict line on a machine of `cpus` processors, every one taking part, as a
+/// passing kernel writes it: the cases a machine that small cannot run say "not run" (TASKS item
+/// 99; the coordinating session's ruling R99-1 on its review). It assumes what QEMU's machines
+/// give: every processor takes part in moves and reports the same capacity (the delta review's
+/// D9), and the second processor shares its last-level cache with another beside the boot
+/// processor, which two alone needs (TASKS item 148; its review's R148-4). A machine that broke
+/// any of these would fail here, by a verdict that differs, not pass.
+fn balancing_verdict(cpus: u32) -> String {
+    let three = if cpus >= 3 { "true" } else { "not run" };
+    let beside = if cpus >= 4 { "true" } else { "not run" };
+    format!(
+        "origin-kernel: scheduler: load balancing: spread true, each held two true, two alone {three}, kick true, uneven by two {three}, beside idle processors {beside}, uneven by one {three}, three and two {three}, hot only {three}; periodic pulls of a cache-hot thread since boot 0; the periodic pull withheld at the start false; heap, frames and stacks back true; settled true and true"
+    )
+}
+
 fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
     use origin_version::{BUILD, PRODUCT, VERSION};
     let cpus = machine.cpus();
@@ -2978,16 +3052,42 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             vec![
                 " with their token untaken ".into(),
                 ": exercised, after ".into(),
-                // "load balancing" (Report; TASKS item 98, the ruling R2): its three cases, and its
-                // verdict, every condition held. Two alone needs three processors taking part and
-                // says so otherwise.
+                // "load balancing" (Report; TASKS item 98, the ruling R2): its cases, and its
+                // verdict, every condition held. Two alone and the five cases of a pair need
+                // three processors taking part and are not run otherwise (two alone also needs
+                // a processor beside the boot processor in the second's last-level cache, which
+                // every machine here has: TASKS item 148), and "beside idle
+                // processors" needs a fourth, idle beside the pair: the verdict names a case not
+                // run so, never as a pass (the coordinating session's ruling R99-1 on TASKS item
+                // 99's review). QEMU's processors all report the same capacity, so no case here
+                // is left unjudged for capacities that differ. Each held two and the cases of a
+                // pair are the periodic pull's (TASKS item 99, the coordinating session's rulings
+                // Q1 and Q8, (b) on its round's stop, and R99-1 to R99-7 on its review), and the
+                // verdict counts its pulls of a cache-hot thread, none (S10), and finds it not
+                // withheld (R99-4).
                 "origin-kernel: scheduler: load balancing: spread: ".into(),
+                "origin-kernel: scheduler: load balancing: each held two: ".into(),
                 "origin-kernel: scheduler: load balancing: two alone: ".into(),
                 "origin-kernel: scheduler: load balancing: kick: ".into(),
-                "origin-kernel: scheduler: load balancing: spread true, two alone true, kick true; heap, frames and stacks back true; settled true and true".into(),
+                "origin-kernel: scheduler: load balancing: uneven by two: ".into(),
+                "origin-kernel: scheduler: load balancing: beside idle processors: ".into(),
+                "origin-kernel: scheduler: load balancing: uneven by one: ".into(),
+                "origin-kernel: scheduler: load balancing: three and two: ".into(),
+                "origin-kernel: scheduler: load balancing: hot only: ".into(),
+                balancing_verdict(cpus),
+                // "thread affinity" (Refuse; ADR-0020 S11, S23; TASKS item 100): its two phases
+                // and its verdict, required on every machine of two or more processors (ADR-0013
+                // R8). A failure also ends its line ": scheduler failed".
+                "origin-kernel: scheduler: affinity: directed: ".into(),
+                "origin-kernel: scheduler: affinity: pulls: ".into(),
+                "origin-kernel: scheduler: affinity: directed true, pulls true; heap, frames and stacks back true; interned sets held afterwards none true; settled true and true".into(),
             ]
         } else {
-            vec!["origin-kernel: scheduler: load balancing: ".into(), ": not run".into()]
+            vec![
+                "origin-kernel: scheduler: load balancing: ".into(),
+                ": not run".into(),
+                "origin-kernel: scheduler: affinity: fewer than two processors take part in moves (1): not run".into(),
+            ]
         })
         .chain([
             // ADR-0017 Z3: the scheduler noted each change of process, with one barrier for
@@ -4739,7 +4839,7 @@ fn events_ports_markers() -> Vec<String> {
         "origin-kernel: ports: a process given no quota can make no event and no port: true".into(),
         "origin-kernel: ports: a thread in port_wait through a handle another thread closes ends canceled, while a duplicate keeps the port open and empty: true".into(),
         "origin-kernel: ports: a binder that exits while another process holds the port leaves its 2 bindings as canceled packets, still charged to it (2 after its exit, 0 once the holder read them): true".into(),
-        "origin-kernel: ports: 30 round trips between ".into(),
+        "origin-kernel: ports: 30 round trips by two processes started on ".into(),
         " us each (QEMU, through the script interpreter, no budget): true".into(),
         "origin-kernel: ports: a bind, a signal that delivers it, a take and a clear took ".into(),
         " ns together (QEMU, the kernel's own calls, 1000 times, no budget): true".into(),
@@ -4967,6 +5067,13 @@ fn main() -> ExitCode {
         // CI's jobs, one for each job of the proof files (TASKS item 154, ruling Q6).
         ["kani", "--job", name] => in_turn("kani --job", || kani::run(kani::Choice::Job(name))),
         ["kani", "--job", name, "--list"] => kani::list(kani::Choice::Job(name)),
+        ["panic-counts"] => in_turn("panic-counts", panic_counts::run),
+        ["issues"] => issues::dry_run(),
+        ["issues", "--plan-live"] => issues::live(false),
+        ["issues", "--apply"] => issues::live(true),
+        ["issues-gate"] => issues::gate(),
+        ["coverage"] => in_turn("coverage", coverage::run),
+        ["coverage-gate"] => coverage::gate(),
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),
@@ -5026,9 +5133,15 @@ fn main() -> ExitCode {
         ["boot-acpi"] => in_turn_with_settings("boot-acpi", boot_acpi),
         ["boot-random"] => in_turn_with_settings("boot-random", boot_random),
         ["boot-identity"] => in_turn_with_settings("boot-identity", boot_identity),
+        ["boot-stack-overflow"] => {
+            in_turn_with_settings("boot-stack-overflow", stack_overflow::boot)
+        }
         ["run"] => in_turn_with_settings("run", run),
         ["loom"] => in_turn("loom", loom::run),
         ["fuzz", rest @ ..] => in_turn("fuzz", || fuzz::run(rest)),
+        ["onbf-nversion"] => in_turn("onbf-nversion", || nversion::run(false)),
+        ["onbf-nversion", "--full"] => in_turn("onbf-nversion --full", || nversion::run(true)),
+        ["aml-oracle", rest @ ..] => aml_oracle::run(rest),
         ["reproducible-gate"] => in_turn("reproducible-gate", reproducible::gate),
         ["exclusive", "--", command @ ..] => {
             let command: Vec<String> = command.iter().map(|s| (*s).to_string()).collect();
@@ -5080,12 +5193,12 @@ fn entry_settings(command: &str, settings: Settings) -> Result<Settings> {
     Ok(settings)
 }
 
-/// `boot-matrix` and its fourteen scenario commands: each sets every machine's topology, bridge,
+/// `boot-matrix` and its fifteen scenario commands: each sets every machine's topology, bridge,
 /// reserved memory, ACPI tables, RAM and table shapes itself (the coordinating session's ruling R5
 /// of 2026-11-19; TASKS item 83). The list is of names, so a new scenario command of
 /// `boot-matrix`'s belongs here, by hand; the host test
-/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these fifteen.
-const SETS_ITS_MACHINES: [&str; 15] = [
+/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these sixteen.
+const SETS_ITS_MACHINES: [&str; 16] = [
     "boot-matrix",
     "boot-x2apic",
     "boot-bridge",
@@ -5101,6 +5214,8 @@ const SETS_ITS_MACHINES: [&str; 15] = [
     "boot-domains",
     "boot-large",
     "boot-rented",
+    // TASKS item 163: its two plain machines.
+    "boot-stack-overflow",
 ];
 
 /// One machine `boot-matrix` or one of its scenario commands boots `boot-test` on: the line said
@@ -5184,6 +5299,8 @@ fn boot_matrix(base: &Settings) -> Result {
     boot_large(base)?;
     boot_rented(base)?;
     bench::boot(base)?;
+    // TASKS item 163: a kernel stack overflowed on purpose, on 4 processors and on 1.
+    stack_overflow::boot(base)?;
     // ADR-0008 D7 as decision item 294 has it: the large sparse machine of 67 processors, and
     // the discovery machine. The 288-processor run (`boot-many`) is outside the gate: on the
     // development Mac QEMU disturbs the guest's timing at 288 processors before any AP starts.
@@ -5202,7 +5319,7 @@ fn boot_matrix(base: &Settings) -> Result {
         "xtask: boot-matrix: the kernel stacks' region was at {boots} distinct bases in {boots} kernel boots, read through QEMU's monitor; none is printed"
     );
     println!(
-        "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes{})",
+        "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes, the two stack-overflow boots{})",
         if any_count {
             "1, 2, 3, 4 and 65"
         } else {
@@ -6556,6 +6673,16 @@ fn check() -> Result {
             "-D",
             "warnings",
         ],
+        // TEST ONLY: the first side of ONBF's N-version check (TASKS item 164).
+        &[
+            "clippy",
+            "--package",
+            NVERSION_FIRST_PACKAGE,
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
         // TEST ONLY: the application that plants firmware-reserved memory, on the host (its
         // library and tests) and on its real target.
         &[
@@ -6585,6 +6712,7 @@ fn check() -> Result {
         &["test", "--package", PACK_PACKAGE],
         &["test", "--package", SIGN_PACKAGE],
         &["test", "--package", OIDL_PACKAGE],
+        &["test", "--package", NVERSION_FIRST_PACKAGE],
     ];
     for step in steps {
         run_step(cargo().args(*step))?;
@@ -6758,6 +6886,12 @@ fn check() -> Result {
     provenance::gate()?;
     roadmap::gate()?;
     progress::gate()?;
+    // GitHub's issues as a view of the backlog: the dry run's planner on TASKS.md (TASKS item
+    // 150, ruling Q4).
+    issues::gate()?;
+    // What `cargo xtask coverage` runs: every workspace member placed, the covered ones as
+    // check tests them (TASKS item 161, ruling Q3).
+    coverage::gate()?;
     costs::gate()?;
     unsafety::gate()?;
     // Which files may name the bench build's flag (TASKS item 112, F1).
@@ -6795,6 +6929,8 @@ fn check() -> Result {
         "xtask: loom: the models and their controls took {:.0} s",
         loom.elapsed().as_secs_f64()
     );
+    // ONBF's two parsers compared, fast form (TASKS item 164): the full sweep is CI's job.
+    nversion::run(false)?;
     println!("xtask: check passed");
     Ok(())
 }
@@ -11217,6 +11353,84 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
             spcr::parse(&spcr_table(3, gas_io(SPCR_PORT), 7)),
             Err(spcr::SpcrError::Interface(3))
         );
+    }
+
+    /// TASKS item 153 made `divisor_for` judge its 2 % on the exact rate, where it had judged the
+    /// rate rounded down to a whole baud. That moves only the decision at the 2 % edge, and this
+    /// shows it moves no divisor a boot programs, in place of `boot-matrix` (the coordinating
+    /// session's ruling). QEMU's firmware publishes no SPCR, so every SPCR a boot sees, in
+    /// `boot-console`, `boot-test`, `boot-matrix` and the bench scenarios, is one of these
+    /// `spcr_table`s: revision 2, a configured 115,200 baud, no clock. The one pair they bring
+    /// to `divisor_for` is 115,200 baud on the PC's 1.8432 MHz clock (the SPCR's rule for a UART
+    /// in I/O space whose latch the firmware left at 0); the other configured rates are checked
+    /// too.
+    #[test]
+    fn the_boots_spcr_divisors_are_unchanged_by_the_exact_rule() {
+        use framekernel::serial::{INPUT_CLOCK_HZ, LineSetup, divisor_for};
+        use framekernel::spcr::{self, UartAddress};
+        /// `divisor_for` as it was before TASKS item 153.
+        fn before(baud: u32, clock_hz: u32) -> Option<u16> {
+            let per_tick = u64::from(baud).checked_mul(16)?;
+            if per_tick == 0 || clock_hz == 0 {
+                return None;
+            }
+            let clock = u64::from(clock_hz);
+            let divisor = (clock + per_tick / 2) / per_tick;
+            if divisor == 0 || divisor > u64::from(u16::MAX) {
+                return None;
+            }
+            let actual = clock / (16 * divisor);
+            (actual.abs_diff(u64::from(baud)) * 50 <= u64::from(baud)).then_some(divisor as u16)
+        }
+        let mut ram = [0u8; 12];
+        ram[1] = 32;
+        ram[3] = 3;
+        ram[4..12].copy_from_slice(&0x0100_0000u64.to_le_bytes());
+        let fixtures = [
+            (
+                "COM2, boot-console's and the bench's",
+                spcr_table(0, gas_io(SPCR_PORT), 7),
+            ),
+            ("COM1", spcr_table(0, gas_io(0x3F8), 7)),
+            ("COM4", spcr_table(0, gas_io(0x2E8), 7)),
+            ("COM2, padded past what the loader reads", long_spcr_table()),
+            ("registers in RAM", spcr_table(0x12, ram, 7)),
+        ];
+        let mut pairs = 0;
+        for (name, table) in &fixtures {
+            let parsed = spcr::parse(table).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            assert_eq!(
+                (parsed.baud, parsed.clock_hz),
+                (Some(115_200), None),
+                "{name}"
+            );
+            for latch in [0, 1, 12] {
+                let setup = parsed.line_setup(latch);
+                let asked = match parsed.address {
+                    UartAddress::Port(_) if latch == 0 => Some(INPUT_CLOCK_HZ),
+                    _ => None,
+                };
+                match asked {
+                    Some(hz) => {
+                        assert_eq!(divisor_for(115_200, hz), before(115_200, hz), "{name}");
+                        assert_eq!(setup, LineSetup::Divisor(1), "{name}, latch {latch}");
+                        pairs += 1;
+                    }
+                    None => assert_eq!(setup, LineSetup::Keep, "{name}, latch {latch}"),
+                }
+            }
+        }
+        assert_eq!(
+            pairs, 4,
+            "the fixtures in I/O space, each with the latch at 0"
+        );
+        for baud in [9_600, 19_200, 57_600, 115_200] {
+            assert_eq!(
+                divisor_for(baud, INPUT_CLOCK_HZ),
+                before(baud, INPUT_CLOCK_HZ),
+                "{baud} baud"
+            );
+        }
     }
 
     fn long_lines() -> String {

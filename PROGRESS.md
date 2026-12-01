@@ -1,6 +1,6 @@
 # Origin OS progress
 
-**3.4% of 1,686 requirements are done.** Done is the only state that counts as complete.
+**3.4% of 1,687 requirements are done.** Done is the only state that counts as complete.
 
 A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of an accepted ADR.
 
@@ -9,10 +9,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | State | Requirements | Share |
 |---|--:|--:|
 | Done | 58 | 3.4% |
-| Built | 374 | 22.2% |
-| In progress | 255 | 15.1% |
-| Not started | 999 | 59.3% |
-| **Total** | **1,686** | **100.0%** |
+| Built | 376 | 22.3% |
+| In progress | 275 | 16.3% |
+| Not started | 978 | 58.0% |
+| **Total** | **1,687** | **100.0%** |
 
 ## What the states mean
 
@@ -28,10 +28,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Environment | Requirements |
 |---|--:|
 | The development host | 235 |
-| An emulator (QEMU) | 127 |
-| A virtual machine on a real processor | 285 |
+| An emulator (QEMU) | 150 |
+| A virtual machine on a real processor | 284 |
 | Physical hardware | 0 |
-| No evidence yet | 1,039 |
+| No evidence yet | 1,018 |
 
 ## By milestone
 
@@ -42,9 +42,9 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M0. Toolchain and engineering foundation | built | 107 | 38.3% | 33.7% | 11.2% | 16.8% |
 | M1. Bootable Framekernel | built | 55 | 1.8% | 92.7% | 3.7% | 1.8% |
 | M2. CPU and memory | built | 44 | 0.0% | 75.0% | 22.7% | 2.3% |
-| M3. SMP and scheduler | partial | 107 | 0.9% | 43.0% | 10.3% | 45.8% |
+| M3. SMP and scheduler | partial | 107 | 0.9% | 44.9% | 29.0% | 25.2% |
 | M4. Processes and IPC | partial | 140 | 0.7% | 69.3% | 17.1% | 12.9% |
-| M5. Storage | partial | 115 | 0.0% | 42.6% | 17.4% | 40.0% |
+| M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
 | M6. Native runtime | not started | 125 | 0.0% | 11.2% | 28.8% | 60.0% |
 | M7. Native packaging | not started | 77 | 2.6% | 3.9% | 14.3% | 79.2% |
 | M8. Native graphics | not started | 89 | 0.0% | 0.0% | 2.2% | 97.8% |
@@ -64,7 +64,7 @@ The requirements of `CLAUDE.md` that ask for something to be built, by the secti
 |---|---|--:|--:|--:|--:|--:|
 | Toolchain, build and CI | §8 to §15 | 53 | 20.8% | 41.5% | 5.6% | 32.1% |
 | Boot, installer and first-run setup | §19 to §23 | 57 | 0.0% | 19.3% | 0.0% | 80.7% |
-| Kernel core | §24 to §30 | 92 | 0.0% | 53.2% | 18.5% | 28.3% |
+| Kernel core | §24 to §30 | 92 | 0.0% | 53.2% | 28.3% | 18.5% |
 | Devices | §31 to §38 | 110 | 0.0% | 15.4% | 5.5% | 79.1% |
 | Storage and filesystem | §39 to §41 | 37 | 0.0% | 0.0% | 16.2% | 83.8% |
 | Native applications | §42 to §47 | 79 | 0.0% | 0.0% | 22.8% | 77.2% |
@@ -76,7 +76,7 @@ The requirements of `CLAUDE.md` that ask for something to be built, by the secti
 | Performance, power, time and reliability | §66 to §69 | 45 | 0.0% | 8.9% | 6.7% | 84.4% |
 | Developer platform | §70 to §71 | 27 | 0.0% | 3.7% | 7.4% | 88.9% |
 | Testing, hardware qualification and release | §72 to §76 | 69 | 1.4% | 14.5% | 11.6% | 72.5% |
-| **All fourteen areas** | | 834 | 2.0% | 15.4% | 10.4% | 72.2% |
+| **All fourteen areas** | | 834 | 2.0% | 15.4% | 11.5% | 71.1% |
 
 Outside these areas: 154 more of `CLAUDE.md` that ask for something to be built, in the header (7), §1 (69), §6 (17), §18 (17), §79 (12), §82 (17), §84 (14), the final rules (1). They are counted in "Overall", and in a milestone where the roadmap places them.
 
@@ -173,7 +173,7 @@ Each specification, standard and protocol the project relies on, with the requir
 |---|--:|--:|--:|--:|--:|
 | §19. UEFI boot chain | 14 | 0.0% | 78.6% | 0.0% | 21.4% |
 | §20. Boot manager | 10 | 0.0% | 0.0% | 0.0% | 100.0% |
-| §21. Real Origin OS installer | 18 | 0.0% | 0.0% | 0.0% | 100.0% |
+| §21. Real ORIGINS OS installer | 18 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §22. Native graphical installer | 3 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §23. First-run setup | 12 | 0.0% | 0.0% | 0.0% | 100.0% |
 
@@ -182,9 +182,9 @@ Each specification, standard and protocol the project relies on, with the requir
 | Section | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
 | §24. CPU and SMP | 19 | 0.0% | 73.7% | 21.0% | 5.3% |
-| §25. Kernel threading | 10 | 0.0% | 70.0% | 10.0% | 20.0% |
-| §26. Scheduling | 15 | 0.0% | 33.3% | 13.3% | 53.4% |
-| §27. Topology-aware scheduling | 9 | 0.0% | 0.0% | 0.0% | 100.0% |
+| §25. Kernel threading | 10 | 0.0% | 70.0% | 20.0% | 10.0% |
+| §26. Scheduling | 15 | 0.0% | 33.3% | 26.7% | 40.0% |
+| §27. Topology-aware scheduling | 9 | 0.0% | 0.0% | 66.7% | 33.3% |
 | §28. Memory management | 18 | 0.0% | 50.0% | 22.2% | 27.8% |
 | §29. Processes and isolation | 10 | 0.0% | 60.0% | 30.0% | 10.0% |
 | §30. IPC and capabilities | 11 | 0.0% | 72.7% | 27.3% | 0.0% |
@@ -214,9 +214,9 @@ Each specification, standard and protocol the project relies on, with the requir
 
 | Section | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| §42. Origin executable ABI | 14 | 0.0% | 0.0% | 57.1% | 42.9% |
+| §42. ORIGINS executable ABI | 14 | 0.0% | 0.0% | 57.1% | 42.9% |
 | §43. `.ose` | 14 | 0.0% | 0.0% | 71.4% | 28.6% |
-| §44. Origin standard library | 15 | 0.0% | 0.0% | 0.0% | 100.0% |
+| §44. ORIGINS standard library | 15 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §45. `.oapp` | 11 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §46. `.osi` | 13 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §47. `.od` | 12 | 0.0% | 0.0% | 0.0% | 100.0% |
@@ -226,15 +226,15 @@ Each specification, standard and protocol the project relies on, with the requir
 | Section | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
 | §48. Absolute SDK-first requirement | 11 | 0.0% | 0.0% | 0.0% | 100.0% |
-| §49. Origin SDK | 37 | 0.0% | 0.0% | 2.7% | 97.3% |
+| §49. ORIGINS SDK | 37 | 0.0% | 0.0% | 2.7% | 97.3% |
 
 **GUI (§50 to §53)**
 
 | Section | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| §50. Origin UI | 17 | 0.0% | 0.0% | 0.0% | 100.0% |
+| §50. ORIGINS UI | 17 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §51. Native text engine | 18 | 0.0% | 0.0% | 11.1% | 88.9% |
-| §52. Origin Compositor | 20 | 0.0% | 0.0% | 0.0% | 100.0% |
+| §52. ORIGINS Compositor | 20 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §53. Smoothness qualification | 12 | 0.0% | 0.0% | 8.3% | 91.7% |
 
 **Networking, audio and peripherals (§54 to §56)**
@@ -277,7 +277,7 @@ Each specification, standard and protocol the project relies on, with the requir
 
 | Section | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| §70. Origin development tools | 16 | 0.0% | 6.2% | 12.5% | 81.3% |
+| §70. ORIGINS development tools | 16 | 0.0% | 6.2% | 12.5% | 81.3% |
 | §71. Native application development | 11 | 0.0% | 0.0% | 0.0% | 100.0% |
 
 **Testing, hardware qualification and release (§72 to §76)**
@@ -304,7 +304,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0003: Framekernel memory, interrupts, SMP start-up, first scheduler and first user mode (M2, M3, M4 groundwork) | 7 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0004: Virtual address-space layout, higher-half kernel and KASLR | 11 | 0.0% | 81.8% | 18.2% | 0.0% |
 | ADR-0005: Process ABI, capability handles and IPC | 78 | 0.0% | 73.1% | 9.0% | 17.9% |
-| ADR-0006: OriginFS v0, the native filesystem on-disk format | 6 | 0.0% | 0.0% | 83.3% | 16.7% |
+| ADR-0006: OriginFS v0, the native filesystem on-disk format | 7 | 0.0% | 0.0% | 71.4% | 28.6% |
 | ADR-0007: DMA isolation and interrupt remapping with the IOMMU (Intel VT-d and AMD-Vi) | 28 | 0.0% | 96.4% | 0.0% | 3.6% |
 | ADR-0008: Dense CPU indexes for per-CPU state; APIC IDs only as addresses | 14 | 7.1% | 92.9% | 0.0% | 0.0% |
 | ADR-0009: Hardware target scope and the first test machines | 9 | 0.0% | 11.1% | 11.1% | 77.8% |
@@ -318,7 +318,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0017: Speculation and processor hardening | 13 | 0.0% | 61.5% | 0.0% | 38.5% |
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
-| ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 4.2% | 8.3% | 87.5% |
+| ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 50.0% | 37.5% |
 
 </details>
 
@@ -329,7 +329,7 @@ Rules on how the work is done, of `CLAUDE.md` and of the ADRs. They hold at ever
 
 | | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| Standing rules | 392 | 3.6% | 10.5% | 20.1% | 65.8% |
+| Standing rules | 392 | 3.6% | 10.4% | 20.4% | 65.6% |
 
 </details>
 
@@ -369,7 +369,7 @@ Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: 
 | S19-12: Required: Secure Boot integration. | not started |
 | S19-13: Required: Recovery boot support. | not started |
 | S19-14: The UEFI loader, kernel image and `.ose` user executable are distinct binary concepts. | not started |
-| S19-15: Secure Boot trust: by default, users and OEMs enroll Origin's keys. A first stage signed by Microsoft follows once an organisation exists that can hold that signature (ADR-0002 B7, Amendment 1). | not started |
+| S19-15: Secure Boot trust: by default, users and OEMs enroll ORIGINS' keys. A first stage signed by Microsoft follows once an organisation exists that can hold that signature (ADR-0002 B7, Amendment 1). | not started |
 | S20-01: Implement: Boot entries. | not started |
 | S20-02: Implement: Default boot selection. | not started |
 | S20-03: Implement: Boot timeout policy. | not started |
@@ -447,20 +447,20 @@ Named in CLAUDE.md §8, §17. §17 baseline: S17-03. Implemented in: `xtask`.
 | S9-09: At environment initialization: Verify release-profile linking. | built |
 | S9-10: At environment initialization: Run toolchain smoke tests. | built |
 | S9-11: Record results in: `docs/toolchain/VERIFICATION.md` | done |
-| S10-01: Because Rust 1.99.1 specifically fixes regressions relevant to Origin OS, create targeted regression tests for: UEFI linking and the `wcslen` symbol issue. | built |
-| S10-02: Because Rust 1.99.1 specifically fixes regressions relevant to Origin OS, create targeted regression tests for: x86-64 C-compatible FFI boolean return behavior. | built |
-| S10-03: Because Rust 1.99.1 specifically fixes regressions relevant to Origin OS, create targeted regression tests for: `rust-lld` operation on Apple Silicon/macOS. | built |
+| S10-01: Because Rust 1.99.1 specifically fixes regressions relevant to ORIGINS OS, create targeted regression tests for: UEFI linking and the `wcslen` symbol issue. | built |
+| S10-02: Because Rust 1.99.1 specifically fixes regressions relevant to ORIGINS OS, create targeted regression tests for: x86-64 C-compatible FFI boolean return behavior. | built |
+| S10-03: Because Rust 1.99.1 specifically fixes regressions relevant to ORIGINS OS, create targeted regression tests for: `rust-lld` operation on Apple Silicon/macOS. | built |
 | S10-04: The `wcslen` test must link a NUL-terminated 16-bit (`CHAR16`) length loop inside the `no_std` UEFI loader. That is the pattern LLVM rewrites into a `wcslen` call. | done |
 | S10-05: The FFI-bool lesson applies to every ABI and IPC boundary: a boolean crossing a boundary is a `u8` validated as 0 or 1. | in progress |
 | S10-06: Record observed linker and compiler behavior. | done |
 | S10-07: Do not assume release notes substitute for local verification. | built |
 | S11-01: Use: **UEFI bootloader** `x86_64-unknown-uefi` | done |
 | S11-02: **Freestanding Framekernel** `x86_64-unknown-none` | done |
-| S11-03: **Origin userspace** Do not build userspace for `x86_64-unknown-none`: it uses the soft-float ABI and the kernel code model. | built |
-| S11-04: Initially, compile userspace as `no_std` for the `x86_64-unknown-linux-gnu` triple, used purely as a code generator (hard-float System V ABI, `-C target-cpu=x86-64-v3`). Origin supplies `_start`, the `mem*` functions and the linker configuration, and `onbf-pack` converts the linker output to `.ose`. Origin code must never use `cfg(target_os = "linux")` or any Linux API; a lint enforces this. | in progress |
-| S11-05: Pursue an upstream Origin target in Rust as the stable route to `std` (§44). | not started |
-| S11-06: Develop a formal Origin userspace target definition as the ABI stabilizes. | not started |
-| S11-07: Do not assume that a custom Origin target automatically provides `std`, threading, dynamic linking or operating-system services. | not started |
+| S11-03: **ORIGINS userspace** Do not build userspace for `x86_64-unknown-none`: it uses the soft-float ABI and the kernel code model. | built |
+| S11-04: Initially, compile userspace as `no_std` for the `x86_64-unknown-linux-gnu` triple, used purely as a code generator (hard-float System V ABI, `-C target-cpu=x86-64-v3`). ORIGINS supplies `_start`, the `mem*` functions and the linker configuration, and `onbf-pack` converts the linker output to `.ose`. ORIGINS code must never use `cfg(target_os = "linux")` or any Linux API; a lint enforces this. | in progress |
+| S11-05: Pursue an upstream ORIGINS target in Rust as the stable route to `std` (§44). | not started |
+| S11-06: Develop a formal ORIGINS userspace target definition as the ABI stabilizes. | not started |
+| S11-07: Do not assume that a custom ORIGINS target automatically provides `std`, threading, dynamic linking or operating-system services. | not started |
 | S12-01: Stable Rust 1.100.0 is mandatory for the standard release build. | done |
 | S12-02: Avoid unstable features unless technically required. | built |
 | S12-04: If a feature cannot be implemented using stable 1.100.0: 1. Identify the exact limitation. | not started |
@@ -510,7 +510,7 @@ Named in CLAUDE.md §8, §17. §17 baseline: S17-03. Implemented in: `xtask`.
 | S15-06: Require: Unsafe-code review where compiler behavior changes. | in progress |
 | S15-07: Require: Performance regression tests. | in progress |
 | S15-08: Require: Reproducible build comparison. | built |
-| S15-09: Require: Origin SDK compatibility verification. | in progress |
+| S15-09: Require: ORIGINS SDK compatibility verification. | in progress |
 | S15-10: Require: Release engineering approval. | in progress |
 | S15-11: Do not upgrade the compiler merely because a newer version exists. | built |
 
@@ -1081,12 +1081,12 @@ Named in CLAUDE.md §17, §42. §17 baseline: S17-17. Implemented in: `origin-rt
 
 | Requirement | State |
 |---|---|
-| S10-02: Because Rust 1.99.1 specifically fixes regressions relevant to Origin OS, create targeted regression tests for: x86-64 C-compatible FFI boolean return behavior. | built |
+| S10-02: Because Rust 1.99.1 specifically fixes regressions relevant to ORIGINS OS, create targeted regression tests for: x86-64 C-compatible FFI boolean return behavior. | built |
 | S10-05: The FFI-bool lesson applies to every ABI and IPC boundary: a boolean crossing a boundary is a `u8` validated as 0 or 1. | in progress |
 | S42-02: Specify: Calling convention. | in progress |
 | S42-03: Specify: Stack alignment. | not started |
 | S42-04: Specify: Register preservation. | in progress |
-| S42-16: Origin userspace is 64-bit only (LP64 x86-64). There are no 32-bit or x32 processes, no 32-bit compatibility mode and no 32-bit system-call entry. | in progress |
+| S42-16: ORIGINS userspace is 64-bit only (LP64 x86-64). There are no 32-bit or x32 processes, no 32-bit compatibility mode and no 32-bit system-call entry. | in progress |
 
 </details>
 
@@ -1125,7 +1125,7 @@ Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origin-crypto`,
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
 | S43-13: Create a native executable container with: Integrity checks. | in progress |
 | S59-14: The signature suite is Ed25519 + ML-DSA-65. Root, kernel and release keys use Ed25519 + ML-DSA-87. Both signatures must verify (ADR-0001). | in progress |
-| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and Origin claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
+| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
@@ -1246,7 +1246,7 @@ Named in CLAUDE.md §17, §59; ADR-0016. §17 baseline: S17-22. Implemented in: 
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
 | S59-07: Require: Secure randomness. | built |
-| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and Origin claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
+| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
@@ -1271,7 +1271,7 @@ Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origi
 | A16-R12: Cost | in progress |
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
-| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and Origin claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
+| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
@@ -1296,7 +1296,7 @@ Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origi
 | A16-R12: Cost | in progress |
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
-| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and Origin claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
+| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
@@ -1321,7 +1321,7 @@ Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origi
 | A16-R12: Cost | in progress |
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
-| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and Origin claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
+| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
@@ -1554,7 +1554,7 @@ Named in the provenance table. §17 baseline: none. Implemented in: `origin-vers
 
 | Requirement | State |
 |---|---|
-| S62-01: Create: `origin-version.toml` | done |
+| S62-01: Create: `origins-version.toml` | done |
 | S62-16: Use generated version metadata. | done |
 | S63-01: Maintain: Product release identity. | built |
 | S63-02: Maintain: ABI compatibility identifiers. | built |
@@ -1586,12 +1586,12 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 | A01-def10: private system calls, with `origin.core` as the only stable ABI | not started |
 | A01-def11: no downgrade except to the version kept locally | not started |
 | A01-def12: "Try" without installing | not started |
-| H-14: `.ose`: Origin System Executable | not started |
-| H-15: `.osi`: Origin Software Installer | not started |
-| H-16: `.oapp`: Origin Application Bundle | not started |
-| H-17: `.od`: Origin Driver Package | not started |
-| H-18: `.osl`: Origin Shared Library | not started |
-| H-19: All native formats are profiles of one container, the Origin Native Binary Format (ONBF). So are the Framekernel image, the signed release manifest and detached debug symbols (`.osym`). Specification: `docs/spec/ONBF.md`. Decisions: `docs/adr/ADR-0001-onbf.md`. | in progress |
+| H-14: `.ose`: ORIGINS System Executable | not started |
+| H-15: `.osi`: ORIGINS Software Installer | not started |
+| H-16: `.oapp`: ORIGINS Application Bundle | not started |
+| H-17: `.od`: ORIGINS Driver Package | not started |
+| H-18: `.osl`: ORIGINS Shared Library | not started |
+| H-19: All native formats are profiles of one container, the ORIGINS Native Binary Format (ONBF). So are the Framekernel image, the signed release manifest and detached debug symbols (`.osym`). Specification: `docs/spec/ONBF.md`. Decisions: `docs/adr/ADR-0001-onbf.md`. | in progress |
 | S43-01: Create a native executable container with: File magic. | in progress |
 | S43-02: Create a native executable container with: Header version. | in progress |
 | S43-03: Create a native executable container with: Architecture. | in progress |
@@ -1634,7 +1634,7 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 | S46-15: No install-time code runs at all; installation is declarative (ADR-0001). | not started |
 | S47-01: Define: Driver identity. | not started |
 | S47-02: Define: Hardware IDs. | not started |
-| S47-03: Define: Supported Origin Driver ABI. | not started |
+| S47-03: Define: Supported ORIGINS Driver ABI. | not started |
 | S47-04: Define: Firmware dependencies. | not started |
 | S47-05: Define: Capabilities. | not started |
 | S47-06: Define: Privileges. | not started |
@@ -1643,7 +1643,7 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 | S47-09: Define: Activation. | not started |
 | S47-10: Define: Rollback. | not started |
 | S47-11: Define: Recovery. | not started |
-| S47-12: Third-party drivers run only in user mode, confined by the IOMMU and signed with Origin attestation. Kernel-mode drivers are first-party only, built from Origin source in the unified release (ADR-0001). | not started |
+| S47-12: Third-party drivers run only in user mode, confined by the IOMMU and signed with ORIGINS attestation. Kernel-mode drivers are first-party only, built from ORIGINS source in the unified release (ADR-0001). | not started |
 
 </details>
 
@@ -1706,9 +1706,9 @@ The milestone, feature-area and specification tables, with the number of require
 | M0. Toolchain and engineering foundation | 107 | 41 | 36 | 12 | 18 |
 | M1. Bootable Framekernel | 55 | 1 | 51 | 2 | 1 |
 | M2. CPU and memory | 44 | 0 | 33 | 10 | 1 |
-| M3. SMP and scheduler | 107 | 1 | 46 | 11 | 49 |
+| M3. SMP and scheduler | 107 | 1 | 48 | 31 | 27 |
 | M4. Processes and IPC | 140 | 1 | 97 | 24 | 18 |
-| M5. Storage | 115 | 0 | 49 | 20 | 46 |
+| M5. Storage | 116 | 0 | 49 | 20 | 47 |
 | M6. Native runtime | 125 | 0 | 14 | 36 | 75 |
 | M7. Native packaging | 77 | 2 | 3 | 11 | 61 |
 | M8. Native graphics | 89 | 0 | 0 | 2 | 87 |
@@ -1722,7 +1722,7 @@ The milestone, feature-area and specification tables, with the number of require
 |---|---|--:|--:|--:|--:|--:|
 | Toolchain, build and CI | §8 to §15 | 53 | 11 | 22 | 3 | 17 |
 | Boot, installer and first-run setup | §19 to §23 | 57 | 0 | 11 | 0 | 46 |
-| Kernel core | §24 to §30 | 92 | 0 | 49 | 17 | 26 |
+| Kernel core | §24 to §30 | 92 | 0 | 49 | 26 | 17 |
 | Devices | §31 to §38 | 110 | 0 | 17 | 6 | 87 |
 | Storage and filesystem | §39 to §41 | 37 | 0 | 0 | 6 | 31 |
 | Native applications | §42 to §47 | 79 | 0 | 0 | 18 | 61 |
@@ -1734,7 +1734,7 @@ The milestone, feature-area and specification tables, with the number of require
 | Performance, power, time and reliability | §66 to §69 | 45 | 0 | 4 | 3 | 38 |
 | Developer platform | §70 to §71 | 27 | 0 | 1 | 2 | 24 |
 | Testing, hardware qualification and release | §72 to §76 | 69 | 1 | 10 | 8 | 50 |
-| **All fourteen areas** | | 834 | 17 | 128 | 87 | 602 |
+| **All fourteen areas** | | 834 | 17 | 128 | 96 | 593 |
 
 | Specification | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|

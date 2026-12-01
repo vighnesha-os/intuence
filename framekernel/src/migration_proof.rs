@@ -98,7 +98,7 @@
 //! flow, at most once per thread per tick; in integrity, by a helper, TASKS item 155, below),
 //! so that there is always something to pull: both kinds of mover work on the same threads at once. The start processor is an application processor where three
 //! or more take part, so that its neighbours pull; with two, it is the boot processor, since the
-//! boot processor's own flow is not an idle flow and never pulls.
+//! boot processor's own flow is not an idle flow: the boot processor never makes an idle pass.
 //!
 //! **The start processor stays crowded, by construction** (the review of TASKS item 98, D98-4).
 //! The boot flow can move back only a thread that is ready and not running, and a thread alone
@@ -107,7 +107,12 @@
 //! processor's interrupts: busy to the scheduler, so their idle flows make no pass, and nothing
 //! to the host. The few left free, the two nearest the start processor in index and the two
 //! farthest, then hold several of the phase's threads each, the start processor keeps the rest,
-//! and both movers always find a thread waiting.
+//! and both movers always find a thread waiting. Busy processors make periodic pulls (ADR-0020
+//! S7.3, TASKS item 99), which would empty the start processor onto the occupied ones, so each
+//! pulled phase withholds the periodic pull from its start to its return, its failures included
+//! (`pull::withhold_periodic`; the coordinating session's ruling R99-4 on TASKS item 99's review).
+//! No proof judges the idle pull and the periodic pull together on a crowded start processor:
+//! TASKS item 99's round ran them together in 30 boots, as evidence, not proof.
 //!
 //! **Integrity's moves back: a helper on each puller** (TASKS items 152 and 155; ADR-0013 R1 (b)).
 //! A thread can be moved only if it is ready, not running, and not the context its processor last
@@ -549,11 +554,12 @@ struct Moves {
 }
 
 /// The refusals the lines name, in order.
-const REASONS: [(Unmoved, &str); 11] = [
+const REASONS: [(Unmoved, &str); 12] = [
     (Unmoved::AlreadyThere, "already there"),
     (Unmoved::Gone, "gone"),
     (Unmoved::Stale, "stale"),
     (Unmoved::Pinned, "pinned"),
+    (Unmoved::Affinity, "outside its hard affinity"),
     (Unmoved::NotReady, "not ready"),
     (Unmoved::FpuFormat, "FPU format"),
     (Unmoved::QueueFull, "queue full"),
@@ -1784,6 +1790,20 @@ fn occupied(cpus: &[CpuIndex], source: CpuIndex) -> Vec<CpuIndex> {
         .unwrap_or_default()
 }
 
+/// Withholds the periodic pull for a pulled phase of `proof` ([`pull::withhold_periodic`]), or
+/// says, as a failure, that it was withheld already: the two pulled phases run one after the
+/// other, so a correct kernel never meets that.
+fn withhold(com1: &mut Console, proof: &str) -> Option<pull::PeriodicWithheld> {
+    let withheld = pull::withhold_periodic();
+    if withheld.is_none() {
+        let _ = writeln!(
+            com1,
+            "origin-kernel: scheduler: thread migration: {proof}: pulled: the periodic pull was withheld already: scheduler failed"
+        );
+    }
+    withheld
+}
+
 /// The processors left free to pull in a pulled phase: every one that takes part but the boot
 /// processor, `source` and the `occupants` [`occupied`] named. At most [`PULLERS_MOST`] by
 /// [`occupied`]'s construction; both phases hold it as a condition, so that a phase built with
@@ -2213,6 +2233,11 @@ fn integrity_by_pulls(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc
     let Some((source, threads)) = pulled_start(&cpus) else {
         return true;
     };
+    // The periodic pull withheld until this phase returns, whichever way (the module
+    // documentation, "The start processor stays crowded, by construction").
+    let Some(_withheld) = withhold(com1, "integrity") else {
+        return false;
+    };
     let settled_before = sched::settle(tsc_hz);
     let before = counts();
     let unready_before = sched::unready_switches();
@@ -2352,6 +2377,10 @@ fn delivery_by_pulls(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc_
     }
     let Some((source, receivers)) = pulled_start(&cpus) else {
         return true;
+    };
+    // As integrity's pulled phase: the periodic pull withheld until this phase returns.
+    let Some(_withheld) = withhold(com1, "delivery") else {
+        return false;
     };
     let settled_before = sched::settle(tsc_hz);
     let before = counts();

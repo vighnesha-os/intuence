@@ -190,9 +190,12 @@ impl Subject {
         })
     }
 
-    /// Starts its thread on `cpu`.
+    /// Starts its thread on `cpu`, pinned there (the coordinating session's ruling on TASKS item
+    /// 100's round, 2026-11-28, case 6): each change's cost is judged by how many processors it
+    /// interrupted (`cost_right`), so the subject must stay on the one processor the change is made
+    /// away from.
     fn start(&self, cpu: CpuIndex) -> bool {
-        Process::start_thread(&self.process, cpu, CODE, STACK + PAGE, 0).is_ok()
+        Process::start_thread_pinned(&self.process, cpu, CODE, STACK + PAGE, 0).is_ok()
     }
 
     /// How far its count has got.

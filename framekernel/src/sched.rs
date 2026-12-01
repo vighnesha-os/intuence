@@ -67,9 +67,187 @@ pub(crate) static ACTIVE: PerCpu<AtomicBool> =
 /// processor. [`pull`] writes and reads it.
 pub(crate) static BALANCE: PerCpu<Element> =
     PerCpu::new("framekernel::sched::BALANCE", Element::new(), Element::new);
-/// Set by the boot processor once every AP's threads are queued.
+/// The periodic pull's own counts and tick count, one cache line a processor that only that
+/// processor writes ([`pull::Own`]; TASKS item 99, the coordinating session's ruling R99-6).
+pub(crate) static PERIODIC_HERE: PerCpu<pull::Own> = PerCpu::new(
+    "framekernel::sched::PERIODIC_HERE",
+    pull::Own::new(),
+    pull::Own::new,
+);
+/// Set by the boot processor once every AP's threads are queued. Each application processor
+/// then waits its place in the period before it starts its timer ([`TickPhase`]).
 static GO: AtomicBool = AtomicBool::new(false);
 
+/// Where in the period each processor's tick falls (TASKS item 203; ADR-0020 S7.3's note of
+/// 2026-11-29).
+///
+/// Every processor's timer runs in periodic mode with one calibrated count. Started together, at
+/// `GO`, their ticks would fall within microseconds of each other for the whole boot wherever the
+/// timers keep their period, as KVM's do. A busy processor makes its periodic look at its tick,
+/// with one try at the source's queue lock, and the source takes that lock in its own tick: on a
+/// KVM runner the look then failed at nearly every tick of a boot, and "each held two" was not
+/// relieved in 30 s (CI run 46271949621).
+///
+/// So the processors' ticks are spread evenly over the period. Before `GO` the boot processor
+/// gives the processor at place `k` of the `n` online ones a wait of `k`·T/`n`, itself at place 0
+/// ([`stagger`]). Each application processor waits that long on its own TSC from when it sees
+/// `GO`, before it makes itself a shootdown target (`tlb::mark_online`) and so before anything
+/// sends it a shootdown it would have to answer with interrupts off; then it starts its timer as
+/// before. No processor's counter is compared with another's (N10): each times only its own wait.
+/// A processor brought online later finds no place and waits nothing (ADR-0020 S21's online path
+/// is not built).
+///
+/// Each entry also keeps what the processor applied, on its own counter, for the line that shows
+/// it ([`say_tick_phases`]): its TSC when it saw `GO`, just before it started its timer, and at
+/// the first tick the preemption window noted.
+struct TickPhase {
+    /// The wait from seeing `GO` to the timer's start, in TSC ticks: written by the boot processor
+    /// before `GO`, read by the processor after it.
+    wait: AtomicU64,
+    /// This processor's own TSC when it saw `GO`, and just before it started its timer: written
+    /// by it once. Zero until then.
+    saw_go: AtomicU64,
+    started: AtomicU64,
+    /// This processor's own TSC at the first tick the preemption window's first run noted, and
+    /// its queue's ticks before that run (0 when that tick was its first): written by the boot
+    /// flow from the window's watch.
+    first_tick: AtomicU64,
+    ticks_before: AtomicU64,
+}
+
+impl TickPhase {
+    const fn new() -> Self {
+        Self {
+            wait: AtomicU64::new(0),
+            saw_go: AtomicU64::new(0),
+            started: AtomicU64::new(0),
+            first_tick: AtomicU64::new(0),
+            ticks_before: AtomicU64::new(0),
+        }
+    }
+}
+
+/// The processors' [`TickPhase`]s, by CPU index: made once by [`stagger`], before `GO`, and never
+/// freed, as balancing's tables are not.
+static TICK_PHASES: origin_frame::once::SetOnce<&'static [TickPhase]> =
+    origin_frame::once::SetOnce::new();
+
+/// Processor `index`'s [`TickPhase`], once [`stagger`] has made them.
+fn tick_phase(index: CpuIndex) -> Option<&'static TickPhase> {
+    TICK_PHASES.get().and_then(|phases| phases.get(index.get()))
+}
+
+/// Gives each online processor its wait ([`TickPhase`]): the boot processor at place 0, the others
+/// in `cpus`' order, `k`·T/`n` for the processor at place `k` of `n`, T being `tsc_hz`'s period at
+/// [`timer::HZ`]. Before `GO`: the store that sets `GO` publishes them. Its table is allocated
+/// here, once, before the proofs' heap is measured.
+fn stagger(cpus: &[CpuIndex], indexes: usize, tsc_hz: u64) {
+    if TICK_PHASES.get().is_some() {
+        return;
+    }
+    let table: alloc::vec::Vec<TickPhase> = (0..indexes).map(|_| TickPhase::new()).collect();
+    if TICK_PHASES.set(table.leak()).is_err() {
+        return;
+    }
+    let period = tsc_hz / timer::HZ;
+    let n = u64::try_from(cpus.len()).unwrap_or(u64::MAX).max(1);
+    let others = cpus.iter().copied().filter(|&cpu| cpu != CpuIndex::BOOT);
+    for (place, cpu) in (1..).zip(others) {
+        if let Some(phase) = tick_phase(cpu) {
+            phase
+                .wait
+                .store(period.saturating_mul(place) / n, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Keeps, for each processor, the first tick the preemption window's first run noted and its
+/// queue's ticks before that run ([`TickPhase`]): each tick's TSC is that processor's own.
+fn note_first_ticks(cpus: &[CpuIndex], watches: &[TickWatch]) {
+    for (&cpu, watch) in cpus.iter().zip(watches) {
+        if let Some(phase) = tick_phase(cpu) {
+            phase.first_tick.store(watch.first, Ordering::Relaxed);
+            phase
+                .ticks_before
+                .store(watch.ticks_from, Ordering::Relaxed);
+        }
+    }
+}
+
+/// The line that shows where each processor's tick falls, as it applied it (TASKS item 203; the
+/// coordinating session's ruling Q5 on its contract, and its acceptance of the first tick in
+/// place of one inside the balancing proof). For the online processors in index order, from each
+/// one's own counter alone:
+/// - from seeing `GO` to just before its timer's start: its wait, with its start-up after it (the
+///   TLB flush that makes it a shootdown target, its idle flag and `ACTIVE`), so the boot
+///   processor's figure is not zero;
+/// - its first tick's phase from its own `GO`, modulo the period. A tick far from `GO` would carry
+///   the calibration's error once for every period since, so the first tick is used. The figure
+///   wraps where the start-up and the tick's delivery outlast the period's remainder, and under
+///   QEMU's software processor a first tick delivered late says nothing.
+///
+/// It shows the stagger as each processor applied it, not the processors' phases relative to one
+/// another, which would need two processors' counters compared (N10). A reading of 0 is taken as
+/// not recorded. A trend: it judges nothing.
+fn say_tick_phases(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) {
+    let period = (tsc_hz / timer::HZ).max(1);
+    let micros = |ticks: u64| ticks.saturating_mul(1_000_000) / tsc_hz.max(1);
+    let mut waits = alloc::vec::Vec::new();
+    let mut phases = alloc::vec::Vec::new();
+    let mut every_first = true;
+    for &cpu in cpus {
+        let phase = tick_phase(cpu);
+        let read = |field: fn(&TickPhase) -> &AtomicU64| {
+            phase.map_or(0, |phase| field(phase).load(Ordering::Relaxed))
+        };
+        let (go, started, first) = (
+            read(|p| &p.saw_go),
+            read(|p| &p.started),
+            read(|p| &p.first_tick),
+        );
+        waits.push((go != 0 && started != 0).then(|| micros(started.wrapping_sub(go))));
+        phases.push((go != 0 && first != 0).then(|| micros(first.wrapping_sub(go) % period)));
+        every_first &= phase.is_some() && first != 0 && read(|p| &p.ticks_before) == 0;
+    }
+    let listed = |values: &[Option<u64>]| {
+        let mut text = alloc::string::String::from("[");
+        for (i, value) in values.iter().enumerate() {
+            let _ = match value {
+                Some(value) => write!(text, "{}{value}", if i == 0 { "" } else { ", " }),
+                None => write!(text, "{}?", if i == 0 { "" } else { ", " }),
+            };
+        }
+        text.push(']');
+        text
+    };
+    let n = cpus.len();
+    let _ = writeln!(
+        com1,
+        "origin-kernel: scheduler: tick phases: {n} processor{}, the one at place k starting its timer k/{n} of a period after it saw GO, the boot processor at place 0 (TASKS item 203); on each one's own counter, for the online processors in index order: from seeing GO to its timer's start, its wait and start-up, {} us, its first tick's phase from its own GO, modulo the period of {} us, {} us; each of those ticks its processor's first since its timer started: {every_first}; they show the stagger as each processor applied it, not the processors' phases relative to one another (a trend, judged by nothing)",
+        if n == 1 { "" } else { "s" },
+        listed(&waits),
+        micros(period),
+        listed(&phases),
+    );
+}
+
+/// This processor's own TSC just before its timer started, 0 if not recorded ([`TickPhase`]):
+/// what its first watched tick counts from (`RunQueue::note_tick`; TASKS item 203's review,
+/// R203-1).
+fn timer_started(here: origin_frame::trap::Here<'_>) -> u64 {
+    tick_phase(cpu::this_cpu(here).index()).map_or(0, |phase| phase.started.load(Ordering::Relaxed))
+}
+
+/// Records, on this processor's own counter, that it saw `GO` at `saw_go` and starts its timer
+/// now ([`TickPhase`]).
+fn note_started(me: ThisCpu<'_>, saw_go: u64) {
+    if let Some(phase) = tick_phase(me.index()) {
+        phase.saw_go.store(saw_go, Ordering::Relaxed);
+        phase.started.store(rdtsc(), Ordering::Relaxed);
+    }
+}
+
+pub(crate) mod affinity;
 pub(crate) mod pull;
 
 use crate::cpu::{without_interrupts, without_interrupts_here};
@@ -168,13 +346,22 @@ fn raise_pin(record: &Record<threads::State>) {
 
 /// The timer interrupted the context whose frame is at `interrupted`; returns the frame to
 /// resume. Processors without an active queue keep running what they were running.
+///
+/// First, with interrupts off and before the step takes this processor's queue lock, the periodic
+/// pull (ADR-0020 S7.3: "in the tick handler, before the queue's step"; TASKS item 99): it takes
+/// that lock and a victim's itself, in index order, and drops both before the step.
 pub(crate) fn on_tick(interrupted: u64, switch: &Switch) -> u64 {
+    pull::periodic(switch);
     with_queue(interrupted, switch, |q, here| {
         // The preemption proof's watch (TASKS item 66): the TSC only while it is armed. The read
         // back takes the trap entry's witness by value, which is zero-sized, so the closure is as
         // the function item it replaces (review finding R93-9).
         if q.watching() {
-            q.note_tick(rdtsc(), move || timer_read_back(here));
+            q.note_tick(
+                rdtsc(),
+                move || timer_read_back(here),
+                move || timer_started(here),
+            );
         }
         // The queue's step, and what balancing does at a tick (TASKS item 98).
         Some(pull::tick(q, interrupted, here))
@@ -650,8 +837,9 @@ fn reap_zombies(pinned: Pinned<'_>) -> usize {
             let number = t.zombies.iter_mut().find_map(Option::take)?;
             let record = threads::record(number)?;
             let state = core::mem::replace(&mut *record.state().lock(), threads::State::EMPTY);
-            // Its location was cleared at its exit, so the block takes it back.
-            threads::give_back(number);
+            // Its location was cleared at its exit, so the block takes it back, with what its
+            // hard affinity held (TASKS item 100).
+            affinity::give_back(number);
             Some(state)
         });
         let Some(threads::State {
@@ -1279,9 +1467,11 @@ pub(crate) enum Unmoved {
     Gone,
     /// The record holds another thread: the name's has been reaped.
     Stale,
-    /// Moves are withdrawn (pinned mode), or the thread may not move: not declared movable, or its
-    /// pin count is above 0 (ADR-0020 S2, S20).
+    /// Moves are withdrawn (pinned mode), or its pin count is above 0 (ADR-0020 S2, S20).
     Pinned,
+    /// Its hard affinity does not allow the destination (ADR-0020 S11; TASKS item 100): a kernel
+    /// thread spawned pinned to its processor among them.
+    Affinity,
     /// It is running, asleep, blocked or exiting: only a ready thread that is not running moves
     /// (the review of TASKS item 95, R95-5).
     NotReady,
@@ -1321,6 +1511,21 @@ pub(crate) fn has_room(cpu: CpuIndex) -> bool {
         .is_some_and(|queue| without_interrupts(|| queue.lock().has_room()))
 }
 
+/// This processor's own TSC at its queue's last tick that took the balanced step
+/// ([`RunQueue::mark_tsc`], 0 before the first), read under its own queue's lock as [`has_room`]
+/// reads a queue, and its TSC just after, both in one section with interrupts off (its review's
+/// R207-3). It takes no other processor's lock, and both readings are this processor's (N10).
+/// Only the kick case of "load balancing" calls it, to place each wake-up after its waker's own
+/// tick (TASKS item 207).
+pub(crate) fn last_tick_here() -> (u64, u64) {
+    without_interrupts_here(|here| {
+        let mark = QUEUES
+            .this(cpu::this_cpu(here))
+            .map_or(0, |queue| queue.lock().mark_tsc());
+        (mark, rdtsc())
+    })
+}
+
 /// The state of the thread `thread` names, for a migration proof's line when it fails (TASKS
 /// item 96; the coordinating session's ruling on the gates' stop of 2026-11-22): its record's
 /// number and generation against the name's, whether it is movable, its pin count, its location,
@@ -1336,12 +1541,13 @@ pub(crate) fn describe_thread(thread: ThreadRef) -> alloc::string::String {
     };
     let at = record.location();
     let mut out = alloc::format!(
-        "record {} generation {} (named {}), movable {}, pins {}",
+        "record {} generation {} (named {}), movable {}, pins {}, hard {:?}",
         thread.record,
         record.generation(),
         thread.generation,
         record.movable(),
-        record.pins()
+        record.pins(),
+        crate::affinity::Hard::unpack(record.hard())
     );
     match at {
         Some(at) => {
@@ -1439,6 +1645,25 @@ pub(crate) fn held_on(thread: ThreadRef, cpu: CpuIndex) -> bool {
     })
 }
 
+/// Whether the thread `thread` names is blocked on processor `cpu`: alive at its generation, its
+/// location naming `cpu`, and that slot blocked, read under the queue's lock in one interrupts-off
+/// section. For the affinity proof (TASKS item 100), which asks an affinity change of a blocked
+/// thread. Read only; no scheduler path calls it.
+pub(crate) fn blocked_on(thread: ThreadRef, cpu: CpuIndex) -> bool {
+    let (Some(record), Some(queue)) = (threads::record(thread.record), QUEUES.get(cpu.get()))
+    else {
+        return false;
+    };
+    without_interrupts(|| {
+        let queue = queue.lock();
+        record.generation() == thread.generation
+            && record.location().is_some_and(|at| {
+                usize::try_from(at.cpu()).ok() == Some(cpu.get())
+                    && queue.is_blocked(usize::from(at.slot()))
+            })
+    })
+}
+
 /// Whether the user thread `thread` is blocked on processor `cpu`: a slot of that processor's run
 /// queue holds it and is blocked, read under the queue's lock. That is the one state in which a
 /// wake-up makes the thread ready and, from another processor, sends `cpu` a reschedule IPI
@@ -1447,7 +1672,8 @@ pub(crate) fn held_on(thread: ThreadRef, cpu: CpuIndex) -> bool {
 ///
 /// For a boot proof that starts a waker only once its peer has blocked, so that whether the
 /// wake-up crosses processors does not depend on the schedule (TASKS item 134; ADR-0013 R1(b)).
-/// It holds for a thread that stays on `cpu`: one not declared movable. Read only. The record's
+/// It holds for a thread that stays on `cpu`: since TASKS item 100, one its starter pinned there by
+/// hard affinity, which each caller names with its reason. Read only. The record's
 /// state is locked under the queue's lock, the order a spawn takes them in. No switch, wake-up or
 /// block calls it.
 pub(crate) fn user_thread_blocked(
@@ -1473,8 +1699,9 @@ pub(crate) fn user_thread_blocked(
     })
 }
 
-/// Moves `thread` to processor `to` (ADR-0020 S6; TASKS item 96): a movable thread, ready and not
-/// running, whose pin count is 0, between two processors that take part in moves (`online`).
+/// Moves `thread` to processor `to` (ADR-0020 S6; TASKS item 96): a thread whose hard affinity
+/// allows `to` (S11; TASKS item 100), ready and not running, whose pin count is 0, between two
+/// processors that take part in moves (`online`).
 ///
 /// **The order** (S6; the contract's §1.1), in one interrupts-off section whose token the move gate
 /// requires: the location read; both queue locks, in index order; the location read again (a move
@@ -1486,18 +1713,20 @@ pub(crate) fn user_thread_blocked(
 /// not this processor (the ruling's Q11). Under the gate it takes no lock and drops no stack.
 ///
 /// **Why the reads under the source's lock suffice** (the review of TASKS item 93, R93-7): the pin
-/// count and the movable flag are written only by the running thread and by its spawner before its
-/// first push, and the mover acts only on a thread ready and not running under that lock, whose
-/// last write came before the switch-out its scheduler made under the same lock.
+/// count is written only by the running thread, and the mover acts only on a thread ready and not
+/// running under that lock, whose last write came before the switch-out its scheduler made under
+/// the same lock. The hard affinity is written by the spawner before its first push, and
+/// afterwards only under the lock of the queue that holds the thread (`affinity`).
 ///
 /// **Pacing** (S1, S10; the coordinating session's rulings Q13 and Q18): a caller moves a thread at
 /// most once per tick of the processor it runs on. S1's bound of 64 follows on a wake-up rests on
 /// that rate: paced, a wake-up follows at most one move, about 2.5 µs with interrupts off; a
 /// caller that broke the rule could make one follow 64, about 160 µs, over B18's 50 µs. TASKS item
-/// 96 gives `migrate` no rate of its own; its only callers, the migration proofs, pace themselves:
-/// the boot flow moves a thread at most once per tick of its processor, and integrity's pulled
-/// phase's helper (TASKS item 155), pinned to a processor left to pull, makes at most one move
-/// back per tick of its own.
+/// 96 gives `migrate` no rate of its own; its callers pace themselves: the migration proofs' boot
+/// flow moves a thread at most once per tick of its processor, integrity's pulled phase's helper
+/// (TASKS item 155), pinned to a processor left to pull, makes at most one move back per tick of
+/// its own, and the affinity proof's boot flow asks each of its threads once (TASKS item 100).
+/// An affinity change's directed move (`affinity::set_affinity`) is paced by the same rule.
 ///
 /// An inconsistency met (S20, triggers 2 and 3) enters pinned mode, and its line is printed after
 /// the section; `NotRestored`, a frame that could not be put back, stops the kernel (the ruling's
@@ -1515,7 +1744,7 @@ pub(crate) fn migrate(
         let mut owed = None;
         let mut result = Err(Unmoved::Moving);
         for _ in 0..origin_frame::sync::threads::WAKE_TRIES {
-            match move_once(off, record, thread, to, online, &mut owed) {
+            match move_once(off, record, thread, to, online, &mut owed, None) {
                 Err(Unmoved::Moving) => {}
                 done => {
                     result = done;
@@ -1540,6 +1769,15 @@ pub(crate) fn migrate(
 }
 
 /// One try of [`migrate`]: `Moving` if the location changed between its read and the locks.
+///
+/// `changing`: for an affinity change's directed move (`affinity::set_affinity`; TASKS item 100),
+/// the new hard affinity, packed, and where to put the one it replaces. The move then does not ask
+/// the thread's present affinity, which it is changing; it raises the movable flag before the move,
+/// and after the move has succeeded, under both queue locks, reads the old affinity into the slot
+/// and stores the new one, so that a mover sees either the old affinity at the source or the new
+/// one at the destination (A3), and the changer gives back exactly what it replaced (the review of
+/// TASKS item 100, F3). A refused move changes neither but the flag, which only says the thread may
+/// have moved.
 fn move_once(
     off: origin_frame::trap::InterruptsOff<'_>,
     record: &'static Record<threads::State>,
@@ -1547,6 +1785,7 @@ fn move_once(
     to: CpuIndex,
     online: &crate::smp::Online,
     owed: &mut Option<(pinned::Trigger, CpuIndex)>,
+    changing: Option<(u32, &mut Option<u32>)>,
 ) -> Result<Moved, Unmoved> {
     let me = cpu::this_cpu(off.here()).index();
     let mut enter = |trigger| {
@@ -1598,8 +1837,12 @@ fn move_once(
     let Some(frame) = source.frame(slot) else {
         return Err(Unmoved::NotReady);
     };
-    // (c) Declared movable, and not pinned (S2; R93-7).
-    if !record.movable() || record.pins() != 0 {
+    // (c) Its hard affinity allows the destination (S11; TASKS item 100), or an affinity change
+    // is moving it into its new one, and it is not pinned by count (S2; R93-7).
+    if changing.is_none() && !affinity::allows(record, to) {
+        return Err(Unmoved::Affinity);
+    }
+    if record.pins() != 0 {
         return Err(Unmoved::Pinned);
     }
     // (d) Both processors take part (N9).
@@ -1610,7 +1853,14 @@ fn move_once(
     if !destination.has_room() {
         return Err(Unmoved::QueueFull);
     }
+    if changing.is_some() {
+        record.set_movable();
+    }
     let moved = carry(off, record, slot, frame, (from, source), (to, destination));
+    if let (Some((packed, replaced)), Some(Ok(_))) = (changing, &moved) {
+        *replaced = Some(record.hard());
+        record.set_hard(packed);
+    }
     drop((low, high));
     let ticks = rdtsc().saturating_sub(start);
     moved_or_why(moved, enter).map(|carried_wake| Moved {
@@ -1736,7 +1986,7 @@ pub(crate) fn on_exit(interrupted: u64, switch: &Switch) -> u64 {
                     drop(state.stack.take());
                     drop(state.fpu.take());
                     drop(state);
-                    threads::give_back(number);
+                    affinity::give_back(number);
                     if let Some(mark) = mark {
                         mark.left();
                     }
@@ -1817,24 +2067,42 @@ pub(crate) fn spawn(
 /// Creates a user thread in `user` on processor `cpu`: it enters ring 3 at `rip` with the
 /// stack pointer `rsp` and `rdi` in RDI, every other register zero, the first time it is
 /// scheduled (there is no kernel half to the thread until it enters the kernel).
+///
+/// `declared`: [`Declared::Balanced`], hard affinity any and taken by balancing, as every user
+/// thread is since TASKS item 100 (ADR-0020 S2: user threads were held pinned only until S3's
+/// conversion of the system-call paths, which TASKS item 93 made); or [`Declared::Pinned`], for a
+/// starter that pins it to `cpu` ([`crate::process::Placement`]). A balanced one spawned onto the
+/// spawner's own processor may wait there at once, so that processor looks for an idle one to
+/// kick, as [`spawn_balanced`] does.
 pub(crate) fn spawn_user(
     cpu: CpuIndex,
     user: ObjectRef<UserContext>,
     rip: u64,
     rsp: u64,
     rdi: u64,
+    declared: Declared,
 ) -> Result<usize, QueueError> {
-    spawn_with(
+    let slot = spawn_with_parts(
         cpu,
         ThreadStart::User { rip, rsp, rdi },
         crate::runqueue::DEFAULT_WEIGHT,
         Some(user),
-    )
+        declared,
+        FpuArea::new,
+        GuardedStack::publish_first_frame,
+    )?;
+    if declared == Declared::Balanced
+        && let Ok(index) = u32::try_from(cpu.get())
+    {
+        without_interrupts_here(|here| pull::made_ready_here(index, here));
+    }
+    Ok(slot)
 }
 
-/// As [`spawn`], declaring the thread movable (ADR-0020 S2, point 1; TASKS item 96, the coordinating
-/// session's ruling Q3): [`migrate`] may move it, while its pin count is 0. Nothing else declares a
-/// thread movable: in TASKS item 96 only the migration proofs' threads are.
+/// As [`spawn`], declaring the thread movable (ADR-0020 S2, point 1; TASKS item 96, the
+/// coordinating session's ruling Q3): its hard affinity is any, so [`migrate`] may move it while
+/// its pin count is 0, and it is not declared for balancing, so no pull takes it. The migration
+/// proofs' threads and the affinity proof's directed ones are spawned so (TASKS item 100).
 pub(crate) fn spawn_movable(
     cpu: CpuIndex,
     entry: extern "sysv64" fn(u64) -> !,
@@ -1853,8 +2121,10 @@ pub(crate) fn spawn_movable(
 
 /// As [`spawn_movable`], declaring the thread one that balancing may take (ADR-0020 S7; TASKS
 /// item 98, the coordinating session's ruling Q10): an idle processor may pull it, and the
-/// processor that holds it kicks one when it waits ([`pull`]). In TASKS item 98 only the proofs'
-/// own threads are; TASKS item 100's affinity replaces both declarations.
+/// processor that holds it kicks one when it waits ([`pull`]). Kernel threads so declared are the
+/// proofs' own; user threads are declared so by [`spawn_user`] (TASKS item 100). The declaration
+/// stays beside the hard affinity, which cannot say "moved by a directed move but never pulled"
+/// (the coordinating session's ruling Q4 on TASKS item 100's contract).
 ///
 /// Spawned onto the spawner's own processor, it may wait there at once, so that processor looks
 /// for an idle one to kick (k4).
@@ -1863,12 +2133,22 @@ pub(crate) fn spawn_balanced(
     entry: extern "sysv64" fn(u64) -> !,
     arg: u64,
 ) -> Result<usize, QueueError> {
+    spawn_declared_balanced(cpu, entry, arg, Declared::Balanced)
+}
+
+/// [`spawn_balanced`], with `declared` [`Declared::Balanced`] or [`Declared::BalancedIn`].
+fn spawn_declared_balanced(
+    cpu: CpuIndex,
+    entry: extern "sysv64" fn(u64) -> !,
+    arg: u64,
+    declared: Declared,
+) -> Result<usize, QueueError> {
     let slot = spawn_with_parts(
         cpu,
         ThreadStart::Kernel { entry, arg },
         crate::runqueue::DEFAULT_WEIGHT,
         None,
-        Declared::Balanced,
+        declared,
         FpuArea::new,
         GuardedStack::publish_first_frame,
     )?;
@@ -1878,14 +2158,38 @@ pub(crate) fn spawn_balanced(
     Ok(slot)
 }
 
-/// What a spawner declares of its thread (ADR-0020 S2 and S7): pinned to its processor, as every
-/// thread is unless declared otherwise; movable, by a directed move alone (TASKS item 96); or one
-/// that balancing may take, and so movable too (TASKS item 98).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Declared {
+/// What a spawner declares of its thread (ADR-0020 S2, S7 and S11), and the hard affinity it gives:
+/// pinned to its processor, `Pinned` of it, as every kernel thread is unless declared otherwise
+/// (the coordinating session's ruling Q13 on TASKS item 100); movable by a directed move alone,
+/// `Any` (TASKS item 96); or one that balancing may take as well, `Any` (TASKS item 98), as every
+/// user thread is since TASKS item 100 unless its starter pins it.
+///
+/// `BalancedIn`: one that balancing may take, whose hard affinity is the packed value given, an
+/// interned set its spawner took (`affinity::spawn_balanced_in`). The spawner keeps that hold until
+/// the spawn succeeds; then the thread holds it until its reap.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Declared {
     Pinned,
     Movable,
     Balanced,
+    BalancedIn(u32),
+}
+
+impl Declared {
+    /// The hard affinity, packed, a thread spawned on CPU index `cpu` starts with; `None` for a
+    /// CPU index that does not pack.
+    fn hard(self, cpu: u32) -> Option<u32> {
+        match self {
+            Declared::Pinned => crate::affinity::Hard::Pinned(cpu).pack(),
+            Declared::Movable | Declared::Balanced => crate::affinity::Hard::Any.pack(),
+            Declared::BalancedIn(packed) => Some(packed),
+        }
+    }
+
+    /// Whether balancing may take it.
+    fn balanced(self) -> bool {
+        matches!(self, Declared::Balanced | Declared::BalancedIn(_))
+    }
 }
 
 /// As [`spawn`], with a scheduling weight (stride scheduling: the thread's share of its
@@ -1947,6 +2251,7 @@ fn spawn_with_parts(
 ) -> Result<usize, QueueError> {
     let queue = QUEUES.get(cpu.get()).ok_or(QueueError::Full)?;
     let index = u32::try_from(cpu.get()).map_err(|_| QueueError::Full)?;
+    let hard = declared.hard(index).ok_or(QueueError::Full)?;
     let mut stack = GuardedStack::new(THREAD_STACK).ok_or(QueueError::Full)?;
     let guard = stack.guard_addr();
     let frame_at = stack.build_first_frame(start).ok_or(QueueError::Full)?;
@@ -1966,21 +2271,27 @@ fn spawn_with_parts(
         let mut queue = queue.lock();
         // Resolved once, here, for the slot to hold (`threads::Placed`).
         let placed = threads::take(cpu).ok_or(QueueError::Full)?;
-        // Before the push, while no thread runs on the record (`origin_sync::threads`, "Movable").
+        // Before the push, while no thread runs on the record (`origin_sync::threads`, "Movable"
+        // and "Hard affinity").
         match declared {
             Declared::Pinned => {}
             Declared::Movable => placed.record().set_movable(),
-            Declared::Balanced => placed.record().set_balanced(),
+            Declared::Balanced | Declared::BalancedIn(_) => placed.record().set_balanced(),
         }
+        placed.record().set_hard(hard);
         let slot = match queue.push_weighted(frame_at, weight, Some(placed)) {
             Ok(slot) => slot,
             Err(refused) => {
+                // Never queued: a set it was given stays its spawner's to give back.
+                placed
+                    .record()
+                    .set_hard(origin_frame::sync::threads::HARD_UNSET);
                 threads::give_back(placed.number());
                 return Err(refused);
             }
         };
         // The queue's own copy of the declaration, which a move carries (TASKS item 98).
-        if declared == Declared::Balanced {
+        if declared.balanced() {
             queue.set_balanced(slot);
         }
         let record = placed.record();
@@ -2016,7 +2327,8 @@ fn spawn_with_parts(
 }
 
 /// An application processor's scheduler: waits until the boot processor has queued its
-/// threads, then starts its own timer and idles with interrupts on; the timer preempts the
+/// threads, then for its place in the period ([`TickPhase`]), then starts its own timer and
+/// idles with interrupts on; the timer preempts the
 /// idle loop to run the queue's threads. Only the idle pull's pass, and the step from it to the
 /// halt, run with interrupts off (`pull::idle`).
 pub(crate) fn run_ap(flow: Pinned<'static>, lapic: &X2Apic) -> ! {
@@ -2024,6 +2336,13 @@ pub(crate) fn run_ap(flow: Pinned<'static>, lapic: &X2Apic) -> ! {
     // in `smp::ap_entry` with interrupts off and passed down (TASKS item 93).
     let me = cpu::this_cpu(flow.here());
     while !GO.load(Ordering::Acquire) {
+        core::hint::spin_loop();
+    }
+    // This processor's place in the period (TASKS item 203): its wait, on its own TSC, before it
+    // is a shootdown target, with interrupts off, so that its ticks do not fall with the others'.
+    let saw_go = rdtsc();
+    let wait = tick_phase(me.index()).map_or(0, |phase| phase.wait.load(Ordering::Relaxed));
+    while rdtsc().wrapping_sub(saw_go) < wait {
         core::hint::spin_loop();
     }
     // The boot processor split large pages and unmapped guard pages while this processor
@@ -2040,6 +2359,7 @@ pub(crate) fn run_ap(flow: Pinned<'static>, lapic: &X2Apic) -> ! {
     if let Some(active) = ACTIVE.this(me) {
         active.store(true, Ordering::Release);
     }
+    note_started(me, saw_go);
     timer::start_periodic(lapic);
     // The idle flow runs with interrupts on from here, as its first halt left them before the
     // idle pull (`cpu::idle`): a tick or a reschedule interrupt preempts its reap (the review of
@@ -3010,6 +3330,10 @@ pub(crate) fn prove(
     // Balancing is set up before any count is taken: what it allocates is kept for good (TASKS
     // item 98). No thread that balancing may take exists yet.
     pull::set_up(com1, online, tsc_hz);
+    // The interned sets of processors (TASKS item 100), kept for good as balancing's tables are.
+    affinity::set_up(QUEUES.indexes());
+    // Each processor's place in the period (TASKS item 203), its table kept for good too.
+    stagger(cpus, QUEUES.indexes(), tsc_hz);
     // Give every online processor's boot/idle context an FPU area before the baseline is
     // measured, so the first switch on it can save its state and the leak check is fair.
     for &id in cpus {
@@ -3047,6 +3371,8 @@ pub(crate) fn prove(
         return;
     };
     let bsp = me.index();
+    // The boot processor is at place 0 of the period: it waits nothing (TASKS item 203).
+    let saw_go = rdtsc();
     GO.store(true, Ordering::Release);
     if let Some(active) = ACTIVE.this(me) {
         active.store(true, Ordering::Release);
@@ -3060,6 +3386,7 @@ pub(crate) fn prove(
         proofs.record(Proof::Preemption, false);
         return;
     }
+    note_started(me, saw_go);
     timer::start_periodic(&lapic);
     // The first thread's guard page must be unmapped. It is in the kernel stacks' region, so
     // these lines name neither it nor anything else there (ADR-0004 Amendment 2, A6.3).
@@ -3113,6 +3440,9 @@ pub(crate) fn prove(
             return;
         }
         let run = run_window(cpus, tsc_hz, workers as u64, u64::from(attempts));
+        if attempts == 1 {
+            note_first_ticks(cpus, &run.watches);
+        }
         let verdict = judge_run(&run, cpus, tsc_hz);
         // Every run is judged on correctness first: a failure there fails at once and is
         // never repeated, and a repeat starts only once every worker of this run has exited
@@ -3142,6 +3472,7 @@ pub(crate) fn prove(
             cpu::idle_disabling();
         }
     };
+    say_tick_phases(com1, cpus, tsc_hz);
     let elapsed_ms = run.elapsed_ms;
     let mut ok = run.exited && verdict == WindowVerdict::InBounds;
     if !run.exited {
@@ -3300,8 +3631,9 @@ pub(crate) fn prove(
         crate::ipc_proof::prove_kernel_bound(com1, cpus, bsp, tsc_hz),
     );
     // Moves between processors (TASKS item 96; the contract's §3, the ruling's Q10), last: their
-    // threads are the only movable ones, and every one has ended and been reaped before the next
-    // proof starts. The processors online and their FPU flags come with `online` (Q16).
+    // threads are the only kernel threads that move, and every one has ended and been reaped
+    // before the next proof starts. User threads have moved in the proofs before them since TASKS
+    // item 100. The processors online and their FPU flags come with `online` (Q16).
     proofs.record(
         Proof::MigrationIntegrity,
         crate::migration_proof::prove_integrity(flow, com1, online, tsc_hz),
@@ -3316,6 +3648,15 @@ pub(crate) fn prove(
         Proof::LoadBalancing,
         crate::balance_proof::prove(com1, online, tsc_hz),
     );
+    // Hard affinity (TASKS item 100), after balancing, whose pull it asks to refuse.
+    proofs.record(
+        Proof::Affinity,
+        crate::affinity_proof::prove(com1, online, tsc_hz),
+    );
+    // The balancing counts once more, since the boot began, now that every proof that moves a
+    // thread has run: the migration proofs print them after their pulled phases, before the
+    // balancing proof's looks, which TASKS item 208's figures need (report only).
+    pull::report(com1, tsc_hz);
 }
 
 /// Stops the boot processor's scheduler and timer once the boot proofs are done, so the

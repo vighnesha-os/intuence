@@ -37,10 +37,11 @@
 //!   so neither rule meets it. It names no `current_exe`, so [`SELF_RUNS`] does not list it.
 //! - **By decision item 310** (accepted by the owner on 2026-11-14, "Accept 310"; T1's second
 //!   note in ADR-0011 Amendment 4; the review's finding F6): a test that starts a first-party
-//!   program to test that same program is outside T1. The turn lock's own test
-//!   (`turns::tests::the_lock_goes_with_the_process_however_it_ends`) starts its test binary to
-//!   hold the lock and be killed. It stays listed in [`SELF_RUNS`], so that every exception the
-//!   gate allows is named, and it is the only place listed.
+//!   program to test that same program is outside T1. The turn lock's tests start their test
+//!   binary to hold the lock, wait in its queue and be killed, each through one helper,
+//!   `turns::tests::start_helper_process` (TASKS item 117, ruling Q6). It stays listed in
+//!   [`SELF_RUNS`], so that every exception the gate allows is named, and it is the only place
+//!   listed.
 //! - **By decision item 365** (accepted by the owner on 2026-11-26, "Accept 365"; a dated note on
 //!   T1 in ADR-0011 Amendment 4; TASKS item 144): a fuzz target is a test program, started to
 //!   test first-party libraries, as item 310 has `cargo test` start test binaries. So
@@ -198,7 +199,8 @@ pub(crate) struct Known {
     pub(crate) runs: BTreeMap<String, Option<String>>,
 }
 
-/// The turn lock's own test (finding F6; decision item 310).
+/// The turn lock's tests, through their one helper (finding F6; decision item 310; TASKS item
+/// 117).
 const ITEM_310_TEST: &str = "decision item 310: a test starting the program it tests, outside T1";
 
 /// The places `xtask` may name itself (`current_exe`), by file under `developer-tools/xtask/`
@@ -206,11 +208,8 @@ const ITEM_310_TEST: &str = "decision item 310: a test starting the program it t
 /// listed is refused, and a listed one that no longer names itself is a stale allowance, refused
 /// too. Since TASKS item 61 no scenario command of `boot-matrix`'s is listed: each boots in
 /// process.
-pub(crate) const SELF_RUNS: &[(&str, &str, &str)] = &[(
-    "src/turns.rs",
-    "the_lock_goes_with_the_process_however_it_ends",
-    ITEM_310_TEST,
-)];
+pub(crate) const SELF_RUNS: &[(&str, &str, &str)] =
+    &[("src/turns.rs", "start_helper_process", ITEM_310_TEST)];
 
 /// Whether `function` of `file` is a place [`SELF_RUNS`] lists.
 fn self_run(file: &str, function: &str) -> bool {
@@ -304,7 +303,7 @@ const STREAMS: &[&str] = &["stdin", "stdout", "stderr"];
 const PRINTS: &[&str] = &["print", "println", "eprint", "eprintln", "dbg"];
 
 /// The value a string-literal token stands for, decoded.
-fn literal(token: &Token<'_>) -> Option<String> {
+pub(crate) fn literal(token: &Token<'_>) -> Option<String> {
     match token.kind {
         Kind::Str { raw: true } => Some(token.text.to_string()),
         Kind::Str { raw: false } => lex::unescape(token.text),
@@ -1592,7 +1591,7 @@ pub(crate) fn gate() -> Result {
         ));
     }
     println!(
-        "xtask: host-tools gate: xtask ({} files) starts none of the {} first-party programs, by name or through `run` and the {} Cargo aliases that run one, and re-runs itself only in the {} place(s) host_tools::SELF_RUNS lists (the turn lock's own test, by decision item 310; boot-matrix and its scenario commands boot in process since TASKS item 61); it starts a fuzz target only in the {} place(s) host_tools::FUZZ_RUNS lists (by decision item 365); the libraries of onbf-pack, onbf-sign and oidl ({} files) reach nothing of the host by the forms the gate reads, and depend on nothing but the crates it lists; their {} command lines name no crate but their own library and the standard library's; {caught} planted controls caught",
+        "xtask: host-tools gate: xtask ({} files) starts none of the {} first-party programs, by name or through `run` and the {} Cargo aliases that run one, and re-runs itself only in the {} place(s) host_tools::SELF_RUNS lists (the turn lock's tests' helper, by decision item 310; boot-matrix and its scenario commands boot in process since TASKS item 61); it starts a fuzz target only in the {} place(s) host_tools::FUZZ_RUNS lists (by decision item 365); the libraries of onbf-pack, onbf-sign and oidl ({} files) reach nothing of the host by the forms the gate reads, and depend on nothing but the crates it lists; their {} command lines name no crate but their own library and the standard library's; {caught} planted controls caught",
         xtask.len(),
         known.programs.len(),
         known.runs.len() - RUN_WORDS.len(),

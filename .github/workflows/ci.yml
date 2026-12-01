@@ -354,7 +354,9 @@ jobs:
   # VERIFICATION.md). The fuzzing runs are CI's, each target for a fixed time in a job of its
   # own (the coordinating session's ruling of 2026-11-26); `check` replays kept crashes as host
   # tests instead. Each job first runs the harness's own tests and the control `smoke_finds`,
-  # which must find its planted crash, or the build's coverage guidance is not working.
+  # which must find its planted crash, or the build's coverage guidance is not working. A
+  # target with a control of its own (`mldsa65`'s `mldsa65_finds`, TASKS item 153) runs that
+  # next, from its seeds, and must find its planted failure too.
   #
   # A crash or a timeout fails the job. It is a finding for the coordinating session, and the
   # pull request does not merge until that session has read it; the minimized input is kept for
@@ -382,6 +384,14 @@ jobs:
           - signature_built
           - aml
           - aml_built
+          - mldsa65
+          - acpi_tables
+          - acpi_tables_built
+          - spcr
+          - nvme
+          - virtio
+          - virtqueue
+          - pci
     env:
       TARGET: ${{ matrix.target }}
     steps:
@@ -404,5 +414,163 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           overwrite: true
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh
+
+  # TASKS item 164 (ONBF §13 item 6): ONBF's two parsers compared, on the whole corpus and the
+  # full mutation sweep (tests/onbf-nversion/VERDICT.md). `cargo xtask check` runs the fast form;
+  # this job runs `--full`, and keeps the list of disagreements when it fails. A disagreement is a
+  # specification bug, for the owner's errata, unless known-disagreements lists it.
+  onbf-nversion:
+    name: ONBF's two parsers compared (onbf-nversion --full)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      - run: cargo --locked xtask onbf-nversion --full
+      - name: Keep the disagreements
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onbf-nversion-disagreements
+          path: target/onbf-nversion/disagreements-full.txt
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh
+
+  # What the host tests cover (owner item 377; TASKS item 161; CLAUDE.md §72): each crate
+  # `cargo xtask check` tests on the host, built with the pinned stable compiler's
+  # `-C instrument-coverage` and counted with its own `llvm-tools`. Lines and functions, by each
+  # crate's own tests and by all; no branches, which stable Rust cannot count. These x86-64
+  # figures are the reference: the development Mac compiles no x86-64-only code for its host.
+  #
+  # The job fails nothing (ruling Q5): no threshold gates a merge, and a build, a test or a tool
+  # step that fails under coverage leaves the job green. The command still fails then, so its
+  # step shows as failed, the summary's first line names what failed, and a warning on the run's
+  # page names the package. `check` fails on any test that fails without coverage.
+  #
+  # The summary is a table of counts. The lcov files in the artifact name functions and lines:
+  # the session that writes `onbf-second` (ONBF §13 item 6, TASKS item 164) must not open them
+  # (ruling Q9).
+  coverage:
+    name: coverage of the host tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      # Its own limit, inside the job's, so that a run too long for the runner fails this step,
+      # which `continue-on-error` keeps from failing the job, and the steps after it still run.
+      - name: Measure what the host tests cover
+        continue-on-error: true
+        timeout-minutes: 50
+        run: cargo --locked xtask coverage
+      - name: The figures
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f target/xtask/coverage/summary.md ]; then
+            cat target/xtask/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "**Coverage wrote no report: its step failed before the figures.**" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=coverage::cargo xtask coverage wrote no report"
+          fi
+      - name: Keep the table and the lcov files
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: target/xtask/coverage
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh
+
+  # TASKS item 162 (owner item 378; ADR-0019, row A19-A3): ACPICA's acpiexec as an oracle for the
+  # AML interpreter. The job writes the oracle's blocks with origin-aml's results, downloads
+  # ACPICA's release 20260930, checks it against the digest GitHub publishes for it (the
+  # coordinating session's ruling Q2), builds acpiexec and runs it on the same blocks. Nothing of
+  # ACPICA leaves the runner: it is unpacked under RUNNER_TEMP, outside the checkout, and nothing is
+  # uploaded. A disagreement is resolved from ACPI 6.6, never by matching ACPICA.
+  #
+  # acpiexec runs on every block, and `cargo xtask aml-oracle compare` reads its output, which was
+  # learned from the first control run's log (run 46317517473), and fails on any disagreement the
+  # ledger (docs/research/2026-11-29-aml-oracle.md) does not list, with both results as ruled.
+  aml-oracle:
+    name: the AML interpreter against ACPICA's acpiexec (TASKS item 162)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ACPICA_URL: https://github.com/open-acpica/acpica/releases/download/20260930/acpica-unix-20260930.tar.gz
+      ACPICA_SHA256: aa18901b92e30749be0edc3081c8d550c61fce4fa37546fc6a65d367a4ae71a5
+      BLOCKS: target/aml-oracle/blocks
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      - name: Write the blocks, with origin-aml's results
+        run: cargo --locked xtask aml-oracle write "$BLOCKS"
+      - name: Download ACPICA 20260930 and check it against the pinned digest
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$RUNNER_TEMP/acpica.tar.gz" "$ACPICA_URL"
+          echo "$ACPICA_SHA256  $RUNNER_TEMP/acpica.tar.gz" | sha256sum --check --strict
+      - name: Install bison and flex, and record their versions
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends bison flex
+          bison --version | head -n 1
+          flex --version
+      - name: Build acpiexec
+        run: |
+          mkdir "$RUNNER_TEMP/acpica"
+          tar -xzf "$RUNNER_TEMP/acpica.tar.gz" -C "$RUNNER_TEMP/acpica"
+          top=$(find "$RUNNER_TEMP/acpica" -mindepth 1 -maxdepth 1 -type d)
+          echo "unpacked into: $top"
+          make -C "$top" -j"$(nproc)" acpiexec
+          exe=$(find "$top" -type f -name acpiexec -perm -u+x | head -n 1)
+          test -n "$exe"
+          echo "built: $exe"
+          echo "ACPIEXEC=$exe" >> "$GITHUB_ENV"
+      - name: acpiexec on every block
+        # Its help text gives -di as not running _STA or _INI at initialization, and -dr as not
+        # repairing a method's returned value. Origin's side does neither, so the comparison is of
+        # the two interpreters alone (the coordinating session's question Q-A). Each output is
+        # kept beside its block, on the runner only.
+        run: |
+          for aml in "$BLOCKS"/*.aml; do
+            stem="${aml%.aml}"
+            batch="namespace"
+            while IFS= read -r name; do
+              [ -n "$name" ] || continue
+              batch="$batch;evaluate $name"
+            done < "$stem.names"
+            timeout 120 "$ACPIEXEC" -di -dr -b "$batch" "$aml" </dev/null > "$stem.acpiexec" 2>&1 \
+              || echo "exit status $?" >> "$stem.acpiexec"
+          done
+      - name: Compare, and fail on any disagreement the ledger does not list
+        run: cargo --locked xtask aml-oracle compare "$BLOCKS"
+      - name: acpiexec's output on each block, when the comparison failed
+        if: failure()
+        run: |
+          for f in "$BLOCKS"/*.acpiexec; do
+            [ -e "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            cat "$f"
+            echo "::endgroup::"
+          done
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh

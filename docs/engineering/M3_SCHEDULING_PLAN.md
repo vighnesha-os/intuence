@@ -120,7 +120,12 @@ not in these batches
 - **Files:** `sched.rs` (`on_tick` before the queue's step), the domains' periods and thresholds.
 - **Invariants:** B22: never more than 5 µs in one tick, within B18 with interrupts off.
 - **Tests:** the diagnostic round first; a case of item 98's proof with every processor busy and uneven (3 threads on 2 processors), on the two-node machines; B22 printed as a trend; control: the periodic pull disabled.
-- **Accepts when:** **the large-machine round:** the 65- and 67-processor software-processor machines booted with the periodic pull (and S10's rates and periods) on and off, each idle and beside load, and the figures for the existing timing proofs (the fair share, the preemption window, the timed waits, the settles) sent to the coordinating session and read **before** any of this task's proofs, bounds, verdicts or "reported" rows are set; then shares within 25 % of the mean in the busy, uneven case, and no tick over B22's bound.
+- **Accepts when:** **the large-machine round:** the 65- and 67-processor software-processor machines booted with the periodic pull (and S10's rates and periods) on and off, each idle and beside load, and the figures for the existing timing proofs (the fair share, the preemption window, the timed waits, the settles) sent to the coordinating session and read **before** any of this task's proofs, bounds, verdicts or "reported" rows are set; then:
+  - "uneven by two": three threads on one processor and one on another, each allowed those two alone, evened to two and two by a periodic pull, across a node on the two-node machines;
+  - "each held two" reached within its budget;
+  - "uneven by one": with two and one, no periodic pull over 200 ticks, its shares printed as a trend;
+  - B22 printed, judging nothing.
+- **Amended 2026-11-28, at the coordinating session's ruling (TASKS 99 Q1).** The line ended "then shares within 25 % of the mean in the busy, uneven case, and no tick over B22's bound". S7.3's rule cannot give the first: with two threads beside one, moving a thread does not lower the larger load, so it moves none, and their shares stay near 50 %, 50 % and 100 %. Fairness across processors holds to within one thread's weight (ADR-0020 S7's note of 2026-11-28). B22 is a trend under QEMU (ADR-0018 V9; the ruling Q7).
 - **Size:** 8 (2 diagnostic).
 
 ### TASKS item 102 (P11). Classes and levels (S12, S13)

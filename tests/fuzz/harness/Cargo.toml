@@ -10,12 +10,19 @@ publish = false
 # Without its `derive` feature: the harnesses read an `Unstructured` directly, so no
 # procedural-macro crate is taken (the coordinating session's ruling Q3).
 arbitrary = { version = "=1.5.0", default-features = false }
+# The kernel library's host build, for its parsers of what a device hands it: `nvme`, `virtio`,
+# `virtqueue` and `pci` (TASKS item 153, the device parsers). It forbids `unsafe` at its root,
+# and depends on no ONBF crate.
+framekernel = { path = "../../../framekernel" }
 onbf-format = { path = "../../../runtime/onbf/format" }
 onbf-merkle = { path = "../../../runtime/onbf/merkle" }
 onbf-verify = { path = "../../../runtime/onbf/verify" }
+origin-acpi-tables = { path = "../../../firmware/acpi/tables" }
 origin-aml = { path = "../../../firmware/acpi/aml" }
 origin-boot-info = { path = "../../../boot/info" }
 # The loader's library, with the test kernel key in its trust store, so the signature path
 # runs against a key a fuzzed block can name (`boot/uefi/src/trust.rs`).
 origin-boot-uefi = { path = "../../../boot/uefi", features = ["test-trust-store"] }
 origin-crypto = { path = "../../../security/crypto" }
+# The SPCR's parser, fed directly (TASKS item 153).
+origin-spcr = { path = "../../../firmware/acpi/spcr" }
