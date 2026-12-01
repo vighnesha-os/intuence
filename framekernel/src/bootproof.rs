@@ -137,6 +137,9 @@ proofs! {
     // Hard affinity (ADR-0020 S11, S23; TASKS item 100): no thread of the proof switched in outside
     // its hard affinity, directed moves into a new one, the movers' refusals.
     Affinity "affinity" => Refuse;
+    // Classes and levels (ADR-0020 S12, S13; TASKS item 102): B23's case by its structure, a
+    // Background thread's share, a move, and a class above the ceiling refused.
+    Classes "scheduling classes" => Report;
     Ibpb "IBPB at each change of process" => Refuse;
     HardwareCapacity "hardware capacity" => Report;
     // Devices.
@@ -327,7 +330,7 @@ mod tests {
 
     #[test]
     fn the_table_has_one_row_per_proof_in_order() {
-        assert_eq!(Proof::ALL.len(), 78);
+        assert_eq!(Proof::ALL.len(), 79);
         for (i, &proof) in Proof::ALL.iter().enumerate() {
             assert_eq!(proof as usize, i, "{proof:?} is out of order");
             assert!(!proof.name().is_empty(), "{proof:?} has no name");
@@ -404,7 +407,7 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 71 of 72 proofs passed; 6 did not run; failed: random-number generator (no randomness)\n"
+            "origin-kernel: boot verdict: degraded: 72 of 73 proofs passed; 6 did not run; failed: random-number generator (no randomness)\n"
         );
     }
 
@@ -455,7 +458,7 @@ mod tests {
     fn the_verdict_of_a_clean_boot_is_exact() {
         assert_eq!(
             verdict(passed_all()),
-            "origin-kernel: boot verdict: 78 of 78 proofs passed\n"
+            "origin-kernel: boot verdict: 79 of 79 proofs passed\n"
         );
     }
 
@@ -467,7 +470,7 @@ mod tests {
         tally.record(Proof::Nvme, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 75 of 78 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
+            "origin-kernel: boot verdict: degraded: 76 of 79 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
         );
     }
 
@@ -478,7 +481,7 @@ mod tests {
         tally.record(Proof::PageTables, true);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 76 did not run\n"
+            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 77 did not run\n"
         );
     }
 
@@ -489,7 +492,7 @@ mod tests {
         tally.record(Proof::Raster, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 77 of 78 proofs passed; failed: rasterizer\n"
+            "origin-kernel: boot verdict: degraded: 78 of 79 proofs passed; failed: rasterizer\n"
         );
     }
 

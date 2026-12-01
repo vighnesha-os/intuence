@@ -1645,6 +1645,23 @@ pub(crate) fn held_on(thread: ThreadRef, cpu: CpuIndex) -> bool {
     })
 }
 
+/// The weight of the thread `thread` names on processor `cpu`'s run queue, read under that queue's
+/// lock as [`held_on`] reads its slot; `None` if the queue does not hold it. For the classes
+/// proof (TASKS item 102), whose moved thread must be Background there. Read only; no scheduler
+/// path calls it.
+pub(crate) fn weight_on(thread: ThreadRef, cpu: CpuIndex) -> Option<u32> {
+    let (record, queue) = (threads::record(thread.record)?, QUEUES.get(cpu.get())?);
+    without_interrupts(|| {
+        let queue = queue.lock();
+        let at = record.location()?;
+        let slot = usize::from(at.slot());
+        (record.generation() == thread.generation
+            && usize::try_from(at.cpu()).ok() == Some(cpu.get())
+            && queue.record(slot).map(Placed::number) == Some(thread.record))
+        .then(|| queue.weight(slot))
+    })
+}
+
 /// Whether the thread `thread` names is blocked on processor `cpu`: alive at its generation, its
 /// location naming `cpu`, and that slot blocked, read under the queue's lock in one interrupts-off
 /// section. For the affinity proof (TASKS item 100), which asks an affinity change of a blocked
@@ -2114,6 +2131,25 @@ pub(crate) fn spawn_movable(
         cpu,
         ThreadStart::Kernel { entry, arg },
         crate::runqueue::DEFAULT_WEIGHT,
+        None,
+        Declared::Movable,
+        FpuArea::new,
+        GuardedStack::publish_first_frame,
+    )
+}
+
+/// As [`spawn_movable`], with a scheduling weight: the classes proof's thread whose class a move
+/// must carry (TASKS item 102).
+pub(crate) fn spawn_movable_weighted(
+    cpu: CpuIndex,
+    entry: extern "sysv64" fn(u64) -> !,
+    arg: u64,
+    weight: u32,
+) -> Result<usize, QueueError> {
+    spawn_with_parts(
+        cpu,
+        ThreadStart::Kernel { entry, arg },
+        weight,
         None,
         Declared::Movable,
         FpuArea::new,
@@ -3669,6 +3705,12 @@ pub(crate) fn prove(
     proofs.record(
         Proof::Affinity,
         crate::affinity_proof::prove(com1, online, tsc_hz),
+    );
+    // Classes and levels (ADR-0020 S12, S13; TASKS item 102), after the proofs that move
+    // threads: B23's case, a Background thread's share, a move, the Refuse case.
+    proofs.record(
+        Proof::Classes,
+        crate::classes_proof::prove(com1, online, tsc_hz),
     );
     // The balancing counts once more, since the boot began, now that every proof that moves a
     // thread has run: the migration proofs print them after their pulled phases, before the

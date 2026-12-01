@@ -64,7 +64,7 @@ use crate::quota::{
     Costs, Count, Element, ObjectCounts, Payment, Purse, eight_a_page, footprint, growing,
 };
 pub(crate) use crate::quota::{Limits, MemoryLimits, ObjectLimits};
-use crate::runqueue::{Class, QueueError};
+use crate::runqueue::{AboveCeiling, Class, QueueError};
 use origin_abi::{Error, Handle, signals};
 use origin_frame::objref::ObjectRef;
 use origin_frame::sync::SpinLock;
@@ -537,6 +537,12 @@ pub(crate) struct Process {
 }
 
 impl Process {
+    /// A class asked for by one of its threads: refused above its ceiling, so a program cannot
+    /// make itself Interactive (ADR-0020 S12, "Threats"). The classes proof's Refuse case.
+    pub(crate) fn admit_class(&self, asked: Class) -> Result<Class, AboveCeiling> {
+        asked.within(self.ceiling)
+    }
+
     /// A new **proof** process with an empty lower half and the kernel's half, under `limits`,
     /// whose code may issue system calls only from `[syscall_origin.0, syscall_origin.1)`
     /// (ADR-0005 A6, which the kernel's own proof processes keep: ADR-0011 L8), acting for
