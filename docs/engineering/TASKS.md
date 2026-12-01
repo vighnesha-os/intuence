@@ -1116,6 +1116,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **How it lands:** the script runs once on `main`. Each open branch runs it on itself before it lands, so its conflicts are mechanical (part 15).
     - **Gates:** the full `cargo xtask check`, `boot-test`, `boot-matrix`, `reproducible-compare` against a fresh build, and CI's Kani jobs.
     - **First:** a contract. It lists every kind of occurrence with its count, the script's rules and allowlist, and the order of the pull requests.
+    - **2026-12-01, owner items 431 to 434:** the name changes again after a trademark search. The run for ORIGINS was pull request 99, which passed its gates on the Mac and was closed unmerged (433). The rename runs once, after a trademark lawyer's check and the owner's word (432), with this item's tool re-pointed. Batch 13 lands before it, without the run (434). The tool's commits are kept on `claude/b13-lane-c-t215`.
 
 216. **QEMU's ACPI tables through the AML oracle (TASKS item 162's step (b); owner item 378; row A19-A3). Numbered by the coordinating session on 2026-11-30; lane D, batch 13.**
     - **Why:** TASKS item 162's line names two kinds of input, the original encoder's definition blocks and QEMU's tables. The coordinating session ruled the tables a second step with a contract of its own, once the first had landed. Item 162 compares the encoder's blocks only.
@@ -1125,6 +1126,22 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - Every disagreement is resolved from ACPI 6.6 and listed in the ledger.
     - **First:** a contract. It says which file gives the DSDT's address, how the tables leave QEMU, and how the oracle's Timer list and left-out evaluations apply to tables that are not the project's own.
 
+217. **The document gate reads a different set of files in a plain copy than in a checkout (TASKS item 215's hand-over). Numbered by the coordinating session on 2026-11-30; the tools lane.**
+    - **Why:** in a checkout the gate's lister reads git's tracked files, `.github/` and `.cargo/` among them, and the branch's history. In a plain copy it walks the tree, skipping hidden directories, `target/` and `specifications/`, with no history, and still says that every file in the tree was read.
+    - **What:** one set in both, or a message that says which set was read; a test of each.
+
+218. **No known-answer test pins an interface identifier (the independent review of TASKS item 215's run, F12; OIDL §7.7). Numbered by the coordinating session on 2026-11-30; the tools lane.**
+    - **Why:** an interface's identifier is derived from a fixed label and its name. A change to the label or to the derivation changes every identifier, and no test holds one known value.
+    - **What:** a known-answer test with one identifier computed independently, and a planted change to the label that the test catches.
+
+219. **No planted fault exercises the generator's processor label (the same review, F13; ADR-0016). Numbered by the coordinating session on 2026-11-30; the tools lane.**
+    - **Why:** `tools/plant_faults.py` plants a change to the root's label, which the tests catch. Nothing shows that they catch a change to `PROCESSOR_LABEL`.
+    - **What:** that plant, with its control caught.
+
+220. **`cargo_kani` neither waits for nor kills its child when reading the child's output fails (TASKS item 204's hand-over). Numbered by the coordinating session on 2026-12-01; the Kani lane.**
+    - **Why:** on that path the child is neither waited for nor killed, so it can go on running after the run that started it has returned.
+    - **What:** wait for or kill the child on that path, with a test that forces the read to fail.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
@@ -1132,7 +1149,7 @@ Every design decision was finalised on 2026-11-07, under the owner's instruction
 | # | Decision | Blocks |
 |---|---|---|
 | — | The owner cannot buy machines for now. The steps that need the owner (sign-ups and small rentals) are in `docs/research/2026-11-09-testing-without-buying-hardware.md`; ADR-0009's choices (#2, then #5 once its serial option is confirmed, H5) stand for when that changes | The first physical boot (§74) |
-| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15) | The first public release (§76) |
+| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange | The first public release (§76); the rename (item 432) |
 | 78 | An organisation that can hold an EV certificate and pass Microsoft's annual audit | The Microsoft-signed first stage (ADR-0002 Amendment 1) |
 | 106 | Read revision 7.4's wording, and say whether the records pull request may merge | CLAUDE.md 7.4, ADR-0014, ADR-0015 and items 71–123 reaching `main` |
 | 122 | Confirm ADR-0009's text, which was delegated and not reviewed, and ADR-0007's two additions marked "for the owner's review" | Their acceptance being the owner's own (§18) |
