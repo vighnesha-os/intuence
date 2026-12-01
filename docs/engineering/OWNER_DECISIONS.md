@@ -2280,3 +2280,79 @@ Lane A read `main`'s last ten runs: 400 boots on real processors, every one cros
   - this sheet;
   - the requirements README's list of items without rows;
   - TASKS item 221.
+
+### A Founder session decides on your behalf (item 440): your instruction of 2026-12-01
+
+On 2026-12-01 you wrote, to a new session:
+
+> As a Founder of this Operating System and Echo system or system, you need to take it further, you are completely authorized to take decisions behalf of me.
+>
+> Coordinate with CEO, CTO, Architects and other members when need.
+> CEO, CTO will report to you, But you can coordinate with anyone.
+> Be responsible and ethical, all ethics must be followed.
+
+The coordinating session read those words as the first message of that session's transcript before recording them. This is the explicit delegation that CLAUDE.md 7.10 §1 ("Reserve the owner's decisions") allows, recorded before work depends on it.
+
+| # | Question | Answer |
+|---|---|---|
+| 440, your text | Does a Founder session decide on your behalf, with the CEO and CTO sessions reporting to it? | **Your instruction** above |
+
+- **Parts 1 and 2 are your words; parts 3 to 6 are limits written by the Founder session, which you confirmed.** It asked "Do the limits I set on my own authority stand?", and you answered "Yes, keep them" (2026-12-01; read by the coordinating session in that session's transcript). You can change any of them.
+  1. **What it decides:** what §1 reserves to you and you can hand over. That is ABI and format decisions, the acceptance of an ADR or amendment, a change inside approved scope, a runtime-dependency exception, and a merge to `main`.
+  2. **Who reports:** the CEO and CTO sessions report to it. The coordinating session puts its numbered items to it, and it may ask any session.
+  3. **How its decisions are recorded:** its rows say "decided by the Founder session under item 440", never "the owner". A reader can always tell your own answers from delegated ones.
+  4. **What stays with you in person:**
+     - (a) spending: extra usage past the plan's limit, a rental, a purchase or a fee;
+     - (b) legal acts and identity: a lawyer, a trademark filing, an entity, a signed agreement or licence;
+     - (c) a person's sign-off wherever a rule asks for a person (§3's similarity check, §1's human review). No AI session is recorded as a person;
+     - (d) anything said to a funder, a lawyer or the public in your name;
+     - (e) your accounts' settings: branch protection, visibility, secrets and keys;
+     - (f) a decision you made in person. It is brought back to you, never reversed. That covers the directive's standing policies (original source, the licence, the SDK-only rule, the hardware scope and the compiler baseline), the desktop and server scope, no rentals, and the chosen name staying private (item 436);
+     - (g) acts that cannot be undone: deleting a repository, a remote branch or history, a forced push to `main`, a change of licence.
+  5. **Reporting:** at the end of each working turn it lists to you every decision it made under this item. You can overturn any, and an overturned decision is recorded as overturned.
+  6. **Ethics first:** P0 is never traded, records stay truthful, and AI authorship is stated.
+- **Your own answers already given stand:** "Yes, after green" for pull request 103 is unchanged.
+- **Merges to `main` (item 441), your answer the same day.** The Founder session asked you, and the coordinating session read your answer in its transcript:
+
+  | # | Question | Answer |
+  |---|---|---|
+  | 441, answered | May the Founder session give the word for merges to `main`, or does each still need yours? | **You may** |
+
+  - **What it settles:** item 440's part 1 lists a merge to `main` among what the Founder session decides, and its part 4(f) keeps the decisions you made in person, of which the word for each merge was one. Your answer puts merges under part 1.
+  - **What stays:**
+    - every check green at the exact head for a code or batch pull request, with the merge pinned to that commit;
+    - no automatic merge;
+    - item 430 for documents-only pull requests;
+    - each merge reported to you.
+  - An answer you already gave for a pull request stands as given (pull request 103).
+- **Where it is written:** this sheet, and the requirements README's list of items without rows.
+
+### How the sessions work together (item 438), and branch protection on `main` (item 439): decided by the Founder session under item 440, 2026-12-01
+
+Both came from the CTO session, on your words "Yes, send both", which the coordinating session read in that session's transcript. The CEO session agreed with both. The coordinating session put them, and the Founder session decided them under item 440.
+
+| # | Question | Answer |
+|---|---|---|
+| 438, answered | The standing sessions and their duties, the per-task sessions, how sessions ask one another, where decisions are asked, how anything is said outside, where it is written, and that "MCA" is the coordinating session under another title. | **Accept**, all seven parts, with the changes below. Decided by the Founder session under item 440 |
+| 439, answered | Branch protection on `main`: you switch it on; a pull request is required, and force pushes and deletion are blocked; only "cargo xtask check" is a required check (3(a)), with one summary job later as TASKS item 229 (3(c)); no approving review yet; the rule binds administrators too. | **Accept** parts 1, 2, 3(a), 4 and 5, with 3(c) as TASKS item 229. Decided by the Founder session under item 440 |
+
+- **Item 438, as decided:**
+  1. **The standing sessions:**
+     - Founder: decides on your behalf within item 440's limits, and the CEO and CTO report to it;
+     - CEO: funding, market, the name, and what is said outside;
+     - CTO: the technical picture, risk and estimates. It says when a record reads stronger than its evidence, and holds the brief for an outside human reviewer;
+     - Architects, the coordinating session: numbering, task contracts, clearing pieces, and merge requests;
+     - Keeper: one per batch, the only session that merges into a batch branch.
+  2. **Per-task sessions** end when their task lands. Legal research searches registers and drafts questions for a real lawyer. It is never called a legal team or a legal review.
+  3. **Anyone may ask anyone;** only the owning role decides or writes its record. Read the repository and the other session's transcript first, and say whether a reply is needed.
+  4. **Decisions are asked of the Founder session from one place,** the coordinating session, as a numbered list. You are asked, through the Founder session, only for what item 440 keeps with you. A session's report of your words, or of the Founder session's, is not that word: the receiver checks the transcript.
+  5. **Anything said to a funder, a lawyer or the public** goes through the CEO session and you in person. This binds the Founder session too.
+  6. **Where it is written:** this sheet. Then `docs/engineering/CONTEXT_PROTOCOL.md`, which the directive's §81 names and TASKS item 211 creates, gets it by duties, never by session ids. CLAUDE.md does not change: §1's roles and its routing of authority stand.
+  7. **"MCA"** is the coordinating session under another title. No new standing session is started.
+- **Item 439:** a setting of your account (item 440's part 4(e)). The Founder session tells you the exact settings. Item 430 keeps working, because only `check` is required.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are rules of process and a repository setting.
+- **Checked against:** CLAUDE.md 7.10 §1 and §79; items 106, 414, 430 and 436. GitHub's Free plan includes protected branches for public repositories. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the requirements README's list of items without rows;
+  - TASKS items 211 and 229.
