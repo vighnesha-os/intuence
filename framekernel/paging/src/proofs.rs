@@ -1,5 +1,5 @@
-//! Kani's proofs of `origin-paging`'s page tables (CLAUDE.md §73; TASKS items 156, 196 and
-//! 197; rows S73-02 and S73-12). Built only by `cargo kani` (`cfg(kani)`), which no build of
+//! Kani's proofs of `origin-paging`'s page tables (CLAUDE.md §73; TASKS items 156, 196, 197
+//! and 209; rows S73-02 and S73-12). Built only by `cargo kani` (`cfg(kani)`), which no build of
 //! the kernel, the loader or any image sets.
 //!
 //! # What is proved, and within which bounds
@@ -8,24 +8,24 @@
 //! |---|---|
 //! | [`translate_is_the_leaf_view`] (H1) | `translate` gives the leaf view of the walk, `None` wherever the walk leaves the tables the memory holds, and never panics or reads out of bounds |
 //! | [`the_pool_keeps_the_contract`] (H2) | `TablePool` hands out each frame once, in order, zeroed, and holds exactly what it handed out: `TableMemory`'s contract |
-//! | [`map_large_refuses_a_misaligned_page`] (H3) | `map_large` refuses an address or a frame that is not 2 MiB-aligned, before it reads or takes a table |
+//! | [`map_large_refuses_a_misaligned_page`] (H3) | `map_large` refuses an address or a frame that is not 2 MiB-aligned, before it takes a table or a read of one can change its answer |
 //! | [`unmap_removes_its_leaf`] (H4) | `unmap` gives exactly what the walk and the address call for: `NotMapped` where there is no leaf, `Misaligned` where the address is not the leaf's page base, and otherwise the leaf's frame, the leaf cleared. It keeps every link on its walk, leaves every other entry of the walk's tables as the harness gave it (zero, but one of each table that holds any value at one of 16 indices: the bounds), and takes no table |
 //! | [`protect_changes_only_the_rights`] (H5) | `protect` gives exactly what the walk and the address call for: `Misaligned`, `NotMapped` or `LargePage`, in that order, and otherwise a 4 KiB leaf whose R/W and XD bits are now those asked, nothing else in it changed, and whether they changed. It keeps every link on its walk, leaves every other entry of the walk's tables as the harness gave it (zero, but one of each table that holds any value at one of 16 indices: the bounds), and takes no table |
-//! | [`map_user_refuses_the_kernel_half`] (H7) | `map_user` refuses every address of the kernel half before it reads or takes a table |
+//! | [`map_user_refuses_the_kernel_half`] (H7) | `map_user` refuses every address of the kernel half, before it takes a table or a read of one can change its answer |
 //! | [`index_selects_its_levels_nine_bits`] (H8) | `index` names an entry, and changes with exactly the nine bits of its level, for any address and level |
 //! | [`extend_takes_exactly_a_run_apart`] (H9) | `TablePool::extend` takes a second run exactly when none was added, its base is a frame's address, it ends by 2^52, and it ends by the first run's start or starts at or after the first run's end. It then holds that run, from its first frame; otherwise it changes nothing. The first run never changes |
-//! | [`map_refuses_a_user_page_in_the_kernel_half`] (H10) | `map` and `map_large` refuse a user page in the kernel half, before they read or take a table: `Misaligned` for an address or a frame not aligned to the page, in that order, and otherwise `NonCanonical` |
+//! | [`map_refuses_a_user_page_in_the_kernel_half`] (H10) | `map` and `map_large` refuse a user page in the kernel half, before they take a table or a read of one can change their answer: `Misaligned` for an address or a frame not aligned to the page, in that order, and otherwise `NonCanonical` |
 //!
 //! **The memory.** `TablePool` is proved to keep `TableMemory`'s contract with one run (H2), and
 //! `extend` to take a second run only where each of its frames is below 2^52 and none is the
 //! first run's (H9). H1, H3, H4, H5, H7 and H10 run on [`Model`], which keeps that contract and
 //! promises nothing more: its frame `i` is at `base + i * PAGE`, it holds the first `used`, and
 //! it hands out the next one, or `None` once its `N` tables are used. No harness lets it hand one
-//! out: H1 only reads, H3 and H7 give it no table, H10 gives it one and asserts that it is not
-//! taken, and H4 and H5 assert that nothing was taken. (So the zeroing the contract asks for is
-//! the harnesses': the tables past `used` are never written.) Each table is its own object
-//! (`[&Table; N]`), so that a table's identity is a pointer and not an offset into one large
-//! object.
+//! out: H1 only reads; H3, H7 and H10 give it one and assert that it is not taken (TASKS item
+//! 209 for H3 and H7); and H4 and H5 assert that nothing was taken. (So the zeroing the
+//! contract asks for is the harnesses': the tables past `used` are never written.) Each table
+//! is its own object (`[&Table; N]`), so that a table's identity is a pointer and not an offset
+//! into one large object.
 //!
 //! **The tables' contents.** H1's tables are zero except at the four entries a walk of its
 //! address can read in each, at any depth, which hold values Kani chooses ([`seed`]). The
@@ -554,12 +554,15 @@ fn rights(access: Access) -> u64 {
     }
 }
 
-/// H3: `map_large` refuses a frame or an address that is not 2 MiB-aligned, before it reads or
-/// takes a table: the memory holds none.
+/// H3: `map_large` refuses a frame or an address that is not 2 MiB-aligned, before it takes a table
+/// or a read of one can change its answer (the review's R209-3). The memory holds no table, so a
+/// read fails, but it has one to hand out, so a table taken is seen (TASKS item 209, as R196-2 gave
+/// H10).
 #[kani::proof]
 fn map_large_refuses_a_misaligned_page() {
-    let mut mem: Model<'_, 0> = Model {
-        tables: [],
+    let spare = zero();
+    let mut mem: Model<'_, 1> = Model {
+        tables: [&spare],
         base: BASE,
         used: 0,
     };
@@ -695,15 +698,17 @@ fn protect_changes_only_the_rights() {
     kani::cover(large && walk.level() == 2, "refused: a 1 GiB page");
 }
 
-/// H7: `map_user` refuses the kernel half before it reads or takes a table: the memory holds
-/// none. Since TASKS item 197, `map_at` refuses a user page there too, so `map_user`'s own check
-/// is a second line: with it planted away (`map-user-takes-the-kernel-half`), an aligned page is
-/// refused the same way, and H7 fails only through the order of the errors, `Misaligned` first
-/// (the review's R196-5).
+/// H7: `map_user` refuses the kernel half before it takes a table or a read of one can change its
+/// answer (the review's R209-3). The memory holds no table, so a read fails, but it has one to hand
+/// out, so a table taken is seen (TASKS item 209). Since TASKS item 197, `map_at` refuses a user
+/// page there too, so `map_user`'s own check is a second line: with it planted away
+/// (`map-user-takes-the-kernel-half`), an aligned page is refused the same way, and H7 fails only
+/// through the order of the errors, `Misaligned` first (the review's R196-5).
 #[kani::proof]
 fn map_user_refuses_the_kernel_half() {
-    let mut mem: Model<'_, 0> = Model {
-        tables: [],
+    let spare = zero();
+    let mut mem: Model<'_, 1> = Model {
+        tables: [&spare],
         base: BASE,
         used: 0,
     };
@@ -840,10 +845,11 @@ fn extend_takes_exactly_a_run_apart() {
     );
 }
 
-/// H10: `map` and `map_large` refuse a user page in the kernel half before they read or take a
-/// table. The memory holds no table, so a read fails, but it has one to hand out, so a table
-/// taken is seen (the review's R196-2). An address or a frame not aligned to the page is refused
-/// as such first, since `map_at` checks those before the half (TASKS item 197).
+/// H10: `map` and `map_large` refuse a user page in the kernel half before they take a table or a
+/// read of one can change their answer (the review's R209-3). The memory holds no table, so a read
+/// fails, but it has one to hand out, so a table taken is seen (the review's R196-2). An address or
+/// a frame not aligned to the page is refused as such first, since `map_at` checks those before the
+/// half (TASKS item 197).
 #[kani::proof]
 fn map_refuses_a_user_page_in_the_kernel_half() {
     let spare = [const { AtomicU64::new(0) }; ENTRIES];

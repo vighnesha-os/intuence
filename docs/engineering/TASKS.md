@@ -10030,6 +10030,12 @@ Assigned by the coordinating session on 2026-11-29 as the fourth item of batch 1
 
 **What was found on the way: `kani.rs`'s scratch copy keeps the files' modification times on the development Mac.** Its `controls` calls `populate` before each control, which copies the tree with `std::fs::copy`, and on macOS that keeps a file's times (a copy's time equals its worktree file's, by `stat`). So after a control in a package that another depends on (`origin-frame` or `origin-paging`, under `framekernel`), the next package's control can be built against the first one's plant still in the dependency's build. It can happen only in a local run that takes controls of more than one package, or reuses the scratch target. **CI's control results were never exposed to it:** each CI job runs one package's controls on its own Linux runner, where a copy gets a new time. `loom.rs` reads and writes each file, and is not affected. TASKS item 204 takes it: copy once a run, restore planted files by rewriting them, measure a full local `cargo xtask kani`, and find which past local runs took controls of more than one package in one invocation.
 
+**A note of 2026-11-30, from TASKS item 204: the hazard above did not occur in any recorded run.**
+- Kani 0.68.0 builds each control's own package under a profile that no build of a dependency shares, so no control was built against another control's plant.
+- No recorded local run took controls of more than one package in one invocation.
+
+TASKS item 204 made the change anyway, so that this no longer rests on Kani's choice of profiles. `### 204.` gives the reading and the change.
+
 **What was built.**
 - **`65d49429`:** `developer-tools/xtask/src/doctests.rs`:
   - the 14 controls, each a list of edits and the doctests it must let build, named by a line of each block;
@@ -10852,3 +10858,286 @@ No boot was run, since no kernel code changed (Q8). The records' commit, which c
 - **BreakPoint methods** could be compared once `acpiexec` can run without its debugger stopping. That is not this item.
 - **F2's open question** is for `origin-aml`'s owner.
 - **`ci-control/t162`** is kept until the coordinating session rules on run 4.
+
+### 202. `Mappings::reserve` refuses a run that is not a user run, and `place` gives no place for no pages (TASKS item 168's ruling Q3 (b); CLAUDE.md §2 P0 and §73; rows S73-02, S73-07 and S73-12)
+
+Assigned by the coordinating session on 2026-11-30 as lane B's item after TASKS items 196 and 197, for batch 13, under its contract (`t202-contract.md` in the coordination notes; its rulings are `t202-rulings.md`). It was built on `claude/b12-lane-b-kani-cf74e4`, on top of items 196 and 197 (`76f92069`).
+
+**Why.** Item 168's prototypes found two runs the code took that no caller gives (`### 168.`, "What the prototypes found"):
+- **`reserve`** checked neither that a run has a page nor that it lies inside the user half. `overlaps(base, 0)` is false at a record's own base, so a run of no pages was taken there, and two records then shared a base: `begin`, `end`, `made`, `remove` and `get` find only the first. A run that ends past `u64::MAX` would overflow `Record::end`, which adds unchecked: a panic, in a kernel built with overflow checks (§14).
+- **`place(random, 0)`** could return `PLACE_HIGH`, one past the region it documents.
+
+No caller reached either: `check` refuses no pages and gives a fixed run only through `user_run` (U1), and `place`'s runs of a page or more are user runs (P1). So R1 assumed a user run, and P1 carved out no pages. Ruling Q3 (b) of item 168 made the refusals TASKS item 202.
+
+**What was built.**
+- **`eb7f1ce8`:** `reserve` refuses first, before `room`, a run that is not a user run, with `invalid_args` and the object back. `place` gives `None` for no pages. The docs of `place`, `place_at_random` and `reserve`, and two host tests.
+- **`f86efe74`:** the harnesses drop their assumption, and the module's texts follow.
+- **`4333ca6b`:** four controls, and R1's order message in two of item 168's.
+- **`5ff66a78`:** the review's R202-1, R202-2, R202-4 and R202-5, in `mapping.rs`.
+- **`8b1703df`:** R202-6 and R202-7, in the harnesses, with R1's two arms of the same error made one.
+- **`87a8bc3a`:** R202-8, in `kani.rs`.
+- **The records' commit,** with this entry and the review record.
+
+**The rulings applied.**
+- **Q1, the order.** The check is first, by D5's order: what is asked, then the quotas, then the placement. The one answer that changes is the limit's: a run that is not a user run, given at the limit, now gets `invalid_args`, where it got `limit` before, since `room` came first. An ended process gives `invalid_args` either way.
+- **Q2, the predicate.** `pages == 0 || user_range_end(base, pages).is_none()`: exactly `a_user_run`, which U1 proves `user_run` is. `user_run` also clamps through `nospec`. `reserve` needs no `nospec` and its doc says why: it only refuses and records, and indexes nothing by the run. The mapping is made from `check`'s clamped run for a fixed address, and at `place`'s place, with `check`'s count of pages, for a place the kernel chooses.
+- **Q6, `memory_object.rs` unchanged.** `put`'s `take` reads `reserve`'s `invalid_args` as "over another mapping": it calls `room`, and on success answers that the place is taken. That is right only because `check` and `place` are proved to give user runs. `reserve`'s doc says so, and so does the proofs' not-proved list. A caller that passed any other run would be told "taken" for a run that is malformed, and would need an error of its own (see Limits).
+
+**The host tests.**
+- **`reserve_refuses_a_run_that_is_not_a_user_run`:** two records allowed, one made. Eight runs are each refused with `Err((InvalidArgs, 9))`: no pages at the mapping's base, no pages beside it, a base that is no page's, below the user half, at its end, past it, past `u64::MAX`, and `u64::MAX` pages. Every run but the first lies clear of the mapping, so only the new check can refuse it (R202-1). Nothing changes. Then a run beside it is taken. At the limit, a run of no pages, a base that is no page's and a base below the user half each get `invalid_args` (what is asked, before the quota, R202-2), and a user run gets `limit`.
+- **`no_pages_have_no_place`:** `place(random, 0)` is `None` for five numbers, among them `PLACE_HIGH`'s slot and `u64::MAX`, and `place_at_random` for no pages is `invalid_args`.
+
+**The host controls** (ruling Q5), each run once in a copy of `87a8bc3a` with one plant, by `cargo test --package framekernel --lib -- --exact` and the test's full path. Each run counted exactly one failed test, its named one: `test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 624 filtered out`.
+- **Without `pages == 0 ||`:** `mapping::tests::reserve_refuses_a_run_that_is_not_a_user_run` fails at "no pages at a mapping's base", with `Ok(())` against `Err((InvalidArgs, 9))`.
+- **Without the user-half test** (the check as `if pages == 0`): the same test fails at "a base that is no page's", the same way.
+- **Without the alignment check** (`user_range_end(base & !(PAGE - 1), pages)`, R202-1): the same test fails at "a base that is no page's", the same way.
+- **With the user-half test after the quota** (no pages refused first, R202-2): the same test fails at "what is asked, before the quota: a base that is no page's", with `Err((Limit, 3))` against `Err((InvalidArgs, 3))`.
+- **`place` without its check:** `mapping::tests::no_pages_have_no_place` fails at `0x0`, with `Some(17592186044416)` (`PLACE_LOW`) against `None`.
+
+The prototype's runs, in a copy of `76f92069` with the change applied, had only the first three controls:
+- **Turn 1** (07:53 UTC) named the tests without their module (`tests::…`), so each of its three runs matched none: `test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 625 filtered out`. They do not count.
+- **Turn 2** (07:58 UTC) named them in full, and each of the three counted `test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 624 filtered out`.
+
+**The harnesses** (`mapping/proofs.rs`):
+- **R1** (`reserve_beside_none` to `reserve_beside_three`): for every base and count of pages, `reserve` refuses in the order: no user run, an ended process, the limit, another mapping. A refusal changes nothing and gives the object back; a success adds exactly the new record, busy, after the others; the mappings stay whole. New covers: a run past the user half, refused (no records), and no pages at the other record's base, refused (one record: the finding's case).
+- **P1:** no pages, and pages that fit nowhere, get no place (a new cover, no pages); one page or more that fit get a page of the region with the run inside it, which is a run of the user half.
+- **P2** draws one page or more. **P3's stand-in** answers `None` for no pages, so it still answers for every function with P1's property, `place` among them.
+
+**The Kani controls** (`kani.rs`), with Kani's time in the heavy turn. Each plant passed Clippy first, and each was caught on its expected checks alone:
+
+| Control | Plant | Caught by | Failed checks | Time |
+|---|---|---|---|---|
+| `reserve-takes-a-run-of-no-pages` | the check without `pages == 0 \|\|` | R1 at no records | the mappings stay whole; R1's order | 2.04 s |
+| `reserve-takes-a-run-outside-the-user-half` | the check as `if pages == 0` | R1 at no records | the same two | 1.93 s |
+| `reserve-limit-before-the-run` | the check after `room` | R1 at no records | R1's order | 2.00 s |
+| `place-places-no-pages` | `place` without its check | P1 | no pages, and pages that fit nowhere, have no place | 0.17 s |
+| `reserve-placement-before-the-limit` (item 168's, its expected message only) | item 168's | R1 at 1, 2 and 3 records | R1's order | 3.56, 5.13 and 7.65 s |
+| `room-limit-before-ended` (item 168's, its expected message only) | item 168's | R1 at no records, and `get_room_and_overlaps_read_the_records` | R1's order; `room`'s | 2.05 and 6.38 s |
+
+Every other control of the job was caught as before.
+
+**The turns,** under the turn lock, on AC power with no sleep:
+- **The prototype,** in a scratch copy of `76f92069` with the change applied (2026-11-30, turns at 07:53 and 07:58 UTC): fmt, the 23 mapping host tests and Clippy clean; P1, P2, P3 and R1 at 0 to 3 records verified; the six controls caught; the host controls' runs above. Its figures are in the contract.
+- **The heavy turn** (2026-11-30, 09:04:13 to 10:17:15 UTC, at `87a8bc3a`, after 3,042 s waiting for the lock):
+  - in a copy of `87a8bc3a`, `cargo clippy --package framekernel --lib --tests -- -D warnings` clean unplanted and on each of the six plants, then the five host controls, in 25 s;
+  - `cargo xtask kani --job framekernel`: 54 harnesses verified, every cover satisfied, and 55 controls caught (item 168's 51 and these 4), in 1,226 s, beside item 168's 1,168 s. The two are from different turns, so the comparison is a guide only;
+  - R1 at 0 to 3 records verified in 2.04, 3.64, 5.20 and 7.86 s, where item 168 took 1.57, 3.03, 4.71 and 6.63 s: 18.7 s for 15.9 s, about a sixth more, at most 0.43 GB. P1, P2 and P3 took 0.16, 0.36 and 5.28 s. No run of R1 or of its controls went over 0.65 GB;
+  - `cargo xtask check`: passed in 987 s, with the framekernel host tests (624 passed, the two new among them, and 1 ignored), Loom's 96 models and 148 controls in 726 s, and the 14 doctest controls in 23 s;
+  - `cargo xtask boot-test`: 11 of 11 scenarios, in 66 s;
+  - `cargo xtask boot-matrix`: passed in 2,078 s;
+  - `target/xtask/failed-boots` was absent.
+
+**CI.** No change to the jobs (Q10). Item 168's `framekernel` job took 24.8 minutes in CI's run 46286281009 at `ccd0651b`, for 1,168 s here. This item's full run took 1,226 s here, 58 s more. Most of that is the four new controls: in the prototype each took 10 to 12 s to build, and here 6.1 s to verify in all; R1 takes 2.8 s more. By the same ratio, the job would take about 26 minutes on CI. CI has not run it.
+
+**The review.** One independent AI review of the code commits `eb7f1ce8`, `f86efe74` and `4333ca6b` (`docs/engineering/REVIEW_T202_2026-11-30.md`). It was given the diff, item 168's ruling Q3 (b) and the properties of the contract's §5 with their rulings, and not the author's argument. It found no High or Medium defect, and eight findings:
+- **R202-1 (Low):** two of the host test's runs were refused by the overlap check as well, so alignment was not tested alone. The runs now lie clear of the mapping, with a host control for alignment alone.
+- **R202-2 (Low):** the host test checked the order at the limit only for no pages. It now asks a misaligned base and one below the user half there too, with a host control.
+- **R202-3 (Low):** row S73-07 was stale. It is corrected in the records' commit.
+- **R202-4 and R202-5:** `reserve`'s note on `nospec` and `place_at_random`'s doc, corrected.
+- **R202-6 and R202-7:** two covers now need the refusal, and two drop a redundant bound.
+- **R202-8:** one control renamed, and one comment corrected.
+
+The reviewer was unsure of R1's cost, measured above, and of whether a pass runs Clippy over `cfg(kani)` code. None does, and R1's two arms of the same error are one now anyway. Each finding is answered in a commit naming it, and the review record has the table. **No person has reviewed it.**
+
+**Limits.**
+- **`put`'s reading of `invalid_args`** is right only for user runs (Q6). It is read, not proved: `memory_object.rs` builds only for the kernel's target. A caller passing anything else needs its own error.
+- **R1's bound:** at most three records before, as item 168's argument says.
+- **Not proved:** concurrency (the records sit behind the process's lock), and the machine code rustc 1.100.0 makes.
+- **CI** has not run the changed harnesses or the new controls.
+- **No person has reviewed it.**
+
+### 204. `cargo xtask kani`'s controls copy once a run with fresh file times, and restore by rewriting (TASKS item 166's finding; CLAUDE.md §73; row S73-02)
+
+Assigned by the coordinating session as lane B's item after TASKS item 202, for batch 13, under its contract (`t204-contract.md` in the coordination notes; its rulings are `t204-rulings.md`). It was built on `claude/b12-lane-b-kani-cf74e4`, on TASKS item 202's tip `d32aefc7`.
+
+**The line's question, answered first (ruling: "accepted as a finding").** No recorded local control result was built against another control's plant.
+
+How the scratch target was read:
+- **What was read:** the scratch target that this worktree's Kani controls built into, `target/kani-scratch/target`. It held items 154, 156, 168, 177, 196, 197 and 202's runs.
+- **How:** Cargo's record of each of its 78 units (`build/<package>/<hash>/fingerprint/lib-*.json`, in Kani's layout).
+
+What it showed:
+- **A control's own package.** Kani 0.68.0 builds each control's own package as a unit with a `profile` hash that no other unit has: 67 units, 38 of them `framekernel`'s, 20 `origin-frame`'s and 9 `origin-paging`'s. Controls on the same harness share one, and each plants its file again after that unit's last build, so Cargo rebuilds it.
+- **Dependencies.** Every unit built as a dependency shares one profile, and no control's own package uses it. There are 11 such units, `origin-frame` and `origin-paging` among them. A control plants only its own package's file, so a dependency is only ever built from files no control planted.
+- **TASKS item 202's run.** Its first `framekernel` control rebuilt `origin-paging` and `origin-frame` as dependencies, from clean files. No later control reused a unit from item 196's `origin-paging` job or from item 177's `origin-frame` jobs.
+
+The line's other question:
+- **No recorded local run took controls of more than one package in one invocation.** Item 143's steps 2 and 3 ran one `--harness` at a time, and step 4 ran `--package framekernel`. Items 154, 156, 168, 177, 196, 197 and 202 each ran `--job`, which lies within one package.
+- **Runs one after another did share a worktree's scratch target:** 143's worktree, and lane B's. The profiles above kept that harmless.
+- **CI confirms these results** on fresh Linux runners:
+  - run 45948073598 at `c2680f71`: item 143;
+  - run 46286281009 at `ccd0651b`: items 154, 156 and 168;
+  - run 46342031477 at `2e7abbcc`: items 156 and 177;
+  - run 46401902067 at `c0018e30`, PR 90's head: items 196 and 197.
+
+  Item 202 has no CI run yet.
+
+**Why it was built anyway (Q1).** The safety above rests on Kani's undocumented choice of profiles. A Kani release that built the control's package under the dependencies' profile would make the hazard real. Now every unit a control uses is built in this run, from this run's files, whatever Kani does.
+
+**What was built.**
+- **`93f4920c`:** `doctests.rs`'s `listed`, `populate` and `restore` moved to `scratch.rs`, with their test of a copy that is not a checkout (Q2). Each error names its caller. Two new host tests:
+  - `a_copy_is_exact_and_fresh`: each copy holds its source's bytes and a time no older than the copy's start, even for a source an hour older;
+  - `a_restored_file_is_as_it_was_and_newer_than_its_plant` (Q5's condition).
+- **`cf02dcf9`:**
+  - `kani.rs`'s `controls` copies the tree once a run with `scratch::populate`, each file with a fresh time;
+  - `apply` returns the file's text before;
+  - each control's file is rewritten as it was on every return, before the control's result is judged;
+  - `kani.rs`'s own `populate` is removed;
+  - a host test, `a_plant_is_restored_as_it_was`.
+- **`b95dd1aa`:** the review's answers in `scratch.rs` (R204-1, R204-3, R204-4, R204-9 and R204-12):
+  - a host test of a checkout, `a_checkout_s_files_are_copied`;
+  - the plant's time set an hour back in the restore test;
+  - `listed` private;
+  - two doc comments.
+- **`7d227feb`:** the review's answers in `kani.rs` (R204-2, R204-3 and R204-5 to R204-9):
+  - `with_plant` plants a control, runs it, and rewrites the file as it was on every return of the run, before its result is used. When both the run and the rewrite fail, the error names both;
+  - a host test, `a_failed_run_still_has_its_plant_undone`;
+  - the doc comments, one line rewrapped, and the local `scratch` renamed `tree`.
+- **The records' commit,** with this entry, the dated note under `### 166.`'s finding, the review record, row S73-02 and the provenance.
+
+**The host controls** (Q5). Each plant was planted in turn in a copy of `7d227feb`, and the host test named beside it was run alone with `--exact` and its full path. Each run counted `0 passed; 1 failed` and that test's own failure:
+- **`populate` copying with `fs::copy`:** `scratch::tests::a_copy_is_exact_and_fresh` fails: each copy's bytes are right, but neither copy's time is fresh.
+- **`restore` that writes nothing:**
+  - `scratch::tests::a_restored_file_is_as_it_was_and_newer_than_its_plant` fails, with the planted text in place and no newer time;
+  - in a run of its own, `kani::tests::a_plant_is_restored_as_it_was` fails the same way.
+- **`apply` returning no text before:** `kani::tests::a_plant_is_restored_as_it_was` fails, with the plant left in place.
+- **`with_plant` restoring only after a run that succeeded** (`run()?`, then the restore): `kani::tests::a_failed_run_still_has_its_plant_undone` fails, with the failed run's plant left in place.
+- **`populate` copying a file deleted in the working tree:** `scratch::tests::a_checkout_s_files_are_copied` fails, with the copy refused on the deleted file.
+
+**The turns,** under the turn lock, on AC power with no sleep, in the order ruling Q6 gives:
+- **The first attempt** (2026-11-30, at 11:53 UTC, after an hour waiting for the lock) stopped before its long runs. Its fourth plant was written as `if result.is_err() { return result; }`, and that fails Clippy's `question_mark` lint. Its host control still counted exactly one failed test, and every other plant was clean. The plant was rewritten as the regression it stands for, a run whose failure skips the restore (`run()?`, then the restore), and the turn was run again.
+- **The gate turn** (2026-11-30, 11:54:33 to 12:51:49 UTC, at `7d227feb`):
+  - in a copy of `7d227feb`, `cargo clippy --package xtask --all-targets -- -D warnings` clean unplanted and on each of the five plants, then the six host-control runs, in 19 s;
+  - `cargo xtask check`: passed in 970 s, with xtask's host tests (506 passed and 2 ignored), Loom's 96 models and 148 controls in 726 s, and the 14 doctest controls in 23 s;
+  - `cargo xtask boot-test`: 11 of 11 scenarios, in 68 s, and `target/xtask/failed-boots` was absent;
+  - `cargo xtask kani --job origin-paging`, with the change: 9 harnesses verified, every cover satisfied, and 25 controls caught, in 1,255 s, beside items 196 and 197's 1,279 s;
+  - `cargo xtask kani --job framekernel`, with the change: 54 harnesses verified, every cover satisfied, and 55 controls caught, in 1,124 s, beside item 202's 1,226 s.
+
+  The figures beside them come from other turns, so they are a guide only.
+
+**The full local run** (ruling Q4), at the lowest priority on the Mac:
+- **How it ran.** `cargo xtask kani`, with no job named, on an export of `7d227feb`, under the turn lock. The run is of TASKS item 204's code: `7d227feb` is its final code tip. TASKS item 209's code came after it, and rests on 209's own jobs. A launcher queued it only when no other lane's turn was waiting. Its first attempt, at 13:34 UTC, was stopped by its process group before it took the lock, when lane D's turn arrived. The second held the lock from 14:21:56 to 16:44:37 UTC, on AC power, and the power log shows no sleep or wake in that time.
+- **The result:** 92 harnesses verified, every cover property satisfied, and 134 controls caught, each by the harnesses its table names, in 8,562 s. The harnesses ran first, in 2,894 s. The scratch copy was made 0.2 s after the last of them, and the controls took 5,667 s.
+
+**Beside the last local job figures.** Each package's share of the full run is read from the modification times of its harnesses' and controls' logs. `origin-frame`'s proofs and controls are unchanged since item 177.
+
+| Package | Its own jobs, last local figures | Its share of the full run |
+|---|---|---|
+| `origin-frame` | 4,923 s: `origin-frame-frames` 3,343 s and `origin-frame-heap` 1,580 s (item 177) | 4,884 s |
+| `origin-paging` | 1,255 s (the gate turn above) | 1,234 s |
+| `framekernel` | 1,124 s (the gate turn above) | 1,216 s |
+| `onbf-format` | none on record | 1,227 s |
+
+The four jobs with a figure sum to 7,302 s, and the same packages took 7,334 s of the full run. `framekernel`'s 92 s more is within the spread of its own two local figures, 1,124 s and item 202's 1,226 s.
+
+**Where the extra rebuilds fall.** Every control's log shows Cargo building the control's own package. Other crates were built at four controls only:
+- `frame-zero-left-free`, the run's first control: 8 crates from the fresh copy, as any job's first control builds them, in 1.9 s;
+- `new-quota-uncapped`, the first `framekernel` control, after `onbf-format`'s: `origin-syscalls`, `origin-directory` and `origin-aml` for the first time in the run, and `origin-frame` after its last restore, in 2.3 s;
+- `frames-one-page-past` and `reserve-takes-a-run-of-no-pages`, the first `framekernel` controls after `origin-paging`'s: `origin-paging` and `origin-frame` again after `origin-paging`'s restore, in 1.7 s and 2.4 s.
+
+The times are Cargo's own "Finished" figures. A `framekernel` control that built only its own package took 0.4 to 1.6 s. Across all 134 controls, Cargo's builds took 121.5 s, 8.3 s of it at these four. So the switches between packages cost a few seconds.
+
+**The scratch tree afterwards** held exactly the export's 929 files, each the same byte for byte. Every plant was undone, and nothing else was written into the tree.
+
+**CI.** No change to the jobs (Q9). Each runs one package on a fresh runner, and behaves as before. CI has not run the change.
+
+**The review.** One independent AI review of the code commits `93f4920c` and `cf02dcf9` (`docs/engineering/REVIEW_T204_2026-11-30.md`). It was given the diff and the contract's §3 and §6 with their rulings, written out as five properties, and not §1's argument. It found no correctness bug, and twelve findings:
+- **R204-1 (Medium):** no test of a file deleted in the working tree, or of a checkout. Now `a_checkout_s_files_are_copied`, with a host control.
+- **R204-2 (Low):** nothing tested the restore after a failed run. Now `with_plant` and `a_failed_run_still_has_its_plant_undone`, with a host control.
+- **R204-3 (Low):** the restore tests rested on the file system's time granularity. The plant's time is now set an hour back.
+- **R204-4 (Low):** CI's Linux runners never see the fresh-time test bite. Recorded in the test's doc and in the limits below; CI is unchanged (Q9).
+- **R204-5 to R204-9 and R204-12 (Nits):** fixed.
+- **R204-10 (Nit):** not changed. The tests clean up as the crate's others do.
+- **R204-11 (Nit):** recorded in the limits below, as (a) to (e).
+
+The reviewer was unsure of three things:
+- whether Kani writes into the tree outside the target directory;
+- whether Kani keeps a cache that Cargo's fingerprints do not govern;
+- outside the diff, whether `cargo_kani` should wait for or kill its child when reading the child's output fails. It does neither. That was told to the coordinating session as a candidate follow-up, not numbered.
+
+The full run above answers the first two. Each finding is answered in a commit naming it, and the review record has the table. **No person has reviewed it.**
+
+**Limits.**
+- **§1's analysis covers only what was read:** Kani 0.68.0, and this worktree's scratch target. Other worktrees' targets were not read.
+- **`a_copy_is_exact_and_fresh` discriminates on macOS only.** There, `std::fs::copy` keeps a file's times; on Linux it gives a new time, so that test would pass with it.
+- **A panic during a run** leaves the scratch copy planted. The next run's copy starts afresh.
+- **Behaviour changes beyond the stated ones, each without effect today (R204-11):**
+  - **(a)** In a checkout where `git rev-parse` fails, the copy walks the tree without saying so.
+  - **(b)** The copies lose their executable bits. No Kani build uses one.
+  - **(c)** Error texts changed.
+  - **(d)** The copy is made even when no control is chosen. The gate makes that never happen.
+  - **(e)** Whatever Cargo or Kani writes into the tree stays across a run's controls. In the full run, nothing was.
+- **The full run's shares** are read from its logs' modification times, and the job figures beside them come from other turns, so they compare only roughly.
+- **CI** has not run it.
+- **No person has reviewed it.**
+
+### 209. H3's and H7's "no table taken" can fail (TASKS item 196's review, R196-2; TASKS item 156; CLAUDE.md §73; rows A04-H1, S73-02 and S73-12)
+
+Assigned by the coordinating session as lane B's item after TASKS item 204, for batch 13, under its contract (`t209-contract.md` in the coordination notes; its rulings are `t209-rulings.md`). It was built on `claude/b12-lane-b-kani-cf74e4`, stacked on TASKS item 204's tip `7d227feb` (Q9).
+
+**Why.** H3 (`map_large_refuses_a_misaligned_page`) and H7 (`map_user_refuses_the_kernel_half`) ran on a `Model` that held no table and had none to hand out. Its `allocate_table` returned `None` and left `used` at 0, so their assertion that no table is taken held whatever the code did. A call that took a table and then refused would have passed both, and on a `TablePool` each such call leaks a table. TASKS item 197's H10 had the same pattern until its answer to R196-2.
+
+**A finding: no host test saw it either.** The line says only the host tests would see a table taken. None did:
+- `rejects_bad_addresses` checked `map_large`'s misaligned refusal, but not the pool's `used()`;
+- `address_spaces_share_the_kernel_half_and_keep_their_lower_halves` checked `map_user`'s refusal of the kernel half, but not `used()`;
+- only TASKS item 197's `a_user_page_in_the_kernel_half_is_refused` counted tables, and only for `map` and `map_large`.
+
+**Why H7 has a control of its own (Q2).** `map-takes-a-table-before-its-checks`, H10's control from R196-2, plants a table taken at `map_at`'s start. That lies on H3's path, since `map_large` calls `map_at`, and the control now runs H3 too. It never reaches H7: `map_user` refuses the kernel half before it calls `map`.
+
+**What was built.**
+- **`b7bc7d30`:**
+  - **`proofs.rs`:** H3's and H7's models are `Model<'_, 1>` over `zero()`, with the root not held, so a read still fails but a table taken is seen (Q1). Their doc comments, and the module's paragraph on the memory, say so.
+  - **`kani.rs`:** two controls in a block of their own after TASKS item 202's (Q3), and H3 added to `map-takes-a-table-before-its-checks`.
+  - **`lib.rs`'s host tests:** a `used()` assertion after the refusals in `rejects_bad_addresses` and after `map_user`'s refusal in the address-space test (Q4).
+- **`7c373e7f`:** the review's answers (R209-1 to R209-3):
+  - the comment on `map-takes-a-table-before-its-checks` names H3;
+  - the two host assertions are worded one way;
+  - H3's, H7's and H10's rows of `proofs.rs`'s table, and their doc comments, say each refuses "before it takes a table or a read of one can change its answer", in place of "before it reads or takes a table".
+- **The records' commit,** with this entry and the review record. It also corrects row S73-02, as the coordinating session accepted: the sentence that CI had not run TASKS items 196 and 197 is replaced by CI's run 46401902067 at `c0018e30`, PR 90's head, which ran both, the `origin-paging` job in 31.4 minutes.
+
+**The prototype** ran at 10:36 UTC, alone under the turn lock, on AC power. It used two exports of `d32aefc7`, one as it was and one with H3's and H7's models changed, and rewrote each plant out after its run:
+- **On the new models,** H3 and H7 verified with every cover satisfied, in 0.34 and 0.20 s, at 0.17 GB.
+- **Each table-taking plant failed on "no table taken" alone:** `map_large`'s on H3 in 2.35 s, `map_user`'s on H7 in 5.24 s, and H10's `map_at` plant on H3 in 2.36 s.
+- **On the old models,** the same three plants verified, in 0.20 to 0.26 s. That is the vacuity the line names.
+- **The existing controls on H3 and H7** were still caught, on their own checks.
+
+**The host controls** (Q4). Each Kani plant of `map_large` and `map_user` was planted in turn in a copy of `7c373e7f`, and the host test named beside it was run alone with `--exact` and its full path. Each run counted `0 passed; 1 failed` and that test's own failure:
+- **`map_large` takes a table before it calls `map_at`:** `tests::rejects_bad_addresses` fails at "no table taken by a refusal", with 2 tables used against 1.
+- **`map_user` takes a table before its check of the kernel half:** `tests::address_spaces_share_the_kernel_half_and_keep_their_lower_halves` fails at "no table taken by a refusal", with 15 against 14.
+
+**The Kani controls** (`kani.rs`), with Kani's time in the gate turn. Each plant passed Clippy first, and each new control was caught on "no table taken" alone:
+
+| Control | Plant | Caught by | Failed checks | Time | Peak |
+|---|---|---|---|---|---|
+| `map-large-takes-a-table-before-its-checks` (new) | `let _ = mem.allocate_table();` before `map_large` calls `map_at` | H3 | no table taken | 1.81 s | 0.72 GB |
+| `map-user-takes-a-table-before-its-check` (new) | the same, before `map_user`'s check of the kernel half | H7 | no table taken | 11.69 s | 2.97 GB |
+| `map-takes-a-table-before-its-checks` (H10's, from R196-2) | the same, at `map_at`'s start | H10, and now H3 | no table taken, on each | 10.38 and 2.06 s | 2.58 GB |
+| `map-large-takes-a-misaligned-frame` (item 156's) | as before | H3 | a misaligned large page is refused | 0.17 s | 0.17 GB |
+| `map-user-takes-the-kernel-half` (item 156's) | as before | H7 | the kernel half is refused | 0.18 s | 0.17 GB |
+
+H3 and H7 themselves verified in 0.18 s each, as on the old models in TASKS item 204's turn (0.18 and 0.17 s). Every other control of the job was caught as before.
+
+**The turns,** under the turn lock, on AC power with no sleep:
+- **The prototype** (2026-11-30, 10:36 UTC), above. Its figures are in the contract.
+- **The gate turn** (2026-11-30, 12:53:36 to 13:31:44 UTC, at `7c373e7f`, after 20 s waiting for the lock):
+  - in a copy of `7c373e7f`, `cargo clippy --package origin-paging --lib --tests -- -D warnings` clean unplanted and on each of the five plants, then the two host controls, in 4 s;
+  - `cargo xtask kani --job origin-paging`: 9 harnesses verified, every cover satisfied, and 27 controls caught (25 before, and these 2), in 1,288 s. In TASKS item 204's turn at `7d227feb`, just before it, the job took 1,255 s. Kani's verification times sum to 1,260.1 s over 37 runs, against 1,229.9 s over 34; the three new runs are 15.6 s of the 30.2 s. The two turns differ, so the comparison is a guide only;
+  - `cargo xtask check`: passed in 996 s, with the `origin-paging` host tests (49 passed), Loom's 96 models and 148 controls in 723 s, and the 14 doctest controls in 23 s;
+  - `target/xtask/failed-boots` was absent. No boot was run (Q5).
+
+**CI.** No change to the jobs (Q8). The `origin-paging` job took 31.4 minutes in CI's run 46401902067 at `c0018e30`, PR 90's head, with TASKS items 196 and 197 in it, for 1,279 s here. By the same ratio, this item's 1,288 s would be about 31.6 minutes. CI has not run it.
+
+**The review.** One independent AI review of the change, given as a patch on `7d227feb` before it was committed unchanged as `b7bc7d30` (`docs/engineering/REVIEW_T209_2026-11-30.md`). It was given the diff, the line, and the contract's §1 with rulings Q1 to Q4 as four properties. It found that all four hold, with no High or Medium defect, and made three findings:
+- **R209-1 (Nit):** a control's comment did not name H3. Fixed.
+- **R209-2 (Nit):** the two host assertions were worded two ways. Fixed.
+- **R209-3 (Low, there before the change):** the module's table said H3 and H7 refuse "before it reads or takes a table". A read is seen only where its failure changes the answer. The table's rows and the harnesses' doc comments, H10's among them, now say so. The records that quote the old wording are left word for word.
+
+The reviewer was unsure of the job's time, given above, and whether Kani reports only "no table taken" under each plant, which the gate turn shows. Each finding is answered in a commit naming it, and the review record has the table. **No person has reviewed it.**
+
+**Limits.**
+- **H3 and H7 prove the refusal, its order and that no table is taken.** They do not prove what `map_large` and `map_user` map otherwise: `map` and `map_large` are TASKS item 195's.
+- **A read whose answer is thrown away is not seen** (the review's R209-3). H3 and H7 see a read only where its failure changes the answer.
+- **The model hands out one table.** A call that took two before refusing would fail on the first, so one is enough to see any.
+- **Not proved:** concurrency, and the machine code rustc 1.100.0 makes.
+- **CI** has not run it.
+- **No person has reviewed it.**

@@ -29,8 +29,11 @@
 //!   would run and the counts, and runs nothing.
 //! - **Each control** applies one deliberate bug to a scratch copy of the tree under the target
 //!   directory (the working tree is never touched), and requires each harness it names to fail
-//!   with one of the checks it names. A harness that cannot fail proves nothing. A control whose
-//!   text no longer matches the source exactly once stops the run.
+//!   with one of the checks it names. The copy is made once a run, each file with a fresh time
+//!   ([`crate::scratch`]), and each control's file is rewritten as it was after it, so that no
+//!   planted build passes for another control's (TASKS item 204). A harness that cannot fail
+//!   proves nothing. A control whose text no longer matches the source exactly once stops the
+//!   run.
 //! - **`cargo xtask kani-gate`**, part of `check`, needs no Kani: the harnesses the proof files
 //!   define and the controls name agree, each harness has a control, each control's text is in
 //!   its file exactly once, the word `kani` appears outside xtask and the proof files only in
@@ -41,10 +44,10 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{BufRead, BufReader};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::{Result, collect_files, repo_root, target_dir};
+use crate::{Result, collect_files, repo_root, scratch, target_dir};
 
 /// The Kani release the proofs are checked with, read on 2026-11-26 (owner item 358).
 pub(crate) const VERSION: &str = "0.68.0";
@@ -1147,7 +1150,7 @@ const CONTROLS: &[Control] = &[
             "mapping::proofs::reserve_beside_two",
             "mapping::proofs::reserve_beside_three",
         ],
-        expect: &["reserve: an ended process, the limit, then another mapping"],
+        expect: &["reserve: no user run, an ended process, the limit, then another mapping"],
     },
     // A longer mapping taken for a shorter request (the review's R168-1: dropping the pages'
     // test would leave `pages` unused, which Clippy refuses).
@@ -1186,7 +1189,7 @@ const CONTROLS: &[Control] = &[
         harnesses: &["mapping::proofs::close_gives_every_object_back_and_takes_no_more"],
         expect: &["close: none left, and none to come", "after close, no room"],
     },
-    // From the review of item 168 (R168-2, R168-4, R168-8): D5's first step, each operation
+    // From the review of item 168 (R168-2, R168-4, R168-8): the quotas' first step, each operation
     // R3 and R4 read, the invariant's own assertion, the induction's base, and `user_run`.
     Control {
         name: "room-limit-before-ended",
@@ -1198,7 +1201,7 @@ const CONTROLS: &[Control] = &[
             "mapping::proofs::get_room_and_overlaps_read_the_records",
         ],
         expect: &[
-            "reserve: an ended process, the limit, then another mapping",
+            "reserve: no user run, an ended process, the limit, then another mapping",
             "room: an ended process, then the limit",
         ],
     },
@@ -1462,13 +1465,79 @@ const CONTROLS: &[Control] = &[
         harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
         expect: &["a user page in the kernel half is refused"],
     },
-    // The review's R196-2: a table taken before the checks, which H10's model now shows.
+    // The review's R196-2: a table taken before the checks, which H10's model shows, and H3's
+    // since TASKS item 209 (`map_large` calls `map_at`; the review's R209-1).
     Control {
         name: "map-takes-a-table-before-its-checks",
         file: PAGING,
         from: "        attributes: Attributes,\n        level: u32,\n    ) -> Result<(), MapError> {\n        let size = PAGE << (9 * level);\n",
         to: "        attributes: Attributes,\n        level: u32,\n    ) -> Result<(), MapError> {\n        let _ = mem.allocate_table();\n        let size = PAGE << (9 * level);\n",
-        harnesses: &["proofs::map_refuses_a_user_page_in_the_kernel_half"],
+        harnesses: &[
+            "proofs::map_refuses_a_user_page_in_the_kernel_half",
+            "proofs::map_large_refuses_a_misaligned_page",
+        ],
+        expect: &["no table taken"],
+    },
+    // TASKS item 202: `reserve` refuses a run that is no user run, first (R1), and `place` gives
+    // no place for no pages (P1). One control drops each half of the refusal (the second drops
+    // every bound of the user half: alignment, the lower bound, the end and its overflow), one
+    // moves it after the quotas, and one drops `place`'s.
+    Control {
+        name: "reserve-takes-a-run-of-no-pages",
+        file: MAPPING,
+        from: "        if pages == 0 || user_range_end(base, pages).is_none() {\n",
+        to: "        if user_range_end(base, pages).is_none() {\n",
+        harnesses: &["mapping::proofs::reserve_beside_none"],
+        expect: &[
+            "reserve: no user run, an ended process, the limit, then another mapping",
+            "the mappings stay whole",
+        ],
+    },
+    Control {
+        name: "reserve-takes-a-run-outside-the-user-half",
+        file: MAPPING,
+        from: "        if pages == 0 || user_range_end(base, pages).is_none() {\n",
+        to: "        if pages == 0 {\n",
+        harnesses: &["mapping::proofs::reserve_beside_none"],
+        expect: &[
+            "reserve: no user run, an ended process, the limit, then another mapping",
+            "the mappings stay whole",
+        ],
+    },
+    Control {
+        name: "reserve-limit-before-the-run",
+        file: MAPPING,
+        from: "        if pages == 0 || user_range_end(base, pages).is_none() {\n            return Err((Error::InvalidArgs, object));\n        }\n        if let Err(e) = self.room() {\n            return Err((e, object));\n        }\n",
+        to: "        if let Err(e) = self.room() {\n            return Err((e, object));\n        }\n        if pages == 0 || user_range_end(base, pages).is_none() {\n            return Err((Error::InvalidArgs, object));\n        }\n",
+        harnesses: &["mapping::proofs::reserve_beside_none"],
+        expect: &["reserve: no user run, an ended process, the limit, then another mapping"],
+    },
+    Control {
+        name: "place-places-no-pages",
+        file: MAPPING,
+        from: "    if pages == 0 {\n        return None;\n    }\n    let slots",
+        to: "    let slots",
+        harnesses: &["mapping::proofs::a_place_is_a_run_inside_the_region"],
+        expect: &["no pages, and pages that fit nowhere, have no place"],
+    },
+    // TASKS item 209: H3 and H7 give their model one table to hand out, as R196-2 gave H10's, so
+    // that a table taken before the refusal is seen. `map_user` refuses the kernel half before it
+    // calls `map`, so `map-takes-a-table-before-its-checks`, planted in `map_at`, never reaches
+    // H7: each harness has a control of its own, planted in the function it calls.
+    Control {
+        name: "map-large-takes-a-table-before-its-checks",
+        file: PAGING,
+        from: "        self.map_at(mem, virt, phys, attributes, 1)\n",
+        to: "        let _ = mem.allocate_table();\n        self.map_at(mem, virt, phys, attributes, 1)\n",
+        harnesses: &["proofs::map_large_refuses_a_misaligned_page"],
+        expect: &["no table taken"],
+    },
+    Control {
+        name: "map-user-takes-a-table-before-its-check",
+        file: PAGING,
+        from: "        access: Access,\n    ) -> Result<(), MapError> {\n        if virt >= 1 << 47 {\n",
+        to: "        access: Access,\n    ) -> Result<(), MapError> {\n        let _ = mem.allocate_table();\n        if virt >= 1 << 47 {\n",
+        harnesses: &["proofs::map_user_refuses_the_kernel_half"],
         expect: &["no table taken"],
     },
 ];
@@ -1813,43 +1882,11 @@ fn defined(root: &Path) -> Result<Vec<(&'static str, String)>> {
     Ok(all)
 }
 
-/// Copies every file Git tracks or would track (not ignored) from `root` into `scratch`.
-fn populate(root: &Path, scratch: &Path) -> Result {
-    if scratch.exists() {
-        fs::remove_dir_all(scratch).map_err(|e| format!("{}: {e}", scratch.display()))?;
-    }
-    let listed = Command::new("git")
-        .current_dir(root)
-        .args([
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ])
-        .output()
-        .map_err(|e| format!("cannot run git ls-files: {e}"))?;
-    if !listed.status.success() {
-        return Err("git ls-files failed".into());
-    }
-    for name in listed.stdout.split(|&b| b == 0).filter(|n| !n.is_empty()) {
-        let relative =
-            Path::new(std::str::from_utf8(name).map_err(|e| format!("a file name: {e}"))?);
-        let from = root.join(relative);
-        if !from.is_file() {
-            continue; // deleted in the working tree
-        }
-        let to = scratch.join(relative);
-        if let Some(dir) = to.parent() {
-            fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        }
-        fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
-    }
-    Ok(())
-}
-
-/// Applies `control` to the tree at `dir`; its text must occur exactly once.
-fn apply(control: &Control, dir: &Path) -> Result {
+/// Applies `control` to the tree at `dir` and returns its file's text before, for
+/// [`scratch::restore`]. The control's text must occur in the file exactly once. A write that
+/// fails part-way leaves the file as the failed write left it: the run stops, and the next run's
+/// copy starts afresh (the review's R204-6).
+fn apply(control: &Control, dir: &Path) -> Result<Vec<(PathBuf, String)>> {
     let path = dir.join(control.file);
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let found = text.matches(control.from).count();
@@ -1860,7 +1897,8 @@ fn apply(control: &Control, dir: &Path) -> Result {
         ));
     }
     fs::write(&path, text.replace(control.from, control.to))
-        .map_err(|e| format!("{}: {e}", path.display()))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(vec![(path, text)])
 }
 
 /// Which proofs a run takes: all of them, one harness, one package's, or one CI job's. CI ran one
@@ -2055,24 +2093,41 @@ pub(crate) fn run(choice: Choice<'_>) -> Result {
     controls(&root, &chosen_controls)
 }
 
+/// Plants `control` in the tree at `dir`, runs `run`, and rewrites the planted file as it was on
+/// every return of `run`, before its result is used: its fresh time makes Cargo rebuild the
+/// package, and those above it, for the next control (TASKS item 204). If both `run` and the
+/// rewrite fail, the error names both (the review's R204-2 and R204-5).
+fn with_plant<T>(control: &Control, dir: &Path, run: impl FnOnce() -> Result<T>) -> Result<T> {
+    let before = apply(control, dir)?;
+    let result = run();
+    match (result, scratch::restore(&before)) {
+        (result, Ok(())) => result,
+        (Ok(_), Err(undo)) => Err(undo),
+        (Err(e), Err(undo)) => Err(format!("{e}\n  and the plant was not undone: {undo}")),
+    }
+}
+
 /// Runs each control `selection` chose, on the harnesses it chose for it.
 fn controls(root: &Path, chosen: &Controls) -> Result {
-    let scratch = target_dir().join("kani-scratch/tree");
+    let tree = target_dir().join("kani-scratch/tree");
     let target = target_dir().join("kani-scratch/target");
     let logs = target_dir().join("xtask/kani/controls");
+    // One copy a run, each file with a fresh time: no build left in the scratch's target, by this
+    // run or an earlier one, passes for one of this tree (TASKS item 204).
+    scratch::populate(root, &tree, "kani")?;
     let mut ran = 0;
     for (control, harnesses) in chosen {
         let control = *control;
         let package = package_of(control.file)?;
-        populate(root, &scratch)?;
-        apply(control, &scratch)?;
-        let output = cargo_kani(
-            &scratch,
-            Some(&target),
-            package,
-            harnesses,
-            &logs.join(format!("{}.log", control.name)),
-        )?;
+        let output = with_plant(control, &tree, || {
+            cargo_kani(
+                &tree,
+                Some(&target),
+                package,
+                harnesses,
+                &logs.join(format!("{}.log", control.name)),
+            )
+        })?;
         let report = parse_report(&output);
         let mut problems = Vec::new();
         for name in harnesses {
@@ -2664,6 +2719,80 @@ warning: trailing semicolon in macro used in expression position
         }
         // A longer identifier is not the word.
         assert!(cfg_problems("p.rs", "let kani_like = 1; let pekani = 2;\n", false).is_empty());
+    }
+
+    /// A control's plant, then its restore, leave its file as it was before, and newer than the
+    /// plant: Cargo rebuilds it for the next control (TASKS item 204).
+    #[test]
+    fn a_plant_is_restored_as_it_was() {
+        let dir = target_dir().join(format!("kani-apply-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        let file = dir.join("src/lib.rs");
+        let original = "fn f() -> u8 {\n    1\n}\n";
+        fs::write(&file, original).unwrap();
+        let control = Control {
+            name: "test",
+            file: "src/lib.rs",
+            from: "    1\n",
+            to: "    2\n",
+            harnesses: &[],
+            expect: &[],
+        };
+        let before = apply(&control, &dir).unwrap();
+        let planted = fs::read_to_string(&file).unwrap();
+        // The plant's time an hour back, so that no file system's clock gives the restore the
+        // same time (the review's R204-3).
+        fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+            .unwrap();
+        let planted_at = fs::metadata(&file).unwrap().modified().unwrap();
+        scratch::restore(&before).unwrap();
+        let restored = fs::read_to_string(&file).unwrap();
+        let newer = fs::metadata(&file).unwrap().modified().unwrap() > planted_at;
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(
+            (planted.as_str(), restored.as_str(), newer),
+            ("fn f() -> u8 {\n    2\n}\n", original, true)
+        );
+    }
+
+    /// A run that fails still has its plant undone, and its error is what `with_plant` gives
+    /// (the review's R204-2).
+    #[test]
+    fn a_failed_run_still_has_its_plant_undone() {
+        let dir = target_dir().join(format!("kani-failed-run-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        let file = dir.join("src/lib.rs");
+        let original = "fn f() -> u8 {\n    1\n}\n";
+        fs::write(&file, original).unwrap();
+        let control = Control {
+            name: "test",
+            file: "src/lib.rs",
+            from: "    1\n",
+            to: "    2\n",
+            harnesses: &[],
+            expect: &[],
+        };
+        let seen = std::cell::RefCell::new(String::new());
+        let result: Result<()> = with_plant(&control, &dir, || {
+            *seen.borrow_mut() = fs::read_to_string(&file).unwrap();
+            Err("the run failed".to_string())
+        });
+        let restored = fs::read_to_string(&file).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(
+            (result, seen.into_inner().as_str(), restored.as_str()),
+            (
+                Err("the run failed".to_string()),
+                "fn f() -> u8 {\n    2\n}\n",
+                original
+            )
+        );
     }
 
     #[test]
