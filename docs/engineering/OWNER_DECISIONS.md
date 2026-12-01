@@ -2312,6 +2312,19 @@ The coordinating session read those words as the first message of that session's
   5. **Reporting:** at the end of each working turn it lists to you every decision it made under this item. You can overturn any, and an overturned decision is recorded as overturned.
   6. **Ethics first:** P0 is never traded, records stay truthful, and AI authorship is stated.
 - **Your own answers already given stand:** "Yes, after green" for pull request 103 is unchanged.
+- **Merges to `main` (item 441), your answer the same day.** The Founder session asked you, and the coordinating session read your answer in its transcript:
+
+  | # | Question | Answer |
+  |---|---|---|
+  | 441, answered | May the Founder session give the word for merges to `main`, or does each still need yours? | **You may** |
+
+  - **What it settles:** item 440's part 1 lists a merge to `main` among what the Founder session decides, and its part 4(f) keeps the decisions you made in person, of which the word for each merge was one. Your answer puts merges under part 1.
+  - **What stays:**
+    - every check green at the exact head for a code or batch pull request, with the merge pinned to that commit;
+    - no automatic merge;
+    - item 430 for documents-only pull requests;
+    - each merge reported to you.
+  - An answer you already gave for a pull request stands as given (pull request 103).
 - **Where it is written:** this sheet, and the requirements README's list of items without rows.
 
 ### How the sessions work together (item 438), and branch protection on `main` (item 439): decided by the Founder session under item 440, 2026-12-01
