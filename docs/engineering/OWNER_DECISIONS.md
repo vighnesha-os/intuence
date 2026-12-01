@@ -2297,7 +2297,7 @@ The coordinating session read those words as the first message of that session's
 |---|---|---|
 | 440, your text | Does a Founder session decide on your behalf, with the CEO and CTO sessions reporting to it? | **Your instruction** above |
 
-- **Parts 1 and 2 are your words; parts 3 to 6 are limits the Founder session set on itself, which you confirmed the same day.** To its question "Do the limits I set on my own authority stand?" you answered "Yes, keep them". The coordinating session read that answer in the Founder session's transcript. You can change any of them.
+- **Parts 1 and 2 are your words; parts 3 to 6 are limits written by the Founder session, which you confirmed.** It asked "Do the limits I set on my own authority stand?", and you answered "Yes, keep them" (2026-12-01; read by the coordinating session in that session's transcript). You can change any of them.
   1. **What it decides:** what §1 reserves to you and you can hand over. That is ABI and format decisions, the acceptance of an ADR or amendment, a change inside approved scope, a runtime-dependency exception, and a merge to `main`.
   2. **Who reports:** the CEO and CTO sessions report to it. The coordinating session puts its numbered items to it, and it may ask any session.
   3. **How its decisions are recorded:** its rows say "decided by the Founder session under item 440", never "the owner". A reader can always tell your own answers from delegated ones.
