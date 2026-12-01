@@ -229,10 +229,11 @@ fn relocs() -> Vec<u8> {
 }
 
 /// A valid KRN image's sections: 0 MANIFEST, 1 SEGMENT RX (two data blocks, so a MERKLE), 2
-/// SEGMENT RW, 3 RELOCS, and the builder's 4 MERKLE.
+/// SEGMENT RW, 3 RELOCS, and the builder's 4 MERKLE. The RW segment's 1,020 file-backed bytes,
+/// `[8192, 9212)`, end mid-word, so a slot can cross their end (R6; errata A24).
 fn krn_parts_with(manifest_extra: &[(u64, cbor::Enc)]) -> Vec<Part> {
     let text = pattern(5000, 1);
-    let data = pattern(100, 2);
+    let data = pattern(1020, 2);
     let build_id = sha256(&[&text, &data]);
     vec![
         Part::plain(
@@ -931,9 +932,7 @@ fn standalone_block(edit: &dyn Fn(&mut Vec<(u64, cbor::Enc)>)) -> Vec<u8> {
 #[test]
 fn b_rules_standalone() {
     assert_ok(&standalone_block(&|_| {}), "sigblock");
-    // Two entries are fine outside a KRN (V2 is B6, which needs an image).
     let one = kernel_entry(&[3; 64]).encode();
-    assert_ok(&build::sig_block(&[one.clone(), one.clone()]), "sigblock");
     assert_refused(&build::sig_block(&[]), "sigblock", "sigblock", "B1");
     let nine: Vec<cbor::Enc> = (0..9).map(|_| one.clone()).collect();
     assert_refused(&build::sig_block(&nine), "sigblock", "sigblock", "B1");
@@ -964,9 +963,68 @@ fn b_rules_standalone() {
         p.remove(3);
     });
     assert_refused(&b, "sigblock", "sigblock", "B3");
-    // Keys from 1000 up are skipped.
-    let b = standalone_block(&|p| p.push((1000, cbor::text("later"))));
-    assert_ok(&b, "sigblock");
+}
+
+/// Errata A31 (owner item 406), in the entry's map: strict in v1, so a key of 1000 or above is
+/// refused, not skipped. Before TASKS item 191 such a key was skipped (B3, the registry's policy).
+#[test]
+fn b3_an_entry_holds_exactly_its_listed_keys() {
+    for key in [9, 999, 1000, 1001, 65_535, u64::MAX] {
+        let b = standalone_block(&|p| p.push((key, cbor::text("later"))));
+        assert_refused(&b, "sigblock", "sigblock", "B3");
+    }
+}
+
+/// Errata A31 (owner item 406), in the statement's map: strict in v1, as in the entry. Before
+/// TASKS item 191 a key of 1000 or above was skipped (B5).
+#[test]
+fn b5_a_statement_holds_exactly_its_listed_keys() {
+    for key in [7, 999, 1000, 1001, u64::MAX] {
+        let b = standalone_block(&|p| {
+            let e = kernel_entry(&[3; 64]);
+            p[4].1 = cbor::map(&[
+                (0, cbor::uint(1)),
+                (1, cbor::uint(6)),
+                (2, cbor::bytes(&e.content_digest)),
+                (3, cbor::text(&e.id)),
+                (4, cbor::text(&e.version)),
+                (5, cbor::uint(4)),
+                (6, cbor::uint(1)),
+                (key, cbor::uint(1)),
+            ]);
+        });
+        assert_refused(&b, "sigblock", "sigblock", "B5");
+    }
+}
+
+/// Errata A29 (owner item 404, an addition): no two entries of a block share both role and key
+/// ID (B8). Before TASKS item 191 two such entries were accepted outside a KRN image.
+#[test]
+fn b8_no_two_entries_share_role_and_key_id() {
+    let entry = |role: u64, key: u8| {
+        let mut e = kernel_entry(&[3; 64]);
+        e.role = role;
+        e.key_id = [key; 32];
+        e.encode()
+    };
+    let refused = |entries: &[cbor::Enc]| {
+        assert_refused(&build::sig_block(entries), "sigblock", "sigblock", "B8");
+    };
+    refused(&[entry(4, 9), entry(4, 9)]);
+    refused(&[entry(4, 9), entry(5, 9), entry(4, 9)]);
+    refused(&vec![entry(4, 9); 8]);
+    // The same key in another role, and another key in the same role, are other entries.
+    assert_ok(&build::sig_block(&[entry(4, 9), entry(5, 9)]), "sigblock");
+    assert_ok(&build::sig_block(&[entry(4, 9), entry(4, 8)]), "sigblock");
+    // B1's upper end, with eight different entries.
+    let eight: Vec<cbor::Enc> = (0..8).map(|k| entry(4, k)).collect();
+    assert_ok(&build::sig_block(&eight), "sigblock");
+    // B8 comes before B6: a KRN block holding two copies of origin-kernel's entry is refused as
+    // copies, not as a KRN block with more than one entry.
+    let sign =
+        |d: &[u8; 64]| build::sig_block(&[kernel_entry(d).encode(), kernel_entry(d).encode()]);
+    let f = build::image(profile::KRN, &krn_parts_with(&[]), Some(&sign));
+    assert_refused(&f, "image", "sigblock", "B8");
 }
 
 // The manifest (§5; the key registry; R4, R5; G1).
@@ -1077,6 +1135,39 @@ fn krn_manifest_schema() {
         )
         .contains(" shstk=0 ")
     );
+}
+
+/// Errata A32 (owner item 407): `boot_info_abi`'s `major` and `minor` are each a u16. Before
+/// TASKS item 191 any unsigned integer was accepted.
+#[test]
+fn a32_boot_info_abi_parts_are_u16() {
+    let parts = krn_parts_with(&[]);
+    let build_id = sha256(&[&parts[1].stored, &parts[2].stored]);
+    let with_abi = |major: u64, minor: u64| {
+        krn_with_manifest(
+            cbor::map(&[
+                (0, cbor::uint(1)),
+                (1, cbor::bytes(&build_id)),
+                (2, toolchain()),
+                (3, cbor::uint(0)),
+                (
+                    4,
+                    cbor::map(&[(0, cbor::boolean(true)), (1, cbor::boolean(false))]),
+                ),
+                (5, cbor::uint(16)),
+                (24, cbor::array(&[cbor::uint(major), cbor::uint(minor)])),
+            ])
+            .0,
+        )
+    };
+    let v = assert_ok(&with_abi(65_535, 65_535), "image");
+    assert!(
+        line(&v, "manifest").ends_with(" boot_info_abi=65535,65535"),
+        "{v}"
+    );
+    for (major, minor) in [(65_536, 8), (0, 65_536), (u64::MAX, 0), (0, u64::MAX)] {
+        assert_refused(&with_abi(major, minor), "image", "manifest", "M");
+    }
 }
 
 #[test]
@@ -1265,15 +1356,10 @@ fn relocs_rules() {
     assert_refused(&krn_with_relocs(&[0b11], &[]), "image", "relocs", "R2");
     assert_refused(&krn_with_relocs(&[8196], &[]), "image", "relocs", "R3");
     assert_refused(&krn_with_relocs(&[8192, 1], &[]), "image", "relocs", "R5");
-    // An address a bitmap could have reached is not the greedy encoding.
+    // After a bitmap, an address the next bitmap could have reached is not the greedy encoding:
+    // the bitmap leaves the base at 8200 + 8 × 63 = 8704.
     assert_refused(
-        &krn_with_relocs(&[8192, 8200], &[]),
-        "image",
-        "relocs",
-        "R5",
-    );
-    assert_refused(
-        &krn_with_relocs(&[8192, 8192 + 8 + 62 * 8], &[]),
+        &krn_with_relocs(&[8192, 1 | 1 << 1, 8712], &[]),
         "image",
         "relocs",
         "R5",
@@ -1286,14 +1372,58 @@ fn relocs_rules() {
         "relocs",
         "R4",
     );
-    // Targets only in a writable segment's memory (R6).
+    // Targets only in a writable segment (R6).
     assert_refused(&krn_with_relocs(&[16], &[]), "image", "relocs", "R6");
     assert_refused(&krn_with_relocs(&[12288 - 4], &[]), "image", "relocs", "R3");
     assert_refused(&krn_with_relocs(&[12288], &[]), "image", "relocs", "R6");
-    assert_ok(&krn_with_relocs(&[12288 - 8], &[]), "image");
     // The last bit of a bitmap is slot base + 8 × 62.
     let v = assert_ok(&krn_with_relocs(&[8192, 1 | 1 << 63], &[]), "image");
     assert!(line(&v, "relocs").starts_with("relocs ok slots=2 "));
+}
+
+/// P7's greedy encoding, as ruled for TASKS item 191 (Q2): after an address word too, an address
+/// a bitmap could have reached is refused (R5). The literal reading of A24's example, "the previous
+/// bitmap", would accept these. Before TASKS item 191 the first two were asserted in
+/// `relocs_rules`.
+#[test]
+fn r5_an_address_after_an_address_within_a_bitmaps_reach() {
+    for words in [
+        [8192, 8200],
+        [8192, 8192 + 8 + 62 * 8],
+        [8192, 8192 + 8 + 30 * 8],
+    ] {
+        assert_refused(&krn_with_relocs(&words, &[]), "image", "relocs", "R5");
+    }
+    assert_ok(&krn_with_relocs(&[8192, 8192 + 8 + 63 * 8], &[]), "image");
+}
+
+/// Errata A24 (owner item 400): a slot's eight bytes lie in a writable SEGMENT's file-backed
+/// bytes, `[8192, 9212)` here, never in its zero-filled tail up to `mem_size` (R6). Before TASKS
+/// item 191 the tail was allowed, and `relocs_rules` accepted the slot 12280.
+#[test]
+fn r6_a_slot_lies_in_the_file_backed_bytes() {
+    assert_ok(&krn_with_relocs(&[9200], &[]), "image");
+    for slot in [9208, 9216, 12288 - 8] {
+        assert_refused(&krn_with_relocs(&[slot], &[]), "image", "relocs", "R6");
+    }
+    // An RW segment with RELRO is writable too.
+    let mut parts = krn_parts_with(&[]);
+    parts[2].flags |= flag::RELRO;
+    parts[3] = Part::plain(kind::RELOCS, 9200u64.to_le_bytes().to_vec());
+    assert_ok(&build::image(profile::KRN, &parts, None), "image");
+    // With 1,024 file-backed bytes, `[8192, 9216)`, the last word's slot ends exactly at their
+    // end, and is accepted; the next is in the tail.
+    let mut parts = krn_parts_with(&[]);
+    parts[2] = Part::segment(flag::READ | flag::WRITE, pattern(1024, 2), 8192, 4096);
+    let build_id = sha256(&[&parts[1].stored, &parts[2].stored]);
+    parts[0] = Part::plain(kind::MANIFEST, krn_manifest_with(&build_id, 16, &[]));
+    let with_slot = |slot: u64| {
+        let mut p = parts.clone();
+        p[3] = Part::plain(kind::RELOCS, slot.to_le_bytes().to_vec());
+        build::image(profile::KRN, &p, None)
+    };
+    assert_ok(&with_slot(9208), "image");
+    assert_refused(&with_slot(9216), "image", "relocs", "R6");
 }
 
 // Robustness: nothing panics on any prefix of an image, or on any single-bit flip of its header,

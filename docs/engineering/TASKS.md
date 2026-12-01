@@ -1116,6 +1116,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **How it lands:** the script runs once on `main`. Each open branch runs it on itself before it lands, so its conflicts are mechanical (part 15).
     - **Gates:** the full `cargo xtask check`, `boot-test`, `boot-matrix`, `reproducible-compare` against a fresh build, and CI's Kani jobs.
     - **First:** a contract. It lists every kind of occurrence with its count, the script's rules and allowlist, and the order of the pull requests.
+    - **2026-12-01, owner items 431 to 434:** the name changes again after a trademark search. The run for ORIGINS was pull request 99, which passed its gates on the Mac and was closed unmerged (433). The rename runs once, after a trademark lawyer's check and the owner's word (432), with this item's tool re-pointed. Batch 13 lands before it, without the run (434). The tool's commits are kept on `claude/b13-lane-c-t215`.
 
 216. **QEMU's ACPI tables through the AML oracle (TASKS item 162's step (b); owner item 378; row A19-A3). Numbered by the coordinating session on 2026-11-30; lane D, batch 13.**
     - **Why:** TASKS item 162's line names two kinds of input, the original encoder's definition blocks and QEMU's tables. The coordinating session ruled the tables a second step with a contract of its own, once the first had landed. Item 162 compares the encoder's blocks only.
@@ -1125,6 +1126,22 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - Every disagreement is resolved from ACPI 6.6 and listed in the ledger.
     - **First:** a contract. It says which file gives the DSDT's address, how the tables leave QEMU, and how the oracle's Timer list and left-out evaluations apply to tables that are not the project's own.
 
+217. **The document gate reads a different set of files in a plain copy than in a checkout (TASKS item 215's hand-over). Numbered by the coordinating session on 2026-11-30; the tools lane.**
+    - **Why:** in a checkout the gate's lister reads git's tracked files, `.github/` and `.cargo/` among them, and the branch's history. In a plain copy it walks the tree, skipping hidden directories, `target/` and `specifications/`, with no history, and still says that every file in the tree was read.
+    - **What:** one set in both, or a message that says which set was read; a test of each.
+
+218. **No known-answer test pins an interface identifier (the independent review of TASKS item 215's run, F12; OIDL §7.7). Numbered by the coordinating session on 2026-11-30; the tools lane.**
+    - **Why:** an interface's identifier is derived from a fixed label and its name. A change to the label or to the derivation changes every identifier, and no test holds one known value.
+    - **What:** a known-answer test with one identifier computed independently, and a planted change to the label that the test catches.
+
+219. **No planted fault exercises the generator's processor label (the same review, F13; ADR-0016). Numbered by the coordinating session on 2026-11-30; the tools lane.**
+    - **Why:** `tools/plant_faults.py` plants a change to the root's label, which the tests catch. Nothing shows that they catch a change to `PROCESSOR_LABEL`.
+    - **What:** that plant, with its control caught.
+
+220. **`cargo_kani` neither waits for nor kills its child when reading the child's output fails (TASKS item 204's hand-over). Numbered by the coordinating session on 2026-12-01; the Kani lane.**
+    - **Why:** on that path the child is neither waited for nor killed, so it can go on running after the run that started it has returned.
+    - **What:** wait for or kill the child on that path, with a test that forces the read to fail.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
@@ -1132,7 +1149,7 @@ Every design decision was finalised on 2026-11-07, under the owner's instruction
 | # | Decision | Blocks |
 |---|---|---|
 | — | The owner cannot buy machines for now. The steps that need the owner (sign-ups and small rentals) are in `docs/research/2026-11-09-testing-without-buying-hardware.md`; ADR-0009's choices (#2, then #5 once its serial option is confirmed, H5) stand for when that changes | The first physical boot (§74) |
-| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15) | The first public release (§76) |
+| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange | The first public release (§76); the rename (item 432) |
 | 78 | An organisation that can hold an EV certificate and pass Microsoft's annual audit | The Microsoft-signed first stage (ADR-0002 Amendment 1) |
 | 106 | Read revision 7.4's wording, and say whether the records pull request may merge | CLAUDE.md 7.4, ADR-0014, ADR-0015 and items 71–123 reaching `main` |
 | 122 | Confirm ADR-0009's text, which was delegated and not reviewed, and ADR-0007's two additions marked "for the owner's review" | Their acceptance being the owner's own (§18) |
@@ -11142,6 +11159,129 @@ The reviewer was unsure of the job's time, given above, and whether Kani reports
 - **CI** has not run it.
 - **No person has reviewed it.**
 
+### 191. The second parser follows owner items 400, 404, 406 and 407 (ONBF errata A24, A29, A31 and A32; TASKS item 164)
+
+Built by batch 13's lane D, the session that wrote `onbf-second`, on `claude/b13-lane-d-t191`. It was cut at `a7e705f072b59b1b7da8a0d8bec29f3535e45319`, batch 12's merge (PR 90). Before it lands, the branch runs TASKS item 215's rename script on itself (item 424, part 15).
+
+**The contract and its rulings,** both in the coordination notes:
+- the contract, `t191-contract.md`, Q1 to Q11;
+- the coordinating session's rulings, `t191-rulings.md`, 2026-11-30.
+
+**What changed in `onbf-second`.**
+- **R6 (A24, owner item 400).** A relocation slot's eight bytes lie in a writable SEGMENT's file-backed bytes, `[mem_offset, mem_offset + content_size)`, as A4 reads `entry`. A slot in the zero-filled tail up to `mem_size`, or one crossing `content_size`, is refused. The label is still `R6`.
+- **R5 (A24 with P7; Q2; owner item 426).** Unchanged in code. As ruled from P7, an address word below the running base plus 63 slots is refused after an address word and after a bitmap word alike. Item 426, accepted on 2026-11-30, words A24's example so. Its errata row reaches this branch when it takes `main`.
+- **B8, new (A29, owner item 404, an addition).** No two entries of a block share both `role` and `key_id`. It is checked after B2 to B5 and before B6. The contract named it B7, but `VERDICT.md`'s B7 already says that no signature is verified, so it is B8.
+- **B3 and B5 (A31, owner item 406).** An entry's map and its statement's hold exactly their listed keys, 1000 and above included. This is `Fields::exact` in `ocbor.rs`. Manifests' maps keep `Fields::check`, which skips keys of 1000 and up (A9).
+- **KRN key 24 (A32, owner item 407).** `boot_info_abi`'s `major` and `minor` are each at most 65,535, refused as `M`. The rendered line is unchanged.
+
+**The shape.** The exposure of TASKS item 163 (a `sed` range in xtask's `main.rs` that began inside `tampered()`) is cited in the contract. 191 keeps `onbf-second`'s shape: four checks inside functions that existed, with no new type, iterator or enum, and no change to how stages are driven.
+
+**Tests.** 51 host tests in `onbf-second`, against 45 at TASKS item 164. Each changed rule has a test of its own, so that each control fails exactly one.
+- New:
+  - `r6_a_slot_lies_in_the_file_backed_bytes`;
+  - `r5_an_address_after_an_address_within_a_bitmaps_reach` (Q7's addition);
+  - `b3_an_entry_holds_exactly_its_listed_keys`;
+  - `b5_a_statement_holds_exactly_its_listed_keys`;
+  - `b8_no_two_entries_share_role_and_key_id`;
+  - `a32_boot_info_abi_parts_are_u16`.
+- **Flipped, with the reading each asserted before:**
+  - `b_rules_standalone` asserted that two identical entries were accepted outside a KRN image (A29's old reading), and that an entry's key 1000 was skipped (A31's). Both assertions moved, flipped, into the B8 and B3 tests.
+  - `relocs_rules` accepted the slot 12280, in the RW segment's tail (A24's old R6). That case is now refused in the R6 test.
+  - `relocs_rules` also asserted R5 for an address after an address, `[8192, 8200]` and `[8192, 8696]`. Those moved into the R5 test, so that C6 fails one test. `relocs_rules` gained R5's case after a bitmap, `[8192, 0b11, 8712]`.
+- **The test image's RW segment** grew from 100 to 1,020 bytes. Its file-backed end, 9212, falls mid-word, so a slot can cross it. The R6 test also builds a 1,024-byte segment, where the slot 9208 ends exactly at the end and is accepted.
+
+**The comparison.**
+- **New probes:**
+  - `a32-boot-info-abi-max` (65,535 twice), `-major-65536` and `-minor-65536`;
+  - `a24-relocs-last-word` (9208 on the 1,024-byte segment);
+  - `eight-different-entries`, since eight copies of one entry are now copies.
+- **Causes removed:** D164-4, D164-6 and D164-7 leave `known-disagreements`. The comments on D164-2 and D164-3 say that A24 decided that P5 and P7 bind readers.
+- **Fast form** (`cargo xtask onbf-nversion`, in the gates turn): agreed. 268,431 inputs (build 5, corpus 144, made 60, seeds 32, sweep 268,190) in 13.5 s. 545 disagreements, every one under the nine causes still listed.
+- **Full form** (`--full`): agreed. 2,861,435 inputs in 382.2 s. 102,745 disagreements, every one listed. Peak memory was not measured this time.
+- **`--self`:** agreed, 234,152 inputs in 3.9 s.
+- **No valid count at the base.** A fast run at `a7e705f0`, meant to give the counts before this item, is void.
+  - Its tree came from `git archive`, whose files carry the commit's mtimes. It shared a target directory with the earlier turn's build of this branch, so cargo reused this branch's `onbf-second` for it.
+  - It reported D164-4, D164-6 and D164-7 as no longer occurring, which only this branch's parser does.
+  - It was not repeated. The counts before this item are TASKS item 164's: D164-4 at 4 inputs fast and 598 full, D164-6 at 136 and 136, D164-7 at 46 and 46.
+  - The controls ran in another copy, made with `rsync`, which keeps the tip's mtimes, and each plant rewrote its file. Their logs show `onbf-second` compiled from that copy and the tip's comparator ("made 60").
+- **A32:** the first side refuses 65,536 too, as C5's run shows. So A32 adds no disagreement.
+
+**Controls.** Each is a plant in a scratch copy of the tip, never committed. Each was built and passed Clippy in an earlier turn (turn A), then ran in the gates turn. Each host run had exactly one failed test, named by full path.
+- **C1, R6 back to `mem_size`:**
+  - host: 51 tests, and only `tests::r6_a_slot_lies_in_the_file_backed_bytes` failed;
+  - fast form: failed, with 4 disagreements not listed, all on `made/a24-relocs-in-bss` (first refused, second accepted).
+- **C2, the entry's map back to skipping keys ≥ 1000:**
+  - host: only `tests::b3_an_entry_holds_exactly_its_listed_keys` failed;
+  - fast form: failed, with 70 not listed. The 20 the report shows all name `signed:entry-extension-key-1000`.
+- **C3, the statement's map back to skipping:**
+  - host: only `tests::b5_a_statement_holds_exactly_its_listed_keys` failed;
+  - fast form: failed, with 70 not listed. The 20 shown all name `signed:statement-extension-key-1000`.
+- **C4, B8 never refusing:**
+  - host: only `tests::b8_no_two_entries_share_role_and_key_id` failed;
+  - fast form: failed, with 46 not listed. The 20 shown name `signed:two-entries` and `signed:eight-entries`.
+- **C5, A32's limit widened to a u32's:**
+  - host: only `tests::a32_boot_info_abi_parts_are_u16` failed;
+  - fast form: failed, with 10 not listed, all on the `a32-boot-info-abi-major-65536` and `-minor-65536` images. So the first side refuses 65,536 too.
+- **C6, R5's reach checked only after a bitmap word (Q8's addition):**
+  - host: only `tests::r5_an_address_after_an_address_within_a_bitmaps_reach` failed;
+  - fast form: agreed, with D164-3 falling from 8 inputs to 4. The comparator does reach the path (`a24-relocs-not-greedy`, `[8192, 8200]`), but the first side accepts those inputs today (D164-3), so the comparison cannot see C6. The host test carries it.
+- **After the plants were removed,** the copy's 51 tests passed.
+
+**Records.**
+- **`READINGS.md`:**
+  - Its status states the errata table as it stands: A1–A13, A21, A22, A24, A25 and A27–A32, decided by items 385 to 407. A14–A20, A23 and A26 the errata record as already settled, by the clause each names, and they were not put to the owner.
+  - The A24 and A29 rows give the decisions.
+  - New rows A31 and A32 are marked as coming from the coordinating session's review of the production code.
+  - A sentence lists the four decisions that differ from the reading first applied.
+- **`VERDICT.md`:**
+  - B3, B5, B8, R5's note, R6 and KRN's key 24 cite their items.
+  - The version row is amended, the readings pointer is "A1 to A32", and §8 and A1's note say the readings were decided.
+- **The signature encodings' "Follows" row** (`ONBF-signature-encoding.md`, K1–K4) is not changed. It is read beside errata A31, which governs there, as the errata govern beside every section they correct (ruling of 2026-11-30).
+- **Requirements rows:** none changes. The rows that name the comparison cite none of D164-4, D164-6 or D164-7, nor A24, A29, A31 or A32.
+
+**Review.** One independent AI reviewer read the diff before the first commit. It was given the code, the errata rows (A24, A29, A31 and A32, with P5 and P7), the probes and the records, and not the session's conclusions. It found nothing blocking: 2 should-fix and 6 nits.
+1. **Should-fix:** no accepted slot ended exactly at the file-backed end. Fixed, by a test case and a probe.
+2. **Should-fix:** `READINGS.md` said that two decisions differed from the reading applied; it is four. Fixed.
+3. **Nit:** `VERDICT.md`'s header still said "A1 to A30", and its version row was unchanged. Fixed.
+4. **Nit:** §8 said that the owner decided every reading. Fixed: the nine the errata record as already settled are named.
+5. **Nit:** after a bitmap, R4 labels an address that lies forward but inside the bitmap's window (`[8192, 0b11, 8216]`), which A24 counts as P7's case.
+   - Not changed: it predates this item, VERDICT's R4 defines it so, and the outcome is the same refusal.
+   - Relabelling would move inputs between D164-2 and D164-3, which the first side's item removes.
+   - A remark for the coordinating session.
+6. **Nit:** the comments on D164-2 and D164-3 still called A24 a reading. Fixed for those two. The other causes' comments are the coordinating session's triage.
+7. **Nit:** no test pinned B8 before B6. Fixed: a KRN image whose block holds two copies of origin-kernel's entry is refused as B8.
+8. **Nit:** a sweep comment did not hold for KRN bases. Fixed.
+- **No person has reviewed it.**
+
+**Gates.**
+- **The quick gates,** on the tree committed as `666f24612185f5dd16e0da07912b571c67154a44`, all rc 0: `cargo fmt --all --check`, `document-gate`, `requirements-gate`, `provenance-gate`, `progress-gate`, `roadmap-gate` and `host-tools-gate`.
+- **Turn A,** a development turn on the same code, 2026-11-30, 13:31:47Z to 13:33:29Z. The tests, Clippy and the fast form passed, and each plant was built and passed Clippy (ruling Q8).
+- **Turn B,** the gates turn, one exclusive turn at `666f24612185f5dd16e0da07912b571c67154a44`, 2026-11-30, 13:53:35Z to 14:20:24Z. Every step's rc was read, and the turn would have stopped at the first unexpected one.
+  - `onbf-second`'s 51 tests and the comparator's tests: rc 0.
+  - Clippy on both, with `-D warnings`: rc 0.
+  - The fast form, the full form and `--self`: rc 0, as above.
+  - The controls C1 to C6: as above.
+  - `cargo xtask check`: rc 0, in 1,089 s.
+  - `target/xtask/failed-boots` was absent.
+- **No `boot-test`:** no kernel, loader or boot-runner code changed (ruling Q10).
+- **The records' commit** (documents only): `cargo fmt --all --check`, and the document, requirements, provenance, progress and roadmap gates passed after `cargo xtask progress`. `failed-boots` was absent.
+
+**The clean room** of TASKS item 164 held.
+- Nothing under `tests/onbf-nversion/first/`, nor `onbf-format`, `onbf-pack`, `onbf-sign`, `onbf-verify`, `onbf-merkle` or `security/crypto`'s hash and signature code was opened.
+- No image-reading kernel or loader file was opened, and no ONBF fuzz target.
+- None of the `### 143.`, `### 144.` or `### 159.` entries was opened, nor the first side's rows or entries.
+- No coverage output was read, and nothing of xtask's `main.rs`.
+- Of `SOURCE_PROVENANCE.md`'s table, only `onbf-second`'s and `onbf-nversion`'s rows were read; the requirements rows only by position.
+- The comparison's output shows the first side's verdicts as data, as in TASKS item 164. The reviewer worked under the same rules.
+
+**Limits.**
+- **C6 cannot be seen by the comparison yet.** The first side accepts what R5 refuses after an address (D164-3). Under C6, D164-3 fell from 8 inputs to 4, and the run agreed. The host test carries it until the first side's item for D164-3 lands.
+- **D164-1, D164-2, D164-3, D164-5 and D164-8 to D164-12 stay listed,** for the first side's items. ONBF §13 item 6 is met only once `known-disagreements` is empty.
+- **What TASKS item 164 listed as not compared is still not compared:** U1, U2 and U3.
+
+**Follow-ups,** for the coordinating session to number or drop:
+- **R4's label** after a bitmap (the review's finding 5). It can be relabelled once D164-2 and D164-3 are gone.
+
 ### 221. Delivery's pulled crossing under KVM: required once in a run (TASKS item 98's ruling T1-5; owner item 437; ADR-0013 R1 (b); ADR-0020 S7)
 
 Built by lane A on `claude/b14-lane-a-t221`, cut from `baa318cb` (batch 13 with lane B's Kani stack) on 2026-12-01.
@@ -11205,4 +11345,3 @@ Built by lane A on `claude/b14-lane-a-t221`, cut from `baa318cb` (batch 13 with 
 | Security invariants | Unchanged: no kernel code changes |
 | Performance constraints | None in the kernel. One file line a KVM boot |
 | Acceptance | The gates under TCG; T221-1 to T221-4; C221-1 and C221-2 caught; CI's real-processor jobs pass on the landing branch (open). No person has reviewed it |
-
