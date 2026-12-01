@@ -168,6 +168,7 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 419, 420 | none | What the public index publishes and when: each records pull request proposes the additions to `files.json`, source and documents only, and one catch-up pull request after batch 12. A rule of publication, which no statement of the directive or decision of an ADR carries. |
 | 431–436 | none | The product's name changes again after a trademark search: a chosen name subject to a lawyer's check, kept out of the repository until it is filed; the rename after the lawyer, with pull request 99 closed; `main` unfrozen for batch 13; how the name is written. Decisions of naming and process. CLAUDE.md's header carries the name, and changes with the rename's revision (item 432). |
 | 437 | none | Under KVM, a boot may pass when delivery's pulled phase saw no crossing, while each `boot-matrix` run still needs one (TASKS item 221). A rule of a test runner, which ADR-0013's delivery row and ADR-0020's note of 2026-11-25 describe and no requirement row carries. |
+| 438, 439, 440 | none | How the sessions work together, with a Founder session deciding on the owner's behalf within limits it set itself (440, the owner's instruction; 438 and 439 decided by the Founder session under it); branch protection on `main`, the owner's setting, with `check` the one required check. Rules of process and a repository setting, which no statement of the directive or decision of an ADR carries. |
 
 ## Scope changes
 

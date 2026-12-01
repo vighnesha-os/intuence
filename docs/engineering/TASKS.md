@@ -1150,6 +1150,30 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Why:** `run_models` (Loom), `run_step`, `Gh::run` and `run_scenario` can return without waiting for or stopping a child on some failure paths.
     - **What:** TASKS item 220's guard where it fits, with a test for each.
 
+223. **`docs/STATUS.md` brought up to date (the CEO session's list of 2026-11-26, item 5). Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
+    - **What:** its header and Branch row from `main` as it stands, every claim from the repository.
+
+224. **Similarity checks beyond AML B5, the IOMMU code first, and the missing reference licence notices (CLAUDE.md §3, §6; the CEO session's list, item 8). Numbered by the coordinating session on 2026-12-01.**
+    - **First:** a contract that lists each module whose provenance names consulted references, the tool and the method, and what a person signs. The sign-off is the owner's in person (item 440, part 4(c)).
+
+225. **A first human reviewer's entry point. Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
+    - **What:** what to read first (the files that may hold `unsafe`, the boot path, one driver), a clean-checkout build and QEMU boot in one sitting, and where findings go. It says plainly that no person has reviewed anything yet.
+
+226. **The first in-scope machine's bring-up checklist (roadmap exit test M1-5). Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
+    - **What:** what a first boot must capture, built from ROADMAP's "Before a first boot on a machine in scope" and the eight rental records. No rental or purchase.
+
+227. **The performance trends' date (`PERFORMANCE_BUDGETS.md`). Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
+    - **What:** a dated line saying the figures are CI run 43131676181's (2026-11-12). They are refreshed only where a current run prints the same figures.
+
+228. **README names where "Framekernel" comes from. Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
+    - **What:** credit to Asterinas's published framekernel design, from its public papers or documentation. No Asterinas source is read (CLAUDE.md §3).
+
+229. **One summary job as the required check on `main` (item 439, part 3(c)). Numbered by the coordinating session on 2026-12-01; the tools lane.**
+    - **What:** a job that passes for a documents-only pull request when `check` passes, and for any other only when every job has passed. It becomes the one required check, so item 430's rule and "every job green for code" are both enforced by GitHub.
+
+230. **The fewest tasks from `main` to a signed `.ose` started by the kernel's own loader in ring 3, and to ORIGINS UI's first pixels under QEMU (the Founder session's direction of 2026-12-01). Numbered by the coordinating session on 2026-12-01; the CTO session's first report to the Founder session.**
+    - **What:** each task named with the files and rows it was read from, and each estimate given as an estimate.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
