@@ -9183,6 +9183,7 @@ No person has reviewed it.
 - **The mark is read after the tick's delivery and its periodic pull,** so the offset counts from a little after the tick began.
 - **Each wake-up's kick being the first of its tick** rests on the scheduler's rules read from the code: `pull::kick`'s condition, the rate, and that the case's idle processors make no remote wake-up. The case's check confirms it at every boot.
 - **The verdict does not see the phase.** `elsewhere >= 1` passes where most wake-ups are lost to the waker's tick, as C207-1 showed. TASKS item 213 asks whether it should.
+  - **Note of 2026-11-30 (TASKS item 213): it sees the placement.** Since item 213 the case also fails if any wake-up's recorded offset lies outside a tenth to a half of a period after the waker's processor's tick, compared in that processor's TSC ticks against a window of the verdict's own (V1). C213-1 and C213-2, C207-1's and C207-2's plants on that tip, were caught at every boot of three. The outcome is unchanged, and the moment from the reading to the wake-up is reported, judged by nothing (`### 213.`).
 - **QEMU's software processor only.** Only CI shows KVM.
 
 | Field | |
@@ -9419,6 +9420,121 @@ No person has reviewed it.
 | Security invariants | Unchanged: nothing in the kernel changes |
 | Performance constraints | The busy path's cost measured: static counts and both B1s |
 | Acceptance | The figures on the ruled machines, each labelled by its own boot; the coordinating session's ruling: neither way, the clearing dropped, the item closed. Met. No person has reviewed it |
+
+### 213. Whether the kick case's verdict sees the phase (TASKS item 207's controls C207-1 and C207-2; ADR-0020 S7.2, S11; ADR-0013 R1 (b))
+
+Built by lane A of batch 13 on `claude/b13-lane-a-t213`, cut from `main` at `a7e705f0`, on 2026-11-30. The coordinating session ruled (`t213-rulings.md` in the coordination notes):
+- the contract (`t213-contract.md`), Q1 to Q7;
+- the independent review's answers, all accepted, with two refinements of its own;
+- the turn at `9af5bf73`, accepted, with what this entry must say.
+
+No person has reviewed it.
+
+**Why.** TASKS item 207 places each of "load balancing"'s kick-case wake-ups between a tenth and a half of a period after the waker's own processor's tick. Its controls C207-1 and C207-2 planted the wake-ups 20 µs before that tick and reached their path, yet the case's verdict, `elsewhere >= 1`, passed in all six boots. So the verdict did not see where the proof placed its wake-ups: a waker at the wrong phase, the very fault item 207 fixed, passed it.
+
+**The evidence the contract read** (nothing new was run for it):
+- **CI's real processors** at batch 12's final head `c0018e30` (run 46401902067): two jobs of four processors, 38 kick lines each.
+  - The offsets ran 1,000 to 1,147 µs (AMD EPYC 9V45) and 1,000 to 1,128 µs (Intel Xeon 6975P-C).
+  - Every line had 8 of 8 wakees elsewhere and no kick at a tick.
+- **QEMU's software processor** at `0e519f04` (TASKS item 208's turn): 376 offsets from 1,000 to 1,784 µs. The 1,784 was one wake-up in one console boot.
+- **What the spread is.** Once the tick has come, the waker reads every hundredth of a period. An offset above 1,100 µs is how long the waker was held between two of those readings: the waker's own timing, not the kernel's behaviour.
+
+**What was built** (`935d2b03`; the review's answers in `9af5bf73`).
+- **`framekernel/src/balance_proof/phase.rs`,** a file that imports nothing. It is included by `#[path]` in the proof and in a `#[cfg(test)]` module of the library, `balance_proof_phase`, so the host tests compile it as the kernel does (Q4). It holds:
+  - the waker's window: `waker_window`, with `AFTER_TICK` and `AT_MOST`, moved there from the proof. Its least is at least one tick (R213-4);
+  - the verdict's own window: `verdict_window`, with constants of its own, `FROM` and `TO`, and `placed`. Both are in TSC ticks of the waker's processor, both bounds are included, and 0 is never inside (Q1).
+- **V1, judged.** The kick case also fails if any wake-up's recorded offset from its waker's processor's latest tick lies outside a tenth to a half of a period.
+  - **The comparison** is in TSC ticks, as the waker's own `since >= after` compares. A bound converted to µs and rounded could refuse a correct wake-up at exactly a tenth of a period, and every CI line's smallest offset sits on that edge (Q1).
+  - **The verdict's period** is its own, `tsc_hz / timer::HZ`, not the waker's `shared.tick` (R213-9).
+  - **`all_ran`** is read before the offsets (R213-6).
+  - **A refusal** names each offset outside the window, in µs and in ticks, with the window in ticks and the bound crossed: "before a tenth of a period", "past half a period", or "with no reading" (R213-7).
+- **Why V1 cannot fail a correct kernel (R1 (b); Q1).** It checks the case's own precondition: where the proof placed each wake-up, a decision of its own code.
+  - A correct waker records only offsets inside its own window, and a host test shows that window lies inside the verdict's. So a correct kernel cannot fail V1, whatever the machine's timing.
+  - A window drawn from the spread would instead judge how long the waker was held. TCG's 1,784 µs on a correct kernel would have failed it.
+- **V2, reported and judged by nothing (Q2).** After each wake-up the waker reads its processor's counter again. The line gives:
+  - the largest offset at a wake-up's end from the recorded tick;
+  - how many wake-ups ended past half a period;
+  - how many ended a period or more after the recorded tick.
+  - **V2's readings take no lock,** so the report does not touch the kick it reports on (R213-1). Each is `here_and_now()`, read with interrupts off; the waker is pinned, so both readings are one counter.
+  - **Its figures** are read after the waker has ended (R213-2).
+- **The limit (Q2).** V1 checks the reading before the wake. Nothing bounds the moment after the reading, from it to the wake-up: V2 reports it. If V2 ever shows a wake-up ending past half a period on a real processor, that is a finding for the coordinating session, not a retry.
+- **V3, unchanged (Q3).** The outcome stays `elsewhere >= 1` with `kicked == local`. "Elsewhere" and "kicks at ticks" stay printed. A tightened outcome would demand that the kicked processor run its wakee within a time, which R1 (b) refuses.
+- **The host tests,** four:
+  - `the_wakers_window_lies_inside_the_verdicts`: every TSC frequency from 100 MHz to 10 GHz in steps of 999,983 Hz, and six named ones. Each period is computed with the kernel's own integer expression, `tsc_hz / HZ`, for the waker and for the verdict, so rounding is tested where it happens. Also every period of 2 to 40 ticks, where the waker's least is never 0;
+  - `the_lower_bound_is_inclusive_and_one_tick_below_is_refused`;
+  - `the_upper_bound_is_inclusive_and_one_tick_above_is_refused`;
+  - `an_offset_of_zero_is_refused`: periods 0 to 40 and every swept one.
+- **No kernel path changes.** `lib.rs` gains only the `#[cfg(test)]` module, and `sched.rs`, `pull.rs` and `runqueue.rs` are untouched.
+
+**Controls.** Plants in exports, never committed. Each compiled and passed both Clippy runs in the dry run, and again in the turn before any control ran.
+
+The boot controls ran three boots each through `boot-test`'s `kernel boot`, on the default machine (two processors). Every boot was caught: it ended ": scheduler failed" (rc 1), its failed-boots kept beside it, and all 8 of its wake-ups were refused, naming the bound crossed. C213-1 and C213-2 name the same bound at the same offsets, but they plant different code. C213-1 replaces the waker's call. C213-2 leaves the call and moves the waker's own window inside it, so it shows that moving the waker's window does not move the verdict's.
+
+| Control | Planted | Boot 1 | Boot 2 | Boot 3 |
+|---|---|---|---|---|
+| C213-1 | C207-1's placement on the tip, in the waker: in place of its call to `after_next_tick`, the waker reads its tick mark and counter until a new tick, then until T − T/500 (20 µs at 100 Hz) after it, without a pause, and wakes there. `after_next_tick` and `waker_window` stay as they are, unused | Caught, past half a period: 9,980 µs each (9,981,000 ticks; the window 1,000,068 to 5,000,344) | Caught, past half a period: 9,980 µs each (9,982,000 ticks; 1,000,118 to 5,000,594) | Caught, past half a period: 9,980 µs each (9,980,000 ticks; 999,968 to 4,999,843) |
+| C213-2 | C207-2's plant on the tip, in `after_next_tick`: the waker's own window moved, its least to T − T/500 and its most to a whole period, and the fine poll made a spin. The waker still waits through `after_next_tick` | Caught, past half a period: 9,980 µs each (9,979,000 ticks; 999,868 to 4,999,343) | Caught, past half a period: 9,980 µs each (9,981,000 ticks; 1,000,018 to 5,000,094) | Caught, past half a period: 9,980 µs each (9,980,000 ticks; 999,968 to 4,999,843) |
+| C213-3 | δ = 0: `after_next_tick`'s least set to one tick, its most left at half a period, so the waker wakes at its first reading after a new tick | Caught, before a tenth of a period: 123, 13, 341, 178, 478, 271, 106 and 465 µs | Caught, before a tenth of a period: 461, 305, 59, 378, 430, 303, 125 and 488 µs | Caught, before a tenth of a period: 189, 53, 465, 188, 490, 290, 149 and 81 µs |
+
+Each host control ran `cargo test -p framekernel --lib -- balance_proof_phase::` and showed exactly one failed test, named by its full path, with "3 passed; 1 failed":
+
+| Control | Planted, in `phase.rs` | The one failed test |
+|---|---|---|
+| h1 | `placed` without its lower bound | `balance_proof_phase::tests::the_lower_bound_is_inclusive_and_one_tick_below_is_refused` |
+| h2 | `placed`'s upper bound moved to a whole period | `balance_proof_phase::tests::the_upper_bound_is_inclusive_and_one_tick_above_is_refused` |
+| h3 | `placed` without its check of 0 | `balance_proof_phase::tests::an_offset_of_zero_is_refused` |
+| h4 | The waker's least moved to T/20 (`AFTER_TICK` = 20) | `balance_proof_phase::tests::the_wakers_window_lies_inside_the_verdicts` |
+| h5 | The lower bound compared in µs of the period, rounded down (Q5's added control) | `balance_proof_phase::tests::the_lower_bound_is_inclusive_and_one_tick_below_is_refused` |
+
+h5 shows that Q1's units rule is held by a test.
+
+**Gates.** Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power, in one ticket of the machine at `9af5bf73` on 2026-11-30, after it had waited 7,769 s for the lock.
+- **The quick gates** passed before it.
+- **The dry run** (16:44:48 to 16:54:31 UTC): the build, both Clippy runs and the library's host tests passed (650 passed, 0 failed, 1 ignored), the four phase tests among them. All eight plants were exported at the tip, built and linted.
+- **The turn** (16:54:31 to 17:55:33 UTC): `check` passed (to 17:12:16), then `boot-test` (17:13:04) and `boot-matrix` (17:50:34), each at its first run. There was no rerun allowance (Q7). `target/xtask/failed-boots` was absent after each.
+- **The turn queued at `935d2b03`** was stopped by its process group before it took the lock, since R213-1 changed the code it would have measured. No child was left, and nothing of it ran.
+- **Where the evidence comes from:** every boot ran under QEMU's software processor on the development Mac. V1 has not yet run on a real processor.
+- **The kick lines:** 48, each labelled by the boot that printed it. One came from `boot-test`. 47 came from `boot-matrix`: 29 kernel boots of its machines (`boot-domains` and `boot-sparse` among them) and 18 bench, console and disk boots.
+- **V1:** every line placed all 8 wake-ups inside. The 384 offsets ran 1,000 to 1,099 µs. The lowest sit on the window's lower edge when printed in µs rounded down, and V1 placed them inside, compared in ticks.
+- **V2, as figures only:** the largest end per line ran 1,080 to 2,453 µs.
+  - The 2,453 µs was `boot-matrix`'s bench boot "kernel, a stale key once, the bench kernel entered after the retry". The next largest, 1,157 µs, was its "marked partition too small" boot.
+  - No line had a wake-up end past half a period, or a period or more after the recorded tick.
+  - No claim rests on them.
+- **The static counts,** base `a7e705f0` against the tip, are identical for all 13 functions: `on_tick` (607 instructions, 27 calls, 5 locked), `tick_balanced` (294, 3, 1), `periodic_look`, `pull_from`, `resume`, `dispatch`, `on_yield`, `on_block`, `on_sleep`, `on_reschedule`, `on_exit`, `wake` and `RunQueue::switch`.
+
+**Acceptance still open.** CI's real-processor jobs must pass once on batch 13. One V1 refusal there on a correct kernel stops the item: it would show a defect in the check (Q7).
+
+**Review.** One AI reviewer, independent of the author, was given the code and eleven properties, (a) to (k), not the author's argument (`docs/engineering/REVIEW_T213_2026-11-30.md`). It read `a7e705f0..935d2b03` through git and ran nothing. No person has reviewed it.
+- **What it found sound:**
+  - the window in ticks, both bounds inclusive, 0 never inside;
+  - the verdict's own constants;
+  - V2 reported only, and the other conditions unchanged;
+  - `phase.rs` importing nothing, and both inclusions alike;
+  - each host test failing alone under its rule's removal, by reasoning, h5's µs rounding included;
+  - no kernel path changed;
+  - nothing visible parsing the line, `main.rs` aside;
+  - no overflow.
+- **Findings,** one bug, one minor and seven nits:
+  - **R213-1, the bug,** answered in `9af5bf73`: V2's end reading called `sched::last_tick_here`. That took CPU `on`'s queue lock right after `wake_one`, while the kicked processor made its one try for that lock, undoing item 207's R207-2. It is now `here_and_now()`, with no lock.
+  - **R213-2, minor,** answered in `9af5bf73`: the last wake-up's end could be read before the waker stored it.
+  - **R213-3 to R213-7 and R213-9,** each answered in `9af5bf73`: `retick` saw a newer mark, not a newer tick; a period under 10 ticks gave the waker a least of 0; the documentation; `all_ran` read after the offsets; the refusal printed in rounded µs only; the verdict's period was the waker's.
+  - **R213-8,** answered by this records commit: the records.
+
+**Limits.**
+- **The moment from the reading to the wake-up** is bounded by nothing. V2 reports it, judged by nothing.
+- **V1 sees only a placement outside a tenth to a half of a period.** A kernel whose kick moves fewer wakees while the placement is right is caught only if none moves at all (V3, as before).
+- **The waker's period and the verdict's** come from the same calibrated TSC rate, so a wrong calibration would move both windows together. R213-9 made the verdict's period its own expression, not its own measurement.
+- **QEMU's software processor only.** V1 has not run on a real processor, and CI's real-processor jobs on batch 13 are its acceptance.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 213 |
+| Objective | The kick case's verdict sees where the proof placed each wake-up against its waker's processor's tick, so that a waker at the wrong phase fails it at every boot and a correct kernel cannot |
+| Source ownership | `framekernel/src/balance_proof/phase.rs` (new), `framekernel/src/balance_proof.rs` (`after_next_tick`, `waker`, `Thread::end`, the kick case's verdict and line, the module documentation), `framekernel/src/lib.rs` (`balance_proof_phase`, test only), and the records named above |
+| Architecture contract | ADR-0020 S7.2 and S11; ADR-0013 R1 (b); N10. No ABI or format change |
+| Security invariants | Unchanged: proof threads only; no new message or capability |
+| Performance constraints | No kernel path changes: the tick and switch paths' static counts are identical to `a7e705f0` |
+| Acceptance | `boot-matrix` passes once at the tip; C213-1 to C213-3 caught at every boot, naming the bound crossed; h1 to h5 each fail exactly their test; one independent AI review, answered; CI's real-processor jobs pass once on batch 13. Met except CI's, which stays open until batch 13 runs. No person has reviewed it |
 
 ### 153, the device parsers. The kernel's parsers of what a device hands it, fuzzed through the kernel library's host build (CLAUDE.md §72; rows S72-05 and S73-12)
 
