@@ -11313,3 +11313,137 @@ Built by batch 13's lane D, the session that wrote `onbf-second`, on `claude/b13
 
 **Follow-ups,** for the coordinating session to number or drop:
 - **R4's label** after a bitmap (the review's finding 5). It can be relabelled once D164-2 and D164-3 are gone.
+
+### 221. Delivery's pulled crossing under KVM: required once in a run (TASKS item 98's ruling T1-5; owner item 437; ADR-0013 R1 (b); ADR-0020 S7)
+
+Built by lane A on `claude/b14-lane-a-t221`, cut from `baa318cb` (batch 13 with lane B's Kani stack) on 2026-12-01.
+- It follows the coordinating session's ruling on its contract (`t221-contract.md`, Q1 to Q5), and owner item 437 ("Accept 437", 2026-12-01).
+- It lands first in batch 14.
+- No person has reviewed it.
+
+**Why.** PR 100's CI run 46578212016, job 142405932005, "boots on a real CPU (ubuntu-24.04)": an AMD EPYC 7763 with 4 logical processors, under KVM, running main's kernel `abb61a54`.
+- On `boot-matrix`'s x2APIC sparse machine (3 processors, `-cpu max,vendor=GenuineIntel`), delivery's pulled line said "wake-ups that crossed a pull with their token untaken 0: not exercised in 30 s".
+- Every token was taken: 2,310 of 2,310.
+- xtask's marker ": exercised, after " then held the boot to its 600 s timeout.
+- The crossing is a race the kernel does not promise (T1-5). Under KVM it was missed once in 406 boots:
+  - none in the 400 boots of main's ten runs from 2026-11-28 12:47 to 2026-11-30 18:11 UTC, which had 20 real-processor jobs. In every `boot-matrix` run, 19 of 19 boots crossed, the earliest within 210 ms.
+  - one in PR 100's six.
+
+**What still guards a boot that misses.**
+- The crossing is the proof's evidence that an idle pull carried a fresh pending wake-up.
+- Both pulls and the boot flow's moves go through one `sched::carry`.
+- `runqueue.rs`'s host test `a_pending_wake_up_is_carried_and_consumed_by_the_next_block` covers the carry.
+- Every boot's drain checks every token. So a pull that dropped a carried wake-up fails any boot in which a crossing happens. ADR-0013's control C96-2 showed the drain catching `arrive` dropping it: "405 posted, 402 taken, 3 receivers short". So C221-3 was not run (the ruling Q5).
+
+**What changed** (`440f0fb2`): xtask only, plus two documentation comments in `migration_proof.rs`.
+- **Under QEMU's software processor:** unchanged. Every boot of two or more processors needs ": exercised, after ".
+- **Under KVM:**
+  - a boot needs the line's outcome, either one (`pulled_crossing_marker`);
+  - each boot's outcome is recorded (`crossings_file`, `crossing_outcome`, `record_crossing`), as the kernel stacks' bases are;
+  - `boot-matrix` fails unless at least one boot of two or more processors in its run crossed, and prints how many did (`crossings_seen`).
+- **`boot-test` alone under KVM** forgives per boot. The one CI job that runs it under KVM runs `boot-matrix` before it, in the same job (`ci.yml`'s `boot-real-cpu`; the ruling Q2).
+
+**Gates.** One turn of the machine at `440f0fb2`, 06:45 to 07:44 UTC: Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power, the tree clean.
+- `check` passed (to 07:03), `boot-test` passed (11 of 11 scenarios) and `boot-matrix` passed (to 07:41).
+- No failed-boots were left.
+- The host tests ran by name: 4 passed.
+
+| Test | What it shows |
+|---|---|
+| T221-1, `the_pulled_phases_are_never_forgiven` | Under QEMU's software processor, the crossing itself on every boot |
+| T221-2, `under_kvm_a_boot_needs_the_crossing_s_outcome_either_one` | Under KVM, the failed job's own line passes, and so does it with a crossing; without an outcome it fails |
+| T221-3, `a_kvm_run_needs_one_crossing` | The failed job's six outcomes pass (5 of 6); the same six with none crossing fail, and so does an empty record |
+| T221-4, `the_crossings_record_reads_back_and_refuses_a_stranger` | Each outcome is read back; a line without an outcome, or a machine of one processor, gives none; a line the record does not hold is refused |
+
+**Controls.** Plants in scratch exports of `440f0fb2`, never committed. Each built and passed its Clippy runs before it was judged.
+
+| Control | Planted | Result |
+|---|---|---|
+| C221-1 | The receiver's crossing count adds 0 (`migration_proof.rs`) | `boot-test`'s kernel boot failed (rc 1): its line said "with their token untaken 0: not exercised in 30 s", and xtask reported "first missing marker ": exercised, after "". A missing crossing is still caught where it stays required |
+| C221-2 | The per-run check refuses only an empty record (`main.rs`) | Exactly `a_kvm_run_needs_one_crossing` failed: "2 passed; 1 failed" |
+
+**Limits.**
+- **KVM's side** is shown by host tests over the failed job's line. The development Mac has no KVM.
+- **It is accepted when** CI's real-processor jobs pass on the branch that lands it.
+- **A single KVM boot no longer shows the crossing:** the requirement is about a run.
+- **One miss is the evidence:** its cause, which looks like a timing pattern held for the whole phase rather than a slow tail, is not shown. If the per-run rule ever fails on a correct kernel, the contract's option (b), the sender holding the start processor after a marked post, is the next step.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 221 |
+| Objective | Stop delivery's pulled crossing, a race the kernel does not promise, from failing a real-processor boot, while keeping it required under QEMU's software processor and once in each KVM run |
+| Source ownership | `developer-tools/xtask/src/main.rs` (the markers, the record, `boot_matrix`'s check, the tests); `framekernel/src/migration_proof.rs` (two documentation comments); the records named in the records' commit |
+| Architecture contract | ADR-0013 R1 (b); ADR-0020 S7's note of 2026-11-25; owner item 437. No ABI or format change |
+| Security invariants | Unchanged: no kernel code changes |
+| Performance constraints | None in the kernel. One file line a KVM boot |
+| Acceptance | The gates under TCG; T221-1 to T221-4; C221-1 and C221-2 caught; CI's real-processor jobs pass on the landing branch (open). No person has reviewed it |
+
+### 218. One interface identifier held to a known answer (the independent review of TASKS item 215's run, F12; OIDL §7.7)
+
+Assigned by the coordinating session to lane C on 2026-12-01 and ruled on its contract (`t218-219-contract.md` in the coordination notes, Q1 and Q2), with no separate review. It was built on `claude/b14-lane-c-t218-219`, cut from `land/batch-13` at `baa318cb`, for batch 14.
+
+**What was built.**
+- **The commit:** `be74e57a` adds `the_directory_interface_id_is_its_known_answer` to `developer-tools/oidl/src/tests/fingerprints.rs`. No code changed.
+- **What it pins:** `interface_id("origin.directory", "directory")` must be `0x64b9_0f06_950b_5a55`.
+  - This is the shipped interface. Its generated server, `sdk/directory`, holds the same value as `INTERFACE_ID`.
+- **How the value was computed:** on 2026-12-01, outside the crate, with neither `origin_crypto` nor `oidl`, in two ways that agree:
+  - Python's `hashlib`, which prints `0x64b90f06950b5a55`;
+  - macOS's `shasum -a 256`, whose first eight bytes, `555a0b95060fb964`, give the same value read little-endian.
+
+  Both commands and their output are in the test's comment.
+
+**The plants** (Q1). Each was a one-off change, made in the worktree under the turn lock and put back with `git checkout`:
+- **P1, the label:** `origin.oidl.interface.v1` becomes `…v2`. Only the new test fails, of the crate's 81 (`cargo test --package oidl --no-fail-fast`).
+- **P2, the derivation:** `from_le_bytes` becomes `from_be_bytes`. The same: only the new test fails. No other test of the crate notices either change, since each one derives its identifiers from the same function.
+- **The restored tree:** the fingerprint tests pass again. 25 of 25.
+
+**The rename.** The value carries the product's name twice: in the label and in the library's name. The later rename changes it. That run computes the new value again outside the crate, in the same two ways, and sets it by hand, as a hand fix that its contract states.
+
+**Turns.**
+- The short turn: 06:42:58 to 06:45:02 UTC, at `76d31299`. It ran:
+  - `cargo fmt --all --check`;
+  - `oidl`'s 81 tests and `origin-random`'s 100, all passing;
+  - Clippy on both crates with `-D warnings`, clean;
+  - the plants above, and TASKS item 219's.
+
+  The tree was clean at the end.
+- The `check` turn: 07:44:42 to 08:03:10 UTC, at `bf756bbd`, this entry's first commit. It ran:
+  - the document, provenance, requirements, roadmap, progress and issues gates;
+  - `cargo xtask check`: passed in 1,105 s, `onbf-nversion` agreeing.
+
+  The tree was clean at the end.
+
+**Limits.**
+- One interface is pinned. The others come from the same function.
+- CI has not run it.
+- There was no independent review, by the coordinating session's ruling: no unsafe code and no cryptographic change. **No person has reviewed it.**
+
+### 219. A planted fault on the processor's label (the independent review of TASKS item 215's run, F13; ADR-0016)
+
+Assigned and built with TASKS item 218, on the same branch, under the same contract (Q3).
+
+**What was built.**
+- **The commit:** `76d31299` adds one entry to `security/random/tools/plant_faults.py`'s `FAULTS`, "seed: another label for a processor", beside the root label's.
+- **What it plants:** `PROCESSOR_LABEL`'s text `Origin OS random processor, 1` becomes `…, 2`.
+  - It is the same length, so `seed.rs`'s compile-time bound still holds, and the fault reaches the tests rather than the compiler.
+  - It is not in `MODEL`: it is a fault for the plain tests.
+
+**What catches it.**
+- **By hand, in the worktree** (`cargo test --package origin-random --no-fail-fast`), so that every failing test is named: Four tests fail, and no others:
+  - `tests::start::start_up_draws_of_an_instruction_that_has_since_failed_are_not_in_the_seed`, which builds a processor's expected head from its own literal label;
+  - three tests of `tests::reference`, which hold the values of the independent `tools/seed_reference.py`: `a_dry_rdseed_hands_the_reseed_to_rdrand_and_its_draws_go_in_beside`, `a_root_with_one_instruction_takes_four_further_draws_for_its_nonce` and `three_processors_a_reseed_the_root_and_prediction_resistance`.
+
+  None is the model's.
+- **Through the script** (`plant_faults.py <root> "another label for a"`): its baseline, both label faults and its restored run. It ran at `76d31299`:
+  - the baseline passes;
+  - entry 47 (the root's) is caught by 4 tests, none of them the model's;
+  - entry 48 (the processor's) is caught by 4 tests, none of them the model's;
+  - the restored tree passes.
+- **`--strings`:** every entry still occurs exactly once. It prints nothing: no entry is out of date.
+
+**The rename.** The rename tool renames the entry's text as it renamed the root label's (TASKS item 215, part 13, check (d)). The later run's contract names both entries among what it checks.
+
+**Limits.**
+- **The two label faults are caught by the same four tests,** since each of them checks a root and its processors together. So no test name tells the two apart, as the contract had expected. Each fault is caught, and nothing else fails.
+- CI does not run `plant_faults.py`: it runs by hand.
+- There was no independent review, by the coordinating session's ruling. **No person has reviewed it.**

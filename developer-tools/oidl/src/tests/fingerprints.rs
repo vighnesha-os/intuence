@@ -450,6 +450,30 @@ fn interface_ids_differ_by_name_and_are_stable() {
     assert_eq!(a, fingerprint::interface_id("origin.fixture.echo", "echo"));
 }
 
+/// One interface identifier held to a value computed outside this crate (TASKS item 218; §7.7):
+/// a change to the label or to the derivation changes every identifier, and this test fails.
+/// The value is the shipped `origin.directory` library's `directory` interface, which the
+/// generated `sdk/directory` server also holds as `INTERFACE_ID`. Computed on 2026-12-01 with
+/// neither `origin_crypto` nor this crate, two ways that agree:
+///
+/// ```text
+/// $ python3 -I -c 'import hashlib,struct; d=hashlib.sha256(b"origin.oidl.interface.v1\x00origin.directory.directory").digest(); print(hex(struct.unpack("<Q", d[:8])[0]))'
+/// 0x64b90f06950b5a55
+/// $ printf 'origin.oidl.interface.v1\0origin.directory.directory' | shasum -a 256 | cut -c1-16
+/// 555a0b95060fb964
+/// ```
+///
+/// The second prints the digest's first 8 bytes in order; read as a little-endian integer they
+/// are the same value. A rename of the product or of the library changes it: compute it again
+/// the same way, outside the crate, and change it here by hand.
+#[test]
+fn the_directory_interface_id_is_its_known_answer() {
+    assert_eq!(
+        fingerprint::interface_id("origin.directory", "directory"),
+        0x64b9_0f06_950b_5a55
+    );
+}
+
 /// The shipped definitions, compiled against the real versions file.
 fn shipped() -> crate::model::Compilation {
     let inputs = [
