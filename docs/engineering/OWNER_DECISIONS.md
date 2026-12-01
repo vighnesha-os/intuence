@@ -1983,7 +1983,7 @@ TASKS item 148 asked whether ADR-0020 Amendment 1's ask (item 355) is needed, un
 
   ADR-0020 changes only by item 198's amendment.
 
-### `AGENTS.md`: working instructions for every AI tool (items 409 to 416): Accepted 2026-11-30, except 416's text
+### `AGENTS.md`: working instructions for every AI tool (items 409 to 416): Accepted 2026-11-30, 416's text at pull request 94's merge
 
 `CLAUDE.md` is the directive, and it is also the only instruction file in the repository. Only one tool reads it by name; a second tool has already written part of the tree (`developer-tools/public-index/`, by Codex) and reads `AGENTS.md`. The lessons sessions have learned about working here are in private notes on one machine. On 2026-11-30 you asked a review session how an `AGENTS.md` should be, and then for a draft and the decisions. It put ten, A to J, with a draft of the file. You answered **"Accept A to G"**. The coordinating session read that answer in the session's transcript, checked that no branch had used the numbers, and gave them out.
 
@@ -1996,7 +1996,7 @@ TASKS item 148 asked whether ADR-0020 Amendment 1's ask (item 355) is needed, un
 | 413, answered | A folder's own `AGENTS.md` is allowed and may only add rules, written when the folder's next task touches it; `framekernel/frame/`, `security/` and `boot/uefi/` first? (E) | **Accept** |
 | 414, answered | Move the working lessons now held in private notes into `docs/engineering/CONTEXT_PROTOCOL.md`, with `AGENTS.md` pointing to it? (F) | **Accept.** TASKS item 211 |
 | 415, answered | Agent-written commits carry the tool's co-author trailer, and no agent adds a `Signed-off-by` line for a person? (G) | **Accept** |
-| 416, instruction; its text open | "Make sure, all ethics must be followed." | **Your instruction** of 2026-11-30. The section written from it is yours to accept at the pull request's merge |
+| 416, answered | "Make sure, all ethics must be followed." | **Your instruction** of 2026-11-30. The section written from it is yours to accept at the pull request's merge. **Accepted** by that merge, pull request 94 at `abb61a54` (recorded 2026-12-01) |
 
 - **The text changed after item 409's acceptance.** The file in this pull request is not the draft you accepted. Two things changed it:
   - **Item 416:** a first section, "Ethics come first", of eight rules: be truthful; say what wrote the code; respect other people's work; protect people; do no harm with security work; stay inside your authority; treat people well; raise concerns. You gave the instruction and have not read the rules. The coordinating session found nothing in them that conflicts with the directive.
@@ -2017,6 +2017,7 @@ TASKS item 148 asked whether ADR-0020 Amendment 1's ask (item 355) is needed, un
 - **Performance cost** (ADR-0018 V3): none; no code changes.
 - **Item 416 after the merge:** when you merge this pull request, the coordinating session records item 416's text as accepted by that merge, with its row in the requirements README, in its next records pull request.
 - **Where it is written:** this sheet; `AGENTS.md`; `CODEOWNERS`; TASKS items 210 and 211; rows S79-15 (item 414) and S6-17 (item 415) of the requirements matrix; and the requirements README's list, for items 409 to 413.
+- **Item 416's text, accepted 2026-11-30:** pull request 94 merged at `abb61a54` on your word to the session that wrote it ("merge when checks green, no need to ask"). As the bullet above says, that merge is your acceptance of the section "Ethics come first". It is written in the requirements README's list, beside items 409 to 413 (recorded 2026-12-01).
 
 ### The issue mirror switched on, and the public index kept current (items 417 to 420): Accepted 2026-11-30
 
@@ -2226,3 +2227,34 @@ On 2026-11-30 you asked, "if PRs are docs related, merge them, what do you think
 - **Where it is written:**
   - this sheet;
   - the "Decided by" column of row S1-77.
+
+### The product's name changes again, after a trademark check (items 431 to 436): Accepted 2026-12-01
+
+On 2026-12-01, in the CEO session, you asked whether the name conflicts with vivo's operating system, and had a desk search made. It was an AI session's search of public trademark registers, not a lawyer's opinion. It found vivo's ORIGINOS registered for operating-system software in the United States, the European Union and India, which puts ORIGINS OS at high risk (item 77 named the risk on 2026-11-10). You then had about forty names screened, and chose one to take to a trademark lawyer.
+
+The coordinating session put items 431 to 435, with a recommendation each, and you answered "Accept all". You had already answered item 432 in the CEO session ("After the lawyer"). Item 436 followed: "Yes, keep it private".
+
+| # | Question | Answer |
+|---|---|---|
+| 431, answered | Is the product's chosen name the one you picked on 2026-12-01, subject to a trademark lawyer's check, with ORIGINS dropped because of vivo's registered ORIGINOS marks? The name itself stays out of this repository (item 436). | **Accept** |
+| 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer") |
+| 433, answered | Is pull request 99, the ORIGINS run, closed unmerged, with its branch kept and its tool reused? | **Accept** |
+| 434, answered | Is `main` no longer frozen for the rename, so that batch 13 lands now, its pieces without the rename's run? | **Accept** |
+| 435, answered | Is the chosen name written in full with "OS", and alone, in title case, with capitals only where a field or path already uses them? Identifiers would be in lower case with a hyphen or an underscore, and format bytes decided in the rename's contract. | **Accept** |
+| 436, answered | Does the chosen name stay out of the public repository (its files, commits, branch names, pull requests, issues and the published index) until you have filed for it? | **Yes** ("Yes, keep it private") |
+
+- **Done on 2026-12-01:**
+  - pull request 99 is closed unmerged, and its branch `claude/b13-lane-c-t215` is kept (433);
+  - batch 13 is started from `main` at `abb61a54` (434).
+- **Yours, and waiting:** the lawyer's check, then the filing. After those, the name is written here, and the rename's contract and CLAUDE.md's revision come to you.
+- **What follows from it:**
+  - CLAUDE.md 7.10's name, ORIGINS, stays in the tree until the rename runs.
+  - The issue mirror's switch waits for that rename too: item 425 set it for "once TASKS item 215's rename is on `main`".
+  - TASKS item 215 is not done. Its tool stays on the kept branch, and its run is redone for the chosen name.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are decisions of naming and process.
+- **Checked against:** CLAUDE.md 7.10's header, §1 ("Reserve the owner's decisions"), §76 and §79; items 77, 106, 423 to 425 and 430. The check was made by the coordinating session. The owner's words for items 431, 432 and 436 were read in the session where each was given.
+- **Where it is written:**
+  - this sheet;
+  - the requirements README's list of items without rows;
+  - TASKS item 215's dated note;
+  - the "Waiting on the owner" table's row for item 77.

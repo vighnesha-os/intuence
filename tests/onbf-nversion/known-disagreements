@@ -29,23 +29,15 @@
 
 # Reading A5: the first side takes `build_id` without checking it against the SEGMENTs.
 D164-1 ambiguity manifest ok X1
-# P5 and R4: relocation slots that go back. Whether P5, a packer's rule, binds a reader is part
-# of reading A24's encoding gap.
+# P5 and R4: relocation slots that go back. Errata A24 (owner item 400) decided that P5 binds
+# readers; the first side takes it in an item of its own.
 D164-2 ambiguity relocs ok R4
-# P7 and R5: RELR that is not the greedy encoding (reading A24).
+# P7 and R5: RELR that is not the greedy encoding. Errata A24 (owner item 400) decided that P7
+# binds readers; the first side takes it in an item of its own.
 D164-3 ambiguity relocs ok R5
-# Reading A24 and R6: a slot in a SEGMENT's zero-filled tail, which the first side refuses. The
-# recommendation (the file-backed bytes, as A4 reads `entry`) goes to the owner with A24.
-D164-4 ambiguity relocs refused - a24-relocs-in-bss
 # V1 and B4: a non-empty `chain`. Stage placement: the first implementation refuses it where it
 # verifies a block, not where it parses one; where V1 binds is reading A28.
 D164-5 ambiguity sigblock ok B4-chain
-# The signature encodings' extension rule (keys of 1000 and up are skipped), B3 and B5: the first
-# side refuses such a key in an entry or its statement. A defect there, with an item of its own.
-D164-6 first-side sigblock refused - extension-key
-# Two entries with the same role and key ID, which the first side refuses. No clause forbids
-# them: reading A29, an addition. Two entries that differ in either agree.
-D164-7 ambiguity sigblock refused - -entries
 # §6.1's "1–16 SEGMENT sections" and T2: an EXE or LIB with none, which the first side accepts.
 # A defect there, with an item of its own.
 D164-8 first-side structure ok T2-count

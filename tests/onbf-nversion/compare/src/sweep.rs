@@ -110,6 +110,17 @@ fn krn_manifest(
     toolchain_keys: usize,
     cet_keys: usize,
 ) -> Vec<u8> {
+    krn_manifest_abi(build_id, entry, toolchain_keys, cet_keys, [0, 8])
+}
+
+/// `krn_manifest`, with `boot_info_abi`'s `major` and `minor` given (errata A32).
+fn krn_manifest_abi(
+    build_id: &[u8; 32],
+    entry: u64,
+    toolchain_keys: usize,
+    cet_keys: usize,
+    abi: [u64; 2],
+) -> Vec<u8> {
     let cet = [(0, cbor::boolean(true)), (1, cbor::boolean(false))];
     cbor::map(&[
         (0, cbor::uint(1)),
@@ -118,7 +129,7 @@ fn krn_manifest(
         (3, cbor::uint(0)),
         (4, cbor::map(&cet[..cet_keys.min(2)])),
         (5, cbor::uint(entry)),
-        (24, cbor::array(&[cbor::uint(0), cbor::uint(8)])),
+        (24, cbor::array(&[cbor::uint(abi[0]), cbor::uint(abi[1])])),
     ])
     .0
 }
@@ -147,8 +158,8 @@ fn compressed(kind: u32, stored: Vec<u8>, content_size: u64) -> Part {
 fn krn_parts(entry: u64, build_id_ok: bool, toolchain_keys: usize, cet_keys: usize) -> Vec<Part> {
     let text = pattern(6000, 1);
     // 1,024 bytes, so every slot of the RELOCS below and of the A24 probes built from these parts
-    // lies in the file-backed bytes, except `a24-relocs-in-bss`'s: only that probe rests on
-    // whether a slot may lie in the zero-filled tail (D164-4).
+    // lies in the file-backed bytes, except `a24-relocs-in-bss`'s, which lies in the zero-filled
+    // tail that errata A24 (owner item 400) refuses.
     let data = pattern(1024, 2);
     let id = if build_id_ok {
         sha256(&[&text, &data])
@@ -253,12 +264,26 @@ pub fn made() -> Vec<Input> {
     two.push(Part::plain(kind::UNWIND, pattern(20, 9)));
     two.push(Part::plain(kind::UNWIND, pattern(21, 9)));
     img("a25-two-unwind", "image", profile::KRN, &two);
+    // Errata A32 (owner item 407): `boot_info_abi`'s two parts at a u16's limit, then one past
+    // it. No other input reaches the limit: the writers encode small values, and a flip of the
+    // one-byte 8 makes no valid four-byte integer.
+    for (name, abi) in [
+        ("a32-boot-info-abi-max", [65_535, 65_535]),
+        ("a32-boot-info-abi-major-65536", [65_536, 8]),
+        ("a32-boot-info-abi-minor-65536", [0, 65_536]),
+    ] {
+        let mut p = k.clone();
+        let id = sha256(&[p[1].stored.as_slice(), p[2].stored.as_slice()]);
+        p[0] = Part::plain(kind::MANIFEST, krn_manifest_abi(&id, 16, 4, 2, abi));
+        img(name, "image", profile::KRN, &p);
+    }
     // RELOCS (reading A24).
     for (name, w) in [
         ("a24-relocs-not-greedy", vec![8192u64, 8200]),
         ("a24-relocs-empty-bitmap", vec![8192, 1]),
         ("a24-relocs-in-text", vec![16]),
         ("a24-relocs-in-bss", vec![8192 + 4096]),
+        ("a24-relocs-last-word", vec![8192 + 1024 - 8]),
         ("a24-relocs-unaligned", vec![8196]),
         ("a24-relocs-last-bit", vec![8192, 1 | 1 << 63]),
         ("a24-relocs-far", vec![8192, 8192 + 8 + 63 * 8]),
@@ -615,7 +640,8 @@ const SIGNED: [(&str, EntryEdit); 25] = [
         p.push((8, cbor::bytes(&[])))
     }),
     ("key-9", |_, _, p| p.push((9, cbor::uint(0)))),
-    // An extension key in the entry, then in the statement: B3 and B5 apart (D164-6).
+    // An extension key in the entry, then in the statement: B3 and B5 apart. Both are refused,
+    // strict in v1 (errata A31, owner item 406).
     ("entry-extension-key-1000", |_, _, p| {
         p.push((1000, cbor::text("later")))
     }),
@@ -677,15 +703,24 @@ fn signed(base: &Input, out: &mut dyn FnMut(&Input)) {
     }
     let one = entry_bytes(p, &digest, SIGNED[0].1);
     // A notary's entry beside the publisher's: two entries that differ, so a count rule and a
-    // rule against copies show apart (D164-7). Then the same key in another role, and another
-    // key in the same role, which tell what makes two entries copies.
+    // rule against copies show apart. Then the same key in another role, and another key in the
+    // same role, which tell what makes two entries copies (errata A29, owner item 404). Eight
+    // copies are copies; eight entries with eight keys keep B1's upper end accepted, except in a
+    // KRN image, where B6 refuses any block of more than one entry.
     let notary = entry_bytes(p, &digest, |e, _, _| {
         e.role = 2;
         e.key_id = [0x4c; 32];
     });
     let same_key = entry_bytes(p, &digest, |e, _, _| e.role = 2);
     let same_role = entry_bytes(p, &digest, |e, _, _| e.key_id = [0x4c; 32]);
-    let blocks: [(&str, Vec<u8>); 9] = [
+    let eight_keys: Vec<cbor::Enc> = (0..8u8)
+        .map(|k| {
+            let mut e = entry_for(p, &digest);
+            e.key_id = [0x40 + k; 32];
+            cbor::map(&entry_pairs(&e, statement_pairs(&e)))
+        })
+        .collect();
+    let blocks: [(&str, Vec<u8>); 10] = [
         ("two-entries", build::sig_block(&[one.clone(), one.clone()])),
         (
             "two-different-entries",
@@ -700,6 +735,7 @@ fn signed(base: &Input, out: &mut dyn FnMut(&Input)) {
             build::sig_block(&[one.clone(), same_role]),
         ),
         ("eight-entries", build::sig_block(&vec![one.clone(); 8])),
+        ("eight-different-entries", build::sig_block(&eight_keys)),
         ("nine-entries", build::sig_block(&vec![one.clone(); 9])),
         ("no-entries", build::sig_block(&[])),
         ("trailing-byte", {
