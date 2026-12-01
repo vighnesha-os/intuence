@@ -1,0 +1,117 @@
+# Facts for the authorship statement, 2026-12-01
+
+| | |
+|---|---|
+| Task | TASKS item 233 |
+| Compiled | 2026-12-01, by an AI session, from `main` at `c4868dd7` |
+| Review | No person has checked these facts |
+| Published | On the owner's word, 2026-12-01. The Founder session reports that it asked "Publish the CTO's authorship facts in the public repository?". The owner's answer, read in that session's transcript, was "Yes, publish" |
+| What ran | Only the commands named below. Nothing was built |
+
+This is an engineering record of facts about who and what wrote this repository. It lists the weak points as they are. The statement on authorship is written from it, by someone else.
+
+## 1. Commits
+
+| Fact | Figure | Command or file |
+|---|---|---|
+| Commits on `main` | 2,658, from 2026-11-07 to 2026-12-01 | `git rev-list --count origin/main` |
+| Ordinary commits and merges | 2,229 and 429 | the same, with `--no-merges` and `--merges` |
+| Commits with a `Co-Authored-By` line naming Claude | 2,522: 2,201 of the 2,229 ordinary commits (98.7%) and 321 of the 429 merges | `git log origin/main --format=%B`, matched on `^Co-Authored-By:` with "Claude" or "anthropic" |
+| The names in those lines | Claude Opus 5.5 (2,044), Claude (261), Claude Fable 5.2 (154), Claude Opus 4.8 (63) | the same |
+| Commits with a `Signed-off-by` line | 4, listed below | the same, matched on `^Signed-off-by:` |
+| Commit authors | Every commit is authored under the owner's account, in three spellings of its name. No commit names another human author | `git log origin/main --format=%an` |
+
+**The 28 ordinary commits with no AI co-author line:**
+
+- 1 is the initial commit (2026-11-07).
+- 12 are the public file index and its workflow (2026-11-24). The provenance record says another AI tool wrote it: "Codex, original host-side Python" (`docs/engineering/SOURCE_PROVENANCE.md`, "Public source and documentation index (2026-11-24)"). So these are AI-written commits that carry no AI co-author line.
+- 11 are the logo, its image files and the README banner (2026-11-24 to 2026-11-28).
+- 2 name the maintainer in the documents (2026-11-25).
+- 1 labels the CI workflow (2026-11-24).
+- 1 adds `CODE_OF_CONDUCT.md`, the Contributor Covenant 2.1 (owner item 372).
+
+For the last 15 I found no statement of who wrote them. I did not search every record.
+
+**The four commits with a `Signed-off-by` line:**
+
+| Commit | Date | AI co-author line | What it changes |
+|---|---|---|---|
+| `e515ff09` | 2026-11-28 | No | The README's logo |
+| `ad36171b` | 2026-11-28 | No | The README's banner |
+| `6a13c4fa` | 2026-11-28 | No | The README's banner |
+| `68f2aa43` | 2026-11-28 | No | The logo's proportions |
+
+- Each sign-off names a person. The commits do not say whether a person or a tool wrote them.
+- All four reached `main` with pull request 88 (`f15329ea`, 2026-11-30 15:21 UTC).
+- Decision item 415 says no agent adds a `Signed-off-by` line for a person. Its record reached `main` later the same day, with pull request 94 (`abb61a54`, 18:11 UTC). The four commits are dated two days before that, so none was added after the item.
+- The sheet's note under item 415 says "no commit on `main` carries a `Signed-off-by` line" (`docs/engineering/OWNER_DECISIONS.md`). That was not true of `main` when the note was merged: these four were already there. The note needs correcting.
+
+**What the provenance record says of the code:** "Every crate's authors are Claude Code sessions, an AI, working on the development Mac. They committed under the owner's account, and the narrative names no other author." (`SOURCE_PROVENANCE.md`, line 25)
+
+## 2. The gates
+
+Each runs in `cargo xtask check`. The descriptions are from each gate's own source comments.
+
+| Rule | Gate | Where | What it checks |
+|---|---|---|---|
+| `unsafe` only in listed files (CLAUDE.md §13) | `unsafe-gate` | `developer-tools/xtask/src/unsafety.rs` | Only the files on its two lists may hold `unsafe`: 25 files of the kernel's privileged framework (16,131 code lines, 391 lines with `unsafe`), and 7 files of the user-mode runtime and test programs (478 code lines, 79 lines with `unsafe`) |
+| No third-party code in what ships (§5) | `dependency_check` | `developer-tools/xtask/src/main.rs` | The root `Cargo.lock` holds only this workspace's packages. The one third-party set is the host-only Loom workspace, checked by source and checksum |
+| No Linux API (§11) | `cfg-lint` | `developer-tools/xtask/src/targetcfg.rs` | Code may not ask the compiler whether its target is Linux or Unix |
+| A provenance row for every crate (§6) | `provenance-gate` | `developer-tools/xtask/src/provenance.rs` | The table has a row for each crate, with §6's eleven fields. It does not read the narrative entries, and it cannot check that a row is true |
+| No specification files in the tree (§17) | `document-gate` | `developer-tools/xtask/src/documents.rs` | No document such as a PDF is tracked or was ever committed |
+
+**No gate checks that code is original.** That rule rests on the split between reading and writing (§3), the provenance record, and similarity checks.
+
+## 3. Similarity checks
+
+Two exist.
+
+1. **`docs/engineering/SIMILARITY_T63_B5_2026-11-19.md`.**
+   - Covered: step B5 of the AML interpreter, 25 files with 4,973 lines added and 406 removed.
+   - Against: the 48 ACPICA source files read for TASKS item 64 (release 20260930, under its BSD-3-Clause option).
+   - Checked by: an AI session that read those files and writes no project code.
+   - Result, in its words: "No similarity to fix in any of the 25 files."
+   - Signed off by the owner on 2026-11-19, on the coordinating session's summary of the report (its "Sign-off" section).
+   - Its own stated limits: matching C against Rust is weak; the writer is a model trained on public code; only those 48 files were compared.
+2. **A check with no file of its own,** for the test-only crate `origin-test-reserved-memory`: "an independent AI reviewer's similarity check, which found nothing carried over", accepted by the owner as decision item 292 (the provenance table's row for that crate).
+
+Nothing else has been checked. TASKS item 224, numbered on 2026-12-01, is the wider check, starting with the IOMMU code. It has not started.
+
+## 4. Reference sources read, and the split rule
+
+The rule that the session which reads reference code does not write the code is CLAUDE.md §3 (decision items 91 to 93), in revision 7.3 of 2026-11-10.
+
+These are from the last column of the provenance table. It has 35 rows, and 27 list no reference.
+
+**Read before the rule (2026-11-08 and 2026-11-09):**
+
+| Crate | What was read | Licence, as recorded |
+|---|---|---|
+| `framekernel` | QEMU 11.1.0 `hw/rtc/mc146818rtc.c` and `hw/timer/i8254.c`, to explain two clock proofs. QEMU v11.1.0 `hw/i386/intel_iommu.c`, `acpi-build.c`, `hw/intc/ioapic.c` and `hw/i386/amd_iommu.c`, "to learn what the emulator implements and why a source-ID check is skipped" | "Not recorded for any of them: the licence; for most, the commit and the date" |
+| `origin-boot-uefi`, `origin-boot-info` | EDK II `GraphicsOutput.h`, `UefiSpec.h` and `UefiMultiPhase.h` | "Not recorded: the licence, and master's commit" |
+| `origin-sync` | Loom 0.7.2's source, to say what its model leaves unproved | MIT |
+
+The `framekernel` row also lists, without dates in the cell: a comment in EDK II's OVMF; two Linux mailing-list threads and Linux commit `c8c40767` with its discussion, "for reasoning only"; and QEMU v11.1.3 `target/i386/cpu.c` and QEMU 11.1.0 `hw/i386/x86-common.c` and `hw/intc/apic.c`, "per their ledgers".
+
+**Read after the rule:**
+
+| Crate | What was read | Was the split kept? |
+|---|---|---|
+| `origin-test-reserved-memory` (test only, never shipped) | QEMU `hw/i386/acpi-build.c` at tag `v11.1.3`, GPL-2.0-or-later, on 2026-11-12 | No: "the same session wrote this crate". The AI similarity check above stands in for it (owner item 292) |
+| `origin-aml` | ACPICA release 20260930, BSD-3-Clause option, on 2026-11-19 | Yes: read by TASKS item 64's session, which writes no project code |
+
+**Two points for the statement:**
+
+- QEMU is recorded as GPL-2.0-or-later where its licence is recorded at all. For the readings of 2026-11-08 the licence is one of the missing fields.
+- The table does not say which session made the readings of 2026-11-08. The CEO's report of 2026-11-26 says code-writing sessions did. I did not read the narrative entries to check.
+
+## 5. Review
+
+The table's code-review column reads "No person" in all 35 rows. Every review so far is by an AI session.
+
+## Not verified
+
+- I read the provenance table and the top of the file, not its 7,556 lines of narrative entries.
+- The co-author counts match a pattern in commit messages. A commit written with AI help and no such line is not counted, as the 12 public-index commits show.
+- I did not look for who made the logo, or who wrote the other 14 commits listed above.
+- I did not run any gate. Their descriptions are from their source comments.
