@@ -64,6 +64,16 @@ pub fn parse(block: &[u8], image_profile: Option<u16>) -> Result<Vec<Entry>, Ref
         entries.push(entry(raw, &item)?);
     }
     rule(pos == block.len() as u64, "B2")?;
+    // B8 (errata A29, owner item 404, an addition): no two entries share both role and key ID.
+    // At most eight entries (B1), so every pair is compared.
+    for (i, later) in entries.iter().enumerate() {
+        for earlier in entries.iter().take(i) {
+            rule(
+                earlier.role != later.role || earlier.key_id != later.key_id,
+                "B8",
+            )?;
+        }
+    }
     // B6 (V2)
     if image_profile == Some(profile::KRN) {
         rule(entries.len() == 1, "B6")?;
@@ -87,8 +97,9 @@ pub fn binding(entries: &[Entry], ctx: Context<'_>) -> Result<(), Refusal> {
 }
 
 fn entry(raw: &[u8], item: &Item) -> Result<Entry, Refusal> {
-    // B3 (readings A7, A8): keys 1–7, key 8 and 9–999 refused.
-    let f = Fields::check(item, &[1, 2, 3, 4, 5, 6, 7], &[], "B3")?;
+    // B3 (errata A7, A8, A31): exactly keys 1–7. Key 8 is refused, and so is every key from 9 up,
+    // 1000 and above included.
+    let f = Fields::exact(item, &[1, 2, 3, 4, 5, 6, 7], "B3")?;
     // B4 (S1, S2; reading A17; V1)
     let role = f.req(1, "B4")?.uint().ok_or(Refusal("B4"))?;
     rule((1..=5).contains(&role), "B4")?;
@@ -106,9 +117,9 @@ fn entry(raw: &[u8], item: &Item) -> Result<Entry, Refusal> {
         sig_mldsa.len() == if suite == 1 { MLDSA65_SIG } else { MLDSA87_SIG },
         "B4",
     )?;
-    // B5 (S3; O1; reading A6)
+    // B5 (S3; O1; errata A6, A31): exactly keys 0–6.
     let st_item = f.req(5, "B5")?;
-    let st = Fields::check(st_item, &[0, 1, 2, 3, 4, 5, 6], &[], "B5")?;
+    let st = Fields::exact(st_item, &[0, 1, 2, 3, 4, 5, 6], "B5")?;
     rule(st.req(0, "B5")?.uint() == Some(1), "B5")?;
     let st_profile = st.req(1, "B5")?.uint().ok_or(Refusal("B5"))?;
     // S3 key 1, "the §1 profile ID", named apart from B5's other values.

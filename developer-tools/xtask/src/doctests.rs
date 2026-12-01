@@ -26,7 +26,7 @@
 //!   `#[doc = "..."]` attribute, a block doc comment, a macro's text) or in Markdown that a doc
 //!   attribute includes stops it.
 //! - **`cargo xtask doctest-controls`** runs the gate, then the controls ([`controls`], which
-//!   `check` calls after its own run of the gate). It copies the tree into
+//!   `check` calls after its own run of the gate). It copies the tree ([`crate::scratch`]) into
 //!   `target/doctest-scratch/tree`: the files Git tracks or would track in a checkout, or every
 //!   file outside hidden directories and `target/` (and `.cargo/`) in a copy that is not one.
 //!   Each file is read and written, so that each copy's modification time is now's, newer than
@@ -64,7 +64,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Instant;
 
-use crate::{Result, cargo, collect_files, repo_root, target_dir};
+use crate::{Result, cargo, collect_files, repo_root, scratch, target_dir};
 
 /// What rustdoc 1.100.0 says of a `compile_fail` doctest that built: the only report that catches
 /// a control. Checked again at every toolchain upgrade (CLAUDE.md §15).
@@ -702,83 +702,6 @@ fn tail(stderr: &[u8]) -> String {
     lines[lines.len().saturating_sub(20)..].join("\n")
 }
 
-/// The files to copy from `root`, as paths from it: what Git tracks or would track (not ignored)
-/// in a checkout; in a copy that is not one, every file outside hidden directories and `target/`,
-/// and `.cargo/`'s.
-fn listed(root: &Path) -> Result<Vec<PathBuf>> {
-    let top = crate::documents::git(root, &["rev-parse", "--show-toplevel"])
-        .map(|out| PathBuf::from(String::from_utf8_lossy(&out).trim()));
-    let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    };
-    if top.is_some_and(|top| same(&top, root)) {
-        let out = crate::documents::git(
-            root,
-            &[
-                "ls-files",
-                "-z",
-                "--cached",
-                "--others",
-                "--exclude-standard",
-            ],
-        )
-        .ok_or("doctest-controls: `git ls-files` failed in a checkout")?;
-        let mut files = Vec::new();
-        for name in out.split(|&b| b == 0).filter(|n| !n.is_empty()) {
-            let name = std::str::from_utf8(name).map_err(|e| format!("a file name: {e}"))?;
-            files.push(PathBuf::from(name));
-        }
-        return Ok(files);
-    }
-    let mut found = Vec::new();
-    collect_files(root, &|_| false, &|_| true, &mut found)
-        .map_err(|e| format!("doctest-controls: {e}"))?;
-    let cargo = root.join(".cargo");
-    if cargo.is_dir() {
-        collect_files(&cargo, &|_| false, &|_| true, &mut found)
-            .map_err(|e| format!("doctest-controls: {e}"))?;
-    }
-    found
-        .into_iter()
-        .map(|file| {
-            file.strip_prefix(root)
-                .map(Path::to_path_buf)
-                .map_err(|e| format!("{}: {e}", file.display()))
-        })
-        .collect()
-}
-
-/// Copies [`listed`]'s files from `root` into `scratch`, each read and written, so that each
-/// copy's modification time is now's: newer than any build in the scratch's target, which an
-/// interrupted earlier run may have left planted (`std::fs::copy` keeps a file's times on macOS;
-/// TASKS item 204 is the same for `kani.rs`).
-fn populate(root: &Path, scratch: &Path) -> Result {
-    if scratch.exists() {
-        fs::remove_dir_all(scratch).map_err(|e| format!("{}: {e}", scratch.display()))?;
-    }
-    let files = listed(root)?;
-    if files.is_empty() {
-        return Err(format!(
-            "doctest-controls: no file to copy from {}",
-            root.display()
-        ));
-    }
-    for relative in files {
-        let from = root.join(&relative);
-        if !from.is_file() {
-            continue; // deleted in the working tree
-        }
-        let bytes = fs::read(&from).map_err(|e| format!("{}: {e}", from.display()))?;
-        let to = scratch.join(&relative);
-        if let Some(dir) = to.parent() {
-            fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        }
-        fs::write(&to, bytes).map_err(|e| format!("{}: {e}", to.display()))?;
-    }
-    Ok(())
-}
-
 /// `cargo` in the scratch tree, with the scratch's own target directory. Cargo's quiet mode
 /// would drop the harness's `test ... ok` lines, and `RUST_TEST_NOCAPTURE` the reports, so
 /// neither reaches it from the environment or a user's configuration.
@@ -820,7 +743,7 @@ fn plant(control: &Control, tree: &Path) -> Result<Vec<(PathBuf, String)>> {
     let mut before: Vec<(PathBuf, String)> = Vec::new();
     for edit in control.edits {
         if let Err(e) = plant_one(control, edit, tree, &mut before) {
-            restore(&before)?;
+            scratch::restore(&before)?;
             return Err(e);
         }
     }
@@ -849,21 +772,12 @@ fn plant_one(
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Rewrites each planted file as it was, with a fresh modification time, so that Cargo rebuilds
-/// its crate for the next control.
-fn restore(before: &[(PathBuf, String)]) -> Result {
-    for (path, text) in before {
-        fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
-    }
-    Ok(())
-}
-
 /// Runs `control` in the tree, and says what was wrong if it was not caught. Restores the tree
 /// on every return; a panic stops the run, and the next run's copy starts afresh.
 fn run_control(root: &Path, tree: &Path, target: &Path, control: &Control) -> Result<Vec<String>> {
     let before = plant(control, tree)?;
     let result = caught(root, tree, target, control);
-    restore(&before)?;
+    scratch::restore(&before)?;
     result
 }
 
@@ -988,7 +902,7 @@ pub(crate) fn controls() -> Result {
     let root = repo_root();
     let tree = target_dir().join(SCRATCH).join("tree");
     let target = target_dir().join(SCRATCH).join("target");
-    populate(&root, &tree)?;
+    scratch::populate(&root, &tree, "doctest-controls")?;
     let mut packages = BTreeSet::new();
     for control in CONTROLS {
         for doctest in control.doctests {
@@ -1355,36 +1269,6 @@ mod tests {
         assert_eq!(package_of(&root, HANDLES).unwrap(), "framekernel");
         assert_eq!(package_of(&root, TRAP).unwrap(), "origin-frame");
         assert_eq!(package_of(&root, CONTEXTS).unwrap(), "origin-sync");
-    }
-
-    /// A copy that is not a checkout (here, inside the target directory, which Git ignores) is
-    /// walked: its files and `.cargo/`'s, not its hidden directories' or `target/`'s.
-    #[test]
-    fn a_copy_that_is_not_a_checkout_is_walked() {
-        let copy = target_dir().join(format!("doctest-listed-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&copy);
-        for file in [
-            "a.rs",
-            "rust-toolchain.toml",
-            ".cargo/config.toml",
-            ".hidden/b.rs",
-            "target/c.rs",
-        ] {
-            let path = copy.join(file);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(&path, "x").unwrap();
-        }
-        let mut found = listed(&copy).unwrap();
-        found.sort();
-        let _ = fs::remove_dir_all(&copy);
-        assert_eq!(
-            found,
-            vec![
-                PathBuf::from(".cargo/config.toml"),
-                PathBuf::from("a.rs"),
-                PathBuf::from("rust-toolchain.toml"),
-            ]
-        );
     }
 
     /// The tree's controls: each text and line found once, each `compile_fail` doctest in the

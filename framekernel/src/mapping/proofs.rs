@@ -28,10 +28,9 @@
 //!   ([`a_user_run`]), given back as it was asked, and `None` otherwise, for every base and
 //!   count: what `check` passes for a fixed address, and what `unmap` and `protect` take their
 //!   run by (`memory_object.rs`).
-//! - **P1:** for pages that fit, `place` gives a run inside `[PLACE_LOW, PLACE_HIGH)`
-//!   ([`in_region`]): a page of the region for one page or more, and for none a page boundary
-//!   that may be `PLACE_HIGH` itself. Pages that do not fit get none. A place of a page or more
-//!   is also a run of the user half, which is what `Mappings::reserve` is given.
+//! - **P1:** for one page or more that fit, `place` gives a page of `[PLACE_LOW, PLACE_HIGH)`
+//!   with the whole run inside it ([`in_region`]), and so a run of the user half. No pages, and
+//!   pages that do not fit, get none (TASKS item 202).
 //! - **P2:** drawing a slot's number places the pages at that slot, so every place in the region
 //!   can be drawn.
 //! - **P3:** for every `place` with P1's property, `place_at_random` is its eight draws, each
@@ -39,7 +38,7 @@
 //!   answers each call with any place that has P1's property, and records the call's arguments
 //!   and its answer. `place_at_random` asks `place` once for each number drawn, with that number
 //!   and the pages, and tries the pages exactly at that call's answer. It stops at the first
-//!   missing number (`not_supported`), the first pages that fit nowhere (`invalid_args`), a
+//!   missing number (`not_supported`), the first call that gives no place (`invalid_args`), a
 //!   try's error, or a place that took them, and otherwise ends in `limit`. It draws, places and
 //!   tries exactly as often as that says. The real `place` is one of the functions the stand-in
 //!   answers for (P1), so P1 and P3 together prove `place_at_random` with it; P2 adds that every
@@ -84,12 +83,12 @@
 //! interesting cases:
 //! - **R0:** `new` makes mappings with no records, open, at the limit it is given, which keep
 //!   the invariant, with room for a first record unless the limit is 0: the induction's base.
-//! - **R1:** `reserve` refuses in D5's order: an ended process (`invalid_args`), then the limit
+//! - **R1:** for every run, `reserve` refuses in D5's order: a run that is not a user run
+//!   (`invalid_args`, TASKS item 202), an ended process (`invalid_args`), then the limit
 //!   (`limit`), then a run over another mapping (`invalid_args`). A refusal changes nothing and
 //!   gives the object back. A success adds exactly the new record, busy, after the others. One
-//!   harness for each count of records before, 0 to 3. The run is a user run (P1, and U1 for
-//!   `check`'s fixed runs): `reserve` does not refuse other runs itself (TASKS 202). R1 asserts
-//!   the invariant first, so that a control shows its assertion can fail.
+//!   harness for each count of records before, 0 to 3. R1 asserts the invariant first, so that
+//!   a control shows its assertion can fail.
 //! - **R2:** `begin` takes only a whole mapping, exactly its base and pages, that no other call
 //!   holds: busy, it gives `should_wait` and stays as it was; anything else is `invalid_args`.
 //!   It changes nothing else.
@@ -98,7 +97,7 @@
 //! - **R4:** `get`, `room`, `overlaps`, `len` and `is_empty` say what the records hold,
 //!   including for a run whose end is past `u64::MAX`, which saturates. `overlaps` is proved for
 //!   every count of pages: for none, it reports a base strictly inside a record, the formula
-//!   R4 states, which is not "a page of the run" (TASKS 202 refuses such runs in `reserve`).
+//!   R4 states, which is not "a page of the run" (`reserve` refuses such runs, TASKS item 202).
 //! - **R5:** `close` gives back every record's object, in order, leaves none, and refuses any
 //!   more.
 //!
@@ -122,12 +121,12 @@
 //! - `Refused::status`, a four-arm `const` match its host tests pin.
 //! - `reserve`'s `NoMemory`: Kani's allocator never fails, and the harnesses' records have room
 //!   for one more, so that path is never taken. The host tests cannot reach it either.
-//! - More than three records (the argument above), and `reserve` given a run that is not a user
-//!   run: no caller gives one, and refusing it in code is TASKS 202.
+//! - More than three records (the argument above).
 //! - `memory_object.rs`, which drives these functions: its `put`, `pay`, `unmap` and `protect`.
 //!   They build only for the kernel's target, so Kani cannot compile them on the host; the boot
 //!   proofs show them. Their calls here are read, not proved: `put` gives `reserve` a run of
-//!   `check`'s, fixed (`user_run`) or placed (`place_at_random`).
+//!   `check`'s, fixed (`user_run`) or placed (`place_at_random`), and reads its `invalid_args`
+//!   as "over another mapping", which is right only for such runs (TASKS item 202).
 //! - Concurrency: the records and the budget sit behind the process's locks, and every proof
 //!   here is sequential.
 //! - `nospec`'s Mask form and the kernel's assembly for it: every lookup here takes the Fence
@@ -359,15 +358,14 @@ fn a_checked_request_maps_its_own_pages() {
 /// The pages of the placement region.
 const SLOTS: u64 = (PLACE_HIGH - PLACE_LOW) / PAGE;
 
-/// P1's property of a place of `pages` pages that fit (`pages <= SLOTS`): page-aligned, with the
-/// whole run inside the region. For one page or more that is a page of the region; for none, a
-/// page boundary that may be `PLACE_HIGH` itself.
+/// P1's property of a place of `pages` pages that fit (`1 <= pages <= SLOTS`): a page of the
+/// region, with the whole run inside it.
 fn in_region(base: u64, pages: u64) -> bool {
     base.is_multiple_of(PAGE) && base >= PLACE_LOW && base <= PLACE_HIGH - pages * PAGE
 }
 
 /// A run of at least one page inside the user half: what `check` (through `user_run`) and
-/// `place` give `Mappings::reserve`.
+/// `place` give `Mappings::reserve`, and all it takes (TASKS item 202).
 fn a_user_run(base: u64, pages: u64) -> bool {
     pages >= 1
         && base.is_multiple_of(PAGE)
@@ -391,14 +389,19 @@ fn user_run_is_exactly_a_user_run() {
     );
 }
 
-/// P1: a place is a whole run of the region, for pages that fit; none for pages that do not.
+/// P1: a place is a whole run of the region, for one page or more that fit; none for no pages
+/// or pages that do not fit (TASKS item 202).
 #[kani::proof]
 fn a_place_is_a_run_inside_the_region() {
     let random: u64 = kani::any();
     let pages: u64 = kani::any();
     let got = place(random, pages);
-    if pages > SLOTS {
-        kani::assert(got.is_none(), "pages that fit nowhere have no place");
+    if pages == 0 || pages > SLOTS {
+        kani::assert(
+            got.is_none(),
+            "no pages, and pages that fit nowhere, have no place",
+        );
+        kani::cover(pages == 0, "no pages");
     } else {
         kani::assert(got.is_some(), "pages that fit have a place");
         let base = got.unwrap_or(0);
@@ -406,31 +409,22 @@ fn a_place_is_a_run_inside_the_region() {
             in_region(base, pages),
             "the place is a page, and the run lies in the region",
         );
-        kani::assert(
-            pages == 0 || a_user_run(base, pages),
-            "a place of a page or more is a run of the user half",
-        );
+        kani::assert(a_user_run(base, pages), "a place is a run of the user half");
         kani::cover(pages == SLOTS, "the whole region");
-        kani::cover(
-            pages >= 1 && base + pages * PAGE == PLACE_HIGH,
-            "up to the region's end",
-        );
+        kani::cover(base + pages * PAGE == PLACE_HIGH, "up to the region's end");
     }
 }
 
 /// P2: every place of the region is some draw's.
 #[kani::proof]
 fn every_place_can_be_drawn() {
-    let pages: u64 = kani::any_where(|&p: &u64| p <= SLOTS);
+    let pages: u64 = kani::any_where(|&p: &u64| (1..=SLOTS).contains(&p));
     let slot: u64 = kani::any_where(|&s: &u64| s <= SLOTS - pages);
     kani::assert(
         place(slot, pages) == Some(PLACE_LOW + slot * PAGE),
         "the draw of a slot's number places the pages at that slot",
     );
-    kani::cover(
-        pages >= 1 && slot == SLOTS - pages,
-        "the last place pages fit",
-    );
+    kani::cover(slot == SLOTS - pages, "the last place pages fit");
 }
 
 /// How many times [`any_place`] was called.
@@ -444,13 +438,13 @@ static PLACE_ANSWER: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 const NO_PLACE: u64 = u64::MAX;
 
 /// A stand-in for `place` in P3: at each call, any answer with P1's property, chosen by Kani: a
-/// place in the region ([`in_region`]) exactly for pages that fit, and `None` for pages that do
-/// not. It records its arguments and its answer. `place` is one of the functions it answers
-/// for (P1), and so is every other function with P1's property. Used only through
-/// `#[kani::stub]`.
+/// place in the region ([`in_region`]) exactly for one page or more that fit, and `None` for no
+/// pages or pages that do not fit. It records its arguments and its answer. `place` is one of
+/// the functions it answers for (P1), and so is every other function with P1's property. Used
+/// only through `#[kani::stub]`.
 #[allow(dead_code)]
 fn any_place(random: u64, pages: u64) -> Option<u64> {
-    let answer = if pages > SLOTS {
+    let answer = if pages == 0 || pages > SLOTS {
         None
     } else {
         let base: u64 = kani::any();
@@ -764,7 +758,7 @@ fn a_window_allows_its_burst_and_its_rate() {
 const K: usize = 3;
 
 /// Whether the `ap` pages from `a` and the `bp` pages from `b` share a page, exactly, for runs
-/// of at least one page (every run it is given is a user run).
+/// of at least one page (R1 reads it only once the new run is a user run).
 fn share(a: u64, ap: u64, b: u64, bp: u64) -> bool {
     (a as u128) < b as u128 + bp as u128 * PAGE as u128
         && (b as u128) < a as u128 + ap as u128 * PAGE as u128
@@ -885,14 +879,16 @@ fn at(s: &Shots, base: u64) -> Option<usize> {
     hit
 }
 
-/// R1 for `n` records before: `reserve`, in D5's order, keeps the mappings whole. Returns, for
-/// the harness's covers, whether the run was over another record with room for it, the process
-/// had ended, the records were at the limit, and the run was taken.
-fn reserve_beside(n: usize) -> (bool, bool, bool, bool) {
+/// R1 for `n` records before: `reserve`, in D5's order, keeps the mappings whole, for every run
+/// (TASKS item 202). Returns, for the harness's covers, whether the run was over another record
+/// with room for it, the process had ended, the records were at the limit, the run was taken,
+/// and whether it was refused as no user run with no pages at a record's base, or with pages
+/// past the user half.
+fn reserve_beside(n: usize) -> (bool, bool, bool, bool, bool, bool) {
     let mut m = any_mappings_of(n);
     let before = shot(&m);
     let (base, pages): (u64, u64) = (kani::any(), kani::any());
-    kani::assume(a_user_run(base, pages));
+    let user = a_user_run(base, pages);
     let allow = any_allow();
     let mut over = false;
     let mut i = 0;
@@ -901,7 +897,8 @@ fn reserve_beside(n: usize) -> (bool, bool, bool, bool) {
         over |= share(r.0, r.1, base, pages);
         i += 1;
     }
-    let want = if before.2 {
+    // A run that is not a user run, then an ended process: the same error, so one arm.
+    let want = if !user || before.2 {
         Err(Error::InvalidArgs)
     } else if n >= before.3 {
         Err(Error::Limit)
@@ -915,7 +912,7 @@ fn reserve_beside(n: usize) -> (bool, bool, bool, bool) {
     kani::assert(whole(&m), "the mappings stay whole");
     kani::assert(
         got.map_err(|(e, _)| e) == want,
-        "reserve: an ended process, the limit, then another mapping",
+        "reserve: no user run, an ended process, the limit, then another mapping",
     );
     let ok = got.is_ok();
     match got {
@@ -938,11 +935,17 @@ fn reserve_beside(n: usize) -> (bool, bool, bool, bool) {
             );
         }
     }
+    let past = pages >= 1
+        && base.is_multiple_of(PAGE)
+        && base >= USER_START
+        && base as u128 + pages as u128 * PAGE as u128 > USER_END as u128;
     (
-        over && !before.2 && n < before.3,
-        before.2,
-        !before.2 && n >= before.3,
+        user && over && !before.2 && n < before.3,
+        user && before.2,
+        user && !before.2 && n >= before.3,
         ok,
+        pages == 0 && at(&before, base).is_some() && !ok,
+        past && !ok,
     )
 }
 
@@ -974,27 +977,29 @@ fn new_mappings_are_empty_open_and_whole() {
 #[kani::proof]
 #[kani::unwind(5)]
 fn reserve_beside_none() {
-    let (_, ended, full, ok) = reserve_beside(0);
+    let (_, ended, full, ok, _, past) = reserve_beside(0);
     kani::cover(ended, "an ended process");
     kani::cover(full, "a limit of none");
     kani::cover(ok, "the first");
+    kani::cover(past, "a run past the user half, refused");
 }
 
 /// R1 with one record before.
 #[kani::proof]
 #[kani::unwind(5)]
 fn reserve_beside_one() {
-    let (over, _, full, ok) = reserve_beside(1);
+    let (over, _, full, ok, empty, _) = reserve_beside(1);
     kani::cover(over, "over the other");
     kani::cover(full, "at the limit");
     kani::cover(ok, "a second beside one");
+    kani::cover(empty, "no pages at the other's base, refused");
 }
 
 /// R1 with two records before.
 #[kani::proof]
 #[kani::unwind(5)]
 fn reserve_beside_two() {
-    let (over, _, full, ok) = reserve_beside(2);
+    let (over, _, full, ok, _, _) = reserve_beside(2);
     kani::cover(over, "over another");
     kani::cover(full, "at the limit");
     kani::cover(ok, "a third beside two");
@@ -1004,7 +1009,7 @@ fn reserve_beside_two() {
 #[kani::proof]
 #[kani::unwind(5)]
 fn reserve_beside_three() {
-    let (over, _, full, ok) = reserve_beside(3);
+    let (over, _, full, ok, _, _) = reserve_beside(3);
     kani::cover(over, "over another");
     kani::cover(full, "at the limit");
     kani::cover(ok, "a fourth beside three");
