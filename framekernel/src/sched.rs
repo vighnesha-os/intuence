@@ -22,7 +22,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::bootproof::{Proof, Tally};
 use crate::runqueue::{
-    PREEMPTION_ROUNDS, QueueError, ReadBack, RunQueue, TickWatch, WINDOW_PAUSE_SECONDS,
+    Class, PREEMPTION_ROUNDS, QueueError, ReadBack, RunQueue, TickWatch, WINDOW_PAUSE_SECONDS,
     WINDOW_RUNS_SECONDS, WindowVerdict, judge_window, per_mille, share_near_weight, window_again,
 };
 
@@ -2073,7 +2073,8 @@ pub(crate) fn spawn(
 /// conversion of the system-call paths, which TASKS item 93 made); or [`Declared::Pinned`], for a
 /// starter that pins it to `cpu` ([`crate::process::Placement`]). A balanced one spawned onto the
 /// spawner's own processor may wait there at once, so that processor looks for an idle one to
-/// kick, as [`spawn_balanced`] does.
+/// kick, as [`spawn_balanced`] does. `weight`: its class's and level's, as its process allows
+/// (ADR-0020 S12, [`crate::process::Process`]'s ceiling).
 pub(crate) fn spawn_user(
     cpu: CpuIndex,
     user: ObjectRef<UserContext>,
@@ -2081,11 +2082,12 @@ pub(crate) fn spawn_user(
     rsp: u64,
     rdi: u64,
     declared: Declared,
+    weight: u32,
 ) -> Result<usize, QueueError> {
     let slot = spawn_with_parts(
         cpu,
         ThreadStart::User { rip, rsp, rdi },
-        crate::runqueue::DEFAULT_WEIGHT,
+        weight,
         Some(user),
         declared,
         FpuArea::new,
@@ -2662,8 +2664,23 @@ fn prove_simd(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     ok
 }
 
-/// The weights of the three workers of [`prove_weights`].
-const WEIGHTS: [u32; 3] = [1, 4, 16];
+/// The weights of the three workers of [`prove_weights`]: ADR-0020 S13's table's Background
+/// lowest level and Normal's lowest and highest, as spawners name a class and a level (the
+/// coordinating session's ruling Q1 on TASKS item 102). A level the table lacks would give 0,
+/// which a weight is clamped up from, and the proof's ideal shares would say so.
+const WEIGHTS: [u32; 3] = [
+    level(Class::Background, 0),
+    level(Class::Normal, 0),
+    level(Class::Normal, 4),
+];
+
+/// The weight of `class`'s `level` in ADR-0020 S13's table, 0 for a level it lacks.
+const fn level(class: Class, level: usize) -> u32 {
+    match class.weight(level) {
+        Some(weight) => weight,
+        None => 0,
+    }
+}
 /// TSC ticks each weighted worker saw itself run (see [`weighted_worker`]).
 static WEIGHTED: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 static WEIGHTED_STOP: AtomicBool = AtomicBool::new(false);

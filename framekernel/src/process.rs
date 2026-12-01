@@ -64,7 +64,7 @@ use crate::quota::{
     Costs, Count, Element, ObjectCounts, Payment, Purse, eight_a_page, footprint, growing,
 };
 pub(crate) use crate::quota::{Limits, MemoryLimits, ObjectLimits};
-use crate::runqueue::QueueError;
+use crate::runqueue::{Class, QueueError};
 use origin_abi::{Error, Handle, signals};
 use origin_frame::objref::ObjectRef;
 use origin_frame::sync::SpinLock;
@@ -515,6 +515,10 @@ pub(crate) struct Process {
     origin: CallOrigin,
     /// May it use the developer-only calls?
     debug_calls: bool,
+    /// The highest class its threads may have (ADR-0020 S12): Normal, kernel-set until ADR-0005's
+    /// start record carries it (the owner's, ABI). A plain field: written before the process is
+    /// shared, never after.
+    ceiling: Class,
     /// The most threads it may have started and not yet reaped (G5): each holds a kernel stack
     /// and an FPU area its figure paid for. A plain field: written before the process is shared.
     threads: usize,
@@ -595,6 +599,7 @@ impl Process {
             changes: SpinLock::new(Budget::new(limits.memory.changes)),
             origin,
             debug_calls: limits.debug_calls,
+            ceiling: Class::Normal,
             threads: limits.threads,
             lifecycle: SpinLock::new(Lifecycle {
                 running: 0,
@@ -911,7 +916,10 @@ impl Process {
             Placement::Movable => sched::Declared::Balanced,
             Placement::Pinned => sched::Declared::Pinned,
         };
-        match sched::spawn_user(cpu, user, rip, rsp, rdi, declared) {
+        // Its creator's class, Normal while no thread can change its own, capped by the ceiling
+        // (ADR-0020 S12).
+        let weight = Class::Normal.capped(process.ceiling).default_weight();
+        match sched::spawn_user(cpu, user, rip, rsp, rdi, declared, weight) {
             Ok(_) => Ok(thread),
             Err(e) => {
                 // The scheduler has dropped the context, and this thread's reference with it.
