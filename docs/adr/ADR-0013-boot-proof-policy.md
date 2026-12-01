@@ -1228,6 +1228,18 @@ C203-1 and C203-2 fit the stagger keeping the looks off the source's tick. They 
 
 C207-1 and C207-2 show a measured difference, not a control's failure: at the planted phase the waker's own tick ran 22 of 48 woken wakees, against none of 392 at the tip's (368 in `boot-matrix`, 24 in C207-3). Under QEMU's software processor no boot lost all its wake-ups, as CI's failing line did (none of 6 elsewhere). `elsewhere >= 1` does not see the phase. Whether it should is TASKS item 213.
 
+**The controls of TASKS item 208 (part 1: the count of the looks a stale published word drew; ADR-0020 S7.3).** 2026-11-30, Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power, in one turn at `0e519f04` (10:49 to 11:53 UTC) after that item's gates. Each plant is an edit to an export, never to the tree. A dry run before the turn built every export and passed it through both Clippy runs, and the turn built and linted each again before any boot.
+- **Eight host controls,** one for each rule of the classifier (`RunQueue::left_since_mark`), the two stale rules (`balance::periodic_stale`, `idle_stale`) and the replacement rule (`PassOver::replaced_by`). Each removed or inverted its rule, and each run showed "92 passed; 1 failed", that one being exactly its named test by full path (TASKS item 208's entry lists them).
+- **Three boot controls,** two boots each through `boot-test`'s `kernel boot`. C208-1 and C208-2 ran on the two-package machine (8 processors) and C208-3 on the default machine (2 processors):
+
+| Control | Planted | At | Result |
+|---|---|---|---|
+| C208-1 | The pass-over's store removed (C203-4's plant). Each case's "the periodic pull meanwhile" line also prints the periodic pull's counts since the boot | `0e519f04` | **The path reached in one boot of two.** Boot 1: "each held two" reached after 13,504 ms, with 84 of that case's 85 looks that took nothing named "after a yield". Boot 2: reached after 399 ms, with 2 looks that took nothing and none stale: the plant did not reach its path. C203-4's "not reached in 30 s" was met in neither. The reason is unproven: TASKS items 207 and 208 both changed the kernel since 203's records |
+| C208-2 | C208-1, and the queue's word republished after a yield, a sleep and a block where it still holds a balanced thread | `0e519f04` | The periodic yield bin was 0 in both boots, which does not set it apart from C208-1's boot 2. The idle pull's yield bin fell from 329 and 373 to 82 and 92: partial, since the plant leaves a queue with no balanced thread unpublished. "Each held two" reached after 280 and 200 ms |
+| C208-3 | The idle pull's publication of its source after a move removed | `0e519f04` | **Reached:** the idle pull's "with what ran at its last tick not having left" was 14 and 15, against 0 in the four unplanted boots of the tip on that machine |
+
+Host control h1 carries the yield bin deterministically, so C208-1 is supplementary (the coordinating session's ruling on C208-1). Nothing in part 1 rests on C208-2: part 2 measures ways 2 and 2b directly.
+
 ## Alternatives
 
 | Alternative | For | Against |
