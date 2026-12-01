@@ -1142,6 +1142,14 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Why:** on that path the child is neither waited for nor killed, so it can go on running after the run that started it has returned.
     - **What:** wait for or kill the child on that path, with a test that forces the read to fail.
 
+221. **Delivery's pulled crossing under KVM: one boot may miss it, a run may not (pull request 100's real-processor job; owner item 437; ADR-0013, ADR-0020 S7). Numbered by the coordinating session on 2026-12-01; lane A, batch 14.**
+    - **Why:** `xtask` required the crossing on every boot of two or more processors, which a real processor missed once in 406 boots.
+    - **What:** under KVM, either outcome passes a boot and is recorded; `boot-matrix` needs one crossing a run. QEMU's software processor is unchanged.
+
+222. **The rest of `xtask`'s children: stopped on every path (TASKS item 220's contract, §4). Numbered by the coordinating session on 2026-12-01; the Kani lane, after TASKS item 220.**
+    - **Why:** `run_models` (Loom), `run_step`, `Gh::run` and `run_scenario` can return without waiting for or stopping a child on some failure paths.
+    - **What:** TASKS item 220's guard where it fits, with a test for each.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:

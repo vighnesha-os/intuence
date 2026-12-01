@@ -2258,3 +2258,25 @@ The coordinating session put items 431 to 435, with a recommendation each, and y
   - the requirements README's list of items without rows;
   - TASKS item 215's dated note;
   - the "Waiting on the owner" table's row for item 77.
+
+### A real processor's boot may miss the pulled crossing, once a run must not (item 437): Accepted 2026-12-01
+
+On 2026-12-01 a boot on a real processor failed on `main`'s unchanged kernel: pull request 100's run, the sparse machine of three processors under KVM on an AMD EPYC 7763. Delivery's pulled phase saw no wake-up cross a pull with its token untaken in its 30 s ("not exercised in 30 s"), which the kernel does not promise. `xtask` required that crossing on every machine of two or more processors and forgave nothing there, as ADR-0013's delivery row and ADR-0020's note of 2026-11-25 say. That requirement was the coordinating session's ruling T1-5 on TASKS item 98, made from QEMU's software processor.
+
+Lane A read `main`'s last ten runs: 400 boots on real processors, every one crossed, the slowest after 8.1 s. With pull request 100's job, that is 1 miss in 406 boots, and 1 failed job in 21. The coordinating session put one item, with its recommendation. You answered "Accept 437".
+
+| # | Question | Answer |
+|---|---|---|
+| 437, answered | Under KVM only, may one boot pass on the kernel's own "not exercised" line, while each `boot-matrix` run still requires at least one crossing among its machines of two or more processors? QEMU's software processor is unchanged: every boot there still requires it. | **Accept** |
+
+- **What still guards a boot that misses:**
+  - one carry for both pulls and the boot flow's moves (`sched::carry`), with its host test;
+  - the first delivery phase's count of moves carrying a pending wake-up;
+  - the drain, which checks every token in every boot. Control C96-2 caught a carry that dropped the wake-up.
+- **Built by:** TASKS item 221, in batch 14, with dated notes in ADR-0013 and ADR-0020. The KVM side is accepted when batch 14's real-processor jobs pass.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of a test runner.
+- **Checked against:** CLAUDE.md 7.10 §1 ("Reserve the owner's decisions"), §72 and §74; ADR-0013 R1 (b) and its Amendment 3 (items 313 and 314, the precedent of a forgiveness decided by you); ADR-0020 S7. The check was made by the coordinating session.
+- **Where it is written:**
+  - this sheet;
+  - the requirements README's list of items without rows;
+  - TASKS item 221.
