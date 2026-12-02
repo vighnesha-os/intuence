@@ -164,7 +164,29 @@ pub use origin_frame::{
 pub use origin_paging as paging;
 pub mod ps2;
 pub mod quota;
-pub mod raster;
+pub use origin_rendering as raster;
+
+/// The rasterizer's published CRC, proven with the kernel's own CRC-32: the renderer's crate has
+/// none of its own, and no second copy is made (TASKS item 237; CLAUDE.md §7).
+#[cfg(test)]
+mod raster_crc {
+    extern crate std;
+    use crate::raster::{DEMO_CRC, DEMO_HEIGHT, DEMO_WIDTH, Surface, demo_scene};
+
+    /// The CRC proven here; `DEMO_CRC` mirrors it for the kernel to check against.
+    const EXPECTED: u32 = 0x912d_f877;
+
+    #[test]
+    fn the_demo_scene_matches_the_published_crc() {
+        let mut buf = std::vec![0u32; (DEMO_WIDTH * DEMO_HEIGHT) as usize];
+        let mut s = Surface::new(&mut buf, DEMO_WIDTH, DEMO_HEIGHT, DEMO_WIDTH).unwrap();
+        demo_scene(&mut s);
+        let bytes: std::vec::Vec<u8> = buf.iter().flat_map(|p| p.to_le_bytes()).collect();
+        let crc = crate::gpt::crc32(&bytes);
+        assert_eq!(crc, EXPECTED, "update DEMO_CRC to {crc:#010x}");
+        assert_eq!(DEMO_CRC, EXPECTED, "DEMO_CRC must match the proven CRC");
+    }
+}
 pub mod report;
 pub mod ring;
 pub mod route;
