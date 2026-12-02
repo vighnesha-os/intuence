@@ -3083,12 +3083,21 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
                 "origin-kernel: scheduler: affinity: directed: ".into(),
                 "origin-kernel: scheduler: affinity: pulls: ".into(),
                 "origin-kernel: scheduler: affinity: directed true, pulls true; heap, frames and stacks back true; interned sets held afterwards none true; settled true and true".into(),
+                // "scheduling classes" (Report; ADR-0020 S12, S13; TASKS item 102): B23's case by
+                // its structure only (its time is a trend, and the boot cannot tell Interactive's
+                // preemption from Normal's), a Background thread's share, a move, and the Refuse
+                // case. A failure also ends its line ": scheduler failed".
+                "origin-kernel: scheduler: classes: an Interactive thread on CPU ".into(),
+                " woken 8 times from the boot processor: ran 8, on another processor 0; ".into(),
+                "; a Background thread beside a Normal one there for 2 s ran true, its share ".into(),
+                ", a Background thread is Background there true; a class above its process's ceiling refused true, at it admitted true; ended true".into(),
             ]
         } else {
             vec![
                 "origin-kernel: scheduler: load balancing: ".into(),
                 ": not run".into(),
                 "origin-kernel: scheduler: affinity: fewer than two processors take part in moves (1): not run".into(),
+                "origin-kernel: scheduler: classes: needs two processors taking part (1): not run".into(),
             ]
         })
         .chain([
