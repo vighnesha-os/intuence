@@ -471,7 +471,7 @@ Microsoft's 2011 Secure Boot CAs expired in June and October 2026. Third-party l
   - RX only from sealed objects whose root is in the CIT.
   - RW never on sealed pages; copy-on-write private pages are allowed for data segments and are never RX.
   - Anonymous RX memory requires the `codegen.jit` capability (verified publishers only; it changes RW↔RX, never both).
-- **CPU and FPU:** shadow stacks are allocated per thread by the kernel. SHA-NI hashing in the kernel needs FPU/SIMD state save and restore, which is an OSTD-level service. In a framekernel, the SIMD intrinsics are `unsafe` and therefore belong to the TCB crate set.
+- **CPU and FPU:** shadow stacks are allocated per thread by the kernel. SHA-NI hashing in the kernel needs FPU/SIMD state save and restore, which the kernel's privileged framework provides. In a framekernel, the SIMD intrinsics are `unsafe` and therefore belong to the TCB crate set.
 - **The kernel never parses ONBF for userspace.** Only the boot loader parses KRN/SYS, and it uses the same `onbf-format` crate.
 
 ### 8.3 Process launch (Loader Service, user mode)
