@@ -385,3 +385,27 @@ The kernel is never entered, as in every bench mode, so no kernel reads a boot i
 - The firmware's map, read by no part of Origin after the call, no longer tells these pages from the loader's other data; firmware runtime services never own them in either case.
 
 **Note (2026-11-22, item 354).** On 2026-11-22 the owner stopped all bench rentals ("Don't take for rentals anymore"). The confirming rental named under "What remains open", rental I, had been approved and was stopped before anything was bought. So the confirmation waits for a machine in the declared scope (ADR-0009 Amendment 1), or one the owner provides. Until then no hardware has run this amendment, and reading S is not excluded.
+
+## Amendment 8 (Proposed, 2026-12-02): the first program's image, verified by the loader
+
+**Context.** TASKS item 236's answers 1 to 3 were decided by item 447, under item 440, with conditions. They concern the first signed `.ose`, which a user-mode Loader Service maps (ADR-0005 Amendment 12).
+
+| # | Decision |
+|---|---|
+| F1 | **The file and where it is.** `\EFI\ORIGIN\FIRST.OSE`, beside `KERNEL.ONBF`, read through the same protocol, at most 16 MiB. A larger file is refused before it is read. Until it is verified it is untrusted: it is parsed with the same `onbf-format` parser and verified with the same `onbf-verify` as the kernel's image, with the same bounded allocations. Nothing in it is acted on before its signature verifies. |
+| F2 | **The role.** Its signature must be in the role `origin-boot-program` (ONBF errata P2), from a trust-store entry of that role, separate from `origin-kernel`'s. An image signed under the wrong role is refused, each way: a `.ose` signed by the kernel's key, and a KRN signed by the program key. Each refusal has a control. Development builds use the development key, which the loader's line says, as it says for the kernel. |
+| F3 | **What a failed verification does.** The image is not handed to the kernel, and the boot information lists no root for it. The loader prints one line naming the file and the reason: absent, too large, not parsable, wrong role, or bad signature. The boot goes on: the kernel and its own proofs do not depend on the program. The scenario that expects the program fails on its own line, because the Loader Service finds no `image` handle. |
+| F4 | **The boot information, version 0.9.** It gains `cit_roots` and `cit_root_count`, which point at `[CitRoot; count]`, at most 8 entries (`MAX_CIT_ROOTS`). Each entry is: a 32-byte SHA-256 Merkle root; a `kind` (`Program = 1`, or `Release = 2` for SYS's root when SYS exists); the physical address and length of the verified image, which is loader data; the physical address of its page-hash list; and reserved zero fields. **SYS's root will use this same field, with kind `Release`, so nothing built now is replaced when SYS arrives.** The loader writes an entry only after the image's signature verifies. |
+| F5 | **The CIT is never extended at run time.** The kernel builds the Code Integrity Table once, at boot, from F4's entries. No call adds to it until the Package Service exists, and none requires `cit.grant`. **How a reader checks that:** `sdk/interfaces/` names no `cit.grant`, and no kernel method changes the table. In the kernel, the table's type has a single constructor that takes the boot information, and no method that inserts. Both can be seen by search, and the second also by the compiler. |
+
+**Alternatives.**
+- Carrying the image inside KRN: it would then be covered by the kernel's signature, so its own signature would add nothing.
+- The initramfs: the kernel would have to read the image's header, against ONBF §8.2.
+
+**Evidence.**
+- ONBF §8.1 and §8.2;
+- `boot/uefi/src/kernel.rs`'s verification;
+- `MAX_KERNEL_FILE` (`boot/uefi/src/main.rs`);
+- `boot/info`'s `BootInfo` at 0.8.
+
+**Performance cost** (ADR-0018 V3). One more file read and one more verification at boot. These are measured when built, against the boot-time figures.

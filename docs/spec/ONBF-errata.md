@@ -150,3 +150,10 @@ Flipping every bit of the header and section table of a valid KRN image shows wh
 - `profile`, because KRN's sections are also valid in LIB.
 
 **All of them are covered by `content_digest`, and the signed statement names the profile (§7.1)**, so none can change undetected. Two fields are no longer on this list: since C12, a manifest's `compression`, and since G5, the REQUIRED bit.
+
+## Proposed with TASKS item 236 (item 447, 2026-12-02)
+
+| ID | § | Question | Proposed reading | Note |
+|---|---|---|---|---|
+| P1 | §8.3 (interim rule) | How the first signed `.ose` starts before the Package Service exists | Item 197's interim rule stays for the carried first-party programs, the Loader Service among them. It gains one more case. One EXE image, `\EFI\ORIGIN\FIRST.OSE`, is verified by the boot loader under the role `origin-boot-program` (P2), and listed in the CIT from the boot information (ADR-0002 Amendment 8). The Loader Service then maps and starts it with §8.3's steps through the calls of ADR-0005 Amendment 12. The kernel still parses no ONBF for userspace. | The goal's wording, wherever it is shown, says that the signing key is a development key |
+| P2 | §7.5, §7 role list | Which role signs an EXE the boot loader verifies | A new role, `origin-boot-program` = 6, with the ML-DSA context `origin/onbf/1/origin-boot-program`. It is separate from `origin-kernel`, and each is refused where the other is required. §7.5 gains the row: an EXE verified by the boot loader requires `origin-boot-program`. | Until the Package Service; images installed later use §7.5's existing rows |

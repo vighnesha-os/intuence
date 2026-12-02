@@ -390,3 +390,38 @@ ADR-0020 S16 lends a waiting thread's weight and class to the owner of a lock it
 | A service that must not be raised | J5 |
 
 **What stays unknown.** Nothing of it has run. How often a real service's threads serve a waiting client, and so what the loan buys, is measured only once services exist (M4's step 4 and later).
+
+## Amendment 12 (Proposed, 2026-12-02): the calls a user-mode loader needs, for the first signed program
+
+**Context.**
+- **What is decided:** TASKS item 236's five answers were decided by item 447, under item 440, with conditions.
+- **What this amendment settles:** G4's draft, "decided again with the Loader Service" (item 208), and P7's executable rule, for one program verified at boot (ADR-0002 Amendment 8; ONBF errata P1 and P2).
+- **What it leaves alone:** nothing here lets the kernel parse ONBF for userspace (ONBF §8.2).
+
+| # | Decision |
+|---|---|
+| K1 | **One capability, `process.launch`** (CLAUDE.md §48). The Loader Service alone holds it until the session launcher exists. Both calls below require it, and a caller without it gets `access_denied` before any argument is read. |
+| K2 | **`process_create(limits: process_limits) -> (process: handle<process>)`**, G4's creation call. The child's limits come in a sized request, and the creator pays for them (G5): what it cannot pay for is refused with `limit`, and nothing is charged. The child has an empty address space and no thread. |
+| K3 | **`process_start(process: handle<process, manage>, request: start_request)`**, G4's start call. The request holds the entry point, the initial stack pointer, the thread pointer for FS (ONBF §6.1.1) and the handles with their roles. The kernel writes the start record from those (C4), maps `origin.core` and records its base (ADR-0011 L7), then starts the first thread with P6's registers. G3's `thread_create` is not needed for a program of one thread, and stays a draft. |
+| K4 | **The process's life:** (1) A process created and never started is reclaimed, with all it holds, when its last handle closes. (2) Start works once: a second start returns `invalid_args` and changes nothing. (3) A start that fails maps nothing, starts nothing and leaves no charge: everything it set up is undone before it returns. The process stays unstarted, so it may be started again or closed. (4) The creator pays for the child, per G5, and the child's costs are refunded to it when the child is reaped. |
+| K5 | **A sealed memory object** is a `MemoryObject` whose frames cannot change and whose content has a Merkle root (ONBF §8.2). Until the Package Service exists, the kernel makes exactly one kind: from an image the boot loader verified, with the root and page hashes the boot info gives (ADR-0002 Amendment 8). Its handle goes only to the Loader Service, in its start record, with the role `image`. Its rights are `read`, `map`, `execute`, `duplicate` and `transfer`, never `write`. No call opens a sealed object by its root. |
+| K6 | **`memory_map` in a new minor:** `execute` is allowed only from a sealed object whose root is in the CIT, and never together with `write`. A sealed object is never mapped writable, in any address space. An anonymous object is never mapped executable (W^X stays absolute; the `codegen.jit` rule of P7 is not built). Each page of a sealed mapping is checked against its hash the first time it is filled. A page that does not match is not mapped, and the process gets an integrity fault. |
+| K7 | **The kernel's direct map is a named limit (L1).** It maps every frame writable to the kernel, sealed frames included. So a kernel bug could still write a sealed frame there. Keeping executable frames out of it is TASKS item 51, open and not designed. Until then, a new row of `THREAT_MODEL_ADDRESS_SPACES.md`, T17, holds it as **Open**. Nothing in this amendment claims it. |
+| K8 | **Shadow stacks are not built** (`docs/STATUS.md`, "Not built"). The kernel's allocation of a thread's CET shadow stack goes into K3's start path, and into `thread_create`'s when that is built, with task 19c's CET work. Until then no program has one, and nothing claims one. |
+| K9 | **The negative controls,** each a boot proof's planted case that must be refused, and each refusal seen by the proof: (1) `process_create` or `process_start` from a process without `process.launch`; (2) an image signed and verified but whose root the CIT lacks, mapped with `execute`; (3) a changed page of a listed image, refused when filled; (4) `execute` asked of an anonymous object; (5) a second `process_start` on a started process. |
+
+**Alternatives.**
+- The Loader Service holds `cit.grant` and checks signatures itself. That is a change to ONBF §8.2, and it gives the service that reads untrusted images the power to list any root.
+- The kernel launches the `.ose` itself. That is against ONBF §8.2's rule that the kernel never parses ONBF for userspace.
+
+**Evidence.**
+- ONBF §8.2 and §8.3;
+- P6, P7 and C4 to C7; G3 to G5;
+- `origin.kernel.oidl`'s `memory_map`, which refuses `execute` today;
+- the path report, `docs/engineering/PATH_TO_FIRST_PROGRAM_AND_PIXELS_2026-12-01.md`.
+
+**Migration.**
+- K1 to K6 are additions in a new minor of `origin.kernel`.
+- K5's single source becomes the Package Service's once it exists. Since the CIT is extended only by the Package Service, that is the first time a call adds to it.
+
+**Performance cost** (ADR-0018 V3). It is a new path, on no existing hot path. The cost of checking pages when they are filled is measured when it is built (TASKS item 236's A2).
