@@ -391,7 +391,7 @@ ADR-0020 S16 lends a waiting thread's weight and class to the owner of a lock it
 
 **What stays unknown.** Nothing of it has run. How often a real service's threads serve a waiting client, and so what the loan buys, is measured only once services exist (M4's step 4 and later).
 
-## Amendment 12 (Proposed, 2026-12-02): the calls a user-mode loader needs, for the first signed program
+## Amendment 13 (Proposed, 2026-12-02): the calls a user-mode loader needs, for the first signed program
 
 **Context.**
 - **What is decided:** TASKS item 236's five answers were decided by item 447, under item 440, with conditions.

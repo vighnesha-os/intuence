@@ -388,7 +388,7 @@ The kernel is never entered, as in every bench mode, so no kernel reads a boot i
 
 ## Amendment 8 (Proposed, 2026-12-02): the first program's image, verified by the loader
 
-**Context.** TASKS item 236's answers 1 to 3 were decided by item 447, under item 440, with conditions. They concern the first signed `.ose`, which a user-mode Loader Service maps (ADR-0005 Amendment 12).
+**Context.** TASKS item 236's answers 1 to 3 were decided by item 447, under item 440, with conditions. They concern the first signed `.ose`, which a user-mode Loader Service maps (ADR-0005 Amendment 13).
 
 | # | Decision |
 |---|---|
