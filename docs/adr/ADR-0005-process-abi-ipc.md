@@ -390,3 +390,19 @@ ADR-0020 S16 lends a waiting thread's weight and class to the owner of a lock it
 | A service that must not be raised | J5 |
 
 **What stays unknown.** Nothing of it has run. How often a real service's threads serve a waiting client, and so what the loan buys, is measured only once services exist (M4's step 4 and later).
+
+## Amendment 12 (Proposed, 2026-12-02): the device object, for the display
+
+**Decision.** A new kind of memory object, the **device object**, stands for a range of device memory the kernel holds, today only the framebuffer (ADR-0021 G1). It is not frames from the allocator:
+
+- **Never zeroed when it is made, never freed to the allocator, not charged as memory:** it is the device's own memory, outside the account's figure (P11). The kernel clears what it covers before each hand-over (ADR-0021 G1 (a)).
+- **Mapped read-write, never executable, uncached** (write-combining later, as a measured change), through the same mapping calls as other memory objects (C7), into the holder's space only.
+- **Behind a handle with the `map` right and no other:** it can be neither duplicated nor sent, and the kernel refuses a second handle while one exists. The kernel can end the mapping without the holder (ADR-0021 G1 (b)).
+- **Covering exactly the range the boot information reported and the loader checked,** whole pages only, as ADR-0021 G1 (d) states.
+
+**Evidence.** ADR-0021; `memory_object.rs` (C7's objects are allocator frames only).
+
+**Cost.** As ADR-0021's "Cost": an uncached write, 105 to 245 ns a pixel, measured under KVM on an AMD EPYC 7763.
+
+**Migration.** The start record gains the display capability as a limit its creator sets (P11), when ADR-0005's start record next changes. Until then only the boot proof grants it.
+
