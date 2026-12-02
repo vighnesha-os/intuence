@@ -11515,3 +11515,60 @@ Built by lane A on `claude/b14-lane-a-t102`, cut from `c4868dd7` with main `a2c3
 | Performance constraints | The switch path's source is unchanged; the wake-up path gains a class branch. B23 is a trend |
 | Acceptance | The large-machine round, read first; the proof's structure on every `boot-matrix` machine; C102-1 to C102-3 caught. Met, with the limits above. No person has reviewed it |
 
+
+### 220. `cargo_kani` stops its child's whole tree when the output cannot be read (TASKS item 204's hand-over; CLAUDE.md §73; row S73-02)
+
+Assigned by the coordinating session to lane B under its contract (`t220-contract.md` in the coordination notes; the rulings are its §8). Built on `claude/b14-lane-b-t220`, from `main` `c4868dd7`.
+
+**Why.** `cargo_kani` read Kani's output line by line. When a read failed, on an I/O error or on a line that is not UTF-8, it returned at once. The child was neither killed nor waited for, and std's documentation says such a child runs on. That child is `/usr/bin/time` running `cargo kani`, with Kani's processes and CBMC beneath it, so a run's turn could end with all of them still running.
+
+**What was built** (`e9973120`):
+- **`process_tree.rs`** (new):
+  - `stop` lists the processes with `ps`, and stops the child and its descendants with SIGSTOP. It lists again, stopping each new descendant, until a listing finds none new, at most five times.
+  - It then kills them all, waits for the child, and waits up to 5 s until none is left except as a zombie.
+  - If the listing fails, the child alone is killed and waited for, and the error says so.
+  - `Running` holds the child and stops its tree on every return before the wait, and on an unwinding panic.
+  - Process groups are left as they are, so Ctrl-C and stopping a turn by its group still reach a run (ruling Q1).
+- **`kani.rs`:**
+  - `cargo_kani` builds the command, and `run_reading` runs it under `Running`.
+  - A failed read gives "cannot read Kani's output: …; `…` was stopped: N processes killed, and the run waited for", or says that it could not be stopped (Q4).
+  - Kani's errors are read to their end as bytes and made text lossily. So a line that is not UTF-8 no longer closes the pipe before `time`'s report (Q6).
+  - Stdout is still read strictly (Q7).
+- **`main.rs`:** `mod process_tree;`.
+
+**Tests.** They use stand-ins, `sh` and `sleep`, and never Kani:
+- `kani::tests::a_failed_read_stops_the_child_and_all_beneath_it`: a line that is not UTF-8 fails the read. The child must be gone from `ps` at once (reaped), and the `sleep` beneath it within 5 s.
+- `kani::tests::a_run_read_to_its_end_is_waited_for_and_logged`.
+- `kani::tests::errors_are_read_past_a_line_that_is_not_utf8`.
+- `process_tree::tests::descendants_takes_the_whole_tree`, a pure test over a fixed listing four deep.
+
+The first test has one process beneath the child, not the two of the contract's §3. With two, P4 would fail it too, and the ruling asks that each plant be caught by exactly one test. The pure test carries the depth.
+
+**Plants.** Each was made in a copy of `e9973120` and passed Clippy with `-D warnings`. The four tests were then run together, and exactly the named one failed (3 passed, 1 failed):
+
+| Plant | Caught by | What the test saw |
+|---|---|---|
+| P1: the stop does nothing | the first | the child still listed |
+| P2: the walk finds nothing, so only the direct child is killed | the first | the `sleep` still running |
+| P3: killed, not reaped | the first | the child still listed, as a zombie |
+| P4: children only | `descendants_takes_the_whole_tree` | `[11, 12]` for `[11, 12, 13, 14]` |
+| P5: errors read by lines until one is not UTF-8, as before | `errors_are_read_past_a_line_that_is_not_utf8` | the last line missing |
+
+P1's first form, a guard that stopped nothing, left `stop` unused and failed Clippy. It was rewritten, and all five plants were run again at 12:50 UTC.
+
+**The real path** (Q8). A copy of `e9973120` was planted to fail the read at the first `Checking harness` line. In it, `cargo xtask kani --harness proofs::index_selects_its_levels_nine_bits` failed in 2 s with "… was stopped: 4 processes killed, and the run waited for". Then `ps` listed no process of Kani, CBMC or `time`, and none from the copy.
+
+**The turn** (12:35–12:37 UTC, under `exclusive`, on AC power):
+- xtask's host tests: 662 passed, 2 ignored;
+- Clippy on xtask: clean;
+- the 22 quick gates: passed;
+- `cargo xtask progress` left `PROGRESS.md` unchanged.
+
+**Review.** No AI review, as ruled (Q9). CLAUDE.md asks for independent review of unsafe code, privilege boundaries, cryptography and shared kernel contracts, and this change is none of them. The coordinating session reads the diff. No person has reviewed it.
+
+**Limits.**
+- A descendant that left the tree before the stop, by forking twice so that it now sits under init, is not found.
+- If `xtask` itself is killed, it stops nothing. Stopping a turn by its group still covers that case.
+- A fork between a listing and its SIGSTOP is found by the next round, but that race is not tested. Neither is a failed `wait`.
+- Unix only. CI runs the tests on Linux; the plants and the one-off ran on macOS.
+- The rest of xtask's children are TASKS item 222.

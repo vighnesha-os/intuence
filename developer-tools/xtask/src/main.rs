@@ -38,6 +38,7 @@ mod mnemonics;
 mod nversion;
 mod panic_counts;
 mod per_cpu;
+mod process_tree;
 mod progress;
 mod provenance;
 mod reproducible;
