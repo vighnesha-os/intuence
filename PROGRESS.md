@@ -10,8 +10,8 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 |---|--:|--:|
 | Done | 58 | 3.4% |
 | Built | 376 | 22.3% |
-| In progress | 275 | 16.3% |
-| Not started | 978 | 58.0% |
+| In progress | 277 | 16.4% |
+| Not started | 976 | 57.9% |
 | **Total** | **1,687** | **100.0%** |
 
 ## What the states mean
@@ -28,10 +28,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Environment | Requirements |
 |---|--:|
 | The development host | 235 |
-| An emulator (QEMU) | 150 |
+| An emulator (QEMU) | 152 |
 | A virtual machine on a real processor | 284 |
 | Physical hardware | 0 |
-| No evidence yet | 1,018 |
+| No evidence yet | 1,016 |
 
 ## By milestone
 
@@ -42,7 +42,7 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M0. Toolchain and engineering foundation | built | 107 | 38.3% | 33.7% | 11.2% | 16.8% |
 | M1. Bootable Framekernel | built | 55 | 1.8% | 92.7% | 3.7% | 1.8% |
 | M2. CPU and memory | built | 44 | 0.0% | 75.0% | 22.7% | 2.3% |
-| M3. SMP and scheduler | partial | 107 | 0.9% | 44.9% | 29.0% | 25.2% |
+| M3. SMP and scheduler | partial | 107 | 0.9% | 44.9% | 30.8% | 23.4% |
 | M4. Processes and IPC | partial | 140 | 0.7% | 69.3% | 17.1% | 12.9% |
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
 | M6. Native runtime | not started | 125 | 0.0% | 11.2% | 28.8% | 60.0% |
@@ -318,7 +318,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0017: Speculation and processor hardening | 13 | 0.0% | 61.5% | 0.0% | 38.5% |
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
-| ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 50.0% | 37.5% |
+| ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 58.3% | 29.2% |
 
 </details>
 
@@ -1706,7 +1706,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M0. Toolchain and engineering foundation | 107 | 41 | 36 | 12 | 18 |
 | M1. Bootable Framekernel | 55 | 1 | 51 | 2 | 1 |
 | M2. CPU and memory | 44 | 0 | 33 | 10 | 1 |
-| M3. SMP and scheduler | 107 | 1 | 48 | 31 | 27 |
+| M3. SMP and scheduler | 107 | 1 | 48 | 33 | 25 |
 | M4. Processes and IPC | 140 | 1 | 97 | 24 | 18 |
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
 | M6. Native runtime | 125 | 0 | 14 | 36 | 75 |

@@ -56,6 +56,10 @@ const PROOF_PROCESS_FILES: &[(&str, &str)] = &[
         "the ring-3 isolation proof runs hand-made instructions",
     ),
     (
+        "framekernel/src/classes_proof.rs",
+        "the classes proof's Refuse case asks a process that never runs for a class above its ceiling",
+    ),
+    (
         "framekernel/src/ipc_proof.rs",
         "the IPC, objects, launch and identity proofs run the assembly script interpreter, and make creators that never run",
     ),

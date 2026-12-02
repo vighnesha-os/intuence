@@ -5,7 +5,7 @@
 | Status | **Provisional.** Every budget here is a hypothesis (CLAUDE.md §53; decision item 115). No figure is from a declared machine, and none passes or fails anything |
 | Decided by | Decision item 115 (the file); ADR-0018 V5 (its two tables) and V6 (it comes before any new figure). Built by TASKS item 26 |
 | Owner | The Chief Performance Architect (role 23) sets the budgets. The Benchmarking and Regression Lead (role 36) checks the figures |
-| Trends as of | `main` at `04ec842`, CI run 43131676181 of 2026-11-12. Every value: [PERFORMANCE_TRENDS_2026-11-12.md](PERFORMANCE_TRENDS_2026-11-12.md) |
+| Trends as of | `main` at `04ec842`, CI run 43131676181 of 2026-11-12. Every value: [PERFORMANCE_TRENDS_2026-11-12.md](PERFORMANCE_TRENDS_2026-11-12.md). **Read on 2026-12-01 (TASKS item 227): these trends are 19 days old and were not measured again.** Since that run `main` has taken twelve pull requests of code (21, 27, 28, 39, 41, 44, 47, 50, 57, 67, 90 and 101), so a trend below may no longer be what `main` prints. Four cells carry a later date of their own ("First figures", 2026-11-22 to 2026-11-28); every other trend is that run's |
 | Review | No person has reviewed it. The budgets and the ledger's rows are Claude's, and nobody has measured against them |
 | Gate | `cargo xtask cost-gate`, run by `cargo xtask check` (ADR-0018 V8): the ledger's rows and its list of ADRs, and the "Performance cost" statement of every ADR and amendment accepted after ADR-0018. Its rules are in `developer-tools/xtask/src/costs.rs` |
 

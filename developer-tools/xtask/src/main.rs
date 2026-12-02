@@ -3046,13 +3046,15 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
         .chain(if cpus >= 2 {
             // Delivery's pulled phase saw a wake-up cross a pull with its token untaken. The
             // kernel cannot promise that race, so its line says "not exercised" without one and
-            // the phase passes; on QEMU, where every machine with two or more processors has
-            // shown it, it is required here, on every one, 65 and 67 included, and nothing
-            // forgives its absence (the coordinating session's ruling T1-5 on TASKS item 98, as
-            // the ACPI census's precedent).
+            // the phase passes. Under QEMU's software processor, where every machine with two or
+            // more processors has shown it, it is required here, on every one, 65 and 67
+            // included, and nothing forgives its absence (the coordinating session's ruling T1-5
+            // on TASKS item 98, as the ACPI census's precedent). Under KVM a boot needs the line's
+            // outcome, either one, and `boot-matrix` needs a crossing once in its run (TASKS item
+            // 221; [`pulled_crossing_marker`], [`crossings_seen`]).
             vec![
                 " with their token untaken ".into(),
-                ": exercised, after ".into(),
+                pulled_crossing_marker(settings.accel).into(),
                 // "load balancing" (Report; TASKS item 98, the ruling R2): its cases, and its
                 // verdict, every condition held. Two alone and the five cases of a pair need
                 // three processors taking part and are not run otherwise (two alone also needs
@@ -3082,12 +3084,21 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
                 "origin-kernel: scheduler: affinity: directed: ".into(),
                 "origin-kernel: scheduler: affinity: pulls: ".into(),
                 "origin-kernel: scheduler: affinity: directed true, pulls true; heap, frames and stacks back true; interned sets held afterwards none true; settled true and true".into(),
+                // "scheduling classes" (Report; ADR-0020 S12, S13; TASKS item 102): B23's case by
+                // its structure only (its time is a trend, and the boot cannot tell Interactive's
+                // preemption from Normal's), a Background thread's share, a move, and the Refuse
+                // case. A failure also ends its line ": scheduler failed".
+                "origin-kernel: scheduler: classes: an Interactive thread on CPU ".into(),
+                " woken 8 times from the boot processor: ran 8, on another processor 0; ".into(),
+                "; a Background thread beside a Normal one there for 2 s ran true, its share ".into(),
+                ", a Background thread is Background there true; a class above its process's ceiling refused true, at it admitted true; ended true".into(),
             ]
         } else {
             vec![
                 "origin-kernel: scheduler: load balancing: ".into(),
                 ": not run".into(),
                 "origin-kernel: scheduler: affinity: fewer than two processors take part in moves (1): not run".into(),
+                "origin-kernel: scheduler: classes: needs two processors taking part (1): not run".into(),
             ]
         })
         .chain([
@@ -4503,6 +4514,82 @@ fn check_stack_bases_so_far(path: &Path) -> Result {
     stack_bases_apart(&recorded).map(drop)
 }
 
+/// The marker after " with their token untaken " on delivery's pulled line (TASKS item 221): the
+/// crossing itself under QEMU's software processor; under KVM either outcome, both of which say
+/// it (": exercised, after …" and ": not exercised in …"), since there the race was missed once in
+/// 406 boots and `boot-matrix` requires it once in its run instead ([`crossings_seen`]).
+fn pulled_crossing_marker(accel: Accel) -> &'static str {
+    match accel {
+        Accel::Tcg => ": exercised, after ",
+        Accel::Kvm => "exercised",
+    }
+}
+
+/// Where each kernel boot under KVM records whether delivery's pulled phase saw a wake-up cross a
+/// pull with its token untaken (TASKS item 221). `boot-matrix` empties it and, at its end,
+/// requires at least one crossing among its boots ([`crossings_seen`]).
+fn crossings_file() -> PathBuf {
+    target_dir().join("xtask").join("pulled-crossings")
+}
+
+/// What delivery's pulled line in `serial` says of its crossing: `Some(true)` exercised,
+/// `Some(false)` not exercised, `None` with no such line (fewer than two processors take part) or
+/// no outcome on it.
+fn crossing_outcome(serial: &str) -> Option<bool> {
+    let line = serial.lines().find(|line| {
+        line.contains("origin-kernel: scheduler: thread migration: delivery, pulled: ")
+            && line.contains(" with their token untaken ")
+    })?;
+    let (_, outcome) = line.split_once(" with their token untaken ")?;
+    if outcome.contains(": exercised, after ") {
+        Some(true)
+    } else if outcome.contains(": not exercised in ") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// Appends this boot's crossing to the file `boot-matrix` reads (TASKS item 221).
+fn record_crossing(label: &str, exercised: bool) -> Result {
+    let path = crossings_file();
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let outcome = if exercised {
+        "exercised"
+    } else {
+        "not exercised"
+    };
+    fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .and_then(|mut file| writeln!(file, "{label}\t{outcome}"))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Of the boots in `recorded` (the lines of [`crossings_file`]), how many saw a crossing and how
+/// many there were; an error if none saw one, none is recorded, or a line is not one the file
+/// holds (TASKS item 221).
+fn crossings_seen(recorded: &str) -> Result<(usize, usize)> {
+    let (mut seen, mut boots) = (0, 0);
+    for line in recorded.lines() {
+        match line.split_once('\t').map(|(_, outcome)| outcome) {
+            Some("exercised") => seen += 1,
+            Some("not exercised") => {}
+            _ => return Err(format!("not a line of the crossings' record: {line:?}")),
+        }
+        boots += 1;
+    }
+    if seen == 0 {
+        return Err(format!(
+            "none of the {boots} boot(s) of two or more processors saw a wake-up cross a pull with its token untaken: delivery's pulled phase was not exercised in this run"
+        ));
+    }
+    Ok((seen, boots))
+}
+
 /// The screen after a whole boot: exactly what the serial log says it must show (the
 /// console writes one line at a time to both).
 fn check_screen(done: &Completed) -> Result {
@@ -5263,6 +5350,11 @@ fn boot_matrix(base: &Settings) -> Result {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     fs::write(&bases, "").map_err(|e| format!("{}: {e}", bases.display()))?;
+    // TASKS item 221: under KVM, each boot's crossing, required once in the run at its end.
+    let crossings = crossings_file();
+    if base.accel == Accel::Kvm {
+        fs::write(&crossings, "").map_err(|e| format!("{}: {e}", crossings.display()))?;
+    }
     // ADR-0008 Amendment 1, D7: 3 and 65 processors too, and after the others the large sparse
     // machine and the discovery machine, unless held out of CI
     // (`Settings::runs_any_count_machines`).
@@ -5319,6 +5411,14 @@ fn boot_matrix(base: &Settings) -> Result {
     println!(
         "xtask: boot-matrix: the kernel stacks' region was at {boots} distinct bases in {boots} kernel boots, read through QEMU's monitor; none is printed"
     );
+    if base.accel == Accel::Kvm {
+        let recorded =
+            fs::read_to_string(&crossings).map_err(|e| format!("{}: {e}", crossings.display()))?;
+        let (seen, boots) = crossings_seen(&recorded)?;
+        println!(
+            "xtask: boot-matrix: under KVM, {seen} of the {boots} boots of two or more processors saw a wake-up cross a pull with its token untaken (TASKS item 221: required once in the run)"
+        );
+    }
     println!(
         "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes, the two stack-overflow boots{})",
         if any_count {
@@ -8836,6 +8936,15 @@ fn run_scenario(
             .and_then(|base| base.map_or(Ok(()), |base| record_stack_base(scenario.label, base)))
             .map_err(|e| format!("the kernel stacks' region's base: {e}"));
     }
+    // Under KVM, whether delivery's pulled phase saw a crossing, for `boot-matrix` to require
+    // once in its run (TASKS item 221).
+    if verdict.is_ok()
+        && accel == Accel::Kvm
+        && let Some(exercised) = crossing_outcome(&text)
+    {
+        verdict = record_crossing(scenario.label, exercised)
+            .map_err(|e| format!("the crossings' record: {e}"));
+    }
     drop(stdin);
 
     // Whether QEMU had exited by itself, with a success status, before it is stopped (TASKS item
@@ -11039,6 +11148,8 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
             }
         }
         let settings = Settings::default();
+        // QEMU's software processor: the crossing itself, on every boot (TASKS item 221, T221-1).
+        assert_eq!(settings.accel, Accel::Tcg);
         let m = machine(&settings);
         assert!(m.cpus() >= 2);
         let s = boot_scenario_markers(&m, &settings);
@@ -11065,6 +11176,87 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
             &log("0: not exercised in 30 s"),
             &window
         ));
+    }
+
+    /// Under KVM a boot needs delivery's pulled line with its outcome, either one: the race was
+    /// missed once in 406 boots there, and `boot-matrix` requires it once in its run instead
+    /// (TASKS item 221, T221-2). A line without an outcome still leaves the markers unmet.
+    #[test]
+    fn under_kvm_a_boot_needs_the_crossing_s_outcome_either_one() {
+        let settings = Settings {
+            accel: Accel::Kvm,
+            ..Settings::default()
+        };
+        let m = machine(&settings);
+        assert!(m.cpus() >= 2);
+        let s = boot_scenario_markers(&m, &settings);
+        let at = s
+            .markers
+            .iter()
+            .position(|x| x == "origin-kernel: scheduler: thread migration: delivery, pulled: ")
+            .unwrap();
+        let window: Vec<&str> = s.markers[at..at + 3].iter().map(String::as_str).collect();
+        assert_eq!(window[1..], [" with their token untaken ", "exercised"]);
+        let then = "\norigin-kernel: ibpb: \n";
+        assert!(serial::contains_in_order(
+            &format!("{KVM_MISSED}{then}"),
+            &window
+        ));
+        assert!(serial::contains_in_order(
+            &format!(
+                "{}{then}",
+                KVM_MISSED.replace("0: not exercised in 30 s", "16: exercised, after 120 ms")
+            ),
+            &window
+        ));
+        assert!(!serial::contains_in_order(
+            &format!(
+                "{}{then}",
+                KVM_MISSED.replace("0: not exercised in 30 s", "0")
+            ),
+            &window
+        ));
+    }
+
+    /// Delivery's pulled line as the kernel printed it on the 3-processor sparse machine under KVM,
+    /// on an AMD EPYC 7763 (Actions job 142405932005, PR 100's run 46578212016).
+    const KVM_MISSED: &str = "origin-kernel: scheduler: thread migration: delivery, pulled: 6 receivers declared for balancing and one pinned sender, started on CPU 1 of 3 processors, 0 of them occupied, 1 left to pull (at most 4); 2310 tokens posted, 2310 taken, 0 receivers short; 1495 pulls by idle processors, 1463 carrying a pending wake-up, 1491 of a thread moved before, 873 asks, kicks 161 at ticks, 117 at reschedule upcalls and 1801 at wake-ups or spawns, 1497 moves back by the boot flow (8641261 refused); wake-ups that crossed a pull with their token untaken 0: not exercised in 30 s; bounds since boot: of 2967 balancing interrupts the most one processor sent in one tick 1, of 873 asks the most one took in one tick 1, pulls sooner than the move's period 0, of a cache-hot thread across caches 0: held true; longest idle pass 1878324 ns; spawned true; ended true; occupants ended true; heap, frames and stacks back true";
+
+    /// A `boot-matrix` run under KVM needs one crossing among its boots: the six of the job above
+    /// pass, the same six with none fail, and so does a run with nothing recorded (TASKS item 221,
+    /// T221-3).
+    #[test]
+    fn a_kvm_run_needs_one_crossing() {
+        let six = "kernel boot\texercised\nkernel boot\texercised\nkernel boot\texercised\nkernel boot\texercised\nkernel boot\tnot exercised\nkernel boot\texercised\n";
+        assert_eq!(crossings_seen(six), Ok((5, 6)));
+        let none = six.replace("\texercised", "\tnot exercised");
+        assert!(crossings_seen(&none).is_err());
+        assert!(crossings_seen("").is_err());
+    }
+
+    /// The record reads each boot's line back, and refuses a line it does not hold (TASKS item
+    /// 221, T221-4).
+    #[test]
+    fn the_crossings_record_reads_back_and_refuses_a_stranger() {
+        assert_eq!(crossing_outcome(KVM_MISSED), Some(false));
+        assert_eq!(
+            crossing_outcome(
+                &KVM_MISSED.replace("0: not exercised in 30 s", "16: exercised, after 120 ms")
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            crossing_outcome(&KVM_MISSED.replace("0: not exercised in 30 s", "0")),
+            None
+        );
+        assert_eq!(
+            crossing_outcome(
+                "origin-kernel: scheduler: thread migration: delivery, pulled: needs two processors taking part (1): not run"
+            ),
+            None
+        );
+        assert!(crossings_seen("kernel boot\tmaybe\nkernel boot\texercised\n").is_err());
+        assert!(crossings_seen("kernel boot exercised\n").is_err());
     }
 
     /// As the kernel printed them on a real AMD EPYC (Actions run 42547942738).
