@@ -2009,7 +2009,7 @@ TASKS item 148 asked whether ADR-0020 Amendment 1's ask (item 355) is needed, un
     - a task's branch writes only its own entry of `TASKS.md`;
     - "the root `Cargo.lock`", since `tests/fuzz/Cargo.lock` holds approved host-only packages.
 - **Not accepted, and given no numbers:** H to J, which would move the directive's text out of `CLAUDE.md` and have sessions read it by section. `CLAUDE.md` is unchanged, and a session that loads it still loads all of it.
-- **Open under item 415:** `CONTRIBUTING.md` §2 says a pull request whose commits lack the sign-off is not merged, and no commit on `main` carries a `Signed-off-by` line. Item 415 does not settle that: whether the owner's own commits and agent-written commits need the sign-off is left open, as a question for a lawyer. `CONTRIBUTING.md` is not changed here.
+- **Open under item 415:** `CONTRIBUTING.md` §2 says a pull request whose commits lack the sign-off is not merged, and no commit on `main` carries a `Signed-off-by` line *(corrected 2026-12-02: four do, `e515ff09`, `ad36171b`, `6a13c4fa` and `68f2aa43`, the README's logo and banner commits of 2026-11-28, which reached `main` with pull request 88 before this note; none was added after item 415)*. Item 415 does not settle that: whether the owner's own commits and agent-written commits need the sign-off is left open, as a question for a lawyer. `CONTRIBUTING.md` is not changed here.
 - **What is built:** `AGENTS.md` (items 409 and 416) and the two `CODEOWNERS` lines (item 411), in this pull request (item 410). Items 412 and 414 are TASKS items 210 and 211, not started. Item 413 writes nothing until a folder's next task. Item 415 is a rule from this merge on.
 - **Not changed:** no requirement's state changes, and no ADR or gate changes. The public file index's list is yours and is not touched, so `AGENTS.md` is not on the published index.
 - **Checked against:** CLAUDE.md 7.9 §1 (the engineering requirements and "Reserve the owner's decisions"), §3, §5, §6, §7, §8, §11 to §13, §48, §53, §62, §78, §79 and §83; `CONTRIBUTING.md`; `CODE_OF_CONDUCT.md`; `SECURITY.md`; and `main` at `e4b97544` for every path and command the file names.
@@ -2356,3 +2356,43 @@ Both came from the CTO session, on your words "Yes, send both", which the coordi
   - this sheet;
   - the requirements README's list of items without rows;
   - TASKS items 211 and 229.
+
+### How the sessions are run (item 442), and the funding decisions (item 443): decided by the Founder session under item 440, 2026-12-01
+
+| # | Question | Answer |
+|---|---|---|
+| 442, answered | The operating rules: the sessions' structure, ten rules and the week. | **Decided by the Founder session under item 440**, on your words "I want all roles/agents work organized extremely very well, take care well" |
+| 443, answered | Four funding decisions, on your request of 2026-12-01 for the project to be funded. | **Decided by the Founder session under item 440** |
+
+- **Item 442, the operating rules:**
+  - **The structure:** you; the Founder session; under it the CEO, the CTO and the coordinating session; under the coordinating session, the keeper, the four lanes and the task sessions. Each role's duties and limits are as in item 438.
+  - **One task, one number:** each task has one owner and one number. No work starts without a TASKS number and a contract, and a lane holds one piece in flight.
+  - **One way up:** a lane reports to the coordinating session, the coordinating session to the Founder session, the Founder session to you. Decisions are asked from one place, as a numbered list.
+  - **Read before you write:** read first, then send one message that says whether a reply is needed, and wait for the reply before sending another.
+  - **One report form,** of at most twelve lines: Done, In flight, Blocked on, Next, Not verified.
+  - **Fixed report points,** at a cleared piece, a merged batch and each weekly reset.
+  - **The Mac's turn:** one at a time; the keeper's gates first, then the critical-path lane, then the rest.
+  - **Limits on work in flight:** four lanes and one keeper, and none started for funding's sake.
+  - **A task session ends** when its task is on `main`. You agree to each list of sessions to archive.
+  - **The repository is the record.**
+  - **Truth, and stop when unsure.**
+  - **The week runs from one usage reset to the next.** At 80% of the weekly limit only work in flight continues, and at about 95% none starts, except where you say otherwise for a week.
+- **Item 443, funding:**
+  1. Outside drafts say "a new operating system, being renamed", and give the repository by its address only. The hardware request and the public write-up go out only after you have filed for the name, or say otherwise (item 436).
+  2. The CEO session drafts the outside documents privately. Each comes to the Founder session first, and you send.
+  3. A recorded demonstration counts for now, labelled "a virtual machine on QEMU's software processor, not physical hardware", with the "degraded" verdict explained truthfully (item 154).
+  4. `.github/FUNDING.yml` lands only after you say GitHub has approved the Sponsors listing (TASKS item 234).
+  
+  In every draft, AI authorship is stated plainly, and nothing is claimed beyond the record.
+- **Where it is written:** this sheet, and the requirements README's list of items without rows. Item 442 also goes into `docs/engineering/CONTEXT_PROTOCOL.md` when TASKS item 211 creates it.
+
+### The authorship facts published (item 444), and the framekernel credit (item 445): your answers, 2026-12-01
+
+| # | Question | Answer |
+|---|---|---|
+| 444, answered | Publish the CTO's authorship facts in the public repository? | **Yes, publish.** Pull request 110, `docs/engineering/AUTHORSHIP_FACTS_2026-12-01.md` |
+| 445, answered | Credit the idea in the README and fix the one specification line? | **Yes, credit and fix.** README's Credits section (pull request 106), and ONBF §8's line on FPU/SIMD state reworded in this project's own terms (an editorial erratum, ED1) |
+
+- **Item 445:** the code is the project's own. The term "framekernel" and its two-part idea come from Asterinas's published work, and are credited there. No record says that nothing is referenced from Asterinas.
+- **Read by:** the coordinating session read each answer in the Founder session's transcript.
+- **Where it is written:** this sheet, the requirements README's list of items without rows, README.md, and ONBF's errata.

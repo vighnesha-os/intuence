@@ -1160,7 +1160,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** what to read first (the files that may hold `unsafe`, the boot path, one driver), a clean-checkout build and QEMU boot in one sitting, and where findings go. It says plainly that no person has reviewed anything yet.
 
 226. **The first in-scope machine's bring-up checklist (roadmap exit test M1-5). Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
-    - **What:** what a first boot must capture, built from ROADMAP's "Before a first boot on a machine in scope" and the eight rental records. No rental or purchase.
+    - **What:** what a first boot must capture, built from ROADMAP's "Before a first boot on a machine in scope" and the seven hardware records (corrected 2026-12-02: `docs/hardware/records/` holds seven). No rental or purchase.
 
 227. **The performance trends' date (`PERFORMANCE_BUDGETS.md`). Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
     - **What:** a dated line saying the figures are CI run 43131676181's (2026-11-12). They are refreshed only where a current run prints the same figures.
@@ -1173,6 +1173,23 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 230. **The fewest tasks from `main` to a signed `.ose` started by the kernel's own loader in ring 3, and to ORIGINS UI's first pixels under QEMU (the Founder session's direction of 2026-12-01). Numbered by the coordinating session on 2026-12-01; the CTO session's first report to the Founder session.**
     - **What:** each task named with the files and rows it was read from, and each estimate given as an estimate.
+
+231. **A sweep of worktrees and local branches (item 442, rule 8). Numbered by the coordinating session on 2026-12-01; after the usage reset.**
+    - **What:** a list of each worktree and local branch whose tip is on `main` and whose tree is clean. It goes to the Founder session before anything is removed, and nothing on the remote is deleted.
+
+232. **The demo runbook (item 443, part 3). Numbered by the coordinating session on 2026-12-01; the CTO session. On `main` by pull request 107.**
+
+233. **The facts for the authorship statement (item 443). Numbered by the coordinating session on 2026-12-01; the CTO session. Published by pull request 110 (item 444).**
+
+234. **`.github/FUNDING.yml` (item 443, part 4). Numbered by the coordinating session on 2026-12-01; held until the owner says GitHub has approved the Sponsors listing.**
+
+235. **The graphics path's ADR, for the first pixels (CLAUDE.md §18, §50–§52; the Founder session's direction after TASKS item 230). Numbered by the coordinating session on 2026-12-02; lane A.**
+    - **What:** which process holds the display and how a ring-3 program reaches the framebuffer; whether one program holding the display is the compositor's first form or a proof before it (exit test M8-3); where the renderer starts, with no second copy (§7).
+    - **First:** a contract ending in a numbered list for the Founder session.
+
+236. **The launch path's five questions, for the first signed program (ONBF §8.2, §8.3; ADR-0001, ADR-0005). Numbered by the coordinating session on 2026-12-02; lane C.**
+    - **What:** where the first `.ose` lives; how the Code Integrity Table is initialized; who checks the `.ose`'s own signature; the kernel calls a user-mode loader needs; and the goal's wording: a signed `.ose` started in ring 3 by a user-mode Loader Service, the kernel parsing no ONBF for userspace.
+    - **First:** a contract ending in a numbered list for the Founder session.
 
 ## Waiting on the owner
 
