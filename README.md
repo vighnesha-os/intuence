@@ -90,5 +90,10 @@ Origin OS is licensed under either of
 
 at your option. Third-party test data in this repository keeps its own licence, stated beside it.
 
+## Credits
 
+The system's code is this project's own, written from scratch.
 
+The term "framekernel", and the two-part idea it names, were introduced by the Asterinas project: a small privileged framework that alone may use `unsafe` Rust, with everything above it written in safe Rust. This project took that idea from Asterinas's published work. See [The Framekernel Architecture](https://asterinas.github.io/book/kernel/the-framekernel-architecture.html) in the Asterinas Book, and Peng et al., [*Asterinas: A Linux ABI-Compatible, Rust-Based Framekernel OS with a Small and Sound TCB*](https://arxiv.org/abs/2506.03876) (USENIX ATC 2025).
+
+No Asterinas source code is among the references this project's [provenance record](docs/engineering/SOURCE_PROVENANCE.md) lists as read. The system-call interface, the SDK, the file formats and the drivers are designed in this project's own decision records ([`docs/adr/`](docs/adr)), which name the published work each learned from.
