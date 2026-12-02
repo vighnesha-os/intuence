@@ -1,6 +1,6 @@
 # Origin OS progress
 
-**3.4% of 1,688 requirements are done.** Done is the only state that counts as complete.
+**3.4% of 1,694 requirements are done.** Done is the only state that counts as complete.
 
 A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of an accepted ADR.
 
@@ -9,10 +9,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | State | Requirements | Share |
 |---|--:|--:|
 | Done | 58 | 3.4% |
-| Built | 376 | 22.3% |
-| In progress | 275 | 16.3% |
-| Not started | 979 | 58.0% |
-| **Total** | **1,688** | **100.0%** |
+| Built | 376 | 22.2% |
+| In progress | 275 | 16.2% |
+| Not started | 985 | 58.2% |
+| **Total** | **1,694** | **100.0%** |
 
 ## What the states mean
 
@@ -31,7 +31,7 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | An emulator (QEMU) | 150 |
 | A virtual machine on a real processor | 284 |
 | Physical hardware | 0 |
-| No evidence yet | 1,019 |
+| No evidence yet | 1,025 |
 
 ## By milestone
 
@@ -47,14 +47,14 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
 | M6. Native runtime | not started | 125 | 0.0% | 11.2% | 28.8% | 60.0% |
 | M7. Native packaging | not started | 77 | 2.6% | 3.9% | 14.3% | 79.2% |
-| M8. Native graphics | not started | 90 | 0.0% | 0.0% | 2.2% | 97.8% |
+| M8. Native graphics | not started | 94 | 0.0% | 0.0% | 2.1% | 97.9% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
 | M10. Connectivity and laptop support | partial | 131 | 0.8% | 0.0% | 8.4% | 90.8% |
 | M11. Graphics acceleration and compute | not started | 28 | 0.0% | 0.0% | 0.0% | 100.0% |
 | M12. System updates and recovery | not started | 75 | 0.0% | 8.0% | 1.3% | 90.7% |
 | M13. Production qualification | not started | 113 | 1.8% | 4.4% | 10.6% | 83.2% |
 
-In no milestone: 68 requirements that the roadmap lists as in none, with its reasons, and 327 standing rules, which belong to no milestone (decision item 256).
+In no milestone: 68 requirements that the roadmap lists as in none, with its reasons, and 329 standing rules, which belong to no milestone (decision item 256).
 
 ## By feature area
 
@@ -319,6 +319,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
 | ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 50.0% | 37.5% |
+| ADR-0021: The graphics path to the first pixels | 6 | 0.0% | 0.0% | 0.0% | 100.0% |
 
 </details>
 
@@ -329,7 +330,7 @@ Rules on how the work is done, of `CLAUDE.md` and of the ADRs. They hold at ever
 
 | | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| Standing rules | 392 | 3.6% | 10.4% | 20.4% | 65.6% |
+| Standing rules | 394 | 3.6% | 10.4% | 20.3% | 65.7% |
 
 </details>
 
@@ -1711,7 +1712,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
 | M6. Native runtime | 125 | 0 | 14 | 36 | 75 |
 | M7. Native packaging | 77 | 2 | 3 | 11 | 61 |
-| M8. Native graphics | 90 | 0 | 0 | 2 | 88 |
+| M8. Native graphics | 94 | 0 | 0 | 2 | 92 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
 | M10. Connectivity and laptop support | 131 | 1 | 0 | 11 | 119 |
 | M11. Graphics acceleration and compute | 28 | 0 | 0 | 0 | 28 |

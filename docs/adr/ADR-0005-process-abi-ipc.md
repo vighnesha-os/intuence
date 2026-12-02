@@ -391,7 +391,9 @@ ADR-0020 S16 lends a waiting thread's weight and class to the owner of a lock it
 
 **What stays unknown.** Nothing of it has run. How often a real service's threads serve a waiting client, and so what the loan buys, is measured only once services exist (M4's step 4 and later).
 
-## Amendment 12 (Proposed, 2026-12-02): the device object, for the display
+## Amendment 12 (Accepted, 2026-12-02, by the Founder session under item 440, as owner item 446): the device object, for the display
+
+**Performance cost** (ADR-0018 V3): Measured, as ADR-0021's cost and ledger row CL65 state: an uncached framebuffer write, 105 to 245 ns a pixel under KVM on an AMD EPYC 7763. Making, lending and taking back the object are not on any per-frame path.
 
 **Decision.** A new kind of memory object, the **device object**, stands for a range of device memory the kernel holds, today only the framebuffer (ADR-0021 G1). It is not frames from the allocator:
 

@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Status | **Proposed**, 2026-12-02. Its six parts were accepted in substance by owner item 446 (under item 440), with conditions on parts 1, 5 and 6, which this text states; it waits for the owner's acceptance as text |
+| Status | **Accepted** on 2026-12-02 by the Founder session under item 440, as owner item 446: its six parts in substance with conditions on parts 1, 5 and 6, then this text, which states them, as it stood at commit `7f46334d` |
 | Decides | Who holds the display; how a program in ring 3 reaches it; the pixel formats; whether the first program that draws is the compositor's first form; and where the renderer's code lives |
 | Leaves | The compositor's design, its clients' interface (ADR-0011 T3) and its threat model (exit test M8-3), to M8; GPU acceleration, to M11; HDR and colour management (§52, "where supported") |
 | Requires | CLAUDE.md §1 ("Deny by default"; no client reads memory another left behind), §7, §18, §48, §50 to §52, §58; ADR-0005 C7 and its Amendment 12 (the device object); ADR-0011 N1 and T3; ADR-0013; ADR-0018 V3 |
-| Performance cost | Measured: an uncached framebuffer write, 105 to 245 ns a pixel under KVM on an AMD EPYC 7763 (`console.rs`); see "Cost" |
+| Performance cost | Measured: an uncached framebuffer write, 105 to 245 ns a pixel under KVM on an AMD EPYC 7763 (`console.rs`); see "Cost" and ledger row CL65 |
 | Code | None changed. Its build tasks: TASKS item 237 (U1, the renderer moved); U2 and U3 numbered after acceptance |
 | Evidence | `docs/engineering/PATH_TO_FIRST_PROGRAM_AND_PIXELS_2026-12-01.md`, part (b); `framekernel/src/raster.rs`; `framekernel/src/console.rs`; `framekernel/paging/src/layout.rs`'s `framebuffer_mapping`; `framekernel/src/memory_object.rs` |
 

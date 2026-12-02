@@ -414,7 +414,11 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 
 | Rows | Subject |
 |---|---|
-| A05-Am12 | The device object, for the display (ADR-0005 Amendment 12, Proposed) |
+| A05-Am12 | The device object, for the display (ADR-0005 Amendment 12) |
+| A21-G1 | The kernel holds the display and lends it to one process at a time (ADR-0021) |
+| A21-G2 | A program reaches the display only through `origin.core` (ADR-0021) |
+| A21-G3 | Two pixel formats, from the firmware's report (ADR-0021) |
+| A21-G5 | The renderer from `raster.rs`, at `ui/rendering/` (ADR-0021) |
 
 ## M9. Installable operating system
 
