@@ -11492,14 +11492,14 @@ Numbered by the coordinating session on 2026-12-01 and assigned to the CTO sessi
 | 1 | `framekernel`: the IOMMU drivers | QEMU v11.1.0 `hw/i386/intel_iommu.c` and `hw/i386/amd_iommu.c` (commit `84f07211cc5b`), read 2026-11-08. Licence not recorded | The VT-d and AMD-Vi code, file by file, named in the check's first hand-over | No check |
 | 2 | `framekernel`: interrupt routing, the APIC and the processor's identity | QEMU v11.1.0 `hw/intc/ioapic.c` and `hw/i386/acpi-build.c` (the same commit); QEMU 11.1.0 `hw/intc/apic.c` and `hw/i386/x86-common.c`; QEMU v11.1.3 `target/i386/cpu.c` | The I/O APIC, local APIC and CPU identity code | No check |
 | 3 | `framekernel`: the clocks | QEMU 11.1.0 `hw/rtc/mc146818rtc.c` and `hw/timer/i8254.c`, read 2026-11-08 | The RTC and PIT code | No check |
-| 4 | `framekernel`: bus mastering at boot | Linux commit `c8c40767` with its discussion, and two mailing-list threads, "for reasoning only" | The bus-master quiesce code | No check |
+| 4 | `framekernel`: bus mastering at boot | Linux commit `c8c40767` with its discussion, and two mailing-list threads, "for reasoning only" *(corrected below, 2026-12-03: that commit belongs to check 3)* | The bus-master quiesce code | No check |
 | 5 | `origin-boot-uefi` and `origin-boot-info` | EDK II `GraphicsOutput.h` (2026-11-08), `UefiSpec.h` and `UefiMultiPhase.h` (master, 2026-11-09), and a comment in EDK II's OVMF that the `framekernel` row names. Licence and commit not recorded | The loader's GOP and memory-attribute definitions | No check |
 | 6 | `origin-sync` | Loom 0.7.2's source (MIT), read 2026-11-08 to say what its model leaves unproved | The Loom models and the code they model | No check. Loom is also the models' approved build dependency |
 
 Two rows need no new check under this task:
 
 - **`origin-aml`:** step B5 was checked against the 48 ACPICA files and signed off by the owner on 2026-11-19. Steps B1 to B4 were written before any reading.
-- **`origin-test-reserved-memory`** (test only, never shipped): an AI reviewer's check stands in for the split, accepted by the owner as decision item 292. It has no report file. Whether it needs one in this task's form is a question for the owner.
+- **`origin-test-reserved-memory`** (test only, never shipped): an AI reviewer's check stands in for the split, accepted by the owner as decision item 292. It has no report file *(corrected below, 2026-12-03: it is a section of `REVIEW_T40_2026-11-13.md`)*. Whether it needs one in this task's form is a question for the owner.
 
 **Before the first check: a sweep.** The table's rows say "not recorded" in places, and the narrative entries around the table were not read to write this contract. The first step is a search of `SOURCE_PROVENANCE.md`'s narrative and of the research ledgers for any reference code a row does not carry. What it finds is added to the list above before check 1 starts.
 
@@ -11511,3 +11511,107 @@ Two rows need no new check under this task:
 4. Whether a check against Asterinas's source is wanted. No row names any Asterinas source as read; the design idea was taken from its publications, and README's Credits section says so.
 
 **No person has reviewed this contract.**
+
+#### The sweep, and the download list for checks 1 to 5 (2026-12-03)
+
+Made by the CTO session, on the coordinating session's ruling that this session does the checks: it writes no project code, now or later. **No reference file was downloaded and nothing was compared.** The owner's word comes first. No person has checked the sweep.
+
+**How the sweep was made,** over `main` at `742b3759`: every tracked text file was searched for the names of source files that are not this project's (302 names); for the addresses of hosts that serve source code (69); and for sentences that name another project beside words such as "source", "read" or "commit" (115 sentences in 52 files; the decision sheet and the copies of the directive were left out of this third search). Each hit on a reading was then read in its place. The messages of every ordinary commit on `main` were searched for file names too, and added nothing. A reading that nobody wrote down cannot be found this way.
+
+**What it found that the provenance table's rows do not carry:**
+
+- **Nine QEMU files,** each in a research ledger: `amd_iommu.h`, `x86-iommu.c`, `virtio-bus.c` and `virtio.c` (the IOMMU ledgers), `acpi-common.c` (the x2APIC ledger), `target/i386/cpu.h` and `include/hw/i386/topology.h` (the topology ledger), and `hw/pci/pci.c` and `hw/pci/pcie.c` (the bus-mastering ledger). `acpi-build.c` is in the row, without the SRAT reading.
+- **Two Linux files,** `intel-family.h` and `amd.c`, read on 2026-11-10 for processor numbers (`docs/research/2026-11-10-cpu-identification.md` §4). That ledger says nothing from them is used. The table was built on 2026-11-12 from the vendors' documents, and that task's own ledger says it opened no operating system's source.
+- **One file of a third-party Rust crate,** `linux-support`'s `Command.rs`, read on docs.rs for what the PCI Command register does (`docs/research/2026-11-08-bus-master-quiesce.md`, S5). **crates.io gives the crate's licence as AGPL-3.0.** It was read for a fact the paid PCI Express specification holds; whether anything of its text or structure carried over is for check 4.
+- **Two EDK II changes of 2017** on bus mastering (the same ledger, E1 and E2).
+
+**Corrections to this contract:**
+
+- **Check 4 named the wrong Linux commit.** `c8c40767` is about the 8254 timer, so it belongs to check 3 (`docs/research/2026-11-09-boot-proof-failures.md`, L1). Check 4's Linux reading is the two mailing-list threads of December 2019, whose patch became commit `4444f854`.
+- **`origin-test-reserved-memory` does have a written check:** `docs/engineering/REVIEW_T40_2026-11-13.md`, "The similarity check (§3, §6)". It names the file, its tag, licence and hash, what was compared and the verdict. The hash the host gives for that file today agrees with the digits the review recorded.
+- **EDK II's OVMF comment cannot be listed.** No record names its file. It was read for two facts, that INIT is blocked in VMX root operation and held in SMM (`SOURCE_PROVENANCE.md`, the AP-parking entry). The entry names the chapters of Intel's manual that hold both, so the recommendation is to confirm them there, not to look for the comment.
+
+**The list.** Sizes, blob IDs and commits are what each host reports (HEAD requests and directory listings); no file's body was requested, with the one exception stated under "One thing that went further than intended". A QEMU file's version is the one its ledger names; `ioapic.c`, `cpu.c` and `cpu.h` differ between 11.1.0 and 11.1.3, and the other fifteen QEMU files are the same in both.
+
+**Check 1: the IOMMU drivers.** 7 files, 537,823 bytes. Compared with `framekernel/frame/src/`: `vtd.rs`, `amdvi.rs`, `dmar.rs`, `ivrs.rs`, `iommu.rs`, `iommu/amd.rs`, `reserved.rs`; and `framekernel/src/virtio.rs` for the feature negotiation.
+
+| Project and version | File | Address | Bytes | Git blob | Licence |
+|---|---|---|--:|---|---|
+| QEMU v11.1.0 | `hw/i386/intel_iommu.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/intel_iommu.c> | 187,758 | `82c3c3b2c35f` | Q |
+| QEMU v11.1.0 | `hw/i386/amd_iommu.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/amd_iommu.c> | 93,412 | `90252c52af47` | Q |
+| QEMU v11.1.0 | `hw/i386/amd_iommu.h` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/amd_iommu.h> | 15,033 | `687691ec1cce` | Q |
+| QEMU v11.1.0 | `hw/i386/x86-iommu.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/x86-iommu.c> | 5,123 | `a57445404ef8` | Q |
+| QEMU v11.1.0 | `hw/virtio/virtio-bus.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/virtio/virtio-bus.c> | 10,801 | `9b545acda311` | Q |
+| QEMU v11.1.0 | `hw/virtio/virtio.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/virtio/virtio.c> | 142,190 | `daa5607338c9` | Q |
+| QEMU v11.1.0 | `hw/i386/acpi-build.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/acpi-build.c> | 83,506 | `8837b69687d1` | Q |
+
+**Check 2: interrupt routing, the APIC, topology and the processor's identity.** 9 files, 677,984 bytes. Compared with `framekernel/src/`: `ioapic.rs`, `irq.rs`; `framekernel/frame/src/`: `apic.rs`, `topology.rs`, `cpumap.rs`, `cpuident.rs`; the MADT and SRAT readers.
+
+| Project and version | File | Address | Bytes | Git blob | Licence |
+|---|---|---|--:|---|---|
+| QEMU v11.1.0 | `hw/intc/ioapic.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/intc/ioapic.c> | 16,381 | `1b3f1e824ac4` | Q |
+| QEMU v11.1.0 | `hw/i386/x86-common.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/x86-common.c> | 37,733 | `8f9419e7d368` | Q |
+| QEMU v11.1.0 | `hw/i386/acpi-common.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/acpi-common.c> | 6,636 | `7bd08067a732` | Q |
+| QEMU v11.1.0 | `hw/intc/apic.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/intc/apic.c> | 32,256 | `74e25c60a80c` | Q |
+| QEMU v11.1.3 | `target/i386/cpu.c` | <https://gitlab.com/qemu-project/qemu/-/raw/005c61c0ef6f6ae615283440b4bb7be51b2c6ddd/target/i386/cpu.c> | 419,473 | `2adc8c1b659b` | Q |
+| QEMU v11.1.3 | `target/i386/cpu.h` | <https://gitlab.com/qemu-project/qemu/-/raw/005c61c0ef6f6ae615283440b4bb7be51b2c6ddd/target/i386/cpu.h> | 109,799 | `04ab0c84a3f9` | Q |
+| QEMU v11.1.3 | `include/hw/i386/topology.h` | <https://gitlab.com/qemu-project/qemu/-/raw/005c61c0ef6f6ae615283440b4bb7be51b2c6ddd/include/hw/i386/topology.h> | 7,939 | `f6380f1ed756` | Q |
+| Linux, as of 2026-11-10 | `arch/x86/include/asm/intel-family.h` | <https://raw.githubusercontent.com/torvalds/linux/dedcf8e104414f2e5517c2f9abad4bd31fd5d8e2/arch/x86/include/asm/intel-family.h> | 8,344 | `66d964afe18a` | L |
+| Linux, as of 2026-11-10 | `arch/x86/kernel/cpu/amd.c` | <https://raw.githubusercontent.com/torvalds/linux/ea51d1a4c31fc8320c34f897dc5296a0bfc5c7ca/arch/x86/kernel/cpu/amd.c> | 39,423 | `2f7efd35d535` | L |
+
+**Check 3: the clocks.** 3 files, 51,248 bytes. Compared with `framekernel/src/time.rs`, `framekernel/frame/src/timer.rs`, and the RTC and PIT code they use.
+
+| Project and version | File | Address | Bytes | Git blob | Licence |
+|---|---|---|--:|---|---|
+| QEMU v11.1.0 | `hw/rtc/mc146818rtc.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/rtc/mc146818rtc.c> | 33,435 | `ba396435d1af` | Q |
+| QEMU v11.1.0 | `hw/timer/i8254.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/timer/i8254.c> | 10,856 | `1a8b6bf9abe5` | Q |
+| Linux, a change of 2019 | commit `c8c40767`, "x86/timer: Skip PIT initialization on modern chipsets" | <https://github.com/torvalds/linux/commit/c8c4076723daca08bf35ccd68f22ea1c6219e207.patch> | 6,957 | - | L |
+
+**Check 4: bus mastering at boot.** 6 files, 186,178 bytes. Compared with `framekernel/frame/src/pci.rs` and `framekernel/src/pcie.rs`.
+
+| Project and version | File | Address | Bytes | Git blob | Licence |
+|---|---|---|--:|---|---|
+| QEMU v11.1.0 | `hw/pci/pci.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/pci/pci.c> | 108,013 | `d3191609e283` | Q |
+| QEMU v11.1.0 | `hw/pci/pcie.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/pci/pcie.c> | 49,783 | `4622c75e48cc` | Q |
+| Linux, a change of 2020 | commit `4444f854`, "efi: Allow disabling PCI busmastering on bridges during boot" | <https://github.com/torvalds/linux/commit/4444f8541dad16fefd9b8807ad1451e806ef1d94.patch> | 12,291 | - | L |
+| EDK II, a change of 2017 | commit `83155632`, the revert of "disable all BME when entering RT" | <https://github.com/tianocore/edk2/commit/8315563285719f09f13e69a408f34558fc41c822.patch> | 5,137 | - | E |
+| EDK II, a change of 2017 | commit `6fb8ddd3`, "AtaAtapiPassThru: disable the device at ExitBootServices()" | <https://github.com/tianocore/edk2/commit/6fb8ddd36bde45614b0a069528cdc97077835a74.patch> | 4,983 | - | E |
+| `linux-support` crate 0.0.25 (2021-05-28) | `pci_express/configuration_space/Command.rs` | <https://raw.githubusercontent.com/lemonrock/linux-support/790f175c63aa3f9947629bf7084f738801314a10/workspace/linux-support/src/pci_express/configuration_space/Command.rs> | 5,971 | `1ae3940ab21b` | **A** |
+
+**Check 5: the loader and the boot info.** 3 files, 117,130 bytes. Compared with `boot/uefi/src/framebuffer.rs`, `boot/uefi/src/memmap.rs`, `boot/info/src/lib.rs`.
+
+| Project and version | File | Address | Bytes | Git blob | Licence |
+|---|---|---|--:|---|---|
+| EDK II `master`, as of 2026-11-08 | `MdePkg/Include/Protocol/GraphicsOutput.h` | <https://raw.githubusercontent.com/tianocore/edk2/7835e5802a2a70984333c054002e449bfd1f0a0d/MdePkg/Include/Protocol/GraphicsOutput.h> | 10,368 | `532a3c8a6519` | E |
+| EDK II `master`, as of 2026-11-09 | `MdePkg/Include/Uefi/UefiSpec.h` | <https://raw.githubusercontent.com/tianocore/edk2/33663d6d0971b567aaa369242987cfaecbcbd68d/MdePkg/Include/Uefi/UefiSpec.h> | 97,795 | `0b08e680178a` | E |
+| EDK II `master`, as of 2026-11-09 | `MdePkg/Include/Uefi/UefiMultiPhase.h` | <https://raw.githubusercontent.com/tianocore/edk2/21e021ffbaa738956fb8142cf5cf215eeb71e50b/MdePkg/Include/Uefi/UefiMultiPhase.h> | 8,967 | `294f0c1e3580` | E |
+
+**In all: 28 files, 1,570,363 bytes** (about 1.5 MiB).
+
+**Licences.** None of these was read from the file itself, because that needs the file. Each file's own licence line is read first in its check and goes into the provenance row.
+
+- **Q:** the QEMU project's host gives GPL-2.0-or-later for the project. For `acpi-build.c` that is also what its own header says, as `REVIEW_T40` read it. QEMU's other files may differ from the project's licence.
+- **L:** the Linux kernel. Its host reports no single licence. The kernel's files are under GPL-2.0 unless a file says otherwise; each header settles it.
+- **E:** EDK II. Its host reports no single licence. The project's ledger recorded BSD-2-Clause-Patent for two other EDK II headers on 2026-11-10.
+- **A:** AGPL-3.0, from crates.io's record of version 0.0.25.
+
+**Check 6 needs no download.** Loom 0.7.2 is in the local Cargo registry as the approved dependency of the Loom models, and its manifest says MIT.
+
+**Read, and not proposed for a check:**
+
+- **EDK II's `Rng.h` (two files) and `OvmfRngComponents.dsc.inc`** (`docs/research/2026-11-10-kernel-random-numbers.md` §12): a search of `boot/uefi/src` finds no call of that protocol. The check belongs to TASKS 18c, when the call is written.
+- **EDK II commits `4ec3539e3`, `12ceee664`, `0bc238d06`, `7742247d1`, `a581eb85f` and `5d3314d0b`:** read for dates and constants. Check 5's headers hold the constants the loader uses.
+- **Three QEMU patch series and commit `4adfb431`** (two changed lines): read for how the emulator behaves. The one on extended interrupt mode is merged into `intel_iommu.c`, which check 1 reads.
+- **Linux files at v7.4-rc2 and BlueZ 5.88** (`docs/research/2026-11-10-linux-ubuntu-device-coverage.md`): read to see what Linux supports. No project code exists for those devices.
+- **gem5, Bochs, OpenVMM and QEMU's `hw/nvme/ctrl.c`:** cited in research on simulators and test devices. No record says the NVMe driver's author opened `ctrl.c`.
+- **Cargo, the linker, `cargo-fuzz`, `libfuzzer-sys` and Rust's `core`:** toolchain and approved tools (CLAUDE.md §4).
+- **Linux's `fsverity.h` and BoringSSL's `mldsa.h`:** the ONBF ledger lists both as sources (R11 and R7), and its scope note says "no code was read or copied". The record does not say which holds. Both are cited for published parameters only.
+
+**Recommendations on the two open questions:**
+
+- **A report for `origin-test-reserved-memory` in this form: no.** `REVIEW_T40`'s section has what a report needs but planted controls, the crate is never shipped, and the owner accepted the deviation (item 292). Its provenance row should point to that section. Check 1 downloads the same file, so the fixture can be compared again there at no extra cost.
+- **A check against Asterinas: yes, as check 7, after the others, with its own list and its own word from the owner.** No record names any Asterinas source as read, so §3 does not ask for it. But the owner asked the Founder session on 2026-12-01 to "check and confirm, no code or design taken or referenced", and a record can only show that nothing was written down. Both projects are in Rust, so comparing text is stronger here than in any of the C checks. It would cover their framework directory only: 302 Rust files, 1,878,150 bytes, under MPL-2.0 as the host lists them today.
+
+**One thing that went further than intended.** To list the files that Linux commit `c8c40767` changes, this session asked GitHub's commit endpoint, whose answer also carries the change itself. Only the file names and line counts were printed, and nothing was kept; but that change's text did reach this machine before the owner's word. The other changes were looked up through listing endpoints, which carry none.
+
+**Next, once the owner has answered:** check 1. The provenance rows are edited with each check, not here, so that this entry does not collide with the batch that is landing.
