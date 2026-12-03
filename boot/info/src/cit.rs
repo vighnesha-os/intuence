@@ -4,8 +4,6 @@
 //! The kernel trusts who wrote an entry and still checks its shape, here, before it reads through
 //! any address the entry names. An entry that fails is refused and the boot goes on (F3, F4).
 
-use core::fmt;
-
 use crate::{
     BOOT_SECRET_LEN, BootInfo, KernelSegment, MemoryRegion, RegionKind, clear_of_arrays, inside,
 };
@@ -93,42 +91,6 @@ pub enum CitRootError {
     Overlap,
     /// An entry before this one has the same root.
     Duplicate,
-}
-
-impl fmt::Display for CitArrayError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Count(count) => write!(f, "{count} entries, where {MAX_CIT_ROOTS} are the most"),
-            Self::Address(at) => write!(f, "no list of entries may be at {at:#x}"),
-        }
-    }
-}
-
-impl fmt::Display for CitRootError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Kind(kind) => write!(f, "kind {kind} is not supported"),
-            Self::Reserved => f.write_str("a reserved field is not zero"),
-            Self::ImageLength(len) => write!(f, "an image of {len} bytes"),
-            Self::ImageMemory(at) => {
-                write!(f, "the image at {at:#x} is not whole pages of loader data")
-            }
-            Self::PageHashCount(count) => {
-                write!(f, "{count} page hashes do not fit the image's length")
-            }
-            Self::PageHashMemory(at) => {
-                write!(
-                    f,
-                    "the page hashes at {at:#x} are not whole pages of loader data"
-                )
-            }
-            Self::ExecuteRange => {
-                f.write_str("the executable range is not whole pages of the image")
-            }
-            Self::Overlap => f.write_str("its memory is not its own"),
-            Self::Duplicate => f.write_str("an entry before it has the same root"),
-        }
-    }
 }
 
 /// A run of whole 4 KiB pages: the first one's address, and how many there are.

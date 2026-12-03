@@ -15,12 +15,10 @@
 
 use core::fmt;
 
-use origin_boot_info::{CitRoot, CitRootError};
+use origin_boot_info::{CitArrayError, CitRoot, CitRootError, MAX_CIT_ROOTS};
 
 #[cfg(target_os = "none")]
 use core::fmt::Write;
-#[cfg(target_os = "none")]
-use origin_boot_info::{CitArrayError, MAX_CIT_ROOTS};
 #[cfg(target_os = "none")]
 use origin_frame::addr::PhysAddr;
 #[cfg(target_os = "none")]
@@ -58,10 +56,50 @@ pub enum Refusal {
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Shape(error) => write!(f, "{error}"),
+            Self::Shape(error) => say_shape(*error, f),
             Self::Root => f.write_str("its root is not that of its page hashes"),
             Self::Page(at) => write!(f, "page {at} is not what its hash says"),
             Self::NotKept => f.write_str("its memory was not kept"),
+        }
+    }
+}
+
+/// Says why an entry has the wrong shape. The words are here and not beside the check, because the
+/// crate that checks is one of those whose object holds no formatting code (the no-panic check).
+fn say_shape(error: CitRootError, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match error {
+        CitRootError::Kind(kind) => write!(f, "kind {kind} is not supported"),
+        CitRootError::Reserved => f.write_str("a reserved field is not zero"),
+        CitRootError::ImageLength(len) => write!(f, "an image of {len} bytes"),
+        CitRootError::ImageMemory(at) => {
+            write!(f, "the image at {at:#x} is not whole pages of loader data")
+        }
+        CitRootError::PageHashCount(count) => {
+            write!(f, "{count} page hashes do not fit the image's length")
+        }
+        CitRootError::PageHashMemory(at) => write!(
+            f,
+            "the page hashes at {at:#x} are not whole pages of loader data"
+        ),
+        CitRootError::ExecuteRange => {
+            f.write_str("the executable range is not whole pages of the image")
+        }
+        CitRootError::Overlap => f.write_str("its memory is not its own"),
+        CitRootError::Duplicate => f.write_str("an entry before it has the same root"),
+    }
+}
+
+/// Why the loader's whole list is refused, in words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ListRefusal(pub CitArrayError);
+
+impl fmt::Display for ListRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            CitArrayError::Count(count) => {
+                write!(f, "{count} entries, where {MAX_CIT_ROOTS} are the most")
+            }
+            CitArrayError::Address(at) => write!(f, "no list of entries may be at {at:#x}"),
         }
     }
 }
@@ -190,7 +228,8 @@ pub fn start(com1: &mut dyn Write, data: &BootData) {
         Err(error) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: code integrity: the boot loader's list is refused: {error}"
+                "origin-kernel: code integrity: the boot loader's list is refused: {}",
+                ListRefusal(*error)
             );
         }
         Ok(images) => {
@@ -237,6 +276,46 @@ mod tests {
             reserved_tail: 0,
         };
         (entry, pages, hashes)
+    }
+
+    /// Each refusal is told from the others by its line alone, with the number it names.
+    #[test]
+    fn each_refusal_says_what_it_is() {
+        let shapes = [
+            (CitRootError::Kind(7), "kind 7 is"),
+            (CitRootError::Reserved, "a reserved field"),
+            (CitRootError::ImageLength(9), "an image of 9 bytes"),
+            (CitRootError::ImageMemory(0x1001), "the image at 0x1001"),
+            (CitRootError::PageHashCount(3), "3 page hashes"),
+            (
+                CitRootError::PageHashMemory(0x2001),
+                "the page hashes at 0x2001",
+            ),
+            (CitRootError::ExecuteRange, "the executable range"),
+            (CitRootError::Overlap, "its memory is not its own"),
+            (CitRootError::Duplicate, "an entry before it"),
+        ];
+        for (error, words) in shapes {
+            let said = std::format!("{}", Refusal::Shape(error));
+            assert!(said.starts_with(words), "{said}");
+        }
+        for (error, words) in [
+            (CitArrayError::Count(9), "9 entries, where 8 are the most"),
+            (
+                CitArrayError::Address(0x18),
+                "no list of entries may be at 0x18",
+            ),
+        ] {
+            assert_eq!(std::format!("{}", ListRefusal(error)), words);
+        }
+        for (refusal, words) in [
+            (Refusal::Root, "its root"),
+            (Refusal::Page(4), "page 4 is"),
+            (Refusal::NotKept, "its memory was not kept"),
+        ] {
+            let said = std::format!("{refusal}");
+            assert!(said.starts_with(words), "{said}");
+        }
     }
 
     #[test]
