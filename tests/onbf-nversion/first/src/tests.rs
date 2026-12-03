@@ -897,8 +897,10 @@ fn each_stage_refuses_a_change_planted_for_it() {
         let mut t = img.clone();
         t[48] ^= 1;
         refused_at(&t, "digest");
-        // sigblock, in a signed image: the block's magic; then, for a KRN image, blocks the block
-        // verifier refuses: a second entry, and an entry with a chain (V2, V1).
+        // sigblock, in a signed image: the block's magic; then blocks that its parser refuses, in
+        // the mode `sigblock` too: an entry with a chain (V1, reading A28), and a statement whose
+        // profile does not exist (reading A30); then, for a KRN image, one that the block verifier
+        // refuses: a second entry (V2).
         let sig_offset = le64(img, 32) as usize;
         if sig_offset != 0 {
             let mut t = img.clone();
@@ -913,18 +915,27 @@ fn each_stage_refuses_a_change_planted_for_it() {
             let unsigned = &img[..end];
             let digest = &img[48..112];
             let two = sig_block(&[sig_entry(4, 0x11, 0, digest), sig_entry(5, 0x12, 0, digest)]);
-            let chained = sig_block(&[sig_entry(4, 0x11, 1, digest)]);
-            let blocks = if img[12] == 6 {
-                vec![two, chained]
-            } else {
-                vec![]
-            };
-            for block in blocks {
+            let profile = u64::from(img[12]);
+            let role = if profile == 6 { 4 } else { 6 };
+            let good = sig_block(&[sig_entry_for(profile, role, 0x11, 0, digest)]);
+            assert!(render(&good, "sigblock").contains("\nsigblock ok "));
+            let text = render(&with_block(unsigned, &good), "image");
+            assert!(text.contains("\nsigblock ok "), "{name}:\n{text}");
+            let mut unparsed = vec![sig_block(&[sig_entry_for(profile, role, 0x11, 1, digest)])];
+            for none in [0, 9, 0x1_0000 + profile] {
+                unparsed.push(sig_block(&[sig_entry_for(none, role, 0x11, 0, digest)]));
+            }
+            for block in unparsed {
+                let text = render(&block, "sigblock");
+                assert!(text.contains("\nsigblock refused"), "{name}:\n{text}");
+                refused_at(&with_block(unsigned, &block), "sigblock");
+            }
+            if profile == 6 {
                 assert!(
-                    render(&block, "sigblock").contains("\nsigblock ok "),
+                    render(&two, "sigblock").contains("\nsigblock ok "),
                     "{name}"
                 );
-                refused_at(&with_block(unsigned, &block), "sigblock");
+                refused_at(&with_block(unsigned, &two), "sigblock");
             }
             *planted.entry("sigblock").or_default() += 1;
         }

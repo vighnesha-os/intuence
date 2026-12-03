@@ -15,22 +15,13 @@
 
 use crate::testing::{Reached, Rng, cases, mutate, mutate_window};
 use crate::tests::{
-    Builder, IMPORTS, MANIFEST, MAP, MERKLE, R, REQ, SEGMENT, STRINGS, Sec, W, X, align, dev,
-    entry, kernel_with_manifest, nested, put16, put32, put64, sha256, sha512, strict,
+    Builder, DEBUG_LINK, DWARF, EXPORTS, FIRMWARE, IMAGE_FS, IMPORTS, MANIFEST, MAP, MERKLE,
+    PAYLOAD, R, RELOCS, REQ, RESOURCES, SEGMENT, STRINGS, Sec, TLS, UNWIND, W, X, align, dev,
+    entry, kernel_with_manifest, nested, put16, put32, put64, sha256, sha512, smallest, strict,
 };
 use crate::tests_ocbor::krn_manifest_with_entry;
 use crate::*;
 
-const RESOURCES: u32 = 0x0003;
-const RELOCS: u32 = 0x0011;
-const EXPORTS: u32 = 0x0013;
-const TLS: u32 = 0x0014;
-const UNWIND: u32 = 0x0015;
-const IMAGE_FS: u32 = 0x0020;
-const PAYLOAD: u32 = 0x0030;
-const FIRMWARE: u32 = 0x0040;
-const DEBUG_LINK: u32 = 0x00F1;
-const DWARF: u32 = 0x00F2;
 const RELRO: u32 = Flags::RELRO;
 
 const KINDS: [u32; 15] = [
@@ -93,6 +84,15 @@ fn shapes() -> Vec<(Builder, ParseOptions)> {
     b.sections.push(Sec::plain(FIRMWARE, 4097));
     b.sections.push(Sec::plain(IMAGE_FS, 8));
     all.push((b, strict()));
+
+    // A mapped filesystem image, the one kind beside SEGMENT that may be MAPPABLE (errata A21).
+    let mut b = Builder::minimal(profile(Profile::App));
+    b.sections.push(Sec::plain(RESOURCES, 100));
+    let mut mapped = Sec::plain(IMAGE_FS, 4096);
+    mapped.flags |= MAP;
+    mapped.integrity = 1;
+    b.sections.push(mapped);
+    all.push((b, strict()));
     let mut b = Builder::minimal(profile(Profile::Pkg));
     b.sections.push(Sec::plain(PAYLOAD, 300));
     all.push((b, strict()));
@@ -106,10 +106,11 @@ fn shapes() -> Vec<(Builder, ParseOptions)> {
     b.sections.push(Sec::plain(EXPORTS, 40));
     all.push((b, strict()));
 
-    // 31 sections: the table ends exactly on a page, so there is no table padding.
-    let mut b = Builder::minimal(profile(Profile::App));
+    // 31 sections: the table ends exactly on a page, so there is no table padding. FIRMWARE is a
+    // kind that may repeat (errata A25).
+    let mut b = Builder::minimal(profile(Profile::Drv));
     b.sections
-        .extend((0..30).map(|i| Sec::plain(STRINGS, 1 + i * 3)));
+        .extend((0..30).map(|i| Sec::plain(FIRMWARE, 1 + i * 3)));
     all.push((b, strict()));
 
     // A program: everything an EXE may hold today (errata EX3).
@@ -121,16 +122,16 @@ fn shapes() -> Vec<(Builder, ParseOptions)> {
     all.push((b, strict()));
 
     for p in [1, 2, 3, 4, 5, 6, 7, 8] {
-        all.push((Builder::minimal(p), strict()));
+        all.push((smallest(p), strict()));
     }
     all
 }
 
 /// The 256-section image: built once and picked rarely, since it costs far more per case.
 fn widest_shape() -> (Builder, ParseOptions) {
-    let mut b = Builder::minimal(Profile::App as u16);
+    let mut b = Builder::minimal(Profile::Pkg as u16);
     b.sections
-        .extend((0..255).map(|i| Sec::plain(STRINGS, 1 + i % 9)));
+        .extend((0..255).map(|i| Sec::plain(PAYLOAD, 1 + i % 9)));
     (b, strict())
 }
 
@@ -343,6 +344,7 @@ fn section_error_name(e: SectionError) -> &'static str {
         S::TooLarge => "TooLarge",
         S::SizeMismatch => "SizeMismatch",
         S::EmptySection => "EmptySection",
+        S::Repeated(_) => "Repeated",
         S::UnknownIntegrity(_) => "UnknownIntegrity",
         S::IntegrityNotAllowed(_) => "IntegrityNotAllowed",
         S::MerkleIndex(_) => "MerkleIndex",
@@ -378,6 +380,7 @@ fn error_name(e: Error) -> &'static str {
         Error::TrailingData => "TrailingData",
         Error::PaddingNotZero(_) => "PaddingNotZero",
         Error::ManifestCount => "ManifestCount",
+        Error::NoSegment => "NoSegment",
         Error::TooManySegments => "TooManySegments",
         Error::Section { error, .. } => section_error_name(error),
         Error::ContentDigestMismatch => "ContentDigestMismatch",
@@ -387,7 +390,7 @@ fn error_name(e: Error) -> &'static str {
 }
 
 /// Every refusal the container soak must reach.
-const IMAGE_REFUSALS: [&str; 49] = [
+const IMAGE_REFUSALS: [&str; 51] = [
     "Truncated",
     "BadMagic",
     "UnsupportedFormatMajor",
@@ -404,6 +407,7 @@ const IMAGE_REFUSALS: [&str; 49] = [
     "TrailingData",
     "PaddingNotZero",
     "ManifestCount",
+    "NoSegment",
     "TooManySegments",
     "ContentDigestMismatch",
     "NotSha256Section",
@@ -422,6 +426,7 @@ const IMAGE_REFUSALS: [&str; 49] = [
     "TooLarge",
     "SizeMismatch",
     "EmptySection",
+    "Repeated",
     "UnknownIntegrity",
     "IntegrityNotAllowed",
     "MerkleIndex",
@@ -478,9 +483,42 @@ fn assert_refusal_is_truthful(case: usize, bytes: &[u8], e: Error) {
                 "case {case}: section {index}: {kind:#x} is \"not supported\" in an EXE"
             );
         }
+        // Errata A25: the kind is one of its nine, and an earlier section has it too.
+        Error::Section {
+            index,
+            error: SectionError::Repeated(kind),
+        } => {
+            let kinds = table_kinds(bytes);
+            let index = usize::from(index);
+            assert!(AT_MOST_ONE.contains(&kind), "case {case}: {kind:#x}");
+            assert_eq!(kinds[index], kind, "case {case}: section {index}");
+            assert!(
+                kinds[..index].contains(&kind),
+                "case {case}: section {index} is the first of kind {kind:#x}"
+            );
+        }
+        // §6.1, errata A11.
+        Error::NoSegment => {
+            assert!(matches!(bytes[12], 1 | 2 | 6), "case {case}: {}", bytes[12]);
+            assert!(!table_kinds(bytes).contains(&SEGMENT), "case {case}");
+        }
         _ => {}
     }
 }
+
+/// The kinds in the section table, read from the bytes alone.
+fn table_kinds(bytes: &[u8]) -> Vec<u32> {
+    let count = u32::from_le_bytes(bytes[20..24].try_into().unwrap()) as usize;
+    (0..count)
+        .map(|i| u32::from_le_bytes(bytes[entry(i)..entry(i) + 4].try_into().unwrap()))
+        .collect()
+}
+
+/// The kinds a table holds once at most (errata A25), from the specification rather than from the
+/// parser's bits.
+const AT_MOST_ONE: [u32; 9] = [
+    STRINGS, RESOURCES, RELOCS, IMPORTS, EXPORTS, TLS, UNWIND, IMAGE_FS, DEBUG_LINK,
+];
 
 /// The byte image an accepted [`Image`] describes, written from its parsed view alone.
 /// Everything not written stays zero, which is exactly what padding must be.
@@ -620,8 +658,8 @@ fn assert_rules(case: usize, bytes: &[u8], image: &Image<'_>, options: ParseOpti
         match e.compression {
             Compression::None => assert_eq!(e.content_size, e.stored_size, "{at}"),
             Compression::Zstd => assert!(
-                !mappable && k != Kind::Merkle && k != Kind::Manifest,
-                "{at}: compression not allowed (§4.3, C9, C12)"
+                !mappable && k != Kind::Merkle && k != Kind::Manifest && e.stored_size > 0,
+                "{at}: compression not allowed (§4.3, C9, C12), or no frame (A27)"
             ),
         }
 
@@ -653,10 +691,11 @@ fn assert_rules(case: usize, bytes: &[u8], image: &Image<'_>, options: ParseOpti
             assert!(e.content_size <= 1 << 20, "{at}: (C12)");
         }
 
-        // G1: a DWARF section is never mapped.
-        if k == Kind::Dwarf {
-            assert!(!mappable, "{at}: a DWARF section is never MAPPABLE (G1)");
-        }
+        // A21, and with it G1: no other kind is ever mapped.
+        assert!(
+            !mappable || matches!(e.kind, SEGMENT | IMAGE_FS),
+            "{at}: only a SEGMENT or an IMAGE_FS is MAPPABLE (A21)"
+        );
 
         // The digest and merkle_index fields (C9, C10, C11).
         if matches!(
@@ -698,8 +737,20 @@ fn assert_rules(case: usize, bytes: &[u8], image: &Image<'_>, options: ParseOpti
         }
     }
     assert_eq!(manifests, 1, "case {case}: §4.4");
-    if matches!(h.profile, Profile::Exe | Profile::Lib) {
-        assert!(segments <= 16, "case {case}: Appendix A");
+    match h.profile {
+        Profile::Exe | Profile::Lib => {
+            assert!(
+                (1..=16).contains(&segments),
+                "case {case}: §6.1: {segments}"
+            );
+        }
+        Profile::Krn => assert!(segments >= 1, "case {case}: A11"),
+        _ => assert_eq!(segments, 0, "case {case}: §4.4"),
+    }
+    let kinds = table_kinds(bytes);
+    for kind in AT_MOST_ONE {
+        let n = kinds.iter().filter(|&&k| k == kind).count();
+        assert!(n <= 1, "case {case}: {n} sections of kind {kind:#x} (A25)");
     }
     for s in image.sections() {
         if s.entry.kind() == Kind::Merkle {

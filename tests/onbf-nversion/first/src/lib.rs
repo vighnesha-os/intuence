@@ -294,9 +294,9 @@ fn structure_ok(image: &Image<'_>) -> Outcome {
     Outcome::Ok(fields, details)
 }
 
-/// `sigblock` (VERDICT §4.3): the block's structure and encodings. In an image mode, a KRN
-/// image's block must also hold exactly one entry, in the kernel role, with no chain (V1, V2):
-/// the first implementation's block verifier makes those checks before it looks for a trusted
+/// `sigblock` (VERDICT §4.3): the block's structure and encodings, no chain in any entry among them
+/// (V1). In an image mode, a KRN image's block must also hold exactly one entry, in the kernel role
+/// (V2): the first implementation's block verifier makes those checks before it looks for a trusted
 /// key, so with no trusted key at all, reaching that lookup means they passed.
 fn sigblock_stage(block: &[u8], image: Option<&Image<'_>>) -> Outcome {
     let Ok(parsed) = SignatureBlock::parse(block) else {

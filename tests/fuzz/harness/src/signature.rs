@@ -117,10 +117,14 @@ fn entry(
                 bytes(&mut out, &id);
             }
             4 => {
-                // The chain of Origin Key Certificates: maps, at most four (§7.3, Appendix A).
-                // The parser only skips a certificate's contents, so they are mostly valid
-                // OCBOR-1 bytes, and now and then an arbitrary item.
-                let n = u.int_in_range(0..=2)?;
+                // The chain of certificates (§7.3) is empty in every block the parser takes (errata
+                // A28), so it is mostly that. Now and then it holds maps, mostly valid OCBOR-1
+                // bytes, or an arbitrary item.
+                let n = if u.ratio(31, 32)? {
+                    0
+                } else {
+                    u.int_in_range(1..=2)?
+                };
                 head(&mut out, 4, n);
                 for _ in 0..n {
                     head(&mut out, 5, 1);
@@ -258,6 +262,17 @@ pub fn exercise(block: &[u8], content_digest: &[u8; 64], profile: u64) {
                 e.statement.content_digest.len(),
                 64,
                 "ONBF §7.1: an accepted statement's digest is 64 bytes"
+            );
+            let after_id = e.key_id.as_ptr() as usize - block.as_ptr() as usize + e.key_id.len();
+            assert_eq!(
+                block.get(after_id..after_id + 2),
+                Some(&[0x04, 0x80][..]),
+                "ONBF errata A28: an accepted entry's chain (key 4) is not the empty array"
+            );
+            assert!(
+                (1..=8).contains(&e.statement.profile),
+                "ONBF errata A30: an accepted statement names profile {}",
+                e.statement.profile
             );
             for trusted in STORE {
                 let _ = verify_entry(e, &trusted.key, content_digest, profile);

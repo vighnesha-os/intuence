@@ -257,12 +257,20 @@ fn a_krn_block_is_one_entry_in_the_kernel_role_with_no_chain() {
         verify_krn_block(&hand_block(&[&publisher]), &store, &f.digest),
         Err(BlockError::Role(Role::Publisher))
     );
-    // A certificate chain cannot be honoured yet, so the entry is refused (errata V1).
+    // A certificate chain cannot be honoured yet, so the block is refused, in whichever entry and
+    // role it stands (errata V1, A28).
     let chained = hand_entry(4, &trusted_id, 1, &f.digest);
-    assert_eq!(
-        verify_krn_block(&hand_block(&[&chained]), &store, &f.digest),
-        Err(BlockError::ChainNotSupported)
-    );
+    let publishers = hand_entry(1, &trusted_id, 1, &f.digest);
+    for entries in [
+        &[&chained[..]][..],
+        &[&publishers[..]],
+        &[first, &publishers[..]],
+    ] {
+        assert_eq!(
+            verify_krn_block(&hand_block(entries), &store, &f.digest),
+            Err(BlockError::ChainNotSupported)
+        );
+    }
     // A block that does not parse.
     let mut bad = f.block.clone();
     bad[0] ^= 1;

@@ -11,7 +11,8 @@ fn head(major: u8, arg: u64) -> Vec<u8> {
         0..=23 => vec![m | arg as u8],
         24..=0xFF => vec![m | 24, arg as u8],
         0x100..=0xFFFF => [&[m | 25][..], &(arg as u16).to_be_bytes()].concat(),
-        _ => [&[m | 26][..], &(arg as u32).to_be_bytes()].concat(),
+        0x1_0000..=0xFFFF_FFFF => [&[m | 26][..], &(arg as u32).to_be_bytes()].concat(),
+        _ => [&[m | 27][..], &arg.to_be_bytes()].concat(),
     }
 }
 fn uint(v: u64) -> Vec<u8> {
@@ -45,12 +46,11 @@ fn statement(role: u64) -> Fields {
 }
 
 fn entry(role: u64, suite: u64, mldsa_len: usize) -> Fields {
-    let cert = map(&[(0, uint(1))]);
     vec![
         (1, uint(role)),
         (2, uint(suite)),
         (3, bytes(&[0x11; 32])),
-        (4, [head(4, 1), cert].concat()),
+        (4, head(4, 0)),
         (5, map(&statement(role))),
         (6, bytes(&[0x22; 64])),
         (7, bytes(&vec![0x33; mldsa_len])),
@@ -84,7 +84,6 @@ fn a_valid_block_parses_with_the_exact_statement_bytes() {
     assert_eq!(k.statement.bytes, &map(&statement(4))[..]);
     assert_eq!(k.statement.profile, 6);
     assert_eq!(k.statement.id, "origin.framekernel");
-    assert_eq!(k.chain_len, 1);
     assert_eq!(k.sig_mldsa.len(), 4627);
     assert_eq!(entries[1].suite, Suite::Oss1);
     assert_eq!(Role::Kernel.context(), b"origin/onbf/1/origin-kernel");
@@ -180,9 +179,9 @@ fn entry_rules_are_enforced() {
         "key_id length"
     );
     assert_eq!(
-        with(&|e| e[3].1 = [head(4, 1), uint(1)].concat()),
+        with(&|e| e[3].1 = uint(0)),
         field(4),
-        "a certificate that is not a map"
+        "a chain that is not an array"
     );
     assert_eq!(
         with(&|e| e[5].1 = bytes(&[0; 63])),
@@ -262,22 +261,89 @@ fn a_statement_id_must_be_printable_ascii() {
     }
 }
 
-/// Found by the multi-fault soak: Appendix A limits a chain to four certificates.
+/// Errata A28: no entry may carry a certificate chain until OKC validation exists, whatever its
+/// role, and whatever the chain holds. The refusal has a reason of its own, "not supported", in a
+/// block whose every other field is good, and in a later entry as in the first.
 #[test]
-fn a_chain_of_five_certificates_is_refused() {
-    let with_chain = |n: u64| {
-        let cert = map(&[(0, uint(1))]);
+fn a_certificate_chain_is_refused_in_every_role() {
+    let cert = || map(&[(0, uint(1))]);
+    let chains = [
+        ("one certificate", [head(4, 1), cert()].concat()),
+        ("Appendix A's four", [head(4, 4), cert().repeat(4)].concat()),
+        ("five", [head(4, 5), cert().repeat(5)].concat()),
+        (
+            "a certificate that is not a map",
+            [head(4, 1), uint(1)].concat(),
+        ),
+    ];
+    for (role, suite, mldsa) in [
+        (1, 1, 3309),
+        (2, 1, 3309),
+        (3, 1, 3309),
+        (4, 2, 4627),
+        (5, 2, 4627),
+        (6, 2, 4627),
+    ] {
+        let good = map(&entry(role, suite, mldsa));
+        assert!(
+            SignatureBlock::parse(&block(std::slice::from_ref(&good))).is_ok(),
+            "role {role}"
+        );
+        for (name, chain) in &chains {
+            let mut e = entry(role, suite, mldsa);
+            e[2].1 = bytes(&[0x12; 32]); // another key, so that two entries are not one twice
+            e[3].1 = chain.clone();
+            let chained = map(&e);
+            assert_eq!(
+                SignatureBlock::parse(&block(std::slice::from_ref(&chained))).unwrap_err(),
+                SignatureError::ChainNotSupported { entry: 0 },
+                "role {role}: {name}"
+            );
+            assert_eq!(
+                SignatureBlock::parse(&block(&[good.clone(), chained])).unwrap_err(),
+                SignatureError::ChainNotSupported { entry: 1 },
+                "role {role}, the second entry: {name}"
+            );
+        }
+    }
+}
+
+/// Errata A30: a statement's profile is one of §1's, whatever the image's own is. The parser
+/// answers for the number alone: that the two profiles agree is the verifier's check.
+#[test]
+fn a_statement_names_a_profile_that_exists() {
+    let parse = |profile: u64| {
+        let mut s = statement(4);
+        s[1].1 = uint(profile);
         let mut e = entry(4, 2, 4627);
-        e[3].1 = [head(4, n), cert.repeat(n as usize)].concat();
-        map(&e)
+        e[4].1 = map(&s);
+        let b = block(&[map(&e)]);
+        SignatureBlock::parse(&b).map(|p| p.entries().next().unwrap().statement.profile)
     };
-    let four = block(&[with_chain(4)]);
-    let parsed = SignatureBlock::parse(&four).unwrap();
-    assert_eq!(parsed.entries().next().unwrap().chain_len, 4);
-    assert_eq!(
-        SignatureBlock::parse(&block(&[with_chain(5)])).unwrap_err(),
-        SignatureError::Field { entry: 0, key: 4 }
-    );
+    for good in 1..=8 {
+        assert_eq!(parse(good), Ok(good));
+    }
+    // The neighbours, the numbers that are a profile's in their low 8, 16 or 32 bits alone (so a
+    // reader that cuts one short takes it), and the ends of each integer.
+    for bad in [
+        0,
+        9,
+        14,
+        22,
+        0xFF,
+        0x0106,
+        0xFFFF,
+        0x1_0006,
+        0xFFFF_FFFF,
+        0x1_0000_0006,
+        u64::MAX,
+    ] {
+        assert_eq!(
+            parse(bad),
+            Err(SignatureError::Field { entry: 0, key: 51 }),
+            "{bad:#x}"
+        );
+    }
 }
 
 /// Found by the multi-fault soak: S3 requires a SemVer 2.0 version, not any text.
@@ -335,10 +401,13 @@ fn the_statement_version_must_be_semver() {
 /// applies that to the header's size; the block parser applies it to its own input.
 #[test]
 fn a_block_over_one_mebibyte_is_refused() {
+    // The statement's `id` is the field of free length, since no chain may hold anything.
     let with_fill = |key: u8, fill: usize| {
+        let mut s = statement(4);
+        s[3].1 = text(&"i".repeat(fill));
         let mut e = entry(4, 2, 4627);
         e[2].1 = bytes(&[key; 32]);
-        e[3].1 = [head(4, 1), map(&[(0, bytes(&vec![0x44; fill]))])].concat();
+        e[4].1 = map(&s);
         map(&e)
     };
     let (a, b) = (500_000, 500_000);

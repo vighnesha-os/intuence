@@ -101,6 +101,8 @@ impl<'a> Image<'a> {
         let mut pos = data_start;
         let mut manifests = 0u32;
         let mut segments = 0u32;
+        // The kinds met so far of those a table may hold once at most (errata A25).
+        let mut singles = 0u16;
         // Errata G4: segments are in ascending, non-overlapping memory order (table order),
         // and end within the 2 GiB image span. Gaps, for example guard pages, are allowed.
         let mut segment_floor = 0u64;
@@ -121,7 +123,13 @@ impl<'a> Image<'a> {
                         .ok_or(at(index)(SectionError::SegmentSpan))?;
                     segment_floor = mem_end;
                 }
-                _ => {}
+                kind => {
+                    let single = kind.single();
+                    if singles & single != 0 {
+                        return Err(at(index)(SectionError::Repeated(entry.kind)));
+                    }
+                    singles |= single;
+                }
             }
             let expected = align_up(pos, entry.file_alignment()).ok_or(Error::Truncated)?;
             if entry.file_offset != expected {
@@ -139,6 +147,11 @@ impl<'a> Image<'a> {
         }
         if manifests != 1 {
             return Err(Error::ManifestCount);
+        }
+        // §6.1: the profiles that hold code hold at least one segment (errata A11 for KRN).
+        let has_code = matches!(header.profile, Profile::Exe | Profile::Lib | Profile::Krn);
+        if has_code && segments == 0 {
+            return Err(Error::NoSegment);
         }
         if matches!(header.profile, Profile::Exe | Profile::Lib) && segments > MAX_SEGMENTS_EXE_LIB
         {

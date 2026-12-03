@@ -44,14 +44,13 @@ fn certificate(rng: &mut Rng) -> V {
     ])
 }
 
-fn entry(rng: &mut Rng, role: u64, key: u8) -> Fields {
+fn entry(role: u64, key: u8) -> Fields {
     let suite = suite_of(role);
-    let chain_len = rng.below(5);
     vec![
         (1, V::U(role)),
         (2, V::U(suite)),
         (3, V::B(vec![key; 32])),
-        (4, V::A((0..chain_len).map(|_| certificate(rng)).collect())),
+        (4, V::A(Vec::new())),
         (5, statement(role)),
         (6, V::B(vec![0x22; 64])),
         (7, V::B(vec![0x33; mldsa_len(suite)])),
@@ -116,7 +115,8 @@ fn entry_fault(e: &mut Fields, rng: &mut Rng) {
         3 => set(e, 2, V::U(rng.pick(&[0, 1, 2, 3, u64::MAX]))),
         4 => set(e, 3, V::B(vec![rng.byte(); 32])),
         5 => set(e, 3, V::B(vec![0; rng.pick(&[0, 31, 33, 64])])),
-        // The chain: every length around the Appendix A limit, and hostile shapes.
+        // The chain: good certificates, up to and over Appendix A's four, and hostile shapes. None
+        // but the empty chain may be taken (errata A28).
         6 | 7 => {
             let chain = (0..rng.below(8)).map(|_| certificate(rng)).collect();
             set(e, 4, V::A(chain));
@@ -169,7 +169,13 @@ fn entry_fault(e: &mut Fields, rng: &mut Rng) {
         21 => {
             if let Some((_, V::M(st))) = e.iter_mut().find(|(k, _)| *k == 5) {
                 set(st, 3, V::T(format!("origin.{}", rng.below(1000))));
-                set(st, 1, V::U(rng.edge_u64()));
+                // Errata A30: each of the eight profiles, and what is none of them.
+                let profile = if rng.chance(50) {
+                    1 + rng.below(8) as u64
+                } else {
+                    rng.edge_u64()
+                };
+                set(st, 1, V::U(profile));
                 set(st, 6, V::U(rng.edge_u64()));
             }
         }
@@ -186,8 +192,6 @@ struct ModelEntry {
     role: u64,
     suite: u64,
     key_id: Vec<u8>,
-    chain: Vec<u8>,
-    chain_len: usize,
     statement_bytes: Vec<u8>,
     profile: u64,
     digest: Vec<u8>,
@@ -244,11 +248,8 @@ fn model_entry(tree: &V) -> Option<ModelEntry> {
     let V::B(key_id) = &fields[2].1 else {
         return None;
     };
-    let V::A(chain) = &fields[3].1 else {
-        return None;
-    };
-    // Appendix A: at most four certificates; each is a map (the chain verifier reads them).
-    if key_id.len() != 32 || chain.len() > 4 || !chain.iter().all(|c| matches!(c, V::M(_))) {
+    // Errata A28: the chain is empty, in every role.
+    if key_id.len() != 32 || fields[3].1 != V::A(Vec::new()) {
         return None;
     }
     let V::M(st) = &fields[4].1 else { return None };
@@ -261,7 +262,8 @@ fn model_entry(tree: &V) -> Option<ModelEntry> {
     else {
         return None;
     };
-    if digest.len() != 64 || !id_model(id) || !semver_model(version) {
+    // Errata A30: the statement's profile is one of §1's eight.
+    if !(1..=8).contains(profile) || digest.len() != 64 || !id_model(id) || !semver_model(version) {
         return None;
     }
     let (V::B(sig_ed), V::B(sig_ml)) = (&fields[5].1, &fields[6].1) else {
@@ -274,8 +276,6 @@ fn model_entry(tree: &V) -> Option<ModelEntry> {
         role: *role,
         suite: *suite,
         key_id: key_id.clone(),
-        chain: encoded(&fields[3].1),
-        chain_len: chain.len(),
         statement_bytes: encoded(&fields[4].1),
         profile: *profile,
         digest: digest.clone(),
@@ -331,13 +331,14 @@ fn error_name(e: SignatureError) -> &'static str {
         SignatureError::Ocbor { .. } => "Ocbor",
         SignatureError::Shape { .. } => "Shape",
         SignatureError::Field { .. } => "Field",
+        SignatureError::ChainNotSupported { .. } => "ChainNotSupported",
         SignatureError::RoleSuite { .. } => "RoleSuite",
         SignatureError::RoleMismatch { .. } => "RoleMismatch",
         SignatureError::Duplicate { .. } => "Duplicate",
     }
 }
 
-const REFUSALS: [&str; 13] = [
+const REFUSALS: [&str; 14] = [
     "TooLarge",
     "Magic",
     "Version",
@@ -347,6 +348,7 @@ const REFUSALS: [&str; 13] = [
     "Ocbor",
     "Shape",
     "Field",
+    "ChainNotSupported",
     "RoleSuite",
     "RoleMismatch",
     "Duplicate",
@@ -365,11 +367,11 @@ fn reencode(block: &SignatureBlock<'_>) -> Vec<u8> {
             (2, V::U(suite)),
             (3, V::B(e.key_id.to_vec())),
         ]));
-        // The map head says three entries: rewrite it as seven, then append the raw fields.
+        // The map head says three entries: rewrite it as seven, then append the raw fields, with
+        // the empty chain as key 4.
         assert_eq!(body[0], 0xA3);
         body[0] = 0xA7;
-        body.push(0x04);
-        body.extend(e.chain);
+        body.extend([0x04, 0x80]);
         body.push(0x05);
         body.extend(e.statement.bytes);
         body.push(0x06);
@@ -402,7 +404,7 @@ fn mutated_signature_blocks_get_the_models_verdict() {
             .map(|i| {
                 let role = 1 + rng.below(6) as u64;
                 let key = if rng.chance(90) { 0x10 + i as u8 } else { 0x77 };
-                entry(&mut rng, role, key)
+                entry(role, key)
             })
             .collect();
 
@@ -432,7 +434,7 @@ fn mutated_signature_blocks_get_the_models_verdict() {
         }
         // Appendix A's 1 MiB, just over and exactly at it, in a form otherwise valid.
         if case % 4096 == 4095 {
-            block = oversized_block(&mut rng);
+            block = oversized_block();
         }
 
         let model = model_block(&block);
@@ -443,6 +445,14 @@ fn mutated_signature_blocks_get_the_models_verdict() {
                     model.is_none(),
                     "case {case}: refused ({e:?}) a block S1–S4 allow"
                 );
+                // The one refusal that means "not supported" and not "malformed": it is given only
+                // for an entry whose chain is an array that holds something.
+                if let SignatureError::ChainNotSupported { entry } = e {
+                    assert!(
+                        chain_len(&block, entry).is_some_and(|n| n > 0),
+                        "case {case}: entry {entry} carries no chain"
+                    );
+                }
             }
             Ok(parsed) => {
                 reached.hit("accepted");
@@ -462,8 +472,6 @@ fn mutated_signature_blocks_get_the_models_verdict() {
                     assert_eq!(e.suite as u64, m.suite, "case {case}");
                     assert_eq!(e.suite, e.role.suite(), "case {case}");
                     assert_eq!(e.key_id, m.key_id, "case {case}");
-                    assert_eq!(e.chain, m.chain, "case {case}");
-                    assert_eq!(e.chain_len, m.chain_len as u64, "case {case}");
                     assert_eq!(e.statement.bytes, m.statement_bytes, "case {case}");
                     assert_eq!(e.statement.profile, m.profile, "case {case}");
                     assert_eq!(e.statement.content_digest, m.digest, "case {case}");
@@ -490,16 +498,33 @@ fn mutated_signature_blocks_get_the_models_verdict() {
     );
 }
 
+/// How many items the chain of the block's entry `index` holds, read by the oracle; `None` if its
+/// key 4 is no array.
+fn chain_len(block: &[u8], index: u8) -> Option<usize> {
+    let mut at = 16;
+    let mut body: &[u8] = &[];
+    for _ in 0..=index {
+        let size = u32::from_le_bytes(block.get(at..at + 4)?.try_into().ok()?) as usize;
+        body = block.get(at + 4..at + 4 + size)?;
+        at += 4 + size;
+    }
+    let V::M(fields) = oracle(body).ok()? else {
+        return None;
+    };
+    match &fields.iter().find(|(k, _)| *k == 4)?.1 {
+        V::A(chain) => Some(chain.len()),
+        _ => None,
+    }
+}
+
 /// A block just over Appendix A's 1 MiB, valid in every other way: two entries, each within
-/// the 1 MiB OCBOR-1 document limit, whose certificates together pass the block's limit.
-fn oversized_block(rng: &mut Rng) -> Vec<u8> {
-    let mut oversize = |key: u8, fill: usize| {
-        let mut e = entry(rng, 4, key);
-        set(
-            &mut e,
-            4,
-            V::A(vec![V::M(vec![(0, V::B(vec![0x11; fill]))])]),
-        );
+/// the 1 MiB OCBOR-1 document limit, whose statements' `id`s together pass the block's limit.
+fn oversized_block() -> Vec<u8> {
+    let oversize = |key: u8, fill: usize| {
+        let mut e = entry(4, key);
+        if let Some((_, V::M(st))) = e.iter_mut().find(|(k, _)| *k == 5) {
+            set(st, 3, V::T("i".repeat(fill)));
+        }
         encoded(&V::M(e))
     };
     let first = oversize(0x10, 600_000);
