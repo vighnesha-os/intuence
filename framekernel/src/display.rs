@@ -97,7 +97,9 @@ struct Back {
 enum Step {
     /// There is more to do, at once.
     More,
-    /// Nothing was done: another flow is at it, or at something it needs, or a processor has not answered.
+    /// Another flow is making the step, which ends whatever the holder does.
+    Busy,
+    /// Nothing was done: another flow is at something it needs, or a processor has not answered.
     NotNow,
     /// That processor has just not answered: nobody has the screen from here on.
     Stranded { process: u64, cpu: usize },
@@ -332,6 +334,9 @@ fn take_back(loan: Loan, did: &'static str) -> Option<Shown> {
                 ));
                 break;
             }
+            // That step can take as long as a processor that does not answer is waited for, and whoever
+            // makes it says so then. So this wait for it is none for a change of the space.
+            Step::Busy => crate::sched::let_others_run(),
             // Another flow strands it, and says so, or this one has waited long enough for a change of
             // the space that does not end.
             Step::NotNow if LENDING.state() == State::Stranded => break,
@@ -355,7 +360,7 @@ fn take_back(loan: Loan, did: &'static str) -> Option<Shown> {
 fn step() -> Step {
     let (step, over) = without_interrupts(|| {
         let Some(mut back) = BACK.lock().take() else {
-            return (Step::NotNow, None);
+            return (Step::Busy, None);
         };
         let step = back.step();
         match step {
@@ -446,7 +451,7 @@ pub(crate) fn retry() {
         match step() {
             Step::More => {}
             Step::Done(line) => Shown(Some(line)).show(),
-            Step::NotNow => return,
+            Step::Busy | Step::NotNow => return,
             // Its line is the caller's that took the loan back, unless that one is switched out.
             Step::Stranded { process, cpu } => {
                 return say(format_args!(

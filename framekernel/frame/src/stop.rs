@@ -23,6 +23,8 @@
 //! - **The boot processor runs from the start,** so one that fails while it is being started stops it, or,
 //!   if it fails before it can send an NMI, finds that the boot processor stops of itself where it waits
 //!   for it ([`give_way`]).
+//! - **One whose scheduler has not begun is not asked either.** It waits for that with interrupts off, after
+//!   it has answered its start, and runs no thread.
 //! - **One that comes online after the claim halts there and then** ([`online`]). It stores that it
 //!   is online and then reads the claim; the asker stores the claim and then reads who is online.
 //!   All four are `SeqCst`, so at least one of the two sees the other.
@@ -435,7 +437,7 @@ mod machine {
     pub mod deaf {
         use core::sync::atomic::{AtomicU64, Ordering};
 
-        use super::{CLAIMED, NOBODY, WORDS, Word};
+        use super::{CLAIMED, NOBODY};
         use crate::cpu;
         use crate::timer::NmiSender;
 
@@ -464,14 +466,11 @@ mod machine {
         }
 
         /// The last processor of a machine of six or seven panics as it starts, where `answered` says: with
-        /// six once it has answered the boot processor, and every other before it is online, so that it
-        /// stops them all; with seven before that, when it can send no NMI.
+        /// six once it has answered the boot processor, which it then stops; with seven before that, when
+        /// it can send no NMI.
         pub(crate) fn fails_as_it_starts(me: usize, answered: bool) {
             let count = cpu::count();
             if me + 1 == count && matches!((count, answered), (6, true) | (7, false)) {
-                while answered && !WORDS.iter().take(me).all(Word::came_online) {
-                    core::hint::spin_loop();
-                }
                 panic!("panic boot: on purpose, as it starts");
             }
         }

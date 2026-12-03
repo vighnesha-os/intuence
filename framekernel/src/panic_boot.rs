@@ -26,9 +26,9 @@
 //!   one nor another stop follows.
 //!   Here it is the boot processor that is stopped.
 //! - **Six and seven:** the last processor panics as it starts, before any of this: with six once it has
-//!   answered the boot processor, which it then stops with every other; with seven before its APIC can send
-//!   an interrupt, so it can stop nobody, and the boot processor, which waits for it, stops of itself
-//!   (`deaf::fails_as_it_starts`).
+//!   answered the boot processor, which it then stops, while the four before it wait for their schedulers to
+//!   begin; with seven before its APIC can send an interrupt, so it can stop nobody, and the boot processor,
+//!   which waits for it, stops of itself (`deaf::fails_as_it_starts`).
 //! - **One or four:** a program is lent the display and draws on all of it, again and again, on the second
 //!   processor where there is one. A kernel thread halts the third, with interrupts off: it answers only
 //!   an NMI, so the stop must neither miss it nor wait for it in vain (the coordinating session's addition

@@ -23,8 +23,8 @@
 //!   report must say so of each, by number, and go on without the lock;
 //! - **two:** CPU 1 panics, and the code of its message overflows its stack: the report must end where it
 //!   was, with one line that says it failed and no second one after it;
-//! - **six:** CPU 5 panics as it starts, once it has answered the boot processor: it must stop that one and
-//!   the four before it;
+//! - **six:** CPU 5 panics as it starts, once it has answered the boot processor: it must stop that one. The
+//!   four before it wait for their schedulers to begin, and are not asked;
 //! - **seven:** CPU 6 panics as it starts, before it can send an NMI: it must say so, and the boot processor,
 //!   which waits for it, must not reset it, and must say nothing more.
 //!
@@ -270,15 +270,21 @@ fn stopped_line(cpus: u32) -> String {
             "{begins}2 of 4 other processors did not answer and may still run: CPU 2, CPU 4{FAILED_TOO}3"
         ),
         7 => format!("{begins}this processor cannot stop any other yet"),
-        _ => format!("{begins}{} other processors stopped", cpus - 1),
+        _ => format!("{begins}{} other processors stopped", asked(cpus)),
     }
+}
+
+/// How many other processors the one that reports asks to stop: those that are online. With six it fails
+/// before any scheduler has begun, so that is the boot processor alone.
+fn asked(cpus: u32) -> u32 {
+    if cpus == 6 { 1 } else { cpus - 1 }
 }
 
 /// Whether `line` is that one, but for a processor that must answer and is named among those that did not.
 fn names_a_late_one(line: &str, cpus: u32) -> bool {
     let of = format!(
         " of {} other processors did not answer and may still run: ",
-        cpus - 1
+        asked(cpus)
     );
     let silent = line
         .strip_prefix(stopped_begins(cpus))
@@ -672,10 +678,10 @@ mod tests {
             (error.contains("must be"), error.starts_with(LATE))
         };
         for cpus in [4, 3, 6] {
-            let all = format!("{} other processors stopped", cpus - 1);
+            let all = format!("{} other processors stopped", asked(cpus));
             let one = format!(
-                "1 of {} other processors did not answer and may still run: CPU 2",
-                cpus - 1
+                "1 of {} other processors did not answer and may still run: CPU 0",
+                asked(cpus)
             );
             let text = passing(cpus).replace(&all, &one);
             assert_eq!(late(&text, cpus), (true, true), "{cpus}");
