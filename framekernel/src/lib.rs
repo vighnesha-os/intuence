@@ -226,6 +226,8 @@ mod balance_proof;
 #[cfg(target_os = "none")]
 mod block;
 #[cfg(target_os = "none")]
+mod classes_proof;
+#[cfg(target_os = "none")]
 mod console;
 #[cfg(target_os = "none")]
 mod dma;

@@ -1160,7 +1160,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** what to read first (the files that may hold `unsafe`, the boot path, one driver), a clean-checkout build and QEMU boot in one sitting, and where findings go. It says plainly that no person has reviewed anything yet.
 
 226. **The first in-scope machine's bring-up checklist (roadmap exit test M1-5). Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
-    - **What:** what a first boot must capture, built from ROADMAP's "Before a first boot on a machine in scope" and the eight rental records. No rental or purchase.
+    - **What:** what a first boot must capture, built from ROADMAP's "Before a first boot on a machine in scope" and the seven hardware records (corrected 2026-12-02: `docs/hardware/records/` holds seven). No rental or purchase.
 
 227. **The performance trends' date (`PERFORMANCE_BUDGETS.md`). Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
     - **What:** a dated line saying the figures are CI run 43131676181's (2026-11-12). They are refreshed only where a current run prints the same figures.
@@ -1173,6 +1173,23 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 230. **The fewest tasks from `main` to a signed `.ose` started by the kernel's own loader in ring 3, and to ORIGINS UI's first pixels under QEMU (the Founder session's direction of 2026-12-01). Numbered by the coordinating session on 2026-12-01; the CTO session's first report to the Founder session.**
     - **What:** each task named with the files and rows it was read from, and each estimate given as an estimate.
+
+231. **A sweep of worktrees and local branches (item 442, rule 8). Numbered by the coordinating session on 2026-12-01; after the usage reset.**
+    - **What:** a list of each worktree and local branch whose tip is on `main` and whose tree is clean. It goes to the Founder session before anything is removed, and nothing on the remote is deleted.
+
+232. **The demo runbook (item 443, part 3). Numbered by the coordinating session on 2026-12-01; the CTO session. On `main` by pull request 107.**
+
+233. **The facts for the authorship statement (item 443). Numbered by the coordinating session on 2026-12-01; the CTO session. Published by pull request 110 (item 444).**
+
+234. **`.github/FUNDING.yml` (item 443, part 4). Numbered by the coordinating session on 2026-12-01; held until the owner says GitHub has approved the Sponsors listing.**
+
+235. **The graphics path's ADR, for the first pixels (CLAUDE.md §18, §50–§52; the Founder session's direction after TASKS item 230). Numbered by the coordinating session on 2026-12-02; lane A.**
+    - **What:** which process holds the display and how a ring-3 program reaches the framebuffer; whether one program holding the display is the compositor's first form or a proof before it (exit test M8-3); where the renderer starts, with no second copy (§7).
+    - **First:** a contract ending in a numbered list for the Founder session.
+
+236. **The launch path's five questions, for the first signed program (ONBF §8.2, §8.3; ADR-0001, ADR-0005). Numbered by the coordinating session on 2026-12-02; lane C.**
+    - **What:** where the first `.ose` lives; how the Code Integrity Table is initialized; who checks the `.ose`'s own signature; the kernel calls a user-mode loader needs; and the goal's wording: a signed `.ose` started in ring 3 by a user-mode Loader Service, the kernel parsing no ONBF for userspace.
+    - **First:** a contract ending in a numbered list for the Founder session.
 
 ## Waiting on the owner
 
@@ -11447,3 +11464,175 @@ Assigned and built with TASKS item 218, on the same branch, under the same contr
 - **The two label faults are caught by the same four tests,** since each of them checks a root and its processors together. So no test name tells the two apart, as the contract had expected. Each fault is caught, and nothing else fails.
 - CI does not run `plant_faults.py`: it runs by hand.
 - There was no independent review, by the coordinating session's ruling. **No person has reviewed it.**
+
+### 102. Classes and levels (ADR-0020 S12, S13; plan P11)
+
+Built by lane A on `claude/b14-lane-a-t102`, cut from `c4868dd7` with main `a2c333d5` merged, on 2026-12-01.
+- It follows the coordinating session's rulings on its contract (`t102-contract.md`): Q1 to Q5, and (A) on B23's case.
+- No person has reviewed it. As shared kernel scheduling code, it is on TASKS item 225's list for the first human review.
+
+**What it builds.**
+- **Classes:** every thread is Background, Normal or Interactive, read from its weight's band: 1 to 3, 4 to 32, above 32. So the class travels with the weight on a move, and S16 will lend it with the weight.
+- **Levels:** each class's levels are a table of the run queue's own, not an ABI (`Class::weight`):
+  - Background 1, 2, 3;
+  - Normal 4, 6, 8, 11, 16;
+  - Interactive 45, 64, 90, 128, 181.
+- **The wake-up rule** is the woken thread's class's (`RunQueue::preempt_for_wake`):
+  - Background never preempts a running thread;
+  - Normal preempts by pass, as before;
+  - Interactive always preempts a running Normal or Background thread, and by pass a running Interactive one (Q2).
+  - On the idle flow, every woken thread runs.
+- **The ceiling:** a process has one, Normal and kernel-set until ADR-0005's start record carries it. A user thread starts at its creator's class capped by it, and `Process::admit_class` refuses a class above it.
+- **Spawners name a class and a level.** The fairness proof's weights 1, 4 and 16 are the table's Background 0, Normal 0 and Normal 4 (Q1).
+- **Placement by capacity is not built** (Q3).
+
+**The proof "scheduling classes"** (Report, after "affinity"), on a processor other than the boot processor:
+- **B23's case,** judged by its structure only: an Interactive thread beside a Normal thread that never yields, woken 8 times from the boot processor, ran each time, on its own processor. Its time from the wake-up to running is printed against B23's 20 µs, a trend that judges nothing.
+- **A Background thread's share** beside a Normal one for 2 s: it ran.
+- **A move:** a movable Background thread is Background on its new processor.
+- **The Refuse case:** a process that never runs is refused Interactive and admitted Normal.
+
+**The large-machine round, first, as the plan requires** (12:53 to 14:04 UTC, at `afd6d6d3`; `t102-round.md`). The 65- and 67-processor machines ran with classes on and off ("off" a scratch plant), idle and beside three spinning shells.
+- **Every existing timing proof held** wherever its boot reached it: the fair share, the preemption window, the timed waits and the settles.
+- **The 65-processor loaded boot with classes on failed at first:** rc 1, at the APIC timer proof ("run 1 of 4 disturbed … APIC timer is wrong"), under a host load of 19 to 25.
+- **It was rerun once, as ruled** (14:05 to 14:07 UTC), with the same export and load. It passed with the APIC timer proof correct, under a load of up to 37: window run 1; shares 48, 193 and 758 per mille; timed waits 59 and 11 ms; settles true.
+- **So the first failure is that proof under host load, not classes.** That proof runs before the scheduler.
+- **Nothing was set from the figures.**
+
+**Gates** at `adfb8640` (14:18 to 15:15 UTC, QEMU 11.1.3 TCG on the development Mac, on AC power), each at its first run with no failed-boots:
+- `check` passed.
+- `boot-test` passed (11 of 11 scenarios).
+- `boot-matrix` passed: 47 classes lines held their structure, the 4 machines of one processor said "not run", and none failed.
+- Before them, `cargo xtask loom` passed (96 models, 148 controls caught) at step 1.
+- A kernel boot of the default machine printed: "ran 8, on another processor 0; from the wake-up to running: median 14 us, largest 117 us; … its share 116 per mille (its weight's 111); … Background there true; … refused true, at it admitted true; ended true", with the verdict 78 of 79 (speculation controls).
+
+**Controls** (also in ADR-0013), plants in scratch exports of `adfb8640`. Each built and passed its Clippy runs.
+
+| Control | Planted | Result |
+|---|---|---|
+| C102-1 | Interactive's wake-up rule as Normal's | Exactly `runqueue::tests::the_wake_up_rule_is_the_woken_thread_s_class_s` failed, "77 passed; 1 failed" |
+| C102-2 | `admit_class` admits every class | The boot's line said "refused false": scheduler failed |
+| C102-3 | A move drops the weight | The boot's line said "Background there false": scheduler failed |
+
+**Limits.**
+- **The boot cannot tell Interactive's preemption from Normal's.** A woken thread's pass is usually at or below the running Normal thread's, so today's rule preempts too, and the boot carries no control for it. The host test does (the ruling (A)). Building the pass order into the boot would close that; it has no number unless the coordinating session gives one.
+- **B23** is a trend, under QEMU's software processor only.
+- **No SDK surface** (ADR-0011).
+- **The ceiling is kernel-set,** and every user thread's creator is Normal today.
+- **Placement by capacity is not built** (Q3).
+- **Static counts were not taken.** `preempt_for_wake` changes by design; `RunQueue::switch`'s source is unchanged.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 102 (plan P11) |
+| Objective | ADR-0020 S12 and S13: three classes on one queue, levels within each, the wake-up rule by class, and the process's ceiling |
+| Source ownership | `framekernel/src/runqueue.rs`, `process.rs`, `sched.rs`, `classes_proof.rs`, `bootproof.rs`; xtask's `main.rs` (markers) and `listed_names.rs`; the records named in the records' commit |
+| Architecture contract | ADR-0020 S12, S13; ADR-0013 R1 (b), R6. No ABI or format change |
+| Security invariants | A program cannot raise its class above its process's ceiling (deny by default) |
+| Performance constraints | The switch path's source is unchanged; the wake-up path gains a class branch. B23 is a trend |
+| Acceptance | The large-machine round, read first; the proof's structure on every `boot-matrix` machine; C102-1 to C102-3 caught. Met, with the limits above. No person has reviewed it |
+
+
+### 220. `cargo_kani` stops its child's whole tree when the output cannot be read (TASKS item 204's hand-over; CLAUDE.md §73; row S73-02)
+
+Assigned by the coordinating session to lane B under its contract (`t220-contract.md` in the coordination notes; the rulings are its §8). Built on `claude/b14-lane-b-t220`, from `main` `c4868dd7`.
+
+**Why.** `cargo_kani` read Kani's output line by line. When a read failed, on an I/O error or on a line that is not UTF-8, it returned at once. The child was neither killed nor waited for, and std's documentation says such a child runs on. That child is `/usr/bin/time` running `cargo kani`, with Kani's processes and CBMC beneath it, so a run's turn could end with all of them still running.
+
+**What was built** (`e9973120`):
+- **`process_tree.rs`** (new):
+  - `stop` lists the processes with `ps`, and stops the child and its descendants with SIGSTOP. It lists again, stopping each new descendant, until a listing finds none new, at most five times.
+  - It then kills them all, waits for the child, and waits up to 5 s until none is left except as a zombie.
+  - If the listing fails, the child alone is killed and waited for, and the error says so.
+  - `Running` holds the child and stops its tree on every return before the wait, and on an unwinding panic.
+  - Process groups are left as they are, so Ctrl-C and stopping a turn by its group still reach a run (ruling Q1).
+- **`kani.rs`:**
+  - `cargo_kani` builds the command, and `run_reading` runs it under `Running`.
+  - A failed read gives "cannot read Kani's output: …; `…` was stopped: N processes killed, and the run waited for", or says that it could not be stopped (Q4).
+  - Kani's errors are read to their end as bytes and made text lossily. So a line that is not UTF-8 no longer closes the pipe before `time`'s report (Q6).
+  - Stdout is still read strictly (Q7).
+- **`main.rs`:** `mod process_tree;`.
+
+**Tests.** They use stand-ins, `sh` and `sleep`, and never Kani:
+- `kani::tests::a_failed_read_stops_the_child_and_all_beneath_it`: a line that is not UTF-8 fails the read. The child must be gone from `ps` at once (reaped), and the `sleep` beneath it within 5 s.
+- `kani::tests::a_run_read_to_its_end_is_waited_for_and_logged`.
+- `kani::tests::errors_are_read_past_a_line_that_is_not_utf8`.
+- `process_tree::tests::descendants_takes_the_whole_tree`, a pure test over a fixed listing four deep.
+
+The first test has one process beneath the child, not the two of the contract's §3. With two, P4 would fail it too, and the ruling asks that each plant be caught by exactly one test. The pure test carries the depth.
+
+**Plants.** Each was made in a copy of `e9973120` and passed Clippy with `-D warnings`. The four tests were then run together, and exactly the named one failed (3 passed, 1 failed):
+
+| Plant | Caught by | What the test saw |
+|---|---|---|
+| P1: the stop does nothing | the first | the child still listed |
+| P2: the walk finds nothing, so only the direct child is killed | the first | the `sleep` still running |
+| P3: killed, not reaped | the first | the child still listed, as a zombie |
+| P4: children only | `descendants_takes_the_whole_tree` | `[11, 12]` for `[11, 12, 13, 14]` |
+| P5: errors read by lines until one is not UTF-8, as before | `errors_are_read_past_a_line_that_is_not_utf8` | the last line missing |
+
+P1's first form, a guard that stopped nothing, left `stop` unused and failed Clippy. It was rewritten, and all five plants were run again at 12:50 UTC.
+
+**The real path** (Q8). A copy of `e9973120` was planted to fail the read at the first `Checking harness` line. In it, `cargo xtask kani --harness proofs::index_selects_its_levels_nine_bits` failed in 2 s with "… was stopped: 4 processes killed, and the run waited for". Then `ps` listed no process of Kani, CBMC or `time`, and none from the copy.
+
+**The turn** (12:35–12:37 UTC, under `exclusive`, on AC power):
+- xtask's host tests: 662 passed, 2 ignored;
+- Clippy on xtask: clean;
+- the 22 quick gates: passed;
+- `cargo xtask progress` left `PROGRESS.md` unchanged.
+
+**Review.** No AI review, as ruled (Q9). CLAUDE.md asks for independent review of unsafe code, privilege boundaries, cryptography and shared kernel contracts, and this change is none of them. The coordinating session reads the diff. No person has reviewed it.
+
+**Limits.**
+- A descendant that left the tree before the stop, by forking twice so that it now sits under init, is not found.
+- If `xtask` itself is killed, it stops nothing. Stopping a turn by its group still covers that case.
+- A fork between a listing and its SIGSTOP is found by the next round, but that race is not tested. Neither is a failed `wait`.
+- Unix only. CI runs the tests on Linux; the plants and the one-off ran on macOS.
+- The rest of xtask's children are TASKS item 222.
+
+### 224. Similarity checks of the code written after reference code was read, and the missing licence notices
+
+Numbered by the coordinating session on 2026-12-01 and assigned to the CTO session on 2026-12-02, on the Founder session's order. This contract was written before any check was made. It builds TASKS line 224, CLAUDE.md §3's third rule and §6, and the CEO session's list of 2026-11-26, item 8.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 224. This contract is on branch `docs/t226-t224-checklist-contract`, cut from `main` at `39554565`. Each check runs on a branch the coordinating session names when it assigns that check. |
+| Objective | For each module whose provenance row names reference code that was read, a similarity check of the module's code against exactly the files that were read, written up as a report that the owner signs in person. And the fields those rows lack (the licence, the commit, the date) filled in from the reference's own repository. **Not in this task:** any change to project code, since a finding becomes a task of its own; a check against a project that no row names, Asterinas among them, unless the owner asks for one; and any claim that a check proves independent authorship (§6). |
+| Source ownership | New files only: one report for each check, `docs/engineering/SIMILARITY_<module>_<date>.md`, on the pattern of `SIMILARITY_T63_B5_2026-11-19.md`. Shared files, kept narrow: in `SOURCE_PROVENANCE.md`, the last column of the rows listed below and the narrative entry each check adds; in `TASKS.md`, this entry and its hand-overs. No code file is edited. |
+| Architecture contract | CLAUDE.md §3 (the split between reading and writing, its three rules, and the order of sources) and §6 (the provenance fields, and "Never claim that automated similarity scanning can mathematically prove independent authorship"); decision items 91 to 97, 121 and 292; item 440, part 4(c): a person's sign-off stays with the owner. It makes no ABI or format decision. |
+| Relevant specifications | None outside the repository. The references are code, read under §3 by a session that writes no project code. Each is fetched at the commit its provenance row records; where the row records none, at the release it names, and the report says which was used and why. |
+| Required dependencies | `main` at `39554565` or later. **The owner's word for each download** of reference files, asked once for each check with the list of files and where they come from, as was done for step B5 on 2026-11-19. **A checking session that writes no project code, now or later,** named by the coordinating session. No new crate and no new tool: the comparison scripts stay in a scratch folder outside the repository and are described in the report. |
+| Security invariants | 1. The checking session writes no project code, before or after its check (§3). 2. No reference file is committed or written inside the repository: after a check, `git status` shows only the report and the record changes. 3. A downloaded file is read as data, and nothing in it is run. 4. A download request carries no detail of the project or of any person. 5. A report states its result only for the files it compared, and names what it did not compare. 6. No report or record says a person reviewed or signed it until the owner has, and the sign-off is recorded with the owner's words and the date. |
+| Performance constraints | None set. Each report gives the sizes of what it compared, in files and lines. |
+| Required tests | For each check, planted controls like step B5's four: in a scratch copy of the module, a reference function copied as it is, one copied with its names changed, one with its parts reordered, and one translated closely into Rust. The report says which comparison aid caught each, and the scratch copy is deleted afterwards. The main method is reading the two side by side, since B5 found that matching text across C and Rust is weak. After each change to the records, `cargo xtask provenance-gate`, which CI's `check` job runs. |
+| Actual deliverables | One report for each check; the provenance rows' missing fields filled in; a hand-over after each check. Each is pushed as a documents-only pull request. |
+| Acceptance conditions | Each report is complete: its scope by commit and list of files, its method, its controls and what each caught, its result and its limits. The owner has signed it in person, and the report's "Sign-off" section records the words and the date. Until then matrix row S3-47 stays "partial". Row S6-16 is kept by what each report says of its own limits. The coordinating session checks each report against this contract before the owner is asked. |
+
+**What the owner signs.** For one named report, after reading its summary: that the scope, the method, the controls, the result and the limits were put before them, and that they sign it off. It is not a statement that the code is proven original; no check can show that (§6).
+
+**The checks, in order.** These are the modules whose row in `SOURCE_PROVENANCE.md`'s table names reference code, as the table stood on `main` at `c4868dd7`.
+
+| # | Module (its provenance row) | The reference code its row names | The project code to compare | Standing |
+|--:|---|---|---|---|
+| 1 | `framekernel`: the IOMMU drivers | QEMU v11.1.0 `hw/i386/intel_iommu.c` and `hw/i386/amd_iommu.c` (commit `84f07211cc5b`), read 2026-11-08. Licence not recorded | The VT-d and AMD-Vi code, file by file, named in the check's first hand-over | No check |
+| 2 | `framekernel`: interrupt routing, the APIC and the processor's identity | QEMU v11.1.0 `hw/intc/ioapic.c` and `hw/i386/acpi-build.c` (the same commit); QEMU 11.1.0 `hw/intc/apic.c` and `hw/i386/x86-common.c`; QEMU v11.1.3 `target/i386/cpu.c` | The I/O APIC, local APIC and CPU identity code | No check |
+| 3 | `framekernel`: the clocks | QEMU 11.1.0 `hw/rtc/mc146818rtc.c` and `hw/timer/i8254.c`, read 2026-11-08 | The RTC and PIT code | No check |
+| 4 | `framekernel`: bus mastering at boot | Linux commit `c8c40767` with its discussion, and two mailing-list threads, "for reasoning only" | The bus-master quiesce code | No check |
+| 5 | `origin-boot-uefi` and `origin-boot-info` | EDK II `GraphicsOutput.h` (2026-11-08), `UefiSpec.h` and `UefiMultiPhase.h` (master, 2026-11-09), and a comment in EDK II's OVMF that the `framekernel` row names. Licence and commit not recorded | The loader's GOP and memory-attribute definitions | No check |
+| 6 | `origin-sync` | Loom 0.7.2's source (MIT), read 2026-11-08 to say what its model leaves unproved | The Loom models and the code they model | No check. Loom is also the models' approved build dependency |
+
+Two rows need no new check under this task:
+
+- **`origin-aml`:** step B5 was checked against the 48 ACPICA files and signed off by the owner on 2026-11-19. Steps B1 to B4 were written before any reading.
+- **`origin-test-reserved-memory`** (test only, never shipped): an AI reviewer's check stands in for the split, accepted by the owner as decision item 292. It has no report file. Whether it needs one in this task's form is a question for the owner.
+
+**Before the first check: a sweep.** The table's rows say "not recorded" in places, and the narrative entries around the table were not read to write this contract. The first step is a search of `SOURCE_PROVENANCE.md`'s narrative and of the research ledgers for any reference code a row does not carry. What it finds is added to the list above before check 1 starts.
+
+**Open questions, for the coordinating session to put:**
+
+1. Whether the owner allows each download, starting with check 1's two QEMU files.
+2. Which session checks. It must write no project code now or later.
+3. Whether `origin-test-reserved-memory` needs a report in this form.
+4. Whether a check against Asterinas's source is wanted. No row names any Asterinas source as read; the design idea was taken from its publications, and README's Credits section says so.
+
+**No person has reviewed this contract.**
