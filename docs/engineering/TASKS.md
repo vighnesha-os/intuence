@@ -928,6 +928,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - a compressed section that stores no bytes.
 
       Each comes with a host test, a malicious-corpus case and a control. When it lands, D164-9, D164-10 and D164-11 leave `known-disagreements`.
+    - **Given to lane C on 2026-12-03,** with item 190, after item 245's first part is handed over. Both are on `main` before item 245's loader, which reads a program's file from a disk.
 190. **The signature-block parser's rules of readings A28 and A30 (owner items 403 and 405; ONBF errata). Numbered by the coordinating session on 2026-11-28; batch 13.**
     - **What:** `SignatureBlock::parse` refuses a non-empty `chain` and a statement `profile` outside 1–8, in every mode. Each comes with a host test and a control. When it lands, D164-5 and D164-12 leave `known-disagreements`.
 191. **The second parser follows owner items 400, 404, 406 and 407 (TASKS item 164; ONBF errata A24, A29, A31 and A32). Numbered by the coordinating session on 2026-11-28; for the session that wrote `onbf-second`, after batch 12 is on `main`.**
@@ -1157,7 +1158,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 224. **Similarity checks beyond AML B5, the IOMMU code first, and the missing reference licence notices (CLAUDE.md §3, §6; the CEO session's list, item 8). Numbered by the coordinating session on 2026-12-01.**
     - **First:** a contract that lists each module whose provenance names consulted references, the tool and the method, and what a person signs. The sign-off is the owner's in person (item 440, part 4(c)).
     - **Open again since 2026-12-03 (item 458).** The AI sessions' own logs show that more files of other projects were opened than the records list. The CTO session has completed the list from the logs ("Open again", under this item's contract). By the owner's word it then compared our code with the missed files (check 8) and with Asterinas's framework directory (check 7). **No copied code was found** ("Checks 7 and 8 made"). The corrected counts, and the one for the sentence about `intel_iommu_internal.h`, are in `AUTHORSHIP_FACTS_2026-12-01.md`. The signed reports keep their text. **The owner signed the seventh report and the corrected `docs/AUTHORSHIP.md` on 2026-12-03:** "I read, I sign".
-    - **Still open:** the provenance rows' edit, after batch 15.
+    - **The provenance rows name the files and the reports since the same day,** by the CTO session's script, run and checked by the coordinating session. The comparisons and the records of this item are closed. The session logs are kept.
 
 225. **A first human reviewer's entry point. Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
     - **What:** what to read first (the files that may hold `unsafe`, the boot path, one driver), a clean-checkout build and QEMU boot in one sitting, and where findings go. It says plainly that no person has reviewed anything yet.
@@ -1256,14 +1257,22 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Safe for the person who runs it:** no administrator rights, no raw host disk, no open host port, and every write inside the package's own folder.
     - **The proof:** CI unpacks the finished file and starts it through its launcher on each of the three systems. Its machine is one that `boot-test` also boots.
     - **Nothing is published by it,** a CI artifact included, since anyone signed in can download those from a public repository. Publishing is the owner's word.
-    - **First:** a contract.
+    - **The contract was ruled by the coordinating session on 2026-12-03,** with item 255's. In short:
+      - one ZIP, with a readable script for each system and no compiled launcher; QEMU and its firmware are the tester's own;
+      - the guest reaches neither the host nor the internet, and a real start with that launcher shows that the network check still passes (item 460);
+      - it is tested with a Linux distribution's own QEMU too, because that is what a tester has;
+      - CI's macOS and Windows jobs for it may install QEMU, in a workflow of its own that no merge waits for at first;
+      - the ZIP writer is ours, from the published format;
+      - **the first package has no disk image to boot from.** It holds the folder with the loader and the kernel, and QEMU shows that folder to the machine as a disk, as every boot test does. A disk image needs FAT32 with long names, and their specification opens with an agreement that binds whoever uses it. Accepting one is the owner's act, and no session has (lane B stopped there on 2026-12-03). So the first package works with QEMU alone;
+      - until the owner's word the file is named "not for publication".
 
 255. **The alpha's screens, in plain words (`docs/ALPHA_PLAN.md`; ADR-0013; item 456). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 253, after item 259's first part.**
     - **What:** the first page gives the limits. Between the pages the screen shows short, calm progress in plain words, and the whole log goes to the file. The last page gives what ran, what failed and why, the storage and network results, and where the log is; it stays on the screen.
     - **The words and their order are the HCI Architect's** (item 259): `docs/design/ALPHA_SCREENS.md`. What is true is the kernel's: a page says only what the checks recorded.
     - **A failure is never hidden.** A panic, a refused boot and an unrecoverable exception take the screen and show what they show today, and the log has every line.
     - **In the alpha's build alone.** A developer build keeps today's screen, and its checks stay as they are.
-    - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. That change goes to the Founder session as text first.
+    - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. The text is accepted (item 460, ADR-0013 Amendment 4) and not built.
+    - **The contract, with item 253's, was ruled by the coordinating session on 2026-12-03.** The whole log is still drawn, into hidden memory, so that the checks and the log stay the same and a panic can show today's screen. The page is drawn on the real screen alone, at most 1280 by 800 pixels.
 
 256. **Two example programs in Rust, written to be read (`docs/ALPHA_PLAN.md`; CLAUDE.md §48, §71). Numbered by the coordinating session on 2026-12-03; lane D, before TASKS item 241, or lane B if the clean room forbids it.**
     - **What:** in one, a program breaks a memory rule and is ended while another goes on. In the other, two programs exchange messages. The kernel carries them as it carries `tests/kernel/first-program`, and they reach it through `origin.core` alone.
@@ -1271,6 +1280,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 257. **The tester's page (`docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-03; the CTO session, after TASKS items 253, 255 and 256, against the finished package.**
     - **What:** what a tester needs, the steps, the configurations CI ran, the known limits, and how to report a fault. Documents only.
+    - **It says in one sentence** that a start on another network setup shows the network check as failed, and that this is expected for now (item 460).
 
 258. **QA: a build tested as a user meets it (item 456; CLAUDE.md §72, §76). Numbered by the coordinating session on 2026-12-03; lane D, beside its adversarial work: the list after TASKS item 256, the runs once item 253's package exists.**
     - **What, first:** one test list for a build as a user meets it: the download, the start, how long it takes, what is on the screen, what is reported when something fails, the shutdown, and a second start. Each test says what is done, what must be seen, and what counts as a failure.
@@ -1289,6 +1299,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 260. **What comes after the alpha, on one page (item 456). Numbered by the coordinating session on 2026-12-03; the CTO session, once TASKS item 253's package exists and not before.**
     - **What:** typed input, then text and simple controls, then the installer onto a virtual disk, as the fewest tasks in order, with what each needs decided first.
+    - **One thing the installer needs decided, for the owner:** a UEFI system partition is FAT32 (UEFI 2.11 §13.3), and its specification, with the long file names, is Microsoft's "EFI FAT32 File System Specification" 1.03. It opens with an agreement that binds whoever downloads, copies or uses it. The page says what it asks, in plain words, and what else is possible: ECMA-107 has no such terms but covers FAT12 and FAT16 with short names only, which may be enough for a bootable CD image and so for other virtual machine programs. Nothing of this is legal advice.
 
 ## Waiting on the owner
 
@@ -11862,7 +11873,7 @@ Made by the CTO session, on the coordinating session's ruling that this session 
 - **How well the method worked,** which bears on whether a check against Asterinas is worth making. In each of checks 1 to 4, a function copied, renamed, reordered or closely translated into Rust was caught by at least one aid. The translation is the hardest: the shape aid gave it 3.29 against 2.70 for the best real pair in check 1, 3.39 against 2.49 in check 2, 2.66 against 2.58 in check 3, and 4.10 against 2.46 in check 4. A looser adaptation from C could pass. Between two Rust projects, text, names and structure can all be compared directly, so the same method should work better there.
 - **Check 6:** `SIMILARITY_LOOM_2026-12-03.md`, from Loom's source in the local registry. No copied code or wording was found. It is the only check between two Rust projects. Text compares directly there: a copied test shares 58 runs of twelve words out of 61, and the project's files share none.
 - **Signed by the owner on 2026-12-03,** in the coordinating session, once for all six reports as they stood at `eec7f5c1`: "Read them, I sign". That session had read the six against this contract first, and repeated none of the comparisons. Each report's last section says what the signature means and what it does not.
-- **Still open:** the provenance rows' edit, after batch 15. *(The sentence about INIT was corrected the same day: ADR-0008 C7's correction, with TASKS item 250 for the code.)*
+- **Still open:** nothing. The provenance rows were edited the same day, after batch 15. *(The sentence about INIT was corrected the same day: ADR-0008 C7's correction, with TASKS item 250 for the code.)*
 - **No person has repeated any of the comparisons,** and no person has reviewed the code (TASKS item 225).
 
 #### Open again: what the session logs show, and the list for checks 7 and 8 (2026-12-03)
@@ -11932,7 +11943,7 @@ By the CTO session, after the owner's "Yes, compare all" in the Founder session 
 - **Asterinas's source was read by the CTO session only.** Its log holds the parts it printed, so **no session that writes project code opens that log.**
 - **Signed by the owner on 2026-12-03,** in the Founder session, once for the seventh report and the corrected statement. Asked "Have you read the new statement and the report, and do you sign them?", the owner answered "I read, I sign". The report was as at `aeed3558` and the statement as at `8ab894e8`. Since then only the lines about the signature have changed. It means that the owner has read both and accepts the report as the project's check. It is not a review of the code.
 - **The session logs are kept.** They are the evidence for the counts above.
-- **Still open:** the provenance rows' edit, after batch 15. The sentence about INIT in ADR-0008 is corrected (C7's correction of 2026-12-03, with TASKS item 250 for the code).
+- **The provenance rows were edited the same day,** after batch 15, by the script this item's contract describes, with the missing QEMU files added. The sentence about INIT in ADR-0008 is corrected (C7's correction of 2026-12-03, with TASKS item 250 for the code).
 
 ### 211. The working lessons and the sessions' rules, in the repository (owner items 414, 438 and 442)
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Accepted** by the owner on 2026-11-09, as proposed, with the recommended answer to each of the five questions below (decision sheet item 55). The owner's answer was "Accept both" to one question covering ADR-0012 and this ADR, relayed by the session that asked it. It decides what a machine does when the kernel's own checks fail (CLAUDE.md §18), and is not an ABI or format decision (§84). Everything below is built and boot-tested under QEMU, except what Migration says is left for later; the follow-ups F1 to F6 this inventory found are fixed. Nothing here has shipped, and nothing has run on physical hardware (§74). **Amendment 1 (below): Accepted** by the owner on 2026-11-10 (item 113); not built. **Amendment 2 (below): Accepted** by the owner on 2026-11-14 (item 308); built by TASKS item 58, on `main` since 2026-11-15 (pull request 39). **Amendment 3 (below): Accepted** by the owner on 2026-11-15 (item 313, its second part replaced by item 314 the same day); built by TASKS item 69, on `main` since 2026-11-19 (pull request 41). **Ended** by the change that lands TASKS item 73 (item 316, accepted by the owner on 2026-11-19; the coordinating session's ruling on that task's diagnostic figures, 2026-11-20), which removes `cargo xtask`'s allowance and its host tests: R8 holds on every machine again. |
+| Status | **Accepted** by the owner on 2026-11-09, as proposed, with the recommended answer to each of the five questions below (decision sheet item 55). The owner's answer was "Accept both" to one question covering ADR-0012 and this ADR, relayed by the session that asked it. It decides what a machine does when the kernel's own checks fail (CLAUDE.md §18), and is not an ABI or format decision (§84). Everything below is built and boot-tested under QEMU, except what Migration says is left for later; the follow-ups F1 to F6 this inventory found are fixed. Nothing here has shipped, and nothing has run on physical hardware (§74). **Amendment 1 (below): Accepted** by the owner on 2026-11-10 (item 113); not built. **Amendment 2 (below): Accepted** by the owner on 2026-11-14 (item 308); built by TASKS item 58, on `main` since 2026-11-15 (pull request 39). **Amendment 3 (below): Accepted** by the owner on 2026-11-15 (item 313, its second part replaced by item 314 the same day); built by TASKS item 69, on `main` since 2026-11-19 (pull request 41). **Ended** by the change that lands TASKS item 73 (item 316, accepted by the owner on 2026-11-19; the coordinating session's ruling on that task's diagnostic figures, 2026-11-20), which removes `cargo xtask`'s allowance and its host tests: R8 holds on every machine again. **Amendment 4 (below): Accepted** by the Founder session on 2026-12-03 under owner item 440 (item 460); not built. |
 | Requires | CLAUDE.md P0, P8, §13 (explicit panic handling), §18, §19 (early diagnostics), §20 (boot-failure detection), §24–§26, §28–§31, §58, §59, §65, §68, §69 (safe mode, boot recovery), §74, rules 14, 16, 30, 34, 35, 40 |
 | Code | `framekernel/src/bootproof.rs` (the policy table and the tally), `framekernel/src/kernel.rs` (`kernel_main`), `framekernel/src/{sched,runqueue,wait,time,irq,i8042,storage,pcie,console,stacks}.rs`, `framekernel/frame/src/{timer,early,port,acpi,apic,stalls}.rs`, `developer-tools/xtask/src/main.rs` |
 | Evidence | `docs/research/2026-11-09-boot-proof-failures.md`; `docs/engineering/SOURCE_PROVENANCE.md`, "What a failed boot proof means" |
@@ -1422,3 +1422,40 @@ The small machines still fail on either, both runs are reported, and TASKS item 
     - `lost` counts only stacks dropped while a processor's record held them, a leak;
     - a stack whose shootdown stalls is withheld and asked again, and if it never comes back, every later settle names it, "N kernel stacks retired (one withheld since CPU c did not answer its shootdown)", and fails its proof on every machine;
     - so nothing the allowance forgave is forgiven any more.
+
+## Amendment 4 (Accepted, 2026-12-03): the network card's proof joins the verdict
+
+**Status: Accepted by the Founder session on 2026-12-03 under owner item 440 (decision sheet item 460). Not built: TASKS item 255, step P6.** Until it is built, "Not in the verdict yet" above is what the kernel does.
+
+**The network card's proof joins the verdict.** `virtionet::prove` was the one boot proof outside the verdict, because it returned nothing. It now returns one of three answers: worked, failed, or nothing to test. The verdict counts only "failed" as a failure. Its row is "network card", Report, after "NVMe" in boot order.
+
+It passes when the card came up and its five results all hold: the lease with the receive path, the transmit ring, the ping, the file fetched by TFTP, and that file unpacked. A machine with no network card, or with one that is not virtio, says so on its line and counts as passed: that is the proofs' existing convention (R6). It fails when a virtio card is there and the bring-up or any of the five did not hold.
+
+**It can fail on a correct kernel.** It needs a network that answers as QEMU's own does: a gateway at 10.0.2.2 that serves addresses, answers a ping, and has the kernel's own initramfs image on a TFTP server. A virtual machine with a virtio card on any other network fails it, and its verdict then says "degraded". The boot goes on.
+
+**Consequences.** The table has one row more (80 instead of 79, counted at `a75a3397`; TASKS item 256 adds two rows of its own), and a boot that failed only this proof now says so in its last lines. A boot test already fails on the proof's own "virtio-net failed" line, and that does not change. No ABI or format changes.
+
+**Why Report.** Nothing in the kernel relies on the network after this proof, and the proof can fail on a correct kernel (R3).
+
+| Class | Why not |
+|---|---|
+| Withdraw | It would name a capability that nothing uses. The row moves there when the first service needs the network |
+| Refuse | A machine must start without a network |
+
+**A machine on another network counts as failed, for now.** The proof cannot tell "another network" from "the receive path is broken", and "degraded" is the safe answer. When ORIGINS has a network service, the parts that need QEMU's network can leave the verdict and become a test.
+
+**The inventory's row, under Report:**
+
+| Proof | What it means when it fails | Can it fail on a correct kernel? |
+|---|---|---|
+| Network card (`virtionet::prove`) | A virtio card is there and did not come up, or one of the five results did not hold: the lease and the receive path, the transmit ring, the ping, the file by TFTP, or that file unpacked. A machine with no card, or another kind of card, reports that and passes | Yes: it needs a network that answers as QEMU's own does |
+
+**What goes when it is built:** the paragraph "Not in the verdict yet", R6's last sentence, and the line about the virtio-net driver under "Migration consequences" becomes a dated line that it was done.
+
+**Two conditions on the build,** by the Founder session:
+- The alpha's launcher cuts the guest off from the host and the internet. A real start with that launcher shows that all five results still hold (TASKS item 253).
+- The tester's page says in one sentence that a start on another network setup shows this check as failed, and that this is expected for now (TASKS item 257).
+
+**Performance cost (ADR-0018 V3).** None, by construction: the proof already runs at every boot, and only its result is now returned and counted.
+
+**Migration consequences.** `framekernel::bootproof`'s table, its host test and this inventory change together. No ABI or format changes.
