@@ -1,18 +1,15 @@
 use super::*;
 
-/// The document the words are from.
-const SCREENS: &str = include_str!("../../../docs/design/ALPHA_SCREENS.md");
+/// The two pages as `docs/design/ALPHA_SCREENS.md` shows them. `cargo xtask limits-gate` holds both files to
+/// the document: compiled in from there, a change to the document alone would change this crate's tests, and
+/// a change to documents alone runs no other job than `check` (TASKS item 229).
+const FIRST: &str = include_str!("first.txt");
+const LAST: &str = include_str!("last.txt");
 
-/// The `n`th page the document shows, with the two numbers that have grown since it was written.
-fn shown(n: usize) -> String {
-    let block = SCREENS
-        .split("```text\n")
-        .nth(n + 1)
-        .and_then(|rest| rest.split("```").next())
-        .expect("the document shows two pages");
+/// `page` as the document shows it, with the two numbers that have grown since it was written.
+fn shown(page: &str) -> String {
     let total = Proof::ALL.len();
-    block
-        .replace("79 checks", &format!("{total} checks"))
+    page.replace("79 checks", &format!("{total} checks"))
         .replace(": 78 passed", &format!(": {} passed", total - 1))
 }
 
@@ -62,13 +59,13 @@ fn the_first_page_is_the_documents() {
     for &proof in &Proof::ALL[..end] {
         tally.record(proof, proof != Proof::SpeculationControls);
     }
-    assert_eq!(text(&first(tally)), shown(0));
+    assert_eq!(text(&first(tally)), shown(FIRST));
 }
 
 #[test]
 fn the_last_page_is_the_documents() {
     let tally = all_but(&[Proof::SpeculationControls]);
-    assert_eq!(text(&last(tally, WORKED)), shown(1));
+    assert_eq!(text(&last(tally, WORKED)), shown(LAST));
 }
 
 #[test]

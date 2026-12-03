@@ -89,7 +89,7 @@ Rows `5 Disk and network` and `6 Other parts` follow. A row appears when its fir
 
 ## As built (TASKS item 255, 2026-12-03)
 
-By the AI session that built both pages. The words are the ones above: the kernel's own tests compare them with the two blocks of this document, and one more sentence was the coordinating session's. What the page says or does that this document left open, or that is now otherwise:
+By the AI session that built both pages. The words are the ones above: the kernel's own tests compare them with the two blocks of this document, kept word for word in `framekernel/src/alpha_page/` (`cargo xtask limits-gate` holds those files to this document), and one more sentence was the coordinating session's. What the page says or does that this document left open, or that is now otherwise:
 
 - **The checks are 84,** not 79: more came before this was built, and the network card's is one of them. The counts come from the table, as above. On QEMU's software processor a whole start says "84 checks: 83 passed, 1 FAILED."
 - **Which screens:** at least 640 by 400 pixels and at most 1280 by 800, since the hidden log has a place in memory for every pixel of it. Any other shows today's screen. QEMU's own size, which every boot test has, is 1280 by 800.

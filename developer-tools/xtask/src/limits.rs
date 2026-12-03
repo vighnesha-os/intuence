@@ -10,14 +10,49 @@
 //!
 //! **What it does not see:** whether the rows a sentence names are the right ones, and whether a limit is
 //! missing that should be there.
+//!
+//! It also holds the pages' words to the document that decides them ([`SCREENS`]): the kernel's tests compare
+//! what the kernel writes with [`PAGES`], and the gate compares those files with the document's two blocks. So
+//! a change to the document alone fails in `check`, the one job that runs then (TASKS item 229).
 
 use framekernel::alpha_page::LIMITS;
 
 use crate::requirements::State;
-use crate::{Result, roadmap};
+use crate::{Result, repo_root, roadmap};
 
 /// The file, which the kernel includes as [`LIMITS`].
 const FILE: &str = "framekernel/src/alpha_limits.txt";
+
+/// The document that decides the pages' words.
+const SCREENS: &str = "docs/design/ALPHA_SCREENS.md";
+
+/// The files the kernel's tests read the pages from, in the document's order.
+const PAGES: [&str; 2] = [
+    "framekernel/src/alpha_page/first.txt",
+    "framekernel/src/alpha_page/last.txt",
+];
+
+/// The pages `document` shows: what stands in its blocks of text.
+fn pages(document: &str) -> Vec<&str> {
+    document
+        .split("```text\n")
+        .skip(1)
+        .filter_map(|rest| rest.split_once("```").map(|(page, _)| page))
+        .collect()
+}
+
+/// Why `files` are not the pages `document` shows.
+fn other_pages(document: &str, files: [&str; 2]) -> Option<String> {
+    let shown = pages(document);
+    if shown.len() != files.len() {
+        return Some(format!("{SCREENS} shows {} pages, not 2", shown.len()));
+    }
+    PAGES
+        .iter()
+        .zip(shown.iter().zip(files))
+        .find(|(_, (shown, file))| **shown != *file)
+        .map(|(path, _)| format!("{path} is not the page {SCREENS} shows"))
+}
 
 /// A sentence, and the rows it rests on, each with its recorded state.
 type Limit<'a> = (&'a str, Vec<(&'a str, &'a str)>);
@@ -103,8 +138,18 @@ pub(crate) fn gate() -> Result {
             problems.join("\n  ")
         )
     })?;
+    let read = |path: &str| {
+        std::fs::read_to_string(repo_root().join(path))
+            .map_err(|e| format!("limits gate: {path}: {e}"))
+    };
+    let [first, last] = PAGES;
+    if let Some(why) = other_pages(&read(SCREENS)?, [&read(first)?, &read(last)?]) {
+        return Err(format!(
+            "the alpha's pages: {why} (the document decides the words: copy its block to the file, then change the kernel until its tests pass)"
+        ));
+    }
     println!(
-        "xtask: limits gate: {limits} limits the alpha tells a tester, resting on {named} rows of the matrix, each in the state recorded with it"
+        "xtask: limits gate: {limits} limits the alpha tells a tester, resting on {named} rows of the matrix, each in the state recorded with it; both pages are as {SCREENS} shows them"
     );
     Ok(())
 }
@@ -181,6 +226,23 @@ mod tests {
                 problems.iter().any(|p| p.contains(says)),
                 "{text:?}: {problems:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_page_that_is_not_the_documents_fails() {
+        let document = "Words.\n```text\nOne.\n```\nMore.\n```text\nTwo.\n```\n";
+        assert_eq!(pages(document), ["One.\n", "Two.\n"]);
+        assert_eq!(other_pages(document, ["One.\n", "Two.\n"]), None);
+        let changed = other_pages(document, ["One.\n", "Two!\n"]);
+        assert!(changed.is_some_and(|why| why.contains("last.txt")));
+        // A page more, or one whose block has no end, is not two pages.
+        for document in [
+            "```text\nOne.\n```\n```text\nTwo.\n```\n```text\nThree.\n```\n",
+            "```text\nOne.\n```\n```text\nTwo.\n",
+        ] {
+            let count = other_pages(document, ["One.\n", "Two.\n"]);
+            assert!(count.is_some_and(|why| why.contains("not 2")));
         }
     }
 }

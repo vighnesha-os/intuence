@@ -1,8 +1,8 @@
 //! What the developer alpha's screen says (TASKS item 255), as text: the page with the limits and the
 //! progress under them, and the page with the result.
 //!
-//! The words are those of `docs/design/ALPHA_SCREENS.md`, and this module's tests compare them with the code
-//! blocks of that document itself. A page is 80 columns by 25 rows of printable ASCII ([`Page`]), of which the
+//! The words are those of `docs/design/ALPHA_SCREENS.md`: this module's tests compare them with two files that
+//! hold that document's two pages, and `cargo xtask limits-gate` the files with the document. A page is 80 columns by 25 rows of printable ASCII ([`Page`]), of which the
 //! text takes 24 at most. Everything a page says of a boot comes from the boot's own [`Tally`] and from what
 //! its disk, network card and picture came to ([`Found`]): nothing here is a fact of its own.
 //!
