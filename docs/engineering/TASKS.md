@@ -1123,7 +1123,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **the names:** item 461's table, with ANBF for ONBF, and the public lists read again on the day;
       - **every signed or hashed string that carries the old letters,** by its place in the specification. The header's magic is inside the content digest (ONBF §4.5). Besides the three magics of item 462, there are the Merkle root's label `ONBF-MERKLE-1` (§4.6) and the signature's context string `origin/onbf/1/<role>` (§7.1), so every root, digest and signature changes;
       - **everything made again because of it:** the signed vectors, the second parser's corpus, the fuzzers' seeds and the stored fixtures;
-      - **a development key file that already exists on disk with the old magic:** what the tool says and does with it;
+      - **a development key file that already exists on a machine with the old magic:** made again, or converted once by the tool, and what the tool says. Nobody finds out when a build stops (the Founder session, item 463);
       - **the second parser's documents and the first side's contract,** changed by the same tool, without anyone opening the clean room's closed parts;
       - **the acronyms that item 461 leaves open:** OIDL, OCBOR-1, the Origin Key Certificates and OriginFS.
 
@@ -1302,8 +1302,8 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       **Written on 2026-12-03** (`docs/design/INTERACTION.md`) and accepted the same day by the coordinating session. Its six questions are answered (owner item 457). Nothing in it has been tried with people.
     - **Still open here:** the HCI Architect looks at the built screens (item 255), and at the words of the tester's page (item 257). Also, when that session next works, one short paragraph in `INTERACTION.md` on file types (item 461):
       - a person recognises a file by its type's name and icon, in their own language;
-      - the real extension is always shown for programs, installers and drivers, and a name cannot be made to hide it;
-      - what the message says when a file's name and contents disagree.
+      - the real extension is always shown for programs, libraries, installers, applications and driver packages, drawn apart from the name so that nothing in the name can hide it (ADR-0001 N7);
+      - what the message says when a file's name and contents disagree. It may offer to rename the file, and never opens it (ADR-0001 N4).
     - **From principles and people,** with each source named. It copies no other system's screens (§3), and it says which parts are assumptions that nobody has tested with people.
     - **It decides nothing that binds code.** What needs an ADR goes to its owner as a question.
 

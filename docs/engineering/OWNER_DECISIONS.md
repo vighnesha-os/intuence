@@ -2644,7 +2644,7 @@ You then asked about the installer: "what about Arnava installer .ai or Arnava S
 
 - **Nothing is renamed now.** Nothing has shipped. The set is applied once, with the rename, after the trademark lawyer's answer and your word (item 432). If the name is not available, the set is looked at again.
 - **What it replaces:** item 424 (6), which kept the old acronyms and extensions, and the part of item 435 that left the formats' names to the rename's contract.
-- **What decides whether a file may run:** its signed contents, never its name. The format works that way already. The refusal is an added check for people, and it replaces no signature check. Where it lives is ADR-0001 Amendment 1, whose text goes to the Founder session.
+- **What decides whether a file may run:** its signed contents, never its name. The format works that way already. The refusal is an added check for people, and it replaces no signature check. Where it lives is ADR-0001 Amendment 1 (item 463, below).
 - **Why not the shorter names:**
   - `.ase` belongs to Aseprite's drawings, Adobe's colour swatches and 3D scene files;
   - `.ad` belongs to After Dark and Anno Designer;
@@ -2660,4 +2660,21 @@ You then asked about the installer: "what about Arnava installer .ai or Arnava S
 - **Not decided here:** the other acronyms that begin with "O" for Origin (OIDL as the language's own name, OCBOR-1, the Origin Key Certificates, OriginFS), and the strings that carry the product's name in full. They stay with the rename's contract.
 - **Performance cost** (ADR-0018 V3): none, by construction, for the names. The refusal's cost is stated in ADR-0001 Amendment 1.
 - **Checked against:** `CLAUDE.md` 7.10's table of formats, §18, §43 to §47, §63 and §84; ADR-0001; `docs/spec/ONBF.md` §1, §3, §4.2, §4.5, §7.1 and §8; items 424, 432, 435 and 440. The check was made by the coordinating session, which read your questions and your answers in the Founder session's transcript (08:34 to 08:46 UTC).
-- **Where it is written:** this sheet, with a dated note on items 424 (6) and 435; the requirements README's list of items without rows; and TASKS items 215 and 259.
+- **Where it is written:** this sheet, with a dated note on items 424 (6) and 435; rows A01-N1 to A01-N4 (item 463); and TASKS items 215 and 259.
+
+### A file whose name and contents disagree is refused (item 463): decided by the Founder session under item 440, 2026-12-03
+
+ADR-0001 Amendment 1 carries out items 461 and 462. The coordinating session wrote it after checking the rule against the format and the plan for the services. The Founder session accepted it with two additions, which are in the text.
+
+| # | Question | Answer |
+|---|---|---|
+| 463, answered | Is ADR-0001 Amendment 1 accepted: N1 to N3, the names and their bytes; N4 to N6, the refusal, where it lives and what it does not cover; and N7, a shown name that cannot hide its extension? | **Yes.** Decided by the Founder session under item 440, with two additions: N7, and that renaming a file never opens it |
+
+- **The check lives in the services that act on a file by its name,** written once. The kernel, the boot loader and the container's parser see no names and have no part in it.
+- **Reading a file as data is never refused,** or nobody could delete or examine a bad one.
+- **No application may claim a native type.** Otherwise an application could make itself what opens every program. This is new, and no rule of the format said it.
+- **The shown name:** direction controls can make a name that ends in `.aexe` look as if it ended in `.jpg`. So the extension is drawn apart from the name. The characters stay allowed, because Arabic, Hindi and Telugu names need to work.
+- **Not built, and nothing is renamed.** The names come with the rename (item 432), the check with the services of M6 and M7, and the shown name with the desktop's file views at M8.
+- **Performance cost** (ADR-0018 V3): unmeasured, owed (CL69).
+- **Checked against:** `CLAUDE.md` 7.10 §42 to §47, §51, §52, §58 and §84; ADR-0001; ADR-0011 N12; `docs/spec/ONBF.md` §1, §3, §4.2, §4.5, §4.6, §6.2, §6.3, §7.1, §8 and §9.1. The check was made by the coordinating session. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0001 Amendment 1; rows A01-N1 to A01-N7; the roadmap's M6, M7 and M8; cost row CL69; and TASKS items 215 and 259.

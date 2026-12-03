@@ -180,6 +180,7 @@ One row for each place the design pays on each operation, or pays a price nobody
 | CL66 | A sealed object's page checked when it is first filled | ADR-0005 K6; ADR-0002 F4 | The first fill of each page of a sealed mapping: SHA-256 over 4,096 bytes and one comparison. Nothing on later accesses, and nothing on an object that is not sealed | Unmeasured, owed: TASKS item 244 | Checking the whole image when it is mapped, which reads pages the program may never use | Nothing foreseen (P0) |
 | CL67 | A start checks that the child alone holds its memory | ADR-0005 K4 | Each `process_start`: one count read and compared for each unsealed object mapped into the child, at most its limit on mappings | Unmeasured, owed: TASKS item 246 | The launcher's conduct, which the kernel cannot check (ADR-0005 Amendment 13's alternatives) | Nothing foreseen: once for each program started |
 | CL68 | The loader's check of the first program, once a boot | ADR-0002 F1, ADR-0002 F4 | One file of at most 16 MiB read; its signature and contents verified as the kernel's are (CL3); then SHA-256 over the whole file again, for its page hashes and root; and SHA-256 over its segments, for its `build_id` (ONBF errata EX5) | Unmeasured, owed: TASKS item 245 | The executable segment's own root, which leaves the other pages unchecked (ADR-0002 Amendment 8's alternatives) | Nothing foreseen (P0, and already once a boot) |
+| CL69 | A file's name checked against its contents | ADR-0001 N4 | Each request to open, start, try or install a file by its name: one read of its first 128 bytes, and one comparison. Nothing for an installed program, a page fault or a system call | Unmeasured, owed: the task that builds the Package Service (M7) | The contents alone, as today, which shows a person a picture's name on a program (ADR-0001 Amendment 1's alternatives) | Nothing foreseen: the file is read next in any case |
 
 ### Each ADR, with its rows or "none"
 
@@ -187,7 +188,7 @@ ADR-0018 V8 asks the ledger to list ADR-0001 to ADR-0017, each with its rows or 
 
 | ADR | Rows | Why none |
 |---|---|---|
-| ADR-0001 | CL1, CL2, CL32, CL35 | |
+| ADR-0001 | CL1, CL2, CL32, CL35, CL69 | |
 | ADR-0002 | CL3, CL66, CL68 | |
 | ADR-0003 | CL4, CL5, CL43 | |
 | ADR-0004 | CL45 | |

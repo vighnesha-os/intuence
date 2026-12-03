@@ -180,7 +180,6 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 457 | none | Six answers on how people use the system: disk sharing, no start without installing, installing without sight, WCAG 2.2 AA as the aim, three languages, and a trial on paper. Aims for rows that exist (§21, §23, §50, §51, §72), which the roadmap's notes to M8 and M9 name. |
 | 458 | none | The reference files that the records missed, and Asterinas's framework directory, compared by the CTO session alone: the owner's answer, and an exception to item 94 for this check. A rule of process, as item 451's. |
 | 459 | none | The corrected statement of authorship and the seventh comparison report, signed by the owner. A decision of publication, as item 453's. |
-| 461, 462 | none | The file extensions and the container's name for Arnava, applied with the rename (461, the owner's; 462, the Founder session's under item 440). A change of names, as item 424's (6), which it replaces. The refusal of a file whose name and contents disagree gets its row with ADR-0001 Amendment 1, once that is accepted. |
 
 ## Scope changes
 
