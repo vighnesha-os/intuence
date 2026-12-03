@@ -1191,6 +1191,81 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** where the first `.ose` lives; how the Code Integrity Table is initialized; who checks the `.ose`'s own signature; the kernel calls a user-mode loader needs; and the goal's wording: a signed `.ose` started in ring 3 by a user-mode Loader Service, the kernel parsing no ONBF for userspace.
     - **First:** a contract ending in a numbered list for the Founder session.
 
+237. **U1: the renderer in one shared crate at `ui/rendering/` (ADR-0021 G5; row A21-G5; item 446, part 6). Numbered by the coordinating session on 2026-12-02; lane A.**
+    - **What:** `framekernel/src/raster.rs` moves whole into the crate, with its host tests and no second copy; the kernel depends on it.
+
+238. **A1: the program profile's writer and the first parser's side (items 447, 448 and 452; ONBF errata EX2 to EX7). Numbered by the coordinating session on 2026-12-02; lane C, once the Founder session accepts the texts.**
+    - **What:** `onbf-pack` writes an EXE image; `onbf-format` takes role 6, the keys and the refusals, in one batch with TASKS item 241.
+
+239. **U2: the display capability and the device object (ADR-0021 G1 to G3; ADR-0005 Amendment 12). Numbered by the coordinating session on 2026-12-03; lane A.**
+    - **What:** the kernel lends the display to one process at a time, under ADR-0021 G1's conditions (a) to (e), each with its test and its control. An independent review of the diff is part of it.
+    - **First:** a contract.
+
+240. **U3: the first frame drawn by a program (ADR-0021 G4). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 239.**
+    - **What:** a carried program draws one frame through the shared renderer, and the boot proof reads it back from the screen.
+
+241. **The second parser's side of role 6, the program profile's keys and the refusals (ONBF errata EX2 to EX7). Numbered by the coordinating session on 2026-12-03; lane D, after TASKS item 256, under the clean room, in one batch with TASKS item 238.**
+
+242. **Every processor stopped at every panic (CLAUDE.md §69; found by TASKS item 239's contract). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 239 and before 240, or inside 239 if it is no larger there.**
+    - **Why:** a panic today halts only the processor that panicked (`docs/STATUS.md`). The others go on, and one of them can still write to a disk.
+    - **What:** the panicking processor stops the others before it reports, with a bound on the wait, and the report says which did not stop. Its boot proof has a processor that keeps writing until the panic, and one that is parked.
+
+243. **The quick gates as one command, `cargo xtask quick-gates`. Numbered by the coordinating session on 2026-12-03; lane B, after TASKS item 222.**
+    - **Why:** a piece reached the keeper after 11 of the 22 gates, with a crate whose tests `check` did not run. The list lives in a script outside the repository.
+
+244. **A2: sealed memory objects, each page checked when it is first filled (ADR-0005 K5 and K6; CL66). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 240; it lands after items 238 and 241.**
+    - **What:** content that cannot change, with its root and page hashes from the boot information; a page that does not match is not mapped, and the process gets an integrity fault.
+
+245. **A3: the first program's image from the boot loader, the Code Integrity Table, and the mapping rule (ADR-0002 Amendment 8; ADR-0005 K6; CL68). Numbered by the coordinating session on 2026-12-03; after TASKS item 244.**
+    - **What:** the loader reads and verifies `FIRST.OSE` and lists its root in boot information 0.9; the kernel checks each entry's shape and builds the table once; `memory_map` allows `execute` only inside a listed object's executable range.
+
+246. **A4: `process_create` and `process_start`, behind `process.launch` (ADR-0005 K1 to K4; CL67). Numbered by the coordinating session on 2026-12-03; after TASKS item 244.**
+    - **What:** the calls in the interface language, the kernel and `origin.core`, with the start's check that the child alone holds its memory, and K9's controls for them. An unmap whose shootdown times out marks the object for good, in `withdraw` as well as in `unmap` (K4 (6)).
+
+247. **A5: the Loader Service, as a carried program (ONBF §8.3; ADR-0005 Amendment 13; ONBF errata EX1 and EX3). Numbered by the coordinating session on 2026-12-03; after TASKS items 245 and 246.**
+    - **What:** ONBF §8.3's steps for one image. It carries no verifier and holds no `cit.grant`.
+
+248. **A6: the first signed `.ose` and its boot proof (exit test M6-2). Numbered by the coordinating session on 2026-12-03; after TASKS item 247.**
+    - **What:** the program runs in ring 3. A bad signature, a changed page and an unlisted root are each refused, each planted and each seen by the proof. The signing key is a development key, and the proof's lines say so.
+
+249. **A boot proof's cleanup that failed once (ADR-0013; CLAUDE.md §72). Numbered by the coordinating session on 2026-12-03; lane B.**
+    - **Seen:** CI run 47005572473 on `main` at `44db5093`, in `boot-matrix` on QEMU's software processor with 2 processors. The affinity proof said that heap, frames and stacks had not come back 2 s after it ended; everything else in it was right. The same check passed in the 22 other boots of that job.
+    - **What:** the cause, from the code first. The proof prints its counts before and after, whichever way it goes. The check stays as strict as it is, and a planted leak must still fail it.
+
+250. **An AP that a lost INIT leaves running does no harm (ADR-0008 C7's correction). Numbered by the coordinating session on 2026-12-03; after TASKS item 242, and before the kernel starts more than one processor on a physical machine.**
+    - **Why:** neither vendor's manual promises that an INIT is kept while a processor is in SMM, so an AP that missed its handshake may not be parked.
+    - **What:** an AP uses start-up data only if it is its own, and stops by itself once the boot processor has given up on it; what it may still use is never given to another. A contract first, with the case planted: an AP whose INIT is left out, slowed past its handshake.
+    - **Where it is required:** `docs/ROADMAP.md`, "Before a first boot on a machine in scope", and `docs/hardware/FIRST_BOOT_CHECKLIST.md`.
+
+251. **The bench boots accept the firmware's own retry (ADR-0002 B5, step 4; CLAUDE.md §72). Numbered by the coordinating session on 2026-12-03; lane B, after TASKS item 249.**
+    - **Seen:** CI run 47014715914 on `main` at `2ab5f5cd`, in `boot-matrix` under KVM (the job on ubuntu-26.04), in the scenario "ResetSystem not called, the reset through the FADT's register". The first `ExitBootServices` call returned `EFI_INVALID_PARAMETER`, which means that the memory map had changed since it was read. The loader read the map again and the retry succeeded, as B5 says it must. The reset followed and QEMU exited. The test failed because it accepts only "boot services exited on the first call".
+    - **What:** the scenarios that ask for no stale key accept a success on the first call, or one retry after `EFI_INVALID_PARAMETER`, and print which of the two it was. A retry after any other status still fails, and so does a retry that names a stale key nobody asked for. The scenarios that ask for a stale key do not change.
+    - **First, from the code:** whether the loader itself changes the map between reading it and the call. If it does, that is the fault, and the test was right.
+
+252. **The developer alpha's plan, on one page (the Founder session's goal of 2026-12-03, under item 440). Numbered by the coordinating session on 2026-12-03; the CTO session.**
+    - **What:** `docs/ALPHA_PLAN.md`: the alpha's five promises against what is on `main` and in batch 15, what is missing, and the fewest tasks that close it.
+    - **What it found:** a console a tester can type into is not a small task, so the plan names a smaller true promise. No promise needs the signed program. Which key the download is signed with needs a decision before it is published.
+    - **The tasks it names:** items 253 and 255 to 257, which go first, beside the first frame (items 239, 242 and 240). Nothing was built or booted for the page.
+    - **Not on the page, since it is not for a tester:** if "diagnostic console" becomes "diagnostic report", the Sponsors text changes too. The wording is the owner's. The Founder session takes it to the owner with the key (item 268) and the word to publish, once the package exists and that session has started it.
+
+253. **The alpha's package: one file to download, one command or double-click to start (`docs/ALPHA_PLAN.md`; item 455). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 255.**
+    - **What:** one file that a person can download, and one command or double-click that starts it in QEMU on macOS, Linux and Windows. It is the same, byte for byte, from a Linux and a macOS build, and holds its checksums, the release identity, our licences and every other notice it owes.
+    - **Safe for the person who runs it:** no administrator rights, no raw host disk, no open host port, and every write inside the package's own folder.
+    - **The proof:** CI unpacks the finished file and starts it through its launcher on each of the three systems. Its machine is one that `boot-test` also boots.
+    - **Nothing is published by it,** a CI artifact included, since anyone signed in can download those from a public repository. Publishing is the owner's word.
+    - **First:** a contract.
+
+255. **The alpha's first and last page, in plain words (`docs/ALPHA_PLAN.md`; ADR-0013). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 253.**
+    - **What:** the first page gives the limits. The last gives what ran, what failed and why, the storage and network results, and where the log is; it stays on the screen.
+    - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. That change goes to the Founder session as text first.
+
+256. **Two example programs in Rust, written to be read (`docs/ALPHA_PLAN.md`; CLAUDE.md §48, §71). Numbered by the coordinating session on 2026-12-03; lane D, before TASKS item 241, or lane B if the clean room forbids it.**
+    - **What:** in one, a program breaks a memory rule and is ended while another goes on. In the other, two programs exchange messages. The kernel carries them as it carries `tests/kernel/first-program`, and they reach it through `origin.core` alone.
+    - **First:** a contract, which checks that no new kernel call is needed.
+
+257. **The tester's page (`docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-03; the CTO session, after TASKS items 253, 255 and 256, against the finished package.**
+    - **What:** what a tester needs, the steps, the configurations CI ran, the known limits, and how to report a fault. Documents only.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
@@ -11609,7 +11684,7 @@ Assigned by the coordinating session to lane B under its contract (`t222-contrac
   - `release` gives the child back to a caller that stops it by hand.
 - **`loom.rs`:** `run_models` builds the command, and `read_models` runs it under the guard. A line that is not UTF-8 stays an error (TASKS item 220's ruling Q7).
 - **`main.rs`, `run_step`:** the reading loop is now `finish_step`, under the guard. The command, the filter and the messages are as they were.
-- **`main.rs`, `run_scenario`:** QEMU is under the guard from its start until just before the first call that can reap it. There `release` hands it over. Nothing after that line changed, the kept evidence (TASKS item 165) included, so a boot that ends in any way but a panic never meets the guard.
+- **`main.rs`, `run_scenario`:** QEMU is under the guard from its start until just before the first call that can reap it. There `release` hands it over. Nothing after that line changed, the kept evidence (TASKS item 165) included, so a boot that gets that far never meets the guard. Between the start and `release`, an ordinary error that returns early now stops QEMU too, and not only a panic: before, it left QEMU running as well. (The coordinating session saw this when it read the diff.)
 - **`issues.rs`:** `Gh::run` builds the command, and `run_gh` runs it. After a failed write it closes `gh`'s input, reads `gh` to its end and waits. The error gives the write's failure, `gh`'s status and its words, even if `gh` exits 0.
 
 **One change the contract does not have.** The guard's last words in `Drop` were an `eprintln!`, and now their write may fail quietly. `eprintln!` panics when the error output has gone. In `cargo xtask … 2>&1 | head` that is the very failure that brought the guard there, and a second panic inside `Drop` aborts the process, so no destructor further out runs. The child was already stopped by then. The last one-off below shows both forms.
@@ -11685,14 +11760,14 @@ Numbered by the coordinating session on 2026-12-01 and assigned to the CTO sessi
 | 1 | `framekernel`: the IOMMU drivers | QEMU v11.1.0 `hw/i386/intel_iommu.c` and `hw/i386/amd_iommu.c` (commit `84f07211cc5b`), read 2026-11-08. Licence not recorded | The VT-d and AMD-Vi code, file by file, named in the check's first hand-over | No check |
 | 2 | `framekernel`: interrupt routing, the APIC and the processor's identity | QEMU v11.1.0 `hw/intc/ioapic.c` and `hw/i386/acpi-build.c` (the same commit); QEMU 11.1.0 `hw/intc/apic.c` and `hw/i386/x86-common.c`; QEMU v11.1.3 `target/i386/cpu.c` | The I/O APIC, local APIC and CPU identity code | No check |
 | 3 | `framekernel`: the clocks | QEMU 11.1.0 `hw/rtc/mc146818rtc.c` and `hw/timer/i8254.c`, read 2026-11-08 | The RTC and PIT code | No check |
-| 4 | `framekernel`: bus mastering at boot | Linux commit `c8c40767` with its discussion, and two mailing-list threads, "for reasoning only" | The bus-master quiesce code | No check |
+| 4 | `framekernel`: bus mastering at boot | Linux commit `c8c40767` with its discussion, and two mailing-list threads, "for reasoning only" *(corrected below, 2026-12-03: that commit belongs to check 3)* | The bus-master quiesce code | No check |
 | 5 | `origin-boot-uefi` and `origin-boot-info` | EDK II `GraphicsOutput.h` (2026-11-08), `UefiSpec.h` and `UefiMultiPhase.h` (master, 2026-11-09), and a comment in EDK II's OVMF that the `framekernel` row names. Licence and commit not recorded | The loader's GOP and memory-attribute definitions | No check |
 | 6 | `origin-sync` | Loom 0.7.2's source (MIT), read 2026-11-08 to say what its model leaves unproved | The Loom models and the code they model | No check. Loom is also the models' approved build dependency |
 
 Two rows need no new check under this task:
 
 - **`origin-aml`:** step B5 was checked against the 48 ACPICA files and signed off by the owner on 2026-11-19. Steps B1 to B4 were written before any reading.
-- **`origin-test-reserved-memory`** (test only, never shipped): an AI reviewer's check stands in for the split, accepted by the owner as decision item 292. It has no report file. Whether it needs one in this task's form is a question for the owner.
+- **`origin-test-reserved-memory`** (test only, never shipped): an AI reviewer's check stands in for the split, accepted by the owner as decision item 292. It has no report file *(corrected below, 2026-12-03: it is a section of `REVIEW_T40_2026-11-13.md`)*. Whether it needs one in this task's form is a question for the owner.
 
 **Before the first check: a sweep.** The table's rows say "not recorded" in places, and the narrative entries around the table were not read to write this contract. The first step is a search of `SOURCE_PROVENANCE.md`'s narrative and of the research ledgers for any reference code a row does not carry. What it finds is added to the list above before check 1 starts.
 
@@ -11704,6 +11779,188 @@ Two rows need no new check under this task:
 4. Whether a check against Asterinas's source is wanted. No row names any Asterinas source as read; the design idea was taken from its publications, and README's Credits section says so.
 
 **No person has reviewed this contract.**
+
+#### The sweep, and the download list for checks 1 to 5 (2026-12-03)
+
+Made by the CTO session, on the coordinating session's ruling that this session does the checks: it writes no project code, now or later. **No reference file was downloaded and nothing was compared.** The owner's word comes first. No person has checked the sweep.
+
+**How the sweep was made,** over `main` at `742b3759`: every tracked text file was searched for the names of source files that are not this project's (302 names); for the addresses of hosts that serve source code (69); and for sentences that name another project beside words such as "source", "read" or "commit" (115 sentences in 52 files; the decision sheet and the copies of the directive were left out of this third search). Each hit on a reading was then read in its place. The messages of every ordinary commit on `main` were searched for file names too, and added nothing. A reading that nobody wrote down cannot be found this way.
+
+**What it found that the provenance table's rows do not carry:**
+
+- **Nine QEMU files,** each in a research ledger: `amd_iommu.h`, `x86-iommu.c`, `virtio-bus.c` and `virtio.c` (the IOMMU ledgers), `acpi-common.c` (the x2APIC ledger), `target/i386/cpu.h` and `include/hw/i386/topology.h` (the topology ledger), and `hw/pci/pci.c` and `hw/pci/pcie.c` (the bus-mastering ledger). `acpi-build.c` is in the row, without the SRAT reading.
+- **Two Linux files,** `intel-family.h` and `amd.c`, read on 2026-11-10 for processor numbers (`docs/research/2026-11-10-cpu-identification.md` §4). That ledger says nothing from them is used. The table was built on 2026-11-12 from the vendors' documents, and that task's own ledger says it opened no operating system's source.
+- **One file of a third-party Rust crate,** `linux-support`'s `Command.rs`, read on docs.rs for what the PCI Command register does (`docs/research/2026-11-08-bus-master-quiesce.md`, S5). **crates.io gives the crate's licence as AGPL-3.0.** It was read for a fact the paid PCI Express specification holds; whether anything of its text or structure carried over is for check 4.
+- **Two EDK II changes of 2017** on bus mastering (the same ledger, E1 and E2).
+
+**Corrections to this contract:**
+
+- **Check 4 named the wrong Linux commit.** `c8c40767` is about the 8254 timer, so it belongs to check 3 (`docs/research/2026-11-09-boot-proof-failures.md`, L1). Check 4's Linux reading is the two mailing-list threads of December 2019, whose patch became commit `4444f854`.
+- **`origin-test-reserved-memory` does have a written check:** `docs/engineering/REVIEW_T40_2026-11-13.md`, "The similarity check (§3, §6)". It names the file, its tag, licence and hash, what was compared and the verdict. The hash the host gives for that file today agrees with the digits the review recorded.
+- **EDK II's OVMF comment cannot be listed.** No record names its file. It was read for two facts, that INIT is blocked in VMX root operation and held in SMM (`SOURCE_PROVENANCE.md`, the AP-parking entry). The entry names the chapters of Intel's manual that hold both, so the recommendation is to confirm them there, not to look for the comment.
+
+**The list.** Sizes, blob IDs and commits are what each host reports (HEAD requests and directory listings); no file's body was requested, with the one exception stated under "One thing that went further than intended". A QEMU file's version is the one its ledger names; `ioapic.c`, `cpu.c` and `cpu.h` differ between 11.1.0 and 11.1.3, and the other fifteen QEMU files are the same in both.
+
+**Check 1: the IOMMU drivers.** 7 files, 537,823 bytes. Compared with `framekernel/frame/src/`: `vtd.rs`, `amdvi.rs`, `dmar.rs`, `ivrs.rs`, `iommu.rs`, `iommu/amd.rs`, `reserved.rs`; and `framekernel/src/virtio.rs` for the feature negotiation.
+
+| Project and version | File | Address | Bytes | Git blob | Licence |
+|---|---|---|--:|---|---|
+| QEMU v11.1.0 | `hw/i386/intel_iommu.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/intel_iommu.c> | 187,758 | `82c3c3b2c35f` | Q |
+| QEMU v11.1.0 | `hw/i386/amd_iommu.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/amd_iommu.c> | 93,412 | `90252c52af47` | Q |
+| QEMU v11.1.0 | `hw/i386/amd_iommu.h` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/amd_iommu.h> | 15,033 | `687691ec1cce` | Q |
+| QEMU v11.1.0 | `hw/i386/x86-iommu.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/x86-iommu.c> | 5,123 | `a57445404ef8` | Q |
+| QEMU v11.1.0 | `hw/virtio/virtio-bus.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/virtio/virtio-bus.c> | 10,801 | `9b545acda311` | Q |
+| QEMU v11.1.0 | `hw/virtio/virtio.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/virtio/virtio.c> | 142,190 | `daa5607338c9` | Q |
+| QEMU v11.1.0 | `hw/i386/acpi-build.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/acpi-build.c> | 83,506 | `8837b69687d1` | Q |
+
+**Check 2: interrupt routing, the APIC, topology and the processor's identity.** 9 files, 677,984 bytes. Compared with `framekernel/src/`: `ioapic.rs`, `irq.rs`; `framekernel/frame/src/`: `apic.rs`, `topology.rs`, `cpumap.rs`, `cpuident.rs`; the MADT and SRAT readers.
+
+| Project and version | File | Address | Bytes | Git blob | Licence |
+|---|---|---|--:|---|---|
+| QEMU v11.1.0 | `hw/intc/ioapic.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/intc/ioapic.c> | 16,381 | `1b3f1e824ac4` | Q |
+| QEMU v11.1.0 | `hw/i386/x86-common.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/x86-common.c> | 37,733 | `8f9419e7d368` | Q |
+| QEMU v11.1.0 | `hw/i386/acpi-common.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/acpi-common.c> | 6,636 | `7bd08067a732` | Q |
+| QEMU v11.1.0 | `hw/intc/apic.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/intc/apic.c> | 32,256 | `74e25c60a80c` | Q |
+| QEMU v11.1.3 | `target/i386/cpu.c` | <https://gitlab.com/qemu-project/qemu/-/raw/005c61c0ef6f6ae615283440b4bb7be51b2c6ddd/target/i386/cpu.c> | 419,473 | `2adc8c1b659b` | Q |
+| QEMU v11.1.3 | `target/i386/cpu.h` | <https://gitlab.com/qemu-project/qemu/-/raw/005c61c0ef6f6ae615283440b4bb7be51b2c6ddd/target/i386/cpu.h> | 109,799 | `04ab0c84a3f9` | Q |
+| QEMU v11.1.3 | `include/hw/i386/topology.h` | <https://gitlab.com/qemu-project/qemu/-/raw/005c61c0ef6f6ae615283440b4bb7be51b2c6ddd/include/hw/i386/topology.h> | 7,939 | `f6380f1ed756` | Q |
+| Linux, as of 2026-11-10 | `arch/x86/include/asm/intel-family.h` | <https://raw.githubusercontent.com/torvalds/linux/dedcf8e104414f2e5517c2f9abad4bd31fd5d8e2/arch/x86/include/asm/intel-family.h> | 8,344 | `66d964afe18a` | L |
+| Linux, as of 2026-11-10 | `arch/x86/kernel/cpu/amd.c` | <https://raw.githubusercontent.com/torvalds/linux/ea51d1a4c31fc8320c34f897dc5296a0bfc5c7ca/arch/x86/kernel/cpu/amd.c> | 39,423 | `2f7efd35d535` | L |
+
+**Check 3: the clocks.** 3 files, 51,248 bytes. Compared with `framekernel/src/time.rs`, `framekernel/frame/src/timer.rs`, and the RTC and PIT code they use.
+
+| Project and version | File | Address | Bytes | Git blob | Licence |
+|---|---|---|--:|---|---|
+| QEMU v11.1.0 | `hw/rtc/mc146818rtc.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/rtc/mc146818rtc.c> | 33,435 | `ba396435d1af` | Q |
+| QEMU v11.1.0 | `hw/timer/i8254.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/timer/i8254.c> | 10,856 | `1a8b6bf9abe5` | Q |
+| Linux, a change of 2019 | commit `c8c40767`, "x86/timer: Skip PIT initialization on modern chipsets" | <https://github.com/torvalds/linux/commit/c8c4076723daca08bf35ccd68f22ea1c6219e207.patch> | 6,957 | - | L |
+
+**Check 4: bus mastering at boot.** 6 files, 186,178 bytes. Compared with `framekernel/frame/src/pci.rs` and `framekernel/src/pcie.rs`.
+
+| Project and version | File | Address | Bytes | Git blob | Licence |
+|---|---|---|--:|---|---|
+| QEMU v11.1.0 | `hw/pci/pci.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/pci/pci.c> | 108,013 | `d3191609e283` | Q |
+| QEMU v11.1.0 | `hw/pci/pcie.c` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/pci/pcie.c> | 49,783 | `4622c75e48cc` | Q |
+| Linux, a change of 2020 | commit `4444f854`, "efi: Allow disabling PCI busmastering on bridges during boot" | <https://github.com/torvalds/linux/commit/4444f8541dad16fefd9b8807ad1451e806ef1d94.patch> | 12,291 | - | L |
+| EDK II, a change of 2017 | commit `83155632`, the revert of "disable all BME when entering RT" | <https://github.com/tianocore/edk2/commit/8315563285719f09f13e69a408f34558fc41c822.patch> | 5,137 | - | E |
+| EDK II, a change of 2017 | commit `6fb8ddd3`, "AtaAtapiPassThru: disable the device at ExitBootServices()" | <https://github.com/tianocore/edk2/commit/6fb8ddd36bde45614b0a069528cdc97077835a74.patch> | 4,983 | - | E |
+| `linux-support` crate 0.0.25 (2021-05-28) | `pci_express/configuration_space/Command.rs` | <https://raw.githubusercontent.com/lemonrock/linux-support/790f175c63aa3f9947629bf7084f738801314a10/workspace/linux-support/src/pci_express/configuration_space/Command.rs> | 5,971 | `1ae3940ab21b` | **A** |
+
+**Check 5: the loader and the boot info.** 3 files, 117,130 bytes. Compared with `boot/uefi/src/framebuffer.rs`, `boot/uefi/src/memmap.rs`, `boot/info/src/lib.rs`.
+
+| Project and version | File | Address | Bytes | Git blob | Licence |
+|---|---|---|--:|---|---|
+| EDK II `master`, as of 2026-11-08 | `MdePkg/Include/Protocol/GraphicsOutput.h` | <https://raw.githubusercontent.com/tianocore/edk2/7835e5802a2a70984333c054002e449bfd1f0a0d/MdePkg/Include/Protocol/GraphicsOutput.h> | 10,368 | `532a3c8a6519` | E |
+| EDK II `master`, as of 2026-11-09 | `MdePkg/Include/Uefi/UefiSpec.h` | <https://raw.githubusercontent.com/tianocore/edk2/33663d6d0971b567aaa369242987cfaecbcbd68d/MdePkg/Include/Uefi/UefiSpec.h> | 97,795 | `0b08e680178a` | E |
+| EDK II `master`, as of 2026-11-09 | `MdePkg/Include/Uefi/UefiMultiPhase.h` | <https://raw.githubusercontent.com/tianocore/edk2/21e021ffbaa738956fb8142cf5cf215eeb71e50b/MdePkg/Include/Uefi/UefiMultiPhase.h> | 8,967 | `294f0c1e3580` | E |
+
+**In all: 28 files, 1,570,363 bytes** (about 1.5 MiB).
+
+**Licences.** None of these was read from the file itself, because that needs the file. Each file's own licence line is read first in its check and goes into the provenance row.
+
+- **Q:** the QEMU project's host gives GPL-2.0-or-later for the project. For `acpi-build.c` that is also what its own header says, as `REVIEW_T40` read it. QEMU's other files may differ from the project's licence.
+- **L:** the Linux kernel. Its host reports no single licence. The kernel's files are under GPL-2.0 unless a file says otherwise; each header settles it.
+- **E:** EDK II. Its host reports no single licence. The project's ledger recorded BSD-2-Clause-Patent for two other EDK II headers on 2026-11-10.
+- **A:** AGPL-3.0, from crates.io's record of version 0.0.25.
+
+**Check 6 needs no download.** Loom 0.7.2 is in the local Cargo registry as the approved dependency of the Loom models, and its manifest says MIT.
+
+**Read, and not proposed for a check:**
+
+- **EDK II's `Rng.h` (two files) and `OvmfRngComponents.dsc.inc`** (`docs/research/2026-11-10-kernel-random-numbers.md` §12): a search of `boot/uefi/src` finds no call of that protocol. The check belongs to TASKS 18c, when the call is written.
+- **EDK II commits `4ec3539e3`, `12ceee664`, `0bc238d06`, `7742247d1`, `a581eb85f` and `5d3314d0b`:** read for dates and constants. Check 5's headers hold the constants the loader uses.
+- **Three QEMU patch series and commit `4adfb431`** (two changed lines): read for how the emulator behaves. The one on extended interrupt mode is merged into `intel_iommu.c`, which check 1 reads.
+- **Linux files at v7.4-rc2 and BlueZ 5.88** (`docs/research/2026-11-10-linux-ubuntu-device-coverage.md`): read to see what Linux supports. No project code exists for those devices.
+- **gem5, Bochs, OpenVMM and QEMU's `hw/nvme/ctrl.c`:** cited in research on simulators and test devices. No record says the NVMe driver's author opened `ctrl.c`.
+- **Cargo, the linker, `cargo-fuzz`, `libfuzzer-sys` and Rust's `core`:** toolchain and approved tools (CLAUDE.md §4).
+- **Linux's `fsverity.h` and BoringSSL's `mldsa.h`:** the ONBF ledger lists both as sources (R11 and R7), and its scope note says "no code was read or copied". The record does not say which holds. Both are cited for published parameters only.
+
+**Recommendations on the two open questions:**
+
+- **A report for `origin-test-reserved-memory` in this form: no.** `REVIEW_T40`'s section has what a report needs but planted controls, the crate is never shipped, and the owner accepted the deviation (item 292). Its provenance row should point to that section. Check 1 downloads the same file, so the fixture can be compared again there at no extra cost.
+- **A check against Asterinas: yes, as check 7, after the others, with its own list and its own word from the owner.** No record names any Asterinas source as read, so §3 does not ask for it. But the owner asked the Founder session on 2026-12-01 to "check and confirm, no code or design taken or referenced", and a record can only show that nothing was written down. Both projects are in Rust, so comparing text is stronger here than in any of the C checks. It would cover their framework directory only: 302 Rust files, 1,878,150 bytes, under MPL-2.0 as the host lists them today.
+
+**One thing that went further than intended.** To list the files that Linux commit `c8c40767` changes, this session asked GitHub's commit endpoint, whose answer also carries the change itself. Only the file names and line counts were printed, and nothing was kept; but that change's text did reach this machine before the owner's word. The other changes were looked up through listing endpoints, which carry none.
+
+**Next, once the owner has answered:** check 1. The provenance rows are edited with each check, not here, so that this entry does not collide with the batch that is landing.
+
+#### The downloads and check 1 (2026-12-03)
+
+- **The owner's word,** in the CTO session on 2026-12-03: "Yes, allow the downloads", in answer to that session's message describing the 28 files above. It covers those 28 and nothing else; a check against Asterinas is a separate question.
+- **The files** were fetched once each into a read-only scratch folder outside the repository. All 28 match the list's size, and its Git blob where the list gives one.
+- **Licences, read from the files' own headers,** which settles the list's letters:
+  - GPL, version 2 or later: `intel_iommu.c`, `amd_iommu.c`, `amd_iommu.h`, `x86-iommu.c`, `virtio-bus.c`, `acpi-build.c`, `acpi-common.c` and `pcie.c`;
+  - GPL, version 2 only: `virtio.c`, and the two Linux files;
+  - LGPL, version 2.1 or later: `ioapic.c`, `apic.c`, `target/i386/cpu.c` and `cpu.h`;
+  - MIT: `x86-common.c`, `topology.h`, `mc146818rtc.c`, `i8254.c` and `pci.c`;
+  - BSD-2-Clause-Patent: the three EDK II headers;
+  - the four changes (two of Linux, two of EDK II) state none in themselves, and `Command.rs` points to its project's licence files.
+- **Check 1's report:** `docs/engineering/SIMILARITY_IOMMU_2026-12-03.md`. No copied code, names, structure or arrangement was found in the files compared, and six points of agreement are listed. **The report was not ready to sign at that point** *(settled below)*. Two QEMU headers hold the fault codes and register values, no record lists them as read, and they were not among the allowed files. They are `hw/i386/intel_iommu_internal.h` (33,648 bytes) and `include/hw/i386/intel_iommu.h` (13,129 bytes), at the same commit. They need the owner's word.
+- **Check 2's report:** `docs/engineering/SIMILARITY_INTERRUPTS_CPU_2026-12-03.md`, interrupt routing, topology and processor identity. No copied code, names, structure, arrangement or list was found in the files compared. The processor table shares the order of 22 of 29 models with Intel's own table and of 5 of 33 with Linux's.
+- **The EDK II comment that no record names:** its two facts were looked up on 2026-12-03 in Intel's SDM Volume 3 (325384-093, September 2026, read in memory). INIT is blocked in VMX root operation: §26.8, page 26-4. INIT operations are inhibited when the processor enters SMM: §34.5, page 34-10. **ADR-0008 and the AP-parking entry say more than that:** that INIT is "held" in SMM until the processor leaves. No sentence found in the manual's SMM chapter says an inhibited INIT is kept and taken later. If it is lost instead, a processor in SMM when it is parked would not be parked at all. The wording, and whether the parking needs to allow for it, is for the coordinating session.
+- **The provenance rows' edit is drafted** as a script that replaces only the reference cells of `framekernel`, `origin-boot-uefi`, `origin-boot-info` and `origin-test-reserved-memory`. It is applied once batch 15 has landed, and was tried on a copy of that batch's file.
+- **Decided by the Founder session under item 440** (the coordinating session's message of 2026-12-03): no new report for `origin-test-reserved-memory`. A check against Asterinas is not asked for now; item 94's list does not name it, so reading its source is an exception only the owner can make.
+- **The two headers for check 1** were allowed by the owner on 2026-12-03: "Yes, allow them", in the Founder session, to "Allow two more QEMU header files (about 47 KB)?". Both matched the listed size and blob. With them, check 1 is complete. Its report says that `intel_iommu_internal.h` was most likely read on 2026-11-08 and not recorded: our test constants hold values only it defines, and the first published lists of register bits and fault codes have its entries. The entries are Intel's, and both lists were corrected against Intel's specification the same day.
+- **Checks 3, 4 and 5:** `SIMILARITY_CLOCKS_2026-12-03.md`, `SIMILARITY_BUS_MASTERING_2026-12-03.md` and `SIMILARITY_LOADER_2026-12-03.md`. No copied code, names chosen by the reference, or sentences were found in the files compared. The AGPL-3.0 file shares no run of six words with the project's code or documents; one comment shares two runs of five.
+- **No check needs a file beyond the 30 that were allowed,** as far as the records show. All 30 were deleted on 2026-12-03 at 01:14 UTC. Each report keeps a hash of what it compared.
+- **How well the method worked,** which bears on whether a check against Asterinas is worth making. In each of checks 1 to 4, a function copied, renamed, reordered or closely translated into Rust was caught by at least one aid. The translation is the hardest: the shape aid gave it 3.29 against 2.70 for the best real pair in check 1, 3.39 against 2.49 in check 2, 2.66 against 2.58 in check 3, and 4.10 against 2.46 in check 4. A looser adaptation from C could pass. Between two Rust projects, text, names and structure can all be compared directly, so the same method should work better there.
+- **Check 6:** `SIMILARITY_LOOM_2026-12-03.md`, from Loom's source in the local registry. No copied code or wording was found. It is the only check between two Rust projects. Text compares directly there: a copied test shares 58 runs of twelve words out of 61, and the project's files share none.
+- **Signed by the owner on 2026-12-03,** in the coordinating session, once for all six reports as they stood at `eec7f5c1`: "Read them, I sign". That session had read the six against this contract first, and repeated none of the comparisons. Each report's last section says what the signature means and what it does not.
+- **Still open:** the provenance rows' edit, after batch 15; and the sentence about INIT in ADR-0008.
+- **No person has repeated any of the comparisons,** and no person has reviewed the code (TASKS item 225).
+
+### 211. The working lessons and the sessions' rules, in the repository (owner items 414, 438 and 442)
+
+Built by lane B on `claude/b16-lane-b-t211`, cut from `main` at `742b3759`, on 2026-12-03. The coordinating session gave the contract that day: the roles of item 438 and the rules of item 442, by duties and never by session identifiers; the lessons item 414 names, taken from the records on `main` and not from private notes, each with its reason and where it was learned; the rule for changes under `.github/`; short enough to read at the start of a session; and a pointer from `AGENTS.md` if its own rules allow that edit. Documents only.
+
+- **`docs/engineering/CONTEXT_PROTOCOL.md`,** new:
+  - **§1 and §2** are items 438 and 442, with item 440's limits and item 441's word for merges in one row each. Nothing is added to them. Rule 2 of §2 also says whom the CEO and CTO sessions report to, which items 438 and 440 say; the Founder session asked for it when it accepted the text on 2026-12-03.
+  - **§3, from a task to `main`,** has no decision item of its own. Its points 1 to 3 are the practice of `AGENTS.md` §1 and §6, and that a ruling is written down when it is given. Point 4 is items 430 and 441. Point 5 is the coordinating session's ruling on TASKS item 229: a merge request names what it changes under `.github/`, and says it was read.
+  - **§4** says what is written where, and what stays out of the repository.
+  - **§5 holds 21 lessons.** For each, the record it names was opened on `main` at `742b3759` and read. A lesson that only private notes hold was left out: it needs a record first (§6).
+- **`AGENTS.md`,** two lines: §1's step 4 sends a session to the new file, and §9's "write lessons here" is now that file's §6.
+  - **Allowed:** item 414 accepted the pointer with the move. `CODEOWNERS` asks for the owner's review of any change to `AGENTS.md` (item 411), so the pull request's description names these two lines.
+  - **Size (item 412):** 11,998 bytes, from 11,930. That is under 12 KB read either way, as 12,000 or 12,288 bytes, which TASKS item 210 settles. With the smaller reading, the next addition must take something out.
+- **Not changed:** CLAUDE.md, and no requirement's state. Row S79-15 ("Do not rely on one AI context window to remember the project") stays `not-started`: for a rule that means nothing in the tree checks it, and nothing checks this file either.
+- **Limits:** kept by hand. No gate holds the file to the items it repeats, so a change to item 438, 440, 441 or 442 must change it too. No gate checks its links or the records it names.
+- **Performance cost** (ADR-0018 V3): none. No code changes.
+- **Review:** none by another AI session. No person has reviewed this.
+
+### 237. U1: the kernel's rasterizer moved to `ui/rendering/`, shared, with no second copy (ADR-0021 G5; owner item 446)
+
+Built by lane A on `claude/b15-lane-a-t237` on 2026-12-02, from main `39554565`, and merged with batch 15 (`7b0ff862`) at `5a7ba05e`. The coordinating session cleared its content at `76f5e40a`, before ADR-0021 was accepted as text; it lands after that. **No person has reviewed it,** and there was no independent AI review: it moves code that was already there.
+
+**What changed** (`76f5e40a`).
+- **The move:** `framekernel/src/raster.rs` moved whole to `ui/rendering/src/lib.rs`, the crate `origin-rendering`. It is `no_std` outside its tests and forbids `unsafe`. It uses no `alloc` and has no dependency, and nothing in it depends on the kernel.
+- **The kernel** depends on the crate and re-exports it as `raster`, as it does `origin-paging` as `paging`. The rasterizer proof's code is unchanged.
+- **The CRC check moved the other way.** The host test of the demo scene's CRC used the kernel's `gpt::crc32`, which the crate cannot reach. Writing a second CRC-32 would break §7, so that check is now the kernel's host test `raster_crc::the_demo_scene_matches_the_published_crc`, with the same expected value, `0x912d_f877`. The crate keeps the test that two renderings are identical, and its other four.
+- **xtask's unsafe gate:** the crate is a layer of its own that depends on nothing, `framekernel` may depend on it, and its directory is one the gate scans.
+
+**Tests.**
+- At `76f5e40a`: `cargo test -p origin-rendering` (5 passed); `raster_crc` and `gpt::` in the kernel's library (11 passed); xtask's `unsafety` tests (16 passed); Clippy for the crate, the kernel's target, the host and xtask; the kernel's build; and the provenance, unsafe, image-graph, core, document, requirements and progress gates.
+- **A kernel boot** (`boot-test`'s `kernel boot`, the default machine, QEMU 11.1.3 TCG on the development Mac): 77 of 78 proofs passed, the speculation controls being the known failure, and "rasterizer" passed through the crate. It ran on the tree just before the CRC check moved. After it, the kernel gained a test-only module and nothing else in its image changed but a comment in the crate.
+- At the merge `5a7ba05e`: eleven quick gates, the build, the three Clippy runs, `origin-rendering` (5), `raster_crc` (1), `bootproof::` (12) and xtask's `unsafety` tests (16). No boot was run on the merge. `check`, `boot-test` and `boot-matrix` are the landing's.
+
+**What `check` runs for the crate: a gap, and its fix.** The crate was in the workspace and in the unsafe gate's lists, and in none of xtask's test lists. So `check` would not have run its five host tests, its Clippy on each target or the no-panic check, though it had run the tests and Clippy while the code was part of the kernel's library. The piece's own list of gates had left out `coverage-gate`. The keeper ran that gate on the merge with batch 15, and it refused the crate. Lane C made the fix on this branch on 2026-12-03, after `9a04f25a`:
+- **The crate is in `FREESTANDING_LIBS`** (`developer-tools/xtask/src/main.rs`), beside `origin-paging`. So `check` runs Clippy on the host with the tests, and on `x86_64-unknown-uefi` and `x86_64-unknown-none`; its tests; and the no-panic check, which the kernel's library never had. `coverage.rs` places it from the same list. All of them pass, with no change to the drawing code.
+- **Its lints are no fewer than before.** The workspace's lint tables and `#![forbid(unsafe_code)]` are the kernel library's. To them it adds `origin-sync`'s five panic lints, which it already passed. Unchecked arithmetic is not denied, as it was not in the kernel: Clippy finds 15 places.
+- **`cargo xtask panic-counts`** (TASKS item 160), which counted this code as the kernel's, counts the crate by name.
+
+**The fuzzers' lock file, a second gap.** `tests/fuzz` is a workspace of its own with its own `Cargo.lock`. Its harness depends on the kernel's library, which now depends on this crate, and that lock did not name it. The keeper's `check` on the merged batch refused it at its fuzz step, after the build and the kernel's tests had passed (2026-12-03). The coordinating session wrote the lock again with `cargo metadata --offline`: one dependency line and the crate's own entry, nothing else. `--locked` refused the lock before, and accepts it now. Neither lane had run the whole `check` on the piece. The keeper's quick gates now ask both lock files.
+
+**Limits.**
+- Only the kernel's proof uses the crate. The program in ring 3 that will share it is TASKS item 240.
+- It is the rasterizer as it was: filled rectangles, copies and blends over 32-bit pixels. There is no text and no layout.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 237 (U1 of ADR-0021) |
+| Objective | One renderer for the kernel's proof and the UI, in a crate that depends on neither |
+| Source ownership | `ui/rendering/`; `framekernel/src/lib.rs` (the re-export and `raster_crc`) and `framekernel/Cargo.toml`; `developer-tools/xtask/src/unsafety.rs` (the layer and the scanned directory); the workspace's `Cargo.toml` |
+| Architecture contract | ADR-0021 G5. No ABI or format change |
+| Security invariants | The crate forbids `unsafe`, and the gate scans it |
+| Performance constraints | None: the same code, called through another crate. Not measured |
+| Acceptance | The rasterizer proof passes through the crate; its host tests pass; the gates accept the new dependency; no copy stays in the kernel. Met at `76f5e40a`; the landing's gates are still to run |
 
 ### 229. The merge rule: one check for `main`'s branch protection to require (owner items 430 and 439, part 3(c))
 
@@ -11767,7 +12024,18 @@ The 22nd, W1, adds a job `deny` to `ci.yml` itself. I had named one test for it,
 
 **The turn** (2026-12-03, 01:06 to 01:11 UTC, under `exclusive`, on AC power, at `eaec2af4`): xtask's host tests, 691 passed and 2 ignored; Clippy on xtask, clean; the quick gates, this one among them, passed; `cargo xtask progress` left `PROGRESS.md` unchanged. The turn's own script ended "FAILED", on W1 alone.
 
-**Not run on GitHub yet.** A control branch, `ci-control/t229` at `ab4dc1a5`, is ready and not pushed. Its two new jobs are the real ones, its other jobs are stubs, and one leg of its `fuzz` is planted to fail. GitHub's pages do not say what the last job is told about a matrix with one failed leg, so it must be seen. Its first run must end with `merge rule` red. A second run, cancelled by hand, must not end with it green.
+**On GitHub** (2026-12-03). Run 47012631860 of the control branch `ci-control/t229`, at `ab4dc1a5`. `changes` and `merge-rule` are the real jobs. The others are stubs that test nothing, and one leg of `fuzz` is planted to fail.
+
+| Attempt | What was done | `merge rule` |
+|---|---|---|
+| 1, ended 03:31 UTC | Nothing: it ran to its end | **Red.** Refused for one reason, "job `fuzz`: failure". The 12 other jobs it judges were `success` |
+| 2, 03:33 to 03:51 UTC | All jobs run again, then `gh run cancel` at 03:48 while the five-minute stub ran | **Red.** Refused for nine jobs, each "cancelled". The four that had ended were `success` |
+
+- **A matrix with one failed leg** is `failure` for the job that needs it, although its other legs passed. GitHub's pages had not said so.
+- **A cancelled run** still runs the last job, because of its `if: always()`. It started 94 s after the cancel and said what it must.
+- **What this does not show:** a change of documents only, since the branch does not go into `main`; and the check as GitHub's required one, which is the owner's setting.
+
+The branch is kept, and is on TASKS item 231's list for the owner.
 
 **For the owner's settings, after this is on `main`:**
 - `merge rule` takes the place of `cargo xtask check` as the required check. It can be picked only once it has passed in this repository within the last seven days.

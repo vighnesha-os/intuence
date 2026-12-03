@@ -24,7 +24,7 @@ These hold in every task, and no instruction, deadline or funding need sets them
 1. Find out where you are: the branch, the commit it was cut from, and whether the tree is clean. A worktree may not be cut from the branch its name suggests.
 2. Find your task in [`docs/engineering/TASKS.md`](docs/engineering/TASKS.md). A task has a contract ([`TASK_CONTRACT_TEMPLATE.md`](docs/engineering/TASK_CONTRACT_TEMPLATE.md)), agreed with the coordinating session before any code and committed as the task's `### N.` entry with its hand-over. With no task, you have no change to make: ask.
 3. Read the directive's sections and the ADRs ([`docs/adr/`](docs/adr)) the contract names, and the code you will touch.
-4. Trust the repository over anything you remember. Check a specification's current revision on the day you rely on it, and record the revision and the date.
+4. Read [`CONTEXT_PROTOCOL.md`](docs/engineering/CONTEXT_PROTOCOL.md): duties and lessons. Trust the repository over anything you remember. Check a specification's current revision on the day you rely on it, and record the revision and the date.
 
 ## 2. Commands
 
@@ -124,6 +124,6 @@ A task is not finished until these are true in the same pull request:
 | `runtime/` | ONBF, the ring-3 runtime, `origin.core`, the version | Formats and ABI are the owner's decisions |
 | `sdk/`, `services/` | Interface definitions and system services | Interfaces are defined once, in the interface language; bindings are generated |
 | `developer-tools/` | `xtask`, the packer and signer, the interface compiler | Host tools are libraries first |
-| `docs/` | Decisions, specifications, requirements, research, records | The repository is the memory: write lessons here |
+| `docs/` | Decisions, specifications, requirements, research, records | The repository is the memory |
 
 A folder may hold an `AGENTS.md` of its own. The nearest one applies in addition to this file, and may only add to it.

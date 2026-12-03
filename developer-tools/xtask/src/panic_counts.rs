@@ -3,14 +3,17 @@
 //!
 //! The parser crates deny `unwrap`, `expect`, `panic!`, indexing and unchecked arithmetic in
 //! every build but their tests. `framekernel`, `origin-frame`, `origin-paging` and the UEFI
-//! loader do not yet, and a panic there stops the machine. Owner item 376 turns the lints on in
+//! loader do not yet, and a panic there stops the machine. `origin-rendering`, which was part of
+//! `framekernel` until TASKS item 237, denies all of them but the last. Owner item 376 turns the
+//! lints on in
 //! stages, the first three lints, then indexing where the count allows. This command gives the
 //! counts each stage starts from, and changes nothing.
 //!
 //! - **What it runs.** Clippy, on each build `cargo xtask check` lints for a machine target
 //!   ([`CONFIGURATIONS`]): the kernel's library and binary, with the ring-3 programs it carries
-//!   built first as `check` builds them; `origin-frame`; `origin-paging` for both targets; and
-//!   the loader in its three variants. `--lib` and `--bins` only, never `--tests`, so code under
+//!   built first as `check` builds them; `origin-frame`; `origin-paging` for both targets;
+//!   `origin-rendering`, which the kernel's library held until TASKS item 237; and the loader in
+//!   its three variants. `--lib` and `--bins` only, never `--tests`, so code under
 //!   `#[cfg(test)]` is not compiled and not counted. The lints of [`LINTS`] are added as warnings
 //!   on Clippy's command line. Clippy then lints the workspace's packages the build depends on as
 //!   well, and Cargo replays what it found in those that are already checked: a finding is
@@ -90,6 +93,8 @@ pub(crate) const LINTS: &[(&str, Stage)] = &[
 ];
 
 const PAGING_PACKAGE: &str = "origin-paging";
+/// The 2D renderer, counted with the kernel's library until TASKS item 237 made it a crate.
+const RENDERING_PACKAGE: &str = "origin-rendering";
 
 /// One build Clippy lints: as `cargo xtask check` lints it for its machine target.
 #[derive(Debug)]
@@ -108,6 +113,7 @@ pub(crate) const CRATES: &[&str] = &[
     KERNEL_PACKAGE,
     FRAMEWORK_PACKAGE,
     PAGING_PACKAGE,
+    RENDERING_PACKAGE,
     LOADER_PACKAGE,
 ];
 
@@ -137,6 +143,13 @@ pub(crate) const CONFIGURATIONS: &[Configuration] = &[
         package: PAGING_PACKAGE,
         directory: "framekernel/paging",
         target: UEFI_TARGET,
+        bins: false,
+        features: None,
+    },
+    Configuration {
+        package: RENDERING_PACKAGE,
+        directory: "ui/rendering",
+        target: KERNEL_TARGET,
         bins: false,
         features: None,
     },
