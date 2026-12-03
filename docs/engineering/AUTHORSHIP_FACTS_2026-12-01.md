@@ -8,6 +8,8 @@
 | Published | On the owner's word, 2026-12-01. The Founder session reports that it asked "Publish the CTO's authorship facts in the public repository?". The owner's answer, read in that session's transcript, was "Yes, publish" |
 | What ran | Only the commands named below. Nothing was built |
 
+**Corrected on 2026-12-03:** sections 3 and 4 were incomplete. See "Corrections" at the end.
+
 This is an engineering record of facts about who and what wrote this repository. It lists the weak points as they are. The statement on authorship is written from it, by someone else.
 
 ## 1. Commits
@@ -115,3 +117,19 @@ The table's code-review column reads "No person" in all 35 rows. Every review so
 - The co-author counts match a pattern in commit messages. A commit written with AI help and no such line is not counted, as the 12 public-index commits show.
 - I did not look for who made the logo, or who wrote the other 14 commits listed above.
 - I did not run any gate. Their descriptions are from their source comments.
+
+## Corrections, 2026-12-03
+
+Found by the sweep for TASKS item 224 (its entry in `docs/engineering/TASKS.md`), which searched every tracked text file and not only the provenance table this record was made from. Made by the same AI session; no person has checked them.
+
+1. **Section 4 listed fewer reference files than were read.** The provenance table's rows do not carry these, though the research ledgers do:
+   - nine more QEMU files: `amd_iommu.h`, `x86-iommu.c`, `virtio-bus.c`, `virtio.c`, `acpi-common.c`, `target/i386/cpu.h`, `include/hw/i386/topology.h`, `pci.c` and `pcie.c`, all in ledgers dated 2026-11-08;
+   - two Linux files, `arch/x86/include/asm/intel-family.h` and `arch/x86/kernel/cpu/amd.c`, read on 2026-11-10 for processor numbers. The ledger that records it says nothing from them is used;
+   - one file of a third-party Rust crate, `linux-support`'s `Command.rs`, read on docs.rs for what the PCI Command register does. crates.io gives the crate's licence as AGPL-3.0;
+   - two EDK II changes of 2017 about bus mastering.
+2. **Section 3's second check does have a written report:** the section "The similarity check (§3, §6)" of `docs/engineering/REVIEW_T40_2026-11-13.md`.
+3. **The Linux commit `c8c40767`** is about the 8254 timer. The two mailing-list threads are about bus mastering at boot.
+
+4. **One more QEMU header was most likely read and not recorded:** `hw/i386/intel_iommu_internal.h`. Check 1 of TASKS item 224 says why.
+
+**Since then, the same day:** every file named in section 4 and in this section that could be identified was compared with this project's code, in six checks (TASKS item 224). No copied code was found in the files compared. The six reports are `SIMILARITY_IOMMU`, `SIMILARITY_INTERRUPTS_CPU`, `SIMILARITY_CLOCKS`, `SIMILARITY_BUS_MASTERING`, `SIMILARITY_LOADER` and `SIMILARITY_LOOM`, each dated 2026-12-03. An AI session made them. The owner read and signed them on 2026-12-03, and no person has repeated the comparisons.
