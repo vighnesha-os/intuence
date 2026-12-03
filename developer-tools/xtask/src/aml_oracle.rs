@@ -74,7 +74,7 @@ use std::path::Path;
 
 use origin_aml::{
     BridgeBus, BufferAccess, Config, DefinitionBlock, Host, HostError, IntegerWidth, Interpreter,
-    Limits, Node, RegionAccess, Report, TableKey, Value,
+    Limits, Node, RegionAccess, Report, TableKey, Trace, Value,
 };
 
 use crate::Result;
@@ -573,6 +573,8 @@ struct OracleHost {
     regions: u64,
     tables: u64,
     breakpoints: u64,
+    /// Methods entered ([`qemu`] asks whether one was).
+    entered: u64,
 }
 
 impl OracleHost {
@@ -657,6 +659,16 @@ impl Host for OracleHost {
     }
 
     fn report(&mut self, _report: &Report<'_>) {}
+
+    fn tracing(&self) -> bool {
+        true
+    }
+
+    fn trace(&mut self, event: &Trace<'_>) {
+        if matches!(event, Trace::Enter(_)) {
+            self.entered = self.entered.saturating_add(1);
+        }
+    }
 
     fn table(
         &mut self,
@@ -911,7 +923,7 @@ fn loaded(tables: &[&[u8]]) -> std::result::Result<(Interpreter<OracleHost>, Loa
     Ok((i, load))
 }
 
-/// Origin's results on the block `tables` make: a fresh interpreter, its load ([`loaded`]), its
+/// ORIGINS' results on the block `tables` make: a fresh interpreter, its load ([`loaded`]), its
 /// namespace, then each of `names` evaluated with no arguments, in order.
 fn run_origin(tables: &[&[u8]], names: &[String]) -> std::result::Result<Results, String> {
     let (mut i, load) = loaded(tables)?;
@@ -978,7 +990,7 @@ fn mark_timer(
 }
 
 /// One block's files in `dir`: its first table as `stem.aml`, any further ones as `stem.ssdt1` and
-/// on, in load order, the names for `acpiexec` as `stem.names`, and Origin's results as
+/// on, in load order, the names for `acpiexec` as `stem.names`, and ORIGINS' results as
 /// `stem.origin`.
 fn put(dir: &Path, stem: &str, tables: &[&[u8]], results: &Results) -> Result {
     // One name a line; no line at all when there is none (the review of 2026-11-30, finding 8).

@@ -561,6 +561,11 @@ jobs:
         run: |
           for aml in "$BLOCKS"/*.aml; do
             stem="${aml%.aml}"
+            # A block is never compared without one of its tables. QEMU's machines have no SSDT.
+            if [ -e "$stem.ssdt1" ]; then
+              echo "::error::$stem has an SSDT, which this step gives acpiexec no way to load"
+              exit 1
+            fi
             batch="namespace"
             while IFS= read -r name; do
               [ -n "$name" ] || continue
