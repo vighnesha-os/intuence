@@ -1,6 +1,6 @@
 # Origin OS progress
 
-**3.4% of 1,694 requirements are done.** Done is the only state that counts as complete.
+**3.4% of 1,708 requirements are done.** Done is the only state that counts as complete.
 
 A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of an accepted ADR.
 
@@ -9,10 +9,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | State | Requirements | Share |
 |---|--:|--:|
 | Done | 58 | 3.4% |
-| Built | 376 | 22.2% |
-| In progress | 276 | 16.3% |
-| Not started | 984 | 58.1% |
-| **Total** | **1,694** | **100.0%** |
+| Built | 376 | 22.0% |
+| In progress | 279 | 16.3% |
+| Not started | 995 | 58.3% |
+| **Total** | **1,708** | **100.0%** |
 
 ## What the states mean
 
@@ -28,10 +28,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Environment | Requirements |
 |---|--:|
 | The development host | 236 |
-| An emulator (QEMU) | 150 |
+| An emulator (QEMU) | 153 |
 | A virtual machine on a real processor | 284 |
 | Physical hardware | 0 |
-| No evidence yet | 1,024 |
+| No evidence yet | 1,035 |
 
 ## By milestone
 
@@ -42,12 +42,12 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M0. Toolchain and engineering foundation | built | 107 | 38.3% | 33.7% | 11.2% | 16.8% |
 | M1. Bootable Framekernel | built | 55 | 1.8% | 92.7% | 3.7% | 1.8% |
 | M2. CPU and memory | built | 44 | 0.0% | 75.0% | 22.7% | 2.3% |
-| M3. SMP and scheduler | partial | 107 | 0.9% | 44.9% | 29.0% | 25.2% |
+| M3. SMP and scheduler | partial | 107 | 0.9% | 44.9% | 30.8% | 23.4% |
 | M4. Processes and IPC | partial | 140 | 0.7% | 69.3% | 17.1% | 12.9% |
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
-| M6. Native runtime | not started | 125 | 0.0% | 11.2% | 28.8% | 60.0% |
+| M6. Native runtime | not started | 139 | 0.0% | 10.1% | 25.9% | 64.0% |
 | M7. Native packaging | not started | 77 | 2.6% | 3.9% | 14.3% | 79.2% |
-| M8. Native graphics | not started | 94 | 0.0% | 0.0% | 2.1% | 97.9% |
+| M8. Native graphics | not started | 94 | 0.0% | 0.0% | 3.2% | 96.8% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
 | M10. Connectivity and laptop support | partial | 131 | 0.8% | 0.0% | 8.4% | 90.8% |
 | M11. Graphics acceleration and compute | not started | 28 | 0.0% | 0.0% | 0.0% | 100.0% |
@@ -86,7 +86,7 @@ Each specification, standard and protocol the project relies on, with the requir
 
 | Specification | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| Unified Extensible Firmware Interface (UEFI) 2.11 | 45 | 0.0% | 53.3% | 0.0% | 46.7% |
+| Unified Extensible Firmware Interface (UEFI) 2.11 | 50 | 0.0% | 48.0% | 0.0% | 52.0% |
 | Advanced Configuration and Power Interface (ACPI) 6.6 | 20 | 0.0% | 30.0% | 10.0% | 60.0% |
 | Rust language, compiler and Cargo 1.100.0 stable, edition 2024 | 88 | 17.0% | 40.9% | 9.1% | 33.0% |
 | Intel 64 and IA-32 Architectures Software Developer's Manual current (version 093 read) | 79 | 1.3% | 77.2% | 13.9% | 7.6% |
@@ -300,10 +300,10 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
 | ADR-0001: Origin Native Binary Format (ONBF) | 17 | 0.0% | 5.9% | 35.3% | 58.8% |
-| ADR-0002: Boot path from UEFI to the Framekernel (M1) | 15 | 0.0% | 86.7% | 0.0% | 13.3% |
+| ADR-0002: Boot path from UEFI to the Framekernel (M1) | 20 | 0.0% | 65.0% | 0.0% | 35.0% |
 | ADR-0003: Framekernel memory, interrupts, SMP start-up, first scheduler and first user mode (M2, M3, M4 groundwork) | 7 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0004: Virtual address-space layout, higher-half kernel and KASLR | 11 | 0.0% | 81.8% | 18.2% | 0.0% |
-| ADR-0005: Process ABI, capability handles and IPC | 79 | 0.0% | 72.1% | 8.9% | 19.0% |
+| ADR-0005: Process ABI, capability handles and IPC | 88 | 0.0% | 64.8% | 7.9% | 27.3% |
 | ADR-0006: OriginFS v0, the native filesystem on-disk format | 7 | 0.0% | 0.0% | 71.4% | 28.6% |
 | ADR-0007: DMA isolation and interrupt remapping with the IOMMU (Intel VT-d and AMD-Vi) | 28 | 0.0% | 96.4% | 0.0% | 3.6% |
 | ADR-0008: Dense CPU indexes for per-CPU state; APIC IDs only as addresses | 14 | 7.1% | 92.9% | 0.0% | 0.0% |
@@ -318,8 +318,8 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0017: Speculation and processor hardening | 13 | 0.0% | 61.5% | 0.0% | 38.5% |
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
-| ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 50.0% | 37.5% |
-| ADR-0021: The graphics path to the first pixels | 6 | 0.0% | 0.0% | 0.0% | 100.0% |
+| ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 58.3% | 29.2% |
+| ADR-0021: The graphics path to the first pixels | 6 | 0.0% | 0.0% | 16.7% | 83.3% |
 
 </details>
 
@@ -335,7 +335,7 @@ Rules on how the work is done, of `CLAUDE.md` and of the ADRs. They hold at ever
 </details>
 
 <details>
-<summary>SP-01. Unified Extensible Firmware Interface (UEFI) 2.11: 45 requirements</summary>
+<summary>SP-01. Unified Extensible Firmware Interface (UEFI) 2.11: 50 requirements</summary>
 
 Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: `origin-boot-uefi`, `origin-boot-info`.
 
@@ -356,6 +356,11 @@ Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: 
 | A02-Am5: a bench build's minimal-program mode | built |
 | A02-Am6: a bench build's bisection mode | built |
 | A02-Am7: the boot info and the kernel stack allocated as loader data | built |
+| A02-F1: The file and where it is | not started |
+| A02-F2: The role | not started |
+| A02-F3: What a failed verification does | not started |
+| A02-F4: The boot information, version 0.9 | not started |
+| A02-F5: The CIT is never extended at run time | not started |
 | S19-01: Implement a real x86-64 UEFI bootloader. | built |
 | S19-02: Required: Kernel image loading. | built |
 | S19-03: Required: Boot-image validation. | built |
@@ -1707,12 +1712,12 @@ The milestone, feature-area and specification tables, with the number of require
 | M0. Toolchain and engineering foundation | 107 | 41 | 36 | 12 | 18 |
 | M1. Bootable Framekernel | 55 | 1 | 51 | 2 | 1 |
 | M2. CPU and memory | 44 | 0 | 33 | 10 | 1 |
-| M3. SMP and scheduler | 107 | 1 | 48 | 31 | 27 |
+| M3. SMP and scheduler | 107 | 1 | 48 | 33 | 25 |
 | M4. Processes and IPC | 140 | 1 | 97 | 24 | 18 |
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
-| M6. Native runtime | 125 | 0 | 14 | 36 | 75 |
+| M6. Native runtime | 139 | 0 | 14 | 36 | 89 |
 | M7. Native packaging | 77 | 2 | 3 | 11 | 61 |
-| M8. Native graphics | 94 | 0 | 0 | 2 | 92 |
+| M8. Native graphics | 94 | 0 | 0 | 3 | 91 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
 | M10. Connectivity and laptop support | 131 | 1 | 0 | 11 | 119 |
 | M11. Graphics acceleration and compute | 28 | 0 | 0 | 0 | 28 |
@@ -1739,7 +1744,7 @@ The milestone, feature-area and specification tables, with the number of require
 
 | Specification | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| Unified Extensible Firmware Interface (UEFI) 2.11 | 45 | 0 | 24 | 0 | 21 |
+| Unified Extensible Firmware Interface (UEFI) 2.11 | 50 | 0 | 24 | 0 | 26 |
 | Advanced Configuration and Power Interface (ACPI) 6.6 | 20 | 0 | 6 | 2 | 12 |
 | Rust language, compiler and Cargo 1.100.0 stable, edition 2024 | 88 | 15 | 36 | 8 | 29 |
 | Intel 64 and IA-32 Architectures Software Developer's Manual current (version 093 read) | 79 | 1 | 61 | 11 | 6 |

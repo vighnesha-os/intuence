@@ -103,6 +103,88 @@ pub const STRIDE_ONE: u64 = 1 << 20;
 pub const DEFAULT_WEIGHT: u32 = 8;
 pub const MAX_WEIGHT: u32 = 1024;
 
+/// A thread's scheduling class (ADR-0020 S12): Background, Normal or Interactive, on the one
+/// proportional-share queue. It is its weight's band (1 to 3, 4 to 32, above 32), so it travels
+/// with the weight, on a move as at a level change, and is lent with it (S16). The idle flow has
+/// none. The class decides the wake-up rule ([`RunQueue::preempt_for_wake`]); placement by
+/// capacity is not built (the coordinating session's ruling Q3 on TASKS item 102).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Class {
+    /// Never preempts on its wake-up: it waits for the tick. Never starved: its share is its
+    /// weight's.
+    Background,
+    /// Today's rule: it preempts if its pass is no higher than the running context's.
+    Normal,
+    /// Always preempts a running Normal or Background thread; today's rule against a running
+    /// Interactive one.
+    Interactive,
+}
+
+/// Above the ceiling a thread's process allows (ADR-0020 S12): refused, never capped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AboveCeiling;
+
+impl Class {
+    /// The class whose band holds `weight`.
+    pub const fn of(weight: u32) -> Class {
+        if weight <= 3 {
+            Class::Background
+        } else if weight <= 32 {
+            Class::Normal
+        } else {
+            Class::Interactive
+        }
+    }
+
+    /// The weight of `level` in this class, lowest first, about √2 apart where the band allows
+    /// (ADR-0020 S13); `None` past its levels. The run queue's table, not an ABI: programs see
+    /// classes and levels.
+    pub const fn weight(self, level: usize) -> Option<u32> {
+        match (self, level) {
+            (Class::Background, 0) => Some(1),
+            (Class::Background, 1) => Some(2),
+            (Class::Background, 2) => Some(3),
+            (Class::Normal, 0) => Some(4),
+            (Class::Normal, 1) => Some(6),
+            (Class::Normal, 2) => Some(DEFAULT_WEIGHT),
+            (Class::Normal, 3) => Some(11),
+            (Class::Normal, 4) => Some(16),
+            (Class::Interactive, 0) => Some(45),
+            (Class::Interactive, 1) => Some(64),
+            (Class::Interactive, 2) => Some(90),
+            (Class::Interactive, 3) => Some(128),
+            (Class::Interactive, 4) => Some(181),
+            _ => None,
+        }
+    }
+
+    /// Its middle level's weight: what a thread classed without a level is given.
+    pub const fn default_weight(self) -> u32 {
+        match self {
+            Class::Background => 2,
+            Class::Normal => DEFAULT_WEIGHT,
+            Class::Interactive => 90,
+        }
+    }
+
+    /// This class, no higher than `ceiling`: a user thread's at its start, from its creator's
+    /// (ADR-0020 S12).
+    #[must_use]
+    pub fn capped(self, ceiling: Class) -> Class {
+        self.min(ceiling)
+    }
+
+    /// This class asked for under `ceiling`: refused above it, so a program cannot make itself
+    /// Interactive (ADR-0020 S12, "Threats").
+    pub fn within(self, ceiling: Class) -> Result<Class, AboveCeiling> {
+        if self > ceiling {
+            Err(AboveCeiling)
+        } else {
+            Ok(self)
+        }
+    }
+}
+
 /// `part` of `whole`, in parts per thousand (a `whole` of 0 counts as 1).
 pub fn per_mille(part: u64, whole: u64) -> u64 {
     part.saturating_mul(1000) / whole.max(1)
@@ -1019,10 +1101,13 @@ impl<R: Copy> RunQueue<R> {
 
     /// An interrupt or IPI that may have woken a thread arrived while the context whose
     /// frame is at `interrupted` ran. That context is charged nothing. If a thread woken
-    /// since the last choice should run now, it runs: the woken one with the lowest pass, if
-    /// the running context is the idle one or its pass is no lower than that thread's (the
-    /// woken thread winning a tie). A ready context that was not woken is not considered: it
-    /// waits for the next tick. Otherwise `interrupted` is returned and nothing here changes.
+    /// since the last choice should run now, it runs: of the woken threads its class lets in,
+    /// the one with the lowest pass. On the idle flow every woken thread is let in. Over a
+    /// running thread (ADR-0020 S12): a Background one never, it waits for the tick; a Normal one
+    /// if its pass is no higher than the running context's (the woken thread winning a tie); an
+    /// Interactive one always over a running Normal or Background thread, and as a Normal one
+    /// over a running Interactive thread. A ready context that was not woken is not considered:
+    /// it waits for the next tick. Otherwise `interrupted` is returned and nothing here changes.
     pub fn preempt_for_wake(&mut self, interrupted: u64) -> u64 {
         // The running context ran, and a switch away from it here charges it nothing
         // ([`RunQueue::judge`]).
@@ -1031,11 +1116,19 @@ impl<R: Copy> RunQueue<R> {
         let pass = |slot: usize| self.pass.get(slot).copied().unwrap_or(u64::MAX);
         let running = pass(self.current);
         let idle = self.idle && self.current == 0;
-        let next = self
-            .lowest_pass(|i| {
-                woken.get(i) == Some(&true) && self.state.get(i) == Some(&State::Ready)
-            })
-            .filter(|&slot| idle || pass(slot) <= running);
+        let class =
+            |slot: usize| Class::of(self.weight.get(slot).copied().unwrap_or(DEFAULT_WEIGHT));
+        let over = class(self.current);
+        let next = self.lowest_pass(|i| {
+            woken.get(i) == Some(&true)
+                && self.state.get(i) == Some(&State::Ready)
+                && (idle
+                    || match class(i) {
+                        Class::Background => false,
+                        Class::Normal => pass(i) <= running,
+                        Class::Interactive => over != Class::Interactive || pass(i) <= running,
+                    })
+        });
         let Some(next) = next else {
             return interrupted;
         };
@@ -2400,6 +2493,117 @@ mod tests {
         assert!(q.wake(a, generation));
         assert_eq!(q.preempt_for_wake(0x1100), 0xA100);
         assert_eq!(q.current(), a);
+    }
+
+    /// The table: every level inside its class's band, rising, Normal's and Interactive's about
+    /// √2 apart, Normal's middle today's default, and room above it for S16's lending (ADR-0020
+    /// S13; TASKS item 102).
+    #[test]
+    fn the_class_table_lies_in_its_bands() {
+        for class in [Class::Background, Class::Normal, Class::Interactive] {
+            let weights: Vec<u32> = (0..8).map_while(|level| class.weight(level)).collect();
+            assert_eq!(
+                weights.len(),
+                if class == Class::Background { 3 } else { 5 }
+            );
+            assert!(weights.iter().all(|&w| Class::of(w) == class), "{class:?}");
+            assert!(weights.windows(2).all(|w| w[0] < w[1]), "{class:?}");
+            assert_eq!(Class::of(class.default_weight()), class);
+            assert!(weights.contains(&class.default_weight()));
+            if class != Class::Background {
+                for w in weights.windows(2) {
+                    let step = f64::from(w[1]) / f64::from(w[0]);
+                    assert!((1.3..=1.5).contains(&step), "{class:?} {w:?}");
+                }
+            }
+        }
+        assert_eq!(Class::Normal.weight(2), Some(DEFAULT_WEIGHT));
+        assert!(Class::Interactive.weight(4).is_some_and(|w| w < MAX_WEIGHT));
+        assert_eq!(Class::of(MAX_WEIGHT), Class::Interactive);
+    }
+
+    /// Whether a thread of weight `woken`, just woken with its pass above the running one's
+    /// (`ahead`) or equal to it, takes the processor from a running thread of weight `over`.
+    fn wake_preempts(over: u32, woken: u32, ahead: bool) -> bool {
+        let mut q = RunQueue::new();
+        q.set_idle(true);
+        let w = q.push_weighted(0xA000, woken, None).unwrap();
+        let r = q.push_weighted(0xB000, over, None).unwrap();
+        let generation = q.generation(w);
+        assert_eq!(q.tick(0x1000), 0xA000);
+        assert_eq!(q.block(0xA100), Ok(0xB000));
+        assert_eq!(q.current(), r);
+        assert!(q.wake(w, generation));
+        q.pass[w] = q.pass[r] + u64::from(ahead);
+        q.preempt_for_wake(0xB100) == 0xA100
+    }
+
+    /// The wake-up rule is the woken thread's class's, against the running thread's (ADR-0020
+    /// S12; TASKS item 102): Background never; Normal by pass; Interactive always over Normal
+    /// and Background, by pass over Interactive.
+    #[test]
+    fn the_wake_up_rule_is_the_woken_thread_s_class_s() {
+        let (bg, normal, interactive) = (2, DEFAULT_WEIGHT, 90);
+        for over in [bg, normal, interactive] {
+            for ahead in [false, true] {
+                assert!(!wake_preempts(over, bg, ahead), "background over {over}");
+                assert_eq!(
+                    wake_preempts(over, normal, ahead),
+                    !ahead,
+                    "normal over {over}"
+                );
+                assert_eq!(
+                    wake_preempts(over, interactive, ahead),
+                    over != interactive || !ahead,
+                    "interactive over {over}, ahead {ahead}"
+                );
+            }
+        }
+    }
+
+    /// On the idle flow every woken thread runs, a Background one too: the idle flow is no class.
+    #[test]
+    fn a_background_thread_woken_on_an_idle_processor_runs() {
+        let mut q = RunQueue::new();
+        q.set_idle(true);
+        let w = q.push_weighted(0xA000, 1, None).unwrap();
+        let generation = q.generation(w);
+        assert_eq!(q.tick(0x1000), 0xA000);
+        assert!(q.block(0xA100).is_ok());
+        assert_eq!(q.current(), 0);
+        assert!(q.wake(w, generation));
+        assert_eq!(q.preempt_for_wake(0x1100), 0xA100);
+    }
+
+    /// A class travels with its weight on a move (ADR-0020 S12; TASKS item 102's C102-3).
+    #[test]
+    fn a_class_travels_with_its_thread_across_a_move() {
+        for class in [Class::Background, Class::Interactive] {
+            let mut source = RunQueue::<u32>::new();
+            let slot = source
+                .push_weighted(0xA000, class.default_weight(), Some(7))
+                .unwrap();
+            let departed = source.depart(slot).unwrap();
+            let mut destination = RunQueue::new();
+            let arrived = destination.arrive(departed).unwrap();
+            assert_eq!(Class::of(destination.weight(arrived)), class);
+        }
+    }
+
+    /// A class above the ceiling is refused, and a creator's class is capped by it (ADR-0020 S12).
+    #[test]
+    fn a_class_above_the_ceiling_is_refused() {
+        assert_eq!(Class::Interactive.within(Class::Normal), Err(AboveCeiling));
+        assert_eq!(Class::Normal.within(Class::Normal), Ok(Class::Normal));
+        assert_eq!(
+            Class::Background.within(Class::Normal),
+            Ok(Class::Background)
+        );
+        assert_eq!(
+            Class::Interactive.capped(Class::Background),
+            Class::Background
+        );
+        assert_eq!(Class::Normal.capped(Class::Interactive), Class::Normal);
     }
 
     #[test]
