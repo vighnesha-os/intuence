@@ -18,10 +18,11 @@
 //!
 //! The entry contract, which `_start` relies on: the Origin boot loader calls it after
 //! `ExitBootServices`, with the physical address of a [`BootInfo`] in `rdi` (System V; null, or
-//! readable, with region and segment arrays, if the header is valid, that are readable and are
-//! never written afterwards: the loader leaves that memory to the kernel for good; the one
-//! thing the kernel writes there is zeros over the loader's 64-byte seed, which lies clear of
-//! the header and both arrays), interrupts
+//! readable, with region and segment arrays and the list of [`CitRoot`], if the header is valid,
+//! that are readable and are never written afterwards: the loader leaves that memory to the kernel
+//! for good; the one thing the kernel writes there is zeros over the loader's 64-byte seed, which
+//! lies clear of the header and the arrays; and the page hashes each [`CitRoot`] names, in
+//! loader data, are readable and never written afterwards either), interrupts
 //! disabled, the processor at CPL 0, the loader's page tables active (a direct map of RAM at
 //! `direct_map_base`, and the kernel image at `kernel_virtual_base`), `rsp` 16-byte aligned before
 //! the `call`, on the stack `BootInfo` describes, the direction flag clear, and the image's
@@ -34,7 +35,8 @@ use core::ptr;
 use core::slice;
 
 use origin_boot_info::{
-    BootInfo, KernelSegment, MemoryRegion, RegionKind, SEGMENT_EXECUTE, SEGMENT_WRITE,
+    BootInfo, CitArrayError, CitRoot, CitRootError, KernelSegment, MAX_CIT_ROOTS, MemoryRegion,
+    Pages, RegionKind, SEGMENT_EXECUTE, SEGMENT_WRITE,
 };
 use origin_paging::layout::{self, Placement};
 use origin_paging::{Access, AddressSpace, PAGE, Table, TablePool};
@@ -42,7 +44,7 @@ use origin_paging::{Access, AddressSpace, PAGE, Table, TablePool};
 use crate::boot::{self, InvalidBootInfo, MemorySummary};
 use crate::frames::{self, FrameAllocator};
 use crate::once::SetOnce;
-use crate::smp::Online;
+use crate::smp::{Online, TRAMPOLINE};
 use crate::{cpu, memory, phys, tlb, vm};
 
 /// The fewest frames reserved, next to the frame bitmap, for the kernel's page tables.
@@ -61,6 +63,21 @@ static RELOCATION_TARGET: [u8; 8] = *b"ORIGRELO";
 /// loader applied the image's relocations.
 static RELOCATION_PROBE: &[u8; 8] = &RELOCATION_TARGET;
 
+/// An image whose signature the boot loader verified, as the loader describes it, its shape
+/// checked (ADR-0002 Amendment 8, F4). The memory of the image and of its page hashes is never
+/// handed out.
+#[derive(Clone, Copy, Debug)]
+pub struct VerifiedImage {
+    /// The loader's entry.
+    pub entry: &'static CitRoot,
+    /// The hash of each of the image's pages, in page order.
+    pub page_hashes: &'static [[u8; 32]],
+}
+
+/// What the loader says of the images it verified, in its order: an entry is refused if its shape
+/// is wrong, and then the kernel reads nothing it names.
+type VerifiedImages = [Option<Result<VerifiedImage, CitRootError>>; MAX_CIT_ROOTS];
+
 /// The boot loader's description of the machine, validated. It never changes: the memory it
 /// refers to is the kernel's for good.
 #[derive(Debug)]
@@ -71,6 +88,8 @@ pub struct BootData {
     summary: MemorySummary,
     /// The physical address of the loader's seed, if the header names one the kernel may take.
     boot_seed: Option<u64>,
+    /// The images the loader verified, or why its list of them is refused whole.
+    verified: Result<VerifiedImages, CitArrayError>,
 }
 
 impl BootData {
@@ -99,6 +118,28 @@ impl BootData {
     /// two arrays. Whether the loader named one at all is `info().boot_seed != 0`.
     pub(crate) const fn boot_seed(&self) -> Option<u64> {
         self.boot_seed
+    }
+
+    /// The images the loader verified, in its order, each as the kernel may read it or with the
+    /// reason it is refused (boot info 0.9; ADR-0002 Amendment 8, F4).
+    ///
+    /// # Errors
+    ///
+    /// Why the loader's whole list is refused.
+    pub fn verified_images(
+        &self,
+    ) -> Result<impl Iterator<Item = Result<VerifiedImage, CitRootError>>, CitArrayError> {
+        self.verified.map(|images| images.into_iter().flatten())
+    }
+
+    /// The loader data that stays as the loader left it for as long as the machine runs: every
+    /// verified image and its page hashes.
+    fn kept(&self) -> impl Iterator<Item = Pages> {
+        self.verified
+            .iter()
+            .flatten()
+            .filter_map(|image| image.as_ref()?.as_ref().ok()?.entry.memory())
+            .flatten()
     }
 }
 
@@ -173,6 +214,8 @@ impl Entry {
             phys::to_phys(self.boot_info.addr() as u64),
             regions,
         );
+        let verified =
+            read_verified_images(&info, phys::to_phys(self.boot_info.addr() as u64), regions);
         // `Entry` is made once, so this is the first and only `set`.
         let _ = BOOT_DATA.set(BootData {
             info,
@@ -180,6 +223,7 @@ impl Entry {
             segments,
             summary,
             boot_seed,
+            verified,
         });
         let data = BOOT_DATA.get().ok_or(InvalidBootInfo::Null)?;
         Ok(Early {
@@ -197,6 +241,55 @@ impl Entry {
             boot_processor: PhantomData,
         })
     }
+}
+
+/// Reads the list of the images the loader verified, checks each entry's shape, and finds the page
+/// hashes of those that pass. `info` is a header [`boot::validate`] accepted, which lies at physical
+/// address `info_addr`, and the direct map it names is in use.
+fn read_verified_images(
+    info: &BootInfo,
+    info_addr: u64,
+    regions: &[MemoryRegion],
+) -> Result<VerifiedImages, CitArrayError> {
+    let mut images = [None; MAX_CIT_ROOTS];
+    let Some(at) = origin_boot_info::cit_root_array(info, info_addr, regions)? else {
+        return Ok(images);
+    };
+    let count = usize::try_from(info.cit_root_count).unwrap_or(usize::MAX);
+    let first = ptr::with_exposed_provenance::<CitRoot>(phys::to_virt(at) as usize);
+    // SAFETY: `cit_root_array` checked that the array is not at address 0, is aligned, has at most
+    // `MAX_CIT_ROOTS` entries and lies inside one region of kind `BootInfo`, so inside the direct
+    // map. The entry contract makes it readable and unchanging, and `CitRoot` has only integer
+    // fields, so every bit pattern is a valid value.
+    let roots = unsafe { slice::from_raw_parts(first, count.min(MAX_CIT_ROOTS)) };
+    // What lies in loader data too and is not the loader's to give: the page tables this kernel
+    // still runs on, whose root alone is known, and the frames the other processors start from,
+    // which the kernel writes.
+    let taken = [(info.page_table_root, 1), (TRAMPOLINE, 2)];
+    let refused = origin_boot_info::check_cit_roots(roots, regions, &taken);
+    for ((slot, entry), refused) in images.iter_mut().zip(roots).zip(refused) {
+        *slot = Some(match refused {
+            Some(why) => Err(why),
+            None => Ok(VerifiedImage {
+                entry,
+                page_hashes: page_hashes(entry),
+            }),
+        });
+    }
+    Ok(images)
+}
+
+/// The page hashes of an entry that [`origin_boot_info::check_cit_roots`] accepted.
+fn page_hashes(entry: &CitRoot) -> &'static [[u8; 32]] {
+    let first = ptr::with_exposed_provenance::<[u8; 32]>(phys::to_virt(entry.page_hashes) as usize);
+    let count = usize::try_from(entry.page_hash_count).unwrap_or(0);
+    // SAFETY: the check found the hashes at a page's start, not at address 0, as many as the
+    // image has pages (at most 4096, so 128 KiB), and inside one region of kind
+    // `LoaderReclaimable`, so inside the direct map and clear of the kernel's image, its stack and
+    // the boot info. The entry contract makes them readable and unchanging, and `BootData::kept`
+    // keeps their frames from ever being handed out. A byte array has no alignment and no invalid
+    // value.
+    unsafe { slice::from_raw_parts(first, count) }
 }
 
 /// What the frame allocator and the page-table pool start as, before the kernel's tables are
@@ -609,8 +702,9 @@ impl Early {
 
     /// Returns the loader's and the firmware's boot-time memory to the frame allocator, if every
     /// processor the firmware enabled has left firmware code (`online`, which only
-    /// `smp::start` makes). Returns the frames added and the free frames after, or `None` if
-    /// it is not time, or it has been done.
+    /// `smp::start` makes). The images the loader verified and their page hashes are kept
+    /// ([`BootData::verified_images`]). Returns the frames added and the free frames after, or
+    /// `None` if it is not time, or it has been done.
     pub fn reclaim_loader_memory(&mut self, online: &Online) -> Option<(u64, u64)> {
         if self.reclaimed || !self.heap || !online.complete() {
             return None;
@@ -618,8 +712,9 @@ impl Early {
         self.reclaimed = true;
         // SAFETY: once (the flag above). The kernel's own tables replaced the firmware's
         // (`heap`, which needs them live), and every enabled processor has left firmware code:
-        // `online.complete` says so, and `Online` cannot be made outside `smp::start`.
-        unsafe { memory::reclaim_loader_memory() }
+        // `online.complete` says so, and `Online` cannot be made outside `smp::start`. What the
+        // kernel goes on reading there is what `kept` names.
+        unsafe { memory::reclaim_loader_memory(self.data.kept()) }
     }
 }
 

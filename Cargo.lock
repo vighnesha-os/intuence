@@ -15,6 +15,7 @@ dependencies = [
 name = "framekernel"
 version = "0.0.0"
 dependencies = [
+ "onbf-merkle",
  "origin-abi",
  "origin-acpi-tables",
  "origin-aml",

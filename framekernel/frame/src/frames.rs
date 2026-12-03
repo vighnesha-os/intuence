@@ -267,6 +267,29 @@ impl<'a> FrameAllocator<'a> {
         added
     }
 
+    /// Takes over every region of `kind` as [`Self::reclaim`] does, except the frames that the
+    /// ranges of `keep` (`(base, pages)`) touch: those stay used, for good, and no call can get
+    /// them. Returns how many frames became free. Once for each kind, as [`Self::reclaim`]: a
+    /// later call keeps nothing more and returns 0.
+    pub fn reclaim_except(
+        &mut self,
+        kind: RegionKind,
+        keep: impl IntoIterator<Item = (u64, u64)>,
+    ) -> u64 {
+        let before = self.free;
+        if self.reclaim(kind) == 0 {
+            return 0;
+        }
+        for (base, pages) in keep {
+            let frames = reserved_frames(base, pages);
+            // Frames past the bitmap are never free, so the walk stops at its end.
+            for frame in frames.start..frames.end.min(self.frames) {
+                self.claim(frame.saturating_mul(FRAME));
+            }
+        }
+        self.free.saturating_sub(before)
+    }
+
     /// Whether `frame` is free.
     fn is_free(&self, frame: u64) -> bool {
         frame < self.frames
@@ -282,7 +305,8 @@ impl<'a> FrameAllocator<'a> {
     }
 
     /// Allocates exactly the frame at `addr`, if it is free: for a proof that needs one
-    /// particular frame back. `false` otherwise, and nothing changes.
+    /// particular frame back, and for a frame that must stay out of use. `false` otherwise, and
+    /// nothing changes.
     pub fn claim(&mut self, addr: u64) -> bool {
         if !self.frame_is_free(addr) {
             return false;
@@ -545,6 +569,45 @@ mod tests {
             a.free(0x20_0000),
             Err(FrameError::NotAllocatable(0x20_0000))
         );
+    }
+
+    /// What the loader left for the kernel to keep is never handed out, and is not counted: here a
+    /// range that begins and ends inside a page, one that is empty, and one past the bitmap.
+    #[test]
+    fn kept_ranges_of_a_reclaimed_kind_stay_used() {
+        let regions = sample();
+        let mut bitmap = vec![0u64; words_for(covered_end(&regions)) as usize];
+        let mut a = FrameAllocator::new(&mut bitmap, &regions, &[(0x21_0000, 1)]).unwrap();
+        let before = a.free_frames();
+        let keep = [
+            (0x21_0000, 2), // the first is reserved already
+            (0x22_0800, 1), // two frames
+            (0x30_0000, 0),
+            (0xFEC0_0000, 1),
+        ];
+        // 0x200 frames, less the reserved one and the three others kept.
+        assert_eq!(
+            a.reclaim_except(RegionKind::LoaderReclaimable, keep),
+            0x200 - 1 - 3
+        );
+        assert_eq!(a.free_frames(), before + 0x1FC);
+        assert_eq!(
+            a.reclaim_except(RegionKind::LoaderReclaimable, [(0x30_0000, 1)]),
+            0,
+            "once only"
+        );
+        assert_eq!(a.free_frames(), before + 0x1FC, "and it keeps nothing more");
+        let mut seen = HashSet::new();
+        while let Some(f) = a.allocate() {
+            seen.insert(f);
+        }
+        for kept in [0x21_0000, 0x21_1000, 0x22_0000, 0x22_1000] {
+            assert!(!a.frame_is_free(kept) && !a.claim(kept), "{kept:#x}");
+            assert!(!seen.contains(&kept), "{kept:#x} was handed out");
+        }
+        for free in [0x21_2000, 0x21_F000, 0x22_2000, 0x30_0000] {
+            assert!(seen.contains(&free), "{free:#x} was kept");
+        }
     }
 
     /// A second reclaim of a kind must not take back what was handed out after the first

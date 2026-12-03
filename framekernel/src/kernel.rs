@@ -362,6 +362,9 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
                 (free * memory::FRAME) >> 20
             );
         }
+        // The Code Integrity Table, after the loader's memory was taken back, so that it proves
+        // what it names was kept.
+        crate::cit::start(&mut com1, data);
         // Every boot step, and the two that bring up hardware for good, run once: a repeat
         // changes nothing (`smp::start` would otherwise reset running processors).
         let again = smp::start(flow, &mut com1, sched::run_ap, crate::percpu::size_per_cpu);
