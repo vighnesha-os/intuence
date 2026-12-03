@@ -7,7 +7,7 @@
 | Against | EDK II's `MdePkg/Include/Protocol/GraphicsOutput.h`, `MdePkg/Include/Uefi/UefiSpec.h` and `UefiMultiPhase.h`, as each stood on the day it was read (last changed at `7835e580`, `33663d6d` and `21e021ff`). 2,817 lines |
 | Checked by | The CTO session, an AI. It writes no project code, now or later. **No person has reviewed this check** |
 | The download | Allowed by the owner on 2026-12-03; `SIMILARITY_IOMMU_2026-12-03.md` has the details |
-| Result | **No copied code or wording was found in the files compared.** Both describe the same binary interface, so the names, values and order of its fields are the same by necessity |
+| Result | **No copied code or wording was found in the files compared.** Both describe the same binary interface, so the names, values and order of its fields are the same by necessity. For the graphics protocol, the records say those came from the header ("Control") |
 | Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 6 together |
 
 The limits are those of check 1's report. One more matters here: **for an interface, this check can say little about layouts.** UEFI fixes each structure's fields, their order and their values, and its names are the specification's. Two independent descriptions must agree on all of that, and so would a copy. What can differ is the wording, what is left out, and how it is grouped.
@@ -15,6 +15,12 @@ The limits are those of check 1's report. One more matters here: **for an interf
 ## Control
 
 Two comments of `GraphicsOutput.h` were planted in the project's form. They share 25 runs of eight words with the header. The loader's own files share none.
+
+**Why there is one control and not four.** The task's contract asks for a reference function planted in four forms: as it is, with its names changed, with its parts reordered, and translated closely into Rust. The three headers declare an interface. They hold no function to plant in any of those forms, so only their wording could be.
+
+**What that leaves untested.** No control shows that a structure or a list of values translated closely from a header would be caught, and none could: a close translation and an independent description of the same UEFI structure have the same fields, order and values. The paragraph on layouts, above, says why. So this check speaks to wording and to code, and not to where the layouts came from.
+
+**For the layouts, the records say this.** UEFI's page on the graphics protocol could not be opened on 2026-11-08, so `GraphicsOutput.h` supplied that protocol's identifier, its field order and its pixel formats, and the boot under OVMF then confirmed them (`origin-boot-uefi`'s row in `SOURCE_PROVENANCE.md`; `docs/research/2026-11-08-early-console.md`). Two memory-attribute values were checked against `UefiSpec.h` for the same reason. These are facts of the interface that EDK II's header states, taken from it knowingly and recorded at the time. The headers' licence is BSD-2-Clause-Patent.
 
 ## What the aids found
 
