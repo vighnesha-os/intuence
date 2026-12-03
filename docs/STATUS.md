@@ -16,6 +16,12 @@ The kernel's panic handler (`framekernel/src/kernel.rs`) writes its report and t
 
 TASKS item 242 stops every processor at every panic. It comes before the first program that draws (TASKS item 240).
 
+## The first program's image, verified at boot and not yet used (TASKS item 245, part 1; 2026-12-03)
+
+The boot loader reads `\EFI\ORIGIN\FIRST.OSE`, verifies it in the role `origin-boot-program`, and hands the kernel its root and its page hashes in boot info 0.9. The kernel checks them and lists the image in its Code Integrity Table. Nothing that is wrong with the file stops the boot: the loader says in one line why it is refused, and the table is empty.
+
+**Nothing maps or starts a program from it yet.** The image on the boot medium is a carried program, signed with a test key when the medium is made. **Run only under QEMU's software processor on the development Mac.** The entry in `TASKS.md` has the boots, the planted faults, the cost and the limits.
+
 ## The boot info and the kernel stack as loader data (TASKS item 133; 2026-11-22)
 
 On `claude/t133-loader-data`, cut from `land/batch-10` at `f1a4d882`; not landed. Rental H's findings put Origin's OS-defined memory types first among the likely causes of the stop at `ExitBootServices`, and the owner changed B3 for every loader (item 353, ADR-0002 Amendment 7).
@@ -599,7 +605,7 @@ With the early console and the wait-queue and timer fixes merged (`31c3d39`), `c
 
 | Component | State |
 |---|---|
-| ONBF parser (`onbf-format`), Merkle trees (`onbf-merkle`), packer (`onbf-pack`) | done for KRN. EXE is written, signed and read in host tests, for a program with no thread-local storage, dependencies or capabilities (TASKS item 238); nothing loads one. LIB/OSI/OAPP/OD profiles not yet |
+| ONBF parser (`onbf-format`), Merkle trees (`onbf-merkle`), packer (`onbf-pack`) | done for KRN. EXE is written, signed and read in host tests, for a program with no thread-local storage, dependencies or capabilities (TASKS item 238). The boot loader reads and verifies one, and the kernel lists it in its Code Integrity Table (TASKS item 245, part 1); nothing maps or starts one. LIB/OSI/OAPP/OD profiles not yet |
 | SHA-2, SHA-3/SHAKE, Ed25519 (strict), ML-DSA-65/87 (strict) in `origin-crypto` | done, verification only. **External validation added 2026-11-08 (§59):** 3,882 vectors, all passing: every applicable NIST ACVP vector for SHA-2, SHA-3, SHAKE and ML-DSA signature verification, and all 210 Wycheproof Ed25519 vectors under strict errata E1. `cargo xtask check` runs 3,870 of them in about 4 s; `ORIGIN_KAT_SCALE=8` adds the 2, 4 and 8 GiB vectors (about 1 min). Not applicable, justified in `SOURCE_PROVENANCE.md`: bit-oriented SHA-3 and SHAKE input, ML-DSA-44, HashML-DSA and ML-DSA's internal interface. The FIPS 204 errata sheet changed one check (`UseHint`'s bound). An independent review (§59) is still to come |
 | Signature block, certificate chain, trust store | encodings decided (S1–S4); parser (`onbf-format`), entry verification and the KRN policy (`onbf-verify`, proven against reference-signed vectors and `onbf-sign`'s signatures) and the loader's compiled-in store done, with a test key only; OKC chains specified (errata O2–O5) and waiting for the SYS profile's signed time; trust anchor decided (B7) |
 | Signing (host) | `onbf-pack sign` and `keygen`, with Ed25519 and ML-DSA-87 signing written in Rust (`onbf-sign`, host only: the loader and kernel cannot reach it). Keygen and signing match the independent Python references and OpenSSL byte for byte; every image is self-verified with the loader's code. Side-channel assessment recorded; zeroization is best effort, accepted by the owner for development keys; agent-reviewed, not independently audited. A test key is derived from public text; no release key exists |

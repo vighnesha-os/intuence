@@ -1215,9 +1215,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 244. **A2: sealed memory objects, each page checked when it is first filled (ADR-0005 K5 and K6; CL66). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 240; it lands after items 238 and 241.**
     - **What:** content that cannot change, with its root and page hashes from the boot information; a page that does not match is not mapped, and the process gets an integrity fault.
+    - **With it** comes part 2 of TASKS item 245, the mapping rule, which acts on these objects only (ruled on 2026-12-03).
 
 245. **A3: the first program's image from the boot loader, the Code Integrity Table, and the mapping rule (ADR-0002 Amendment 8; ADR-0005 K6; CL68). Numbered by the coordinating session on 2026-12-03; after TASKS item 244.**
     - **What:** the loader reads and verifies `FIRST.OSE` and lists its root in boot information 0.9; the kernel checks each entry's shape and builds the table once; `memory_map` allows `execute` only inside a listed object's executable range.
+    - **In two parts** (ruled on 2026-12-03): part 1 is the loader, the boot information and the table, before TASKS item 244, which needs the root and the page hashes; part 2 is the mapping rule, with TASKS item 244. Part 1's entry is under "Task contracts".
 
 246. **A4: `process_create` and `process_start`, behind `process.launch` (ADR-0005 K1 to K4; CL67). Numbered by the coordinating session on 2026-12-03; after TASKS item 244.**
     - **What:** the calls in the interface language, the kernel and `origin.core`, with the start's check that the child alone holds its memory, and K9's controls for them. An unmap whose shootdown times out marks the object for good, in `withdraw` as well as in `unmap` (K4 (6)).
@@ -11953,3 +11955,76 @@ Built by lane C on `claude/b16-lane-c-t238` on 2026-12-03, from batch 15 (`a75a3
 | Security invariants | What a block is checked for comes from the called function; an EXE signed in the kernel's role and a KRN signed in the program's are each refused; every number in a manifest or a RELOCS section is bounded before it is used; no panic on any input |
 | Performance constraints | None on a running system: nothing reads an EXE at run time until TASKS item 245. The kernel's verification gains one comparison for each key the loader trusts, once a boot |
 | Acceptance | The tests and the planted faults above. Met at `9e641974`. The quick gates ran on this entry's commit, and `cargo xtask check` and `boot-test` run before the hand-over, which gives their results: `check` must fail in the two parsers' comparison alone, until TASKS item 241 is in the same tree |
+
+### 245, part 1. A3: the first program's image from the boot loader, and the Code Integrity Table (ADR-0002 Amendment 8; CL68)
+
+Built by lane C on `claude/b16-lane-c-t245` on 2026-12-03, on TASKS item 238's branch. The contract was ruled that day, and it cut the item in two: **part 2, the mapping rule of ADR-0005 K6, is built with TASKS item 244,** which makes the sealed objects that the rule acts on. Part 1 maps nothing and starts nothing. **No person has reviewed it.**
+
+**What there is now.**
+- **The boot loader reads `\EFI\ORIGIN\FIRST.OSE`** after it has verified the kernel. It judges the size the file states before it allocates anything, clears what follows the file in its last page, and verifies the image: the container, the profile, the content digest, the signature in the role `origin-boot-program`, the manifest, every section, `build_id`, and the pages that may be executable. Then it hashes each page of the file. **Nothing that is wrong with the file stops the boot** (F3): one line says why, and an image that is newer than the system is said apart from one that is bad.
+- **An unsigned program is refused in developer mode too.** Developer mode is for an unsigned kernel.
+- **Boot information 0.9** hands the kernel up to eight `CitRoot` entries, 96 bytes each: the root, the file, its page hashes, and the range that may be executable. It has one field more than F4 lists, the number of page hashes, so that F4's check of their length has something to check.
+- **The kernel checks each entry's shape** before it reads anything the entry names: nine reasons to refuse one, with every sum and product checked. No entry may lie on what the kernel runs on, whatever the memory map says of it: its image, its stack, the boot information, the loader's secret, the root of its page tables, and the frames the other processors start from. A bad entry is refused with one line, and the boot goes on.
+- **The Code Integrity Table** (`framekernel/src/cit.rs`) is made once, from the boot information alone, and has no way to add to it (F5). The kernel computes each root again from the page hashes and refuses an entry where they differ. So a root in the table is the root of the hashes beside it. It also hashes the image's first and last page, so it knows that the image lies where the entry says, at both ends. Every page is checked when the image is sealed (K6, TASKS item 244).
+- **F4's rule for the executable pages is in `onbf-format`,** and the packer and the loader call the same function. It also refuses a segment that takes more memory than its pages in the file. It is no part of the parser's verdict, so VERDICT.md does not change.
+- **Every boot medium `xtask` makes has a program on it:** the first carried program, packed as a program and signed in memory with the second test key. Nothing starts it. The first real one is TASKS item 248's.
+
+**One thing the contract had wrong.** It said that the kernel never uses the loader's memory. It does: once every processor has left the firmware's code, the kernel takes that memory over and hands it out. The image and its hashes lie there. So the frame allocator now keeps the frames of every accepted entry, from the same step that takes the rest: no call hands one out, and freeing one is refused. The table asks it, and refuses an entry that it does not keep. F4's words stay as they are.
+
+**It is no new boot proof** (ADR-0013 is unchanged). An entry that fails is refused and the boot goes on, so no proof can fail for it.
+
+**The boots.** The ordinary boot now holds the loader's line and the kernel's against the image itself: its length, its root, its pages, and which of them may be executable. `boot-test` has eight more boots, and `boot-matrix` none: no file; a file of 16 MiB and one byte; a file that is no image; a kernel, a program in the kernel's role and a changed program, each in the program's place; a program, and a kernel in the program's role, each in the kernel's place. The first six go on to the kernel, which says that its table is empty. The last two stop in the loader, as any bad kernel does. They add about 34 seconds (six boots of 4.9 seconds and two of 2.1). CI's job `boot-software-cpu` runs `boot-matrix`, so it has one more step that runs these eight. The workflow's permissions did not change.
+
+**The two images with a wrong role** have good signatures, so something must be able to make them: `onbf_pack::sign::sign_to_be_refused`, behind a feature that is off by default. It signs with the two TEST-ONLY keys of `boot/uefi/trust` and refuses every other key, so it can make nothing that a loader without those keys accepts.
+
+**Tests.** `onbf-merkle` 23, `onbf-format` 70, `onbf-pack` 144 and 15, `origin-boot-info` 20, `origin-boot-uefi` 135, `origin-frame` 411 and the kernel's library 664. All pass, and Clippy is clean, for the kernel's own target too. `xtask`'s own tests pass, the provenance table's with them once these records are in.
+- **The loader's tests build their images themselves,** with a small writer of their own and the two test keys, so that each refusal has an image that is wrong in one place and well signed.
+- **The first run** failed in three places. The version constants were not generated again after `origin-version.toml` said 0.9. One loader test asked the signer for an image that the signer refuses too. And a second function repeated a line that a Kani control plants in, which a test of `xtask` found.
+
+**Planted faults** (`ea9aa27d`, the same code as this entry's): 60, each in one or two places of the code, each followed by its crate's own tests. **All 60 were caught.** Two were written badly at first, one that did not compile and one that changed nothing the parser did not refuse already; both were written again. They are: each rule on an entry and on the list left out, or its bound moved by one; each of the kernel's own memories left out of the comparison; the size judged after the allocation, or not at all; the file's tail not cleared; a short file taken; the result of the signature, the profile, the content digest, the sections, the manifest and `build_id` each not looked at; F4's rules on the executable pages; the two halves of the Merkle change; the root not computed again; the first and the last page not checked; the kept memory handed out, kept in part, or more of it than can be kept; a phase left out of the stack's measurement; and a key that is not a test key taken for a refused image.
+
+**Three more were planted in a boot,** and each made `boot-test` fail: the frames not kept ("image 0 is refused: its memory was not kept"), one executable page too many (the kernel's line says 4 where the file has 3), and the image handed over a page off ("page 0 is not what its hash says").
+
+**Review.** One independent AI reviewer read the loader's part, the boot information, the kernel's and the build tool's, with the contract and not the author's reasoning. It found no memory-safety fault and no way for a bad image to be listed. Its findings and the answers:
+1. **The stack measurement dropped the loader's new phase:** the loader printed seven, and the tool read six. Fixed, and a boot with a phase the tool does not know is refused.
+2. **The wrong-image boots ran in `boot-matrix` too,** against the ruling. Fixed, with the step in CI that runs them.
+3. **The line with the ticks is in every loader,** where the contract said a measurement build only. It stays, as the coordinating session ruled on 2026-12-03 in place of those words: CI's boots under KVM then give CL68's figures on every run, as CL46's table walk does. It is one line, only after the program has verified, with ticks and no address, and it times the check of a public signature over a public file.
+4. **Nothing read the image at the address the entry names.** Fixed: the kernel hashes its first and last page.
+5. **A manifest of a newer schema was called bad and not "not supported".** Fixed.
+6. **"Kept for good" was a step and not a rule:** freeing a kept frame was possible. Fixed: the frame allocator holds the ranges.
+7. **The table asked whether the frames were free at that moment,** which says less than that they are kept. Fixed: it asks the allocator for that.
+8. **An entry was not compared with the kernel's own image, stack and boot information,** only with the memory map's kinds. Fixed, with a test for each.
+9. **The boot with a changed program took any refusal.** Fixed: it expects the changed section, by its number.
+10. **`sign_to_be_refused` asked the signer for its key twice,** so the key it checked need not be the one it signed with. Fixed. The loader's own tests turn its feature on too, as a dependency for tests.
+11. **A comment gave a wrong order.** Fixed.
+
+**Cost** (CL68). The loader prints its ticks in every boot, and the kernel its time. Under QEMU 11.1.3's software processor on the development Mac, with a time-stamp counter of 1,000 MHz:
+
+| | The carried program, 45,887 bytes | An image near the bound, 16,732,937 bytes |
+|---|--:|--:|
+| Read | 200,000 to 238,000 ticks | 62,975,000 to 65,820,000 |
+| Verified | 4,943,000 to 5,337,000 | 531,862,000 to 537,812,000 |
+| Its pages hashed | 1,479,000 to 1,508,000 | 270,422,000 to 273,735,000 |
+| The kernel's check and table | 1,368 to 1,620 µs | 4,726 to 5,160 µs |
+
+The large image came from a test and a change to the build tool that were taken back, and three boots ran with it. So a program at the bound costs a boot about 0.87 s there, and a small one about 7 ms. **No figure from a processor:** CI's boots under KVM print the line, and none has run on this branch.
+
+**The loader's stack** is measured in seven phases now, since a second verification runs (`cargo xtask stack-depth`, twelve boots): reading, verifying and hashing the program is now the deepest phase, with 20,960 to 21,320 bytes of the 131,072 that UEFI promises (16.3%). Verifying the signed kernel takes 20,144 to 21,176. The bench loaders read no program: at most 7,320 bytes.
+
+**Limits.**
+- **Nothing is mapped or started from the image.** That is part 2 and TASKS items 244 to 248.
+- **The comparison of the two parsers does not run the loader's reading of a program.** It runs `onbf-format`, `onbf-verify` and the two rules the loader adds.
+- **The rules of A21, A25, A27, A28 and A30 are not in `onbf-format` yet** (TASKS items 189 and 190). The loader now reads such a file from a disk, after its signature verifies.
+- **The trust store's second key is a test key.** A build without test keys trusts no key for a program, so it has no program until the release keys exist.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 245, part 1 (A3 of the path to the first program) |
+| Objective | The kernel knows which image the boot loader verified, and the root each of its pages is checked against |
+| Source ownership | `boot/uefi/` (`file.rs`, `image.rs`, `program.rs`, `trust.rs`, `trust/`, `main.rs`), `boot/info/`, `framekernel/src/cit.rs`, `framekernel/frame/src/` (`early.rs`, `frames.rs`, `memory.rs`), `runtime/onbf/format/src/execute.rs`, `runtime/onbf/merkle/src/tree.rs`, `developer-tools/onbf-pack/src/sign.rs`, `developer-tools/xtask/src/first_program.rs` |
+| Architecture contract | ADR-0002 Amendment 8, F1 to F5; ADR-0005 K6's table; ONBF §4.6 and §8.2; errata EX1 to EX7 |
+| Specifications | UEFI 2.11 §13.5 (file protocol) and §7.2 (memory), as the loader used them already; FIPS 180-4 |
+| Required dependencies | TASKS item 238, whose branch it is built on |
+| Security invariants | Nothing beyond the header and the section table is read before the signature verifies; the role and the profile come from the called function; every address, length and count is checked before it is used; what the table names is never handed out; nothing adds to the table |
+| Performance constraints | CL68: once a boot |
+| Acceptance | The tests, the planted faults and the boots above. The tests and the planted faults ran at `ea9aa27d`. The branch was then put on TASKS item 238's last commit, which changed documents only. The gates of this entry's commit are in the hand-over |
