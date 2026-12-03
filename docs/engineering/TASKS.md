@@ -12007,3 +12007,99 @@ Built by lane A on `claude/b15-lane-a-t237` on 2026-12-02, from main `39554565`,
 | Security invariants | The crate forbids `unsafe`, and the gate scans it |
 | Performance constraints | None: the same code, called through another crate. Not measured |
 | Acceptance | The rasterizer proof passes through the crate; its host tests pass; the gates accept the new dependency; no copy stays in the kernel. Met at `76f5e40a`; the landing's gates are still to run |
+
+### 239. U2: the display capability and the device object, and 242 with it: every processor stopped at every panic (ADR-0021 G1 to G3; ADR-0005 Amendment 12; owner items 446 and 450)
+
+Built by lane A on `claude/b16-lane-a-t239` on 2026-12-02 and 2026-12-03, from 237's tip `9a04f25a`, with batch 15 merged up to its final head `28fcb97b` at `d8d15f25`, main's `8675dac0` at `4b9d3ca5`, its `ef29a657` at `29f125d5` and its `a32ca27a` at `52e3e643` (documents only, all three). The contract is `t239-contract.md` in the coordination notes; owner item 450 and the coordinating session's rulings change it in four places, and the entry says the built form. An AI reviewer independent of the author read it twice (`REVIEW_T239_2026-12-03.md`). **No person has reviewed it.** It is shared kernel code and is on TASKS item 225's list.
+
+**TASKS item 242 is closed here.** Owner item 450 put it inside this piece: the stop the lent display needs is the same stop, and a second one for other panics would have been a second path.
+
+**What it does.**
+- **One process at a time can have the screen.** The kernel makes a handle that can be mapped and nothing else, and clears the screen first. The program draws by writing to the mapping, and has no other access to the hardware. Until the compositor exists only the boot proof may lend it.
+- **The kernel takes it back without the program's help:** when the handle is closed, when the process ends, or when the kernel decides to. The mapping is gone, the program's next access faults, and the console clears the screen and starts again with a line that says why.
+- **At every panic and every fatal exception,** the failing processor first asks every other one to stop, then waits for them for at most a tenth of a second, takes the screen if a program had it, and makes the one report of that boot. Before, only the failing processor halted, and the others went on running threads and issuing device work.
+
+**What it changed.**
+- **The interface,** `origin.kernel` 0.8 and `user-abi` "0.8" (owner item 450, points 1 to 3): `display_info` (call 20) with its structure, `pixel_format` and `display_rights`. The calls are 21. The fingerprints of 0.0 to 0.7 are as recorded, and the lock gained one line. Two sentences of documentation changed after item 450; they are in no fingerprint.
+- **The framework** (`framekernel/frame`):
+  - `display.rs`: the type that stands for the display's pages. Only the framework makes it, once, from the framebuffer it checked itself, so no other code can give ring 3 another physical range.
+  - `userspace.rs`: one call that maps that type, and `take_display`, which takes the mapping out step by step, never waits for the space, and says which processor it waits for.
+  - `stop.rs`: the claim, so that one processor makes the report; the NMIs; the bounded wait; and each processor's one word.
+- **The kernel** (`framekernel/src`): `lending.rs` (who has the screen, a pure state machine with host tests), `display.rs` (lending and the way back), `last_report.rs` (what comes before the report's first line), and the console, which writes a line in pieces so that a stop never waits for a whole one.
+- **xtask:** `cargo xtask boot-panic`, seven boots of a build of its own (below), in `boot-matrix`. The names gate lists the files that may name `display::lend`.
+- **The boot proof "display",** the kernel's 80th, class Withdraw: ADR-0013's table has what it checks.
+
+**A processor that does not answer** (owner item 450, point 4). If one does not confirm that it dropped its translation while the display is taken back, the display is lent to nobody **and the console does not take it either**, until no processor can reach it. The kernel says so on the UART and looks again wherever it reaps. The same rule holds for a holder that ends meanwhile, and for one that changes its address space without pause.
+
+**The stop, by the coordinating session's five points.**
+1. **A silent processor is named** in the report by its number, and the report goes on. Boot "five" has two that never answer.
+2. **It asks before it waits:** every NMI goes out before the console's lock is waited for and before the first line. In boot "five" a silent processor holds that lock for ever.
+3. **Too early to time:** until the clock is calibrated the wait is 100 million of the processor's ticks, or as many readings of the counter if it does not count. That is 100 ms at 1 GHz and 20 ms at 5 GHz. The bound is a host test; a boot cannot show a clock that stands still.
+4. **A second fault inside the report** ends that processor with one fixed line. It makes no second report and no second stop. Boot "two" overflows the stack inside the report.
+5. **The limits** are listed below and in the matrix.
+
+**The seven boots of `cargo xtask boot-panic`.** One image, built with a flag that no other build has and that two gates hold to it. Each boot passes only if the whole report is the last thing on the UART, and on the screen undisturbed, two seconds later. So a missing report fails as one that was drawn over does.
+
+| Processors | Case |
+|---|---|
+| 4 | A program draws on one, one is halted with interrupts off, one prints without pause: the report says it stopped three |
+| 3 | Two panic at the same moment: one report, which names the other |
+| 1 | Nobody to stop, and the program is off the processor |
+| 5 | Two never answer, one of them with the console's lock; a third answers no NMI and panics itself: each is named |
+| 2 | The report's own code overflows its stack: it ends there, with one line |
+| 6 | The last one panics as it starts, once it has answered the boot processor: it stops that one. The four before it wait for their schedulers and are not asked |
+| 7 | The last one panics as it starts, before it can send an NMI: it says so, and the boot processor gives way |
+
+With three to five processors the display's way back from a deaf processor, and from a space that is being changed, comes before the panic. A loaded host may not run a virtual processor for a tenth of a second. If that is all that is wrong with a boot, it is made again, three times in all, and each is said.
+
+**What it costs.**
+- **The normal paths:** by `llvm-objdump` of the release kernels, batch 15's head `28fcb97b` against `4b9d3ca5`, with addresses masked:
+  - **The same, instruction for instruction:** `RunQueue::switch`, `cpu::resume`, `sched::on_tick`, `on_yield`, `on_block`, `on_sleep`, `on_reschedule`, `on_exit` and `wake`, and `ipc::close_table`.
+  - **`cpu::dispatch`** has three instructions more (430 to 433), all in the arm for an NMI: the call that asks whether it is a stop, and the register kept across it. Every other path through it is the same, so B1 and the IPC round trip were not run in pairs.
+  - **Longer:** `sched::reap` by one call (66 to 67); `syscall::run` (636 to 655, the new call's case); `memory_object::map` (599 to 612) and `protect` (285 to 314); `ipc::handle_close` (83 to 131: the object's kind, and the display's way back). `memory_object::unmap` (317 to 285) and the call `memory_map` (276 to 179) became shorter.
+  - **A section of the console's** takes two locked steps more, one on each side.
+- **A panic:** at most a tenth of a second more before its first line. Where every processor answers, the wait ends with the last answer.
+- **Figures of the kernel boot** (they judge nothing; QEMU's software processor on the development Mac; 55 boots of one `boot-matrix` at `4b9d3ca5`, with 1 to 67 processors):
+  - the display handed over, cleared: 5.5 to 6.1 ms;
+  - one frame of 1280 by 800 written through the mapping: 2.3 to 2.8 ms;
+  - the largest message copied from the screen: 195 to 350 µs, and to it: 179 to 213 µs, with interrupts on;
+  - the display taken back from a holder that draws without pause, with the console's line: 37 to 53 ms.
+- **The gates:** `boot-matrix` has seven more boots, which took 204 seconds of its 43 minutes.
+
+**Gates** at `4b9d3ca5`, in one turn on 2026-12-03, 06:59 to 08:08 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0):
+- `cargo xtask check` passed, and `cargo xtask boot-test` passed (11 of 11 scenarios).
+- `cargo xtask boot-matrix` passed: 249 boots, the seven panic boots among them. Of its 46 kernel boots that give all 80 proofs' verdicts, 44 fail only QEMU's known speculation controls; one of the two with 65 processors also failed scheduler fairness, forgiven by name (ADR-0013); one has no storage. No scheduler window ran twice.
+- `cargo xtask boot-panic` passed before it, too: 7 of 7 boots in 232 seconds.
+- Three Kani harnesses passed, with their eight controls caught: `check_every_request_on_the_display`, `check_every_request` and `a_checked_request_maps_its_own_pages`, all of `mapping.rs`.
+- After `4b9d3ca5` only documents changed.
+
+**What the boots found in the author's own tests and code** before all seven passed:
+- The base of the kernel stacks' region was looked for by the normal build's symbols in a kernel of another build (`5610dca6`).
+- The line about a processor that does not answer can be either of two flows', each with its own words (`5567e471`).
+- The kernel gave a wrong reason for a stranded screen: "a change of its address space does not end", where a processor had not answered. It counted the time in which another flow made the step (`cf4a7bd8`).
+- The case with six processors could never panic, since it waited for processors that come online only later (`cf4a7bd8`).
+
+**Controls** C239-1 to C239-23: ADR-0013's table. All 23 failed what they must, at `4b9d3ca5`. **Two passed in the first run,** C239-14 and C239-20, because the plant was never where it matters: no NMI landed inside a section, and QEMU's reports are shorter than the 200 ms the boot processor waits. Each was made again as a pair: the boot aimed at that moment passes, and fails with the plant as well. C239-14 did so with 3 processors and in its host test; with 4 its planted boot passed once more. So the unaimed panic boots alone do not hold those two rules.
+
+**Limits.**
+- **A processor whose scheduler has not begun** is not asked to stop and not counted. It waits with interrupts off for a word that only the boot processor gives, runs no thread, and halts if that word comes after the claim.
+- **Commands already handed to a controller complete.** The kernel stops processors and not devices, so a disk write that was issued before a panic still happens.
+- **A processor in SMM, or still in the handler of an earlier NMI** (threat row E12), is silent for as long as that lasts. It can then still draw, print or write. The report names it.
+- **A fatal exception now stops the whole machine,** where before its processor alone halted. Of two processors that fail at the same moment only one report is made, machine checks included. The other is named if it had failed by then, and what it failed on is lost.
+- **A processor that panics before its local APIC is in x2APIC mode** can stop nobody, and says so. The boot processor, which waits for it, gives way. One that fails between that last look and its next INIT is cut off, and can leave the console's lock taken.
+- **Shown by the code and by no boot:** the line for a report that fails before every other processor was asked; the flush a later map makes after a stall; and that the clear comes before the handle.
+- **Lines printed while a lend gives up, or while the display is with nobody,** are on the UART alone.
+- **Whoever reaps the holder or closes its handle pays** for the screen's restart.
+- **No boot has** a display with padding at the end of a line, or with a last page that is only partly the framebuffer. No case covers a recall that races the holder's own map or unmap, a lender that gives up because the console still draws, a full handle table, or a launch that fails after the lend. The last is TASKS item 240's.
+- **No Loom model of the claim against a processor that comes online.** The order rests on sequentially consistent accesses, which Loom weakens to acquire and release, so a model would fail on correct code. The argument is in `stop.rs` and the review.
+- **QEMU's software processor only.** The KVM side is CI's, and nothing has run on hardware.
+
+| Field | |
+|---|---|
+| Task ID | TASKS items 239 (U2 of ADR-0021) and 242 |
+| Objective | One process at a time can draw on the screen, through a handle, and the kernel can always take it back; a panic stops the machine before it reports |
+| Source ownership | `sdk/interfaces/origin.kernel.oidl` and what is generated from it; `framekernel/frame/src/{display,stop,userspace,smp,timer}.rs`; `framekernel/paging/src/layout.rs` (which framebuffer can be lent); `framekernel/src/{display,lending,last_report,panic_boot,console,fbconsole,mapping,memory_object}.rs` and `ipc_proof/display*`; `runtime/abi`, `runtime/core`; `developer-tools/xtask/src/panic_boot.rs` |
+| Architecture contract | ADR-0021 G1 to G3; ADR-0005 Amendment 12; owner items 446 and 450. Interface `origin.kernel` 0.8, `user-abi` "0.8". ADR-0005 Amendment 12's "refuses a second handle while one exists" holds for what can be mapped: a handle to a loan that is over still exists until it is closed, and maps nothing |
+| Security invariants | `THREAT_MODEL_SYSCALLS.md`, S1 to S12 |
+| Performance constraints | No new work on a path that is not the display's or a panic's, but for the console's two locked steps a section (CL65) |
+| Acceptance | ADR-0021's tests for U2 pass in the kernel boot and in `boot-panic`; every control fails what it must; the gates pass. The KVM side is accepted when CI's jobs on real processors pass |
