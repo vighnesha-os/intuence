@@ -68,8 +68,11 @@ impl ProgramError {
                         error: SectionError::KindNotSupported(_),
                         ..
                     }
-            ) | Self::Manifest(ManifestError::KeyNotSupported(_) | ManifestError::IbtNotSupported)
-                | Self::Section(SectionFault::Compressed(_))
+            ) | Self::Manifest(
+                ManifestError::UnsupportedSchema(_)
+                    | ManifestError::KeyNotSupported(_)
+                    | ManifestError::IbtNotSupported
+            ) | Self::Section(SectionFault::Compressed(_))
                 | Self::Signature(BlockError::ChainNotSupported)
                 | Self::Executable(_)
         )

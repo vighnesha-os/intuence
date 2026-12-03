@@ -274,7 +274,7 @@ impl fmt::Display for Calibration {
     }
 }
 
-/// The last line: the deepest of the six, or why there was no measurement.
+/// The last line: the deepest of the seven, or why there was no measurement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Summary {
     /// The deepest phase and its depth.

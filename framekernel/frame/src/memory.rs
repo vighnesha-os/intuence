@@ -176,6 +176,17 @@ pub fn claim_frame(phys: PhysAddr) -> Option<OwnedFrame> {
     .then_some(OwnedFrame { phys })
 }
 
+/// Whether the `pages` frames at `base` are kept for what the boot loader left in them: no call
+/// hands one out, for as long as the machine runs.
+pub fn is_run_kept(base: PhysAddr, pages: u64) -> bool {
+    without_interrupts(|| {
+        MEMORY
+            .lock()
+            .as_ref()
+            .is_some_and(|m| m.frames.keeps(base.raw(), pages))
+    })
+}
+
 /// Whether the frame at `phys` is free right now.
 pub fn is_frame_free(phys: PhysAddr) -> bool {
     without_interrupts(|| {

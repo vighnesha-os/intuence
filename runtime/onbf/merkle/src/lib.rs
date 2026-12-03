@@ -101,8 +101,9 @@ pub enum Error {
 const ZEROS: [u8; BLOCK_SIZE] = [0; BLOCK_SIZE];
 const ROOT_LABEL: &[u8; 13] = b"ONBF-MERKLE-1";
 
-/// `h0[i]`. `block` is at most 4096 bytes; it is zero-padded to a full block.
-fn leaf_hash(index: u64, block: &[u8]) -> [u8; HASH_SIZE] {
+/// The hash of data block `index`, `h0[i]`: what [`root_and_leaves`] writes for it. `block` is at
+/// most 4096 bytes, and it is hashed as if zeros followed it to the end of a full block.
+pub fn leaf_hash(index: u64, block: &[u8]) -> [u8; HASH_SIZE] {
     let mut h = Sha256::new();
     h.update(&[0x00]);
     h.update(&index.to_le_bytes());

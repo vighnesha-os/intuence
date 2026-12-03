@@ -99,6 +99,8 @@ fn the_leaves_are_the_lowest_level_of_the_stored_tree() {
             h.update(&(i as u64).to_le_bytes());
             h.update(&padded[i * BLOCK_SIZE..(i + 1) * BLOCK_SIZE]);
             assert_eq!(*leaf, h.finalize(), "size {n}, block {i}");
+            let block = &padded[i * BLOCK_SIZE..(i + 1) * BLOCK_SIZE];
+            assert_eq!(leaf_hash(i as u64, block), *leaf, "size {n}, block {i}");
         }
         // One bit in the first leaf or the last, and another size, each give another root.
         for at in [0, leaves.len() - 1] {

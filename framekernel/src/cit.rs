@@ -8,8 +8,10 @@
 //! What the loader says of an image is trusted, and its shape is checked all the same: in
 //! `origin_boot_info::check_cit_roots`, before anything the entry names is read, and here, where the
 //! root is computed again from the page hashes. So a root the table holds is the root of the hashes
-//! it holds, and pages are checked against those. An entry that fails either is refused, and so
-//! is one whose memory the kernel has not kept; the boot goes on without it.
+//! it holds, and pages are checked against those: each of them when a program's image is sealed
+//! (ADR-0005 K6), and here the first and the last, so that the image is known to lie where the entry
+//! says, at both ends. An entry that fails any of it is refused, and so is one whose memory the
+//! kernel has not kept; the boot goes on without it.
 
 use core::fmt;
 
@@ -46,7 +48,10 @@ pub enum Refusal {
     Shape(CitRootError),
     /// The entry's root is not the root of its page hashes.
     Root,
-    /// A page of the image or of its hashes is free, so anything may be in it.
+    /// The image's page with this number is not what its hash says.
+    Page(u64),
+    /// The kernel does not keep the image's pages or those of its hashes, so anything may be in
+    /// them.
     NotKept,
 }
 
@@ -55,20 +60,36 @@ impl fmt::Display for Refusal {
         match self {
             Self::Shape(error) => write!(f, "{error}"),
             Self::Root => f.write_str("its root is not that of its page hashes"),
+            Self::Page(at) => write!(f, "page {at} is not what its hash says"),
             Self::NotKept => f.write_str("its memory was not kept"),
         }
     }
 }
 
 impl Listed {
-    /// Takes `entry`, whose shape has been checked, if its root is the root of `page_hashes`.
+    /// Takes `entry`, whose shape has been checked, if its root is the root of `page_hashes` and
+    /// the first and the last of `pages`, the image's, are the ones their hashes say.
     ///
     /// # Errors
     ///
-    /// [`Refusal::Root`].
-    pub fn check(entry: &CitRoot, page_hashes: &'static [[u8; 32]]) -> Result<Self, Refusal> {
+    /// [`Refusal::Root`] or [`Refusal::Page`].
+    pub fn check(
+        entry: &CitRoot,
+        pages: &[u8],
+        page_hashes: &'static [[u8; 32]],
+    ) -> Result<Self, Refusal> {
         if onbf_merkle::root_of_leaves(entry.image_len, page_hashes) != Ok(entry.root) {
             return Err(Refusal::Root);
+        }
+        for at in [0, page_hashes.len().saturating_sub(1)] {
+            let page = pages.chunks(onbf_merkle::BLOCK_SIZE).nth(at);
+            let at_u64 = at as u64;
+            let right = page
+                .zip(page_hashes.get(at))
+                .is_some_and(|(page, hash)| onbf_merkle::leaf_hash(at_u64, page) == *hash);
+            if !right {
+                return Err(Refusal::Page(at_u64));
+            }
         }
         Ok(Self {
             root: entry.root,
@@ -133,9 +154,7 @@ impl Cit {
 /// The entry of `image`, if its memory is the kernel's to keep and its root is right.
 #[cfg(target_os = "none")]
 fn list(image: VerifiedImage) -> Result<Listed, Refusal> {
-    let kept = |(base, pages): (u64, u64)| {
-        (0..pages).all(|i| !crate::memory::is_frame_free(PhysAddr::new(base + i * PAGE)))
-    };
+    let kept = |(base, pages)| crate::memory::is_run_kept(PhysAddr::new(base), pages);
     if !image
         .entry
         .memory()
@@ -143,7 +162,7 @@ fn list(image: VerifiedImage) -> Result<Listed, Refusal> {
     {
         return Err(Refusal::NotKept);
     }
-    Listed::check(image.entry, image.page_hashes)
+    Listed::check(image.entry, image.pages, image.page_hashes)
 }
 
 /// Set once, by [`start`].
@@ -199,9 +218,11 @@ pub fn start(com1: &mut dyn Write, data: &BootData) {
 mod tests {
     use super::*;
 
-    /// An entry for `content`, with its page hashes.
-    fn verified(content: &[u8]) -> (CitRoot, &'static [[u8; 32]]) {
+    /// An entry for `content`, with its whole pages and its page hashes.
+    fn verified(content: &[u8]) -> (CitRoot, std::vec::Vec<u8>, &'static [[u8; 32]]) {
         let hashes = std::vec![[0u8; 32]; content.len().div_ceil(4096)].leak();
+        let mut pages = content.to_vec();
+        pages.resize(hashes.len() * 4096, 0);
         let root = onbf_merkle::root_and_leaves(content, hashes).unwrap();
         let entry = CitRoot {
             root,
@@ -215,15 +236,15 @@ mod tests {
             execute_len: 0x3000,
             reserved_tail: 0,
         };
-        (entry, hashes)
+        (entry, pages, hashes)
     }
 
     #[test]
     fn an_image_is_listed_with_its_hashes() {
         let content: std::vec::Vec<u8> = (0..700_001u32).map(|i| (i % 251) as u8).collect();
-        let (entry, hashes) = verified(&content);
+        let (entry, pages, hashes) = verified(&content);
         assert!(hashes.len() > 128, "the tree has two levels");
-        let listed = Listed::check(&entry, hashes).unwrap();
+        let listed = Listed::check(&entry, &pages, hashes).unwrap();
         assert_eq!(listed.root, onbf_merkle::root(&content).unwrap());
         assert_eq!((listed.len, listed.execute), (700_001, (2, 3)));
         assert_eq!(listed.page_hashes, hashes);
@@ -245,20 +266,58 @@ mod tests {
     #[test]
     fn a_root_that_is_not_its_hashes_is_refused() {
         let content = [0x5A; 3 * 4096 + 7];
-        let (entry, hashes) = verified(&content);
-        assert!(Listed::check(&entry, hashes).is_ok());
+        let (entry, pages, hashes) = verified(&content);
+        let check = |entry: &CitRoot, hashes| Listed::check(entry, &pages, hashes);
+        assert!(check(&entry, hashes).is_ok());
 
         let mut other = entry;
         other.root[31] ^= 1;
-        assert_eq!(Listed::check(&other, hashes), Err(Refusal::Root));
+        assert_eq!(check(&other, hashes), Err(Refusal::Root));
         for at in 0..hashes.len() {
             let changed = hashes.to_vec().leak();
             changed[at][0] ^= 0x80;
-            assert_eq!(Listed::check(&entry, changed), Err(Refusal::Root), "{at}");
+            assert_eq!(check(&entry, changed), Err(Refusal::Root), "{at}");
         }
-        assert_eq!(Listed::check(&entry, &hashes[1..]), Err(Refusal::Root));
+        assert_eq!(check(&entry, &hashes[1..]), Err(Refusal::Root));
         other = entry;
         other.image_len += 1;
-        assert_eq!(Listed::check(&other, hashes), Err(Refusal::Root));
+        assert_eq!(check(&other, hashes), Err(Refusal::Root));
+    }
+
+    /// An image that is not where the entry says is refused: one changed byte in its first page, one
+    /// in its last, one after the file's end, and an image a page off. A page between the ends is
+    /// checked when the image is sealed, and not here.
+    #[test]
+    fn an_image_that_is_not_there_is_refused() {
+        let content: std::vec::Vec<u8> = (0..3 * 4096 + 7u32).map(|i| (i % 251) as u8).collect();
+        let (entry, pages, hashes) = verified(&content);
+        for (at, found) in [
+            (0, Err(Refusal::Page(0))),
+            (4095, Err(Refusal::Page(0))),
+            (3 * 4096, Err(Refusal::Page(3))),
+            (content.len(), Err(Refusal::Page(3))),
+            (4 * 4096 - 1, Err(Refusal::Page(3))),
+            (4096, Listed::check(&entry, &pages, hashes)),
+        ] {
+            let mut changed = pages.clone();
+            changed[at] ^= 1;
+            assert_eq!(Listed::check(&entry, &changed, hashes), found, "{at}");
+        }
+        assert!(Listed::check(&entry, &pages, hashes).is_ok());
+        assert_eq!(
+            Listed::check(&entry, &pages[4096..], hashes),
+            Err(Refusal::Page(0))
+        );
+        assert_eq!(
+            Listed::check(&entry, &pages[..3 * 4096], hashes),
+            Err(Refusal::Page(3))
+        );
+        // The only page of a small image is both its first and its last.
+        let (entry, pages, hashes) = verified(b"one page");
+        assert!(Listed::check(&entry, &pages, hashes).is_ok());
+        assert_eq!(
+            Listed::check(&entry, &[0; 4096], hashes),
+            Err(Refusal::Page(0))
+        );
     }
 }

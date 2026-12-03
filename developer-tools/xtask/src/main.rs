@@ -168,7 +168,7 @@ commands:
               measurement's (part of check)
   stack-depth how deep the loader's stack goes before ExitBootServices, under QEMU (TASKS
               item 127): the 128 KiB UEFI promises painted at entry and scanned after each of
-              six phases, in a measurement build of the normal and the bench loader into
+              seven phases, in a measurement build of the normal and the bench loader into
               target/stack-measure (never signed, never rented), three scenarios three boots
               each, and the longest chain of the loader's own frames its disassembly allows.
               On demand: not part of check or boot-matrix
@@ -8557,7 +8557,11 @@ fn qemu_command(s: &Staged, settings: &Settings) -> Result<Command> {
 
 /// Every boot `boot-test` runs on the machine `settings` describe, with the kernel image each
 /// one boots.
-fn boot_test_scenarios(unsigned: &Path, settings: &Settings) -> Result<Vec<(Scenario, Vec<u8>)>> {
+fn boot_test_scenarios(
+    unsigned: &Path,
+    settings: &Settings,
+    programs: bool,
+) -> Result<Vec<(Scenario, Vec<u8>)>> {
     let krn = read_file(unsigned)?;
     let (trusted, untrusted) = test_keys()?;
     let signed = sign_kernel(unsigned, &trusted, "KERNEL.signed.ONBF")?;
@@ -8565,7 +8569,6 @@ fn boot_test_scenarios(unsigned: &Path, settings: &Settings) -> Result<Vec<(Scen
     let (statement_digest, ed25519, mldsa) = signature_fields(&signed)?;
     use Loader::{Developer, Verifying};
     let refuse = refusal_scenario;
-    let programs = first_program::scenarios(&krn, &signed)?;
     let mut scenarios = vec![
         // The real boot: developer mode off, a signed kernel, every kernel proof.
         (boot_scenario(settings), signed.clone()),
@@ -8590,7 +8593,7 @@ fn boot_test_scenarios(unsigned: &Path, settings: &Settings) -> Result<Vec<(Scen
                 "unsigned image: a signature by an origin-kernel key is required outside developer mode",
                 &[],
             ),
-            krn,
+            krn.clone(),
         ),
         (
             refuse(
@@ -8650,7 +8653,9 @@ fn boot_test_scenarios(unsigned: &Path, settings: &Settings) -> Result<Vec<(Scen
         ),
     ];
     // The first program's image: what the loader does not take, and a boot without it.
-    scenarios.extend(programs);
+    if programs {
+        scenarios.extend(first_program::scenarios(&krn, &signed)?);
+    }
     Ok(scenarios)
 }
 
@@ -8660,7 +8665,9 @@ fn boot_test_scenarios(unsigned: &Path, settings: &Settings) -> Result<Vec<(Scen
 /// evidence names (TASKS item 165).
 fn boot_test(settings: &Settings, machine_line: Option<&str>) -> Result {
     let krn_path = pack_kernel(&build_kernel()?)?;
-    let scenarios = boot_test_scenarios(&krn_path, settings)?;
+    // The boots of a program file that is wrong are `boot-test`'s own (TASKS item 245): they ask
+    // nothing of the machine, so `boot-matrix` does not repeat them on each of its own.
+    let scenarios = boot_test_scenarios(&krn_path, settings, machine_line.is_none())?;
     let chosen = select_scenarios(&scenarios, &settings.only)?;
     for (scenario, kernel) in &chosen {
         run_scenario(scenario, kernel, settings, machine_line)?;

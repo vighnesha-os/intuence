@@ -19,7 +19,7 @@ mod cit;
 
 pub use cit::{
     CitArrayError, CitRoot, CitRootError, CitRootKind, MAX_CIT_ROOTS, MAX_PROGRAM_IMAGE,
-    PAGE_HASH_LEN, Pages, check_cit_roots, cit_root_array,
+    PAGE_HASH_LEN, Pages, check_cit_roots, cit_root_array, own_memory,
 };
 
 /// `"ORIGBOOT"` as a little-endian `u64`.

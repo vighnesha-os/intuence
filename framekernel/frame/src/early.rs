@@ -70,6 +70,8 @@ static RELOCATION_PROBE: &[u8; 8] = &RELOCATION_TARGET;
 pub struct VerifiedImage {
     /// The loader's entry.
     pub entry: &'static CitRoot,
+    /// The image's pages, whole: the file, and zeros from its end to its last page's end.
+    pub pages: &'static [u8],
     /// The hash of each of the image's pages, in page order.
     pub page_hashes: &'static [[u8; 32]],
 }
@@ -262,21 +264,39 @@ fn read_verified_images(
     // map. The entry contract makes it readable and unchanging, and `CitRoot` has only integer
     // fields, so every bit pattern is a valid value.
     let roots = unsafe { slice::from_raw_parts(first, count.min(MAX_CIT_ROOTS)) };
-    // What lies in loader data too and is not the loader's to give: the page tables this kernel
-    // still runs on, whose root alone is known, and the frames the other processors start from,
-    // which the kernel writes.
-    let taken = [(info.page_table_root, 1), (TRAMPOLINE, 2)];
+    // What is not the loader's to give: what this kernel runs on, and the frames the other
+    // processors start from, which it writes. Of the loader's page tables the root alone is known.
+    let mut taken = [(TRAMPOLINE, 2); 9];
+    for (slot, own) in taken
+        .iter_mut()
+        .zip(origin_boot_info::own_memory(info, info_addr))
+    {
+        *slot = own;
+    }
     let refused = origin_boot_info::check_cit_roots(roots, regions, &taken);
     for ((slot, entry), refused) in images.iter_mut().zip(roots).zip(refused) {
         *slot = Some(match refused {
             Some(why) => Err(why),
             None => Ok(VerifiedImage {
                 entry,
+                pages: image_pages(entry),
                 page_hashes: page_hashes(entry),
             }),
         });
     }
     Ok(images)
+}
+
+/// The pages of the image of an entry that [`origin_boot_info::check_cit_roots`] accepted.
+fn image_pages(entry: &CitRoot) -> &'static [u8] {
+    let first = ptr::with_exposed_provenance::<u8>(phys::to_virt(entry.image) as usize);
+    let len = usize::try_from(entry.page_hash_count.saturating_mul(PAGE)).unwrap_or(0);
+    // SAFETY: the check found the image at a page's start, not at address 0, with as many pages as
+    // it has hashes (at most 4096, so 16 MiB), all inside one region of kind `LoaderReclaimable`,
+    // so inside the direct map and clear of the kernel's image, its stack and the boot info. The
+    // entry contract makes them readable and unchanging, and `BootData::kept` keeps their frames
+    // from ever being handed out. A byte has no alignment and no invalid value.
+    unsafe { slice::from_raw_parts(first, len) }
 }
 
 /// The page hashes of an entry that [`origin_boot_info::check_cit_roots`] accepted.

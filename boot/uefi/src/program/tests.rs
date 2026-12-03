@@ -411,6 +411,10 @@ fn a_manifest_that_is_wrong_is_refused() {
         refusal(&program.signed()),
         ProgramError::Manifest(ManifestError::UnsupportedSchema(2))
     );
+    assert_eq!(
+        said(&program.signed()),
+        "not supported: UnsupportedSchema(2)"
+    );
     // Against the image: the entry point is in the data.
     program = good();
     program.manifest.insert(5, Unsigned(0x1010));

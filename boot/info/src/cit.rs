@@ -6,7 +6,9 @@
 
 use core::fmt;
 
-use crate::{BOOT_SECRET_LEN, BootInfo, MemoryRegion, RegionKind, clear_of_arrays, inside};
+use crate::{
+    BOOT_SECRET_LEN, BootInfo, KernelSegment, MemoryRegion, RegionKind, clear_of_arrays, inside,
+};
 
 const PAGE: u64 = 4096;
 
@@ -146,6 +148,47 @@ fn share_a_page(a: Pages, b: Pages) -> bool {
     a.0 < end(b) && b.0 < end(a)
 }
 
+/// The memory the kernel runs on, as the header says where it is: the kernel's image; its stack,
+/// with the guard page below it; the header itself, at physical address `info_addr`, with the
+/// region, segment and entry arrays; the secret area; and the root of the page tables. Each is every
+/// page it touches, and of no pages if the header names none. The kernel hands these to
+/// [`check_cit_roots`] with what it knows beside them.
+pub fn own_memory(info: &BootInfo, info_addr: u64) -> [Pages; 8] {
+    let touched = |base: u64, len: u64| {
+        let first = base / PAGE;
+        let end = base.saturating_add(len).div_ceil(PAGE);
+        (first * PAGE, if len == 0 { 0 } else { end - first })
+    };
+    let array = |base: u64, count: u64, entry: usize| {
+        touched(
+            base,
+            count.saturating_mul(u64::try_from(entry).unwrap_or(u64::MAX)),
+        )
+    };
+    let secret = if info.boot_seed == 0 {
+        0
+    } else {
+        BOOT_SECRET_LEN
+    };
+    [
+        touched(info.kernel_base, info.kernel_span),
+        touched(
+            info.stack_base.saturating_sub(PAGE),
+            info.stack_size.saturating_add(PAGE),
+        ),
+        touched(info_addr, size_of::<BootInfo>() as u64),
+        array(info.regions, info.region_count, size_of::<MemoryRegion>()),
+        array(
+            info.kernel_segments,
+            info.kernel_segment_count,
+            size_of::<KernelSegment>(),
+        ),
+        array(info.cit_roots, info.cit_root_count, size_of::<CitRoot>()),
+        touched(info.boot_seed, secret),
+        touched(info.page_table_root, PAGE),
+    ]
+}
+
 impl CitRoot {
     /// The pages that hold the image and those that hold its page hashes: what must stay as the
     /// loader left it. `None` for an entry [`check_cit_roots`] refuses for its addresses.
@@ -198,8 +241,8 @@ impl CitRoot {
 
 /// Checks the entries at [`BootInfo::cit_roots`], in order: the answer at an entry's position is
 /// why it is refused, or `None` if the kernel may use it. `taken` is the memory the kernel keeps
-/// for something else, such as the page tables it runs on. An entry is compared with those before
-/// it that were not refused. Entries after the first [`MAX_CIT_ROOTS`] are not looked at: the array
+/// for something else: [`own_memory`], and what else it knows of. An entry is compared with those
+/// before it that were not refused. Entries after the first [`MAX_CIT_ROOTS`] are not looked at: the array
 /// is [`cit_root_array`]'s, which has no more.
 pub fn check_cit_roots(
     roots: &[CitRoot],
@@ -509,6 +552,69 @@ mod tests {
             let found = check_cit_roots(&[entry(), other], &regions(), &[]);
             assert_eq!(found[..2], [None, overlap], "{image:#x} {page_hashes:#x}");
         }
+    }
+
+    /// The good entry is refused as soon as any one thing the kernel runs on lies in its memory,
+    /// whatever the memory map says of it.
+    #[test]
+    fn nothing_the_kernel_runs_on_is_an_images_memory() {
+        /// Puts one thing into the image's pages, or takes everything out of them.
+        type Place = fn(&mut BootInfo, &mut u64);
+        let last = LOADER + 5 * PAGE;
+        let clear = BootInfo {
+            cit_roots: 0x8_0300,
+            cit_root_count: 1,
+            boot_seed: 0x8_1800,
+            ..crate::tests::sample()
+        };
+        let found = |place: Place| {
+            let (mut info, mut info_addr) = (clear, 0x8_0000);
+            place(&mut info, &mut info_addr);
+            check_cit_roots(&[entry()], &regions(), &own_memory(&info, info_addr))[0]
+        };
+        assert_eq!(found(|_, _| {}), None);
+        let cases: [(&str, Place); 10] = [
+            ("the kernel's image", |info, _| {
+                info.kernel_base = LOADER - 0x2000;
+                info.kernel_span = 0x2001;
+            }),
+            ("its stack", |info, _| {
+                info.stack_base = LOADER - 0x2000;
+                info.stack_size = 0x3000;
+            }),
+            ("the stack's guard page", |info, _| {
+                info.stack_base = LOADER + 6 * PAGE;
+                info.stack_size = PAGE;
+            }),
+            ("the header", |_, info_addr| *info_addr = LOADER - 8),
+            ("the regions", |info, _| info.regions = LOADER - 8),
+            ("the segments", |info, _| info.kernel_segments = LOADER - 8),
+            ("the entries", |info, _| info.cit_roots = LOADER - 8),
+            ("the secret area", |info, _| info.boot_seed = LOADER - 8),
+            ("the page tables", |info, _| info.page_table_root = LOADER),
+            ("the page tables, in the hashes", |info, _| {
+                info.page_table_root = LOADER + 0x8000;
+            }),
+        ];
+        for (name, place) in cases {
+            assert_eq!(found(place), Some(CitRootError::Overlap), "{name}");
+        }
+        // Right beside the image, and nothing at all.
+        assert_eq!(found(|info, _| info.page_table_root = LOADER - PAGE), None);
+        let mut beside = clear;
+        beside.page_table_root = last + PAGE;
+        beside.boot_seed = 0;
+        let runs = own_memory(&beside, 0x8_0000);
+        assert_eq!(check_cit_roots(&[entry()], &regions(), &runs)[0], None);
+        assert_eq!(runs[6], (0, 0), "there is no secret area");
+        // A length that overflows takes everything above it.
+        beside.kernel_base = 0x1000;
+        beside.kernel_span = u64::MAX;
+        let runs = own_memory(&beside, 0x8_0000);
+        assert_eq!(
+            check_cit_roots(&[entry()], &regions(), &runs)[0],
+            Some(CitRootError::Overlap)
+        );
     }
 
     #[test]

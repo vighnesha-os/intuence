@@ -605,7 +605,8 @@ fn sign(
 ) -> Result<Vec<u8>, SignError> {
     let parsed = parse_unsigned(image)?;
     (purpose.verify_image)(image).map_err(SignError::Input)?;
-    let signed = seal(purpose.claim, image, &parsed, signer, id, options)?;
+    let keys = signer.public_keys();
+    let signed = seal(purpose.claim, image, &parsed, signer, keys, id, options)?;
     self_check(purpose, &signed, signer.public_keys()).map_err(SignError::SelfCheck)?;
     Ok(signed)
 }
@@ -631,10 +632,11 @@ fn seal(
     image: &[u8],
     parsed: &Image<'_>,
     signer: &dyn Signer,
+    keys: &PublicKeys,
     id: &str,
     options: &SignOptions,
 ) -> Result<Vec<u8>, SignError> {
-    let key = key_id(&signer.public_keys().as_public_key());
+    let key = key_id(&keys.as_public_key());
     let statement = statement(
         claim,
         &parsed.header().content_digest,
@@ -681,9 +683,10 @@ const TEST_ONLY_KEYS: [(&[u8; 32], &[u8]); 2] = [
 /// or a kernel in the program's, with good signatures by a key the loader trusts in that role
 /// (ADR-0002 Amendment 8, F2).
 ///
-/// It signs with the two TEST-ONLY keys of `boot/uefi/trust` and with no other, so it can make no
-/// image that a loader without them accepts. It is behind the feature `refused-images`, which is off
-/// by default and which no command of `onbf-pack` needs.
+/// It signs with the two TEST-ONLY keys of `boot/uefi/trust` and with no other, and the entry it
+/// writes names the key it checked, so it can make no image that a loader without them accepts. A
+/// good image comes out good: the loader's own tests make theirs with it too. It is behind the
+/// feature `refused-images`, which is off by default and which no command of `onbf-pack` needs.
 ///
 /// # Errors
 ///
@@ -713,6 +716,7 @@ pub fn sign_to_be_refused(
         image,
         &parsed,
         signer,
+        keys,
         "origin.test.refused",
         options,
     )

@@ -15,6 +15,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use onbf_format::signature::Role;
+use onbf_format::{Image, ParseOptions};
 use onbf_pack::exe::{self, ExeOptions, Stack};
 use onbf_pack::sign::{sign_program, sign_to_be_refused};
 use onbf_pack::{HostKey, SignOptions, Signer as _};
@@ -190,10 +191,25 @@ fn executable(image: &[u8]) -> Result<(u64, u64)> {
         .map_err(|e| format!("the first program's image: {e}"))
 }
 
+/// Which section of the file holds the range that may be mapped executable.
+fn code_section(image: &[u8]) -> Result<u16> {
+    let (start, _) = executable(image)?;
+    Image::parse(image, ParseOptions::default())
+        .map_err(|e| format!("the first program's image: {e:?}"))?
+        .sections()
+        .find(|s| s.entry.file_offset == start)
+        .map(|s| s.index)
+        .ok_or_else(|| "the first program's image has no code".to_string())
+}
+
 /// The loader's refusals of a program, each with the kernel the boot goes on to: the table is empty
 /// and the boot steps behind it ran. Then the two of a kernel that is no kernel. `unsigned` is the
 /// kernel image without a signature, and `signed` with a good one.
 pub(crate) fn scenarios(unsigned: &[u8], signed: &[u8]) -> Result<Vec<(Scenario, Vec<u8>)>> {
+    let damaged = format!(
+        "section {} does not match its digest",
+        code_section(&images()?.signed)?
+    );
     let boots: [(&'static str, crate::QemuArgs, &str); 6] = [
         ("no program file", absent, "absent"),
         (
@@ -216,7 +232,7 @@ pub(crate) fn scenarios(unsigned: &[u8], signed: &[u8]) -> Result<Vec<(Scenario,
             in_the_kernels_role,
             "wrong role: the signature's role (Kernel) is not origin-boot-program",
         ),
-        ("changed program", changed, "section "),
+        ("changed program", changed, &damaged),
     ];
     let mut all: Vec<_> = boots
         .into_iter()
