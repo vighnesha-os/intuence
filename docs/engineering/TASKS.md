@@ -1245,7 +1245,18 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 252. **The developer alpha's plan, on one page (the Founder session's goal of 2026-12-03, under item 440). Numbered by the coordinating session on 2026-12-03; the CTO session.**
     - **What:** `docs/ALPHA_PLAN.md`: the alpha's five promises against what is on `main` and in batch 15, what is missing, and the fewest tasks that close it.
     - **What it found:** a console a tester can type into is not a small task, so the plan names a smaller true promise. No promise needs the signed program. Which key the download is signed with needs a decision before it is published.
-    - **Not in it:** numbers for the three tasks it proposes, and any build or boot.
+    - **The tasks it names:** items 253 and 255 to 257. Nothing was built or booted for the page.
+
+255. **The alpha's first and last page, in plain words (`docs/ALPHA_PLAN.md`; ADR-0013). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 253.**
+    - **What:** the first page gives the limits. The last gives what ran, what failed and why, the storage and network results, and where the log is; it stays on the screen.
+    - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. That change goes to the Founder session as text first.
+
+256. **Two example programs in Rust, written to be read (`docs/ALPHA_PLAN.md`; CLAUDE.md §48, §71). Numbered by the coordinating session on 2026-12-03; lane D, after TASKS item 241, or lane B if the clean room forbids it.**
+    - **What:** in one, a program breaks a memory rule and is ended while another goes on. In the other, two programs exchange messages. The kernel carries them as it carries `tests/kernel/first-program`, and they reach it through `origin.core` alone.
+    - **First:** a contract, which checks that no new kernel call is needed.
+
+257. **The tester's page (`docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-03; the CTO session, after TASKS items 253, 255 and 256, against the finished package.**
+    - **What:** what a tester needs, the steps, the configurations CI ran, the known limits, and how to report a fault. Documents only.
 
 ## Waiting on the owner
 
