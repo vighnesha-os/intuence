@@ -10,7 +10,6 @@
 
 use core::fmt::Write;
 use core::panic::PanicInfo;
-use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::bootproof::{Proof, Tally};
 use origin_boot_info::{BootInfo, SEGMENT_EXECUTE, SEGMENT_WRITE};
@@ -27,9 +26,6 @@ use crate::{
 
 /// I/O port base of COM1 on PC-compatible platforms.
 pub(crate) const COM1_BASE: u16 = 0x3F8;
-
-/// Set by the first panic. A panic while reporting a panic only halts.
-static PANICKING: AtomicBool = AtomicBool::new(false);
 
 /// The kernel's Rust entry: `_start` jumps here with RBP zero, the stack aligned, and the
 /// loader's boot-info pointer as the [`Entry`] in RDI.
@@ -2324,11 +2320,9 @@ fn panic(info: &PanicInfo) -> ! {
     // Nothing else runs on this processor from here to the halt, and nothing on any other: what is
     // printed below is the last thing said, whole, and what it is about stays as it was.
     cpu::without_interrupts(|| {
+        // A panic inside this report comes here again, and halts here.
         crate::last_report::begin();
-        // A panic inside this report halts and says no more.
-        if !PANICKING.swap(true, Ordering::AcqRel) {
-            report_panic(info);
-        }
+        report_panic(info);
         halt()
     })
 }

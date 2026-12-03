@@ -1,7 +1,8 @@
 //! TASKS items 239 and 242 (ADR-0021 G1 (b); owner item 450): `cargo xtask boot-panic`, boots of their own
 //! in which the kernel panics while other processors go on. Each passes only if the whole report is the
 //! last thing on the UART, and on the screen undisturbed, two seconds later: a report that is missing
-//! fails as one that was drawn over does.
+//! fails as one that was drawn over does. Five boots of the one image, each on a plain machine whose
+//! processors this command sets ([`MACHINES`]), make up its cases, listed below.
 //!
 //! The build is the kernel with one more flag, `--cfg origin_panic_boot` ([`CFG`]), given by
 //! `toolchain::panic_boot_config` alone, into `target/panic-boot` ([`target`]). It is held apart from
@@ -9,18 +10,21 @@
 //! it shares): its text, "panic boot" ([`MARKER`]), by F2 (`reproducible::gate`), which [`build`] shows
 //! can see it, and its flag's name, with the one function that gives it, by F1 (`bench::gate`).
 //!
-//! Three boots of the one image, each on a plain machine whose processors this command sets
-//! ([`MACHINES`]):
+//! What each case shows:
 //!
 //! - **four:** a program has the display and draws on CPU 1, CPU 2 is halted with interrupts off and
 //!   CPU 3 prints without pause, so the report must say it stopped three;
 //! - **three:** the console has the screen, CPU 1 prints without pause and CPU 2 panics at the moment the
 //!   boot processor does, so one report of the two must follow, and say it stopped two;
 //! - **one:** there is no other processor to stop, and the program is merely off the processor the
-//!   kernel panics on.
+//!   kernel panics on;
+//! - **five:** the console has the screen, CPU 1 prints without pause, and CPU 2 and CPU 4 never answer:
+//!   the report must say so of both, by number, and go on;
+//! - **two:** CPU 1 panics, and the code of its message overflows its stack: the report must end where it
+//!   was, with no second one after it.
 //!
-//! In the first two the display's way back from a processor that answers nothing comes before
-//! (`ipc_proof::display::unreached`). `boot-matrix` runs all three.
+//! With three processors or more, the display's way back from a processor that answers nothing comes
+//! before (`ipc_proof::display::unreached`). `boot-matrix` runs all five.
 
 use std::time::{Duration, Instant};
 
@@ -43,6 +47,10 @@ pub(crate) const FILES: &[(&str, &str)] = &[
     ("framekernel/src/kernel.rs", "the call"),
     ("framekernel/src/panic_boot.rs", "the panic"),
     (
+        "framekernel/frame/src/stop.rs",
+        "the processors that stay in an NMI's handler, where no other reaches them",
+    ),
+    (
         "framekernel/src/ipc_proof/display.rs",
         "the declaration of its part on the display's way back",
     ),
@@ -63,8 +71,8 @@ pub(crate) const CONFIG_FILES: &[(&str, &str)] = &[
     ("developer-tools/xtask/src/panic_boot.rs", "its one caller"),
 ];
 
-/// The processor counts of the three boots, each of which the kernel makes another case of.
-const MACHINES: [u32; 3] = [4, 3, 1];
+/// The processor counts of the boots, each of which the kernel makes another case of.
+const MACHINES: [u32; 5] = [4, 3, 1, 5, 2];
 
 /// The start of the kernel's lines in this build.
 const LINE: &str = "origin-kernel: panic boot";
@@ -88,7 +96,7 @@ pub(crate) fn target() -> std::path::PathBuf {
     crate::target_dir().join("panic-boot")
 }
 
-/// `cargo xtask boot-panic`: Clippy on the build, the build, and the three boots, with how
+/// `cargo xtask boot-panic`: Clippy on the build, the build, and the five boots, with how
 /// long each took. `ORIGIN_BOOT_TEST_ONLY` picks boots by label, as for `boot-bench`.
 pub(crate) fn boot(base: &Settings) -> Result {
     let started = Instant::now();
@@ -126,7 +134,7 @@ pub(crate) fn boot(base: &Settings) -> Result {
         ));
     }
     println!(
-        "xtask: boot-panic passed ({} of {} boots: in each the kernel panicked, with a program drawing on the screen or a second processor panicking too, and one report was the last thing on the UART and, {} s later, the last on the screen) in {} s: the build {built} s; {}",
+        "xtask: boot-panic passed ({} of {} boots: in each the kernel panicked, with a program drawing on the screen, a second processor panicking too, two that never answered or a report that failed in its turn, and one report was the last thing on the UART and, {} s later, the last on the screen) in {} s: the build {built} s; {}",
         times.len(),
         all.len(),
         QUIET.as_secs(),
@@ -141,7 +149,9 @@ pub(crate) fn boot(base: &Settings) -> Result {
 fn label(cpus: u32) -> &'static str {
     match cpus {
         1 => "panic with the display lent on 1 processor",
+        2 => "panic whose report fails on one of 2 processors",
         3 => "panic on two of 3 processors at once",
+        5 => "panic while two of 5 processors never answer",
         _ => "panic with the display lent on 4 processors",
     }
 }
@@ -189,14 +199,39 @@ fn first_line(cpus: u32) -> String {
         3 => format!(
             "{LINE} (TASKS item 242): the console has the screen; CPU 1 of 3 prints without pause; CPU 2 panics at the moment the boot processor does"
         ),
+        5 => format!(
+            "{LINE} (TASKS item 242): the console has the screen; CPU 1 of 5 prints without pause; CPU 2 and CPU 4 never answer; the boot processor panics"
+        ),
+        2 => format!(
+            "{LINE} (TASKS item 242): the console has the screen; CPU 1 of 2 panics, and the code of its message overflows its stack"
+        ),
         _ => lent(1, 1, 1),
     }
 }
 
 /// The line that says what became of the other processors.
 fn stopped_line(cpus: u32) -> String {
-    let begins = if cpus == 3 { STOPPED } else { SCREEN_SEIZED };
+    let begins = if lent(cpus) { SCREEN_SEIZED } else { STOPPED };
+    if cpus == 5 {
+        return format!(
+            "{begins}2 of 4 other processors did not answer and may still run: CPU 2, CPU 4"
+        );
+    }
     format!("{begins}{} other processors stopped", cpus - 1)
+}
+
+/// Whether a program has the display when the kernel panics.
+fn lent(cpus: u32) -> bool {
+    matches!(cpus, 1 | 4)
+}
+
+/// Which processor prints without pause, if one does.
+fn printer(cpus: u32) -> Option<u32> {
+    match cpus {
+        3 | 5 => Some(1),
+        4 => Some(3),
+        _ => None,
+    }
 }
 
 /// The lines the boot must print, in order.
@@ -223,8 +258,11 @@ fn markers(cpus: u32) -> Vec<String> {
         stopped_line(cpus) + "\n",
         "origin-kernel: panic: ".into(),
         PANIC.into(),
-        "origin-kernel: backtrace: ".into(),
     ]);
+    // The report of two processors' boot fails in its turn, after its message.
+    if cpus != 2 {
+        lines.push("origin-kernel: backtrace: ".into());
+    }
     lines
 }
 
@@ -248,35 +286,40 @@ fn check_text(serial: &str) -> Result {
         .ok_or("no first line of the panic boot's case")?;
     let first = serial.find(&first_line(cpus)).unwrap_or(0);
     let after = &serial[first..];
-    let printer = format!("{LINE}: CPU {}{PRINTS}", if cpus == 3 { 1 } else { 3 });
+    let printer = printer(cpus).map(|cpu| format!("{LINE}: CPU {cpu}{PRINTS}"));
     let lines: Vec<&str> = after
         .lines()
         .skip(1)
-        .skip_while(|line| cpus > 1 && line.starts_with(&printer))
+        .skip_while(|line| printer.as_ref().is_some_and(|p| line.starts_with(p)))
         .collect();
-    let [stopped, panic, message, backtrace] = lines[..] else {
+    let (stopped, report) = lines
+        .split_first()
+        .ok_or("nothing follows the case's line")?;
+    let expected = [
+        ("origin-kernel: panic: ", "the panic"),
+        (PANIC, "what it panics with"),
+        ("origin-kernel: backtrace: ", "the backtrace"),
+    ];
+    let expected = &expected[..if cpus == 2 { 2 } else { 3 }];
+    if report.len() != expected.len() {
         return Err(format!(
-            "{} lines follow where the line about the other processors, the panic's two and the backtrace are all there may be: {:?}",
+            "{} lines follow where the line about the other processors and the {} of the report are all there may be: {:?}",
             lines.len(),
+            expected.len(),
             &lines[..lines.len().min(8)]
         ));
-    };
+    }
     let wanted = stopped_line(cpus);
-    if stopped != wanted {
+    if *stopped != wanted {
         return Err(format!("{stopped:?} stands where {wanted:?} must be"));
     }
-    let expected = [
-        (panic, "origin-kernel: panic: ", "the panic"),
-        (message, PANIC, "what it panics with"),
-        (backtrace, "origin-kernel: backtrace: ", "the backtrace"),
-    ];
-    for (line, begins, what) in expected {
+    for (line, (begins, what)) in report.iter().zip(expected) {
         if !line.starts_with(begins) {
             return Err(format!("{line:?} stands where {what} must be"));
         }
     }
     let start = screen_start(serial)?;
-    if cpus != 3 && !serial[start..].starts_with(stopped) {
+    if lent(cpus) && !serial[start..].starts_with(stopped) {
         return Err("the screen does not begin with the line that takes it".into());
     }
     Ok(())
@@ -304,10 +347,8 @@ mod tests {
             String::new()
         };
         let printed = |lines: std::ops::Range<u32>| -> String {
-            let cpu = match cpus {
-                1 => return String::new(),
-                3 => 1,
-                _ => 3,
+            let Some(cpu) = printer(cpus) else {
+                return String::new();
             };
             lines
                 .map(|k| format!("{LINE}: CPU {cpu}{PRINTS}{k}\n"))
@@ -318,8 +359,7 @@ mod tests {
              origin-kernel: display: process 157 ended; {SCREEN_AGAIN}\n\
              {way_back}{}{}\n{}{}\n\
              origin-kernel: panic: panicked at framekernel/src/panic_boot.rs:90:5:\n\
-             {PANIC}{}\n\
-             origin-kernel: backtrace: image +0x1f20, image +0x2000\n",
+             {PANIC}{}\n{}",
             printed(0..22),
             first_line(cpus),
             printed(22..25),
@@ -328,6 +368,11 @@ mod tests {
                 ", on another processor"
             } else {
                 ""
+            },
+            if cpus == 2 {
+                ""
+            } else {
+                "origin-kernel: backtrace: image +0x1f20, image +0x2000\n"
             },
         )
     }
@@ -350,12 +395,14 @@ mod tests {
     fn anything_after_the_report_or_between_its_lines_fails() {
         for cpus in MACHINES {
             let more = passing(cpus) + "origin-kernel: boot verdict: ...\n";
-            assert!(check_text(&more).unwrap_err().contains("5 lines follow"));
-            let printer = format!("{LINE}: CPU 1{PRINTS}26\n");
-            let between = passing(cpus).replace(
-                "origin-kernel: backtrace:",
-                &format!("{printer}origin-kernel: backtrace:"),
+            let one_more = if cpus == 2 { 4 } else { 5 };
+            assert!(
+                check_text(&more)
+                    .unwrap_err()
+                    .contains(&format!("{one_more} lines follow"))
             );
+            let printer = format!("{LINE}: CPU 1{PRINTS}26\n");
+            let between = passing(cpus).replace(PANIC, &format!("{printer}{PANIC}"));
             assert!(check_text(&between).is_err());
             let after = passing(cpus) + &printer;
             assert!(check_text(&after).is_err());
@@ -384,11 +431,54 @@ mod tests {
             assert!(check_text(cut).unwrap_err().contains("1 lines follow"));
             // Nobody was stopped: the report begins at once.
             let kept = text.replace(&(stopped_line(cpus) + "\n"), "");
-            assert!(check_text(&kept).unwrap_err().contains("3 lines follow"));
+            let one_less = if cpus == 2 { 2 } else { 3 };
+            assert!(
+                check_text(&kept)
+                    .unwrap_err()
+                    .contains(&format!("{one_less} lines follow"))
+            );
         }
         // The kernel panicked without taking the screen: the text on it would begin before.
         let kept = passing(4).replace(SCREEN_SEIZED, STOPPED);
         assert!(check_text(&kept).unwrap_err().contains("must be"));
+    }
+
+    /// The exception inside the report has a report of its own: the kernel did not end there.
+    #[test]
+    fn a_report_of_the_reports_own_failure_fails() {
+        let text = passing(2)
+            + "origin-kernel: exception 8 (double fault) at rip image +0x1f20, error code 0x0\n";
+        assert!(check_text(&text).unwrap_err().contains("4 lines follow"));
+        // Nor may the report go on past it.
+        let text = passing(2) + "origin-kernel: backtrace: image +0x1f20\n";
+        assert!(check_text(&text).is_err());
+    }
+
+    /// The processors that never answer are named, each and no other.
+    #[test]
+    fn the_silent_are_named_by_number() {
+        let text = passing(5);
+        assert_eq!(check_text(&text), Ok(()));
+        for wrong in [
+            "CPU 2",
+            "CPU 2, CPU 3",
+            "CPU 2, CPU 4, CPU 1",
+            "CPU 4, CPU 2",
+        ] {
+            let text = text.replace(
+                "may still run: CPU 2, CPU 4",
+                &format!("may still run: {wrong}"),
+            );
+            assert!(
+                check_text(&text).unwrap_err().contains("must be"),
+                "{wrong}"
+            );
+        }
+        let text = text.replace(
+            "2 of 4 other processors did not answer and may still run: CPU 2, CPU 4",
+            "4 other processors stopped",
+        );
+        assert!(check_text(&text).is_err());
     }
 
     #[test]
@@ -398,7 +488,7 @@ mod tests {
             let text = passing(cpus).replace(
                 &all,
                 &format!(
-                    "1 of {} other processors did not stop, CPU 2 first",
+                    "1 of {} other processors did not answer and may still run: CPU 2",
                     cpus - 1
                 ),
             );

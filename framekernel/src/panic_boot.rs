@@ -15,7 +15,13 @@
 //! - **Three:** the display is the console's. A kernel thread on the second processor prints without
 //!   pause, which takes the console's lock again and again. The third panics at the moment the boot
 //!   processor does: one of the two reports is made, and the other's processor says nothing.
-//! - **Any other:** a program is lent the display and draws on all of it, again and again, on the second
+//! - **Five:** two processors never answer: each is in the handler of an NMI for good, where it takes no
+//!   other (`origin_frame::stop::deaf`). Another prints without pause. The boot processor panics, waits
+//!   for the two its tenth of a second and no longer, names them, and reports.
+//! - **Two:** the second processor panics with a message whose own code overflows its stack: an exception
+//!   inside the report. The report ends where it was, and neither a second one nor another stop follows.
+//!   Here it is the boot processor that is stopped.
+//! - **One or four:** a program is lent the display and draws on all of it, again and again, on the second
 //!   processor where there is one. A kernel thread halts the third, with interrupts off: it answers only
 //!   an NMI, so the stop must neither miss it nor wait for it in vain (the coordinating session's addition
 //!   2 on item 239). A thread on the fourth prints without pause. Then the boot processor panics.
@@ -33,6 +39,8 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex};
+use origin_frame::stop::deaf;
+
 use crate::ipc_proof::display::{draw_for_ever, unreached};
 use crate::{display, sched};
 
@@ -61,6 +69,7 @@ pub(crate) fn run(com1: &mut Console, online: &crate::smp::Online, tsc_hz: u64) 
     };
     let mut others = cpus.iter().copied().filter(|&c| c != CpuIndex::BOOT);
     let (second, third, fourth) = (others.next(), others.next(), others.next());
+    let fifth = others.next();
     if let (Some(second), Some(third)) = (second, third) {
         if !unreached::prove(com1, memory, [second, third], tsc_hz) {
             fail(com1, format_args!("the display's way back did not hold"));
@@ -86,6 +95,49 @@ pub(crate) fn run(com1: &mut Console, online: &crate::smp::Online, tsc_hz: u64) 
         MOMENT.store(cpu::rdtsc() + tsc_hz / 100, Ordering::Release);
         wait_for_the_moment();
         panic!("panic boot: on purpose");
+    }
+    if let (Some(second), Some(third), Some(_), Some(fifth)) = (second, third, fourth, fifth) {
+        start(com1, second, prints, &printing, tsc_hz);
+        // Last: from here a shootdown of the kernel's would not be answered.
+        for cpu in [third, fifth] {
+            start(
+                com1,
+                cpu,
+                never_answers,
+                &|| deaf::is_inside(cpu.get()),
+                tsc_hz,
+            );
+        }
+        let _ = writeln!(
+            com1,
+            "{LINE} (TASKS item 242): the console has the screen; CPU {} of {} prints without pause; CPU {} and CPU {} never answer; the boot processor panics",
+            second.get(),
+            cpus.len(),
+            third.get(),
+            fifth.get()
+        );
+        panic!("panic boot: on purpose");
+    }
+    if let (Some(second), None) = (second, third) {
+        start(
+            com1,
+            second,
+            fails_in_its_report,
+            &|| ARMED.load(Ordering::Acquire),
+            tsc_hz,
+        );
+        let _ = writeln!(
+            com1,
+            "{LINE} (TASKS item 242): the console has the screen; CPU {} of {} panics, and the code of its message overflows its stack",
+            second.get(),
+            cpus.len()
+        );
+        MOMENT.store(cpu::rdtsc(), Ordering::Release);
+        sched::yield_until(|| false, tsc_hz, WAIT_SECONDS);
+        fail(
+            com1,
+            format_args!("the second processor did not stop this one"),
+        );
     }
     let draws_on = second.unwrap_or(CpuIndex::BOOT);
     let Some(program) = draw_for_ever(com1, memory, draws_on, tsc_hz) else {
@@ -174,6 +226,40 @@ extern "sysv64" fn prints(cpu: u64) -> ! {
 /// It has printed some lines, so it goes round.
 fn printing() -> bool {
     PRINTED.load(Ordering::Relaxed) >= 20
+}
+
+/// The thread that takes processor `cpu` out of reach of every NMI.
+extern "sysv64" fn never_answers(cpu: u64) -> ! {
+    cpu::without_interrupts_here(|here| deaf::stay(here, cpu as usize))
+}
+
+/// A message that overflows the stack once its first line is out.
+struct Overflows;
+
+impl core::fmt::Display for Overflows {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("panic boot: on purpose\n")?;
+        writeln!(f, "{}", deeper(0))
+    }
+}
+
+/// Calls itself until the stack's guard page stops it.
+#[inline(never)]
+fn deeper(n: u64) -> u64 {
+    let frame = core::hint::black_box([n; 64]);
+    if core::hint::black_box(n) == u64::MAX {
+        return 0;
+    }
+    deeper(n + 1).wrapping_add(frame[0])
+}
+
+/// The thread whose report fails in its turn.
+extern "sysv64" fn fails_in_its_report(_: u64) -> ! {
+    ARMED.store(true, Ordering::Release);
+    while MOMENT.load(Ordering::Acquire) == 0 {
+        core::hint::spin_loop();
+    }
+    panic!("{Overflows}");
 }
 
 /// The thread that panics at the moment the boot processor does.

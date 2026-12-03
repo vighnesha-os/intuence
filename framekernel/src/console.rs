@@ -764,22 +764,34 @@ fn draw(bytes: &[u8]) {
 /// wait waits with interrupts as they were: the lock is tried, and retried after a [`pause`].
 /// One that cannot only spins: the lock is held for at most a section.
 fn with_sinks<T>(flow: Flow, f: impl FnOnce(&mut Sinks) -> T) -> T {
+    locked(
+        || pause(flow),
+        // A report before `init` (a very early panic) programs the UART first.
+        |sinks| f(sinks.get_or_insert_with(Sinks::default_console)),
+    )
+}
+
+/// Runs `f` on the console's state, in one section of it. Between two tries at the lock it runs `wait`.
+fn locked<T>(wait: impl Fn(), f: impl FnOnce(&mut Option<Sinks>) -> T) -> T {
     let mut f = Some(f);
     loop {
-        let result = crate::cpu::without_interrupts(|| {
-            let mut guard = match flow {
-                Flow::NoWaiting => Some(SINKS.lock()),
-                Flow::InterruptsOn | Flow::Boot { .. } => SINKS.try_lock(),
-            }?;
-            let f = f.take()?;
-            // A report before `init` (a very early panic) programs the UART first.
-            Some(f(guard.get_or_insert_with(Sinks::default_console)))
-        });
-        if let Some(value) = result {
+        let result = try_locked(|sinks| f.take().map(|f| f(sinks)));
+        if let Some(value) = result.flatten() {
             return value;
         }
-        pause(flow);
+        wait();
     }
+}
+
+/// Runs `f` on the console's state if its lock is free. Interrupts are off, and a stop for a last report
+/// lets it end (`origin_frame::stop::unstopped`), so the report finds the lock free and what is under it
+/// whole. A processor that waits for the lock waits outside, where a stop stops it. Two others take the
+/// lock in another way: a report ([`urgent_section`]), and the boot flow's UART moves, which run before
+/// another processor has started.
+fn try_locked<T>(f: impl FnOnce(&mut Option<Sinks>) -> T) -> Option<T> {
+    crate::cpu::without_interrupts_here(|here| {
+        origin_frame::stop::unstopped(here, || SINKS.try_lock().map(|mut guard| f(&mut guard)))
+    })
 }
 
 /// Between two tries at the lock, or two sections: takes whatever interrupts were waiting. A
@@ -913,32 +925,22 @@ fn send_report(bytes: &[u8]) -> Option<()> {
 /// whoever has it ([`Lending::seize`]), starting it again if that was not the console: what became of
 /// the processors, and whether the screen was another's. The caller keeps interrupts off from here on.
 ///
-/// The processors are stopped with the console's lock held, if it can be had, so that none of them
-/// stops while holding it: the report then goes through the queues, behind what was printed before it,
-/// and not round a lock that is never let go. The screen is taken after that, when nobody is left to
-/// lend it, draw on it or take it back.
+/// The processors are stopped first of all, before the console's lock is waited for or a word is said.
+/// One that was in a section of the console's has ended it ([`try_locked`]), so the lock is free, and the
+/// report goes through the queues, behind what was printed before it. The screen is taken after that,
+/// when nobody is left to lend it, draw on it or take it back.
 pub(crate) fn stop_for_report(claim: Claim<'_>) -> (Option<Stopped>, bool) {
-    let mut claim = Some(claim);
-    let mut stop = || {
-        let stopped = claim.take().and_then(Claim::stop_others);
-        (stopped, LENDING.seize().is_some_and(State::away))
-    };
-    urgent_section(|sinks| {
-        let (stopped, taken) = stop();
-        if taken {
-            sinks.restart_screen();
-        }
-        (stopped, taken)
-    })
-    .unwrap_or_else(|| {
-        // The holder is stuck, as in `send_urgent`: the screen is painted without the lock, and so
-        // is the report.
-        let (stopped, taken) = stop();
-        if taken && let Some(&(screen, mut memory)) = SCREEN.get() {
-            screen.clear(&CURSOR, &mut memory);
-        }
-        (stopped, taken)
-    })
+    let stopped = claim.stop_others();
+    let taken = LENDING.seize().is_some_and(State::away);
+    if taken
+        && urgent_section(Sinks::restart_screen).is_none()
+        && let Some(&(screen, mut memory)) = SCREEN.get()
+    {
+        // This processor failed inside the console, or one that did not stop has the lock, as in
+        // `send_urgent`: the screen is painted without it, and so is the report.
+        screen.clear(&CURSOR, &mut memory);
+    }
+    (stopped, taken)
 }
 
 /// An exception or panic report: on the UART first and then, whatever it takes, on the screen,
@@ -1603,12 +1605,10 @@ impl Console {
     pub(crate) fn leave_screen(&self, patience: u64) -> bool {
         let start = crate::cpu::rdtsc();
         loop {
-            let left = crate::cpu::without_interrupts(|| {
-                let mut guard = SINKS.try_lock()?;
-                if let Some(sinks) = guard.as_mut() {
+            let left = try_locked(|sinks| {
+                if let Some(sinks) = sinks.as_mut() {
                     sinks.backlog.clear();
                 }
-                Some(())
             });
             if left.is_some() {
                 return true;
@@ -1935,11 +1935,8 @@ fn prove_room(com1: &mut Console) -> bool {
 
 /// Whether the console still sends to its UART.
 fn uart_is_on() -> bool {
-    crate::cpu::without_interrupts(|| {
-        SINKS
-            .lock()
-            .as_ref()
-            .is_some_and(|sinks| sinks.live_uarts() > 0)
+    locked(core::hint::spin_loop, |sinks| {
+        sinks.as_ref().is_some_and(|sinks| sinks.live_uarts() > 0)
     })
 }
 
