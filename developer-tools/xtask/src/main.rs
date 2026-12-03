@@ -1886,12 +1886,14 @@ fn no_generator_markers(scenario: &mut Scenario) {
     // the run of the program to its end is left out (ADR-0005 G5).
     scenario.markers.extend(kernel_bound_markers(false));
     scenario.markers.extend([
+        "origin-kernel: examples: randomness is withheld, so the two example programs did not run"
+            .into(),
         // The network asks for no lease: a transaction ID must not be guessable.
         "; DHCP lease 0.0.0.0 (".into(),
         "; no random value for a transaction ID or port; consistent false: virtio-net failed"
             .into(),
         "origin-kernel: boot verdict: degraded: ".into(),
-        "; 6 did not run; failed: ".into(),
+        "; 8 did not run; failed: ".into(),
         "random-number generator (no randomness)".into(),
         HALT_LINE.into(),
     ]);
@@ -3132,6 +3134,7 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
                 if cpus == 1 { "" } else { "s" }
             ),
         ])
+        .chain(example_markers())
         .chain(capacity_markers(machine, settings))
         .chain([
             // M5 groundwork: q35's functions listed with their BARs sized and restored.
@@ -4155,6 +4158,8 @@ fn boot_failures() -> Vec<&'static str> {
         ": ipc failed",
         ": start failed",
         ": rust program failed",
+        ": isolation example failed",
+        ": messages example failed",
         ": origin.core failed",
         "origin.core could not be written",
         ": entry flags failed",
@@ -4900,6 +4905,32 @@ fn rust_program_markers() -> Vec<String> {
         "origin-kernel: rust program: two launches differ in base and stack: true; a write to its code faulted there: true; a jump into its data faulted there as a fetch: true; a write to its relocated read-only data faulted there: true; a panic ended it with the runtime's exit code: true; a launch refused before anything was made took nothing: true; a launch refused part-way through mapping, at the bound on its page tables, gave back every frame, table and heap byte it took: true".into(),
         "origin-kernel: rust program: loading and starting it took ".into(),
         "origin-kernel: rust program: every launched process and all they held are gone: heap ".into(),
+    ]
+}
+
+/// The example programs (TASKS item 256; `examples_proof`): what a developer who starts the system
+/// sees them say, line by line, and what the kernel saw of each. Within an example the order of the
+/// lines is fixed, since each program speaks before it sends what the other waits for.
+fn example_markers() -> Vec<String> {
+    vec![
+        "origin-kernel: user mode: write: isolation: A: I keep the number 42 in my memory, and I tell B where.".into(),
+        "origin-kernel: user mode: write: isolation: B: I will now try to write over A's number.".into(),
+        "origin-kernel: user mode: write: isolation: A: B was ended before it could go on. My number is still 42.".into(),
+        "origin-kernel: user mode: write: isolation: result: works. B could not change A's number, and A went on.".into(),
+        "origin-kernel: isolation example: the kernel ended B at its write to A's data, a page B does not have: true; A went on and ended with code 0: true".into(),
+        "origin-kernel: isolation example: both processes and all they held are gone: heap ".into(),
+        "origin-kernel: user mode: write: messages: A: I send \"hello\".".into(),
+        "origin-kernel: user mode: write: messages: B: I got \"hello\". I answer in capitals.".into(),
+        "origin-kernel: user mode: write: messages: A: I got \"HELLO\".".into(),
+        "origin-kernel: user mode: write: messages: A: I send \"who is there\".".into(),
+        "origin-kernel: user mode: write: messages: B: I got \"who is there\". I answer in capitals.".into(),
+        "origin-kernel: user mode: write: messages: A: I got \"WHO IS THERE\".".into(),
+        "origin-kernel: user mode: write: messages: A: I send \"goodbye\".".into(),
+        "origin-kernel: user mode: write: messages: B: I got \"goodbye\". I answer in capitals.".into(),
+        "origin-kernel: user mode: write: messages: A: I got \"GOODBYE\".".into(),
+        "origin-kernel: user mode: write: messages: result: works. 3 messages went out, and 3 right answers came back.".into(),
+        "origin-kernel: messages example: A got every answer right and ended with code 0: true; B answered until A had ended, and ended with code 0: true".into(),
+        "origin-kernel: messages example: both processes and all they held are gone: heap ".into(),
     ]
 }
 

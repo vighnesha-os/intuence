@@ -176,13 +176,15 @@ const UNSAFE_FILES: &[(&str, &str)] = &[
 ];
 
 /// The crates that run in ring 3 (CLAUDE.md §11; tasks S4-1 and S4-2): `origin.core`, the
-/// runtime and the bodies of its `mem*` functions, the generated client, and the kernel's Rust
-/// proof programs.
+/// runtime and the bodies of its `mem*` functions, the generated client, the SDK's examples
+/// (TASKS item 256), and the kernel's Rust proof programs.
 pub(crate) const RING3_CRATES: &[&str] = &[
     "runtime/core",
     "runtime/kernel-client",
     "runtime/rt",
     "runtime/rt-mem",
+    "sdk/examples/isolation",
+    "sdk/examples/messages",
     "tests/kernel/first-program",
     "tests/kernel/pin-program",
 ];
@@ -207,6 +209,10 @@ const RING3_UNSAFE_FILES: &[(&str, &str)] = &[
         "the host tests of those bodies, which are unsafe to call, against `core::ptr::copy`, and the direction flag read after a copy down",
     ),
     (
+        "sdk/examples/isolation/src/memory.rs",
+        "the example's volatile read of its own number, which the compiler may not answer by itself, and the write into another process's memory that the kernel must stop",
+    ),
+    (
         "tests/kernel/first-program/src/faults.rs",
         "the proof's deliberate faults: a write to its own code, a jump into its own data and a write to its relocated read-only data",
     ),
@@ -226,6 +232,8 @@ const RING3_UNSAFE_FILES: &[(&str, &str)] = &[
 /// committed files hold no `unsafe`, which this gate checks like any other file's.)
 const RING3_ROOTS: &[&str] = &[
     "runtime/rt/src/lib.rs",
+    "sdk/examples/isolation/src/main.rs",
+    "sdk/examples/messages/src/main.rs",
     "tests/kernel/first-program/src/main.rs",
     "tests/kernel/pin-program/src/main.rs",
 ];

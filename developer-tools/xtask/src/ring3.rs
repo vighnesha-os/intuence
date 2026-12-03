@@ -76,6 +76,8 @@ pub(crate) const CRATES: &[&str] = &[
     "origin-rt-mem",
     "first-program",
     "pin-program",
+    "example-isolation",
+    "example-messages",
 ];
 /// The bodies of the runtime's `mem*` functions: a ring-3 crate the host tests too (S4-1's
 /// review, finding F6).
@@ -89,8 +91,9 @@ struct Program {
     entry: Option<&'static str>,
 }
 
-/// Every program the kernel carries. The second starts at an entry of its own, which reads
-/// RFLAGS before the runtime's runs (ADR-0005 Amendment 9, H1).
+/// Every program the kernel carries: its two proof programs, then the SDK's examples (TASKS item
+/// 256). `pin-program` starts at an entry of its own, which reads RFLAGS before the runtime's runs
+/// (ADR-0005 Amendment 9, H1).
 const PROGRAMS: &[Program] = &[
     Program {
         package: "first-program",
@@ -101,6 +104,16 @@ const PROGRAMS: &[Program] = &[
         package: "pin-program",
         name: "pin_program",
         entry: Some("origin_pin_entry"),
+    },
+    Program {
+        package: "example-isolation",
+        name: "example_isolation",
+        entry: None,
+    },
+    Program {
+        package: "example-messages",
+        name: "example_messages",
+        entry: None,
     },
 ];
 

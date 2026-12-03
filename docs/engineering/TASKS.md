@@ -12296,3 +12296,73 @@ So something else in the firmware changed it. Which part is not known, and the l
 **Review.** As for TASKS item 249.
 
 **Performance cost** (ADR-0018 V3): none. `xtask` is a host tool, and nothing that ships changes.
+
+### 256. Two example programs for the developer alpha (owner item 456; CLAUDE.md §71; `docs/ALPHA_PLAN.md`)
+
+Built by lane D on `claude/b16-lane-d-t256` on 2026-12-03, on batch 15's head `a75a3397`, with the batch's final head `28fcb97b` merged in. An independent AI review read it at `257b61b4`, and its answers are in `22598e23`. **No person has reviewed it.**
+
+**What a developer sees.** Two packages under `sdk/examples/`, written to be read. Each is one small Rust program that the kernel starts twice, as A and as B, two processes with one channel between them. Both run at every boot, and each ends with one plain line.
+- **`example-isolation`:** A keeps the number 42 in its own memory and tells B where. B writes to that address. B has nothing there, so the processor refuses, the kernel ends B, and A reads its number again: still 42.
+- **`example-messages`:** A sends three messages, one at a time. B answers each in capital letters, and A checks every answer.
+- **They use `origin.core` alone** (`channel_read`, `channel_write`, `wait_one`, `clock_read`, `debug_write`, and `origin-rt`'s end of the program), through `origin-rt` and `origin-kernel-client`. No kernel call was added.
+- **`unsafe` is in one file,** `sdk/examples/isolation/src/memory.rs`, in two places: the write that breaks the rule, and a volatile read, so that the compiler cannot answer "42" without looking.
+- **Their lines are `debug_write`'s,** so each carries the kernel's prefix, and they are for developer builds. A comment in each says so.
+
+**The boot proof** (`framekernel/src/examples_proof.rs`, with no `unsafe`): two Report rows in ADR-0013, "the isolation example" and "the messages example". The programs judge themselves. The proof checks what a program cannot say of itself:
+- **isolation:** B ended with a page fault, a write from ring 3 to a page that is not there, at an address in A's own writable data; and A ended with code 0;
+- **messages:** both ended with code 0;
+- **both:** every process and all it held is gone: the heap and the free frames are back.
+
+**B's fault cannot fail by chance.** The kernel places each program at random, so B could have a page of its own at A's address, and its write would then show nothing. The proof starts B first, when all its pages are in place, and looks for such a page before it starts A. If there is one, it closes both and starts them again, at most 8 times, and fails by name if the eighth had one too. This second start has never been seen in an ordinary boot, so a control takes it once on purpose.
+
+**What was built outside this lane.** Lane C made the programs' entries in the ring-3 build and in the kernel's carried programs (`16df2721`): `ring3.rs` and `program.rs` are closed to lane D, which works on ONBF's second parser.
+
+**Tests.**
+- **The first boot,** at `22598e23` (`boot-test`'s kernel boot, the default machine, QEMU 11.1.3 TCG on the development Mac): 80 of 81 proofs passed, the speculation controls being the known failure. All four lines of the isolation example and all ten of the messages example were there, each whole and once. Both rows passed, with the heap and the free frames back to the byte.
+- **Host tests** there: the kernel's `bootproof` (12 passed), and xtask's (665 passed, 2 ignored).
+- **The gates, at `03e94eae`,** with a clean tree, on the development Mac. After it only this entry changed.
+  - `cargo xtask check` passed in 1,139 s. The reproducible-build gate in it finds both programs in the kernel's image, the same from two builds. It had failed on lane C's commit alone, where nothing used the two constants yet.
+  - The whole `boot-test`: 11 of 11 scenarios in 49 s.
+  - The kernel boot on other machines: one processor and four with AMD's IOMMU; a processor with RDRAND alone, and one with no generator (`boot-random`); and two processors with high APIC IDs (`boot-x2apic`). Each gave both result lines and 80 of 81 proofs. The one with no generator said "randomness is withheld, so the two example programs did not run", with 71 of 73 proofs passed and 8 not run, as it should.
+  - **The machines with many processors, at `c71d689a`,** one kernel boot each: 3 processors, 65 with Intel's IOMMU, 65 with AMD's, and the sparse machine with 67. Each passed and gave both result lines, so the programs' waits of 5 seconds, which are most at risk there, did not run out. The verdicts were 80 of 81 proofs on 3 processors and on 65 with AMD's IOMMU, and 79 of 81 on the two others, which also failed scheduler fairness. `boot-test` forgave that, as ADR-0013 names it for an oversubscribed machine (65 or 67 guest processors on 10 host threads).
+  - **Not run in this lane:** the rest of `boot-matrix`, and KVM. Those are the landing's and CI's.
+
+**Controls,** each planted in an export of `22598e23`, each compiled, and each judged on the lines it names (`boot-test`'s kernel boot, QEMU TCG on the development Mac):
+
+| Plant | What the boot did |
+|---|---|
+| None | The boot passes |
+| The proof takes the second start once, by treating the first pair as one that clashed | The boot passes: the first pair is gone, and the second does as it should |
+| B leaves the write out, and says "I did it" | "result: does not work. B wrote there and went on.", and the isolation row fails for both A and B |
+| B writes to its own number's address | The same: B was not ended |
+| The proof looks for B's fault just past A's image | The programs work, and the isolation row fails for B alone |
+| A's second message is lost | "result: does not work. No answer came back to A.", and the messages row fails |
+| B's second answer is lost | The same, and B's line that it got the second message is there |
+| One letter of an answer is changed | "result: does not work. An answer was not the message in capital letters.", and the messages row fails for A alone |
+| The proof leaves a channel behind | The programs work, and the isolation example's second line fails: 3,840 bytes of heap and one frame are missing |
+
+**The review's findings.** It found no way for either proof to pass while its property is false, and nothing that must be fixed. Four things were to be put right, and are:
+- the write's safety comment said that nothing is claimed, where `write_volatile`'s own documentation allows exactly this write;
+- B of the isolation example ended with 0 where nothing had stopped it;
+- the proof's comment and both ADR-0013 rows named only one way in which a correct kernel can fail them;
+- the second start and B's exit code in the messages example were described wrongly.
+
+Its two notes were on the examples' README (how to leave the virtual machine, and one call it did not name), and are done. The reviewer did not open the files closed to this lane, so it could not judge the launch's own error paths.
+
+**Cost.** The kernel's image grew by 45,080 bytes, from 2,392,432 on batch 15's final head `28fcb97b` to 2,437,512 at `03e94eae`, both before signing. Of these, lane C measured 32,792 bytes for the two programs alone. What the proof adds to a boot's time was not measured.
+
+**Limits.**
+- **QEMU only,** with its software processor, on the development Mac. CI's KVM jobs run them on a real processor, inside a virtual machine, once the batch is pushed. No physical machine has run them.
+- **An example shows one broken rule of many.** The proofs "ring-3 isolation", "a Rust program in ring 3" and "IPC and handles" cover more, and they refuse a boot. These two only report.
+- **Each program waits at most 5 seconds for the other.** A machine on which one of them does not run for that long fails the row, and ADR-0013's rows say so.
+- **The public index's list of files** (`developer-tools/public-index/files.json`) does not name the examples yet. Publishing is not this item's.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 256 |
+| Objective | Two programs a developer can read in a few minutes, which show what the system does for a program, and run at every boot |
+| Source ownership | `sdk/examples/`; `framekernel/src/examples_proof.rs`, its two rows in `bootproof.rs` and its calls in `kernel.rs`; ADR-0013's two rows; `boot-test`'s lines for them in `developer-tools/xtask/src/main.rs`; `unsafety.rs` and `listed_names.rs` |
+| Architecture contract | ADR-0011 (a program reaches the kernel through the SDK), ADR-0013 (Report rows), ADR-0016 R8 (left out when randomness is withheld). No ABI or format change |
+| Security invariants | The programs get a channel end and nothing else. `unsafe` in one listed file. The proof has none |
+| Performance constraints | None set. The image's growth is under "Cost" |
+| Acceptance | Both result lines at every boot that has randomness, on every machine `boot-test` boots; both rows pass; every control does as its row says; all gates. Met, except for `boot-matrix`, which is the landing's. |

@@ -234,6 +234,8 @@ mod dma;
 #[cfg(target_os = "none")]
 mod event;
 #[cfg(target_os = "none")]
+mod examples_proof;
+#[cfg(target_os = "none")]
 mod i8042;
 #[cfg(target_os = "none")]
 mod ipc;
