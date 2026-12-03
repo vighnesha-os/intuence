@@ -2506,5 +2506,6 @@ The Founder session gave you the whole text of `docs/AUTHORSHIP.md`, drafted by 
 - **What it adds to the records:** the four logo and banner commits of 2026-11-28 were made with ChatGPT, and ChatGPT was used for some of the other 12 commits without an AI line. `docs/engineering/AUTHORSHIP_FACTS_2026-12-01.md` has a dated note.
 - **What it does not say** is in its own section of that name: that the code is proven original, that it is a legal opinion, or that it is complete.
 - **The six comparison reports it names** were signed by you the same day, in the coordinating session: "Read them, I sign" (TASKS item 224).
-- **Read by:** the coordinating session found both answers in the Founder session's transcript.
+- **You were asked twice that day, and signed twice.** In the Founder session you signed this text. In the CEO session you signed another draft, "Read it, I sign", which differs in two sentences: "I will correct it" where this one says "I will look into it", and a last line that adds "and from my answers to their questions". This sheet records the text that was published. The Founder session has asked you which one stands, and another choice would be a new, dated version.
+- **Read by:** the coordinating session found your answers in the Founder session's and the CEO session's transcripts.
 - **Where it is written:** this sheet, and the requirements README's list of items without rows.
