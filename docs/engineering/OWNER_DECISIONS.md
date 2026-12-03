@@ -2585,5 +2585,6 @@ The records list the files of other projects that AI sessions read. The sessions
 - **Part 1:** the CTO session may download the files that the logs show were opened and that the six comparisons left out, and compare our code with them.
 - **Part 2, an exception to item 94,** whose list does not name Asterinas: the CTO session alone may read Asterinas's framework directory, for the comparison only. No other session reads it, and nothing is taken from it. It replaces the Founder session's answer in item 451 that this check was not asked for.
 - **TASKS item 224 is open again until then.** No count of files read that stands in the records is a total. The six reports and `docs/AUTHORSHIP.md` stay as you signed them, and one dated correction comes to you for your signature when the list is complete.
+- **Result, the same day:** both comparisons are made, and no copied code was found. The report lists what the two projects agree on and what cannot be known about it: `docs/engineering/SIMILARITY_QEMU_REST_AND_ASTERINAS_2026-12-03.md`. It and the corrected `docs/AUTHORSHIP.md` wait for your signature.
 - **Read by:** the coordinating session found the question and your answer in the Founder session's transcript.
 - **Where it is written:** this sheet, TASKS item 224, and the requirements README's list of items without rows.
