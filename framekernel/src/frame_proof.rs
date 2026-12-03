@@ -596,16 +596,26 @@ pub(crate) fn show(
     com1: &mut Console,
     proofs: crate::bootproof::Tally,
 ) -> Picture {
-    let picture = if !proofs.passed(crate::bootproof::Proof::FirstFrame) {
+    let tsc_hz = crate::time::tsc_hz();
+    let passed = proofs.passed(crate::bootproof::Proof::FirstFrame);
+    let started = passed && sched::start_boot_processor(flow);
+    let picture = if !passed {
         Picture::NotRun
-    } else if sched::start_boot_processor(flow) {
-        let picture = shown(com1, crate::time::tsc_hz());
-        sched::stop_boot_processor(flow);
-        picture
+    } else if started {
+        shown(com1, tsc_hz)
     } else {
         Picture::Failed
     };
     let _ = writeln!(com1, "origin-kernel: alpha: the picture: {picture}");
+    if started {
+        // A processor that does not answer keeps the program's picture on the screen, and the last page comes
+        // once it has answered, however long that takes (the review's finding 4). The other processors' idle
+        // flows ask it again, and this one has nothing else to do.
+        while crate::display::returning() {
+            sched::yield_until(|| !crate::display::returning(), tsc_hz, 10);
+        }
+        sched::stop_boot_processor(flow);
+    }
     picture
 }
 

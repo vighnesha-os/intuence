@@ -14,11 +14,18 @@
 //! every other end that comes before the last page copy the log to the screen: the person sees what any other
 //! build shows there, and every line after that goes to the screen. The last report stopped the other processors
 //! first and went out on the serial port first (`crate::last_report`). The copy takes no lock and allocates
-//! nothing, and is begun once in a boot: a fault inside it ends as a fault in any report does.
+//! nothing, and is begun once in a boot: a fault inside it ends as a fault in any report does. One case leaves the
+//! page, with no X for it: a report that fails in its turn on a processor that has no number yet, since the
+//! second failure ends in the framework (`origin_frame::stop::claim`). The record on the serial port has what it
+//! had said.
 //!
 //! **While a process has the display,** or may still reach it, nothing here touches it, as the console does not
 //! ([`crate::console::LENDING`]). Its picture is gone from the screen with the page drawn next, which is then
-//! drawn whole.
+//! drawn whole. Only the boot flow lends the display in this kernel, and only the boot flow draws a page, so none
+//! is lent while a page is drawn. A second lender would need a lock here.
+//!
+//! **What the log says of drawing** is of memory in this build, not of a screen: the times and sections in the
+//! lines of `console::prove_sections` are [`LOG`]'s.
 //!
 //! **Which screens.** One of at most [`LARGEST`] pixels on which a page fits. Any other shows the log, as every
 //! other build does.

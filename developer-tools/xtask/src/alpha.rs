@@ -1,4 +1,4 @@
-//! TASKS items 240 and 255: `cargo xtask boot-alpha`, the developer alpha's kernel, booted twice.
+//! TASKS items 240 and 255: `cargo xtask boot-alpha`, the developer alpha's kernel, in four boots.
 //!
 //! The build is the kernel with one more flag, `--cfg origin_alpha` ([`CFG`]), given by
 //! `toolchain::alpha_config` alone, into `target/alpha` ([`target`]). It does all that the normal one does,
@@ -14,8 +14,9 @@
 //! the verdict and the last one. QEMU is asked for what is on the screen four times, and the letters are read
 //! back from its pixels:
 //! - early, and after the programs that were lent the display have ended, the first page must be there, whole,
-//!   with a dot or an X for each check that had ended by then, as the boot's verdict says they ended, and more
-//!   of them the second time ([`check_first`]);
+//!   with a dot or an X for each check that had ended by then, as the boot's verdict says they ended
+//!   ([`check_first`]). The line at which the screen is looked at says how many that is at least, since the
+//!   checks end in the order of their table;
 //! - while the picture stays, every pixel is compared with the frame this command draws itself, with the same
 //!   crate as the kernel and the program ([`check_picture`]). At the size the frame's CRC is published for,
 //!   which is QEMU's own, the CRC is asked of QEMU's picture too: a frame that had changed in that crate would
@@ -26,6 +27,9 @@
 //!
 //! **The second boot** is the same kernel on a processor without AVX2, which it must refuse: the screen must
 //! then show the log, as any other build's does.
+//!
+//! **Two more boots** are of a kernel with the panic boot's flag too ([`crate::panic_boot::boot_alpha`]): the first
+//! page is there, the kernel panics, and the report must be on the screen and not the page.
 //!
 //! `boot-matrix` runs it.
 
@@ -95,12 +99,19 @@ pub(crate) const CONFIG_FILES: &[(&str, &str)] = &[
 /// as soon as it is there.
 const STAYS: &str = "origin-kernel: alpha: the picture is on the screen for 8 s: ";
 
-/// When the screen is looked at while the boot goes on, and what accepts the picture.
+/// The first look at the screen, at a line the check of the clocks prints: those before it have ended.
+pub(crate) const EARLY: Look = (
+    "origin-kernel: clock: one RTC second lasted ",
+    shows_first::<{ Proof::Clocks as usize }>,
+);
+
+/// When the screen is looked at while the boot goes on, and what accepts the picture. The second line is the
+/// first frame's.
 const DURING: [Look; 3] = [
-    ("origin-kernel: clock: one RTC second lasted ", shows_first),
+    EARLY,
     (
         "origin-kernel: first frame: every launched process and all they held are gone: heap ",
-        shows_first,
+        shows_first::<{ Proof::FirstFrame as usize }>,
     ),
     (STAYS, check_picture),
 ];
@@ -120,8 +131,9 @@ pub(crate) fn boot(base: &Settings) -> Result {
         ..base.clone()
     };
     run_scenario(&refused(base), &kernel, &old, None).map_err(|e| format!("boot-alpha: {e}"))?;
+    crate::panic_boot::boot_alpha(base).map_err(|e| format!("boot-alpha: {e}"))?;
     println!(
-        "xtask: boot-alpha passed: the first page was on the screen with the checks that had ended; after the verdict a program's picture stayed for 8 s, with every pixel of the frame; then the last page said what the verdict says; and a processor the kernel refuses left the log on the screen"
+        "xtask: boot-alpha passed: the first page was on the screen with the checks that had ended; after the verdict a program's picture stayed for 8 s, with every pixel of the frame; then the last page said what the verdict says; and a processor the kernel refuses, a panic and a report that failed in its turn left the log on the screen"
     );
     Ok(())
 }
@@ -165,6 +177,15 @@ fn scenario(settings: &Settings) -> Scenario {
     }
 }
 
+/// Fails unless the one look of `done`'s boot found the first page: it was the alpha's kernel.
+pub(crate) fn first_page_was_there(done: &Completed) -> Result {
+    let [early] = done.pictures.as_slice() else {
+        return Err("the screen was not looked at once while the boot went on".into());
+    };
+    let (_, accepts) = EARLY;
+    accepts(early).map_err(|e| format!("the first page, early: {e}"))
+}
+
 /// The boot on a processor below the baseline: nothing comes after the line that says so, and the screen is the
 /// console's.
 fn refused(settings: &Settings) -> Scenario {
@@ -198,14 +219,11 @@ fn check(done: &Completed, settings: &Settings) -> Result {
         ));
     };
     let tally = tally(&done.serial)?;
+    let [(_, early_accepts), (_, late_accepts), _] = DURING;
+    early_accepts(early).map_err(|e| format!("the first page, early: {e}"))?;
+    late_accepts(late).map_err(|e| format!("the first page, later: {e}"))?;
     let early = check_first(early, tally).map_err(|e| format!("the first page, early: {e}"))?;
     let late = check_first(late, tally).map_err(|e| format!("the first page, later: {e}"))?;
-    if !(0 < early && early < late && late < Proof::ALL.len()) {
-        return Err(format!(
-            "the first page had {early} checks early and {late} later, of {}",
-            Proof::ALL.len()
-        ));
-    }
     println!("xtask: the first page had {early} checks early, and {late} later");
     check_picture(picture)?;
     let last = done.screen.as_ref().ok_or("no screen dump was taken")?;
@@ -250,45 +268,52 @@ fn same_rows(shown: &[String], expected: &[String]) -> Result {
     })
 }
 
-/// Whether the first page is on the screen: every cell a letter, and every row above its progress what it must
-/// be. What the progress says is for [`check_first`], once the verdict is known.
-fn shows_first(image: &screen::Image) -> Result {
-    let fixed = rows(|page| alpha_page::write_first(page, Tally::new()))?;
-    let shown = screen::page_rows(image)?;
-    same_rows(shown.get(..fixed.len()).unwrap_or(&shown), &fixed)
-}
-
-/// The first page of a boot whose checks came to `tally` in the end: how many of them it had. Each row of the
-/// progress must be there from its first check on, and have the marks of some of its checks, in their order.
-fn check_first(image: &screen::Image, tally: Tally) -> Result<usize> {
+/// The marks of the first page that is on the screen, one for each check that has ended: whether it passed.
+/// Fails unless the whole page is what the kernel writes for exactly those checks, the first of their table, so
+/// a page that is half drawn, or lacks a mark between two others, is none.
+fn marks(image: &screen::Image) -> Result<Vec<bool>> {
     /// Where a row's marks begin.
     const MARKS: usize = 23;
-    shows_first(image)?;
-    let fixed = rows(|page| alpha_page::write_first(page, Tally::new()))?.len();
-    let whole = rows(|page| alpha_page::write_first(page, tally))?;
+    let fixed = rows(|page| alpha_page::write_first(page, Tally::new()))?;
     let shown = screen::page_rows(image)?;
-    let mut marks = 0;
-    for (row, whole) in shown.iter().zip(&whole).skip(fixed) {
-        let of = |row: &str| {
-            let (name, marks) = row.split_at_checked(MARKS)?;
-            Some((name.to_string(), marks.to_string()))
-        };
-        let (Some((name, some)), Some((expected, all))) = (of(row), of(whole)) else {
-            return Err(format!("no row of the progress: {row:?}"));
-        };
-        // Each of `some` found in what follows the one before it: a subsequence.
-        let mut all = all.chars();
-        if name != expected || some.is_empty() || !some.chars().all(|c| all.any(|a| a == c)) {
+    same_rows(shown.get(..fixed.len()).unwrap_or(&shown), &fixed)?;
+    let of_rows = shown.iter().skip(fixed.len()).map(|row| row.get(MARKS..));
+    let marks: Vec<bool> = of_rows
+        .flat_map(|marks| marks.unwrap_or_default().chars())
+        .map(|mark| mark == '.')
+        .collect();
+    let mut tally = Tally::new();
+    for (&proof, &passed) in Proof::ALL.iter().zip(&marks) {
+        tally.record(proof, passed);
+    }
+    same_rows(&shown, &rows(|page| alpha_page::write_first(page, tally))?)?;
+    Ok(marks)
+}
+
+/// Whether the first page is on the screen with the marks of `ENDED` checks at least. What the marks say is for
+/// [`check_first`], once the verdict is known.
+fn shows_first<const ENDED: usize>(image: &screen::Image) -> Result {
+    let marks = marks(image)?.len();
+    if marks < ENDED {
+        return Err(format!("{marks} checks, and {ENDED} had ended"));
+    }
+    Ok(())
+}
+
+/// The first page of a boot whose checks came to `tally` in the end: how many of them it had, each with the
+/// mark of what it came to.
+fn check_first(image: &screen::Image, tally: Tally) -> Result<usize> {
+    let marks = marks(image)?;
+    for (&proof, &passed) in Proof::ALL.iter().zip(&marks) {
+        if passed != tally.passed(proof) {
             return Err(format!(
-                "the progress has {row:?}, and the boot's checks come to {whole:?}"
+                "the page says that the check of {} {}, and the verdict says the opposite",
+                proof.name(),
+                if passed { "passed" } else { "failed" }
             ));
         }
-        marks += some.len();
     }
-    if shown.len() > whole.len() {
-        return Err(format!("{} rows, of {}", shown.len(), whole.len()));
-    }
-    Ok(marks)
+    Ok(marks.len())
 }
 
 /// The last page, for the boot's verdict on the machine `boot-test` boots: a prepared disk, QEMU's own network,
@@ -467,14 +492,9 @@ mod tests {
         let whole = until(Proof::ALL.len());
         for ended in [0, 1, 20, 60, Proof::ALL.len()] {
             let image = image(&page(|p| alpha_page::write_first(p, until(ended))));
-            assert_eq!(shows_first(&image), Ok(()));
             assert_eq!(check_first(&image, whole), Ok(ended));
+            assert_eq!(shows_first::<20>(&image).is_ok(), ended >= 20, "{ended}");
         }
-        // A check that ended before one in front of it in the table is only a mark of its row.
-        let mut early = until(3);
-        early.record(Proof::ALL[7], true);
-        let image = image(&page(|p| alpha_page::write_first(p, early)));
-        assert_eq!(check_first(&image, whole), Ok(4));
     }
 
     #[test]
@@ -490,20 +510,44 @@ mod tests {
             assert!(judged(&pixels).is_err(), "{at}");
         }
         // A check that passed and is shown as failed, and the other way round.
-        let mut wrong = Tally::new();
-        for &proof in &Proof::ALL[..40] {
-            wrong.record(
-                proof,
-                proof != Proof::Heap && proof != Proof::SpeculationControls,
+        let of = |failed: &[Proof]| {
+            let mut tally = Tally::new();
+            for &proof in &Proof::ALL[..40] {
+                tally.record(proof, !failed.contains(&proof));
+            }
+            page(|p| alpha_page::write_first(p, tally))
+        };
+        for failed in [&[Proof::Heap, Proof::SpeculationControls][..], &[]] {
+            let problem = judged(&of(failed)).unwrap_err();
+            assert!(
+                problem.contains("the verdict says the opposite"),
+                "{problem}"
             );
         }
-        for tally in [wrong, {
-            let mut all = Tally::new();
-            Proof::ALL[..40].iter().for_each(|&p| all.record(p, true));
-            all
-        }] {
-            let problem = judged(&page(|p| alpha_page::write_first(p, tally))).unwrap_err();
-            assert!(problem.contains("the boot's checks come to"), "{problem}");
+        // A mark left out: of a check whose row goes on, the row is short; of one that failed, the marks after
+        // it say the wrong thing.
+        for missing in [Proof::FrameAllocator, Proof::SpeculationControls] {
+            let mut tally = Tally::new();
+            for &proof in Proof::ALL[..40].iter().filter(|&&p| p != missing) {
+                tally.record(proof, proof != Proof::SpeculationControls);
+            }
+            let short = page(|p| alpha_page::write_first(p, tally));
+            assert!(judged(&short).is_err(), "{missing:?}");
+        }
+        // A page that is drawn as far as a row's name, or the first of its marks.
+        let ground = good[good.len() - 1];
+        for cells in [4, 22, 24] {
+            let mut pixels = good.clone();
+            let row = rows(|p| alpha_page::write_first(p, until(40)))
+                .unwrap()
+                .len()
+                - 1;
+            for (at, pixel) in pixels.iter_mut().enumerate().skip(row * 32 * 1280) {
+                if at % 1280 >= cells * 16 {
+                    *pixel = ground;
+                }
+            }
+            assert!(shows_first::<40>(&image(&pixels)).is_err(), "{cells}");
         }
         // The last page, a page without its first limit, and the console's own text.
         let found = Found {

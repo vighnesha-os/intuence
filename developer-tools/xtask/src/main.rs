@@ -143,12 +143,13 @@ commands:
               kernel panics while other processors go on (TASKS items 239 and 242): each must
               leave one report, whole, as the last thing on the UART and on the screen; part
               of boot-matrix
-  boot-alpha  Clippy over the developer alpha's kernel, its build, and two boots (TASKS items
+  boot-alpha  Clippy over the developer alpha's kernel, its build, and four boots (TASKS items
               240 and 255): the kernel boot, whose screen must show the alpha's first page with
               a dot for each check that has ended, after the verdict a program's picture for 8
               seconds, to the pixel, and then the last page with what the verdict says, all read
-              from QEMU's own picture of the screen; and the same kernel on a processor it
-              refuses, which must leave the log there; part of boot-matrix
+              from QEMU's own picture of the screen; the same kernel on a processor it refuses,
+              which must leave the log there; and two of boot-panic's cases in a kernel with both
+              flags, whose report must take the page's place; part of boot-matrix
   boot-x2apic boot-test on a sparse topology: the boot processor at APIC ID 0 and processors
               at APIC IDs 256 and 412, above what 8-bit APIC IDs reach (the MADT lists
               150 possible processors); twice, on a CPU model with CPUID leaf 1Fh and on

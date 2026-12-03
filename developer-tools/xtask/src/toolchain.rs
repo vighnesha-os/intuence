@@ -357,6 +357,12 @@ pub(crate) fn alpha_config() -> Result<Vec<String>> {
     kernel_flag_config(r#"["--cfg","origin_alpha"]"#)
 }
 
+/// The same with both of these two: the alpha's kernel in the panic boot (TASKS item 255). Only
+/// `panic_boot::boot_alpha` uses it, into `target/alpha-panic`.
+pub(crate) fn alpha_panic_config() -> Result<Vec<String>> {
+    kernel_flag_config(r#"["--cfg","origin_alpha","--cfg","origin_panic_boot"]"#)
+}
+
 /// [`image_config`] and, for the kernel's target only, `flags`, a TOML array.
 fn kernel_flag_config(flags: &str) -> Result<Vec<String>> {
     let mut config = image_config()?;
