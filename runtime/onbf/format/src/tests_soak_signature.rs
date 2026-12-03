@@ -536,7 +536,9 @@ fn largest_block(over: usize) -> Vec<u8> {
             .collect();
         block_of(&bodies)
     };
-    let block = with_last(TEXT + over - (with_last(TEXT).len() - (1 << 20)));
+    // Measured from a `version` one byte shorter: CBOR gives a text of 64 KiB two bytes more of
+    // length than one below it, and the one that makes the size exact is below it.
+    let block = with_last(TEXT - 1 + over - (with_last(TEXT - 1).len() - (1 << 20)));
     assert_eq!(block.len(), (1 << 20) + over);
     block
 }

@@ -418,7 +418,9 @@ fn a_block_over_one_mebibyte_is_refused() {
         entries.push(with_texts(8, version));
         block(&entries)
     };
-    let exact = TEXT - (with_last(TEXT).len() - (1 << 20));
+    // Measured from a `version` one byte shorter: CBOR gives a text of 64 KiB two bytes more of
+    // length than one below it, and the one that makes the size exact is below it.
+    let exact = TEXT - 1 - (with_last(TEXT - 1).len() - (1 << 20));
     let at_limit = with_last(exact);
     assert_eq!(at_limit.len(), 1 << 20);
     assert_eq!(SignatureBlock::parse(&at_limit).err(), None);
