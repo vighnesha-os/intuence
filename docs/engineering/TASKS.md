@@ -12299,7 +12299,7 @@ So something else in the firmware changed it. Which part is not known, and the l
 
 ### 253. The alpha's package: its file, steps P1 and P2 (`docs/ALPHA_PLAN.md`; owner items 440, 455 and 456; CLAUDE.md §58, §60, §75)
 
-Assigned by the coordinating session to lane B with TASKS item 255. Its contract is `t253-contract.md` in the coordination notes, accepted on 2026-12-03 with all six of its recommendations. The rulings that change it are below. Built on `claude/b16-lane-b-t253`, cut from TASKS item 222's tip `75ed8a94`.
+Assigned by the coordinating session to lane B with TASKS item 255. Its contract is `t253-contract.md` in the coordination notes, accepted on 2026-12-03 with all six of its recommendations. The rulings that change it are below. Built on `claude/b16-lane-b-t253`, cut from TASKS item 222's tip `75ed8a94`, with `a14ab8fe` (batch 16, and TASKS items 229 and 222) merged in afterwards. The quick gates and the host tests after that merge are in the hand-over.
 
 **The whole of it, in steps:**
 
@@ -12337,12 +12337,14 @@ Assigned by the coordinating session to lane B with TASKS item 255. Its contract
 | Every machine's arguments, at `75ed8a94` and at `953e9a5f` | 360 command lines, the same |
 | Formatting, and Clippy on `alpha-package` and `xtask` | clean |
 | `alpha-package`'s host tests | 14 passed, among them a whole ZIP file written out by hand |
-| `xtask`'s host tests | 703 passed, 2 ignored, and 1 failed: the provenance table had no row for the new crate. The hand-over gives the run with the row |
+| `xtask`'s host tests | 703 passed, 2 ignored, and 1 failed: the provenance table had no row for the new crate. It has one now |
 | `cargo xtask package`, twice in the worktree and once in a clone at another path | The same file: 19,425,626 bytes, SHA-256 `088e8daed7d00a921fe0d0bd2f23f89dff81900170bfce28712b780853d02368` |
 | **Control:** `cargo xtask package` in an export, which is no checkout | Refused: `git status` failed |
 | The file read by other programs: Python's `zipfile`, `unzip` and macOS's `ditto` | No error, and both unpack the same files, also in a folder with a space and a "ü" in its name. Every mode is 644 and every time is 1980-01-01 |
 | `shasum -a 256 -c MANIFEST.txt` | Every file OK |
 | **Control:** one byte added to a file | `shasum` finds it |
+| The whole `cargo xtask check`, at `463775eb` with the records (08:49 to 09:09 UTC) | passed: 3,299 tests, none failed, 34 ignored |
+| `boot-test`, in the same turn | 11 of 11 scenarios |
 
 **Not verified here:**
 - That Linux builds the same bytes. CI's comparison comes with P3. The loader and the kernel are compared between the two hosts today, and they are the only compiled parts.
