@@ -640,11 +640,11 @@ jobs:
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh
 
-  # The one check for `main`'s branch protection to require (owner item 439, part 3(c)). It passes for a documents-only
-  # change when `changes` and `check` did, and for any other only when every job did: a job that
-  # was skipped, cancelled or failed never counts as passed. `always()`, since GitHub counts a
-  # required job that was skipped as passed, and skips a job when one it needs fails. So it also
-  # runs, for a minute or two, in a run that was cancelled, and refuses it.
+  # The one check for `main`'s branch protection to require (owner item 439, part 3(c)). It passes
+  # for a documents-only change when `changes` and `check` did, and for any other only when every
+  # job did: a job that was skipped, cancelled or failed never counts as passed. `always()`, since
+  # GitHub counts a required job that was skipped as passed, and skips a job when one it needs
+  # fails. So it also runs, for a minute or two, in a run that was cancelled, and refuses it.
   #
   # A pull request runs this file as it has changed it. So the session that asks for a merge reads
   # every change under .github/ and says so (docs/engineering/TASKS.md, item 229).

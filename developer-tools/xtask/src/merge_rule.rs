@@ -1,7 +1,7 @@
 //! The merge rule: the one check for `main`'s branch protection to require (owner items 430 and
-//! 439, part 3(c); TASKS item 229). CI's first job, `changes`, asks [`kind`] whether a change is documents only, and
-//! then every job but `check` is skipped. Its last job, `merge-rule`, asks again and judges every
-//! job's result ([`refusals`]): for code, only `success` passes.
+//! 439, part 3(c); TASKS item 229). CI's first job, `changes`, asks [`kind`] whether a change is
+//! documents only, and then every job but `check` is skipped. Its last job, `merge-rule`, asks
+//! again and judges every job's result ([`refusals`]): for code, only `success` passes.
 //!
 //! - **The last job never skips itself.** GitHub counts a required job that was skipped as
 //!   passed, and skips a job when one it needs fails ("Troubleshooting required status checks",
