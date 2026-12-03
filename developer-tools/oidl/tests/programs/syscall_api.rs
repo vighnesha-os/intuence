@@ -33,6 +33,8 @@ struct Log {
     next_packet: Option<[u8; 32]>,
     /// What the next clock_read writes.
     clock: u64,
+    /// What the next display_info writes after the caller's `size`.
+    next_display: Option<[u8; 28]>,
 }
 
 static MOCK: Mutex<Option<Log>> = Mutex::new(None);
@@ -198,6 +200,19 @@ pub unsafe extern "C" fn origin_kernel_clock_read(nanos: *mut u64) -> i64 {
     with(|m| {
         m.calls.push("clock_read".to_string());
         unsafe { nanos.write(m.clock) };
+        m.status
+    })
+}
+
+/// Writes the fields after `size`, which is the caller's, as the kernel does.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn origin_kernel_display_info(display: u64, info: *mut u8) -> i64 {
+    with(|m| {
+        let size = unsafe { info.cast::<u32>().read() };
+        m.calls.push(format!("display_info {display} {size}"));
+        if let Some(bytes) = m.next_display {
+            unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), info.add(4), bytes.len()) };
+        }
         m.status
     })
 }
@@ -472,9 +487,44 @@ fn client_paths() {
         m.clock = 1_234_567_890;
     });
     assert_eq!(kc::clock_read(), Ok(1_234_567_890));
+    // display_info (ADR-0005 Amendment 12): the binding and the structure share a name, and the
+    // client decodes what the kernel wrote after the caller's own `size`.
+    let mut display = [0u8; 28];
+    display[0..4].copy_from_slice(&1366u32.to_le_bytes());
+    display[4..8].copy_from_slice(&768u32.to_le_bytes());
+    display[8..12].copy_from_slice(&5504u32.to_le_bytes());
+    display[12..16].copy_from_slice(&2u32.to_le_bytes());
+    display[20..28].copy_from_slice(&0x40_9000u64.to_le_bytes());
+    with(|m| m.next_display = Some(display));
+    assert_eq!(
+        kc::display_info(handle(23)),
+        Ok(k::DisplayInfo {
+            width: Some(1366),
+            height: Some(768),
+            stride: Some(5504),
+            format: Some(k::PixelFormat::Rgbx),
+            length: Some(0x40_9000),
+        })
+    );
+    // No format, and one this minor does not know: the client refuses it rather than guess.
+    for format in [0u32, 3] {
+        display[12..16].copy_from_slice(&format.to_le_bytes());
+        with(|m| m.next_display = Some(display));
+        assert_eq!(
+            kc::display_info(handle(23)),
+            Err(rt::CallError::Protocol(rt::WireError::Enum)),
+            "format {format}"
+        );
+    }
+    with(|m| m.status = k::Error::WrongType.raw());
+    assert_eq!(
+        kc::display_info(handle(23)),
+        Err(rt::CallError::Method(ks::DisplayInfoError::WrongType))
+    );
     let log = with(|m| m.calls.clone());
     assert!(log.contains(&"object_signal 21 0 8".to_string()), "{log:?}");
     assert!(log.contains(&"port_wait 22 99".to_string()), "{log:?}");
+    assert!(log.contains(&"display_info 23 32".to_string()), "{log:?}");
     assert!(log.contains(&"handle_duplicate 5 3".to_string()), "{log:?}");
     assert!(log.contains(&"channel_write 3 [97, 98, 99] [4, 5]".to_string()), "{log:?}");
     assert!(log.contains(&"channel_read 3 8 2".to_string()), "{log:?}");

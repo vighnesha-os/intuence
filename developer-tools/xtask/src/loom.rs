@@ -28,6 +28,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::process_tree::Running;
 use crate::{Result, cargo, check_model_lock, collect_files, repo_root, run_step, target_dir};
 
 /// The lock file of the model-checking workspace, committed so that what runs is reviewable.
@@ -36,7 +37,7 @@ pub(crate) const MODEL_LOCK: &str = include_str!("loom.lock");
 
 /// What the scratch copy's `origin-sync` adds to its manifest; the kernel's copy has no such
 /// table. The version must be the one `loom.lock` locks.
-const LOOM_DEV_DEPENDENCY: &str = "\n[dev-dependencies]\nloom = \"=0.7.2\"\n";
+pub(crate) const LOOM_DEV_DEPENDENCY: &str = "\n[dev-dependencies]\nloom = \"=0.7.2\"\n";
 
 /// The scratch workspace's directory, under the target directory.
 const SCRATCH: &str = "loom-scratch";
@@ -2741,20 +2742,35 @@ fn run_models(scratch: &Path, search: Search) -> Result<String> {
         "--nocapture",
     ];
     println!("xtask: $ cargo {}", args.join(" "));
-    let mut child = loom_cargo(scratch, search)
-        .args(args)
+    read_models(loom_cargo(scratch, search).args(args))
+}
+
+/// Runs `command`, the models' `cargo test`, showing its report as it comes and returning it. If
+/// the report cannot be read, the command and everything beneath it are stopped before the error
+/// is returned; so they are on any other return before the wait, and on a panic, such as
+/// `println!`'s when its reader has gone (`cargo xtask loom | head`; TASKS item 222).
+fn read_models(command: &mut Command) -> Result<String> {
+    let child = command
         .stdout(Stdio::piped())
         .spawn()
         .map_err(|e| format!("cannot run cargo: {e}"))?;
-    let stdout = child.stdout.take().ok_or("cannot read cargo's output")?;
+    let mut running = Running::new(child, "cargo test");
+    let stdout = running
+        .child()
+        .stdout
+        .take()
+        .ok_or("cannot read cargo's output")?;
     let mut report = String::new();
     for line in BufReader::new(stdout).lines() {
-        let line = line.map_err(|e| format!("cannot read cargo's output: {e}"))?;
+        let line = match line {
+            Ok(line) => line,
+            Err(e) => return Err(running.stop_after(format!("cannot read cargo's output: {e}"))),
+        };
         println!("{line}");
         report.push_str(&line);
         report.push('\n');
     }
-    let status = child.wait().map_err(|e| format!("cannot run cargo: {e}"))?;
+    let status = running.wait()?;
     if status.success() {
         Ok(report)
     } else {
@@ -2831,6 +2847,12 @@ fn require_complete(models: &[&str], report: &str) -> Result {
         ));
     }
     Ok(())
+}
+
+/// Writes the models' workspace into `dir`, as [`run`] builds it: `cargo xtask deny` checks its
+/// lock there (TASKS item 212).
+pub(crate) fn write_workspace(root: &Path, dir: &Path) -> Result {
+    populate(root, dir, "")
 }
 
 /// Writes the scratch workspace afresh from the working tree, with `profile` in its manifest.
@@ -2967,7 +2989,25 @@ fn controls(root: &Path, scratch: &Path, models: usize) -> Result {
 
 #[cfg(test)]
 mod tests {
+    use crate::process_tree::fixture::Tree;
+
     use super::*;
+
+    /// When the models' report cannot be read, here a line that is not UTF-8, the command and
+    /// the process beneath it are stopped (TASKS item 222). A stand-in, never `cargo`.
+    #[test]
+    fn a_report_that_cannot_be_read_stops_the_models() {
+        let tree = Tree::new("loom");
+        let result = read_models(&mut tree.command("printf 'not UTF-8: \\377\\n'"));
+        let left = tree.left();
+        let error = result.expect_err("a report that cannot be read is an error");
+        assert!(
+            error.starts_with("cannot read cargo's output: ")
+                && error.contains("was stopped: 2 processes killed"),
+            "{error}"
+        );
+        assert_eq!(left, (false, false), "what is still running: {error}");
+    }
 
     #[test]
     fn a_table_ends_at_the_next_header() {

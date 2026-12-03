@@ -187,8 +187,15 @@ extern "sysv64" fn affinity_thread(index: u64) -> ! {
             }
         }),
     }
-    shared.ended.fetch_add(1, Ordering::AcqRel);
-    sched::finish(move || drop(shared));
+    // The end is counted inside `finish`, which has by then counted this thread as ending: the boot
+    // flow settles as soon as it sees the last end, and the settle must wait for the thread's exit
+    // (TASKS item 79). Counted before it, as it was until TASKS item 249, a thread switched out in
+    // between exited after the last settle, and its stack stayed kept for reuse: its frames never
+    // came back to the count below.
+    sched::finish(move || {
+        shared.ended.fetch_add(1, Ordering::AcqRel);
+        drop(shared);
+    })
 }
 
 /// The name of thread `i`, once it has published it.
@@ -558,12 +565,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         return true;
     }
     let settled = sched::settle(tsc_hz);
-    let counts = || {
-        (
-            crate::memory::stats().map(|(h, f)| (h.bytes_in_use, f)),
-            origin_frame::stack::counts().live,
-        )
-    };
+    let counts = || sched::held(crate::memory::stats());
     let before = counts();
     let sets_before = affinity::sets_in_use();
 
@@ -694,16 +696,18 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
     // What the pull phase found is dropped before the heap is counted again: its set is on it.
     drop(pulls);
     let settled_after = sched::settle(tsc_hz);
-    sched::yield_until(|| counts() == before, tsc_hz, 2);
-    let back = counts() == before;
+    sched::yield_until(|| counts().is_back_to(&before), tsc_hz, 2);
+    let after = counts();
+    let back = after.is_back_to(&before);
     let sets_back = affinity::sets_in_use() == sets_before && sets_before == 0;
     let ok =
         directed_ok && pulls_ok && back && sets_back && settled.is_ok() && settled_after.is_ok();
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: affinity: directed {directed_ok}, pulls {pulls_ok}; heap, frames and stacks back {back}; interned sets held afterwards none {sets_back}; settled {} and {}{}",
+        "origin-kernel: scheduler: affinity: directed {directed_ok}, pulls {pulls_ok}; heap, frames and stacks back {back}; interned sets held afterwards none {sets_back}; settled {} and {}{}{}",
         settled.is_ok(),
         settled_after.is_ok(),
+        after.since(&before),
         if ok { "" } else { ": scheduler failed" }
     );
     ok

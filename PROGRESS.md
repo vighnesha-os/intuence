@@ -9,9 +9,9 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | State | Requirements | Share |
 |---|--:|--:|
 | Done | 58 | 3.4% |
-| Built | 376 | 21.9% |
+| Built | 382 | 22.3% |
 | In progress | 278 | 16.2% |
-| Not started | 1,004 | 58.5% |
+| Not started | 998 | 58.1% |
 | **Total** | **1,716** | **100.0%** |
 
 ## What the states mean
@@ -27,11 +27,11 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 
 | Environment | Requirements |
 |---|--:|
-| The development host | 235 |
-| An emulator (QEMU) | 153 |
-| A virtual machine on a real processor | 284 |
+| The development host | 236 |
+| An emulator (QEMU) | 159 |
+| A virtual machine on a real processor | 283 |
 | Physical hardware | 0 |
-| No evidence yet | 1,044 |
+| No evidence yet | 1,038 |
 
 ## By milestone
 
@@ -47,12 +47,12 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
 | M6. Native runtime | not started | 141 | 0.0% | 9.9% | 25.5% | 64.6% |
 | M7. Native packaging | not started | 80 | 2.5% | 3.7% | 13.8% | 80.0% |
-| M8. Native graphics | not started | 95 | 0.0% | 0.0% | 3.2% | 96.8% |
+| M8. Native graphics | not started | 95 | 0.0% | 5.3% | 2.1% | 92.6% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
 | M10. Connectivity and laptop support | partial | 131 | 0.8% | 0.0% | 8.4% | 90.8% |
 | M11. Graphics acceleration and compute | not started | 28 | 0.0% | 0.0% | 0.0% | 100.0% |
 | M12. System updates and recovery | not started | 75 | 0.0% | 8.0% | 1.3% | 90.7% |
-| M13. Production qualification | not started | 113 | 1.8% | 4.4% | 10.6% | 83.2% |
+| M13. Production qualification | not started | 113 | 1.8% | 4.4% | 11.5% | 82.3% |
 
 In no milestone: 68 requirements that the roadmap lists as in none, with its reasons, and 330 standing rules, which belong to no milestone (decision item 256).
 
@@ -71,12 +71,12 @@ The requirements of `CLAUDE.md` that ask for something to be built, by the secti
 | SDK and the SDK-only rule | §48 to §49 | 48 | 0.0% | 0.0% | 2.1% | 97.9% |
 | GUI | §50 to §53 | 67 | 0.0% | 0.0% | 4.5% | 95.5% |
 | Networking, audio and peripherals | §54 to §56 | 42 | 0.0% | 0.0% | 23.8% | 76.2% |
-| Accounts, security, cryptography and privacy | §57 to §61 | 60 | 5.0% | 13.3% | 16.7% | 65.0% |
+| Accounts, security, cryptography and privacy | §57 to §61 | 60 | 5.0% | 13.3% | 18.3% | 63.4% |
 | Versions, updates and recovery | §62 to §65 | 48 | 4.2% | 12.5% | 0.0% | 83.3% |
 | Performance, power, time and reliability | §66 to §69 | 45 | 0.0% | 8.9% | 6.7% | 84.4% |
 | Developer platform | §70 to §71 | 27 | 0.0% | 3.7% | 7.4% | 88.9% |
 | Testing, hardware qualification and release | §72 to §76 | 69 | 1.4% | 14.5% | 11.6% | 72.5% |
-| **All fourteen areas** | | 834 | 2.0% | 15.4% | 11.5% | 71.1% |
+| **All fourteen areas** | | 834 | 2.0% | 15.4% | 11.6% | 71.0% |
 
 Outside these areas: 154 more of `CLAUDE.md` that ask for something to be built, in the header (7), §1 (69), §6 (17), §18 (17), §79 (12), §82 (17), §84 (14), the final rules (1). They are counted in "Overall", and in a milestone where the roadmap places them.
 
@@ -252,7 +252,7 @@ Each specification, standard and protocol the project relies on, with the requir
 | §57. Authentication and identity | 12 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §58. Security architecture | 18 | 0.0% | 27.8% | 16.7% | 55.5% |
 | §59. Cryptographic implementation | 11 | 9.1% | 18.2% | 45.4% | 27.3% |
-| §60. Software supply-chain security | 11 | 18.2% | 9.1% | 9.1% | 63.6% |
+| §60. Software supply-chain security | 11 | 18.2% | 9.1% | 18.2% | 54.5% |
 | §61. Privacy | 8 | 0.0% | 0.0% | 12.5% | 87.5% |
 
 **Versions, updates and recovery (§62 to §65)**
@@ -303,7 +303,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0002: Boot path from UEFI to the Framekernel (M1) | 20 | 0.0% | 65.0% | 0.0% | 35.0% |
 | ADR-0003: Framekernel memory, interrupts, SMP start-up, first scheduler and first user mode (M2, M3, M4 groundwork) | 7 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0004: Virtual address-space layout, higher-half kernel and KASLR | 11 | 0.0% | 81.8% | 18.2% | 0.0% |
-| ADR-0005: Process ABI, capability handles and IPC | 88 | 0.0% | 64.8% | 7.9% | 27.3% |
+| ADR-0005: Process ABI, capability handles and IPC | 88 | 0.0% | 65.9% | 8.0% | 26.1% |
 | ADR-0006: OriginFS v0, the native filesystem on-disk format | 7 | 0.0% | 0.0% | 71.4% | 28.6% |
 | ADR-0007: DMA isolation and interrupt remapping with the IOMMU (Intel VT-d and AMD-Vi) | 28 | 0.0% | 96.4% | 0.0% | 3.6% |
 | ADR-0008: Dense CPU indexes for per-CPU state; APIC IDs only as addresses | 14 | 7.1% | 92.9% | 0.0% | 0.0% |
@@ -319,7 +319,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
 | ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 58.3% | 29.2% |
-| ADR-0021: The graphics path to the first pixels | 6 | 0.0% | 0.0% | 16.7% | 83.3% |
+| ADR-0021: The graphics path to the first pixels | 6 | 0.0% | 83.3% | 0.0% | 16.7% |
 
 </details>
 
@@ -330,7 +330,7 @@ Rules on how the work is done, of `CLAUDE.md` and of the ADRs. They hold at ever
 
 | | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| Standing rules | 395 | 3.5% | 10.4% | 20.3% | 65.8% |
+| Standing rules | 395 | 3.5% | 10.6% | 20.3% | 65.6% |
 
 </details>
 
@@ -1724,12 +1724,12 @@ The milestone, feature-area and specification tables, with the number of require
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
 | M6. Native runtime | 141 | 0 | 14 | 36 | 91 |
 | M7. Native packaging | 80 | 2 | 3 | 11 | 64 |
-| M8. Native graphics | 95 | 0 | 0 | 3 | 92 |
+| M8. Native graphics | 95 | 0 | 5 | 2 | 88 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
 | M10. Connectivity and laptop support | 131 | 1 | 0 | 11 | 119 |
 | M11. Graphics acceleration and compute | 28 | 0 | 0 | 0 | 28 |
 | M12. System updates and recovery | 75 | 0 | 6 | 1 | 68 |
-| M13. Production qualification | 113 | 2 | 5 | 12 | 94 |
+| M13. Production qualification | 113 | 2 | 5 | 13 | 93 |
 
 | Feature area | Sections | Requirements | Done | Built | In progress | Not started |
 |---|---|--:|--:|--:|--:|--:|
@@ -1742,12 +1742,12 @@ The milestone, feature-area and specification tables, with the number of require
 | SDK and the SDK-only rule | §48 to §49 | 48 | 0 | 0 | 1 | 47 |
 | GUI | §50 to §53 | 67 | 0 | 0 | 3 | 64 |
 | Networking, audio and peripherals | §54 to §56 | 42 | 0 | 0 | 10 | 32 |
-| Accounts, security, cryptography and privacy | §57 to §61 | 60 | 3 | 8 | 10 | 39 |
+| Accounts, security, cryptography and privacy | §57 to §61 | 60 | 3 | 8 | 11 | 38 |
 | Versions, updates and recovery | §62 to §65 | 48 | 2 | 6 | 0 | 40 |
 | Performance, power, time and reliability | §66 to §69 | 45 | 0 | 4 | 3 | 38 |
 | Developer platform | §70 to §71 | 27 | 0 | 1 | 2 | 24 |
 | Testing, hardware qualification and release | §72 to §76 | 69 | 1 | 10 | 8 | 50 |
-| **All fourteen areas** | | 834 | 17 | 128 | 96 | 593 |
+| **All fourteen areas** | | 834 | 17 | 128 | 97 | 592 |
 
 | Specification | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|

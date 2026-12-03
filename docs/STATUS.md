@@ -7,14 +7,25 @@
 | Reproduce | Heavy runs wait for their turn on the machine; `cargo xtask exclusive -- <command>` takes one for anything else. `cargo xtask check`, `cargo xtask boot-test` (Intel VT-d; `ORIGIN_QEMU_IOMMU=amd` for AMD-Vi), and `cargo xtask boot-matrix` (both IOMMUs at 1, 2 and 4 CPUs, then `boot-x2apic`: processors at APIC IDs 256 and 412 of 150 possible, on a CPU model with leaf 1Fh and on one without, then `boot-bridge`: both IOMMUs with the NIC behind a PCIe root port, then `boot-console`: the console on machines with no 16550 at `0x3F8`; `ORIGIN_QEMU_SMP=1`…`8` for other counts with `boot-test`) |
 | Rule | "Done" below means built, tested and committed, with a boot proof where it runs in the kernel. **Everything runs under QEMU 11.1.3 + OVMF: on its software CPU (TCG) and, in CI, on real AMD EPYC and Intel Xeon processors through KVM, with the devices and firmware still QEMU's. Nothing is qualified on physical hardware yet (CLAUDE.md §74).** On a physical machine only the loader has run: on rented bench servers, outside the declared scope, from 2026-11-20 to 2026-11-22 (the records are under `docs/hardware/records/`). Bench rentals have stopped since (decision item 354). |
 
-## A limit: a panic stops only its own processor (found 2026-12-03; TASKS item 242)
+## A program draws the first picture (TASKS item 240; 2026-12-03)
 
-The kernel's panic handler (`framekernel/src/kernel.rs`) writes its report and then halts the processor it runs on. It does not stop the others. They go on running threads, interrupts and device work until the machine is reset, so after a panic:
+On `claude/b16-lane-a-t240`, not landed. Under QEMU's software processor only. One AI review, `docs/engineering/REVIEW_T240_2026-12-03.md`; no person has reviewed it.
 
-- **a write to a disk can still be issued,** by a kernel whose state a panic has just shown to be wrong. The filesystem built today is read-only (ADR-0006), so this matters most for what comes next;
-- **another processor can still print** on the serial line or the screen, around the report.
+- **A program in ring 3 draws an ocean at dawn on the screen,** through `origin.core` and a handle its launcher lent it. The kernel reads every pixel back and compares it, and then the console goes on.
+- **`cargo xtask boot-alpha`** is the developer alpha's kernel: after the boot's verdict the picture stays for 8 seconds, for a person to see. xtask compares QEMU's own picture of the screen with the frame.
+- **What it is not:** a window, a desktop, or a signed program. It is carried in the kernel's image, and only a boot proof and the alpha's build may lend the screen.
 
-TASKS item 242 stops every processor at every panic. It comes before the first program that draws (TASKS item 240).
+The entry is `### 240.` in `docs/engineering/TASKS.md`.
+
+## A program can be lent the screen, and a panic stops every processor (TASKS items 239 and 242; 2026-12-03)
+
+On `claude/b16-lane-a-t239`, not landed. Under QEMU's software processor only. Three AI readings, `docs/engineering/REVIEW_T239_2026-12-03.md`; no person has reviewed it.
+
+- **The screen.** The kernel can lend the firmware's framebuffer to one process at a time, cleared first, behind a handle that can only be mapped. It takes it back without the program's help, and the console goes on. Only the boot proof may lend it, until the compositor exists (ADR-0021). The first program that draws a picture is the entry above.
+- **A panic** now stops every other processor before its report. That closes the limit this page stated from its finding on 2026-12-03: until then the others went on running threads and device work after a panic.
+- **What stays open:** a command already handed to a disk or network controller still completes, and a processor in firmware (SMM) or in an earlier NMI's handler is silent for as long as that lasts. The report names it.
+
+The entry is `### 239.` in `docs/engineering/TASKS.md`.
 
 ## The boot info and the kernel stack as loader data (TASKS item 133; 2026-11-22)
 

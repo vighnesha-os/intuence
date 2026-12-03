@@ -69,6 +69,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use super::json::Json;
+use super::process_tree::Running;
 use super::{Result, repo_root};
 
 /// The first bytes of every generated issue's body, then the item's number and [`MARKER_END`].
@@ -1559,36 +1560,48 @@ pub(crate) fn gh_arguments(method: Option<&str>, path: &str) -> Vec<String> {
 
 impl Gh {
     fn run(arguments: &[String], input: Option<&str>) -> Result<String> {
-        let mut child = Command::new("gh")
-            .args(arguments)
-            .stdin(if input.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("cannot start gh: {e}"))?;
-        if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
-            stdin
-                .write_all(input.as_bytes())
-                .map_err(|e| format!("cannot write to gh: {e}"))?;
-        }
-        let output = child
-            .wait_with_output()
-            .map_err(|e| format!("gh did not finish: {e}"))?;
-        if !output.status.success() {
-            return Err(format!(
-                "gh {} failed ({}): {}",
-                arguments.join(" "),
-                output.status,
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
-        }
-        String::from_utf8(output.stdout)
-            .map_err(|_| "gh answered with text that is not UTF-8".into())
+        let shown = format!("gh {}", arguments.join(" "));
+        run_gh(Command::new("gh").args(arguments), &shown, input)
     }
+}
+
+/// Runs `command`, shown as `shown`, with `input` on its standard input, and gives its output.
+///
+/// If the input cannot all be written, `gh` has most often ended already, and its own words say
+/// why. So it is still read to its end and waited for, with its input closed, and the error gives
+/// the write's failure, its status and its words, even if it exits 0: what it did not take is not
+/// sent (TASKS item 222). It is not killed, which could cut a request to GitHub in half. There is
+/// no time limit, and nothing is read before all of `input` is written.
+fn run_gh(command: &mut Command, shown: &str, input: Option<&str>) -> Result<String> {
+    let child = command
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot start gh: {e}"))?;
+    let mut running = Running::new(child, shown);
+    let written = match (input, running.child().stdin.take()) {
+        // `stdin` is dropped, and so closed, at the end of this arm, whether the write failed.
+        (Some(input), Some(mut stdin)) => stdin.write_all(input.as_bytes()),
+        _ => Ok(()),
+    };
+    let output = running.output()?;
+    let said = String::from_utf8_lossy(&output.stderr);
+    let said = said.trim();
+    if let Err(e) = written {
+        return Err(format!(
+            "cannot write to gh: {e}; {shown} ended ({}): {said}",
+            output.status
+        ));
+    }
+    if !output.status.success() {
+        return Err(format!("{shown} failed ({}): {said}", output.status));
+    }
+    String::from_utf8(output.stdout).map_err(|_| "gh answered with text that is not UTF-8".into())
 }
 
 impl Api for Gh {
@@ -1630,6 +1643,15 @@ const WORKFLOW_LINES: &[(&str, &str)] = &[
         "`apply`'s permissions",
     ),
 ];
+
+/// Whether a workflow's `uses:` value names its action by a commit, and not by a tag or a branch,
+/// which can move.
+pub(crate) fn pinned_by_commit(action: &str) -> bool {
+    action.split_once('@').is_some_and(|(_, at)| {
+        let sha = at.split_whitespace().next().unwrap_or_default();
+        sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())
+    })
+}
 
 /// What in `text` (`.github/workflows/issues.yml`) lets the job write beyond its rules: a change
 /// to its triggers, permissions, concurrency or `apply`'s conditions, a second `issues: write`,
@@ -1673,14 +1695,9 @@ pub(crate) fn workflow_problems(text: &str) -> Vec<String> {
         if let Some(action) = trimmed
             .strip_prefix("- uses: ")
             .or_else(|| trimmed.strip_prefix("uses: "))
+            && !pinned_by_commit(action)
         {
-            let pinned = action.split_once('@').is_some_and(|(_, at)| {
-                let sha = at.split_whitespace().next().unwrap_or_default();
-                sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())
-            });
-            if !pinned {
-                problems.push(format!("{WORKFLOW} uses an action not pinned by commit"));
-            }
+            problems.push(format!("{WORKFLOW} uses an action not pinned by commit"));
         }
     }
     // Each job builds xtask in a step of its own, and only then sets the token, so that no

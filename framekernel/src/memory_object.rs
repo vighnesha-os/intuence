@@ -20,25 +20,41 @@
 //! - **A map tells its caller the address before the mapping can be used by any other call.**
 //!   If that fails, the mapping is taken back whatever the budget holds, and its cost charged
 //!   afterwards: a mapping nobody was told of does not stay.
+//! - **The display is one more kind of object** (ADR-0005 Amendment 12; [`crate::display`]): the
+//!   device's own memory, with no frames and no charge. It maps into its holder's own space, once
+//!   at a time and whole, and the kernel can take it back at any moment.
 #![forbid(unsafe_code)]
 
 use alloc::vec::Vec;
 
 use origin_abi::{Error, Handle};
+use origin_frame::display::DisplayMemory;
 use origin_frame::objref::ObjectRef;
 use origin_frame::userspace::{Change, ChangeError, SharedFrame, UserSpace};
 
 use crate::cpu::without_interrupts;
+use crate::display::Loan;
 use crate::handles::Need;
 use crate::ipc::Object;
-use crate::mapping::{self, Allow, Asked, Place, Refused, Request};
+use crate::mapping::{self, Allow, Asked, Kind, Place, Refused, Request};
 use crate::paging::{Access, MapError};
 use crate::process::{Account, Process};
 
-/// A memory object (C7): its frames, committed at creation, and their charge.
-pub(crate) struct MemoryObject {
-    frames: Vec<SharedFrame>,
-    _charge: Committed,
+/// A memory object (C7).
+pub(crate) struct MemoryObject(Backing);
+
+/// What a memory object stands for.
+enum Backing {
+    /// Its frames, committed at creation, and their charge.
+    Frames {
+        frames: Vec<SharedFrame>,
+        _charge: Committed,
+    },
+    /// The display's own memory, as lent once (Amendment 12).
+    Display {
+        memory: &'static DisplayMemory,
+        loan: Loan,
+    },
 }
 
 /// Bytes of committed memory charged to an account, given back when this is dropped.
@@ -76,22 +92,69 @@ impl MemoryObject {
         for _ in 0..count {
             frames.push(SharedFrame::new().ok_or(Error::NoMemory)?);
         }
-        Ok(Self {
+        Ok(Self(Backing::Frames {
             frames,
             _charge: charge,
-        })
+        }))
+    }
+
+    /// The display, as `loan` lends it: nothing is allocated, zeroed or charged for it
+    /// (Amendment 12). [`crate::display`]'s alone.
+    pub(crate) const fn display(memory: &'static DisplayMemory, loan: Loan) -> Self {
+        Self(Backing::Display { memory, loan })
     }
 
     /// Its size in pages.
     pub(crate) fn pages(&self) -> u64 {
-        self.frames.len() as u64
+        match &self.0 {
+            Backing::Frames { frames, .. } => frames.len() as u64,
+            Backing::Display { memory, .. } => memory.pages(),
+        }
     }
 
-    /// The frames `asked` maps: its pages of this object, in order. `mapping::check` made `asked`
-    /// from a program's offset and length, and kept its pages inside the object on a wrongly
-    /// guessed path too (ADR-0017 Z9).
-    fn run(&self, asked: &Asked) -> Option<&[SharedFrame]> {
-        self.frames.get(mapping::frames(asked)?)
+    /// What kind of memory it stands for.
+    pub(crate) const fn kind(&self) -> Kind {
+        match self.0 {
+            Backing::Frames { .. } => Kind::Frames,
+            Backing::Display { .. } => Kind::Display,
+        }
+    }
+
+    /// The loan of the display it stands for, if it does.
+    pub(crate) const fn loan(&self) -> Option<Loan> {
+        match self.0 {
+            Backing::Frames { .. } => None,
+            Backing::Display { loan, .. } => Some(loan),
+        }
+    }
+
+    /// The display, if it stands for that.
+    pub(crate) const fn display_memory(&self) -> Option<&'static DisplayMemory> {
+        match self.0 {
+            Backing::Frames { .. } => None,
+            Backing::Display { memory, .. } => Some(memory),
+        }
+    }
+
+    /// Enters the pages `asked` maps into `space` from `base`, all or none. `mapping::check` made
+    /// `asked` from a program's offset and length, and kept its pages inside the object on a
+    /// wrongly guessed path too (ADR-0017 Z9). `None` if the object has no such pages.
+    fn enter(
+        &self,
+        space: &UserSpace,
+        base: u64,
+        asked: &Asked,
+    ) -> Option<Result<(), ChangeError>> {
+        match &self.0 {
+            Backing::Frames { frames, .. } => {
+                let run = frames.get(mapping::frames(asked)?)?;
+                Some(space.map_shared_run(base, run, access(asked.allow)))
+            }
+            // `check` gives the whole of it, read and write, or nothing (`Kind::Display`).
+            Backing::Display { memory, loan } => {
+                Some(space.map_display(base, memory, || loan.is_open()))
+            }
+        }
     }
 }
 
@@ -135,8 +198,10 @@ const fn refused(e: ChangeError) -> Refused {
         ChangeError::Map(MapError::AlreadyMapped(_)) => Refused::Mapped,
         ChangeError::Limit => Refused::Tables,
         ChangeError::Map(MapError::OutOfMemory) => Refused::Memory,
-        // Not reached in this version: the run's addresses were checked (`mapping::check`), no
-        // mapping of an object is executable, and entering a run waits for no processor.
+        ChangeError::Withheld => Refused::Withheld,
+        // Not reached in this version: the run's addresses were checked (`mapping::check`), and no
+        // mapping of an object is executable. Entering a run can wait for processors, if a flush of the
+        // space is owed (`UserSpace::map_display`), but one that does not answer fails no map.
         _ => Refused::Other,
     }
 }
@@ -148,6 +213,9 @@ const fn refused(e: ChangeError) -> Refused {
 /// knows of it, no other call can change it or put another mapping in its place. If the report
 /// fails the mapping goes again ([`withdraw`]), charged to `caller`, and the map fails with the
 /// report's error. The report is a `dyn`, so the kernel holds this path once, whoever calls it.
+///
+/// The display maps into the caller's own space alone, whatever the handle to another process
+/// allows (ADR-0021 G1 (c)): `access_denied`.
 pub(crate) fn map(
     caller: &Process,
     target: &Process,
@@ -156,7 +224,10 @@ pub(crate) fn map(
     request: &Request,
     report: &dyn Fn(u64) -> Result<(), Error>,
 ) -> Result<u64, Error> {
-    let asked = mapping::check(request, object.pages(), held)?;
+    let asked = mapping::check(object.kind(), request, object.pages(), held)?;
+    if !object.kind().maps_into_others() && target.id() != caller.id() {
+        return Err(Error::AccessDenied);
+    }
     let space = target.memory().ok_or(Error::InvalidArgs)?;
     let base = put(target, &space, &asked, object)?;
     if let Err(e) = report(base) {
@@ -164,7 +235,46 @@ pub(crate) fn map(
         return Err(e);
     }
     without_interrupts(|| target.mappings.lock().made(base));
+    if let Some(loan) = object.loan()
+        && !loan.is_open()
+    {
+        // Taken back meanwhile, and the taker found this record busy, or will find it gone: it is this
+        // call's to remove. The loan closes first, so the pages can still be on their way out of the
+        // tables. Nothing can be mapped over one until it is, and whoever takes them out needs no
+        // record (`UserSpace::take_display`). The map had succeeded.
+        forget(target, loan);
+    }
     Ok(base)
+}
+
+/// The change of `target`'s mapping at `base` was not made: it stays, and allows `allow`. Unless it is
+/// the display's, and the kernel took that back meanwhile: its pages are out of the tables or on their way
+/// out, and its record is this call's to remove if the taker found it busy ([`forget`]).
+fn unchanged(target: &Process, base: u64, allow: Allow) {
+    let loan = without_interrupts(|| {
+        let mut mappings = target.mappings.lock();
+        mappings.end(base, allow);
+        mappings.object(base).and_then(|o| o.loan())
+    });
+    if let Some(loan) = loan
+        && !loan.is_open()
+    {
+        forget(target, loan);
+    }
+}
+
+/// Removes the record of the mapping `loan` gave, if there is one. `loan` is closed: its pages have gone
+/// from the tables, or the kernel is taking them out. Not if another call is making or changing it: that
+/// call then removes it.
+pub(crate) fn forget(target: &Process, loan: Loan) {
+    let object = without_interrupts(|| {
+        let mut mappings = target.mappings.lock();
+        match mappings.seize(|o| o.loan() == Some(loan)) {
+            Some((base, true)) => mappings.remove(base),
+            _ => None,
+        }
+    });
+    drop(object);
 }
 
 /// Takes back the mapping reserved at `base` whose address its caller could not be told: a
@@ -208,14 +318,16 @@ fn put(
     asked: &Asked,
     object: &ObjectRef<MemoryObject>,
 ) -> Result<u64, Error> {
-    let frames = object.run(asked).ok_or(Error::InvalidArgs)?;
     // Whether the run went in at `base`: `Ok(false)` if that place is taken.
     let take = |base: u64| -> Result<bool, Error> {
         let reserved = without_interrupts(|| {
-            target
-                .mappings
-                .lock()
-                .reserve(base, asked.pages, asked.allow, object.clone())
+            let mut mappings = target.mappings.lock();
+            // One mapping of the display at a time, in the same section as the record that counts
+            // it (ADR-0021 G1 (c)): it maps into its holder's space only, so these are all.
+            if object.loan().is_some() && mappings.any(|o| o.loan() == object.loan()) {
+                return Err((Error::Limit, object.clone()));
+            }
+            mappings.reserve(base, asked.pages, asked.allow, object.clone())
         });
         match reserved {
             Ok(()) => {}
@@ -225,11 +337,16 @@ fn put(
             }
             Err((e, _)) => return Err(e),
         }
-        let Err(e) = space.map_shared_run(base, frames, access(asked.allow)) else {
+        let entered = object.enter(space, base, asked);
+        if entered == Some(Ok(())) {
             return Ok(true);
-        };
+        }
         let reserved = without_interrupts(|| target.mappings.lock().remove(base));
         drop(reserved);
+        let Some(Err(e)) = entered else {
+            // Not reached: `check` kept the pages inside the object.
+            return Err(Error::InvalidArgs);
+        };
         // Over a page of the program's own or its start record's, the place is taken.
         refused(e).status().map_or(Ok(false), Err)
     };
@@ -291,7 +408,7 @@ pub(crate) fn unmap(
     let paid = match pay(caller, &space, pages) {
         Ok(paid) => paid,
         Err(e) => {
-            without_interrupts(|| target.mappings.lock().end(base, allow));
+            unchanged(target, base, allow);
             return Err(e);
         }
     };
@@ -302,13 +419,15 @@ pub(crate) fn unmap(
         }
         // A processor did not answer. The change is made all the same: every page of the
         // mapping is out of the tables, and the frames a processor may still reach are kept
-        // from reuse for good (T3). The mapping is gone, as `timed_out` says (D5).
+        // from reuse for good (T3). The mapping is gone, as `timed_out` says (D5). The display,
+        // whose memory is no frame of the allocator's, is kept from its next holder when it goes
+        // back ([`forget`]).
         Err(ChangeError::Stalled { .. }) => Err(Error::TimedOut),
         Err(e) => {
             // Not reached in this version: the space refuses only a range it cannot have,
             // before anything changes, and a mapping's range was checked when it was made.
             // Nothing changed, so the mapping stays.
-            without_interrupts(|| target.mappings.lock().end(base, allow));
+            unchanged(target, base, allow);
             return Err(match e {
                 ChangeError::Map(MapError::OutOfMemory) => Error::NoMemory,
                 _ => Error::InvalidArgs,
@@ -337,7 +456,21 @@ pub(crate) fn protect(
     // As in `unmap`: the run is a program's, and `nospec` keeps it in the user half on a wrongly
     // guessed path too (ADR-0017 Z9).
     let (base, pages) = mapping::user_run(base, pages).ok_or(Error::InvalidArgs)?;
-    let old = without_interrupts(|| target.mappings.lock().begin(base, pages))?;
+    let old = without_interrupts(|| {
+        let mut mappings = target.mappings.lock();
+        // The display's one mapping is read and write and stays so (Amendment 12). Refused before
+        // it is taken for the change, so a call that changes nothing never has it when the kernel
+        // takes it away.
+        let whole = mappings.get(base).is_some_and(|(p, ..)| p == pages);
+        if whole
+            && mappings
+                .object(base)
+                .is_some_and(|o| !o.kind().can_protect())
+        {
+            return Err(Error::AccessDenied);
+        }
+        mappings.begin(base, pages)
+    })?;
     let unchanged = |result: Result<(), Error>| {
         without_interrupts(|| target.mappings.lock().end(base, old));
         result

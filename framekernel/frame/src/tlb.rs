@@ -152,7 +152,13 @@ pub unsafe fn enable_global_pages(me: cpu::ThisCpu<'_>) -> bool {
 /// section (TASKS item 93, review finding R93-1). Returns whether it has a record; one that has
 /// none is not made a target and must stay out (review finding F6).
 pub fn mark_online() -> bool {
-    SHOOTDOWN.mark_online(&Hardware)
+    let online = SHOOTDOWN.mark_online(&Hardware);
+    if online {
+        // From here a stop asks it (`crate::stop`). Its callers are boot and idle flows, which
+        // never leave their processor (ADR-0020 S2, point 4), so this is the same one.
+        cpu::without_interrupts_here(|here| crate::stop::online(cpu::this_cpu(here)));
+    }
+    online
 }
 
 /// Whether processor `index` has a record in the shootdown, so it can be asked to flush. An AP
@@ -182,6 +188,12 @@ pub(crate) fn visit<R>(root: u64, f: impl FnOnce() -> R) -> R {
         },
         f,
     )
+}
+
+/// Whether processor `cpu`, by its index, has the address space `root` loaded, or is leaving or
+/// visiting it. One that does not holds no translation of it (no PCIDs).
+pub(crate) fn holds(cpu: usize, root: u64) -> bool {
+    SHOOTDOWN.holds(cpu, root)
 }
 
 /// Whether any processor has the address space `root` loaded. A user space's tables are freed

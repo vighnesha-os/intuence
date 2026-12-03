@@ -1511,12 +1511,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         return pass;
     }
     let settled = sched::settle(tsc_hz);
-    let counts = || {
-        (
-            crate::memory::stats().map(|(h, f)| (h.bytes_in_use, f)),
-            origin_frame::stack::counts().live,
-        )
-    };
+    let counts = || sched::held(crate::memory::stats());
     let before = counts();
     // The migration proofs withhold the periodic pull for their pulled phases and must have given
     // it back (R99-4): every case below needs it.
@@ -1542,8 +1537,9 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
     }
     let [by_two, beside, by_one, three_two, hot_only] = pairs;
     let settled_after = sched::settle(tsc_hz);
-    sched::yield_until(|| counts() == before, tsc_hz, 2);
-    let back = counts() == before;
+    sched::yield_until(|| counts().is_back_to(&before), tsc_hz, 2);
+    let after = counts();
+    let back = after.is_back_to(&before);
     // S10: "periodic pulls take threads that are not" cache-hot, at any level.
     let hot_taken = pull::PERIODIC.hot_taken.load(Ordering::Relaxed);
     let ok = spread_ok
@@ -1558,7 +1554,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         && settled_after.is_ok();
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: load balancing: spread {spread_ok}, each held two {}, two alone {}, kick {kick_ok}, uneven by two {}, beside idle processors {}, uneven by one {}, three and two {}, hot only {}; periodic pulls of a cache-hot thread since boot {hot_taken}; the periodic pull withheld at the start {withheld}; heap, frames and stacks back {back}; settled {} and {}{}",
+        "origin-kernel: scheduler: load balancing: spread {spread_ok}, each held two {}, two alone {}, kick {kick_ok}, uneven by two {}, beside idle processors {}, uneven by one {}, three and two {}, hot only {}; periodic pulls of a cache-hot thread since boot {hot_taken}; the periodic pull withheld at the start {withheld}; heap, frames and stacks back {back}; settled {} and {}{}{}",
         even.word(),
         alone.word(),
         by_two.word(),
@@ -1568,6 +1564,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         hot_only.word(),
         settled.is_ok(),
         settled_after.is_ok(),
+        after.since(&before),
         if ok { "" } else { ": scheduler failed" }
     );
     ok

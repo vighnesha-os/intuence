@@ -741,10 +741,41 @@ const CONTROLS: &[Control] = &[
     Control {
         name: "map-rights-loosened",
         file: MAPPING,
-        from: "    if held & allow.needs() != allow.needs() {\n",
-        to: "    if held & allow.needs() == 0 {\n",
+        from: "    if held & needs != needs {\n",
+        to: "    if held & needs == 0 {\n",
         harnesses: &["mapping::proofs::check_every_request"],
         expect: &["check is exactly what C6 to C8 and D2 allow, in the module's order"],
+    },
+    // TASKS item 239 (ADR-0005 Amendment 12): what the display's kind asks and has.
+    Control {
+        name: "display-mapped-with-read-and-write",
+        file: MAPPING,
+        from: "            Self::Display => origin_abi::rights::MAP,\n",
+        to: "            Self::Display => origin_abi::rights::MAP | allow.needs(),\n",
+        harnesses: &["mapping::proofs::check_every_request_on_the_display"],
+        expect: &[
+            "check on the display is exactly what Amendment 12 allows, in the module's order",
+        ],
+    },
+    Control {
+        name: "display-mapped-in-part",
+        file: MAPPING,
+        from: "                matches!(allow, Allow::ReadWrite) && first == 0 && pages == object_pages\n",
+        to: "                matches!(allow, Allow::ReadWrite) && first == 0 && pages <= object_pages\n",
+        harnesses: &["mapping::proofs::check_every_request_on_the_display"],
+        expect: &[
+            "check on the display is exactly what Amendment 12 allows, in the module's order",
+        ],
+    },
+    Control {
+        name: "display-mapped-read-only",
+        file: MAPPING,
+        from: "                matches!(allow, Allow::ReadWrite) && first == 0 && pages == object_pages\n",
+        to: "                matches!(allow, Allow::Read | Allow::ReadWrite) && first == 0 && pages == object_pages\n",
+        harnesses: &["mapping::proofs::check_every_request_on_the_display"],
+        expect: &[
+            "check on the display is exactly what Amendment 12 allows, in the module's order",
+        ],
     },
     Control {
         name: "within-loosened",
@@ -2546,6 +2577,8 @@ mod tests {
         assert_eq!(super::time_option("windows"), None);
     }
 
+    use crate::process_tree::fixture::Tree;
+
     use super::*;
 
     const SAMPLE: &str = "\
@@ -2825,60 +2858,24 @@ warning: trailing semicolon in macro used in expression position
         run_reading(&mut command, "the stand-in", &dir.join("run.log"))
     }
 
-    /// Whether `ps` still lists `pid`, a zombie included.
-    fn listed(pid: u32) -> bool {
-        let out = Command::new("ps")
-            .args(["-o", "pid=", "-p", &pid.to_string()])
-            .output()
-            .unwrap();
-        !String::from_utf8_lossy(&out.stdout).trim().is_empty()
-    }
-
     /// When the output cannot be read, here a line that is not UTF-8, the child and the process
     /// beneath it are stopped: the child reaped at once, the other within five seconds, by the
     /// system (TASKS item 220). A stand-in, never Kani.
     #[test]
     fn a_failed_read_stops_the_child_and_all_beneath_it() {
         let dir = reading_dir("stop");
-        let pids = |file: &str| -> u32 {
-            fs::read_to_string(dir.join(file))
-                .unwrap()
-                .trim()
-                .parse()
-                .unwrap()
-        };
-        let script = format!(
-            "echo $$ > '{d}/child'; sleep 300 & echo $! > '{d}/beneath'; \
-             echo 'Checking harness stand_in'; printf 'not UTF-8: \\377\\n'; wait",
-            d = dir.display()
-        );
-        let result = read_from(&script, &dir);
-        let (child, beneath) = (pids("child"), pids("beneath"));
-        let child_left = listed(child);
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while listed(beneath) && std::time::Instant::now() < until {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        let beneath_left = listed(beneath);
-        // Killed before anything is judged, so that a failure leaves nothing running.
-        for (pid, left) in [(child, child_left), (beneath, beneath_left)] {
-            if left {
-                let _ = Command::new("kill")
-                    .args(["-KILL", &pid.to_string()])
-                    .output();
-            }
-        }
+        let tree = Tree::new("kani");
+        let mut command =
+            tree.command("echo 'Checking harness stand_in'; printf 'not UTF-8: \\377\\n'");
+        let result = run_reading(&mut command, "the stand-in", &dir.join("run.log"));
+        let left = tree.left();
         let _ = fs::remove_dir_all(&dir);
         let error = result.expect_err("an output that cannot be read is an error");
         assert!(
             error.starts_with("cannot read Kani's output: ") && error.contains("was stopped"),
             "{error}"
         );
-        assert!(!child_left, "the child is still listed: {error}");
-        assert!(
-            !beneath_left,
-            "the process beneath it is still running: {error}"
-        );
+        assert_eq!(left, (false, false), "what is still running: {error}");
     }
 
     /// A run read to its end gives its output, then its errors, logs them, and its exit status

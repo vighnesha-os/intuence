@@ -59,16 +59,25 @@ pub(crate) struct Given<'a> {
     pub(crate) bootstrap: Option<ChannelEnd>,
     /// The channel to the service directory (DIRECTORY).
     pub(crate) directory: Option<ChannelEnd>,
+    /// What lends the child the display, and gives its handle (DISPLAY, owner item 454). Only who may name
+    /// `display::lend_display` can make a loan (the gate on listed names; ADR-0021 G2), and a launch whose
+    /// handle is to no loan fails ([`hand_over`]), so nothing else gets this role.
+    pub(crate) display: Option<&'a LendDisplay<'a>>,
     /// The arguments.
     pub(crate) args: &'a [&'a [u8]],
     /// The environment.
     pub(crate) env: &'a [&'a [u8]],
 }
 
+/// Lends a process the display: the handle its table then holds.
+pub(crate) type LendDisplay<'a> = dyn Fn(&ObjectRef<Process>) -> Result<Handle, Error> + 'a;
+
 impl Given<'_> {
     /// The entries the record will have: the child's process and thread, and what it is given.
     fn handles(&self) -> usize {
-        2 + usize::from(self.bootstrap.is_some()) + usize::from(self.directory.is_some())
+        2 + usize::from(self.bootstrap.is_some())
+            + usize::from(self.directory.is_some())
+            + usize::from(self.display.is_some())
     }
 }
 
@@ -143,10 +152,11 @@ pub(crate) fn place(child: &mut Process, given: &Given<'_>) -> Result<Placed, Er
 
 /// Starts `child`, its image mapped and its record placed for `given`, on processor `cpu` at
 /// `entry` with the stack pointer `stack_top` (P6). It gets its own process (C6's
-/// `rights::PROCESS`), its first thread (`rights::THREAD`) and the ends in `given` (a channel's
-/// rights), then its start record, made from what its table holds, then its first thread,
-/// with RDI holding the record's address and every other register zero. On a failure after
-/// it holds anything its table is closed, so nothing it was given or made stays alive.
+/// `rights::PROCESS`), its first thread (`rights::THREAD`), the ends in `given` (a channel's
+/// rights) and the display if it is lent it (its `map` right), then its start record, made from
+/// what its table holds, then its first thread, with RDI holding the record's address and every
+/// other register zero. On a failure after it holds anything its table is closed, so nothing it
+/// was given or made stays alive.
 pub(crate) fn start(
     child: Process,
     placed: Placed,
@@ -195,6 +205,11 @@ pub(crate) fn start_with(
     }
 }
 
+/// The object is the display, on a loan. Its handle has the role DISPLAY.
+fn is_lent(object: &Object) -> bool {
+    matches!(object, Object::Memory(memory) if memory.loan().is_some())
+}
+
 /// Grants the child its start handles and writes its start record.
 fn hand_over(
     process: &ObjectRef<Process>,
@@ -228,6 +243,12 @@ fn hand_over(
     for (object, rights, role) in own.into_iter().chain(given_ends) {
         granted.push((process.grant(object, rights)?, role));
     }
+    // Last, so that nothing but the record and the thread can still fail with the screen out. If one does,
+    // the child is abandoned, and the display goes back as it does from a process that ends
+    // (`Process::abandon`, `display::ended`).
+    if let Some(lend) = given.display {
+        granted.push((lend(process)?, role::DISPLAY));
+    }
     // Each entry says what the child's table holds for the handle, as a received handle's
     // record does (B3).
     let mut entries: Vec<Entry> = Vec::new();
@@ -238,6 +259,9 @@ fn hand_over(
         let table = process.handles.lock();
         for &(handle, role) in &granted {
             let (object, rights) = table.get(handle, Need::NOTHING)?;
+            if role == role::DISPLAY && !is_lent(object) {
+                return Err(Error::WrongType);
+            }
             entries.push(Entry {
                 handle,
                 object_type: object.object_type(),

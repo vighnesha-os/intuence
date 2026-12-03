@@ -23,8 +23,11 @@
 //!   once nothing can reach them (the independent review of task S4-3, finding B2).
 //! - Only then is `TERMINATED` raised (P11's order: handles, memory, signal): whoever sees it
 //!   knows the process's handles have closed, that neither it nor any of its threads holds
-//!   the address space any more, and that what its mappings held has been given back. A thread is counted before it takes its reference, so one being
-//!   started cannot keep the space past `TERMINATED`. A kernel helper that took a reference of
+//!   the address space any more, and that what its mappings held has been given back. A thread is counted
+//!   before it takes its reference, so one being started cannot keep the space past `TERMINATED`. The
+//!   kernel itself can keep the space past it, in two ways. If the process had the display, the way back
+//!   has a reference of its own, until no processor can reach the screen through the space
+//!   (`crate::display`). And a kernel helper that took a reference of
 //!   its own through [`Process::memory`] (`root`, `write_frame`, `frame_of`, `translate`, and the
 //!   boot proof that reads a process's memory after it has ended) keeps the space until it lets
 //!   go. The scheduler reaps a thread once its processor has left it: on a processor kept busy
@@ -970,8 +973,7 @@ impl Process {
             self.close_out(ending);
         }
         if done {
-            self.release_unmapped();
-            self.termination.raise();
+            self.released();
         }
     }
 
@@ -1037,6 +1039,8 @@ impl Process {
         // The bindings it made are cancelled before its handles close (F11).
         ipc::close_table(table, self.id);
         ipc::reap_closed();
+        // It has no thread to be reaped, so a display it was lent goes back here.
+        crate::display::ended(self.id).show();
     }
 
     /// A thread of this process has been reaped, and its reference to the address space is
@@ -1048,9 +1052,18 @@ impl Process {
             life.ended && life.unreaped == 0
         });
         if done {
-            self.release_unmapped();
-            self.termination.raise();
+            self.released();
         }
+    }
+
+    /// Everything the process held has been given back, or is here: the display, if it held it
+    /// (ADR-0021 G1 (b)), then the objects it had mapped, then `TERMINATED`.
+    fn released(&self) {
+        let screen = crate::display::ended(self.id);
+        self.release_unmapped();
+        self.termination.raise();
+        // Nobody who waits for this process waits for the console's screen to be drawn.
+        screen.show();
     }
 
     /// The last thread has been reaped, and with it the last reference to the address space a

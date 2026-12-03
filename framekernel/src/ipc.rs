@@ -823,7 +823,16 @@ pub(crate) fn handle_close(process: &Process, handle: Handle, need: Need) -> Res
         handle,
     };
     Gone::of(&object, owner).finish();
+    let loan = match &object {
+        Object::Memory(object) => object.loan(),
+        _ => None,
+    };
     drop(object);
+    // The display goes back with its handle, its mapping with it (ADR-0021 G1 (b)): the one object
+    // whose mapping does not outlive the handle (ADR-0005 Amendment 12).
+    if let Some(loan) = loan {
+        crate::display::closed(loan);
+    }
     Ok(())
 }
 

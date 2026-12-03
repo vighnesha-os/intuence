@@ -4,6 +4,8 @@
 //! `target/xtask/failed-boots`:
 //! - its serial log, or for a boot with no UART the QEMU monitor's output;
 //! - the last screen dump `boot-test` read in that boot, and that dump's rows as text;
+//! - the picture of the screen that a scenario asked for while a program had it, where one did
+//!   (TASKS item 240);
 //! - COM1's file, where the scenario keeps one;
 //! - `boot.txt`, naming the scenario, the machine, the source revision, the verdict, the first
 //!   missing marker, the QEMU command line and QEMU's stderr.
@@ -84,6 +86,8 @@ pub(crate) struct FailedBoot<'a> {
     pub(crate) logs: Vec<(&'static str, String)>,
     /// The last screen dump `boot-test` read in this boot, byte for byte as QEMU wrote it.
     pub(crate) screen: Option<Vec<u8>>,
+    /// The dump taken while a program's picture was on the screen, byte for byte, if one was.
+    pub(crate) picture: Option<Vec<u8>>,
 }
 
 /// The source the boot was built from.
@@ -200,10 +204,12 @@ pub(crate) fn keep(folder: &Path, boot: &FailedBoot, prefixes: &Prefixes) -> Res
     for (name, text) in texts {
         write(&dir.join(name), cut(&prefixes.apply(&text)).as_bytes())?;
     }
-    if let Some(ppm) = &boot.screen
-        && ppm.len() <= SCREEN_LIMIT
-    {
-        write(&dir.join("screen.ppm"), ppm)?;
+    for (name, dump) in [("screen.ppm", &boot.screen), ("picture.ppm", &boot.picture)] {
+        if let Some(ppm) = dump
+            && ppm.len() <= SCREEN_LIMIT
+        {
+            write(&dir.join(name), ppm)?;
+        }
     }
     Ok(dir)
 }
@@ -411,6 +417,17 @@ fn summary(boot: &FailedBoot, rows: Option<&Result<Vec<String>>>) -> String {
             (None, _) => "this capture has no monitor, so no screen was read".into(),
         }
     ));
+    if let Some(ppm) = &boot.picture {
+        line(if ppm.len() <= SCREEN_LIMIT {
+            "picture: picture.ppm is the screen while a program's picture was on it".into()
+        } else {
+            format!(
+                "picture: the screen while a program's picture was on it was {} bytes, over the {} MiB limit, so picture.ppm was not written",
+                ppm.len(),
+                SCREEN_LIMIT >> 20
+            )
+        });
+    }
     let names: Vec<&str> = boot.logs.iter().map(|(name, _)| *name).collect();
     line(format!(
         "logs: {}",
@@ -516,6 +533,7 @@ mod tests {
                 "origin-kernel: first\norigin-kernel: boot refused\n".into(),
             )],
             screen: None,
+            picture: None,
         }
     }
 
@@ -589,6 +607,20 @@ mod tests {
             "{summary}"
         );
 
+        // A picture that a program drew is kept beside the console's screen (TASKS item 240).
+        let mut drawn = boot(&markers, repo);
+        drawn.screen = Some(ppm.clone());
+        drawn.picture = Some(b"P6\n1 1\n255\n\x01\x02\x03".to_vec());
+        let dir = keep(&folder, &drawn, &prefixes(repo)).unwrap();
+        assert_eq!(fs::read(dir.join("screen.ppm")).unwrap(), ppm);
+        assert_eq!(
+            fs::read(dir.join("picture.ppm")).ok(),
+            drawn.picture,
+            "{:?}",
+            files(&dir)
+        );
+        assert!(read(&dir.join("boot.txt")).contains("picture: picture.ppm is the screen while "));
+
         // A dump that is not the console's screen is kept as it is, with the reason.
         let mut garbled = boot(&markers, repo);
         garbled.judged_on_screen = true;
@@ -608,7 +640,8 @@ mod tests {
                 "01-kernel-boot",
                 "02-kernel-boot",
                 "03-kernel-boot",
-                "04-kernel-boot"
+                "04-kernel-boot",
+                "05-kernel-boot"
             ]
         );
     }
