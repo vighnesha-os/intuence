@@ -4,7 +4,7 @@
 
 use onbf_format::signature::{Role, SignatureBlock};
 use onbf_format::{Flags, Image, ParseOptions, Profile};
-use onbf_verify::{KrnBlockError, PublicKey, TrustedKey, VerifyError};
+use onbf_verify::{BlockError, PublicKey, TrustedKey, VerifyError};
 use origin_crypto::Sha256;
 
 use super::{KernelError, check_sections, check_signature, verify};
@@ -159,10 +159,10 @@ fn each_refusal_says_what_it_is() {
     // A wrong key: nothing in the store has the entry's key ID.
     assert_eq!(
         refuse(&f.block, &[]),
-        KernelError::Signature(KrnBlockError::UntrustedKey)
+        KernelError::Signature(BlockError::UntrustedKey)
     );
     assert_eq!(
-        KernelError::Signature(KrnBlockError::UntrustedKey).to_string(),
+        KernelError::Signature(BlockError::UntrustedKey).to_string(),
         "signed by a key this loader does not trust"
     );
 
@@ -172,7 +172,7 @@ fn each_refusal_says_what_it_is() {
     let err = refuse(&block, &store);
     assert_eq!(
         err,
-        KernelError::Signature(KrnBlockError::Entry(VerifyError::Digest))
+        KernelError::Signature(BlockError::Entry(VerifyError::Digest))
     );
     assert!(
         err.to_string()
@@ -186,7 +186,7 @@ fn each_refusal_says_what_it_is() {
     assert!(
         matches!(
             err,
-            KernelError::Signature(KrnBlockError::Entry(VerifyError::Ed25519(_)))
+            KernelError::Signature(BlockError::Entry(VerifyError::Ed25519(_)))
         ),
         "{err:?}"
     );
@@ -228,7 +228,7 @@ fn an_empty_trust_store_refuses_everything() {
     let bytes = image_bytes(&f.digest, Some(&f.block));
     assert_eq!(
         signature_verdict(&bytes, &[]),
-        Err(KernelError::Signature(KrnBlockError::UntrustedKey))
+        Err(KernelError::Signature(BlockError::UntrustedKey))
     );
     // This test build has no feature, so its store is that empty one.
     assert!(trust::STORE.is_empty());

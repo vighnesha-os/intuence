@@ -17,7 +17,7 @@ use crate::tests_soak_ocbor::{V, encoded, oracle, random_value};
 type Fields = Vec<(u64, V)>;
 
 fn suite_of(role: u64) -> u64 {
-    if matches!(role, 4 | 5) { 2 } else { 1 }
+    if matches!(role, 4..=6) { 2 } else { 1 }
 }
 
 fn mldsa_len(suite: u64) -> usize {
@@ -103,7 +103,7 @@ fn entry_fault(e: &mut Fields, rng: &mut Rng) {
     match rng.below(24) {
         // Keep the entry valid under another role, so accepted blocks stay varied.
         0 | 1 => {
-            let role = 1 + rng.below(5) as u64;
+            let role = 1 + rng.below(6) as u64;
             let suite = suite_of(role);
             set(e, 1, V::U(role));
             set(e, 2, V::U(suite));
@@ -238,7 +238,7 @@ fn model_entry(tree: &V) -> Option<ModelEntry> {
     let (V::U(role), V::U(suite)) = (&fields[0].1, &fields[1].1) else {
         return None;
     };
-    if !(1..=5).contains(role) || *suite != suite_of(*role) {
+    if !(1..=6).contains(role) || *suite != suite_of(*role) {
         return None;
     }
     let V::B(key_id) = &fields[2].1 else {
@@ -400,7 +400,7 @@ fn mutated_signature_blocks_get_the_models_verdict() {
         };
         let mut entries: Vec<Fields> = (0..count)
             .map(|i| {
-                let role = 1 + rng.below(5) as u64;
+                let role = 1 + rng.below(6) as u64;
                 let key = if rng.chance(90) { 0x10 + i as u8 } else { 0x77 };
                 entry(&mut rng, role, key)
             })
@@ -511,12 +511,12 @@ fn oversized_block(rng: &mut Rng) -> Vec<u8> {
 
 #[test]
 fn every_role_keeps_its_suite_and_context() {
-    for role in 1..=5u64 {
+    for role in 1..=6u64 {
         let parsed = Role::from_raw(role).expect("a defined role");
         assert_eq!(parsed.suite() as u64, suite_of(role));
         assert!(parsed.context().starts_with(b"origin/onbf/1/"));
         let suite = Suite::from_raw(suite_of(role)).unwrap();
         assert_eq!(suite.mldsa_signature_len(), mldsa_len(suite_of(role)));
     }
-    assert!(Role::from_raw(0).is_none() && Role::from_raw(6).is_none());
+    assert!(Role::from_raw(0).is_none() && Role::from_raw(7).is_none());
 }

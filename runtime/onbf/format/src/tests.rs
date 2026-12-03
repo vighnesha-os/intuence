@@ -332,7 +332,7 @@ fn unknown_kinds_are_rejected_with_or_without_required() {
 /// Errata C14: only a SEGMENT may be empty, and only as zero-filled memory (bss).
 #[test]
 fn only_segments_may_be_empty() {
-    let mut b = Builder::minimal(Profile::Exe as u16);
+    let mut b = Builder::minimal(Profile::App as u16);
     b.sections.push(Sec::plain(STRINGS, 0));
     assert_eq!(
         parse(&b.build()).err(),
@@ -643,7 +643,7 @@ fn section_cases() -> Vec<Case> {
         (
             "empty STRINGS section (errata C14)",
             {
-                let mut b = Builder::minimal(Profile::Exe as u16);
+                let mut b = Builder::minimal(Profile::App as u16);
                 b.sections.push(Sec::plain(STRINGS, 0));
                 b.build()
             },
@@ -998,7 +998,7 @@ fn section_cases() -> Vec<Case> {
         (
             "no manifest",
             {
-                let mut b = Builder::minimal(Profile::Exe as u16);
+                let mut b = Builder::minimal(Profile::App as u16);
                 b.sections[0] = Sec::plain(STRINGS, 8);
                 b.build()
             },
