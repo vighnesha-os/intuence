@@ -2241,7 +2241,7 @@ The coordinating session put items 431 to 435, with a recommendation each, and y
 | 433, answered | Is pull request 99, the ORIGINS run, closed unmerged, with its branch kept and its tool reused? | **Accept** |
 | 434, answered | Is `main` no longer frozen for the rename, so that batch 13 lands now, its pieces without the rename's run? | **Accept** |
 | 435, answered | Is the chosen name written in full with "OS", and alone, in title case, with capitals only where a field or path already uses them? Identifiers would be in lower case with a hyphen or an underscore, and format bytes decided in the rename's contract. | **Accept** |
-| 436, answered | Does the chosen name stay out of the public repository (its files, commits, branch names, pull requests, issues and the published index) until you have filed for it? | **Yes** ("Yes, keep it private") |
+| 436, answered | Does the chosen name stay out of the public repository (its files, commits, branch names, pull requests, issues and the published index) until you have filed for it? | **Yes** ("Yes, keep it private"). *Changed on 2026-12-02 by item 449: you published the name in the README before the filing* |
 
 - **Done on 2026-12-01:**
   - pull request 99 is closed unmerged, and its branch `claude/b13-lane-c-t215` is kept (433);
@@ -2396,3 +2396,146 @@ Both came from the CTO session, on your words "Yes, send both", which the coordi
 - **Item 445:** the code is the project's own. The term "framekernel" and its two-part idea come from Asterinas's published work, and are credited there. No record says that nothing is referenced from Asterinas.
 - **Read by:** the coordinating session read each answer in the Founder session's transcript.
 - **Where it is written:** this sheet, the requirements README's list of items without rows, README.md, and ONBF's errata.
+
+### The graphics path to the first pixels (item 446): decided by the Founder session under item 440, 2026-12-02
+
+TASKS item 235 put six parts, with a recommendation each (lane A's contract). The Founder session accepted all six with conditions, then accepted ADR-0021 and ADR-0005 Amendment 12 as text, as they stood at commit `7f46334d`.
+
+| # | Question | Answer |
+|---|---|---|
+| 446, answered | ADR-0021, the graphics path. (1) The kernel lends the display to one process at a time, through a display capability over a device object (ADR-0005 Amendment 12, an ABI change). (2) The display is reached only through `origin.core`, granted to a declared manifest. (3) Two firmware pixel formats, else "not supported". (4) The first-pixels program is a proof before the compositor. (5) The renderer moves from `raster.rs` into one shared crate. (6) The texts are written Proposed first. | **Accept**, all six, with conditions. Decided by the Founder session under item 440 |
+
+- **Part 1's conditions, each stated in ADR-0021 with its test or control:**
+  - (a) the framebuffer is cleared before each hand-over, so no holder reads another's pixels;
+  - (b) the kernel takes the display back without the holder's help, on a panic or an end;
+  - (c) the mapping is read-write, never executable, and the handle is neither duplicated nor sent;
+  - (d) the object covers exactly the reported framebuffer, any part-page explained or refused;
+  - (e) the cost is stated, as measured, with write-combining as the later measured change.
+- **Part 5:** the crate is at `ui/rendering/` (§81), a plain library with no SDK interface, and nothing under `ui/` depends on the kernel.
+- **Part 6:** U1 (TASKS item 237) may be built now and lands only after this acceptance. U2 and U3 are numbered after it.
+- **Where it is written:** this sheet; ADR-0021; ADR-0005 Amendment 12; and row A05-Am12's "Decided by".
+
+### The new name is public (item 449): your answer, 2026-12-02
+
+You sent a wordmark image to the Founder session with "Update in README". It asked whether to make the new name public before the filing, and said that this went against item 436 and could not be undone. The coordinating session read your answer in that session's transcript.
+
+| # | Question | Answer |
+|---|---|---|
+| 449, answered | Make the new name public in the README now, before the filing? | **Yes, publish now.** Pull request 116, on `main` at `44db5093` |
+
+- **The name is Arnava OS,** or Arnava alone, as item 435 says it is written. README's banner is the wordmark, and the line under it says that the project is being renamed.
+- **What changes:** item 436 no longer keeps the name out of the repository.
+- **What does not change:** item 432. The rename of the files, the identifiers and the repository's address waits for a trademark lawyer's answer and your word, and nobody renames anything piecemeal. Until then the records and the code use the names the tree has.
+- **Done on GitHub on your instruction the same day, by the Founder session:** the repository's description is "Arnava OS". Its topics and the project board's title are unchanged.
+- **Where it is written:** this sheet, with a note in item 436's row; the requirements README's list of items without rows; and the wordmark's own record in `docs/engineering/SOURCE_PROVENANCE.md`.
+
+### The first signed program (items 447 and 448): decided by the Founder session under item 440, 2026-12-02 and 2026-12-03
+
+TASKS item 236 put five parts as item 447, with a recommendation each (lane C's contract). TASKS item 238 then found that ONBF had never given a program's manifest its own keys, which is item 448. The Founder session decided both with conditions, read the texts, and asked for additions. Nothing of them is built yet, and no person has reviewed them.
+
+| # | Question | Answer |
+|---|---|---|
+| 447, answered | How the first signed program starts. (1) It is a file on the EFI partition beside the kernel. (2) The Code Integrity Table starts from a versioned list of verified roots in the boot information. (3) The boot loader checks the signature, under a role of its own. (4) The kernel calls, an ABI change: `process_create`, `process_start` and `execute` from a sealed object, behind one capability, `process.launch`. (5) The goal's wording. | **Accept**, all five, with conditions. Decided by the Founder session under item 440 |
+| 448, answered | What a program's manifest and sections hold. (1) Keys 6 `abi`, 7 `image_span`, 8 `stack`, 9 `tls` and 11 `capabilities`. (2) Key 10 `deps` and the layout of IMPORTS wait for the first shared library. (3) Written as an ONBF erratum, and built in both parsers in one batch. | **Accept**, with part 1 narrowed: keys 6, 7 and 8 are assigned, and 9 and 11 are reserved by number and name until the first program that uses each. Decided by the Founder session under item 440 |
+
+- **Item 447's conditions,** each stated in the texts:
+  - **Part 1:** the file's name, place and largest size; untrusted until it is verified; what a failed verification does; and one field that the release's root will use too.
+  - **Part 2:** the list has a stated maximum, and no call adds to the table until the Package Service exists. A reader can check that there is none.
+  - **Part 3:** an image signed under the wrong role is refused, each way, with a control for each.
+  - **Part 4:** the operations' semantics (a child never started, a second start, a failed start, and who pays); a sealed object is never mapped writable; the kernel's own direct map is a named limit, open as T17 of the address-space threat model; shadow stacks are stated as not built; and a control for every refusal.
+  - **Part 5:** wherever the goal is shown, it says that the signing key is a development key.
+- **Six additions, after the Founder session read the first texts (2026-12-02):** canonical addresses checked before a start; the creator keeps no way into a program it has started; the image handle carries no right it does not need; more controls; the shape of each entry in the boot information checked by the kernel; and "the boot goes on" as the rule for this first program only.
+- **Three changes of substance, found before any code was written (2026-12-03):**
+  - **The root covers the whole stored file,** and the entry names the one range that may be executable. The first texts named a root that ONBF does not define, and one reading of it would have let a signed program's data be mapped executable.
+  - **`process_create` maps `origin.core` and returns its address,** because the creator writes the import slots before the program starts.
+  - **A start is refused while anything else holds an unsealed object mapped into the child.** Otherwise a launcher could go on writing to a program it has started.
+- **Item 448's conditions:** what version `abi` states, and the loader's rule for it; `image_span` in bytes; bounds for `stack`; and a refusal, as "not supported", of every section kind that has no byte layout. Its limit is stated with it: until IMPORTS exists, the Loader Service can start only a program whose slot table its own build carries.
+- **What follows:** TASKS items 238 and 241 are built together, then items 244 to 248.
+- **Where it is written:** this sheet; ADR-0005 Amendment 13; ADR-0002 Amendment 8; ONBF errata EX1 to EX3; rows A05-K1 to A05-K9 and A02-F1 to A02-F5; cost rows CL66 to CL68; and, for item 448, the requirements README's list of items without rows.
+
+### How a program learns about the display (item 450): decided by the Founder session under item 440, 2026-12-03
+
+TASKS item 239's contract put four parts. They add to the kernel's interface as its minor 0.8 and change nothing that exists.
+
+| # | Question | Answer |
+|---|---|---|
+| 450, answered | (1) A call, `display_info`, on a handle to the display's object: its width, height, stride, format and length. (2) An enumeration, `pixel_format`: `bgrx` = 1 and `rgbx` = 2. (3) The handle's one right is `map`, which gives the one read-write mapping. (4) Closing the handle also removes the mapping. | **Accept**, all four, with conditions. Decided by the Founder session under item 440 |
+
+- **Part 1:** the first pixel is at offset 0 of the mapping. Stride times height is at most the length, and what lies past it is not shown. The answer cannot change while the handle is open. The method is renamed if its name collides with the structure's in the generated C header or Rust bindings.
+- **Part 2:** zero is never a value. A program treats a value it does not know as "not supported". The display ignores the fourth byte.
+- **Part 3:** the interface names this kind of object as the exception beside `memory_map`'s rule. Any request other than the whole object, read and write, in the holder's own space is refused with a stated error.
+- **Part 4:** after a shootdown that a processor did not answer, the display is not lent again, and the console does not take it back, until no processor can still reach the old mapping. The same holds for a holder that ends meanwhile, and a control covers it.
+- **The panic limit found with it:** a panic today stops only its own processor. TASKS item 242 stops them all, before the first program that draws.
+- **Where it is written:** this sheet; row A05-Am12's "Decided by"; `docs/STATUS.md` for the panic limit; and, when TASKS item 239 is built, the kernel's interface definition and a note on ADR-0005 Amendment 12.
+
+### The downloads for the similarity checks (item 451): your answer, and two parts by the Founder session, 2026-12-03
+
+TASKS item 224's checks compare the project's code with the reference files that its records say were read. That needs the files' text on this machine, and each download needs your word.
+
+| # | Question | Answer |
+|---|---|---|
+| 451, answered | (1) May the checking session download the 28 files listed in TASKS item 224's entry, 1,570,363 bytes in all? (2) Does the reserved-memory test crate need a new report? (3) Is a check against Asterinas's source wanted? | (1) **"Yes, allow the downloads"**, your answer in the CTO session; and for two more files, **"Yes, allow them"**, your answer in the Founder session. (2) **No**, decided by the Founder session under item 440: check 1 compares the same file again. (3) **Not asked yet** |
+
+- **Part 1 covers those 28 files and, by your second answer the same day, two QEMU headers that check 1 turned out to need** (`hw/i386/intel_iommu_internal.h` and `include/hw/i386/intel_iommu.h`, 46,777 bytes together, on the same terms). It covers no others: any other file needs your word again. All 30 were kept outside the repository, and deleted the same day, after the last of checks 1 to 5.
+- **Part 3:** item 94 does not name that project, so reading its source would be an exception only you can make. It is put to you once, with its own list, when checks 1 to 5 are done.
+- **Read by:** the coordinating session found your first answer in the CTO session's transcript, and your second in the Founder session's.
+- **Where it is written:** this sheet, TASKS item 224's entry, and the requirements README's list of items without rows.
+
+### Three points the program format left open (item 452): decided by the Founder session under item 440, 2026-12-03
+
+Two sessions build two readers of the program format from the same text, and neither sees the other's code. Before either was built, the contract for TASKS item 241 found three points where ONBF errata EX2 and EX3 are silent, so that the two could have differed.
+
+| # | Question | Answer |
+|---|---|---|
+| 452, answered | (1) Which signature suite does role 6, `origin-boot-program`, require? (2) Is a program's `build_id` checked? (3) Which rules hold inside the map `stack`? | **Accept**, all three as recommended, part 1 with conditions. (1) OSS-1R, Ed25519 with ML-DSA-87, as the kernel's. (2) Yes, as a KRN's is. (3) The key registry's rules, which hold for every nested map unless its own text says otherwise. Decided by the Founder session under item 440 |
+
+- **Part 1's conditions:** the erratum says why the role goes with root, kernel and release keys; ADR-0001 has a dated note under Decision 3; no claim that the loader gets smaller; and controls for an image and for a trust-store entry with the other suite.
+- **Left for the next revision of CLAUDE.md, which you accept:** §59's sentence "Root, kernel and release keys use Ed25519 + ML-DSA-87" does not name this role. (§14 and §24 are on the same list: they do not yet name ADR-0017.)
+- **A fourth point needed no decision:** the checks on `toolchain` and `cet`, written for KRN, hold in an EXE, because K1 gives a key the same meaning in every profile (EX7).
+- **Where it is written:** this sheet; ONBF errata EX4 to EX7; the key registry's rule for nested maps; ADR-0001's note; cost row CL68; and the requirements README's list of items without rows.
+
+### The statement of authorship, signed and published (item 453): your answers, 2026-12-03
+
+The Founder session gave you the whole text of `docs/AUTHORSHIP.md`, drafted by AI sessions from this repository's records, and advised that a copyright lawyer could read it first.
+
+| # | Question | Answer |
+|---|---|---|
+| 453, answered | Publish the statement of how the project was written, signed by you? | **"Publish it"**, and, after the whole text, **"I read it, I sign"** |
+
+- **It is yours.** Nobody edits the text. A correction to it goes back to you.
+- **What it adds to the records:** the four logo and banner commits of 2026-11-28 were made with ChatGPT, and ChatGPT was used for some of the other 12 commits without an AI line. `docs/engineering/AUTHORSHIP_FACTS_2026-12-01.md` has a dated note.
+- **What it does not say** is in its own section of that name: that the code is proven original, that it is a legal opinion, or that it is complete.
+- **The six comparison reports it names** were signed by you the same day, in the coordinating session: "Read them, I sign" (TASKS item 224).
+- **You were asked twice that day, and signed twice.** In the Founder session you signed this text. In the CEO session you signed another draft, "Read it, I sign", which differs in two sentences: "I will correct it" where this one says "I will look into it", and a last line that adds "and from my answers to their questions". This sheet records the text that was published. The Founder session has asked you which one stands, and another choice would be a new, dated version.
+- **Read by:** the coordinating session found your answers in the Founder session's and the CEO session's transcripts.
+- **Where it is written:** this sheet, and the requirements README's list of items without rows.
+
+### The display in a program's start record (item 454): decided by the Founder session under item 440, 2026-12-03
+
+TASKS item 240's contract put it: how the first program that draws finds the display it was lent.
+
+| # | Question | Answer |
+|---|---|---|
+| 454, answered | Does the start record gain the role `DISPLAY = 6`, "the display, lent to this process", an entry whose type is `memory_object`? The alternative is the handle's number in the argument bytes, a second way to pass a handle. | **Accept.** Decided by the Founder session under item 440 |
+
+- **Item 450's rule holds:** the entry's one right is `map`, and the handle is neither duplicated nor sent.
+- **A program that was not lent the display has no such entry,** and a test shows it.
+- **The minor:** `origin.kernel` 0.8, which no release carries yet, or 0.9 if one does by then.
+- **Where it is written:** this sheet, a note on ADR-0005 Amendment 12, row A05-Am12's "Decided by"; and the interface definition, when TASKS item 240 is built.
+
+### The goal is a developer alpha, and which records need no word (item 455): decided by the Founder session under item 440, 2026-12-03
+
+You had told the Founder session that day to think like a founder and to decide.
+
+| # | Question | Answer |
+|---|---|---|
+| 455, answered | (1) What does every session work for? (2) Which pull requests that hold documents only does the coordinating session merge without asking first? | (1) **One goal: a developer alpha that a stranger can download, start in a virtual machine and see working.** (2) **Accepted texts, task entries, evidence, dated corrections of fact, test results, and readings of an erratum that decide nothing new.** Decided by the Founder session under item 440 |
+
+- **Part 1, the order of work:**
+  - The alpha goes first: TASKS items 253, 255, 256 and 257, beside the first frame drawn by a program (239 with 242, then 240). `docs/ALPHA_PLAN.md` is its plan, and says when it is ready.
+  - The first signed program (238, 241, 244 to 248) goes on beside it, and the alpha does not wait for it.
+  - Other work waits, unless it fixes a fault in data safety or security, or unblocks a lane.
+  - No gate, control or independent review is left out for it.
+- **It is built as a development snapshot, build 0, and not as a release.** Publishing it, the key it is signed with (item 268) and the words about it in the Sponsors profile stay yours. The Founder session brings them to you together, once the package exists and it has started it itself.
+- **Part 2 makes item 430 more exact.** Such a pull request still needs `cargo xtask check` at its exact head, and the coordinating session reports each merge, once a day in one list. These still go to the Founder session as text before the merge: an ADR or an amendment, a decision on a format or an ABI, a change to `CLAUDE.md` or `AGENTS.md`, and what the project says about itself in public. Code always does.
+- **Where it is written:** this sheet, `docs/ALPHA_PLAN.md` and TASKS items 252 to 257.

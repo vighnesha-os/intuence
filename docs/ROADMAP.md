@@ -35,6 +35,7 @@ These are accepted rules, not new decisions (finding F10). Each hardware test be
 - **`THREAT_MODEL_SYSCALLS.md`:** E12 (the nested NMI) and I2 (ADR-0017's controls read back on a processor in scope) before any claim about real hardware.
 - **`THREAT_MODEL_ADDRESS_SPACES.md`:** T10, which only hardware shows.
 - **`THREAT_MODEL_SYSTEM.md`,** "Any claim about real hardware": the IOMMU model's list, and ADR-0017's proofs on a processor in scope.
+- **ADR-0008 C7's correction (2026-12-03):** TASKS item 250 is done before the kernel starts more than one processor on the machine. A processor that missed its handshake may not be parked by the INIT that follows.
 
 ## M0. Toolchain and engineering foundation
 
@@ -339,6 +340,13 @@ Given elsewhere by item 262: networking in the runtime (S44-08) to M10, with the
 | A11-T1, S70-17 | The host tools as libraries that `xtask` calls, beside the tools that build `.ose` (ADR-0011 Amendment 4; CLAUDE.md 7.9 §70) |
 | A11-T5, S49-38 | First-party interfaces for modules shared between SDK domains, and the loader's refusal of them to other programs (ADR-0011 Amendment 4; CLAUDE.md 7.9 §49) |
 
+**Fourteen rows placed here (item 447, 2026-12-03; ADR-0005 Amendment 13 and ADR-0002 Amendment 8).** Placed by lane C and checked by the coordinating session, under item 264's rule. They serve exit test M6-2 and change no exit test.
+
+| Rows | Subject |
+|---|---|
+| A05-K1 to A05-K9 | The calls a user-mode loader needs, for the first signed program (ADR-0005 Amendment 13) |
+| A02-F1 to A02-F5 | The first program's image, verified by the boot loader (ADR-0002 Amendment 8) |
+
 ## M7. Native packaging
 
 **Proposed, by the rule of item 256; `ONBF.md` §13 by item 267.** **State, 2026-11-12: not started; groundwork only, below.**
@@ -409,6 +417,16 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 |---|---|
 | A11-T3 | Six SDK areas for §49: Origin UI, Windows and display, Desktop shell, Settings, Time and Developer tools (ADR-0011 Amendment 4) |
 | S49-32 to S49-34 | The SDK for Origin UI, windows and display, and the desktop shell (CLAUDE.md 7.9 §49) |
+
+**One more row placed here (owner item 446, 2026-12-02).** Proposed with ADR-0021, the graphics path to the first pixels; in no exit test, and it changes none.
+
+| Rows | Subject |
+|---|---|
+| A05-Am12 | The device object, for the display (ADR-0005 Amendment 12) |
+| A21-G1 | The kernel holds the display and lends it to one process at a time (ADR-0021) |
+| A21-G2 | A program reaches the display only through `origin.core` (ADR-0021) |
+| A21-G3 | Two pixel formats, from the firmware's report (ADR-0021) |
+| A21-G5 | The renderer from `raster.rs`, at `ui/rendering/` (ADR-0021) |
 
 ## M9. Installable operating system
 
