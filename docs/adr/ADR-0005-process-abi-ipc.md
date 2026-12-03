@@ -408,6 +408,8 @@ ADR-0020 S16 lends a waiting thread's weight and class to the owner of a lock it
 
 **Migration.** The start record gains the display capability as a limit its creator sets (P11), when ADR-0005's start record next changes. Until then only the boot proof grants it.
 
+**Note, 2026-12-03 (owner item 454).** The start record gains the role `DISPLAY = 6`, "the display, lent to this process". Its entry's type is `memory_object` and its one right is `map`. A program that was not lent the display has no such entry. Only the boot proof lends it, as above.
+
 ## Amendment 13 (Accepted, 2026-12-03, by the Founder session under item 440, as owner item 447): the calls a user-mode loader needs, for the first signed program
 
 **Context.**
