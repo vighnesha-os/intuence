@@ -1306,6 +1306,45 @@ The gates at the same tip passed at their first run: all 48 kick lines placed ev
 | C240-7 | A program that was not lent the display has an entry for it, and the launch path's check of that is gone | Boot: three entries and none for a display | **Failed:** "without the display the program had three entries in its start record and none for a display: false; it ended with its own code: false" |
 | C240-8 | The program does not end when it is let go | Boot: its end gives the console the screen. The kernel takes it | **Failed:** "it ended with its own code and the display mapped: false; the console had the screen again: false". The kernel took the display back ("was told to give it back") |
 
+**The controls of TASKS item 255 (the alpha's screens; Amendment 4 with owner items 460 and 464).** They ran at `149da2b4` on 2026-12-03, 15:57 to 16:34 UTC, and eight of them again at 17:43 to 17:50 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power), one export for all of them. Without a plant that export passed `cargo xtask boot-alpha`, whose four boots are "alpha" below. Each plant is an edit to an export, never to the tree; each built and passed `boot-alpha`'s Clippy run before it was judged. "The log is there" means that xtask compared the whole screen with the serial log, to the cell. Some controls plant a fault that the kernel must show; the others take the showing out, and must then fail.
+
+| Control | Planted | What must happen | Result |
+|---|---|---|---|
+| C255-1 | A panic on the boot processor, after the network card's proof | The log is there, with the report | **As it must** |
+| C255-2 | The panic's copy of the log is gone | Alpha: the panic boot with 4 processors fails | **Failed:** "the cursor bar is on row None, and the serial log puts it on row 4" |
+| C255-3 | A panic on another processor | The log is there | **As it must** |
+| C255-4 | A kernel stack overflows on another processor | The log is there, with the double fault's report | **As it must** |
+| C255-5 | As C255-4, and the exception report's copy is gone | The screen is not the log | **Failed:** "on row None, and the serial log puts it on row 14" |
+| C255-6 | A Refuse-class proof (wait queues) fails | The log is there, with "boot refused" | **As it must** |
+| C255-7 | As C255-6, and the refused boot's copy is gone | The screen is not the log | **Failed:** "on row None, and the serial log puts it on row 1" |
+| C255-8 | The kernel's frame allocator gives up | The log is there | **As it must** |
+| C255-9 | As C255-8, and that stop's copy is gone | The screen is not the log | **Failed:** "on row None, and the serial log puts it on row 20" |
+| C255-10 | The proof that the kernel keeps itself from user pages fails | The log is there | **As it must** |
+| C255-11 | As C255-10, and that stop's copy is gone | The screen is not the log | **Failed:** "on row None, and the serial log puts it on row 39" |
+| C255-12 | The kernel's page tables cannot map the screen | The log is there, up to the line that says so, and the boot goes on | **As it must.** The verdict names the display as well, which is then never lent |
+| C255-13 | As C255-12, and that copy is gone | The screen is not the log | **Failed:** "on row None, and the serial log puts it on row 22" |
+| C255-14 | A panic, and a panic in its report | The log is there, with the second report | **As it must:** the report ends with "this report failed in its turn, and ends here" |
+| C255-15 | A failed report's copy of the log is gone | Alpha: the panic boot with 2 processors fails | **Failed:** "on row None, and the serial log puts it on row 25" |
+| C255-16 | A panic, and a panic in the copy of the log to the screen | The serial port has both reports, and the boot stops. The screen is not judged | **As it must** |
+| C255-17 | The copy for a processor below the baseline is gone | Alpha: the boot on that processor fails | **Failed:** "on row None, and the serial log puts it on row 19" |
+| C255-18 | The display comes back to the console 45 seconds after the picture, not at once | The last page is there, and says that the picture failed | **As it must** |
+| C255-19 | As C255-18, and the last page does not wait for the display | The last page is not there | **Failed:** "a cell of the page is no glyph" |
+| C255-20 | A page is not drawn whole again after a loan of the display | Alpha: the first page after the "display" proof | **Failed,** there |
+| C255-21 | The marks of the later rows are dots whatever the checks came to | Alpha: the page against the verdict | **Failed:** "the page says that the check of speculation controls passed, and the verdict says the opposite" |
+| C255-22 | The rasterizer's check fails | The last page: "2 FAILED." and "FAILED: rasterizer". The verdict names it | **As it must** |
+| C255-23 | The largest screen that shows pages is smaller than this one | The log is there, as in every other build | **As it must** |
+| C255-24 | The picture's launch is judged as failed | "Picture   FAILED. Arnava OS went on without it." | **As it must** |
+| C255-25 | The machine has no disk | "Disk      Not tested. No disk of a kind it knows was found." | **As it must** |
+| C255-26 | The machine has no network card | "Network   Not tested. No network card of a kind it knows was found.", and the verdict does not name the network card | **As it must.** The verdict names "IOMMU proofs through NVMe", which asks for that card's interrupts (the entry's Limits) |
+| C255-27 | The network card is of another kind (`e1000e`) | As C255-26 | **As it must,** with the same second line |
+| C255-28 | The kernel does not offer the card the feature it needs behind the IOMMU | "Network   FAILED. Arnava OS went on without it.", and the verdict names the network card | **As it must** |
+| C255-29 | The network has no file to fetch | As C255-28 | **As it must** |
+| C255-30 | One frame less than the ring holds is queued at a time, so it never fills | `boot-test`, on the software processor: the marker. The kernel's own result holds | **Failed:** "first missing marker " the wait for a full ring was shown; consistent true"". The kernel said "in 3 of at most 3 tries the wait for a full ring was not shown on this machine; consistent true" |
+| C255-31 | One frame's completion is consumed and its descriptor is not given back | `boot-test`: the proof fails | **Failed:** "25 frames through 4 descriptors (buffers allocated once), 24 completions reclaimed, 3 of 4 free at the end; ... 2 waits ran out; ... consistent false: virtio-net failed". This was the second plant. The first, at `c09f4afa`, held back descriptor 2, which the later frames never use, and the boot passed: it had not reached the path |
+| C255-32 | As C255-30, and the card's interrupt wakes no sender | `boot-test`: a sender left waiting fails the proof, though its frame was done | **Failed:** "woken by the TX-completion interrupt 0 (of 21); 1 waits ran out; in 1 of at most 3 tries the wait for a full ring was not tried to the end; consistent false: virtio-net failed" |
+
+**What went wrong in the controls themselves.** In the first run the author's control boot did not judge the screen for C255-12 and C255-13, so both passed and showed nothing; C255-14 had the second panic and not the first, so nothing panicked and its boot never said what it waited for. Both are repaired, in the control's boot and not in the kernel, and the results above are the second run's. Five others (C255-5, 7, 9, 11 and 19) had failed as they must, but with other words than the author had written down; they ran again with the words corrected. The real boots of `boot-alpha` judge the screen themselves, which C255-2, 15, 17, 20 and 21 show.
+
 ## Alternatives
 
 | Alternative | For | Against |
