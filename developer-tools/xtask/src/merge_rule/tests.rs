@@ -528,7 +528,7 @@ fn a_new_job_must_be_listed_even_if_the_last_job_needs_it() {
     // A listed job that is gone.
     let text = ci();
     let from = text.find("\n  coverage:\n").unwrap();
-    let to = from + 1 + text[from + 1..].find("\n  aml-oracle:\n").unwrap();
+    let to = from + 1 + text[from + 1..].find("\n  supply-chain:\n").unwrap();
     let without = format!("{}{}", &text[..from], &text[to..]);
     only(&workflow_problems(&without, &[]), "no job `coverage`");
 }

@@ -256,6 +256,7 @@
 
     **Not done, and whose it is.** The ledger has no row: its first fill and ADR-0018 V8's gate are a task the coordinating session numbers (TASKS item 54, below). Nothing collects the figures at each run: the script that read the logs is not in the tree. No tail latency, and nothing on a physical machine. No person has reviewed the budgets.
 27. **ADRs that §18 requires (item 118):** locking and synchronization (lock classes in a fixed order, checked by types or by a debug-build checker; rules for interrupt context); the rest of the cryptographic profile (storage encryption, password hashing, transport; the generator is task 18's); trade-offs and migration consequences for ADR-0002, 0003, 0004 and 0005.
+    - **Two questions for the storage-encryption ADR, found by TASKS item 259 on 2026-12-03:** whether the password that unlocks the disk is also the login's, and how a person keeps the recovery key (`docs/design/INTERACTION.md`, the installer's screen 5); and who unlocks a server's disk after a restart with nobody there.
 28. **ADR-0002 Amendment 2 (item 119), with the SYS profile:** measured boot, the release manifest and the rollback floor, firmware runtime calls. Addresses leave release logs before the Diagnostics interface exists.
 29. **The SDK-only mechanism (item 108; ADR-0011 Amendment 1), with the Loader Service's interface at M6:** the launch capability, the manifest gate, the directory, a base image with no interpreter, the run-time test.
 30. **The review's smaller points (finding 19), which were not put as decisions:** the stale lines in `README.md`, `STATUS.md` and the ADR headings; SAFETY text for the naked functions and the `global_asm!` blocks; `place.rs`'s skipped segment; a zero check for a named reserved field in OIDL; a register of specifications in use for §17.
@@ -1155,6 +1156,8 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 224. **Similarity checks beyond AML B5, the IOMMU code first, and the missing reference licence notices (CLAUDE.md §3, §6; the CEO session's list, item 8). Numbered by the coordinating session on 2026-12-01.**
     - **First:** a contract that lists each module whose provenance names consulted references, the tool and the method, and what a person signs. The sign-off is the owner's in person (item 440, part 4(c)).
+    - **Open again since 2026-12-03 (item 458).** The AI sessions' own logs show that more files of other projects were opened than the records list. The CTO session has completed the list from the logs ("Open again", under this item's contract). By the owner's word it then compared our code with the missed files (check 8) and with Asterinas's framework directory (check 7). **No copied code was found** ("Checks 7 and 8 made"). The corrected counts, and the one for the sentence about `intel_iommu_internal.h`, are in `AUTHORSHIP_FACTS_2026-12-01.md`. The signed reports keep their text. **The owner signed the seventh report and the corrected `docs/AUTHORSHIP.md` on 2026-12-03:** "I read, I sign".
+    - **Still open:** the provenance rows' edit, after batch 15.
 
 225. **A first human reviewer's entry point. Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
     - **What:** what to read first (the files that may hold `unsafe`, the boot path, one driver), a clean-checkout build and QEMU boot in one sitting, and where findings go. It says plainly that no person has reviewed anything yet.
@@ -1255,8 +1258,15 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Nothing is published by it,** a CI artifact included, since anyone signed in can download those from a public repository. Publishing is the owner's word.
     - **First:** a contract.
 
-255. **The alpha's first and last page, in plain words (`docs/ALPHA_PLAN.md`; ADR-0013). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 253.**
-    - **What:** the first page gives the limits. The last gives what ran, what failed and why, the storage and network results, and where the log is; it stays on the screen.
+254. **`pin-project-lite` in Loom's lock updated to 0.2.19 or newer (found by TASKS item 212's first advisory run). Numbered by the coordinating session on 2026-12-03; the tools lane, from 2026-12-16.**
+    - **Why:** 0.2.17 was yanked from crates.io on 2026-12-02 for a fault fixed in 0.2.19, which is 14 days old on 2026-12-16. Until then `deny.toml` ignores that one crate at that one version, and its entry ends on 2026-12-30: `cargo xtask deny --advisories` refuses it from the day after.
+    - **What:** the new version in `developer-tools/xtask/src/loom.lock`, its checksum approved again in `APPROVED_THIRD_PARTY`, the entry taken out of `deny.toml`, and the Loom models run.
+
+255. **The alpha's screens, in plain words (`docs/ALPHA_PLAN.md`; ADR-0013; item 456). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 253, after item 259's first part.**
+    - **What:** the first page gives the limits. Between the pages the screen shows short, calm progress in plain words, and the whole log goes to the file. The last page gives what ran, what failed and why, the storage and network results, and where the log is; it stays on the screen.
+    - **The words and their order are the HCI Architect's** (item 259): `docs/design/ALPHA_SCREENS.md`. What is true is the kernel's: a page says only what the checks recorded.
+    - **A failure is never hidden.** A panic, a refused boot and an unrecoverable exception take the screen and show what they show today, and the log has every line.
+    - **In the alpha's build alone.** A developer build keeps today's screen, and its checks stay as they are.
     - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. That change goes to the Founder session as text first.
 
 256. **Two example programs in Rust, written to be read (`docs/ALPHA_PLAN.md`; CLAUDE.md §48, §71). Numbered by the coordinating session on 2026-12-03; lane D, before TASKS item 241, or lane B if the clean room forbids it.**
@@ -1265,6 +1275,24 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 257. **The tester's page (`docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-03; the CTO session, after TASKS items 253, 255 and 256, against the finished package.**
     - **What:** what a tester needs, the steps, the configurations CI ran, the known limits, and how to report a fault. Documents only.
+
+258. **QA: a build tested as a user meets it (item 456; CLAUDE.md §72, §76). Numbered by the coordinating session on 2026-12-03; lane D, beside its adversarial work: the list after TASKS item 256, the runs once item 253's package exists.**
+    - **What, first:** one test list for a build as a user meets it: the download, the start, how long it takes, what is on the screen, what is reported when something fails, the shutdown, and a second start. Each test says what is done, what must be seen, and what counts as a failure.
+    - **What, then:** the list run on the finished package in QEMU, on macOS, Linux and Windows, with a written result that names the file by its SHA-256. No package goes further without its pass, and a changed file is tested again.
+    - **A second virtual machine program after QEMU,** because other firmware and other devices find other faults. First from its documents: what VirtualBox needs from the kernel and the loader, and where we can run it without spending. It does not run x86-64 guests on the development Mac (item 456). Installing it anywhere needs the owner's word.
+    - **One sentence to keep true:** the last page says that the speculation check always fails on QEMU's software processor. QA looks at it on each computer the package is tried on.
+    - **Independence:** the package and its screens are lane B's. The two examples are lane D's own, so the Founder session's start also covers them.
+
+259. **The HCI Architect: how people and Arnava work together (item 456; CLAUDE.md §1, §22, §23, §50 to §53). Numbered by the coordinating session on 2026-12-03; a session of its own, documents only.**
+    - **First, the alpha's screens,** on one page, before lane B builds item 255: the first page, the progress while it starts, the last page, and what is shown when something fails. In words, at a given size in characters. They must be possible with what exists: one font of 8 by 16 pixels with the printable ASCII characters, in text rows on the kernel's screen. **Written on 2026-12-03** (`docs/design/ALPHA_SCREENS.md`), and accepted the same day by the coordinating session and, for what it claims in public, by the Founder session. Nobody has tried it with people, and it is not built (item 255).
+    - **Then at most two pages:** who uses Arnava; the principles of its interaction; the first minutes, from power-on to something useful; the guided installer, screen by screen, in words; the keyboard, accessibility and languages from the start, Telugu and Hindi among them; and how messages are worded.
+      **Written on 2026-12-03** (`docs/design/INTERACTION.md`) and accepted the same day by the coordinating session. Its six questions are answered (owner item 457). Nothing in it has been tried with people.
+    - **Still open here:** the HCI Architect looks at the built screens (item 255), and at the words of the tester's page (item 257).
+    - **From principles and people,** with each source named. It copies no other system's screens (§3), and it says which parts are assumptions that nobody has tested with people.
+    - **It decides nothing that binds code.** What needs an ADR goes to its owner as a question.
+
+260. **What comes after the alpha, on one page (item 456). Numbered by the coordinating session on 2026-12-03; the CTO session, once TASKS item 253's package exists and not before.**
+    - **What:** typed input, then text and simple controls, then the installer onto a virtual disk, as the fewest tasks in order, with what each needs decided first.
 
 ## Waiting on the owner
 
@@ -11906,8 +11934,77 @@ Made by the CTO session, on the coordinating session's ruling that this session 
 - **How well the method worked,** which bears on whether a check against Asterinas is worth making. In each of checks 1 to 4, a function copied, renamed, reordered or closely translated into Rust was caught by at least one aid. The translation is the hardest: the shape aid gave it 3.29 against 2.70 for the best real pair in check 1, 3.39 against 2.49 in check 2, 2.66 against 2.58 in check 3, and 4.10 against 2.46 in check 4. A looser adaptation from C could pass. Between two Rust projects, text, names and structure can all be compared directly, so the same method should work better there.
 - **Check 6:** `SIMILARITY_LOOM_2026-12-03.md`, from Loom's source in the local registry. No copied code or wording was found. It is the only check between two Rust projects. Text compares directly there: a copied test shares 58 runs of twelve words out of 61, and the project's files share none.
 - **Signed by the owner on 2026-12-03,** in the coordinating session, once for all six reports as they stood at `eec7f5c1`: "Read them, I sign". That session had read the six against this contract first, and repeated none of the comparisons. Each report's last section says what the signature means and what it does not.
-- **Still open:** the provenance rows' edit, after batch 15; and the sentence about INIT in ADR-0008.
+- **Still open:** the provenance rows' edit, after batch 15. *(The sentence about INIT was corrected the same day: ADR-0008 C7's correction, with TASKS item 250 for the code.)*
 - **No person has repeated any of the comparisons,** and no person has reviewed the code (TASKS item 225).
+
+#### Open again: what the session logs show, and the list for checks 7 and 8 (2026-12-03)
+
+By the CTO session, at the Founder session's request. **The sweep above read the repository. This one read the logs that Claude Code kept of every session on the development Mac,** and the logs show files that no record names. Nothing was downloaded for it: sizes and blobs are from HEAD requests and directory listings.
+
+**What was searched:** 294 logs (85 sessions and 209 sub-agents), 674,723 lines, none unreadable, 81,194 tool calls, 2026-11-07 to 2026-12-03. Searched in them: web requests, shell downloads, clones, files read from disk, browser pages, saved outputs, and answers that show C code or another project's licence line. Of the 2,277 ordinary commits on `main`, 2,250 were found in these logs. The other 27 carry no AI line and are known, such as the first commit and the public index. So no writing session's log is missing.
+
+**What it found:**
+
+- **The first request for another project's source was at 04:52 UTC on 2026-11-08.** `virtio.rs`, `pci.rs`, `pcie.rs`, `ioapic.rs`, `topology.rs`, `cpu.rs`, `smp.rs`, `timer.rs`, `clock.rs`, `rtc.rs`, `time.rs`, `hpet.rs` and `nvme.rs` were in Git before that. `vtd.rs`, `iommu.rs`, `dma.rs` and `cpumap.rs` were written after it, by sessions that had read QEMU. All were changed later.
+- **36 of QEMU's code files were opened by sessions that then wrote project code, or by the agent of the next point.** Checks 1 to 4 compared 18. Of the other 18, the records name one, `hw/nvme/ctrl.c`. One, `hw/i386/trace-events`, was searched for event names only. The other 17 are check 8, below.
+- **One agent read QEMU's AMD IOMMU code in depth,** for the session that wrote `amdvi.rs`, `ivrs.rs` and `iommu/amd.rs`: `amd_iommu.c` and its header whole or nearly, and parts of 22 other code files. Its note of about 1,140 lines quotes 358 lines of code. The session wrote the three files between 06:10 and 06:21 UTC, first asked for QEMU's AMD code at 06:27, and read parts of the note, with 114 quoted lines, at 06:40. It edited `amdvi.rs` at 06:43, and the first commit followed at 06:44. Check 1 compared that first version and today's, and found no copied code.
+- **`intel_iommu_internal.h` was not opened in any logged call.** This file, `SIMILARITY_IOMMU_2026-12-03.md`, `AUTHORSHIP_FACTS_2026-12-01.md` and `docs/AUTHORSHIP.md` say that it "was most likely read". The logs do not support that. The values that only the header defines (such as the fault register at `0x220`) appear first in our session's own notes at 05:05 UTC, before any boot had printed them, and in no answer it had received. So they came from what the AI model already knew. That is not evidence of independent work: the model was trained on public code. The wording is corrected once, with the last report.
+- **Four research agents of 2026-11-09 searched simulators** (QEMU, Bochs, gem5, EDK II, OpenVMM, crosvm, kvm-unit-tests, TSFFS, Nanos and others), mostly a few lines at a time. They wrote notes, not code. Their reports and notes hold no line of code, beyond one expression of a few words from Bochs.
+- **No logged call opened a file of Asterinas's source.**
+- **Reading without writing:** the sessions that opened ACPICA's 48 files, and Linux files on 2026-11-10, committed no project code.
+
+**Check 8: the rest of QEMU's files that were opened.** 17 files, 719,722 bytes. Compared with the project's files named in each row, as they are today and as first published. "Shown" is how much of the file an answer printed.
+
+| File | Version | Shown | Compared with | Address | Bytes | Git blob | Licence |
+|---|---|---|---|---|--:|---|---|
+| `hw/virtio/virtio-pci.c` | v11.1.0 | Four parts, about 170 lines | `virtio.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/virtio/virtio-pci.c> | 85,641 | `6f5db5fc42b7` | Q |
+| `include/hw/i386/x86-iommu.h` | v11.1.0 | 111 lines, most of it | `iommu.rs`, `vtd.rs`, `amdvi.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/include/hw/i386/x86-iommu.h> | 5,108 | `0a1e1ba72571` | Q |
+| `hw/misc/iommu-testdev.c` | v11.1.0 | Nearly whole | `iommu.rs`, `dma.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/misc/iommu-testdev.c> | 9,041 | `15eb6de78a5c` | Q |
+| `include/hw/misc/iommu-testdev.h` | v11.1.0 | Nearly whole | the same | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/include/hw/misc/iommu-testdev.h> | 3,095 | `338365947c68` | Q |
+| `tests/qtest/amd-iommu-test.c` | v11.1.0 | Nearly whole | `amdvi.rs`, `iommu/amd.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/tests/qtest/amd-iommu-test.c> | 2,279 | `fb28511588be` | Q |
+| `tests/qtest/bios-tables-test.c` | v11.1.0 | About 160 lines | `ivrs.rs`, `dmar.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/tests/qtest/bios-tables-test.c> | 105,636 | `5cc526510ac1` | Q |
+| `hw/i386/pc.c` | v11.1.0 | Searches, and one answer of 1,930 characters | `cpumap.rs`, `smp.rs`, `ioapic.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/pc.c> | 59,767 | `f064aa2b3e32` | Q |
+| `hw/i386/pc_q35.c` | v11.1.0 | Searches | the same | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/pc_q35.c> | 21,082 | `6c1e4eff5f1d` | Q |
+| `hw/i386/x86.c` | v11.1.0 | A search | the same | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/x86.c> | 15,404 | `dc7f0d56b010` | Q |
+| `hw/intc/ioapic_internal.h` | v11.1.0 | 33 lines | `ioapic.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/intc/ioapic_internal.h> | 4,158 | `499b997d4b74` | Q |
+| `hw/pci/msi.c` | v11.1.0 | 57 lines | `frame/src/pci.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/pci/msi.c> | 15,711 | `b9f5b45920b6` | Q |
+| `include/hw/pci/pci_device.h` | v11.1.0 | A search of eight lines, shared with `ctrl.c` | `frame/src/pci.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/include/hw/pci/pci_device.h> | 11,649 | `5cac6e168862` | Q |
+| `hw/pci-host/q35.c` | v11.1.0 | Two answers, 1,656 characters | `pcie.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/pci-host/q35.c> | 26,974 | `f4556ad03a04` | Q |
+| `hw/timer/i8254_common.c` | v11.1.0 | One answer of 1,688 characters | `timer.rs`, `clock.rs`, `time.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/timer/i8254_common.c> | 8,057 | `419d4cd6e572` | Q |
+| `hw/timer/hpet.c` | v11.1.0 | A search of two lines | `hpet.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/timer/hpet.c> | 23,460 | `42285cff762b` | Q |
+| `hw/nvme/ctrl.c` | v11.1.0 | A search of eight lines | `nvme.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/nvme/ctrl.c> | 314,987 | `4893cf7e7418` | Q |
+| `target/i386/tcg/tcg-cpu.c` | v11.1.3 | Part of an 82-line answer | `cpu.rs`, `topology.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/005c61c0ef6f6ae615283440b4bb7be51b2c6ddd/target/i386/tcg/tcg-cpu.c> | 7,673 | `6f5dc06b3b98` | Q |
+
+**Check 7: Asterinas's framework,** which only the owner can allow, because item 94's list does not name the project. The owner allowed both checks on 2026-12-03 (item 458). It is the `ostd` folder, Rust and assembly, without the architectures ORIGINS does not support. The host gives MPL-2.0 for the project. Compared with `framekernel/frame/`.
+
+| Version | Commit | Why this one | Files | Bytes |
+|---|---|---|--:|--:|
+| `main` on 2026-11-06 | `dc583d659489` | The last before this project's first code | 242 | 1,597,006 |
+| v0.18.0 (2026-06-03) | tree `253be4750d69` | The last release before the AI model's own knowledge ends, June 2026. No log shows a later version being opened | 219 | 1,388,771 |
+
+**In all: 478 files, 3,705,499 bytes.** Both checks use the controls of checks 1 to 6, in one report.
+
+**Opened, and not proposed for a check:**
+
+- **Documentation, options and build files of QEMU** (`qemu-options.hx`, three `.rst` files, two `meson.build` files) and its 176-byte expected IVRS table. `ivrs.rs`'s test holds the table the kernel itself read at boot, which is 192 bytes.
+- **The simulators' files of 2026-11-09,** for the reason above.
+- **The tools of CLAUDE.md §4 and §5,** each in `SOURCE_PROVENANCE.md`: cargo-fuzz, `libfuzzer-sys`, Kani, Cargo, the linker, and Rust's own library. cargo-deny's source (MIT OR Apache-2.0) was read on 2026-12-03 for TASKS item 212, whose branch says so.
+
+**What the logs cannot show:** what the AI model learned in training; work in another tool, such as Codex, which wrote the public index, and whose own logs were not searched; and anything done outside the development Mac.
+
+#### Checks 7 and 8 made (2026-12-03)
+
+By the CTO session, after the owner's "Yes, compare all" in the Founder session (owner item 458). **No copied code was found in either check.** Report, with the controls and the limits: `docs/engineering/SIMILARITY_QEMU_REST_AND_ASTERINAS_2026-12-03.md`. The owner has signed it, and no person has repeated the comparison.
+
+- **Check 8, the 17 QEMU files:** no shared run of eight code words. The twelve shared names are ordinary words of the field, such as `device_id`, or a standard's. None of the lines that the AMD agent's note quotes is in the public repository or its history.
+- **Check 7, Asterinas's framework, in two versions:** the shared runs of code are the forms that Rust asks for. Two design choices agree, and the report lists them with three smaller ones. The closest is how a request to flush the TLB is packed into one 64-bit word, with a limit of 32 pages (`origin-sync`'s `shootdown.rs`, 2026-11-09). The writing session's log shows no other kernel's source. What the AI model knew from training cannot be told. **No change to the code is proposed.**
+- **What the aids missed:** that closest agreement was found by reading, not by an aid. A shared idea written in other code is what this method finds least well.
+- **The records are corrected once,** in `AUTHORSHIP_FACTS_2026-12-01.md`, "Corrections from the session logs, 2026-12-03": 36 QEMU files opened and not 18, and the header `intel_iommu_internal.h` not shown as opened. The signed reports are left as they were signed. `docs/AUTHORSHIP.md` is replaced by the corrected text that the owner signed.
+- **The 478 files were deleted** on 2026-12-03 at 04:39 UTC. The report keeps their hashes.
+- **Asterinas's source was read by the CTO session only.** Its log holds the parts it printed, so **no session that writes project code opens that log.**
+- **Signed by the owner on 2026-12-03,** in the Founder session, once for the seventh report and the corrected statement. Asked "Have you read the new statement and the report, and do you sign them?", the owner answered "I read, I sign". The report was as at `aeed3558` and the statement as at `8ab894e8`. Since then only the lines about the signature have changed. It means that the owner has read both and accepts the report as the project's check. It is not a review of the code.
+- **The session logs are kept.** They are the evidence for the counts above.
+- **Still open:** the provenance rows' edit, after batch 15. The sentence about INIT in ADR-0008 is corrected (C7's correction of 2026-12-03, with TASKS item 250 for the code).
 
 ### 211. The working lessons and the sessions' rules, in the repository (owner items 414, 438 and 442)
 
@@ -12024,6 +12121,8 @@ The 22nd, W1, adds a job `deny` to `ci.yml` itself. I had named one test for it,
 
 **The turn** (2026-12-03, 01:06 to 01:11 UTC, under `exclusive`, on AC power, at `eaec2af4`): xtask's host tests, 691 passed and 2 ignored; Clippy on xtask, clean; the quick gates, this one among them, passed; `cargo xtask progress` left `PROGRESS.md` unchanged. The turn's own script ended "FAILED", on W1 alone.
 
+**With batch 16** (2026-12-03, merged at `e6723e8a`): TASKS item 212's job `supply-chain` joined the list, as one that is skipped for documents. Before that the gate failed, as it should, and named the two things missing: the job in `JOBS`, and in the last job's `needs`.
+
 **On GitHub** (2026-12-03). Run 47012631860 of the control branch `ci-control/t229`, at `ab4dc1a5`. `changes` and `merge-rule` are the real jobs. The others are stubs that test nothing, and one leg of `fuzz` is planted to fail.
 
 | Attempt | What was done | `merge rule` |
@@ -12050,3 +12149,150 @@ The branch is kept, and is on TASKS item 231's list for the owner.
 - Whether a document's content is accepted is item 430's question, and no job's.
 - **Cost:** for code, every job but `check` waits for `changes`, and `merge-rule` adds a build at the end. One to two minutes each is an estimate, not a measurement.
 - **Performance cost** (ADR-0018 V3): none. `xtask` and CI are host tools, and nothing that ships changes.
+
+### 212. cargo-deny on CI: licences, sources and bans on every pull request, advisories each day (owner item 421; CLAUDE.md §4, §5 and §60; row S60-08)
+
+Assigned by the coordinating session to lane C under its contract (`t212-contract.md` in the coordination notes; its rulings are `t212-218-219-rulings.md`). Built on `claude/lane-c-t212-cargo-deny`, cut from `main` at `742b3759`, 2026-12-03.
+
+**What was built.**
+- **`2adc3338`:**
+  - `deny.toml`, one policy for all three lock files: the repository's, the fuzzers' and Loom's.
+  - `developer-tools/xtask/src/supply_chain.rs`: `cargo xtask deny` checks licences, sources and bans, and `cargo xtask deny --advisories` checks the RustSec advisories. Each then runs its negative controls. Both refuse outside GitHub Actions, since cargo-deny is never installed on the development Mac (item 421 (1)).
+  - `cargo xtask deny-gate`, in `check`, which needs no cargo-deny.
+  - `.github/ci/install-cargo-deny.sh`: cargo-deny 0.21.0 from crates.io, its crate checked against a pinned SHA-256 before it is unpacked, and built from the lock it carries.
+  - The job `supply-chain` in `ci.yml`, named "licences, sources and bans (cargo-deny)".
+  - `.github/workflows/advisories.yml`: each day at 04:23 UTC, by hand, and on a pull request that changes the check itself.
+- **`ab332ed1`:** the review's findings answered.
+
+**How a run is judged.** The judge reads cargo-deny's JSON lines and never its exit code (the ruling of 2026-12-01). Before 0.22.1 the exit code could differ with the output's format (cargo-deny's issue #928). A diagnostic of severity `error` fails the run.
+
+That alone would pass a run that checked nothing: cargo-deny that stops early prints one `ERROR` log line and no diagnostic. So three more things are needed, which the ruling did not name:
+- every line can be read, and no log line is an error;
+- there is one summary, which names exactly the checks that were asked for and counts the errors that were printed;
+- each package of the lock has its licence reported as accepted, by name and version, so a crate that a setting kept out of the graph is seen. The day's run checks licences too, for this reason alone.
+
+**The controls.** Each is one fault in a copy of the tree or of the policy. It is caught only when the run finished and an error with the expected code names the expected crate.
+
+| Control | Fault | Expected |
+|---|---|---|
+| K1 | a licence outside the list, on the fuzz harness | `rejected`, `origin-fuzz-harness` |
+| K2 | MIT left out of the list, against Loom's workspace | `rejected`, `loom 0.7.2` |
+| K3 | a crate from a Git repository made in the run, added to a workspace member | `source-not-allowed`, `planted-git-source` |
+| K4 | `arbitrary` added to a workspace member | `banned`, `arbitrary 1.5.0` |
+| K5 | `libfuzzer-sys` left out of the crates that may have a build script | `build-script-not-allowed`, `libfuzzer-sys 0.4.13` |
+| K6 | `smallvec` 0.6.13 added to Loom's dev-dependencies | `vulnerability` with RUSTSEC-2021-0003, `smallvec 0.6.13` |
+
+**The review.** One AI reviewer read `2adc3338` and cargo-deny 0.21.0's source, and reported eight findings. Each was checked against that source, and answered in `ab332ed1`:
+1. **A bug.** cargo-deny reports an accepted licence at its lowest severity, below what the run asked it to print. So every package would have counted as unread, and the first run on CI would have failed. `--allow=accepted` raises it.
+2. **A bug.** `aho-corasick`, `memchr` and `valuable` are in Loom's lock and in no graph of cargo-deny's: only a weak feature names them, so Cargo locks them and never builds them. They are listed, with the reason, and the run fails unless they are exactly what was left out.
+3. **A `deny.exceptions.toml`,** beside a manifest or above it, widens the licences whatever policy the run is given. The gate refuses one anywhere in the tree.
+4. **The gate held single lines of the workflows and the installer,** so a job could have been skipped or allowed to fail. It holds each job in one piece now, and the download, the digest's check and the unpacking in that order.
+5. **A failed run could lose its reasons.** Every reason is kept, and a control that could not be set up is a failed line of the report.
+6. **Three nits** (its findings 6 to 8): two comments and one line of the provenance that said too much or too little.
+
+It found no way for a run that should fail to pass, no plant that leaks, and no text of a pull request that reaches a shell. **No person has reviewed this.**
+
+**Evidence on the development Mac,** which has no cargo-deny:
+- **At `ab332ed1`** (2026-12-03, 01:13 to 01:14 UTC): `xtask`'s 693 tests pass, 32 of them this module's, and Clippy is clean.
+- **28 planted faults in `supply_chain.rs`,** each in turn and then taken back: each fails a test of the module, and the restored file passes.
+- **`deny.toml` and both workflows** parse, by Python's `tomllib` and Ruby's YAML reader.
+- **The crate itself,** read in memory and never saved: its SHA-256 is the pinned one, and its `Cargo.lock` holds 188 dependencies, all from crates.io with a checksum.
+- **Cargo's own graph of the fuzz workspace** holds all 30 packages of its lock. Loom's, for either host, holds no `aho-corasick`, `memchr` or `valuable`.
+- **At `bb0e6121`** (01:16 to 01:34 UTC): the keeper's quick gates, `deny-gate`, and `cargo xtask check`, which passed in 1,063 s. After it came the tests on the printed lines, two texts of the report and these records. What ran on them, at `7b272ad1`: 02:26 to 02:45 UTC, the 28 planted faults, each caught; the 22 quick gates and `deny-gate`; and `cargo xtask check`, which passed in 1,041 s. After it, this line alone.
+
+**Evidence from CI.** The branch `ci-control/t212`, at `9d4d797b`, pushed once by the coordinating session with the Founder session's word, and never merged. It holds both jobs as this branch has them, and two jobs of its own (2026-12-03, GitHub's `ubuntu-24.04` runners):
+- **Run 47010339560, every job passed:**
+  - **`supply-chain`:** the licences, sources and bans of all three locks pass, 33 of 33, 30 of 30 and 28 of 31 packages read, and K1 to K5 are each caught by the expected error. The job took 2 min 16 s, the build of cargo-deny included.
+  - **Three planted faults in `deny.toml`** each made the real check fail and name the crate, as the job asked: `generator` 0.8.11 taken out of the build scripts; `include-dev = false`, which left the licences of Loom's crates unread; and the NCSA exception for `libfuzzer-sys` taken out.
+  - **What cargo-deny prints** was kept. The host tests now hold its real lines (`supply_chain/cargo-deny-0.21.0.jsonl`) in place of the ones written by hand. Only the order of the fields had been wrong. No run stopped early on CI, so the `ERROR` log line is the printed log line with its level and message changed.
+- **Run 47010339713, the advisory check, failed, and it was right to.** K6 was caught, and cargo-deny could read Cargo 1.100.0's index. The failure is a real finding, below.
+
+**The first finding: `pin-project-lite` 0.2.17 in Loom's lock was yanked** from crates.io on 2026-12-02, with the versions beside it, the day 0.2.19 fixed what they share. Its macro accepts code that `pin-project` refuses, `project_replace` together with `PinnedDrop` among it, which can break the drop guarantee. RustSec had no advisory on it on 2026-12-03. Of the crates in Loom's lock that could write such code, `tracing` alone uses the macro with `PinnedDrop`, and none uses `project_replace`. The crate is host-only and never ships. The coordinating session ruled it as TASKS item 254 (2026-12-03): `deny.toml` ignores this one crate at this one version until 2026-12-30, and the lock is updated from 2026-12-16. cargo-deny 0.21.0 gives such an entry no expiry, so `cargo xtask deny --advisories` refuses an entry whose last day has passed, or that names none. It and `deny-gate` also refuse the list in any form but the one they read, one entry on each line: in another form an entry's last day would not be seen, and it would never end. `check` does not look at the calendar, so no old commit turns red by it. CI has not run this entry yet: the advisory check runs on the pull request that brings it.
+
+**Limits.**
+- **cargo-deny 0.21.0 is not the newest.** It was the newest release at least 14 days old when this was built (the ruling). Moving to 0.22.x, once one is that old, brings #928's fix.
+- **Three packages of Loom's lock are not checked by it,** as finding 2 says. They are pinned by checksum and were approved with the rest (`APPROVED_THIRD_PARTY`), and they are never built.
+- **cargo-deny's own 188 dependencies were not read crate by crate.** They are pinned through the one digest.
+- **A new procedural macro without a build script passes the ban on build-time code.** cargo-deny lists build scripts only. A new crate in Loom's lock is refused by `check`. In the fuzzers' lock it is seen only in the review of the change, until TASKS item 214.
+- **No control plants an unmaintained or unsound crate,** nor a duplicate or a wildcard. A yanked one was found for real.
+- **A daily run that fails opens no issue** (item 421 (4)): someone has to look. GitHub runs a schedule on the default branch only, and stops it after 60 days without activity in a public repository.
+- **The later rename** renames `origin-sync`, `origin-fuzz` and `origin-fuzz-harness` in `deny.toml` and in the controls, with the crates.
+
+### 249. The affinity proof counts a thread's end inside `finish` (ADR-0013; CLAUDE.md §72; TASKS item 79's rule)
+
+Assigned by the coordinating session to lane B under its contract (`t249-contract.md` in the coordination notes; its three questions were answered yes on 2026-12-03). Built on `claude/b16-lane-b-t249`, cut from `land/batch-15` at `a75a3397`.
+
+**Seen.** CI run 47005572473 on `main` at `44db5093`, on QEMU's software processor with 2 processors. The affinity proof said that heap, frames and stacks had not come back 2 s after it ended. Both its settles said true, and everything else in it was right.
+
+**The defect.** Each thread of the proof raised its end count and then called `sched::finish`. The boot flow settles as soon as it sees the last end. A thread still on its way to `finish` was not yet counted as ending, so the settle did not wait for it. It exited after the last settle, and its stack stayed mapped for reuse, with its four frames. Nothing gives a kept stack back but a later settle, and none followed. TASKS item 79 had made the rule: a done-flag is raised inside `finish`'s closure. This was the one proof whose waiter reads a count raised outside it.
+
+**What was built** (`b1ebba9f`):
+- **The count is raised inside the closure** (`affinity_proof.rs`), where the thread already counts as ending.
+- **The affinity, balancing and migration proofs print the counts they compare,** on both sides and whichever way it goes: the heap in use, the free frames and the stacks held. They also print the stacks kept for reuse, retired and lost, which explain a difference in the frames. One type does it, `Held` in `settled.rs`.
+- **The check is as strict as it was:** the same three counts, the same 2 s, and no tolerance.
+
+**The controls.** Planted in a copy of `848cdb3e`, each clean under Clippy but the second C3 (below), and booted on QEMU's software processor with 2 processors:
+
+| Control | Result |
+|---|---|
+| None: the code as built | The line says true, and the counts are equal on both sides |
+| C1: the old order, switched out 2,000 times between the count and `finish` | **The failed line of the CI run:** both settles true, 128,000 free frames where there were 128,016, and 4 stacks kept for reuse |
+| C1a: the old order, switched out once | In 2 of 8 boots the same failed line, 16 frames short with 4 stacks kept. In the other 6, and in one boot before them, the line says true |
+| C2: the new order, switched out 2,000 times at the same place | Passes: the settle waits for the thread |
+| C3: the new order, with a box of 64 bytes leaked in the pull phase | Fails: 54,400 bytes of heap where there were 54,336, with the frames and the stacks back |
+
+**A control that tested nothing.** The first C3 passed. It forgot a box that nothing read, and the heap was the same size as without it, so the allocation had never been made. The second holds the box where the compiler must make it.
+
+**What is certain and what is not.** The defect is certain: it is in the code, and C1 gives its effect. That it caused run 47005572473 is likely and not proven, because that line printed no counts. C1a shows that one switch-out at that place is enough, though not always. On 2 processors, a timer tick in those few instructions would do it, which fits a failure that is rare. If the line ever fails again, it now says which count is off, and by how much.
+
+**The runs** (2026-12-03, under `exclusive`, on AC power, at `848cdb3e`):
+- 02:57 to 03:21 UTC: the controls above but the second C3, then `boot-test`, 11 of 11 scenarios; `boot-bench`, 36 of 36; xtask's 669 host tests and the kernel's 663.
+- 04:29 to 04:36 UTC: the second C3, C1a eight times, and the code as built three times, each time with the counts equal. Formatting refused the second C3's one long line, so Clippy did not run on that plant. Its boot is what counts.
+- The quick gates and both sets of host tests, on this branch with `land/batch-15`'s final head `28fcb97b` merged in: the hand-over gives them.
+
+**Not run here:** `boot-matrix` on many processors and under KVM. CI runs it.
+
+**Review.** No AI review, as ruled. The coordinating session reads the diff. No person has reviewed it.
+
+**Performance cost** (ADR-0018 V3): none on any path that ships work. Boot proofs only, and about 200 characters more on their lines. The scheduler did not change.
+
+### 251. The bench boots accept the firmware's own retry (ADR-0002 B5, step 4; CLAUDE.md §72)
+
+Assigned by the coordinating session to lane B with TASKS item 249 (`t251-contract.md` in the coordination notes). Built on the same branch, after it.
+
+**Seen.** CI run 47014715914 on `main` at `2ab5f5cd`, under KVM on ubuntu-26.04, in the scenario "ResetSystem not called, the reset through the FADT's register". The first `ExitBootServices` call returned `EFI_INVALID_PARAMETER`, the loader read the map again, and its one retry succeeded, as B5 says it must. The test failed all the same, because it accepted only a first call that succeeds.
+
+**Does the loader itself change the map between reading it and the call? No.** Both of its paths were read:
+
+| Between `GetMemoryMap` and `ExitBootServices` | Can it change the map? |
+|---|---|
+| The full path translates the map and carves the loader's regions out of it | No: arithmetic over buffers it already has |
+| It writes the boot information | No: into pages allocated long before |
+| Both paths write a mark to the UART, and a measurement build a line | No: port writes, with no firmware call |
+| The minimal mode does nothing else | No |
+
+So something else in the firmware changed it. Which part is not known, and the loader cannot prevent it. The failed boot's kept evidence (TASKS item 165) shows the marks, the retry's line and the reset's lines in exactly the order that is now accepted.
+
+**What was built** (`848cdb3e`, in `developer-tools/xtask/src/bench.rs` only):
+- A scenario that asks for no stale key accepts exactly two forms: the first call succeeded, or the first call was refused with `EFI_INVALID_PARAMETER` and the one retry succeeded. The marks, the loader's line and the line after the call must all belong to the same form.
+- The retry's line is compared whole. The line that names a stale key begins with the same words, and nobody asked for one there.
+- When it was the retry, `boot-bench` says so, so a run shows how often the firmware does it.
+- A scenario that asks for a stale key has one answer, as before.
+
+**Still refused:** a retry after any other status, a second refused call, a third call, a stale key that nobody asked for, and marks and lines that do not belong together. Four host tests hold the two accepted forms and these refusals.
+
+**The controls.** In a copy of `848cdb3e`, the loader damages its first call's key without being asked, and does not say so:
+
+| Control | Result |
+|---|---|
+| B1: that loader under the old judges, in the scenario of the CI run | Fails: "QEMU exited before the loader output was complete" |
+| B2: that loader under the new judges | All 36 scenarios pass, and 22 of them say that it was the retry |
+| The loader as built | All 36 pass, and none needed the retry on this Mac |
+
+**A limit.** The modes that reset at once after a successful call write the marks and no line. There, "only after `EFI_INVALID_PARAMETER`" rests on the loader's own code and its host tests, as it already did for the scenarios with a stale key.
+
+**The runs** are TASKS item 249's.
+
+**Review.** As for TASKS item 249.
+
+**Performance cost** (ADR-0018 V3): none. `xtask` is a host tool, and nothing that ships changes.
