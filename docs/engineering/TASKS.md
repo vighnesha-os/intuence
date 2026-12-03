@@ -1194,7 +1194,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 237. **U1: the renderer in one shared crate at `ui/rendering/` (ADR-0021 G5; row A21-G5; item 446, part 6). Numbered by the coordinating session on 2026-12-02; lane A.**
     - **What:** `framekernel/src/raster.rs` moves whole into the crate, with its host tests and no second copy; the kernel depends on it.
 
-238. **A1: the program profile's writer and the first parser's side (item 447; ONBF errata EX2 and EX3, item 448). Numbered by the coordinating session on 2026-12-02; lane C, once the Founder session accepts the texts.**
+238. **A1: the program profile's writer and the first parser's side (items 447, 448 and 452; ONBF errata EX2 to EX7). Numbered by the coordinating session on 2026-12-02; lane C, once the Founder session accepts the texts.**
     - **What:** `onbf-pack` writes an EXE image; `onbf-format` takes role 6, the keys and the refusals, in one batch with TASKS item 241.
 
 239. **U2: the display capability and the device object (ADR-0021 G1 to G3; ADR-0005 Amendment 12). Numbered by the coordinating session on 2026-12-03; lane A.**
@@ -1204,7 +1204,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 240. **U3: the first frame drawn by a program (ADR-0021 G4). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 239.**
     - **What:** a carried program draws one frame through the shared renderer, and the boot proof reads it back from the screen.
 
-241. **The second parser's side of role 6, the program profile's keys and the refusals (ONBF errata EX2 and EX3). Numbered by the coordinating session on 2026-12-03; lane D, under the clean room, in one batch with TASKS item 238.**
+241. **The second parser's side of role 6, the program profile's keys and the refusals (ONBF errata EX2 to EX7). Numbered by the coordinating session on 2026-12-03; lane D, under the clean room, in one batch with TASKS item 238.**
 
 242. **Every processor stopped at every panic (CLAUDE.md §69; found by TASKS item 239's contract). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 239 and before 240, or inside 239 if it is no larger there.**
     - **Why:** a panic today halts only the processor that panicked (`docs/STATUS.md`). The others go on, and one of them can still write to a disk.
@@ -1236,6 +1236,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Why:** neither vendor's manual promises that an INIT is kept while a processor is in SMM, so an AP that missed its handshake may not be parked.
     - **What:** an AP uses start-up data only if it is its own, and stops by itself once the boot processor has given up on it; what it may still use is never given to another. A contract first, with the case planted: an AP whose INIT is left out, slowed past its handshake.
     - **Where it is required:** `docs/ROADMAP.md`, "Before a first boot on a machine in scope", and `docs/hardware/FIRST_BOOT_CHECKLIST.md`.
+
+251. **The bench boots accept the firmware's own retry (ADR-0002 B5, step 4; CLAUDE.md §72). Numbered by the coordinating session on 2026-12-03; lane B, after TASKS item 249.**
+    - **Seen:** CI run 47014715914 on `main` at `2ab5f5cd`, in `boot-matrix` under KVM (the job on ubuntu-26.04), in the scenario "ResetSystem not called, the reset through the FADT's register". The first `ExitBootServices` call returned `EFI_INVALID_PARAMETER`, which means that the memory map had changed since it was read. The loader read the map again and the retry succeeded, as B5 says it must. The reset followed and QEMU exited. The test failed because it accepts only "boot services exited on the first call".
+    - **What:** the scenarios that ask for no stale key accept a success on the first call, or one retry after `EFI_INVALID_PARAMETER`, and print which of the two it was. A retry after any other status still fails, and so does a retry that names a stale key nobody asked for. The scenarios that ask for a stale key do not change.
+    - **First, from the code:** whether the loader itself changes the map between reading it and the call. If it does, that is the fault, and the test was right.
 
 ## Waiting on the owner
 
@@ -11845,3 +11850,20 @@ Built by lane A on `claude/b15-lane-a-t237` on 2026-12-02, from main `39554565`,
 | Security invariants | The crate forbids `unsafe`, and the gate scans it |
 | Performance constraints | None: the same code, called through another crate. Not measured |
 | Acceptance | The rasterizer proof passes through the crate; its host tests pass; the gates accept the new dependency; no copy stays in the kernel. Met at `76f5e40a`; the landing's gates are still to run |
+
+### 211. The working lessons and the sessions' rules, in the repository (owner items 414, 438 and 442)
+
+Built by lane B on `claude/b16-lane-b-t211`, cut from `main` at `742b3759`, on 2026-12-03. The coordinating session gave the contract that day: the roles of item 438 and the rules of item 442, by duties and never by session identifiers; the lessons item 414 names, taken from the records on `main` and not from private notes, each with its reason and where it was learned; the rule for changes under `.github/`; short enough to read at the start of a session; and a pointer from `AGENTS.md` if its own rules allow that edit. Documents only.
+
+- **`docs/engineering/CONTEXT_PROTOCOL.md`,** new:
+  - **§1 and §2** are items 438 and 442, with item 440's limits and item 441's word for merges in one row each. Nothing is added to them. Rule 2 of §2 also says whom the CEO and CTO sessions report to, which items 438 and 440 say; the Founder session asked for it when it accepted the text on 2026-12-03.
+  - **§3, from a task to `main`,** has no decision item of its own. Its points 1 to 3 are the practice of `AGENTS.md` §1 and §6, and that a ruling is written down when it is given. Point 4 is items 430 and 441. Point 5 is the coordinating session's ruling on TASKS item 229: a merge request names what it changes under `.github/`, and says it was read.
+  - **§4** says what is written where, and what stays out of the repository.
+  - **§5 holds 21 lessons.** For each, the record it names was opened on `main` at `742b3759` and read. A lesson that only private notes hold was left out: it needs a record first (§6).
+- **`AGENTS.md`,** two lines: §1's step 4 sends a session to the new file, and §9's "write lessons here" is now that file's §6.
+  - **Allowed:** item 414 accepted the pointer with the move. `CODEOWNERS` asks for the owner's review of any change to `AGENTS.md` (item 411), so the pull request's description names these two lines.
+  - **Size (item 412):** 11,998 bytes, from 11,930. That is under 12 KB read either way, as 12,000 or 12,288 bytes, which TASKS item 210 settles. With the smaller reading, the next addition must take something out.
+- **Not changed:** CLAUDE.md, and no requirement's state. Row S79-15 ("Do not rely on one AI context window to remember the project") stays `not-started`: for a rule that means nothing in the tree checks it, and nothing checks this file either.
+- **Limits:** kept by hand. No gate holds the file to the items it repeats, so a change to item 438, 440, 441 or 442 must change it too. No gate checks its links or the records it names.
+- **Performance cost** (ADR-0018 V3): none. No code changes.
+- **Review:** none by another AI session. No person has reviewed this.
