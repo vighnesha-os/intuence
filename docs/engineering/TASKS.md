@@ -12058,3 +12058,82 @@ It found no way for a run that should fail to pass, no plant that leaks, and no 
 - **No control plants an unmaintained or unsound crate,** nor a duplicate or a wildcard. A yanked one was found for real.
 - **A daily run that fails opens no issue** (item 421 (4)): someone has to look. GitHub runs a schedule on the default branch only, and stops it after 60 days without activity in a public repository.
 - **The later rename** renames `origin-sync`, `origin-fuzz` and `origin-fuzz-harness` in `deny.toml` and in the controls, with the crates.
+
+### 249. The affinity proof counts a thread's end inside `finish` (ADR-0013; CLAUDE.md §72; TASKS item 79's rule)
+
+Assigned by the coordinating session to lane B under its contract (`t249-contract.md` in the coordination notes; its three questions were answered yes on 2026-12-03). Built on `claude/b16-lane-b-t249`, cut from `land/batch-15` at `a75a3397`.
+
+**Seen.** CI run 47005572473 on `main` at `44db5093`, on QEMU's software processor with 2 processors. The affinity proof said that heap, frames and stacks had not come back 2 s after it ended. Both its settles said true, and everything else in it was right.
+
+**The defect.** Each thread of the proof raised its end count and then called `sched::finish`. The boot flow settles as soon as it sees the last end. A thread still on its way to `finish` was not yet counted as ending, so the settle did not wait for it. It exited after the last settle, and its stack stayed mapped for reuse, with its four frames. Nothing gives a kept stack back but a later settle, and none followed. TASKS item 79 had made the rule: a done-flag is raised inside `finish`'s closure. This was the one proof whose waiter reads a count raised outside it.
+
+**What was built** (`b1ebba9f`):
+- **The count is raised inside the closure** (`affinity_proof.rs`), where the thread already counts as ending.
+- **The affinity, balancing and migration proofs print the counts they compare,** on both sides and whichever way it goes: the heap in use, the free frames and the stacks held. They also print the stacks kept for reuse, retired and lost, which explain a difference in the frames. One type does it, `Held` in `settled.rs`.
+- **The check is as strict as it was:** the same three counts, the same 2 s, and no tolerance.
+
+**The controls.** Planted in a copy of `848cdb3e`, each clean under Clippy but the second C3 (below), and booted on QEMU's software processor with 2 processors:
+
+| Control | Result |
+|---|---|
+| None: the code as built | The line says true, and the counts are equal on both sides |
+| C1: the old order, switched out 2,000 times between the count and `finish` | **The failed line of the CI run:** both settles true, 128,000 free frames where there were 128,016, and 4 stacks kept for reuse |
+| C1a: the old order, switched out once | In 2 of 8 boots the same failed line, 16 frames short with 4 stacks kept. In the other 6, and in one boot before them, the line says true |
+| C2: the new order, switched out 2,000 times at the same place | Passes: the settle waits for the thread |
+| C3: the new order, with a box of 64 bytes leaked in the pull phase | Fails: 54,400 bytes of heap where there were 54,336, with the frames and the stacks back |
+
+**A control that tested nothing.** The first C3 passed. It forgot a box that nothing read, and the heap was the same size as without it, so the allocation had never been made. The second holds the box where the compiler must make it.
+
+**What is certain and what is not.** The defect is certain: it is in the code, and C1 gives its effect. That it caused run 47005572473 is likely and not proven, because that line printed no counts. C1a shows that one switch-out at that place is enough, though not always. On 2 processors, a timer tick in those few instructions would do it, which fits a failure that is rare. If the line ever fails again, it now says which count is off, and by how much.
+
+**The runs** (2026-12-03, under `exclusive`, on AC power, at `848cdb3e`):
+- 02:57 to 03:21 UTC: the controls above but the second C3, then `boot-test`, 11 of 11 scenarios; `boot-bench`, 36 of 36; xtask's 669 host tests and the kernel's 663.
+- 04:29 to 04:36 UTC: the second C3, C1a eight times, and the code as built three times, each time with the counts equal. Formatting refused the second C3's one long line, so Clippy did not run on that plant. Its boot is what counts.
+- The quick gates and both sets of host tests, on this branch with `land/batch-15`'s final head `28fcb97b` merged in: the hand-over gives them.
+
+**Not run here:** `boot-matrix` on many processors and under KVM. CI runs it.
+
+**Review.** No AI review, as ruled. The coordinating session reads the diff. No person has reviewed it.
+
+**Performance cost** (ADR-0018 V3): none on any path that ships work. Boot proofs only, and about 200 characters more on their lines. The scheduler did not change.
+
+### 251. The bench boots accept the firmware's own retry (ADR-0002 B5, step 4; CLAUDE.md §72)
+
+Assigned by the coordinating session to lane B with TASKS item 249 (`t251-contract.md` in the coordination notes). Built on the same branch, after it.
+
+**Seen.** CI run 47014715914 on `main` at `2ab5f5cd`, under KVM on ubuntu-26.04, in the scenario "ResetSystem not called, the reset through the FADT's register". The first `ExitBootServices` call returned `EFI_INVALID_PARAMETER`, the loader read the map again, and its one retry succeeded, as B5 says it must. The test failed all the same, because it accepted only a first call that succeeds.
+
+**Does the loader itself change the map between reading it and the call? No.** Both of its paths were read:
+
+| Between `GetMemoryMap` and `ExitBootServices` | Can it change the map? |
+|---|---|
+| The full path translates the map and carves the loader's regions out of it | No: arithmetic over buffers it already has |
+| It writes the boot information | No: into pages allocated long before |
+| Both paths write a mark to the UART, and a measurement build a line | No: port writes, with no firmware call |
+| The minimal mode does nothing else | No |
+
+So something else in the firmware changed it. Which part is not known, and the loader cannot prevent it. The failed boot's kept evidence (TASKS item 165) shows the marks, the retry's line and the reset's lines in exactly the order that is now accepted.
+
+**What was built** (`848cdb3e`, in `developer-tools/xtask/src/bench.rs` only):
+- A scenario that asks for no stale key accepts exactly two forms: the first call succeeded, or the first call was refused with `EFI_INVALID_PARAMETER` and the one retry succeeded. The marks, the loader's line and the line after the call must all belong to the same form.
+- The retry's line is compared whole. The line that names a stale key begins with the same words, and nobody asked for one there.
+- When it was the retry, `boot-bench` says so, so a run shows how often the firmware does it.
+- A scenario that asks for a stale key has one answer, as before.
+
+**Still refused:** a retry after any other status, a second refused call, a third call, a stale key that nobody asked for, and marks and lines that do not belong together. Four host tests hold the two accepted forms and these refusals.
+
+**The controls.** In a copy of `848cdb3e`, the loader damages its first call's key without being asked, and does not say so:
+
+| Control | Result |
+|---|---|
+| B1: that loader under the old judges, in the scenario of the CI run | Fails: "QEMU exited before the loader output was complete" |
+| B2: that loader under the new judges | All 36 scenarios pass, and 22 of them say that it was the retry |
+| The loader as built | All 36 pass, and none needed the retry on this Mac |
+
+**A limit.** The modes that reset at once after a successful call write the marks and no line. There, "only after `EFI_INVALID_PARAMETER`" rests on the loader's own code and its host tests, as it already did for the scenarios with a stale key.
+
+**The runs** are TASKS item 249's.
+
+**Review.** As for TASKS item 249.
+
+**Performance cost** (ADR-0018 V3): none. `xtask` is a host tool, and nothing that ships changes.
