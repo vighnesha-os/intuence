@@ -1237,6 +1237,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** an AP uses start-up data only if it is its own, and stops by itself once the boot processor has given up on it; what it may still use is never given to another. A contract first, with the case planted: an AP whose INIT is left out, slowed past its handshake.
     - **Where it is required:** `docs/ROADMAP.md`, "Before a first boot on a machine in scope", and `docs/hardware/FIRST_BOOT_CHECKLIST.md`.
 
+252. **The developer alpha's plan, on one page (the Founder session's goal of 2026-12-03, under item 440). Numbered by the coordinating session on 2026-12-03; the CTO session.**
+    - **What:** `docs/ALPHA_PLAN.md`: the alpha's five promises against what is on `main` and in batch 15, what is missing, and the fewest tasks that close it.
+    - **What it found:** a console a tester can type into is not a small task, so the plan names a smaller true promise. No promise needs the signed program. Which key the download is signed with needs a decision before it is published.
+    - **Not in it:** numbers for the three tasks it proposes, and any build or boot.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
