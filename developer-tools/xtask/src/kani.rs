@@ -741,8 +741,8 @@ const CONTROLS: &[Control] = &[
     Control {
         name: "map-rights-loosened",
         file: MAPPING,
-        from: "    if held & allow.needs() != allow.needs() {\n",
-        to: "    if held & allow.needs() == 0 {\n",
+        from: "    if held & needs != needs {\n",
+        to: "    if held & needs == 0 {\n",
         harnesses: &["mapping::proofs::check_every_request"],
         expect: &["check is exactly what C6 to C8 and D2 allow, in the module's order"],
     },

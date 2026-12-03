@@ -134,8 +134,8 @@
 #![forbid(unsafe_code)]
 
 use super::{
-    Allow, Asked, Budget, Mappings, PAGE, PLACE_HIGH, PLACE_LOW, PLACEMENT_TRIES, Place, Rate,
-    Record, Request, check, frames, place, place_at_random, price, user_run,
+    Allow, Asked, Budget, Kind, Mappings, PAGE, PLACE_HIGH, PLACE_LOW, PLACEMENT_TRIES, Place,
+    Rate, Record, Request, check, frames, place, place_at_random, price, user_run,
 };
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
@@ -253,7 +253,7 @@ fn check_every_request() {
     };
     let object_pages: u64 = kani::any();
     let held: u32 = kani::any();
-    let got = check(&request, object_pages, held);
+    let got = check(Kind::Frames, &request, object_pages, held);
     kani::assert(
         got == expected_check(&request, object_pages, held),
         "check is exactly what C6 to C8 and D2 allow, in the module's order",
@@ -337,7 +337,7 @@ fn a_checked_request_maps_its_own_pages() {
     };
     let object_pages: u64 = kani::any();
     let held: u32 = kani::any();
-    if let Ok(asked) = check(&request, object_pages, held) {
+    if let Ok(asked) = check(Kind::Frames, &request, object_pages, held) {
         let (first, pages) = (request.offset / PAGE, request.length / PAGE);
         let got = frames(&asked);
         kani::assert(

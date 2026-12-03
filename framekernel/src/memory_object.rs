@@ -156,7 +156,7 @@ pub(crate) fn map(
     request: &Request,
     report: &dyn Fn(u64) -> Result<(), Error>,
 ) -> Result<u64, Error> {
-    let asked = mapping::check(request, object.pages(), held)?;
+    let asked = mapping::check(mapping::Kind::Frames, request, object.pages(), held)?;
     let space = target.memory().ok_or(Error::InvalidArgs)?;
     let base = put(target, &space, &asked, object)?;
     if let Err(e) = report(base) {
