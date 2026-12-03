@@ -53,7 +53,7 @@ use origin_syscalls::origin_kernel::types::DISPLAY_RIGHTS;
 use crate::console::{Console, LENDING, Queued};
 use crate::cpu::without_interrupts;
 use crate::ipc::Object;
-use crate::lending::{Refused, State};
+use crate::lending::{Refused, Returning, State};
 use crate::memory_object::{self, MemoryObject};
 use crate::process::Process;
 
@@ -68,8 +68,8 @@ static HOLDER: SpinLock<Option<Holder>> = SpinLock::new(None);
 /// Who it was lent to last, until the console has the screen again. Empty also during a [`step`] on
 /// another processor, which puts it back.
 static BACK: SpinLock<Option<Back>> = SpinLock::new(None);
-/// The loan that is on its way back and that a step can take further, or 0: what the reaper reads.
-static RETURNING: AtomicU64 = AtomicU64::new(0);
+/// The loan that is on its way back and that a step can take further: what the reaper reads.
+static RETURNING: Returning = Returning::new();
 /// The display's boot proof failed ([`withhold`]). `SeqCst` with [`OPEN`], as a lender opens its loan and
 /// then reads this, and [`withhold`] writes this and then looks for a loan to close.
 static WITHHELD: AtomicBool = AtomicBool::new(false);
@@ -312,15 +312,16 @@ fn take_back(loan: Loan, did: &'static str) -> Option<Shown> {
             taking: Taking::default(),
             gone: false,
         });
-        RETURNING.store(loan.0, Ordering::Release);
+        RETURNING.begin(loan.0);
         Some(process)
     })?;
-    let start = crate::cpu::rdtsc();
     let patience = crate::time::tsc_hz().saturating_mul(PATIENCE_SECONDS);
+    // When this flow first found the space being changed since it last got a step done.
+    let mut changing_since = None;
     // Another flow may make the last step, or any other.
-    while RETURNING.load(Ordering::Acquire) == loan.0 {
+    while RETURNING.is(loan.0) {
         match step() {
-            Step::More => {}
+            Step::More => changing_since = None,
             Step::Done(line) => return Some(Shown(Some(line))),
             Step::Stranded { cpu, .. } => {
                 say(format_args!(
@@ -335,12 +336,20 @@ fn take_back(loan: Loan, did: &'static str) -> Option<Shown> {
                 break;
             }
             // That step can take as long as a processor that does not answer is waited for, and whoever
-            // makes it says so then. So this wait for it is none for a change of the space.
+            // makes it says so then. So no wait ends here. The clock below is not started again either:
+            // where many processors idle, their steps come so often that it would never run out.
             Step::Busy => crate::sched::let_others_run(),
-            // Another flow strands it, and says so, or this one has waited long enough for a change of
-            // the space that does not end.
+            // Another flow strands it, and says so.
             Step::NotNow if LENDING.state() == State::Stranded => break,
-            Step::NotNow if crate::cpu::rdtsc().wrapping_sub(start) >= patience => {
+            // This flow has waited long enough for a change of the space that does not end. It looks again
+            // and again, and does not see every moment: it can have been switched out between two looks,
+            // and the space been free meanwhile.
+            Step::NotNow => {
+                let now = crate::cpu::rdtsc();
+                if now.wrapping_sub(*changing_since.get_or_insert(now)) < patience {
+                    crate::sched::let_others_run();
+                    continue;
+                }
                 if LENDING.strand() {
                     say(format_args!(
                         "process {process} {did}, but a change of its address space does not end: nobody has the screen until it has"
@@ -348,7 +357,6 @@ fn take_back(loan: Loan, did: &'static str) -> Option<Shown> {
                 }
                 break;
             }
-            Step::NotNow => crate::sched::let_others_run(),
         }
     }
     Some(Shown(None))
@@ -364,12 +372,13 @@ fn step() -> Step {
         };
         let step = back.step();
         match step {
+            // The console has the screen, so by now it can be lent again, and that loan be in `BACK`.
             Step::Done(_) => {
-                RETURNING.store(0, Ordering::Release);
+                RETURNING.end(back.holder.loan.0);
                 return (step, Some(back));
             }
             // Nothing more can be done for it, and its space is kept: nobody knows what its tables give.
-            Step::Never { .. } => RETURNING.store(0, Ordering::Release),
+            Step::Never { .. } => RETURNING.end(back.holder.loan.0),
             _ => {}
         }
         *BACK.lock() = Some(back);
@@ -447,7 +456,7 @@ fn say(line: fmt::Arguments<'_>) {
 /// (`UserSpace::take_display`). Whoever finds that pays for the one shootdown, which can stall in its turn,
 /// and for the start of the console's screen.
 pub(crate) fn retry() {
-    while RETURNING.load(Ordering::Relaxed) != 0 {
+    while RETURNING.any() {
         match step() {
             Step::More => {}
             Step::Done(line) => Shown(Some(line)).show(),

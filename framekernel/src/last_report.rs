@@ -15,6 +15,8 @@
 //! - **A report that fails in its turn** ends there, with what it had said and one line that says so
 //!   ([`FAILED`]), or that says the others may still run, if it failed while it was stopping them
 //!   ([`FAILED_FIRST`]). There is no second report and no second stop, and if that line fails, nothing more.
+//!   One processor says no such line: one that fails so early that it has no index of its own. Its report
+//!   just ends.
 //! - **Before the other processors are up,** and while they start: one that has not come online is not
 //!   asked, and halts where it would come online.
 //! - **A processor that does not stop** in that time is named by its number, and the report is made all
@@ -41,9 +43,9 @@ pub(crate) fn begin() {
     let claimed = without_interrupts_here(|here| stop::claim(here).map(console::stop_for_report));
     let (stopped, taken) = match claimed {
         Ok(begun) => begun,
-        Err(ReportFailed { others_asked }) => {
+        Err(ReportFailed { stop_ended }) => {
             console::end_line();
-            let _ = out.write_str(if others_asked { FAILED } else { FAILED_FIRST });
+            let _ = out.write_str(if stop_ended { FAILED } else { FAILED_FIRST });
             crate::cpu::halt()
         }
     };
@@ -61,8 +63,8 @@ pub(crate) fn begin() {
 /// What ends a report that failed in its turn.
 const FAILED: &str = "origin-kernel: this report failed in its turn, and ends here\n";
 
-/// The same, if it failed while it was still stopping the others.
-const FAILED_FIRST: &str = "origin-kernel: this report failed before every other processor was asked to stop, and ends here: they may still run\n";
+/// The same, if it failed while it was still stopping the others: asking them, or waiting for them.
+const FAILED_FIRST: &str = "origin-kernel: this report failed while it was stopping the other processors, and ends here: they may still run\n";
 
 /// What became of the other processors, in words.
 struct Others(Option<Stopped>);

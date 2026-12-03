@@ -13,7 +13,7 @@
 //! The console reads the word inside its own lock, before it draws. So once the word has left
 //! `console` and the lender has held that lock once, no line is being drawn, and none will be.
 
-use core::sync::atomic::{AtomicU8, Ordering};
+use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
 /// Who has the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,8 +165,8 @@ impl Lending {
         self.step(State::Console, State::Withdrawn) || self.step(State::Kept, State::Withdrawn)
     }
 
-    /// A report that ends the kernel takes the screen for good, whoever has it: who had it. `None`, with nothing changed, if such a report has it already or there is no
-    /// screen.
+    /// A report that ends the kernel takes the screen for good, whoever has it: who had it. `None`, with
+    /// nothing changed, if such a report has it already or there is no screen.
     pub fn seize(&self) -> Option<State> {
         self.0
             .try_update(Ordering::AcqRel, Ordering::Acquire, |word| {
@@ -175,6 +175,41 @@ impl Lending {
             })
             .ok()
             .map(State::from_word)
+    }
+}
+
+/// The loan that is on its way back and that a step can take further, by its number, or none. A loan's
+/// number is never 0 and never used again in a boot.
+#[derive(Debug, Default)]
+pub struct Returning(AtomicU64);
+
+impl Returning {
+    /// There is none.
+    pub const fn new() -> Self {
+        Self(AtomicU64::new(0))
+    }
+
+    /// `loan` is over, and its way back is there to be taken further.
+    pub fn begin(&self, loan: u64) {
+        self.0.store(loan, Ordering::Release);
+    }
+
+    /// There is nothing more to do for `loan`. Once the console has the screen the next loan can be made
+    /// and be over too, before the flow that brought `loan` back comes here: that one's way back stays.
+    pub fn end(&self, loan: u64) {
+        let _ = self
+            .0
+            .compare_exchange(loan, 0, Ordering::Release, Ordering::Relaxed);
+    }
+
+    /// Whether `loan` is the one.
+    pub fn is(&self, loan: u64) -> bool {
+        self.0.load(Ordering::Acquire) == loan
+    }
+
+    /// Whether there is one: one relaxed load, for whoever reaps.
+    pub fn any(&self) -> bool {
+        self.0.load(Ordering::Relaxed) != 0
     }
 }
 
@@ -315,6 +350,29 @@ mod tests {
         ] {
             assert_eq!(at(state).lend(), Err(why));
         }
+    }
+
+    /// The flow that brings the first loan back is held up once the console has the screen, and a second
+    /// loan is made and taken back meanwhile. The first one's end leaves the second one's way back.
+    #[test]
+    fn a_late_end_leaves_the_next_loans_way_back() {
+        let (lending, returning) = (Lending::new(), Returning::new());
+        assert!(!returning.any());
+        for loan in [1, 2] {
+            assert_eq!(lending.lend(), Ok(()));
+            assert!(lending.lent() && lending.take_back());
+            returning.begin(loan);
+            assert!(returning.any() && returning.is(loan));
+            if loan == 1 {
+                // Its last step, but for `end`.
+                assert!(lending.back(false));
+            }
+        }
+        returning.end(1);
+        assert!(returning.any() && returning.is(2) && !returning.is(1));
+        assert!(lending.back(false));
+        returning.end(2);
+        assert!(!returning.any());
     }
 
     /// A last report learns who had the screen, so that it starts it again if that was not the console,

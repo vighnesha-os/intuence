@@ -31,7 +31,9 @@
 //! then decides whether the frames taken out since are released or leaked, and the caller is
 //! told if they were leaked (S3-5b's review, finding A). A protect goes the same way.
 //!
-//! A map adds a translation that was not present, which no TLB can hold: it needs no shootdown.
+//! A map adds a translation that was not present, which no TLB can hold: it needs no shootdown of its
+//! own. But if a flush of the space is owed, a map asks for that one first and waits for it, for as long as
+//! a shootdown waits for a processor at most (`edit_to_map`).
 //! A protect does, also when it only adds access: a processor that still caches the old
 //! permissions would take a page fault for an access now allowed, and a fault ends a user thread.
 //! Every change that needs one reports what it cost ([`Change`]), so the layer above can
@@ -961,10 +963,15 @@ impl UserSpace {
     }
 
     /// [`edit`](Self::edit), for a call that maps. If pages have left the tables and not every processor
-    /// has been asked to drop them, it asks first: what is mapped where they were is then what every
-    /// thread of this space reaches there. One that does not answer in time fails no map: it takes the
-    /// interrupt that asks it before it runs a program again. So a call that maps is not made holding a
-    /// lock as [`unmap`](Self::unmap) says, either.
+    /// has been asked to drop them, it asks first: once all have answered, what is mapped where they were is
+    /// what every thread of this space reaches there. So a call that maps is not made holding a lock as
+    /// [`unmap`](Self::unmap) says, either.
+    ///
+    /// A processor that does not answer in time fails no map. One that serves late serves the request that
+    /// is current by then, which can name other pages, and drops only those (`Shootdown::answered`). So it
+    /// can go back to a thread of this space with an old translation, and that thread then still reaches what
+    /// was mapped here before. That is this space's own harm: the flush stays owed, so nobody else is given
+    /// the display or a frame it may still reach.
     fn edit_to_map(&self) -> SpinGuard<'_, ()> {
         let turn = self.edit();
         let _ = self.confirm();

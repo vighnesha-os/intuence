@@ -874,8 +874,9 @@ unsafe fn wake(lapic: &X2Apic, apic_id: u32, tsc_hz: u64, up: impl Fn() -> bool)
 /// # Safety
 ///
 /// The processor at `apic_id` must not be online: it must never have reached
-/// `sched::run_ap`. Until then it runs no thread and takes no lock, so stopping it anywhere
-/// leaves nothing that another processor waits for. One that fails takes the console's lock for its
+/// `sched::run_ap`. Until then it runs no thread and takes no lock that another processor waits for (the
+/// one it takes is of its own slot, in [`record_topology`]), so stopping it anywhere leaves nothing that
+/// another processor waits for. One that fails takes the console's lock for its
 /// report: that report is the kernel's last, and this processor gives way to it first. A processor that
 /// fails between that and the INIT has its report cut off, and may leave that lock taken: this
 /// processor then stops at its next line. What a late processor does in that instant is all it costs.

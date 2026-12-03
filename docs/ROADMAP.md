@@ -182,6 +182,7 @@ M3-6 needs the prerequisites in "Before a first boot on a machine in scope".
 | A08-D1 to A08-D8 | Any processor count (ADR-0008 Amendment 1, items 283 to 290; placed by the coordinating session under item 264's rule, in no exit test) |
 | A13-Am2 | The fair share reported, not failed, on the oversubscribed software-processor machines (ADR-0013 Amendment 2, item 308; placed by the coordinating session under item 264's rule, in no exit test) |
 | A13-Am3 | A kernel stack lost to a stalled shootdown reported, not failed, or its boot run once more, on the oversubscribed software-processor machines (ADR-0013 Amendment 3, items 313, 314 and 316; placed by the coordinating session under item 264's rule, in no exit test). Ended by the change that lands TASKS item 73 (2026-11-20), and removed from scope (item 316) |
+| A13-Am4 | The network card's proof joins the verdict (ADR-0013 Amendment 4, item 460; placed by the coordinating session under item 264's rule, in no exit test). Built by TASKS item 255, step P6, for the developer alpha |
 | A09-H4, A09-H5 | The first machines, one hybrid and one with SMT, as M3-6 asks; what to check before buying |
 | S13-05 | Explicit memory ordering |
 | S18-03, S18-04 | ADRs for the scheduler and for locking (TASKS item 27) |
@@ -347,6 +348,12 @@ Given elsewhere by item 262: networking in the runtime (S44-08) to M10, with the
 | A05-K1 to A05-K9 | The calls a user-mode loader needs, for the first signed program (ADR-0005 Amendment 13) |
 | A02-F1 to A02-F5 | The first program's image, verified by the boot loader (ADR-0002 Amendment 8) |
 
+**Two more rows placed here (item 463, 2026-12-03).** In no exit test, and they change none. The rename applies them, whenever it runs (item 432), and M6 is the milestone of the formats they name.
+
+| Rows | Subject |
+|---|---|
+| A01-N1, A01-N2 | Arnava's extensions and the container's name, and the bytes that carry the old letters (ADR-0001 Amendment 1) |
+
 ## M7. Native packaging
 
 **Proposed, by the rule of item 256; `ONBF.md` §13 by item 267.** **State, 2026-11-12: not started; groundwork only, below.**
@@ -381,6 +388,12 @@ Not started. The tree holds groundwork only: the ONBF container parser knows eac
 | Rows | Subject |
 |---|---|
 | A11-T2, S49-37 | The packing and signing libraries as the Developer tools SDK, once Origin hosts its own builds (ADR-0011 Amendment 4; CLAUDE.md 7.9 §49) |
+
+**Three more rows placed here (item 463, 2026-12-03).** In no exit test, and they change none. The Loader Service's part of the check is built with that service, at M6.
+
+| Rows | Subject |
+|---|---|
+| A01-N4 to A01-N6 | A file whose name and contents disagree is refused, where the check lives, and what it does not cover (ADR-0001 Amendment 1) |
 
 ## M8. Native graphics
 
@@ -427,6 +440,12 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 | A21-G2 | A program reaches the display only through `origin.core` (ADR-0021) |
 | A21-G3 | Two pixel formats, from the firmware's report (ADR-0021) |
 | A21-G5 | The renderer from `raster.rs`, at `ui/rendering/` (ADR-0021) |
+
+**One more row placed here (item 463, 2026-12-03).** In no exit test, and it changes none.
+
+| Rows | Subject |
+|---|---|
+| A01-N7 | A shown name cannot hide its extension (ADR-0001 Amendment 1) |
 
 **An aim for the controls' tests (owner item 457, 2026-12-03).** WCAG 2.2 at level AA, read for software with W3C's WCAG2ICT. It changes no exit test, and no conformance is claimed before it is tested.
 
