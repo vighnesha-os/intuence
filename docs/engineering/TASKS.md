@@ -11560,7 +11560,7 @@ It found no way for a run that should fail to pass, no plant that leaks, and no 
 - **`deny.toml` and both workflows** parse, by Python's `tomllib` and Ruby's YAML reader.
 - **The crate itself,** read in memory and never saved: its SHA-256 is the pinned one, and its `Cargo.lock` holds 188 dependencies, all from crates.io with a checksum.
 - **Cargo's own graph of the fuzz workspace** holds all 30 packages of its lock. Loom's, for either host, holds no `aho-corasick`, `memchr` or `valuable`.
-- **At `bb0e6121`** (01:16 to 01:34 UTC): the keeper's quick gates, `deny-gate`, and `cargo xtask check`, which passed in 1,063 s. After it came the tests on the printed lines, two texts of the report and these records. What ran on them is added by the next commit.
+- **At `bb0e6121`** (01:16 to 01:34 UTC): the keeper's quick gates, `deny-gate`, and `cargo xtask check`, which passed in 1,063 s. After it came the tests on the printed lines, two texts of the report and these records. What ran on them, at `7b272ad1`: 02:26 to 02:45 UTC, the 28 planted faults, each caught; the 22 quick gates and `deny-gate`; and `cargo xtask check`, which passed in 1,041 s. After it, this line alone.
 
 **Evidence from CI.** The branch `ci-control/t212`, at `9d4d797b`, pushed once by the coordinating session with the Founder session's word, and never merged. It holds both jobs as this branch has them, and two jobs of its own (2026-12-03, GitHub's `ubuntu-24.04` runners):
 - **Run 47010339560, every job passed:**
