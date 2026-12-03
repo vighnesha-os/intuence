@@ -1360,20 +1360,40 @@ fn reset_completed(common: MmioRegion) -> bool {
     })
 }
 
+/// What the network card's proof found (ADR-0013 Amendment 4; TASKS item 255).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Network {
+    /// The card came up and all five results hold: the lease with the receive path, the transmit
+    /// ring, the ping, the file fetched by TFTP, and that file unpacked.
+    Worked,
+    /// A virtio card is there, and it did not come up or one of the five does not hold.
+    Failed,
+    /// No network card, or one that is not virtio.
+    NothingToTest,
+}
+
+impl Network {
+    /// Whether the verdict counts it as passed: no card to prove is no failure (ADR-0013 R6).
+    pub(crate) fn passed(self) -> bool {
+        self != Self::Failed
+    }
+}
+
 /// Brings up the virtio-net device, hands its queues to a receive thread on another
 /// processor (the boot one when there is no other), and reports the result (CLAUDE.md §54).
+/// Every line of it that ends in "virtio-net failed" goes with [`Network::Failed`].
 pub(crate) fn prove(
     flow: origin_frame::trap::Pinned<'_>,
     com1: &mut Console,
     cpus: &[crate::cpu::CpuIndex],
     tsc_hz: u64,
-) {
+) -> Network {
     let Some(dev) = crate::pcie::find(0x02, 0x00, 0x00) else {
         let _ = writeln!(
             com1,
             "origin-kernel: virtio-net: no network device (none to bring up)"
         );
-        return;
+        return Network::NothingToTest;
     };
     if dev.function.vendor != VIRTIO_VENDOR {
         let _ = writeln!(
@@ -1381,7 +1401,7 @@ pub(crate) fn prove(
             "origin-kernel: virtio-net: network device {:04x}:{:04x} is not virtio",
             dev.function.vendor, dev.function.device
         );
-        return;
+        return Network::NothingToTest;
     }
     let at: Address = dev.function.at;
     // Its two interrupts reach this driver: registered before the device can send them.
@@ -1392,7 +1412,7 @@ pub(crate) fn prove(
             com1,
             "origin-kernel: virtio-net: its interrupt vectors are taken: virtio-net failed"
         );
-        return;
+        return Network::Failed;
     }
     // Memory-space decoding for the registers. Bus mastering waits until the device has a
     // DMA path (ADR-0007 I12).
@@ -1401,7 +1421,7 @@ pub(crate) fn prove(
             com1,
             "origin-kernel: virtio-net: memory decoding did not turn on: virtio-net failed"
         );
-        return;
+        return Network::Failed;
     }
 
     // Only structures in a memory BAR and inside it: this driver has no port I/O paths, and
@@ -1423,7 +1443,7 @@ pub(crate) fn prove(
             com1,
             "origin-kernel: virtio-net: modern capabilities missing: virtio-net failed"
         );
-        return;
+        return Network::Failed;
     };
     let mut bars = Bars::new(&dev);
     let (Some(common), Some(notify_base), Some(devcfg)) = (
@@ -1435,7 +1455,7 @@ pub(crate) fn prove(
             com1,
             "origin-kernel: virtio-net: cannot map BARs: virtio-net failed"
         );
-        return;
+        return Network::Failed;
     };
 
     // Status handshake: reset, acknowledge, driver. A device that does not read back 0 has not
@@ -1446,7 +1466,7 @@ pub(crate) fn prove(
             com1,
             "origin-kernel: virtio-net: the device did not finish its reset: virtio-net failed"
         );
-        return;
+        return Network::Failed;
     }
     let mut st = status::ACKNOWLEDGE;
     common.write8(reg::DEVICE_STATUS, st);
@@ -1466,7 +1486,7 @@ pub(crate) fn prove(
             com1,
             "origin-kernel: virtio-net: no VIRTIO_F_VERSION_1: virtio-net failed"
         );
-        return;
+        return Network::Failed;
     };
     common.write32(reg::DRIVER_FEATURE_SELECT, 0);
     common.write32(reg::DRIVER_FEATURE, accepted as u32);
@@ -1482,7 +1502,7 @@ pub(crate) fn prove(
             com1,
             "origin-kernel: virtio-net: the device refused the negotiated features: virtio-net failed"
         );
-        return;
+        return Network::Failed;
     }
 
     // Behind the IOMMU (ACCESS_PLATFORM accepted), the device gets a domain of its own
@@ -1492,7 +1512,7 @@ pub(crate) fn prove(
             Ok(d) => d,
             Err(why) => {
                 let _ = writeln!(com1, "origin-kernel: virtio-net: {why}: virtio-net failed");
-                return;
+                return Network::Failed;
             }
         }
     } else {
@@ -1510,7 +1530,7 @@ pub(crate) fn prove(
         }
         Err(why) => {
             let _ = writeln!(com1, "origin-kernel: virtio-net: {why}: virtio-net failed");
-            return;
+            return Network::Failed;
         }
     }
 
@@ -1790,4 +1810,9 @@ pub(crate) fn prove(
             ": virtio-net failed"
         }
     );
+    if consistent && tx_ok && ping_ok && tftp_ok && unpacked_ok {
+        Network::Worked
+    } else {
+        Network::Failed
+    }
 }

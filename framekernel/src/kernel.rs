@@ -511,9 +511,10 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
                 storage::init(flow, &mut com1, online.cpus(), tsc_hz),
             );
             // M10: bring up the virtio-net NIC; an interrupt-driven receive thread takes the
-            // OS onto the network (CLAUDE.md §31, §54). The one proof not in the verdict yet
-            // (ADR-0013): `virtionet` returns nothing, and it prints each failure itself.
-            virtionet::prove(flow, &mut com1, online.cpus(), tsc_hz);
+            // OS onto the network (CLAUDE.md §31, §54). A machine with no card it knows has
+            // nothing to test, which is no failure (ADR-0013 Amendment 4).
+            let network = virtionet::prove(flow, &mut com1, online.cpus(), tsc_hz);
+            proofs.record(Proof::NetworkCard, network.passed());
             // The IOMMU's own proofs, through the bound NVMe controller: translated DMA, a
             // blocked and recorded DMA, remapped and blocked interrupts.
             let devices = storage::prove_iommu(flow, &mut com1, online.cpus(), tsc_hz);

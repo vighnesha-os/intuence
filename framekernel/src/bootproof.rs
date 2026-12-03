@@ -156,6 +156,7 @@ proofs! {
     Pcie "PCIe enumeration" => Withdraw("no device drivers");
     BusMastersQuiet "bus masters quiet" => Withdraw("no device drivers");
     Nvme "NVMe" => Withdraw("no storage");
+    NetworkCard "network card" => Report;
     IommuDevices "IOMMU proofs through NVMe" => Report;
     IoApicRemapped "remapped I/O APIC" => Report;
     BusMastering "bus mastering after the drivers" => Report;
@@ -349,7 +350,7 @@ mod tests {
 
     #[test]
     fn the_table_has_one_row_per_proof_in_order() {
-        assert_eq!(Proof::ALL.len(), 83);
+        assert_eq!(Proof::ALL.len(), 84);
         for (i, &proof) in Proof::ALL.iter().enumerate() {
             assert_eq!(proof as usize, i, "{proof:?} is out of order");
             assert!(!proof.name().is_empty(), "{proof:?} has no name");
@@ -409,6 +410,9 @@ mod tests {
             Consequence::Withdraw("thread moves to or from that processor")
         );
         assert_eq!(Proof::FpuFormat.name(), "FPU format");
+        // ADR-0013 Amendment 4 (TASKS item 255): nothing relies on the network yet.
+        assert_eq!(Proof::NetworkCard.consequence(), Consequence::Report);
+        assert_eq!(Proof::NetworkCard as u32, Proof::Nvme as u32 + 1);
     }
 
     #[test]
@@ -436,7 +440,7 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 73 of 74 proofs passed; 9 did not run; failed: random-number generator (no randomness)\n"
+            "origin-kernel: boot verdict: degraded: 74 of 75 proofs passed; 9 did not run; failed: random-number generator (no randomness)\n"
         );
     }
 
@@ -499,7 +503,7 @@ mod tests {
     fn the_verdict_of_a_clean_boot_is_exact() {
         assert_eq!(
             verdict(passed_all()),
-            "origin-kernel: boot verdict: 83 of 83 proofs passed\n"
+            "origin-kernel: boot verdict: 84 of 84 proofs passed\n"
         );
     }
 
@@ -511,7 +515,7 @@ mod tests {
         tally.record(Proof::Nvme, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 80 of 83 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
+            "origin-kernel: boot verdict: degraded: 81 of 84 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
         );
     }
 
@@ -522,7 +526,7 @@ mod tests {
         tally.record(Proof::PageTables, true);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 81 did not run\n"
+            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 82 did not run\n"
         );
     }
 
@@ -533,7 +537,7 @@ mod tests {
         tally.record(Proof::Raster, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 82 of 83 proofs passed; failed: rasterizer\n"
+            "origin-kernel: boot verdict: degraded: 83 of 84 proofs passed; failed: rasterizer\n"
         );
     }
 
