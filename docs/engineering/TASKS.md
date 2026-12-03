@@ -12050,3 +12050,58 @@ The branch is kept, and is on TASKS item 231's list for the owner.
 - Whether a document's content is accepted is item 430's question, and no job's.
 - **Cost:** for code, every job but `check` waits for `changes`, and `merge-rule` adds a build at the end. One to two minutes each is an estimate, not a measurement.
 - **Performance cost** (ADR-0018 V3): none. `xtask` and CI are host tools, and nothing that ships changes.
+
+### 253. The alpha's package: its file, steps P1 and P2 (`docs/ALPHA_PLAN.md`; owner items 440, 455 and 456; CLAUDE.md §58, §60, §75)
+
+Assigned by the coordinating session to lane B with TASKS item 255. Its contract is `t253-contract.md` in the coordination notes, accepted on 2026-12-03 with all six of its recommendations. The rulings that change it are below. Built on `claude/b16-lane-b-t253`, cut from TASKS item 222's tip `75ed8a94`.
+
+**The whole of it, in steps:**
+
+| Step | What | Where it stands |
+|---|---|---|
+| P1 | The boot machine's arguments as data | Built, below |
+| P2 | `cargo xtask package`: one ZIP file, the same bytes from every host | Built, below. The comparison of a Linux and a macOS build is P3's, in CI |
+| P3 | The start scripts for macOS and Linux, the package's machine, `package-test` and its controls | Not built |
+| P4 | Windows | Not built |
+| P5 | TASKS item 255's screens, with the list of limits | Not built. It needs items 239, 242, 240 and 256 |
+| P6 | The network check in the boot's verdict | Accepted by the Founder session on 2026-12-03 as item 460. Not built |
+
+**Nobody can start the package yet,** because it has no start script until P3. Nothing is published, and no job uploads it. Publishing is the owner's word alone.
+
+**Rulings that changed the contract** (2026-12-03):
+- **The boot partition is a folder of two files, and not a disk image.** UEFI 2.11 §13.3 leaves the size rules of FAT to a document whose use means accepting Microsoft's agreement. Nobody accepts it, and nothing past that agreement was read. QEMU presents the folder as a disk. So this version starts in QEMU only, and the FAT writer waits for M9 and the owner.
+- **The file's name says "not for publication"** until the owner has decided on the key and on publishing (item 268). The loader still prints that its trust store is a test one.
+
+**P1, `2fc8960b`: the machine as data.**
+- A machine is a list of arguments in which each file is a named place. The boot tests put this build's files there, and the package's scripts will put the unpacked folder's. The types are in a new host library, `alpha-package`, and the boot tests' description in `xtask`'s `emulator.rs`.
+- **The arguments did not change.** The same host test was put into an export of `75ed8a94` and one of this branch. It wrote down QEMU's whole command for every machine of the boot commands' lists, with both accelerators, with and without the debug log, and with and without a comma in the paths. The two exports gave the same 360 command lines, byte for byte: 45 machines, each in those eight ways, with the processor tables' contents. 296 of them differ from one another.
+
+**P2, `953e9a5f`: the file.**
+- **What it holds:** the loader and the kernel, the marked test disk, the file that the kernel fetches over QEMU's own network, the two licences, `THIRD-PARTY.txt` and `MANIFEST.txt`. Every file is in one folder.
+- **The manifest** names the release, the commit and the compiler, and gives every other file's SHA-256 in the form that `sha256sum -c` and `shasum -c` read.
+- **The notices** are Rust's own, for the parts of its library that the images link: copies of the toolchain's files. The command stops if one differs from the installed toolchain's. A test compares the crates they cover with the list that the gate on the kernel's image holds. No lawyer has looked at them.
+- **The same bytes every time.** Times, modes and order are fixed. ML-DSA normally signs with random bytes, so the package signs with fixed ones. The key is the public test key, which anyone can derive, so this weakens nothing.
+- **It names its source.** A tree whose tracked files differ from the commit makes no package, and neither does an export.
+- **No unpacker is led astray:** `zip.rs` refuses a name that some system would unpack elsewhere than another.
+
+**The runs** (2026-12-03, 06:01 to 06:06 UTC, at `953e9a5f`, on the development Mac, under `exclusive` and on AC power):
+
+| What | Result |
+|---|---|
+| Every machine's arguments, at `75ed8a94` and at `953e9a5f` | 360 command lines, the same |
+| Formatting, and Clippy on `alpha-package` and `xtask` | clean |
+| `alpha-package`'s host tests | 14 passed, among them a whole ZIP file written out by hand |
+| `xtask`'s host tests | 703 passed, 2 ignored, and 1 failed: the provenance table had no row for the new crate. The hand-over gives the run with the row |
+| `cargo xtask package`, twice in the worktree and once in a clone at another path | The same file: 19,425,626 bytes, SHA-256 `088e8daed7d00a921fe0d0bd2f23f89dff81900170bfce28712b780853d02368` |
+| **Control:** `cargo xtask package` in an export, which is no checkout | Refused: `git status` failed |
+| The file read by other programs: Python's `zipfile`, `unzip` and macOS's `ditto` | No error, and both unpack the same files, also in a folder with a space and a "ü" in its name. Every mode is 644 and every time is 1980-01-01 |
+| `shasum -a 256 -c MANIFEST.txt` | Every file OK |
+| **Control:** one byte added to a file | `shasum` finds it |
+
+**Not verified here:**
+- That Linux builds the same bytes. CI's comparison comes with P3. The loader and the kernel are compared between the two hosts today, and they are the only compiled parts.
+- That a person can start it. There is no script yet.
+
+**Review.** No AI review. The coordinating session reads the diff. No person has reviewed it.
+
+**Performance cost** (ADR-0018 V3): none. Nothing that ships changed but one constant in `origin-version`, the name a tester will see, and nothing in an image reads it yet.
