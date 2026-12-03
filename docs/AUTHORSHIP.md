@@ -1,6 +1,6 @@
 # Statement of authorship
 
-**This is a corrected version, and it is not signed yet.** The last section says what changed and why.
+**This is a corrected version.** The last section says what changed and why.
 
 I am VIGHNESHA, the founder of Arnava OS, the operating-system project in this repository. It was first called Origin OS and then ORIGINS, and its files still carry those names. This statement says how the project was written.
 
@@ -85,6 +85,6 @@ The first version is in this repository's history.
 
 AI sessions drafted this text from the project's records. I have read it and signed it.
 
-Date: *not signed yet*
+Date: 3 December 2026
 
-Signed: *not signed yet*
+Signed: VIGHNESHA ("I read, I sign")

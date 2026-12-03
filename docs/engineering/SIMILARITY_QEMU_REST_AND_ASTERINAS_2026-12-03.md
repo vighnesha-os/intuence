@@ -9,7 +9,7 @@
 | The download | Allowed by the owner on 2026-12-03 in the Founder session ("Yes, compare all"; owner item 458), for exactly the files listed in TASKS item 224's entry. All 478 matched the list's size and Git blob |
 | Result | **No copied code, names, comments or file structure was found.** Two design choices agree with Asterinas's: how a request to flush the TLB is packed into one word, and the names of a wait queue's methods. "Where the project and Asterinas agree" describes both, and what cannot be known about them |
 | What it corrects | Earlier records counted 18 QEMU files as read, and said that one header was "most likely read". The session logs show 36, and no opening of that header: `AUTHORSHIP_FACTS_2026-12-01.md`, "Corrections from the session logs, 2026-12-03" |
-| Sign-off | **Not signed.** The owner is asked once, for this report and the corrected `docs/AUTHORSHIP.md` |
+| Sign-off | **Signed by the owner on 2026-12-03,** once for this report and the corrected `docs/AUTHORSHIP.md`: "I read, I sign". The last section says what that means and what it does not |
 
 ## What a similarity check cannot prove
 
@@ -121,6 +121,7 @@ They were kept in a read-only scratch folder outside the repository, never run, 
 | | |
 |---|---|
 | Checked by | The CTO session (an AI that writes no project code), 2026-12-03 |
-| Signed off by a person | **Not yet** |
-| What a signature would mean | The owner has read this report and accepts it as the project's check |
-| What it would not mean | That the code is proven original, or a legal opinion. It is not a review of the code: no person has made one |
+| Signed off by a person | The owner, 2026-12-03, in the Founder session. Asked "Have you read the new statement and the report, and do you sign them?", the owner answered "I read, I sign" |
+| What was signed | This report as it stood at commit `aeed3558`, and the statement as it stood at `8ab894e8`. Since then only the lines about the signature have changed |
+| What the signature means | The owner has read this report and accepts it as the project's check |
+| What it does not mean | That the code is proven original, or a legal opinion. It is not a review of the code: no person has made one |
