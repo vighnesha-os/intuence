@@ -1255,8 +1255,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Nothing is published by it,** a CI artifact included, since anyone signed in can download those from a public repository. Publishing is the owner's word.
     - **First:** a contract.
 
-255. **The alpha's first and last page, in plain words (`docs/ALPHA_PLAN.md`; ADR-0013). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 253.**
-    - **What:** the first page gives the limits. The last gives what ran, what failed and why, the storage and network results, and where the log is; it stays on the screen.
+255. **The alpha's screens, in plain words (`docs/ALPHA_PLAN.md`; ADR-0013; item 456). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 253, after item 259's first part.**
+    - **What:** the first page gives the limits. Between the pages the screen shows short, calm progress in plain words, and the whole log goes to the file. The last page gives what ran, what failed and why, the storage and network results, and where the log is; it stays on the screen.
+    - **The words and their order are the HCI Architect's** (item 259). What is true is the kernel's: a page says only what the checks recorded.
+    - **A failure is never hidden.** A panic, a refused boot and an unrecoverable exception take the screen and show what they show today, and the log has every line.
+    - **In the alpha's build alone.** A developer build keeps today's screen, and its checks stay as they are.
     - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. That change goes to the Founder session as text first.
 
 256. **Two example programs in Rust, written to be read (`docs/ALPHA_PLAN.md`; CLAUDE.md §48, §71). Numbered by the coordinating session on 2026-12-03; lane D, before TASKS item 241, or lane B if the clean room forbids it.**
@@ -1265,6 +1268,21 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 257. **The tester's page (`docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-03; the CTO session, after TASKS items 253, 255 and 256, against the finished package.**
     - **What:** what a tester needs, the steps, the configurations CI ran, the known limits, and how to report a fault. Documents only.
+
+258. **QA: a build tested as a user meets it (item 456; CLAUDE.md §72, §76). Numbered by the coordinating session on 2026-12-03; lane D, beside its adversarial work: the list after TASKS item 256, the runs once item 253's package exists.**
+    - **What, first:** one test list for a build as a user meets it: the download, the start, how long it takes, what is on the screen, what is reported when something fails, the shutdown, and a second start. Each test says what is done, what must be seen, and what counts as a failure.
+    - **What, then:** the list run on the finished package in QEMU, on macOS, Linux and Windows, with a written result that names the file by its SHA-256. No package goes further without its pass, and a changed file is tested again.
+    - **A second virtual machine program after QEMU,** because other firmware and other devices find other faults. First from its documents: what VirtualBox needs from the kernel and the loader, and where we can run it without spending. It does not run x86-64 guests on the development Mac (item 456). Installing it anywhere needs the owner's word.
+    - **Independence:** the package and its screens are lane B's. The two examples are lane D's own, so the Founder session's start also covers them.
+
+259. **The HCI Architect: how people and Arnava work together (item 456; CLAUDE.md §1, §22, §23, §50 to §53). Numbered by the coordinating session on 2026-12-03; a session of its own, documents only.**
+    - **First, the alpha's screens,** on one page, before lane B builds item 255: the first page, the progress while it starts, the last page, and what is shown when something fails. In words, at a given size in characters. They must be possible with what exists: one font of 8 by 16 pixels with the printable ASCII characters, in text rows on the kernel's screen.
+    - **Then at most two pages:** who uses Arnava; the principles of its interaction; the first minutes, from power-on to something useful; the guided installer, screen by screen, in words; the keyboard, accessibility and languages from the start, Telugu and Hindi among them; and how messages are worded.
+    - **From principles and people,** with each source named. It copies no other system's screens (§3), and it says which parts are assumptions that nobody has tested with people.
+    - **It decides nothing that binds code.** What needs an ADR goes to its owner as a question.
+
+260. **What comes after the alpha, on one page (item 456). Numbered by the coordinating session on 2026-12-03; the CTO session, once TASKS item 253's package exists and not before.**
+    - **What:** typed input, then text and simple controls, then the installer onto a virtual disk, as the fewest tasks in order, with what each needs decided first.
 
 ## Waiting on the owner
 

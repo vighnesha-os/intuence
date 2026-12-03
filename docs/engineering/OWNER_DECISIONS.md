@@ -2539,3 +2539,21 @@ You had told the Founder session that day to think like a founder and to decide.
 - **It is built as a development snapshot, build 0, and not as a release.** Publishing it, the key it is signed with (item 268) and the words about it in the Sponsors profile stay yours. The Founder session brings them to you together, once the package exists and it has started it itself.
 - **Part 2 makes item 430 more exact.** Such a pull request still needs `cargo xtask check` at its exact head, and the coordinating session reports each merge, once a day in one list. These still go to the Founder session as text before the merge: an ADR or an amendment, a decision on a format or an ABI, a change to `CLAUDE.md` or `AGENTS.md`, and what the project says about itself in public. Code always does.
 - **Where it is written:** this sheet, `docs/ALPHA_PLAN.md` and TASKS items 252 to 257.
+
+### The product's direction, and two new roles (item 456): your words, 2026-12-03
+
+You gave them to the Founder session in person. What follows from them was decided by that session the same day, under item 440.
+
+| # | Question | Answer |
+|---|---|---|
+| 456, answered | What is Arnava, what comes first in it, and who tests it before anyone else does? | **Your words:** "we are building custom own OS, ARNAVA"; its applications are built "specifically" for it; "Performance, Security, Boot, Installation, User experience are top priority"; "We need QA, and HCI (Human Computer Interaction) Architect. also"; and "First plan is we should be able to boot in QEMU or Virtual box, that is what I think, before ask others" |
+
+- **We test inside first.** Our own QA passes the package, then the Founder session starts it, then you do. People outside are asked only before a public release.
+- **QA is a duty with a name,** and lane D holds it beside its adversarial work (TASKS item 258). It tests a build as a user meets it, and no package goes further without its written pass.
+- **An HCI Architect is a new role,** in a session of its own (TASKS item 259). It designs how people and Arnava work together, from principles and from people, and it copies no other system's screens (§3). It writes no kernel code.
+- **The alpha's screen is calm.** It shows short progress in plain words while the whole log goes to the file. A developer build keeps today's screen, and its checks stay as they are (TASKS item 255).
+- **After the alpha:** typed input, then text and simple controls, then the installer onto a virtual disk. The CTO session plans that on one page, once the alpha's package exists and not before (TASKS item 260).
+- **VirtualBox cannot start Arnava on your Mac.** Oracle's manual for VirtualBox 7.2, read on 2026-12-03, lists only Arm systems as guests on an Arm computer, and Arnava is for x86-64. QEMU can, by emulating the processor. Where VirtualBox can start it, on a PC with Windows or Linux, is part of TASKS item 258.
+- **Left for the next revision of CLAUDE.md, which you accept:** the two roles in §1, and your priorities in your words. Correctness and security stay P0 in §2, above every other priority.
+- **Read by:** the coordinating session found your words in the Founder session's transcript.
+- **Where it is written:** this sheet, `docs/ALPHA_PLAN.md`, TASKS items 255 and 258 to 260, and the requirements README's list of items without rows.

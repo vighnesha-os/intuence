@@ -176,6 +176,7 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 452 | none | Three points of the program format that errata EX2 and EX3 left open: the suite of the role `origin-boot-program`, an EXE's `build_id` checked, and the rules of nested maps (ONBF errata EX4 to EX6), decided by the Founder session under item 440. Errata to the format's specification, which rows S43-01 to S43-13 follow and no statement of the directive or decision of an ADR carries. |
 | 453 | none | The owner's signed statement of how the project was written, published as `docs/AUTHORSHIP.md`. A decision of publication, which no statement of the directive or decision of an ADR carries. |
 | 455 | none | The order of work, with a developer alpha first, and which documents-only pull requests need no word of their own (item 430 made more exact). A direction of the work, which no row carries. |
+| 456 | none | The owner's direction for the product, and two new roles: QA, held by lane D, and an HCI Architect (TASKS items 258 and 259). Their rows come with the next revision of the directive, whose text the owner accepts. |
 
 ## Scope changes
 
