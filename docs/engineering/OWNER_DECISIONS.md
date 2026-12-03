@@ -2620,6 +2620,8 @@ At the end of each start the kernel says how many of its checks passed. The netw
 
 You asked the Founder session to "define or decide on extensions like for Arnava executable .ae or .ase (Arnava Software Executable), Arnava drivers .ad similar like this for other needs, very carefully". It recommended another set with its reasons, and you answered "Yes, accept the set".
 
+You then asked about the installer: "what about Arnava installer .ai or Arnava Software Installer .asi? what do you think?" The Founder session advised against both, and named `.ainstall` as the one alternative. You answered "Keep .ainst", so the set is unchanged.
+
 | # | Question | Answer |
 |---|---|---|
 | 461, answered | Does every native file type get the extension in the table below, and the container the name ANBF (Arnava Native Binary Format), applied once, with the rename? And is a file whose name and contents disagree refused, with a clear message? | **Yes** ("Yes, accept the set") |
@@ -2627,6 +2629,7 @@ You asked the Founder session to "define or decide on extensions like for Arnava
 | 462 (2), answered | Do the second parser's documents and the first side's contract change in that run too? | **Yes,** by the same tool. Nobody opens the clean room's closed parts for it. Decided by the Founder session under item 440 |
 | 462 (3), answered | How does a new native file type get its extension? | It needs a written specification and a decision of its own. Its extension is "a" and then a clear English word or abbreviation, at least four characters in all, in lower case, checked against the public lists on the day. None is reserved in advance. Decided by the Founder session under item 440 |
 | 462 (4), answered | What do the code, the tests, the alpha's package and `CLAUDE.md` call the formats until the rename runs? | Today's names. `CLAUDE.md`'s table of formats, §43, §45 to §47 and rule 13 change in the rename's own revision. Decided by the Founder session under item 440 |
+| 462 (5), answered | What is an `.ainst` file called for people? | "Arnava Software Installer", in your own words. Chosen as the type's name by the Founder session under item 440 |
 
 | File | Profile | Today | Arnava |
 |---|---|---|---|
@@ -2646,6 +2649,8 @@ You asked the Founder session to "define or decide on extensions like for Arnava
   - `.ase` belongs to Aseprite's drawings, Adobe's colour swatches and 3D scene files;
   - `.ad` belongs to After Dark and Anno Designer;
   - `.ae` says nothing to a reader;
+  - `.ai` belongs to Adobe Illustrator;
+  - `.asi` is an add-on for Windows games that is itself program code;
   - `.aidl` belongs to Android, hence `.anidl`.
 - **What was checked, by the Founder session on 2026-12-03:** FileInfo's and FILEXT's lists for "A", Wikipedia's list from A to E, Apache's `mime.types`, GitHub Linguist's `languages.yml`, and GitHub's code search.
   - None of the seven container extensions is in the five lists. `.anidl` was checked only on FILEXT's and FileInfo's own pages and in the code search.
@@ -2654,5 +2659,5 @@ You asked the Founder session to "define or decide on extensions like for Arnava
 - **The limit of that check:** it cannot show that nobody uses a name privately, and the code search covers only what GitHub indexes. The lists are read again when the rename's contract is written.
 - **Not decided here:** the other acronyms that begin with "O" for Origin (OIDL as the language's own name, OCBOR-1, the Origin Key Certificates, OriginFS), and the strings that carry the product's name in full. They stay with the rename's contract.
 - **Performance cost** (ADR-0018 V3): none, by construction, for the names. The refusal's cost is stated in ADR-0001 Amendment 1.
-- **Checked against:** `CLAUDE.md` 7.10's table of formats, §18, §43 to §47, §63 and §84; ADR-0001; `docs/spec/ONBF.md` §1, §3, §4.2, §4.5, §7.1 and §8; items 424, 432, 435 and 440. The check was made by the coordinating session, which read your question and your answer in the Founder session's transcript (08:34 and 08:42 UTC).
+- **Checked against:** `CLAUDE.md` 7.10's table of formats, §18, §43 to §47, §63 and §84; ADR-0001; `docs/spec/ONBF.md` §1, §3, §4.2, §4.5, §7.1 and §8; items 424, 432, 435 and 440. The check was made by the coordinating session, which read your questions and your answers in the Founder session's transcript (08:34 to 08:46 UTC).
 - **Where it is written:** this sheet, with a dated note on items 424 (6) and 435; the requirements README's list of items without rows; and TASKS items 215 and 259.
