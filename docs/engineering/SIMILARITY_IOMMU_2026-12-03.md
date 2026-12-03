@@ -9,7 +9,7 @@
 | The download | The owner allowed it in that session on 2026-12-03 ("Yes, allow the downloads"), for the 28 files listed in TASKS item 224's entry. All 28 matched the list's size, and its Git blob where the list gives one. The two headers were allowed separately the same day: asked "Allow two more QEMU header files (about 47 KB)?" in the Founder session, the owner answered "Yes, allow them". Both matched the listed size and blob |
 | Result | **No copied code, structure or wording was found in the files compared.** Eight points where the two agree are listed. Two of them are in the first published version only: two short lists, of register bits and of fault codes, that have the same entries in the same order as QEMU's header. The entries are Intel's, and both lists were corrected against Intel's specification the same day |
 | What the records missed | `intel_iommu_internal.h` was most likely read on 2026-11-08 and not recorded ("The two headers") |
-| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 5 together |
+| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 6 together |
 
 ## What a similarity check cannot prove
 

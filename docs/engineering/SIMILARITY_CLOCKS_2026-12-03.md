@@ -8,7 +8,7 @@
 | Checked by | The CTO session, an AI. It writes no project code, now or later. **No person has reviewed this check** |
 | The download | Allowed by the owner on 2026-12-03; `SIMILARITY_IOMMU_2026-12-03.md` has the details |
 | Result | **No copied code, names, structure or wording was found in the files compared.** Four points where the two agree are listed below |
-| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 5 together |
+| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 6 together |
 
 The limits are those of check 1's report: finding no marks of copying does not prove independent authorship.
 

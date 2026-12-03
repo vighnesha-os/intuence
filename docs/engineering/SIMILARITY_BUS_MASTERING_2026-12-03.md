@@ -8,7 +8,7 @@
 | Checked by | The CTO session, an AI. It writes no project code, now or later. **No person has reviewed this check** |
 | The download | Allowed by the owner on 2026-12-03; `SIMILARITY_IOMMU_2026-12-03.md` has the details |
 | Result | **No copied code, names or structure was found in the files compared, and no copied sentence.** Four points where the two agree are listed below. The AGPL-3.0 file has its own section |
-| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 5 together |
+| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 6 together |
 
 The limits are those of check 1's report: finding no marks of copying does not prove independent authorship. Two more apply here. The Linux patch was read as posted to a mailing list in December 2019, and the version compared is the one that was merged. The `linux-support` file was read on docs.rs, and the records do not say which version was shown; 0.0.25 is the newest.
 
