@@ -1,6 +1,8 @@
 <p align="center">
-  <img src="assets/branding/origin-os-atom-horizontal-4k.png" alt="Origins Operating System — atom logo" width="920" height="230">
+  <img src="assets/branding/arnava-wordmark.webp" alt="Arnava wordmark" width="920" height="230">
 </p>
+
+<p align="center">This project is being renamed to <strong>Arnava OS</strong>. The repository's address and its files still carry the earlier name, ORIGINS; they follow in one later change.</p>
 
 <p align="center">An original x86-64 operating system, written in Rust.</p>
 
