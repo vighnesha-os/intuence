@@ -11,7 +11,7 @@ Drawn before the first check, and left there until the last has ended. So it can
 ```text
   Arnava OS 0.1.0-dev, build 0                        A development snapshot
 
-  This is an early test version, not a finished product.
+  This is an early test version of a new operating system, not a product.
   * Use it only in a virtual machine. It has never fully started elsewhere.
   * Never use it for real data.
   * AI tools wrote almost all of it. No person has reviewed the code line
@@ -89,7 +89,7 @@ Rows `5 Disk and network` and `6 Other parts` follow. A row appears when its fir
 
 ## Questions and needs, with what I recommend
 
-1. **Founder session:** page 1 speaks for the project in public. Its row on AI and review follows `docs/AUTHORSHIP.md`, and its row on the test key changes if the key does. I recommend both.
+1. **Answered.** The Founder session read what the pages claim in public and accepted it on 2026-12-03, under item 440, for building and for our own testing: who wrote the system, the test key (until item 268 is decided), the failed check shown and explained, and the name. It changed page 1's first sentence. Publishing stays the owner's word.
 2. **Lane B:** some checks draw on the screen (the console's own, and item 239's). Draw the current page again, whole, after each.
 3. **Lane B:** a click in QEMU's window can capture the mouse; its help gives Ctrl+Alt+G to free it. I recommend a launcher that never captures it; otherwise both pages need a row.
 4. **Lane B:** the log's name is yours, if the launcher and both pages use the same one.
