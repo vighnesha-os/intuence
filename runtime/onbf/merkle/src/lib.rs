@@ -44,7 +44,7 @@ mod tree;
 mod verify;
 
 pub use shape::Shape;
-pub use tree::{build, root, verify_tree};
+pub use tree::{build, root, root_and_leaves, root_of_leaves, verify_tree};
 pub use verify::{NoCache, TrustCache, verify_block};
 
 use origin_crypto::Sha256;
@@ -70,6 +70,13 @@ pub enum Error {
         /// `Shape::hash_blocks_len()`.
         expected: u64,
         /// The length supplied.
+        found: u64,
+    },
+    /// The leaf hashes (input or output) are not one for each data block of the content.
+    LeafCount {
+        /// `Shape::leaves()`.
+        expected: u64,
+        /// The number supplied.
         found: u64,
     },
     /// The data block index is not below `Shape::leaves()`.
