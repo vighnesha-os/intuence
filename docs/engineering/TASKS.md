@@ -11739,6 +11739,61 @@ Made by the CTO session, on the coordinating session's ruling that this session 
 - **Still open:** the provenance rows' edit, after batch 15; and the sentence about INIT in ADR-0008.
 - **No person has repeated any of the comparisons,** and no person has reviewed the code (TASKS item 225).
 
+#### Open again: what the session logs show, and the list for checks 7 and 8 (2026-12-03)
+
+By the CTO session, at the Founder session's request. **The sweep above read the repository. This one read the logs that Claude Code kept of every session on the development Mac,** and the logs show files that no record names. Nothing was downloaded for it: sizes and blobs are from HEAD requests and directory listings.
+
+**What was searched:** 294 logs (85 sessions and 209 sub-agents), 674,723 lines, none unreadable, 81,194 tool calls, 2026-11-07 to 2026-12-03. Searched in them: web requests, shell downloads, clones, files read from disk, browser pages, saved outputs, and answers that show C code or another project's licence line. Of the 2,277 ordinary commits on `main`, 2,250 were found in these logs. The other 27 carry no AI line and are known, such as the first commit and the public index. So no writing session's log is missing.
+
+**What it found:**
+
+- **The first request for another project's source was at 04:52 UTC on 2026-11-08.** `virtio.rs`, `pci.rs`, `pcie.rs`, `ioapic.rs`, `topology.rs`, `cpu.rs`, `smp.rs`, `timer.rs`, `clock.rs`, `rtc.rs`, `time.rs`, `hpet.rs` and `nvme.rs` were in Git before that. `vtd.rs`, `iommu.rs`, `dma.rs` and `cpumap.rs` were written after it, by sessions that had read QEMU. All were changed later.
+- **36 of QEMU's code files were opened by sessions that then wrote project code, or by the agent of the next point.** Checks 1 to 4 compared 18. Of the other 18, the records name one, `hw/nvme/ctrl.c`. One, `hw/i386/trace-events`, was searched for event names only. The other 17 are check 8, below.
+- **One agent read QEMU's AMD IOMMU code in depth,** for the session that wrote `amdvi.rs`, `ivrs.rs` and `iommu/amd.rs`: `amd_iommu.c` and its header whole or nearly, and parts of 22 other code files. Its note of about 1,140 lines quotes 358 lines of code. The session wrote the three files between 06:10 and 06:21 UTC, first asked for QEMU's AMD code at 06:27, and read parts of the note, with 114 quoted lines, at 06:40. It edited `amdvi.rs` at 06:43, and the first commit followed at 06:44. Check 1 compared that first version and today's, and found no copied code.
+- **`intel_iommu_internal.h` was not opened in any logged call.** This file, `SIMILARITY_IOMMU_2026-12-03.md`, `AUTHORSHIP_FACTS_2026-12-01.md` and `docs/AUTHORSHIP.md` say that it "was most likely read". The logs do not support that. The values that only the header defines (such as the fault register at `0x220`) appear first in our session's own notes at 05:05 UTC, before any boot had printed them, and in no answer it had received. So they came from what the AI model already knew. That is not evidence of independent work: the model was trained on public code. The wording is corrected once, with the last report.
+- **Four research agents of 2026-11-09 searched simulators** (QEMU, Bochs, gem5, EDK II, OpenVMM, crosvm, kvm-unit-tests, TSFFS, Nanos and others), mostly a few lines at a time. They wrote notes, not code. Their reports and notes hold no line of code, beyond one expression of a few words from Bochs.
+- **No logged call opened a file of Asterinas's source.**
+- **Reading without writing:** the sessions that opened ACPICA's 48 files, and Linux files on 2026-11-10, committed no project code.
+
+**Check 8: the rest of QEMU's files that were opened.** 17 files, 719,722 bytes. Compared with the project's files named in each row, as they are today and as first published. "Shown" is how much of the file an answer printed.
+
+| File | Version | Shown | Compared with | Address | Bytes | Git blob | Licence |
+|---|---|---|---|---|--:|---|---|
+| `hw/virtio/virtio-pci.c` | v11.1.0 | Four parts, about 170 lines | `virtio.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/virtio/virtio-pci.c> | 85,641 | `6f5db5fc42b7` | Q |
+| `include/hw/i386/x86-iommu.h` | v11.1.0 | 111 lines, most of it | `iommu.rs`, `vtd.rs`, `amdvi.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/include/hw/i386/x86-iommu.h> | 5,108 | `0a1e1ba72571` | Q |
+| `hw/misc/iommu-testdev.c` | v11.1.0 | Nearly whole | `iommu.rs`, `dma.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/misc/iommu-testdev.c> | 9,041 | `15eb6de78a5c` | Q |
+| `include/hw/misc/iommu-testdev.h` | v11.1.0 | Nearly whole | the same | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/include/hw/misc/iommu-testdev.h> | 3,095 | `338365947c68` | Q |
+| `tests/qtest/amd-iommu-test.c` | v11.1.0 | Nearly whole | `amdvi.rs`, `iommu/amd.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/tests/qtest/amd-iommu-test.c> | 2,279 | `fb28511588be` | Q |
+| `tests/qtest/bios-tables-test.c` | v11.1.0 | About 160 lines | `ivrs.rs`, `dmar.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/tests/qtest/bios-tables-test.c> | 105,636 | `5cc526510ac1` | Q |
+| `hw/i386/pc.c` | v11.1.0 | Searches, and one answer of 1,930 characters | `cpumap.rs`, `smp.rs`, `ioapic.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/pc.c> | 59,767 | `f064aa2b3e32` | Q |
+| `hw/i386/pc_q35.c` | v11.1.0 | Searches | the same | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/pc_q35.c> | 21,082 | `6c1e4eff5f1d` | Q |
+| `hw/i386/x86.c` | v11.1.0 | A search | the same | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/i386/x86.c> | 15,404 | `dc7f0d56b010` | Q |
+| `hw/intc/ioapic_internal.h` | v11.1.0 | 33 lines | `ioapic.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/intc/ioapic_internal.h> | 4,158 | `499b997d4b74` | Q |
+| `hw/pci/msi.c` | v11.1.0 | 57 lines | `frame/src/pci.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/pci/msi.c> | 15,711 | `b9f5b45920b6` | Q |
+| `include/hw/pci/pci_device.h` | v11.1.0 | A search of eight lines, shared with `ctrl.c` | `frame/src/pci.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/include/hw/pci/pci_device.h> | 11,649 | `5cac6e168862` | Q |
+| `hw/pci-host/q35.c` | v11.1.0 | Two answers, 1,656 characters | `pcie.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/pci-host/q35.c> | 26,974 | `f4556ad03a04` | Q |
+| `hw/timer/i8254_common.c` | v11.1.0 | One answer of 1,688 characters | `timer.rs`, `clock.rs`, `time.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/timer/i8254_common.c> | 8,057 | `419d4cd6e572` | Q |
+| `hw/timer/hpet.c` | v11.1.0 | A search of two lines | `hpet.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/timer/hpet.c> | 23,460 | `42285cff762b` | Q |
+| `hw/nvme/ctrl.c` | v11.1.0 | A search of eight lines | `nvme.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/nvme/ctrl.c> | 314,987 | `4893cf7e7418` | Q |
+| `target/i386/tcg/tcg-cpu.c` | v11.1.3 | Part of an 82-line answer | `cpu.rs`, `topology.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/005c61c0ef6f6ae615283440b4bb7be51b2c6ddd/target/i386/tcg/tcg-cpu.c> | 7,673 | `6f5dc06b3b98` | Q |
+
+**Check 7: Asterinas's framework,** which only the owner can allow, because item 94's list does not name the project. It is the `ostd` folder, Rust and assembly, without the architectures ORIGINS does not support. The host gives MPL-2.0 for the project. Compared with `framekernel/frame/`.
+
+| Version | Commit | Why this one | Files | Bytes |
+|---|---|---|--:|--:|
+| `main` on 2026-11-06 | `dc583d659489` | The last before this project's first code | 242 | 1,597,006 |
+| v0.18.0 (2026-06-03) | tree `253be4750d69` | The last release before the AI model's own knowledge ends, June 2026. No log shows a later version being opened | 219 | 1,388,771 |
+
+**In all: 478 files, 3,705,499 bytes.** Both checks use the controls of checks 1 to 6, in one report.
+
+**Opened, and not proposed for a check:**
+
+- **Documentation, options and build files of QEMU** (`qemu-options.hx`, three `.rst` files, two `meson.build` files) and its 176-byte expected IVRS table. `ivrs.rs`'s test holds the table the kernel itself read at boot, which is 192 bytes.
+- **The simulators' files of 2026-11-09,** for the reason above.
+- **The tools of CLAUDE.md §4 and §5,** each in `SOURCE_PROVENANCE.md`: cargo-fuzz, `libfuzzer-sys`, Kani, Cargo, the linker, and Rust's own library. cargo-deny's source (MIT OR Apache-2.0) was read on 2026-12-03 for TASKS item 212, whose branch says so.
+
+**What the logs cannot show:** what the AI model learned in training; work in another tool, such as Codex, which wrote the public index, and whose own logs were not searched; and anything done outside the development Mac.
+
 ### 211. The working lessons and the sessions' rules, in the repository (owner items 414, 438 and 442)
 
 Built by lane B on `claude/b16-lane-b-t211`, cut from `main` at `742b3759`, on 2026-12-03. The coordinating session gave the contract that day: the roles of item 438 and the rules of item 442, by duties and never by session identifiers; the lessons item 414 names, taken from the records on `main` and not from private notes, each with its reason and where it was learned; the rule for changes under `.github/`; short enough to read at the start of a session; and a pointer from `AGENTS.md` if its own rules allow that edit. Documents only.
