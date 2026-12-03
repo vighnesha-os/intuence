@@ -11615,3 +11615,17 @@ Made by the CTO session, on the coordinating session's ruling that this session 
 **One thing that went further than intended.** To list the files that Linux commit `c8c40767` changes, this session asked GitHub's commit endpoint, whose answer also carries the change itself. Only the file names and line counts were printed, and nothing was kept; but that change's text did reach this machine before the owner's word. The other changes were looked up through listing endpoints, which carry none.
 
 **Next, once the owner has answered:** check 1. The provenance rows are edited with each check, not here, so that this entry does not collide with the batch that is landing.
+
+#### The downloads and check 1 (2026-12-03)
+
+- **The owner's word,** in the CTO session on 2026-12-03: "Yes, allow the downloads", in answer to that session's message describing the 28 files above. It covers those 28 and nothing else; a check against Asterinas is a separate question.
+- **The files** were fetched once each into a read-only scratch folder outside the repository. All 28 match the list's size, and its Git blob where the list gives one.
+- **Licences, read from the files' own headers,** which settles the list's letters:
+  - GPL, version 2 or later: `intel_iommu.c`, `amd_iommu.c`, `amd_iommu.h`, `x86-iommu.c`, `virtio-bus.c`, `acpi-build.c`, `acpi-common.c` and `pcie.c`;
+  - GPL, version 2 only: `virtio.c`, and the two Linux files;
+  - LGPL, version 2.1 or later: `ioapic.c`, `apic.c`, `target/i386/cpu.c` and `cpu.h`;
+  - MIT: `x86-common.c`, `topology.h`, `mc146818rtc.c`, `i8254.c` and `pci.c`;
+  - BSD-2-Clause-Patent: the three EDK II headers;
+  - the four changes (two of Linux, two of EDK II) state none in themselves, and `Command.rs` points to its project's licence files.
+- **Check 1's report:** `docs/engineering/SIMILARITY_IOMMU_2026-12-03.md`. No copied code, names, structure or arrangement was found in the files compared, and six points of agreement are listed. **The report is not ready to sign.** Two QEMU headers hold the fault codes and register values, no record lists them as read, and they were not among the allowed files. They are `hw/i386/intel_iommu_internal.h` (33,648 bytes) and `include/hw/i386/intel_iommu.h` (13,129 bytes), at the same commit. They need the owner's word.
+- **No person has reviewed the check.**
