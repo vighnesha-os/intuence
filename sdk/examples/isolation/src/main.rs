@@ -6,8 +6,11 @@
 //! - **A** keeps the number 42 in its memory, and tells B its address.
 //! - **B** breaks the rule: it tries to write over A's number at that address.
 //!
-//! B's memory holds nothing at that address, because every process has its own. So the processor
-//! stops B's write, and the kernel ends B. A goes on, and its number is still 42.
+//! Each process has a memory of its own, and an address means something only in the process it
+//! belongs to. B is the same program, so it has a number too, but somewhere else: the kernel puts
+//! each program at a random place. At the address A tells it, B has nothing. (The code that starts
+//! the two makes sure of that before it starts A, so before B is told any address.) So the
+//! processor stops B's write, and the kernel ends B. A goes on, and its number is still 42.
 //!
 //! # How a program starts and ends here
 //!
