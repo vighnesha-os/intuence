@@ -11832,6 +11832,8 @@ Built by lane A on `claude/b15-lane-a-t237` on 2026-12-02, from main `39554565`,
 - **Its lints are no fewer than before.** The workspace's lint tables and `#![forbid(unsafe_code)]` are the kernel library's. To them it adds `origin-sync`'s five panic lints, which it already passed. Unchecked arithmetic is not denied, as it was not in the kernel: Clippy finds 15 places.
 - **`cargo xtask panic-counts`** (TASKS item 160), which counted this code as the kernel's, counts the crate by name.
 
+**The fuzzers' lock file, a second gap.** `tests/fuzz` is a workspace of its own with its own `Cargo.lock`. Its harness depends on the kernel's library, which now depends on this crate, and that lock did not name it. The keeper's `check` on the merged batch refused it at its fuzz step, after the build and the kernel's tests had passed (2026-12-03). The coordinating session wrote the lock again with `cargo metadata --offline`: one dependency line and the crate's own entry, nothing else. `--locked` refused the lock before, and accepts it now. Neither lane had run the whole `check` on the piece. The keeper's quick gates now ask both lock files.
+
 **Limits.**
 - Only the kernel's proof uses the crate. The program in ring 3 that will share it is TASKS item 240.
 - It is the rasterizer as it was: filled rectangles, copies and blends over 32-bit pixels. There is no text and no layout.
