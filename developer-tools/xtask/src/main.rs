@@ -538,6 +538,9 @@ struct Scenario {
     /// How long the output is read on once every marker has appeared, so the check sees
     /// whatever followed: a halt that must say nothing more (TASKS item 112).
     quiet: Option<Duration>,
+    /// Where its kernel was built, if that is not the normal build and the monitor reads the kernel's
+    /// memory ([`read_stack_base`]), which that build's symbols find.
+    built: Option<PathBuf>,
 }
 
 /// A function that stages a scenario's files and returns its extra QEMU arguments.
@@ -2705,6 +2708,7 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
     let target = machine.named(cpus.min(2) - 1);
     Scenario {
         quiet: None,
+        built: None,
         label: "kernel boot",
         // Developer mode off: the signed kernel of `boot_test`, against the test key.
         loader: Loader::Verifying,
@@ -4383,8 +4387,9 @@ fn elf_symbol(elf: &[u8], part: &str) -> Option<u64> {
 /// Reads the base this boot placed the kernel stacks' region at, out of the halted kernel's
 /// memory through QEMU's monitor, which the scenario has switched to (A6.4). The word is the
 /// framework's `STACK_REGION_BASE`: the kernel's physical base, from its boot line, plus the
-/// symbol's RVA in the kernel ELF. `rx` brings QEMU's output. Only a base a draw can give is
-/// accepted: 2 MiB-aligned, the whole region in its window, and not the fixed base.
+/// symbol's RVA in the ELF of the kernel that booted, built under `built`. `rx` brings QEMU's
+/// output. Only a base a draw can give is accepted: 2 MiB-aligned, the whole region in its window,
+/// and not the fixed base.
 ///
 /// The one exception is a boot whose kernel said, in [`STACK_FIXED_LINE`], that the loader
 /// handed over no random value: its word must be the fixed base and nothing else, and the
@@ -4394,9 +4399,10 @@ fn read_stack_base(
     monitor: &mut ChildStdin,
     rx: &mpsc::Receiver<Vec<u8>>,
     serial: &str,
+    built: &Path,
 ) -> Result<Option<u64>> {
     use framekernel::paging::layout::{STACK_REGION, is_stack_region_base};
-    let path = target_dir()
+    let path = built
         .join(KERNEL_TARGET)
         .join("release")
         .join(KERNEL_PACKAGE);
@@ -4666,6 +4672,7 @@ fn developer_scenario() -> Scenario {
     use origin_version::{BUILD, PRODUCT, VERSION};
     Scenario {
         quiet: None,
+        built: None,
         label: "developer mode unsigned kernel",
         loader: Loader::Developer,
         markers: vec![
@@ -4697,6 +4704,7 @@ fn refusal_scenario(
     markers.extend(details.iter().map(|d| (*d).to_string()));
     Scenario {
         quiet: None,
+        built: None,
         label,
         loader,
         markers,
@@ -5062,6 +5070,7 @@ fn display_markers(elsewhere: bool) -> Vec<String> {
 fn tamper_scenario() -> Scenario {
     Scenario {
         quiet: None,
+        built: None,
         label: "tampered kernel",
         loader: Loader::Developer,
         markers: vec![
@@ -5742,6 +5751,7 @@ fn console_scenario(
 ) -> Scenario {
     Scenario {
         quiet: None,
+        built: None,
         label,
         loader: Loader::Verifying,
         markers,
@@ -9005,7 +9015,8 @@ fn run_scenario(
         && text.contains(STACK_PROOF_LINE)
         && let Some(monitor) = stdin.as_mut()
     {
-        verdict = read_stack_base(monitor, &rx, &text)
+        let built = scenario.built.clone().unwrap_or_else(target_dir);
+        verdict = read_stack_base(monitor, &rx, &text, &built)
             .and_then(|base| base.map_or(Ok(()), |base| record_stack_base(scenario.label, base)))
             .map_err(|e| format!("the kernel stacks' region's base: {e}"));
     }

@@ -1579,6 +1579,7 @@ fn scenario(
 ) -> Scenario {
     Scenario {
         quiet,
+        built: None,
         label,
         loader,
         markers,
