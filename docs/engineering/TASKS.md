@@ -1237,6 +1237,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** an AP uses start-up data only if it is its own, and stops by itself once the boot processor has given up on it; what it may still use is never given to another. A contract first, with the case planted: an AP whose INIT is left out, slowed past its handshake.
     - **Where it is required:** `docs/ROADMAP.md`, "Before a first boot on a machine in scope", and `docs/hardware/FIRST_BOOT_CHECKLIST.md`.
 
+251. **The bench boots accept the firmware's own retry (ADR-0002 B5, step 4; CLAUDE.md §72). Numbered by the coordinating session on 2026-12-03; lane B, after TASKS item 249.**
+    - **Seen:** CI run 47014715914 on `main` at `2ab5f5cd`, in `boot-matrix` under KVM (the job on ubuntu-26.04), in the scenario "ResetSystem not called, the reset through the FADT's register". The first `ExitBootServices` call returned `EFI_INVALID_PARAMETER`, which means that the memory map had changed since it was read. The loader read the map again and the retry succeeded, as B5 says it must. The reset followed and QEMU exited. The test failed because it accepts only "boot services exited on the first call".
+    - **What:** the scenarios that ask for no stale key accept a success on the first call, or one retry after `EFI_INVALID_PARAMETER`, and print which of the two it was. A retry after any other status still fails, and so does a retry that names a stale key nobody asked for. The scenarios that ask for a stale key do not change.
+    - **First, from the code:** whether the loader itself changes the map between reading it and the call. If it does, that is the fault, and the test was right.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
