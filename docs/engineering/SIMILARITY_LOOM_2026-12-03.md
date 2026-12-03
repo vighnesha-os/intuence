@@ -5,10 +5,10 @@
 | Required by | CLAUDE.md §3 and §6; TASKS item 224, check 6 |
 | Checked | On `main` at `742b3759`: the 15 source files of `origin-sync`, `framekernel/frame/sync` (18,751 lines), its models and tests included |
 | Against | Loom 0.7.2, whole: the 46 source files of its `src` and the 20 of its `tests`, as Cargo unpacked the approved dependency on this machine. MIT |
-| Checked by | The CTO session, an AI. It writes no project code, now or later. **No person has reviewed this check** |
+| Checked by | The CTO session, an AI. It writes no project code, now or later. **The owner has read this report and signed it. No person has repeated the comparison** |
 | The download | None. Loom is the approved, host-only build dependency of the models (CLAUDE.md §5) |
 | Result | **No copied code or wording was found.** The models call Loom, so its names appear in them by design |
-| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 6 together |
+| Sign-off | **Signed by the owner on 2026-12-03,** once for checks 1 to 6 together: "Read them, I sign". The last section says what that means and what it does not |
 
 The limits are those of check 1's report. One is smaller here: both sides are Rust, so text can be compared directly.
 
@@ -40,4 +40,8 @@ The file the records name was read on 2026-11-08 to say what Loom's model leaves
 | | |
 |---|---|
 | Checked by | The CTO session (an AI that writes no project code), 2026-12-03 |
-| Signed off by a person | Not yet |
+| Signed off by a person | The owner, 2026-12-03, in the coordinating session. Asked "After reading them, do you sign the six similarity reports in PR 118?", the owner answered "Read them, I sign" |
+| What was signed | The six reports as they stood at commit `eec7f5c1`. Since then only the lines about the signature have changed |
+| What the signature means | The owner has read the reports and accepts them as the project's check |
+| What it does not mean | It does not say that the code is proven original, and it is not a legal opinion. It is not a review of the code: no person has made one |
+| What the owner was told first | `SIMILARITY_IOMMU_2026-12-03.md` has the list, for all six reports |

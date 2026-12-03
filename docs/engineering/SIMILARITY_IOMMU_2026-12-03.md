@@ -5,11 +5,11 @@
 | Required by | CLAUDE.md §3 (the rules for reading reference code) and §6; TASKS item 224, check 1 |
 | Checked | On `main` at `742b3759`: `framekernel/frame/src/` `vtd.rs`, `amdvi.rs`, `dmar.rs`, `ivrs.rs`, `iommu.rs`, `iommu/amd.rs` and `reserved.rs`, and `framekernel/src/virtio.rs` (12,243 lines). Also the first published versions of the first six, and the test-only crate `origin-test-reserved-memory` |
 | Against | Nine files of QEMU v11.1.0, commit `84f07211cc5b4fc6a371559bf8a5de4fb068e648`, 17,699 lines: the seven that the research ledgers say were read on 2026-11-08, and two headers that `intel_iommu.c` relies on and no record lists |
-| Checked by | The CTO session, an AI. It writes no project code, now or later (the coordinating session's ruling, 2026-12-03). **No person has reviewed this check** |
+| Checked by | The CTO session, an AI. It writes no project code, now or later (the coordinating session's ruling, 2026-12-03). **The owner has read this report and signed it. No person has repeated the comparison** |
 | The download | The owner allowed it in that session on 2026-12-03 ("Yes, allow the downloads"), for the 28 files listed in TASKS item 224's entry. All 28 matched the list's size, and its Git blob where the list gives one. The two headers were allowed separately the same day: asked "Allow two more QEMU header files (about 47 KB)?" in the Founder session, the owner answered "Yes, allow them". Both matched the listed size and blob |
 | Result | **No copied code, structure or wording was found in the files compared.** Eight points where the two agree are listed. Two of them are in the first published version only: two short lists, of register bits and of fault codes, that have the same entries in the same order as QEMU's header. The entries are Intel's, and both lists were corrected against Intel's specification the same day |
 | What the records missed | `intel_iommu_internal.h` was most likely read on 2026-11-08 and not recorded ("The two headers") |
-| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 6 together |
+| Sign-off | **Signed by the owner on 2026-12-03,** once for checks 1 to 6 together: "Read them, I sign". The last section says what that means and what it does not |
 
 ## What a similarity check cannot prove
 
@@ -109,4 +109,16 @@ They were kept in a read-only scratch folder outside the repository and deleted 
 | | |
 |---|---|
 | Checked by | The CTO session (an AI that writes no project code), 2026-12-03 |
-| Signed off by a person | Not yet |
+| Signed off by a person | The owner, 2026-12-03, in the coordinating session. Asked "After reading them, do you sign the six similarity reports in PR 118?", the owner answered "Read them, I sign" |
+| What was signed | The six reports as they stood at commit `eec7f5c1`. Since then only the lines about the signature have changed |
+| What the signature means | The owner has read the reports and accepts them as the project's check |
+| What it does not mean | It does not say that the code is proven original, and it is not a legal opinion. It is not a review of the code: no person has made one |
+| What the owner was told first | The list below, for all six reports |
+
+**What the owner was told before signing,** beside each report's result:
+
+- Check 1: `intel_iommu_internal.h` was most likely read on 2026-11-08 and not recorded. Two short lists in the first published version had the same entries, until they were corrected from Intel's manual that day.
+- Check 2: the order of Arrow Lake's three model numbers is the one in Linux's list, and not the one in Intel's table.
+- Check 5: some facts of the graphics protocol came from EDK II's header, and this was recorded at the time.
+- An AI made the checks, and no person had reviewed them.
+- What signing means: the owner has read the reports and accepts them as the project's check. It does not say that the code is proven original, and it is not a legal opinion.

@@ -5,10 +5,10 @@
 | Required by | CLAUDE.md §3 and §6; TASKS item 224, check 3 |
 | Checked | On `main` at `742b3759`: `framekernel/src/rtc.rs` and `time.rs`, and `framekernel/frame/src/timer.rs` and `apic.rs` (5,834 lines). Also the first published versions of `rtc.rs` and `time.rs` (`2d08b378`, 2026-11-07) |
 | Against | QEMU v11.1.0 (commit `84f07211cc5b`), `hw/rtc/mc146818rtc.c` and `hw/timer/i8254.c`; and Linux commit `c8c4076723da`, "x86/timer: Skip PIT initialization on modern chipsets" (2019). 1,640 lines |
-| Checked by | The CTO session, an AI. It writes no project code, now or later. **No person has reviewed this check** |
+| Checked by | The CTO session, an AI. It writes no project code, now or later. **The owner has read this report and signed it. No person has repeated the comparison** |
 | The download | Allowed by the owner on 2026-12-03; `SIMILARITY_IOMMU_2026-12-03.md` has the details |
 | Result | **No copied code, names, structure or wording was found in the files compared.** Four points where the two agree are listed below |
-| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 6 together |
+| Sign-off | **Signed by the owner on 2026-12-03,** once for checks 1 to 6 together: "Read them, I sign". The last section says what that means and what it does not |
 
 The limits are those of check 1's report: finding no marks of copying does not prove independent authorship.
 
@@ -56,4 +56,8 @@ The three files, joined in the order of their names in the scratch folder, have 
 | | |
 |---|---|
 | Checked by | The CTO session (an AI that writes no project code), 2026-12-03 |
-| Signed off by a person | Not yet |
+| Signed off by a person | The owner, 2026-12-03, in the coordinating session. Asked "After reading them, do you sign the six similarity reports in PR 118?", the owner answered "Read them, I sign" |
+| What was signed | The six reports as they stood at commit `eec7f5c1`. Since then only the lines about the signature have changed |
+| What the signature means | The owner has read the reports and accepts them as the project's check |
+| What it does not mean | It does not say that the code is proven original, and it is not a legal opinion. It is not a review of the code: no person has made one |
+| What the owner was told first | `SIMILARITY_IOMMU_2026-12-03.md` has the list, for all six reports |

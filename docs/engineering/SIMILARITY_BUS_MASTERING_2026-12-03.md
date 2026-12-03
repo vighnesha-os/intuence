@@ -5,10 +5,10 @@
 | Required by | CLAUDE.md §3 and §6; TASKS item 224, check 4 |
 | Checked | On `main` at `742b3759`: `framekernel/frame/src/pci.rs` and `dma.rs`, and `framekernel/src/pcie.rs` (3,717 lines). Also the same files at `36d664a0` (2026-11-08), where bus mastering was first handled, and every document of the repository that speaks of bus mastering, against the `linux-support` file |
 | Against | QEMU v11.1.0 (commit `84f07211cc5b`), `hw/pci/pci.c` and `hw/pci/pcie.c`; Linux commit `4444f8541dad`, "efi: Allow disabling PCI busmastering on bridges during boot"; two EDK II changes of 2017, `831556328571` and `6fb8ddd36bde`; and `pci_express/configuration_space/Command.rs` of the `linux-support` crate, as it stood when version 0.0.25 was published. 5,607 lines |
-| Checked by | The CTO session, an AI. It writes no project code, now or later. **No person has reviewed this check** |
+| Checked by | The CTO session, an AI. It writes no project code, now or later. **The owner has read this report and signed it. No person has repeated the comparison** |
 | The download | Allowed by the owner on 2026-12-03; `SIMILARITY_IOMMU_2026-12-03.md` has the details |
 | Result | **No copied code, names or structure was found in the files compared, and no copied sentence.** Four points where the two agree are listed below. The AGPL-3.0 file has its own section |
-| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 6 together |
+| Sign-off | **Signed by the owner on 2026-12-03,** once for checks 1 to 6 together: "Read them, I sign". The last section says what that means and what it does not |
 
 The limits are those of check 1's report: finding no marks of copying does not prove independent authorship. Two more apply here. The Linux patch was read as posted to a mailing list in December 2019, and the version compared is the one that was merged. The `linux-support` file was read on docs.rs, and the records do not say which version was shown; 0.0.25 is the newest.
 
@@ -71,4 +71,8 @@ The six files, joined in the order of their names in the scratch folder, have th
 | | |
 |---|---|
 | Checked by | The CTO session (an AI that writes no project code), 2026-12-03 |
-| Signed off by a person | Not yet |
+| Signed off by a person | The owner, 2026-12-03, in the coordinating session. Asked "After reading them, do you sign the six similarity reports in PR 118?", the owner answered "Read them, I sign" |
+| What was signed | The six reports as they stood at commit `eec7f5c1`. Since then only the lines about the signature have changed |
+| What the signature means | The owner has read the reports and accepts them as the project's check |
+| What it does not mean | It does not say that the code is proven original, and it is not a legal opinion. It is not a review of the code: no person has made one |
+| What the owner was told first | `SIMILARITY_IOMMU_2026-12-03.md` has the list, for all six reports |

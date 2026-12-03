@@ -5,10 +5,10 @@
 | Required by | CLAUDE.md §3 (the rules for reading reference code) and §6; TASKS item 224, check 2 |
 | Checked | On `main` at `742b3759`: `framekernel/src/ioapic.rs` and `irq.rs`; `framekernel/frame/src/apic.rs`, `topology.rs`, `cpumap.rs` and `cpuident.rs`; `firmware/acpi/tables/src/madt.rs` and `srat.rs` (8,428 lines). Also the first published versions of the first six, and the first MADT reader |
 | Against | Seven QEMU files: `hw/intc/ioapic.c`, `hw/intc/apic.c`, `hw/i386/x86-common.c` and `hw/i386/acpi-common.c` at v11.1.0 (commit `84f07211cc5b`), and `target/i386/cpu.c`, `target/i386/cpu.h` and `include/hw/i386/topology.h` at v11.1.3 (commit `005c61c0ef6f`). Two Linux files: `arch/x86/include/asm/intel-family.h` and `arch/x86/kernel/cpu/amd.c`, as each stood on 2026-11-10. 19,073 lines. QEMU's `acpi-build.c`, which also builds the SRAT, is check 1's |
-| Checked by | The CTO session, an AI. It writes no project code, now or later. **No person has reviewed this check** |
+| Checked by | The CTO session, an AI. It writes no project code, now or later. **The owner has read this report and signed it. No person has repeated the comparison** |
 | The download | Allowed by the owner on 2026-12-03 ("Yes, allow the downloads"); `SIMILARITY_IOMMU_2026-12-03.md` has the details |
 | Result | **No copied code, names, structure, arrangement or list was found in the files compared.** Four points where the two agree are listed below |
-| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 6 together |
+| Sign-off | **Signed by the owner on 2026-12-03,** once for checks 1 to 6 together: "Read them, I sign". The last section says what that means and what it does not |
 
 ## What a similarity check cannot prove
 
@@ -88,4 +88,8 @@ They were deleted on 2026-12-03 at 01:14 UTC, after the last of checks 1 to 5, w
 | | |
 |---|---|
 | Checked by | The CTO session (an AI that writes no project code), 2026-12-03 |
-| Signed off by a person | Not yet |
+| Signed off by a person | The owner, 2026-12-03, in the coordinating session. Asked "After reading them, do you sign the six similarity reports in PR 118?", the owner answered "Read them, I sign" |
+| What was signed | The six reports as they stood at commit `eec7f5c1`. Since then only the lines about the signature have changed |
+| What the signature means | The owner has read the reports and accepts them as the project's check |
+| What it does not mean | It does not say that the code is proven original, and it is not a legal opinion. It is not a review of the code: no person has made one |
+| What the owner was told first | `SIMILARITY_IOMMU_2026-12-03.md` has the list, for all six reports |
