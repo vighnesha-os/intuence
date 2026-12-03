@@ -5,7 +5,7 @@
 | What | TASKS item 258, part 1: the test list, what VirtualBox needs, and where it can run. Documents only: **no test here has been run, and no package exists yet** |
 | Written | 2026-12-03, by lane D, an AI session. No person has reviewed it |
 | Held by | Lane D. The package and its screens are lane B's (TASKS items 253 and 255). The two example programs are lane D's own (item 256), so lane D is not independent on them: the Founder session's start covers them too |
-| Open | The words on the screens, which the HCI Architect writes (item 259). Tests that need them say **open** |
+| The screens' words | [`docs/design/ALPHA_SCREENS.md`](../design/ALPHA_SCREENS.md) (item 259), "the screens' page" below. It is final, and the tests use its exact words. A word on the screen that differs from it is a failure of one of the two, and QA does not choose which |
 
 ## How a package passes
 
@@ -47,23 +47,30 @@ Times are taken with a clock, from the command or double-click, three runs on ea
 
 | # | Done | Must be seen | A failure is |
 |---|---|---|---|
-| C1 | Time until something from us is on the screen | The time, recorded. A limit is **open** (item 259) | Over the limit, once there is one |
-| C2 | Time the longest stretch in which nothing on the screen changes, before the last page | The time, recorded. A limit is **open** (item 259) | Over the limit, once there is one |
+| C1 | Time until page 1 is on the screen | The time, recorded. What stands in the window before that is written down too: QEMU's and the firmware's own picture, and the loader's lines | Page 1 comes later than the tester's page says |
+| C2 | From page 1 to page 2, time the longest stretch without a new dot, X or row. The test program's picture is timed on its own: page 1 says "about 8 seconds" | The time, recorded | A stretch as long as the tester's page calls "stuck", or a picture that stays less than 6 or more than 12 seconds |
 | C3 | Time until the last page | At most 120 s, which is `boot-test`'s own limit for a boot. **Provisional:** no slow PC has been measured | Over the limit |
 | C4 | From opening the tester's page to the last page, for someone who has QEMU | Under ten minutes (`docs/ALPHA_PLAN.md`) | Over it |
+
+**The two figures that no screen says** are QA's to give (the screens' page, question 5). Both come from part 2's runs on the three systems, by a rule fixed now, before there is anything to measure:
+
+- **How long a start takes:** from the fastest to the slowest of all runs, each rounded outwards to a half minute, with the kinds of computer they ran on. A range and not a mean, since a tester has one computer.
+- **After how long without a new dot it is stuck:** three times the longest stretch C2 found on any system, and at least two minutes, rounded up to a whole minute. Three times, because a tester's computer may be slower than ours, and calling a slow start stuck costs more than a minute's wait. At least two minutes, because a check can wait up to 30 seconds for each thing it tests before it says that it failed. **Both numbers are my judgement, and no slow computer has been measured.**
+- **Until then, no page of ours gives either figure.** If the tester's page is inside the package, writing them in makes a new file, and the list is run again on that one.
 
 ### D. What is on the screen
 
 | # | Done | Must be seen | A failure is |
 |---|---|---|---|
-| D1 | Read the first page | The limits, in item 259's words. **Open** | **Open** |
-| D2 | Watch while it starts | Short, calm progress in item 259's words, and no line of the log. **Open** | A line of the log, or the same words while nothing goes on |
-| D3 | Read the last page | What ran, what failed and why, the storage and network results, and where the log is (item 255). **Open** for the words | One of these is missing |
-| D4 | Hold every statement on the last page against the log of the same run | Each has its line in the log, with the same result and the same counts | A statement that the log does not bear out, or a failed check in the log that the page leaves out |
-| D5 | Look for the two example programs' results in the log, and on the page if item 259 puts them there | "isolation: result: works…" and "messages: result: works…", each whole and once | A result missing, broken or twice. *(Lane D's own programs)* |
-| D6 | Leave the last page for ten minutes | It is still there, unchanged | It goes away, or the window closes |
+| D1 | Take a picture of page 1 and hold it, letter by letter, against the screens' page | The same words. Only the version, the build, the number of checks and the dots may differ. The sentence on the picture is there only if the build draws one (item 240) | Any other difference, or a check that begins before the page is drawn |
+| D2 | Watch while it starts, and take a picture just before page 2 | Page 1 stays. Below it the rows "1 Memory", "2 Clocks", "3 Processors", "4 Programs", "5 Disk and network" and "6 Other parts" come one after another, each when its first check begins, and a dot or an X comes as each check ends | A line of the log, a row or dot all at once at the end, a letter from something else left on the page (two checks draw on the screen), or page 1 gone |
+| D3 | Take a picture of page 2 and hold it against the screens' page: its words, its table of what each line says and when, and the order | The same words, for what happened in this run | Any other difference. A line for something that did not run and is called "Worked" |
+| D4 | Hold every statement on page 2 against the log of the same run, and the dots of page 1 too | Each has its line in the log, with the same result. The dots are the checks that passed, the Xs those that failed, and with those that did not run they add up to the number page 1 gives. "FAILED" rows are the log's failed checks, in its order | A statement that the log does not bear out, or a failed check in the log that the page leaves out |
+| D5 | Look for the two example programs' results in the log and on page 2 | In the log "isolation: result: works…" and "messages: result: works…", each whole and once. On page 2 "Isolation Worked. One example program could not change another's memory." and "Messages  Worked. Two example programs talked, and every answer was right." | A result missing, broken or twice, or a "Worked" without the programs' own lines in the log. *(Lane D's own programs)* |
+| D6 | Leave page 2 for ten minutes | It is still there, unchanged, as its first lines say | It goes away, or the window closes |
 | D7 | Read every page at the window's first size, and after making the window larger and smaller | Every word can be read, and none is cut off | A cut or unreadable word |
-| D8 | Click into the window and come out again | The page says how to get the pointer and the keyboard back, and it works | The pointer stays caught, and the page does not say how to free it |
+| D8 | Click into the window and come out again | The pointer is never caught: the screens' page asks the launcher for that (its question 3). If it can be caught, both pages and the tester's page say how to free it, and that works | The pointer stays caught, and nothing says how to free it |
+| D9 | Start it on a screen smaller than 640 by 400 pixels, and on the largest that the computer has | Small: today's screen of lines, whole. Large: the two pages from the top left corner, at the largest whole size that fits | A page that is cut off, or no text |
 
 ### E. When something fails
 
@@ -71,22 +78,23 @@ The faults below need no changed file. Each is made with the command's own optio
 
 | # | Done | Must be seen | A failure is |
 |---|---|---|---|
-| E1 | Take the test disk away | It goes on. The last page says that storage was not tested, and why | It says that storage works, or stops |
-| E2 | Take the network card away | The same for the network | It says that the network works, or stops |
+| E1 | Take the test disk away. Then give it a blank disk without our mark | It goes on. Page 2 says "Not tested. No disk of a kind it knows was found." Then "Read only. It is not a prepared test disk, so nothing was written.", and the blank disk is still blank, byte for byte | Other words, "Worked", or a byte written |
+| E2 | Take the network card away | It goes on. Page 2 says "Not tested. No network card of a kind it knows was found.", and no check is counted as failed for it | Other words, or a failure of the system |
 | E3 | Give it a processor below what it needs | It stops before the kernel runs, and says what the processor lacks | A black screen, or a restart in a circle |
 | E4 | Give it a processor without SMAP | The kernel refuses to start and says so on the screen (ADR-0013) | The calm progress stays on the screen as if it went on |
 | E5 | Give it too little memory | It stops and says so | A black screen, or a hang |
-| E6 | In a file built for it: let one check fail that does not stop the start | The last page names it in plain words, and says that the rest went on | It is not on the last page |
-| E7 | In a file built for it: let the kernel panic while it starts, and while the last page is up | The panic takes the screen, and the log has every line of it (item 255) | It is hidden behind a page |
-| E8 | Open the log where the page says it is | Plain text, complete from the first line to the last, with the release identity in it | It is elsewhere, cut off, or without the identity |
+| E6 | In files built for it: let one check fail that does not stop the start, then seven of them. Let each example program's check fail once | One: an X on page 1, and a "FAILED:" row on page 2 with its name and what is withheld. More than six in all: five rows, and a sixth that counts the rest and sends the reader to the end of the full record. The examples: "FAILED. It did not show what it should. Arnava OS went on.", each on its own line | It is not on page 2, or the numbers do not add up |
+| E7 | In a file built for it: let the kernel panic while it starts, and while page 2 is up | The page is cleared and the panic's lines take the screen. The log has every line of them (item 255) | It is hidden behind a page |
+| E8 | Open `arnava-log.txt` in the folder that was unpacked, as both pages say | Plain text, complete from the first line to the last, with the release identity in it. The launcher and the tester's page use the same name | It is elsewhere, cut off, or without the identity |
 | E9 | Look for the person in the log | No user name, home folder, computer name, real network address or serial number of real hardware | Any of them |
 | E10 | Report a fault as the page says, up to the last step, and do not send it | The page asks for what is needed to find the fault, and the steps work | A step that does not work, or a question a tester cannot answer |
+| E11 | In a file built for it: let one check never end | The dots stop. Page 1 still says how to leave, and that works. The tester's page says after how long to give up, and what to send | A screen that says nothing of how to leave, or a log that does not name the check that began last |
 
 ### F. The end
 
 | # | Done | Must be seen | A failure is |
 |---|---|---|---|
-| F1 | Close the window at the last page, as the page says | It ends at once, and no QEMU of ours is left running | Something stays, or the page does not say how to end it |
+| F1 | Close the window at page 2, as it says. If QEMU asks whether to quit, say yes | It ends at once, and no QEMU of ours is left running | Something stays, or a question that page 2 does not prepare the tester for |
 | F2 | Close the window while it starts. Then again with the terminal's own way to stop | The same, and the log is readable up to there | Something stays, or the log is empty |
 | F3 | Compare the user's folders from before the start and after the end | Nothing of ours outside the package's folder. What QEMU itself writes is named in the result | A file of ours elsewhere |
 | F4 | Let the computer sleep while it runs, and wake it | It goes on, or ends and says why | It hangs, or says that all is well after a wrong time |
@@ -167,5 +175,5 @@ Another program has other firmware and other devices, so it finds other faults. 
 ## Questions, with a recommendation each
 
 1. **For lane B (253): a raw disk image in the package,** instead of a folder that QEMU shows as a disk? **Recommendation: yes.** One image is the same on every system, its SHA-256 covers it, VirtualBox can take it later, and B5 can damage it in one place.
-2. **For the HCI Architect (259): the two limits of C1 and C2,** and whether the two examples' results are on the last page. **Recommendation:** at most 10 s without a change on the screen, and both results on the page.
+2. **Answered.** The HCI Architect's page is final: it puts both examples' results on page 2, sets no limits of time, and asks QA for the two figures under C.
 3. **For the owner, later, with the package:** VirtualBox on GitHub's Linux runner, and a PC for the three tests above. Nothing waits for it today.
