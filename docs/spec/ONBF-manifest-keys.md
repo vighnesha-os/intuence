@@ -18,7 +18,7 @@
 ## Encoding rules (from §5, restated)
 
 - Maps use unsigned-integer keys, strictly ascending, with no duplicates. An unknown key below 1000 is rejected; keys of 1000 and up are optional extensions and are skipped.
-- The same rules apply to nested maps: `toolchain` and `cet` below.
+- The same rules apply to every nested map, unless its own text says otherwise (errata EX6): `toolchain` and `cet` below, and an EXE's `stack` (errata EX3).
 - Integers use the shortest encoding. A `bool` is CBOR `true` or `false`.
 - Text is NFC-normalized UTF-8.
 - A version pair is a two-element array `[major, minor]` of unsigned integers.
