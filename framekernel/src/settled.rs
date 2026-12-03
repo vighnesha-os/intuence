@@ -161,9 +161,122 @@ pub fn not_settled(
     }
 }
 
+/// What the whole machine holds, as a proof reads it before and after itself (TASKS item 249).
+/// The compare takes the heap, the free frames and the stacks held ([`Held::is_back_to`]); the
+/// rest is only printed, because it explains a difference in the free frames. A stack given back
+/// is kept mapped for reuse, or is retired until it is reclaimed, and holds its frames meanwhile.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Held {
+    /// The heap's bytes in use and the free frames, or `None` before the memory is set up.
+    pub memory: Option<(u64, u64)>,
+    /// Kernel stacks held.
+    pub stacks: usize,
+    /// Kernel stacks given back and kept mapped for reuse.
+    pub kept: usize,
+    /// Kernel stacks given back and not yet free.
+    pub retired: usize,
+    /// Kernel stacks never to be reused.
+    pub lost: usize,
+}
+
+impl Held {
+    /// Whether the heap, the free frames and the stacks held are what they were at `before`.
+    pub fn is_back_to(&self, before: &Held) -> bool {
+        (self.memory, self.stacks) == (before.memory, before.stacks)
+    }
+
+    /// What a proof's line adds, whether or not the counts are back: each of them now, and what
+    /// it was at `before`.
+    pub fn since(&self, before: &Held) -> alloc::string::String {
+        let memory = match (self.memory, before.memory) {
+            (Some((heap, frames)), Some((heap_was, frames_was))) => alloc::format!(
+                "heap {heap} bytes (was {heap_was}), {frames} free frames (was {frames_was})"
+            ),
+            (now, was) => alloc::format!(
+                "heap and free frames read {} (was {})",
+                now.is_some(),
+                was.is_some()
+            ),
+        };
+        alloc::format!(
+            "; {memory}, kernel stacks held {} (was {}), kept for reuse {} (was {}), retired {} (was {}), lost {} (was {})",
+            self.stacks,
+            before.stacks,
+            self.kept,
+            before.kept,
+            self.retired,
+            before.retired,
+            self.lost,
+            before.lost
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each count that is compared decides alone; the others are printed and decide nothing.
+    #[test]
+    fn the_counts_are_back_only_if_the_heap_the_frames_and_the_stacks_held_are() {
+        let before = Held {
+            memory: Some((54_304, 128_035)),
+            stacks: 3,
+            kept: 0,
+            retired: 0,
+            lost: 1,
+        };
+        assert!(before.is_back_to(&before));
+        for (memory, stacks) in [
+            (Some((54_368, 128_035)), 3),
+            (Some((54_240, 128_035)), 3),
+            (Some((54_304, 128_019)), 3),
+            (Some((54_304, 128_036)), 3),
+            (Some((54_304, 128_035)), 4),
+            (Some((54_304, 128_035)), 2),
+            (None, 3),
+        ] {
+            let after = Held {
+                memory,
+                stacks,
+                ..before
+            };
+            assert!(!after.is_back_to(&before), "{after:?}");
+        }
+        let after = Held {
+            kept: 4,
+            retired: 2,
+            lost: 2,
+            ..before
+        };
+        assert!(after.is_back_to(&before));
+    }
+
+    /// The failure TASKS item 249 was numbered for, as the line now says it: the heap and the
+    /// stacks held are back, and four stacks kept for reuse hold 16 frames.
+    #[test]
+    fn a_line_says_the_counts_on_both_sides() {
+        let before = Held {
+            memory: Some((54_304, 128_035)),
+            stacks: 3,
+            kept: 0,
+            retired: 0,
+            lost: 0,
+        };
+        let after = Held {
+            memory: Some((54_304, 128_019)),
+            kept: 4,
+            ..before
+        };
+        assert_eq!(
+            after.since(&before),
+            "; heap 54304 bytes (was 54304), 128019 free frames (was 128035), kernel stacks held 3 (was 3), kept for reuse 4 (was 0), retired 0 (was 0), lost 0 (was 0)"
+        );
+        assert_eq!(
+            Held::default().since(&before),
+            "; heap and free frames read false (was true), kernel stacks held 0 (was 3), kept for reuse 0 (was 0), retired 0 (was 0), lost 0 (was 0)"
+        );
+    }
 
     #[test]
     fn a_whole_settle_is_ok() {
