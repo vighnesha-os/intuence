@@ -231,6 +231,8 @@ mod classes_proof;
 #[cfg(target_os = "none")]
 mod console;
 #[cfg(target_os = "none")]
+mod display;
+#[cfg(target_os = "none")]
 mod dma;
 #[cfg(target_os = "none")]
 mod event;
@@ -245,6 +247,8 @@ mod irq;
 #[cfg(target_os = "none")]
 mod kernel;
 #[cfg(target_os = "none")]
+mod last_report;
+#[cfg(target_os = "none")]
 mod launch;
 #[cfg(target_os = "none")]
 mod measured_stack;
@@ -252,6 +256,9 @@ mod measured_stack;
 mod memory_object;
 #[cfg(target_os = "none")]
 mod migration_proof;
+// TASKS items 239 and 242: only in the panic-boot build.
+#[cfg(origin_panic_boot)]
+mod panic_boot;
 #[cfg(target_os = "none")]
 mod pcie;
 #[cfg(target_os = "none")]

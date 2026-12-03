@@ -91,17 +91,17 @@ const VALUE_B_AT: u64 = VALUES + 4;
 const VALUE_C_AT: u64 = VALUES + 8;
 
 /// Where each program keeps its requests and the addresses the kernel returns.
-const OBJECT_1: u64 = DATA + 0x1000;
+pub(super) const OBJECT_1: u64 = DATA + 0x1000;
 const OBJECT_2: u64 = DATA + 0x1010;
-const fn request_at(k: u64) -> u64 {
+pub(super) const fn request_at(k: u64) -> u64 {
     DATA + 0x1040 + 0x40 * k
 }
-const fn out(k: u64) -> u64 {
+pub(super) const fn out(k: u64) -> u64 {
     DATA + 0x1800 + 8 * k
 }
 
 /// What every process here may change: far more than it does, except H's.
-const PLENTY: Rate = Rate {
+pub(super) const PLENTY: Rate = Rate {
     burst: 1024,
     per_second: 1024,
 };
@@ -117,7 +117,7 @@ const HOSTILE: Rate = Rate {
 const REFILL_NANOS: u64 = 1_200_000_000;
 
 /// A process's limits with a memory quota of `pages` pages, `mappings` mappings and `changes`.
-fn limits(pages: usize, mappings: usize, changes: Rate) -> Limits {
+pub(super) fn limits(pages: usize, mappings: usize, changes: Rate) -> Limits {
     Limits {
         memory: MemoryLimits {
             committed: pages * PAGE as usize,
@@ -129,13 +129,13 @@ fn limits(pages: usize, mappings: usize, changes: Rate) -> Limits {
 }
 
 /// An `object_request` for `pages` pages.
-fn object_pages(pages: u64) -> Vec<u8> {
+pub(super) fn object_pages(pages: u64) -> Vec<u8> {
     object_request(origin_abi::object_request::SIZE, pages * PAGE)
 }
 
 /// A `map_request`: `access` and `flags` bits, the object's pages from `first`, `pages` of them,
 /// and with `FIXED` the address.
-fn map_pages(access: u32, flags: u32, first: u64, pages: u64, address: u64) -> Vec<u8> {
+pub(super) fn map_pages(access: u32, flags: u32, first: u64, pages: u64, address: u64) -> Vec<u8> {
     map_request(
         origin_abi::map_request::SIZE,
         access,
@@ -146,9 +146,9 @@ fn map_pages(access: u32, flags: u32, first: u64, pages: u64, address: u64) -> V
     )
 }
 
-const READ: u32 = map_access::READ;
-const READ_WRITE: u32 = map_access::READ | map_access::WRITE;
-const FIXED: u32 = map_flags::FIXED;
+pub(super) const READ: u32 = map_access::READ;
+pub(super) const READ_WRITE: u32 = map_access::READ | map_access::WRITE;
+pub(super) const FIXED: u32 = map_flags::FIXED;
 
 /// The map requests the programs use, at `request_at(k)` in every program.
 fn requests() -> [Vec<u8>; 10] {
@@ -180,7 +180,7 @@ const T_MAP: u64 = 6;
 const H_MAP: u64 = 7;
 const Q_MAP: u64 = 8;
 
-fn create_object(request: u64, slot: u64, want: i64) -> Step {
+pub(super) fn create_object(request: u64, slot: u64, want: i64) -> Step {
     step(
         "",
         sys::MEMORY_OBJECT_CREATE,
@@ -189,7 +189,7 @@ fn create_object(request: u64, slot: u64, want: i64) -> Step {
     )
 }
 
-fn map_object(process: Arg, object: Arg, request: u64, address: u64, want: i64) -> Step {
+pub(super) fn map_object(process: Arg, object: Arg, request: u64, address: u64, want: i64) -> Step {
     step(
         "",
         sys::MEMORY_MAP,
@@ -198,7 +198,7 @@ fn map_object(process: Arg, object: Arg, request: u64, address: u64, want: i64) 
     )
 }
 
-fn unmap_mapping(process: Arg, address: u64, length: u64, want: i64) -> Step {
+pub(super) fn unmap_mapping(process: Arg, address: u64, length: u64, want: i64) -> Step {
     step(
         "",
         sys::MEMORY_UNMAP,
@@ -207,7 +207,13 @@ fn unmap_mapping(process: Arg, address: u64, length: u64, want: i64) -> Step {
     )
 }
 
-fn protect_mapping(process: Arg, address: u64, length: u64, access: u32, want: i64) -> Step {
+pub(super) fn protect_mapping(
+    process: Arg,
+    address: u64,
+    length: u64,
+    access: u32,
+    want: i64,
+) -> Step {
     step(
         "",
         sys::MEMORY_PROTECT,
@@ -217,7 +223,7 @@ fn protect_mapping(process: Arg, address: u64, length: u64, access: u32, want: i
 }
 
 /// A read of the `u32` at `addr` that must fault: the thread ends, and nothing is reported.
-const fn faulting_read(addr: u64) -> Step {
+pub(super) const fn faulting_read(addr: u64) -> Step {
     Step {
         name: "",
         number: PSEUDO_REPORT32,
@@ -227,17 +233,26 @@ const fn faulting_read(addr: u64) -> Step {
 }
 
 /// A program being built: its image and its script.
-struct Program {
-    image: Image,
-    script: Script,
+pub(super) struct Program {
+    pub(super) image: Image,
+    pub(super) script: Script,
 }
 
 impl Program {
-    /// A scripted process under `limits`, its scratch memory holding the proof's requests and
-    /// words.
-    fn new(limits: Limits) -> Option<Self> {
+    /// A scripted process under `limits`, with the scratch memory every one has.
+    pub(super) fn bare(limits: Limits) -> Option<Self> {
         let image = Image::new(limits, proof_programs::script())?;
         image.scratch()?;
+        Some(Self {
+            image,
+            script: Script::default(),
+        })
+    }
+
+    /// As [`Self::bare`], its scratch memory holding this proof's requests and words too.
+    fn new(limits: Limits) -> Option<Self> {
+        let program = Self::bare(limits)?;
+        let image = &program.image;
         image.write(OBJECT_1, &object_pages(1))?;
         image.write(OBJECT_2, &object_pages(2))?;
         for (k, request) in requests().iter().enumerate() {
@@ -246,15 +261,12 @@ impl Program {
         image.write(VALUE_A_AT, &VALUE_A.to_le_bytes())?;
         image.write(VALUE_B_AT, &VALUE_B.to_le_bytes())?;
         image.write(VALUE_C_AT, &VALUE_C.to_le_bytes())?;
-        Some(Self {
-            image,
-            script: Script::default(),
-        })
+        Some(program)
     }
 
     /// The process, its script written; its own handle, with C6's rights, goes in slot 0 once
     /// it exists.
-    fn finish(mut self) -> Option<(ObjectRef<Process>, Vec<Step>)> {
+    pub(super) fn finish(mut self) -> Option<(ObjectRef<Process>, Vec<Step>)> {
         self.image.script(&self.script.steps)?;
         let process = self.image.finish()?;
         let own = process

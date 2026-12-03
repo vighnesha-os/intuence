@@ -140,6 +140,9 @@ proofs! {
     // Classes and levels (ADR-0020 S12, S13; TASKS item 102): B23's case by its structure, a
     // Background thread's share, a move, and a class above the ceiling refused.
     Classes "scheduling classes" => Report;
+    // The display, lent to programs in ring 3 (ADR-0021 G1 to G3; TASKS item 239): after the proofs
+    // above, whose lines the screen loses when it is lent.
+    Display "display" => Withdraw("the display is never lent");
     Ibpb "IBPB at each change of process" => Refuse;
     HardwareCapacity "hardware capacity" => Report;
     // Devices.
@@ -296,13 +299,14 @@ mod tests {
     ];
 
     /// Every proof whose failure withholds a capability (ADR-0013 R2, Amendment 1).
-    const WITHDRAWING: [Proof; 9] = [
+    const WITHDRAWING: [Proof; 10] = [
         Proof::BusMasterQuiesce,
         Proof::Iommu,
         Proof::Processors,
         Proof::FpuFormat,
         Proof::Random,
         Proof::MigrationDelivery,
+        Proof::Display,
         Proof::Pcie,
         Proof::BusMastersQuiet,
         Proof::Nvme,
@@ -330,7 +334,7 @@ mod tests {
 
     #[test]
     fn the_table_has_one_row_per_proof_in_order() {
-        assert_eq!(Proof::ALL.len(), 79);
+        assert_eq!(Proof::ALL.len(), 80);
         for (i, &proof) in Proof::ALL.iter().enumerate() {
             assert_eq!(proof as usize, i, "{proof:?} is out of order");
             assert!(!proof.name().is_empty(), "{proof:?} has no name");
@@ -375,6 +379,11 @@ mod tests {
             Consequence::Withdraw("no thread moves")
         );
         assert_eq!(Proof::MigrationIntegrity.consequence(), Consequence::Refuse);
+        // ADR-0021 G1, G2 (TASKS item 239): the console keeps the screen, and the boot goes on.
+        assert_eq!(
+            Proof::Display.consequence(),
+            Consequence::Withdraw("the display is never lent")
+        );
         // ADR-0020 S6 (TASKS items 94 and 96): the mover withholds a processor whose FPU format
         // differs (`sched::Unmoved::FpuFormat`), so a failure withdraws moves to and from it, as
         // ADR-0013's row foresaw (the review of TASKS item 96, R96-14).
@@ -407,7 +416,7 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 72 of 73 proofs passed; 6 did not run; failed: random-number generator (no randomness)\n"
+            "origin-kernel: boot verdict: degraded: 73 of 74 proofs passed; 6 did not run; failed: random-number generator (no randomness)\n"
         );
     }
 
@@ -458,7 +467,7 @@ mod tests {
     fn the_verdict_of_a_clean_boot_is_exact() {
         assert_eq!(
             verdict(passed_all()),
-            "origin-kernel: boot verdict: 79 of 79 proofs passed\n"
+            "origin-kernel: boot verdict: 80 of 80 proofs passed\n"
         );
     }
 
@@ -470,7 +479,7 @@ mod tests {
         tally.record(Proof::Nvme, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 76 of 79 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
+            "origin-kernel: boot verdict: degraded: 77 of 80 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
         );
     }
 
@@ -481,7 +490,7 @@ mod tests {
         tally.record(Proof::PageTables, true);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 77 did not run\n"
+            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 78 did not run\n"
         );
     }
 
@@ -492,7 +501,7 @@ mod tests {
         tally.record(Proof::Raster, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 78 of 79 proofs passed; failed: rasterizer\n"
+            "origin-kernel: boot verdict: degraded: 79 of 80 proofs passed; failed: rasterizer\n"
         );
     }
 

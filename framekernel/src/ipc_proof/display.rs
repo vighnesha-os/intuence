@@ -1,0 +1,761 @@
+//! Boot proof of the display capability (ADR-0021 G1 to G3; ADR-0005 Amendment 12; TASKS item
+//! 239): ring-3 programs hold the display one after another, reach it through the system calls,
+//! and the kernel takes it back from each in a different way, and looks at the screen through its
+//! own mapping.
+//!
+//! - **Refused:** the first holder's handle maps nothing executable, no part of the display, not
+//!   for reading alone, not into another process, and not twice; its mapping cannot be reduced; the
+//!   handle can be neither duplicated nor sent.
+//! - **Cleared:** it then reads every byte of its mapping, the padding of each line and the end of
+//!   the last page with it, and finds zero, though the console had drawn. So does the second holder,
+//!   after the first has drawn on all of it.
+//! - **The display, and all of it:** what the first holder writes to every word is what the kernel
+//!   reads in every word through its own mapping of the display. Its account is charged nothing.
+//! - **One holder:** while it has the display, another process is refused it, and a process that
+//!   was never lent it can neither map nor close it by the value of the holder's handle.
+//! - **Taken back,** three ways. The first holder closes its handle: its next read faults. The
+//!   second ends without unmapping it, by jumping into its mapping, where the instruction fetch
+//!   faults. The third draws without pause on another processor, where there is one, and never
+//!   asks for anything again: the kernel takes the display away, and its next write faults. Each
+//!   time the console has the screen again, with its own line first on it, which xtask compares
+//!   with what the screen shows.
+//! - **Only the display is taken back:** a holder unmaps it, maps an object of its own at the same
+//!   place and closes its handle. The object stays.
+//! - **An ended process** is not lent it: the console keeps the screen.
+//! - **Costs,** as figures that judge nothing (G1 (e)): the hand-over with its clear, one frame
+//!   drawn through the mapping, and the largest message copied from the screen and to it by the
+//!   kernel, which copies with interrupts on (the coordinating session's ruling Q5 on TASKS item
+//!   239).
+//!
+//! A processor that does not answer while the display is taken back is the panic boot's alone
+//! (`unreached`): it keeps that processor out of reach for seconds.
+//!
+//! A machine whose display cannot be lent says why, and has nothing to prove. If the proof fails,
+//! the display is not lent in that boot ([`display::withhold`]; ADR-0013 R2).
+#![forbid(unsafe_code)]
+
+use alloc::vec::Vec;
+use core::fmt::Write;
+
+use origin_abi::limits::MAX_MESSAGE_BYTES;
+use origin_abi::{Error, Handle, OK, map_access, rights, syscall as sys};
+use origin_frame::display::DisplayMemory;
+use origin_frame::objref::ObjectRef;
+use origin_frame::proof_programs;
+
+use super::memory_objects::{
+    FIXED, OBJECT_1, PLENTY, Program, READ, READ_WRITE, create_object, faulting_read, limits,
+    map_object, map_pages, object_pages, out, protect_mapping, request_at, unmap_mapping,
+};
+use super::{
+    Arg, CODE, Imm, LIMITS, MSG, STACK, Step, Want, await_end, close, copy32, create, dup, h,
+    readable, reported_u64, slot_addr, step, value_at, write_slot,
+};
+use crate::console::{Console, LENDING};
+use crate::cpu::{self, CpuIndex};
+use crate::display::{self, NotLent};
+use crate::handles::Need;
+use crate::ipc::{self, Object};
+use crate::lending::{Refused, State};
+use crate::mapping::PAGE;
+use crate::process::{Ending, Process};
+use crate::{memory, sched};
+
+#[cfg(origin_panic_boot)]
+pub(crate) mod unreached;
+
+/// Where a holder maps the display, and where a second mapping of it would go: a gigabyte each,
+/// clear of everything else a proof's program has.
+const AT: u64 = 0x0000_0010_0000_0000;
+const ELSEWHERE: u64 = 0x0000_0011_0000_0000;
+
+/// What the first holder draws.
+const FIRST: u32 = 0x00A5_5A3C;
+/// What the second draws: two `ud2` instructions, so a processor that executed it, rather than
+/// refusing to fetch it, would end the program with another exception than a page fault.
+const SECOND: u32 = 0x0B0F_0B0F;
+/// What the third draws.
+const THIRD: u32 = 0x0033_7755;
+
+/// The map requests, at `request_at(k)` in every program: the whole display, and then each form it
+/// refuses, and last an object of one page where the display was.
+const WHOLE: u64 = 0;
+const EXECUTE: u64 = 1;
+const PART: u64 = 2;
+const READ_ONLY: u64 = 3;
+const AGAIN: u64 = 4;
+const INSTEAD: u64 = 5;
+
+/// Handle slots: the process's own handle is in slot 0.
+const DISPLAY: u64 = 1;
+const OTHER: u64 = 2;
+const KERNEL: u64 = 3;
+/// The two ends of a channel of the first holder's own.
+const OWN: u64 = 4;
+
+/// An object of the program's own.
+const OBJECT: u64 = 6;
+
+/// Where a program keeps the clock's values, its count of frames and a word to write.
+const CLOCKS: u64 = 4;
+const FRAMES: u64 = 20;
+const WORD: u64 = 21;
+/// What that word is.
+const OWN_WORD: u32 = 0x00C0_FFEE;
+
+/// How long a program may take to draw or read the whole screen: some millions of uncached
+/// accesses, on an emulated processor that shares its host.
+const PATIENCE: u64 = 60;
+
+const PSEUDO_OR32: u64 = -10i64 as u64;
+const PSEUDO_FILL32: u64 = -11i64 as u64;
+const PSEUDO_DRAW: u64 = -12i64 as u64;
+const PSEUDO_JUMP: u64 = -13i64 as u64;
+
+/// A step of the interpreter's own, reporting as `want` says.
+const fn pseudo(number: u64, args: [u64; 4], want: Want) -> Step {
+    let [a, b, c, d] = args;
+    Step {
+        name: "",
+        number,
+        args: [Imm(a), Imm(b), Imm(c), Imm(d), Imm(0), Imm(0)],
+        want,
+    }
+}
+
+/// Every one of the `words` words of the mapping holds zero.
+const fn all_zero(words: u64) -> Step {
+    pseudo(PSEUDO_OR32, [AT, words, 0, 0], Want::Value(0))
+}
+
+/// Writes `value` to each of the `words` words of the mapping.
+const fn fill(words: u64, value: u32) -> Step {
+    pseudo(PSEUDO_FILL32, [AT, words, value as u64, 0], Want::Nothing)
+}
+
+/// Does so for ever, counting the frames at `out(FRAMES)`.
+const fn draw(words: u64, value: u32) -> Step {
+    pseudo(
+        PSEUDO_DRAW,
+        [AT, words, value as u64, out(FRAMES)],
+        Want::Nothing,
+    )
+}
+
+/// Jumps into the mapping.
+const fn jump() -> Step {
+    pseudo(PSEUDO_JUMP, [AT, 0, 0, 0], Want::Nothing)
+}
+
+/// Reads the clock into the proof's `k`th place for it.
+fn clock(k: u64) -> Step {
+    step("", sys::CLOCK_READ, &[Imm(out(CLOCKS + k))], OK)
+}
+
+/// A program, its scratch memory holding the requests for a display of `pages` pages. It may have
+/// one page of memory of its own.
+fn program(pages: u64) -> Option<Program> {
+    let program = Program::bare(limits(1, 2, PLENTY))?;
+    program.image.write(OBJECT_1, &object_pages(1))?;
+    program
+        .image
+        .write(out(WORD), &u64::from(OWN_WORD).to_le_bytes())?;
+    let requests: [(u64, Vec<u8>); 6] = [
+        (WHOLE, map_pages(READ_WRITE, FIXED, 0, pages, AT)),
+        (
+            EXECUTE,
+            map_pages(READ | map_access::EXECUTE, FIXED, 0, pages, AT),
+        ),
+        (PART, map_pages(READ_WRITE, FIXED, 0, pages - 1, AT)),
+        (READ_ONLY, map_pages(READ, FIXED, 0, pages, AT)),
+        (AGAIN, map_pages(READ_WRITE, FIXED, 0, pages, ELSEWHERE)),
+        (INSTEAD, map_pages(READ_WRITE, FIXED, 0, 1, AT)),
+    ];
+    for (k, request) in requests {
+        program.image.write(request_at(k), &request)?;
+    }
+    Some(program)
+}
+
+/// A map of the display behind `object`, into `process`, as request `k` asks.
+fn map(process: Arg, object: Arg, k: u64, want: i64) -> Step {
+    map_object(process, object, k, out(0), want)
+}
+
+/// A process with its script, not started.
+struct Ready {
+    process: ObjectRef<Process>,
+    steps: Vec<Step>,
+}
+
+impl Ready {
+    fn new(program: Program) -> Option<Self> {
+        let (process, steps) = program.finish()?;
+        Some(Self { process, steps })
+    }
+
+    /// Starts it on `cpu`. It may run anywhere after that.
+    fn start(&self, cpu: CpuIndex) -> Option<()> {
+        Process::start_thread(
+            &self.process,
+            cpu,
+            CODE,
+            STACK + PAGE,
+            proof_programs::SCRIPT,
+        )
+        .ok()
+        .map(drop)
+    }
+
+    /// Every call returned, and every report was, what its script says.
+    fn right(&self) -> bool {
+        self.first_wrong().is_none()
+    }
+
+    /// The first of the script's reports that is not what it must be, or is missing: which it is,
+    /// and what came.
+    fn first_wrong(&self) -> Option<(usize, Option<u64>)> {
+        let reports = self.process.reports();
+        let wanted = self
+            .steps
+            .iter()
+            .filter(|s| !matches!(s.want, Want::Nothing));
+        let mut count = 0;
+        for (at, s) in wanted.enumerate() {
+            let got = reports.get(at).copied();
+            let right = got.is_some_and(|got| match s.want {
+                Want::Status(want) => got == want as u64,
+                // A clock's value is reported as two words the script cannot know.
+                Want::Value(want) => got == want || s.reports_a_clock(),
+                Want::Nothing => true,
+            });
+            if !right {
+                return Some((at, got));
+            }
+            count = at + 1;
+        }
+        (reports.len() > count).then(|| (count, reports.get(count).copied()))
+    }
+
+    /// Says which report was wrong, if one was: the line after it only says that one was.
+    fn explain(&self, com1: &mut Console, who: &str) {
+        if let Some((at, got)) = self.first_wrong() {
+            let _ = writeln!(
+                com1,
+                "origin-kernel: display: the {who} holder's report {at} is not what its script says: {got:x?}{}",
+                verdict(false)
+            );
+        }
+    }
+
+    /// Its last thread ended on a page fault in the mapping, with the bits `error` in its error
+    /// code and none of `clear`.
+    fn faulted(&self, pages: u64, error: u64, clear: u64) -> bool {
+        matches!(
+            self.process.ending(),
+            Some(Ending::Faulted { vector: 14, error: got, address })
+                if (AT..AT + pages * PAGE).contains(&address)
+                    && got & error == error
+                    && got & clear == 0
+        )
+    }
+
+    /// `TERMINATED` is raised, within `seconds`: everything it held is back where it was.
+    fn gone(&self, tsc_hz: u64, seconds: u64) -> bool {
+        let raised = || self.process.termination().raised();
+        sched::yield_until(raised, tsc_hz, seconds);
+        raised()
+    }
+}
+
+impl Step {
+    /// Whether it reports half of a clock's value.
+    fn reports_a_clock(&self) -> bool {
+        matches!(self.args.first(), Some(&Imm(at)) if (out(CLOCKS)..out(CLOCKS + 8)).contains(&at))
+    }
+}
+
+/// Page-fault error code bits (Intel SDM Vol. 3A, 4.7): the page was present, a write, an
+/// instruction fetch.
+const PRESENT: u64 = 1 << 0;
+const WRITE: u64 = 1 << 1;
+const FETCH: u64 = 1 << 4;
+
+/// Each line ends `: display failed` unless all of it holds.
+fn verdict(ok: bool) -> &'static str {
+    if ok { "" } else { ": display failed" }
+}
+
+/// Whether every word of the display holds `value`, read through the kernel's own mapping.
+fn shows(memory: &DisplayMemory, value: u32) -> bool {
+    (0..memory.words()).all(|word| memory.read(word) == Some(value))
+}
+
+/// The console has the screen, and may lend it again.
+fn with_the_console() -> bool {
+    LENDING.state() == State::Console
+}
+
+// ------------------------------------------------------------------ the first holder
+
+/// The first holder's script. Returns where its clocks' reports begin.
+fn first_script(p: &mut Program, pages: u64, words: u64) -> usize {
+    let denied = Error::AccessDenied.raw();
+    let invalid = Error::InvalidArgs.raw();
+    let display = h(DISPLAY);
+    let bytes = (pages * PAGE).min(MAX_MESSAGE_BYTES as u64);
+    let s = &mut p.script;
+    // What the handle does not allow.
+    s.call(map(h(0), display, EXECUTE, denied));
+    s.call(map(h(0), display, PART, invalid));
+    s.call(map(h(0), display, READ_ONLY, invalid));
+    s.call(map(h(OTHER), display, WHOLE, denied));
+    s.call(dup("", display, rights::MAP, OWN, denied));
+    s.call(create(OWN));
+    s.call(step(
+        "",
+        sys::CHANNEL_WRITE,
+        &[h(OWN), Imm(MSG), Imm(4), Imm(slot_addr(DISPLAY)), Imm(1)],
+        denied,
+    ));
+    // What it does, once.
+    s.call(map(h(0), display, WHOLE, OK));
+    s.call(map(h(0), display, AGAIN, Error::Limit.raw()));
+    s.call(protect_mapping(h(0), AT, pages * PAGE, READ, denied));
+    s.call(all_zero(words));
+    s.call(clock(0));
+    s.call(fill(words, FIRST));
+    s.call(clock(1));
+    s.call(value_at("", AT + 4 * (words - 1), u64::from(FIRST)));
+    // The largest message, from the screen and back to the same place.
+    s.call(clock(2));
+    s.call(step(
+        "",
+        sys::CHANNEL_WRITE,
+        &[h(OWN), Imm(AT), Imm(bytes), Imm(0), Imm(0)],
+        OK,
+    ));
+    s.call(clock(3));
+    s.call(step(
+        "",
+        sys::CHANNEL_READ,
+        &[
+            h(OWN + 1),
+            Imm(AT),
+            Imm(bytes),
+            Imm(0),
+            Imm(0),
+            Imm(super::SIZES),
+        ],
+        OK,
+    ));
+    s.call(clock(4));
+    let clocks = s.reported();
+    for k in 0..5 {
+        s.call(value_at("", out(CLOCKS + k), 0));
+        s.call(value_at("", out(CLOCKS + k) + 4, 0));
+    }
+    // The kernel looks at the screen, and lets it go on.
+    s.call(readable(h(KERNEL)));
+    s.call(close("", display, OK));
+    s.call(faulting_read(AT));
+    clocks
+}
+
+/// A channel from the kernel to `ready`, whose end goes into its slot [`KERNEL`]: the process that
+/// holds the kernel's end, never started, and that end's handle.
+fn kernel_channel(ready: &Ready) -> Option<(Process, Handle)> {
+    let holder = Process::proof(LIMITS, (CODE, CODE + PAGE), 0)?;
+    let (ours, theirs) = ipc::create_channel(&holder.account).ok()?;
+    let theirs = ready
+        .process
+        .grant(Object::Channel(theirs), rights::CHANNEL)
+        .ok()?;
+    let ours = holder.grant(Object::Channel(ours), rights::CHANNEL).ok()?;
+    write_slot(&ready.process, KERNEL, theirs).then_some((holder, ours))
+}
+
+/// Sends a message from the kernel's end `go` of a [`kernel_channel`], which `kernel` holds.
+fn tell(kernel: &Process, go: Handle) -> bool {
+    ipc::channel_write(
+        &kernel.handles,
+        &kernel.account,
+        kernel.identity(),
+        go,
+        Need::NOTHING,
+        alloc::vec![0; 4],
+        &[],
+        Need::NOTHING,
+    )
+    .is_ok()
+}
+
+/// Lends the display to `ready` and puts the handle in its slot [`DISPLAY`]: the handle, and the
+/// microseconds it took.
+fn lend(com1: &Console, ready: &Ready, tsc_hz: u64) -> Result<(Handle, u64), NotLent> {
+    let from = cpu::rdtsc();
+    let handle = display::lend_display(&ready.process, com1)?;
+    let micros = cpu::rdtsc().wrapping_sub(from) / (tsc_hz / 1_000_000).max(1);
+    if write_slot(&ready.process, DISPLAY, handle) {
+        Ok((handle, micros))
+    } else {
+        Err(NotLent::Failed(Error::Fault))
+    }
+}
+
+/// The figures of the first holder's clocks, in microseconds: a frame, the largest message from the
+/// screen, and to it.
+fn figures(reports: &[u64], clocks: usize) -> Option<[u64; 3]> {
+    let at = |k: usize| reported_u64(reports, clocks + 2 * k);
+    let between = |a: usize, b: usize| Some(at(b)?.checked_sub(at(a)?)? / 1000);
+    Some([between(0, 1)?, between(2, 3)?, between(3, 4)?])
+}
+
+/// The first holder, and what nobody else can do meanwhile.
+fn first(
+    com1: &mut Console,
+    memory: &DisplayMemory,
+    other: &Ready,
+    cpu: CpuIndex,
+    tsc_hz: u64,
+) -> Option<bool> {
+    let (pages, words) = (memory.pages(), memory.words() as u64);
+    let mut p = program(pages)?;
+    let clocks = first_script(&mut p, pages, words);
+    let ready = Ready::new(p)?;
+    let (kernel, go) = kernel_channel(&ready)?;
+    let strong = ready
+        .process
+        .grant(Object::Process(other.process.clone()), rights::PROCESS)
+        .ok()?;
+    write_slot(&ready.process, OTHER, strong).then_some(())?;
+    let (handle, micros) = match lend(com1, &ready, tsc_hz) {
+        Ok(lent) => lent,
+        Err(why) => {
+            let _ = writeln!(
+                com1,
+                "origin-kernel: display: the first holder was not lent it: {why}{}",
+                verdict(false)
+            );
+            return None;
+        }
+    };
+    let lent = LENDING.state() == State::Lent;
+    // It has drawn, and waits for the kernel, once it has reported its clocks.
+    let wanted = clocks + 10;
+    ready.start(cpu)?;
+    let drawn = || ready.process.reports().len() >= wanted || ready.process.ending().is_some();
+    sched::yield_until(drawn, tsc_hz, PATIENCE);
+    let all_of_it = shows(memory, FIRST);
+    let uncharged = ready.process.account.committed() == 0;
+
+    // Nobody else has it, or can have it, meanwhile.
+    let second_lend =
+        display::lend_display(&other.process, com1) == Err(NotLent::Refused(Refused::Out));
+    let mut p = program(pages)?;
+    p.script
+        .call(map(h(0), Imm(handle), WHOLE, Error::BadHandle.raw()));
+    p.script
+        .call(close("", Imm(handle), Error::BadHandle.raw()));
+    let stranger = Ready::new(p)?;
+    stranger.start(cpu)?;
+    let no_handle = stranger.gone(tsc_hz, 10)
+        && stranger.right()
+        && stranger.process.ending() == Some(Ending::Exited(0));
+    let still = LENDING.state() == State::Lent;
+
+    // It closes its handle.
+    let told = tell(&kernel, go);
+    let _ = await_end(&ready.process, tsc_hz, 10);
+    let script = told && ready.right();
+    let closed = ready.faulted(pages, 0, PRESENT | WRITE | FETCH) && with_the_console();
+    let _ = ready.gone(tsc_hz, 10);
+
+    if told {
+        ready.explain(com1, "first");
+    }
+    let held = lent && still && script && all_of_it && uncharged;
+    let _ = writeln!(
+        com1,
+        "origin-kernel: display: lent as {pages} pages, read and write; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero everywhere first: {script}; what it wrote to every word is on the whole display: {all_of_it}; it was charged no memory: {uncharged}{}",
+        verdict(held)
+    );
+    let alone = second_lend && no_handle;
+    let _ = writeln!(
+        com1,
+        "origin-kernel: display: while it was lent another process was refused it: {second_lend}; a process without the handle could neither map nor close it: {no_handle}{}",
+        verdict(alone)
+    );
+    let _ = writeln!(
+        com1,
+        "origin-kernel: display: its holder closed the handle, its next read faulted and the console had the screen: {closed}{}",
+        verdict(closed)
+    );
+    let shown = figures(&ready.process.reports(), clocks);
+    let _ = match shown {
+        Some([frame, from, to]) => writeln!(
+            com1,
+            "origin-kernel: display: {} KiB handed over, cleared, in {micros} us; one frame written through the mapping in {frame} us; the largest message copied from the screen in {from} us and to it in {to} us, with interrupts on (figures of this machine; no budget)",
+            memory.bytes() >> 10
+        ),
+        None => writeln!(
+            com1,
+            "origin-kernel: display: its holder's clocks could not be read{}",
+            verdict(false)
+        ),
+    };
+    Some(held && alone && closed && shown.is_some())
+}
+
+// ------------------------------------------------------------------ the holders after it
+
+/// The second holder, `ready`, whose script [`second_script`] wrote: it finds nothing of the first,
+/// and ends without giving the display back.
+fn second(
+    com1: &mut Console,
+    memory: &DisplayMemory,
+    ready: &Ready,
+    cpu: CpuIndex,
+    tsc_hz: u64,
+) -> Option<bool> {
+    if let Err(why) = lend(com1, ready, tsc_hz) {
+        let _ = writeln!(
+            com1,
+            "origin-kernel: display: the second holder was not lent it: {why}{}",
+            verdict(false)
+        );
+        return None;
+    }
+    ready.start(cpu)?;
+    let gone = ready.gone(tsc_hz, PATIENCE);
+    let cleared = ready.right();
+    let fetch = ready.faulted(memory.pages(), PRESENT | FETCH, WRITE);
+    let back = gone && with_the_console();
+    ready.explain(com1, "second");
+    let _ = writeln!(
+        com1,
+        "origin-kernel: display: a second holder read zero everywhere, nothing of the first's: {cleared}; it jumped into its mapping and the fetch faulted: {fetch}; it ended with the display mapped, and the console had the screen by its TERMINATED: {back}{}",
+        verdict(cleared && fetch && back)
+    );
+    // It has ended: it can be lent nothing.
+    let dead = matches!(
+        display::lend_display(&ready.process, com1),
+        Err(NotLent::Failed(_))
+    ) && with_the_console();
+    let _ = writeln!(
+        com1,
+        "origin-kernel: display: a process that has ended is not lent it, and the console keeps the screen: {dead}{}",
+        verdict(dead)
+    );
+    Some(cleared && fetch && back && dead)
+}
+
+/// A holder that unmaps the display itself, puts an object of its own in the same place and closes its
+/// handle: the kernel takes the display back, and the object stays where it is.
+fn instead(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u64) -> Option<bool> {
+    let mut p = program(memory.pages())?;
+    let s = &mut p.script;
+    s.call(map(h(0), h(DISPLAY), WHOLE, OK));
+    s.call(unmap_mapping(h(0), AT, memory.bytes(), OK));
+    s.call(create_object(OBJECT_1, OBJECT, OK));
+    s.call(map(h(0), h(OBJECT), INSTEAD, OK));
+    s.call(copy32(out(WORD), AT));
+    s.call(close("", h(DISPLAY), OK));
+    s.call(value_at("", AT, u64::from(OWN_WORD)));
+    let ready = Ready::new(p)?;
+    if let Err(why) = lend(com1, &ready, tsc_hz) {
+        let _ = writeln!(
+            com1,
+            "origin-kernel: display: a holder that unmaps it was not lent it: {why}{}",
+            verdict(false)
+        );
+        return None;
+    }
+    ready.start(cpu)?;
+    let ended = ready.gone(tsc_hz, 10) && ready.process.ending() == Some(Ending::Exited(0));
+    let stays = ended && ready.right();
+    let back = with_the_console();
+    ready.explain(com1, "unmapping");
+    let _ = writeln!(
+        com1,
+        "origin-kernel: display: a holder unmapped it, mapped an object of its own in its place and closed its handle: the object stayed: {stays}; the console had the screen: {back}{}",
+        verdict(stays && back)
+    );
+    Some(stays && back)
+}
+
+/// A program that holds the display and draws on all of it, again and again, without pause.
+pub(crate) struct DrawsForEver(Ready);
+
+impl DrawsForEver {
+    /// How often it has drawn the whole display.
+    fn frames(&self) -> u64 {
+        let space = self.0.process.memory();
+        space
+            .and_then(|space| space.read_u64(out(FRAMES)))
+            .unwrap_or(0)
+    }
+
+    /// It has drawn the whole display twice, and goes on.
+    pub(crate) fn draws(&self) -> bool {
+        self.frames() >= 2 && self.0.process.ending().is_none()
+    }
+}
+
+/// Lends the display to a new program, starts it on `cpu`, and gives it time to draw the whole of it
+/// twice ([`DrawsForEver::draws`]). Also the panic boot's, whose panic finds it drawing.
+pub(crate) fn draw_for_ever(
+    com1: &mut Console,
+    memory: &DisplayMemory,
+    cpu: CpuIndex,
+    tsc_hz: u64,
+) -> Option<DrawsForEver> {
+    let (pages, words) = (memory.pages(), memory.words() as u64);
+    let mut p = program(pages)?;
+    p.script.call(map(h(0), h(DISPLAY), WHOLE, OK));
+    p.script.call(all_zero(words));
+    p.script.call(draw(words, THIRD));
+    let ready = Ready::new(p)?;
+    if let Err(why) = lend(com1, &ready, tsc_hz) {
+        let _ = writeln!(
+            com1,
+            "origin-kernel: display: a holder that draws without pause was not lent it: {why}{}",
+            verdict(false)
+        );
+        return None;
+    }
+    ready.start(cpu)?;
+    let program = DrawsForEver(ready);
+    sched::yield_until(
+        || program.frames() >= 2 || program.0.process.ending().is_some(),
+        tsc_hz,
+        PATIENCE,
+    );
+    Some(program)
+}
+
+/// A third holder draws without pause on `cpu`, and the kernel takes the display from it.
+fn third(
+    com1: &mut Console,
+    memory: &DisplayMemory,
+    cpu: CpuIndex,
+    elsewhere: bool,
+    tsc_hz: u64,
+) -> Option<bool> {
+    let program = draw_for_ever(com1, memory, cpu, tsc_hz)?;
+    let drawing = program.draws();
+    let DrawsForEver(ready) = program;
+    let from = cpu::rdtsc();
+    let recalled = display::recall();
+    let micros = cpu::rdtsc().wrapping_sub(from) / (tsc_hz / 1_000_000).max(1);
+    // On a loaded host its processor may have been too late to answer, and the kernel asks again.
+    sched::yield_until(with_the_console, tsc_hz, 10);
+    let with_console = with_the_console();
+    let _ = await_end(&ready.process, tsc_hz, 10);
+    let stopped = ready.faulted(memory.pages(), WRITE, PRESENT | FETCH) && ready.right();
+    let gone = ready.gone(tsc_hz, 10);
+    ready.explain(com1, "third");
+    let nobody = !display::recall();
+    let ok = drawing && recalled && with_console && stopped && gone && nobody;
+    let _ = writeln!(
+        com1,
+        "origin-kernel: display: a third holder drew without pause{}: {drawing}; the kernel took the display from it, in {micros} us with the console's line: {}; its next write faulted: {stopped}{}",
+        if elsewhere {
+            " on another processor"
+        } else {
+            ""
+        },
+        recalled && with_console && nobody,
+        verdict(ok)
+    );
+    Some(ok)
+}
+
+// ------------------------------------------------------------------ the proof
+
+/// The four holders, one after another.
+fn holders(
+    com1: &mut Console,
+    memory: &DisplayMemory,
+    cpus: &[CpuIndex],
+    bsp: CpuIndex,
+    tsc_hz: u64,
+) -> bool {
+    let (pages, words) = (memory.pages(), memory.words() as u64);
+    let far = cpus.iter().copied().find(|&c| c != bsp);
+    let on = far.unwrap_or(bsp);
+    let second_holder = || {
+        let mut p = program(pages)?;
+        p.script.call(map(h(0), h(DISPLAY), WHOLE, OK));
+        p.script.call(all_zero(words));
+        p.script.call(fill(words, SECOND));
+        p.script.call(jump());
+        Ready::new(p)
+    };
+    let ran = second_holder().and_then(|other| {
+        Some([
+            first(com1, memory, &other, on, tsc_hz)?,
+            second(com1, memory, &other, on, tsc_hz)?,
+            instead(com1, memory, on, tsc_hz)?,
+            third(com1, memory, on, far.is_some(), tsc_hz)?,
+        ])
+    });
+    match ran {
+        Some(parts) => parts == [true; 4],
+        None => {
+            let _ = writeln!(
+                com1,
+                "origin-kernel: display: the proof's programs could not be built, lent the display or started{}",
+                verdict(false)
+            );
+            false
+        }
+    }
+}
+
+/// The display proof, with a leak check of its own. Called from the boot flow with every
+/// scheduler running, after the proofs whose lines the screen would lose: what is on the screen
+/// when the display is lent is gone for good.
+pub(crate) fn prove_display(
+    com1: &mut Console,
+    cpus: &[CpuIndex],
+    bsp: CpuIndex,
+    tsc_hz: u64,
+) -> bool {
+    let display = match display::memory() {
+        Ok(display) => display,
+        Err(why) => {
+            let _ = writeln!(
+                com1,
+                "origin-kernel: display: {why}; it is lent to nobody, and there is nothing to prove"
+            );
+            return true;
+        }
+    };
+    // Settled first, so that only this proof moves the counts (TASKS item 67).
+    let settled_before = sched::settle(tsc_hz);
+    let before = memory::stats();
+    let ok = holders(com1, display, cpus, bsp, tsc_hz);
+    let same = || {
+        memory::stats().map(|(h, f)| (h.bytes_in_use, f))
+            == before.map(|(h, f)| (h.bytes_in_use, f))
+    };
+    ipc::reap_closed();
+    let settled_after = sched::settle(tsc_hz);
+    sched::yield_until(same, tsc_hz, 2);
+    let back = same() && settled_before.is_ok() && settled_after.is_ok();
+    let (heap_now, frames_now) = memory::stats().map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
+    // After the counts are read, so that the words' own allocation is not in them.
+    let unsettled = sched::not_settled(settled_before, settled_after);
+    let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
+    let _ = writeln!(
+        com1,
+        "origin-kernel: display: every process and object of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        verdict(back)
+    );
+    let ok = ok && back;
+    if !ok {
+        display::withhold();
+    }
+    ok
+}
