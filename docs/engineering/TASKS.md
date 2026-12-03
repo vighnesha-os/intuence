@@ -1242,6 +1242,23 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** the scenarios that ask for no stale key accept a success on the first call, or one retry after `EFI_INVALID_PARAMETER`, and print which of the two it was. A retry after any other status still fails, and so does a retry that names a stale key nobody asked for. The scenarios that ask for a stale key do not change.
     - **First, from the code:** whether the loader itself changes the map between reading it and the call. If it does, that is the fault, and the test was right.
 
+252. **The developer alpha's plan, on one page (the Founder session's goal of 2026-12-03, under item 440). Numbered by the coordinating session on 2026-12-03; the CTO session.**
+    - **What:** `docs/ALPHA_PLAN.md`: the alpha's five promises against what is on `main` and in batch 15, what is missing, and the fewest tasks that close it.
+    - **What it found:** a console a tester can type into is not a small task, so the plan names a smaller true promise. No promise needs the signed program. Which key the download is signed with needs a decision before it is published.
+    - **The tasks it names:** items 253 and 255 to 257, which go first, beside the first frame (items 239, 242 and 240). Nothing was built or booted for the page.
+    - **Not on the page, since it is not for a tester:** if "diagnostic console" becomes "diagnostic report", the Sponsors text changes too. The wording is the owner's. The Founder session takes it to the owner with the key (item 268) and the word to publish, once the package exists and that session has started it.
+
+255. **The alpha's first and last page, in plain words (`docs/ALPHA_PLAN.md`; ADR-0013). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 253.**
+    - **What:** the first page gives the limits. The last gives what ran, what failed and why, the storage and network results, and where the log is; it stays on the screen.
+    - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. That change goes to the Founder session as text first.
+
+256. **Two example programs in Rust, written to be read (`docs/ALPHA_PLAN.md`; CLAUDE.md §48, §71). Numbered by the coordinating session on 2026-12-03; lane D, before TASKS item 241, or lane B if the clean room forbids it.**
+    - **What:** in one, a program breaks a memory rule and is ended while another goes on. In the other, two programs exchange messages. The kernel carries them as it carries `tests/kernel/first-program`, and they reach it through `origin.core` alone.
+    - **First:** a contract, which checks that no new kernel call is needed.
+
+257. **The tester's page (`docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-03; the CTO session, after TASKS items 253, 255 and 256, against the finished package.**
+    - **What:** what a tester needs, the steps, the configurations CI ran, the known limits, and how to report a fault. Documents only.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
