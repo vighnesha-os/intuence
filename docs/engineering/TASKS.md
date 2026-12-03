@@ -11636,3 +11636,81 @@ Two rows need no new check under this task:
 4. Whether a check against Asterinas's source is wanted. No row names any Asterinas source as read; the design idea was taken from its publications, and README's Credits section says so.
 
 **No person has reviewed this contract.**
+
+### 229. The merge rule: one check for `main`'s branch protection to require (owner items 430 and 439, part 3(c))
+
+Assigned by the coordinating session to lane B on 2026-12-03 under its contract (`t229-contract.md` in the coordination notes; the rulings are its §10). Built on `claude/b16-lane-b-t229`, cut from batch 15's head `268a1c2d`.
+
+**Why.** Item 439 made `cargo xtask check` the one required check, as a first step. So `main` would accept a change whose boots, proofs and fuzzing had failed. Requiring all 33 jobs is no answer, because item 430 merges a documents-only pull request on `check` alone, and because the list would be kept by hand in GitHub's settings. Such a pull request also runs all 33 today: run 46780714851 took 75 minutes and about 440 job-minutes, of which `check` was 26.
+
+**What was built** (`eaec2af4`; `24c057ff` rewraps two comments):
+- **`ci.yml`, two new jobs:**
+  - `changes` runs first and decides "documents" or "code". Every job but `check` waits for it, and is skipped for documents.
+  - `merge-rule`, shown as `merge rule`, runs last, under `always()`. It needs all the others, decides again for itself, and judges every result. For code, each must be `success`. For documents, `changes` and `check` must be `success`, and each other job `success` or `skipped`.
+- **`developer-tools/xtask/src/merge_rule.rs`,** `cargo xtask merge-rule kind` and `verdict`:
+  - **Documents** are item 430's files: a path that ends in `.md`, or the requirements badge. Both sides of each change must be a plain file or absent, and a rename is judged by both its names.
+  - **Everything else is code,** and so is whatever cannot be decided: an empty list, output that cannot be read, no merge base or two, or a change into another branch than `main`.
+- **On a push to `main`,** the change is compared with the last commit whose run passed (`.github/ci/last-passed.sh`), not with the push before. So code whose run failed, or was replaced while it waited, is tested by the next run.
+- **On a pull request, the judge is built from the tip of `main`** (`.github/ci/merge-rule.sh`), so a change to the rule does not judge itself. While `main` has no rule, which is this change's own landing, the change's own judge runs. It may only answer "code", and the log says so.
+- **`cargo xtask merge-rule-gate`,** part of `check`, holds `ci.yml` to a list of its jobs in `merge_rule.rs`, each with when it runs.
+  - A job added under a new name fails `check` until someone lists it (the ruling's second addition). The gate refuses a line it cannot read plainly where a job's name stands, instead of passing over it.
+  - It also refuses a Rust file that compiles a document in, since only `check` would then see a change to that document.
+- **The concurrency group** uses the pull request's number, not its branch's name. Two pull requests from branches of one name cancelled each other.
+
+**Permissions.** The workflow has `contents: read`. `changes`, `processors` (as before) and `merge-rule` have `contents: read` and `actions: read`. Nothing writes, and no secret is used.
+
+**Tests:** 26 host tests in `merge_rule/tests.rs`. Those on changes run real `git` in repositories they make, and those on the workflow edit the real `ci.yml`.
+
+**Plants.** Each was made in a copy of `eaec2af4` and passed Clippy with `-D warnings`, and all 26 tests were then run together. For 21 of them exactly the named tests failed:
+
+| Plant | Caught by |
+|---|---|
+| K1: a rename is followed | `a_renamed_file_is_judged_by_both_its_names` |
+| K2: a file's mode is not looked at | `a_document_s_name_on_another_kind_of_file_is_code` |
+| K3: no file at all is documents | `a_change_of_no_file_is_code` |
+| K4: `.md` anywhere in the path | `one_file_of_another_kind_is_code` |
+| K5: any branch | `a_change_into_another_branch_is_code` |
+| K6: the first of two merge bases | `a_change_without_one_merge_base_is_code` |
+| K7: the last commit that passed need not be an ancestor | `a_push_is_compared_with_an_ancestor_only` |
+| K8: a list without its last NUL | `a_list_that_cannot_be_read_is_code` |
+| K9: nothing to compare with is documents | `what_the_workflow_cannot_name_is_code` |
+| V1: `skipped` passes for code | `code_passes_only_when_every_job_did`, `documents_pass_with_the_other_jobs_skipped` |
+| V2: `cancelled` counts as `skipped` | `documents_need_check_and_a_job_that_failed_is_never_a_skipped_one` |
+| V3: `check` may be skipped for documents | the same |
+| V4: a missing result is no result | `results_that_name_too_little_are_refused` |
+| G1: an unlisted job is let through | `a_new_job_must_be_listed_even_if_the_last_job_needs_it` |
+| G2: the last job may leave one out | `the_last_job_needs_every_other_one` |
+| G3: any condition on the last job | `the_last_job_always_runs_and_obeys_its_steps` |
+| G4: any condition on a job that is skipped | `a_job_is_skipped_for_documents_only` |
+| G5: a line that is no plain job is passed over | `a_job_written_another_way_is_refused_and_not_passed_over` |
+| G6: a job may fail and count as passed | `no_job_may_fail_and_count_as_passed` |
+| G7: the check's name shown twice | `the_check_s_name_is_shown_once` |
+| G8: a compiled-in document is missed | `a_document_compiled_in_is_found` |
+
+The 22nd, W1, adds a job `deny` to `ci.yml` itself. I had named one test for it, and seven failed, because the tests on the workflow edit the real file. So the plant did not count as written, and it was judged again through the gate, which is what the ruling is about. In a clone of `eaec2af4`, `cargo xtask merge-rule-gate` passed as committed. With the job added it failed, naming `deny` as not listed and not needed by the last job. With the job needed as well, it still failed, as not listed. Put back, it passed.
+
+**Real history.** The built command was run on the last 30 merged pull requests, each with its own merge commit's two parents. It answered "documents" for 23 and "code" for 7: 87, 88, 90, 94, 101, 103 and 116. That is what the contract's throwaway script had said.
+
+**The workflow's script** was run in a local clone, with the toolchain's installation stubbed:
+- a documents pull request, with the others skipped, passes, and with `check` skipped does not;
+- a pull request into another branch, or whose checkout is not its head's merge, is code;
+- one that widens the rule for itself is judged by `main`'s rule;
+- the landing case, and the four cases of a push, answer as described above.
+
+**The turn** (2026-12-03, 01:06 to 01:11 UTC, under `exclusive`, on AC power, at `eaec2af4`): xtask's host tests, 691 passed and 2 ignored; Clippy on xtask, clean; the quick gates, this one among them, passed; `cargo xtask progress` left `PROGRESS.md` unchanged. The turn's own script ended "FAILED", on W1 alone.
+
+**Not run on GitHub yet.** A control branch, `ci-control/t229` at `ab4dc1a5`, is ready and not pushed. Its two new jobs are the real ones, its other jobs are stubs, and one leg of its `fuzz` is planted to fail. GitHub's pages do not say what the last job is told about a matrix with one failed leg, so it must be seen. Its first run must end with `merge rule` red. A second run, cancelled by hand, must not end with it green.
+
+**For the owner's settings, after this is on `main`:**
+- `merge rule` takes the place of `cargo xtask check` as the required check. It can be picked only once it has passed in this repository within the last seven days.
+- "Require branches to be up to date before merging" stays off. GitHub's default is on, and it would start every open pull request again at each merge.
+- An open pull request whose last run is older than this change needs a new run, started by a push or by closing and opening it. A re-run of the old one keeps the old workflow. (The contract's §7 said that it must merge `main` first, which is more than is needed.)
+
+**Review.** No AI review. The coordinating session reads the diff. No person has reviewed it.
+
+**Limits.**
+- **A pull request that rewrites the job `merge-rule` in `ci.yml` judges itself,** because GitHub runs the workflow file from the pull request's own merge commit. The session that asks for a merge reads every change under `.github/` and says so (TASKS item 211). The stronger form is a `workflow_run` workflow on `main`, which posts the verdict as a commit status and which a pull request cannot rewrite. It needs `statuses: write`, and is to be taken up when pull requests come from outside contributors.
+- The gate reads the workflow's lines, not its YAML. It does not see a document that a job opens while it runs, or a job's name made by an expression.
+- Whether a document's content is accepted is item 430's question, and no job's.
+- **Cost:** for code, every job but `check` waits for `changes`, and `merge-rule` adds a build at the end. One to two minutes each is an estimate, not a measurement.
+- **Performance cost** (ADR-0018 V3): none. `xtask` and CI are host tools, and nothing that ships changes.
