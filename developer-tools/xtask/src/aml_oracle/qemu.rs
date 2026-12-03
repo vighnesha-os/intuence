@@ -20,9 +20,13 @@
 //! - each named Integer, String, Buffer and Package the tables made;
 //! - each method that takes no arguments. None is invented for the others, which are not evaluated.
 //!
-//! Below `\_SB.CPUS` only the first four processors' names are evaluated, a stated limit: a machine
-//! whose MADT lists 4,096 processors has as many devices of one pattern there. Every name is in the
-//! namespace's comparison.
+//! Below `\_SB.CPUS` only some processors' names are evaluated, a stated limit: a machine whose MADT
+//! lists 4,096 processors has as many objects there, of two patterns. QEMU makes the first 255 of
+//! them `Processor` objects and the others `Device` objects, so the first four of each form are
+//! taken. Every name is in the namespace's comparison.
+//!
+//! An evaluation that touches a region, asks for a table or reaches a `BreakPoint` is left out and
+//! counted, and neither interpreter makes it before the others ([`evaluated`]).
 //!
 //! **The tables are QEMU's own.** They are written only under `target/`, and never committed or
 //! uploaded. Their bytes, and so any disagreement the ledger lists for them, are of one version of
@@ -43,7 +47,9 @@ use origin_acpi_tables::{Signature, sums_to_zero};
 
 use origin_aml::{ErrorKind, Interpreter};
 
-use super::{OracleHost, loaded, namespace, put, run_origin};
+use super::{
+    BATCH, Eval, Load, OracleHost, Results, batch_len, loaded, namespace, put, run_origin,
+};
 use crate::reproducible::hex;
 use crate::settings::{Settings, Topology};
 use crate::{Capture, Result};
@@ -59,6 +65,9 @@ const RSDP_CAP: usize = 4096;
 /// the machine whose MADT lists 4,096 processors). A longer one is refused, so a damaged length
 /// cannot ask for gigabytes.
 const TABLE_CAP: usize = 4 << 20;
+
+/// The most tables a root table may list here, about twenty times what QEMU's do.
+const ENTRIES_CAP: usize = 256;
 
 /// The guest's physical memory, read a range at a time.
 pub(super) trait Memory {
@@ -200,6 +209,13 @@ pub(super) fn walk(memory: &mut dyn Memory, rsdp: u64) -> Result<Tables> {
         .map_err(|e| format!("the {} at {address:#x}: {e:?}", text(signature)))?
         .entries()
         .collect();
+    if entries.len() > ENTRIES_CAP {
+        return Err(format!(
+            "the {} at {address:#x} lists {} tables, more than {ENTRIES_CAP}",
+            text(signature),
+            entries.len()
+        ));
+    }
     let mut listed = vec![top];
     let mut dsdt = None;
     for address in entries {
@@ -216,8 +232,7 @@ pub(super) fn walk(memory: &mut dyn Memory, rsdp: u64) -> Result<Tables> {
                 }
             }
             // ACPI 1.0's, which an operating system loads as an SSDT (§5.2.11.3). QEMU has none,
-            // so it is refused rather than loaded untried: a block is never compared without one
-            // of its tables.
+            // so it is refused rather than loaded untried.
             b"PSDT" => return Err(refuse("the oracle loads no PSDT".into())),
             _ => {}
         }
@@ -278,6 +293,12 @@ impl Monitor<'_> {
             .to_str()
             .ok_or_else(|| format!("path is not UTF-8: {}", self.file.display()))?
             .to_string();
+        // The monitor reads the path between quotes: one of these would end it, or the command.
+        if shown.contains(['"', '\\']) || shown.contains(char::is_control) {
+            return Err(format!(
+                "{shown:?} cannot be given to the QEMU monitor as a path"
+            ));
+        }
         let _ = fs::remove_file(&self.file);
         self.say(&format!("pmemsave {address:#x} {len} \"{shown}\"\n"))?;
         // QEMU writes the file from its start, so one of the whole length holds every byte.
@@ -396,7 +417,7 @@ fn boot(machine: &Machine, unsigned: &Path, base: &Settings) -> Result<Tables> {
     scenario.capture = Capture::Com1AndMonitor;
     let file = crate::target_dir().join("xtask").join("acpi-table.bin");
     let mut tables = None;
-    crate::run_scenario_reading(
+    let boot = crate::run_scenario_reading(
         &scenario,
         &kernel,
         &settings,
@@ -405,18 +426,24 @@ fn boot(machine: &Machine, unsigned: &Path, base: &Settings) -> Result<Tables> {
             tables = Some(read_tables(to, from, serial, file.clone())?);
             Ok(())
         }),
-    )?;
+    );
+    // A save that ran out of time can still have been written before QEMU ended.
+    let _ = fs::remove_file(&file);
+    boot?;
     tables.ok_or_else(|| format!("{}: no tables were read", machine.label))
 }
 
 // --- The names to evaluate -----------------------------------------------------------------------
 
-/// Object type codes (ACPI 6.6 Table 19.36): the data objects, a device and a method.
+/// Object type codes (ACPI 6.6 Table 19.36): the data objects, a device and a method. The table now
+/// reserves 12, which `origin-aml` gives a `Processor` object, a form ACPI 6.6 no longer defines and
+/// QEMU still makes.
 const DATA: std::ops::RangeInclusive<u64> = 1..=4;
 const DEVICE: u64 = 6;
 const METHOD: u64 = 8;
+const PROCESSOR: u64 = 12;
 
-/// Where QEMU's processor devices are, and how many of them have their names evaluated (Q4).
+/// Where QEMU's processors are, and how many of each form have their names evaluated (Q4).
 const PROCESSORS: &str = "\\_SB_.CPUS.";
 const SAMPLE: usize = 4;
 
@@ -432,29 +459,41 @@ struct Names {
     evaluated: Vec<String>,
     /// Methods that take arguments.
     with_arguments: usize,
-    /// Data objects and methods of the processors after the first [`SAMPLE`].
+    /// Data objects and methods of the processors after the first [`SAMPLE`] of each form.
     of_other_processors: usize,
 }
 
 /// Whether the method at `path` takes arguments. The interpreter gives no method's declaration, but
-/// refuses a call whose number of arguments is not the declared one before it runs anything, with
-/// an error that has no place in a table; any error of the method's own has one.
+/// refuses a call whose number of arguments is not the declared one before it enters the method, and
+/// tells its host of each method it enters. Any other error, before or after that, is the method's
+/// own, and is compared.
 fn takes_arguments(i: &mut Interpreter<OracleHost>, path: &str) -> bool {
-    matches!(i.evaluate(path, &[]), Err(e) if e.kind == ErrorKind::Type && e.at.is_none())
+    let before = i.host().entered;
+    let refused = matches!(i.evaluate(path, &[]), Err(e) if e.kind == ErrorKind::Type);
+    refused && i.host().entered == before
 }
 
 /// The names of the block `tables` make that are evaluated. Choosing them runs its methods, so it
 /// has an interpreter of its own.
+///
+/// A block whose load ORIGINS does not finish is refused. One that is left out, as it touched a
+/// region say, would otherwise be compared in nothing and pass.
 fn names(tables: &[&[u8]]) -> Result<Names> {
-    let (mut i, _) = loaded(tables)?;
+    let (mut i, load) = loaded(tables)?;
+    if load != Load::Loaded {
+        return Err(format!(
+            "its load gives {load:?}, so nothing of it would be compared"
+        ));
+    }
     let made = namespace(&i)?;
-    let sampled: BTreeSet<&str> = made
-        .iter()
-        .filter(|(_, kind)| *kind == DEVICE)
-        .filter_map(|(path, _)| path.strip_prefix(PROCESSORS))
-        .filter(|below| !below.contains('.'))
-        .take(SAMPLE)
-        .collect();
+    let first = |form: u64| {
+        made.iter()
+            .filter(move |(_, kind)| *kind == form)
+            .filter_map(|(path, _)| path.strip_prefix(PROCESSORS))
+            .filter(|below| !below.contains('.'))
+            .take(SAMPLE)
+    };
+    let sampled: BTreeSet<&str> = first(PROCESSOR).chain(first(DEVICE)).collect();
     let mut out = Names::default();
     for (path, kind) in &made {
         if !DATA.contains(kind) && *kind != METHOD {
@@ -463,7 +502,7 @@ fn names(tables: &[&[u8]]) -> Result<Names> {
         let of_processor = path
             .strip_prefix(PROCESSORS)
             .and_then(|below| below.split_once('.'));
-        if of_processor.is_some_and(|(device, _)| !sampled.contains(device)) {
+        if of_processor.is_some_and(|(processor, _)| !sampled.contains(processor)) {
             out.of_other_processors += 1;
         } else if *kind == METHOD && takes_arguments(&mut i, path) {
             out.with_arguments += 1;
@@ -472,6 +511,53 @@ fn names(tables: &[&[u8]]) -> Result<Names> {
         }
     }
     Ok(out)
+}
+
+/// `names` in the runs of `acpiexec` that evaluate them, each a batch it takes: the command
+/// `namespace`, and one `evaluate` for each name, as CI's step writes them. There is always one run.
+fn runs(names: &[String]) -> Vec<Vec<String>> {
+    let mut runs = Vec::new();
+    let mut run: Vec<String> = Vec::new();
+    for name in names {
+        run.push(name.clone());
+        if batch_len(&run) > BATCH && run.len() > 1 {
+            run.pop();
+            runs.push(std::mem::replace(&mut run, vec![name.clone()]));
+        }
+    }
+    runs.push(run);
+    runs
+}
+
+/// The runs of `acpiexec` that evaluate `names` of the block `tables` make, and ORIGINS' results.
+/// Each run starts from the block as it loads, on both sides.
+///
+/// `acpiexec` answers the region accesses ORIGINS' host refuses, so an evaluation that is left out
+/// can store into a name there and not here, for a later one to read. So the names are evaluated
+/// again without those left out until none is, and `acpiexec` is given only the names that stay.
+fn evaluated(tables: &[&[u8]], names: &[String]) -> Result<(Vec<Vec<String>>, Results)> {
+    let mut stay = names.to_vec();
+    let mut left_out = Vec::new();
+    loop {
+        let runs = runs(&stay);
+        let mut results = run_origin(tables, &[])?;
+        for run in &runs {
+            results.evals.extend(run_origin(tables, run)?.evals);
+        }
+        let touched = |e: &Eval| matches!(e, Eval::LeftOut(_));
+        if !results.evals.iter().any(|(_, e)| touched(e)) {
+            results.evals.append(&mut left_out);
+            return Ok((runs, results));
+        }
+        stay.clear();
+        for (name, eval) in results.evals {
+            if touched(&eval) {
+                left_out.push((name, eval));
+            } else {
+                stay.push(name);
+            }
+        }
+    }
 }
 
 // --- The command ---------------------------------------------------------------------------------
@@ -494,32 +580,57 @@ fn under_target(dir: &Path, target: &Path) -> Result {
     }
 }
 
+/// How many blocks `dir` holds, which the next one's number follows. Refuses one that holds a block
+/// of this command's, so that an earlier run's is not compared as this one's.
+fn blocks_in(dir: &Path) -> Result<usize> {
+    let mut blocks = 0;
+    for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.contains("-qemu-") {
+            return Err(format!(
+                "{} already holds {name}: aml-oracle qemu writes beside aml-oracle write's blocks, \
+                 once",
+                dir.display()
+            ));
+        }
+        blocks += usize::from(name.ends_with(".origin"));
+    }
+    Ok(blocks)
+}
+
+/// The machine that already gave `block`, every table of it the same, if `seen` has one. If not,
+/// `slug` is now the one that gave it.
+fn given_by<'a>(
+    seen: &mut Vec<(Vec<u8>, &'a str)>,
+    block: &[&[u8]],
+    slug: &'a str,
+) -> Option<&'a str> {
+    let digests: Vec<u8> = block
+        .iter()
+        .flat_map(|t| origin_crypto::Sha256::digest(t))
+        .collect();
+    if let Some((_, first)) = seen.iter().find(|(d, _)| *d == digests) {
+        return Some(first);
+    }
+    seen.push((digests, slug));
+    None
+}
+
 /// `qemu <dir>`: boots each of [`MACHINES`], and writes its definition blocks beside those `write`
-/// left in `dir`, with Origin's results, in the same form. A block an earlier machine gave is not
+/// left in `dir`, with ORIGINS' results, in the same form. A block an earlier machine gave is not
 /// written again.
 pub(super) fn run(dir: &Path) -> Result {
     let base = base(&Settings::from_env()?)?;
     let target = crate::target_dir();
-    fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
-    let mut blocks = 0;
-    if dir.exists() {
-        under_target(dir, &target)?;
-        for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
-            let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if name.contains("-qemu-") {
-                return Err(format!(
-                    "{} already holds {name}: aml-oracle qemu writes beside aml-oracle write's \
-                     blocks, once",
-                    dir.display()
-                ));
-            }
-            blocks += usize::from(name.ends_with(".origin"));
-        }
+    for d in [&target, dir] {
+        fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
     }
+    under_target(dir, &target)?;
+    let mut blocks = blocks_in(dir)?;
     crate::in_turn("aml-oracle qemu", || {
         let unsigned = crate::pack_kernel(&crate::build_kernel()?)?;
-        let mut seen: Vec<(Vec<u8>, &str)> = Vec::new();
+        let mut seen = Vec::new();
         for machine in &MACHINES {
             let tables = boot(machine, &unsigned, &base)?;
             for t in tables.listed.iter().chain([&tables.dsdt]) {
@@ -535,20 +646,13 @@ pub(super) fn run(dir: &Path) -> Result {
                 .definition_blocks()
                 .map(|t| t.bytes.as_slice())
                 .collect();
-            let digest: Vec<u8> = block
-                .iter()
-                .flat_map(|t| origin_crypto::Sha256::digest(t))
-                .collect();
-            if let Some((_, first)) = seen.iter().find(|(d, _)| *d == digest) {
+            if let Some(first) = given_by(&mut seen, &block, machine.slug) {
                 println!(
                     "xtask: aml-oracle: {}: its definition blocks are {first}'s, compared once",
                     machine.slug
                 );
                 continue;
             }
-            seen.push((digest, machine.slug));
-            fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-            under_target(dir, &target)?;
             blocks += 1;
             write_block(dir, &format!("{blocks:02}-{}", machine.slug), &block)?;
         }
@@ -556,30 +660,37 @@ pub(super) fn run(dir: &Path) -> Result {
     })
 }
 
-/// Writes one machine's definition blocks to `dir` with Origin's results, and says what was and was
+/// Writes one machine's definition blocks to `dir` with ORIGINS' results, and says what was and was
 /// not evaluated.
 fn write_block(dir: &Path, stem: &str, block: &[&[u8]]) -> Result {
     let names = names(block).map_err(|e| format!("{stem}: {e}"))?;
+    let (runs, results) = evaluated(block, &names.evaluated).map_err(|e| format!("{stem}: {e}"))?;
     if let Some(missing) = BOOT_PROOF
         .iter()
-        .find(|n| !names.evaluated.iter().any(|e| e == *n))
+        .find(|n| !runs.iter().flatten().any(|e| e == *n))
     {
         return Err(format!(
             "{stem}: {missing}, which the kernel's boot proof checks, is not among the names \
-             evaluated"
+             compared"
         ));
     }
-    let results = run_origin(block, &names.evaluated).map_err(|e| format!("{stem}: {e}"))?;
-    put(dir, stem, block, &results)?;
+    let given: Vec<Vec<&str>> = runs
+        .iter()
+        .map(|run| run.iter().map(String::as_str).collect())
+        .collect();
+    put(dir, stem, block, &given, &results)?;
     let (regions, tables, breakpoints, _) = results.left_out();
     println!(
         "xtask: aml-oracle: {stem}: {} definition blocks, {} names made; {} evaluations, of which \
          {regions} are left out as they touched a region, {tables} as they asked for a table and \
-         {breakpoints} as they reached a BreakPoint; not evaluated: {} methods that take arguments, \
-         and {} names of the processors after the first {SAMPLE}",
+         {breakpoints} as they reached a BreakPoint, and {} are for {} runs of acpiexec; not \
+         evaluated: {} methods that take arguments, and {} names of the processors after the first \
+         {SAMPLE} of each form",
         block.len(),
         results.names.len(),
         results.evals.len(),
+        runs.iter().flatten().count(),
+        runs.len(),
         names.with_arguments,
         names.of_other_processors
     );
@@ -855,6 +966,18 @@ mod tests {
     }
 
     #[test]
+    fn a_root_table_of_too_many_entries_is_refused_before_any_is_read() {
+        let mut m = a_machine();
+        m.at.insert(ROOT, an_xsdt(&[MADT; ENTRIES_CAP + 1]));
+        refused(m, "the XSDT at 0x70000000 lists 257 tables, more than 256");
+        let mut m = a_machine();
+        let mut most = vec![MADT; ENTRIES_CAP - 1];
+        most.push(FADT);
+        m.at.insert(ROOT, an_xsdt(&most));
+        assert_eq!(walk(&mut m, RSDP).unwrap().listed.len(), ENTRIES_CAP + 1);
+    }
+
+    #[test]
     fn a_wrong_table_checksum_is_refused_with_the_table_s_name_and_address() {
         refused(
             changed(ROOT, |t| t[9] = t[9].wrapping_add(1)),
@@ -933,6 +1056,9 @@ mod tests {
         commands: Vec<String>,
         /// How many bytes more or fewer than asked for it writes.
         wrong_by: isize,
+        /// Write a file's first byte, and the rest only a while later.
+        slowly: bool,
+        writers: Vec<thread::JoinHandle<()>>,
     }
 
     impl FakeQemu {
@@ -942,6 +1068,8 @@ mod tests {
                 line: Vec::new(),
                 commands: Vec::new(),
                 wrong_by: 0,
+                slowly: false,
+                writers: Vec::new(),
             }
         }
 
@@ -954,7 +1082,16 @@ mod tests {
                 let mut bytes = self.guest.save(address, len.parse().unwrap()).unwrap();
                 let len = bytes.len().checked_add_signed(self.wrong_by).unwrap();
                 bytes.resize(len, 0);
-                fs::write(file, bytes).unwrap();
+                if self.slowly {
+                    let mut to = fs::File::create(file).unwrap();
+                    to.write_all(&bytes[..1]).unwrap();
+                    self.writers.push(thread::spawn(move || {
+                        thread::sleep(Duration::from_millis(60));
+                        to.write_all(&bytes[1..]).unwrap();
+                    }));
+                } else {
+                    fs::write(file, bytes).unwrap();
+                }
                 self.commands.push(format!("pmemsave {address:#x}"));
             } else {
                 self.commands.push(command.to_string());
@@ -1038,6 +1175,42 @@ mod tests {
     }
 
     #[test]
+    fn a_file_is_read_only_once_it_is_whole() {
+        let mut qemu = FakeQemu::new();
+        qemu.slowly = true;
+        let (_tx, rx) = mpsc::channel();
+        let mut monitor = Monitor {
+            to: &mut qemu,
+            from: &rx,
+            file: a_file("slowly"),
+            wait: SAVE_WAIT,
+        };
+        let header = read(&mut monitor, "the DSDT", DSDT, HEADER_LEN).unwrap();
+        assert_eq!(header, a_machine().at[&DSDT][..HEADER_LEN]);
+        for w in qemu.writers {
+            w.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_path_the_monitor_would_not_read_as_one_is_refused() {
+        for odd in ["a\"b", "a\\b", "a\nb"] {
+            let mut qemu = FakeQemu::new();
+            let (_tx, rx) = mpsc::channel();
+            let mut monitor = Monitor {
+                to: &mut qemu,
+                from: &rx,
+                file: std::env::temp_dir().join(odd),
+                wait: Duration::from_millis(50),
+            };
+            let e = monitor.save(DSDT, HEADER_LEN).unwrap_err();
+            assert!(e.contains("cannot be given to the QEMU monitor"), "{e}");
+            assert_eq!(qemu.commands, Vec::<String>::new());
+            assert!(qemu.line.is_empty());
+        }
+    }
+
+    #[test]
     fn the_rsdp_s_address_is_the_kernel_s_line_s() {
         assert_eq!(rsdp_address(SERIAL), Ok(0xE_0000));
         assert!(rsdp_address("origin-boot: ACPI RSDP at 0xe0000\n").is_err());
@@ -1092,15 +1265,15 @@ mod tests {
     }
 }
 
-/// The choice of names and a block's files, on blocks made with `origin-aml`'s test encoder.
+/// A block's number, names and files, on blocks made with `origin-aml`'s test encoder.
 #[cfg(test)]
 mod block_tests {
     use std::fs;
     use std::path::Path;
 
     use super::super::encode::*;
-    use super::super::{Eval, parse_origin, run_origin};
-    use super::{names, write_block};
+    use super::super::{BATCH, Eval, Touch, parse_origin, run_origin};
+    use super::{blocks_in, evaluated, given_by, names, runs, write_block};
 
     /// The four names the boot proof checks, as tables give them.
     fn boot_proof_names() -> Vec<B> {
@@ -1130,8 +1303,10 @@ mod block_tests {
             method("M0", 0, &[ret(one())]),
             method("M1", 1, &[ret(arg(0))]),
             method("M7", 7, &[ret(arg(6))]),
-            // Takes no arguments, and fails with the same kind of error as a wrong call.
+            // These take no arguments, and fail with the same kind of error as a wrong call: in
+            // the method, and as its value is given back, where the error has no place either.
             method("MT", 0, &[ret(add(nm("DV"), one(), none()))]),
+            method("MU", 0, &[ret(nm("MX"))]),
             device("DV", &[name("X", one())]),
             mutex("MX", 0),
             event("EV"),
@@ -1148,28 +1323,39 @@ mod block_tests {
                 "\\I0__",
                 "\\M0__",
                 "\\MT__",
+                "\\MU__",
                 "\\P0__",
                 "\\S0__"
             ]
         );
         assert_eq!((n.with_arguments, n.of_other_processors), (2, 0));
         let r = run_origin(&[&dsdt], &n.evaluated).unwrap();
-        assert!(r.evals.contains(&("\\MT__".into(), Eval::Failed)));
+        for failed in ["\\MT__", "\\MU__"] {
+            assert!(
+                r.evals.contains(&(failed.into(), Eval::Failed)),
+                "{failed}: {:?}",
+                r.evals
+            );
+        }
     }
 
     #[test]
-    fn only_the_first_four_processors_names_are_evaluated() {
-        let processor = |k: usize| {
-            device(
-                &format!("C{k:03}"),
-                &[
-                    name("_UID", int(k as u64)),
-                    method("_STA", 0, &[ret(one())]),
-                    method("_OST", 3, &[]),
-                ],
-            )
+    fn only_the_first_four_processors_of_each_form_have_their_names_evaluated() {
+        // QEMU's two patterns: `Processor` objects first, then `Device` objects.
+        let one_of = |k: u8| {
+            let at = format!("C{k:03}");
+            let body = [
+                name("_UID", int(u64::from(k))),
+                method("_STA", 0, &[ret(one())]),
+                method("_OST", 3, &[]),
+            ];
+            if k < 6 {
+                processor(&at, k, 0, 0, &body)
+            } else {
+                device(&at, &body)
+            }
         };
-        let mut below: Vec<B> = (0..6).map(processor).collect();
+        let mut below: Vec<B> = (0..12).map(one_of).collect();
         below.insert(0, name("_HID", string("ACPI0010")));
         let body = [scope(
             "\\_SB",
@@ -1180,14 +1366,128 @@ mod block_tests {
         )];
         let n = names(&[&table(b"DSDT", 1, &body)]).unwrap();
         let mut expected: Vec<String> = (0..4)
+            .chain(6..10)
             .flat_map(|k| ["_STA", "_UID"].map(|m| format!("\\_SB_.CPUS.C{k:03}.{m}")))
             .collect();
         expected.push("\\_SB_.CPUS._HID".into());
         expected.push("\\_SB_.CPUX._UID".into());
         assert_eq!(n.evaluated, expected);
-        // Each of the first four has a method that takes arguments; the last two's names are
-        // counted whatever they are.
-        assert_eq!((n.with_arguments, n.of_other_processors), (4, 6));
+        // Each of the eight has a method that takes arguments; the other four's names are counted
+        // whatever they are.
+        assert_eq!((n.with_arguments, n.of_other_processors), (8, 12));
+    }
+
+    #[test]
+    fn a_block_whose_load_is_left_out_is_refused() {
+        // Code outside a method runs as the table loads, and this reads a region.
+        let mut body = boot_proof_names();
+        body.extend([
+            op_region("R0", 1, byte(0x70), byte(1)),
+            field("R0", 1, &[Fe::Named("FU", 8)]),
+            if_(nm("FU"), &[name("A0", one())]),
+        ]);
+        let e = write_block(
+            Path::new("/nowhere"),
+            "01-qemu-x",
+            &[&table(b"DSDT", 1, &body)],
+        )
+        .unwrap_err();
+        assert_eq!(
+            e,
+            "01-qemu-x: its load gives LeftOut(Region), so nothing of it would be compared"
+        );
+    }
+
+    #[test]
+    fn each_run_s_batch_is_one_acpiexec_takes() {
+        assert_eq!(runs(&[]), [Vec::<String>::new()]);
+        let names: Vec<String> = (0..200).map(|k| format!("\\_SB_.N{k:03}")).collect();
+        let given = runs(&names);
+        assert_eq!(given.concat(), names);
+        // `;evaluate \_SB_.N000` is 20 characters and `namespace` 9, so 49 names make 989.
+        assert_eq!(
+            given.iter().map(Vec::len).collect::<Vec<_>>(),
+            [49, 49, 49, 49, 4]
+        );
+        // A batch of exactly the longest length is one run.
+        let exact = |last: usize| {
+            let mut names = names[..48].to_vec();
+            names.push("N".repeat(last));
+            runs(&names).len()
+        };
+        let room = BATCH - 9 - 48 * 20 - 10;
+        assert_eq!((exact(room), exact(room + 1)), (1, 2));
+    }
+
+    #[test]
+    fn each_run_starts_from_the_block_as_it_loads() {
+        // `M000` adds one to `N`, and the last name, `N` itself, is in the second run: there it has
+        // the value the block gives it.
+        let mut body = vec![
+            name("N", zero()),
+            method("M000", 0, &[store(one(), nm("N")), ret(nm("N"))]),
+        ];
+        body.extend((1..60).map(|k| name(&format!("M{k:03}"), one())));
+        let dsdt = table(b"DSDT", 2, &body);
+        let mut all: Vec<String> = (0..60).map(|k| format!("\\M{k:03}")).collect();
+        all.extend((0..20).map(|_| "\\N___".to_string()));
+        let (given, r) = evaluated(&[&dsdt], &all).unwrap();
+        assert_eq!(given.len(), 2);
+        assert_eq!(r.evals.len(), all.len());
+        assert_eq!(r.evals[0], ("\\M000".into(), Eval::Value("int 0x1".into())));
+        let (first, second) = (given[0].len(), given[1].len());
+        assert!(first > 61 && second > 1, "{first} and {second}");
+        assert_eq!(r.evals[first - 1].1, Eval::Value("int 0x1".into()));
+        assert_eq!(r.evals[first].1, Eval::Value("int 0x0".into()));
+    }
+
+    #[test]
+    fn an_evaluation_left_out_changes_none_that_is_compared() {
+        // `A` stores into `N`, then reads a region, so it is left out. `C` and `N` have the value
+        // the block gives `N`, which is what `acpiexec`, never given `A`, reads too.
+        let body = [
+            name("N", zero()),
+            op_region("R0", 1, byte(0x70), byte(1)),
+            field("R0", 1, &[Fe::Named("FU", 8)]),
+            method("A", 0, &[store(one(), nm("N")), ret(nm("FU"))]),
+            method("C", 0, &[ret(nm("N"))]),
+        ];
+        let dsdt = table(b"DSDT", 2, &body);
+        let all = ["\\A___", "\\C___", "\\N___"].map(String::from);
+        let (given, r) = evaluated(&[&dsdt], &all).unwrap();
+        assert_eq!(given, [["\\C___", "\\N___"]]);
+        assert_eq!(
+            r.evals,
+            [
+                ("\\C___".into(), Eval::Value("int 0x0".into())),
+                ("\\N___".into(), Eval::Value("int 0x0".into())),
+                ("\\A___".into(), Eval::LeftOut(Touch::Region)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_block_s_number_follows_those_written_before_it() {
+        let dir = std::env::temp_dir().join(format!("xtask-t216-{}-number", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        assert_eq!(blocks_in(&dir), Ok(0));
+        for file in ["01-a.aml", "01-a.names", "01-a.origin", "02-b.origin"] {
+            fs::write(dir.join(file), "").unwrap();
+        }
+        assert_eq!(blocks_in(&dir), Ok(2));
+        fs::write(dir.join("03-qemu-two.aml"), "").unwrap();
+        let e = blocks_in(&dir).unwrap_err();
+        assert!(e.contains("already holds 03-qemu-two.aml"), "{e}");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_block_two_machines_give_is_known_by_every_table_of_it() {
+        let mut seen = Vec::new();
+        assert_eq!(given_by(&mut seen, &[b"dsdt", b"one"], "a"), None);
+        assert_eq!(given_by(&mut seen, &[b"dsdt", b"two"], "b"), None);
+        assert_eq!(given_by(&mut seen, &[b"dsdt"], "c"), None);
+        assert_eq!(given_by(&mut seen, &[b"dsdt", b"two"], "d"), Some("b"));
     }
 
     #[test]

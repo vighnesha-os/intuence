@@ -1,12 +1,14 @@
 # The control runs of TASKS item 216: this file is ci.yml trimmed to its job aml-oracle, which
 # starts only on a push to the branch ci-control/t216. The branch is never merged.
 #
-# - The first run (the coordinating session's ruling Q10 of 2026-11-30, on the owner's or the
-#   Founder's word) is the job's form on the branch: 162's 23 blocks, then QEMU's own tables from
-#   two machines. `aml-oracle qemu` prints each table's signature, length and SHA-256. Two steps
-#   are the control run's alone: acpiexec's help text, and its output on QEMU's two blocks.
-#   `compare` fails on each disagreement the ledger does not list, so this run fails if QEMU's
-#   tables show one: each is then ruled from ACPI 6.6.
+# - The first run (47008753271, at 7c287ef6845b1c1cdd4d7ef308c2319416f8d310) read both machines'
+#   tables. acpiexec refused each QEMU block's batch of commands as longer than 1,023 characters,
+#   so neither was compared.
+# - The second run (on a word of its own) gives each block's names in batches acpiexec takes.
+#   Three steps are the control run's alone: acpiexec's output on QEMU's two blocks, the same
+#   commands on its standard input, and how long one run takes on the large block. `compare` fails
+#   on each disagreement the ledger does not list, so this run fails if QEMU's tables show one: each
+#   is then ruled from ACPI 6.6.
 #
 # GitHub's standard runners are free for this public repository, and this workflow uses nothing
 # else (§80). It has no secrets and only reads the repository.
@@ -80,64 +82,80 @@ jobs:
           test -n "$exe"
           echo "built: $exe"
           echo "ACPIEXEC=$exe" >> "$GITHUB_ENV"
-      - name: "Control run: acpiexec's help text, for its options and its form with several files"
-        run: |
-          "$ACPIEXEC" -h </dev/null 2>&1 || echo "exit status $?"
       - name: acpiexec on every block
         # Its help text gives -di as not running _STA or _INI at initialization, and -dr as not
         # repairing a method's returned value. Origin's side does neither, so the comparison is of
         # the two interpreters alone (the coordinating session's question Q-A). Each output is
         # kept beside its block, on the runner only.
+        #
+        # A block's .names file has one name a line. An empty line starts another run of acpiexec,
+        # which refuses a batch of more than 1,023 characters; compare knows the runs by the line
+        # written between them.
         run: |
+          run() {
+            timeout 120 "$ACPIEXEC" -di -dr -b "$batch" "$aml" </dev/null >> "$stem.acpiexec" 2>&1 \
+              || echo "exit status $?" >> "$stem.acpiexec"
+          }
           for aml in "$BLOCKS"/*.aml; do
             stem="${aml%.aml}"
+            # A block is never compared without one of its tables. QEMU's machines have no SSDT.
+            if [ -e "$stem.ssdt1" ]; then
+              echo "::error::$stem has an SSDT, which this step gives acpiexec no way to load"
+              exit 1
+            fi
             batch="namespace"
             while IFS= read -r name; do
-              [ -n "$name" ] || continue
-              batch="$batch;evaluate $name"
+              if [ -n "$name" ]; then
+                batch="$batch;evaluate $name"
+              else
+                run
+                printf '\n=== acpiexec again\n' >> "$stem.acpiexec"
+                batch="namespace"
+              fi
             done < "$stem.names"
-            timeout 120 "$ACPIEXEC" -di -dr -b "$batch" "$aml" </dev/null > "$stem.acpiexec" 2>&1 \
-              || echo "exit status $?" >> "$stem.acpiexec"
+            run
           done
       - name: Compare, and fail on any disagreement the ledger does not list
         run: cargo --locked xtask aml-oracle compare "$BLOCKS"
       - name: "Control run: acpiexec's output on QEMU's two blocks"
-        # The small block's whole output. The large one's namespace is 32,506 names of one pattern,
-        # so only its first 300 lines and everything from its first evaluation.
+        # All of it but the namespaces, of which each block's first 300 lines are shown: the large
+        # one's is 32,506 names of two patterns, and compare names each that differs.
         if: ${{ !cancelled() }}
         run: |
           wc -l -c "$BLOCKS"/*qemu*
-          for f in "$BLOCKS"/*-qemu-two.acpiexec; do
-            echo "::group::$(basename "$f")"
-            cat "$f"
-            echo "::endgroup::"
-          done
-          for f in "$BLOCKS"/*-qemu-listed.acpiexec; do
+          for f in "$BLOCKS"/*-qemu-*.acpiexec; do
             echo "::group::$(basename "$f"), its first 300 lines"
             head -n 300 "$f"
             echo "::endgroup::"
-            echo "::group::$(basename "$f"), from its first evaluation"
-            sed -n '/Evaluating/,$p' "$f" | head -n 20000
+            echo "::group::$(basename "$f"), without its namespaces"
+            sed '/ACPI Namespace (from Namespace Root):/,/Namespace node count:/d' "$f" | head -n 20000
             echo "::endgroup::"
           done
-      - name: "Control run: whether the evaluations that are left out change the later ones"
-        # acpiexec answers the region accesses that origin-aml's host refuses, so a method that is
-        # left out of the comparison may run on there and store into names a later evaluation reads.
-        # The same blocks without those names, and how the results differ.
+      - name: "Control run: the same commands on acpiexec's standard input, in one state"
+        # Each block's names are given in batches, each from the block as it loads. Here they are one
+        # process's commands, one a line. Its output, and how its evaluations differ from the batches'
+        # (< the batches, > standard input; the addresses are left out, as they are a process's own).
         if: ${{ !cancelled() }}
         run: |
-          plain() { sed -n '/Evaluating/,$p' "$1" | sed -E 's/[0-9a-fA-F]{12}/ADDR/g'; }
-          for origin in "$BLOCKS"/*-qemu-*.origin; do
-            stem="${origin%.origin}"
-            batch="namespace"
-            while IFS= read -r name; do
-              batch="$batch;evaluate $name"
-            done < <(sed -n '/ left-out /d; s/^eval \([^ ]*\) .*/\1/p' "$origin")
-            timeout 120 "$ACPIEXEC" -di -dr -b "$batch" "$stem.aml" </dev/null > "$stem.second" 2>&1 \
-              || echo "exit status $?" >> "$stem.second"
-            echo "::group::$(basename "$stem"): < with the names left out, > without them"
-            diff <(plain "$stem.acpiexec") <(plain "$stem.second") | head -n 2000 || true
+          plain() {
+            sed '/ACPI Namespace (from Namespace Root):/,/Namespace node count:/d' "$1" \
+              | sed -n '/Evaluating/,$p' | sed -E 's/0x[0-9a-fA-F]+/ADDR/g'
+          }
+          for aml in "$BLOCKS"/*-qemu-*.aml; do
+            stem="${aml%.aml}"
+            { echo namespace; sed -n 's/^\(.\)/evaluate \1/p' "$stem.names"; echo quit; } > "$stem.commands"
+            timeout 120 "$ACPIEXEC" -di -dr "$aml" < "$stem.commands" > "$stem.stdin" 2>&1 \
+              || echo "exit status $?" >> "$stem.stdin"
+            echo "::group::$(basename "$stem"): $(wc -l < "$stem.commands") commands; the output's first 120 lines"
+            head -n 120 "$stem.stdin"
+            echo "::endgroup::"
+            echo "::group::$(basename "$stem"): the differences"
+            diff <(plain "$stem.acpiexec") <(plain "$stem.stdin") | head -n 1000 || true
             echo "::endgroup::"
           done
+      - name: "Control run: how long one run of acpiexec takes on the large block"
+        if: ${{ !cancelled() }}
+        run: |
+          time (timeout 300 "$ACPIEXEC" -di -dr -b namespace "$BLOCKS"/*-qemu-listed.aml </dev/null | wc -l)
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh
