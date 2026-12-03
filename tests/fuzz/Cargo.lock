@@ -43,6 +43,7 @@ dependencies = [
  "origin-directory",
  "origin-frame",
  "origin-paging",
+ "origin-rendering",
  "origin-spcr",
  "origin-syscalls",
  "origin-version",
@@ -207,6 +208,10 @@ version = "0.0.0"
 dependencies = [
  "origin-crypto",
 ]
+
+[[package]]
+name = "origin-rendering"
+version = "0.0.0"
 
 [[package]]
 name = "origin-spcr"

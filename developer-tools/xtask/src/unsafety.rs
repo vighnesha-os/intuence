@@ -59,6 +59,9 @@ const KERNEL_LEAVES: &[&str] = &[
     // The random-number generator's mechanism and policy (ADR-0016 R2): both forbid `unsafe`.
     "security/crypto",
     "security/random",
+    // ORIGINS UI's 2D software renderer, which the kernel's rasterizer proof links (ADR-0021 G5;
+    // TASKS item 237): it forbids `unsafe`.
+    "ui/rendering",
 ];
 /// The kernel library's crate root, whose `forbid(unsafe_code)` covers every module above the
 /// framework.
@@ -254,6 +257,9 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("origin-syscalls", &[]),
     // The service directory's generated client and stub, which a boot proof uses.
     ("origin-directory", &[]),
+    // ORIGINS UI's 2D software renderer (ADR-0021 G5; TASKS item 237): a plain library, which
+    // the kernel's rasterizer proof uses, depending on nothing.
+    ("origin-rendering", &[]),
     (
         "origin-paging",
         &["origin-boot-info", "origin-spcr", "origin-version"],
@@ -284,6 +290,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             "origin-paging",
             "origin-directory",
             "origin-random",
+            "origin-rendering",
             "origin-spcr",
             "origin-sync",
             "origin-syscalls",

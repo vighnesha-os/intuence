@@ -36,6 +36,7 @@ origin-boot-info.workspace = true
 origin-directory = { path = "../sdk/directory" }
 origin-frame = { path = "frame" }
 origin-paging = { path = "paging" }
+origin-rendering = { path = "../ui/rendering" }
 origin-syscalls = { path = "syscalls" }
 origin-version.workspace = true
 

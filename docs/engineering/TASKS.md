@@ -11564,6 +11564,131 @@ Assigned and built with TASKS item 218, on the same branch, under the same contr
 - CI does not run `plant_faults.py`: it runs by hand.
 - There was no independent review, by the coordinating session's ruling. **No person has reviewed it.**
 
+### 102. Classes and levels (ADR-0020 S12, S13; plan P11)
+
+Built by lane A on `claude/b14-lane-a-t102`, cut from `c4868dd7` with main `a2c333d5` merged, on 2026-12-01.
+- It follows the coordinating session's rulings on its contract (`t102-contract.md`): Q1 to Q5, and (A) on B23's case.
+- No person has reviewed it. As shared kernel scheduling code, it is on TASKS item 225's list for the first human review.
+
+**What it builds.**
+- **Classes:** every thread is Background, Normal or Interactive, read from its weight's band: 1 to 3, 4 to 32, above 32. So the class travels with the weight on a move, and S16 will lend it with the weight.
+- **Levels:** each class's levels are a table of the run queue's own, not an ABI (`Class::weight`):
+  - Background 1, 2, 3;
+  - Normal 4, 6, 8, 11, 16;
+  - Interactive 45, 64, 90, 128, 181.
+- **The wake-up rule** is the woken thread's class's (`RunQueue::preempt_for_wake`):
+  - Background never preempts a running thread;
+  - Normal preempts by pass, as before;
+  - Interactive always preempts a running Normal or Background thread, and by pass a running Interactive one (Q2).
+  - On the idle flow, every woken thread runs.
+- **The ceiling:** a process has one, Normal and kernel-set until ADR-0005's start record carries it. A user thread starts at its creator's class capped by it, and `Process::admit_class` refuses a class above it.
+- **Spawners name a class and a level.** The fairness proof's weights 1, 4 and 16 are the table's Background 0, Normal 0 and Normal 4 (Q1).
+- **Placement by capacity is not built** (Q3).
+
+**The proof "scheduling classes"** (Report, after "affinity"), on a processor other than the boot processor:
+- **B23's case,** judged by its structure only: an Interactive thread beside a Normal thread that never yields, woken 8 times from the boot processor, ran each time, on its own processor. Its time from the wake-up to running is printed against B23's 20 µs, a trend that judges nothing.
+- **A Background thread's share** beside a Normal one for 2 s: it ran.
+- **A move:** a movable Background thread is Background on its new processor.
+- **The Refuse case:** a process that never runs is refused Interactive and admitted Normal.
+
+**The large-machine round, first, as the plan requires** (12:53 to 14:04 UTC, at `afd6d6d3`; `t102-round.md`). The 65- and 67-processor machines ran with classes on and off ("off" a scratch plant), idle and beside three spinning shells.
+- **Every existing timing proof held** wherever its boot reached it: the fair share, the preemption window, the timed waits and the settles.
+- **The 65-processor loaded boot with classes on failed at first:** rc 1, at the APIC timer proof ("run 1 of 4 disturbed … APIC timer is wrong"), under a host load of 19 to 25.
+- **It was rerun once, as ruled** (14:05 to 14:07 UTC), with the same export and load. It passed with the APIC timer proof correct, under a load of up to 37: window run 1; shares 48, 193 and 758 per mille; timed waits 59 and 11 ms; settles true.
+- **So the first failure is that proof under host load, not classes.** That proof runs before the scheduler.
+- **Nothing was set from the figures.**
+
+**Gates** at `adfb8640` (14:18 to 15:15 UTC, QEMU 11.1.3 TCG on the development Mac, on AC power), each at its first run with no failed-boots:
+- `check` passed.
+- `boot-test` passed (11 of 11 scenarios).
+- `boot-matrix` passed: 47 classes lines held their structure, the 4 machines of one processor said "not run", and none failed.
+- Before them, `cargo xtask loom` passed (96 models, 148 controls caught) at step 1.
+- A kernel boot of the default machine printed: "ran 8, on another processor 0; from the wake-up to running: median 14 us, largest 117 us; … its share 116 per mille (its weight's 111); … Background there true; … refused true, at it admitted true; ended true", with the verdict 78 of 79 (speculation controls).
+
+**Controls** (also in ADR-0013), plants in scratch exports of `adfb8640`. Each built and passed its Clippy runs.
+
+| Control | Planted | Result |
+|---|---|---|
+| C102-1 | Interactive's wake-up rule as Normal's | Exactly `runqueue::tests::the_wake_up_rule_is_the_woken_thread_s_class_s` failed, "77 passed; 1 failed" |
+| C102-2 | `admit_class` admits every class | The boot's line said "refused false": scheduler failed |
+| C102-3 | A move drops the weight | The boot's line said "Background there false": scheduler failed |
+
+**Limits.**
+- **The boot cannot tell Interactive's preemption from Normal's.** A woken thread's pass is usually at or below the running Normal thread's, so today's rule preempts too, and the boot carries no control for it. The host test does (the ruling (A)). Building the pass order into the boot would close that; it has no number unless the coordinating session gives one.
+- **B23** is a trend, under QEMU's software processor only.
+- **No SDK surface** (ADR-0011).
+- **The ceiling is kernel-set,** and every user thread's creator is Normal today.
+- **Placement by capacity is not built** (Q3).
+- **Static counts were not taken.** `preempt_for_wake` changes by design; `RunQueue::switch`'s source is unchanged.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 102 (plan P11) |
+| Objective | ADR-0020 S12 and S13: three classes on one queue, levels within each, the wake-up rule by class, and the process's ceiling |
+| Source ownership | `framekernel/src/runqueue.rs`, `process.rs`, `sched.rs`, `classes_proof.rs`, `bootproof.rs`; xtask's `main.rs` (markers) and `listed_names.rs`; the records named in the records' commit |
+| Architecture contract | ADR-0020 S12, S13; ADR-0013 R1 (b), R6. No ABI or format change |
+| Security invariants | A program cannot raise its class above its process's ceiling (deny by default) |
+| Performance constraints | The switch path's source is unchanged; the wake-up path gains a class branch. B23 is a trend |
+| Acceptance | The large-machine round, read first; the proof's structure on every `boot-matrix` machine; C102-1 to C102-3 caught. Met, with the limits above. No person has reviewed it |
+
+
+### 220. `cargo_kani` stops its child's whole tree when the output cannot be read (TASKS item 204's hand-over; CLAUDE.md §73; row S73-02)
+
+Assigned by the coordinating session to lane B under its contract (`t220-contract.md` in the coordination notes; the rulings are its §8). Built on `claude/b14-lane-b-t220`, from `main` `c4868dd7`.
+
+**Why.** `cargo_kani` read Kani's output line by line. When a read failed, on an I/O error or on a line that is not UTF-8, it returned at once. The child was neither killed nor waited for, and std's documentation says such a child runs on. That child is `/usr/bin/time` running `cargo kani`, with Kani's processes and CBMC beneath it, so a run's turn could end with all of them still running.
+
+**What was built** (`e9973120`):
+- **`process_tree.rs`** (new):
+  - `stop` lists the processes with `ps`, and stops the child and its descendants with SIGSTOP. It lists again, stopping each new descendant, until a listing finds none new, at most five times.
+  - It then kills them all, waits for the child, and waits up to 5 s until none is left except as a zombie.
+  - If the listing fails, the child alone is killed and waited for, and the error says so.
+  - `Running` holds the child and stops its tree on every return before the wait, and on an unwinding panic.
+  - Process groups are left as they are, so Ctrl-C and stopping a turn by its group still reach a run (ruling Q1).
+- **`kani.rs`:**
+  - `cargo_kani` builds the command, and `run_reading` runs it under `Running`.
+  - A failed read gives "cannot read Kani's output: …; `…` was stopped: N processes killed, and the run waited for", or says that it could not be stopped (Q4).
+  - Kani's errors are read to their end as bytes and made text lossily. So a line that is not UTF-8 no longer closes the pipe before `time`'s report (Q6).
+  - Stdout is still read strictly (Q7).
+- **`main.rs`:** `mod process_tree;`.
+
+**Tests.** They use stand-ins, `sh` and `sleep`, and never Kani:
+- `kani::tests::a_failed_read_stops_the_child_and_all_beneath_it`: a line that is not UTF-8 fails the read. The child must be gone from `ps` at once (reaped), and the `sleep` beneath it within 5 s.
+- `kani::tests::a_run_read_to_its_end_is_waited_for_and_logged`.
+- `kani::tests::errors_are_read_past_a_line_that_is_not_utf8`.
+- `process_tree::tests::descendants_takes_the_whole_tree`, a pure test over a fixed listing four deep.
+
+The first test has one process beneath the child, not the two of the contract's §3. With two, P4 would fail it too, and the ruling asks that each plant be caught by exactly one test. The pure test carries the depth.
+
+**Plants.** Each was made in a copy of `e9973120` and passed Clippy with `-D warnings`. The four tests were then run together, and exactly the named one failed (3 passed, 1 failed):
+
+| Plant | Caught by | What the test saw |
+|---|---|---|
+| P1: the stop does nothing | the first | the child still listed |
+| P2: the walk finds nothing, so only the direct child is killed | the first | the `sleep` still running |
+| P3: killed, not reaped | the first | the child still listed, as a zombie |
+| P4: children only | `descendants_takes_the_whole_tree` | `[11, 12]` for `[11, 12, 13, 14]` |
+| P5: errors read by lines until one is not UTF-8, as before | `errors_are_read_past_a_line_that_is_not_utf8` | the last line missing |
+
+P1's first form, a guard that stopped nothing, left `stop` unused and failed Clippy. It was rewritten, and all five plants were run again at 12:50 UTC.
+
+**The real path** (Q8). A copy of `e9973120` was planted to fail the read at the first `Checking harness` line. In it, `cargo xtask kani --harness proofs::index_selects_its_levels_nine_bits` failed in 2 s with "… was stopped: 4 processes killed, and the run waited for". Then `ps` listed no process of Kani, CBMC or `time`, and none from the copy.
+
+**The turn** (12:35–12:37 UTC, under `exclusive`, on AC power):
+- xtask's host tests: 662 passed, 2 ignored;
+- Clippy on xtask: clean;
+- the 22 quick gates: passed;
+- `cargo xtask progress` left `PROGRESS.md` unchanged.
+
+**Review.** No AI review, as ruled (Q9). CLAUDE.md asks for independent review of unsafe code, privilege boundaries, cryptography and shared kernel contracts, and this change is none of them. The coordinating session reads the diff. No person has reviewed it.
+
+**Limits.**
+- A descendant that left the tree before the stop, by forking twice so that it now sits under init, is not found.
+- If `xtask` itself is killed, it stops nothing. Stopping a turn by its group still covers that case.
+- A fork between a listing and its SIGSTOP is found by the next round, but that race is not tested. Neither is a failed `wait`.
+- Unix only. CI runs the tests on Linux; the plants and the one-off ran on macOS.
+- The rest of xtask's children are TASKS item 222.
+
 ### 224. Similarity checks of the code written after reference code was read, and the missing licence notices
 
 Numbered by the coordinating session on 2026-12-01 and assigned to the CTO session on 2026-12-02, on the Founder session's order. This contract was written before any check was made. It builds TASKS line 224, CLAUDE.md §3's third rule and §6, and the CEO session's list of 2026-11-26, item 8.
@@ -11825,3 +11950,39 @@ Built by lane B on `claude/b16-lane-b-t211`, cut from `main` at `742b3759`, on 2
 - **Limits:** kept by hand. No gate holds the file to the items it repeats, so a change to item 438, 440, 441 or 442 must change it too. No gate checks its links or the records it names.
 - **Performance cost** (ADR-0018 V3): none. No code changes.
 - **Review:** none by another AI session. No person has reviewed this.
+
+### 237. U1: the kernel's rasterizer moved to `ui/rendering/`, shared, with no second copy (ADR-0021 G5; owner item 446)
+
+Built by lane A on `claude/b15-lane-a-t237` on 2026-12-02, from main `39554565`, and merged with batch 15 (`7b0ff862`) at `5a7ba05e`. The coordinating session cleared its content at `76f5e40a`, before ADR-0021 was accepted as text; it lands after that. **No person has reviewed it,** and there was no independent AI review: it moves code that was already there.
+
+**What changed** (`76f5e40a`).
+- **The move:** `framekernel/src/raster.rs` moved whole to `ui/rendering/src/lib.rs`, the crate `origin-rendering`. It is `no_std` outside its tests and forbids `unsafe`. It uses no `alloc` and has no dependency, and nothing in it depends on the kernel.
+- **The kernel** depends on the crate and re-exports it as `raster`, as it does `origin-paging` as `paging`. The rasterizer proof's code is unchanged.
+- **The CRC check moved the other way.** The host test of the demo scene's CRC used the kernel's `gpt::crc32`, which the crate cannot reach. Writing a second CRC-32 would break §7, so that check is now the kernel's host test `raster_crc::the_demo_scene_matches_the_published_crc`, with the same expected value, `0x912d_f877`. The crate keeps the test that two renderings are identical, and its other four.
+- **xtask's unsafe gate:** the crate is a layer of its own that depends on nothing, `framekernel` may depend on it, and its directory is one the gate scans.
+
+**Tests.**
+- At `76f5e40a`: `cargo test -p origin-rendering` (5 passed); `raster_crc` and `gpt::` in the kernel's library (11 passed); xtask's `unsafety` tests (16 passed); Clippy for the crate, the kernel's target, the host and xtask; the kernel's build; and the provenance, unsafe, image-graph, core, document, requirements and progress gates.
+- **A kernel boot** (`boot-test`'s `kernel boot`, the default machine, QEMU 11.1.3 TCG on the development Mac): 77 of 78 proofs passed, the speculation controls being the known failure, and "rasterizer" passed through the crate. It ran on the tree just before the CRC check moved. After it, the kernel gained a test-only module and nothing else in its image changed but a comment in the crate.
+- At the merge `5a7ba05e`: eleven quick gates, the build, the three Clippy runs, `origin-rendering` (5), `raster_crc` (1), `bootproof::` (12) and xtask's `unsafety` tests (16). No boot was run on the merge. `check`, `boot-test` and `boot-matrix` are the landing's.
+
+**What `check` runs for the crate: a gap, and its fix.** The crate was in the workspace and in the unsafe gate's lists, and in none of xtask's test lists. So `check` would not have run its five host tests, its Clippy on each target or the no-panic check, though it had run the tests and Clippy while the code was part of the kernel's library. The piece's own list of gates had left out `coverage-gate`. The keeper ran that gate on the merge with batch 15, and it refused the crate. Lane C made the fix on this branch on 2026-12-03, after `9a04f25a`:
+- **The crate is in `FREESTANDING_LIBS`** (`developer-tools/xtask/src/main.rs`), beside `origin-paging`. So `check` runs Clippy on the host with the tests, and on `x86_64-unknown-uefi` and `x86_64-unknown-none`; its tests; and the no-panic check, which the kernel's library never had. `coverage.rs` places it from the same list. All of them pass, with no change to the drawing code.
+- **Its lints are no fewer than before.** The workspace's lint tables and `#![forbid(unsafe_code)]` are the kernel library's. To them it adds `origin-sync`'s five panic lints, which it already passed. Unchecked arithmetic is not denied, as it was not in the kernel: Clippy finds 15 places.
+- **`cargo xtask panic-counts`** (TASKS item 160), which counted this code as the kernel's, counts the crate by name.
+
+**The fuzzers' lock file, a second gap.** `tests/fuzz` is a workspace of its own with its own `Cargo.lock`. Its harness depends on the kernel's library, which now depends on this crate, and that lock did not name it. The keeper's `check` on the merged batch refused it at its fuzz step, after the build and the kernel's tests had passed (2026-12-03). The coordinating session wrote the lock again with `cargo metadata --offline`: one dependency line and the crate's own entry, nothing else. `--locked` refused the lock before, and accepts it now. Neither lane had run the whole `check` on the piece. The keeper's quick gates now ask both lock files.
+
+**Limits.**
+- Only the kernel's proof uses the crate. The program in ring 3 that will share it is TASKS item 240.
+- It is the rasterizer as it was: filled rectangles, copies and blends over 32-bit pixels. There is no text and no layout.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 237 (U1 of ADR-0021) |
+| Objective | One renderer for the kernel's proof and the UI, in a crate that depends on neither |
+| Source ownership | `ui/rendering/`; `framekernel/src/lib.rs` (the re-export and `raster_crc`) and `framekernel/Cargo.toml`; `developer-tools/xtask/src/unsafety.rs` (the layer and the scanned directory); the workspace's `Cargo.toml` |
+| Architecture contract | ADR-0021 G5. No ABI or format change |
+| Security invariants | The crate forbids `unsafe`, and the gate scans it |
+| Performance constraints | None: the same code, called through another crate. Not measured |
+| Acceptance | The rasterizer proof passes through the crate; its host tests pass; the gates accept the new dependency; no copy stays in the kernel. Met at `76f5e40a`; the landing's gates are still to run |

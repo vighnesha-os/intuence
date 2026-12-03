@@ -10,8 +10,8 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 |---|--:|--:|
 | Done | 58 | 3.4% |
 | Built | 376 | 22.0% |
-| In progress | 275 | 16.1% |
-| Not started | 999 | 58.5% |
+| In progress | 278 | 16.3% |
+| Not started | 996 | 58.3% |
 | **Total** | **1,708** | **100.0%** |
 
 ## What the states mean
@@ -28,10 +28,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Environment | Requirements |
 |---|--:|
 | The development host | 235 |
-| An emulator (QEMU) | 150 |
+| An emulator (QEMU) | 153 |
 | A virtual machine on a real processor | 284 |
 | Physical hardware | 0 |
-| No evidence yet | 1,039 |
+| No evidence yet | 1,036 |
 
 ## By milestone
 
@@ -42,12 +42,12 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M0. Toolchain and engineering foundation | built | 107 | 38.3% | 33.7% | 11.2% | 16.8% |
 | M1. Bootable Framekernel | built | 55 | 1.8% | 92.7% | 3.7% | 1.8% |
 | M2. CPU and memory | built | 44 | 0.0% | 75.0% | 22.7% | 2.3% |
-| M3. SMP and scheduler | partial | 107 | 0.9% | 44.9% | 29.0% | 25.2% |
+| M3. SMP and scheduler | partial | 107 | 0.9% | 44.9% | 30.8% | 23.4% |
 | M4. Processes and IPC | partial | 140 | 0.7% | 69.3% | 17.1% | 12.9% |
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
 | M6. Native runtime | not started | 139 | 0.0% | 10.1% | 25.9% | 64.0% |
 | M7. Native packaging | not started | 77 | 2.6% | 3.9% | 14.3% | 79.2% |
-| M8. Native graphics | not started | 94 | 0.0% | 0.0% | 2.1% | 97.9% |
+| M8. Native graphics | not started | 94 | 0.0% | 0.0% | 3.2% | 96.8% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
 | M10. Connectivity and laptop support | partial | 131 | 0.8% | 0.0% | 8.4% | 90.8% |
 | M11. Graphics acceleration and compute | not started | 28 | 0.0% | 0.0% | 0.0% | 100.0% |
@@ -318,8 +318,8 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0017: Speculation and processor hardening | 13 | 0.0% | 61.5% | 0.0% | 38.5% |
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
-| ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 50.0% | 37.5% |
-| ADR-0021: The graphics path to the first pixels | 6 | 0.0% | 0.0% | 0.0% | 100.0% |
+| ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 58.3% | 29.2% |
+| ADR-0021: The graphics path to the first pixels | 6 | 0.0% | 0.0% | 16.7% | 83.3% |
 
 </details>
 
@@ -1712,12 +1712,12 @@ The milestone, feature-area and specification tables, with the number of require
 | M0. Toolchain and engineering foundation | 107 | 41 | 36 | 12 | 18 |
 | M1. Bootable Framekernel | 55 | 1 | 51 | 2 | 1 |
 | M2. CPU and memory | 44 | 0 | 33 | 10 | 1 |
-| M3. SMP and scheduler | 107 | 1 | 48 | 31 | 27 |
+| M3. SMP and scheduler | 107 | 1 | 48 | 33 | 25 |
 | M4. Processes and IPC | 140 | 1 | 97 | 24 | 18 |
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
 | M6. Native runtime | 139 | 0 | 14 | 36 | 89 |
 | M7. Native packaging | 77 | 2 | 3 | 11 | 61 |
-| M8. Native graphics | 94 | 0 | 0 | 2 | 92 |
+| M8. Native graphics | 94 | 0 | 0 | 3 | 91 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
 | M10. Connectivity and laptop support | 131 | 1 | 0 | 11 | 119 |
 | M11. Graphics acceleration and compute | 28 | 0 | 0 | 0 | 28 |
