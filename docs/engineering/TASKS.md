@@ -12121,7 +12121,7 @@ The 22nd, W1, adds a job `deny` to `ci.yml` itself. I had named one test for it,
 
 **The turn** (2026-12-03, 01:06 to 01:11 UTC, under `exclusive`, on AC power, at `eaec2af4`): xtask's host tests, 691 passed and 2 ignored; Clippy on xtask, clean; the quick gates, this one among them, passed; `cargo xtask progress` left `PROGRESS.md` unchanged. The turn's own script ended "FAILED", on W1 alone.
 
-**With batch 16** (2026-12-03, merged at `e6723e8a`): TASKS item 212's job `supply-chain` joined the list, as one that is skipped for documents. Before that the gate failed, as it should, and named the two things missing: the job in `JOBS`, and in the last job's `needs`.
+**With batch 16** (2026-12-03, merged at `e6723e8a`): TASKS item 212's job `supply-chain` joined the list, as one that is skipped for documents. Before that the gate failed, as it should, and named the two things missing: the job in `JOBS`, and in the last job's `needs`. TASKS item 212's own gate, `deny-gate`, compares the job's lines as one piece, so it holds the new condition too. The first commit forgot that, and that gate refused it.
 
 **On GitHub** (2026-12-03). Run 47012631860 of the control branch `ci-control/t229`, at `ab4dc1a5`. `changes` and `merge-rule` are the real jobs. The others are stubs that test nothing, and one leg of `fuzz` is planted to fail.
 

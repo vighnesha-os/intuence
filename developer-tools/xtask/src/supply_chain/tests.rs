@@ -728,7 +728,7 @@ fn a_job_that_no_longer_checks_is_named() {
         ),
         (
             CI_JOB,
-            "\n  supply-chain:\n    name: licences, sources and bans (cargo-deny)\n    if: false\n",
+            "\n  supply-chain:\n    name: licences, sources and bans (cargo-deny)\n    needs: changes\n    if: false\n",
         ),
     ] {
         named(
