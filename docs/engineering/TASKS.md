@@ -11686,3 +11686,20 @@ Made by the CTO session, on the coordinating session's ruling that this session 
 - **Signed by the owner on 2026-12-03,** in the coordinating session, once for all six reports as they stood at `eec7f5c1`: "Read them, I sign". That session had read the six against this contract first, and repeated none of the comparisons. Each report's last section says what the signature means and what it does not.
 - **Still open:** the provenance rows' edit, after batch 15; and the sentence about INIT in ADR-0008.
 - **No person has repeated any of the comparisons,** and no person has reviewed the code (TASKS item 225).
+
+### 211. The working lessons and the sessions' rules, in the repository (owner items 414, 438 and 442)
+
+Built by lane B on `claude/b16-lane-b-t211`, cut from `main` at `742b3759`, on 2026-12-03. The coordinating session gave the contract that day: the roles of item 438 and the rules of item 442, by duties and never by session identifiers; the lessons item 414 names, taken from the records on `main` and not from private notes, each with its reason and where it was learned; the rule for changes under `.github/`; short enough to read at the start of a session; and a pointer from `AGENTS.md` if its own rules allow that edit. Documents only.
+
+- **`docs/engineering/CONTEXT_PROTOCOL.md`,** new:
+  - **§1 and §2** are items 438 and 442, with item 440's limits and item 441's word for merges in one row each. Nothing is added to them. Rule 2 of §2 also says whom the CEO and CTO sessions report to, which items 438 and 440 say; the Founder session asked for it when it accepted the text on 2026-12-03.
+  - **§3, from a task to `main`,** has no decision item of its own. Its points 1 to 3 are the practice of `AGENTS.md` §1 and §6, and that a ruling is written down when it is given. Point 4 is items 430 and 441. Point 5 is the coordinating session's ruling on TASKS item 229: a merge request names what it changes under `.github/`, and says it was read.
+  - **§4** says what is written where, and what stays out of the repository.
+  - **§5 holds 21 lessons.** For each, the record it names was opened on `main` at `742b3759` and read. A lesson that only private notes hold was left out: it needs a record first (§6).
+- **`AGENTS.md`,** two lines: §1's step 4 sends a session to the new file, and §9's "write lessons here" is now that file's §6.
+  - **Allowed:** item 414 accepted the pointer with the move. `CODEOWNERS` asks for the owner's review of any change to `AGENTS.md` (item 411), so the pull request's description names these two lines.
+  - **Size (item 412):** 11,998 bytes, from 11,930. That is under 12 KB read either way, as 12,000 or 12,288 bytes, which TASKS item 210 settles. With the smaller reading, the next addition must take something out.
+- **Not changed:** CLAUDE.md, and no requirement's state. Row S79-15 ("Do not rely on one AI context window to remember the project") stays `not-started`: for a rule that means nothing in the tree checks it, and nothing checks this file either.
+- **Limits:** kept by hand. No gate holds the file to the items it repeats, so a change to item 438, 440, 441 or 442 must change it too. No gate checks its links or the records it names.
+- **Performance cost** (ADR-0018 V3): none. No code changes.
+- **Review:** none by another AI session. No person has reviewed this.
