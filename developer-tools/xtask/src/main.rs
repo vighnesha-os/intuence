@@ -34,6 +34,7 @@ mod kani;
 mod lex;
 mod listed_names;
 mod loom;
+mod merge_rule;
 mod mnemonics;
 mod nversion;
 mod panic_counts;
@@ -235,6 +236,14 @@ commands:
   kani-gate   only what can be checked of the proofs without Kani: each harness has a
               control whose text is in its file once, and cfg(kani) is only on the proof
               modules' lines (part of check; quick)
+  merge-rule kind | verdict <event> <branch> <compared with> <last commit>
+              the one check for main to require (owner item 439; TASKS item 229), for CI's jobs
+              `changes` and `merge-rule`. kind: whether a change is documents only (item 430's
+              list); what cannot be shown to be is code. verdict: every job's result, from
+              NEEDS: for code, only success passes
+  merge-rule-gate only the gate on ci.yml's jobs: each listed with when it runs, judged by the
+              required check, and skipped only for documents; no document compiled into a
+              program (part of check; quick)
   doctest-controls
               a negative control for each compile_fail doctest (TASKS item 166): in a scratch
               copy of the tree, the change that lifts the refusal it names, which must then
@@ -5153,6 +5162,9 @@ fn main() -> ExitCode {
         ["unsafe-gate"] => unsafety::gate(),
         ["names-gate"] => listed_names::gate(),
         ["kani-gate"] => kani::gate(),
+        // CI's first and last jobs (TASKS item 229).
+        ["merge-rule", rest @ ..] => merge_rule::run(rest),
+        ["merge-rule-gate"] => merge_rule::gate(),
         ["doctest-gate"] => doctests::gate(),
         ["doctest-controls"] => in_turn("doctest-controls", doctests::run),
         ["kani"] => in_turn("kani", || kani::run(kani::Choice::All)),
@@ -7020,6 +7032,8 @@ fn check() -> Result {
     // Each Kani harness has a control that applies; `cfg(kani)` only on the proof modules
     // (TASKS item 143). The proofs themselves run in CI's job `kani`, not here.
     kani::gate()?;
+    // Every CI job is judged by the one required check (TASKS item 229).
+    merge_rule::gate()?;
     // Each `compile_fail` doctest has a control (TASKS item 166); `doctests::controls` below runs
     // them.
     doctests::gate()?;

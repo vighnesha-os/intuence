@@ -60,7 +60,7 @@ const OLD_PAGE: &str = "docs/PROGRESS.md";
 /// The command that writes it.
 const COMMAND: &str = "cargo xtask progress";
 /// The badge this module writes beside the page (TASKS item 183, ruling Q2).
-const BADGE: &str = "assets/badges/requirements-done.svg";
+pub(crate) const BADGE: &str = "assets/badges/requirements-done.svg";
 /// The page that shows the badge.
 const README: &str = "README.md";
 /// The README's line that shows the badge, in its centred block of badges after OctoCounts'
