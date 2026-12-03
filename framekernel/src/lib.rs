@@ -125,6 +125,7 @@ macro_rules! crumb {
 pub mod acpi_census;
 pub mod acpi_text;
 pub mod affinity;
+pub mod alpha_page;
 pub mod aml_proof;
 pub mod balance;
 pub mod base64;
@@ -244,6 +245,8 @@ pub mod virtqueue;
 // framework's typed interfaces.
 #[cfg(target_os = "none")]
 mod affinity_proof;
+#[cfg(origin_alpha)]
+mod alpha;
 #[cfg(target_os = "none")]
 mod aspace;
 #[cfg(target_os = "none")]

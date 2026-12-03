@@ -376,6 +376,99 @@ impl Screen {
     }
 }
 
+/// For a picture that is not the console's own text: the alpha's pages and the log under them (TASKS item 255).
+impl Screen {
+    /// Pixels in a line.
+    pub const fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// Lines.
+    pub const fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// The same screen for a page of `columns` by `rows` cells from its top left corner, at the largest
+    /// whole-number scale at which they fit. `None` if they fit at none.
+    pub fn for_page(self, columns: u32, rows: u32) -> Option<Self> {
+        let wide = self.width.checked_div(columns.checked_mul(font::WIDTH)?)?;
+        let high = self.height.checked_div(rows.checked_mul(font::HEIGHT)?)?;
+        let scale = wide.min(high);
+        (scale != 0).then_some(Self {
+            scale,
+            columns,
+            rows,
+            ..self
+        })
+    }
+
+    /// The same screen in memory that has its lines one after the other, with nothing between them.
+    pub const fn packed(self) -> Self {
+        Self {
+            stride: self.width * 4,
+            ..self
+        }
+    }
+
+    /// Paints `stroke`, at most `pixels` at a time, for as long as `go_on` says so between two times. True
+    /// when it is finished.
+    fn paint_in_pieces(
+        &self,
+        out: &mut impl PixelSink,
+        mut stroke: Stroke,
+        pixels: u32,
+        go_on: &mut impl FnMut() -> bool,
+    ) -> bool {
+        loop {
+            let mut budget = pixels.max(1);
+            if self.paint_stroke(out, &mut stroke, &mut budget) {
+                return true;
+            }
+            if !go_on() {
+                return false;
+            }
+        }
+    }
+
+    /// Paints the whole screen in the background's color, as [`Self::put`] paints a cell.
+    pub fn blank(
+        &self,
+        out: &mut impl PixelSink,
+        pixels: u32,
+        go_on: &mut impl FnMut() -> bool,
+    ) -> bool {
+        let all = Stroke::new(0, 0, self.width, self.height, Ink::Solid(self.background));
+        self.paint_in_pieces(out, all, pixels, go_on)
+    }
+
+    /// Paints `byte` in the cell at `(column, row)`, at most `pixels` pixels at a time, for as long as `go_on`
+    /// says so between two times. False if it ended that. Nothing is painted for a cell the screen has not.
+    pub fn put(
+        &self,
+        out: &mut impl PixelSink,
+        (column, row): (u32, u32),
+        byte: u8,
+        pixels: u32,
+        go_on: &mut impl FnMut() -> bool,
+    ) -> bool {
+        if column >= self.columns || row >= self.rows {
+            return true;
+        }
+        self.paint_in_pieces(out, self.glyph_cell(column, row, byte), pixels, go_on)
+    }
+
+    /// Paints every pixel with what `pixel` has for its number, counted line by line from the top left.
+    pub fn copy(&self, out: &mut impl PixelSink, pixel: impl Fn(usize) -> u32) {
+        let mut number = 0;
+        for y in 0..self.height {
+            for x in 0..self.width {
+                out.write32(self.offset(x, y), pixel(number));
+                number += 1;
+            }
+        }
+    }
+}
+
 /// What a [`Stroke`] paints with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ink {
@@ -1146,6 +1239,119 @@ mod tests {
             assert!(backlog.is_empty(), "case {case}");
             assert_eq!(backlog.painted(), end, "case {case}");
             assert_eq!(m.pixels, written(&s, &f, &text).pixels, "case {case}");
+        }
+    }
+
+    /// A display of `w` by `h` pixels, with `padding` bytes after each line.
+    fn of_size(w: u32, h: u32, padding: u32) -> Framebuffer {
+        let mut f = display();
+        (f.width, f.height, f.stride) = (w, h, w * 4 + padding);
+        f.size = u64::from(f.stride) * u64::from(h);
+        f
+    }
+
+    #[test]
+    fn a_page_has_the_largest_whole_scale_at_which_it_fits() {
+        for (w, h, scale) in [
+            (1280, 800, Some(2)),
+            (640, 400, Some(1)),
+            (639, 400, None),
+            (640, 399, None),
+            (1279, 800, Some(1)),
+            (1024, 768, Some(1)),
+            (1920, 1080, Some(2)),
+            (3840, 2160, Some(5)),
+        ] {
+            let page = Screen::new(&of_size(w, h, 0)).unwrap().for_page(80, 25);
+            let got = page.map(|s| (s.columns(), s.rows(), s.scale()));
+            assert_eq!(got, scale.map(|scale| (80, 25, scale)), "{w}x{h}");
+        }
+        let screen = Screen::new(&display()).unwrap();
+        assert_eq!(screen.for_page(0, 25), None);
+        assert_eq!(screen.for_page(80, u32::MAX), None);
+    }
+
+    /// Every cell of a page is where its column and row say, at its scale, and painted a few pixels at a time;
+    /// and what does not go on is left where it was.
+    #[test]
+    fn a_page_is_painted_in_pieces_and_stops_when_it_is_told_to() {
+        let f = of_size(100, 70, 12);
+        let mut memory = frame(&f);
+        let screen = Screen::new(&of_size(1280, 800, 0)).unwrap();
+        let screen = Screen {
+            width: f.width,
+            height: f.height,
+            stride: f.stride,
+            ..screen
+        };
+        let page = screen.for_page(5, 2).unwrap();
+        assert_eq!(page.scale(), 2);
+        let mut pieces = 0;
+        let mut go_on = || {
+            pieces += 1;
+            true
+        };
+        assert!(page.blank(&mut memory, 256, &mut go_on));
+        assert!(page.put(&mut memory, (4, 1), b'A', 100, &mut go_on));
+        // 7000 pixels by 256, and a glyph's 512 by 100: one fewer pause than pieces, each time.
+        assert_eq!(pieces, 27 + 5);
+        for y in 0..f.height {
+            for x in 0..f.width {
+                let (left, top) = (4 * 16, 32);
+                let ink = x >= left
+                    && x < left + 16
+                    && y >= top
+                    && y < top + 32
+                    && font::glyph(b'A')[((y - top) / 2) as usize] & (0x80 >> ((x - left) / 2))
+                        != 0;
+                let expected = if ink {
+                    page.foreground()
+                } else {
+                    page.background()
+                };
+                assert_eq!(memory.get(x, y), expected, "{x},{y}");
+            }
+        }
+        // A cell the page has not is not painted, and one that is told to stop is not finished.
+        let before = memory.pixels.clone();
+        for cell in [(5, 0), (0, 2)] {
+            assert!(page.put(&mut memory, cell, b'A', 100, &mut || false));
+        }
+        assert_eq!(memory.pixels, before);
+        let painted = |memory: &Memory| memory.pixels.iter().filter(|&&p| p != 0xDEAD_BEEF).count();
+        let mut memory = frame(&f);
+        assert!(!page.blank(&mut memory, 256, &mut || false));
+        assert_eq!(painted(&memory), 256);
+        let mut memory = frame(&f);
+        assert!(!page.put(&mut memory, (0, 0), b'#', 100, &mut || false));
+        assert_eq!(painted(&memory), 100);
+    }
+
+    /// A picture drawn in memory with no padding, and copied, is the picture drawn on the screen itself.
+    #[test]
+    fn a_copy_of_the_packed_picture_is_the_picture() {
+        let f = of_size(330, 170, 24);
+        let screen = Screen::new(&f).unwrap();
+        let text = b"one line\nanother, longer than the screen is wide, so that it goes on below\n";
+        let mut direct = frame(&f);
+        let cursor = Cursor::new();
+        screen.clear(&cursor, &mut direct);
+        screen.write(&cursor, &mut direct, text);
+
+        let packed = screen.packed();
+        let mut hidden = Memory {
+            pixels: vec![0; (f.width * f.height) as usize],
+            stride: f.width as usize * 4,
+        };
+        let cursor = Cursor::new();
+        packed.clear(&cursor, &mut hidden);
+        packed.write(&cursor, &mut hidden, text);
+        let mut copied = frame(&f);
+        screen.copy(&mut copied, |pixel| hidden.pixels[pixel]);
+        for y in 0..f.height {
+            for x in 0..f.width {
+                assert_eq!(copied.get(x, y), direct.get(x, y), "{x},{y}");
+            }
         }
     }
 }

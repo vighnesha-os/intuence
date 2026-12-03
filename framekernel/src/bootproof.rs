@@ -197,6 +197,9 @@ impl Tally {
         if !passed {
             self.failed |= bit;
         }
+        // The alpha's first page has a dot or an X for it (TASKS item 255).
+        #[cfg(origin_alpha)]
+        crate::alpha::recorded(*self);
     }
 
     /// Whether `proof` ran, and passed.
@@ -206,8 +209,14 @@ impl Tally {
         self.ran & bit != 0 && self.failed & bit == 0
     }
 
+    /// Whether `proof` ran, whatever it found.
+    #[must_use]
+    pub const fn ran(self, proof: Proof) -> bool {
+        self.ran & (1u128 << (proof as u32)) != 0
+    }
+
     /// The proofs that have failed, in boot order.
-    fn failures(self) -> impl Iterator<Item = Proof> {
+    pub(crate) fn failures(self) -> impl Iterator<Item = Proof> {
         Proof::ALL
             .iter()
             .copied()

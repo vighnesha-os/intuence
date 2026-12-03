@@ -585,33 +585,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
 
 /// Seconds the picture stays (the coordinating session's ruling on TASKS item 240's contract, Q2).
 #[cfg(origin_alpha)]
-const STAYS: u64 = 8;
-
-/// What became of the picture, for the alpha's last page (TASKS item 255).
-#[cfg(origin_alpha)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Picture {
-    /// A program drew it, every pixel of it was read back from the screen, and it stayed.
-    Worked,
-    /// It was not tried, since an earlier check failed or could not run.
-    NotRun,
-    /// This machine has no screen that it can be drawn on.
-    NotTested,
-    /// The program was not launched, or drew something else, or did not do what it must.
-    Failed,
-}
-
-#[cfg(origin_alpha)]
-impl fmt::Display for Picture {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Worked => "worked",
-            Self::NotRun => "not run, because the first-frame proof did not pass",
-            Self::NotTested => "not tested",
-            Self::Failed => "failed",
-        })
-    }
-}
+use crate::alpha_page::{PICTURE_SECONDS as STAYS, Picture};
 
 /// Launches the program once more, after the boot's verdict, and lets its picture stay for [`STAYS`] seconds
 /// (TASKS item 240). The boot processor's scheduler runs again for it and is then stopped, so the boot flow can
