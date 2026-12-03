@@ -22,7 +22,7 @@
 //! (`docs/research/2026-11-29-aml-oracle.md`), and the comparison fails on any it does not list
 //! (Q6). Nothing here changes `origin-aml`.
 //!
-//! **xtask starts no third-party program** (Q7). CI's job `aml-oracle` downloads ACPICA's
+//! **xtask never runs `acpiexec`** (Q7). CI's job `aml-oracle` downloads ACPICA's
 //! release 20260930, checks it against the digest `ci.yml` pins, builds `acpiexec` and runs it on
 //! the blocks this module writes. Nothing of ACPICA is unpacked, built or run on a developer's
 //! machine, and nothing from it is committed or uploaded (Q2).
@@ -63,6 +63,9 @@
 //!
 //! Both are written with `origin-aml`'s test encoder (`encode.rs`, from ACPI 6.6 chapter 20
 //! alone), taken by `#[path]` as the kernel's boot proof takes it.
+//!
+//! **QEMU's own tables** are a third kind, read out of booted machines by `aml-oracle qemu` and
+//! written beside these in the same form ([`qemu`]; TASKS item 216).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -88,16 +91,20 @@ mod encode;
 #[path = "../../../firmware/acpi/aml/src/tests/semantics.rs"]
 mod semantics;
 
+// QEMU's own tables (TASKS item 216).
+mod qemu;
+
 use encode::B;
 
 /// The command's usage, for its errors.
-const USAGE: &str = "usage: cargo xtask aml-oracle write <new or empty directory> | compare \
-                     <directory>";
+const USAGE: &str = "usage: cargo xtask aml-oracle write <new or empty directory> | qemu \
+                     <directory> | compare <directory>";
 
 /// `cargo xtask aml-oracle …`.
 pub(crate) fn run(args: &[&str]) -> Result {
     match args {
         ["write", dir] => write(Path::new(dir)),
+        ["qemu", dir] => qemu::run(Path::new(dir)),
         ["compare", dir] => compare(Path::new(dir)),
         _ => Err(USAGE.into()),
     }
@@ -871,28 +878,43 @@ fn namespace(i: &Interpreter<OracleHost>) -> std::result::Result<Vec<(String, u6
     Ok(out)
 }
 
-/// Origin's results on `table`: a fresh interpreter, its load, its namespace, then each of
-/// `names` evaluated with no arguments, in order.
-fn run_origin(table: &[u8], names: &[String]) -> std::result::Result<Results, String> {
-    let h = header(table)?;
-    let width = IntegerWidth::from_dsdt_revision(h.revision);
+/// A fresh interpreter at the first table's integer width, with `tables` loaded in order: a DSDT
+/// alone, or with its SSDTs (§5.2.11). The first table that does not load, or whose load touches
+/// the host, ends the loading.
+fn loaded(tables: &[&[u8]]) -> std::result::Result<(Interpreter<OracleHost>, Load), String> {
+    let first = header(tables.first().ok_or("no table")?)?;
     let config = Config {
         limits: Limits::SERVICE,
     };
+    let width = IntegerWidth::from_dsdt_revision(first.revision);
     let mut i = Interpreter::new(OracleHost::default(), config, width)
         .map_err(|e| format!("the interpreter: {e:?}"))?;
-    let before = i.host().counts();
-    let loaded = i.load(DefinitionBlock {
-        signature: h.signature,
-        oem_id: h.oem_id,
-        oem_table_id: h.oem_table_id,
-        aml: h.aml,
-    });
-    let load = match (i.host().touched_since(before), loaded) {
-        (Some(t), _) => Load::LeftOut(t),
-        (None, Ok(_)) => Load::Loaded,
-        (None, Err(_)) => Load::Failed,
-    };
+    let mut load = Load::Loaded;
+    for table in tables {
+        let h = header(table)?;
+        let before = i.host().counts();
+        let loaded = i.load(DefinitionBlock {
+            signature: h.signature,
+            oem_id: h.oem_id,
+            oem_table_id: h.oem_table_id,
+            aml: h.aml,
+        });
+        load = match (i.host().touched_since(before), loaded) {
+            (Some(t), _) => Load::LeftOut(t),
+            (None, Ok(_)) => Load::Loaded,
+            (None, Err(_)) => Load::Failed,
+        };
+        if load != Load::Loaded {
+            break;
+        }
+    }
+    Ok((i, load))
+}
+
+/// Origin's results on the block `tables` make: a fresh interpreter, its load ([`loaded`]), its
+/// namespace, then each of `names` evaluated with no arguments, in order.
+fn run_origin(tables: &[&[u8]], names: &[String]) -> std::result::Result<Results, String> {
+    let (mut i, load) = loaded(tables)?;
     let names_made = namespace(&i)?;
     let mut evals = Vec::new();
     for path in names {
@@ -911,7 +933,7 @@ fn run_origin(table: &[u8], names: &[String]) -> std::result::Result<Results, St
         evals.push((path.clone(), eval));
     }
     Ok(Results {
-        width: width.bits(),
+        width: i.width().bits(),
         load,
         names: names_made,
         evals,
@@ -955,6 +977,34 @@ fn mark_timer(
     Ok(mine)
 }
 
+/// One block's files in `dir`: its first table as `stem.aml`, any further ones as `stem.ssdt1` and
+/// on, in load order, the names for `acpiexec` as `stem.names`, and Origin's results as
+/// `stem.origin`.
+fn put(dir: &Path, stem: &str, tables: &[&[u8]], results: &Results) -> Result {
+    // One name a line; no line at all when there is none (the review of 2026-11-30, finding 8).
+    let mut names = results.acpiexec_names().join("\n");
+    if !names.is_empty() {
+        names.push('\n');
+    }
+    let mut files = vec![
+        (format!("{stem}.names"), names.into_bytes()),
+        (format!("{stem}.origin"), results.render().into_bytes()),
+    ];
+    for (k, table) in tables.iter().enumerate() {
+        let file = if k == 0 {
+            format!("{stem}.aml")
+        } else {
+            format!("{stem}.ssdt{k}")
+        };
+        files.push((file, table.to_vec()));
+    }
+    for (file, bytes) in files {
+        let path = dir.join(file);
+        fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
 /// `write <dir>`: each block as `NN-slug.aml`, its names as `NN-slug.names` (one path a line),
 /// and Origin's results as `NN-slug.origin`, into `dir`, which must be new or empty so that no
 /// stale block is run beside them.
@@ -975,23 +1025,11 @@ fn write(dir: &Path) -> Result {
     for (k, block) in blocks.iter().enumerate() {
         let stem = format!("{:02}-{}", k + 1, block.slug);
         let table = block.table();
-        let mut results = run_origin(&table, &block.names).map_err(|e| format!("{stem}: {e}"))?;
+        let mut results =
+            run_origin(&[&table], &block.names).map_err(|e| format!("{stem}: {e}"))?;
         timed +=
             mark_timer(&block.slug, &mut results, TIMER).map_err(|e| format!("{stem}: {e}"))?;
-        // One name a line; no line at all when there is none (the review of 2026-11-30,
-        // finding 8).
-        let mut names = results.acpiexec_names().join("\n");
-        if !names.is_empty() {
-            names.push('\n');
-        }
-        for (file, bytes) in [
-            (format!("{stem}.aml"), table),
-            (format!("{stem}.names"), names.into_bytes()),
-            (format!("{stem}.origin"), results.render().into_bytes()),
-        ] {
-            let path = dir.join(file);
-            fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-        }
+        put(dir, &stem, &[&table], &results)?;
         let (r, t, b, c) = results.left_out();
         evals += results.evals.len();
         regions += r;
@@ -1965,7 +2003,7 @@ mod tests {
 
     fn origin(width: IntegerWidth, body: Vec<B>, names: &[&str]) -> Results {
         let block = Block::new("test", width, body, names);
-        match run_origin(&block.table(), &block.names) {
+        match run_origin(&[&block.table()], &block.names) {
             Ok(r) => r,
             Err(e) => panic!("{e}"),
         }
@@ -2185,7 +2223,7 @@ mod tests {
     #[test]
     fn every_block_loads_and_each_of_its_names_is_in_its_namespace() {
         for block in own_blocks() {
-            let r = match run_origin(&block.table(), &block.names) {
+            let r = match run_origin(&[&block.table()], &block.names) {
                 Ok(r) => r,
                 Err(e) => panic!("{}: {e}", block.slug),
             };
@@ -2210,7 +2248,7 @@ mod tests {
     #[test]
     fn origin_s_results_read_back_as_they_were_written() {
         for block in own_blocks() {
-            let r = ok(run_origin(&block.table(), &block.names));
+            let r = ok(run_origin(&[&block.table()], &block.names));
             assert_eq!(ok(parse_origin(&r.render())), r, "{}", block.slug);
         }
         assert!(parse_origin("width 16\nload loaded\n").is_err());

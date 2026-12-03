@@ -195,11 +195,14 @@ commands:
               sweeps rendered on both sides (tests/onbf-nversion/VERDICT.md). Fails on any
               disagreement known-disagreements does not list. check runs the fast form; CI's
               job onbf-nversion runs --full
-  aml-oracle write <dir> | compare <dir>
+  aml-oracle write <dir> | qemu <dir> | compare <dir>
               the AML interpreter's oracle (TASKS item 162). write: its definition blocks, the
               names each one evaluates and origin-aml's results on them, into <dir>, which must
-              be new or empty. CI's job aml-oracle runs ACPICA's acpiexec (release 20260930,
-              built on the runner only) on the same blocks; xtask starts no third-party program.
+              be new or empty. qemu: QEMU's own definition blocks beside them, in the same form,
+              read out of two booted machines' memory (TASKS item 216); <dir> must be under
+              target/, as the tables are never committed. CI's job aml-oracle runs ACPICA's
+              acpiexec (release 20260930, built on the runner only) on the same blocks; xtask
+              never runs acpiexec.
               compare: reads acpiexec's output beside each block and fails on any disagreement
               the ledger (docs/research/2026-11-29-aml-oracle.md) does not list
   kani [--harness <name> | --package <name> | --job <name>]
@@ -550,11 +553,20 @@ enum Capture {
     /// COM1 and the monitor multiplexed on stdio: the screen is dumped once the markers
     /// have appeared, and the scenario's check gets the picture.
     Com1AndScreen,
+    /// COM1 and the monitor multiplexed on stdio, for a command that reads the guest's memory
+    /// once the markers have appeared ([`MonitorReader`]); no screen is dumped.
+    Com1AndMonitor,
     /// The UART an SPCR table names on stdout, COM1 in a file for the check to read.
     SpcrUart,
     /// No UART: the monitor on stdio, the markers looked for in screen dumps.
     Screen,
 }
+
+/// What a command reads out of a guest through QEMU's monitor once a [`Capture::Com1AndMonitor`]
+/// scenario's markers have appeared: given the monitor, QEMU's output, and the serial output so far
+/// (TASKS item 216).
+type MonitorReader<'a> =
+    &'a mut dyn FnMut(&mut ChildStdin, &mpsc::Receiver<Vec<u8>>, &str) -> Result;
 
 /// What a scenario's boot left behind, for its check.
 struct Completed {
@@ -8706,6 +8718,19 @@ fn run_scenario(
     settings: &Settings,
     machine_line: Option<&str>,
 ) -> Result {
+    run_scenario_reading(scenario, kernel, settings, machine_line, None)
+}
+
+/// [`run_scenario`], with what a command reads through the monitor of a
+/// [`Capture::Com1AndMonitor`] scenario. A reading that fails fails the boot, whose evidence is
+/// kept like any other's.
+fn run_scenario_reading(
+    scenario: &Scenario,
+    kernel: &[u8],
+    settings: &Settings,
+    machine_line: Option<&str>,
+    reader: Option<MonitorReader<'_>>,
+) -> Result {
     let staged = stage(kernel, scenario.loader, settings)?;
     let timeout = settings.boot_timeout();
     let accel = settings.accel;
@@ -8723,7 +8748,7 @@ fn run_scenario(
         Capture::Com1 => {
             cmd.args(["-serial", "stdio", "-monitor", "none"]);
         }
-        Capture::Com1AndScreen => {
+        Capture::Com1AndScreen | Capture::Com1AndMonitor => {
             cmd.args(["-serial", "mon:stdio"]);
         }
         Capture::SpcrUart => {
@@ -8739,7 +8764,10 @@ fn run_scenario(
             cmd.args(["-serial", "none", "-monitor", "stdio"]);
         }
     }
-    let monitored = matches!(scenario.capture, Capture::Com1AndScreen | Capture::Screen);
+    let monitored = matches!(
+        scenario.capture,
+        Capture::Com1AndScreen | Capture::Com1AndMonitor | Capture::Screen
+    );
     cmd.stdin(if monitored {
         Stdio::piped()
     } else {
@@ -8926,6 +8954,13 @@ fn run_scenario(
             .and_then(|base| base.map_or(Ok(()), |base| record_stack_base(scenario.label, base)))
             .map_err(|e| format!("the kernel stacks' region's base: {e}"));
     }
+    // What a command reads of the guest's memory (TASKS item 216).
+    if verdict.is_ok() && scenario.capture == Capture::Com1AndMonitor {
+        verdict = match (reader, stdin.as_mut()) {
+            (Some(read), Some(monitor)) => read(monitor, &rx, &text),
+            _ => Err("nothing reads this scenario's monitor".into()),
+        };
+    }
     // Under KVM, whether delivery's pulled phase saw a crossing, for `boot-matrix` to require
     // once in its run (TASKS item 221).
     if verdict.is_ok()
@@ -9109,7 +9144,9 @@ fn failed_boot_logs(
     settings: &Settings,
 ) -> Vec<(&'static str, String)> {
     let mut logs = vec![match capture {
-        Capture::Com1 | Capture::Com1AndScreen => ("serial.log", text.to_string()),
+        Capture::Com1 | Capture::Com1AndScreen | Capture::Com1AndMonitor => {
+            ("serial.log", text.to_string())
+        }
         Capture::SpcrUart => ("spcr-uart.log", text.to_string()),
         // `text` is empty: nothing reads stdout while the screen is watched.
         Capture::Screen => ("monitor.log", evidence::as_a_terminal_shows(unread)),
