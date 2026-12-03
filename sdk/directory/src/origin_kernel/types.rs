@@ -247,11 +247,14 @@ pub enum StartRole {
     SelfThread = 3,
     /// The channel to the service directory.
     Directory = 5,
+    /// The display, lent to this process: its entry's type is memory_object and its one right is
+    /// map. A process that was not lent the display has no such entry.
+    Display = 6,
 }
 
 impl StartRole {
     /// Every member, in declaration order.
-    pub const ALL: [Self; 4] = [Self::Bootstrap, Self::SelfProcess, Self::SelfThread, Self::Directory];
+    pub const ALL: [Self; 5] = [Self::Bootstrap, Self::SelfProcess, Self::SelfThread, Self::Directory, Self::Display];
 
     /// The value on the wire or in a register.
     pub const fn raw(self) -> u32 {
@@ -270,6 +273,7 @@ impl StartRole {
             Self::SelfProcess => "SELF_PROCESS",
             Self::SelfThread => "SELF_THREAD",
             Self::Directory => "DIRECTORY",
+            Self::Display => "DISPLAY",
         }
     }
 
@@ -280,6 +284,7 @@ impl StartRole {
             Self::SelfProcess => 3,
             Self::SelfThread => 3,
             Self::Directory => 3,
+            Self::Display => 8,
         }
     }
 }
