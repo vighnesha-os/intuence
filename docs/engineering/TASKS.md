@@ -1256,14 +1256,21 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Safe for the person who runs it:** no administrator rights, no raw host disk, no open host port, and every write inside the package's own folder.
     - **The proof:** CI unpacks the finished file and starts it through its launcher on each of the three systems. Its machine is one that `boot-test` also boots.
     - **Nothing is published by it,** a CI artifact included, since anyone signed in can download those from a public repository. Publishing is the owner's word.
-    - **First:** a contract.
+    - **The contract was ruled by the coordinating session on 2026-12-03,** with item 255's. In short:
+      - one ZIP, with a readable script for each system and no compiled launcher; QEMU and its firmware are the tester's own;
+      - the guest reaches neither the host nor the internet, and a real start with that launcher shows that the network check still passes (item 460);
+      - it is tested with a Linux distribution's own QEMU too, because that is what a tester has;
+      - CI's macOS and Windows jobs for it may install QEMU, in a workflow of its own that no merge waits for at first;
+      - the ZIP and FAT writers are ours, from the published formats;
+      - until the owner's word the file is named "not for publication".
 
 255. **The alpha's screens, in plain words (`docs/ALPHA_PLAN.md`; ADR-0013; item 456). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 253, after item 259's first part.**
     - **What:** the first page gives the limits. Between the pages the screen shows short, calm progress in plain words, and the whole log goes to the file. The last page gives what ran, what failed and why, the storage and network results, and where the log is; it stays on the screen.
     - **The words and their order are the HCI Architect's** (item 259): `docs/design/ALPHA_SCREENS.md`. What is true is the kernel's: a page says only what the checks recorded.
     - **A failure is never hidden.** A panic, a refused boot and an unrecoverable exception take the screen and show what they show today, and the log has every line.
     - **In the alpha's build alone.** A developer build keeps today's screen, and its checks stay as they are.
-    - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. That change goes to the Founder session as text first.
+    - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. The text is accepted (item 460, ADR-0013 Amendment 4) and not built.
+    - **The contract, with item 253's, was ruled by the coordinating session on 2026-12-03.** The whole log is still drawn, into hidden memory, so that the checks and the log stay the same and a panic can show today's screen. The page is drawn on the real screen alone, at most 1280 by 800 pixels.
 
 256. **Two example programs in Rust, written to be read (`docs/ALPHA_PLAN.md`; CLAUDE.md §48, §71). Numbered by the coordinating session on 2026-12-03; lane D, before TASKS item 241, or lane B if the clean room forbids it.**
     - **What:** in one, a program breaks a memory rule and is ended while another goes on. In the other, two programs exchange messages. The kernel carries them as it carries `tests/kernel/first-program`, and they reach it through `origin.core` alone.
@@ -1271,6 +1278,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 257. **The tester's page (`docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-03; the CTO session, after TASKS items 253, 255 and 256, against the finished package.**
     - **What:** what a tester needs, the steps, the configurations CI ran, the known limits, and how to report a fault. Documents only.
+    - **It says in one sentence** that a start on another network setup shows the network check as failed, and that this is expected for now (item 460).
 
 258. **QA: a build tested as a user meets it (item 456; CLAUDE.md §72, §76). Numbered by the coordinating session on 2026-12-03; lane D, beside its adversarial work: the list after TASKS item 256, the runs once item 253's package exists.**
     - **What, first:** one test list for a build as a user meets it: the download, the start, how long it takes, what is on the screen, what is reported when something fails, the shutdown, and a second start. Each test says what is done, what must be seen, and what counts as a failure.
