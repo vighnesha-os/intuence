@@ -2241,7 +2241,7 @@ The coordinating session put items 431 to 435, with a recommendation each, and y
 | 433, answered | Is pull request 99, the ORIGINS run, closed unmerged, with its branch kept and its tool reused? | **Accept** |
 | 434, answered | Is `main` no longer frozen for the rename, so that batch 13 lands now, its pieces without the rename's run? | **Accept** |
 | 435, answered | Is the chosen name written in full with "OS", and alone, in title case, with capitals only where a field or path already uses them? Identifiers would be in lower case with a hyphen or an underscore, and format bytes decided in the rename's contract. | **Accept** |
-| 436, answered | Does the chosen name stay out of the public repository (its files, commits, branch names, pull requests, issues and the published index) until you have filed for it? | **Yes** ("Yes, keep it private") |
+| 436, answered | Does the chosen name stay out of the public repository (its files, commits, branch names, pull requests, issues and the published index) until you have filed for it? | **Yes** ("Yes, keep it private"). *Changed on 2026-12-02 by item 449: you published the name in the README before the filing* |
 
 - **Done on 2026-12-01:**
   - pull request 99 is closed unmerged, and its branch `claude/b13-lane-c-t215` is kept (433);
@@ -2414,3 +2414,17 @@ TASKS item 235 put six parts, with a recommendation each (lane A's contract). Th
 - **Part 5:** the crate is at `ui/rendering/` (§81), a plain library with no SDK interface, and nothing under `ui/` depends on the kernel.
 - **Part 6:** U1 (TASKS item 237) may be built now and lands only after this acceptance. U2 and U3 are numbered after it.
 - **Where it is written:** this sheet; ADR-0021; ADR-0005 Amendment 12; and row A05-Am12's "Decided by".
+
+### The new name is public (item 449): your answer, 2026-12-02
+
+You sent a wordmark image to the Founder session with "Update in README". It asked whether to make the new name public before the filing, and said that this went against item 436 and could not be undone. The coordinating session read your answer in that session's transcript.
+
+| # | Question | Answer |
+|---|---|---|
+| 449, answered | Make the new name public in the README now, before the filing? | **Yes, publish now.** Pull request 116, on `main` at `44db5093` |
+
+- **The name is Arnava OS,** or Arnava alone, as item 435 says it is written. README's banner is the wordmark, and the line under it says that the project is being renamed.
+- **What changes:** item 436 no longer keeps the name out of the repository.
+- **What does not change:** item 432. The rename of the files, the identifiers and the repository's address waits for a trademark lawyer's answer and your word, and nobody renames anything piecemeal. Until then the records and the code use the names the tree has. A search does not hold a name; only a filed application does.
+- **Done on GitHub on your instruction the same day, by the Founder session:** the repository's description is "Arnava OS". Its topics and the project board's title are unchanged.
+- **Where it is written:** this sheet, with a note in item 436's row; the requirements README's list of items without rows; and the wordmark's own record in `docs/engineering/SOURCE_PROVENANCE.md`.
