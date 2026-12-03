@@ -38,7 +38,6 @@ use core::fmt;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use origin_abi::{Error, Handle};
-use origin_boot_info::{Framebuffer, MemoryRegion};
 use origin_frame::display::{DisplayMemory, NoDisplay};
 use origin_frame::objref::ObjectRef;
 use origin_frame::once::SetOnce;
@@ -65,7 +64,8 @@ static HOLDER: SpinLock<Option<Holder>> = SpinLock::new(None);
 static STRANDED: SpinLock<Option<Stranded>> = SpinLock::new(None);
 /// Whether [`STRANDED`] holds one, or held one that is being asked about: what the reaper reads.
 static WAITING: AtomicBool = AtomicBool::new(false);
-/// The display's boot proof failed ([`withhold`]).
+/// The display's boot proof failed ([`withhold`]). `SeqCst` with [`OPEN`], as a lender opens its loan and
+/// then reads this, and [`withhold`] writes this and then looks for a loan to close.
 static WITHHELD: AtomicBool = AtomicBool::new(false);
 
 /// The process that has the display. Its address space is held besides it, so that a mapping of the
@@ -100,7 +100,7 @@ impl Loan {
     /// Closes it. Of any number of callers at once, one succeeds, and that one gives the screen
     /// back to the console.
     fn close(self) -> bool {
-        OPEN.compare_exchange(self.0, 0, Ordering::AcqRel, Ordering::Acquire)
+        OPEN.compare_exchange(self.0, 0, Ordering::SeqCst, Ordering::SeqCst)
             .is_ok()
     }
 }
@@ -115,7 +115,7 @@ pub(crate) enum NotLent {
     /// Another process holds it or may still reach it, or the console keeps it.
     Refused(Refused),
     /// The console was still drawing after [`PATIENCE_SECONDS`]. It goes on where it was; what was
-    /// printed meanwhile is on the UART alone.
+    /// printed meanwhile, and what the screen had not shown by then, can be on the UART alone.
     Drawing,
     /// The process has no room for the handle, or the kernel no memory for the object.
     Failed(Error),
@@ -143,10 +143,10 @@ impl fmt::Display for NotLent {
 /// ever this late.
 const PATIENCE_SECONDS: u64 = 1;
 
-/// The console has found a framebuffer it can use, and takes what of it can be lent. Called once, by
-/// the boot processor.
-pub(crate) fn found(framebuffer: &Framebuffer, regions: &[MemoryRegion]) {
-    let _ = DISPLAY.set(origin_frame::display::take(framebuffer, regions));
+/// The console has found that it can use the loader's framebuffer, and the kernel takes what of it can
+/// be lent. Called once, by the boot processor.
+pub(crate) fn found() {
+    let _ = DISPLAY.set(origin_frame::display::take());
 }
 
 /// The display's memory, if there is one to lend.
@@ -196,7 +196,12 @@ pub(crate) fn lend_display(process: &ObjectRef<Process>, out: &Console) -> Resul
         space,
     };
     without_interrupts(|| *HOLDER.lock() = Some(holder));
-    OPEN.store(loan.0, Ordering::Release);
+    OPEN.store(loan.0, Ordering::SeqCst);
+    if WITHHELD.load(Ordering::SeqCst) {
+        // Since this hand-over began, when there was no loan yet to take back.
+        take_back(loan, "was to have it, and it is lent to nobody now");
+        return Err(NotLent::Refused(Refused::Kept));
+    }
     // A process that has ended, or is ending, takes no handle: its table was closed. If it takes
     // this one, its table was open after the loan was, so its end finds the loan ([`ended`]).
     process
@@ -213,7 +218,9 @@ pub(crate) fn closed(loan: Loan) {
 }
 
 /// Process `id` has ended, its last thread reaped: if it held the display, the screen goes back.
-/// Called before `TERMINATED` is raised, so whoever sees that sees the display free.
+/// Called before `TERMINATED` is raised, so whoever sees that sees that this process no longer has it:
+/// the screen is the console's again, or a processor may still reach it, or another flow, which took
+/// it back first, is still giving it to the console.
 pub(crate) fn ended(id: u64) {
     if OPEN.load(Ordering::Acquire) == 0 {
         return;
@@ -226,7 +233,8 @@ pub(crate) fn ended(id: u64) {
 }
 
 /// The kernel takes the display back from whoever holds it: the holder goes on, and its next touch
-/// of the screen faults. `false` if nobody held it.
+/// of the screen faults. `false` if nobody held it: one that a lender is still handing over is held
+/// by nobody yet.
 pub(crate) fn recall() -> bool {
     held().is_some_and(|(loan, _)| take_back(loan, "was told to give it back"))
 }
@@ -258,8 +266,8 @@ fn take_back(loan: Loan, did: &str) -> bool {
             let _ = LENDING.strand();
             // Said before anybody can ask again and say that it is over.
             say(format_args!(
-                "process {process} {did}, but CPU {} did not answer and may still reach the screen: nobody has it until none can",
-                unreached.cpu()
+                "process {process} {did}, but {}",
+                StillReached(unreached)
             ));
             strand(Stranded {
                 process,
@@ -269,6 +277,23 @@ fn take_back(loan: Loan, did: &str) -> bool {
         }
     }
     true
+}
+
+/// Why nobody has the screen, in words.
+struct StillReached(Unreached);
+
+impl fmt::Display for StillReached {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0.cpu() {
+            Some(cpu) => write!(
+                f,
+                "CPU {cpu} did not answer and may still reach the screen: nobody has it until none can"
+            ),
+            None => f.write_str(
+                "its page tables are not what the kernel's records say: nobody has the screen in this boot",
+            ),
+        }
+    }
 }
 
 /// How the line ends that begins a screen of the console's: xtask compares the screen from there.
@@ -300,9 +325,11 @@ fn strand(stranded: Stranded) {
 
 /// If a processor may still reach the display through its last holder's space, asks whether that has
 /// passed, and if so gives the screen to the console. Called wherever threads are reaped, which every
-/// processor's idle flow does, so it costs one read while there is nothing to ask. It never waits for
-/// the processor it waits on: it asks only once that one has answered something since, or has left the
-/// space (`UserSpace::ask_again`). Nobody else asks meanwhile.
+/// processor's idle flow does, so it costs one read while there is nothing to ask. While there is, each
+/// such place takes [`STRANDED`]'s lock and looks, and asks only once that processor has answered
+/// something since, or has left the space (`UserSpace::ask_again`). Whoever finds that pays for the one
+/// shootdown, which can stall in its turn, and for the start of the console's screen. Nobody else asks
+/// meanwhile.
 pub(crate) fn retry() {
     if !WAITING.load(Ordering::Relaxed) {
         return;
@@ -328,7 +355,7 @@ pub(crate) fn retry() {
 /// The display's boot proof failed: it is lent to nobody in this boot (ADR-0013 R2).
 pub(crate) fn withhold() {
     // First, so that whoever is taking it back still, or asks again later, keeps it for the console.
-    WITHHELD.store(true, Ordering::Release);
+    WITHHELD.store(true, Ordering::SeqCst);
     let _ = recall();
     let _ = LENDING.keep();
 }

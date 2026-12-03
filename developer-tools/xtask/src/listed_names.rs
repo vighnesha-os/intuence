@@ -131,6 +131,19 @@ const LEND_DISPLAY_FILES: &[(&str, &str)] = &[
     ),
 ];
 
+/// The kernel file that may name the framework's `map_display`, which puts the screen into a process's
+/// space, and why. Whoever calls it says whether the display is still lent to that process, so it is one
+/// file that does, with the loan it has ([`LEND_DISPLAY_FILES`] holds who makes one).
+const MAP_DISPLAY_FILES: &[(&str, &str)] = &[(
+    "framekernel/src/memory_object.rs",
+    "`memory_map` of the display's object, which asks whether its loan is open",
+)];
+
+/// Whether `tokens` name `map_display`: the identifier anywhere, since nothing else has it.
+fn names_map_display(tokens: &[Token<'_>]) -> bool {
+    tokens.iter().any(|token| token.is_ident("map_display"))
+}
+
 /// Whether `tokens` name `lend_display`: the identifier anywhere, since nothing else has it.
 fn names_lend_display(tokens: &[Token<'_>]) -> bool {
     tokens.iter().any(|token| token.is_ident("lend_display"))
@@ -297,6 +310,12 @@ pub(crate) fn gate() -> Result {
         names_lend_display,
     ));
     found.extend(problems(
+        "`map_display`, which puts the screen into a process's space whoever has it (ADR-0021 G1)",
+        &kernel,
+        MAP_DISPLAY_FILES,
+        names_map_display,
+    ));
+    found.extend(problems(
         "`origin_abi::syscall`, the private call numbers (CLAUDE.md §42; ADR-0011 L3)",
         &ring3,
         CALL_NUMBER_FILES,
@@ -310,12 +329,13 @@ pub(crate) fn gate() -> Result {
         ));
     }
     println!(
-        "xtask: names gate: the proof-process constructors are named in {} kernel files, each listed with its reason, and in none of the other {}; the framework's raw `write_frame` in {}, listed, and in no other; its `cpu::thread_exit` in {}, listed, and in no other; `lend_display` in {}, listed, and in no other; the call numbers in {} ring-3 file, listed, and in none of the other {}",
+        "xtask: names gate: the proof-process constructors are named in {} kernel files, each listed with its reason, and in none of the other {}; the framework's raw `write_frame` in {}, listed, and in no other; its `cpu::thread_exit` in {}, listed, and in no other; `lend_display` in {} and the framework's `map_display` in {}, listed, and in no other; the call numbers in {} ring-3 file, listed, and in none of the other {}",
         PROOF_PROCESS_FILES.len(),
         kernel.len() - PROOF_PROCESS_FILES.len(),
         RAW_WRITE_FILES.len(),
         THREAD_EXIT_FILES.len(),
         LEND_DISPLAY_FILES.len(),
+        MAP_DISPLAY_FILES.len(),
         CALL_NUMBER_FILES.len(),
         ring3.len() - CALL_NUMBER_FILES.len()
     );

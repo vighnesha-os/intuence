@@ -16,10 +16,12 @@
 //!   pause, which takes the console's lock again and again. The third panics at the moment the boot
 //!   processor does: one of the two reports is made, and the other's processor says nothing.
 //! - **Five:** two processors never answer: each is in the handler of an NMI for good, where it takes no
-//!   other (`origin_frame::stop::deaf`). Another prints without pause. The boot processor panics, waits
-//!   for the two its tenth of a second and no longer, names them, and reports.
+//!   other (`origin_frame::stop::deaf`). A third is in one too, and panics there once the boot processor
+//!   has the claim: only that stops it. The last prints without pause. The boot processor panics, waits
+//!   for the two its tenth of a second and no longer, names them and the one that failed too, and reports.
 //! - **Two:** the second processor panics with a message whose own code overflows its stack: an exception
-//!   inside the report. The report ends where it was, and neither a second one nor another stop follows.
+//!   inside the report. The report ends where it was, with the line that says so, and neither a second
+//!   one nor another stop follows.
 //!   Here it is the boot processor that is stopped.
 //! - **One or four:** a program is lent the display and draws on all of it, again and again, on the second
 //!   processor where there is one. A kernel thread halts the third, with interrupts off: it answers only
@@ -96,25 +98,24 @@ pub(crate) fn run(com1: &mut Console, online: &crate::smp::Online, tsc_hz: u64) 
         wait_for_the_moment();
         panic!("panic boot: on purpose");
     }
-    if let (Some(second), Some(third), Some(_), Some(fifth)) = (second, third, fourth, fifth) {
+    if let (Some(second), Some(third), Some(fourth), Some(fifth)) = (second, third, fourth, fifth) {
         start(com1, second, prints, &printing, tsc_hz);
         // Last: from here a shootdown of the kernel's would not be answered.
-        for cpu in [third, fifth] {
-            start(
-                com1,
-                cpu,
-                never_answers,
-                &|| deaf::is_inside(cpu.get()),
-                tsc_hz,
-            );
+        for (cpu, entry) in [
+            (third, never_answers as extern "sysv64" fn(u64) -> !),
+            (fifth, never_answers),
+            (fourth, fails_in_an_nmi),
+        ] {
+            start(com1, cpu, entry, &|| deaf::is_inside(cpu.get()), tsc_hz);
         }
         let _ = writeln!(
             com1,
-            "{LINE} (TASKS item 242): the console has the screen; CPU {} of {} prints without pause; CPU {} and CPU {} never answer; the boot processor panics",
+            "{LINE} (TASKS item 242): the console has the screen; CPU {} of {} prints without pause; CPU {} and CPU {} never answer; CPU {} panics in an NMI's handler; the boot processor panics",
             second.get(),
             cpus.len(),
             third.get(),
-            fifth.get()
+            fifth.get(),
+            fourth.get()
         );
         panic!("panic boot: on purpose");
     }
@@ -230,7 +231,12 @@ fn printing() -> bool {
 
 /// The thread that takes processor `cpu` out of reach of every NMI.
 extern "sysv64" fn never_answers(cpu: u64) -> ! {
-    cpu::without_interrupts_here(|here| deaf::stay(here, cpu as usize))
+    cpu::without_interrupts_here(|here| deaf::stay(here, cpu as usize, false))
+}
+
+/// The thread that takes processor `cpu` out of their reach, and panics there once another has the claim.
+extern "sysv64" fn fails_in_an_nmi(cpu: u64) -> ! {
+    cpu::without_interrupts_here(|here| deaf::stay(here, cpu as usize, true))
 }
 
 /// A message that overflows the stack once its first line is out.

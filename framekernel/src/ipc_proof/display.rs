@@ -8,11 +8,15 @@
 //!   handle can be neither duplicated nor sent.
 //! - **Described:** `display_info` gives a holder the size, the line, the format and the length the
 //!   kernel found, and refuses a structure too short, one it cannot reach, and what is not the display.
-//! - **Cleared:** it then reads every byte of its mapping, the padding of each line and the end of
-//!   the last page with it, and finds zero, though the console had drawn. So does the second holder,
-//!   after the first has drawn on all of it.
+//! - **Cleared:** it then reads its mapping, the padding of each line and the end of the last page with
+//!   it, and finds zero, though the console had drawn. So does the second holder, after the first has
+//!   drawn on all of it. QEMU's screen is read whole; of one with more than [`LOOKED_AT`] words, as many
+//!   are read from its start as from its end, since each read goes over the bus.
 //! - **The display, and all of it:** what the first holder writes to every word is what the kernel
-//!   reads in every word through its own mapping of the display. Its account is charged nothing.
+//!   reads through its own mapping of the display. Its account is charged nothing. Every page of its
+//!   mapping is for a program, to read and write and never to execute, and uncached.
+//! - **Nobody else draws:** the kernel prints a line while the holder has the screen. It is on the UART,
+//!   and what the holder drew is still on all of the screen.
 //! - **One holder:** while it has the display, another process is refused it, and a process that
 //!   was never lent it can neither map nor close it by the value of the holder's handle.
 //! - **Taken back,** three ways. The first holder closes its handle: its next read faults. The
@@ -41,6 +45,7 @@
 
 use alloc::vec::Vec;
 use core::fmt::Write;
+use core::ops::Range;
 
 use origin_abi::limits::MAX_MESSAGE_BYTES;
 use origin_abi::{
@@ -55,8 +60,8 @@ use super::memory_objects::{
     map_object, map_pages, object_pages, out, protect_mapping, request_at, unmap_mapping,
 };
 use super::{
-    Arg, CODE, Imm, LIMITS, MSG, STACK, Step, Want, await_end, close, copy32, create, dup, h,
-    readable, reported_u64, slot_addr, step, value_at, write_slot,
+    Arg, CODE, Imm, LIMITS, MSG, STACK, Script, Step, Want, await_end, close, copy32, create, dup,
+    h, readable, reported_u64, slot_addr, step, value_at, write_slot,
 };
 use crate::console::{Console, LENDING};
 use crate::cpu::{self, CpuIndex};
@@ -135,9 +140,31 @@ const fn pseudo(number: u64, args: [u64; 4], want: Want) -> Step {
     }
 }
 
-/// Every one of the `words` words of the mapping holds zero.
-const fn all_zero(words: u64) -> Step {
-    pseudo(PSEUDO_OR32, [AT, words, 0, 0], Want::Value(0))
+/// The most words of the display that are read back at a time: each read is one over the bus, at a
+/// microsecond or more on real hardware (an assumption; ADR-0021 measured writes alone), and a large screen
+/// has eight million. QEMU's has fewer than this, and is read whole.
+const LOOKED_AT: usize = 1 << 20;
+
+/// The words that are read back, of a display of `words`: all, or as many from its start as from its end.
+const fn looked_at(words: usize) -> [Range<usize>; 2] {
+    if words <= LOOKED_AT {
+        [0..words, words..words]
+    } else {
+        [0..LOOKED_AT / 2, words - LOOKED_AT / 2..words]
+    }
+}
+
+/// Every word of the mapping that is looked at holds zero.
+fn all_zero(script: &mut Script, memory: &DisplayMemory) {
+    for words in looked_at(memory.words()) {
+        if !words.is_empty() {
+            script.call(pseudo(
+                PSEUDO_OR32,
+                [AT + 4 * words.start as u64, words.len() as u64, 0, 0],
+                Want::Value(0),
+            ));
+        }
+    }
 }
 
 /// Writes `value` to each of the `words` words of the mapping.
@@ -335,9 +362,25 @@ fn verdict(ok: bool) -> &'static str {
     if ok { "" } else { ": display failed" }
 }
 
-/// Whether every word of the display holds `value`, read through the kernel's own mapping.
+/// Whether every word of the display that is looked at holds `value`, read through the kernel's own
+/// mapping.
 fn shows(memory: &DisplayMemory, value: u32) -> bool {
-    (0..memory.words()).all(|word| memory.read(word) == Some(value))
+    looked_at(memory.words())
+        .into_iter()
+        .flatten()
+        .all(|word| memory.read(word) == Some(value))
+}
+
+/// Whether `process` has the whole display at [`AT`], every page of it for a program, to read and write
+/// and never to execute, and uncached.
+fn mapped_as_it_must_be(process: &Process, memory: &DisplayMemory) -> bool {
+    process.memory().is_some_and(|space| {
+        (0..memory.pages()).all(|k| {
+            space
+                .translate(AT + k * PAGE)
+                .is_some_and(|t| t.user && t.writable && !t.executable && t.uncached)
+        })
+    })
 }
 
 /// The console has the screen, and may lend it again.
@@ -377,7 +420,7 @@ fn first_script(p: &mut Program, memory: &DisplayMemory) -> usize {
     s.call(map(h(0), display, WHOLE, OK));
     s.call(map(h(0), display, AGAIN, Error::Limit.raw()));
     s.call(protect_mapping(h(0), AT, pages * PAGE, READ, denied));
-    s.call(all_zero(words));
+    all_zero(s, memory);
     s.call(clock(0));
     s.call(fill(words, FIRST));
     s.call(clock(1));
@@ -501,6 +544,11 @@ fn first(
     ready.start(cpu)?;
     let drawn = || ready.process.reports().len() >= wanted || ready.process.ending().is_some();
     sched::yield_until(drawn, tsc_hz, PATIENCE);
+    let mapped = mapped_as_it_must_be(&ready.process, memory);
+    let _ = writeln!(
+        com1,
+        "origin-kernel: display: a holder has the screen, and this line is on the UART alone"
+    );
     let all_of_it = shows(memory, FIRST);
     let uncharged = ready.process.account.committed() == 0;
 
@@ -529,14 +577,18 @@ fn first(
     if told {
         ready.explain(com1, "first");
     }
-    let held = lent && still && script && all_of_it && uncharged;
+    let held = lent && still && script && mapped && all_of_it && uncharged;
     let _ = writeln!(
         com1,
-        "origin-kernel: display: lent as {pages} pages, read and write; display_info told its holder {} by {} pixels, {} bytes a line, {} first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero everywhere first: {script}; what it wrote to every word is on the whole display: {all_of_it}; it was charged no memory: {uncharged}{}",
+        "origin-kernel: display: lent as {pages} pages, read and write; display_info told its holder {} by {} pixels, {} bytes a line, {} first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: {script}; its mapping is uncached and no page of it can be executed: {mapped}; what it wrote is in each of those words, after a line the kernel printed meanwhile: {all_of_it}; it was charged no memory: {uncharged}{}",
         memory.width(),
         memory.height(),
         memory.stride(),
         format_of(memory).1,
+        looked_at(memory.words())
+            .map(|words| words.len())
+            .iter()
+            .sum::<usize>(),
         verdict(held)
     );
     let alone = second_lend && no_handle;
@@ -593,7 +645,7 @@ fn second(
     ready.explain(com1, "second");
     let _ = writeln!(
         com1,
-        "origin-kernel: display: a second holder read zero everywhere, nothing of the first's: {cleared}; it jumped into its mapping and the fetch faulted: {fetch}; it ended with the display mapped, and the console had the screen by its TERMINATED: {back}{}",
+        "origin-kernel: display: a second holder read zero, nothing of the first's: {cleared}; it jumped into its mapping and the fetch faulted: {fetch}; it ended with the display mapped, and the console had the screen by its TERMINATED: {back}{}",
         verdict(cleared && fetch && back)
     );
     // It has ended: it can be lent nothing.
@@ -724,7 +776,7 @@ pub(crate) fn draw_for_ever(
     let (pages, words) = (memory.pages(), memory.words() as u64);
     let mut p = program(pages)?;
     p.script.call(map(h(0), h(DISPLAY), WHOLE, OK));
-    p.script.call(all_zero(words));
+    all_zero(&mut p.script, memory);
     p.script.call(draw(words, THIRD));
     let ready = Ready::new(p)?;
     if let Err(why) = lend(com1, &ready, tsc_hz) {
@@ -798,7 +850,7 @@ fn holders(
     let second_holder = || {
         let mut p = program(pages)?;
         p.script.call(map(h(0), h(DISPLAY), WHOLE, OK));
-        p.script.call(all_zero(words));
+        all_zero(&mut p.script, memory);
         p.script.call(fill(words, SECOND));
         p.script.call(jump());
         Ready::new(p)

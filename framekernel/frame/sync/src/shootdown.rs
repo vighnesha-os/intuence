@@ -230,6 +230,14 @@ impl Confirmation {
         self.unconfirmed.load(Ordering::Relaxed)
     }
 
+    /// Translations have left the tables, and no processor has been asked to drop them: as after a
+    /// stall, one flush of the whole space is owed, which the next change or
+    /// [`settle`](Self::settle) makes first. For one that takes many pages out a few at a time, none
+    /// of which holds memory to give back, and then asks once.
+    pub fn owe(&self) {
+        self.unconfirmed.store(true, Ordering::Relaxed);
+    }
+
     /// Before a change: if a shootdown stalled, runs `flush` (every translation of the space,
     /// on every processor in it), and clears the mark only if that completes.
     pub fn settle(
@@ -1629,6 +1637,34 @@ mod tests {
         fn lost(&mut self) {
             self.lost.append(&mut self.kept);
         }
+    }
+
+    /// Translations taken out without a request are owed one: the flush is made before the next change's
+    /// first round, or by whoever settles first, once.
+    #[test]
+    fn what_left_without_a_request_is_owed_a_flush() {
+        let confirmation = Confirmation::new();
+        let done = Completed {
+            processors: 1,
+            ticks: 5,
+        };
+        confirmation.owe();
+        confirmation.owe();
+        assert!(confirmation.is_unconfirmed());
+        let mut asked = Vec::new();
+        let mut pages = Pages::of(1);
+        let cost = confirmation.change(&mut pages, |request| {
+            asked.push(request);
+            Ok(done)
+        });
+        assert_eq!(cost.map(|c| c.shootdowns), Ok(2));
+        assert_eq!(asked, [Request::NonGlobal, page(0)]);
+        assert!(!confirmation.is_unconfirmed());
+        // Nothing is owed any more, until something leaves again.
+        assert_eq!(confirmation.settle(|| unreachable!("no flush")), Ok(None));
+        confirmation.owe();
+        assert_eq!(confirmation.settle(|| Ok(done)), Ok(Some(done)));
+        assert!(!confirmation.is_unconfirmed());
     }
 
     /// Runs `pages`' change on a space marked unconfirmed or not, with shootdowns that complete

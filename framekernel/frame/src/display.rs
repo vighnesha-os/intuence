@@ -1,8 +1,9 @@
 //! The display's memory, as the one thing of a device's that ring 3 may be given (ADR-0021 G1;
 //! ADR-0005 Amendment 12; TASKS item 239).
 //!
-//! [`DisplayMemory`] is made here only, once in a boot, and only from a framebuffer this module
-//! has checked against the firmware's report and the memory map. [`UserSpace::map_display`]
+//! [`DisplayMemory`] is made here only, once in a boot, and only from the framebuffer of the boot data
+//! the framework read and checked itself ([`crate::early::boot_data`]): a caller names none. This module
+//! checks it against the firmware's report and the memory map. [`UserSpace::map_display`]
 //! maps that type and nothing else. So the safe kernel above the framework can lend the
 //! display, and cannot give a process any other range of physical memory.
 //!
@@ -11,7 +12,7 @@
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use origin_boot_info::{Framebuffer, MemoryRegion, overlaps_ram};
+use origin_boot_info::overlaps_ram;
 use origin_paging::PAGE;
 use origin_paging::layout::{Lendable, lendable};
 pub use origin_paging::layout::{NotLendable, PixelOrder};
@@ -31,6 +32,8 @@ pub struct DisplayMemory {
 /// Why there is no display to lend.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoDisplay {
+    /// The boot data has not been read.
+    TooEarly,
     /// What the firmware reported cannot be lent.
     NotLendable(NotLendable),
     /// The memory map says one of its pages is RAM.
@@ -48,14 +51,13 @@ static TAKEN: AtomicBool = AtomicBool::new(false);
 ///
 /// # Errors
 ///
-/// [`NoDisplay`]. A framebuffer refused leaves it untaken.
-pub fn take(
-    framebuffer: &Framebuffer,
-    regions: &[MemoryRegion],
-) -> Result<DisplayMemory, NoDisplay> {
+/// [`NoDisplay`]. One that cannot be lent is refused each time: it is the same one.
+pub fn take() -> Result<DisplayMemory, NoDisplay> {
+    let boot = crate::early::boot_data().ok_or(NoDisplay::TooEarly)?;
+    let framebuffer = &boot.info().framebuffer;
     let found = lendable(framebuffer).map_err(NoDisplay::NotLendable)?;
     // Every page, not only the visible bytes: the rest of the last page is lent too.
-    if overlaps_ram(regions, found.phys, found.bytes) {
+    if overlaps_ram(boot.regions(), found.phys, found.bytes) {
         return Err(NoDisplay::OverlapsRam);
     }
     if framebuffer.virtual_base != found.virt {

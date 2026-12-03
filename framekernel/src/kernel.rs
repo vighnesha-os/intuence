@@ -2320,7 +2320,7 @@ fn panic(info: &PanicInfo) -> ! {
     // Nothing else runs on this processor from here to the halt, and nothing on any other: what is
     // printed below is the last thing said, whole, and what it is about stays as it was.
     cpu::without_interrupts(|| {
-        // A panic inside this report comes here again, and halts here.
+        // A panic inside this report comes here again, says that, and halts.
         crate::last_report::begin();
         report_panic(info);
         halt()

@@ -1023,7 +1023,7 @@ pub(crate) fn attach_framebuffer(out: &mut Console, info: &BootInfo, regions: &[
             let _ = SCREEN.set((screen, memory));
             screen.clear(&CURSOR, &mut memory);
             // The same pages as what the kernel may lend, if they can be (ADR-0021 G1 (d), G3).
-            crate::display::found(&framebuffer, regions);
+            crate::display::found();
             crumb!(b"8\r\n");
             let _ = writeln!(
                 out,

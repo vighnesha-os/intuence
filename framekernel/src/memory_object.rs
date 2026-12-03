@@ -261,13 +261,29 @@ pub(crate) fn seize(
     // No record: never mapped, unmapped by the holder, or the holder has ended, and its mappings are
     // in its space alone. The space says what is so.
     let record = without_interrupts(|| holder.mappings.lock().seize(|o| o.loan() == Some(loan)));
-    let gone = space.take_display(memory);
-    // Not if another call is making or changing it: that call removes it.
+    let gone = space.take_display(memory, crate::sched::let_others_run);
+    // Not if another call is making or changing it: that call removes it ([`unchanged`], [`map`]).
     if let Some((base, true)) = record {
         let object = without_interrupts(|| holder.mappings.lock().remove(base));
         drop(object);
     }
     gone
+}
+
+/// The change of `target`'s mapping at `base` was not made: it stays, and allows `allow`. Unless it is
+/// the display's, and the kernel took that back meanwhile: its pages are out of the tables, and the
+/// taker found its record busy and left it to this call ([`seize`]).
+fn unchanged(target: &Process, base: u64, allow: Allow) {
+    let loan = without_interrupts(|| {
+        let mut mappings = target.mappings.lock();
+        mappings.end(base, allow);
+        mappings.object(base).and_then(|o| o.loan())
+    });
+    if let Some(loan) = loan
+        && !loan.is_open()
+    {
+        forget(target, loan);
+    }
 }
 
 /// Removes the record of the mapping `loan` gave, whose pages have gone, unless another call is
@@ -414,7 +430,7 @@ pub(crate) fn unmap(
     let paid = match pay(caller, &space, pages) {
         Ok(paid) => paid,
         Err(e) => {
-            without_interrupts(|| target.mappings.lock().end(base, allow));
+            unchanged(target, base, allow);
             return Err(e);
         }
     };
@@ -433,7 +449,7 @@ pub(crate) fn unmap(
             // Not reached in this version: the space refuses only a range it cannot have,
             // before anything changes, and a mapping's range was checked when it was made.
             // Nothing changed, so the mapping stays.
-            without_interrupts(|| target.mappings.lock().end(base, allow));
+            unchanged(target, base, allow);
             return Err(match e {
                 ChangeError::Map(MapError::OutOfMemory) => Error::NoMemory,
                 _ => Error::InvalidArgs,

@@ -5025,17 +5025,19 @@ fn memory_markers() -> Vec<String> {
 fn display_markers(elsewhere: bool) -> Vec<String> {
     let back = |how: &str| format!("{how}; {SCREEN_AGAIN}");
     vec![
+        "origin-kernel: display: a holder has the screen, and this line is on the UART alone".into(),
         "origin-kernel: display: process ".into(),
         back(" closed its handle"),
         format!(
-            "origin-kernel: display: lent as {} pages, read and write; display_info told its holder 1280 by 800 pixels, 5120 bytes a line, blue first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero everywhere first: true; what it wrote to every word is on the whole display: true; it was charged no memory: true",
-            1280 * 800 * 4 / 4096
+            "origin-kernel: display: lent as {} pages, read and write; display_info told its holder 1280 by 800 pixels, 5120 bytes a line, blue first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: true; its mapping is uncached and no page of it can be executed: true; what it wrote is in each of those words, after a line the kernel printed meanwhile: true; it was charged no memory: true",
+            1280 * 800 * 4 / 4096,
+            1280 * 800
         ),
         "origin-kernel: display: while it was lent another process was refused it: true; a process without the handle could neither map nor close it: true".into(),
         "origin-kernel: display: its holder closed the handle, its next read faulted and the console had the screen: true".into(),
         "origin-kernel: display: 4000 KiB handed over, cleared, in ".into(),
         back(" ended"),
-        "origin-kernel: display: a second holder read zero everywhere, nothing of the first's: true; it jumped into its mapping and the fetch faulted: true; it ended with the display mapped, and the console had the screen by its TERMINATED: true".into(),
+        "origin-kernel: display: a second holder read zero, nothing of the first's: true; it jumped into its mapping and the fetch faulted: true; it ended with the display mapped, and the console had the screen by its TERMINATED: true".into(),
         "origin-kernel: display: a process that has ended is not lent it, and the console keeps the screen: true".into(),
         back(" closed its handle"),
         "origin-kernel: display: a holder unmapped it, mapped an object of its own in its place and closed its handle: the object stayed: true; the console had the screen: true".into(),

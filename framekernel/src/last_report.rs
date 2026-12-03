@@ -11,8 +11,9 @@
 //!   that is in a section of the console's ends it first, so its lock is free and its queues are whole.
 //! - **One is made in a boot.** Of two processors that fail at the same moment, one makes its report.
 //!   The other halts at once and says nothing: what it failed on is lost, and the one report is whole.
-//! - **A report that fails in its turn** ends there: the processor halts, with what it had said. There is
-//!   no second report and no second stop.
+//!   Its processor is named, if it had failed before the stop reached it.
+//! - **A report that fails in its turn** ends there, with what it had said and one line that says so
+//!   ([`FAILED`]). There is no second report and no second stop, and if that line fails, nothing more.
 //! - **Before the other processors are up,** and while they start: one that has not come online is not
 //!   asked, and halts where it would come online.
 //! - **A processor that does not stop** in that time is named by its number, and the report is made all
@@ -34,10 +35,14 @@ use crate::cpu::without_interrupts_here;
 /// interrupted.
 pub(crate) fn begin() {
     use fmt::Write as _;
-    let (stopped, taken) =
-        without_interrupts_here(|here| console::stop_for_report(stop::claim(here)));
-    let others = Others(stopped);
     let mut out = Console::urgent();
+    let Ok((stopped, taken)) =
+        without_interrupts_here(|here| stop::claim(here).map(console::stop_for_report))
+    else {
+        let _ = out.write_str(FAILED);
+        crate::cpu::halt()
+    };
+    let others = Others(stopped);
     let _ = if taken {
         writeln!(
             out,
@@ -48,24 +53,35 @@ pub(crate) fn begin() {
     };
 }
 
+/// What ends a report that failed in its turn.
+const FAILED: &str = "origin-kernel: this report failed in its turn, and ends here\n";
+
 /// What became of the other processors, in words.
 struct Others(Option<Stopped>);
+
+/// `cpus` by their numbers, after `what`; nothing if there are none.
+fn name(f: &mut fmt::Formatter<'_>, what: &str, cpus: impl Iterator<Item = usize>) -> fmt::Result {
+    for (k, cpu) in cpus.enumerate() {
+        write!(f, "{} CPU {cpu}", if k == 0 { what } else { "," })?;
+    }
+    Ok(())
+}
 
 impl fmt::Display for Others {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
-            Some(Stopped { asked, silent: 0 }) => write!(f, "{asked} other processors stopped"),
+            None => return f.write_str("this processor cannot stop any other yet"),
+            Some(Stopped { asked, silent: 0 }) => {
+                write!(f, "{asked} other processors stopped")?;
+            }
             Some(Stopped { asked, silent }) => {
                 write!(
                     f,
                     "{silent} of {asked} other processors did not answer and may still run"
                 )?;
-                for (k, cpu) in stop::silent().enumerate() {
-                    write!(f, "{} CPU {cpu}", if k == 0 { ":" } else { "," })?;
-                }
-                Ok(())
+                name(f, ":", stop::silent())?;
             }
-            None => f.write_str("this processor cannot stop any other yet"),
         }
+        name(f, "; failed too, unreported:", stop::failed())
     }
 }

@@ -32,8 +32,9 @@ pub const THREAD_RIGHTS: Rights = match Rights::from_bits(0x170) { Some(value) =
 pub const MEMORY_OBJECT_RIGHTS: Rights = match Rights::from_bits(0x37) { Some(value) => value, None => Rights::NONE };
 
 /// The rights of a handle to the display (ADR-0021 G1; ADR-0005 Amendment 12): it can be mapped,
-/// as memory_map says, and neither duplicated nor sent. The kernel makes every such handle, one at
-/// a time; no call makes one.
+/// as memory_map says, and neither duplicated nor sent. The kernel makes every such handle; no call
+/// makes one. At most one of them maps anything at a time: one whose display the kernel took back maps
+/// nothing more, and stays until it is closed.
 pub const DISPLAY_RIGHTS: Rights = match Rights::from_bits(0x4) { Some(value) => value, None => Rights::NONE };
 
 /// The rights of a new event (ADR-0005 C6; Amendment 7, F6).

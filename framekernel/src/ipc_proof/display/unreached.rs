@@ -49,12 +49,7 @@ static LEAVE: AtomicBool = AtomicBool::new(false);
 /// The thread that goes into [`SPACE`] and answers nothing until [`LEAVE`].
 extern "sysv64" fn stays_away(_: u64) -> ! {
     if let Some(space) = cpu::without_interrupts(|| SPACE.lock().take()) {
-        space.within(|| {
-            INSIDE.store(true, Ordering::Release);
-            while !LEAVE.load(Ordering::Acquire) {
-                core::hint::spin_loop();
-            }
-        });
+        space.stay_inside(&INSIDE, &LEAVE);
     }
     sched::finish(|| INSIDE.store(false, Ordering::Release))
 }
@@ -150,7 +145,7 @@ fn unmapped(
     let mut p = program(memory.pages())?;
     let s = &mut p.script;
     s.call(map(h(0), h(DISPLAY), WHOLE, OK));
-    s.call(all_zero(memory.words() as u64));
+    all_zero(s, memory);
     let mapped = s.reported();
     s.call(readable(h(KERNEL)));
     s.call(unmap_mapping(

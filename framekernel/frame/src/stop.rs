@@ -25,8 +25,9 @@
 //!   is online and then reads the claim; the asker stores the claim and then reads who is online.
 //!   All four are `SeqCst`, so at least one of the two sees the other.
 //! - **One claim a boot.** Two processors that fail at the same moment would otherwise stop each
-//!   other, and leave no report at all: the second halts, and has no report. So does the processor that
-//!   has the claim, if its report fails in its turn: there is no second report and no second stop.
+//!   other, and leave no report at all: the second halts, has no report, and can be named ([`failed`]). So
+//!   does the processor that has the claim, if its report fails in its turn: it is told so once
+//!   ([`ReportFailed`]), to say it, and there is no second report and no second stop.
 //! - **What it does not reach.** Devices: a command a driver had already handed to the disk's
 //!   controller still completes; what a stopped processor had not handed over yet is never sent. And a
 //!   processor that takes no NMI for as long as it is in firmware (SMM), or is still in the handler of an
@@ -41,12 +42,14 @@
 use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 
 /// What the stop knows of one processor: it never came online; it runs; it is in a section a stop lets
-/// end; it stopped; or it did not answer in time, which stays so whatever it does later.
+/// end; it stopped; it did not answer in time, which stays so whatever it does later; or it failed itself
+/// once another had the claim, and stopped for that.
 const NEVER: u8 = 0;
 const RUNNING: u8 = 1;
 const SECTION: u8 = 2;
 const STOPPED: u8 = 3;
 const SILENT: u8 = 4;
+const FAILED: u8 = 5;
 
 /// One processor's word. Only the processor itself changes it, but for [`Self::give_up`].
 #[derive(Debug)]
@@ -93,6 +96,11 @@ impl Word {
         let _ = self.step(RUNNING, STOPPED) || self.step(SECTION, STOPPED);
     }
 
+    /// It failed, has no report, and does nothing more.
+    fn fail(&self) {
+        let _ = self.step(RUNNING, FAILED) || self.step(SECTION, FAILED);
+    }
+
     /// It did not answer in time. `false` if it has, by now.
     fn give_up(&self) -> bool {
         self.step(RUNNING, SILENT) || self.step(SECTION, SILENT)
@@ -102,8 +110,16 @@ impl Word {
         matches!(self.0.load(Ordering::SeqCst), RUNNING | SECTION)
     }
 
+    fn came_online(&self) -> bool {
+        self.0.load(Ordering::SeqCst) != NEVER
+    }
+
     fn silent(&self) -> bool {
         self.0.load(Ordering::SeqCst) == SILENT
+    }
+
+    fn failed(&self) -> bool {
+        self.0.load(Ordering::SeqCst) == FAILED
     }
 }
 
@@ -117,20 +133,37 @@ fn word_of(me: Option<usize>) -> usize {
     me.map_or(SOMEBODY, |index| index + 1)
 }
 
-/// Takes the claim in `claimed` for processor `me`, if nobody has it: not another processor, and not
-/// this one, since earlier in the same failure.
-fn claim_for(claimed: &AtomicUsize, me: Option<usize>) -> bool {
-    claimed
-        .compare_exchange(NOBODY, word_of(me), Ordering::SeqCst, Ordering::SeqCst)
-        .is_ok()
+/// What became of an attempt at the claim.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Attempt {
+    /// This processor has it now.
+    Got,
+    /// It had it already, since earlier in the same failure: its report failed.
+    Again,
+    /// Another has it, or one that cannot be told from any other.
+    Lost,
+}
+
+/// Takes the claim in `claimed` for processor `me`, if nobody has it.
+fn claim_for(claimed: &AtomicUsize, me: Option<usize>) -> Attempt {
+    match claimed.compare_exchange(NOBODY, word_of(me), Ordering::SeqCst, Ordering::SeqCst) {
+        Ok(_) => Attempt::Got,
+        Err(by) if me.is_some() && by == word_of(me) => Attempt::Again,
+        Err(_) => Attempt::Lost,
+    }
 }
 
 /// Whether an NMI that processor `taken_by` took, if its stack told which that is, is the last thing
 /// it does, with `claimed` in the claim's word: not before there is a claim, not for the processor that
 /// has it, whose report an NMI from elsewhere must not cut short, and not inside a section, whose end
-/// asks this again.
+/// asks the same ([`ends`]). One that cannot be told from any other has sent none: this is from elsewhere.
 fn stops(claimed: usize, taken_by: Option<usize>, in_section: bool) -> bool {
-    claimed != NOBODY && claimed != word_of(taken_by) && !in_section
+    claimed != SOMEBODY && claimed != NOBODY && claimed != word_of(taken_by) && !in_section
+}
+
+/// Whether the end of a section is the last thing processor `me` does: once any other has the claim.
+fn ends(claimed: usize, me: usize) -> bool {
+    claimed != NOBODY && claimed != word_of(Some(me))
 }
 
 /// The TSC rate to assume before the clock has measured one (`monotonic::tsc_hz` is then 1).
@@ -158,7 +191,8 @@ pub(crate) trait Machine {
 /// What became of the other processors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stopped {
-    /// The processors asked: every one that came online, but the asker.
+    /// The processors that had come online, but for the asker: each was asked, unless it had stopped
+    /// of its own by then.
     pub asked: usize,
     /// How many of them did not answer in time, and may still be running ([`silent`] names them).
     pub silent: usize,
@@ -175,10 +209,13 @@ pub(crate) fn ask(machine: &impl Machine, me: usize, patience: u64) -> Stopped {
             .map_while(|index| Some((index, machine.word(index)?)))
             .filter(move |(index, _)| *index != me)
     };
-    // Each is asked once, whatever its word says by the time the next is asked.
+    // Each is asked once, whatever its word says by the time the next is asked. One that failed itself
+    // since the claim, and stopped for that, is counted and not asked.
     let mut asked = 0;
-    for (index, _) in others().filter(|(_, word)| word.runs()) {
-        machine.send(index);
+    for (index, word) in others().filter(|(_, word)| word.came_online()) {
+        if word.runs() {
+            machine.send(index);
+        }
         asked += 1;
     }
     let start = machine.now();
@@ -213,14 +250,16 @@ pub(crate) static WORDS: crate::percpu::PerCpu<Word> =
 
 #[cfg(target_os = "none")]
 mod machine {
-    use core::sync::atomic::{AtomicUsize, Ordering};
+    use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    use super::{Machine, NOBODY, Stopped, WORDS, Word};
+    use super::{Attempt, Machine, NOBODY, Stopped, WORDS, Word};
     use crate::cpu::{self, CpuIndex};
     use crate::timer::NmiSender;
 
     /// Who has the claim. Once somebody does, every NMI another processor takes is its last.
     static CLAIMED: AtomicUsize = AtomicUsize::new(NOBODY);
+    /// The report of the processor that has it failed, and it was told.
+    static TOLD: AtomicBool = AtomicBool::new(false);
 
     struct Nmis<'a>(NmiSender<'a>);
 
@@ -256,12 +295,21 @@ mod machine {
     #[derive(Debug)]
     pub struct Claim<'a>(Option<(NmiSender<'a>, usize)>);
 
+    /// The report of the processor that has the claim failed in its turn. It may say so, and halts.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct ReportFailed;
+
     /// Takes the boot's one claim for this processor. From any context; `here` keeps the caller on
     /// its processor.
     ///
-    /// It returns to one caller in a boot. Any other, on another processor or on the same one once its
-    /// report has failed, halts here, and answers the stop if it has one to answer.
-    pub fn claim(here: crate::trap::Here<'_>) -> Claim<'_> {
+    /// It succeeds for one caller in a boot. On any other processor it halts here, and answers the stop
+    /// if that processor has one to answer.
+    ///
+    /// # Errors
+    ///
+    /// [`ReportFailed`], once in a boot: this processor has the claim already. The next time it halts
+    /// here, so a caller that fails again in saying so goes no further.
+    pub fn claim(here: crate::trap::Here<'_>) -> Result<Claim<'_>, ReportFailed> {
         // By the APIC's ID, not through GS. Without an index of its own it would stop itself.
         let me = NmiSender::here(here).and_then(|sender| {
             let index = (0..cpu::count()).find(|&index| {
@@ -269,11 +317,15 @@ mod machine {
             })?;
             Some((sender, index))
         });
-        if super::claim_for(&CLAIMED, me.as_ref().map(|(_, index)| *index)) {
-            return Claim(me);
-        }
-        if let Some(word) = me.and_then(|(_, index)| WORDS.get(index)) {
-            word.stopped();
+        match super::claim_for(&CLAIMED, me.as_ref().map(|(_, index)| *index)) {
+            Attempt::Got => return Ok(Claim(me)),
+            Attempt::Again if !TOLD.swap(true, Ordering::SeqCst) => return Err(ReportFailed),
+            Attempt::Again => {}
+            Attempt::Lost => {
+                if let Some(word) = me.and_then(|(_, index)| WORDS.get(index)) {
+                    word.fail();
+                }
+            }
         }
         cpu::halt()
     }
@@ -294,11 +346,7 @@ mod machine {
         if let Some((word, me)) = word.zip(me) {
             word.leave();
             // An NMI taken inside changed nothing, and the claim was made before it was sent.
-            if super::stops(
-                CLAIMED.load(Ordering::SeqCst),
-                Some(me.index().get()),
-                false,
-            ) {
+            if super::ends(CLAIMED.load(Ordering::SeqCst), me.index().get()) {
                 word.stopped();
                 cpu::halt();
             }
@@ -310,6 +358,12 @@ mod machine {
     /// [`stop_others`](Claim::stop_others) has returned.
     pub fn silent() -> impl Iterator<Item = usize> {
         (0..cpu::count()).filter(|&index| WORDS.get(index).is_some_and(Word::silent))
+    }
+
+    /// The processors that failed themselves once another had the claim, by their indexes: no report is
+    /// made of that. Complete for those that did before [`stop_others`](Claim::stop_others) returned.
+    pub fn failed() -> impl Iterator<Item = usize> {
+        (0..cpu::count()).filter(|&index| WORDS.get(index).is_some_and(Word::failed))
     }
 
     impl Claim<'_> {
@@ -353,20 +407,25 @@ mod machine {
         }
     }
 
-    /// The panic boot's processors that never answer: each stays in the handler of an NMI it sent itself,
-    /// and the processor takes no further NMI until that handler returns. In no other build.
+    /// The panic boot's processors that answer no NMI: each stays in the handler of one it sent itself, and
+    /// the processor takes no further one until that handler returns. In no other build.
     #[cfg(origin_panic_boot)]
     pub mod deaf {
         use core::sync::atomic::{AtomicU64, Ordering};
 
+        use super::{CLAIMED, NOBODY};
         use crate::timer::NmiSender;
 
-        /// Who must stay in the handler of its next NMI, and who does: a bit for each index below 64.
+        /// Who must stay in the handler of its next NMI, who does, and who fails there once another
+        /// processor has the claim: a bit for each index below 64.
         static ASKED: AtomicU64 = AtomicU64::new(0);
         static INSIDE: AtomicU64 = AtomicU64::new(0);
+        static FAILS: AtomicU64 = AtomicU64::new(0);
 
-        /// Takes processor `cpu`, which the caller is on, out of reach for good.
-        pub fn stay(here: crate::trap::Here<'_>, cpu: usize) -> ! {
+        /// Takes processor `cpu`, which the caller is on, out of reach for good. If it `fails`, it panics
+        /// there as soon as another processor has the claim: that alone stops it.
+        pub fn stay(here: crate::trap::Here<'_>, cpu: usize, fails: bool) -> ! {
+            FAILS.fetch_or(u64::from(fails) << cpu, Ordering::SeqCst);
             ASKED.fetch_or(1 << cpu, Ordering::SeqCst);
             if let Some(sender) = NmiSender::here(here) {
                 sender.send(sender.own());
@@ -387,9 +446,12 @@ mod machine {
             };
             if ASKED.load(Ordering::SeqCst) & bit != 0 {
                 INSIDE.fetch_or(bit, Ordering::SeqCst);
-                loop {
+                while FAILS.load(Ordering::SeqCst) & bit == 0
+                    || CLAIMED.load(Ordering::SeqCst) == NOBODY
+                {
                     core::hint::spin_loop();
                 }
+                panic!("panic boot: on purpose, in the handler of an NMI");
             }
         }
     }
@@ -398,7 +460,7 @@ mod machine {
 #[cfg(all(target_os = "none", origin_panic_boot))]
 pub use machine::deaf;
 #[cfg(target_os = "none")]
-pub use machine::{Claim, claim, silent, unstopped};
+pub use machine::{Claim, ReportFailed, claim, failed, silent, unstopped};
 #[cfg(target_os = "none")]
 pub(crate) use machine::{online, taken};
 
@@ -527,6 +589,28 @@ mod tests {
         assert_eq!(ask(&Fake::new(&[AT_ONCE]), 0, 100).asked, 0);
     }
 
+    /// One that failed itself since the claim, and halted, is counted among the others and not asked, and
+    /// can be told from one the stop stopped, also when it takes no NMI.
+    #[test]
+    fn one_that_failed_too_is_counted_and_not_asked() {
+        let machine = Fake::new(&[AT_ONCE, NEVER_ANSWERS, AT_ONCE, PARKED]);
+        machine.words[1].fail();
+        assert_eq!(
+            ask(&machine, 0, 100),
+            Stopped {
+                asked: 2,
+                silent: 0
+            }
+        );
+        assert_eq!(*machine.sent.borrow(), [2]);
+        let failed = |index: usize| machine.words[index].failed();
+        assert!(failed(1) && !failed(2) && !failed(3));
+        // Neither one that was stopped before nor one that never came online can fail any more.
+        machine.words[2].fail();
+        machine.words[3].fail();
+        assert!(!failed(2) && !failed(3));
+    }
+
     /// A processor that was stopped stays so: coming online afterwards changes nothing.
     #[test]
     fn a_stopped_processor_never_runs_again() {
@@ -569,8 +653,8 @@ mod tests {
     }
 
     /// Of two processors that fail at the same moment one has the claim, whichever comes first and
-    /// whether the kernel can tell them apart or not. Nor has the same one it twice: a report that
-    /// fails in its turn is followed by no other.
+    /// whether the kernel can tell them apart or not. Nor has the same one it twice: its report has
+    /// failed, and is followed by no other.
     #[test]
     fn one_claim_a_boot() {
         for (first, second) in [
@@ -578,11 +662,17 @@ mod tests {
             (Some(3), Some(0)),
             (Some(0), None),
             (None, Some(0)),
+            (None, None),
         ] {
             let claimed = AtomicUsize::new(NOBODY);
-            assert!(claim_for(&claimed, first));
-            assert!(!claim_for(&claimed, second));
-            assert!(!claim_for(&claimed, first), "again");
+            assert_eq!(claim_for(&claimed, first), Attempt::Got);
+            assert_eq!(claim_for(&claimed, second), Attempt::Lost);
+            let again = if first.is_some() {
+                Attempt::Again
+            } else {
+                Attempt::Lost
+            };
+            assert_eq!(claim_for(&claimed, first), again);
             assert_eq!(claimed.into_inner(), word_of(first));
         }
     }
@@ -598,8 +688,10 @@ mod tests {
         assert!(stops(claimed, Some(0), false));
         assert!(stops(claimed, None, false));
         assert!(!stops(claimed, Some(2), false));
-        // The kernel cannot tell the owner: it sends none, so this one is from elsewhere.
-        assert!(stops(word_of(None), Some(0), false));
+        // The kernel cannot tell the owner: it sends none, so this one is from elsewhere, and whoever
+        // takes it may be the owner.
+        assert!(!stops(word_of(None), Some(0), false));
+        assert!(!stops(word_of(None), None, false));
     }
 
     /// A processor in a section is asked and waited for, its NMI does not stop it, and the section's end
@@ -616,6 +708,9 @@ mod tests {
         assert!(!stops(claimed, Some(1), word.in_section()));
         word.leave();
         assert!(stops(claimed, Some(1), word.in_section()));
+        // The end asks for itself, also when the kernel cannot tell who has the claim.
+        assert!(ends(claimed, 1) && ends(word_of(None), 1));
+        assert!(!ends(claimed, 0) && !ends(NOBODY, 1));
         word.stopped();
         assert!(!word.runs());
         // One that stays in its section past the patience is silent, and its end changes that no more.

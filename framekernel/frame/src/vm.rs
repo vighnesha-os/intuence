@@ -732,7 +732,8 @@ pub fn framebuffer_region(
 pub(crate) fn display_region(found: &origin_paging::layout::Lendable) -> MmioRegion {
     // SAFETY: `found` comes from `layout::lendable`, so it lies in the framebuffer window, where
     // `layout::map_framebuffer` (and the loader, for the tables in force before the kernel's)
-    // maps exactly these whole pages, uncached, and nothing else is mapped; its only caller has
+    // maps exactly these whole pages, uncached, and nothing else is mapped; its only caller,
+    // `display::take`, gives it the framebuffer of the boot data the framework read, and has
     // checked that the loader put it there and that none of it is RAM. So volatile accesses
     // through the region touch only the display's memory, for as long as the kernel runs.
     unsafe {

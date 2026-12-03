@@ -2029,6 +2029,18 @@ pub(crate) fn yield_now() {
     cpu::thread_yield();
 }
 
+/// Between two tries at something that another flow holds for a moment, for a caller that may be any
+/// flow: with interrupts off it is the boot flow, which nothing preempts, so it lets this processor's
+/// threads run; any other is preempted if it waits for one of them.
+pub(crate) fn let_others_run() {
+    if cpu::interrupts_enabled() {
+        core::hint::spin_loop();
+    } else {
+        yield_now();
+        cpu::interrupt_window();
+    }
+}
+
 /// Sleeps for `ticks` timer ticks of this CPU (at least one).
 pub(crate) fn sleep(ticks: u64) {
     cpu::thread_sleep(ticks);

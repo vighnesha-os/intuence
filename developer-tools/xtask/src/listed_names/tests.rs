@@ -136,6 +136,24 @@ fn the_framework_thread_exit_is_found_as_a_path_and_in_a_group() {
 /// ADR-0021 G2 and G4: whoever gives a process the screen is found, however it is written; talk
 /// about it is not.
 #[test]
+fn mapping_the_display_is_found_wherever_it_is_named() {
+    for text in [
+        "space.map_display(base, memory, || true)",
+        "UserSpace::map_display(&space, base, memory, held)",
+        "let map = UserSpace :: map_display;",
+    ] {
+        assert!(names_map_display(&lex::tokens(text)), "{text}");
+    }
+    for text in [
+        "//! `UserSpace::map_display` asks in the space's own turn",
+        "space.map_shared_run(base, frames)",
+        "MemoryObject::display(memory, loan)",
+    ] {
+        assert!(!names_map_display(&lex::tokens(text)), "{text}");
+    }
+}
+
+#[test]
 fn lending_the_display_is_found_wherever_it_is_named() {
     for text in [
         "display::lend_display(&process, com1)?;",

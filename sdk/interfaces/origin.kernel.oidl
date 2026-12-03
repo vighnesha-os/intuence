@@ -92,8 +92,9 @@ const thread_rights: rights = wait | manage | duplicate | transfer;
 const memory_object_rights: rights = read | write | map | duplicate | transfer;
 
 /// The rights of a handle to the display (ADR-0021 G1; ADR-0005 Amendment 12): it can be mapped,
-/// as memory_map says, and neither duplicated nor sent. The kernel makes every such handle, one at
-/// a time; no call makes one.
+/// as memory_map says, and neither duplicated nor sent. The kernel makes every such handle; no call
+/// makes one. At most one of them maps anything at a time: one whose display the kernel took back maps
+/// nothing more, and stays until it is closed.
 @since(0.8)
 const display_rights: rights = map;
 
@@ -512,8 +513,9 @@ interface kernel {
     /// mapping. should_wait: the process's budget of shootdowns cannot pay for it now, or
     /// another call is making or changing the mapping at this moment; either way nothing
     /// changed. timed_out: a processor did not answer the shootdown; the mapping is gone, and
-    /// its frames are kept from reuse for good. no_memory: only after such a stall, when the
-    /// kernel heap cannot replace the bookkeeping it leaked (D5).
+    /// its frames are kept from reuse for good; the display, which has none, goes to nobody until no
+    /// processor can reach it. no_memory: only after such a stall, when the kernel heap cannot
+    /// replace the bookkeeping it leaked (D5).
     @since(0.5)
     method memory_unmap = 13 (
         /// The process whose address space changes.
