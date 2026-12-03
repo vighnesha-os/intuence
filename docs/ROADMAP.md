@@ -35,6 +35,7 @@ These are accepted rules, not new decisions (finding F10). Each hardware test be
 - **`THREAT_MODEL_SYSCALLS.md`:** E12 (the nested NMI) and I2 (ADR-0017's controls read back on a processor in scope) before any claim about real hardware.
 - **`THREAT_MODEL_ADDRESS_SPACES.md`:** T10, which only hardware shows.
 - **`THREAT_MODEL_SYSTEM.md`,** "Any claim about real hardware": the IOMMU model's list, and ADR-0017's proofs on a processor in scope.
+- **ADR-0008 C7's correction (2026-12-03):** TASKS item 250 is done before the kernel starts more than one processor on the machine. A processor that missed its handshake may not be parked by the INIT that follows.
 
 ## M0. Toolchain and engineering foundation
 
@@ -338,6 +339,13 @@ Given elsewhere by item 262: networking in the runtime (S44-08) to M10, with the
 |---|---|
 | A11-T1, S70-17 | The host tools as libraries that `xtask` calls, beside the tools that build `.ose` (ADR-0011 Amendment 4; CLAUDE.md 7.9 §70) |
 | A11-T5, S49-38 | First-party interfaces for modules shared between SDK domains, and the loader's refusal of them to other programs (ADR-0011 Amendment 4; CLAUDE.md 7.9 §49) |
+
+**Fourteen rows placed here (item 447, 2026-12-03; ADR-0005 Amendment 13 and ADR-0002 Amendment 8).** Placed by lane C and checked by the coordinating session, under item 264's rule. They serve exit test M6-2 and change no exit test.
+
+| Rows | Subject |
+|---|---|
+| A05-K1 to A05-K9 | The calls a user-mode loader needs, for the first signed program (ADR-0005 Amendment 13) |
+| A02-F1 to A02-F5 | The first program's image, verified by the boot loader (ADR-0002 Amendment 8) |
 
 ## M7. Native packaging
 

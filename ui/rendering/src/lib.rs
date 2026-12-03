@@ -12,6 +12,16 @@
 //! both depend on it, and there is no second copy (CLAUDE.md §7). A plain library: no SDK
 //! interface, no `alloc`, no `unsafe`, no dependency, and nothing here depends on the kernel.
 #![cfg_attr(not(test), no_std)]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::panic,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::indexing_slicing,
+        clippy::unreachable
+    )
+)]
 #![forbid(unsafe_code)]
 
 /// A packed `0xAARRGGBB` pixel. Helpers keep the channel layout in one place.
