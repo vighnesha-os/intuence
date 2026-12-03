@@ -453,6 +453,8 @@ const FREESTANDING_LIBS: &[&str] = &[
     "origin-sync",
     "onbf-verify",
     "origin-paging",
+    // The 2D renderer of the kernel's rasterizer proof and of the UI (ADR-0021 G5; TASKS item 237).
+    "origin-rendering",
     "origin-abi",
     "origin-syscalls",
     "origin-directory",

@@ -11652,6 +11652,11 @@ Built by lane A on `claude/b15-lane-a-t237` on 2026-12-02, from main `39554565`,
 - **A kernel boot** (`boot-test`'s `kernel boot`, the default machine, QEMU 11.1.3 TCG on the development Mac): 77 of 78 proofs passed, the speculation controls being the known failure, and "rasterizer" passed through the crate. It ran on the tree just before the CRC check moved. After it, the kernel gained a test-only module and nothing else in its image changed but a comment in the crate.
 - At the merge `5a7ba05e`: eleven quick gates, the build, the three Clippy runs, `origin-rendering` (5), `raster_crc` (1), `bootproof::` (12) and xtask's `unsafety` tests (16). No boot was run on the merge. `check`, `boot-test` and `boot-matrix` are the landing's.
 
+**What `check` runs for the crate: a gap, and its fix.** The crate was in the workspace and in the unsafe gate's lists, and in none of xtask's test lists. So `check` would not have run its five host tests, its Clippy on each target or the no-panic check, though it had run the tests and Clippy while the code was part of the kernel's library. The piece's own list of gates had left out `coverage-gate`. The keeper ran that gate on the merge with batch 15, and it refused the crate. Lane C made the fix on this branch on 2026-12-03, after `9a04f25a`:
+- **The crate is in `FREESTANDING_LIBS`** (`developer-tools/xtask/src/main.rs`), beside `origin-paging`. So `check` runs Clippy on the host with the tests, and on `x86_64-unknown-uefi` and `x86_64-unknown-none`; its tests; and the no-panic check, which the kernel's library never had. `coverage.rs` places it from the same list. All of them pass, with no change to the drawing code.
+- **Its lints are no fewer than before.** The workspace's lint tables and `#![forbid(unsafe_code)]` are the kernel library's. To them it adds `origin-sync`'s five panic lints, which it already passed. Unchecked arithmetic is not denied, as it was not in the kernel: Clippy finds 15 places.
+- **`cargo xtask panic-counts`** (TASKS item 160), which counted this code as the kernel's, counts the crate by name.
+
 **Limits.**
 - Only the kernel's proof uses the crate. The program in ring 3 that will share it is TASKS item 240.
 - It is the rasterizer as it was: filled rectangles, copies and blends over 32-bit pixels. There is no text and no layout.

@@ -305,7 +305,7 @@ fn the_table_labels_each_lints_stage() {
 }
 
 #[test]
-fn the_configurations_are_the_four_crates_on_their_machine_targets() {
+fn the_configurations_are_the_crates_on_their_machine_targets() {
     let root = crate::repo_root();
     let mut seen = Vec::new();
     for c in CONFIGURATIONS {
@@ -337,6 +337,7 @@ fn the_configurations_are_the_four_crates_on_their_machine_targets() {
             (FRAMEWORK_PACKAGE, KERNEL_TARGET, None),
             ("origin-paging", KERNEL_TARGET, None),
             ("origin-paging", UEFI_TARGET, None),
+            ("origin-rendering", KERNEL_TARGET, None),
             (LOADER_PACKAGE, UEFI_TARGET, None),
             (LOADER_PACKAGE, UEFI_TARGET, Some("test-trust-store")),
             (LOADER_PACKAGE, UEFI_TARGET, Some("developer-mode")),
