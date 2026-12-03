@@ -85,7 +85,7 @@ pub enum Kind {
     /// One DWARF section of a detached symbol file (SYM only; errata G1). The SYM
     /// manifest's `dwarf_sections` key names which DWARF section each one is.
     Dwarf,
-    /// A kind this version does not know. Allowed only without REQUIRED.
+    /// A kind this version does not know. No image may hold one (errata C13).
     Unknown(u32),
 }
 

@@ -497,6 +497,38 @@ fn assert_refusal_is_truthful(case: usize, bytes: &[u8], e: Error) {
                 "case {case}: section {index} is the first of kind {kind:#x}"
             );
         }
+        // Errata A21.
+        Error::Section {
+            index,
+            error: SectionError::MappableNotAllowed,
+        } => {
+            let e = entry(usize::from(index));
+            let flags = u32::from_le_bytes(bytes[e + 4..e + 8].try_into().unwrap());
+            let kind = table_kinds(bytes)[usize::from(index)];
+            assert_ne!(flags & MAP, 0, "case {case}: section {index}");
+            assert!(
+                !matches!(kind, SEGMENT | IMAGE_FS),
+                "case {case}: section {index}: {kind:#x} may be MAPPABLE"
+            );
+        }
+        // Errata C14, and A27 for a compressed section.
+        Error::Section {
+            index,
+            error: SectionError::EmptySection,
+        } => {
+            let e = entry(usize::from(index));
+            let word = |at: usize| u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
+            let (stored, content, mem) = (word(e + 16), word(e + 24), word(e + 40));
+            let nothing = if table_kinds(bytes)[usize::from(index)] == SEGMENT {
+                mem == 0
+            } else {
+                content == 0
+            };
+            assert!(
+                nothing || (bytes[e + 48] == 1 && stored == 0),
+                "case {case}: section {index} holds something"
+            );
+        }
         // §6.1, errata A11.
         Error::NoSegment => {
             assert!(matches!(bytes[12], 1 | 2 | 6), "case {case}: {}", bytes[12]);

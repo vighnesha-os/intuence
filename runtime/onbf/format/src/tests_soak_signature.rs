@@ -432,9 +432,9 @@ fn mutated_signature_blocks_get_the_models_verdict() {
             }
             _ => {}
         }
-        // Appendix A's 1 MiB, just over and exactly at it, in a form otherwise valid.
-        if case % 4096 == 4095 {
-            block = oversized_block();
+        // Appendix A's 1 MiB, exactly at it and one byte over, in a form otherwise valid.
+        if case % 2048 == 2047 {
+            block = largest_block(case / 2048 % 2);
         }
 
         let model = model_block(&block);
@@ -517,20 +517,27 @@ fn chain_len(block: &[u8], index: u8) -> Option<usize> {
     }
 }
 
-/// A block just over Appendix A's 1 MiB, valid in every other way: two entries, each within
-/// the 1 MiB OCBOR-1 document limit, whose statements' `id`s together pass the block's limit.
-fn oversized_block() -> Vec<u8> {
-    let oversize = |key: u8, fill: usize| {
-        let mut e = entry(4, key);
-        if let Some((_, V::M(st))) = e.iter_mut().find(|(k, _)| *k == 5) {
-            set(st, 3, V::T("i".repeat(fill)));
-        }
-        encoded(&V::M(e))
+/// A block `over` bytes over Appendix A's 1 MiB and valid in every other way: all eight entries,
+/// whose statements' `id`s and `version`s are as long as OCBOR-1 lets a text be, the last one's
+/// `version` cut to make the size exact.
+fn largest_block(over: usize) -> Vec<u8> {
+    const TEXT: usize = 64 * 1024;
+    let with_last = |last: usize| {
+        let bodies: Vec<Vec<u8>> = (0..MAX_ENTRIES)
+            .map(|i| {
+                let mut e = entry(4, 0x10 + i as u8);
+                let version = if i + 1 == MAX_ENTRIES { last } else { TEXT };
+                if let Some((_, V::M(st))) = e.iter_mut().find(|(k, _)| *k == 5) {
+                    set(st, 3, V::T("i".repeat(TEXT)));
+                    set(st, 4, V::T(format!("1.0.0+{}", "b".repeat(version - 6))));
+                }
+                encoded(&V::M(e))
+            })
+            .collect();
+        block_of(&bodies)
     };
-    let first = oversize(0x10, 600_000);
-    let second = oversize(0x20, 600_000);
-    let block = block_of(&[first, second]);
-    assert!(block.len() > 1 << 20);
+    let block = with_last(TEXT + over - (with_last(TEXT).len() - (1 << 20)));
+    assert_eq!(block.len(), (1 << 20) + over);
     block
 }
 

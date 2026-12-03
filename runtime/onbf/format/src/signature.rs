@@ -188,7 +188,8 @@ pub enum SignatureError {
         key: u64,
     },
     /// The entry carries a certificate chain. OKC validation does not exist yet, so no reader can
-    /// honour one: "not supported" (errata V1, A28).
+    /// honour one: "not supported" (errata V1, A28). It is given for any array that holds
+    /// something, because nothing reads what that is.
     ChainNotSupported {
         /// The entry's index.
         entry: u8,

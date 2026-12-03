@@ -323,8 +323,8 @@ fn a_statement_names_a_profile_that_exists() {
     for good in 1..=8 {
         assert_eq!(parse(good), Ok(good));
     }
-    // The neighbours, the numbers that are a profile's in their low 8, 16 or 32 bits alone (so a
-    // reader that cuts one short takes it), and the ends of each integer.
+    // The neighbours, numbers that are a profile's in their low 3 or 4 bits, in their low 8, 16 or
+    // 32 bits alone (so a reader that cuts one short takes it), and the ends of each integer.
     for bad in [
         0,
         9,
@@ -401,22 +401,28 @@ fn the_statement_version_must_be_semver() {
 /// applies that to the header's size; the block parser applies it to its own input.
 #[test]
 fn a_block_over_one_mebibyte_is_refused() {
-    // The statement's `id` is the field of free length, since no chain may hold anything.
-    let with_fill = |key: u8, fill: usize| {
+    // No chain may hold anything (errata A28), so the bytes are the statements' `id`s and
+    // `version`s. OCBOR-1 ends a text at 64 KiB, so it takes all eight entries to reach 1 MiB.
+    const TEXT: usize = 64 * 1024;
+    let with_texts = |key: u8, version: usize| {
         let mut s = statement(4);
-        s[3].1 = text(&"i".repeat(fill));
+        s[3].1 = text(&"i".repeat(TEXT));
+        s[4].1 = text(&format!("1.0.0+{}", "b".repeat(version - 6)));
         let mut e = entry(4, 2, 4627);
         e[2].1 = bytes(&[key; 32]);
         e[4].1 = map(&s);
         map(&e)
     };
-    let (a, b) = (500_000, 500_000);
-    let probe = block(&[with_fill(1, a), with_fill(2, b)]).len();
-    let exact = a + (1 << 20) - probe;
-    let at_limit = block(&[with_fill(1, exact), with_fill(2, b)]);
+    let with_last = |version: usize| {
+        let mut entries: Vec<_> = (1..8).map(|key| with_texts(key, TEXT)).collect();
+        entries.push(with_texts(8, version));
+        block(&entries)
+    };
+    let exact = TEXT - (with_last(TEXT).len() - (1 << 20));
+    let at_limit = with_last(exact);
     assert_eq!(at_limit.len(), 1 << 20);
-    assert!(SignatureBlock::parse(&at_limit).is_ok());
-    let over = block(&[with_fill(1, exact + 1), with_fill(2, b)]);
+    assert_eq!(SignatureBlock::parse(&at_limit).err(), None);
+    let over = with_last(exact + 1);
     assert_eq!(over.len(), (1 << 20) + 1);
     assert_eq!(
         SignatureBlock::parse(&over).unwrap_err(),

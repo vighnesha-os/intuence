@@ -168,12 +168,13 @@ fn statement(
     uint(out, 0);
     uint(out, if u.ratio(63, 64)? { 1 } else { u.arbitrary()? });
     uint(out, 1);
+    // Another profile, or no profile at all (errata A30).
     uint(
         out,
         if u.ratio(15, 16)? {
             profile
         } else {
-            u.arbitrary()?
+            other_profile(u)?
         },
     );
     uint(out, 2);
@@ -355,6 +356,16 @@ pub(crate) fn suite1(
 /// statements carry, so that `verify_entry` gets past its digest check on them.
 pub const RAW_DIGEST: [u8; 64] = [0x5A; 64];
 
+/// One of §1's eight profiles in seven draws of eight, so that blocks for every profile get past
+/// the parser, and any number in the eighth, which errata A30 almost always refuses.
+fn other_profile(u: &mut Unstructured<'_>) -> Result<u64> {
+    if u.ratio(7, 8)? {
+        u.int_in_range(1..=8)
+    } else {
+        u.arbitrary()
+    }
+}
+
 /// The `signature` target: `data` as a whole block, against [`RAW_DIGEST`] and the KRN profile.
 pub fn raw(data: &[u8]) {
     exercise(data, &RAW_DIGEST, 6);
@@ -369,7 +380,7 @@ pub fn written(data: &[u8]) -> Option<([u8; 64], u64, Vec<u8>)> {
     let profile = if u.ratio(7, 8).ok()? {
         6
     } else {
-        u.arbitrary().ok()?
+        other_profile(&mut u).ok()?
     };
     let b = block(&mut u, &digest, profile).ok()?;
     Some((digest, profile, b))

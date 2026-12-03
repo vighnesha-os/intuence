@@ -376,7 +376,7 @@ fn with_kind(kind: u32, profile: Profile, n: usize) -> (Builder, usize) {
 fn nine_kinds_appear_once_at_most() {
     for (kind, profile) in KIND_IN {
         if matches!(kind, SEGMENT | MERKLE) {
-            continue; // their repeats are in the valid images above, and in the soak's
+            continue; // their repeats are in `segments_and_hash_blocks_repeat`
         }
         let (one, _) = with_kind(kind, profile, 1);
         assert!(parse(&one.build()).is_ok(), "one of kind {kind:#x}");
@@ -415,8 +415,29 @@ fn nine_kinds_appear_once_at_most() {
     assert!(parse(&b.build()).is_ok());
 }
 
+/// Errata A25's other side for the two kinds that point at each other: a table holds as many
+/// segments, and as many of their hash-block sections, as the program needs.
+#[test]
+fn segments_and_hash_blocks_repeat() {
+    let b = Builder {
+        profile: Profile::Krn as u16,
+        sections: vec![
+            Sec::manifest(),
+            Sec::segment(R | X, 5000, 0, 8192, 2),
+            Sec::merkle(1),
+            Sec::segment(R, 5000, 8192, 8192, 4),
+            Sec::merkle(1),
+            Sec::segment(R | W, 100, 16384, 4096, NO_MERKLE),
+        ],
+        signature: Some(vec![0x5A; 64]),
+    };
+    assert_eq!(parse(&b.build()).err(), None);
+}
+
 /// Errata A21: a SEGMENT must be MAPPABLE, an IMAGE_FS may be, and nothing else may be. Each image
-/// is laid out as MAPPABLE asks and protected as errata C8 asks, so only this rule refuses it.
+/// is laid out as MAPPABLE asks and protected as errata C8 asks. So only this rule refuses it, but
+/// for the two kinds whose integrity is fixed: MERKLE, which the malicious corpus also has with its
+/// own, and MANIFEST, which no integrity lets be mapped.
 #[test]
 fn only_segments_and_filesystem_images_are_mappable() {
     for (kind, profile) in KIND_IN {
@@ -434,6 +455,30 @@ fn only_segments_and_filesystem_images_are_mappable() {
         parse(&b.build()).err(),
         Some(sec(0, SectionError::MappableNotAllowed))
     );
+    // A mapped filesystem image in each profile that holds one, small and with hash blocks, and
+    // covered by a verified parent.
+    for profile in [Profile::App, Profile::Drv] {
+        let (small, index) = mapped(IMAGE_FS, profile);
+        assert_eq!(parse(&small.build()).err(), None, "{profile:?}");
+        let mut large = small.clone();
+        let fs = &mut large.sections[usize::from(index)];
+        fs.stored = vec![0x44; 5000];
+        fs.merkle_index = u32::from(index) + 1;
+        large.sections.push(Sec::merkle(1));
+        assert_eq!(parse(&large.build()).err(), None, "{profile:?}");
+        let mut inner = small.unsigned();
+        for s in &mut inner.sections {
+            if s.kind == IMAGE_FS {
+                s.integrity = 3;
+                s.digest = [0; 32];
+            }
+        }
+        assert_eq!(
+            Image::parse(&inner.build(), nested()).err(),
+            None,
+            "{profile:?}"
+        );
+    }
 }
 
 /// One MAPPABLE section of `kind`, with integrity 1, after what its profile needs.

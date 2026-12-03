@@ -79,7 +79,8 @@ impl<'a> Image<'a> {
     ///
     /// Reads the header, the section table and the padding bytes between items (to check
     /// that they are zero). It does not read section content. On success every rule of
-    /// §4.1–§4.4 holds; on failure nothing is returned (no partial results).
+    /// §4.1–§4.4 holds, and a profile that holds code has a segment (§6.1, errata A11); on failure
+    /// nothing is returned (no partial results).
     pub fn parse(bytes: &'a [u8], options: ParseOptions) -> Result<Self, Error> {
         let header_bytes = bytes.get(..128).ok_or(Error::Truncated)?;
         let header = Header::parse(header_bytes)?;
