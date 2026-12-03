@@ -205,6 +205,7 @@ const JOBS: &[(&str, Runs)] = &[
     ("fuzz", Runs::UnlessDocuments),
     ("onbf-nversion", Runs::UnlessDocuments),
     ("coverage", Runs::UnlessDocuments),
+    ("supply-chain", Runs::UnlessDocuments),
     ("aml-oracle", Runs::UnlessDocuments),
     (LAST, Runs::Last),
 ];
