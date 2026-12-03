@@ -1,502 +1,29 @@
-# Continuous integration (CLAUDE.md §8 and §82; the owner's decision, item 32 of
-# docs/engineering/OWNER_DECISIONS.md): the project's gates on x86-64 Linux, and one job on
-# macOS that builds the images there and compares them with the Linux job's (decision item 275).
+# The control runs of TASKS item 216: this file is ci.yml trimmed to its job aml-oracle, which
+# starts only on a push to the branch ci-control/t216. The branch is never merged.
+#
+# - The first run (the coordinating session's ruling Q10 of 2026-11-30, on the owner's or the
+#   Founder's word) is the job's form on the branch: 162's 23 blocks, then QEMU's own tables from
+#   two machines. `aml-oracle qemu` prints each table's signature, length and SHA-256. Two steps
+#   are the control run's alone: acpiexec's help text, and its output on QEMU's two blocks.
+#   `compare` fails on each disagreement the ledger does not list, so this run fails if QEMU's
+#   tables show one: each is then ruled from ACPI 6.6.
 #
 # GitHub's standard runners are free for this public repository, and this workflow uses nothing
 # else (§80). It has no secrets and only reads the repository.
-#
-# Every job builds with exactly the pinned compiler: install-rust.sh fails unless rustc reports
-# the version rust-toolchain.toml names and the commit developer-tools/toolchain/rustc-commit-hash
-# holds (§8).
-#
-# Every cargo command here carries `--locked`, so a job stops before it builds anything if
-# Cargo.lock is out of step with the manifests. Without the flag cargo rewrites the file and
-# carries on. That first command resolves the whole workspace, so the cargo commands xtask starts
-# afterwards resolve the same workspace against the same file and have nothing to change; they
-# do not repeat the flag. xtask's Loom models are one other resolution: a scratch workspace
-# built from a lock of its own (developer-tools/xtask/src/loom.lock), which xtask holds with
-# `--locked` itself (loom.rs). The fuzz workspace is the other: tests/fuzz, with its own
-# Cargo.lock, fetched with `--locked` by `cargo xtask fuzz` (fuzz.rs). The root Cargo.lock holds
-# the workspace's packages alone (`cargo xtask check`).
-#
-# Neither kind of boot below qualifies anything (§74, rule 30): the devices and the firmware are
-# QEMU's, and the processors are whatever GitHub's fleet holds, not the declared hardware.
-name: Test x86-64
+name: Control run, TASKS 216
 
 on:
-  pull_request:
   push:
-    branches: [main]
+    branches: [ci-control/t216]
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 env:
-  # QEMU's software CPU on four shared processors is slower than on the development Mac, and the
-  # default suits the Mac. A boot that hangs still fails.
+  # As ci.yml sets it for every boot.
   ORIGIN_BOOT_TEST_TIMEOUT: 600
 
 jobs:
-  # CLAUDE.md §9 and §10: the toolchain's own checks and the three regression tests, on the
-  # compiler this run installed. §10's wcslen test builds the loader itself. The report goes to
-  # the run's summary page and not into the checkout, which the last step holds unchanged.
-  toolchain:
-    name: toolchain verification (verify.sh)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: bash .github/ci/install-rust.sh
-      - name: Verify the toolchain
-        run: bash developer-tools/toolchain/verify.sh --report "$RUNNER_TEMP/VERIFICATION.md"
-      - name: The report
-        if: ${{ !cancelled() }}
-        run: |
-          if [ -f "$RUNNER_TEMP/VERIFICATION.md" ]; then
-            cat "$RUNNER_TEMP/VERIFICATION.md" >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: The job left the checkout as committed
-        run: bash .github/ci/checkout-unchanged.sh
-
-  check:
-    name: cargo xtask check
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: bash .github/ci/install-rust.sh
-      - run: cargo --locked xtask check
-      # A copy of every file the reproducible-build gate read, from each of its two builds:
-      # the three loaders, each carried program's files and the kernel (TASKS item 32). A
-      # digest that differs from another machine's can then be looked into byte by byte. Kept
-      # when `check` fails too. If `check` failed before the gate there is nothing to keep,
-      # which warns; and this step never decides whether the job passes.
-      - name: Keep the files the reproducible-build gate read
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: reproducible-gate-files
-          path: target/xtask/reproducible/files
-          if-no-files-found: warn
-          retention-days: 14
-          # A re-run of the job replaces the files of the attempt before it (the review of TASKS
-          # item 52, finding 9).
-          overwrite: true
-      # What `--locked` cannot say: that nothing the job ran afterwards rewrote Cargo.lock, or
-      # any other tracked file. This job runs every build the others do.
-      - name: The job left the checkout as committed
-        run: bash .github/ci/checkout-unchanged.sh
-
-  # Decision item 275 (CLAUDE.md §75): the images are compared across two kinds of host on every
-  # run. The reproducible-build gate in `check` builds each image twice on one machine, which
-  # cannot see an input that every build on that machine shares: where the toolchain is, the
-  # host the compiler reports, the linker's name for itself. Each of those once made an image
-  # other bytes on a Mac than on Linux (docs/research/2026-11-11-toolchain-path-in-images.md).
-  # This job builds the same files on a macOS host and compares them, file by file, with the
-  # files the Linux job kept. A difference, a file on one side only, or no Linux artifact fails
-  # it.
-  #
-  # `macos-26` is one of GitHub's standard runners, free for a public repository (§80); the
-  # labels that end in -large or -xlarge are not. It is an Apple-processor machine, the kind of
-  # host the development Mac is: two kinds of host, not three. The images are unsigned, and
-  # the commit is whatever was pushed, not a release candidate.
-  #
-  # The comparison is a step of this job and not a job of its own: `reproducible-compare`
-  # compares a directory with the checkout's own kept files, and only a job that ran the gate
-  # has those.
-  images-on-macos:
-    name: the images on a macOS host, compared with the Linux host's
-    needs: check
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: bash .github/ci/install-rust.sh
-      - run: cargo --locked xtask reproducible-gate
-      - name: Keep the files the reproducible-build gate read
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: reproducible-gate-files-macos
-          path: target/xtask/reproducible/files
-          if-no-files-found: warn
-          retention-days: 14
-          # A re-run of the job replaces the files of the attempt before it (the review of TASKS
-          # item 52, finding 9).
-          overwrite: true
-      # Outside the checkout, which the last step holds unchanged. If the Linux job kept
-      # nothing, this step fails, and so does the job.
-      - name: Fetch the files the Linux job kept
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: reproducible-gate-files
-          path: ${{ runner.temp }}/linux-files
-      - name: Compare this host's files with the Linux host's
-        run: cargo --locked xtask reproducible-compare "$RUNNER_TEMP/linux-files"
-      - name: The job left the checkout as committed
-        run: bash .github/ci/checkout-unchanged.sh
-
-  # Kani's proofs and their negative controls (CLAUDE.md §73; owner item 358, TASKS item 143).
-  # The full run is here only, not in `check` (the coordinating session's ruling of 2026-11-26):
-  # the development Mac runs one harness at a time while it is written. The script installs the
-  # pinned Kani and checks its bundle against the digest GitHub publishes. A standard runner,
-  # free for a public repository (CLAUDE.md §80). One job for each package of the proof files, so
-  # that none passes 120 minutes (the coordinating session's ruling of 2026-11-27, after the one
-  # job took 122), and `origin-frame`'s split by proof file (its ruling Q6 on TASKS item 154,
-  # which put that package's job near 120 minutes on an EPYC 7763): `cargo xtask kani-gate` holds
-  # this list to the jobs `PROOF_FILES` names, and its host tests show that the jobs together run
-  # every harness and every control once.
-  kani:
-    name: Kani's proofs and controls (${{ matrix.job }})
-    strategy:
-      fail-fast: false
-      matrix:
-        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel, origin-paging]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: bash .github/ci/install-rust.sh
-      - name: Install Kani
-        run: bash .github/ci/install-kani.sh
-      # `cargo xtask kani` measures each run's peak memory with the system's `time -v`.
-      - name: Check that the system's time is there
-        run: test -x /usr/bin/time || { sudo apt-get update && sudo apt-get install -y time; }
-      - run: cargo --locked xtask kani --job ${{ matrix.job }}
-      # Each run's full output, harness by harness and control by control, one artifact for each
-      # job. Kept when the job fails too; this step never decides whether the job passes.
-      - name: Keep Kani's reports
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: kani-reports-${{ matrix.job }}
-          path: target/xtask/kani
-          if-no-files-found: warn
-          retention-days: 14
-          overwrite: true
-      - name: The job left the checkout as committed
-        run: bash .github/ci/checkout-unchanged.sh
-
-  # The control: every proof, on QEMU's software CPU, as on the development Mac.
-  boot-software-cpu:
-    name: boots on QEMU's software CPU
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: bash .github/ci/install-rust.sh
-      - name: Build QEMU
-        run: bash .github/ci/install-qemu.sh
-      - run: cargo --locked xtask boot-matrix
-      # A failed boot's evidence (TASKS item 165): its serial log, the last screen boot-test read,
-      # the QEMU command line and the line it failed on, under target/xtask/failed-boots, one
-      # directory a boot. Only when a step failed: a job whose boots all pass uploads nothing. The
-      # job's log already shows the serial output of a failed boot; the screen and COM1's file
-      # hold the kernel's own lines. Kept 7 days; this step never decides whether the job passes.
-      - name: Keep the failed boot's evidence
-        if: failure()
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: failed-boots-software-cpu
-          path: target/xtask/failed-boots
-          if-no-files-found: warn
-          retention-days: 7
-          overwrite: true
-
-  # The same boots on a real processor through KVM. Two runner images, because that is the only
-  # say a job has in which processor it gets. xtask holds every proof to its markers, except the
-  # few that QEMU cannot show with KVM or that assume a software CPU's timing (kvm_markers and
-  # kvm_forgives). The job above holds those too.
-  boot-real-cpu:
-    name: boots on a real CPU (${{ matrix.runner }})
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-26.04]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 180
-    env:
-      ORIGIN_QEMU_ACCEL: kvm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # First, so the processor is on record even if a boot fails.
-      - name: Which processor is this?
-        env:
-          RUNNER_LABEL: ${{ matrix.runner }}
-        run: bash .github/ci/processor-report.sh "processor/${{ matrix.runner }}"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: processor-${{ matrix.runner }}
-          path: processor/${{ matrix.runner }}
-          retention-days: 7
-      - name: Install the pinned Rust toolchain
-        run: bash .github/ci/install-rust.sh
-      - name: Build QEMU
-        run: bash .github/ci/install-qemu.sh
-      - name: Let this job use KVM
-        run: bash .github/ci/enable-kvm.sh
-      - run: cargo --locked xtask boot-matrix
-      - name: The processor as it is, nothing masked
-        if: ${{ !cancelled() }}
-        env:
-          ORIGIN_QEMU_CPU: host
-          ORIGIN_QEMU_SMP: 4
-          ORIGIN_BOOT_TEST_ONLY: kernel boot
-        run: cargo --locked xtask boot-test
-      # A failed boot's evidence (TASKS item 165): its serial log, the last screen boot-test read,
-      # the QEMU command line and the line it failed on, under target/xtask/failed-boots, one
-      # directory a boot. Only when a step failed: a job whose boots all pass uploads nothing. The
-      # job's log already shows the serial output of a failed boot; the screen and COM1's file
-      # hold the kernel's own lines. Kept 7 days; this step never decides whether the job passes.
-      - name: Keep the failed boot's evidence
-        if: failure()
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: failed-boots-${{ matrix.runner }}
-          path: target/xtask/failed-boots
-          if-no-files-found: warn
-          retention-days: 7
-          overwrite: true
-
-  # Which vendors and models this run's real-CPU boots ran on, in one table on the run's summary
-  # page, with a notice on the pull request, and how long each job's boot-matrix step took beside
-  # its processor (TASKS item 53): the time follows the processor far more than any change. A
-  # record only: it never fails the run, and no time is held to anything.
-  # The bench script for a Windows machine's firmware tables (TASKS item 169; owner items 381
-  # and 382), run on GitHub's Windows runner, a Hyper-V guest: it must read a FADT, a DSDT and
-  # SMBIOS, and write nothing into the checkout. Its output is not kept: the runner's SMBIOS
-  # names the virtual machine.
-  windows-firmware-script:
-    name: the Windows firmware-table script
-    runs-on: windows-2025
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Run it, as a bench machine's owner would, without administrator rights
-        shell: pwsh
-        run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File developer-tools/bench/windows/collect-firmware.ps1 -OutputDirectory "$env:RUNNER_TEMP" -Strict
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Its zip holds the tables and a manifest
-        shell: pwsh
-        run: |
-          $zip = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP" -Filter 'OriginFirmware-*.zip' | Select-Object -First 1
-          if ($null -eq $zip) { throw 'no zip was written' }
-          $out = Join-Path "$env:RUNNER_TEMP" 'unzipped'
-          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $out
-          foreach ($f in @('acpi/FACP.bin', 'acpi/DSDT.bin', 'smbios.bin', 'summary.json', 'manifest.txt')) {
-            if (-not (Test-Path -LiteralPath (Join-Path $out $f))) { throw "missing $f" }
-          }
-          $manifest = Get-Content -LiteralPath (Join-Path $out 'manifest.txt')
-          if (-not ($manifest -match 'acpi/DSDT.bin .* checksum ok ')) { throw 'the DSDT checksum line is missing or bad' }
-          ($manifest | Select-String -Pattern '^  acpi/').Count
-      - name: The job left the checkout as committed
-        shell: bash
-        run: bash .github/ci/checkout-unchanged.sh
-
-  processors:
-    name: processors tested on
-    needs: boot-real-cpu
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    # This job's block replaces the workflow's: `contents: read` again, and `actions: read` to
-    # read this run's own job list. Nothing writes.
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: processor-*
-          path: processor
-          merge-multiple: true
-      - name: How long each real-CPU job's boot-matrix step took
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash .github/ci/boot-step-durations.sh "$RUNNER_TEMP/boot-step"
-      - name: Processor coverage
-        run: bash .github/ci/processor-coverage.sh processor "$RUNNER_TEMP/boot-step"
-
-  # Coverage-guided fuzzing (owner item 359; TASKS item 144; CLAUDE.md §72), on the pinned
-  # stable compiler with `--sanitizer none`, which needs no nightly (docs/toolchain/
-  # VERIFICATION.md). The fuzzing runs are CI's, each target for a fixed time in a job of its
-  # own (the coordinating session's ruling of 2026-11-26); `check` replays kept crashes as host
-  # tests instead. Each job first runs the harness's own tests and the control `smoke_finds`,
-  # which must find its planted crash, or the build's coverage guidance is not working. A
-  # target with a control of its own (`mldsa65`'s `mldsa65_finds`, TASKS item 153) runs that
-  # next, from its seeds, and must find its planted failure too.
-  #
-  # A crash or a timeout fails the job. It is a finding for the coordinating session, and the
-  # pull request does not merge until that session has read it; the minimized input is kept for
-  # 14 days. Fuzzing finds bugs and proves nothing: a job that passes says only that the inputs
-  # it reached did not fail (matrix row S73-12).
-  #
-  # cargo-fuzz is installed at the recorded release with `--locked` in every job, with no cache
-  # action, so the workflow still uses only the two actions it pins. Four jobs at most run at
-  # once, so the boot jobs keep runners.
-  fuzz:
-    name: fuzz ${{ matrix.target }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        target:
-          - onbf_image
-          - onbf_image_built
-          - loader_place
-          - ocbor
-          - ocbor_built
-          - signature
-          - signature_built
-          - aml
-          - aml_built
-          - mldsa65
-          - acpi_tables
-          - acpi_tables_built
-          - spcr
-          - nvme
-          - virtio
-          - virtqueue
-          - pci
-    env:
-      TARGET: ${{ matrix.target }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: bash .github/ci/install-rust.sh
-      - name: Install cargo-fuzz 0.13.2
-        run: cargo install --locked cargo-fuzz --version 0.13.2
-      - name: Fuzz for 180 s, after the harness's tests and the control
-        run: cargo --locked xtask fuzz "$TARGET" --seconds 180
-      - name: Keep the minimized findings
-        if: failure()
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fuzz-findings-${{ matrix.target }}
-          path: target/fuzz/${{ matrix.target }}/artifacts
-          if-no-files-found: warn
-          retention-days: 14
-          overwrite: true
-      - name: The job left the checkout as committed
-        run: bash .github/ci/checkout-unchanged.sh
-
-  # TASKS item 164 (ONBF §13 item 6): ONBF's two parsers compared, on the whole corpus and the
-  # full mutation sweep (tests/onbf-nversion/VERDICT.md). `cargo xtask check` runs the fast form;
-  # this job runs `--full`, and keeps the list of disagreements when it fails. A disagreement is a
-  # specification bug, for the owner's errata, unless known-disagreements lists it.
-  onbf-nversion:
-    name: ONBF's two parsers compared (onbf-nversion --full)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: bash .github/ci/install-rust.sh
-      - run: cargo --locked xtask onbf-nversion --full
-      - name: Keep the disagreements
-        if: failure()
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: onbf-nversion-disagreements
-          path: target/onbf-nversion/disagreements-full.txt
-          if-no-files-found: warn
-          retention-days: 14
-          overwrite: true
-      - name: The job left the checkout as committed
-        run: bash .github/ci/checkout-unchanged.sh
-
-  # What the host tests cover (owner item 377; TASKS item 161; CLAUDE.md §72): each crate
-  # `cargo xtask check` tests on the host, built with the pinned stable compiler's
-  # `-C instrument-coverage` and counted with its own `llvm-tools`. Lines and functions, by each
-  # crate's own tests and by all; no branches, which stable Rust cannot count. These x86-64
-  # figures are the reference: the development Mac compiles no x86-64-only code for its host.
-  #
-  # The job fails nothing (ruling Q5): no threshold gates a merge, and a build, a test or a tool
-  # step that fails under coverage leaves the job green. The command still fails then, so its
-  # step shows as failed, the summary's first line names what failed, and a warning on the run's
-  # page names the package. `check` fails on any test that fails without coverage.
-  #
-  # The summary is a table of counts. The lcov files in the artifact name functions and lines:
-  # the session that writes `onbf-second` (ONBF §13 item 6, TASKS item 164) must not open them
-  # (ruling Q9).
-  coverage:
-    name: coverage of the host tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: bash .github/ci/install-rust.sh
-      # Its own limit, inside the job's, so that a run too long for the runner fails this step,
-      # which `continue-on-error` keeps from failing the job, and the steps after it still run.
-      - name: Measure what the host tests cover
-        continue-on-error: true
-        timeout-minutes: 50
-        run: cargo --locked xtask coverage
-      - name: The figures
-        if: ${{ !cancelled() }}
-        run: |
-          if [ -f target/xtask/coverage/summary.md ]; then
-            cat target/xtask/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "**Coverage wrote no report: its step failed before the figures.**" >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning title=coverage::cargo xtask coverage wrote no report"
-          fi
-      - name: Keep the table and the lcov files
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage
-          path: target/xtask/coverage
-          if-no-files-found: warn
-          retention-days: 14
-          overwrite: true
-      - name: The job left the checkout as committed
-        run: bash .github/ci/checkout-unchanged.sh
-
   # TASKS item 162 (owner item 378; ADR-0019, row A19-A3): ACPICA's acpiexec as an oracle for the
   # AML interpreter. The job writes the oracle's blocks with origin-aml's results, downloads
   # ACPICA's release 20260930, checks it against the digest GitHub publishes for it (the
@@ -553,6 +80,9 @@ jobs:
           test -n "$exe"
           echo "built: $exe"
           echo "ACPIEXEC=$exe" >> "$GITHUB_ENV"
+      - name: "Control run: acpiexec's help text, for its options and its form with several files"
+        run: |
+          "$ACPIEXEC" -h </dev/null 2>&1 || echo "exit status $?"
       - name: acpiexec on every block
         # Its help text gives -di as not running _STA or _INI at initialization, and -dr as not
         # repairing a method's returned value. Origin's side does neither, so the comparison is of
@@ -571,13 +101,42 @@ jobs:
           done
       - name: Compare, and fail on any disagreement the ledger does not list
         run: cargo --locked xtask aml-oracle compare "$BLOCKS"
-      - name: acpiexec's output on each block, when the comparison failed
-        if: failure()
+      - name: "Control run: acpiexec's output on QEMU's two blocks"
+        # The small block's whole output. The large one's namespace is 32,506 names of one pattern,
+        # so only its first 300 lines and everything from its first evaluation.
+        if: ${{ !cancelled() }}
         run: |
-          for f in "$BLOCKS"/*.acpiexec; do
-            [ -e "$f" ] || continue
+          wc -l -c "$BLOCKS"/*qemu*
+          for f in "$BLOCKS"/*-qemu-two.acpiexec; do
             echo "::group::$(basename "$f")"
             cat "$f"
+            echo "::endgroup::"
+          done
+          for f in "$BLOCKS"/*-qemu-listed.acpiexec; do
+            echo "::group::$(basename "$f"), its first 300 lines"
+            head -n 300 "$f"
+            echo "::endgroup::"
+            echo "::group::$(basename "$f"), from its first evaluation"
+            sed -n '/Evaluating/,$p' "$f" | head -n 20000
+            echo "::endgroup::"
+          done
+      - name: "Control run: whether the evaluations that are left out change the later ones"
+        # acpiexec answers the region accesses that origin-aml's host refuses, so a method that is
+        # left out of the comparison may run on there and store into names a later evaluation reads.
+        # The same blocks without those names, and how the results differ.
+        if: ${{ !cancelled() }}
+        run: |
+          plain() { sed -n '/Evaluating/,$p' "$1" | sed -E 's/[0-9a-fA-F]{12}/ADDR/g'; }
+          for origin in "$BLOCKS"/*-qemu-*.origin; do
+            stem="${origin%.origin}"
+            batch="namespace"
+            while IFS= read -r name; do
+              batch="$batch;evaluate $name"
+            done < <(sed -n '/ left-out /d; s/^eval \([^ ]*\) .*/\1/p' "$origin")
+            timeout 120 "$ACPIEXEC" -di -dr -b "$batch" "$stem.aml" </dev/null > "$stem.second" 2>&1 \
+              || echo "exit status $?" >> "$stem.second"
+            echo "::group::$(basename "$stem"): < with the names left out, > without them"
+            diff <(plain "$stem.acpiexec") <(plain "$stem.second") | head -n 2000 || true
             echo "::endgroup::"
           done
       - name: The job left the checkout as committed
