@@ -386,7 +386,7 @@ The kernel is never entered, as in every bench mode, so no kernel reads a boot i
 
 **Note (2026-11-22, item 354).** On 2026-11-22 the owner stopped all bench rentals ("Don't take for rentals anymore"). The confirming rental named under "What remains open", rental I, had been approved and was stopped before anything was bought. So the confirmation waits for a machine in the declared scope (ADR-0009 Amendment 1), or one the owner provides. Until then no hardware has run this amendment, and reading S is not excluded.
 
-## Amendment 8 (Proposed, 2026-12-02): the first program's image, verified by the loader
+## Amendment 8 (Accepted, 2026-12-03, by the Founder session under item 440, as owner item 447): the first program's image, verified by the loader
 
 **Context.** TASKS item 236's answers 1 to 3 were decided by item 447, under item 440, with conditions. They concern the first signed `.ose`, which a user-mode Loader Service maps (ADR-0005 Amendment 13).
 
@@ -409,4 +409,4 @@ The kernel is never entered, as in every bench mode, so no kernel reads a boot i
 - `MAX_KERNEL_FILE` (`boot/uefi/src/main.rs`);
 - `boot/info`'s `BootInfo` at 0.8.
 
-**Performance cost** (ADR-0018 V3). One more file read and one more verification at boot. These are measured when built, against the boot-time figures.
+**Performance cost (ADR-0018 V3).** Unmeasured, owed (cost ledger row CL68): once a boot, one more file of at most 16 MiB read, its signature and contents verified as the kernel's are, and SHA-256 over the whole file again for its page hashes and root. TASKS item 245 reports it.

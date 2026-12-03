@@ -408,7 +408,7 @@ ADR-0020 S16 lends a waiting thread's weight and class to the owner of a lock it
 
 **Migration.** The start record gains the display capability as a limit its creator sets (P11), when ADR-0005's start record next changes. Until then only the boot proof grants it.
 
-## Amendment 13 (Proposed, 2026-12-02): the calls a user-mode loader needs, for the first signed program
+## Amendment 13 (Accepted, 2026-12-03, by the Founder session under item 440, as owner item 447): the calls a user-mode loader needs, for the first signed program
 
 **Context.**
 - **What is decided:** TASKS item 236's five answers were decided by item 447, under item 440, with conditions.
@@ -451,4 +451,4 @@ The work is bounded by the child's limit on mappings, and it is on no hot path.
 - K1 to K6 are additions in a new minor of `origin.kernel`.
 - K5's single source becomes the Package Service's once it exists. Since the CIT is extended only by the Package Service, that is the first time a call adds to it.
 
-**Performance cost** (ADR-0018 V3). It is a new path, on no existing hot path. The cost of checking pages when they are filled is measured when it is built (TASKS item 236's A2).
+**Performance cost (ADR-0018 V3).** Unmeasured, owed (cost ledger rows CL66 and CL67): the first fill of each page of a sealed mapping hashes that page and compares it (CL66, TASKS item 244); each start reads and compares one count for each unsealed object mapped into the child, within its limit on mappings (CL67, TASKS item 246). Both are new paths, and no existing call does more work.

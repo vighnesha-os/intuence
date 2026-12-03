@@ -339,7 +339,7 @@ Given elsewhere by item 262: networking in the runtime (S44-08) to M10, with the
 | A11-T1, S70-17 | The host tools as libraries that `xtask` calls, beside the tools that build `.ose` (ADR-0011 Amendment 4; CLAUDE.md 7.9 §70) |
 | A11-T5, S49-38 | First-party interfaces for modules shared between SDK domains, and the loader's refusal of them to other programs (ADR-0011 Amendment 4; CLAUDE.md 7.9 §49) |
 
-**Fourteen rows placed here (item 447, 2026-12-02; ADR-0005 Amendment 13 and ADR-0002 Amendment 8, both Proposed).** Placed by lane C for the coordinating session to check, under item 264's rule. They serve exit test M6-2 and change no exit test.
+**Fourteen rows placed here (item 447, 2026-12-03; ADR-0005 Amendment 13 and ADR-0002 Amendment 8).** Placed by lane C and checked by the coordinating session, under item 264's rule. They serve exit test M6-2 and change no exit test.
 
 | Rows | Subject |
 |---|---|
