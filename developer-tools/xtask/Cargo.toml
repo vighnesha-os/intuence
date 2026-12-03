@@ -27,7 +27,8 @@ origin-test-reserved-memory = { path = "../../tests/emulator/reserved-memory" }
 # out `origin.core` and the carried programs, and signs the boot tests' images; `xtask` reaches
 # `onbf-sign` only through it (`onbf_pack::sign`).
 oidl = { path = "../oidl" }
-onbf-pack = { path = "../onbf-pack" }
+# The feature is for the boots of an image the loader must refuse (`first_program`, TASKS item 245).
+onbf-pack = { path = "../onbf-pack", features = ["refused-images"] }
 # ONBF's two parsers compared (TASKS item 164), called in process like the host tools above.
 onbf-nversion = { path = "../../tests/onbf-nversion/compare" }
 # The AML interpreter's oracle (TASKS item 162): `origin-aml`'s host build, run in process on the

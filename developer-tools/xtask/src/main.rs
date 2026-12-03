@@ -23,6 +23,7 @@ mod doctests;
 mod documents;
 mod evidence;
 mod expected_warning;
+mod first_program;
 mod fuzz;
 mod host_tools;
 mod image;
@@ -512,6 +513,15 @@ impl Loader {
             | Self::MeasureBench => "developer-mode",
             Self::Verifying => "test-trust-store",
         }
+    }
+
+    /// Whether this build reads the first program's image (ADR-0002 Amendment 8). No bench build
+    /// does.
+    fn reads_a_program(self) -> bool {
+        matches!(
+            self,
+            Self::Developer | Self::Verifying | Self::MeasureNormal
+        )
     }
 }
 
@@ -2714,6 +2724,10 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             "origin-boot: TEST trust store: this loader trusts a development key and must never ship".into(),
             "origin-boot: kernel signature verified: origin-kernel, Ed25519 and ML-DSA-87 both good, key ID ".into(),
             "origin-boot: kernel verified: ".into(),
+            // The first program's image (ADR-0002 Amendment 8), which nothing starts yet, and what
+            // it cost (cost ledger row CL68).
+            first_program::VERIFIED.into(),
+            "origin-boot: program: ".into(),
             // The loader's own random-number generator (ADR-0016 R10): the self-test passed
             // and an instruction passed its start-up test.
             "origin-boot: random: known-answer test passed; ".into(),
@@ -2882,8 +2896,12 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             "origin-kernel: nospec: both forms keep an index and an address in range: yes; in use: ".into(),
             " ns masked and ".into(),
             "origin-kernel: reclaimed ".into(),
+            // The Code Integrity Table: the loader's image is in it, and `check_kernel_boot` holds
+            // both sides' lines against the image.
+            first_program::LISTED.into(),
+            first_program::ONE_LISTED.into(),
             // A boot step out of turn, or run twice, does nothing (ADR-0011 N6).
-            "origin-kernel: boot steps: out of turn refused true; a second run refused true".into(),
+            BOOT_STEPS_LINE.into(),
         ]
         .into_iter()
         // CPU topology from CPUID (leaf 1Fh, 0Bh): each processor, the layout, the MADT.
@@ -3491,6 +3509,7 @@ fn check_kernel_boot(done: &Completed, settings: &Settings) -> Result {
     long_lines_whole(&done.serial)?;
     unwaited_lines_whole(&done.serial)?;
     check_memory(&done.serial, settings)?;
+    first_program::check_listed(&done.serial, &done.serial)?;
     check_screen(done)
 }
 
@@ -3503,6 +3522,9 @@ fn check_rented_boot(done: &Completed, settings: &Settings) -> Result {
     long_lines_whole(&done.serial)?;
     unwaited_lines_whole(&done.serial)?;
     check_memory(&done.serial, settings)?;
+    // The loader's lines are on COM1, and the kernel's on the SPCR's UART.
+    let com1 = serial::clean(done.com1.as_deref().unwrap_or("").as_bytes());
+    first_program::check_listed(&com1, &done.serial)?;
     check_spcr_console(done, settings)?;
     check_firmware_console(done, settings)
 }
@@ -3682,6 +3704,9 @@ fn rented_shaping_markers(settings: &Settings) -> Vec<String> {
 
 /// The loader's last line, after which only the kernel prints.
 const HANDOVER_LINE: &str = "origin-boot: exiting boot services; entering the Framekernel";
+/// The kernel's line once its boot steps have run, each once.
+const BOOT_STEPS_LINE: &str =
+    "origin-kernel: boot steps: out of turn refused true; a second run refused true";
 
 /// The kernel's line when it cannot read the SPCR the loader read: the RSDP's copy is in RAM it
 /// owns (`boot-rented`'s machine with the kernel's reading refused; TASKS item 84).
@@ -8375,6 +8400,9 @@ fn stage(kernel: &[u8], loader: Loader, settings: &Settings) -> Result<Staged> {
     }
     fs::write(origin_dir.join("KERNEL.ONBF"), kernel)
         .map_err(|e| format!("write KERNEL.ONBF: {e}"))?;
+    if loader.reads_a_program() {
+        first_program::put(&origin_dir)?;
+    }
     // A fresh NVRAM copy for every boot, so no run inherits variables from an earlier one.
     let vars = work.join("ovmf-vars.fd");
     fs::copy(&firmware.vars_template, &vars)
@@ -8537,7 +8565,8 @@ fn boot_test_scenarios(unsigned: &Path, settings: &Settings) -> Result<Vec<(Scen
     let (statement_digest, ed25519, mldsa) = signature_fields(&signed)?;
     use Loader::{Developer, Verifying};
     let refuse = refusal_scenario;
-    Ok(vec![
+    let programs = first_program::scenarios(&krn, &signed)?;
+    let mut scenarios = vec![
         // The real boot: developer mode off, a signed kernel, every kernel proof.
         (boot_scenario(settings), signed.clone()),
         // Developer mode still boots an unsigned kernel, and still verifies what it can.
@@ -8619,7 +8648,10 @@ fn boot_test_scenarios(unsigned: &Path, settings: &Settings) -> Result<Vec<(Scen
             ),
             substituted(&signed)?,
         ),
-    ])
+    ];
+    // The first program's image: what the loader does not take, and a boot without it.
+    scenarios.extend(programs);
+    Ok(scenarios)
 }
 
 /// `boot-test` on the machine `settings` describe: every scenario, or those its filter names.
