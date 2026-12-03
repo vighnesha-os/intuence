@@ -4,7 +4,7 @@
 //!
 //! Two figures, the coordinating session's rulings Q1 to Q5:
 //! - **The paint** (the loader's `stackdepth` module): the measurement build paints the promised
-//!   stack at entry, and at the end of each of six phases says how deep the stack was written
+//!   stack at entry, and at the end of each of seven phases says how deep the stack was written
 //!   since the last paint: Origin's frames, the firmware's (OVMF's here) inside every service the
 //!   loader called, and the firmware's timer interrupt. A calibration on a known 64 KiB array
 //!   comes first, the positive control.

@@ -7,7 +7,8 @@ use onbf_format::{Flags, Image, ParseOptions, Profile};
 use onbf_verify::{BlockError, PublicKey, TrustedKey, VerifyError};
 use origin_crypto::Sha256;
 
-use super::{KernelError, check_sections, check_signature, verify};
+use super::{KernelError, check_signature, verify};
+use crate::image::{SectionFault, check_sections};
 use crate::trust;
 
 struct Fixture {
@@ -318,6 +319,7 @@ fn sections_verdict(bytes: &[u8]) -> Result<(), KernelError> {
         ..ParseOptions::default()
     };
     check_sections(&Image::parse(bytes, options).expect("the image parses"))
+        .map_err(KernelError::Section)
 }
 
 /// ONBF §4.5: every byte of every section is covered, so a changed MERKLE byte is refused even
@@ -327,7 +329,7 @@ fn a_changed_merkle_byte_is_refused() {
     let (bytes, segment, merkle) = container_with_merkle();
     assert_eq!(sections_verdict(&bytes), Ok(()));
     assert_eq!(
-        KernelError::MerkleBlocks(2).to_string(),
+        KernelError::Section(SectionFault::MerkleBlocks(2)).to_string(),
         "section 2 (MERKLE) is not the hash blocks of the section it serves"
     );
     for at in merkle {
@@ -335,12 +337,15 @@ fn a_changed_merkle_byte_is_refused() {
         t[at] ^= 0x10;
         assert_eq!(
             sections_verdict(&t),
-            Err(KernelError::MerkleBlocks(2)),
+            Err(KernelError::Section(SectionFault::MerkleBlocks(2))),
             "byte {at}"
         );
     }
     // A changed segment byte is still that section's own failure.
     let mut t = bytes.clone();
     t[segment.start + 7] ^= 1;
-    assert_eq!(sections_verdict(&t), Err(KernelError::SectionDigest(1)));
+    assert_eq!(
+        sections_verdict(&t),
+        Err(KernelError::Section(SectionFault::Digest(1)))
+    );
 }
