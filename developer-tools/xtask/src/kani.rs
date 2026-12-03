@@ -2546,6 +2546,8 @@ mod tests {
         assert_eq!(super::time_option("windows"), None);
     }
 
+    use crate::process_tree::fixture::Tree;
+
     use super::*;
 
     const SAMPLE: &str = "\
@@ -2825,60 +2827,24 @@ warning: trailing semicolon in macro used in expression position
         run_reading(&mut command, "the stand-in", &dir.join("run.log"))
     }
 
-    /// Whether `ps` still lists `pid`, a zombie included.
-    fn listed(pid: u32) -> bool {
-        let out = Command::new("ps")
-            .args(["-o", "pid=", "-p", &pid.to_string()])
-            .output()
-            .unwrap();
-        !String::from_utf8_lossy(&out.stdout).trim().is_empty()
-    }
-
     /// When the output cannot be read, here a line that is not UTF-8, the child and the process
     /// beneath it are stopped: the child reaped at once, the other within five seconds, by the
     /// system (TASKS item 220). A stand-in, never Kani.
     #[test]
     fn a_failed_read_stops_the_child_and_all_beneath_it() {
         let dir = reading_dir("stop");
-        let pids = |file: &str| -> u32 {
-            fs::read_to_string(dir.join(file))
-                .unwrap()
-                .trim()
-                .parse()
-                .unwrap()
-        };
-        let script = format!(
-            "echo $$ > '{d}/child'; sleep 300 & echo $! > '{d}/beneath'; \
-             echo 'Checking harness stand_in'; printf 'not UTF-8: \\377\\n'; wait",
-            d = dir.display()
-        );
-        let result = read_from(&script, &dir);
-        let (child, beneath) = (pids("child"), pids("beneath"));
-        let child_left = listed(child);
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while listed(beneath) && std::time::Instant::now() < until {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        let beneath_left = listed(beneath);
-        // Killed before anything is judged, so that a failure leaves nothing running.
-        for (pid, left) in [(child, child_left), (beneath, beneath_left)] {
-            if left {
-                let _ = Command::new("kill")
-                    .args(["-KILL", &pid.to_string()])
-                    .output();
-            }
-        }
+        let tree = Tree::new("kani");
+        let mut command =
+            tree.command("echo 'Checking harness stand_in'; printf 'not UTF-8: \\377\\n'");
+        let result = run_reading(&mut command, "the stand-in", &dir.join("run.log"));
+        let left = tree.left();
         let _ = fs::remove_dir_all(&dir);
         let error = result.expect_err("an output that cannot be read is an error");
         assert!(
             error.starts_with("cannot read Kani's output: ") && error.contains("was stopped"),
             "{error}"
         );
-        assert!(!child_left, "the child is still listed: {error}");
-        assert!(
-            !beneath_left,
-            "the process beneath it is still running: {error}"
-        );
+        assert_eq!(left, (false, false), "what is still running: {error}");
     }
 
     /// A run read to its end gives its output, then its errors, logs them, and its exit status

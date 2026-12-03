@@ -1343,3 +1343,57 @@ fn a_listing_longer_than_this_tool_reads_is_refused() {
     let refused = read_live(&mut github, REPOSITORY).unwrap_err();
     assert!(refused.contains("more than this tool reads"), "{refused}");
 }
+
+/// `script` run by `sh` in place of `gh`, with `input` on its standard input. Never `gh` itself.
+fn gh_stand_in(script: &str, input: Option<&str>) -> Result<String> {
+    run_gh(
+        Command::new("sh").args(["-c", script]),
+        "gh api things",
+        input,
+    )
+}
+
+/// A body larger than any pipe holds, so that a `gh` that does not read it fails the write.
+fn large_body() -> String {
+    "b".repeat(1_000_000)
+}
+
+/// When `gh` ends before it has taken the body, the error holds its status and its own words,
+/// and not only the failed write (TASKS item 222).
+#[test]
+fn a_gh_that_ends_early_is_heard() {
+    let error = gh_stand_in(
+        "exec <&-; echo 'HTTP 422: no such label' >&2; exit 4",
+        Some(&large_body()),
+    )
+    .expect_err("a gh that failed is an error");
+    assert!(
+        error.starts_with("cannot write to gh: ")
+            && error.contains("gh api things ended (exit status: 4): HTTP 422: no such label"),
+        "{error}"
+    );
+}
+
+/// A body that was not all taken was not all sent, even if `gh` says that it succeeded (TASKS
+/// item 222).
+#[test]
+fn a_body_not_taken_is_an_error_whatever_gh_says() {
+    let error = gh_stand_in("exec <&-; echo '{}'", Some(&large_body()))
+        .expect_err("a body that was not sent is an error");
+    assert!(error.starts_with("cannot write to gh: "), "{error}");
+}
+
+/// A `gh` that takes the body and succeeds gives its answer, one that fails gives its words, and
+/// one that is given no body reads none.
+#[test]
+fn a_gh_read_to_its_end_gives_its_answer() {
+    assert_eq!(
+        gh_stand_in("wc -c | tr -d ' '", Some(&large_body())),
+        Ok("1000000\n".to_string())
+    );
+    assert_eq!(gh_stand_in("cat; echo '[]'", None), Ok("[]\n".to_string()));
+    assert_eq!(
+        gh_stand_in("echo 'HTTP 404' >&2; exit 1", None),
+        Err("gh api things failed (exit status: 1): HTTP 404".to_string())
+    );
+}

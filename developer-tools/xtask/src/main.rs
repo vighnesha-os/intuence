@@ -65,11 +65,12 @@ use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{ChildStdin, Command, ExitCode, Stdio};
+use std::process::{ChildStdin, Command, ExitCode, ExitStatus, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use process_tree::Running;
 use settings::{Memory, Settings, Shape, Topology};
 
 const USAGE: &str = "\
@@ -6660,19 +6661,45 @@ fn run_step(cmd: &mut Command) -> Result {
     if env::var_os("CARGO_TERM_COLOR").is_none() && std::io::stderr().is_terminal() {
         cmd.env("CARGO_TERM_COLOR", "always");
     }
-    let mut child = cmd
+    let child = cmd
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("cannot run `{shown}`: {e}"))?;
+    let mut running = Running::new(child, &shown);
+    let stderr = running.child().stderr.take();
+    let (status, dropped) = finish_step(running, stderr, &shown)?;
+    if dropped != expected_warning::Dropped::default() {
+        println!("{}", expected_warning::note(&dropped));
+    }
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("`{shown}` failed ({status})"))
+    }
+}
+
+/// Passes `errors`, the error output of `running`, through line by line as [`run_step`] says, and
+/// waits for it. If they cannot be read, it and everything beneath it are stopped before the
+/// error is returned; so they are on any other return before the wait, and on a panic, such as
+/// `eprintln!`'s when its reader has gone (TASKS item 222).
+fn finish_step(
+    running: Running,
+    errors: Option<impl Read>,
+    shown: &str,
+) -> Result<(ExitStatus, expected_warning::Dropped)> {
     let mut filter = expected_warning::Filter::default();
-    if let Some(stderr) = child.stderr.take() {
-        let mut reader = BufReader::new(stderr);
+    if let Some(errors) = errors {
+        let mut reader = BufReader::new(errors);
         let mut bytes = Vec::new();
         loop {
             bytes.clear();
-            let read = reader
-                .read_until(b'\n', &mut bytes)
-                .map_err(|e| format!("reading the output of `{shown}`: {e}"))?;
+            let read = match reader.read_until(b'\n', &mut bytes) {
+                Ok(read) => read,
+                Err(e) => {
+                    let error = format!("reading the output of `{shown}`: {e}");
+                    return Err(running.stop_after(error));
+                }
+            };
             if read == 0 {
                 break;
             }
@@ -6688,17 +6715,7 @@ fn run_step(cmd: &mut Command) -> Result {
     for out in rest {
         eprintln!("{out}");
     }
-    let status = child
-        .wait()
-        .map_err(|e| format!("cannot run `{shown}`: {e}"))?;
-    if dropped != expected_warning::Dropped::default() {
-        println!("{}", expected_warning::note(&dropped));
-    }
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("`{shown}` failed ({status})"))
-    }
+    Ok((running.wait()?, dropped))
 }
 
 // ------------------------------------------------------------------ check
@@ -8782,12 +8799,23 @@ fn run_scenario(
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
     let started_utc = turns::utc(turns::now());
-    let mut child = cmd
+    let child = cmd
         .spawn()
         .map_err(|e| format!("cannot start {QEMU}: {e}"))?;
-    let mut stdout = child.stdout.take().ok_or("QEMU stdout was not captured")?;
-    let mut stderr = child.stderr.take().ok_or("QEMU stderr was not captured")?;
-    let mut stdin = child.stdin.take();
+    // Until the teardown below, a panic stops QEMU, which would otherwise keep the processors it
+    // emulates busy after this process has gone (TASKS item 222).
+    let mut running = Running::new(child, QEMU);
+    let mut stdout = running
+        .child()
+        .stdout
+        .take()
+        .ok_or("QEMU stdout was not captured")?;
+    let mut stderr = running
+        .child()
+        .stderr
+        .take()
+        .ok_or("QEMU stderr was not captured")?;
+    let mut stdin = running.child().stdin.take();
 
     let (tx, rx) = mpsc::channel::<Vec<u8>>();
     thread::spawn(move || {
@@ -8960,6 +8988,9 @@ fn run_scenario(
             .map_err(|e| format!("the crossings' record: {e}"));
     }
     drop(stdin);
+    // From here QEMU is stopped and waited for by hand, as it was before there was a guard: no
+    // `ps` runs at the end of a boot.
+    let mut child = running.release();
 
     // Whether QEMU had exited by itself, with a success status, before it is stopped (TASKS item
     // 116): under `-no-reboot`, a guest's reset. Closed output alone is not enough (a reader's
@@ -10565,6 +10596,26 @@ mod oversubscribed_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// When a step's error output cannot be read, the step and the process beneath it are
+    /// stopped (TASKS item 222). A stand-in, never `cargo`.
+    #[test]
+    fn a_step_whose_errors_cannot_be_read_is_stopped() {
+        let tree = process_tree::fixture::Tree::new("step");
+        let child = tree.command("true").spawn().unwrap();
+        let running = Running::new(child, "the stand-in");
+        tree.started();
+        let errors = process_tree::fixture::Failing::new();
+        let result = finish_step(running, Some(errors), "the stand-in");
+        let left = tree.left();
+        let error = result.expect_err("errors that cannot be read are an error");
+        assert!(
+            error.starts_with("reading the output of `the stand-in`: planted; ")
+                && error.contains("was stopped: 2 processes killed"),
+            "{error}"
+        );
+        assert_eq!(left, (false, false), "what is still running: {error}");
+    }
 
     /// The temporary file `write_atomically` writes is made new: a link planted at its name is
     /// removed, never followed, and a stale file there is replaced (the review of 2026-11-14,
