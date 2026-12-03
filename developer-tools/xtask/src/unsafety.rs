@@ -183,6 +183,7 @@ pub(crate) const RING3_CRATES: &[&str] = &[
     "runtime/kernel-client",
     "runtime/rt",
     "runtime/rt-mem",
+    "tests/kernel/first-frame",
     "tests/kernel/first-program",
     "tests/kernel/pin-program",
 ];
@@ -207,6 +208,10 @@ const RING3_UNSAFE_FILES: &[(&str, &str)] = &[
         "the host tests of those bodies, which are unsafe to call, against `core::ptr::copy`, and the direction flag read after a copy down",
     ),
     (
+        "tests/kernel/first-frame/src/mapped.rs",
+        "its two mappings: the frame it draws, in an object of its own, as a slice, and the display's memory, which it writes word by word",
+    ),
+    (
         "tests/kernel/first-program/src/faults.rs",
         "the proof's deliberate faults: a write to its own code, a jump into its own data and a write to its relocated read-only data",
     ),
@@ -226,6 +231,7 @@ const RING3_UNSAFE_FILES: &[(&str, &str)] = &[
 /// committed files hold no `unsafe`, which this gate checks like any other file's.)
 const RING3_ROOTS: &[&str] = &[
     "runtime/rt/src/lib.rs",
+    "tests/kernel/first-frame/src/main.rs",
     "tests/kernel/first-program/src/main.rs",
     "tests/kernel/pin-program/src/main.rs",
 ];

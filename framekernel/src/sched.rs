@@ -3738,10 +3738,39 @@ pub(crate) fn prove(
         Proof::Display,
         crate::ipc_proof::prove_display(com1, cpus, bsp, tsc_hz),
     );
+    // The first frame a program draws on it (ADR-0021 G4; TASKS item 240), last: the program goes at
+    // a random address, so it needs the generator as the launches above do, and it needs a display
+    // that is still lent. Without either it is left out of the tally, as they are.
+    if !origin_frame::random::available() || crate::display::withheld() {
+        let _ = writeln!(
+            com1,
+            "origin-kernel: first frame: randomness is withheld or the display is, so no program is launched with it: the proof did not run"
+        );
+    } else {
+        let drew = crate::frame_proof::prove(com1, cpus, bsp, tsc_hz);
+        proofs.record(Proof::FirstFrame, drew);
+    }
     // The balancing counts once more, since the boot began, now that every proof that moves a
     // thread has run: the migration proofs print them after their pulled phases, before the
     // balancing proof's looks, which TASKS item 208's figures need (report only).
     pull::report(com1, tsc_hz);
+}
+
+/// Starts the boot processor's scheduler and timer once more, as [`prove`] does, after
+/// [`stop_boot_processor`]: the alpha's build runs a program after the verdict (TASKS item 240).
+/// Whether it did: without its timer nothing would end a wait, so the scheduler is then stopped again.
+#[cfg(origin_alpha)]
+pub(crate) fn start_boot_processor(flow: Pinned<'_>) -> bool {
+    let me = cpu::this_cpu(flow.here());
+    let (Some(lapic), Some(active)) = (X2Apic::here(me), ACTIVE.this(me)) else {
+        return false;
+    };
+    active.store(true, Ordering::Release);
+    let ticking = timer::start_periodic(&lapic);
+    if !ticking {
+        active.store(false, Ordering::Release);
+    }
+    ticking
 }
 
 /// Stops the boot processor's scheduler and timer once the boot proofs are done, so the

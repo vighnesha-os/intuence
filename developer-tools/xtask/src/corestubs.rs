@@ -243,7 +243,8 @@ pub(crate) struct Function {
 
 /// Reads a listing made by `llvm-objdump -d -z --no-show-raw-insn --x86-asm-syntax=intel`: every
 /// function of every section, in the order listed. A line that is neither a header, a function's
-/// label, an instruction nor blank is an error: the gate judges only what it has read whole.
+/// label, an instruction, a remark on the instruction before it nor blank is an error: the gate judges
+/// only what it has read whole.
 pub(crate) fn read_listing(listing: &str) -> Result<Vec<Function>> {
     let mut functions: Vec<Function> = Vec::new();
     for line in listing.lines() {
@@ -278,6 +279,12 @@ pub(crate) fn read_listing(listing: &str) -> Result<Vec<Function>> {
                 function.instructions.push((address, spelled));
                 continue;
             }
+        }
+        // The second remark on one instruction has a line of its own, with no address: `# 0x710 <f+0x10>`
+        // (a vector load of a constant has one for what it makes and one for where it reads).
+        if trimmed.starts_with('#') && functions.last().is_some_and(|f| !f.instructions.is_empty())
+        {
+            continue;
         }
         return Err(format!(
             "a line of the listing was not understood: `{line}`"

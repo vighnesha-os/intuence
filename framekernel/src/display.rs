@@ -467,7 +467,12 @@ pub(crate) fn retry() {
     }
 }
 
-/// The display's boot proof failed: it is lent to nobody in this boot (ADR-0013 R2).
+/// Whether the display is lent to nobody in this boot, since a proof of it failed.
+pub(crate) fn withheld() -> bool {
+    WITHHELD.load(Ordering::SeqCst)
+}
+
+/// A boot proof of the display failed: it is lent to nobody in this boot (ADR-0013 R2).
 pub(crate) fn withhold() {
     // First, so that whoever is taking it back still, or asks again later, keeps it for the console.
     WITHHELD.store(true, Ordering::SeqCst);

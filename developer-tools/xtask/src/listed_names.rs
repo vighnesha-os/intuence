@@ -84,6 +84,10 @@ const PROOF_PROCESS_FILES: &[(&str, &str)] = &[
         "the creator of the first program's launches, which never runs",
     ),
     (
+        "framekernel/src/frame_proof.rs",
+        "the creator of the first-frame program's launches, which never runs",
+    ),
+    (
         "framekernel/src/ipc_proof/kernel_bound.rs",
         "the kernel-wide bound's creator and holder, which never run, and a process made only to be paid for and dropped",
     ),
@@ -128,6 +132,10 @@ const LEND_DISPLAY_FILES: &[(&str, &str)] = &[
     (
         "framekernel/src/ipc_proof/display/unreached.rs",
         "the panic boot's part on the display's way back, in no other build, asks that it be refused",
+    ),
+    (
+        "framekernel/src/frame_proof.rs",
+        "the first-frame proof lends it to the carried program that draws on it",
     ),
 ];
 

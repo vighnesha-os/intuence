@@ -307,6 +307,7 @@ fn scenarios() -> [(Scenario, Kernel); 4] {
                     qemu_args: crate::QemuArgs,
                     check: crate::Check| Scenario {
         quiet: None,
+        picture: None,
         built: None,
         label,
         loader,

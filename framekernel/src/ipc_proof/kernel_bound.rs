@@ -311,6 +311,7 @@ fn paid_to_the_byte(
                 let given = Given {
                     bootstrap: None,
                     directory: None,
+                    display: None,
                     args: &args,
                     env: &[],
                 };

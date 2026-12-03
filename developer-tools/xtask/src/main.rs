@@ -6,6 +6,7 @@
 //! `.cargo/config.toml`: `cargo xtask <command>`.
 #![forbid(unsafe_code)]
 
+mod alpha;
 mod aml_oracle;
 // `aml_oracle` takes `origin-aml`'s `semantics.rs` by `#[path]` (TASKS item 162), and that file
 // names these five through `crate::`, as it does inside `origin-aml`. Outside xtask's tests only,
@@ -96,7 +97,7 @@ commands:
   boot-matrix boot-test with each IOMMU (Intel VT-d, AMD-Vi) and 1, 2 and 4 processors,
               one after another, then boot-x2apic, boot-bridge, boot-disk, boot-legacy-free,
               boot-random, boot-identity, boot-console, boot-large, boot-rented,
-              boot-bench, boot-stack-overflow and boot-panic
+              boot-bench, boot-stack-overflow, boot-panic and boot-alpha
   boot-bridge boot-test with the NIC behind a PCIe root port (both IOMMUs): bus mastering is
               cleared on the bridge too and opened again above the device its driver attached
   boot-reserved  the kernel boot with firmware-reserved memory (RMRRs, IVMDs) a TEST ONLY UEFI
@@ -130,6 +131,14 @@ commands:
               which a kernel thread overflows its stack into its guard page (TASKS item 163):
               on CPU 3 of 4 and on the boot processor alone, each must report the double
               fault from that processor's double-fault stack, then halt; part of boot-matrix
+  boot-panic  Clippy over the kernel built for it, that build, and seven boots in which the
+              kernel panics while other processors go on (TASKS items 239 and 242): each must
+              leave one report, whole, as the last thing on the UART and on the screen; part
+              of boot-matrix
+  boot-alpha  Clippy over the developer alpha's kernel, its build, and one boot (TASKS item
+              240): the kernel boot, and after its verdict a program's picture for 8 seconds,
+              which QEMU's own picture of the screen must hold to the pixel; part of
+              boot-matrix
   boot-x2apic boot-test on a sparse topology: the boot processor at APIC ID 0 and processors
               at APIC IDs 256 and 412, above what 8-bit APIC IDs reach (the MADT lists
               150 possible processors); twice, on a CPU model with CPUID leaf 1Fh and on
@@ -538,6 +547,10 @@ struct Scenario {
     /// How long the output is read on once every marker has appeared, so the check sees
     /// whatever followed: a halt that must say nothing more (TASKS item 112).
     quiet: Option<Duration>,
+    /// The line at which the screen is dumped for the check as well, before the boot goes on
+    /// ([`Completed::picture`]). The kernel must say nothing more for some seconds then. Only with
+    /// [`Capture::Com1AndScreen`].
+    picture: Option<&'static str>,
     /// Where its kernel was built, if that is not the normal build and the monitor reads the kernel's
     /// memory ([`read_stack_base`]), which that build's symbols find.
     built: Option<PathBuf>,
@@ -569,6 +582,8 @@ struct Completed {
     serial: String,
     /// The screen dump, for [`Capture::Com1AndScreen`].
     screen: Option<screen::Image>,
+    /// The screen as it was at [`Scenario::picture`]'s line.
+    picture: Option<screen::Image>,
     /// What COM1 wrote to its file, for [`Capture::SpcrUart`].
     com1: Option<String>,
     /// Whether QEMU exited by itself, with a success status, before the test stopped it. Under
@@ -1870,12 +1885,13 @@ fn no_generator_markers(scenario: &mut Scenario) {
     // the run of the program to its end is left out (ADR-0005 G5).
     scenario.markers.extend(kernel_bound_markers(false));
     scenario.markers.extend([
+        "origin-kernel: first frame: randomness is withheld or the display is, so no program is launched with it: the proof did not run".into(),
         // The network asks for no lease: a transaction ID must not be guessable.
         "; DHCP lease 0.0.0.0 (".into(),
         "; no random value for a transaction ID or port; consistent false: virtio-net failed"
             .into(),
         "origin-kernel: boot verdict: degraded: ".into(),
-        "; 6 did not run; failed: ".into(),
+        "; 7 did not run; failed: ".into(),
         "random-number generator (no randomness)".into(),
         HALT_LINE.into(),
     ]);
@@ -2708,6 +2724,7 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
     let target = machine.named(cpus.min(2) - 1);
     Scenario {
         quiet: None,
+        picture: None,
         built: None,
         label: "kernel boot",
         // Developer mode off: the signed kernel of `boot_test`, against the test key.
@@ -3110,6 +3127,8 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
         })
         // "display" (Withdraw; ADR-0021 G1 to G3; TASKS item 239).
         .chain(display_markers(cpus > 1))
+        // "first frame" (Withdraw; ADR-0021 G2, G4, G5; TASKS item 240).
+        .chain(first_frame_markers())
         .chain([
             // ADR-0017 Z3: the scheduler noted each change of process, with one barrier for
             // each where the processor has IBPB and none where it has not.
@@ -4148,6 +4167,8 @@ fn boot_failures() -> Vec<&'static str> {
         ": directory failed",
         ": memory failed",
         ": display failed",
+        ": first frame failed",
+        "origin-kernel: alpha: the picture: failed",
         ": events and ports failed",
         ": user clock failed",
         ": kernel bound failed",
@@ -4672,6 +4693,7 @@ fn developer_scenario() -> Scenario {
     use origin_version::{BUILD, PRODUCT, VERSION};
     Scenario {
         quiet: None,
+        picture: None,
         built: None,
         label: "developer mode unsigned kernel",
         loader: Loader::Developer,
@@ -4704,6 +4726,7 @@ fn refusal_scenario(
     markers.extend(details.iter().map(|d| (*d).to_string()));
     Scenario {
         quiet: None,
+        picture: None,
         built: None,
         label,
         loader,
@@ -5064,12 +5087,32 @@ fn display_markers(elsewhere: bool) -> Vec<String> {
     ]
 }
 
+/// The first-frame proof (ADR-0021 G2, G4, G5; owner item 454; TASKS item 240;
+/// `frame_proof::prove`): the program without the display, a launch that fails after the display was
+/// lent, and the program with it.
+fn first_frame_markers() -> Vec<String> {
+    vec![
+        "origin-kernel: first frame: without the display the program had three entries in its start record and none for a display: true; it ended with its own code: true; the console's screen was unchanged: true".into(),
+        format!("; {SCREEN_AGAIN}"),
+        "origin-kernel: first frame: a launch that failed after the display was lent: true; the console had the screen again: true".into(),
+        format!(" ended; {SCREEN_AGAIN}"),
+        format!(
+            "origin-kernel: first frame: first_frame drew it, with a fourth entry in its start record, the display, to map and nothing else: true; {} pixels of 1280 by 800 read from the screen, 0 of them not the frame's, and 0 words beside them not zero: true; it ended with its own code and the display mapped: true; the console had the screen again: true",
+            1280 * 800
+        ),
+        "origin-kernel: first frame: drawn in ".into(),
+        " us and copied to the screen in ".into(),
+        "origin-kernel: first frame: every launched process and all they held are gone: heap ".into(),
+    ]
+}
+
 /// The tampered path: one byte of a SEGMENT changed on disk. The loader must refuse it, and
 /// the kernel must never run. Unsigned, under the developer-mode loader: developer mode
 /// still verifies what it can.
 fn tamper_scenario() -> Scenario {
     Scenario {
         quiet: None,
+        picture: None,
         built: None,
         label: "tampered kernel",
         loader: Loader::Developer,
@@ -5300,6 +5343,7 @@ fn main() -> ExitCode {
             in_turn_with_settings("boot-stack-overflow", stack_overflow::boot)
         }
         ["boot-panic"] => in_turn_with_settings("boot-panic", panic_boot::boot),
+        ["boot-alpha"] => in_turn_with_settings("boot-alpha", alpha::boot),
         ["run"] => in_turn_with_settings("run", run),
         ["loom"] => in_turn("loom", loom::run),
         ["fuzz", rest @ ..] => in_turn("fuzz", || fuzz::run(rest)),
@@ -5474,6 +5518,8 @@ fn boot_matrix(base: &Settings) -> Result {
     stack_overflow::boot(base)?;
     // TASKS items 239 and 242: a panic while other processors go on, on 4 processors, on 3 and on 1.
     panic_boot::boot(base)?;
+    // TASKS item 240: the developer alpha's kernel, with its picture after the verdict.
+    alpha::boot(base)?;
     // ADR-0008 D7 as decision item 294 has it: the large sparse machine of 67 processors, and
     // the discovery machine. The 288-processor run (`boot-many`) is outside the gate: on the
     // development Mac QEMU disturbs the guest's timing at 288 processors before any AP starts.
@@ -5751,6 +5797,7 @@ fn console_scenario(
 ) -> Scenario {
     Scenario {
         quiet: None,
+        picture: None,
         built: None,
         label,
         loader: Loader::Verifying,
@@ -6050,6 +6097,7 @@ fn console_scenarios() -> Vec<Scenario> {
                 &format!("origin-kernel: console: {NO_SPCR}"),
                 // TASKS item 239: nothing to lend, and said so, with no proof claimed.
                 "origin-kernel: display: not supported: the console has no screen; it is lent to nobody, and there is nothing to prove",
+                "origin-kernel: first frame: not supported: the console has no screen; there is nothing to prove",
             ]),
             Some(|_| Ok(vec!["-vga".into(), "none".into()])),
             None,
@@ -8812,6 +8860,8 @@ fn run_scenario(
     // A dump an earlier boot left is never taken for this one's (TASKS item 165).
     let screen_path = work.join("screen.ppm");
     let _ = fs::remove_file(&screen_path);
+    let picture_path = work.join("picture.ppm");
+    let _ = fs::remove_file(&picture_path);
     match scenario.capture {
         Capture::Com1 => {
             cmd.args(["-serial", "stdio", "-monitor", "none"]);
@@ -8883,6 +8933,7 @@ fn run_scenario(
     // from the time between them which reset ended the boot.
     let mut last_byte: Option<Instant> = None;
     let mut closed_at: Option<Instant> = None;
+    let mut picture = None;
     let mut verdict: Result = if scenario.capture == Capture::Screen {
         let monitor = stdin.as_mut().ok_or("QEMU stdin was not captured")?;
         wait_for_screen(
@@ -8931,6 +8982,19 @@ fn run_scenario(
                     }
                     if let Some(verdict) = judge(&raw) {
                         break verdict;
+                    }
+                    if picture.is_none()
+                        && let Some(line) = scenario.picture
+                        && has_whole_line(&raw, line)
+                    {
+                        let taken = stdin
+                            .as_mut()
+                            .ok_or_else(|| "QEMU stdin was not captured".to_string())
+                            .and_then(|monitor| picture_now(monitor, &picture_path, &rx, deadline));
+                        match taken {
+                            Ok(image) => picture = Some(image),
+                            Err(e) => break Err(format!("no picture of the screen: {e}")),
+                        }
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {
@@ -9066,6 +9130,7 @@ fn run_scenario(
     let done = Completed {
         serial: text.clone(),
         screen,
+        picture,
         com1,
         exited,
         quiet_before_exit: match (last_byte, closed_at) {
@@ -9161,6 +9226,7 @@ fn run_scenario(
                     settings,
                 ),
                 screen: fs::read(&screen_path).ok(),
+                picture: fs::read(&picture_path).ok(),
             });
             Err(format!(
                 "boot-test ({}) failed: {e} (QEMU: {exit:?}){}; serial log: {}{}",
@@ -9251,6 +9317,48 @@ fn dump_screen(monitor: &mut ChildStdin, path: &Path, switch: bool) -> Result<sc
         }
         thread::sleep(Duration::from_millis(100));
     }
+}
+
+/// Whether the output so far holds a whole line that begins with `begins`.
+fn has_whole_line(raw: &[u8], begins: &str) -> bool {
+    let text = serial::clean(raw);
+    let whole = text.rfind('\n').map_or("", |end| &text[..end]);
+    whole.lines().any(|line| line.starts_with(begins))
+}
+
+/// The screen as it is now, at `path`, while the kernel waits and says nothing ([`Scenario::picture`]). The
+/// monitor shares the serial port's way out, so what it says is taken from `rx` here and is no part of the
+/// boot's output; the port has its input again afterwards. If the kernel did say something in that time, the
+/// boot fails with it, since the output without it would be judged as if it had never been said.
+fn picture_now(
+    monitor: &mut ChildStdin,
+    path: &Path,
+    rx: &mpsc::Receiver<Vec<u8>>,
+    deadline: Instant,
+) -> Result<screen::Image> {
+    let image = dump_screen(monitor, path, true)?;
+    monitor
+        .write_all(b"\x01c")
+        .and_then(|()| monitor.flush())
+        .map_err(|e| format!("cannot leave the QEMU monitor: {e}"))?;
+    let mut said = Vec::new();
+    while let Ok(chunk) = rx.recv_timeout(Duration::from_millis(500)) {
+        said.extend_from_slice(&chunk);
+        if Instant::now() > deadline {
+            return Err("the output never fell silent after it".into());
+        }
+    }
+    said_by_the_kernel(&said).map_or(Ok(image), |line| {
+        Err(format!("the kernel spoke while it was taken: {line:?}"))
+    })
+}
+
+/// The first thing the kernel said in `raw`, which the monitor's output is in too: from its prefix to the end
+/// of the line.
+fn said_by_the_kernel(raw: &[u8]) -> Option<String> {
+    let text = serial::clean(raw);
+    let at = text.find("origin-kernel: ")?;
+    text[at..].lines().next().map(str::to_string)
 }
 
 /// [`Capture::Screen`]: the display is all there is, so a poll of screen dumps watches for

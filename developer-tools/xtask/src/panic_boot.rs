@@ -229,6 +229,7 @@ fn scenario(cpus: u32) -> Scenario {
         capture: Capture::Com1AndScreen,
         qemu_args: None,
         quiet: Some(QUIET),
+        picture: None,
         built: Some(target()),
     }
 }

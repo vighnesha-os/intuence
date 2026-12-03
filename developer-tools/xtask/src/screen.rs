@@ -39,7 +39,7 @@ pub(crate) struct Image {
 
 impl Image {
     /// The pixel at `(x, y)`, as `0xRRGGBB`.
-    fn pixel(&self, x: u32, y: u32) -> u32 {
+    pub(crate) fn pixel(&self, x: u32, y: u32) -> u32 {
         let at = (y as usize * self.width as usize + x as usize) * 3;
         match self.rgb.get(at..at + 3) {
             Some([r, g, b]) => u32::from(*r) << 16 | u32::from(*g) << 8 | u32::from(*b),

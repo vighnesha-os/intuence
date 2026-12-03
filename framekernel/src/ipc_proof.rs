@@ -3131,6 +3131,7 @@ fn launch_one(creator: &Process, cpu: CpuIndex, tsc_hz: u64) -> Option<Launch> {
     let given = Given {
         bootstrap: Some(boot_child),
         directory: Some(dir_child),
+        display: None,
         args: &LAUNCH_ARGS,
         env: &LAUNCH_ENV,
     };
@@ -3238,6 +3239,7 @@ fn refused_launches(creator: &Process) -> (bool, bool) {
         let given = Given {
             bootstrap: Some(child_end),
             directory: None,
+            display: None,
             args,
             env: &[],
         };
