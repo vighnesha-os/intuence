@@ -39,6 +39,8 @@ Until 1 December 2026, most reserved decisions were mine, merges included, and s
 - **`linux-support`, a Rust library:** one file, for what a PCI register does. Its package site gives AGPL-3.0.
 - **Emulators:** on 9 November, four research sessions also searched the source of QEMU and several others, mostly a few lines at a time. They wrote notes and no project code.
 
+**What was read under the second rule.** On 19 November, one AI session read 48 files of ACPICA, a widely used library for the ACPI standard, and wrote down facts about how it behaves. Its licence is BSD-3-Clause or GPL-2.0, and the project relies on the first. Another session wrote part of the ACPI interpreter from those notes and the specification, without ACPICA's source.
+
 **Four things to know about it:**
 
 1. The first published version of the Intel IOMMU driver had two short lists with the same entries, in the same order, as a QEMU header under the GPL, `intel_iommu_internal.h`. The entries are Intel's names and codes. The logs of the AI sessions show no opening of that header, so what the code shares with it came from QEMU's other files or from what the AI model already knew. That is not evidence of independent work, because the model was trained on public code. The lists were corrected against Intel's specification the same day, and the first version is still in this repository's history. Two constants in today's test code describe QEMU's values and name QEMU as their source.
@@ -48,7 +50,7 @@ Until 1 December 2026, most reserved decisions were mine, merges included, and s
 
 **What was compared.** Eight comparisons have been made, in seven reports. Seven are with the files of other projects that the records and the logs name. One, with the central part of Asterinas's source, was my choice. None found copied code in the files compared. An AI session that writes none of the project's code made them. I have read the reports and accept them as the project's check. No independent expert has reviewed them, and a check like this cannot prove independent authorship.
 
-Two smaller checks came before, both by AI sessions. I signed the one on part of the ACPI interpreter after reading its report in overview, not in full.
+Two smaller checks came before, both by AI sessions. I signed the one on part of the ACPI interpreter, against ACPICA's files, after reading its report in overview, not in full.
 
 **One idea is borrowed openly.** The kernel's shape, a small privileged framework that alone may use `unsafe` Rust, comes from the published work of the Asterinas project. The [README](../README.md) credits it.
 
@@ -74,6 +76,7 @@ I signed the first version on 3 December 2026, with the words "I read it, I sign
 - It said that 18 QEMU files were read. The logs show 36.
 - It said that one more QEMU header "was most likely read". The logs show no opening of it.
 - It named six comparisons. There are now eight, and the Asterinas comparison is new.
+- It did not name ACPICA, although it mentioned the check that was made against it.
 
 The first version is in this repository's history.
 
