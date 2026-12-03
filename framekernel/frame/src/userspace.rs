@@ -41,13 +41,15 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 use origin_abi::Error;
 use origin_paging::{
-    Access, AddressSpace, ENTRIES, MapError, PAGE, Table, TableMemory, Translation,
+    Access, AddressSpace, Attributes, Cache, ENTRIES, MapError, PAGE, Table, TableMemory,
+    Translation,
 };
 use origin_sync::shootdown::{Confirmation, Cost, Request, Rounds, Stalled};
 use origin_sync::{SpinGuard, SpinLock};
 
 use crate::addr::PhysAddr;
 use crate::aliases::{Aliases, Mode};
+use crate::display::DisplayMemory;
 use crate::memory::{self, OwnedFrame};
 use crate::objref::ObjectRef;
 use crate::tablebound::{self, Refusal, RunRefusal};
@@ -245,6 +247,9 @@ enum Frame {
         mode: Mode,
         pending: Mode,
     },
+    /// A page of the display's own memory ([`UserSpace::map_display`]): no frame of the
+    /// allocator's, so nothing to free or to count when it is unmapped.
+    Device(PhysAddr),
 }
 
 impl Frame {
@@ -253,6 +258,7 @@ impl Frame {
         match self {
             Self::Private(frame) => frame.phys(),
             Self::Shared { frame, .. } => frame.phys(),
+            Self::Device(phys) => *phys,
         }
     }
 
@@ -276,6 +282,7 @@ impl Frame {
                 frame.inner.aliases.give_back(mode);
                 drop(frame);
             }
+            Self::Device(_) => {}
         }
     }
 }
@@ -503,6 +510,42 @@ impl State {
         failed.map_or(Ok(()), |e| Err((mapped, e)))
     }
 
+    /// As [`map_run`](Self::map_run), `count` pages of device memory from `phys`: user, read and
+    /// write, never executable, uncached.
+    fn map_device_run(
+        &mut self,
+        virt: u64,
+        phys: u64,
+        count: u64,
+    ) -> Result<(), (usize, MapError)> {
+        let at = self.position(virt);
+        let before = self.mapped.len();
+        let attributes = Attributes {
+            access: Access::ReadWrite,
+            user: true,
+            global: false,
+            cache: Cache::Uncached,
+        };
+        let mut failed = None;
+        for offset in (0..count).map(|k| k * PAGE) {
+            let (page, phys) = (virt + offset, phys + offset);
+            if let Err(e) = self.space.map(&mut self.tables, page, phys, attributes) {
+                failed = Some(e);
+                break;
+            }
+            // No allocation: `prepare_run` made the room.
+            self.mapped.push(Mapping {
+                virt: page,
+                frame: Frame::Device(PhysAddr::new(phys)),
+            });
+        }
+        let mapped = self.mapped.len() - before;
+        if let Some(above) = self.mapped.get_mut(at..) {
+            above.rotate_right(mapped);
+        }
+        failed.map_or(Ok(()), |e| Err((mapped, e)))
+    }
+
     /// Counts the mode `access` gives the shared frames among the next [`CHUNK`] mapped pages of
     /// `[start, end)`: where it is the end of the range, `Ok(None)`; where a frame would be
     /// writable through one mapping and executable through another, the page it stopped at.
@@ -514,6 +557,10 @@ impl State {
         let mut next = None;
         for mapping in self.mapped.get(lo..hi).unwrap_or(&[]) {
             next = Some(mapping.virt + PAGE);
+            // Device memory is never executed, whoever asks (ADR-0021 G1 (c)).
+            if matches!(mapping.frame, Frame::Device(_)) && new == Mode::Execute {
+                return Err(mapping.virt);
+            }
             let Frame::Shared { frame, mode, .. } = &mapping.frame else {
                 continue;
             };
@@ -1013,6 +1060,37 @@ impl UserSpace {
                 return Err(e.into());
             }
             virt += round.len() as u64 * PAGE;
+        }
+        Ok(())
+    }
+
+    /// Maps the whole of the display's memory at `base`, user, read and write, never executable
+    /// and uncached: every page of it, or none (ADR-0021 G1; ADR-0005 Amendment 12). It is the
+    /// one way a space gets device memory, and `memory` is the one value that names any: the
+    /// framework makes it, once, from the framebuffer it checked ([`crate::display::take`]).
+    /// [`unmap`](Self::unmap) takes it away as any run, and frees nothing.
+    ///
+    /// # Errors
+    ///
+    /// Each before any entry is written: [`ChangeError::Map`] and [`ChangeError::Limit`], as
+    /// [`map_shared_run`](Self::map_shared_run).
+    pub fn map_display(&self, base: u64, memory: &DisplayMemory) -> Result<(), ChangeError> {
+        let end = user_range_end(base, memory.pages())?;
+        // As in `map_shared_run` (Z9).
+        let base = crate::nospec::user_address(base);
+        let count = usize::try_from(memory.pages()).map_err(|_| ChangeError::Limit)?;
+        let _turn = self.edit();
+        self.with_state(|s| s.prepare_run(base, end, count))?;
+        let mut done = 0;
+        while done < memory.pages() {
+            let round = (memory.pages() - done).min(CHUNK as u64);
+            let (virt, phys) = (base + done * PAGE, memory.phys().raw() + done * PAGE);
+            if let Err((mapped, e)) = self.with_state(|s| s.map_device_run(virt, phys, round)) {
+                // Only with corrupt tables, as in `map_shared_run`.
+                let _ = self.unmap_range(base, virt + mapped as u64 * PAGE);
+                return Err(e.into());
+            }
+            done += round;
         }
         Ok(())
     }

@@ -727,6 +727,23 @@ pub fn framebuffer_region(
     })
 }
 
+/// The kernel's own mapping of the display's memory (`crate::display::take`): every page of it,
+/// the rest of the last one included, where `layout::map_framebuffer` puts it.
+pub(crate) fn display_region(found: &origin_paging::layout::Lendable) -> MmioRegion {
+    // SAFETY: `found` comes from `layout::lendable`, so it lies in the framebuffer window, where
+    // `layout::map_framebuffer` (and the loader, for the tables in force before the kernel's)
+    // maps exactly these whole pages, uncached, and nothing else is mapped; its only caller has
+    // checked that the loader put it there and that none of it is RAM. So volatile accesses
+    // through the region touch only the display's memory, for as long as the kernel runs.
+    unsafe {
+        MmioRegion::from_mapped(
+            found.virt as usize,
+            found.bytes as usize,
+            PhysAddr::new(found.phys),
+        )
+    }
+}
+
 /// Whether `addr` is in a window of device memory (the MMIO window or the framebuffer's): a
 /// probe must not read there.
 pub(crate) fn in_device_window(addr: u64) -> bool {
