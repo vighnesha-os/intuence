@@ -1,0 +1,13 @@
+[package]
+name = "alpha-package"
+description = "The package a tester downloads, starts in QEMU and deletes: its files, its ZIP and its machine (TASKS items 253 and 255). Host only: never linked into the OS."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Std plus first-party crates only; no third-party dependencies (CLAUDE.md §5).
+[dependencies]
+
+[lints]
+workspace = true

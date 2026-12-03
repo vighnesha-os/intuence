@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "alpha-package"
+version = "0.0.0"
+
+[[package]]
 name = "first-program"
 version = "0.0.0"
 dependencies = [
@@ -253,6 +257,7 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "alpha-package",
  "framekernel",
  "oidl",
  "onbf-format",
