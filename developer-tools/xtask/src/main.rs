@@ -21,6 +21,7 @@ mod coverage;
 mod disk;
 mod doctests;
 mod documents;
+mod emulator;
 mod evidence;
 mod expected_warning;
 mod fuzz;
@@ -37,6 +38,7 @@ mod loom;
 mod merge_rule;
 mod mnemonics;
 mod nversion;
+mod package;
 mod panic_counts;
 mod per_cpu;
 mod process_tree;
@@ -71,6 +73,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use alpha_package::emulator::{Place, path_value};
 use process_tree::Running;
 use settings::{Memory, Settings, Shape, Topology};
 
@@ -174,6 +177,9 @@ commands:
               target/stack-measure (never signed, never rented), three scenarios three boots
               each, and the longest chain of the loader's own frames its disassembly allows.
               On demand: not part of check or boot-matrix
+  package     build the package a tester starts in QEMU, from the commit that is checked out,
+              into target/package, and print its SHA-256. It is not for publication, and
+              nothing uploads it
   run         boot under QEMU with the serial console on this terminal (Ctrl-A X quits)
   reproducible-gate only the gate on reproducible builds: the loader, each way it is built,
               and the kernel are built twice from nothing in two target directories; the
@@ -453,6 +459,8 @@ const FRAMEWORK_PACKAGE: &str = "origin-frame";
 const PACK_PACKAGE: &str = "onbf-pack";
 /// The host-only signing code (CLAUDE.md §59): never linked into the OS.
 const SIGN_PACKAGE: &str = "onbf-sign";
+/// The package of the developer alpha, as data (TASKS item 253): host only.
+const ALPHA_PACKAGE: &str = "alpha-package";
 /// The interface-language tool (docs/spec/OIDL.md): host only.
 const OIDL_PACKAGE: &str = "oidl";
 /// TEST ONLY: the first side of ONBF's N-version check (TASKS item 164), host only.
@@ -630,78 +638,6 @@ impl Iommu {
             Self::Device(device) => return vec!["-device".into(), device.clone()],
         };
         args.iter().map(|a| (*a).to_string()).collect()
-    }
-}
-
-/// The QEMU arguments of the `boot-acpi` machine beyond the usual ones (TASKS item 62; ADR-0019
-/// A7): `nvdimm=on,hmat=on` go in through `ORIGIN_QEMU_MACHINE`; here, an NVDIMM in node 1 (the
-/// NFIT), a third node with no memory and no processor holding the NVMe controller as a generic
-/// initiator (SRAT type 5), every distance to it, and latencies, bandwidths and a memory-side
-/// cache for every processor's node and every node with memory (the HMAT). It adds no PCI
-/// function, so the usual proofs' counts hold. Checked against QEMU 11.1.3 with the guest paused
-/// before it was booted: QEMU refuses an `hmat-lb` initiator with no processor, and an
-/// `initiator` property naming the generic initiator's own node.
-fn acpi_machine_args(cpus: u32) -> Vec<String> {
-    let mut args: Vec<String> = [
-        "-object",
-        "memory-backend-ram,id=onvdimm,size=128M",
-        "-device",
-        "nvdimm,id=onvdimm0,memdev=onvdimm,node=1",
-        "-numa",
-        "node,nodeid=2",
-        "-numa",
-        "dist,src=0,dst=2,val=31",
-        "-numa",
-        "dist,src=1,dst=2,val=31",
-        "-object",
-        "acpi-generic-initiator,id=ogi0,pci-dev=onvme,node=2",
-    ]
-    .iter()
-    .map(|a| (*a).to_string())
-    .collect();
-    // The HMAT's initiators are the nodes with a processor (QEMU refuses one without).
-    let initiators: &[u32] = if cpus >= 2 { &[0, 1] } else { &[0] };
-    for &initiator in initiators {
-        for target in [0u32, 1] {
-            let near = initiator == target;
-            let (latency, bandwidth) = if near { (10, "10G") } else { (20, "5G") };
-            args.push("-numa".into());
-            args.push(format!(
-                "hmat-lb,initiator={initiator},target={target},hierarchy=memory,data-type=access-latency,latency={latency}"
-            ));
-            args.push("-numa".into());
-            args.push(format!(
-                "hmat-lb,initiator={initiator},target={target},hierarchy=memory,data-type=access-bandwidth,bandwidth={bandwidth}"
-            ));
-        }
-    }
-    args.push("-numa".into());
-    args.push(
-        "hmat-cache,node-id=0,size=8M,level=1,associativity=direct,policy=write-back,line=64"
-            .into(),
-    );
-    args
-}
-
-/// A `-numa node` value for node `id` with its 256M backend. On the ACPI machine the node also
-/// names its processor, if it has one, and the initiator nearest its memory, which the HMAT
-/// needs: QEMU spreads processors over the nodes itself only after it has read the HMAT's
-/// options, which refuse an initiator with no processor yet.
-fn numa_node(id: u32, machine: &Machine, acpi: bool) -> String {
-    let cpus = machine.cpus();
-    let node = format!("node,nodeid={id},memdev=onuma{id}");
-    if let Some(ranges) = machine.node_cpus
-        && let Some(range) = ranges.get(id as usize)
-    {
-        return format!("{node},cpus={range}");
-    }
-    if !acpi {
-        return node;
-    }
-    if id < cpus {
-        format!("{node},cpus={id},initiator={id}")
-    } else {
-        format!("{node},initiator=0")
     }
 }
 
@@ -5283,6 +5219,7 @@ fn main() -> ExitCode {
         ["boot-stack-overflow"] => {
             in_turn_with_settings("boot-stack-overflow", stack_overflow::boot)
         }
+        ["package"] => in_turn("package", package::run),
         ["run"] => in_turn_with_settings("run", run),
         ["loom"] => in_turn("loom", loom::run),
         ["fuzz", rest @ ..] => in_turn("fuzz", || fuzz::run(rest)),
@@ -6839,6 +6776,16 @@ fn check() -> Result {
             "-D",
             "warnings",
         ],
+        // The alpha's package (a host tool): its machine, its file and their tests.
+        &[
+            "clippy",
+            "--package",
+            ALPHA_PACKAGE,
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
         // The interface-language tool (a host tool): parser, generators and their tests.
         &[
             "clippy",
@@ -6887,6 +6834,7 @@ fn check() -> Result {
         &["test", "--package", VERSION_PACKAGE],
         &["test", "--package", PACK_PACKAGE],
         &["test", "--package", SIGN_PACKAGE],
+        &["test", "--package", ALPHA_PACKAGE],
         &["test", "--package", OIDL_PACKAGE],
         &["test", "--package", NVERSION_FIRST_PACKAGE],
     ];
@@ -8403,12 +8351,37 @@ fn find_on_path(name: &str) -> Option<PathBuf> {
 /// Builds the `loader` variant and lays out a fresh ESP, holding `kernel` as the KRN image,
 /// and a fresh NVRAM copy for one boot on the machine `settings` describe.
 fn stage(kernel: &[u8], loader: Loader, settings: &Settings) -> Result<Staged> {
-    let efi = build_loader(loader)?;
-    let firmware = find_firmware(settings)?;
     let work = target_dir().join("xtask");
     let esp = work.join("esp");
+    lay_out_boot_partition(&esp, kernel, loader, settings)?;
+    let firmware = find_firmware(settings)?;
+    // A fresh NVRAM copy for every boot, so no run inherits variables from an earlier one.
+    let vars = work.join("ovmf-vars.fd");
+    fs::copy(&firmware.vars_template, &vars)
+        .map_err(|e| format!("copy {}: {e}", firmware.vars_template.display()))?;
+    // A fresh NVMe test disk for every boot, too.
+    let nvme = nvme_image(&work);
+    disk::write_image(&nvme)?;
+    Ok(Staged {
+        firmware,
+        esp,
+        vars,
+        nvme,
+    })
+}
+
+/// Builds the `loader` variant and lays out `esp` afresh, as the firmware and the loader expect
+/// the boot partition's files, holding `kernel` as the KRN image. The package's boot partition is
+/// this one too (`package`).
+fn lay_out_boot_partition(
+    esp: &Path,
+    kernel: &[u8],
+    loader: Loader,
+    settings: &Settings,
+) -> Result {
+    let efi = build_loader(loader)?;
     if esp.exists() {
-        fs::remove_dir_all(&esp).map_err(|e| format!("{}: {e}", esp.display()))?;
+        fs::remove_dir_all(esp).map_err(|e| format!("{}: {e}", esp.display()))?;
     }
     // The removable-media default boot path for x64 (UEFI 2.11 §3.5.1.1).
     let boot_dir = esp.join("EFI").join("BOOT");
@@ -8453,154 +8426,51 @@ fn stage(kernel: &[u8], loader: Loader, settings: &Settings) -> Result<Staged> {
     }
     fs::write(origin_dir.join("KERNEL.ONBF"), kernel)
         .map_err(|e| format!("write KERNEL.ONBF: {e}"))?;
-    // A fresh NVRAM copy for every boot, so no run inherits variables from an earlier one.
-    let vars = work.join("ovmf-vars.fd");
-    fs::copy(&firmware.vars_template, &vars)
-        .map_err(|e| format!("copy {}: {e}", firmware.vars_template.display()))?;
-    // A fresh NVMe test disk for every boot, too.
-    let nvme = nvme_image(&work);
-    disk::write_image(&nvme)?;
-    Ok(Staged {
-        firmware,
-        esp,
-        vars,
-        nvme,
-    })
+    Ok(())
 }
 
-/// A QEMU option value that ends in a path (a `-drive` or `-netdev` value). QEMU option
-/// syntax escapes a literal comma as ",,".
+/// A QEMU option value that ends in a path (`alpha_package::emulator::path_value`).
 fn qemu_path_arg(options: &str, path: &Path) -> Result<String> {
-    let p = path
-        .to_str()
-        .ok_or_else(|| format!("path is not UTF-8: {}", path.display()))?;
-    Ok(format!("{options}{}", p.replace(',', ",,")))
+    Ok(path_value(options, utf8(path)?))
 }
 
-/// Which processors share each cache, pinned on every machine (TASKS item 97; the coordinating
-/// session's ruling Q4 (b)): L1 data and instructions and L2 per core, L3 per package. The
-/// scheduling-domains proof's expected tree then follows from `cargo xtask`'s own options, under
-/// QEMU's software processor and KVM alike, wherever the guest reports its caches at all (leaf 04H
-/// on an Intel guest, Fn8000_001D on an AMD guest with TopologyExtensions, which TCG does not
-/// emulate). QEMU 11.1.3 accepted it on every machine of `boot-matrix` (checked 2026-11-21).
-const SMP_CACHE: &str = "smp-cache.0.cache=l1d,smp-cache.0.topology=core,smp-cache.1.cache=l1i,smp-cache.1.topology=core,smp-cache.2.cache=l2,smp-cache.2.topology=core,smp-cache.3.cache=l3,smp-cache.3.topology=socket";
+/// `path` as text, which QEMU's options are.
+fn utf8(path: &Path) -> Result<&str> {
+    path.to_str()
+        .ok_or_else(|| format!("path is not UTF-8: {}", path.display()))
+}
 
-/// The machine every boot uses: q35 (the only machine type the Secure Boot firmware
-/// supports), x86-64 with every feature TCG can emulate, and no network or display.
+/// QEMU on the machine `settings` describe ([`emulator::description`]), with this build's files
+/// in their places.
 fn qemu_command(s: &Staged, settings: &Settings) -> Result<Command> {
     let machine = machine(settings);
-    let mut c = Command::new(QEMU);
-    c.arg("-machine")
-        .arg(settings.machine_options(&format!("{},{SMP_CACHE}", settings.accel.machine())))
-        .arg("-cpu")
-        .arg(&settings.cpu)
-        .arg("-m")
-        // The ACPI machine's NVDIMM sits in a slot above the RAM. The RAM is 512 MiB unless
-        // `boot-large` or `boot-rented` sets more (TASKS item 83).
-        .arg(if settings.acpi {
-            format!(
-                "{},slots=2,maxmem={}M",
-                settings.memory.qemu(),
-                settings.memory.mib() + 512
-            )
-        } else {
-            settings.memory.qemu()
-        })
-        .arg("-smp")
-        .arg(&machine.smp);
-    for cpu in &machine.devices {
-        c.args(["-device", cpu]);
-    }
+    let work = target_dir().join("xtask");
+    let pptt = work.join("pptt.bin");
     if let Some(plan) = machine.pptt {
-        let path = target_dir().join("xtask").join("pptt.bin");
-        fs::write(&path, pptt_table(&machine, plan))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        c.args(["-acpitable", &qemu_path_arg("file=", &path)?]);
+        fs::write(&pptt, pptt_table(&machine, plan))
+            .map_err(|e| format!("{}: {e}", pptt.display()))?;
     }
-    c
-        // Two NUMA nodes so the ACPI SRAT is populated (CLAUDE.md §24, §28). The two halves'
-        // backends sum to -m, and QEMU auto-distributes the vCPUs across the nodes, so this
-        // is valid for any -smp (verified at 1/2/4/8, and for the sparse x2APIC machine,
-        // whose packages go to one node each).
-        .arg("-object")
-        .arg(format!(
-            "memory-backend-ram,id=onuma0,size={}",
-            settings.memory.node()
-        ))
-        .arg("-object")
-        .arg(format!(
-            "memory-backend-ram,id=onuma1,size={}",
-            settings.memory.node()
-        ))
-        // With the ACPI machine's HMAT, each node names the initiator nearest its memory.
-        .args(["-numa", &numa_node(0, &machine, settings.acpi)])
-        .args(["-numa", &numa_node(1, &machine, settings.acpi)])
-        // A cross-node distance so the ACPI SLIT is populated too (QEMU mirrors 1->0).
-        .args(["-numa", "dist,src=0,dst=1,val=21"])
-        .arg("-drive")
-        .arg(qemu_path_arg(
-            "if=pflash,format=raw,readonly=on,file=",
-            &s.firmware.code,
-        )?)
-        .arg("-drive")
-        .arg(qemu_path_arg("if=pflash,format=raw,file=", &s.vars)?)
-        .arg("-drive")
-        .arg(qemu_path_arg("format=raw,file=fat:rw:", &s.esp)?)
-        // The IOMMU (CLAUDE.md §32, §58; ADR-0007), before the PCI devices it translates.
-        .args(settings.iommu.device_args())
-        // The NVMe controller and its test disk (CLAUDE.md §33).
-        .arg("-drive")
-        .arg(qemu_path_arg("if=none,id=nvme0,format=raw,file=", &s.nvme)?)
-        .args(["-device", &{
-            let mut device = "nvme,serial=ORIGIN0001,drive=nvme0".to_string();
-            if settings.nvme_pairs != QEMU_NVME_PAIRS {
-                device.push_str(&format!(",max_ioqpairs={}", settings.nvme_pairs));
-            }
-            if settings.acpi {
-                // Named, so the ACPI machine's generic initiator can name it.
-                device.push_str(",id=onvme");
-            }
-            device
-        }]);
-    if settings.acpi {
-        c.args(acpi_machine_args(machine.cpus()));
+    let mut c = Command::new(QEMU);
+    let network_files = repo_root().join("framekernel").join("assets");
+    for argument in emulator::description(settings, &machine) {
+        c.arg(argument.resolve(|place| {
+            utf8(match place {
+                Place::FirmwareCode => &s.firmware.code,
+                Place::FirmwareVariables => &s.vars,
+                Place::BootPartition => &s.esp,
+                Place::TestDisk => &s.nvme,
+                Place::NetworkFiles => &network_files,
+                Place::ProcessorTable => &pptt,
+            })
+            .map(str::to_string)
+        })?);
     }
-    // A PCIe root port for the NIC (threat T4): clearing bus mastering stops its forwarding too,
-    // and the driver must open it again above the device it attached (`boot-bridge`).
-    let nic_bus = if settings.bridge {
-        c.args([
-            "-device",
-            "pcie-root-port,id=rp0,chassis=1,slot=1,bus=pcie.0,addr=04.0",
-        ]);
-        ",bus=rp0"
-    } else {
-        ""
-    };
-    c
-        // A modern virtio-net NIC with a fixed MAC, on QEMU user networking (CLAUDE.md §54).
-        // Its built-in TFTP server serves framekernel/assets read-only, so the kernel can
-        // fetch its own initramfs image over the network and compare it with the embedded
-        // copy (no host network involved). `iommu_platform=on` puts its DMA behind the IOMMU
-        // (without it QEMU's virtio devices bypass it) and offers VIRTIO_F_ACCESS_PLATFORM.
-        .arg("-netdev")
-        .arg(qemu_path_arg(
-            "user,id=net0,tftp=",
-            &repo_root().join("framekernel").join("assets"),
-        )?)
-        .arg("-device")
-        .arg(format!(
-            "virtio-net-pci,netdev=net0,mac=52:54:00:aa:bb:cc,disable-legacy=on,iommu_platform=on{nic_bus}"
-        ))
-        .args(["-display", "none", "-no-reboot"])
-        .arg("-rtc")
-        .arg(format!("base={RTC_BASE}"));
     // Opt-in diagnostics: every interrupt and CPU reset, for debugging a triple fault.
     if settings.debug {
-        let log = target_dir().join("xtask").join("qemu-debug.log");
         c.arg("-d")
             .arg("int,cpu_reset,guest_errors")
             .arg("-D")
-            .arg(log);
+            .arg(work.join("qemu-debug.log"));
     }
     Ok(c)
 }
