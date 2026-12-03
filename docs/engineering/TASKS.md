@@ -1157,7 +1157,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 224. **Similarity checks beyond AML B5, the IOMMU code first, and the missing reference licence notices (CLAUDE.md §3, §6; the CEO session's list, item 8). Numbered by the coordinating session on 2026-12-01.**
     - **First:** a contract that lists each module whose provenance names consulted references, the tool and the method, and what a person signs. The sign-off is the owner's in person (item 440, part 4(c)).
     - **Open again since 2026-12-03 (item 458).** The AI sessions' own logs show that more files of other projects were opened than the records list. The CTO session has completed the list from the logs ("Open again", under this item's contract). By the owner's word it then compared our code with the missed files (check 8) and with Asterinas's framework directory (check 7). **No copied code was found** ("Checks 7 and 8 made"). The corrected counts, and the one for the sentence about `intel_iommu_internal.h`, are in `AUTHORSHIP_FACTS_2026-12-01.md`. The signed reports keep their text. **The owner signed the seventh report and the corrected `docs/AUTHORSHIP.md` on 2026-12-03:** "I read, I sign".
-    - **Still open:** the provenance rows' edit, after batch 15.
+    - **The provenance rows name the files and the reports since the same day,** by the CTO session's script, run and checked by the coordinating session. The comparisons and the records of this item are closed. The session logs are kept.
 
 225. **A first human reviewer's entry point. Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
     - **What:** what to read first (the files that may hold `unsafe`, the boot path, one driver), a clean-checkout build and QEMU boot in one sitting, and where findings go. It says plainly that no person has reviewed anything yet.
@@ -11862,7 +11862,7 @@ Made by the CTO session, on the coordinating session's ruling that this session 
 - **How well the method worked,** which bears on whether a check against Asterinas is worth making. In each of checks 1 to 4, a function copied, renamed, reordered or closely translated into Rust was caught by at least one aid. The translation is the hardest: the shape aid gave it 3.29 against 2.70 for the best real pair in check 1, 3.39 against 2.49 in check 2, 2.66 against 2.58 in check 3, and 4.10 against 2.46 in check 4. A looser adaptation from C could pass. Between two Rust projects, text, names and structure can all be compared directly, so the same method should work better there.
 - **Check 6:** `SIMILARITY_LOOM_2026-12-03.md`, from Loom's source in the local registry. No copied code or wording was found. It is the only check between two Rust projects. Text compares directly there: a copied test shares 58 runs of twelve words out of 61, and the project's files share none.
 - **Signed by the owner on 2026-12-03,** in the coordinating session, once for all six reports as they stood at `eec7f5c1`: "Read them, I sign". That session had read the six against this contract first, and repeated none of the comparisons. Each report's last section says what the signature means and what it does not.
-- **Still open:** the provenance rows' edit, after batch 15. *(The sentence about INIT was corrected the same day: ADR-0008 C7's correction, with TASKS item 250 for the code.)*
+- **Still open:** nothing. The provenance rows were edited the same day, after batch 15. *(The sentence about INIT was corrected the same day: ADR-0008 C7's correction, with TASKS item 250 for the code.)*
 - **No person has repeated any of the comparisons,** and no person has reviewed the code (TASKS item 225).
 
 #### Open again: what the session logs show, and the list for checks 7 and 8 (2026-12-03)
@@ -11932,7 +11932,7 @@ By the CTO session, after the owner's "Yes, compare all" in the Founder session 
 - **Asterinas's source was read by the CTO session only.** Its log holds the parts it printed, so **no session that writes project code opens that log.**
 - **Signed by the owner on 2026-12-03,** in the Founder session, once for the seventh report and the corrected statement. Asked "Have you read the new statement and the report, and do you sign them?", the owner answered "I read, I sign". The report was as at `aeed3558` and the statement as at `8ab894e8`. Since then only the lines about the signature have changed. It means that the owner has read both and accepts the report as the project's check. It is not a review of the code.
 - **The session logs are kept.** They are the evidence for the counts above.
-- **Still open:** the provenance rows' edit, after batch 15. The sentence about INIT in ADR-0008 is corrected (C7's correction of 2026-12-03, with TASKS item 250 for the code).
+- **The provenance rows were edited the same day,** after batch 15, by the script this item's contract describes, with the missing QEMU files added. The sentence about INIT in ADR-0008 is corrected (C7's correction of 2026-12-03, with TASKS item 250 for the code).
 
 ### 211. The working lessons and the sessions' rules, in the repository (owner items 414, 438 and 442)
 
