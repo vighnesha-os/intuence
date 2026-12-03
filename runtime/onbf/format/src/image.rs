@@ -225,6 +225,11 @@ impl<'a> Image<'a> {
         Ok(())
     }
 
+    /// How many bytes the file has.
+    pub(crate) const fn file_len(&self) -> usize {
+        self.bytes.len()
+    }
+
     /// The validated header.
     pub const fn header(&self) -> &Header {
         &self.header

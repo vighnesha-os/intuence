@@ -16,7 +16,7 @@
 
 use core::fmt;
 
-use onbf_format::{Flags, Kind, KrnManifest, ManifestError, Profile};
+use onbf_format::{ExecutableError, Flags, Kind, KrnManifest, ManifestError, Profile};
 use origin_crypto::Sha256;
 
 use crate::elf::{self, Elf, LoadSegment, Permissions};
@@ -66,20 +66,9 @@ pub enum VerifyError {
     NotKrn,
     /// The profile is not EXE.
     NotExe,
-    /// An EXE does not have exactly one executable segment; the value is how many (ADR-0002
-    /// Amendment 8, F4).
-    ExecutableSegments(usize),
-    /// The pages of the file that hold an EXE's executable segment hold something else too, or
-    /// are not all in the file (ADR-0002 Amendment 8, F4).
-    ExecutablePages,
-    /// An EXE's executable segment takes more memory than its pages of the file hold: the rest
-    /// would be executable pages of no file (ADR-0002 Amendment 8, F4).
-    ExecutableMemory {
-        /// What the segment takes in memory, in bytes.
-        memory: u64,
-        /// How many bytes its pages of the file are.
-        pages: u64,
-    },
+    /// An EXE has no pages that the boot loader would list as executable (ADR-0002 Amendment 8,
+    /// F4).
+    Executable(ExecutableError),
     /// `onbf-format` rejects an EXE's RELOCS.
     RelocsContent(onbf_format::RelocsError),
     /// The section order is not MANIFEST, SEGMENT…, RELOCS, MERKLE….
@@ -126,13 +115,13 @@ impl fmt::Display for VerifyError {
             Self::Container(e) => write!(f, "onbf-format rejects the image: {e:?}"),
             Self::NotKrn => f.write_str("the profile is not KRN"),
             Self::NotExe => f.write_str("the profile is not EXE"),
-            Self::ExecutableSegments(n) => {
+            Self::Executable(ExecutableError::Segments(n)) => {
                 write!(f, "{n} executable segments; a program has exactly one")
             }
-            Self::ExecutablePages => f.write_str(
+            Self::Executable(ExecutableError::Shared) => f.write_str(
                 "the file's pages of the executable segment are not that segment's alone",
             ),
-            Self::ExecutableMemory { memory, pages } => write!(
+            Self::Executable(ExecutableError::Memory { memory, pages }) => write!(
                 f,
                 "the executable segment takes {memory:#x} bytes of memory, and the file holds {pages:#x} of them"
             ),

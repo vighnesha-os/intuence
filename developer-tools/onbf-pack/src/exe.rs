@@ -22,8 +22,8 @@
 //! image is unsigned (developer mode); [`crate::sign::sign_program`] signs it.
 
 use onbf_format::{
-    ExeManifest, Flags, Image, Kind, MAX_IMAGE_SPAN, MAX_SEGMENTS_EXE_LIB, PAGE_SIZE, Profile,
-    read_relocs,
+    ExeManifest, Flags, Kind, MAX_IMAGE_SPAN, MAX_SEGMENTS_EXE_LIB, PAGE_SIZE, Profile,
+    executable_pages, read_relocs,
 };
 use origin_crypto::Sha256;
 use std::collections::BTreeMap;
@@ -323,49 +323,6 @@ pub(crate) fn check_matches(
     Ok(())
 }
 
-/// The pages of the file that hold the image's one executable segment, as an offset and a length
-/// (ADR-0002 Amendment 8, F4): whole pages, not empty, inside the file, holding a byte of no other
-/// section and not the signature block's, and as many as the segment takes in memory. The table
-/// lists the pages of a file that may be mapped executable, so an executable page that no page of
-/// the file holds could never be mapped.
-fn executable_pages(image: &Image<'_>, file: usize) -> Result<(u64, u64), VerifyError> {
-    let code = |s: &onbf_format::Section<'_>| {
-        s.entry.kind() == Kind::Segment && s.entry.flags.has(Flags::EXECUTE)
-    };
-    let count = image.sections().filter(code).count();
-    let (Some(segment), 1) = (image.sections().find(code), count) else {
-        return Err(VerifyError::ExecutableSegments(count));
-    };
-    let shared = VerifyError::ExecutablePages;
-    let start = segment.entry.file_offset;
-    let length = segment
-        .entry
-        .stored_size
-        .checked_next_multiple_of(PAGE_SIZE)
-        .filter(|length| *length != 0)
-        .ok_or(shared)?;
-    let end = start.checked_add(length).ok_or(shared)?;
-    let alone = |from: u64, size: u64| from >= end || from.saturating_add(size) <= start;
-    let header = image.header();
-    let others = image
-        .sections()
-        .filter(|s| s.index != segment.index)
-        .map(|s| (s.entry.file_offset, s.entry.stored_size))
-        .chain([(header.signature_block_offset, header.signature_block_size)]);
-    let inside = u64::try_from(file).is_ok_and(|file| end <= file);
-    if !start.is_multiple_of(PAGE_SIZE) || !inside || others.into_iter().any(|(a, n)| !alone(a, n))
-    {
-        return Err(shared);
-    }
-    if segment.entry.mem_size != length {
-        return Err(VerifyError::ExecutableMemory {
-            memory: segment.entry.mem_size,
-            pages: length,
-        });
-    }
-    Ok((start, length))
-}
-
 /// Verifies an EXE image as the boot loader and the Loader Service will, plus the layout rules of
 /// `onbf-pack`:
 /// - `Image::parse` in developer mode (the image may be unsigned), and the content digest
@@ -390,7 +347,7 @@ pub fn verify(bytes: &[u8]) -> Result<VerifiedExe, VerifyError> {
     if build_id != manifest.build_id {
         return Err(V::BuildId);
     }
-    let executable = executable_pages(&opened.image, bytes.len())?;
+    let executable = executable_pages(&opened.image).map_err(V::Executable)?;
     let mut relocations = Vec::new();
     if let Some(section) = opened
         .sections
