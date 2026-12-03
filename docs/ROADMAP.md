@@ -288,7 +288,7 @@ A19-Am2 was placed here on 2026-11-19 by the coordinating session under item 264
 
 ## M6. Native runtime
 
-**Accepted: decision item 262; `ONBF.md` §13 and §8.2 by item 267.** **State, 2026-11-12: not started on this tree.** In short: TASKS item 41 (task S4-1) builds the native Rust user runtime on its own branch; nothing of M6 is on this tree yet (matrix row S82-07).
+**Accepted: decision item 262; `ONBF.md` §13 and §8.2 by item 267.** **State, 2026-12-03: partial.** In short: Rust programs with a start-up of ORIGINS' own run in ring 3 and reach the kernel only through `origin.core` (TASKS items 41 and 47), two of them are examples for developers (item 256), and one draws on a lent screen (item 240). They are carried in the kernel's image: no loader reads a program's file yet (items 238, 241 and 244 to 248), and the runtime has no allocator, threads or files. No exit test is passed (matrix row S82-07).
 
 §82: "Implement Origin executable ABI, `.ose` loader and native Rust user runtime." Scope: both editions, on hardware. Matrix row S82-07.
 

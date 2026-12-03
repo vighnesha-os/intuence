@@ -10,8 +10,8 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 |---|--:|--:|
 | Done | 58 | 3.4% |
 | Built | 382 | 22.3% |
-| In progress | 278 | 16.2% |
-| Not started | 998 | 58.1% |
+| In progress | 279 | 16.2% |
+| Not started | 997 | 58.1% |
 | **Total** | **1,716** | **100.0%** |
 
 ## What the states mean
@@ -28,10 +28,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Environment | Requirements |
 |---|--:|
 | The development host | 236 |
-| An emulator (QEMU) | 159 |
+| An emulator (QEMU) | 160 |
 | A virtual machine on a real processor | 283 |
 | Physical hardware | 0 |
-| No evidence yet | 1,038 |
+| No evidence yet | 1,037 |
 
 ## By milestone
 
@@ -45,7 +45,7 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M3. SMP and scheduler | partial | 108 | 0.9% | 44.4% | 30.6% | 24.1% |
 | M4. Processes and IPC | partial | 140 | 0.7% | 69.3% | 17.1% | 12.9% |
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
-| M6. Native runtime | not started | 141 | 0.0% | 9.9% | 25.5% | 64.6% |
+| M6. Native runtime | partial | 141 | 0.0% | 9.9% | 26.3% | 63.8% |
 | M7. Native packaging | not started | 80 | 2.5% | 3.7% | 13.8% | 80.0% |
 | M8. Native graphics | not started | 95 | 0.0% | 5.3% | 2.1% | 92.6% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
@@ -1722,7 +1722,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M3. SMP and scheduler | 108 | 1 | 48 | 33 | 26 |
 | M4. Processes and IPC | 140 | 1 | 97 | 24 | 18 |
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
-| M6. Native runtime | 141 | 0 | 14 | 36 | 91 |
+| M6. Native runtime | 141 | 0 | 14 | 37 | 90 |
 | M7. Native packaging | 80 | 2 | 3 | 11 | 64 |
 | M8. Native graphics | 95 | 0 | 5 | 2 | 88 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
