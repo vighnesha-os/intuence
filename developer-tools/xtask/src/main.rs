@@ -54,6 +54,7 @@ mod specifications;
 mod stack_depth;
 // The kernel's stack overflowed on purpose (TASKS item 163).
 mod stack_overflow;
+mod supply_chain;
 mod targetcfg;
 mod toolchain;
 mod turns;
@@ -296,6 +297,15 @@ commands:
   coverage-gate only the gate on coverage's list: every workspace member is placed,
               covered or not with its reason, and the covered ones are the packages check's
               test steps name, with the same tests (TASKS item 161; part of check; quick)
+  deny [--advisories]
+              cargo-deny over every lock file in the tree, by deny.toml, and its negative
+              controls (TASKS item 212; owner item 421): licences, sources and bans, or with
+              --advisories the RustSec advisories. It refuses outside GitHub Actions:
+              cargo-deny is never installed on the development Mac
+  deny-gate   only the gate on that check, without cargo-deny: every lock file of Cargo's
+              is one it checks, its controls' texts and the crates it lets run code while
+              they are built are in the tree, and CI installs the version that was read
+              (part of check; quick)
   cost-gate   only the gate on the cost ledger in docs/engineering/PERFORMANCE_BUDGETS.md:
               each row's decision and figure, the list of ADR-0001 to ADR-0017, and a
               Performance cost statement in every ADR or amendment accepted after
@@ -5164,6 +5174,9 @@ fn main() -> ExitCode {
         ["issues-gate"] => issues::gate(),
         ["coverage"] => in_turn("coverage", coverage::run),
         ["coverage-gate"] => coverage::gate(),
+        ["deny"] => supply_chain::run(false),
+        ["deny", "--advisories"] => supply_chain::run(true),
+        ["deny-gate"] => supply_chain::gate(),
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),
@@ -6995,6 +7008,9 @@ fn check() -> Result {
     // What `cargo xtask coverage` runs: every workspace member placed, the covered ones as
     // check tests them (TASKS item 161, ruling Q3).
     coverage::gate()?;
+    // What `cargo xtask deny` checks on CI: every lock file of Cargo's, with the cargo-deny that
+    // was read (TASKS item 212). cargo-deny itself runs on CI alone.
+    supply_chain::gate()?;
     costs::gate()?;
     unsafety::gate()?;
     // Which files may name the bench build's flag (TASKS item 112, F1).

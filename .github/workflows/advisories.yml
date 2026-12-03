@@ -1,0 +1,65 @@
+# The RustSec advisories against every crate the tree's lock files hold (owner item 421; TASKS item
+# 212): once a day, since a pinned crate never changes while advisories against it can be published
+# at any time. cargo-deny downloads the advisory database on each run.
+#
+# A finding opens no issue, since issues are a view of TASKS.md (owner items 367 and 368). The run
+# fails, and the coordinating session numbers a TASKS item for it.
+#
+# It also runs on a pull request that changes the check itself, so that the check is seen to work
+# before it is on `main`. No other pull request runs it: a new advisory is nothing it did.
+#
+# GitHub runs a schedule on the default branch only, and stops it after 60 days without activity in
+# a public repository.
+name: Advisories
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - deny.toml
+      - .github/workflows/advisories.yml
+      - .github/ci/install-cargo-deny.sh
+      - developer-tools/xtask/src/supply_chain.rs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: advisories-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  advisories:
+    name: advisories (cargo-deny)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      - name: Install the pinned cargo-deny
+        run: bash .github/ci/install-cargo-deny.sh
+      - name: Check the advisories, and that a crate with a known one is caught
+        run: cargo --locked xtask deny --advisories
+      - name: The report
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f target/xtask/deny/summary.md ]; then
+            cat target/xtask/deny/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Keep what cargo-deny printed
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cargo-deny-advisories
+          path: target/xtask/deny
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh
