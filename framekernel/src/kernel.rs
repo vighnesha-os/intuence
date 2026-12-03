@@ -198,6 +198,8 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
             let _ = write!(com1, " AVX state in XCR0 ({xcr0:#x})");
         }
         let _ = writeln!(com1, ": CPU baseline failed");
+        #[cfg(origin_alpha)]
+        crate::alpha::reveal();
         halt();
     }
     proofs.record(Proof::Backtrace, prove_backtrace(&mut com1, &info));
@@ -205,6 +207,8 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     // M2, second step: the physical frame allocator over the boot-info regions, with a
     // pool of frames for page tables beside its bitmap.
     if !early.init_memory(&mut com1) {
+        #[cfg(origin_alpha)]
+        crate::alpha::reveal();
         halt();
     }
 
@@ -252,6 +256,8 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
                 com1,
                 "origin-kernel: supervisor protection from user pages is not in force: user isolation failed"
             );
+            #[cfg(origin_alpha)]
+            crate::alpha::reveal();
             halt();
         }
     }
@@ -511,9 +517,12 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
                 storage::init(flow, &mut com1, online.cpus(), tsc_hz),
             );
             // M10: bring up the virtio-net NIC; an interrupt-driven receive thread takes the
-            // OS onto the network (CLAUDE.md §31, §54). The one proof not in the verdict yet
-            // (ADR-0013): `virtionet` returns nothing, and it prints each failure itself.
-            virtionet::prove(flow, &mut com1, online.cpus(), tsc_hz);
+            // OS onto the network (CLAUDE.md §31, §54). A machine with no card it knows has
+            // nothing to test, which is no failure (ADR-0013 Amendment 4).
+            let network = virtionet::prove(flow, &mut com1, online.cpus(), tsc_hz);
+            #[cfg(origin_alpha)]
+            crate::alpha::network(network);
+            proofs.record(Proof::NetworkCard, network.passed());
             // The IOMMU's own proofs, through the bound NVMe controller: translated DMA, a
             // blocked and recorded DMA, remapped and blocked interrupts.
             let devices = storage::prove_iommu(flow, &mut com1, online.cpus(), tsc_hz);
@@ -563,9 +572,9 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     // The operator's summary: everything above scrolls past on a real machine's screen.
     let _ = proofs.write_verdict(&mut com1);
     // TASKS item 240, the alpha's build only: the picture a program draws, for a person to see. It
-    // changes nothing of the verdict. TASKS item 255's last page says what became of it.
+    // changes nothing of the verdict. The last page says what became of it (TASKS item 255).
     #[cfg(origin_alpha)]
-    let _ = crate::frame_proof::show(flow, &mut com1, proofs);
+    crate::alpha::finished(proofs, crate::frame_proof::show(flow, &mut com1, proofs));
     let _ = report::write_halt(&mut com1);
     halt()
 }
@@ -579,7 +588,11 @@ fn record_or_stop(com1: &mut Console, proofs: &mut Tally, proof: Proof, passed: 
 /// Halts if a recorded failure means the kernel must stop (ADR-0013 R1), having said which.
 fn stop_if_refused(com1: &mut Console, proofs: Tally) {
     if proofs.must_stop() {
+        #[cfg(origin_alpha)]
+        crate::alpha::stop_the_others(com1);
         let _ = proofs.write_refusal(com1);
+        #[cfg(origin_alpha)]
+        crate::alpha::reveal();
         halt();
     }
 }
@@ -2346,6 +2359,8 @@ fn panic(info: &PanicInfo) -> ! {
         // A panic inside this report comes here again, says that, and halts.
         crate::last_report::begin();
         report_panic(info);
+        #[cfg(origin_alpha)]
+        crate::alpha::reveal();
         halt()
     })
 }

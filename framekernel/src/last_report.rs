@@ -46,6 +46,9 @@ pub(crate) fn begin() {
         Err(ReportFailed { stop_ended }) => {
             console::end_line();
             let _ = out.write_str(if stop_ended { FAILED } else { FAILED_FIRST });
+            // Unless it was the copy itself that failed.
+            #[cfg(origin_alpha)]
+            crate::alpha::reveal();
             crate::cpu::halt()
         }
     };

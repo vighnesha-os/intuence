@@ -165,7 +165,7 @@ const FILES: &[(&str, &str)] = &[
 /// measurement, whose rule is the same (the coordinating session's ruling on TASKS item 127, Q1),
 /// TASKS item 163's stack-overflow boot (its ruling Q1), TASKS item 239's panic boot and TASKS item
 /// 240's alpha, each with the one function that gives its flag (the review's finding 6).
-const FLAGS: [(&str, &[(&str, &str)]); 11] = [
+const FLAGS: [(&str, &[(&str, &str)]); 12] = [
     (CFG, FILES),
     (MINIMAL_CFG, MINIMAL_FILES),
     (BISECT_CFG, BISECT_FILES),
@@ -183,6 +183,10 @@ const FLAGS: [(&str, &[(&str, &str)]); 11] = [
     ),
     (crate::alpha::CFG, crate::alpha::FILES),
     (crate::alpha::CONFIG_FN, crate::alpha::CONFIG_FILES),
+    (
+        crate::panic_boot::ALPHA_CONFIG_FN,
+        crate::panic_boot::ALPHA_CONFIG_FILES,
+    ),
 ];
 
 /// The extensions of the files F1 reads: code, build configuration and CI.
@@ -254,7 +258,7 @@ pub(crate) fn gate() -> Result {
         counts.push(found.len());
     }
     println!(
-        "xtask: bench gate (TASKS item 112, F1): the bench flag is named in {} listed files and nowhere else, the minimal mode's flag (TASKS item 128) in {}, the bisection mode's (TASKS item 131) in {}, the kernel-entry mode's (TASKS item 133) in {}, the stack measurement's flag (TASKS item 127) in {}, the stack-overflow boot's flag (TASKS item 163) in {}, with the function that gives it in {}, the panic boot's flag (TASKS item 239) in {}, with the function that gives it in {}, and the alpha's flag (TASKS item 240) in {}, with the function that gives it in {}",
+        "xtask: bench gate (TASKS item 112, F1): the bench flag is named in {} listed files and nowhere else, the minimal mode's flag (TASKS item 128) in {}, the bisection mode's (TASKS item 131) in {}, the kernel-entry mode's (TASKS item 133) in {}, the stack measurement's flag (TASKS item 127) in {}, the stack-overflow boot's flag (TASKS item 163) in {}, with the function that gives it in {}, the panic boot's flag (TASKS item 239) in {}, with the function that gives it in {}, and the alpha's flag (TASKS item 240) in {}, with the function that gives it in {} and the one that gives both (TASKS item 255) in {}",
         counts[0],
         counts[1],
         counts[2],
@@ -265,7 +269,8 @@ pub(crate) fn gate() -> Result {
         counts[7],
         counts[8],
         counts[9],
-        counts[10]
+        counts[10],
+        counts[11]
     );
     Ok(())
 }
@@ -285,6 +290,9 @@ fn check_found(flag: &str, files: &[(&str, &str)], found: &[String]) -> Result {
         crate::panic_boot::CONFIG_FN => "the function that gives the panic boot's flag",
         crate::alpha::CFG => "the alpha's flag",
         crate::alpha::CONFIG_FN => "the function that gives the alpha's flag",
+        crate::panic_boot::ALPHA_CONFIG_FN => {
+            "the function that gives the panic boot's flag and the alpha's"
+        }
         _ => "the stack measurement's flag",
     };
     let listed: Vec<&str> = files.iter().map(|(path, _)| *path).collect();
@@ -3151,7 +3159,7 @@ mod tests {
         Completed {
             serial: format!("{LAST_LOADER_LINE}\n{}\n", lines.join("\n")),
             screen: None,
-            picture: None,
+            pictures: Vec::new(),
             com1: None,
             exited: true,
             quiet_before_exit: Some(Duration::ZERO),

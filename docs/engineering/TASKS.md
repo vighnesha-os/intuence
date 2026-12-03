@@ -12601,3 +12601,63 @@ Built by lane A on `claude/b16-lane-a-t240` on 2026-12-03, on TASKS item 239's t
 | Security invariants | `THREAT_MODEL_SYSCALLS.md`, S13 to S15 |
 | Performance constraints | None set. The times to draw and to copy are trends (CL65) |
 | Acceptance | The proof passes in the kernel boot, the alpha's boot shows the picture from outside, every control fails what it must, the gates pass. All of it holds under QEMU's software processor. The KVM side is accepted when CI's jobs on real processors pass |
+
+### 255. The alpha's screens, and the network card's proof in the verdict (ADR-0013 Amendment 4; owner items 456, 460 and 464)
+
+Built by lane A on `claude/b17-lane-a-t255` on 2026-12-03, on TASKS item 240's tip (`acb615d5`). The contract is sections 5 and 6 of `t253-contract.md` in the coordination notes (its steps P5 and P6), with the coordinating session's rulings there; `t255-split.md` says which lane owns which file. An AI reviewer independent of the author read the draft (`REVIEW_T255_2026-12-03.md`), and a second one the change for item 464 (the same record). **No person has reviewed it.** It is on TASKS item 225's list.
+
+**What it does.** A person who starts the alpha sees two pages in plain words instead of the boot log. The first says what it is, what it must not be trusted with and how to leave, with a dot or an X for each check under it. The last says what ran, what failed and why, and stays. Everything that the log says today is still on the serial port, line for line, and so in the launcher's file. Every other build shows what it showed.
+
+**How it is built.**
+- **The log is drawn as ever, into memory** (`framekernel/src/alpha.rs`): 4,096,000 bytes of the alpha's kernel alone, in its image and not allocated. So the console's checks run as in every build.
+- **The kernel's own lines are never seen, not even for a moment.** The hidden log is there from the kernel's first line, which is more than the contract asked. The loader's own lines stay on the screen until page 1 is drawn over them: 224 ms in one boot under QEMU's software processor, timed on the serial port from the loader's first line to the kernel's framebuffer line, just before the page is drawn. 128 ms of it are the loader's.
+- **The pages are text first** (`alpha_page.rs`), pure and tested on the host against `docs/design/ALPHA_SCREENS.md`. Their counts, marks and rows come from the boot's own tally and from what its disk, network card and picture came to.
+- **A dot or an X appears as `Tally::record` is called.** The checks are recorded in exactly the order of their table, so a page with a given number of marks has one right form.
+- **A failure is never hidden.** A panic, an exception that ends the boot, a refused boot and every other end before the last page copy the log to the screen, once, without a lock or an allocation, after the report is on the serial port. Eight places do it, and a control takes it out of each.
+- **The limits are one file** (`framekernel/src/alpha_limits.txt`). Each sentence names the rows of the requirements matrix it rests on, with the state each had. `cargo xtask limits-gate`, part of `check`, fails when one of those states changes. It also holds the pages' words, as the kernel's tests read them, to the document.
+- **The network card's proof returns worked, failed or nothing to test,** and has a row in the verdict. The table has 84 (item 460).
+- **A transmit ring that never filled is "not shown on this machine"** and the result holds (item 464). `txproof.rs` judges, and xtask forgives nothing of this proof under KVM any more.
+
+**Evidence from outside** (`cargo xtask boot-alpha`, four boots): xtask takes QEMU's own picture of the screen twice while the checks run, once with the program's picture and once at the end. Each page must be the one the kernel writes for exactly the checks the log has by then, to the cell; each mark is compared with the verdict. A second boot is a processor the kernel refuses, whose log must be on the screen. Two more are the panic boot's, with the alpha's flag: a panic on one of 4 processors while a program draws, and a report that fails in its turn.
+
+**What the independent review found** and what was done: `REVIEW_T255_2026-12-03.md`. Four of its seven findings were gaps in the author's code or its tests, and are repaired.
+
+**What the quick gates found:** the kernel's tests compiled the screens' document in, which the merge rule's gate (TASKS item 229) refuses. The pages are files beside the tests now, and the gate holds them to the document.
+
+**What it costs.** (Trends, which judge nothing, ADR-0018.)
+- **The paths the kernel already ran, in every other build:** by `llvm-objdump` of the release kernels, `6cce6430` (the network card's answers, this task's first commit) against `149da2b4`, with addresses masked. Of the 2,333 functions that both have, 2,329 are the same instruction for instruction: the scheduler's, the system calls', the exceptions', the console's and the panic's are among them. The other four are the network card's (`virtionet::prove`, `proves`, `net_thread` and `tx_sleep_for_completion`), and the two that only `149da2b4` has are its as well.
+- **What does differ in those builds:** the order in which the linker lays out text constants, and the addresses that follow from it. So the image is not the same byte for byte, which the contract asked, and the coordinating session has accepted that. Comparing `149da2b4`'s change of the console alone, all 2,333 functions were the same and the files the same length.
+- **The image:** the alpha's `KERNEL.ONBF` is 32,776 bytes larger than the normal kernel's at the same revision (2,581,992 against 2,549,216). The hidden log's 4,096,000 bytes are memory that the loader clears, and take nothing of the file.
+- **The gates:** `boot-matrix` has three boots more, of 4.5, 25.8 and 44.8 seconds. `boot-alpha` had one boot and has four.
+
+**Gates** at `149da2b4`, in one turn on 2026-12-03, 16:34 to 17:40 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0, the tree clean), each at its first run:
+- `cargo xtask check` passed: 3,422 tests, none failed, 34 ignored.
+- `cargo xtask boot-test` passed (11 of 11 scenarios). The kernel boot has 83 of 84 proofs; the one that fails is QEMU's known speculation controls.
+- `cargo xtask boot-matrix` passed: 253 boots, `boot-alpha`'s four and the panic boots among them. Of its 47 kernel boots that give all 84 proofs' verdicts, 44 fail only those controls, two (with 65 and 67 processors) also scheduler fairness, forgiven by name (ADR-0013), and one has no storage. The other three have devices taken from them on purpose. In the one without randomness the network card's proof fails, as it did before, and the verdict now says so.
+- **The transmit ring** filled at the first of at most three tries in all 47 boots that had a network, and no wait ran out. That is under the software processor only.
+- The records came after it, and no code changed.
+
+**Controls** C255-1 to C255-32: ADR-0013's table. All 32 did what they must, with the code of `149da2b4`. Two things about them are told there:
+- **C255-31 had to be made again.** Its first plant held back a descriptor that the later frames never use, so the boot passed and showed nothing.
+- **Three had shown nothing in the first run,** through mistakes in the author's control boots and not in the kernel: C255-12 and C255-13 did not judge the screen, and C255-14 had one of its two panics.
+
+**Limits.**
+- **Whether the ring fills under KVM is not known.** The pause before each try is meant to make it so. It is only seen in CI, whose real processors say it in the kernel's line, and nothing is claimed before.
+- **A hang leaves page 1 with its dots.** Nothing on the screen says after how long a start is stuck (the tester's page, TASKS item 257).
+- **One case leaves page 1 with no X for it:** a report that fails in its turn on a processor that has no number yet. The serial port has what it had said.
+- **A screen above 1280 by 800 pixels or below 640 by 400** shows the log, as every other build does. QEMU's own size, which the launcher has, is 1280 by 800.
+- **A machine with an NVMe disk and no virtio network card fails "IOMMU proofs through NVMe",** as the controls without a card showed (C255-26 and C255-27). That proof asks for the network card's two interrupt entries as well as the disk's three. It was so before this task, the launcher's machine always has the card, and nothing was changed here. It is not what ADR-0013's R6 says of a machine with nothing to test.
+- **English only:** Telugu and Hindi need §51's text engine and fonts we may ship.
+- **The two conditions of item 460 are open:** a real start with the launcher that cuts the guest off shows that all five results hold (TASKS item 253), and the tester's page says that another network fails this check (TASKS item 257).
+- **The package still builds the normal kernel** until lane B's P4.
+- **QEMU's software processor only.** The KVM side is CI's, and nothing has run on hardware.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 255 (steps P5 and P6 of `t253-contract.md`) |
+| Objective | The alpha's two pages in plain words, with the whole log kept and no failure hidden; and the network card's proof in the verdict |
+| Source ownership | `framekernel/src/{alpha,alpha_page,txproof}.rs`, `alpha_limits.txt`, and the lines `virtionet.rs`, `console.rs`, `kernel.rs`, `last_report.rs`, `frame_proof.rs` and `bootproof.rs` gain; `developer-tools/xtask/src/{alpha,limits,second_monitor}.rs` and the alpha's part of `panic_boot.rs` |
+| Architecture contract | ADR-0013 with Amendment 4 (items 460 and 464); `docs/design/ALPHA_SCREENS.md` (item 259) |
+| Security invariants | No new `unsafe`. While a process has the display, no page is drawn on it. A report goes to the serial port first, and the copy of the log to the screen takes no lock and allocates nothing |
+| Performance constraints | None set |
+| Acceptance | `boot-alpha` reads both pages back, every control does what it must, the gates pass, and every other build's kernel is what it was but for the network card's lines. All of it under QEMU's software processor. The KVM side is accepted when CI's jobs on real processors pass |

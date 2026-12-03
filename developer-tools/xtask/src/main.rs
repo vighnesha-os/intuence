@@ -34,6 +34,7 @@ mod issues;
 mod json;
 mod kani;
 mod lex;
+mod limits;
 mod listed_names;
 mod loom;
 mod merge_rule;
@@ -52,6 +53,7 @@ mod ring3;
 mod roadmap;
 mod scratch;
 mod screen;
+mod second_monitor;
 mod serial;
 mod settings;
 mod settle;
@@ -90,11 +92,11 @@ commands:
               image, with the image's checks; the no-panic, dependency and CLAUDE.md §11
               cfg lints, the manifests' versions and the two checks on the signing code;
               every gate below that says it is part of check (documents, requirements,
-              provenance, roadmap, progress page, costs, unsafe code, names, interfaces,
-              host tools, versions and the rest); the images built twice and compared
-              byte for byte; the compile_fail doctests' controls; and the Loom models with
-              their negative controls. It boots nothing: the boots are boot-test and
-              boot-matrix
+              provenance, roadmap, progress page, the alpha's limits, costs, unsafe code,
+              names, interfaces, host tools, versions and the rest); the images built twice
+              and compared byte for byte; the compile_fail doctests' controls; and the Loom
+              models with their negative controls. It boots nothing: the boots are boot-test
+              and boot-matrix
   build       build the loader (developer mode) and the KRN kernel image; print their paths
   boot-test   boot under QEMU + OVMF: a signed kernel must start and report with developer
               mode off, an unsigned one in developer mode, and a loader with developer mode
@@ -141,10 +143,13 @@ commands:
               kernel panics while other processors go on (TASKS items 239 and 242): each must
               leave one report, whole, as the last thing on the UART and on the screen; part
               of boot-matrix
-  boot-alpha  Clippy over the developer alpha's kernel, its build, and one boot (TASKS item
-              240): the kernel boot, and after its verdict a program's picture for 8 seconds,
-              which QEMU's own picture of the screen must hold to the pixel; part of
-              boot-matrix
+  boot-alpha  Clippy over the developer alpha's kernel, its build, and four boots (TASKS items
+              240 and 255): the kernel boot, whose screen must show the alpha's first page with
+              a dot for each check that has ended, after the verdict a program's picture for 8
+              seconds, to the pixel, and then the last page with what the verdict says, all read
+              from QEMU's own picture of the screen; the same kernel on a processor it refuses,
+              which must leave the log there; and two of boot-panic's cases in a kernel with both
+              flags, whose report must take the page's place; part of boot-matrix
   boot-x2apic boot-test on a sparse topology: the boot processor at APIC ID 0 and processors
               at APIC IDs 256 and 412, above what 8-bit APIC IDs reach (the MADT lists
               150 possible processors); twice, on a CPU model with CPUID leaf 1Fh and on
@@ -316,6 +321,12 @@ commands:
   progress-gate only the gate on PROGRESS.md: the committed page and its badge are
               the ones the tree generates, byte for byte, and README.md shows the badge
               (part of check; quick)
+  limits-gate only the gate on what the developer alpha tells a tester it must not be
+              trusted with (framekernel/src/alpha_limits.txt): every sentence names the rows
+              of the requirements matrix it rests on, and each row is there in the state it
+              had when the sentence was written; and the alpha's two pages, as the kernel's
+              tests read them, are those of docs/design/ALPHA_SCREENS.md (part of check;
+              TASKS item 255; quick)
   issues-gate only the gate on TASKS.md as GitHub's issues would show it: every item
               has a title, the closed list names real items, and no title or body would
               name a home folder, the notes folder, an address, a key, a person or another
@@ -575,14 +586,25 @@ struct Scenario {
     /// How long the output is read on once every marker has appeared, so the check sees
     /// whatever followed: a halt that must say nothing more (TASKS item 112).
     quiet: Option<Duration>,
-    /// The line at which the screen is dumped for the check as well, before the boot goes on
-    /// ([`Completed::picture`]). The kernel must say nothing more for some seconds then. Only with
-    /// [`Capture::Com1AndScreen`].
-    picture: Option<&'static str>,
+    /// What the screen shows, if that is not the console's text. Only with [`Capture::Com1AndScreen`].
+    picture: Option<Looks>,
     /// Where its kernel was built, if that is not the normal build and the monitor reads the kernel's
     /// memory ([`read_stack_base`]), which that build's symbols find.
     built: Option<PathBuf>,
 }
+
+/// What the screen must show in a boot whose screen is not the console's (TASKS items 240 and 255).
+#[derive(Clone, Copy)]
+struct Looks {
+    /// Each line at which the screen is looked at while the kernel goes on, in their order, and what accepts
+    /// the picture as whole ([`second_monitor::SecondMonitor::look`]).
+    during: &'static [Look],
+    /// What must accept the screen at the end of the boot, with the log: [`check_screen_text`] elsewhere.
+    end: fn(&screen::Image, &str) -> Result,
+}
+
+/// A line of the log, and what accepts the screen after it.
+type Look = (&'static str, fn(&screen::Image) -> Result);
 
 /// A function that stages a scenario's files and returns its extra QEMU arguments.
 type QemuArgs = fn(&Path) -> Result<Vec<String>>;
@@ -610,8 +632,8 @@ struct Completed {
     serial: String,
     /// The screen dump, for [`Capture::Com1AndScreen`].
     screen: Option<screen::Image>,
-    /// The screen as it was at [`Scenario::picture`]'s line.
-    picture: Option<screen::Image>,
+    /// The screen as it was at each of [`Looks::during`]'s lines.
+    pictures: Vec<screen::Image>,
     /// What COM1 wrote to its file, for [`Capture::SpcrUart`].
     com1: Option<String>,
     /// Whether QEMU exited by itself, with a success status, before the test stopped it. Under
@@ -1925,11 +1947,15 @@ fn no_i8042_markers(scenario: &mut Scenario) {
     );
 }
 
-/// The markers of a boot under KVM: what the VT-d pin proof can show there, and without two
-/// things a forgiven line leaves out. The kernel prints [`EVEN_SHARES_LINE`] only when every
-/// processor's workers got even shares ([`is_uneven_fair_share`]), and the TX proof's line
-/// ends `consistent true` only when its ring filled ([`is_unfilled_tx_ring`]). Each
-/// processor's own line and the TX line itself are still required.
+/// What the transmit ring's line ends with when a sender waited while the ring was full.
+const TX_WAIT_SHOWN: &str = " the wait for a full ring was shown; consistent true";
+
+/// The markers of a boot under KVM: what the VT-d pin proof can show there, and two things less. The
+/// kernel prints [`EVEN_SHARES_LINE`] only when every processor's workers got even shares
+/// ([`is_uneven_fair_share`]); each processor's own line is still required. And the card, which QEMU
+/// runs in a thread of its own, may empty the transmit ring as fast as a real processor fills it
+/// (ADR-0013 Amendment 4, owner item 464): the ring's line must hold, whether a sender's wait for a
+/// full ring was shown or not. A line that does not hold is a failure there as anywhere.
 fn kvm_markers(scenario: &mut Scenario, vt_d: bool) {
     if vt_d {
         kvm_pin_markers(scenario);
@@ -1937,20 +1963,7 @@ fn kvm_markers(scenario: &mut Scenario, vt_d: bool) {
     scenario
         .markers
         .retain(|m| !m.starts_with(EVEN_SHARES_LINE));
-    let tx = scenario
-        .markers
-        .iter()
-        .position(|m| m == "origin-kernel: virtio-net TX: ");
-    match tx {
-        Some(at)
-            if scenario.markers.get(at + 1).map(String::as_str) == Some("; consistent true") =>
-        {
-            scenario.markers.remove(at + 1);
-        }
-        _ => scenario
-            .markers
-            .push("xtask: the virtio-net TX markers are not as expected".to_string()),
-    }
+    swap_marker(scenario, TX_WAIT_SHOWN, "; consistent true".into());
 }
 
 /// What the VT-d pin proof can show under KVM. Its last two steps take a remapped pin's IRTE
@@ -2010,64 +2023,11 @@ fn host_is_intel() -> bool {
 /// True for a line reporting a failure under KVM that says nothing about the kernel. Every
 /// other failure fails the boot.
 fn kvm_forgives(line: &str) -> bool {
-    is_pin_limit(line)
-        || is_small_tsc_step(line)
-        || is_unfilled_tx_ring(line)
-        || is_uneven_fair_share(line)
+    is_pin_limit(line) || is_small_tsc_step(line) || is_uneven_fair_share(line)
 }
 
 /// The failure messages of the lines [`kvm_forgives`] lets pass.
-const KVM_FORGIVEN_MESSAGES: [&str; 4] = [
-    IOAPIC_FAILED,
-    CLOCK_FAILED,
-    ": virtio-net failed",
-    ": scheduler failed",
-];
-
-/// The virtio-net TX proof's line when the only thing missing is a ring that filled. The
-/// proof queues one frame more than the ring holds, without a kick, expecting the ring to
-/// fill. QEMU's device runs in its own thread and, after an earlier kick, can go on taking
-/// frames as they appear, so on a fast enough processor the batch drains as it is queued.
-/// Everything else the proof asks for must still be there.
-fn is_unfilled_tx_ring(line: &str) -> bool {
-    if !line.starts_with("origin-kernel: virtio-net TX: ")
-        || !line.contains("; the ring was full 0 times and senders slept ")
-        || !line.ends_with("; consistent false: virtio-net failed")
-    {
-        return false;
-    }
-    let number = |word| number_before(line, word);
-    match (
-        number(" frames through "),
-        number(" descriptors ("),
-        number(" completions reclaimed"),
-        number(" of "),
-        number(" free at the end"),
-        number(" times, woken by"),
-        number(" (of "),
-        number("); consistent"),
-    ) {
-        (
-            Some(sent),
-            Some(descriptors),
-            Some(reclaimed),
-            Some(free),
-            Some(of),
-            Some(slept),
-            Some(woken),
-            Some(interrupts),
-        ) => {
-            sent > descriptors
-                && reclaimed == sent
-                && free == descriptors
-                && of == descriptors
-                && slept > 0
-                && woken > 0
-                && interrupts > 0
-        }
-        _ => false,
-    }
-}
+const KVM_FORGIVEN_MESSAGES: [&str; 3] = [IOAPIC_FAILED, CLOCK_FAILED, ": scheduler failed"];
 
 /// Whether this boot is one of the oversubscribed machines, named, whose scheduler proof's fair
 /// share is not judged ([`oversubscribed_fair_share`]): under QEMU's software processor,
@@ -3170,9 +3130,10 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             format!("; receive thread on {target}: slept "),
             format!(", the last on {target}); consistent true"),
             // Its transmit ring: more frames than descriptors, every one completed and its
-            // descriptor reclaimed and reused; the TX-completion interrupt fired.
+            // descriptor reclaimed and reused; the TX-completion interrupt fired; and a sender
+            // waited while the ring was full, which KVM's machine need not show ([`kvm_markers`]).
             "origin-kernel: virtio-net TX: ".into(),
-            "; consistent true".into(),
+            TX_WAIT_SHOWN.into(),
             // Traffic on the lease: the gateway answers every echo request sent from the
             // leased address to the MAC ARP resolved.
             "origin-kernel: virtio-net ping: 10.0.2.15 -> 10.0.2.2 (52:55:0a:00:02:02): 4 of 4 echo replies".into(),
@@ -3472,11 +3433,16 @@ fn requires_writes(scenario: &Scenario) -> bool {
 
 /// The kernel boot's whole-log checks: every line whole, and the screen.
 fn check_kernel_boot(done: &Completed, settings: &Settings) -> Result {
+    check_kernel_log(done, settings)?;
+    check_screen(done)
+}
+
+/// [`check_kernel_boot`] without the screen.
+fn check_kernel_log(done: &Completed, settings: &Settings) -> Result {
     console_lines_intact(&done.serial, machine(settings).cpus() as usize)?;
     long_lines_whole(&done.serial)?;
     unwaited_lines_whole(&done.serial)?;
-    check_memory(&done.serial, settings)?;
-    check_screen(done)
+    check_memory(&done.serial, settings)
 }
 
 /// The rented board's machine (`boot-rented`, TASKS item 83): the kernel boot's checks but the
@@ -4638,11 +4604,17 @@ const SCREEN_SETTLE: Duration = Duration::from_secs(5);
 /// to the UART before it draws it (ADR-0010 Amendment 1), so a dump taken the moment the markers appear can be a line or so behind
 /// the log: this takes dumps until one matches or the time is up. Whichever comes first, the
 /// last one is returned for [`check_screen`] to judge, so a frame that never matches fails
-/// the same way as before, with the difference named.
-fn settled_screen(monitor: &mut ChildStdin, path: &Path, serial: &str) -> Result<screen::Image> {
+/// the same way as before, with the difference named. `shows` is that judge, or the scenario's own
+/// ([`Looks::end`]).
+fn settled_screen(
+    monitor: &mut ChildStdin,
+    path: &Path,
+    serial: &str,
+    shows: impl Fn(&screen::Image, &str) -> Result,
+) -> Result<screen::Image> {
     let mut image = dump_screen(monitor, path, true)?;
     let deadline = Instant::now() + SCREEN_SETTLE;
-    while check_screen_text(&image, serial).is_err() && Instant::now() < deadline {
+    while shows(&image, serial).is_err() && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(200));
         image = dump_screen(monitor, path, false)?;
     }
@@ -5285,6 +5257,7 @@ fn main() -> ExitCode {
         ["roadmap-gate"] => roadmap::gate(),
         ["progress"] => progress::write(),
         ["progress-gate"] => progress::gate(),
+        ["limits-gate"] => limits::gate(),
         ["cost-gate"] => costs::gate(),
         ["regenerate"] => interfaces::regenerate(),
         ["version"] => image_inputs::write_version_file(),
@@ -7139,6 +7112,7 @@ fn check() -> Result {
     provenance::gate()?;
     roadmap::gate()?;
     progress::gate()?;
+    limits::gate()?;
     // GitHub's issues as a view of the backlog: the dry run's planner on TASKS.md (TASKS item
     // 150, ruling Q4).
     issues::gate()?;
@@ -8810,12 +8784,18 @@ fn run_scenario(
     let _ = fs::remove_file(&screen_path);
     let picture_path = work.join("picture.ppm");
     let _ = fs::remove_file(&picture_path);
+    let second = scenario
+        .picture
+        .map(|_| second_monitor::SecondMonitor::new());
     match scenario.capture {
         Capture::Com1 => {
             cmd.args(["-serial", "stdio", "-monitor", "none"]);
         }
         Capture::Com1AndScreen => {
             cmd.args(["-serial", "mon:stdio"]);
+            if let Some(second) = &second {
+                cmd.args(second.args()?);
+            }
         }
         Capture::SpcrUart => {
             cmd.arg("-serial")
@@ -8892,7 +8872,7 @@ fn run_scenario(
     // from the time between them which reset ended the boot.
     let mut last_byte: Option<Instant> = None;
     let mut closed_at: Option<Instant> = None;
-    let mut picture = None;
+    let mut pictures: Vec<screen::Image> = Vec::new();
     let mut verdict: Result = if scenario.capture == Capture::Screen {
         let monitor = stdin.as_mut().ok_or("QEMU stdin was not captured")?;
         wait_for_screen(
@@ -8942,16 +8922,13 @@ fn run_scenario(
                     if let Some(verdict) = judge(&raw) {
                         break verdict;
                     }
-                    if picture.is_none()
-                        && let Some(line) = scenario.picture
+                    if let Some(second) = &second
+                        && let Some(looks) = scenario.picture
+                        && let Some((line, seen)) = looks.during.get(pictures.len())
                         && has_whole_line(&raw, line)
                     {
-                        let taken = stdin
-                            .as_mut()
-                            .ok_or_else(|| "QEMU stdin was not captured".to_string())
-                            .and_then(|monitor| picture_now(monitor, &picture_path, &rx, deadline));
-                        match taken {
-                            Ok(image) => picture = Some(image),
+                        match second.look(&picture_path, seen) {
+                            Ok(image) => pictures.push(image),
                             Err(e) => break Err(format!("no picture of the screen: {e}")),
                         }
                     }
@@ -9023,7 +9000,12 @@ fn run_scenario(
     let mut screen = None;
     if verdict.is_ok() && scenario.capture == Capture::Com1AndScreen {
         match stdin.as_mut() {
-            Some(monitor) => match settled_screen(monitor, &screen_path, &text) {
+            Some(monitor) => match settled_screen(monitor, &screen_path, &text, |image, serial| {
+                scenario.picture.map_or_else(
+                    || check_screen_text(image, serial),
+                    |looks| (looks.end)(image, serial),
+                )
+            }) {
                 Ok(image) => screen = Some(image),
                 Err(e) => verdict = Err(format!("no screen dump: {e}")),
             },
@@ -9092,7 +9074,7 @@ fn run_scenario(
     let done = Completed {
         serial: text.clone(),
         screen,
-        picture,
+        pictures,
         com1,
         exited,
         quiet_before_exit: match (last_byte, closed_at) {
@@ -9253,7 +9235,7 @@ fn failed_boot_logs(
 /// Asks QEMU's monitor for a screen dump and reads it. `switch`: the monitor shares stdio
 /// with the serial port, so change over to it first (Ctrl-A, then C). QEMU writes the file
 /// once, whole, so a complete PPM is a finished dump.
-fn dump_screen(monitor: &mut ChildStdin, path: &Path, switch: bool) -> Result<screen::Image> {
+fn dump_screen(monitor: &mut impl Write, path: &Path, switch: bool) -> Result<screen::Image> {
     let _ = fs::remove_file(path);
     let shown = path
         .to_str()
@@ -9286,41 +9268,6 @@ fn has_whole_line(raw: &[u8], begins: &str) -> bool {
     let text = serial::clean(raw);
     let whole = text.rfind('\n').map_or("", |end| &text[..end]);
     whole.lines().any(|line| line.starts_with(begins))
-}
-
-/// The screen as it is now, at `path`, while the kernel waits and says nothing ([`Scenario::picture`]). The
-/// monitor shares the serial port's way out, so what it says is taken from `rx` here and is no part of the
-/// boot's output; the port has its input again afterwards. If the kernel did say something in that time, the
-/// boot fails with it, since the output without it would be judged as if it had never been said.
-fn picture_now(
-    monitor: &mut ChildStdin,
-    path: &Path,
-    rx: &mpsc::Receiver<Vec<u8>>,
-    deadline: Instant,
-) -> Result<screen::Image> {
-    let image = dump_screen(monitor, path, true)?;
-    monitor
-        .write_all(b"\x01c")
-        .and_then(|()| monitor.flush())
-        .map_err(|e| format!("cannot leave the QEMU monitor: {e}"))?;
-    let mut said = Vec::new();
-    while let Ok(chunk) = rx.recv_timeout(Duration::from_millis(500)) {
-        said.extend_from_slice(&chunk);
-        if Instant::now() > deadline {
-            return Err("the output never fell silent after it".into());
-        }
-    }
-    said_by_the_kernel(&said).map_or(Ok(image), |line| {
-        Err(format!("the kernel spoke while it was taken: {line:?}"))
-    })
-}
-
-/// The first thing the kernel said in `raw`, which the monitor's output is in too: from its prefix to the end
-/// of the line.
-fn said_by_the_kernel(raw: &[u8]) -> Option<String> {
-    let text = serial::clean(raw);
-    let at = text.find("origin-kernel: ")?;
-    text[at..].lines().next().map(str::to_string)
 }
 
 /// [`Capture::Screen`]: the display is all there is, so a poll of screen dumps watches for
@@ -11528,28 +11475,87 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         ));
     }
 
-    /// As the kernel printed it on an AMD EPYC 9V45 (Actions run 42561135158).
-    const KVM_TX_UNFILLED: &str = "origin-kernel: virtio-net TX: 25 frames through 4 descriptors (buffers allocated once), 25 completions reclaimed, 4 of 4 free at the end; the ring was full 0 times and senders slept 2 times, woken by the TX-completion interrupt 2 (of 22); consistent false: virtio-net failed";
+    /// A boot whose batches all went as they were queued, as the kernel writes it.
+    const TX_NOT_SHOWN: framekernel::txproof::Transmit = framekernel::txproof::Transmit {
+        driven: true,
+        descriptors: 4,
+        free: 4,
+        sent: 35,
+        reclaimed: 35,
+        left_waiting: 0,
+        full: 0,
+        slept: 0,
+        woken: 0,
+        interrupts: 22,
+        tries: framekernel::txproof::TRIES,
+        wait_shown: false,
+    };
 
+    /// Whether a boot under `accel` would pass with `line` as its transmit ring's: the messages that fail a
+    /// boot, and this line's markers with the ping's after them, which must not take the ring's place.
+    fn tx_line_passes(line: &str, accel: Accel) -> bool {
+        let settings = Settings::default();
+        let mut scenario = boot_scenario_markers(&machine(&settings), &settings);
+        if accel == Accel::Kvm {
+            kvm_markers(&mut scenario, true);
+        }
+        let at = scenario
+            .markers
+            .iter()
+            .position(|m| m == "origin-kernel: virtio-net TX: ")
+            .unwrap();
+        let log = format!(
+            "{line}\norigin-kernel: virtio-net ping: 10.0.2.15 -> 10.0.2.2 (52:55:0a:00:02:02): 4 of 4 echo replies; consistent true\n"
+        );
+        let window: Vec<&str> = scenario.markers[at..at + 4]
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let judged = accel.judged(&log);
+        !scenario.failures.iter().any(|f| judged.contains(f))
+            && serial::contains_in_order(&judged, &window)
+    }
+
+    /// Owner item 464. A card that empties the ring as fast as it is filled shows no fault of the kernel, so
+    /// the result holds on a real processor, and the software processor must still show the wait.
     #[test]
-    fn kvm_forgives_only_a_tx_ring_that_never_filled() {
-        assert!(kvm_forgives(KVM_TX_UNFILLED));
+    fn a_wait_for_a_full_ring_that_was_not_shown_passes_under_kvm_alone() {
+        let shown = framekernel::txproof::Transmit {
+            tries: 1,
+            wait_shown: true,
+            ..TX_NOT_SHOWN
+        };
+        let line = format!("origin-kernel: {shown}");
+        assert!(tx_line_passes(&line, Accel::Tcg) && tx_line_passes(&line, Accel::Kvm));
+        let line = format!("origin-kernel: {TX_NOT_SHOWN}");
+        assert!(tx_line_passes(&line, Accel::Kvm));
+        assert!(!tx_line_passes(&line, Accel::Tcg));
+    }
+
+    /// The other half of it: nothing of the ring is forgiven any more, whether the wait was shown or not. The
+    /// last line is the one the allowance was made for, as an earlier kernel printed it on an AMD EPYC 9V45
+    /// (Actions run 42561135158).
+    #[test]
+    fn a_transmit_ring_that_does_not_hold_fails_on_every_processor() {
+        let lost = framekernel::txproof::Transmit {
+            reclaimed: 34,
+            free: 3,
+            ..TX_NOT_SHOWN
+        };
+        let left = framekernel::txproof::Transmit {
+            left_waiting: 1,
+            wait_shown: true,
+            ..TX_NOT_SHOWN
+        };
         for line in [
-            // Frames were lost or still in flight.
-            KVM_TX_UNFILLED.replace("25 completions", "24 completions"),
-            KVM_TX_UNFILLED.replace("4 of 4 free", "3 of 4 free"),
-            // No more frames than descriptors went through, so nothing was reused.
-            KVM_TX_UNFILLED
-                .replace("25 frames", "4 frames")
-                .replace("25 completions", "4 completions"),
-            // Nobody slept, or the interrupt never came.
-            KVM_TX_UNFILLED.replace("slept 2 times", "slept 0 times"),
-            KVM_TX_UNFILLED.replace("interrupt 2 (of 22)", "interrupt 0 (of 22)"),
-            KVM_TX_UNFILLED.replace("interrupt 2 (of 22)", "interrupt 2 (of 0)"),
-            // The ring did fill, so it failed for another reason.
-            KVM_TX_UNFILLED.replace("full 0 times", "full 1 times"),
+            format!("origin-kernel: {lost}"),
+            format!("origin-kernel: {left}"),
+            "origin-kernel: virtio-net TX: 25 frames through 4 descriptors (buffers allocated once), 25 completions reclaimed, 4 of 4 free at the end; the ring was full 0 times and senders slept 2 times, woken by the TX-completion interrupt 2 (of 22); consistent false: virtio-net failed".to_string(),
         ] {
             assert!(!kvm_forgives(&line), "{line}");
+            for accel in [Accel::Tcg, Accel::Kvm] {
+                assert!(!tx_line_passes(&line, accel), "{line}");
+            }
         }
     }
 
@@ -11652,43 +11658,6 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
             "origin-kernel: I/O APIC: IRTE 5 not present: 0 interrupts arrived in 100 ms; fault recorded: source ID 0xffff, interrupt index 5, reason 0x22 (interrupt table entry not present), from a message without a requester ID (the DMAR names 0xff00); IRTE restored, 5 interrupts arrived on {target} again: true; consistent true\n"
         );
         assert!(!serial::contains_in_order(&on_tcg, &window));
-    }
-
-    /// The TX line a forgiven boot prints must not eat the `consistent true` of a later line,
-    /// so its own is gone and the rest of the list still matches that boot's order.
-    #[test]
-    fn kvm_does_not_ask_the_unfilled_ring_line_to_be_consistent() {
-        let settings = Settings::default();
-        let m = machine(&settings);
-        let mut s = boot_scenario_markers(&m, &settings);
-        kvm_markers(&mut s, true);
-        let at = s
-            .markers
-            .iter()
-            .position(|m| m == "origin-kernel: virtio-net TX: ")
-            .unwrap();
-        assert_ne!(s.markers[at + 1], "; consistent true");
-        let boot = format!("{KVM_TX_UNFILLED}\norigin-kernel: virtio-net ping: x; consistent true");
-        let window = [
-            s.markers[at].as_str(),
-            "origin-kernel: virtio-net ping: ",
-            "; consistent true",
-        ];
-        assert!(serial::contains_in_order(&boot, &window));
-
-        // A list that has changed shape is reported, not silently accepted.
-        let mut other = boot_scenario_markers(&m, &settings);
-        let tx = other
-            .markers
-            .iter()
-            .position(|m| m == "origin-kernel: virtio-net TX: ")
-            .unwrap();
-        other.markers[tx + 1] = "something else".to_string();
-        kvm_markers(&mut other, true);
-        assert_eq!(
-            other.markers.last().map(String::as_str),
-            Some("xtask: the virtio-net TX markers are not as expected")
-        );
     }
 
     /// Under KVM, and only there, the even-shares line is not required: the proof prints it
