@@ -1696,7 +1696,7 @@ The console sent a line to the 16550 byte by byte, polling the transmit-holding 
   - Vol. 3A, MP initialization: INIT, a 10 ms delay, then start-up IPIs; an AP that takes INIT waits for a SIPI.
   - Vol. 3A, the ICR: INIT is delivery mode 101b, sent as level assert; processors since the Pentium 4 support no INIT level de-assert.
   - Vol. 3C, VMX: INIT is blocked in VMX root operation.
-  - SMM: INIT is inhibited on SMM entry and held until the processor leaves SMM.
+  - SMM: INIT is inhibited on SMM entry and held until the processor leaves SMM. *(Corrected 2026-12-03: "held" is not in either vendor's manual. ADR-0008 C7's correction has the sources, and TASKS item 250 the work.)*
 
   The last two were read second-hand, from SDM page mirrors and a comment in EDK2's OVMF; the SDM PDF is still beyond the fetch limit. No operating-system code was read. QEMU's own INIT behaviour was measured, not read: the drill and N2.
 - **Security review:** a processor that misses its handshake can no longer write another AP's GDT, TSS or stack, take its CPU-local area or scheduler, or bring CPU indexes out of step with the processors online. The drill runs kernel code on an AP with interrupts off and no IDT, as the trampoline already did, for about 1 ms.
