@@ -1191,6 +1191,21 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** where the first `.ose` lives; how the Code Integrity Table is initialized; who checks the `.ose`'s own signature; the kernel calls a user-mode loader needs; and the goal's wording: a signed `.ose` started in ring 3 by a user-mode Loader Service, the kernel parsing no ONBF for userspace.
     - **First:** a contract ending in a numbered list for the Founder session.
 
+237. **U1: the renderer in one shared crate at `ui/rendering/` (ADR-0021 G5; row A21-G5; item 446, part 6). Numbered by the coordinating session on 2026-12-02; lane A.**
+    - **What:** `framekernel/src/raster.rs` moves whole into the crate, with its host tests and no second copy; the kernel depends on it.
+
+238. **A1: the program profile's writer and the first parser's side (item 447; ONBF errata P2 and P3, item 448). Numbered by the coordinating session on 2026-12-02; lane C, once the Founder session accepts the texts.**
+    - **What:** `onbf-pack` writes an EXE image; `onbf-format` takes role 6, the keys and the refusals, in one batch with TASKS item 241.
+
+239. **U2: the display capability and the device object (ADR-0021 G1 to G3; ADR-0005 Amendment 12). Numbered by the coordinating session on 2026-12-03; lane A.**
+    - **What:** the kernel lends the display to one process at a time, under ADR-0021 G1's conditions (a) to (e), each with its test and its control. An independent review of the diff is part of it.
+    - **First:** a contract.
+
+240. **U3: the first frame drawn by a program (ADR-0021 G4). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 239.**
+    - **What:** a carried program draws one frame through the shared renderer, and the boot proof reads it back from the screen.
+
+241. **The second parser's side of role 6, the program profile's keys and the refusals (ONBF errata P2 and P3). Numbered by the coordinating session on 2026-12-03; lane D, under the clean room, in one batch with TASKS item 238.**
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
