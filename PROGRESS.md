@@ -10,8 +10,8 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 |---|--:|--:|
 | Done | 58 | 3.4% |
 | Built | 376 | 22.2% |
-| In progress | 277 | 16.4% |
-| Not started | 983 | 58.0% |
+| In progress | 278 | 16.4% |
+| Not started | 982 | 58.0% |
 | **Total** | **1,694** | **100.0%** |
 
 ## What the states mean
@@ -28,10 +28,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Environment | Requirements |
 |---|--:|
 | The development host | 235 |
-| An emulator (QEMU) | 152 |
+| An emulator (QEMU) | 153 |
 | A virtual machine on a real processor | 284 |
 | Physical hardware | 0 |
-| No evidence yet | 1,023 |
+| No evidence yet | 1,022 |
 
 ## By milestone
 
@@ -47,7 +47,7 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
 | M6. Native runtime | not started | 125 | 0.0% | 11.2% | 28.8% | 60.0% |
 | M7. Native packaging | not started | 77 | 2.6% | 3.9% | 14.3% | 79.2% |
-| M8. Native graphics | not started | 94 | 0.0% | 0.0% | 2.1% | 97.9% |
+| M8. Native graphics | not started | 94 | 0.0% | 0.0% | 3.2% | 96.8% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
 | M10. Connectivity and laptop support | partial | 131 | 0.8% | 0.0% | 8.4% | 90.8% |
 | M11. Graphics acceleration and compute | not started | 28 | 0.0% | 0.0% | 0.0% | 100.0% |
@@ -319,7 +319,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
 | ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 58.3% | 29.2% |
-| ADR-0021: The graphics path to the first pixels | 6 | 0.0% | 0.0% | 0.0% | 100.0% |
+| ADR-0021: The graphics path to the first pixels | 6 | 0.0% | 0.0% | 16.7% | 83.3% |
 
 </details>
 
@@ -1712,7 +1712,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
 | M6. Native runtime | 125 | 0 | 14 | 36 | 75 |
 | M7. Native packaging | 77 | 2 | 3 | 11 | 61 |
-| M8. Native graphics | 94 | 0 | 0 | 2 | 92 |
+| M8. Native graphics | 94 | 0 | 0 | 3 | 91 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
 | M10. Connectivity and laptop support | 131 | 1 | 0 | 11 | 119 |
 | M11. Graphics acceleration and compute | 28 | 0 | 0 | 0 | 28 |
