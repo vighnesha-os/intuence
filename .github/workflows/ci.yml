@@ -507,6 +507,10 @@ jobs:
   # acpiexec runs on every block, and `cargo xtask aml-oracle compare` reads its output, which was
   # learned from the first control run's log (run 46317517473), and fails on any disagreement the
   # ledger (docs/research/2026-11-29-aml-oracle.md) does not list, with both results as ruled.
+  #
+  # TASKS item 216: QEMU's own tables are blocks too. `cargo xtask aml-oracle qemu` boots two
+  # machines on the boot jobs' QEMU and reads the tables out of their memory. They stay on the
+  # runner, under target/: never committed, never uploaded.
   aml-oracle:
     name: the AML interpreter against ACPICA's acpiexec (TASKS item 162)
     runs-on: ubuntu-24.04
@@ -523,6 +527,10 @@ jobs:
         run: bash .github/ci/install-rust.sh
       - name: Write the blocks, with origin-aml's results
         run: cargo --locked xtask aml-oracle write "$BLOCKS"
+      - name: Build QEMU
+        run: bash .github/ci/install-qemu.sh
+      - name: Write QEMU's own tables, with origin-aml's results
+        run: cargo --locked xtask aml-oracle qemu "$BLOCKS"
       - name: Download ACPICA 20260930 and check it against the pinned digest
         run: |
           curl --fail --silent --show-error --location --retry 3 \
