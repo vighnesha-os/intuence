@@ -37,7 +37,7 @@ pub(crate) const MODEL_LOCK: &str = include_str!("loom.lock");
 
 /// What the scratch copy's `origin-sync` adds to its manifest; the kernel's copy has no such
 /// table. The version must be the one `loom.lock` locks.
-const LOOM_DEV_DEPENDENCY: &str = "\n[dev-dependencies]\nloom = \"=0.7.2\"\n";
+pub(crate) const LOOM_DEV_DEPENDENCY: &str = "\n[dev-dependencies]\nloom = \"=0.7.2\"\n";
 
 /// The scratch workspace's directory, under the target directory.
 const SCRATCH: &str = "loom-scratch";
@@ -2847,6 +2847,12 @@ fn require_complete(models: &[&str], report: &str) -> Result {
         ));
     }
     Ok(())
+}
+
+/// Writes the models' workspace into `dir`, as [`run`] builds it: `cargo xtask deny` checks its
+/// lock there (TASKS item 212).
+pub(crate) fn write_workspace(root: &Path, dir: &Path) -> Result {
+    populate(root, dir, "")
 }
 
 /// Writes the scratch workspace afresh from the working tree, with `profile` in its manifest.

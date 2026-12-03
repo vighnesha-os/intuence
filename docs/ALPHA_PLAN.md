@@ -13,15 +13,24 @@ TASKS item 252, 2026-12-03, by an AI session, from `main` at `1e653aa3` and batc
 ## The fewest tasks, in order
 
 1. **253, lane B: the package.** Its machine is one `boot-test` boots, and CI starts the finished file on Linux, macOS and Windows.
-2. **255, lane B, with 253: a first and a last page in plain words.** The first gives the limits; the last, what ran, what failed and why, and where the log is. The network check joins the verdict (ADR-0013).
+2. **255, lane B, with 253: the alpha's screens, in plain words.** The first page gives the limits. While the system starts, the screen shows short, calm progress, and the whole log goes to the file. The last page says what ran, what failed and why, and where the log is. The HCI Architect writes what the screens say before lane B builds them (259). The network check joins the verdict (ADR-0013).
 3. **256, lane D, before 241: two small Rust examples, carried in the kernel.** In one, a program breaks a memory rule and is ended while another goes on; in the other, two exchange messages. I expect no new kernel call.
 4. **257, the CTO session, against the finished package: the tester's page.** Needs, steps, limits, and how to report a fault.
+5. **258, lane D: QA.** One list of tests for a build as a user meets it, run on the finished package. No package goes further without its written pass.
 
-**Estimate, not a promise:** 1 to 2 weeks, on TASKS item 230's basis. These four go first, beside lane A's first frame (239, 242, 240). If that has landed, it stays for about 8 seconds after the verdict in the alpha's build, then the last page comes and stays. No promise needs the signed program (238, 241, 244 to 248); it goes on at normal priority.
+**Estimate, not a promise:** 1 to 2 weeks, on TASKS item 230's basis. The first four go first, beside lane A's first frame (239, 242, 240). If that has landed, it stays for about 8 seconds after the verdict in the alpha's build, then the last page comes and stays. No promise needs the signed program (238, 241, 244 to 248); it goes on at normal priority.
 
 ## When the alpha is ready
 
-A person who has never seen the project starts it from the tester's page alone, in under ten minutes, on a Mac, on Linux and on Windows. They can then say in their own words what it did and cannot do. CI can show only that it starts. The owner is asked to try it first.
+**We test it ourselves first** (item 456), in this order:
+
+1. **QA passes the finished package** on a Mac, on Linux and on Windows, in writing, and names the file by its SHA-256 (258).
+2. **The Founder session starts it** from the tester's page alone.
+3. **The owner starts it,** in under ten minutes, and can then say what it did and cannot do.
+
+CI can show only that it starts. A changed package begins again at 1.
+
+**Three people outside who have never seen the project** are asked only before a public release.
 
 ## After the alpha: what needs an interface that does not exist
 
