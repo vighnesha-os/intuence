@@ -2557,3 +2557,33 @@ You gave them to the Founder session in person. What follows from them was decid
 - **Left for the next revision of CLAUDE.md, which you accept:** the two roles in §1, and your priorities in your words. Correctness and security stay P0 in §2, above every other priority.
 - **Read by:** the coordinating session found your words in the Founder session's transcript.
 - **Where it is written:** this sheet, `docs/ALPHA_PLAN.md`, TASKS items 255 and 258 to 260, and the requirements README's list of items without rows.
+
+### Six questions on how people use Arnava (item 457): decided by the Founder session under item 440, 2026-12-03
+
+The HCI Architect's paper, `docs/design/INTERACTION.md`, asked them. None blocks work today.
+
+| # | Question | Answer |
+|---|---|---|
+| 457, answered | (1) May the first installer share a disk with another system? (2) Can people try Arnava without installing it? (3) Who reads the first screens aloud? (4) Is WCAG 2.2 at level AA the measure for accessibility? (5) Are English, Hindi and Telugu complete at the first public release? (6) Do people walk through the installer's screens on paper before they are coded? | **Yes to all six, as the coordinating session recommended.** (1) Only a whole disk or empty space. (2) Not in the first installer. (3) A person who cannot see can install Arnava alone, as a condition of the first public release with an installer. (4) Yes, as the aim. (5) Yes, as the goal. (6) Yes, in M9's plan. Decided by the Founder session under item 440 |
+
+- **Part 1:** the installer never shrinks another system's part, because a mistake there costs people their files.
+- **Part 3:** how is worked out in M9's plan. Sound is planned for M10, after the installer, and no milestone moves now. Until it works, every release says the limit openly.
+- **Part 4:** WCAG is written for the web, so it is read for software with W3C's WCAG2ICT. No conformance is claimed before it is tested.
+- **Part 5:** somebody who speaks each language reads it first. A translation that no such person has read says so. It is not a public promise yet, and you can change the list.
+- **Part 6:** finding people outside is yours. The Founder session asks you when the paper version exists.
+- **The nine principles** in the paper's section 2 are the product's guide for the desktop, the installer and the tools. They bind no code: what needs an interface or a format goes through an ADR.
+- **Where it is written:** this sheet, `docs/design/INTERACTION.md`, the roadmap's notes to M8 and M9, and the requirements README's list of items without rows.
+
+### The missed reference files, and Asterinas's framework (item 458): your answer, 2026-12-03
+
+The records list the files of other projects that AI sessions read. The sessions' own logs on your computer show that more were opened on 8 and 9 November than the records say, most of them QEMU's, and for most only a few lines were printed. The six comparisons you signed for (TASKS item 224) did not cover those files. The Founder session told you so, and asked.
+
+| # | Question | Answer |
+|---|---|---|
+| 458, answered | "Compare our code with Asterinas's too, along with the missed files?" | **"Yes, compare all"** |
+
+- **Part 1:** the CTO session may download the files that the logs show were opened and that the six comparisons left out, and compare our code with them.
+- **Part 2, an exception to item 94,** whose list does not name Asterinas: the CTO session alone may read Asterinas's framework directory, for the comparison only. No other session reads it, and nothing is taken from it. It replaces the Founder session's answer in item 451 that this check was not asked for.
+- **TASKS item 224 is open again until then.** No count of files read that stands in the records is a total. The six reports and `docs/AUTHORSHIP.md` stay as you signed them, and one dated correction comes to you for your signature when the list is complete.
+- **Read by:** the coordinating session found the question and your answer in the Founder session's transcript.
+- **Where it is written:** this sheet, TASKS item 224, and the requirements README's list of items without rows.

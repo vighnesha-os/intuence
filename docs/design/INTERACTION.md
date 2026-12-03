@@ -85,6 +85,8 @@ The line "Nothing on this computer has been changed" stays on every screen until
 
 ## 7. Questions, with what I recommend
 
+**Answered on 2026-12-03 by the Founder session (owner item 457):** yes to all six. On question 3, a person who cannot see can install Arnava OS alone, as a condition of the first public release with an installer.
+
 1. **May the first installer share a disk with another system?** It may use a whole disk or empty space, and never shrinks another system's part: that is where a mistake costs most.
 2. **Try it without installing?** Not in the first installer. It is a second way to start, with its own tests. Leave room for it on screen 2.
 3. **Who reads the first screens aloud?** Sound is planned for M10, after the installer (M9). So a person who cannot see could not install Arnava OS alone. Plan simple sound and speech with the installer, or say this limit openly in each release until then.
