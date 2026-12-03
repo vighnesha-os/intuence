@@ -11590,6 +11590,74 @@ P1's first form, a guard that stopped nothing, left `stop` unused and failed Cli
 - Unix only. CI runs the tests on Linux; the plants and the one-off ran on macOS.
 - The rest of xtask's children are TASKS item 222.
 
+### 222. The rest of `xtask`'s children stopped on every path (TASKS item 220's contract, §4; CLAUDE.md §72)
+
+Assigned by the coordinating session to lane B under its contract (`t222-contract.md` in the coordination notes; the rulings are its §6). Built on `claude/b16-lane-b-t222`, cut from TASKS item 229's branch at `b5dc12bb`.
+
+**Why.** Four places in `xtask` started a child and could leave without stopping it or waiting for it:
+
+| Place | What runs | How it left its child |
+|---|---|---|
+| `loom.rs`, `run_models` | `cargo test` and the models | a report that cannot be read, a failed wait, or a panic in `println!` |
+| `main.rs`, `run_step` (every `cargo` step) | `cargo` | errors that cannot be read, a failed wait, or a panic in `eprintln!` |
+| `issues.rs`, `Gh::run` | `gh api` | a request body that cannot be written: it returned at once, and lost what `gh` itself had said |
+| `main.rs`, `run_scenario` | QEMU | any panic between the start and the teardown |
+
+**What was built** (`62f8f66d`):
+- **`process_tree.rs`:** the guard `Running` gains two ways to end.
+  - `output` reads the child's output and errors to their ends, both at once, and waits. A failed read stops the child and everything beneath it, where std's `wait_with_output` panics.
+  - `release` gives the child back to a caller that stops it by hand.
+- **`loom.rs`:** `run_models` builds the command, and `read_models` runs it under the guard. A line that is not UTF-8 stays an error (TASKS item 220's ruling Q7).
+- **`main.rs`, `run_step`:** the reading loop is now `finish_step`, under the guard. The command, the filter and the messages are as they were.
+- **`main.rs`, `run_scenario`:** QEMU is under the guard from its start until just before the first call that can reap it. There `release` hands it over. Nothing after that line changed, the kept evidence (TASKS item 165) included, so a boot that ends in any way but a panic never meets the guard.
+- **`issues.rs`:** `Gh::run` builds the command, and `run_gh` runs it. After a failed write it closes `gh`'s input, reads `gh` to its end and waits. The error gives the write's failure, `gh`'s status and its words, even if `gh` exits 0.
+
+**One change the contract does not have.** The guard's last words in `Drop` were an `eprintln!`, and now their write may fail quietly. `eprintln!` panics when the error output has gone. In `cargo xtask … 2>&1 | head` that is the very failure that brought the guard there, and a second panic inside `Drop` aborts the process, so no destructor further out runs. The child was already stopped by then. The last one-off below shows both forms.
+
+**Tests.** They use stand-ins run by `sh`, never `cargo`, `gh` or QEMU. TASKS item 220's child with a `sleep` beneath it moved from `kani.rs`'s tests to `process_tree::fixture`, and the six tests that need one share it. Nine tests are new: the contract's seven, one for `output`'s failed read, and one for `gh`'s ordinary answers.
+
+**Plants.** Each was made in a copy of `62f8f66d` and passed Clippy with `-D warnings`. Then the 85 tests of the changed modules ran together, and exactly the named one failed:
+
+| Plant | Caught by |
+|---|---|
+| P1: the models are left running after a failed read | `loom::tests::a_report_that_cannot_be_read_stops_the_models` |
+| P2: the step is left running after a failed read | `tests::a_step_whose_errors_cannot_be_read_is_stopped` |
+| P3: a failed write to `gh` returns at once, as before | `issues::tests::a_gh_that_ends_early_is_heard` |
+| P4: a failed write is forgotten when `gh` exits 0 | `issues::tests::a_body_not_taken_is_an_error_whatever_gh_says` |
+| P5: the errors are read only after the output has ended | `process_tree::tests::both_pipes_are_read_to_their_ends_at_once` |
+| P6: a panic leaves the child running | `process_tree::tests::a_panic_while_it_is_held_stops_the_tree` |
+| P7: `release` stops the child | `process_tree::tests::a_released_child_is_left_running` |
+| P8: `output` leaves the child running after a failed read | `process_tree::tests::a_pipe_that_cannot_be_read_stops_the_tree` |
+
+P1, P2 and P8 first used `release`, and Clippy refused them, since it sees a child that nobody waits for. Their tests had caught them all the same. They were rewritten, and all eight plants were run again.
+
+**The real paths.** One clone, first at the base `b5dc12bb` and then at the fix, with the same panic planted two seconds after QEMU starts. The scenario was the developer-mode boot:
+
+| What was done | Base | Fix |
+|---|---|---|
+| The planted panic | `xtask` ends with 101, and **one QEMU is left running** | 101; "`qemu-system-x86_64` stopped: 1 processes killed"; none left |
+| A time limit of 2 s, so that the boot fails | evidence kept (`boot.txt`, `serial.log`); no QEMU left | the same, and the guard said nothing |
+| The boot as it is | passes | passes, and the guard said nothing |
+| `cargo xtask loom`, its reader gone after the first model's report | `xtask` panics with 101; **nothing is left a second later** | the same; "`cargo test` stopped: 1 processes killed" |
+
+**The `| head` case was weaker than the contract said.** The contract had it from the code and std's documentation, and had not tried it. Tried, the base left nothing: the test program's own next write fails too, and it ends by itself. What a reader that goes later would leave, when only long models are running, was not tried. The guard makes the end certain; it did not fix a leak seen there.
+
+**The abort.** In the same clone, with `eprintln!` put back in `Drop`, `cargo xtask loom 2>&1` with its reader gone ended with 134, an abort. As built, it ended with 101, the panic's own status. Nothing was left running in either.
+
+**The runs** (2026-12-03, under `exclusive`, on AC power, at `62f8f66d`):
+- 01:39 to 01:59 UTC: xtask's host tests, 700 passed and 2 ignored; Clippy on xtask, clean; the quick gates, passed; `cargo xtask progress` left `PROGRESS.md` unchanged; the plants and the one-offs; `boot-test`, 11 of 11 scenarios in 69 s; `cargo xtask loom`, all 96 models passed and all 148 negative controls caught.
+- The script of that turn ended "FAILED", on three things: the three plants that Clippy refused, the base's `| head` case, which I had expected to leave processes, and the abort case's status. The last was my script's fault: the shell that reported the abort wrote to the same closed pipe, and its own status hid `xtask`'s.
+- 02:18 to 02:21 UTC: all eight plants and the abort case again, with the rewritten plants and the status read from `xtask` itself. Passed.
+
+**Review.** No AI review, as ruled. The coordinating session reads the diff. No person has reviewed it.
+
+**Limits.**
+- **`gh` has no time limit,** as before: one that never ends is waited for. None was invented, since it could cut a request in half (ruled). All of the body is written before anything is read, also as before.
+- TASKS item 220's limits hold here too. A process that left the tree is not found, and a killed `xtask` stops nothing.
+- A panic during a boot still keeps no evidence, as before.
+- Unix only. The plants and the one-offs ran on macOS, and CI runs the tests on Linux.
+- **Performance cost** (ADR-0018 V3): none. `xtask` is a host tool, and nothing that ships changes.
+
 ### 224. Similarity checks of the code written after reference code was read, and the missing licence notices
 
 Numbered by the coordinating session on 2026-12-01 and assigned to the CTO session on 2026-12-02, on the Founder session's order. This contract was written before any check was made. It builds TASKS line 224, CLAUDE.md §3's third rule and §6, and the CEO session's list of 2026-11-26, item 8.
