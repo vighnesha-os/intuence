@@ -50,10 +50,10 @@ Rows `5 Disk and network` and `6 Other parts` follow. A row appears when its fir
     not fully protected from each other. QEMU's software processor has none
     of them: there, this check always fails. Arnava OS went on.
 
-  Programs  Worked. Small test programs ran apart from each other. Three
-            broke a memory rule on purpose, and each was stopped.
-  Disk      Worked. Test data was written to the virtual disk, and the same
-            data was read back.
+  Programs  Worked. Programs that broke a memory rule on purpose were ended.
+  Isolation Worked. One example program could not change another's memory.
+  Messages  Worked. Two example programs talked, and every answer was right.
+  Disk      Worked. Test data was written to a virtual disk and read back.
   Network   Worked. It got an address, its pings were answered and a small
             file arrived. It talked only to the virtual machine program.
   Picture   Worked. A test program drew the picture you saw.
@@ -67,6 +67,7 @@ Rows `5 Disk and network` and `6 Other parts` follow. A row appears when its fir
 
 | On the page | From |
 |---|---|
+| `Arnava OS` | One constant, written once and used everywhere on both pages. Not `origin_version::PRODUCT`: the files still carry the earlier names, and the name's last word is the owner's |
 | `0.1.0-dev`, `0` | `origin_version::VERSION` and `BUILD` |
 | `79` and the counts | `Proof::ALL.len()`, and the tally: passed, failed and, if any, `, 6 did not run`. They add up to the total. If all passed: `79 checks: all passed.`, and no row about "degraded" |
 | Dots and X | Each `Tally::record`. Row 1 starts at `Backtrace`, 2 at `ApicTimer`, 3 at `Iommu`, 4 at `Preemption`, 5 at `Pcie`, 6 at `Vfs` |
@@ -76,10 +77,11 @@ Rows `5 Disk and network` and `6 Other parts` follow. A row appears when its fir
 | Line | What it says, and when |
 |---|---|
 | Programs | `Worked.` with its text: `RustProgram` passed. If it fails, the boot is refused |
+| Isolation, Messages | `Worked.` with its text: the proofs "the isolation example" and "the messages example" passed, each for its own line (item 256). Failed: `FAILED. It did not show what it should. Arnava OS went on.` |
 | Disk | `Worked.` with its text: `Nvme` passed, and `storage::on_pattern_disk` and `storage::writable` both say yes. If only `Nvme` passed: `Read only. It is not a prepared test disk, so nothing was written.`, or, with no `storage::geometry`, `Not tested. No disk of a kind it knows was found.` |
 | Network | `Worked.` with its text: item 255's new result says so, and the launcher gives the card QEMU's own network alone. With no card, which is not a failure: `Not tested. No network card of a kind it knows was found.` So that result needs three answers, not two |
 | Picture | `Worked.` with its text: item 240's check read the picture back from the screen. No picture in the build: no line |
-| Any of them | It did not run: `Not tested, because an earlier check failed.` Disk, Network or Picture failed: `FAILED. Arnava OS went on without it.` |
+| Any of them | It did not run: `Not run, because an earlier check failed.` Disk, Network or Picture failed: `FAILED. Arnava OS went on without it.` |
 
 **When it cannot go on:** a panic, a refused boot and an unrecoverable exception clear the page and show today's lines, with nothing added, and at today's size only if that puts no report at risk. The loader's lines, before page 1, stay as they are.
 
