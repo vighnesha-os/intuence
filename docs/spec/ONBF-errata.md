@@ -157,9 +157,41 @@ Flipping every bit of the header and section table of a valid KRN image shows wh
 
 **All of them are covered by `content_digest`, and the signed statement names the profile (§7.1)**, so none can change undetected. Two fields are no longer on this list: since C12, a manifest's `compression`, and since G5, the REQUIRED bit.
 
-## Proposed with TASKS item 236 (item 447, 2026-12-02)
+## Proposed with TASKS item 236 (items 447 and 448, 2026-12-02)
 
 | ID | § | Question | Proposed reading | Note |
 |---|---|---|---|---|
 | P1 | §8.3 (interim rule) | How the first signed `.ose` starts before the Package Service exists | Item 197's interim rule stays for the carried first-party programs, the Loader Service among them. It gains one more case. One EXE image, `\EFI\ORIGIN\FIRST.OSE`, is verified by the boot loader under the role `origin-boot-program` (P2), and listed in the CIT from the boot information (ADR-0002 Amendment 8). The Loader Service then maps and starts it with §8.3's steps through the calls of ADR-0005 Amendment 13. The kernel still parses no ONBF for userspace. | The goal's wording, wherever it is shown, says that the signing key is a development key |
 | P2 | §7.5, §7 role list | Which role signs an EXE the boot loader verifies | A new role, `origin-boot-program` = 6, with the ML-DSA context `origin/onbf/1/origin-boot-program`. It is separate from `origin-kernel`, and each is refused where the other is required. §7.5 gains the row: an EXE verified by the boot loader requires `origin-boot-program`. | Until the Package Service; images installed later use §7.5's existing rows |
+| P3 | Key registry: keys 6–23 and the profile requirements; A1; §4.4; §6.1 | What an EXE's manifest and section table hold, for the first program | EXE's schema is assigned, with three new keys. Three more are reserved by number and name. An EXE holds only sections whose bytes are defined. The tables below are the reading. | Item 448. LIB, APP, PKG, DRV and SYS stay as A1 has them |
+
+### P3: an EXE's manifest and sections
+
+**The manifest.** An EXE's required keys are 0 `schema`, 1 `build_id`, 2 `toolchain`, 3 `cpu_features`, 4 `cet`, 5 `entry`, and the three below. Keys of 1000 and up stay optional extensions. Each rule in the last column is a refusal.
+
+| Key | Name | Type | Meaning | Refused |
+|---|---|---|---|---|
+| 6 | `abi` | `[major, minor]`, each a u16 (as A32) | The version of the Origin userspace ABI the image was built against: `user-abi` in `origin-version.toml`, which is the version of `origin.core`'s C interface (ADR-0005 P12). It is not the release's version. | Any other shape |
+| 7 | `image_span` | uint, in bytes | The address space the image takes, from RVA 0. | Zero; not a multiple of 4,096; more than 2 GiB (2,147,483,648); a SEGMENT whose `mem_offset + mem_size` is past it |
+| 8 | `stack` | map of two uints in bytes, both required: 0 `reserve`, 1 `commit` | The first thread's stack: the address space it takes, and how much of that is committed when the process is made. | Either is zero, or not a multiple of 4,096; `commit` more than `reserve`; `reserve` more than 2 GiB, the most a carried program's stack may have today (`program::MAX_STACK_PAGES`) |
+
+- **`abi` against the running system** is the Loader Service's check, not a reader's. The start record gives the range the kernel serves: `abi_major`, and the minors from `abi_min_minor` to `abi_minor` (ADR-0005 C4). The Loader Service refuses an image whose major is not `abi_major`, whose minor is above `abi_minor`, or whose minor is below `abi_min_minor`. At major 0 the kernel serves only its own minor, so the two must be equal.
+- **`stack` against the process's limits** is also the Loader Service's check. The creator pays for the whole reserve, and a process whose limits cannot hold it is refused with `limit`. Until pages can be committed on demand (ADR-0005 C7), the whole reserve is committed, whatever `commit` says.
+- **There is no `kind` key.** The header's profile already says whether an image is an EXE or a LIB, and a second statement could disagree with it. §6.1's `kind` line is withdrawn.
+
+**Keys reserved by number and name.** An EXE that holds one is refused as "not supported", a refusal of its own, apart from the one for an unknown key.
+
+| Key | Name | Its content is defined with |
+|---|---|---|
+| 9 | `tls` | the first program that has thread-local storage |
+| 10 | `deps` | the first shared library |
+| 11 | `capabilities` | the first standalone program that declares any |
+
+**The sections.** An EXE holds MANIFEST, SEGMENT, RELOCS and MERKLE, and no other kind.
+- **IMPORTS, EXPORTS and TLS** have no byte layout yet. IMPORTS and EXPORTS wait for the first shared library, and TLS for the first program that has thread-local storage (key 9). An EXE that holds one is refused as "not supported".
+- **STRINGS, RESOURCES, UNWIND and DEBUG_LINK** have no byte layout in ONBF either. They are refused the same way, until the first program that uses each defines it.
+- EXPORTS stays refused in an EXE after that: §4.4 lists it for LIB and KRN (A12).
+
+**How the first program reaches `origin.core` without IMPORTS.** As carried programs do today: `onbf-pack` gives the build the image's import slots as a table beside the image, the build carries that table in the Loader Service, and each slot is given its export's address before the program's first thread exists, on a page that is read-only to the program.
+
+**Tests.** Each refusal of a reader above has a case on both sides, in `onbf-format` and in the second parser, and both are built in one batch, so that the comparison of the two never disagrees on `main`. The Loader Service's checks are tested with it.
