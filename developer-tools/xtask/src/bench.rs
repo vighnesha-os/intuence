@@ -1197,6 +1197,13 @@ fn clippy() -> Result {
 
 /// The bench loader's line on the SPCR's UART when the first call succeeds.
 const FIRST_CALL: &str = "origin-boot: bench build: boot services exited on the first call";
+/// ... when the firmware's memory map changed by itself after the loader read it, so the first
+/// call was refused, and the retry succeeded: ADR-0002 B5's step 4, with no stale key asked for
+/// (TASKS item 251). Compared whole: [`RETRY`] begins with it.
+const OWN_RETRY: &str = "origin-boot: bench build: boot services exited on the retry; the first call returned EFI_INVALID_PARAMETER";
+/// What [`FIRST_CALL`] and [`OWN_RETRY`] both begin with: the marker a scenario with no stale key
+/// waits for. Its check then says which of the two it was.
+const EXITED: &str = "origin-boot: bench build: boot services exited on the ";
 /// ... when the retry succeeds after a stale key.
 const RETRY: &str = "origin-boot: bench build: boot services exited on the retry; the first call returned EFI_INVALID_PARAMETER [the first call was given a stale key: BENCH-STALE-KEY]";
 /// ... when both calls fail: every loader's line before it halts (decision item 342), how it
@@ -1593,7 +1600,7 @@ fn scenarios() -> Vec<Scenario> {
         scenario(
             "bench: the firmware's key",
             Loader::Bench,
-            with_crumbs(FIRST_CALL),
+            with_crumbs(EXITED),
             spcr_kernel,
             check_first_call,
             None,
@@ -1617,7 +1624,7 @@ fn scenarios() -> Vec<Scenario> {
         scenario(
             "bench: no switch, the reset through ResetSystem, the stand-in table ignored",
             Loader::Bench,
-            lines(&[FIRST_CALL, AFTER_CALL, RESET_SOON]),
+            lines(&[EXITED, AFTER_CALL, RESET_SOON]),
             spcr_stand_in_ignored,
             check_reset_system,
             Some(RESET_WITHIN),
@@ -1625,7 +1632,7 @@ fn scenarios() -> Vec<Scenario> {
         scenario(
             "bench: ResetSystem not called, the reset through the FADT's register",
             Loader::Bench,
-            lines(&[FIRST_CALL, AFTER_CALL, FADT_SOON, FADT_WRITE]),
+            lines(&[EXITED, AFTER_CALL, FADT_SOON, FADT_WRITE]),
             spcr_fadt,
             check_reset_fadt,
             Some(RESET_WITHIN),
@@ -1673,7 +1680,7 @@ fn scenarios() -> Vec<Scenario> {
         scenario(
             "bench: FCH mine nocf9 noshutdown, Amendment 3's order after them",
             Loader::Bench,
-            lines(&[FCH_AFTER_CALL, FIRST_CALL, AFTER_CALL, RESET_SOON]),
+            lines(&[FCH_AFTER_CALL, EXITED, AFTER_CALL, RESET_SOON]),
             fch_mine_neither,
             check_fch_fall_through,
             Some(RESET_WITHIN),
@@ -1705,7 +1712,7 @@ fn scenarios() -> Vec<Scenario> {
         scenario(
             "bench: FCH bad, a layout that contradicts AMD's documents",
             Loader::Bench,
-            lines(&[FCH_CONTRADICTS, FIRST_CALL, AFTER_CALL, RESET_SOON]),
+            lines(&[FCH_CONTRADICTS, EXITED, AFTER_CALL, RESET_SOON]),
             fch_bad,
             check_fch_contradicts,
             Some(RESET_WITHIN),
@@ -1716,7 +1723,7 @@ fn scenarios() -> Vec<Scenario> {
             lines(&[
                 FCH_CONTROL,
                 FCH_CONTROL_FAILED,
-                FIRST_CALL,
+                EXITED,
                 AFTER_CALL,
                 RESET_SOON,
             ]),
@@ -1873,7 +1880,7 @@ fn scenarios() -> Vec<Scenario> {
         scenario(
             "bench: kernel, no switch, the bench kernel entered with its breadcrumbs",
             Loader::BenchKernel,
-            with_crumbs(FIRST_CALL),
+            with_crumbs(EXITED),
             spcr,
             check_kernel_first_call,
             None,
@@ -1897,7 +1904,7 @@ fn scenarios() -> Vec<Scenario> {
         scenario(
             "bench: kernel, BENCH-AFTER fadt ignored, the bench kernel entered",
             Loader::BenchKernel,
-            with_crumbs(FIRST_CALL),
+            with_crumbs(EXITED),
             spcr_fadt,
             check_kernel_after_ignored,
             None,
@@ -1905,7 +1912,7 @@ fn scenarios() -> Vec<Scenario> {
         scenario(
             "bench: kernel, BENCH-FCH first, no control, the bench kernel entered",
             Loader::BenchKernel,
-            with_crumbs(FIRST_CALL),
+            with_crumbs(EXITED),
             fch_first,
             check_kernel_fch_first,
             None,
@@ -2008,6 +2015,63 @@ fn is_after_call(line: &str, start: &str) -> bool {
     line.starts_with(start) && line.ends_with(WRITTEN_BACK)
 }
 
+/// Whether `line` is the one `want` stands for: the line after the call that begins `want`,
+/// [`OWN_RETRY`] whole, or any other line that begins `want`.
+fn is_line(line: &str, want: &str) -> bool {
+    if want.starts_with(AFTER_CALL) {
+        is_after_call(line, want)
+    } else if want == OWN_RETRY {
+        line == want
+    } else {
+        line.starts_with(want)
+    }
+}
+
+/// `want`, what a scenario with no stale key expects after the loader's last line when the first
+/// call succeeds, as it is when the firmware's own change of the map refused that call and the
+/// retry succeeded (ADR-0002 B5, step 4; TASKS item 251): the retry's mark after the first call's,
+/// and the retry's lines in place of the first call's. `None` if `want` holds no call, or a retry
+/// of its own: a scenario that asks for a stale key has one answer only.
+fn after_own_retry<'a>(want: &[&'a str]) -> Option<Vec<&'a str>> {
+    let (&MARK_FIRST, rest) = want.split_first()? else {
+        return None;
+    };
+    if rest.contains(&MARK_RETRY) {
+        return None;
+    }
+    let mut out = vec![MARK_FIRST, MARK_RETRY];
+    out.extend(rest.iter().map(|&line| match line {
+        FIRST_CALL => OWN_RETRY,
+        AFTER_FIRST => AFTER_RETRY,
+        line => line,
+    }));
+    Some(out)
+}
+
+/// How `lines` are `want`, each pair judged by `same`: as expected, or after the firmware's own
+/// change of the map ([`after_own_retry`]), which is then said. `false` if they are neither.
+fn as_expected(lines: &[String], want: &[&str], same: fn(&str, &str) -> bool) -> bool {
+    let fits = |want: &[&str]| {
+        lines.len() == want.len() && lines.iter().zip(want).all(|(line, want)| same(line, want))
+    };
+    if fits(want) {
+        return true;
+    }
+    let own = after_own_retry(want).is_some_and(|want| fits(&want));
+    if own {
+        say_own_retry();
+    }
+    own
+}
+
+/// Says that this boot's first call was refused and the retry succeeded, which its scenario
+/// accepts, so that a run shows how often the firmware does it.
+fn say_own_retry() {
+    println!(
+        "xtask: boot-bench: the firmware's memory map changed by itself before the first ExitBootServices call (EFI_INVALID_PARAMETER); the loader's one retry succeeded (ADR-0002 B5, step 4)"
+    );
+}
+
 /// The value after `name` in a register line: `"MCR 0x1b"` gives 0x1b.
 fn register(line: &str, name: &str) -> Option<u32> {
     let rest = line.split(&format!("{name} 0x")).nth(1)?;
@@ -2015,19 +2079,11 @@ fn register(line: &str, name: &str) -> Option<u32> {
     u32::from_str_radix(&hex, 16).ok()
 }
 
-/// After the loader's last line, on the SPCR's UART: exactly `want`, each a line that starts with
-/// it; and QEMU exited by itself (`reset`) or did not.
+/// After the loader's last line, on the SPCR's UART: exactly `want` ([`as_expected`]), each a line
+/// that starts with it; and QEMU exited by itself (`reset`) or did not.
 fn check_after(done: &Completed, want: &[&str], reset: bool) -> Result {
     let after = after_last_line(done)?;
-    let fits = after.len() == want.len()
-        && after.iter().zip(want).all(|(line, w)| {
-            if w.starts_with(AFTER_CALL) {
-                is_after_call(line, w)
-            } else {
-                line.starts_with(w)
-            }
-        });
-    if !fits {
+    if !as_expected(&after, want, is_line) {
         return Err(format!(
             "after the loader's last line the SPCR's UART should hold lines starting {want:?}; it holds {after:?}"
         ));
@@ -2050,9 +2106,9 @@ fn check_after(done: &Completed, want: &[&str], reset: bool) -> Result {
 }
 
 /// On the SPCR's UART, `first` is followed by the breadcrumbs on a line of their own and then by
-/// the kernel's first line, with no kernel line before it; and `boot-console`'s SPCR checks hold.
-/// (OVMF writes its console, and so the loader's earlier lines, to every serial port: COM2 holds
-/// those first.)
+/// the kernel's first line, with no kernel line before it ([`check_crumb_lines`]); and
+/// `boot-console`'s SPCR checks hold. (OVMF writes its console, and so the loader's earlier lines,
+/// to every serial port: COM2 holds those first.)
 fn check_crumbs(
     done: &Completed,
     settings: &Settings,
@@ -2062,6 +2118,27 @@ fn check_crumbs(
 ) -> Result {
     let uart = serial::clean(done.serial.as_bytes());
     let lines: Vec<&str> = uart.lines().filter(|l| !l.is_empty()).collect();
+    if check_crumb_lines(&lines, first, marks, after_call)? {
+        say_own_retry();
+    }
+    check_spcr_console(done, settings)
+}
+
+/// [`check_crumbs`]' lines, and whether the firmware's own change of the map refused the first
+/// call (TASKS item 251): accepted where `first` is [`FIRST_CALL`], with the retry's marks and
+/// lines.
+fn check_crumb_lines(
+    lines: &[&str],
+    first: &str,
+    marks: &[&str],
+    after_call: &str,
+) -> Result<bool> {
+    let own_retry = first == FIRST_CALL && lines.contains(&OWN_RETRY);
+    let (first, marks, after_call) = if own_retry {
+        (OWN_RETRY, &[MARK_FIRST, MARK_RETRY][..], AFTER_RETRY)
+    } else {
+        (first, marks, after_call)
+    };
     let at = lines
         .iter()
         .position(|l| *l == first)
@@ -2089,7 +2166,7 @@ fn check_crumbs(
             "the SPCR's UART holds a kernel line before the loader's: {early:?}"
         ));
     }
-    check_spcr_console(done, settings)
+    Ok(own_retry)
 }
 
 fn check_first_call(done: &Completed, settings: &Settings) -> Result {
@@ -2249,7 +2326,10 @@ fn check_disturbed(done: &Completed, _settings: &Settings) -> Result {
         .and_then(|l| register(l, "divisor"))
         .ok_or("the loader's console lacks the UART's divisor under the firmware")?;
     let after = after_last_line(done)?;
-    let line = after.get(1).map_or("", String::as_str);
+    let line = after
+        .iter()
+        .find(|line| line.starts_with(AFTER_CALL))
+        .map_or("", String::as_str);
     let (mcr, divisor) = (register(line, "MCR"), register(line, "divisor"));
     if !mcr.is_some_and(|m| m & 0x10 != 0) || divisor == Some(under) || divisor.is_none() {
         return Err(format!(
@@ -2535,7 +2615,7 @@ fn check_minimal_control(done: &Completed, _settings: &Settings) -> Result {
 fn check_minimal_call(done: &Completed, decision: &str, marks: &[&str]) -> Result {
     check_minimal_console(done, decision)?;
     let after = after_minimal_last(done)?;
-    if after.iter().map(String::as_str).ne(marks.iter().copied()) {
+    if !as_expected(&after, marks, |line, want| line == want) {
         return Err(format!(
             "after the minimal mode's last line the SPCR's UART should hold {marks:?}; it holds {after:?}"
         ));
@@ -2729,7 +2809,7 @@ fn check_bisect_call_with(
         }
     }
     let after = after_bisect_last(done)?;
-    if after.iter().map(String::as_str).ne(marks.iter().copied()) {
+    if !as_expected(&after, marks, |line, want| line == want) {
         return Err(format!(
             "after the bisection mode's last line the SPCR's UART should hold {marks:?}; it holds {after:?}"
         ));
@@ -3039,6 +3119,174 @@ mod tests {
         assert!(holds(b"origin-boot: bench build: x", MARKER));
         assert!(!holds(b"origin-boot: benchbuild", MARKER));
         assert!(HALTING.starts_with(HALTING_START));
+    }
+
+    // TASKS item 251.
+
+    /// A UART after the loader's last line, as the judges read it.
+    fn after_loader(lines: &[&str]) -> Completed {
+        Completed {
+            serial: format!("{LAST_LOADER_LINE}\n{}\n", lines.join("\n")),
+            screen: None,
+            com1: None,
+            exited: true,
+            quiet_before_exit: Some(Duration::ZERO),
+        }
+    }
+
+    /// The line after the call that begins `start`, as the loader writes it.
+    fn after_call(start: &str) -> String {
+        format!("{start}IER 0x00, LCR 0x03, MCR 0x00, divisor 0x0001{WRITTEN_BACK}")
+    }
+
+    /// The scenario that met the firmware's own retry in CI (run 47014715914): what it expects,
+    /// and what that boot wrote.
+    const FADT: [&str; 5] = [MARK_FIRST, FIRST_CALL, AFTER_FIRST, FADT_SOON, FADT_WRITE];
+
+    #[test]
+    fn a_scenario_with_no_stale_key_accepts_the_firmware_s_own_retry() {
+        let (first, retry) = (after_call(AFTER_FIRST), after_call(AFTER_RETRY));
+        let written = format!("{FADT_WRITE}0xf to I/O port 0xcf9, the FADT's reset register");
+        let expected = after_loader(&[MARK_FIRST, FIRST_CALL, &first, FADT_SOON, &written]);
+        assert_eq!(check_after(&expected, &FADT, true), Ok(()));
+        let own = [
+            MARK_FIRST, MARK_RETRY, OWN_RETRY, &retry, FADT_SOON, &written,
+        ];
+        assert_eq!(check_after(&after_loader(&own), &FADT, true), Ok(()));
+        // The modes that reset at once after the call write the marks only.
+        assert_eq!(
+            check_after(
+                &after_loader(&[MARK_FIRST, MARK_RETRY]),
+                &[MARK_FIRST],
+                true
+            ),
+            Ok(())
+        );
+        // The machine must still have been reset.
+        let mut stayed = after_loader(&own);
+        stayed.exited = false;
+        assert!(check_after(&stayed, &FADT, true).is_err());
+    }
+
+    #[test]
+    fn any_other_retry_fails_a_scenario_with_no_stale_key() {
+        let (first, retry) = (after_call(AFTER_FIRST), after_call(AFTER_RETRY));
+        let written = format!("{FADT_WRITE}0xf to I/O port 0xcf9, the FADT's reset register");
+        let other = OWN_RETRY.replace("EFI_INVALID_PARAMETER", "EFI_DEVICE_ERROR");
+        let after_other = retry.replace("EFI_INVALID_PARAMETER", "EFI_DEVICE_ERROR");
+        for wrong in [
+            // A stale key nobody asked for.
+            vec![MARK_FIRST, MARK_RETRY, RETRY, &retry, FADT_SOON, &written],
+            // A retry after another status, on either line.
+            vec![MARK_FIRST, MARK_RETRY, &other, &retry, FADT_SOON, &written],
+            vec![
+                MARK_FIRST,
+                MARK_RETRY,
+                OWN_RETRY,
+                &after_other,
+                FADT_SOON,
+                &written,
+            ],
+            // The marks and the lines that do not belong together.
+            vec![
+                MARK_FIRST, MARK_RETRY, FIRST_CALL, &first, FADT_SOON, &written,
+            ],
+            vec![MARK_FIRST, OWN_RETRY, &retry, FADT_SOON, &written],
+            vec![
+                MARK_FIRST, MARK_RETRY, OWN_RETRY, &first, FADT_SOON, &written,
+            ],
+            // A third call, both calls failed, and a line missing or more.
+            vec![
+                MARK_FIRST, MARK_RETRY, MARK_RETRY, OWN_RETRY, &retry, FADT_SOON, &written,
+            ],
+            vec![MARK_FIRST, MARK_RETRY, HALTING, FADT_SOON, &written],
+            vec![MARK_FIRST, MARK_RETRY, OWN_RETRY, &retry, FADT_SOON],
+            vec![
+                MARK_FIRST, MARK_RETRY, OWN_RETRY, &retry, FADT_SOON, &written, FADT_SOON,
+            ],
+        ] {
+            assert!(
+                check_after(&after_loader(&wrong), &FADT, true).is_err(),
+                "{wrong:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_scenario_with_a_stale_key_has_one_answer() {
+        assert_eq!(after_own_retry(&[MARK_FIRST, MARK_RETRY]), None);
+        assert_eq!(
+            after_own_retry(&[
+                MARK_FIRST,
+                MARK_RETRY,
+                HALTING,
+                AFTER_BOTH_FAILED,
+                RESET_SOON
+            ]),
+            None
+        );
+        // A control before the call makes none.
+        assert_eq!(after_own_retry(&[]), None);
+        assert_eq!(after_own_retry(&[FCH_CONTROL]), None);
+        assert_eq!(
+            after_own_retry(&FADT),
+            Some(vec![
+                MARK_FIRST,
+                MARK_RETRY,
+                OWN_RETRY,
+                AFTER_RETRY,
+                FADT_SOON,
+                FADT_WRITE
+            ])
+        );
+        for first_only in [vec![MARK_FIRST], vec![MARK_FIRST, OWN_RETRY]] {
+            let done = after_loader(&first_only);
+            assert!(check_after(&done, &[MARK_FIRST, MARK_RETRY], true).is_err());
+        }
+        // The line a scenario waits for is what the two begin with, and no other line.
+        assert!(FIRST_CALL.starts_with(EXITED) && OWN_RETRY.starts_with(EXITED));
+        assert!(RETRY.starts_with(OWN_RETRY) && RETRY != OWN_RETRY);
+    }
+
+    #[test]
+    fn the_breadcrumbs_follow_the_firmware_s_own_retry_too() {
+        let (first, retry) = (after_call(AFTER_FIRST), after_call(AFTER_RETRY));
+        let kernel = "origin-kernel: console: framebuffer 1280x800";
+        let judge = |lines: &[&str], want: &str, marks: &[&str], after: &str| {
+            let mut all = vec![LAST_LOADER_LINE];
+            all.extend(lines);
+            check_crumb_lines(&all, want, marks, after)
+        };
+        let asked = |lines: &[&str]| judge(lines, FIRST_CALL, &[MARK_FIRST], AFTER_FIRST);
+        assert_eq!(
+            asked(&[MARK_FIRST, FIRST_CALL, &first, CRUMBS, kernel]),
+            Ok(false)
+        );
+        assert_eq!(
+            asked(&[MARK_FIRST, MARK_RETRY, OWN_RETRY, &retry, CRUMBS, kernel]),
+            Ok(true)
+        );
+        for wrong in [
+            vec![MARK_FIRST, MARK_RETRY, RETRY, &retry, CRUMBS, kernel],
+            vec![MARK_FIRST, OWN_RETRY, &retry, CRUMBS, kernel],
+            vec![MARK_FIRST, MARK_RETRY, OWN_RETRY, &first, CRUMBS, kernel],
+            vec![MARK_FIRST, MARK_RETRY, OWN_RETRY, &retry, kernel],
+            vec![MARK_FIRST, MARK_RETRY, FIRST_CALL, &first, CRUMBS, kernel],
+        ] {
+            assert!(asked(&wrong).is_err(), "{wrong:?}");
+        }
+        // Where a stale key was asked for, the line must name it.
+        let marks = [MARK_FIRST, MARK_RETRY];
+        let stale = |line| {
+            judge(
+                &[MARK_FIRST, MARK_RETRY, line, &retry, CRUMBS, kernel],
+                RETRY,
+                &marks,
+                AFTER_RETRY,
+            )
+        };
+        assert_eq!(stale(RETRY), Ok(false));
+        assert!(stale(OWN_RETRY).is_err());
     }
 
     // TASKS item 128.
