@@ -2509,3 +2509,33 @@ The Founder session gave you the whole text of `docs/AUTHORSHIP.md`, drafted by 
 - **You were asked twice that day, and signed twice.** In the Founder session you signed this text. In the CEO session you signed another draft, "Read it, I sign", which differs in two sentences: "I will correct it" where this one says "I will look into it", and a last line that adds "and from my answers to their questions". This sheet records the text that was published. The Founder session has asked you which one stands, and another choice would be a new, dated version.
 - **Read by:** the coordinating session found your answers in the Founder session's and the CEO session's transcripts.
 - **Where it is written:** this sheet, and the requirements README's list of items without rows.
+
+### The display in a program's start record (item 454): decided by the Founder session under item 440, 2026-12-03
+
+TASKS item 240's contract put it: how the first program that draws finds the display it was lent.
+
+| # | Question | Answer |
+|---|---|---|
+| 454, answered | Does the start record gain the role `DISPLAY = 6`, "the display, lent to this process", an entry whose type is `memory_object`? The alternative is the handle's number in the argument bytes, a second way to pass a handle. | **Accept.** Decided by the Founder session under item 440 |
+
+- **Item 450's rule holds:** the entry's one right is `map`, and the handle is neither duplicated nor sent.
+- **A program that was not lent the display has no such entry,** and a test shows it.
+- **The minor:** `origin.kernel` 0.8, which no release carries yet, or 0.9 if one does by then.
+- **Where it is written:** this sheet, a note on ADR-0005 Amendment 12, row A05-Am12's "Decided by"; and the interface definition, when TASKS item 240 is built.
+
+### The goal is a developer alpha, and which records need no word (item 455): decided by the Founder session under item 440, 2026-12-03
+
+You had told the Founder session that day to think like a founder and to decide.
+
+| # | Question | Answer |
+|---|---|---|
+| 455, answered | (1) What does every session work for? (2) Which pull requests that hold documents only does the coordinating session merge without asking first? | (1) **One goal: a developer alpha that a stranger can download, start in a virtual machine and see working.** (2) **Accepted texts, task entries, evidence, dated corrections of fact, test results, and readings of an erratum that decide nothing new.** Decided by the Founder session under item 440 |
+
+- **Part 1, the order of work:**
+  - The alpha goes first: TASKS items 253, 255, 256 and 257, beside the first frame drawn by a program (239 with 242, then 240). `docs/ALPHA_PLAN.md` is its plan, and says when it is ready.
+  - The first signed program (238, 241, 244 to 248) goes on beside it, and the alpha does not wait for it.
+  - Other work waits, unless it fixes a fault in data safety or security, or unblocks a lane.
+  - No gate, control or independent review is left out for it.
+- **It is built as a development snapshot, build 0, and not as a release.** Publishing it, the key it is signed with (item 268) and the words about it in the Sponsors profile stay yours. The Founder session brings them to you together, once the package exists and it has started it itself.
+- **Part 2 makes item 430 more exact.** Such a pull request still needs `cargo xtask check` at its exact head, and the coordinating session reports each merge, once a day in one list. These still go to the Founder session as text before the merge: an ADR or an amendment, a decision on a format or an ABI, a change to `CLAUDE.md` or `AGENTS.md`, and what the project says about itself in public. Code always does.
+- **Where it is written:** this sheet, `docs/ALPHA_PLAN.md` and TASKS items 252 to 257.
