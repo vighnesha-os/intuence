@@ -462,6 +462,25 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         crate::stack_overflow::run(&mut com1, &online, tsc_hz);
         // ADR-0017 Z3, after the proofs above have run several processes in ring 3.
         proofs.record(Proof::Ibpb, prove_ibpb(flow, &mut com1, online.cpus()));
+        // The example programs of `sdk/examples/` (TASKS item 256), as a developer reads them.
+        // Like every launch they need randomness, for the places the programs go to; without it
+        // they are left out, as the launches in `sched::prove` are (ADR-0016 R8).
+        if random {
+            let bsp = cpu::this_cpu(flow.here()).index();
+            proofs.record(
+                Proof::IsolationExample,
+                crate::examples_proof::prove_isolation(&mut com1, online.cpus(), bsp, tsc_hz),
+            );
+            proofs.record(
+                Proof::MessagesExample,
+                crate::examples_proof::prove_messages(&mut com1, online.cpus(), bsp, tsc_hz),
+            );
+        } else {
+            let _ = writeln!(
+                com1,
+                "origin-kernel: examples: randomness is withheld, so the two example programs did not run"
+            );
+        }
         // ADR-0020 S9 and S17 (TASKS item 106): what the hardware reports of capacity and heat, and
         // the thermal round, once every processor's scheduler runs and takes interrupts.
         proofs.record(

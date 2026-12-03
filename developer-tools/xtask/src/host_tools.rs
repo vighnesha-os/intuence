@@ -64,8 +64,8 @@
 //!   integration tests start the binary they test, which item 310 puts outside T1 too) and
 //!   first-party build scripts are outside programs here, as Cargo is.
 //!
-//! **G2: the three libraries reach nothing of the host, by the forms it reads.** Over the
-//! library sources of `onbf-pack`, `onbf-sign` and `oidl` (`src/**/*.rs`, but not
+//! **G2: the four libraries reach nothing of the host, by the forms it reads.** Over the library
+//! sources of `alpha-package`, `onbf-pack`, `onbf-sign` and `oidl` (`src/**/*.rs`, but not
 //! `src/main.rs`, `src/tests.rs`, `src/tests/` or an item under `#[cfg(test)]`, which ends at
 //! its `;` or `,`, with its block, or before the bracket that closes its list: so a test-only
 //! field, variant or match arm hides nothing after it), the gate refuses:
@@ -259,8 +259,9 @@ fn fuzz_subcommands(
         .collect()
 }
 
-/// The three host tools whose libraries G2 reads, by directory.
+/// The four host tools whose libraries G2 reads, by directory.
 const LIBRARIES: &[&str] = &[
+    "developer-tools/alpha-package",
     "developer-tools/onbf-pack",
     "developer-tools/onbf-sign",
     "developer-tools/oidl",
@@ -271,6 +272,7 @@ const LIBRARIES: &[&str] = &[
 /// or `onbf-sign`, which G2 reads itself. A library that gains any other, in its normal, build or
 /// target-specific dependencies, is refused until this list says why it may.
 const LIBRARY_DEPENDENCIES: &[(&str, &[&str])] = &[
+    ("developer-tools/alpha-package", &["origin-crypto"]),
     (
         "developer-tools/onbf-pack",
         &[
@@ -1121,7 +1123,7 @@ pub(crate) struct CommandLine {
     pub(crate) crates: BTreeSet<String>,
 }
 
-/// The command lines of the three tools that have one.
+/// The command lines of the tools that have one.
 fn command_lines(root: &Path, known: &Known) -> Result<Vec<CommandLine>> {
     let mut lines = Vec::new();
     for library in LIBRARIES {
@@ -1202,7 +1204,7 @@ fn xtask_sources(root: &Path) -> Result<Vec<(String, String)>> {
     Ok(sources)
 }
 
-/// The three libraries' sources G2 reads: each path from the repository's root, and its text.
+/// The four libraries' sources G2 reads: each path from the repository's root, and its text.
 fn library_sources(root: &Path) -> Result<Vec<(String, String)>> {
     let mut sources = Vec::new();
     for library in LIBRARIES {
@@ -1591,7 +1593,7 @@ pub(crate) fn gate() -> Result {
         ));
     }
     println!(
-        "xtask: host-tools gate: xtask ({} files) starts none of the {} first-party programs, by name or through `run` and the {} Cargo aliases that run one, and re-runs itself only in the {} place(s) host_tools::SELF_RUNS lists (the turn lock's tests' helper, by decision item 310; boot-matrix and its scenario commands boot in process since TASKS item 61); it starts a fuzz target only in the {} place(s) host_tools::FUZZ_RUNS lists (by decision item 365); the libraries of onbf-pack, onbf-sign and oidl ({} files) reach nothing of the host by the forms the gate reads, and depend on nothing but the crates it lists; their {} command lines name no crate but their own library and the standard library's; {caught} planted controls caught",
+        "xtask: host-tools gate: xtask ({} files) starts none of the {} first-party programs, by name or through `run` and the {} Cargo aliases that run one, and re-runs itself only in the {} place(s) host_tools::SELF_RUNS lists (the turn lock's tests' helper, by decision item 310; boot-matrix and its scenario commands boot in process since TASKS item 61); it starts a fuzz target only in the {} place(s) host_tools::FUZZ_RUNS lists (by decision item 365); the libraries of alpha-package, onbf-pack, onbf-sign and oidl ({} files) reach nothing of the host by the forms the gate reads, and depend on nothing but the crates it lists; their {} command lines name no crate but their own library and the standard library's; {caught} planted controls caught",
         xtask.len(),
         known.programs.len(),
         known.runs.len() - RUN_WORDS.len(),

@@ -29,6 +29,8 @@ origin-test-reserved-memory = { path = "../../tests/emulator/reserved-memory" }
 oidl = { path = "../oidl" }
 # The feature is for the boots of an image the loader must refuse (`first_program`, TASKS item 245).
 onbf-pack = { path = "../onbf-pack", features = ["refused-images"] }
+# The package a tester starts (TASKS item 253), and the types a QEMU machine is described with.
+alpha-package = { path = "../alpha-package" }
 # ONBF's two parsers compared (TASKS item 164), called in process like the host tools above.
 onbf-nversion = { path = "../../tests/onbf-nversion/compare" }
 # The AML interpreter's oracle (TASKS item 162): `origin-aml`'s host build, run in process on the

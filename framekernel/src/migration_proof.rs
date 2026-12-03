@@ -197,7 +197,7 @@ use origin_frame::trap::Pinned;
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex, rdtsc};
 use crate::memory;
-use crate::sched::{self, ThreadRef, Unmoved, pinned, pull};
+use crate::sched::{self, Held, ThreadRef, Unmoved, pinned, pull};
 use crate::smp::Online;
 use crate::wait::WaitQueue;
 
@@ -725,30 +725,30 @@ fn spawn_movable(cpus: &[CpuIndex], entry: extern "sysv64" fn(u64) -> !) -> bool
     })
 }
 
-/// What a proof's bracket compares before and after: the heap in use, the free frames and the
-/// stacks held. The settle gate lists this function, since it reads `memory::stats` without
-/// settling itself: in `prove_integrity` and `prove_delivery`, `sched::settle` is called just
-/// before the first read, and `bracket_after` calls it again before the second; a new caller of
-/// `counts` must settle first (TASKS item 96).
-fn counts() -> (Option<(u64, u64)>, usize) {
-    (
-        memory::stats().map(|(h, f)| (h.bytes_in_use, f)),
-        origin_frame::stack::counts().live,
-    )
+/// What a proof's bracket compares before and after ([`Held`]). The settle gate lists this
+/// function, since it reads `memory::stats` without settling itself: in `prove_integrity` and
+/// `prove_delivery`, `sched::settle` is called just before the first read, and `bracket_after`
+/// calls it again before the second; a new caller of `counts` must settle first (TASKS item 96).
+fn counts() -> Held {
+    sched::held(memory::stats())
 }
 
-/// The settle after a proof, and its compare with `before`: `Ok` if the counts are back. The
+/// The settle after a proof, and its compare with `before`: whether the counts are back, and what
+/// the proof's line adds, the counts on both sides (TASKS item 249) and what was not settled. The
 /// shared state is dropped first.
 fn bracket_after(
     settled_before: Result<(), sched::Unsettled>,
-    before: (Option<(u64, u64)>, usize),
+    before: Held,
     tsc_hz: u64,
 ) -> (bool, alloc::string::String) {
     set_shared(None);
     let settled_after = sched::settle(tsc_hz);
-    sched::yield_until(|| counts() == before, tsc_hz, 2);
-    let back = counts() == before && settled_before.is_ok() && settled_after.is_ok();
-    (back, sched::not_settled(settled_before, settled_after))
+    sched::yield_until(|| counts().is_back_to(&before), tsc_hz, 2);
+    let after = counts();
+    let back = after.is_back_to(&before) && settled_before.is_ok() && settled_after.is_ok();
+    let mut said = after.since(&before);
+    said.push_str(&sched::not_settled(settled_before, settled_after));
+    (back, said)
 }
 
 // ---------------------------------------------------------------------------------- integrity
@@ -1298,7 +1298,7 @@ fn integrity_by_moves(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc
     let (gated_after, longest_gate) = cpu::gated_scans();
     let (made, refused) = (moves.made, moves.refused);
     drop(moves);
-    let (back, unsettled) = bracket_after(settled_before, before, tsc_hz);
+    let (back, said) = bracket_after(settled_before, before, tsc_hz);
     let refusals = refusals(&refused);
     let pinned_mode = pinned::entered();
     let ok = spawned
@@ -1327,7 +1327,7 @@ fn integrity_by_moves(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc
             Some((trigger, _)) => alloc::format!("; pinned mode entered: {trigger:?}"),
             None => alloc::string::String::new(),
         },
-        unsettled,
+        said,
         if ok { "" } else { ": scheduler failed" }
     );
     let _ = writeln!(
@@ -1704,7 +1704,7 @@ fn delivery_by_moves(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc_
         moves.refused,
     );
     drop(moves);
-    let (back, unsettled) = bracket_after(settled_before, before, tsc_hz);
+    let (back, said) = bracket_after(settled_before, before, tsc_hz);
     let refusals = refusals(&refused);
     // Made after the compare, as `refusals` is: no text is on the heap while it is compared.
     let sections = |(count, ticks, over_b18, over_far, longest): (u64, u64, u64, u64, u64)| {
@@ -1737,7 +1737,7 @@ fn delivery_by_moves(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc_
             Some((trigger, _)) => alloc::format!("; pinned mode entered: {trigger:?}"),
             None => alloc::string::String::new(),
         },
-        unsettled,
+        said,
         if ok { "" } else { ": scheduler failed" }
     );
     if entered_here {
@@ -2322,7 +2322,7 @@ fn integrity_by_pulls(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc
     drop(shared);
     let unready = sched::unready_switches().wrapping_sub(unready_before);
     let (did, bounds) = (pulled.counts(), Bounds::read());
-    let (back, unsettled) = bracket_after(settled_before, before, tsc_hz);
+    let (back, said) = bracket_after(settled_before, before, tsc_hz);
     let pinned_mode = pinned::entered();
     let free = pullers(&cpus, source, occupants);
     // Not exercised: no pull of a thread moved before, or no thread moved while it held its word.
@@ -2358,7 +2358,7 @@ fn integrity_by_pulls(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc
             Some((trigger, _)) => alloc::format!("; pinned mode entered: {trigger:?}"),
             None => alloc::string::String::new(),
         },
-        unsettled,
+        said,
         if ok { "" } else { ": scheduler failed" }
     );
     ok
@@ -2472,7 +2472,7 @@ fn delivery_by_pulls(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc_
         .map_or(0, |p| p.crossed.load(Ordering::Relaxed));
     drop(shared);
     let (did, bounds) = (pulled.counts(), Bounds::read());
-    let (back, unsettled) = bracket_after(settled_before, before, tsc_hz);
+    let (back, said) = bracket_after(settled_before, before, tsc_hz);
     let entered_before = pinned::entered().is_some() && !entered_here;
     let free = pullers(&cpus, source, occupants);
     let ok = spawned
@@ -2511,7 +2511,7 @@ fn delivery_by_pulls(flow: Pinned<'_>, com1: &mut Console, online: &Online, tsc_
             Some((trigger, _)) => alloc::format!("; pinned mode entered: {trigger:?}"),
             None => alloc::string::String::new(),
         },
-        unsettled,
+        said,
         if ok { "" } else { ": scheduler failed" }
     );
     if entered_here {

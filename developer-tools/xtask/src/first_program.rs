@@ -4,8 +4,10 @@
 //! Nothing starts the program yet. Until the first program exists (TASKS item 248), the image is
 //! that of a program the kernel carries anyway, packed as a program is (`onbf_pack::exe`) and signed
 //! in memory with the test key `boot/uefi/trust` holds the public half of, as the kernel is. Every
-//! boot medium `xtask` lays out has it. A boot that needs another file, or none, puts it there
-//! after the medium is laid out ([`absent`] and the functions beside it).
+//! boot medium a boot test starts from has it ([`crate::stage`]). A boot that needs another file,
+//! or none, puts it there after the medium is laid out ([`absent`] and the functions beside it).
+//! The package a tester downloads (`package`) has none: it must be the same bytes from every host,
+//! this signature is made with random ones, and nothing would start the program.
 //!
 //! What the loader and the kernel say of the image is held against the image itself
 //! ([`check_listed`]): its length, its root, and which pages may be executable.

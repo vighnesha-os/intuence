@@ -428,6 +428,8 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 | A21-G3 | Two pixel formats, from the firmware's report (ADR-0021) |
 | A21-G5 | The renderer from `raster.rs`, at `ui/rendering/` (ADR-0021) |
 
+**An aim for the controls' tests (owner item 457, 2026-12-03).** WCAG 2.2 at level AA, read for software with W3C's WCAG2ICT. It changes no exit test, and no conformance is claimed before it is tested.
+
 ## M9. Installable operating system
 
 **Proposed, by the rule of item 256; M9-8 accepted by item 266.** **State, 2026-11-12: not started.**
@@ -445,7 +447,9 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 | M9-7 | M9-1 to M9-6 and M9-8 on a physical machine in scope, with a record | the rows above |
 | M9-8 | Secure Boot with Origin's own keys: the installer guides their enrolment, and the installed system boots with Secure Boot on, with a test key until the signing ceremony (ADR-0002 B7 and Amendment 1; `THREAT_MODEL_SYSTEM.md`, "the Secure Boot keys"; item 266) | S19-12, S19-15, S58-01, A02-B7, A02-Am1 |
 
-The installer needs a USB keyboard on a real machine, and USB and HID are placed in M10 (finding F6, as under M8). M9-8 is accepted for its rows only: the rest of M9's tests are proposed. The release manifest's verification, the rollback floor and measured boot stay in M12, with ADR-0002's Amendment 2 (TASKS item 28). M9-7 needs the prerequisites in "Before a first boot on a machine in scope".
+The installer needs a USB keyboard on a real machine, and USB and HID are placed in M10 (finding F6, as under M8). M9-8 is accepted for its rows only: the rest of M9's tests are proposed. The release manifest's verification, the rollback floor and measured boot stay in M12, with ADR-0002's Amendment 2 (TASKS item 28). M9-7 needs the prerequisites in "Before a first boot on a machine in scope". For M9-8: where Secure Boot is already on with other keys, the installation medium does not start, so the guide to enrolling our keys must also exist outside the installer (TASKS item 259).
+
+**For the installer (owner item 457, 2026-12-03; `docs/design/INTERACTION.md`).** The first installer uses a whole disk or empty space and never shrinks another system's part, and there is no start without installing. People walk through its screens on paper before they are coded. **A condition of the first public release with an installer: a person who cannot see can install the system alone.** M9's plan says how, since sound is M10-4's.
 
 **Further rows placed here: proposed (item 264).**
 

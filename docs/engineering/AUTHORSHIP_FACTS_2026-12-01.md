@@ -132,6 +132,26 @@ Found by the sweep for TASKS item 224 (its entry in `docs/engineering/TASKS.md`)
 2. **Section 3's second check does have a written report:** the section "The similarity check (§3, §6)" of `docs/engineering/REVIEW_T40_2026-11-13.md`.
 3. **The Linux commit `c8c40767`** is about the 8254 timer. The two mailing-list threads are about bus mastering at boot.
 
-4. **One more QEMU header was most likely read and not recorded:** `hw/i386/intel_iommu_internal.h`. Check 1 of TASKS item 224 says why.
+4. **One more QEMU header was most likely read and not recorded:** `hw/i386/intel_iommu_internal.h`. Check 1 of TASKS item 224 says why. *(Withdrawn the same day: point 5 below.)*
 
 **Since then, the same day:** every file named in section 4 and in this section that could be identified was compared with this project's code, in six checks (TASKS item 224). No copied code was found in the files compared. The six reports are `SIMILARITY_IOMMU`, `SIMILARITY_INTERRUPTS_CPU`, `SIMILARITY_CLOCKS`, `SIMILARITY_BUS_MASTERING`, `SIMILARITY_LOADER` and `SIMILARITY_LOOM`, each dated 2026-12-03. An AI session made them. The owner read and signed them on 2026-12-03, and no person has repeated the comparisons.
+
+### Corrections from the session logs, 2026-12-03
+
+The points above came from searching the repository. Later the same day, the logs that Claude Code keeps of every session on the development Mac were searched too (TASKS item 224, "Open again"). By the same AI session. No person has checked these points either.
+
+5. **Point 4 is withdrawn.** No logged call opened `intel_iommu_internal.h`. The values that only that header defines are in the session's own notes at 05:05 UTC on 2026-11-08, and in nothing it had received by then. So they came from what the AI model already knew. **That is not evidence of independent work:** the model was trained on public code, which likely includes QEMU.
+6. **`SIMILARITY_IOMMU_2026-12-03.md` says the same in three places,** and the owner signed it, so its text stays as it was signed. Its header table and its section "The two headers" say that the header was "most likely read", and that the evidence "supports the first" explanation. They also say that the test constants "could not" have been recalled. That was too strong, and this point replaces it. What the report says about the code, the two lists and their correction stands.
+7. **36 of QEMU's code files were opened,** by the sessions that wrote project code or by an agent reading for one of them, all first opened on 2026-11-08. Section 4 and point 1 together name 18. By the files' own licence lines:
+
+   | Licence | Files |
+   |---|--:|
+   | GPL, version 2, or version 2 or later | 17 |
+   | LGPL, version 2 or later, or version 2.1 or later | 7 |
+   | MIT | 10 |
+   | No licence line in the file (`include/hw/pci/pci_device.h`) | 1 |
+   | Not compared, so its licence line was not read (`hw/i386/trace-events`, searched for event names only) | 1 |
+
+8. **Eight checks have now been made, in seven reports.** Check 8 compared the 17 files that were missing. Check 7 compared Asterinas's framework, which no log shows as opened; the owner chose to have it made (owner item 458). Both are in `SIMILARITY_QEMU_REST_AND_ASTERINAS_2026-12-03.md`. No copied code was found. The closest resemblance, to Asterinas, is how a request to flush the TLB is packed into one word. *(The owner signed that report the same day.)*
+9. **`docs/AUTHORSHIP.md` repeats points 4 and 7's old figures:** "18 files", "most likely read", and "six comparisons". The owner signed it, so it changes only with their signature. A corrected text is drafted for them. *(Signed the same day: "I read, I sign".)*
+10. **Section 4 names three EDK II headers. The records name five, and a build file.** `docs/research/2026-11-10-kernel-random-numbers.md` §12 lists `MdePkg/Include/Protocol/Rng.h`, `MdePkg/Include/Guid/Rng.h` and `OvmfPkg/Include/Dsc/OvmfRngComponents.dsc.inc` (BSD-2-Clause-Patent), read on 2026-11-10 by a session that then wrote project code. The headers describe the firmware's random-number protocol. No Rust file on `main` or in batch 15 names that protocol, so they were not compared. The check belongs to TASKS item 18c, when the call is written.
