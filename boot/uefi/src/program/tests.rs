@@ -480,8 +480,9 @@ fn an_image_newer_than_this_system_is_not_supported() {
     program
         .sections
         .push(Section::new(IMPORTS, b"origin.core".to_vec()));
+    // The signer refuses it too, and the loader's parser comes before the signature.
     assert_eq!(
-        refusal(&program.signed()),
+        refusal(&program.bytes()),
         ProgramError::Parse(FormatError::Section {
             index: 3,
             error: SectionError::KindNotSupported(IMPORTS)
@@ -535,11 +536,12 @@ fn an_image_newer_than_this_system_is_not_supported() {
         })
     );
 
-    for program in manifests
+    let signed = manifests
         .iter()
-        .chain([&program, &compressed, &two, &shared, &memory])
-    {
-        let said = said(&program.signed());
+        .chain([&compressed, &two, &shared, &memory])
+        .map(Program::signed);
+    for image in signed.chain([program.bytes()]) {
+        let said = said(&image);
         assert!(said.starts_with("not supported: "), "{said}");
     }
 }

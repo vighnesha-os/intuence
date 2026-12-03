@@ -292,8 +292,9 @@ impl<'a> FrameAllocator<'a> {
         kind: RegionKind,
         keep: impl IntoIterator<Item = (u64, u64)>,
     ) -> u64 {
-        let raw = kind as u32;
-        if raw == RegionKind::Usable as u32 || raw >= 32 || self.reclaimed & (1 << raw) != 0 {
+        // A kind that `reclaim` refuses keeps nothing.
+        let bit = 1u32.checked_shl(kind as u32);
+        if kind == RegionKind::Usable || bit.is_none_or(|bit| self.reclaimed & bit != 0) {
             return 0;
         }
         let (mut kept, mut count) = (self.kept, self.kept_count);
