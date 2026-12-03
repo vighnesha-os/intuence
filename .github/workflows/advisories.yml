@@ -13,6 +13,8 @@
 name: Advisories
 
 on:
+  push: # the control run of TASKS item 212 alone; never merged
+    branches: [ci-control/t212]
   schedule:
     - cron: "23 4 * * *"
   workflow_dispatch:
