@@ -9,9 +9,9 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | State | Requirements | Share |
 |---|--:|--:|
 | Done | 58 | 3.4% |
-| Built | 378 | 22.0% |
-| In progress | 281 | 16.4% |
-| Not started | 999 | 58.2% |
+| Built | 382 | 22.3% |
+| In progress | 278 | 16.2% |
+| Not started | 998 | 58.1% |
 | **Total** | **1,716** | **100.0%** |
 
 ## What the states mean
@@ -28,10 +28,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Environment | Requirements |
 |---|--:|
 | The development host | 236 |
-| An emulator (QEMU) | 158 |
+| An emulator (QEMU) | 159 |
 | A virtual machine on a real processor | 283 |
 | Physical hardware | 0 |
-| No evidence yet | 1,039 |
+| No evidence yet | 1,038 |
 
 ## By milestone
 
@@ -47,7 +47,7 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
 | M6. Native runtime | not started | 141 | 0.0% | 9.9% | 25.5% | 64.6% |
 | M7. Native packaging | not started | 80 | 2.5% | 3.7% | 13.8% | 80.0% |
-| M8. Native graphics | not started | 95 | 0.0% | 2.1% | 5.3% | 92.6% |
+| M8. Native graphics | not started | 95 | 0.0% | 5.3% | 2.1% | 92.6% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
 | M10. Connectivity and laptop support | partial | 131 | 0.8% | 0.0% | 8.4% | 90.8% |
 | M11. Graphics acceleration and compute | not started | 28 | 0.0% | 0.0% | 0.0% | 100.0% |
@@ -303,7 +303,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0002: Boot path from UEFI to the Framekernel (M1) | 20 | 0.0% | 65.0% | 0.0% | 35.0% |
 | ADR-0003: Framekernel memory, interrupts, SMP start-up, first scheduler and first user mode (M2, M3, M4 groundwork) | 7 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0004: Virtual address-space layout, higher-half kernel and KASLR | 11 | 0.0% | 81.8% | 18.2% | 0.0% |
-| ADR-0005: Process ABI, capability handles and IPC | 88 | 0.0% | 64.8% | 9.1% | 26.1% |
+| ADR-0005: Process ABI, capability handles and IPC | 88 | 0.0% | 65.9% | 8.0% | 26.1% |
 | ADR-0006: OriginFS v0, the native filesystem on-disk format | 7 | 0.0% | 0.0% | 71.4% | 28.6% |
 | ADR-0007: DMA isolation and interrupt remapping with the IOMMU (Intel VT-d and AMD-Vi) | 28 | 0.0% | 96.4% | 0.0% | 3.6% |
 | ADR-0008: Dense CPU indexes for per-CPU state; APIC IDs only as addresses | 14 | 7.1% | 92.9% | 0.0% | 0.0% |
@@ -319,7 +319,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
 | ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 58.3% | 29.2% |
-| ADR-0021: The graphics path to the first pixels | 6 | 0.0% | 33.3% | 33.3% | 33.4% |
+| ADR-0021: The graphics path to the first pixels | 6 | 0.0% | 83.3% | 0.0% | 16.7% |
 
 </details>
 
@@ -330,7 +330,7 @@ Rules on how the work is done, of `CLAUDE.md` and of the ADRs. They hold at ever
 
 | | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| Standing rules | 395 | 3.5% | 10.4% | 20.3% | 65.8% |
+| Standing rules | 395 | 3.5% | 10.6% | 20.3% | 65.6% |
 
 </details>
 
@@ -1724,7 +1724,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
 | M6. Native runtime | 141 | 0 | 14 | 36 | 91 |
 | M7. Native packaging | 80 | 2 | 3 | 11 | 64 |
-| M8. Native graphics | 95 | 0 | 2 | 5 | 88 |
+| M8. Native graphics | 95 | 0 | 5 | 2 | 88 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
 | M10. Connectivity and laptop support | 131 | 1 | 0 | 11 | 119 |
 | M11. Graphics acceleration and compute | 28 | 0 | 0 | 0 | 28 |

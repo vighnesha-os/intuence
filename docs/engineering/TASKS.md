@@ -12542,3 +12542,62 @@ With three to five processors the display's way back from a deaf processor, and 
 | Security invariants | `THREAT_MODEL_SYSCALLS.md`, S1 to S12 |
 | Performance constraints | No new work on a path that is not the display's or a panic's, but for the console's two locked steps a section (CL65) |
 | Acceptance | ADR-0021's tests for U2 pass in the kernel boot and in `boot-panic`; every control fails what it must; the gates pass. The KVM side is accepted when CI's jobs on real processors pass |
+
+### 240. U3: the first frame drawn by a program (ADR-0021 G2, G4 and G5; owner items 446, 450 and 454)
+
+Built by lane A on `claude/b16-lane-a-t240` on 2026-12-03, on TASKS item 239's tip. That tip has batch 16 merged (`2f50c1a4`), so what ran here ran on the tree it lands on. The contract is `t240-contract.md` in the coordination notes, with the coordinating session's rulings in its section 7 and owner item 454 in its section 8. An AI reviewer independent of the author read the draft (`REVIEW_T240_2026-12-03.md`). **No person has reviewed it.** It is on TASKS item 225's list.
+
+**What it does.** A program in ring 3 draws a picture of an ocean at dawn and puts it on the screen. It reaches the screen as every program will: through `origin.core` alone, with a handle its launcher gave it before its first instruction. The kernel draws the same picture itself and compares every pixel with what it reads from the screen. The program then ends without giving the screen back, and the console goes on.
+
+**What it changed.**
+- **The start record has one more role,** `DISPLAY = 6` (owner item 454): a memory object, to map and nothing else. A program that was not lent the display has no such entry. It is in `origin.kernel` 0.8 with 239's calls, since no release carries 0.8 yet.
+- **`origin-rendering`:** `first_frame`, a pure function of the surface's size. It has rectangles, blends and integer arithmetic, and no text, no name and no logo. Its CRC is published for 1280 by 800, and a host test has another size with an odd width and a height the bands do not divide.
+- **The program,** `tests/kernel/first-frame`, carried in the kernel's image as `first-program` is. It asks `display_info` what the screen is, draws into memory of its own, copies the finished frame to the screen line by line, says how long each took, waits for its answer and ends. One small file of it holds its `unsafe`.
+- **The launch path** (`launch.rs`): the display is lent between making the child and writing its start record. If the launch fails after that, the screen goes back to the console. A launch whose DISPLAY handle is to no loan is refused.
+- **The boot proof "first frame",** class Withdraw; the kernel has 83 with it: ADR-0013's table has what it checks.
+- **The alpha's build,** `cargo xtask boot-alpha`, in `boot-matrix`: with `--cfg origin_alpha` the kernel launches the program once more after the verdict, and its picture stays for 8 seconds for a person to see. The flag changes nothing else, and two gates hold it apart from every other image, as for the panic boot. `show` returns what became of the picture in four answers (worked, not run, not tested, failed), for TASKS item 255's last page.
+
+**Evidence from outside.** Both sides of the kernel's comparison draw with the same crate, so a mistake in it would be the same on both. While the alpha's picture stays, xtask asks QEMU for what is on the screen, compares every pixel with the frame it draws itself, and compares its CRC with the published one, which a host test pins.
+
+**What the author decided,** since the contract left it open:
+- The outside comparison is in the alpha's boot and not in the ordinary one, where the picture is there for a fraction of a second.
+- A screen of more than 2,250 pages (1920 by 1200) has "nothing to prove": the program maps the frame and the screen, and a space may have 32 page tables.
+- The launch that fails after the loan fails by its thread limit.
+- The sun has a faint glow, which the description of the picture does not have.
+
+**What `check` found** in the first form, at `2f19f609`: the sun's rows came from the square root of a signed number, which names a panic, and `origin-rendering` may name none (ONBF §12). It is an unsigned root now, and the picture is the same.
+
+**Moved, on the coordinating session's word:** TASKS item 102's row in ADR-0013, "Scheduling classes", stood in the table of the Refuse proofs. It is of class Report and stands in that table now.
+
+**What it costs.** (Trends, which judge nothing, ADR-0018.)
+- **The paths the kernel already ran:** by `llvm-objdump` of the release kernels, `2f50c1a4` (239) against `817bdc18`, with addresses masked, these are the same instruction for instruction: `RunQueue::switch`, `cpu::resume`, `cpu::dispatch`, `sched::on_tick`, `on_yield`, `on_block`, `on_sleep`, `on_reschedule`, `on_exit`, `wake` and `reap`, and `memory_object::map`, `unmap` and `protect`. `ipc::close` has no symbol of its own in either kernel, so it was not compared.
+- **The image:** the kernel's text is 31 KiB larger (2,386,503 to 2,417,991 bytes). 16 KiB of that is the program it carries.
+- **The frame,** 1280 by 800, as the program times it: 25.5 to 37.0 ms to draw in its own memory, and 2.1 to 2.3 ms to copy to the screen (56 boots of `boot-test` and one `boot-matrix` on the development Mac, QEMU's software processor, 1 to 67 processors). The copy is what 239 measured for one frame through the mapping. Why the drawing falls into two groups, about 26 and about 35 ms, was not looked into.
+- **The gates:** `boot-matrix` has one more boot, the alpha's, of 34 seconds.
+
+**Gates** at `817bdc18`, in one turn on 2026-12-03, 12:07 to 13:12 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0):
+- `cargo xtask check` passed: 3,399 tests, none failed, 34 ignored.
+- `cargo xtask boot-test` passed (11 of 11 scenarios). The kernel boot has 82 of 83 proofs; the one that fails is QEMU's known speculation controls.
+- `cargo xtask boot-matrix` passed: 250 boots, the alpha's and the seven panic boots among them. Of its 47 kernel boots that give all 83 proofs' verdicts, 44 fail only those controls, two (with 65 and 67 processors) also scheduler fairness, forgiven by name (ADR-0013), and one has no storage. The other three have devices taken from them on purpose: one has no randomness, and "first frame" does not run in it; in two, of `boot-rented`, the kernel may not read ACPI tables that lie in its own RAM, and "first frame" passed in both. No scheduler window ran twice.
+- The records came after it, and no code changed.
+
+**Controls** C240-1 to C240-8: ADR-0013's table. All nine failed what they must. Two things they showed are in the table's text: C240-1 passes the kernel's own comparison, as it must, and C240-5 had to be made again.
+
+**Limits.**
+- **It is not yet a signed program.** It is carried inside the kernel's image until TASKS items 238, 241 and 244 to 246 exist.
+- **One program, one picture, no window.** The compositor is M8's, and its threat model names who may hold the display.
+- **A screen larger than 1920 by 1200** is not proven: the proof says so and passes, and the alpha says "not tested".
+- **The alpha's "worked" rests on the kernel's own reading of the display's memory,** on any machine but the one xtask boots. No camera looks at the panel.
+- **Owed with the first real machine: what the proof's reading costs.** It reads the whole display three times in every boot: two CRCs, around the launch without the display, and the comparison. QEMU's figures say nothing about a real machine, where that memory is uncached and slow to read. It has no budget today, and the proof may then have to read less.
+- **`cargo xtask package` (TASKS item 253) still builds the normal kernel.** The tester's package needs the alpha's. `alpha_config` has one caller, and a gate holds it to that. So item 253's next step takes the kernel from `alpha.rs`, and the gate on the marker must allow it there. That is lane B's.
+- **QEMU's software processor only.** The KVM side is CI's, and nothing has run on hardware.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 240 (U3 of ADR-0021) |
+| Objective | A program in ring 3 draws one frame on the screen through `origin.core`, and the kernel shows that it did |
+| Source ownership | `ui/rendering/src/first_frame.rs`; `tests/kernel/first-frame`; `framekernel/src/{frame_proof,launch}.rs`; `runtime/abi`'s start record and `sdk/interfaces/origin.kernel.oidl`'s role; `developer-tools/xtask/src/alpha.rs` |
+| Architecture contract | ADR-0021 G2, G4 and G5; ADR-0005 C5 with owner item 454; owner item 450 |
+| Security invariants | `THREAT_MODEL_SYSCALLS.md`, S13 to S15 |
+| Performance constraints | None set. The times to draw and to copy are trends (CL65) |
+| Acceptance | The proof passes in the kernel boot, the alpha's boot shows the picture from outside, every control fails what it must, the gates pass. All of it holds under QEMU's software processor. The KVM side is accepted when CI's jobs on real processors pass |
