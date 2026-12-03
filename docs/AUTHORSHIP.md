@@ -35,11 +35,13 @@ Until 1 December 2026, most reserved decisions were mine, merges included, and s
 
 - **QEMU:** 36 files of code, some in full and some only searched. Seventeen are under the GPL, seven under the LGPL and ten under the MIT licence. One states no licence, and one was searched only for the names of events.
 - **Linux:** two files for processor numbers, under the GPL, and some changes and discussions. Other files were read to see which devices Linux supports.
-- **EDK II:** three headers, under BSD-2-Clause-Patent, and some changes.
+- **EDK II:** five headers and one build file, under BSD-2-Clause-Patent, and a comment and some changes. Two of the headers describe a firmware service that the project's code does not use yet.
 - **`linux-support`, a Rust library:** one file, for what a PCI register does. Its package site gives AGPL-3.0.
-- **Emulators:** on 9 November, four research sessions also searched the source of QEMU and several others, mostly a few lines at a time. They wrote notes and no project code.
+- **Emulators and test tools:** on 9 and 10 November, research sessions also searched the source of QEMU, EDK II and several other projects, mostly a few lines at a time. They wrote notes and no project code.
 
-**What was read under the second rule.** On 19 November, one AI session read 48 files of ACPICA, a widely used library for the ACPI standard, and wrote down facts about how it behaves. Its licence is BSD-3-Clause or GPL-2.0, and the project relies on the first. Another session wrote part of the ACPI interpreter from those notes and the specification, without ACPICA's source.
+Sessions have also read parts of the source of tools the project uses, such as Loom and Cargo. TASKS item 224 names them.
+
+**What was read under the second rule.** On 19 November, one AI session read 48 files of ACPICA, a widely used library for the ACPI standard, in whole or in part. It wrote down facts about how it behaves. Its licence is BSD-3-Clause or GPL-2.0, and the project relies on the first. Another session wrote part of the ACPI interpreter from those notes and the specification, without ACPICA's source.
 
 **Four things to know about it:**
 
@@ -48,7 +50,7 @@ Until 1 December 2026, most reserved decisions were mine, merges included, and s
 3. The records show one case where the second rule was not kept. For a component used only in tests, the same session read a QEMU file and wrote the code.
 4. One small design choice is close to one in Asterinas, another operating-system project in Rust. Both pack a request to flush the processor's address cache into one 64-bit number in nearly the same way, with the same limit of 32 pages. The code, names and comments differ, and Microsoft has published a similar packing. No log shows that Asterinas's source was opened before this project's code was written. Whether the AI model knew the idea from there cannot be told.
 
-**What was compared.** Eight comparisons have been made, in seven reports. Seven are with the files of other projects that the records and the logs name. One, with the central part of Asterinas's source, was my choice. None found copied code in the files compared. An AI session that writes none of the project's code made them. I have read the reports and accept them as the project's check. No independent expert has reviewed them, and a check like this cannot prove independent authorship.
+**What was compared.** Eight comparisons have been made, in seven reports. Seven are with files of other projects that the records and the logs name. One, with the central part of Asterinas's source, was my choice. None found copied code in the files compared. TASKS item 224 lists the files that were not compared, with the reasons. An AI session that writes none of the project's code made them. I have read the reports and accept them as the project's check. No independent expert has reviewed them, and a check like this cannot prove independent authorship.
 
 Two smaller checks came before, both by AI sessions. I signed the one on part of the ACPI interpreter, against ACPICA's files, after reading its report in overview, not in full.
 
@@ -76,6 +78,7 @@ I signed the first version on 3 December 2026, with the words "I read it, I sign
 - It said that 18 QEMU files were read. The logs show 36.
 - It said that one more QEMU header "was most likely read". The logs show no opening of it.
 - It named six comparisons. There are now eight, and the Asterinas comparison is new.
+- It counted three EDK II headers. The records name five, and a build file.
 - It did not name ACPICA, although it mentioned the check that was made against it.
 
 The first version is in this repository's history.
