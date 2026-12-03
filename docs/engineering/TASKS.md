@@ -1156,7 +1156,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 224. **Similarity checks beyond AML B5, the IOMMU code first, and the missing reference licence notices (CLAUDE.md §3, §6; the CEO session's list, item 8). Numbered by the coordinating session on 2026-12-01.**
     - **First:** a contract that lists each module whose provenance names consulted references, the tool and the method, and what a person signs. The sign-off is the owner's in person (item 440, part 4(c)).
-    - **Open again since 2026-12-03 (item 458).** The AI sessions' own logs show that more files of other projects were opened than the records list. The CTO session completes the list from the logs, compares our code with the missed files, and then with Asterinas's framework directory, by the owner's word. Until it ends, no count of files read that stands here or in the six reports is a total. The reports and `docs/AUTHORSHIP.md` change only with the owner's new signature.
+    - **Open again since 2026-12-03 (item 458).** The AI sessions' own logs show that more files of other projects were opened than the records list. The CTO session has completed the list from the logs ("Open again", under this item's contract). By the owner's word it now compares our code with the missed files (check 8) and with Asterinas's framework directory (check 7). Until the corrections land, the counts and the sentence about `intel_iommu_internal.h` in the older records and in the six reports are not up to date. The reports and `docs/AUTHORSHIP.md` change only with the owner's new signature.
 
 225. **A first human reviewer's entry point. Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
     - **What:** what to read first (the files that may hold `unsafe`, the boot path, one driver), a clean-checkout build and QEMU boot in one sitting, and where findings go. It says plainly that no person has reviewed anything yet.
@@ -11777,7 +11777,7 @@ By the CTO session, at the Founder session's request. **The sweep above read the
 | `hw/nvme/ctrl.c` | v11.1.0 | A search of eight lines | `nvme.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/84f07211cc5b4fc6a371559bf8a5de4fb068e648/hw/nvme/ctrl.c> | 314,987 | `4893cf7e7418` | Q |
 | `target/i386/tcg/tcg-cpu.c` | v11.1.3 | Part of an 82-line answer | `cpu.rs`, `topology.rs` | <https://gitlab.com/qemu-project/qemu/-/raw/005c61c0ef6f6ae615283440b4bb7be51b2c6ddd/target/i386/tcg/tcg-cpu.c> | 7,673 | `6f5dc06b3b98` | Q |
 
-**Check 7: Asterinas's framework,** which only the owner can allow, because item 94's list does not name the project. It is the `ostd` folder, Rust and assembly, without the architectures ORIGINS does not support. The host gives MPL-2.0 for the project. Compared with `framekernel/frame/`.
+**Check 7: Asterinas's framework,** which only the owner can allow, because item 94's list does not name the project. The owner allowed both checks on 2026-12-03 (item 458). It is the `ostd` folder, Rust and assembly, without the architectures ORIGINS does not support. The host gives MPL-2.0 for the project. Compared with `framekernel/frame/`.
 
 | Version | Commit | Why this one | Files | Bytes |
 |---|---|---|--:|--:|
