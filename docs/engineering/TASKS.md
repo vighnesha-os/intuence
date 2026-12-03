@@ -11921,7 +11921,8 @@ Built by lane D on `claude/b16-lane-d-t256` on 2026-12-03, on batch 15's head `a
   - `cargo xtask check` passed in 1,139 s. The reproducible-build gate in it finds both programs in the kernel's image, the same from two builds. It had failed on lane C's commit alone, where nothing used the two constants yet.
   - The whole `boot-test`: 11 of 11 scenarios in 49 s.
   - The kernel boot on other machines: one processor and four with AMD's IOMMU; a processor with RDRAND alone, and one with no generator (`boot-random`); and two processors with high APIC IDs (`boot-x2apic`). Each gave both result lines and 80 of 81 proofs. The one with no generator said "randomness is withheld, so the two example programs did not run", with 71 of 73 proofs passed and 8 not run, as it should.
-  - **Not run in this lane:** the machines with 3 and 65 processors, and the rest of `boot-matrix`. Those are the landing's. On 65 emulated processors the programs' waits of 5 seconds are most at risk.
+  - **The machines with many processors, at `c71d689a`,** one kernel boot each: 3 processors, 65 with Intel's IOMMU, 65 with AMD's, and the sparse machine with 67. Each passed and gave both result lines, so the programs' waits of 5 seconds, which are most at risk there, did not run out. The verdicts were 80 of 81 proofs on 3 processors and on 65 with AMD's IOMMU, and 79 of 81 on the two others, which also failed scheduler fairness. `boot-test` forgave that, as ADR-0013 names it for an oversubscribed machine (65 or 67 guest processors on 10 host threads).
+  - **Not run in this lane:** the rest of `boot-matrix`, and KVM. Those are the landing's and CI's.
 
 **Controls,** each planted in an export of `22598e23`, each compiled, and each judged on the lines it names (`boot-test`'s kernel boot, QEMU TCG on the development Mac):
 
