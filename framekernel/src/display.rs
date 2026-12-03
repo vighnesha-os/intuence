@@ -37,13 +37,14 @@
 use core::fmt;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use origin_abi::{Error, Handle, rights};
+use origin_abi::{Error, Handle};
 use origin_boot_info::{Framebuffer, MemoryRegion};
 use origin_frame::display::{DisplayMemory, NoDisplay};
 use origin_frame::objref::ObjectRef;
 use origin_frame::once::SetOnce;
 use origin_frame::sync::SpinLock;
 use origin_frame::userspace::{Unreached, UserSpace};
+use origin_syscalls::origin_kernel::types::DISPLAY_RIGHTS;
 
 use crate::console::{Console, LENDING};
 use crate::cpu::without_interrupts;
@@ -199,7 +200,7 @@ pub(crate) fn lend_display(process: &ObjectRef<Process>, out: &Console) -> Resul
     // A process that has ended, or is ending, takes no handle: its table was closed. If it takes
     // this one, its table was open after the loan was, so its end finds the loan ([`ended`]).
     process
-        .grant(Object::Memory(object), rights::MAP)
+        .grant(Object::Memory(object), DISPLAY_RIGHTS.bits())
         .map_err(|e| {
             take_back(loan, "could not be given the handle");
             NotLent::Failed(e)

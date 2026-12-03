@@ -6,6 +6,8 @@
 //! - **Refused:** the first holder's handle maps nothing executable, no part of the display, not
 //!   for reading alone, not into another process, and not twice; its mapping cannot be reduced; the
 //!   handle can be neither duplicated nor sent.
+//! - **Described:** `display_info` gives a holder the size, the line, the format and the length the
+//!   kernel found, and refuses a structure too short, one it cannot reach, and what is not the display.
 //! - **Cleared:** it then reads every byte of its mapping, the padding of each line and the end of
 //!   the last page with it, and finds zero, though the console had drawn. So does the second holder,
 //!   after the first has drawn on all of it.
@@ -21,6 +23,9 @@
 //!   with what the screen shows.
 //! - **Only the display is taken back:** a holder unmaps it, maps an object of its own at the same
 //!   place and closes its handle. The object stays.
+//! - **A handle from before** stands for nothing: the kernel takes the display from a holder that
+//!   waits and lends it to another. The first one's handle then maps nothing and still describes the
+//!   display, and closing it takes nothing from the second.
 //! - **An ended process** is not lent it: the console keeps the screen.
 //! - **Costs,** as figures that judge nothing (G1 (e)): the hand-over with its clear, one frame
 //!   drawn through the mapping, and the largest message copied from the screen and to it by the
@@ -38,8 +43,10 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 
 use origin_abi::limits::MAX_MESSAGE_BYTES;
-use origin_abi::{Error, Handle, OK, map_access, rights, syscall as sys};
-use origin_frame::display::DisplayMemory;
+use origin_abi::{
+    Error, Handle, OK, display_info, map_access, pixel_format, rights, syscall as sys,
+};
+use origin_frame::display::{DisplayMemory, PixelOrder};
 use origin_frame::objref::ObjectRef;
 use origin_frame::proof_programs;
 
@@ -85,6 +92,11 @@ const PART: u64 = 2;
 const READ_ONLY: u64 = 3;
 const AGAIN: u64 = 4;
 const INSTEAD: u64 = 5;
+
+/// Where the display is described: a structure of the size the interface has, and one four bytes
+/// short.
+const INFO: u64 = request_at(6);
+const SHORT_INFO: u64 = request_at(7);
 
 /// Handle slots: the process's own handle is in slot 0.
 const DISPLAY: u64 = 1;
@@ -174,12 +186,49 @@ fn program(pages: u64) -> Option<Program> {
     for (k, request) in requests {
         program.image.write(request_at(k), &request)?;
     }
+    for (at, size) in [
+        (INFO, display_info::SIZE),
+        (SHORT_INFO, display_info::SIZE - 4),
+    ] {
+        program.image.write(at, &size.to_le_bytes())?;
+    }
     Some(program)
 }
 
 /// A map of the display behind `object`, into `process`, as request `k` asks.
 fn map(process: Arg, object: Arg, k: u64, want: i64) -> Step {
     map_object(process, object, k, out(0), want)
+}
+
+/// `display_info` of the display behind `display`, into the structure at `info`.
+fn describe(display: Arg, info: u64, want: i64) -> Step {
+    step("", sys::DISPLAY_INFO, &[display, Imm(info)], want)
+}
+
+/// The format `display_info` names `memory`'s in, and a word for it.
+fn format_of(memory: &DisplayMemory) -> (u32, &'static str) {
+    match memory.order() {
+        PixelOrder::Bgrx => (pixel_format::BGRX, "blue"),
+        PixelOrder::Rgbx => (pixel_format::RGBX, "red"),
+    }
+}
+
+/// Describes `memory` into [`INFO`], and reports each 32-bit word the kernel writes there.
+fn described(p: &mut Program, memory: &DisplayMemory) {
+    let length = memory.bytes();
+    p.script.call(describe(h(DISPLAY), INFO, OK));
+    for (at, word) in [
+        (display_info::WIDTH_AT, memory.width()),
+        (display_info::HEIGHT_AT, memory.height()),
+        (display_info::STRIDE_AT, memory.stride()),
+        (display_info::FORMAT_AT, format_of(memory).0),
+        (display_info::FORMAT_AT + 4, 0),
+        (display_info::LENGTH_AT, length as u32),
+        (display_info::LENGTH_AT + 4, (length >> 32) as u32),
+    ] {
+        p.script
+            .call(value_at("", INFO + at as u64, u64::from(word)));
+    }
 }
 
 /// A process with its script, not started.
@@ -299,12 +348,18 @@ fn with_the_console() -> bool {
 // ------------------------------------------------------------------ the first holder
 
 /// The first holder's script. Returns where its clocks' reports begin.
-fn first_script(p: &mut Program, pages: u64, words: u64) -> usize {
+fn first_script(p: &mut Program, memory: &DisplayMemory) -> usize {
+    let (pages, words) = (memory.pages(), memory.words() as u64);
     let denied = Error::AccessDenied.raw();
     let invalid = Error::InvalidArgs.raw();
     let display = h(DISPLAY);
     let bytes = (pages * PAGE).min(MAX_MESSAGE_BYTES as u64);
+    // What it is told of the display, and what it is refused.
+    described(p, memory);
     let s = &mut p.script;
+    s.call(describe(display, SHORT_INFO, invalid));
+    s.call(describe(display, AT, Error::Fault.raw()));
+    s.call(describe(h(0), INFO, Error::WrongType.raw()));
     // What the handle does not allow.
     s.call(map(h(0), display, EXECUTE, denied));
     s.call(map(h(0), display, PART, invalid));
@@ -419,9 +474,9 @@ fn first(
     cpu: CpuIndex,
     tsc_hz: u64,
 ) -> Option<bool> {
-    let (pages, words) = (memory.pages(), memory.words() as u64);
+    let pages = memory.pages();
     let mut p = program(pages)?;
-    let clocks = first_script(&mut p, pages, words);
+    let clocks = first_script(&mut p, memory);
     let ready = Ready::new(p)?;
     let (kernel, go) = kernel_channel(&ready)?;
     let strong = ready
@@ -477,7 +532,11 @@ fn first(
     let held = lent && still && script && all_of_it && uncharged;
     let _ = writeln!(
         com1,
-        "origin-kernel: display: lent as {pages} pages, read and write; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero everywhere first: {script}; what it wrote to every word is on the whole display: {all_of_it}; it was charged no memory: {uncharged}{}",
+        "origin-kernel: display: lent as {pages} pages, read and write; display_info told its holder {} by {} pixels, {} bytes a line, {} first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero everywhere first: {script}; what it wrote to every word is on the whole display: {all_of_it}; it was charged no memory: {uncharged}{}",
+        memory.width(),
+        memory.height(),
+        memory.stride(),
+        format_of(memory).1,
         verdict(held)
     );
     let alone = second_lend && no_handle;
@@ -559,6 +618,7 @@ fn instead(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u6
     s.call(unmap_mapping(h(0), AT, memory.bytes(), OK));
     s.call(create_object(OBJECT_1, OBJECT, OK));
     s.call(map(h(0), h(OBJECT), INSTEAD, OK));
+    s.call(describe(h(OBJECT), INFO, Error::WrongType.raw()));
     s.call(copy32(out(WORD), AT));
     s.call(close("", h(DISPLAY), OK));
     s.call(value_at("", AT, u64::from(OWN_WORD)));
@@ -582,6 +642,54 @@ fn instead(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u6
         verdict(stays && back)
     );
     Some(stays && back)
+}
+
+/// The kernel takes the display from a holder that waits, and lends it to another process. The first
+/// one's handle then stands for nothing: it maps nothing, the place it had is free, and closing it
+/// takes nothing from the second. It still describes the display.
+fn stale(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u64) -> Option<bool> {
+    let mut p = program(memory.pages())?;
+    p.script.call(map(h(0), h(DISPLAY), WHOLE, OK));
+    let mapped = p.script.reported();
+    p.script.call(readable(h(KERNEL)));
+    let denied = Error::AccessDenied.raw();
+    p.script.call(map(h(0), h(DISPLAY), WHOLE, denied));
+    p.script.call(map(h(0), h(DISPLAY), AGAIN, denied));
+    let invalid = Error::InvalidArgs.raw();
+    p.script
+        .call(unmap_mapping(h(0), AT, memory.bytes(), invalid));
+    described(&mut p, memory);
+    p.script.call(close("", h(DISPLAY), OK));
+    let ready = Ready::new(p)?;
+    let next = Ready::new(program(memory.pages())?)?;
+    let (kernel, go) = kernel_channel(&ready)?;
+    if let Err(why) = lend(com1, &ready, tsc_hz) {
+        let _ = writeln!(
+            com1,
+            "origin-kernel: display: a holder that waits was not lent it: {why}{}",
+            verdict(false)
+        );
+        return None;
+    }
+    ready.start(cpu)?;
+    let waits = || ready.process.reports().len() >= mapped || ready.process.ending().is_some();
+    sched::yield_until(waits, tsc_hz, 10);
+    let recalled = display::recall();
+    sched::yield_until(with_the_console, tsc_hz, 10);
+    let lent = lend(com1, &next, tsc_hz).is_ok();
+    let told = tell(&kernel, go);
+    let ended = ready.gone(tsc_hz, 10) && ready.process.ending() == Some(Ending::Exited(0));
+    let nothing = recalled && told && ended && ready.right();
+    let kept = lent && LENDING.state() == State::Lent;
+    let _ = display::recall();
+    sched::yield_until(with_the_console, tsc_hz, 10);
+    ready.explain(com1, "waiting");
+    let _ = writeln!(
+        com1,
+        "origin-kernel: display: the kernel took it from a holder that waited and lent it to another: the first one's handle mapped nothing, still described it and was closed: {nothing}; the second kept the display: {kept}{}",
+        verdict(nothing && kept)
+    );
+    Some(nothing && kept)
 }
 
 /// A program that holds the display and draws on all of it, again and again, without pause.
@@ -673,7 +781,7 @@ fn third(
 
 // ------------------------------------------------------------------ the proof
 
-/// The four holders, one after another.
+/// The holders, one after another.
 fn holders(
     com1: &mut Console,
     memory: &DisplayMemory,
@@ -697,11 +805,12 @@ fn holders(
             first(com1, memory, &other, on, tsc_hz)?,
             second(com1, memory, &other, on, tsc_hz)?,
             instead(com1, memory, on, tsc_hz)?,
+            stale(com1, memory, on, tsc_hz)?,
             third(com1, memory, on, far.is_some(), tsc_hz)?,
         ])
     });
     match ran {
-        Some(parts) => parts == [true; 4],
+        Some(parts) => parts == [true; 5],
         None => {
             let _ = writeln!(
                 com1,

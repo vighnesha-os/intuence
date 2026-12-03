@@ -13,7 +13,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use origin_boot_info::{Framebuffer, MemoryRegion, overlaps_ram};
 use origin_paging::PAGE;
-use origin_paging::layout::lendable;
+use origin_paging::layout::{Lendable, lendable};
 pub use origin_paging::layout::{NotLendable, PixelOrder};
 
 use crate::addr::PhysAddr;
@@ -23,9 +23,7 @@ use crate::mmio::MmioRegion;
 /// by the firmware's report, none of them RAM. Neither `Clone` nor `Copy`: there is one.
 #[derive(Debug)]
 pub struct DisplayMemory {
-    phys: PhysAddr,
-    pages: u64,
-    order: PixelOrder,
+    found: Lendable,
     /// The kernel's own mapping of the same pages, which stays for the console.
     region: MmioRegion,
 }
@@ -67,32 +65,45 @@ pub fn take(
         return Err(NoDisplay::Taken);
     }
     Ok(DisplayMemory {
-        phys: PhysAddr::new(found.phys),
-        pages: found.bytes / PAGE,
-        order: found.order,
         region: crate::vm::display_region(&found),
+        found,
     })
 }
 
 impl DisplayMemory {
     /// How many pages it is.
     pub const fn pages(&self) -> u64 {
-        self.pages
+        self.found.bytes / PAGE
     }
 
     /// How many bytes it is.
     pub const fn bytes(&self) -> u64 {
-        self.pages * PAGE
+        self.found.bytes
+    }
+
+    /// Pixels in a line.
+    pub const fn width(&self) -> u32 {
+        self.found.width
+    }
+
+    /// Lines.
+    pub const fn height(&self) -> u32 {
+        self.found.height
+    }
+
+    /// Bytes from the start of one line to the start of the next.
+    pub const fn stride(&self) -> u32 {
+        self.found.stride
     }
 
     /// The order of a pixel's bytes.
     pub const fn order(&self) -> PixelOrder {
-        self.order
+        self.found.order
     }
 
     /// Its first byte.
     pub(crate) const fn phys(&self) -> PhysAddr {
-        self.phys
+        PhysAddr::new(self.found.phys)
     }
 
     /// How many 32-bit words it is.

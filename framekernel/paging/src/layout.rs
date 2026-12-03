@@ -274,6 +274,12 @@ pub struct Lendable {
     pub virt: u64,
     /// Bytes: the visible ones, rounded up to whole pages.
     pub bytes: u64,
+    /// Pixels in a line.
+    pub width: u32,
+    /// Lines.
+    pub height: u32,
+    /// Bytes from the start of one line to the start of the next.
+    pub stride: u32,
     /// The order of a pixel's bytes.
     pub order: PixelOrder,
 }
@@ -321,6 +327,9 @@ pub fn lendable(framebuffer: &Framebuffer) -> Result<Lendable, NotLendable> {
         phys: mapping.phys,
         virt: mapping.virt,
         bytes: mapping.bytes,
+        width: framebuffer.width,
+        height: framebuffer.height,
+        stride: framebuffer.stride,
         order,
     })
 }
@@ -1107,6 +1116,7 @@ mod tests {
         let fb = lent(1280, 800, 0);
         let got = lendable(&fb).unwrap();
         assert_eq!((got.phys, got.bytes), (fb.base, 1000 * PAGE));
+        assert_eq!((got.width, got.height, got.stride), (1280, 800, 5120));
         assert_eq!(got.order, PixelOrder::Bgrx);
         assert_eq!(got.virt, framebuffer_mapping(&fb).unwrap().first_pixel);
         let swapped = Framebuffer {
@@ -1133,6 +1143,24 @@ mod tests {
         for more in [1024, 1025, 1 << 20] {
             let got = lendable(&lent(800, 600, more)).unwrap();
             assert_eq!(got.bytes, 469 * PAGE, "{more}");
+        }
+    }
+
+    /// A line may be longer than what it shows. What a program is told then still holds (the
+    /// interface's `display_info`): a line has room for its pixels, and the lines for the object.
+    #[test]
+    fn a_line_longer_than_its_pixels_is_lent_whole() {
+        for (width, height, stride) in [(1366, 768, 5504), (800, 600, 8192), (1, 1, 4)] {
+            let fb = Framebuffer {
+                size: 1 << 30,
+                stride,
+                ..lent(width, height, 0)
+            };
+            let got = lendable(&fb).unwrap();
+            assert_eq!((got.width, got.height, got.stride), (width, height, stride));
+            assert!(u64::from(got.stride) >= 4 * u64::from(got.width));
+            assert!(u64::from(got.stride) * u64::from(got.height) <= got.bytes);
+            assert_eq!(got.bytes % PAGE, 0);
         }
     }
 

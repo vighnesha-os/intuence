@@ -128,6 +128,14 @@ impl MemoryObject {
         }
     }
 
+    /// The display, if it stands for that.
+    pub(crate) const fn display_memory(&self) -> Option<&'static DisplayMemory> {
+        match self.0 {
+            Backing::Frames { .. } => None,
+            Backing::Display { memory, .. } => Some(memory),
+        }
+    }
+
     /// Enters the pages `asked` maps into `space` from `base`, all or none. `mapping::check` made
     /// `asked` from a program's offset and length, and kept its pages inside the object on a
     /// wrongly guessed path too (ADR-0017 Z9). `None` if the object has no such pages.

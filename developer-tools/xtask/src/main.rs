@@ -2927,7 +2927,7 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             // `origin.core` into its one set of frames, before any process exists (task S4-2;
             // ADR-0011 L2).
             "origin-kernel: origin.core: ".into(),
-            " bytes of code, the stubs of 20 calls and nothing else, written once into 1 frames and read back as written, the rest of each page the linker's int3; every process pinned per call maps them read-execute (free frames fell by ".into(),
+            " bytes of code, the stubs of 21 calls and nothing else, written once into 1 frames and read back as written, the rest of each page the linker's int3; every process pinned per call maps them read-execute (free frames fell by ".into(),
             // The kernel's root, sized once before the first process (ADR-0005 G5; task S4-3).
             "origin-kernel: kernel bound: the root holds ".into(),
             " KiB of free frames less a reserve of ".into(),
@@ -4918,7 +4918,7 @@ fn core_pin_markers() -> Vec<String> {
     vec![
         "origin-kernel: core: the binding: before its thread starts, each of pin_program's ".into(),
         " import slots holds the address of its export in its own origin.core, on a page it cannot write: true; and each of first_program's ".into(),
-        "origin-kernel: core: a Rust program made every one of origin.kernel's 20 calls through origin.core: 20 calls of its script, each reported through debug_report, each with the status it must give, then thread_exit: true".into(),
+        "origin-kernel: core: a Rust program made every one of origin.kernel's 21 calls through origin.core: 21 calls of its script, each reported through debug_report, each with the status it must give, then thread_exit: true".into(),
         "origin-kernel: core: the hostile scripts of \"IPC and handles\", made through the stubs, gave call for call the statuses they give directly, and each process exited by itself: ".into(),
         " IPC calls (the one call number no method has is left out: no stub can ask it): true; 49 memory calls: true".into(),
         "origin-kernel: core: one call through origin.core, as it is pinned: ".into(),
@@ -5028,7 +5028,7 @@ fn display_markers(elsewhere: bool) -> Vec<String> {
         "origin-kernel: display: process ".into(),
         back(" closed its handle"),
         format!(
-            "origin-kernel: display: lent as {} pages, read and write; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero everywhere first: true; what it wrote to every word is on the whole display: true; it was charged no memory: true",
+            "origin-kernel: display: lent as {} pages, read and write; display_info told its holder 1280 by 800 pixels, 5120 bytes a line, blue first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero everywhere first: true; what it wrote to every word is on the whole display: true; it was charged no memory: true",
             1280 * 800 * 4 / 4096
         ),
         "origin-kernel: display: while it was lent another process was refused it: true; a process without the handle could neither map nor close it: true".into(),
@@ -5039,6 +5039,9 @@ fn display_markers(elsewhere: bool) -> Vec<String> {
         "origin-kernel: display: a process that has ended is not lent it, and the console keeps the screen: true".into(),
         back(" closed its handle"),
         "origin-kernel: display: a holder unmapped it, mapped an object of its own in its place and closed its handle: the object stayed: true; the console had the screen: true".into(),
+        back(" was told to give it back"),
+        back(" was told to give it back"),
+        "origin-kernel: display: the kernel took it from a holder that waited and lent it to another: the first one's handle mapped nothing, still described it and was closed: true; the second kept the display: true".into(),
         back(" was told to give it back"),
         format!(
             "origin-kernel: display: a third holder drew without pause{}: true; the kernel took the display from it, in ",
