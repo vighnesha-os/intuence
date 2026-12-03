@@ -2539,3 +2539,66 @@ You had told the Founder session that day to think like a founder and to decide.
 - **It is built as a development snapshot, build 0, and not as a release.** Publishing it, the key it is signed with (item 268) and the words about it in the Sponsors profile stay yours. The Founder session brings them to you together, once the package exists and it has started it itself.
 - **Part 2 makes item 430 more exact.** Such a pull request still needs `cargo xtask check` at its exact head, and the coordinating session reports each merge, once a day in one list. These still go to the Founder session as text before the merge: an ADR or an amendment, a decision on a format or an ABI, a change to `CLAUDE.md` or `AGENTS.md`, and what the project says about itself in public. Code always does.
 - **Where it is written:** this sheet, `docs/ALPHA_PLAN.md` and TASKS items 252 to 257.
+
+### The product's direction, and two new roles (item 456): your words, 2026-12-03
+
+You gave them to the Founder session in person. What follows from them was decided by that session the same day, under item 440.
+
+| # | Question | Answer |
+|---|---|---|
+| 456, answered | What is Arnava, what comes first in it, and who tests it before anyone else does? | **Your words:** "we are building custom own OS, ARNAVA"; its applications are built "specifically" for it; "Performance, Security, Boot, Installation, User experience are top priority"; "We need QA, and HCI (Human Computer Interaction) Architect. also"; and "First plan is we should be able to boot in QEMU or Virtual box, that is what I think, before ask others" |
+
+- **We test inside first.** Our own QA passes the package, then the Founder session starts it, then you do. People outside are asked only before a public release.
+- **QA is a duty with a name,** and lane D holds it beside its adversarial work (TASKS item 258). It tests a build as a user meets it, and no package goes further without its written pass.
+- **An HCI Architect is a new role,** in a session of its own (TASKS item 259). It designs how people and Arnava work together, from principles and from people, and it copies no other system's screens (§3). It writes no kernel code.
+- **The alpha's screen is calm.** It shows short progress in plain words while the whole log goes to the file. A developer build keeps today's screen, and its checks stay as they are (TASKS item 255).
+- **After the alpha:** typed input, then text and simple controls, then the installer onto a virtual disk. The CTO session plans that on one page, once the alpha's package exists and not before (TASKS item 260).
+- **VirtualBox cannot start Arnava on your Mac.** Oracle's manual for VirtualBox 7.2, read on 2026-12-03, lists only Arm systems as guests on an Arm computer, and Arnava is for x86-64. QEMU can, by emulating the processor. Where VirtualBox can start it, on a PC with Windows or Linux, is part of TASKS item 258.
+- **Left for the next revision of CLAUDE.md, which you accept:** the two roles in §1, and your priorities in your words. Correctness and security stay P0 in §2, above every other priority.
+- **Read by:** the coordinating session found your words in the Founder session's transcript.
+- **Where it is written:** this sheet, `docs/ALPHA_PLAN.md`, TASKS items 255 and 258 to 260, and the requirements README's list of items without rows.
+
+### Six questions on how people use Arnava (item 457): decided by the Founder session under item 440, 2026-12-03
+
+The HCI Architect's paper, `docs/design/INTERACTION.md`, asked them. None blocks work today.
+
+| # | Question | Answer |
+|---|---|---|
+| 457, answered | (1) May the first installer share a disk with another system? (2) Can people try Arnava without installing it? (3) Who reads the first screens aloud? (4) Is WCAG 2.2 at level AA the measure for accessibility? (5) Are English, Hindi and Telugu complete at the first public release? (6) Do people walk through the installer's screens on paper before they are coded? | **Yes to all six, as the coordinating session recommended.** (1) Only a whole disk or empty space. (2) Not in the first installer. (3) A person who cannot see can install Arnava alone, as a condition of the first public release with an installer. (4) Yes, as the aim. (5) Yes, as the goal. (6) Yes, in M9's plan. Decided by the Founder session under item 440 |
+
+- **Part 1:** the installer never shrinks another system's part, because a mistake there costs people their files.
+- **Part 3:** how is worked out in M9's plan. Sound is planned for M10, after the installer, and no milestone moves now. Until it works, every release says the limit openly.
+- **Part 4:** WCAG is written for the web, so it is read for software with W3C's WCAG2ICT. No conformance is claimed before it is tested.
+- **Part 5:** somebody who speaks each language reads it first. A translation that no such person has read says so. It is not a public promise yet, and you can change the list.
+- **Part 6:** finding people outside is yours. The Founder session asks you when the paper version exists.
+- **The nine principles** in the paper's section 2 are the product's guide for the desktop, the installer and the tools. They bind no code: what needs an interface or a format goes through an ADR.
+- **Where it is written:** this sheet, `docs/design/INTERACTION.md`, the roadmap's notes to M8 and M9, and the requirements README's list of items without rows.
+
+### The missed reference files, and Asterinas's framework (item 458): your answer, 2026-12-03
+
+The records list the files of other projects that AI sessions read. The sessions' own logs on your computer show that more were opened on 8 and 9 November than the records say, most of them QEMU's, and for most only a few lines were printed. The six comparisons you signed for (TASKS item 224) did not cover those files. The Founder session told you so, and asked.
+
+| # | Question | Answer |
+|---|---|---|
+| 458, answered | "Compare our code with Asterinas's too, along with the missed files?" | **"Yes, compare all"** |
+
+- **Part 1:** the CTO session may download the files that the logs show were opened and that the six comparisons left out, and compare our code with them.
+- **Part 2, an exception to item 94,** whose list does not name Asterinas: the CTO session alone may read Asterinas's framework directory, for the comparison only. No other session reads it, and nothing is taken from it. It replaces the Founder session's answer in item 451 that this check was not asked for.
+- **TASKS item 224 is open again until then.** No count of files read that stands in the records is a total. The six reports and `docs/AUTHORSHIP.md` stay as you signed them, and one dated correction comes to you for your signature when the list is complete.
+- **Result, the same day:** both comparisons are made, and no copied code was found. The report lists what the two projects agree on and what cannot be known about it: `docs/engineering/SIMILARITY_QEMU_REST_AND_ASTERINAS_2026-12-03.md`. You signed it and the corrected `docs/AUTHORSHIP.md` the same day, in the Founder session: "I read, I sign".
+- **Read by:** the coordinating session found the question and your answer in the Founder session's transcript.
+- **Where it is written:** this sheet, TASKS item 224, and the requirements README's list of items without rows.
+
+### The corrected statement of authorship and the seventh report, signed (item 459): your answer, 2026-12-03
+
+The first version of `docs/AUTHORSHIP.md` (item 453) was wrong or incomplete in five points. Most came out when the sessions' logs were searched. The CTO session corrected it and wrote the report on the comparisons you allowed (item 458). The Founder session showed you the corrected statement and the report, and asked.
+
+| # | Question | Answer |
+|---|---|---|
+| 459, answered | "Have you read the new statement and the report, and do you sign them?" | **"I read, I sign"** |
+
+- **What you signed:** the statement as it stood at `8ab894e8`, and `SIMILARITY_QEMU_REST_AND_ASTERINAS_2026-12-03.md` as it stood at `aeed3558`. Since then only the lines about the signature have changed in either. The statement's last section lists the five points.
+- **What it means:** you have read both and accept the report as the project's check. It is not a review of the code, and not a legal opinion.
+- **The first version stays in the repository's history.** It is replaced, not hidden.
+- **Read by:** the coordinating session found the question and your typed answer in the Founder session's transcript (04:51 UTC), and checked that the statement you were shown there is the one at `8ab894e8`.
+- **Where it is written:** this sheet, both signed texts, TASKS item 224, and the requirements README's list of items without rows.
