@@ -898,6 +898,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 182. **EXE and LIB images hold 1 to 16 SEGMENT sections (TASKS item 164's triage, D164-8; ONBF §6.1). Numbered by the coordinating session on 2026-11-28; batch 13.**
     - **Why:** §6.1 says an EXE or LIB holds 1–16 SEGMENT sections. `onbf-format` sets no minimum, and accepts one with none. Nothing reads EXE or LIB images yet.
     - **What:** the parser refuses an EXE or LIB with no SEGMENT. With it come a host test, a malicious-corpus case, and the removal of the N-version comparison's D164-8 entry.
+    - **Built 2026-12-03** on `claude/b17-lane-c-t189`, with TASKS items 189 and 190, as one piece (their entry, below); not landed.
 183. **A requirements-done badge in the README (the owner's request, 2026-11-28; CLAUDE.md §1, §7). Numbered by the coordinating session on 2026-11-28; batch 12, lane C; built on 2026-11-28 on `claude/b12-lane-c-tools-f03f10`, to the contract the coordinating session ruled on (Q1 to Q7; its entry, below); not landed.**
     - **What:**
       - `cargo xtask progress` also writes an SVG badge into the repository, carrying the progress page's first figure: the share of requirements done, and their count.
@@ -927,8 +928,10 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - a compressed section that stores no bytes.
 
       Each comes with a host test, a malicious-corpus case and a control. When it lands, D164-9, D164-10 and D164-11 leave `known-disagreements`.
+    - **Built 2026-12-03** on `claude/b17-lane-c-t189`, with TASKS items 182 and 190, as one piece (their entry, below); not landed.
 190. **The signature-block parser's rules of readings A28 and A30 (owner items 403 and 405; ONBF errata). Numbered by the coordinating session on 2026-11-28; batch 13.**
     - **What:** `SignatureBlock::parse` refuses a non-empty `chain` and a statement `profile` outside 1–8, in every mode. Each comes with a host test and a control. When it lands, D164-5 and D164-12 leave `known-disagreements`.
+    - **Built 2026-12-03** on `claude/b17-lane-c-t189`, with TASKS items 182 and 189, as one piece (their entry, below); not landed.
 191. **The second parser follows owner items 400, 404, 406 and 407 (TASKS item 164; ONBF errata A24, A29, A31 and A32). Numbered by the coordinating session on 2026-11-28; for the session that wrote `onbf-second`, after batch 12 is on `main`.**
     - **What:** `onbf-second`:
       - narrows R6 to the file-backed bytes;
@@ -11953,3 +11956,65 @@ Built by lane C on `claude/b16-lane-c-t238` on 2026-12-03, from batch 15 (`a75a3
 | Security invariants | What a block is checked for comes from the called function; an EXE signed in the kernel's role and a KRN signed in the program's are each refused; every number in a manifest or a RELOCS section is bounded before it is used; no panic on any input |
 | Performance constraints | None on a running system: nothing reads an EXE at run time until TASKS item 245. The kernel's verification gains one comparison for each key the loader trusts, once a boot |
 | Acceptance | The tests and the planted faults above. Met at `9e641974`. The quick gates ran on this entry's commit, and `cargo xtask check` and `boot-test` run before the hand-over, which gives their results: `check` must fail in the two parsers' comparison alone, until TASKS item 241 is in the same tree |
+
+### 182, 189 and 190. The parser's rules from §6.1 and six readings (owner items 395, 398, 401 to 403 and 405; ONBF §6.1, errata A11, A21, A25, A27, A28 and A30)
+
+Built by lane C on `claude/b17-lane-c-t189` on 2026-12-03, on TASKS item 238's tip (`3759114a`), as one piece. **It lands after 238 with 241, and before 245,** because the boot loader then reads a program's file from a disk with this parser.
+
+**What `onbf-format` refuses now, in every mode.**
+
+| Rule | Refusal | Before |
+|---|---|---|
+| An EXE, LIB or KRN image with no SEGMENT (§6.1; A11) | `NoSegment` | A kernel's entry point then lay in no code, which the manifest's check refused. An EXE's and a LIB's were taken |
+| MAPPABLE on any kind but SEGMENT and IMAGE_FS (A21) | `MappableNotAllowed` | Refused on DWARF and MERKLE alone |
+| A second section of any of A25's nine kinds | `Repeated` | Taken |
+| A compressed section that stores no bytes (A27) | `EmptySection` | Taken |
+| A signature entry that carries a certificate chain, in any role (V1; A28) | `ChainNotSupported` | `onbf-verify` refused it in the one entry it used. The parser took up to four certificates |
+| A statement whose `profile` is none of §1's eight (A30) | `Field`, key 1 of the statement | Taken, and refused where the block was bound to its image |
+
+- **A chain is still "not supported" and not "malformed".** The refusal moved from the verifier to the parser, and the verifier gives it the same name, so the boot loader's line is the same. A chain in any entry now refuses the block, where before only the used entry's did.
+- **Three public names are gone:** `Entry::chain`, `Entry::chain_len` and `MAX_CHAIN`. Nothing can read a chain until OKC validation exists, and then it comes back with its verifier.
+- **No image that ORIGINS writes is refused.** The kernel's image at `5b2b485f` is the same 2,392,432 bytes as at `3759114a` (SHA-256 `c9920acf3d0dbd8c5211b04e2e44aa8494f4ad5a7e3f063f5ec59198885a2e03`, from the reproducible-build gate), and the boot loader takes it and its signature block in every boot.
+
+**Tests.** `onbf-format` 75, `onbf-verify` 20, `onbf-merkle` 21, `onbf-pack` 143 and 15, `onbf-first` 23, `origin-boot-uefi` 125 and the fuzz harness 109, all passed, at `9efb0d48`; `onbf-format` again at `5b2b485f`.
+- **Each rule has host tests** with both sides of its bound: every profile, all nine kinds with and without another section between the two, all thirteen kinds that are never mapped, all six roles, and the numbers that are a profile's only in their low 8, 16 or 32 bits.
+- **24 malicious cases** for the container's rules, at the end of the list, so that the older files keep their numbers. The generators wrote them in `1110c1c0`, with the signature blocks of the comparison's corpus (none has a chain or an unknown profile any more) and 13 fuzz seeds.
+- **The soaks** judge each rule from the specification: the container's model counts segments and kinds from the bytes, and the signature block's model has no chain. Both must reach every refusal.
+- **The comparison's first side** plants a chain and three wrong profiles in each image's block, and each is refused at `sigblock` in both modes.
+- **The fuzz targets' judges** know the six rules, and a new test runs the malicious corpus through them. The signature writer makes an empty chain in 31 of 32 entries, where two thirds of its entries had one, which no reader takes now.
+
+**Planted faults.** 59, each one change of the parser or the verifier, followed by a crate's tests: each rule left out, and its bound moved where it has one; each of A25's nine kinds let repeat; A28 in one role or one entry alone; A30 read from the low 8, 16 or 32 bits; and each rule left out with the fixed tests set aside, so that the soaks, the first side and the fuzz judges each had to see it. At `9efb0d48` 58 were caught. **One was not:** with A27 left out, the fixed test and the malicious case failed, but the image soak passed, because none of its 12,000 images was wrong in that alone. It makes such a section now (`5b2b485f`) and counts A27's refusal apart from C14's, so that it fails if it never reaches it: 60 cases of 12,000. The soaks' eight faults were planted again there, and all eight were caught. The image soak reaches A25's refusal in only 2 cases of 12,000, so A25 rests on its fixed tests and its nine malicious cases.
+
+**Review.** An independent AI reviewer read `a058030b` with the rules and the properties, inside the clean room, and ran nothing. **It found no defect in the parser or the verifier,** and two blocking faults in the tests, which the first run would have shown too. All are answered in `004facc2`. No person has reviewed it.
+
+| Finding | Answer |
+|---|---|
+| **B1 (blocking).** The boot loader's test image was a kernel image with no SEGMENT, so five of its tests no longer parsed it | It has one: a page of zero-filled memory. The signed digest is the fixture's, as before |
+| **B2 (blocking).** The block at exactly 1 MiB held a text longer than OCBOR-1's 64 KiB, so it was refused for that | It is eight entries whose `id`s and `version`s are as long as a text may be |
+| **S1.** The soak's block over 1 MiB had the same fault, and it hid: the size is checked first | Built the same way, exactly at the limit and one byte over. The answer's first form was wrong too: both tests' blocks came out two bytes short, because CBOR gives a text of 64 KiB two bytes more of length than a shorter one. The first run found it (`9efb0d48`). Planted faults move the limit by one byte each way |
+| **L1.** The corpus is not in `a058030b` | It is in `1110c1c0`, written by the generators |
+| **M1, M2, M6, M7, M8.** Comments that said too much or too little. M8, on an unknown kind, is older than this change (errata C13 refuses every one) | Put right. A table with two hash-block sections is a test of its own now |
+| **M3.** The fuzz writer's "other profile" was any number, which A30 now refuses in the parser, so the verifier was rarely reached with another real profile | It is one of the eight in seven draws of eight |
+| **M4.** No fixed test mapped an IMAGE_FS in DRV, with hash blocks, or under a verified parent; the soak took two refusals at their word | All three are tests, in both profiles. The soak checks from the bytes that a section refused for MAPPABLE has it and may not, and that an empty one is empty |
+| **M4, the last part.** No standing test shows that the fuzz judges' new assertions fail on a bad image | Nothing but the parser makes the `Image` that they judge. The planted faults show it: with a rule left out of the parser, the judge fails on the malicious corpus |
+| **M5.** `ChainNotSupported` is also given for an array that could never be a chain | By design, since nothing reads what it holds. Its documentation says so |
+| **M9.** Two refusals that no parsed kernel image can reach now: the packer's "at least one SEGMENT" and the loader's `NoSegments` | Kept. Neither trusts that another crate's parser ran first |
+
+**`known-disagreements` should lose D164-5 and D164-8 to D164-12.** That file is lane D's, and so is the comparison. This session read neither, nor the second parser (the clean room).
+
+**Limits.**
+- **Host tests and the boot tests only.** The kernel's image is the one image that a boot reads with this parser.
+- **Kani's proofs** cover `SectionEntry::parse` for panics and §4.3's flags. They state nothing about the new rules. They were not run on this change: CI's jobs run them.
+- **A21 leaves one question:** whether an IMAGE_FS must be MAPPABLE is decided when IMAGE_FS is built.
+
+| Field | |
+|---|---|
+| Task ID | TASKS items 182, 189 and 190 |
+| Objective | `onbf-format` refuses at parse what six of the owner's readings, and §6.1, say that no image or block may hold |
+| Source ownership | `runtime/onbf/format/`, `runtime/onbf/verify/`, `tests/onbf-nversion/first/` and the corpus's generated files, `tests/fuzz/harness/` and its seeds |
+| Architecture contract | ONBF §4.3, §4.4, §6.1 and §7.1 with errata V1, A11, A21, A25, A27, A28 and A30; VERDICT.md's E4, E5, T2, T3 and §4.3 |
+| Specifications | ONBF itself |
+| Required dependencies | TASKS item 238, whose tests and first side it builds on |
+| Security invariants | A chain that nobody can verify never passes a parser; a table has one meaning for each kind of which a reader takes the first; nothing but segments and filesystem images is ever mapped; no panic on any input |
+| Performance constraints | One comparison for each section and each entry, once a boot. No measurable cost, and none on a running system |
+| Acceptance | Each rule's host test, malicious case (the container's rules) and planted faults. The kernel's image has the same bytes and still boots. The gates ran at `5b2b485f`, the last commit with code: `boot-test` passed, 11 of 11. `check` passed every step before its last, the comparison of the two parsers, which fails until TASKS item 241 is merged. TASKS item 245's part 1 (`58d5cf84`) was merged on top without a conflict, in a copy that is not kept: the crates' tests, the loader's 135, the kernel's 665 and the eight boots of a wrong program passed there |
