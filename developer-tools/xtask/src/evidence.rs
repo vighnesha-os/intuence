@@ -419,10 +419,10 @@ fn summary(boot: &FailedBoot, rows: Option<&Result<Vec<String>>>) -> String {
     ));
     if let Some(ppm) = &boot.picture {
         line(if ppm.len() <= SCREEN_LIMIT {
-            "picture: picture.ppm is the screen while a program's picture was on it".into()
+            "picture: picture.ppm is the last look at the screen while the boot went on".into()
         } else {
             format!(
-                "picture: the screen while a program's picture was on it was {} bytes, over the {} MiB limit, so picture.ppm was not written",
+                "picture: the last look at the screen while the boot went on was {} bytes, over the {} MiB limit, so picture.ppm was not written",
                 ppm.len(),
                 SCREEN_LIMIT >> 20
             )
@@ -619,7 +619,7 @@ mod tests {
             "{:?}",
             files(&dir)
         );
-        assert!(read(&dir.join("boot.txt")).contains("picture: picture.ppm is the screen while "));
+        assert!(read(&dir.join("boot.txt")).contains("picture: picture.ppm is the last look "));
 
         // A dump that is not the console's screen is kept as it is, with the reason.
         let mut garbled = boot(&markers, repo);

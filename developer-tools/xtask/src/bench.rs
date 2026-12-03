@@ -3151,7 +3151,7 @@ mod tests {
         Completed {
             serial: format!("{LAST_LOADER_LINE}\n{}\n", lines.join("\n")),
             screen: None,
-            picture: None,
+            pictures: Vec::new(),
             com1: None,
             exited: true,
             quiet_before_exit: Some(Duration::ZERO),

@@ -34,6 +34,7 @@ mod issues;
 mod json;
 mod kani;
 mod lex;
+mod limits;
 mod listed_names;
 mod loom;
 mod merge_rule;
@@ -52,6 +53,7 @@ mod ring3;
 mod roadmap;
 mod scratch;
 mod screen;
+mod second_monitor;
 mod serial;
 mod settings;
 mod settle;
@@ -90,11 +92,11 @@ commands:
               image, with the image's checks; the no-panic, dependency and CLAUDE.md §11
               cfg lints, the manifests' versions and the two checks on the signing code;
               every gate below that says it is part of check (documents, requirements,
-              provenance, roadmap, progress page, costs, unsafe code, names, interfaces,
-              host tools, versions and the rest); the images built twice and compared
-              byte for byte; the compile_fail doctests' controls; and the Loom models with
-              their negative controls. It boots nothing: the boots are boot-test and
-              boot-matrix
+              provenance, roadmap, progress page, the alpha's limits, costs, unsafe code,
+              names, interfaces, host tools, versions and the rest); the images built twice
+              and compared byte for byte; the compile_fail doctests' controls; and the Loom
+              models with their negative controls. It boots nothing: the boots are boot-test
+              and boot-matrix
   build       build the loader (developer mode) and the KRN kernel image; print their paths
   boot-test   boot under QEMU + OVMF: a signed kernel must start and report with developer
               mode off, an unsigned one in developer mode, and a loader with developer mode
@@ -141,10 +143,12 @@ commands:
               kernel panics while other processors go on (TASKS items 239 and 242): each must
               leave one report, whole, as the last thing on the UART and on the screen; part
               of boot-matrix
-  boot-alpha  Clippy over the developer alpha's kernel, its build, and one boot (TASKS item
-              240): the kernel boot, and after its verdict a program's picture for 8 seconds,
-              which QEMU's own picture of the screen must hold to the pixel; part of
-              boot-matrix
+  boot-alpha  Clippy over the developer alpha's kernel, its build, and two boots (TASKS items
+              240 and 255): the kernel boot, whose screen must show the alpha's first page with
+              a dot for each check that has ended, after the verdict a program's picture for 8
+              seconds, to the pixel, and then the last page with what the verdict says, all read
+              from QEMU's own picture of the screen; and the same kernel on a processor it
+              refuses, which must leave the log there; part of boot-matrix
   boot-x2apic boot-test on a sparse topology: the boot processor at APIC ID 0 and processors
               at APIC IDs 256 and 412, above what 8-bit APIC IDs reach (the MADT lists
               150 possible processors); twice, on a CPU model with CPUID leaf 1Fh and on
@@ -316,6 +320,10 @@ commands:
   progress-gate only the gate on PROGRESS.md: the committed page and its badge are
               the ones the tree generates, byte for byte, and README.md shows the badge
               (part of check; quick)
+  limits-gate only the gate on what the developer alpha tells a tester it must not be
+              trusted with (framekernel/src/alpha_limits.txt): every sentence names the rows
+              of the requirements matrix it rests on, and each row is there in the state it
+              had when the sentence was written (part of check; TASKS item 255; quick)
   issues-gate only the gate on TASKS.md as GitHub's issues would show it: every item
               has a title, the closed list names real items, and no title or body would
               name a home folder, the notes folder, an address, a key, a person or another
@@ -575,14 +583,25 @@ struct Scenario {
     /// How long the output is read on once every marker has appeared, so the check sees
     /// whatever followed: a halt that must say nothing more (TASKS item 112).
     quiet: Option<Duration>,
-    /// The line at which the screen is dumped for the check as well, before the boot goes on
-    /// ([`Completed::picture`]). The kernel must say nothing more for some seconds then. Only with
-    /// [`Capture::Com1AndScreen`].
-    picture: Option<&'static str>,
+    /// What the screen shows, if that is not the console's text. Only with [`Capture::Com1AndScreen`].
+    picture: Option<Looks>,
     /// Where its kernel was built, if that is not the normal build and the monitor reads the kernel's
     /// memory ([`read_stack_base`]), which that build's symbols find.
     built: Option<PathBuf>,
 }
+
+/// What the screen must show in a boot whose screen is not the console's (TASKS items 240 and 255).
+#[derive(Clone, Copy)]
+struct Looks {
+    /// Each line at which the screen is looked at while the kernel goes on, in their order, and what accepts
+    /// the picture as whole ([`second_monitor::SecondMonitor::look`]).
+    during: &'static [Look],
+    /// What must accept the screen at the end of the boot, with the log: [`check_screen_text`] elsewhere.
+    end: fn(&screen::Image, &str) -> Result,
+}
+
+/// A line of the log, and what accepts the screen after it.
+type Look = (&'static str, fn(&screen::Image) -> Result);
 
 /// A function that stages a scenario's files and returns its extra QEMU arguments.
 type QemuArgs = fn(&Path) -> Result<Vec<String>>;
@@ -610,8 +629,8 @@ struct Completed {
     serial: String,
     /// The screen dump, for [`Capture::Com1AndScreen`].
     screen: Option<screen::Image>,
-    /// The screen as it was at [`Scenario::picture`]'s line.
-    picture: Option<screen::Image>,
+    /// The screen as it was at each of [`Looks::during`]'s lines.
+    pictures: Vec<screen::Image>,
     /// What COM1 wrote to its file, for [`Capture::SpcrUart`].
     com1: Option<String>,
     /// Whether QEMU exited by itself, with a success status, before the test stopped it. Under
@@ -3472,11 +3491,16 @@ fn requires_writes(scenario: &Scenario) -> bool {
 
 /// The kernel boot's whole-log checks: every line whole, and the screen.
 fn check_kernel_boot(done: &Completed, settings: &Settings) -> Result {
+    check_kernel_log(done, settings)?;
+    check_screen(done)
+}
+
+/// [`check_kernel_boot`] without the screen.
+fn check_kernel_log(done: &Completed, settings: &Settings) -> Result {
     console_lines_intact(&done.serial, machine(settings).cpus() as usize)?;
     long_lines_whole(&done.serial)?;
     unwaited_lines_whole(&done.serial)?;
-    check_memory(&done.serial, settings)?;
-    check_screen(done)
+    check_memory(&done.serial, settings)
 }
 
 /// The rented board's machine (`boot-rented`, TASKS item 83): the kernel boot's checks but the
@@ -4638,11 +4662,17 @@ const SCREEN_SETTLE: Duration = Duration::from_secs(5);
 /// to the UART before it draws it (ADR-0010 Amendment 1), so a dump taken the moment the markers appear can be a line or so behind
 /// the log: this takes dumps until one matches or the time is up. Whichever comes first, the
 /// last one is returned for [`check_screen`] to judge, so a frame that never matches fails
-/// the same way as before, with the difference named.
-fn settled_screen(monitor: &mut ChildStdin, path: &Path, serial: &str) -> Result<screen::Image> {
+/// the same way as before, with the difference named. `shows` is that judge, or the scenario's own
+/// ([`Looks::end`]).
+fn settled_screen(
+    monitor: &mut ChildStdin,
+    path: &Path,
+    serial: &str,
+    shows: impl Fn(&screen::Image, &str) -> Result,
+) -> Result<screen::Image> {
     let mut image = dump_screen(monitor, path, true)?;
     let deadline = Instant::now() + SCREEN_SETTLE;
-    while check_screen_text(&image, serial).is_err() && Instant::now() < deadline {
+    while shows(&image, serial).is_err() && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(200));
         image = dump_screen(monitor, path, false)?;
     }
@@ -5285,6 +5315,7 @@ fn main() -> ExitCode {
         ["roadmap-gate"] => roadmap::gate(),
         ["progress"] => progress::write(),
         ["progress-gate"] => progress::gate(),
+        ["limits-gate"] => limits::gate(),
         ["cost-gate"] => costs::gate(),
         ["regenerate"] => interfaces::regenerate(),
         ["version"] => image_inputs::write_version_file(),
@@ -7139,6 +7170,7 @@ fn check() -> Result {
     provenance::gate()?;
     roadmap::gate()?;
     progress::gate()?;
+    limits::gate()?;
     // GitHub's issues as a view of the backlog: the dry run's planner on TASKS.md (TASKS item
     // 150, ruling Q4).
     issues::gate()?;
@@ -8810,12 +8842,18 @@ fn run_scenario(
     let _ = fs::remove_file(&screen_path);
     let picture_path = work.join("picture.ppm");
     let _ = fs::remove_file(&picture_path);
+    let second = scenario
+        .picture
+        .map(|_| second_monitor::SecondMonitor::new());
     match scenario.capture {
         Capture::Com1 => {
             cmd.args(["-serial", "stdio", "-monitor", "none"]);
         }
         Capture::Com1AndScreen => {
             cmd.args(["-serial", "mon:stdio"]);
+            if let Some(second) = &second {
+                cmd.args(second.args()?);
+            }
         }
         Capture::SpcrUart => {
             cmd.arg("-serial")
@@ -8892,7 +8930,7 @@ fn run_scenario(
     // from the time between them which reset ended the boot.
     let mut last_byte: Option<Instant> = None;
     let mut closed_at: Option<Instant> = None;
-    let mut picture = None;
+    let mut pictures: Vec<screen::Image> = Vec::new();
     let mut verdict: Result = if scenario.capture == Capture::Screen {
         let monitor = stdin.as_mut().ok_or("QEMU stdin was not captured")?;
         wait_for_screen(
@@ -8942,16 +8980,13 @@ fn run_scenario(
                     if let Some(verdict) = judge(&raw) {
                         break verdict;
                     }
-                    if picture.is_none()
-                        && let Some(line) = scenario.picture
+                    if let Some(second) = &second
+                        && let Some(looks) = scenario.picture
+                        && let Some((line, seen)) = looks.during.get(pictures.len())
                         && has_whole_line(&raw, line)
                     {
-                        let taken = stdin
-                            .as_mut()
-                            .ok_or_else(|| "QEMU stdin was not captured".to_string())
-                            .and_then(|monitor| picture_now(monitor, &picture_path, &rx, deadline));
-                        match taken {
-                            Ok(image) => picture = Some(image),
+                        match second.look(&picture_path, seen) {
+                            Ok(image) => pictures.push(image),
                             Err(e) => break Err(format!("no picture of the screen: {e}")),
                         }
                     }
@@ -9023,7 +9058,12 @@ fn run_scenario(
     let mut screen = None;
     if verdict.is_ok() && scenario.capture == Capture::Com1AndScreen {
         match stdin.as_mut() {
-            Some(monitor) => match settled_screen(monitor, &screen_path, &text) {
+            Some(monitor) => match settled_screen(monitor, &screen_path, &text, |image, serial| {
+                scenario.picture.map_or_else(
+                    || check_screen_text(image, serial),
+                    |looks| (looks.end)(image, serial),
+                )
+            }) {
                 Ok(image) => screen = Some(image),
                 Err(e) => verdict = Err(format!("no screen dump: {e}")),
             },
@@ -9092,7 +9132,7 @@ fn run_scenario(
     let done = Completed {
         serial: text.clone(),
         screen,
-        picture,
+        pictures,
         com1,
         exited,
         quiet_before_exit: match (last_byte, closed_at) {
@@ -9253,7 +9293,7 @@ fn failed_boot_logs(
 /// Asks QEMU's monitor for a screen dump and reads it. `switch`: the monitor shares stdio
 /// with the serial port, so change over to it first (Ctrl-A, then C). QEMU writes the file
 /// once, whole, so a complete PPM is a finished dump.
-fn dump_screen(monitor: &mut ChildStdin, path: &Path, switch: bool) -> Result<screen::Image> {
+fn dump_screen(monitor: &mut impl Write, path: &Path, switch: bool) -> Result<screen::Image> {
     let _ = fs::remove_file(path);
     let shown = path
         .to_str()
@@ -9286,41 +9326,6 @@ fn has_whole_line(raw: &[u8], begins: &str) -> bool {
     let text = serial::clean(raw);
     let whole = text.rfind('\n').map_or("", |end| &text[..end]);
     whole.lines().any(|line| line.starts_with(begins))
-}
-
-/// The screen as it is now, at `path`, while the kernel waits and says nothing ([`Scenario::picture`]). The
-/// monitor shares the serial port's way out, so what it says is taken from `rx` here and is no part of the
-/// boot's output; the port has its input again afterwards. If the kernel did say something in that time, the
-/// boot fails with it, since the output without it would be judged as if it had never been said.
-fn picture_now(
-    monitor: &mut ChildStdin,
-    path: &Path,
-    rx: &mpsc::Receiver<Vec<u8>>,
-    deadline: Instant,
-) -> Result<screen::Image> {
-    let image = dump_screen(monitor, path, true)?;
-    monitor
-        .write_all(b"\x01c")
-        .and_then(|()| monitor.flush())
-        .map_err(|e| format!("cannot leave the QEMU monitor: {e}"))?;
-    let mut said = Vec::new();
-    while let Ok(chunk) = rx.recv_timeout(Duration::from_millis(500)) {
-        said.extend_from_slice(&chunk);
-        if Instant::now() > deadline {
-            return Err("the output never fell silent after it".into());
-        }
-    }
-    said_by_the_kernel(&said).map_or(Ok(image), |line| {
-        Err(format!("the kernel spoke while it was taken: {line:?}"))
-    })
-}
-
-/// The first thing the kernel said in `raw`, which the monitor's output is in too: from its prefix to the end
-/// of the line.
-fn said_by_the_kernel(raw: &[u8]) -> Option<String> {
-    let text = serial::clean(raw);
-    let at = text.find("origin-kernel: ")?;
-    text[at..].lines().next().map(str::to_string)
 }
 
 /// [`Capture::Screen`]: the display is all there is, so a poll of screen dumps watches for
