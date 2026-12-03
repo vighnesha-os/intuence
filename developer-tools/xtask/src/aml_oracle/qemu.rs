@@ -270,10 +270,9 @@ impl Monitor<'_> {
         let lines: Vec<&str> = said.lines().filter(|l| !l.trim().is_empty()).collect();
         lines[lines.len().saturating_sub(3)..].join(" | ")
     }
-}
 
-impl Memory for Monitor<'_> {
-    fn save(&mut self, address: u64, len: usize) -> Result<Vec<u8>> {
+    /// Has QEMU write the range to the file, and reads it once it holds `len` bytes.
+    fn pmemsave(&mut self, address: u64, len: usize) -> Result<Vec<u8>> {
         let shown = self
             .file
             .to_str()
@@ -296,7 +295,14 @@ impl Memory for Monitor<'_> {
             }
             thread::sleep(Duration::from_millis(5));
         }
-        let bytes = fs::read(&self.file).map_err(|e| format!("{shown}: {e}"));
+        fs::read(&self.file).map_err(|e| format!("{shown}: {e}"))
+    }
+}
+
+impl Memory for Monitor<'_> {
+    /// The file is deleted whatever came of it.
+    fn save(&mut self, address: u64, len: usize) -> Result<Vec<u8>> {
+        let bytes = self.pmemsave(address, len);
         let _ = fs::remove_file(&self.file);
         bytes
     }
@@ -321,9 +327,7 @@ fn read_tables(
     monitor.say("\x01c")?;
     thread::sleep(Duration::from_millis(250));
     monitor.say("stop\n")?;
-    let tables = walk(&mut monitor, rsdp);
-    let _ = fs::remove_file(&monitor.file);
-    let tables = tables?;
+    let tables = walk(&mut monitor, rsdp)?;
     monitor.say("quit\n")?;
     Ok(tables)
 }
@@ -1016,7 +1020,9 @@ mod tests {
                 file: file.clone(),
                 wait: Duration::from_millis(50),
             };
-            read(&mut monitor, "the DSDT", DSDT, HEADER_LEN).unwrap_err()
+            let error = read(&mut monitor, "the DSDT", DSDT, HEADER_LEN).unwrap_err();
+            assert!(!file.exists(), "{wrong_by}: the file is left");
+            error
         };
         let short = save(-1);
         assert!(
@@ -1029,13 +1035,6 @@ mod tests {
             save(1),
             "the DSDT at 0x70004000: 36 bytes were asked for, and 37 came"
         );
-        let _ = fs::remove_file(&file);
-        // A walk that stops leaves no file either.
-        let mut qemu = FakeQemu::new();
-        qemu.wrong_by = 1;
-        let (_tx, rx) = mpsc::channel();
-        read_tables(&mut qemu, &rx, SERIAL, file.clone()).unwrap_err();
-        assert!(!file.exists());
     }
 
     #[test]
