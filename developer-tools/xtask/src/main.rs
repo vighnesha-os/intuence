@@ -324,7 +324,9 @@ commands:
   limits-gate only the gate on what the developer alpha tells a tester it must not be
               trusted with (framekernel/src/alpha_limits.txt): every sentence names the rows
               of the requirements matrix it rests on, and each row is there in the state it
-              had when the sentence was written (part of check; TASKS item 255; quick)
+              had when the sentence was written; and the alpha's two pages, as the kernel's
+              tests read them, are those of docs/design/ALPHA_SCREENS.md (part of check;
+              TASKS item 255; quick)
   issues-gate only the gate on TASKS.md as GitHub's issues would show it: every item
               has a title, the closed list names real items, and no title or body would
               name a home folder, the notes folder, an address, a key, a person or another
@@ -1945,11 +1947,15 @@ fn no_i8042_markers(scenario: &mut Scenario) {
     );
 }
 
-/// The markers of a boot under KVM: what the VT-d pin proof can show there, and without two
-/// things a forgiven line leaves out. The kernel prints [`EVEN_SHARES_LINE`] only when every
-/// processor's workers got even shares ([`is_uneven_fair_share`]), and the TX proof's line
-/// ends `consistent true` only when its ring filled ([`is_unfilled_tx_ring`]). Each
-/// processor's own line and the TX line itself are still required.
+/// What the transmit ring's line ends with when a sender waited while the ring was full.
+const TX_WAIT_SHOWN: &str = " the wait for a full ring was shown; consistent true";
+
+/// The markers of a boot under KVM: what the VT-d pin proof can show there, and two things less. The
+/// kernel prints [`EVEN_SHARES_LINE`] only when every processor's workers got even shares
+/// ([`is_uneven_fair_share`]); each processor's own line is still required. And the card, which QEMU
+/// runs in a thread of its own, may empty the transmit ring as fast as a real processor fills it
+/// (ADR-0013 Amendment 4, owner item 464): the ring's line must hold, whether a sender's wait for a
+/// full ring was shown or not. A line that does not hold is a failure there as anywhere.
 fn kvm_markers(scenario: &mut Scenario, vt_d: bool) {
     if vt_d {
         kvm_pin_markers(scenario);
@@ -1957,20 +1963,7 @@ fn kvm_markers(scenario: &mut Scenario, vt_d: bool) {
     scenario
         .markers
         .retain(|m| !m.starts_with(EVEN_SHARES_LINE));
-    let tx = scenario
-        .markers
-        .iter()
-        .position(|m| m == "origin-kernel: virtio-net TX: ");
-    match tx {
-        Some(at)
-            if scenario.markers.get(at + 1).map(String::as_str) == Some("; consistent true") =>
-        {
-            scenario.markers.remove(at + 1);
-        }
-        _ => scenario
-            .markers
-            .push("xtask: the virtio-net TX markers are not as expected".to_string()),
-    }
+    swap_marker(scenario, TX_WAIT_SHOWN, "; consistent true".into());
 }
 
 /// What the VT-d pin proof can show under KVM. Its last two steps take a remapped pin's IRTE
@@ -2030,64 +2023,11 @@ fn host_is_intel() -> bool {
 /// True for a line reporting a failure under KVM that says nothing about the kernel. Every
 /// other failure fails the boot.
 fn kvm_forgives(line: &str) -> bool {
-    is_pin_limit(line)
-        || is_small_tsc_step(line)
-        || is_unfilled_tx_ring(line)
-        || is_uneven_fair_share(line)
+    is_pin_limit(line) || is_small_tsc_step(line) || is_uneven_fair_share(line)
 }
 
 /// The failure messages of the lines [`kvm_forgives`] lets pass.
-const KVM_FORGIVEN_MESSAGES: [&str; 4] = [
-    IOAPIC_FAILED,
-    CLOCK_FAILED,
-    ": virtio-net failed",
-    ": scheduler failed",
-];
-
-/// The virtio-net TX proof's line when the only thing missing is a ring that filled. The
-/// proof queues one frame more than the ring holds, without a kick, expecting the ring to
-/// fill. QEMU's device runs in its own thread and, after an earlier kick, can go on taking
-/// frames as they appear, so on a fast enough processor the batch drains as it is queued.
-/// Everything else the proof asks for must still be there.
-fn is_unfilled_tx_ring(line: &str) -> bool {
-    if !line.starts_with("origin-kernel: virtio-net TX: ")
-        || !line.contains("; the ring was full 0 times and senders slept ")
-        || !line.ends_with("; consistent false: virtio-net failed")
-    {
-        return false;
-    }
-    let number = |word| number_before(line, word);
-    match (
-        number(" frames through "),
-        number(" descriptors ("),
-        number(" completions reclaimed"),
-        number(" of "),
-        number(" free at the end"),
-        number(" times, woken by"),
-        number(" (of "),
-        number("); consistent"),
-    ) {
-        (
-            Some(sent),
-            Some(descriptors),
-            Some(reclaimed),
-            Some(free),
-            Some(of),
-            Some(slept),
-            Some(woken),
-            Some(interrupts),
-        ) => {
-            sent > descriptors
-                && reclaimed == sent
-                && free == descriptors
-                && of == descriptors
-                && slept > 0
-                && woken > 0
-                && interrupts > 0
-        }
-        _ => false,
-    }
-}
+const KVM_FORGIVEN_MESSAGES: [&str; 3] = [IOAPIC_FAILED, CLOCK_FAILED, ": scheduler failed"];
 
 /// Whether this boot is one of the oversubscribed machines, named, whose scheduler proof's fair
 /// share is not judged ([`oversubscribed_fair_share`]): under QEMU's software processor,
@@ -3190,9 +3130,10 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             format!("; receive thread on {target}: slept "),
             format!(", the last on {target}); consistent true"),
             // Its transmit ring: more frames than descriptors, every one completed and its
-            // descriptor reclaimed and reused; the TX-completion interrupt fired.
+            // descriptor reclaimed and reused; the TX-completion interrupt fired; and a sender
+            // waited while the ring was full, which KVM's machine need not show ([`kvm_markers`]).
             "origin-kernel: virtio-net TX: ".into(),
-            "; consistent true".into(),
+            TX_WAIT_SHOWN.into(),
             // Traffic on the lease: the gateway answers every echo request sent from the
             // leased address to the MAC ARP resolved.
             "origin-kernel: virtio-net ping: 10.0.2.15 -> 10.0.2.2 (52:55:0a:00:02:02): 4 of 4 echo replies".into(),
@@ -11534,28 +11475,87 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
         ));
     }
 
-    /// As the kernel printed it on an AMD EPYC 9V45 (Actions run 42561135158).
-    const KVM_TX_UNFILLED: &str = "origin-kernel: virtio-net TX: 25 frames through 4 descriptors (buffers allocated once), 25 completions reclaimed, 4 of 4 free at the end; the ring was full 0 times and senders slept 2 times, woken by the TX-completion interrupt 2 (of 22); consistent false: virtio-net failed";
+    /// A boot whose batches all went as they were queued, as the kernel writes it.
+    const TX_NOT_SHOWN: framekernel::txproof::Transmit = framekernel::txproof::Transmit {
+        driven: true,
+        descriptors: 4,
+        free: 4,
+        sent: 35,
+        reclaimed: 35,
+        left_waiting: 0,
+        full: 0,
+        slept: 0,
+        woken: 0,
+        interrupts: 22,
+        tries: framekernel::txproof::TRIES,
+        wait_shown: false,
+    };
 
+    /// Whether a boot under `accel` would pass with `line` as its transmit ring's: the messages that fail a
+    /// boot, and this line's markers with the ping's after them, which must not take the ring's place.
+    fn tx_line_passes(line: &str, accel: Accel) -> bool {
+        let settings = Settings::default();
+        let mut scenario = boot_scenario_markers(&machine(&settings), &settings);
+        if accel == Accel::Kvm {
+            kvm_markers(&mut scenario, true);
+        }
+        let at = scenario
+            .markers
+            .iter()
+            .position(|m| m == "origin-kernel: virtio-net TX: ")
+            .unwrap();
+        let log = format!(
+            "{line}\norigin-kernel: virtio-net ping: 10.0.2.15 -> 10.0.2.2 (52:55:0a:00:02:02): 4 of 4 echo replies; consistent true\n"
+        );
+        let window: Vec<&str> = scenario.markers[at..at + 4]
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let judged = accel.judged(&log);
+        !scenario.failures.iter().any(|f| judged.contains(f))
+            && serial::contains_in_order(&judged, &window)
+    }
+
+    /// Owner item 464. A card that empties the ring as fast as it is filled shows no fault of the kernel, so
+    /// the result holds on a real processor, and the software processor must still show the wait.
     #[test]
-    fn kvm_forgives_only_a_tx_ring_that_never_filled() {
-        assert!(kvm_forgives(KVM_TX_UNFILLED));
+    fn a_wait_for_a_full_ring_that_was_not_shown_passes_under_kvm_alone() {
+        let shown = framekernel::txproof::Transmit {
+            tries: 1,
+            wait_shown: true,
+            ..TX_NOT_SHOWN
+        };
+        let line = format!("origin-kernel: {shown}");
+        assert!(tx_line_passes(&line, Accel::Tcg) && tx_line_passes(&line, Accel::Kvm));
+        let line = format!("origin-kernel: {TX_NOT_SHOWN}");
+        assert!(tx_line_passes(&line, Accel::Kvm));
+        assert!(!tx_line_passes(&line, Accel::Tcg));
+    }
+
+    /// The other half of it: nothing of the ring is forgiven any more, whether the wait was shown or not. The
+    /// last line is the one the allowance was made for, as an earlier kernel printed it on an AMD EPYC 9V45
+    /// (Actions run 42561135158).
+    #[test]
+    fn a_transmit_ring_that_does_not_hold_fails_on_every_processor() {
+        let lost = framekernel::txproof::Transmit {
+            reclaimed: 34,
+            free: 3,
+            ..TX_NOT_SHOWN
+        };
+        let left = framekernel::txproof::Transmit {
+            left_waiting: 1,
+            wait_shown: true,
+            ..TX_NOT_SHOWN
+        };
         for line in [
-            // Frames were lost or still in flight.
-            KVM_TX_UNFILLED.replace("25 completions", "24 completions"),
-            KVM_TX_UNFILLED.replace("4 of 4 free", "3 of 4 free"),
-            // No more frames than descriptors went through, so nothing was reused.
-            KVM_TX_UNFILLED
-                .replace("25 frames", "4 frames")
-                .replace("25 completions", "4 completions"),
-            // Nobody slept, or the interrupt never came.
-            KVM_TX_UNFILLED.replace("slept 2 times", "slept 0 times"),
-            KVM_TX_UNFILLED.replace("interrupt 2 (of 22)", "interrupt 0 (of 22)"),
-            KVM_TX_UNFILLED.replace("interrupt 2 (of 22)", "interrupt 2 (of 0)"),
-            // The ring did fill, so it failed for another reason.
-            KVM_TX_UNFILLED.replace("full 0 times", "full 1 times"),
+            format!("origin-kernel: {lost}"),
+            format!("origin-kernel: {left}"),
+            "origin-kernel: virtio-net TX: 25 frames through 4 descriptors (buffers allocated once), 25 completions reclaimed, 4 of 4 free at the end; the ring was full 0 times and senders slept 2 times, woken by the TX-completion interrupt 2 (of 22); consistent false: virtio-net failed".to_string(),
         ] {
             assert!(!kvm_forgives(&line), "{line}");
+            for accel in [Accel::Tcg, Accel::Kvm] {
+                assert!(!tx_line_passes(&line, accel), "{line}");
+            }
         }
     }
 
@@ -11658,43 +11658,6 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
             "origin-kernel: I/O APIC: IRTE 5 not present: 0 interrupts arrived in 100 ms; fault recorded: source ID 0xffff, interrupt index 5, reason 0x22 (interrupt table entry not present), from a message without a requester ID (the DMAR names 0xff00); IRTE restored, 5 interrupts arrived on {target} again: true; consistent true\n"
         );
         assert!(!serial::contains_in_order(&on_tcg, &window));
-    }
-
-    /// The TX line a forgiven boot prints must not eat the `consistent true` of a later line,
-    /// so its own is gone and the rest of the list still matches that boot's order.
-    #[test]
-    fn kvm_does_not_ask_the_unfilled_ring_line_to_be_consistent() {
-        let settings = Settings::default();
-        let m = machine(&settings);
-        let mut s = boot_scenario_markers(&m, &settings);
-        kvm_markers(&mut s, true);
-        let at = s
-            .markers
-            .iter()
-            .position(|m| m == "origin-kernel: virtio-net TX: ")
-            .unwrap();
-        assert_ne!(s.markers[at + 1], "; consistent true");
-        let boot = format!("{KVM_TX_UNFILLED}\norigin-kernel: virtio-net ping: x; consistent true");
-        let window = [
-            s.markers[at].as_str(),
-            "origin-kernel: virtio-net ping: ",
-            "; consistent true",
-        ];
-        assert!(serial::contains_in_order(&boot, &window));
-
-        // A list that has changed shape is reported, not silently accepted.
-        let mut other = boot_scenario_markers(&m, &settings);
-        let tx = other
-            .markers
-            .iter()
-            .position(|m| m == "origin-kernel: virtio-net TX: ")
-            .unwrap();
-        other.markers[tx + 1] = "something else".to_string();
-        kvm_markers(&mut other, true);
-        assert_eq!(
-            other.markers.last().map(String::as_str),
-            Some("xtask: the virtio-net TX markers are not as expected")
-        );
     }
 
     /// Under KVM, and only there, the even-shares line is not required: the proof prints it

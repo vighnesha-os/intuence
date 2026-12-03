@@ -92,6 +92,7 @@
 //! - [`ring`]: a fixed-capacity ring buffer (input/audio/log queues);
 //! - [`route`]: an IPv4 longest-prefix-match routing table (a bit trie);
 //! - [`rtc`]: CMOS RTC decoding and UTC calendar arithmetic;
+//! - [`txproof`]: what a boot found of the network card's transmit ring, judged and as its line;
 //! - [`unwind`]: frame-pointer stack unwinding for panic diagnostics;
 //! - [`usercopy`]: user-pointer range and page checks for system calls (ADR-0005 P4);
 //! - [`ustar`]: a read-only ustar (tar) archive reader for an initramfs/package payload;
@@ -235,6 +236,7 @@ mod balance_proof_phase;
 pub mod text;
 pub mod tftp;
 pub mod timers;
+pub mod txproof;
 pub mod ustar;
 pub mod utf16;
 pub mod vfs;

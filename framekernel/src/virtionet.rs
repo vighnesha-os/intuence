@@ -20,7 +20,7 @@
 #![forbid(unsafe_code)]
 
 use core::fmt::Write;
-use core::sync::atomic::{AtomicU64, Ordering, fence};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
 
 use crate::net::{self, Arp, EthFrame, Ipv4, Mac, arp_op, ethertype};
 use crate::pci::{self, Address};
@@ -33,6 +33,7 @@ use origin_frame::sync::SpinLock;
 
 use crate::console::Console;
 use crate::dma::DeviceDma;
+use crate::txproof::{self, Transmit};
 use crate::wait::WaitQueue;
 
 const VIRTIO_VENDOR: u16 = 0x1AF4;
@@ -213,10 +214,11 @@ static SETUP: SpinLock<Option<Setup>> = SpinLock::new(None);
 /// small pool, recycled as the device completes frames.
 const N_TX: usize = 4;
 /// Gratuitous ARP announcements of the leased address the receive thread sends as one
-/// batch: one more than the ring holds, so the batch fills it and the last frame must wait
-/// for a completion. With the ARP request, DISCOVER and REQUEST: eight frames through four
-/// descriptors.
+/// batch: one more than the ring holds, so that a card with nothing else to do leaves the batch
+/// to fill it, and the last frame must wait for a completion ([`announce`]).
 const ANNOUNCEMENTS: usize = N_TX + 1;
+/// The timer ticks the card is left alone before a batch: over 10 ms, and at most 20.
+const PAUSE_TICKS: u64 = 2;
 
 /// The transmit ring: descriptors `0..N_TX`, each with a fixed buffer, recycled through a
 /// free list as the device reports them completed in the used ring.
@@ -250,6 +252,11 @@ static TX_WAKES: AtomicU64 = AtomicU64::new(0);
 static TX_FULL: AtomicU64 = AtomicU64::new(0);
 /// How often a transmitter blocked on [`TX_WAIT`].
 static TX_SLEPT: AtomicU64 = AtomicU64::new(0);
+/// How often a transmitter's wait ran out.
+static TX_LEFT_WAITING: AtomicU64 = AtomicU64::new(0);
+/// Batches [`announce`] queued, and whether one of them showed the wait for a full ring.
+static TX_TRIES: AtomicU64 = AtomicU64::new(0);
+static TX_WAIT_SHOWN: AtomicBool = AtomicBool::new(false);
 /// How often the device claimed more completions than a ring holds.
 static DEVICE_FAULTS: AtomicU64 = AtomicU64::new(0);
 
@@ -567,20 +574,18 @@ fn tx_kick_then_pending() -> bool {
 }
 
 /// Sleeps on [`TX_WAIT`] until a TX completion is pending (see [`tx_kick_then_pending`]);
-/// `false` once `deadline` (monotonic nanoseconds) has passed. Checked first as well as
-/// inside the wait, so a device that always reports another completion cannot hold a
-/// transmitter past it.
+/// `false` once `deadline` (monotonic nanoseconds) has passed, which is counted: that sender
+/// was left waiting. Checked first as well as inside the wait, so a device that always reports
+/// another completion cannot hold a transmitter past it.
 fn tx_sleep_for_completion(deadline: u64) -> bool {
-    if crate::time::monotonic_nanos() >= deadline {
-        return false;
+    if crate::time::monotonic_nanos() < deadline
+        && let Ok(blocked) = TX_WAIT.wait_until_deadline(tx_kick_then_pending, deadline)
+    {
+        TX_SLEPT.fetch_add(blocked, Ordering::Relaxed);
+        return true;
     }
-    match TX_WAIT.wait_until_deadline(tx_kick_then_pending, deadline) {
-        Ok(blocked) => {
-            TX_SLEPT.fetch_add(blocked, Ordering::Relaxed);
-            true
-        }
-        Err(_) => false,
-    }
+    TX_LEFT_WAITING.fetch_add(1, Ordering::Relaxed);
+    false
 }
 
 /// Transmits `frame` (a complete Ethernet frame) through the TX ring, kicking the device now
@@ -631,6 +636,38 @@ fn tx_flush() {
             })
         });
         if idle || !tx_sleep_for_completion(deadline) {
+            return;
+        }
+    }
+}
+
+/// Announces the leased address `ip` with gratuitous ARPs (back to back here, not RFC 5227's
+/// two-second spacing; nothing answers them), as a batch queued without kicking the device and one
+/// frame larger than the ring. A card that has nothing to do takes none of it until the last
+/// frame's sender finds the ring full, kicks the card and sleeps until the TX-completion interrupt
+/// frees a descriptor, which is then used again.
+///
+/// A card may still be awake from the last kick, and then take the frames as they come: QEMU's runs
+/// in a thread of its own. So each batch starts with every earlier frame taken back and the card
+/// left alone for [`PAUSE_TICKS`], and a batch that did not show the wait is followed by another, at
+/// most [`txproof::TRIES`] in all (ADR-0013 Amendment 4, owner item 464). It ends as soon as a
+/// sender was left waiting, which fails the proof. Only this thread sends by now, so the counts it
+/// compares are its own.
+fn announce(mac: Mac, ip: Ipv4) {
+    let counts = || [&TX_FULL, &TX_SLEPT, &TX_WAKES].map(|count| count.load(Ordering::Relaxed));
+    for _ in 0..txproof::TRIES {
+        tx_flush();
+        if TX_LEFT_WAITING.load(Ordering::Relaxed) != 0 {
+            return;
+        }
+        crate::sched::sleep(PAUSE_TICKS);
+        let before = counts();
+        if !(0..ANNOUNCEMENTS).all(|_| send_arp(mac, ip, ip, false)) {
+            return;
+        }
+        TX_TRIES.fetch_add(1, Ordering::Relaxed);
+        if counts().iter().zip(before).all(|(now, then)| *now > then) {
+            TX_WAIT_SHOWN.store(true, Ordering::Relaxed);
             return;
         }
     }
@@ -1325,14 +1362,7 @@ extern "sysv64" fn net_thread(_: u64) -> ! {
         if let Some(lease) = lease {
             let address = u64::from(u32::from_be_bytes(lease.0));
             RX_LEASE.store((1 << 32) | address, Ordering::Relaxed);
-            // Announce the bound address with gratuitous ARPs (back to back here, not
-            // RFC 5227's two-second spacing; nothing answers them), as one batch queued
-            // without kicking the device. The batch is one frame larger than the ring, so it
-            // fills the ring and the last frame's sender kicks the device and sleeps until
-            // the TX-completion interrupt frees a descriptor, which is then reused.
-            for _ in 0..ANNOUNCEMENTS {
-                send_arp(Mac(s.mac), Ipv4(lease.0), Ipv4(lease.0), false);
-            }
+            announce(Mac(s.mac), Ipv4(lease.0));
         }
         // Kick whatever the batch left queued, and sleep until every frame (the boot flow's
         // ARP request included) has completed and its descriptor is back in the pool.
@@ -1690,34 +1720,29 @@ pub(crate) fn prove(
         }
     );
 
-    // The transmit ring: more frames than descriptors went through it, so completed
-    // descriptors were reclaimed and reused; the announcement batch filled the ring and its
-    // sender slept until a TX-completion interrupt woke it; and at the end every frame has
-    // completed and the whole pool is free again.
-    let (sent, reclaimed, free) = crate::cpu::without_interrupts(|| {
-        TX.lock().as_ref().map_or((0, 0, 0), |ring| {
-            (ring.sent, ring.reclaimed, ring.free.available())
+    // The transmit ring: every frame sent was taken back and the whole pool is free again, no
+    // sender was left waiting, and whether a batch showed a sender wait for a full ring.
+    let (sent, reclaimed, free, ring_fault) = crate::cpu::without_interrupts(|| {
+        TX.lock().as_ref().map_or((0, 0, 0, false), |ring| {
+            (ring.sent, ring.reclaimed, ring.free.available(), ring.fault)
         })
     });
-    let tx_irqs = TX_IRQS.load(Ordering::Relaxed);
-    let tx_wakes = TX_WAKES.load(Ordering::Relaxed);
-    let tx_full = TX_FULL.load(Ordering::Relaxed);
-    let tx_slept = TX_SLEPT.load(Ordering::Relaxed);
-    let tx_ok = finished
-        && tx_vector_ok
-        && sent > N_TX as u64
-        && reclaimed == sent
-        && free == N_TX
-        && tx_full > 0
-        && tx_slept > 0
-        && tx_wakes > 0
-        && tx_irqs > 0;
-    let _ = writeln!(
-        com1,
-        "origin-kernel: virtio-net TX: {sent} frames through {N_TX} descriptors (buffers allocated once), {reclaimed} completions reclaimed, {free} of {N_TX} free at the end; the ring was full {tx_full} times and senders slept {tx_slept} times, woken by the TX-completion interrupt {tx_wakes} (of {tx_irqs}); consistent {}{}",
-        tx_ok,
-        if tx_ok { "" } else { ": virtio-net failed" }
-    );
+    let transmit = Transmit {
+        driven: finished && tx_vector_ok && !ring_fault,
+        descriptors: N_TX,
+        free,
+        sent,
+        reclaimed,
+        left_waiting: TX_LEFT_WAITING.load(Ordering::Relaxed),
+        full: TX_FULL.load(Ordering::Relaxed),
+        slept: TX_SLEPT.load(Ordering::Relaxed),
+        woken: TX_WAKES.load(Ordering::Relaxed),
+        interrupts: TX_IRQS.load(Ordering::Relaxed),
+        tries: TX_TRIES.load(Ordering::Relaxed),
+        wait_shown: TX_WAIT_SHOWN.load(Ordering::Relaxed),
+    };
+    let tx_ok = transmit.holds();
+    let _ = writeln!(com1, "origin-kernel: {transmit}");
 
     // Traffic on the lease: echo requests from the leased address to the gateway, unicast to
     // the MAC ARP resolved; every reply matched its request.

@@ -1329,7 +1329,7 @@ The Refuse list costs a stricter boot on real machines than the proofs had befor
 - `sched::prove` and `wait::prove` take a `&mut Tally` and return nothing. The other proofs that returned nothing now return `bool`.
 - **The framework crate (ADR-0011 N14 step 1)** landed before this ADR, which was merged onto it: `kernel_main` is in `kernel.rs`, `framekernel::` became `crate::`, and everything `unsafe` is in `framekernel/frame`. In the port, `prove_frames` runs inside `Early::start_heap`, whose result `Early::frames_proven` gives; the 8254's channel-0 check is `timer::pit_channel0_counting`; `timer::send_nmi_to_self` sends to the processor's own APIC ID; the PM timer is read with `port::ind` after `port::reserved` has refused a system-owned port (the clock proof claims the port, which can happen only once).
 - **ADR-0012** added `prove_monotonic` to `sched::prove`: it has a row in the table (`ClockMonotonic`, Report).
-- **CI (PR vighnesha-os/origin-os#4)** forgives four lines under KVM: none of them is a Refuse-class failure, and the boot test only requires the verdict line to exist, so a forgiven proof failing does not fail the boot. The SMEP fix it carries is why that Refuse-class proof does not stop Intel machines. `boot-legacy-free` runs in `boot-matrix`, so CI's KVM job runs it too; that has not been tried under KVM.
+- **CI (PR vighnesha-os/origin-os#4)** forgives four lines under KVM (three since Amendment 4 was built: the transmit ring's is gone): none of them is a Refuse-class failure, and the boot test only requires the verdict line to exist, so a forgiven proof failing does not fail the boot. The SMEP fix it carries is why that Refuse-class proof does not stop Intel machines. `boot-legacy-free` runs in `boot-matrix`, so CI's KVM job runs it too; that has not been tried under KVM.
 - **Oversubscribed boots under QEMU's software processor (2026-11-14; TASKS item 58; decision item 308, accepted by the owner on 2026-11-14, and ADR-0013 Amendment 2, whose text is on `docs/adr-0019-acpi`, PR 36).** It relaxes R8 ("`cargo xtask` still fails a boot on every `: X failed` line") on the machines it names, and nowhere else: R8 stands on any host for every other machine, those of 1 to 4 processors included, and Preemption stays a Refuse proof.
   - **When it applies:** three machines, named, under QEMU's software processor: `boot-matrix`'s 65-processor machine (`ORIGIN_QEMU_SMP=65`), the 67-processor sparse machine (`ORIGIN_QEMU_TOPOLOGY=sparse`) and the 288-processor run (`many`), whatever the host (`oversubscribed` in `developer-tools/xtask/src/main.rs`). Until the independent review of 2026-11-14 (finding F9) it applied to any boot with more guest processors than the host has threads, read at run time, so a host with 2 or 3 threads would also have waived it on the machines of 3 or 4 processors and on `boot-x2apic`.
   - **What the checker does:** it judges the scheduler's fair-share line beside KVM's allowance. An uneven share passes when both workers ran and the rounds hold (at least 15 switches), with no factor, and the checker prints a line for each share it let pass, with the two counts.
@@ -1471,15 +1471,23 @@ The small machines still fail on either, both runs are reported, and TASKS item 
 
 ## Amendment 4 (Accepted, 2026-12-03): the network card's proof joins the verdict
 
-**Status: Accepted by the Founder session on 2026-12-03 under owner item 440 (decision sheet item 460). Built the same day by TASKS item 255, step P6.** Its two conditions at the end are TASKS items 253's and 257's, and are open.
+**Status: Accepted by the Founder session on 2026-12-03 under owner item 440 (decision sheet items 460 and 464). Built the same day by TASKS item 255, step P6.** Its two conditions at the end are TASKS items 253's and 257's, and are open.
 
 **The network card's proof joins the verdict.** `virtionet::prove` was the one boot proof outside the verdict, because it returned nothing. It now returns one of three answers: worked, failed, or nothing to test. The verdict counts only "failed" as a failure. Its row is "network card", Report, after "NVMe" in boot order.
 
 It passes when the card came up and its five results all hold: the lease with the receive path, the transmit ring, the ping, the file fetched by TFTP, and that file unpacked. A machine with no network card, or with one that is not virtio, says so on its line and counts as passed: that is the proofs' existing convention (R6). It fails when a virtio card is there and the bring-up or any of the five did not hold.
 
+The transmit ring's result holds when every frame was sent and taken back and no sender was left waiting. That the ring also fills, so that a sender has to wait, is tried up to three times, each time after the card has nothing left to do. A card that empties the ring as fast as it is filled shows no fault of the kernel. The kernel's line then says that the wait for a full ring was not shown on this machine, and the result holds. On QEMU's software processor the project's own boot test still requires that the ring filled.
+
 **It can fail on a correct kernel.** It needs a network that answers as QEMU's own does: a gateway at 10.0.2.2 that serves addresses, answers a ping, and has the kernel's own initramfs image on a TFTP server. A virtual machine with a virtio card on any other network fails it, and its verdict then says "degraded". The boot goes on.
 
 **Consequences.** The table has one row more (80 instead of 79, counted at `a75a3397`; TASKS item 256 adds two rows of its own; *as built on 2026-12-03:* 84 instead of 83, after items 102, 239, 240 and 256), and a boot that failed only this proof now says so in its last lines. A boot test already fails on the proof's own "virtio-net failed" line, and that does not change. No ABI or format changes.
+
+**As built, the transmit ring (item 464).**
+- **What was there before.** The proof demanded that the ring filled. Under KVM the card can empty it as fast as it is filled, and `cargo xtask` let that one line pass there (`is_unfilled_tx_ring`). So the sentence above, that a boot test already fails on the line, held for QEMU's software processor alone. And with the result in the verdict, a correct kernel on a person's real processor would have said that its network failed. The allowance went with the change that added the three tries: nothing of the network card's proof is forgiven under KVM any more.
+- **The judge is `framekernel::txproof`,** which the host tests. Beyond the paragraph's words it asks for what the proof asked for already: more frames than descriptors, and at least one interrupt from the card for frames it took back.
+- **One try:** every earlier frame is taken back, the card is left alone for over 10 ms and at most 20, and one frame more than the ring holds is queued without telling the card. It has shown the wait when a sender found the ring full, slept, and was woken by the card's interrupt. The tries end with the first that shows it, and with the first sender that was left waiting, which fails the proof.
+- **Whether the pause makes the ring fill under KVM is not known from this host,** which has no x86 processor. CI's real processors say it, in the kernel's own line.
 
 **Why Report.** Nothing in the kernel relies on the network after this proof, and the proof can fail on a correct kernel (R3).
 
@@ -1502,6 +1510,6 @@ It passes when the card came up and its five results all hold: the lease with th
 - The alpha's launcher cuts the guest off from the host and the internet. A real start with that launcher shows that all five results still hold (TASKS item 253).
 - The tester's page says in one sentence that a start on another network setup shows this check as failed, and that this is expected for now (TASKS item 257).
 
-**Performance cost (ADR-0018 V3).** None, by construction: the proof already runs at every boot, and only its result is now returned and counted.
+**Performance cost (ADR-0018 V3).** None, by construction: the proof already runs at every boot, and only its result is now returned and counted. With item 464 a boot that has a virtio card takes at most 20 ms longer for each try, and one try is enough where the ring fills.
 
 **Migration consequences.** `framekernel::bootproof`'s table, its host test and this inventory change together. No ABI or format changes.
