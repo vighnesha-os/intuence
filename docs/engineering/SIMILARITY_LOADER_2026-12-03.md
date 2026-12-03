@@ -1,0 +1,46 @@
+# Similarity check 5: the loader and the boot info, against the three EDK II headers read for them (2026-12-03)
+
+| | |
+|---|---|
+| Required by | CLAUDE.md §3 and §6; TASKS item 224, check 5 |
+| Checked | On `main` at `742b3759`: all 21 source files of `boot/uefi` and `boot/info` (14,246 lines). Also the first published versions of `uefi.rs`, `protocols.rs`, `memmap.rs` and `framebuffer.rs` (`87f50fd9`, `6a9c6a7e` and `06022d51`, 2026-11-07 and 2026-11-08) |
+| Against | EDK II's `MdePkg/Include/Protocol/GraphicsOutput.h`, `MdePkg/Include/Uefi/UefiSpec.h` and `UefiMultiPhase.h`, as each stood on the day it was read (last changed at `7835e580`, `33663d6d` and `21e021ff`). 2,817 lines |
+| Checked by | The CTO session, an AI. It writes no project code, now or later. **No person has reviewed this check** |
+| The download | Allowed by the owner on 2026-12-03; `SIMILARITY_IOMMU_2026-12-03.md` has the details |
+| Result | **No copied code or wording was found in the files compared.** Both describe the same binary interface, so the names, values and order of its fields are the same by necessity |
+| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 5 together |
+
+The limits are those of check 1's report. One more matters here: **for an interface, this check can say little about layouts.** UEFI fixes each structure's fields, their order and their values, and its names are the specification's. Two independent descriptions must agree on all of that, and so would a copy. What can differ is the wording, what is left out, and how it is grouped.
+
+## Control
+
+Two comments of `GraphicsOutput.h` were planted in the project's form. They share 25 runs of eight words with the header. The loader's own files share none.
+
+## What the aids found
+
+- **Comments and messages:** no run of six words or more is shared, and seven of five words. Four are names of UEFI protocols. Three are short phrases: "physical address of the first", and "the active console input device" with its output twin, which is how UEFI's own text describes those two handles.
+- **Code runs of eight words:** one, in 36,673. It is the last eight bytes of the graphics protocol's identifier, which is the protocol's identity.
+- **Names of two words or more in both:** 55. They are the specification's names in Rust's style, such as `get_memory_map` for `GetMemoryMap`.
+- **The first published versions** share no run of six words, and no code run.
+
+## Where the two differ
+
+- **The loader declares only what it uses.** Its boot-services table stops at the last member it needs, and groups the members it never calls into arrays; EDK II's header gives each one a type and a page of comments.
+- **Its comments are a line each.** They name the specification's member and, where it matters, what the loader does with it.
+- **It knows two of the memory attributes,** for specific-purpose and hot-pluggable memory, which the records say were confirmed against this header. The values are the specification's.
+- **The pixel formats become colour masks** in `framebuffer.rs`, which has no counterpart in the headers.
+
+## Licences, read from the files
+
+All three say BSD-2-Clause-Patent.
+
+## The downloaded files
+
+The three files, joined in the order of their names in the scratch folder, have the SHA-256 `5d49a8e0a31d5f6693d9ac0c309dc45342a2a4aeabe2a4211ac2634629228d2e`. They, the planted control and the copies of the first versions are deleted. This report quotes three phrases of five words from comments, and no code.
+
+## Sign-off (CLAUDE.md §3, decision item 121)
+
+| | |
+|---|---|
+| Checked by | The CTO session (an AI that writes no project code), 2026-12-03 |
+| Signed off by a person | Not yet |

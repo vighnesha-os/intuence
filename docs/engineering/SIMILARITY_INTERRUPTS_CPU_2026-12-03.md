@@ -8,7 +8,7 @@
 | Checked by | The CTO session, an AI. It writes no project code, now or later. **No person has reviewed this check** |
 | The download | Allowed by the owner on 2026-12-03 ("Yes, allow the downloads"); `SIMILARITY_IOMMU_2026-12-03.md` has the details |
 | Result | **No copied code, names, structure, arrangement or list was found in the files compared.** Four points where the two agree are listed below |
-| Sign-off | Not asked for yet |
+| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 5 together |
 
 ## What a similarity check cannot prove
 
@@ -81,7 +81,7 @@ Every control was caught by the shape aid, and the translation only by it. The n
 
 ## The downloaded files
 
-They stay in the read-only scratch folder until the last of checks 1 to 5. The planted controls and the copies of the first versions are deleted. The nine files, joined in the order of their names in that folder, have the SHA-256 `68ff335c67dc60fcabdeaf646950786b0ceed5488b5fcd0a95db416cf3eee6c6`. This report names short identifiers and quotes no code.
+They were deleted on 2026-12-03 at 01:14 UTC, after the last of checks 1 to 5, with the planted controls and the copies of the first versions. The nine files, joined in the order of their names in that folder, have the SHA-256 `68ff335c67dc60fcabdeaf646950786b0ceed5488b5fcd0a95db416cf3eee6c6`. This report names short identifiers and quotes no code.
 
 ## Sign-off (CLAUDE.md §3, decision item 121)
 

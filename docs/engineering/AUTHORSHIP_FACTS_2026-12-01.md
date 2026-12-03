@@ -130,4 +130,6 @@ Found by the sweep for TASKS item 224 (its entry in `docs/engineering/TASKS.md`)
 2. **Section 3's second check does have a written report:** the section "The similarity check (§3, §6)" of `docs/engineering/REVIEW_T40_2026-11-13.md`.
 3. **The Linux commit `c8c40767`** is about the 8254 timer. The two mailing-list threads are about bus mastering at boot.
 
-None of these files has been compared with this project's code, except QEMU's `acpi-build.c` in the review named above.
+4. **One more QEMU header was most likely read and not recorded:** `hw/i386/intel_iommu_internal.h`. Check 1 of TASKS item 224 says why.
+
+**Since then, the same day:** every file named in section 4 and in this section that could be identified was compared with this project's code, in five checks (TASKS item 224), except Loom's source, which is an approved build dependency and is still to be compared. No copied code was found in the files compared. The five reports are `SIMILARITY_IOMMU`, `SIMILARITY_INTERRUPTS_CPU`, `SIMILARITY_CLOCKS`, `SIMILARITY_BUS_MASTERING` and `SIMILARITY_LOADER`, each dated 2026-12-03. An AI session made them, no person has reviewed them, and the owner has not signed them yet.

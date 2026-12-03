@@ -4,12 +4,12 @@
 |---|---|
 | Required by | CLAUDE.md §3 (the rules for reading reference code) and §6; TASKS item 224, check 1 |
 | Checked | On `main` at `742b3759`: `framekernel/frame/src/` `vtd.rs`, `amdvi.rs`, `dmar.rs`, `ivrs.rs`, `iommu.rs`, `iommu/amd.rs` and `reserved.rs`, and `framekernel/src/virtio.rs` (12,243 lines). Also the first published versions of the first six, and the test-only crate `origin-test-reserved-memory` |
-| Against | Seven files of QEMU v11.1.0, commit `84f07211cc5b4fc6a371559bf8a5de4fb068e648`, 16,576 lines: the files the research ledgers say were read on 2026-11-08 |
+| Against | Nine files of QEMU v11.1.0, commit `84f07211cc5b4fc6a371559bf8a5de4fb068e648`, 17,699 lines: the seven that the research ledgers say were read on 2026-11-08, and two headers that `intel_iommu.c` relies on and no record lists |
 | Checked by | The CTO session, an AI. It writes no project code, now or later (the coordinating session's ruling, 2026-12-03). **No person has reviewed this check** |
-| The download | The owner allowed it in that session on 2026-12-03 ("Yes, allow the downloads"), for the 28 files listed in TASKS item 224's entry. All 28 matched the list's size, and its Git blob where the list gives one |
-| Result | **No copied code, names, structure or arrangement was found in the files compared.** Six points where the two agree are listed below |
-| Not settled | Two QEMU headers that `intel_iommu.c` includes were not compared, because no record lists them and they were not among the allowed files. They matter for one table and two test constants ("What is not settled") |
-| Sign-off | Not asked for yet. It waits for the point above |
+| The download | The owner allowed it in that session on 2026-12-03 ("Yes, allow the downloads"), for the 28 files listed in TASKS item 224's entry. All 28 matched the list's size, and its Git blob where the list gives one. The two headers were allowed separately the same day: asked "Allow two more QEMU header files (about 47 KB)?" in the Founder session, the owner answered "Yes, allow them". Both matched the listed size and blob |
+| Result | **No copied code, structure or wording was found in the files compared.** Eight points where the two agree are listed. Two of them are in the first published version only: two short lists, of register bits and of fault codes, that have the same entries in the same order as QEMU's header. The entries are Intel's, and both lists were corrected against Intel's specification the same day |
+| What the records missed | `intel_iommu_internal.h` was most likely read on 2026-11-08 and not recorded ("The two headers") |
+| Sign-off | Not asked for yet. The owner is asked once, for checks 1 to 5 together |
 
 ## What a similarity check cannot prove
 
@@ -63,16 +63,27 @@ Each control was caught by at least two aids. The margin for the translation is 
 5. **A captured table,** `QEMU_IVRS` in `ivrs.rs`'s tests, is 192 bytes that the kernel read from QEMU's firmware at run time. It is QEMU's output, kept as test data.
 6. **A fact about the emulator** in `framekernel/src/irq.rs`: QEMU's I/O APIC sends no requester ID, so its VT-d model records `0xFFFF`. The comment names the two QEMU functions that show it.
 
-Points 3 to 5 are in test code only and never ship. Point 6 is a constant and its comment.
+7. **The first published list of global-command bits,** nine names in the header's order. Not in today's code in that form.
+8. **The first published set of fault codes,** which ended where QEMU's list ends. Today's is longer.
 
-## What is not settled
+Points 3 to 5 are in test code only and never ship. Point 6 is a constant and its comment. Points 7 and 8 are lists of Intel's names and numbers, explained under "The two headers".
 
-`intel_iommu.c` includes `hw/i386/intel_iommu_internal.h` and uses the types of `include/hw/i386/intel_iommu.h`. QEMU keeps its register values, fault codes and the bit fields of its interrupt entries there.
+## The two headers
 
-- **No record lists either header as read.** But the ledger and the test constants of point 3 give values that only a header defines, such as the fault records' offset (`FRO` = `0x22`). So `intel_iommu_internal.h` was probably read too, or the values were measured. The records do not say which.
-- **It matters for `fault_reason`** in `vtd.rs`, a table of 25 fault codes with a short description of each. If QEMU describes its codes in that header, the two lists should be compared.
+`intel_iommu.c` includes `hw/i386/intel_iommu_internal.h` and uses the types of `include/hw/i386/intel_iommu.h`. They hold QEMU's register offsets, bit names, fault codes and entry layouts, and no functions to compare. So the comparison is of names, comments and lists.
 
-The two headers are 33,648 and 13,129 bytes at the same commit (Git blobs `924e91cb` and `1842ba58`, as the host reports them), from the same address as the seven files. They need the owner's word, like the others.
+- **Names:** six identifiers of two words or more are in both, all the specification's terms. Comments and messages share no run of five words, and seven of four words, such as "write 1 to clear".
+- **The fault table, today.** `fault_reason` in `vtd.rs` has 25 codes. QEMU lists 20 of them in its first two groups, and one the project does not have (`0E`). The project's other five (`27` to `2B`) are not in QEMU's list. The descriptions are the project's own: QEMU's "Encountered compatible IR request while disabled" is "compatibility-format interrupt blocked" here. Where they share words, the words are the specification's, such as "context" and "reserved".
+
+**Was the header read?** The Founder session asked which of two explanations the evidence supports: that the header was read and not recorded, or that the values were measured. **It supports the first,** though it does not prove it.
+
+- **The test constants** `QEMU_CAP` and `QEMU_ECAP` hold values that only the header defines: the fault records at `0x220`, one fault record, an address-mask limit of 18. They are in the first commit of the encodings (`6a39520b`), and the ledger records no experiment that could have supplied them.
+- **The first published fault table** (the same commit) had exactly QEMU's codes for these two groups except `0E`: `01` to `0D` and `20` to `26`. It stopped where QEMU's list stops, although Intel defines `27` to `2B`.
+- **The first published list of global-command bits** had nine names: `TE`, `SRTP`, `SFL`, `EAFL`, `WBF`, `QIE`, `IRE`, `SIRTP` and `CFI`. They are the header's nine, in its order. They are Intel's names in Intel's bit order, but Intel's current revision no longer defines `SFL` and `EAFL`.
+
+The second and third points could also come from an older edition of Intel's specification, which the author, an AI model, may have recalled. The first could not. The ledger says the specification's text could not be read when that commit was written, and that the structures were taken "as implemented by QEMU".
+
+**What happened to the lists.** Commit `50563b8c`, about four and a half hours later, compared every encoding with Intel's Rev 5.20, removed `SFL` and `EAFL`, and added codes `27` to `2B`. Today's two lists follow the specification and not the header.
 
 ## What was not read
 
@@ -84,14 +95,14 @@ The two headers are 33,648 and 13,129 bytes at the same commit (Git blobs `924e9
 
 | File | Licence its header states |
 |---|---|
-| `hw/i386/intel_iommu.c`, `amd_iommu.c`, `amd_iommu.h`, `x86-iommu.c`, `acpi-build.c`; `hw/virtio/virtio-bus.c` | GPL, version 2 or later |
+| `hw/i386/intel_iommu.c`, `intel_iommu_internal.h`, `amd_iommu.c`, `amd_iommu.h`, `x86-iommu.c`, `acpi-build.c`; `include/hw/i386/intel_iommu.h`; `hw/virtio/virtio-bus.c` | GPL, version 2 or later |
 | `hw/virtio/virtio.c` | GPL, version 2, with no "or later" |
 
 These fill the fields that `framekernel`'s row in `SOURCE_PROVENANCE.md` gives as not recorded. The row itself is edited once the batch that is landing has changed it.
 
 ## The downloaded files
 
-They are in a read-only scratch folder outside the repository, and are deleted after the last of checks 1 to 5. The planted controls and the copies of the first versions are already deleted. The seven files, joined in the order of their names, have the SHA-256 `9fa862f2887bdf56d1249bc28740add33b0f69df1c007b917062cf9148c3c4f1`. Nothing of QEMU's is added to the repository by this check: this report names short identifiers where a match needed naming, and quotes no code.
+They were kept in a read-only scratch folder outside the repository and deleted on 2026-12-03 at 01:14 UTC, after the last of checks 1 to 5. The planted controls and the copies of the first versions are deleted too. The nine files, joined in the order of their names in that folder, have the SHA-256 `68028ece7d37b8821a287dc5fd28262b656951fe4e9d127ed93f3d61ab842ed2`; the seven without the two headers, `9fa862f2887bdf56d1249bc28740add33b0f69df1c007b917062cf9148c3c4f1`. Nothing of QEMU's is added to the repository by this check: this report names short identifiers where a match needed naming, and quotes no code.
 
 ## Sign-off (CLAUDE.md §3, decision item 121)
 
