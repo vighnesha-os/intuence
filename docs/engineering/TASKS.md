@@ -1194,7 +1194,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 237. **U1: the renderer in one shared crate at `ui/rendering/` (ADR-0021 G5; row A21-G5; item 446, part 6). Numbered by the coordinating session on 2026-12-02; lane A.**
     - **What:** `framekernel/src/raster.rs` moves whole into the crate, with its host tests and no second copy; the kernel depends on it.
 
-238. **A1: the program profile's writer and the first parser's side (item 447; ONBF errata EX2 and EX3, item 448). Numbered by the coordinating session on 2026-12-02; lane C, once the Founder session accepts the texts.**
+238. **A1: the program profile's writer and the first parser's side (items 447, 448 and 452; ONBF errata EX2 to EX7). Numbered by the coordinating session on 2026-12-02; lane C, once the Founder session accepts the texts.**
     - **What:** `onbf-pack` writes an EXE image; `onbf-format` takes role 6, the keys and the refusals, in one batch with TASKS item 241.
 
 239. **U2: the display capability and the device object (ADR-0021 G1 to G3; ADR-0005 Amendment 12). Numbered by the coordinating session on 2026-12-03; lane A.**
@@ -1204,7 +1204,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 240. **U3: the first frame drawn by a program (ADR-0021 G4). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 239.**
     - **What:** a carried program draws one frame through the shared renderer, and the boot proof reads it back from the screen.
 
-241. **The second parser's side of role 6, the program profile's keys and the refusals (ONBF errata EX2 and EX3). Numbered by the coordinating session on 2026-12-03; lane D, under the clean room, in one batch with TASKS item 238.**
+241. **The second parser's side of role 6, the program profile's keys and the refusals (ONBF errata EX2 to EX7). Numbered by the coordinating session on 2026-12-03; lane D, under the clean room, in one batch with TASKS item 238.**
 
 242. **Every processor stopped at every panic (CLAUDE.md §69; found by TASKS item 239's contract). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 239 and before 240, or inside 239 if it is no larger there.**
     - **Why:** a panic today halts only the processor that panicked (`docs/STATUS.md`). The others go on, and one of them can still write to a disk.

@@ -2480,3 +2480,31 @@ TASKS item 224's checks compare the project's code with the reference files that
 - **Part 3:** item 94 does not name that project, so reading its source would be an exception only you can make. It is put to you once, with its own list, when checks 1 to 5 are done.
 - **Read by:** the coordinating session found your first answer in the CTO session's transcript, and your second in the Founder session's.
 - **Where it is written:** this sheet, TASKS item 224's entry, and the requirements README's list of items without rows.
+
+### Three points the program format left open (item 452): decided by the Founder session under item 440, 2026-12-03
+
+Two sessions build two readers of the program format from the same text, and neither sees the other's code. Before either was built, the contract for TASKS item 241 found three points where ONBF errata EX2 and EX3 are silent, so that the two could have differed.
+
+| # | Question | Answer |
+|---|---|---|
+| 452, answered | (1) Which signature suite does role 6, `origin-boot-program`, require? (2) Is a program's `build_id` checked? (3) Which rules hold inside the map `stack`? | **Accept**, all three as recommended, part 1 with conditions. (1) OSS-1R, Ed25519 with ML-DSA-87, as the kernel's. (2) Yes, as a KRN's is. (3) The key registry's rules, which hold for every nested map unless its own text says otherwise. Decided by the Founder session under item 440 |
+
+- **Part 1's conditions:** the erratum says why the role goes with root, kernel and release keys; ADR-0001 has a dated note under Decision 3; no claim that the loader gets smaller; and controls for an image and for a trust-store entry with the other suite.
+- **Left for the next revision of CLAUDE.md, which you accept:** §59's sentence "Root, kernel and release keys use Ed25519 + ML-DSA-87" does not name this role. (§14 and §24 are on the same list: they do not yet name ADR-0017.)
+- **A fourth point needed no decision:** the checks on `toolchain` and `cet`, written for KRN, hold in an EXE, because K1 gives a key the same meaning in every profile (EX7).
+- **Where it is written:** this sheet; ONBF errata EX4 to EX7; the key registry's rule for nested maps; ADR-0001's note; cost row CL68; and the requirements README's list of items without rows.
+
+### The statement of authorship, signed and published (item 453): your answers, 2026-12-03
+
+The Founder session gave you the whole text of `docs/AUTHORSHIP.md`, drafted by AI sessions from this repository's records, and advised that a copyright lawyer could read it first.
+
+| # | Question | Answer |
+|---|---|---|
+| 453, answered | Publish the statement of how the project was written, signed by you? | **"Publish it"**, and, after the whole text, **"I read it, I sign"** |
+
+- **It is yours.** Nobody edits the text. A correction to it goes back to you.
+- **What it adds to the records:** the four logo and banner commits of 2026-11-28 were made with ChatGPT, and ChatGPT was used for some of the other 12 commits without an AI line. `docs/engineering/AUTHORSHIP_FACTS_2026-12-01.md` has a dated note.
+- **What it does not say** is in its own section of that name: that the code is proven original, that it is a legal opinion, or that it is complete.
+- **The six comparison reports it names** were signed by you the same day, in the coordinating session: "Read them, I sign" (TASKS item 224).
+- **Read by:** the coordinating session found both answers in the Founder session's transcript.
+- **Where it is written:** this sheet, and the requirements README's list of items without rows.

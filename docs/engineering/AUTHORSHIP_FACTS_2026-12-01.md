@@ -10,7 +10,7 @@
 
 **Corrected on 2026-12-03:** sections 3 and 4 were incomplete. See "Corrections" at the end.
 
-This is an engineering record of facts about who and what wrote this repository. It lists the weak points as they are. The statement on authorship is written from it, by someone else.
+This is an engineering record of facts about who and what wrote this repository. It lists the weak points as they are. The statement on authorship is written from it, by someone else: it is [`docs/AUTHORSHIP.md`](../AUTHORSHIP.md), signed by the owner on 2026-12-03.
 
 ## 1. Commits
 
@@ -33,6 +33,8 @@ This is an engineering record of facts about who and what wrote this repository.
 - 1 adds `CODE_OF_CONDUCT.md`, the Contributor Covenant 2.1 (owner item 372).
 
 For the last 15 I found no statement of who wrote them. I did not search every record.
+
+**Added on 2026-12-03, from the owner's signed statement ([`docs/AUTHORSHIP.md`](../AUTHORSHIP.md)):** the four logo and banner commits of 2026-11-28 were made with ChatGPT, and ChatGPT was used for some of the other 12 commits without an AI line (the rest of these 15, and the initial commit). The records do not show which of them.
 
 **The four commits with a `Signed-off-by` line:**
 
