@@ -18,7 +18,7 @@ use crate::{Result, collect_files};
 /// The files to copy from `root`, as paths from it: what Git tracks or would track (not ignored)
 /// in a checkout; in a copy that is not one, every file outside hidden directories and `target/`,
 /// and `.cargo/`'s. `who` names the caller in an error.
-fn listed(root: &Path, who: &str) -> Result<Vec<PathBuf>> {
+pub(crate) fn listed(root: &Path, who: &str) -> Result<Vec<PathBuf>> {
     let top = crate::documents::git(root, &["rev-parse", "--show-toplevel"])
         .map(|out| PathBuf::from(String::from_utf8_lossy(&out).trim()));
     let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
