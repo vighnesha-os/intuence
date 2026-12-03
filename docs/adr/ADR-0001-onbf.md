@@ -84,6 +84,8 @@ Executable and package formats are long-lived ABI commitments. Every binary a th
 
 **Migration consequences.** Suite IDs and the reserved 32-byte digest slot let a new suite (for example hash-based roots) be added without a new format major version. Old suites can be retired by signed policy.
 
+**Note (2026-12-03; item 452, accepted by the Founder session under item 440).** The role `origin-boot-program`, added by ONBF errata EX2 for the first signed program, uses Ed25519 with ML-DSA-87 too (errata EX4). It is in neither list above, because it did not exist then. It goes with root, kernel and release keys: its key is one of the system's own, and the boot loader trusts it as it trusts the kernel's.
+
 ## Decision 4: open publishing, in tiers
 
 **Decision.** Three tiers: Verified (free registration with identity checks), Notarized (Verified plus a notary counter-signature) and Unverified (self-generated key).
