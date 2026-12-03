@@ -182,6 +182,9 @@ pub mod rights {
     /// The rights of a new memory object (amendment C6): never `EXECUTE`, since an anonymous
     /// object is never executable; `WAIT`, `SIGNAL` and `MANAGE` do not apply.
     pub const MEMORY_OBJECT: u32 = READ | WRITE | MAP | DUPLICATE | TRANSFER;
+    /// The rights of a handle to the display (Amendment 12): it can be mapped, and neither
+    /// duplicated nor sent.
+    pub const DISPLAY: u32 = MAP;
     /// The rights of a new event (amendments C6 and F6).
     pub const EVENT: u32 = WAIT | SIGNAL | DUPLICATE | TRANSFER;
     /// The rights of a new port (amendments C6 and F6): no `WAIT`, since a port raises no
@@ -270,6 +273,8 @@ pub mod syscall {
     pub const PORT_CANCEL: u64 = 18;
     /// `clock_read(out_nanos)`: the monotonic clock (amendment F10).
     pub const CLOCK_READ: u64 = 19;
+    /// `display_info(display, out_info)`: a [`super::display_info`] (Amendment 12).
+    pub const DISPLAY_INFO: u64 = 20;
 }
 
 /// Bytes in a page: memory objects, mappings, offsets and fixed addresses are whole pages of
@@ -341,6 +346,44 @@ pub mod map_request {
     pub const LENGTH_AT: usize = 24;
     /// Byte offset of `address`.
     pub const ADDRESS_AT: usize = 32;
+}
+
+/// The structure `display_info` writes (Amendment 12; ADR-0021 G3), which begins with its own
+/// `u32 size`, set by the caller (P4).
+///
+/// ```text
+/// 0  u32 size     set by the caller: 32, or more
+/// 4  u32 width    pixels in a line
+/// 8  u32 height   lines
+/// 12 u32 stride   bytes from the start of one line to the start of the next
+/// 16 u32 format   a pixel_format, never 0
+/// 20 u32          zero
+/// 24 u64 length   bytes to map: the whole object, a multiple of PAGE_SIZE
+/// ```
+pub mod display_info {
+    /// Bytes of this version of the structure.
+    pub const SIZE: u32 = 32;
+    /// Byte offset of `size`.
+    pub const SIZE_AT: usize = 0;
+    /// Byte offset of `width`.
+    pub const WIDTH_AT: usize = 4;
+    /// Byte offset of `height`.
+    pub const HEIGHT_AT: usize = 8;
+    /// Byte offset of `stride`.
+    pub const STRIDE_AT: usize = 12;
+    /// Byte offset of `format`.
+    pub const FORMAT_AT: usize = 16;
+    /// Byte offset of `length`.
+    pub const LENGTH_AT: usize = 24;
+}
+
+/// How a pixel of the display lies in memory, named from its lowest address (ADR-0021 G3). The
+/// display ignores the fourth byte.
+pub mod pixel_format {
+    /// Blue, green, red, ignored.
+    pub const BGRX: u32 = 1;
+    /// Red, green, blue, ignored.
+    pub const RGBX: u32 = 2;
 }
 
 /// Limits (P8, P9).
@@ -912,6 +955,7 @@ mod tests {
             syscall::PORT_WAIT,
             syscall::PORT_CANCEL,
             syscall::CLOCK_READ,
+            syscall::DISPLAY_INFO,
         ];
         let mut sorted = n.to_vec();
         sorted.sort_unstable();
@@ -1008,6 +1052,20 @@ mod tests {
         assert_eq!(map_access::ALL, 0b111);
         assert_eq!(map_flags::ALL, 0b1);
         assert!(PAGE_SIZE.is_power_of_two());
+    }
+
+    #[test]
+    fn the_display_is_described_field_by_field_and_its_handle_only_maps() {
+        assert_eq!(rights::DISPLAY, rights::MAP);
+        assert_eq!(display_info::SIZE_AT, 0);
+        assert_eq!(display_info::WIDTH_AT, 4);
+        assert_eq!(display_info::HEIGHT_AT, 8);
+        assert_eq!(display_info::STRIDE_AT, 12);
+        assert_eq!(display_info::FORMAT_AT, 16);
+        // Four bytes of padding, then the `u64` at its alignment.
+        assert_eq!(display_info::LENGTH_AT, 24);
+        assert_eq!(display_info::SIZE as usize, display_info::LENGTH_AT + 8);
+        assert_eq!((pixel_format::BGRX, pixel_format::RGBX), (1, 2));
     }
 
     #[test]

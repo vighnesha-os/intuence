@@ -39,6 +39,7 @@ mod merge_rule;
 mod mnemonics;
 mod nversion;
 mod package;
+mod panic_boot;
 mod panic_counts;
 mod per_cpu;
 mod process_tree;
@@ -101,7 +102,7 @@ commands:
   boot-matrix boot-test with each IOMMU (Intel VT-d, AMD-Vi) and 1, 2 and 4 processors,
               one after another, then boot-x2apic, boot-bridge, boot-disk, boot-legacy-free,
               boot-random, boot-identity, boot-console, boot-large, boot-rented,
-              boot-bench and boot-stack-overflow
+              boot-bench, boot-stack-overflow and boot-panic
   boot-bridge boot-test with the NIC behind a PCIe root port (both IOMMUs): bus mastering is
               cleared on the bridge too and opened again above the device its driver attached
   boot-reserved  the kernel boot with firmware-reserved memory (RMRRs, IVMDs) a TEST ONLY UEFI
@@ -565,6 +566,9 @@ struct Scenario {
     /// How long the output is read on once every marker has appeared, so the check sees
     /// whatever followed: a halt that must say nothing more (TASKS item 112).
     quiet: Option<Duration>,
+    /// Where its kernel was built, if that is not the normal build and the monitor reads the kernel's
+    /// memory ([`read_stack_base`]), which that build's symbols find.
+    built: Option<PathBuf>,
 }
 
 /// A function that stages a scenario's files and returns its extra QEMU arguments.
@@ -829,7 +833,7 @@ fn nvme_queued_for(cpus: u32, pairs: u32) -> u32 {
 
 /// The per-CPU tables the kernel sizes at discovery, the framework's and the kernel crate's
 /// (ADR-0008 Amendment 1, D1; `per_cpu` checks that each is sized).
-const PER_CPU_TABLES: u32 = 31;
+const PER_CPU_TABLES: u32 = 32;
 
 /// The cores of each package of the 288-processor run (`ORIGIN_QEMU_TOPOLOGY=many`, outside the
 /// gate since decision item 294).
@@ -2662,6 +2666,7 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
     let target = machine.named(cpus.min(2) - 1);
     Scenario {
         quiet: None,
+        built: None,
         label: "kernel boot",
         // Developer mode off: the signed kernel of `boot_test`, against the test key.
         loader: Loader::Verifying,
@@ -2886,7 +2891,7 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             // `origin.core` into its one set of frames, before any process exists (task S4-2;
             // ADR-0011 L2).
             "origin-kernel: origin.core: ".into(),
-            " bytes of code, the stubs of 20 calls and nothing else, written once into 1 frames and read back as written, the rest of each page the linker's int3; every process pinned per call maps them read-execute (free frames fell by ".into(),
+            " bytes of code, the stubs of 21 calls and nothing else, written once into 1 frames and read back as written, the rest of each page the linker's int3; every process pinned per call maps them read-execute (free frames fell by ".into(),
             // The kernel's root, sized once before the first process (ADR-0005 G5; task S4-3).
             "origin-kernel: kernel bound: the root holds ".into(),
             " KiB of free frames less a reserve of ".into(),
@@ -3061,6 +3066,8 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
                 "origin-kernel: scheduler: classes: needs two processors taking part (1): not run".into(),
             ]
         })
+        // "display" (Withdraw; ADR-0021 G1 to G3; TASKS item 239).
+        .chain(display_markers(cpus > 1))
         .chain([
             // ADR-0017 Z3: the scheduler noted each change of process, with one barrier for
             // each where the processor has IBPB and none where it has not.
@@ -4101,6 +4108,7 @@ fn boot_failures() -> Vec<&'static str> {
         ": entry flags failed",
         ": directory failed",
         ": memory failed",
+        ": display failed",
         ": events and ports failed",
         ": user clock failed",
         ": kernel bound failed",
@@ -4340,8 +4348,9 @@ fn elf_symbol(elf: &[u8], part: &str) -> Option<u64> {
 /// Reads the base this boot placed the kernel stacks' region at, out of the halted kernel's
 /// memory through QEMU's monitor, which the scenario has switched to (A6.4). The word is the
 /// framework's `STACK_REGION_BASE`: the kernel's physical base, from its boot line, plus the
-/// symbol's RVA in the kernel ELF. `rx` brings QEMU's output. Only a base a draw can give is
-/// accepted: 2 MiB-aligned, the whole region in its window, and not the fixed base.
+/// symbol's RVA in the ELF of the kernel that booted, built under `built`. `rx` brings QEMU's
+/// output. Only a base a draw can give is accepted: 2 MiB-aligned, the whole region in its window,
+/// and not the fixed base.
 ///
 /// The one exception is a boot whose kernel said, in [`STACK_FIXED_LINE`], that the loader
 /// handed over no random value: its word must be the fixed base and nothing else, and the
@@ -4351,9 +4360,10 @@ fn read_stack_base(
     monitor: &mut ChildStdin,
     rx: &mpsc::Receiver<Vec<u8>>,
     serial: &str,
+    built: &Path,
 ) -> Result<Option<u64>> {
     use framekernel::paging::layout::{STACK_REGION, is_stack_region_base};
-    let path = target_dir()
+    let path = built
         .join(KERNEL_TARGET)
         .join("release")
         .join(KERNEL_PACKAGE);
@@ -4560,11 +4570,36 @@ fn check_screen(done: &Completed) -> Result {
     check_screen_text(image, &done.serial)
 }
 
-/// The check itself: `image` against everything the log says the console printed.
-fn check_screen_text(image: &screen::Image, serial: &str) -> Result {
-    let start = serial
+/// The end of the line the console begins the screen again with, once it has it back from the
+/// process it was lent to (`display::take_back`; TASKS item 239).
+const SCREEN_AGAIN: &str = "the console has the screen again";
+/// The start of the line a report begins the screen again with, when it took it from a holder
+/// (`last_report::begin`).
+const SCREEN_SEIZED: &str = "origin-kernel: display: taken from its holder for this report; ";
+
+/// Where in the log the text on the screen begins: at the last line the screen was started with.
+/// That is the console's first on the framebuffer, unless the display was lent since.
+fn screen_start(serial: &str) -> Result<usize> {
+    let first = serial
         .find("origin-kernel: console: framebuffer")
         .ok_or("the serial log has no framebuffer console line")?;
+    let mut at = 0;
+    let mut start = first;
+    for line in serial.split_inclusive('\n') {
+        if at > first
+            && line.starts_with("origin-kernel: display: ")
+            && (line.contains(SCREEN_AGAIN) || line.starts_with(SCREEN_SEIZED))
+        {
+            start = at;
+        }
+        at += line.len();
+    }
+    Ok(start)
+}
+
+/// The check itself: `image` against everything the log says the console printed on this screen.
+fn check_screen_text(image: &screen::Image, serial: &str) -> Result {
+    let start = screen_start(serial)?;
     let text = serial.get(start..).ok_or("serial log out of bounds")?;
     // The markers can be seen a moment before the serial port's last newline arrives; the
     // whole last line is on the screen by then or very soon after ([`settled_screen`]).
@@ -4598,6 +4633,7 @@ fn developer_scenario() -> Scenario {
     use origin_version::{BUILD, PRODUCT, VERSION};
     Scenario {
         quiet: None,
+        built: None,
         label: "developer mode unsigned kernel",
         loader: Loader::Developer,
         markers: vec![
@@ -4629,6 +4665,7 @@ fn refusal_scenario(
     markers.extend(details.iter().map(|d| (*d).to_string()));
     Scenario {
         quiet: None,
+        built: None,
         label,
         loader,
         markers,
@@ -4878,7 +4915,7 @@ fn core_pin_markers() -> Vec<String> {
     vec![
         "origin-kernel: core: the binding: before its thread starts, each of pin_program's ".into(),
         " import slots holds the address of its export in its own origin.core, on a page it cannot write: true; and each of first_program's ".into(),
-        "origin-kernel: core: a Rust program made every one of origin.kernel's 20 calls through origin.core: 20 calls of its script, each reported through debug_report, each with the status it must give, then thread_exit: true".into(),
+        "origin-kernel: core: a Rust program made every one of origin.kernel's 21 calls through origin.core: 21 calls of its script, each reported through debug_report, each with the status it must give, then thread_exit: true".into(),
         "origin-kernel: core: the hostile scripts of \"IPC and handles\", made through the stubs, gave call for call the statuses they give directly, and each process exited by itself: ".into(),
         " IPC calls (the one call number no method has is left out: no stub can ask it): true; 49 memory calls: true".into(),
         "origin-kernel: core: one call through origin.core, as it is pinned: ".into(),
@@ -4979,12 +5016,48 @@ fn memory_markers() -> Vec<String> {
     ]
 }
 
+/// The display proof (ADR-0021 G1 to G3; ADR-0005 Amendment 12; TASKS item 239;
+/// `ipc_proof::prove_display`): each holder's facts, and before them the console's own line each
+/// time it has the screen again, whatever way the display came back.
+fn display_markers(elsewhere: bool) -> Vec<String> {
+    let back = |how: &str| format!("{how}; {SCREEN_AGAIN}");
+    vec![
+        "origin-kernel: display: a holder has the screen, and this line is on the UART alone".into(),
+        "origin-kernel: display: process ".into(),
+        back(" closed its handle"),
+        format!(
+            "origin-kernel: display: lent as {} pages, read and write; display_info told its holder 1280 by 800 pixels, 5120 bytes a line, blue first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: true; its mapping is uncached and no page of it can be executed: true; what it wrote is in each of those words, after a line the kernel printed meanwhile: true; it was charged no memory: true",
+            1280 * 800 * 4 / 4096,
+            1280 * 800
+        ),
+        "origin-kernel: display: while it was lent another process was refused it: true; a process without the handle could neither map nor close it: true".into(),
+        "origin-kernel: display: its holder closed the handle, and the console had the screen with no page of it left mapped: true; its next read faulted: true".into(),
+        "origin-kernel: display: 4000 KiB handed over, cleared, in ".into(),
+        back(" ended"),
+        "origin-kernel: display: a second holder read zero, nothing of the first's: true; it jumped into its mapping and the fetch faulted: true; it ended with the display mapped, and the console had the screen by its TERMINATED: true".into(),
+        "origin-kernel: display: a process that has ended is not lent it, and the console keeps the screen: true".into(),
+        back(" closed its handle"),
+        "origin-kernel: display: a holder unmapped it, mapped an object of its own in its place and closed its handle: the object stayed: true; the console had the screen: true".into(),
+        back(" was told to give it back"),
+        back(" ended"),
+        "origin-kernel: display: the kernel took it from a holder that waited, with no page of it left mapped: true; and lent it to another: the first one's handle mapped nothing, still described it and was closed: true; the second kept the display: true; it was abandoned before it ran, and the console had the screen: true".into(),
+        back(" was told to give it back"),
+        format!(
+            "origin-kernel: display: a third holder drew without pause{}: true; the kernel took the display from it, in ",
+            if elsewhere { " on another processor" } else { "" }
+        ),
+        " us with the console's line: true; its next write faulted: true".into(),
+        "origin-kernel: display: every process and object of the proof is gone: heap ".into(),
+    ]
+}
+
 /// The tampered path: one byte of a SEGMENT changed on disk. The loader must refuse it, and
 /// the kernel must never run. Unsigned, under the developer-mode loader: developer mode
 /// still verifies what it can.
 fn tamper_scenario() -> Scenario {
     Scenario {
         quiet: None,
+        built: None,
         label: "tampered kernel",
         loader: Loader::Developer,
         markers: vec![
@@ -5219,6 +5292,7 @@ fn main() -> ExitCode {
         ["boot-stack-overflow"] => {
             in_turn_with_settings("boot-stack-overflow", stack_overflow::boot)
         }
+        ["boot-panic"] => in_turn_with_settings("boot-panic", panic_boot::boot),
         ["package"] => in_turn("package", package::run),
         ["run"] => in_turn_with_settings("run", run),
         ["loom"] => in_turn("loom", loom::run),
@@ -5277,12 +5351,12 @@ fn entry_settings(command: &str, settings: Settings) -> Result<Settings> {
     Ok(settings)
 }
 
-/// `boot-matrix` and its fifteen scenario commands: each sets every machine's topology, bridge,
+/// `boot-matrix` and its sixteen scenario commands: each sets every machine's topology, bridge,
 /// reserved memory, ACPI tables, RAM and table shapes itself (the coordinating session's ruling R5
 /// of 2026-11-19; TASKS item 83). The list is of names, so a new scenario command of
 /// `boot-matrix`'s belongs here, by hand; the host test
-/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these sixteen.
-const SETS_ITS_MACHINES: [&str; 16] = [
+/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these seventeen.
+const SETS_ITS_MACHINES: [&str; 17] = [
     "boot-matrix",
     "boot-x2apic",
     "boot-bridge",
@@ -5300,6 +5374,8 @@ const SETS_ITS_MACHINES: [&str; 16] = [
     "boot-rented",
     // TASKS item 163: its two plain machines.
     "boot-stack-overflow",
+    // TASKS item 239: the same two.
+    "boot-panic",
 ];
 
 /// One machine `boot-matrix` or one of its scenario commands boots `boot-test` on: the line said
@@ -5390,6 +5466,8 @@ fn boot_matrix(base: &Settings) -> Result {
     bench::boot(base)?;
     // TASKS item 163: a kernel stack overflowed on purpose, on 4 processors and on 1.
     stack_overflow::boot(base)?;
+    // TASKS items 239 and 242: a panic while other processors go on, on 4 processors, on 3 and on 1.
+    panic_boot::boot(base)?;
     // ADR-0008 D7 as decision item 294 has it: the large sparse machine of 67 processors, and
     // the discovery machine. The 288-processor run (`boot-many`) is outside the gate: on the
     // development Mac QEMU disturbs the guest's timing at 288 processors before any AP starts.
@@ -5416,7 +5494,7 @@ fn boot_matrix(base: &Settings) -> Result {
         );
     }
     println!(
-        "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes, the two stack-overflow boots{})",
+        "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes, the two stack-overflow boots, the panic boots{})",
         if any_count {
             "1, 2, 3, 4 and 65"
         } else {
@@ -5667,6 +5745,7 @@ fn console_scenario(
 ) -> Scenario {
     Scenario {
         quiet: None,
+        built: None,
         label,
         loader: Loader::Verifying,
         markers,
@@ -5963,6 +6042,8 @@ fn console_scenarios() -> Vec<Scenario> {
                 "origin-boot: no Graphics Output Protocol",
                 "origin-kernel: console: the loader found no framebuffer; output goes to the UART only",
                 &format!("origin-kernel: console: {NO_SPCR}"),
+                // TASKS item 239: nothing to lend, and said so, with no proof claimed.
+                "origin-kernel: display: not supported: the console has no screen; it is lent to nobody, and there is nothing to prove",
             ]),
             Some(|_| Ok(vec!["-vga".into(), "none".into()])),
             None,
@@ -8893,7 +8974,8 @@ fn run_scenario(
         && text.contains(STACK_PROOF_LINE)
         && let Some(monitor) = stdin.as_mut()
     {
-        verdict = read_stack_base(monitor, &rx, &text)
+        let built = scenario.built.clone().unwrap_or_else(target_dir);
+        verdict = read_stack_base(monitor, &rx, &text, &built)
             .and_then(|base| base.map_or(Ok(()), |base| record_stack_base(scenario.label, base)))
             .map_err(|e| format!("the kernel stacks' region's base: {e}"));
     }
@@ -9556,6 +9638,55 @@ mod memory_figure_tests {
         assert!(e.contains("does not give its figure"), "{e}");
         let e = memory_figures("", 8192, 0).unwrap_err();
         assert!(e.starts_with("no line starting"), "{e}");
+    }
+}
+
+/// Where the text on the screen begins (TASKS item 239).
+#[cfg(test)]
+mod screen_start_tests {
+    use super::{SCREEN_AGAIN, SCREEN_SEIZED, screen_start};
+
+    const FIRST: &str = "origin-kernel: console: framebuffer 1280x800 at 4 bytes a pixel\n";
+
+    /// The text of `log` from where the screen begins.
+    fn shown(log: &str) -> &str {
+        &log[screen_start(log).unwrap()..]
+    }
+
+    #[test]
+    fn a_screen_never_lent_begins_with_the_console_s_own_line() {
+        let log = format!("origin-boot: before\n{FIRST}origin-kernel: a\norigin-kernel: b\n");
+        assert!(shown(&log).starts_with(FIRST));
+    }
+
+    #[test]
+    fn it_begins_again_at_the_last_line_that_took_it_back() {
+        let back = |who: &str| format!("origin-kernel: display: process {who}; {SCREEN_AGAIN}\n");
+        let log = format!("{FIRST}a\n{}b\n{}c\n", back("7 ended"), back("9 ended"));
+        assert_eq!(shown(&log), format!("{}c\n", back("9 ended")));
+        // After a processor that did not answer: what was said meanwhile is not on the screen, and
+        // the line that it is over begins it.
+        let waits = "origin-kernel: display: process 9 ended, but CPU 2 did not answer\n";
+        let over = format!("origin-kernel: display: none can reach it any more; {SCREEN_AGAIN}\n");
+        let log = format!("{FIRST}a\n{waits}b\n{over}c\n");
+        assert_eq!(shown(&log), format!("{over}c\n"));
+    }
+
+    #[test]
+    fn it_begins_again_at_the_line_of_a_report_that_took_it() {
+        let seized = format!("{SCREEN_SEIZED}3 other processors stopped\n");
+        let log = format!("{FIRST}a\n{seized}origin-kernel: panic: x\n");
+        assert_eq!(shown(&log), format!("{seized}origin-kernel: panic: x\n"));
+    }
+
+    /// Only the kernel's own lines about the display count, and only whole ones.
+    #[test]
+    fn another_line_with_the_same_words_does_not_begin_it() {
+        let log = format!("{FIRST}a proof says: {SCREEN_AGAIN}\nx {SCREEN_SEIZED}\n");
+        assert!(shown(&log).starts_with(FIRST));
+        let before = format!("origin-kernel: display: early; {SCREEN_AGAIN}\n{FIRST}a\n");
+        assert!(shown(&before).starts_with(FIRST));
+        assert!(screen_start("origin-kernel: no screen\n").is_err());
     }
 }
 

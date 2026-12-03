@@ -57,6 +57,7 @@ pub mod reserved;
 pub mod speculation;
 pub mod stackpaint;
 pub mod stalls;
+pub mod stop;
 pub mod tablebound;
 pub mod told;
 pub mod topology;
@@ -72,6 +73,8 @@ mod testing;
 pub mod bench;
 #[cfg(target_os = "none")]
 pub mod cpu;
+#[cfg(target_os = "none")]
+pub mod display;
 #[cfg(target_os = "none")]
 pub mod dma;
 #[cfg(target_os = "none")]

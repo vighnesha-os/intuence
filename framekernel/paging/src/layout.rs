@@ -255,6 +255,85 @@ pub fn framebuffer_mapping(framebuffer: &Framebuffer) -> Option<FramebufferMappi
     })
 }
 
+/// How a pixel's bytes lie in memory, in the two layouts a display can be lent in (ADR-0021 G3).
+/// The fourth byte is the display's to ignore.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PixelOrder {
+    /// Blue, green, red, reserved: the renderer's `0xXXRRGGBB` as it stands.
+    Bgrx,
+    /// Red, green, blue, reserved: the writer swaps red and blue.
+    Rgbx,
+}
+
+/// What of a framebuffer can be lent to a process ([`lendable`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lendable {
+    /// Physical address of the first pixel and of the first page: the same.
+    pub phys: u64,
+    /// Where the kernel's own tables map that page.
+    pub virt: u64,
+    /// Bytes: the visible ones, rounded up to whole pages.
+    pub bytes: u64,
+    /// Pixels in a line.
+    pub width: u32,
+    /// Lines.
+    pub height: u32,
+    /// Bytes from the start of one line to the start of the next.
+    pub stride: u32,
+    /// The order of a pixel's bytes.
+    pub order: PixelOrder,
+}
+
+/// Why a framebuffer cannot be lent. The console may draw on it all the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotLendable {
+    /// There is none, or it is not one the kernel can map ([`framebuffer_mapping`]).
+    Unusable,
+    /// Its pixels are in neither of the two layouts ([`PixelOrder`]).
+    Format,
+    /// It does not start at a page: what shares its first page was never reported as its own.
+    Unaligned,
+    /// Its last page reaches past what the firmware says belongs to it.
+    Tail,
+}
+
+/// What of `framebuffer` can be lent (ADR-0021 G1 (d), G3; ADR-0005 Amendment 12): the visible
+/// bytes rounded up to whole pages, if every byte of those pages lies in the memory the firmware
+/// reported (`size`). Only the framework lends it, and it checks the memory map too: none of
+/// these pages may be RAM.
+///
+/// # Errors
+///
+/// [`NotLendable`], in its order.
+pub fn lendable(framebuffer: &Framebuffer) -> Result<Lendable, NotLendable> {
+    let mapping = framebuffer_mapping(framebuffer).ok_or(NotLendable::Unusable)?;
+    let masks = (
+        framebuffer.red_mask,
+        framebuffer.green_mask,
+        framebuffer.blue_mask,
+    );
+    let order = match masks {
+        (0x00FF_0000, 0x0000_FF00, 0x0000_00FF) => PixelOrder::Bgrx,
+        (0x0000_00FF, 0x0000_FF00, 0x00FF_0000) => PixelOrder::Rgbx,
+        _ => return Err(NotLendable::Format),
+    };
+    if mapping.phys != framebuffer.base {
+        return Err(NotLendable::Unaligned);
+    }
+    if mapping.bytes > framebuffer.size {
+        return Err(NotLendable::Tail);
+    }
+    Ok(Lendable {
+        phys: mapping.phys,
+        virt: mapping.virt,
+        bytes: mapping.bytes,
+        width: framebuffer.width,
+        height: framebuffer.height,
+        stride: framebuffer.stride,
+        order,
+    })
+}
+
 /// Where the loader put things.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Placement {
@@ -1011,5 +1090,118 @@ mod tests {
             stack_region_tables(STACK_REGION_RESERVE),
             (1 << 19) + 1024 + 1
         );
+    }
+
+    /// A framebuffer of `width` by `height` in the renderer's own layout, at a page, whose
+    /// firmware reports exactly its visible bytes and `more`.
+    fn lent(width: u32, height: u32, more: u64) -> Framebuffer {
+        let visible = u64::from(width) * 4 * u64::from(height);
+        Framebuffer {
+            base: 0x8000_0000,
+            size: visible + more,
+            virtual_base: 0,
+            width,
+            height,
+            stride: width * 4,
+            red_mask: 0x00FF_0000,
+            green_mask: 0x0000_FF00,
+            blue_mask: 0x0000_00FF,
+        }
+    }
+
+    /// A framebuffer of whole pages is lent as it is, in either layout (ADR-0021 G3).
+    #[test]
+    fn a_display_of_whole_pages_is_lent_in_two_layouts() {
+        // 1280 by 800 is exactly 1000 pages.
+        let fb = lent(1280, 800, 0);
+        let got = lendable(&fb).unwrap();
+        assert_eq!((got.phys, got.bytes), (fb.base, 1000 * PAGE));
+        assert_eq!((got.width, got.height, got.stride), (1280, 800, 5120));
+        assert_eq!(got.order, PixelOrder::Bgrx);
+        assert_eq!(got.virt, framebuffer_mapping(&fb).unwrap().first_pixel);
+        let swapped = Framebuffer {
+            red_mask: fb.blue_mask,
+            blue_mask: fb.red_mask,
+            ..fb
+        };
+        assert_eq!(lendable(&swapped).unwrap().order, PixelOrder::Rgbx);
+    }
+
+    /// The rest of the last page is lent only if the firmware says it is the display's (G1 (d)).
+    #[test]
+    fn a_part_page_at_the_end_is_lent_only_inside_the_reported_size() {
+        // 800 by 600 is 468.75 pages: 1024 bytes of the last page are past the visible ones.
+        let visible = 800 * 4 * 600;
+        assert_eq!(visible % PAGE, PAGE - 1024);
+        for more in [0, 1, 1023] {
+            assert_eq!(
+                lendable(&lent(800, 600, more)),
+                Err(NotLendable::Tail),
+                "{more}"
+            );
+        }
+        for more in [1024, 1025, 1 << 20] {
+            let got = lendable(&lent(800, 600, more)).unwrap();
+            assert_eq!(got.bytes, 469 * PAGE, "{more}");
+        }
+    }
+
+    /// A line may be longer than what it shows. What a program is told then still holds (the
+    /// interface's `display_info`): a line has room for its pixels, and the lines for the object.
+    #[test]
+    fn a_line_longer_than_its_pixels_is_lent_whole() {
+        for (width, height, stride) in [(1366, 768, 5504), (800, 600, 8192), (1, 1, 4)] {
+            let fb = Framebuffer {
+                size: 1 << 30,
+                stride,
+                ..lent(width, height, 0)
+            };
+            let got = lendable(&fb).unwrap();
+            assert_eq!((got.width, got.height, got.stride), (width, height, stride));
+            assert!(u64::from(got.stride) >= 4 * u64::from(got.width));
+            assert!(u64::from(got.stride) * u64::from(got.height) <= got.bytes);
+            assert_eq!(got.bytes % PAGE, 0);
+        }
+    }
+
+    /// What came before the first pixel in its page was never reported, so it is never lent.
+    #[test]
+    fn a_display_that_starts_inside_a_page_is_not_lent() {
+        for offset in [4, 2048, PAGE - 4] {
+            let fb = Framebuffer {
+                base: 0x8000_0000 + offset,
+                ..lent(1280, 800, 1 << 20)
+            };
+            // The console can still draw on it.
+            assert!(framebuffer_mapping(&fb).is_some());
+            assert_eq!(lendable(&fb), Err(NotLendable::Unaligned), "{offset}");
+        }
+    }
+
+    /// Any other layout, and a framebuffer the kernel cannot map, is not lent.
+    #[test]
+    fn another_layout_or_no_framebuffer_is_not_lent() {
+        let fb = lent(1280, 800, 0);
+        // Ten bits a channel, and eight at other places: the console draws both.
+        for (red_mask, green_mask, blue_mask) in [
+            (0x3FF0_0000, 0x000F_FC00, 0x0000_03FF),
+            (0xFF00_0000, 0x00FF_0000, 0x0000_FF00),
+            (0x0000_FF00, 0x00FF_0000, 0x0000_00FF),
+        ] {
+            let other = Framebuffer {
+                red_mask,
+                green_mask,
+                blue_mask,
+                ..fb
+            };
+            assert!(framebuffer_mapping(&other).is_some());
+            assert_eq!(lendable(&other), Err(NotLendable::Format));
+        }
+        assert_eq!(lendable(&Framebuffer::NONE), Err(NotLendable::Unusable));
+        let short = Framebuffer {
+            size: fb.size - 1,
+            ..fb
+        };
+        assert_eq!(lendable(&short), Err(NotLendable::Unusable));
     }
 }

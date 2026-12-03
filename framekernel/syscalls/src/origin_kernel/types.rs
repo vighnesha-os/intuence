@@ -14,7 +14,7 @@
 use super::super::oidl_rt as rt;
 
 /// This library's version: `(major, minor)` (§9).
-pub const VERSION: (u16, u16) = (0, 7);
+pub const VERSION: (u16, u16) = (0, 8);
 
 /// The rights of a new channel end: everything that applies to a channel (ADR-0005 P2, P8,
 /// amendment A1).
@@ -30,6 +30,12 @@ pub const THREAD_RIGHTS: Rights = match Rights::from_bits(0x170) { Some(value) =
 /// The rights of a new memory object (ADR-0005 C6): never execute, since an anonymous object
 /// is never executable.
 pub const MEMORY_OBJECT_RIGHTS: Rights = match Rights::from_bits(0x37) { Some(value) => value, None => Rights::NONE };
+
+/// The rights of a handle to the display (ADR-0021 G1; ADR-0005 Amendment 12): it can be mapped,
+/// as memory_map says, and neither duplicated nor sent. The kernel makes every such handle; no call
+/// makes one. At most one of them maps anything at a time: one whose display the kernel took back maps
+/// nothing more, and stays until it is closed.
+pub const DISPLAY_RIGHTS: Rights = match Rights::from_bits(0x4) { Some(value) => value, None => Rights::NONE };
 
 /// The rights of a new event (ADR-0005 C6; Amendment 7, F6).
 pub const EVENT_RIGHTS: Rights = match Rights::from_bits(0xf0) { Some(value) => value, None => Rights::NONE };
@@ -281,6 +287,67 @@ impl StartRole {
 impl rt::Fixed for StartRole {
     const SIZE: usize = 4;
     const FILLER: Self = Self::Bootstrap;
+    fn read(bytes: &[u8], minor: u16) -> Result<Self, rt::WireError> {
+        let raw = <u32 as rt::Fixed>::read(bytes, minor)?;
+        let value = Self::from_raw(raw).ok_or(rt::WireError::Enum)?;
+        if minor < value.since_minor() {
+            return Err(rt::WireError::Enum);
+        }
+        Ok(value)
+    }
+    fn write(self, out: &mut [u8]) -> Result<(), rt::WireError> {
+        rt::Fixed::write(self.raw(), out)
+    }
+}
+
+/// How one pixel of the display lies in memory: four bytes, named from the lowest address
+/// (ADR-0021 G3). The display ignores the fourth. 0 is never a format, so a zeroed buffer names
+/// none. A new format is a new minor of origin.kernel: a program treats a value it does not know as
+/// a display that is not supported.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+#[non_exhaustive]
+pub enum PixelFormat {
+    /// Blue, green, red, ignored: 0xXXRRGGBB, read as one little-endian word.
+    Bgrx = 1,
+    /// Red, green, blue, ignored: 0xXXBBGGRR, read as one little-endian word.
+    Rgbx = 2,
+}
+
+impl PixelFormat {
+    /// Every member, in declaration order.
+    pub const ALL: [Self; 2] = [Self::Bgrx, Self::Rgbx];
+
+    /// The value on the wire or in a register.
+    pub const fn raw(self) -> u32 {
+        self as u32
+    }
+
+    /// The member with this value, if there is one.
+    pub fn from_raw(raw: u32) -> Option<Self> {
+        Self::ALL.iter().copied().find(|e| e.raw() == raw)
+    }
+
+    /// This value's name in the C ABI.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Bgrx => "BGRX",
+            Self::Rgbx => "RGBX",
+        }
+    }
+
+    /// The first minor it is valid at.
+    const fn since_minor(self) -> u16 {
+        match self {
+            Self::Bgrx => 8,
+            Self::Rgbx => 8,
+        }
+    }
+}
+
+impl rt::Fixed for PixelFormat {
+    const SIZE: usize = 4;
+    const FILLER: Self = Self::Bgrx;
     fn read(bytes: &[u8], minor: u16) -> Result<Self, rt::WireError> {
         let raw = <u32 as rt::Fixed>::read(bytes, minor)?;
         let value = Self::from_raw(raw).ok_or(rt::WireError::Enum)?;
@@ -1070,6 +1137,101 @@ impl MapRequest {
         }
         if u64::from(limit) >= 40 && let Some(value) = self.address {
             rt::put_field(out, 32, value)?;
+        }
+        Ok(())
+    }
+}
+
+/// The display, as display_info reports it (ADR-0021 G3). The first pixel is at offset 0 of the
+/// mapping, and the first pixel of line n at n times stride. stride is at least four times width, and
+/// stride times height at most length. What lies past a line's last pixel, and past the last line, is
+/// mapped and not shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DisplayInfo {
+    /// Pixels in a line.
+    pub width: Option<u32>,
+    /// Lines.
+    pub height: Option<u32>,
+    /// Bytes from the start of one line to the start of the next.
+    pub stride: Option<u32>,
+    /// How a pixel lies in memory.
+    pub format: Option<PixelFormat>,
+    /// Bytes to map: the whole object, a multiple of page_size.
+    pub length: Option<u64>,
+}
+
+impl DisplayInfo {
+    /// Bytes of the newest version of this structure.
+    pub const SIZE: u32 = 32;
+    /// Bytes of the oldest version.
+    pub const BASE_SIZE: u32 = 32;
+    /// The size of each version, ascending.
+    pub const SIZES: [u32; 1] = [32];
+    /// Byte offset of `size`.
+    pub const SIZE_AT: usize = 0;
+    /// Byte offset of `width`.
+    pub const WIDTH_AT: usize = 4;
+    /// Byte offset of `height`.
+    pub const HEIGHT_AT: usize = 8;
+    /// Byte offset of `stride`.
+    pub const STRIDE_AT: usize = 12;
+    /// Byte offset of `format`.
+    pub const FORMAT_AT: usize = 16;
+    /// Byte offset of `length`.
+    pub const LENGTH_AT: usize = 24;
+
+    /// Whether the caller's `size` is valid for this structure as a parameter (§5.3).
+    pub fn accepts_param_size(size: u32) -> bool {
+        Self::SIZES.contains(&size)
+    }
+
+    /// Whether the caller's `size` is valid for this structure as a result (§5.3).
+    pub const fn accepts_result_size(size: u32) -> bool {
+        size >= Self::BASE_SIZE
+    }
+
+    /// How many bytes of this structure the server may write, given the caller's `size`.
+    pub const fn writable(size: u32) -> u32 {
+        if size < Self::SIZE { size } else { Self::SIZE }
+    }
+
+    /// Decodes the fields present in `size` bytes; `size` is already checked.
+    pub fn decode(oidl_bytes: &[u8], oidl_size: u32, oidl_minor: u16) -> Result<Self, rt::WireError> {
+        let oidl_len = usize::try_from(oidl_size).map_err(|_| rt::WireError::Size)?;
+        if oidl_bytes.len() < oidl_len || oidl_size < Self::BASE_SIZE {
+            return Err(rt::WireError::Size);
+        }
+        let width = if oidl_size >= 32 { Some(rt::field::<u32>(oidl_bytes, 4, oidl_minor)?) } else { None };
+        let height = if oidl_size >= 32 { Some(rt::field::<u32>(oidl_bytes, 8, oidl_minor)?) } else { None };
+        let stride = if oidl_size >= 32 { Some(rt::field::<u32>(oidl_bytes, 12, oidl_minor)?) } else { None };
+        let format = if oidl_size >= 32 { Some(rt::field::<PixelFormat>(oidl_bytes, 16, oidl_minor)?) } else { None };
+        rt::check_zero(oidl_bytes, 20, 4)?;
+        let length = if oidl_size >= 32 { Some(rt::field::<u64>(oidl_bytes, 24, oidl_minor)?) } else { None };
+        Ok(Self { width, height, stride, format, length })
+    }
+
+    /// Writes the fields that fit in `limit` bytes into `out`, leaving `size` alone.
+    pub fn encode_fields(&self, out: &mut [u8], limit: u32) -> Result<(), rt::WireError> {
+        if out.len() < usize::try_from(Self::SIZE).unwrap_or(usize::MAX) {
+            return Err(rt::WireError::Size);
+        }
+        if u64::from(limit) >= 24 {
+            rt::zero_fill(out, 20, 4)?;
+        }
+        if u64::from(limit) >= 8 && let Some(value) = self.width {
+            rt::put_field(out, 4, value)?;
+        }
+        if u64::from(limit) >= 12 && let Some(value) = self.height {
+            rt::put_field(out, 8, value)?;
+        }
+        if u64::from(limit) >= 16 && let Some(value) = self.stride {
+            rt::put_field(out, 12, value)?;
+        }
+        if u64::from(limit) >= 20 && let Some(value) = self.format {
+            rt::put_field(out, 16, value)?;
+        }
+        if u64::from(limit) >= 32 && let Some(value) = self.length {
+            rt::put_field(out, 24, value)?;
         }
         Ok(())
     }

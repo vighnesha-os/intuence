@@ -10,7 +10,6 @@
 
 use core::fmt::Write;
 use core::panic::PanicInfo;
-use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::bootproof::{Proof, Tally};
 use origin_boot_info::{BootInfo, SEGMENT_EXECUTE, SEGMENT_WRITE};
@@ -27,9 +26,6 @@ use crate::{
 
 /// I/O port base of COM1 on PC-compatible platforms.
 pub(crate) const COM1_BASE: u16 = 0x3F8;
-
-/// Set by the first panic. A panic while reporting a panic only halts.
-static PANICKING: AtomicBool = AtomicBool::new(false);
 
 /// The kernel's Rust entry: `_start` jumps here with RBP zero, the stack aligned, and the
 /// loader's boot-info pointer as the [`Entry`] in RDI.
@@ -457,6 +453,10 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         // a thread on the last one overflows its stack. It never returns.
         #[cfg(origin_stack_overflow)]
         crate::stack_overflow::run(&mut com1, &online, tsc_hz);
+        // TASKS items 239 and 242, the panic-boot build only: programs and threads that go on without
+        // pause, and this processor panics.
+        #[cfg(origin_panic_boot)]
+        crate::panic_boot::run(&mut com1, &online, tsc_hz);
         // ADR-0017 Z3, after the proofs above have run several processes in ring 3.
         proofs.record(Proof::Ibpb, prove_ibpb(flow, &mut com1, online.cpus()));
         // The example programs of `sdk/examples/` (TASKS item 256), as a developer reads them.
@@ -2336,25 +2336,34 @@ fn prove_nmi_ist(
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
-    if !PANICKING.swap(true, Ordering::AcqRel) {
-        // The urgent console never waits long for its lock, so a panic inside the console
-        // still reports; before `console::init` it programs COM1 itself.
-        let mut out = console::Console::urgent();
-        let _ = report::write_panic(&mut out, info);
-        let mut frames = [0u64; 16];
-        let n = cpu::capture_backtrace(&mut frames);
-        // As image offsets, which are what a symbol table needs; the base is never printed, in
-        // any mode (ADR-0004 Amendment 2, A6.2).
-        let _ = write!(out, "origin-kernel: backtrace:");
-        for (i, &addr) in frames.iter().take(n).enumerate() {
-            let _ = write!(
-                out,
-                "{} {}",
-                if i == 0 { "" } else { "," },
-                crate::phys::told(addr)
-            );
-        }
-        let _ = writeln!(out);
+    // Nothing else runs on this processor from here to the halt, and nothing on any other: what is
+    // printed below is the last thing said, whole, and what it is about stays as it was.
+    cpu::without_interrupts(|| {
+        // A panic inside this report comes here again, says that, and halts.
+        crate::last_report::begin();
+        report_panic(info);
+        halt()
+    })
+}
+
+/// The panic's report, with interrupts off.
+fn report_panic(info: &PanicInfo) {
+    // The urgent console never waits long for its lock, so a panic inside the console still
+    // reports; before `console::init` it programs COM1 itself.
+    let mut out = console::Console::urgent();
+    let _ = report::write_panic(&mut out, info);
+    let mut frames = [0u64; 16];
+    let n = cpu::capture_backtrace(&mut frames);
+    // As image offsets, which are what a symbol table needs; the base is never printed, in any mode
+    // (ADR-0004 Amendment 2, A6.2).
+    let _ = write!(out, "origin-kernel: backtrace:");
+    for (i, &addr) in frames.iter().take(n).enumerate() {
+        let _ = write!(
+            out,
+            "{} {}",
+            if i == 0 { "" } else { "," },
+            crate::phys::told(addr)
+        );
     }
-    halt()
+    let _ = writeln!(out);
 }

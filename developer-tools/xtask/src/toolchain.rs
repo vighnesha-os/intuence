@@ -342,11 +342,19 @@ fn stack_measure_entries(bench: bool, map: &Path) -> Vec<String> {
 /// kernel's stack-overflow boot (TASKS item 163). Only `stack_overflow::build` and its Clippy run
 /// use it, into `target/stack-overflow`.
 pub(crate) fn stack_overflow_config() -> Result<Vec<String>> {
+    kernel_flag_config(r#"["--cfg","origin_stack_overflow"]"#)
+}
+
+/// The same with `--cfg origin_panic_boot`: the kernel's panic while other processors go on (TASKS
+/// items 239 and 242). Only `panic_boot::build` and its Clippy run use it, into `target/panic-boot`.
+pub(crate) fn panic_boot_config() -> Result<Vec<String>> {
+    kernel_flag_config(r#"["--cfg","origin_panic_boot"]"#)
+}
+
+/// [`image_config`] and, for the kernel's target only, `flags`, a TOML array.
+fn kernel_flag_config(flags: &str) -> Result<Vec<String>> {
     let mut config = image_config()?;
-    config.extend(entries_for(
-        &[KERNEL_TARGET],
-        r#"["--cfg","origin_stack_overflow"]"#,
-    ));
+    config.extend(entries_for(&[KERNEL_TARGET], flags));
     Ok(config)
 }
 

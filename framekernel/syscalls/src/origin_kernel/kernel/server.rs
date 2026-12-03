@@ -56,6 +56,8 @@ pub mod number {
     pub const PORT_CANCEL: u64 = 18;
     /// `clock_read`.
     pub const CLOCK_READ: u64 = 19;
+    /// `display_info`.
+    pub const DISPLAY_INFO: u64 = 20;
 }
 
 /// One entry of the call table.
@@ -72,7 +74,7 @@ pub struct CallInfo {
 }
 
 /// Every call, in number order.
-pub const CALLS: [CallInfo; 20] = [
+pub const CALLS: [CallInfo; 21] = [
     CallInfo { number: 0, name: "thread_exit", registers: 1, reserved: false },
     CallInfo { number: 1, name: "debug_report", registers: 1, reserved: false },
     CallInfo { number: 2, name: "debug_write", registers: 2, reserved: false },
@@ -93,16 +95,17 @@ pub const CALLS: [CallInfo; 20] = [
     CallInfo { number: 17, name: "port_wait", registers: 3, reserved: false },
     CallInfo { number: 18, name: "port_cancel", registers: 3, reserved: false },
     CallInfo { number: 19, name: "clock_read", registers: 1, reserved: false },
+    CallInfo { number: 20, name: "display_info", registers: 2, reserved: false },
 ];
 
 /// The release fingerprint of the definition this was generated from: its description with
 /// the call numbers in it (§13). An `origin.core` generated from the same definition carries
 /// the same one, and the kernel is built only against that one (ADR-0011 L7).
 pub const RELEASE_FINGERPRINT: [u8; 32] = [
-    0x29, 0xc7, 0xbd, 0x56, 0x8f, 0xd5, 0x33, 0x92,
-    0x2d, 0x65, 0x06, 0x9c, 0xad, 0x7a, 0x42, 0xf8,
-    0xe5, 0xeb, 0x53, 0x80, 0x4f, 0x6c, 0x8f, 0xbc,
-    0x2d, 0x53, 0x5c, 0xce, 0x2c, 0xa9, 0x02, 0xe4,
+    0x02, 0xaf, 0x58, 0x2f, 0x1b, 0xd8, 0xfa, 0x4c,
+    0x9d, 0x08, 0x3d, 0xd7, 0xd5, 0xf7, 0xd5, 0x93,
+    0x7a, 0xf2, 0x7d, 0x5d, 0x76, 0x05, 0x14, 0xaa,
+    0x71, 0xc0, 0xa5, 0x8d, 0x5e, 0x92, 0x75, 0x5f,
 ];
 
 /// Where `origin.core` holds each call's one `syscall` instruction: its offset from the
@@ -149,12 +152,14 @@ pub struct Pins {
     pub port_cancel: u64,
     /// `clock_read`.
     pub clock_read: u64,
+    /// `display_info`.
+    pub display_info: u64,
 }
 
 impl Pins {
     /// Every call's number with the offset of its `syscall` instruction, in number order.
     #[must_use]
-    pub const fn each(&self) -> [(u64, u64); 20] {
+    pub const fn each(&self) -> [(u64, u64); 21] {
         [
             (number::THREAD_EXIT, self.thread_exit),
             (number::DEBUG_REPORT, self.debug_report),
@@ -176,6 +181,7 @@ impl Pins {
             (number::PORT_WAIT, self.port_wait),
             (number::PORT_CANCEL, self.port_cancel),
             (number::CLOCK_READ, self.clock_read),
+            (number::DISPLAY_INFO, self.display_info),
         ]
     }
 }
@@ -206,6 +212,7 @@ pub const fn pinned(oidl_pins: &Pins, oidl_number: u64, oidl_offset: u64) -> boo
         number::PORT_WAIT => oidl_offset == oidl_pins.port_wait,
         number::PORT_CANCEL => oidl_offset == oidl_pins.port_cancel,
         number::CLOCK_READ => oidl_offset == oidl_pins.clock_read,
+        number::DISPLAY_INFO => oidl_offset == oidl_pins.display_info,
         _ => false,
     }
 }
@@ -1049,6 +1056,51 @@ impl rt::MethodError for ClockReadError {
     }
 }
 
+/// What `display_info` can fail with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DisplayInfoError {
+    /// `BAD_HANDLE`.
+    BadHandle,
+    /// `WRONG_TYPE`.
+    WrongType,
+    /// `ACCESS_DENIED`.
+    AccessDenied,
+    /// `INVALID_ARGS`.
+    InvalidArgs,
+    /// `FAULT`.
+    Fault,
+}
+
+impl DisplayInfoError {
+    /// The status this error is reported as.
+    pub const fn error(self) -> Error {
+        match self {
+            Self::BadHandle => Error::BadHandle,
+            Self::WrongType => Error::WrongType,
+            Self::AccessDenied => Error::AccessDenied,
+            Self::InvalidArgs => Error::InvalidArgs,
+            Self::Fault => Error::Fault,
+        }
+    }
+}
+
+impl rt::MethodError for DisplayInfoError {
+    fn from_status(status: i64) -> Option<Self> {
+        match Error::from_raw(status)? {
+            Error::BadHandle => Some(Self::BadHandle),
+            Error::WrongType => Some(Self::WrongType),
+            Error::AccessDenied => Some(Self::AccessDenied),
+            Error::InvalidArgs => Some(Self::InvalidArgs),
+            Error::Fault => Some(Self::Fault),
+            _ => None,
+        }
+    }
+    fn status(self) -> i64 {
+        self.error().raw()
+    }
+}
+
 /// What a call left to do on its way out of the kernel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -1068,7 +1120,10 @@ pub trait Calls {
     fn debug_report(&self, value: u64) -> Result<(), DebugReportError>;
     /// Developer builds only: writes one console line.
     fn debug_write(&self, text: rt::UserSlice<u8>) -> Result<(), DebugWriteError>;
-    /// Closes a handle. A thread waiting on it completes with canceled.
+    /// Closes a handle. A thread waiting on it completes with canceled. Closing the handle to the
+    /// display also removes its mapping, which no other close does, and gives the screen back
+    /// (ADR-0021 G1). If a processor does not answer that shootdown, nobody is given the screen until
+    /// none can reach it any more.
     fn handle_close(&self, handle: rt::HandleArg) -> Result<(), HandleCloseError>;
     /// Duplicates a handle, keeping at most the rights it has (ADR-0005 P2).
     fn handle_duplicate(&self, handle: rt::HandleArg, rights: Rights, new_handle: rt::UserRef<rt::Handle>) -> Result<(), HandleDuplicateError>;
@@ -1097,23 +1152,31 @@ pub trait Calls {
     fn memory_object_create(&self, request: rt::UserRef<ObjectRequest>, object: rt::UserRef<rt::Handle>) -> Result<(), MemoryObjectCreateError>;
     /// Maps part of a memory object into a process and returns where (ADR-0005 P7, C7, C8, D2,
     /// D5).
-    /// The mapping holds the object: closing a handle never unmaps. access_denied: the
-    /// object's handle lacks read, or write for a writable mapping, or execute was asked.
+    /// The mapping holds the object: closing a handle never unmaps, but for the display's
+    /// (handle_close). access_denied: the object's handle lacks read, or write for a writable
+    /// mapping, or execute was asked.
     /// invalid_args: a malformed request, or a fixed address any page of which is mapped.
     /// limit: past the process's mappings, or its page tables are full, or eight places
     /// drawn at random in a row were all taken. not_supported: the kernel's random-number
     /// generator gave no number to place it at random (ADR-0016).
+    /// The display is the exception to what a handle needs and to what can be mapped (ADR-0021 G1;
+    /// ADR-0005 Amendment 12): map alone gives its one mapping, which is the whole object, readable
+    /// and writable, in the caller's own process. invalid_args: a part of it, or without write.
+    /// access_denied: into another process, or after the kernel took the display back. limit: it
+    /// is mapped already.
     fn memory_map(&self, process: rt::HandleArg, object: rt::HandleArg, request: rt::UserRef<MapRequest>, address: rt::UserRef<u64>) -> Result<(), MemoryMapError>;
     /// Removes one whole mapping (ADR-0005 P7, C7, D3). When it returns, no processor reaches its
     /// pages through this process. invalid_args: address and length are not exactly one
     /// mapping. should_wait: the process's budget of shootdowns cannot pay for it now, or
     /// another call is making or changing the mapping at this moment; either way nothing
     /// changed. timed_out: a processor did not answer the shootdown; the mapping is gone, and
-    /// its frames are kept from reuse for good. no_memory: only after such a stall, when the
-    /// kernel heap cannot replace the bookkeeping it leaked (D5).
+    /// its frames are kept from reuse for good; the display, which has none, goes to nobody until no
+    /// processor can reach it. no_memory: only after such a stall, when the kernel heap cannot
+    /// replace the bookkeeping it leaked (D5).
     fn memory_unmap(&self, process: rt::HandleArg, address: u64, length: u64) -> Result<(), MemoryUnmapError>;
     /// Reduces what one whole mapping allows (ADR-0005 P7, C7, D3). When it returns, no processor
-    /// uses the old access. access_denied: the new access is not within the old one.
+    /// uses the old access. access_denied: the new access is not within the old one, or the mapping
+    /// is the display's, which stays as it was made.
     /// invalid_args, should_wait and timed_out as for memory_unmap.
     fn memory_protect(&self, process: rt::HandleArg, address: u64, length: u64, access: MapAccess) -> Result<(), MemoryProtectError>;
     /// Creates a port, charged to the caller's quota of ports, and returns a handle to it with
@@ -1143,6 +1206,10 @@ pub trait Calls {
     /// it gave before on any processor (ADR-0005 C13; Amendment 7, F10; ADR-0012). What it does
     /// across a suspend is not decided.
     fn clock_read(&self, nanos: rt::UserRef<u64>) -> Result<(), ClockReadError>;
+    /// Reports the display behind a handle to it (ADR-0021 G3; ADR-0005 Amendment 12). The answer is
+    /// the same for as long as the handle is open, also after the kernel took the display back:
+    /// changing its mode is not decided. wrong_type: the object is not the display.
+    fn display_info(&self, display: rt::HandleArg, info: rt::UserRef<DisplayInfo>) -> Result<(), DisplayInfoError>;
 }
 
 /// Decodes and runs one system call: the number and its six arguments.
@@ -1172,6 +1239,7 @@ pub fn dispatch<C: Calls + ?Sized>(oidl_calls: &C, oidl_number: u64, oidl_args: 
         number::PORT_WAIT => match call_port_wait(oidl_calls, oidl_args) { Ok(()) => 0, Err(oidl_e) => oidl_e.error().raw() },
         number::PORT_CANCEL => match call_port_cancel(oidl_calls, oidl_args) { Ok(()) => 0, Err(oidl_e) => oidl_e.error().raw() },
         number::CLOCK_READ => match call_clock_read(oidl_calls, oidl_args) { Ok(()) => 0, Err(oidl_e) => oidl_e.error().raw() },
+        number::DISPLAY_INFO => match call_display_info(oidl_calls, oidl_args) { Ok(()) => 0, Err(oidl_e) => oidl_e.error().raw() },
         _ => Error::NotSupported.raw(),
     };
     Outcome::Status(oidl_status)
@@ -1332,5 +1400,12 @@ fn call_clock_read<C: Calls + ?Sized>(oidl_calls: &C, oidl_args: [u64; 6]) -> Re
     let [oidl_a0, _, _, _, _, _] = oidl_args;
     let nanos = rt::UserRef::new(oidl_a0);
     oidl_calls.clock_read(nanos)
+}
+
+fn call_display_info<C: Calls + ?Sized>(oidl_calls: &C, oidl_args: [u64; 6]) -> Result<(), DisplayInfoError> {
+    let [oidl_a0, oidl_a1, _, _, _, _] = oidl_args;
+    let display = rt::HandleArg::from_reg(oidl_a0, 0x4, 3);
+    let info = rt::UserRef::new(oidl_a1);
+    oidl_calls.display_info(display, info)
 }
 

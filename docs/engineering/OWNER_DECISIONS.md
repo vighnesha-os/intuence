@@ -2093,7 +2093,7 @@ On 2026-11-30 you gave two instructions in another session: **"Always refer ORIG
 | 424 (3), answered | The possessive is "ORIGINS'" or a rewording, never "ORIGINS's"? | **Accept** |
 | 424 (4), answered | `CLAUDE.md` changes as a new revision through its own pull request, with one line saying the product was called Origin OS until 2026-11-30? | **Accept** |
 | 424 (5), answered | The text throughout the repository is rewritten: ADRs, research, specifications, documents and past decision entries' own prose, apart from what part 14 keeps? | **Accept** |
-| 424 (6), answered | The formats keep their acronyms and extensions (ONBF, `.ose`, `.osi`, `.oapp`, `.od`, `.osl`), and only their expansions change, such as "ORIGINS Native Binary Format"? No byte of any format changes for this. | **Accept** |
+| 424 (6), answered | The formats keep their acronyms and extensions (ONBF, `.ose`, `.osi`, `.oapp`, `.od`, `.osl`), and only their expansions change, such as "ORIGINS Native Binary Format"? No byte of any format changes for this. | **Accept**. *Replaced on 2026-12-03 by item 461: the formats get Arnava's own names and extensions, in the rename* |
 | 424 (7), answered | OriginFS, version 0, which never ships, becomes ORIGINSFS? | **Accept** |
 | 424 (8), answered | The bytes that carry the name change in the same task, with the boot proofs and tools that read them: the kernel's path on the boot volume and the bench paths beside it, the GPT partition labels, the boot banner, the `_OS` name of item 315, the product string of the release identity, and the bench tool's paths? Nothing has shipped, so nothing migrates. | **Accept** |
 | 424 (9), answered | The identifiers are renamed too, about 7,300 uses in all, in lowercase `origins` where the language requires it and `ORIGINS_` for environment variables? See the list below the table. | **Accept** |
@@ -2240,7 +2240,7 @@ The coordinating session put items 431 to 435, with a recommendation each, and y
 | 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer") |
 | 433, answered | Is pull request 99, the ORIGINS run, closed unmerged, with its branch kept and its tool reused? | **Accept** |
 | 434, answered | Is `main` no longer frozen for the rename, so that batch 13 lands now, its pieces without the rename's run? | **Accept** |
-| 435, answered | Is the chosen name written in full with "OS", and alone, in title case, with capitals only where a field or path already uses them? Identifiers would be in lower case with a hyphen or an underscore, and format bytes decided in the rename's contract. | **Accept** |
+| 435, answered | Is the chosen name written in full with "OS", and alone, in title case, with capitals only where a field or path already uses them? Identifiers would be in lower case with a hyphen or an underscore, and format bytes decided in the rename's contract. | **Accept**. *Items 461 and 462 (2026-12-03) decide the formats' names, extensions and magics; the other bytes that carry the name stay with the contract* |
 | 436, answered | Does the chosen name stay out of the public repository (its files, commits, branch names, pull requests, issues and the published index) until you have filed for it? | **Yes** ("Yes, keep it private"). *Changed on 2026-12-02 by item 449: you published the name in the README before the filing* |
 
 - **Done on 2026-12-01:**
@@ -2602,3 +2602,79 @@ The first version of `docs/AUTHORSHIP.md` (item 453) was wrong or incomplete in 
 - **The first version stays in the repository's history.** It is replaced, not hidden.
 - **Read by:** the coordinating session found the question and your typed answer in the Founder session's transcript (04:51 UTC), and checked that the statement you were shown there is the one at `8ab894e8`.
 - **Where it is written:** this sheet, both signed texts, TASKS item 224, and the requirements README's list of items without rows.
+
+### The network card's check joins the boot's verdict (item 460): decided by the Founder session under item 440, 2026-12-03
+
+At the end of each start the kernel says how many of its checks passed. The network card's check was the only one not counted, because it returned nothing. The alpha's result page has a line for the network, so the check has to give a real answer.
+
+| # | Question | Answer |
+|---|---|---|
+| 460, answered | Does the network card's check count in the verdict, as Report: if it fails, the start goes on and the result names it? | **Yes.** Decided by the Founder session under item 440, with the whole text of ADR-0013 Amendment 4 |
+
+- **Three answers:** worked, failed, or nothing to test. Only "failed" counts against the start.
+- **What it costs:** a virtual machine on another network than QEMU's own fails this check, and its result says "degraded" although the kernel may be right. That is the safe answer while the check cannot tell the two apart.
+- **Two conditions on the build:** a real start with the alpha's own launcher, which cuts the guest off from the host and the internet, shows that the check passes there; and the tester's page says in one sentence what another network does.
+- **Where it is written:** this sheet, ADR-0013 Amendment 4, row A13-Am4, and TASKS items 253, 255 and 257.
+
+### Arnava's file extensions (item 461, yours; item 462, the Founder session's under item 440), 2026-12-03
+
+You asked the Founder session to "define or decide on extensions like for Arnava executable .ae or .ase (Arnava Software Executable), Arnava drivers .ad similar like this for other needs, very carefully". It recommended another set with its reasons, and you answered "Yes, accept the set".
+
+You then asked about the installer: "what about Arnava installer .ai or Arnava Software Installer .asi? what do you think?" The Founder session advised against both, and named `.ainstall` as the one alternative. You answered "Keep .ainst", so the set is unchanged.
+
+| # | Question | Answer |
+|---|---|---|
+| 461, answered | Does every native file type get the extension in the table below, and the container the name ANBF (Arnava Native Binary Format), applied once, with the rename? And is a file whose name and contents disagree refused, with a clear message? | **Yes** ("Yes, accept the set") |
+| 462 (1), answered | Do the formats' magics follow the name in the same run? | **Yes.** The header's `ONBF` becomes `ANBF`, and `ONBFSIG1`, `ONBFKEY1` and `ONBFTKEY` follow. Each keeps its length, so no offset moves. `format_major` stays 1, because nothing has shipped. Decided by the Founder session under item 440 |
+| 462 (2), answered | Do the second parser's documents and the first side's contract change in that run too? | **Yes,** by the same tool. Nobody opens the clean room's closed parts for it. Decided by the Founder session under item 440 |
+| 462 (3), answered | How does a new native file type get its extension? | It needs a written specification and a decision of its own. Its extension is "a" and then a clear English word or abbreviation, at least four characters in all, in lower case, checked against the public lists on the day. None is reserved in advance. Decided by the Founder session under item 440 |
+| 462 (4), answered | What do the code, the tests, the alpha's package and `CLAUDE.md` call the formats until the rename runs? | Today's names. `CLAUDE.md`'s table of formats, §43, §45 to §47 and rule 13 change in the rename's own revision. Decided by the Founder session under item 440 |
+| 462 (5), answered | What is an `.ainst` file called for people? | "Arnava Software Installer", in your own words. Chosen as the type's name by the Founder session under item 440 |
+
+| File | Profile | Today | Arnava |
+|---|---|---|---|
+| Program | EXE | `.ose` | `.aexe` |
+| Shared library | LIB | `.osl` | `.alib` |
+| Application | APP | `.oapp` | `.aapp` |
+| Installer | PKG | `.osi` | `.ainst` |
+| Driver package | DRV | `.od` | `.adrv` |
+| Kernel image and release manifest | KRN, SYS | `.onbf` | `.anbf` |
+| Debug symbols | SYM | `.osym` | `.asym` |
+| Interface sources (text, not a profile) | none | `.oidl` | `.anidl` |
+
+- **Nothing is renamed now.** Nothing has shipped. The set is applied once, with the rename, after the trademark lawyer's answer and your word (item 432). If the name is not available, the set is looked at again.
+- **What it replaces:** item 424 (6), which kept the old acronyms and extensions, and the part of item 435 that left the formats' names to the rename's contract.
+- **What decides whether a file may run:** its signed contents, never its name. The format works that way already. The refusal is an added check for people, and it replaces no signature check. Where it lives is ADR-0001 Amendment 1 (item 463, below).
+- **Why not the shorter names:**
+  - `.ase` belongs to Aseprite's drawings, Adobe's colour swatches and 3D scene files;
+  - `.ad` belongs to After Dark and Anno Designer;
+  - `.ae` says nothing to a reader;
+  - `.ai` belongs to Adobe Illustrator;
+  - `.asi` is an add-on for Windows games that is itself program code;
+  - `.aidl` belongs to Android, hence `.anidl`.
+- **What was checked, by the Founder session on 2026-12-03:** FileInfo's and FILEXT's lists for "A", Wikipedia's list from A to E, Apache's `mime.types`, GitHub Linguist's `languages.yml`, and GitHub's code search.
+  - None of the seven container extensions is in the five lists. `.anidl` was checked only on FILEXT's and FileInfo's own pages and in the code search.
+  - Files the code search found: `.ainst`, `.adrv`, `.anbf` and `.anidl` 0, `.aexe` 12, `.alib` 34, `.aapp` 49, `.asym` 207.
+  - `.alib` is also a library of a chip-design tool, by one secondary source.
+- **The limit of that check:** it cannot show that nobody uses a name privately, and the code search covers only what GitHub indexes. The lists are read again when the rename's contract is written.
+- **Not decided here:** the other acronyms that begin with "O" for Origin (OIDL as the language's own name, OCBOR-1, the Origin Key Certificates, OriginFS), and the strings that carry the product's name in full. They stay with the rename's contract.
+- **Performance cost** (ADR-0018 V3): none, by construction, for the names. The refusal's cost is stated in ADR-0001 Amendment 1.
+- **Checked against:** `CLAUDE.md` 7.10's table of formats, §18, §43 to §47, §63 and §84; ADR-0001; `docs/spec/ONBF.md` §1, §3, §4.2, §4.5, §7.1 and §8; items 424, 432, 435 and 440. The check was made by the coordinating session, which read your questions and your answers in the Founder session's transcript (08:34 to 08:46 UTC).
+- **Where it is written:** this sheet, with a dated note on items 424 (6) and 435; rows A01-N1 to A01-N4 (item 463); and TASKS items 215 and 259.
+
+### A file whose name and contents disagree is refused (item 463): decided by the Founder session under item 440, 2026-12-03
+
+ADR-0001 Amendment 1 carries out items 461 and 462. The coordinating session wrote it after checking the rule against the format and the plan for the services. The Founder session accepted it with two additions, which are in the text.
+
+| # | Question | Answer |
+|---|---|---|
+| 463, answered | Is ADR-0001 Amendment 1 accepted: N1 to N3, the names and their bytes; N4 to N6, the refusal, where it lives and what it does not cover; and N7, a shown name that cannot hide its extension? | **Yes.** Decided by the Founder session under item 440, with two additions: N7, and that renaming a file never opens it |
+
+- **The check lives in the services that act on a file by its name,** written once. The kernel, the boot loader and the container's parser see no names and have no part in it.
+- **Reading a file as data is never refused,** or nobody could delete or examine a bad one.
+- **No application may claim a native type.** Otherwise an application could make itself what opens every program. This is new, and no rule of the format said it.
+- **The shown name:** direction controls can make a name that ends in `.aexe` look as if it ended in `.jpg`. So the extension is drawn apart from the name. The characters stay allowed, because Arabic, Hindi and Telugu names need to work.
+- **Not built, and nothing is renamed.** The names come with the rename (item 432), the check with the services of M6 and M7, and the shown name with the desktop's file views at M8.
+- **Performance cost** (ADR-0018 V3): unmeasured, owed (CL69).
+- **Checked against:** `CLAUDE.md` 7.10 §42 to §47, §51, §52, §58 and §84; ADR-0001; ADR-0011 N12; `docs/spec/ONBF.md` §1, §3, §4.2, §4.5, §4.6, §6.2, §6.3, §7.1, §8 and §9.1. The check was made by the coordinating session. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0001 Amendment 1; rows A01-N1 to A01-N7; the roadmap's M6, M7 and M8; cost row CL69; and TASKS items 215 and 259.

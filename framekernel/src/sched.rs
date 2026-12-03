@@ -564,14 +564,14 @@ pub(crate) fn reap() -> usize {
     } else {
         0
     };
-    reclaim_stacks();
+    give_back_withheld();
     freed
 }
 
 /// [`reap`], for a caller that stays on its processor while it runs: the boot or idle flow.
 pub(crate) fn reap_with(pinned: Pinned<'_>) -> usize {
     let freed = reap_zombies(pinned);
-    reclaim_stacks();
+    give_back_withheld();
     freed
 }
 
@@ -587,6 +587,13 @@ fn reclaim_stacks() {
     if let Some(withheld) = reclaimed.stalled {
         report_withheld(withheld);
     }
+}
+
+/// What every reap does besides giving back what threads held: gives back what a processor that did
+/// not answer had withheld, a kernel stack and the display, once it has.
+fn give_back_withheld() {
+    reclaim_stacks();
+    crate::display::retry();
 }
 
 /// Says when a kernel stack's shootdown stalls, as it happens: which processor asked, which did
@@ -650,7 +657,7 @@ fn report_given_back(back: origin_frame::stack::GivenBack) {
 /// A console for a line printed where the caller may be: the boot flow, which runs with
 /// interrupts off and may wait for the UART, gets its own kind, so that the line is not dropped
 /// (the review's T66-R7); anywhere else, the ordinary one.
-fn here_console() -> Console {
+pub(crate) fn here_console() -> Console {
     // The running slot and the processor read in the section that reads the slot (TASKS item 93).
     let boot_flow = || {
         without_interrupts_here(|here| {
@@ -2035,6 +2042,18 @@ pub(crate) fn on_exit(interrupted: u64, switch: &Switch) -> u64 {
 /// Gives up the processor to the next ready context on this CPU.
 pub(crate) fn yield_now() {
     cpu::thread_yield();
+}
+
+/// Between two tries at something that another flow holds for a moment, for a caller that may be any
+/// flow: with interrupts off it is the boot flow, which nothing preempts, so it lets this processor's
+/// threads run; any other is preempted if it waits for one of them.
+pub(crate) fn let_others_run() {
+    if cpu::interrupts_enabled() {
+        core::hint::spin_loop();
+    } else {
+        yield_now();
+        cpu::interrupt_window();
+    }
 }
 
 /// Sleeps for `ticks` timer ticks of this CPU (at least one).
@@ -3726,6 +3745,13 @@ pub(crate) fn prove(
     proofs.record(
         Proof::Classes,
         crate::classes_proof::prove(com1, online, tsc_hz),
+    );
+    // The display lent to programs in ring 3 (ADR-0021; TASKS item 239), after every proof above:
+    // what the screen shows is gone when it is lent. Its processes are the kernel's own and its
+    // mappings at fixed addresses, so it needs no generator.
+    proofs.record(
+        Proof::Display,
+        crate::ipc_proof::prove_display(com1, cpus, bsp, tsc_hz),
     );
     // The balancing counts once more, since the boot began, now that every proof that moves a
     // thread has run: the migration proofs print them after their pulled phases, before the

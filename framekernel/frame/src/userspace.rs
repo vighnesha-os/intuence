@@ -18,6 +18,8 @@
 //! - `editor` makes changes to the space one at a time: taken around every change and held for
 //!   as long as the TLBs need to catch up with it. Whoever waits for it serves shootdown requests
 //!   in its loop, so waiting for it can never hold up the shootdown its holder is waiting for.
+//!   What an idle flow may have to change, the display's way back, is made in short sections, each
+//!   with the turn and with interrupts off ([`UserSpace::take_display`]).
 //!
 //! The page-table memory of a space is freed only with the space, and no page is freed while
 //! `state` could still lead to it, so a walk of the tables never reaches freed memory.
@@ -29,7 +31,9 @@
 //! then decides whether the frames taken out since are released or leaked, and the caller is
 //! told if they were leaked (S3-5b's review, finding A). A protect goes the same way.
 //!
-//! A map adds a translation that was not present, which no TLB can hold: it needs no shootdown.
+//! A map adds a translation that was not present, which no TLB can hold: it needs no shootdown of its
+//! own. But if a flush of the space is owed, a map asks for that one first and waits for it, for as long as
+//! a shootdown waits for a processor at most (`edit_to_map`).
 //! A protect does, also when it only adds access: a processor that still caches the old
 //! permissions would take a page fault for an access now allowed, and a fault ends a user thread.
 //! Every change that needs one reports what it cost ([`Change`]), so the layer above can
@@ -37,17 +41,22 @@
 //! processor its threads run on, each time).
 
 use alloc::vec::Vec;
+use core::ops::Range;
+#[cfg(origin_panic_boot)]
+use core::sync::atomic::AtomicBool;
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use origin_abi::Error;
 use origin_paging::{
-    Access, AddressSpace, ENTRIES, MapError, PAGE, Table, TableMemory, Translation,
+    Access, AddressSpace, Attributes, Cache, ENTRIES, MapError, PAGE, Table, TableMemory,
+    Translation,
 };
 use origin_sync::shootdown::{Confirmation, Cost, Request, Rounds, Stalled};
 use origin_sync::{SpinGuard, SpinLock};
 
 use crate::addr::PhysAddr;
 use crate::aliases::{Aliases, Mode};
+use crate::display::DisplayMemory;
 use crate::memory::{self, OwnedFrame};
 use crate::objref::ObjectRef;
 use crate::tablebound::{self, Refusal, RunRefusal};
@@ -245,6 +254,9 @@ enum Frame {
         mode: Mode,
         pending: Mode,
     },
+    /// A page of the display's own memory ([`UserSpace::map_display`]): no frame of the
+    /// allocator's, so nothing to free or to count when it is unmapped.
+    Device(PhysAddr),
 }
 
 impl Frame {
@@ -253,6 +265,7 @@ impl Frame {
         match self {
             Self::Private(frame) => frame.phys(),
             Self::Shared { frame, .. } => frame.phys(),
+            Self::Device(phys) => *phys,
         }
     }
 
@@ -276,6 +289,7 @@ impl Frame {
                 frame.inner.aliases.give_back(mode);
                 drop(frame);
             }
+            Self::Device(_) => {}
         }
     }
 }
@@ -342,10 +356,15 @@ pub enum ChangeError {
     Stalled {
         /// The processor.
         cpu: usize,
+        /// The request it did not answer ([`Stalled::generation`]).
+        generation: u64,
     },
     /// A shared frame would be writable through one mapping and executable through another
     /// (review finding 5). Nothing was changed.
     WriteAndExecute,
+    /// The display is not the caller's to map any more ([`UserSpace::map_display`]). Nothing was
+    /// changed.
+    Withheld,
 }
 
 impl From<MapError> for ChangeError {
@@ -356,8 +375,42 @@ impl From<MapError> for ChangeError {
 
 impl From<Stalled> for ChangeError {
     fn from(stalled: Stalled) -> Self {
-        Self::Stalled { cpu: stalled.cpu }
+        Self::Stalled {
+            cpu: stalled.cpu,
+            generation: stalled.generation,
+        }
     }
+}
+
+/// How far the display's memory has come on its way out of a space ([`UserSpace::take_display`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Taking {
+    /// The pages before this one are out of the tables.
+    next: u64,
+    /// The processor that did not answer the last flush, and what it must answer past.
+    stalled: Option<Stalled>,
+}
+
+impl Taking {
+    /// The processor that did not answer, by its index.
+    pub fn waits_for(&self) -> Option<usize> {
+        self.stalled.map(|stalled| stalled.cpu)
+    }
+}
+
+/// What one step of [`UserSpace::take_display`] came to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use]
+pub enum Taken {
+    /// No processor can reach the display through the space.
+    Gone,
+    /// Some of it is out of the tables. There is more to do, at once.
+    Some,
+    /// Nothing was done: another is changing the space at this moment; or a processor did not answer,
+    /// and has neither answered since nor left the space ([`Taking::waits_for`]).
+    NotNow,
+    /// The tables do not hold what the space's records say, so nobody can tell what they still give.
+    Broken,
 }
 
 /// What `state` holds.
@@ -503,6 +556,42 @@ impl State {
         failed.map_or(Ok(()), |e| Err((mapped, e)))
     }
 
+    /// As [`map_run`](Self::map_run), `count` pages of device memory from `phys`: user, read and
+    /// write, never executable, uncached.
+    fn map_device_run(
+        &mut self,
+        virt: u64,
+        phys: u64,
+        count: u64,
+    ) -> Result<(), (usize, MapError)> {
+        let at = self.position(virt);
+        let before = self.mapped.len();
+        let attributes = Attributes {
+            access: Access::ReadWrite,
+            user: true,
+            global: false,
+            cache: Cache::Uncached,
+        };
+        let mut failed = None;
+        for offset in (0..count).map(|k| k * PAGE) {
+            let (page, phys) = (virt + offset, phys + offset);
+            if let Err(e) = self.space.map(&mut self.tables, page, phys, attributes) {
+                failed = Some(e);
+                break;
+            }
+            // No allocation: `prepare_run` made the room.
+            self.mapped.push(Mapping {
+                virt: page,
+                frame: Frame::Device(PhysAddr::new(phys)),
+            });
+        }
+        let mapped = self.mapped.len() - before;
+        if let Some(above) = self.mapped.get_mut(at..) {
+            above.rotate_right(mapped);
+        }
+        failed.map_or(Ok(()), |e| Err((mapped, e)))
+    }
+
     /// Counts the mode `access` gives the shared frames among the next [`CHUNK`] mapped pages of
     /// `[start, end)`: where it is the end of the range, `Ok(None)`; where a frame would be
     /// writable through one mapping and executable through another, the page it stopped at.
@@ -514,6 +603,10 @@ impl State {
         let mut next = None;
         for mapping in self.mapped.get(lo..hi).unwrap_or(&[]) {
             next = Some(mapping.virt + PAGE);
+            // Device memory is never executed, whoever asks (ADR-0021 G1 (c)).
+            if matches!(mapping.frame, Frame::Device(_)) && new == Mode::Execute {
+                return Err(mapping.virt);
+            }
             let Frame::Shared { frame, mode, .. } = &mapping.frame else {
                 continue;
             };
@@ -589,6 +682,32 @@ impl State {
         for mapping in self.mapped.get_mut(lo..hi).unwrap_or(&mut []) {
             mapping.frame.give_back_pending();
         }
+    }
+
+    /// Takes what is mapped of the display's pages `pages`, at most [`CHUNK`] of them, out of the
+    /// tables, and their records with them. Page `k` of it is at `phys + k * PAGE`, and was mapped at
+    /// `base + k * PAGE`: what is mapped there now and is not that page stays. They hold no memory to
+    /// give back. Returns how many it took, or `None` if the tables do not hold what a record says.
+    fn retire_display(&mut self, base: u64, phys: u64, pages: Range<u64>) -> Option<u64> {
+        let (lo, hi) = (
+            self.position(base + pages.start * PAGE),
+            self.position(base + pages.end * PAGE),
+        );
+        let (space, tables) = (&mut self.space, &mut self.tables);
+        let (mut taken, mut broken) = (0, false);
+        self.mapped
+            .extract_if(lo..hi, |m| {
+                let display =
+                    matches!(&m.frame, Frame::Device(p) if p.raw() == phys + (m.virt - base));
+                if !display || broken {
+                    return false;
+                }
+                broken = space.unmap(tables, m.virt).is_err();
+                taken += u64::from(!broken);
+                !broken
+            })
+            .for_each(drop);
+        (!broken).then_some(taken)
     }
 
     /// Takes the next [`CHUNK`] pages of `[start, end)` out of the tables and moves their
@@ -772,6 +891,9 @@ pub struct UserSpace {
     /// Whether a stalled shootdown of this space has not been made good yet (review finding
     /// 3). Changed only under `editor`.
     confirmation: Confirmation,
+    /// Where the display's memory was last mapped in this space, or 0 ([`Self::map_display`]). It may
+    /// have been unmapped since. Read and changed only under `editor`.
+    display_at: AtomicU64,
 }
 
 impl core::fmt::Debug for UserSpace {
@@ -815,6 +937,7 @@ impl UserSpace {
             editor: SpinLock::new(()),
             state: SpinLock::new(state),
             confirmation: Confirmation::new(),
+            display_at: AtomicU64::new(0),
         })
     }
 
@@ -826,7 +949,9 @@ impl UserSpace {
     /// Takes this space's turn to change, serving TLB requests meanwhile (module documentation).
     /// System calls come here with interrupts on, and a waiter that the holder has been
     /// preempted under is preempted in turn; with interrupts off (the boot flow) nothing
-    /// preempts the waiter, so it must not contend with a holder on its own processor.
+    /// preempts the waiter, so it must not contend with a holder on its own processor. Not for an
+    /// idle flow, which could be switched out with the turn and not run again
+    /// ([`take_display`](Self::take_display)).
     fn edit(&self) -> SpinGuard<'_, ()> {
         loop {
             if let Some(turn) = self.editor.try_lock() {
@@ -835,6 +960,22 @@ impl UserSpace {
             crate::tlb::service();
             core::hint::spin_loop();
         }
+    }
+
+    /// [`edit`](Self::edit), for a call that maps. If pages have left the tables and not every processor
+    /// has been asked to drop them, it asks first: once all have answered, what is mapped where they were is
+    /// what every thread of this space reaches there. So a call that maps is not made holding a lock as
+    /// [`unmap`](Self::unmap) says, either.
+    ///
+    /// A processor that does not answer in time fails no map. One that serves late serves the request that
+    /// is current by then, which can name other pages, and drops only those (`Shootdown::answered`). So it
+    /// can go back to a thread of this space with an old translation, and that thread then still reaches what
+    /// was mapped here before. That is this space's own harm: the flush stays owed, so nobody else is given
+    /// the display or a frame it may still reach.
+    fn edit_to_map(&self) -> SpinGuard<'_, ()> {
+        let turn = self.edit();
+        let _ = self.confirm();
+        turn
     }
 
     /// As [`new`](Self::new), with the top-level entry of the kernel probe page's slot empty:
@@ -916,7 +1057,7 @@ impl UserSpace {
         }
         let frame = memory::zeroed_frame().ok_or(MapError::OutOfMemory)?;
         let phys = frame.phys();
-        let _turn = self.edit();
+        let _turn = self.edit_to_map();
         let mapped = self.with_state(|s| {
             s.tables.refused = None;
             s.map(virt, Frame::Private(frame), access)
@@ -953,8 +1094,9 @@ impl UserSpace {
 
     /// Maps `frames`, one page each from the user page `base`, all with `access`, as this
     /// space's own mappings of frames others may map too: every one of them, or none (S3-5b's
-    /// review, finding B). Needs no shootdown: a translation that was not present is in no
-    /// TLB, and after a failure no entry of the run has ever been present.
+    /// review, finding B). Needs no shootdown of its own: a translation that was not present is in no
+    /// TLB once every processor has been asked about what left the tables (`edit_to_map`), and after a
+    /// failure no entry of the run has ever been present.
     ///
     /// Everything that can fail is done for the whole run before its first entry is written:
     /// the check that no page of it is mapped, the room for its records, its page tables, and
@@ -988,7 +1130,7 @@ impl UserSpace {
             return Ok(());
         }
         let mode = Mode::of(access);
-        let _turn = self.edit();
+        let _turn = self.edit_to_map();
         self.with_state(|s| s.prepare_run(base, end, frames.len()))?;
         // Counted before any entry is written; the counts taken go back if one cannot be.
         for (counted, frame) in frames.iter().enumerate() {
@@ -1015,6 +1157,146 @@ impl UserSpace {
             virt += round.len() as u64 * PAGE;
         }
         Ok(())
+    }
+
+    /// Maps the whole of the display's memory at `base`, user, read and write, never executable
+    /// and uncached: every page of it, or none (ADR-0021 G1; ADR-0005 Amendment 12). It is the
+    /// one way a space gets device memory, and `memory` is the one value that names any: the
+    /// framework makes it, once, from the framebuffer it checked ([`crate::display::take`]).
+    /// [`unmap`](Self::unmap) takes it away as any run, and frees nothing. The kernel takes it away
+    /// with [`take_display`](Self::take_display), which needs to know neither whether it is mapped nor
+    /// where.
+    ///
+    /// `held` says whether the display is still lent to this space's process, and is asked in this
+    /// space's turn to change. So one that takes the display away makes `held` false first, then
+    /// unmaps it: a map that had asked before is made by then and goes, and one that asks after is
+    /// refused. `held` runs with that turn held: it only reads.
+    ///
+    /// # Errors
+    ///
+    /// Each before any entry is written: [`ChangeError::Map`] and [`ChangeError::Limit`], as
+    /// [`map_shared_run`](Self::map_shared_run), and [`ChangeError::Withheld`].
+    pub fn map_display(
+        &self,
+        base: u64,
+        memory: &DisplayMemory,
+        held: impl FnOnce() -> bool,
+    ) -> Result<(), ChangeError> {
+        let end = user_range_end(base, memory.pages())?;
+        // As in `map_shared_run` (Z9).
+        let base = crate::nospec::user_address(base);
+        let count = usize::try_from(memory.pages()).map_err(|_| ChangeError::Limit)?;
+        let _turn = self.edit_to_map();
+        if !held() {
+            return Err(ChangeError::Withheld);
+        }
+        self.with_state(|s| s.prepare_run(base, end, count))?;
+        self.display_at.store(base, Ordering::Relaxed);
+        let mut done = 0;
+        while done < memory.pages() {
+            let round = (memory.pages() - done).min(CHUNK as u64);
+            let (virt, phys) = (base + done * PAGE, memory.phys().raw() + done * PAGE);
+            if let Err((mapped, e)) = self.with_state(|s| s.map_device_run(virt, phys, round)) {
+                // Only with corrupt tables, as in `map_shared_run`.
+                let _ = self.unmap_range(base, virt + mapped as u64 * PAGE);
+                return Err(e.into());
+            }
+            done += round;
+        }
+        Ok(())
+    }
+
+    /// Takes the display's memory out of this space, if it is mapped here, and nothing else: what is
+    /// mapped now where the display was is not the display's, and stays. The display can no longer be
+    /// mapped here by now (`held`, [`map_display`](Self::map_display)). Must not be called holding a
+    /// lock as [`unmap`](Self::unmap) says.
+    ///
+    /// This is one step of it, and `taking` says how far the steps before it came. Any flow can make the
+    /// next one, once the step before has returned. After [`Taken::Gone`] no processor can reach the
+    /// display through this space, whoever unmapped it: an earlier change of this space that a processor
+    /// did not answer is made good first.
+    ///
+    /// A step never waits for the space's turn to change, and holds it in one section with interrupts
+    /// off: it takes [`CHUNK`] pages out, or makes the one flush at the end, as long as a shootdown always
+    /// is. So a flow that is switched out, an idle one for as long as any thread is ready, has not got it.
+    /// A processor that did not answer is asked again only once it has answered something since, or has
+    /// left the space.
+    pub fn take_display(&self, memory: &DisplayMemory, taking: &mut Taking) -> Taken {
+        if let Some(stalled) = taking.stalled
+            && !crate::tlb::answered(stalled)
+            && crate::tlb::holds(stalled.cpu, self.root)
+        {
+            return Taken::NotNow;
+        }
+        crate::cpu::without_interrupts(|| {
+            let Some(_turn) = self.editor.try_lock() else {
+                // Whoever has it may be waiting for this processor's answer.
+                crate::tlb::service();
+                return Taken::NotNow;
+            };
+            if taking.next < memory.pages() {
+                let end = (taking.next + CHUNK as u64).min(memory.pages());
+                if self.retire_display(memory, taking.next..end).is_none() {
+                    return Taken::Broken;
+                }
+                taking.next = end;
+                return Taken::Some;
+            }
+            match self.confirm() {
+                Ok(()) => Taken::Gone,
+                Err(stalled) => {
+                    taking.stalled = Some(stalled);
+                    Taken::NotNow
+                }
+            }
+        })
+    }
+
+    /// With this space's turn to change: what is mapped of those pages of the display's memory leaves
+    /// the tables, and a flush is owed for it. `None` if the tables are not as the records say.
+    fn retire_display(&self, memory: &DisplayMemory, pages: Range<u64>) -> Option<()> {
+        // It was mapped there by `map_display`, so it is a range this space can have.
+        let base = self.display_at.load(Ordering::Relaxed);
+        let phys = memory.phys().raw();
+        if self.with_state(|s| s.retire_display(base, phys, pages))? != 0 {
+            self.confirmation.owe();
+        }
+        Some(())
+    }
+
+    /// With this space's turn to change: makes good an earlier change some processor did not answer,
+    /// or was not asked about, if there is one, by a flush of the whole space on every processor in it.
+    fn confirm(&self) -> Result<(), Stalled> {
+        let flushed = self
+            .confirmation
+            .settle(|| crate::tlb::shootdown_space(self.root, Request::NonGlobal))?;
+        if flushed.is_some() {
+            // As after a change's own flush: every old permission is gone everywhere.
+            self.with_state(|s| s.give_back_pending(0, u64::MAX));
+        }
+        Ok(())
+    }
+
+    /// Runs `f` with this space's turn to change, as another thread's change would have it. For the panic
+    /// boot, and in no other build.
+    #[cfg(origin_panic_boot)]
+    pub fn while_changing(&self, f: impl FnOnce()) {
+        let _turn = self.edit();
+        f();
+    }
+
+    /// Goes into this space on this processor, sets `inside`, and stays until `leave` is set, with
+    /// interrupts off and no request answered; then puts back what was there. For the panic boot's
+    /// processor that does not answer, and in no other build.
+    #[cfg(origin_panic_boot)]
+    pub fn stay_inside(&self, inside: &AtomicBool, leave: &AtomicBool) {
+        // The space stays alive for this borrow, and is complete (`new`).
+        crate::tlb::visit(self.root, || {
+            inside.store(true, Ordering::Release);
+            while !leave.load(Ordering::Acquire) {
+                core::hint::spin_loop();
+            }
+        });
     }
 
     /// Removes every mapping in the `pages` pages from `virt`, and gives back their frames.
@@ -1136,6 +1418,10 @@ impl UserSpace {
             if mapping.frame.phys() != frame.phys {
                 return false;
             }
+            // Device memory is not in the direct map.
+            if matches!(mapping.frame, Frame::Device(_)) {
+                return false;
+            }
             let p = direct_map(frame.phys);
             for (i, &byte) in bytes.iter().enumerate() {
                 let at = p.wrapping_add(offset + i);
@@ -1150,12 +1436,15 @@ impl UserSpace {
     }
 
     /// The little-endian `u64` at `virt` in this space, read once (`None` unless `virt` is
-    /// 8-aligned and mapped).
+    /// 8-aligned and mapped, and to memory: the display is not in the direct map).
     pub fn read_u64(&self, virt: u64) -> Option<u64> {
         if !virt.is_multiple_of(8) {
             return None;
         }
         self.with_state(|s| {
+            if matches!(s.mapping(virt & !(PAGE - 1))?.frame, Frame::Device(_)) {
+                return None;
+            }
             let leaf = s.space.translate(&s.tables, virt)?;
             let p =
                 core::ptr::with_exposed_provenance::<u64>(crate::phys::to_virt(leaf.phys) as usize);

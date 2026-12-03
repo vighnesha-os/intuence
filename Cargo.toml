@@ -144,7 +144,9 @@ unreachable_pub = "warn"
 # `cfg(origin_stack_overflow)`: the kernel's stack-overflow boot (TASKS item 163; owner item 379).
 # Only `cargo xtask boot-stack-overflow` sets it, into `target/stack-overflow`; no normal image
 # holds any of it (F1 and F2, as for the bench flag).
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)', 'cfg(origin_bench)', 'cfg(origin_bench_minimal)', 'cfg(origin_bench_bisect)', 'cfg(origin_bench_kernel)', 'cfg(origin_stack_measure)', 'cfg(origin_stack_overflow)'] }
+# `cfg(origin_panic_boot)`: the kernel's panic while other processors go on (TASKS items 239 and
+# 242). Only `cargo xtask boot-panic` sets it, into `target/panic-boot`, as above.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)', 'cfg(origin_bench)', 'cfg(origin_bench_minimal)', 'cfg(origin_bench_bisect)', 'cfg(origin_bench_kernel)', 'cfg(origin_stack_measure)', 'cfg(origin_stack_overflow)', 'cfg(origin_panic_boot)'] }
 
 [workspace.lints.clippy]
 # CLAUDE.md §13 and final rule 5: every unsafe boundary documents its invariants.
