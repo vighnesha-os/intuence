@@ -147,6 +147,10 @@ proofs! {
     // a display that can be lent, and a generator to be launched.
     FirstFrame "first frame" => Withdraw("the display is never lent");
     Ibpb "IBPB at each change of process" => Refuse;
+    // The example programs of `sdk/examples/` (TASKS item 256): what they show is refused a boot
+    // for by "ring-3 isolation" and "IPC and handles".
+    IsolationExample "the isolation example" => Report;
+    MessagesExample "the messages example" => Report;
     HardwareCapacity "hardware capacity" => Report;
     // Devices.
     Pcie "PCIe enumeration" => Withdraw("no device drivers");
@@ -345,7 +349,7 @@ mod tests {
 
     #[test]
     fn the_table_has_one_row_per_proof_in_order() {
-        assert_eq!(Proof::ALL.len(), 81);
+        assert_eq!(Proof::ALL.len(), 83);
         for (i, &proof) in Proof::ALL.iter().enumerate() {
             assert_eq!(proof as usize, i, "{proof:?} is out of order");
             assert!(!proof.name().is_empty(), "{proof:?} has no name");
@@ -409,7 +413,7 @@ mod tests {
 
     #[test]
     fn a_machine_with_no_generator_reaches_a_verdict_that_names_it() {
-        // ADR-0016 R8: the boot goes on, the six proofs that launch a process and the one
+        // ADR-0016 R8: the boot goes on, the eight proofs that launch a process and the one
         // that maps memory objects at addresses chosen at random do not run, and the verdict
         // names the generator.
         let mut tally = Tally::new();
@@ -422,6 +426,8 @@ mod tests {
                     | Proof::EntryFlags
                     | Proof::Directory
                     | Proof::Memory
+                    | Proof::IsolationExample
+                    | Proof::MessagesExample
                     | Proof::FirstFrame
             ) {
                 tally.record(proof, proof != Proof::Random);
@@ -430,7 +436,7 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 73 of 74 proofs passed; 7 did not run; failed: random-number generator (no randomness)\n"
+            "origin-kernel: boot verdict: degraded: 73 of 74 proofs passed; 9 did not run; failed: random-number generator (no randomness)\n"
         );
     }
 
@@ -493,7 +499,7 @@ mod tests {
     fn the_verdict_of_a_clean_boot_is_exact() {
         assert_eq!(
             verdict(passed_all()),
-            "origin-kernel: boot verdict: 81 of 81 proofs passed\n"
+            "origin-kernel: boot verdict: 83 of 83 proofs passed\n"
         );
     }
 
@@ -505,7 +511,7 @@ mod tests {
         tally.record(Proof::Nvme, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 78 of 81 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
+            "origin-kernel: boot verdict: degraded: 80 of 83 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
         );
     }
 
@@ -516,7 +522,7 @@ mod tests {
         tally.record(Proof::PageTables, true);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 79 did not run\n"
+            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 81 did not run\n"
         );
     }
 
@@ -527,7 +533,7 @@ mod tests {
         tally.record(Proof::Raster, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 80 of 81 proofs passed; failed: rasterizer\n"
+            "origin-kernel: boot verdict: degraded: 82 of 83 proofs passed; failed: rasterizer\n"
         );
     }
 

@@ -340,6 +340,24 @@ include!(concat!(
 include!(concat!(env!("ORIGIN_CARRIED_PROGRAMS"), "/pin_program.rs"));
 #[cfg(target_os = "none")]
 include!(concat!(env!("ORIGIN_CARRIED_PROGRAMS"), "/first_frame.rs"));
+#[cfg(target_os = "none")]
+include!(concat!(
+    env!("ORIGIN_CARRIED_PROGRAMS"),
+    "/example_isolation.rs"
+));
+#[cfg(target_os = "none")]
+include!(concat!(
+    env!("ORIGIN_CARRIED_PROGRAMS"),
+    "/example_messages.rs"
+));
+
+// The SDK's examples (TASKS item 256) reach the kernel through `origin.core`, so each was linked
+// against it.
+#[cfg(target_os = "none")]
+const _: () = assert!(
+    !EXAMPLE_ISOLATION.imports.is_empty() && !EXAMPLE_MESSAGES.imports.is_empty(),
+    "an example program imports nothing from origin.core"
+);
 
 /// What the first program is given (ADR-0005 G6), each kind deliberately: its three start
 /// handles, room for the one message it writes, and the developer calls, since it reports to its

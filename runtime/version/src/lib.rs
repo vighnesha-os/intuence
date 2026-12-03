@@ -1,6 +1,6 @@
 //! The canonical Origin OS release identity (CLAUDE.md §62–§63).
 //!
-//! Every constant except [`PRODUCT`] is generated from the repository's `origin-version.toml`,
+//! Every constant except the two names is generated from the repository's `origin-version.toml`,
 //! the only place a version is written by hand: `cargo xtask version` writes `generated.rs`,
 //! and `cargo xtask check` fails when the two are out of step. The crate has no build script,
 //! so nothing an image links depends on a program built for the host (TASKS item 44). The
@@ -10,6 +10,11 @@
 
 /// Product name.
 pub const PRODUCT: &str = "Origin OS";
+
+/// The name a tester sees (TASKS items 253 and 255), in this one place: on the alpha's screens,
+/// and in the package's, its folder's and its log's names. [`PRODUCT`] and the tree's names keep
+/// the earlier name until the rename (owner items 432 and 449).
+pub const PUBLIC_NAME: &str = "Arnava OS";
 
 include!("generated.rs");
 

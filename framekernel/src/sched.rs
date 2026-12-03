@@ -700,7 +700,22 @@ pub(crate) fn wait_for_others(
     held
 }
 
-pub(crate) use crate::settled::{Unsettled, not_settled};
+pub(crate) use crate::settled::{Held, Unsettled, not_settled};
+
+/// What the whole machine holds now, for a proof that compares it before and after itself: what
+/// the caller read from `memory::stats`, and the kernel stacks (TASKS item 249). The caller reads
+/// the memory, so that `xtask`'s settle gate (TASKS item 67) sees which function compares it and
+/// asks for its settles; this function settles nothing.
+pub(crate) fn held(memory: Option<(origin_frame::heap::HeapStats, u64)>) -> Held {
+    let stacks = origin_frame::stack::counts();
+    Held {
+        memory: memory.map(|(heap, frames)| (heap.bytes_in_use, frames)),
+        stacks: stacks.live,
+        kept: stacks.idle,
+        retired: stacks.retired,
+        lost: stacks.lost,
+    }
+}
 
 /// Settles the machine before a proof reads the whole machine's heap or free frames to compare
 /// them (TASKS item 67): every thread whose end may have been seen gone from its processor and

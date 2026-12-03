@@ -84,6 +84,10 @@ const PROOF_PROCESS_FILES: &[(&str, &str)] = &[
         "the creator of the first program's launches, which never runs",
     ),
     (
+        "framekernel/src/examples_proof.rs",
+        "the creator of the example programs' launches, which never runs",
+    ),
+    (
         "framekernel/src/frame_proof.rs",
         "the creator of the first-frame program's launches, which never runs",
     ),
