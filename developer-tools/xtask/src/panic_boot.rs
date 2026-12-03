@@ -332,13 +332,18 @@ fn markers(cpus: u32) -> Vec<String> {
     if (3..=5).contains(&cpus) {
         let seen = "while the processor stayed nobody had the screen: true, and another process was refused it: true; once it had left, the console had it: true";
         let left = format!("'s space any more; {SCREEN_AGAIN}");
+        // The end of the line. Its beginning depends on who finds it: the flow that took the display back says
+        // what the holder did, and another processor's idle flow, which goes on with it, says whose space it is
+        // (`display::take_back` and `display::retry`).
+        let silent =
+            "CPU 2 did not answer and may still reach the screen: nobody has it until none can";
         lines.extend([
-            "was told to give it back, but CPU 2 did not answer and may still reach the screen: nobody has it until none can".into(),
+            silent.into(),
             left.clone(),
             format!(
                 "{LINE}: unreached: taken from a holder that drew: true, while CPU 2 in its space answered nothing: true; its next write faulted and it ended: true; {seen}"
             ),
-            "closed its handle, but CPU 2 did not answer and may still reach the screen: nobody has it until none can".into(),
+            silent.into(),
             left.clone(),
             format!(
                 "{LINE}: unreached: unmapped by its holder, which was told that a processor did not answer: true; it closed its handle and ended: true; {seen}"
@@ -686,6 +691,23 @@ mod tests {
         assert_eq!(late(&named("CPU 1, CPU 2, CPU 4"), 5), (true, true));
         assert_eq!(late(&named("CPU 1, CPU 2"), 5), (true, false));
         assert_eq!(late(&named("CPU 1, CPU 2, CPU 3"), 5), (true, false));
+    }
+
+    /// Two flows may find that the silent processor did not answer, and each says so in its own words.
+    #[test]
+    fn whoever_finds_the_silent_processor_may_say_so() {
+        let rest =
+            "CPU 2 did not answer and may still reach the screen: nobody has it until none can";
+        for begins in [
+            "process 7 was told to give it back, but ",
+            "process 7 closed its handle, but ",
+            "process 7's space: ",
+        ] {
+            let line = format!("origin-kernel: display: {begins}{rest}\n");
+            for marker in [&markers(4)[0], &markers(4)[3]] {
+                assert!(line.contains(marker.as_str()), "{line} {marker}");
+            }
+        }
     }
 
     /// A processor that failed before it could stop any other says so, and not that it stopped them.
