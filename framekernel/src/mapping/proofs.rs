@@ -5,8 +5,8 @@
 //!
 //! # What is proved
 //!
-//! **A map request's checks** (item 143, step 4), for every request, every object size and
-//! every set of rights the handle holds:
+//! **A map request's checks** (item 143, step 4; M4 by item 239), for every request, every object
+//! size and every set of rights the handle holds:
 //! - **M1:** `Allow::from_bits` refuses a bit past the three defined, write with execute and
 //!   no read as `invalid_args`, and execute as `access_denied`, and otherwise gives `Read` or
 //!   `ReadWrite` as the bits say.
@@ -15,6 +15,9 @@
 //!   write too for a writable one, as M3 pins `needs` to), then whole pages inside the object,
 //!   then the placement (anywhere, or a fixed run of whole pages inside the user half). So it
 //!   accepts every request those rules allow and refuses every other, with the error they give.
+//! - **M4** (TASKS item 239; ADR-0005 Amendment 12): the same for the display's memory. `map` alone
+//!   gives a mapping of the whole of it, read and write, and everything else has the error the rules
+//!   give it: a part of it, or without write, is `invalid_args`.
 //! - **M3:** `within` is "allows nothing more", and `needs` is monotone in it, with `READ` for
 //!   any mapping and `WRITE` exactly for a writable one: the link between M2's rights and the
 //!   ABI's.
@@ -139,7 +142,7 @@ use super::{
 };
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
-use origin_abi::rights::{READ, WRITE};
+use origin_abi::rights::{MAP, READ, WRITE};
 use origin_abi::{Error, map_access, map_flags};
 use origin_frame::usercopy::{USER_END, USER_START};
 
@@ -193,14 +196,20 @@ fn within_is_allows_nothing_more() {
     kani::cover(a.within(b) && a != b, "read within read and write");
 }
 
-/// What `check` must return, written from C6 to C8, D2 and the module's order, not through
-/// `check`'s helpers: what is allowed (M1 proves `from_bits` against the bits), the rights for
-/// it, the pages, the placement.
-fn expected_check(request: &Request, object_pages: u64, held: u32) -> Result<Asked, Error> {
+/// What `check` must return, written from C6 to C8, D2, Amendment 12 and the module's order, not
+/// through `check`'s helpers: what is allowed (M1 proves `from_bits` against the bits), the rights
+/// for it, the pages, what the kind has, the placement.
+fn expected_check(
+    kind: Kind,
+    request: &Request,
+    object_pages: u64,
+    held: u32,
+) -> Result<Asked, Error> {
     let allow = Allow::from_bits(request.access)?;
-    let needs = match allow {
-        Allow::Read => READ,
-        Allow::ReadWrite => READ | WRITE,
+    let needs = match (kind, allow) {
+        (Kind::Frames, Allow::Read) => READ,
+        (Kind::Frames, Allow::ReadWrite) => READ | WRITE,
+        (Kind::Display, _) => MAP,
     };
     if held & needs != needs {
         return Err(Error::AccessDenied);
@@ -214,6 +223,9 @@ fn expected_check(request: &Request, object_pages: u64, held: u32) -> Result<Ask
             .checked_add(pages)
             .is_none_or(|end| end > object_pages)
     {
+        return Err(Error::InvalidArgs);
+    }
+    if kind == Kind::Display && (allow == Allow::Read || pages != object_pages) {
         return Err(Error::InvalidArgs);
     }
     let place = match request.flags {
@@ -255,7 +267,7 @@ fn check_every_request() {
     let held: u32 = kani::any();
     let got = check(Kind::Frames, &request, object_pages, held);
     kani::assert(
-        got == expected_check(&request, object_pages, held),
+        got == expected_check(Kind::Frames, &request, object_pages, held),
         "check is exactly what C6 to C8 and D2 allow, in the module's order",
     );
     kani::cover(
@@ -281,6 +293,48 @@ fn check_every_request() {
     kani::cover(
         got == Err(Error::AccessDenied),
         "a request past the rights is refused",
+    );
+}
+
+/// `check` for every request on the display's memory, every size of it and every set of rights: M4,
+/// exactly.
+#[kani::proof]
+fn check_every_request_on_the_display() {
+    let request = Request {
+        access: kani::any(),
+        flags: kani::any(),
+        offset: kani::any(),
+        length: kani::any(),
+        address: kani::any(),
+    };
+    let object_pages: u64 = kani::any();
+    let held: u32 = kani::any();
+    let got = check(Kind::Display, &request, object_pages, held);
+    kani::assert(
+        got == expected_check(Kind::Display, &request, object_pages, held),
+        "check on the display is exactly what Amendment 12 allows, in the module's order",
+    );
+    kani::assert(
+        got.is_err()
+            || held & MAP != 0
+                && got.is_ok_and(|asked| {
+                    asked.allow == Allow::ReadWrite
+                        && asked.first == 0
+                        && asked.pages == object_pages
+                }),
+        "the display is mapped whole, read and write, through a handle with map, or not at all",
+    );
+    kani::cover(
+        got.is_ok() && held == MAP,
+        "map alone gives the display's mapping",
+    );
+    kani::cover(
+        got == Err(Error::AccessDenied) && held & (READ | WRITE) == READ | WRITE,
+        "read and write without map are refused",
+    );
+    kani::cover(
+        got == Err(Error::InvalidArgs) && held == MAP && object_pages > 1,
+        "a request for something else of the display is refused",
     );
 }
 

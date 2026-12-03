@@ -746,6 +746,37 @@ const CONTROLS: &[Control] = &[
         harnesses: &["mapping::proofs::check_every_request"],
         expect: &["check is exactly what C6 to C8 and D2 allow, in the module's order"],
     },
+    // TASKS item 239 (ADR-0005 Amendment 12): what the display's kind asks and has.
+    Control {
+        name: "display-mapped-with-read-and-write",
+        file: MAPPING,
+        from: "            Self::Display => origin_abi::rights::MAP,\n",
+        to: "            Self::Display => origin_abi::rights::MAP | allow.needs(),\n",
+        harnesses: &["mapping::proofs::check_every_request_on_the_display"],
+        expect: &[
+            "check on the display is exactly what Amendment 12 allows, in the module's order",
+        ],
+    },
+    Control {
+        name: "display-mapped-in-part",
+        file: MAPPING,
+        from: "                matches!(allow, Allow::ReadWrite) && first == 0 && pages == object_pages\n",
+        to: "                matches!(allow, Allow::ReadWrite) && first == 0 && pages <= object_pages\n",
+        harnesses: &["mapping::proofs::check_every_request_on_the_display"],
+        expect: &[
+            "check on the display is exactly what Amendment 12 allows, in the module's order",
+        ],
+    },
+    Control {
+        name: "display-mapped-read-only",
+        file: MAPPING,
+        from: "                matches!(allow, Allow::ReadWrite) && first == 0 && pages == object_pages\n",
+        to: "                matches!(allow, Allow::Read | Allow::ReadWrite) && first == 0 && pages == object_pages\n",
+        harnesses: &["mapping::proofs::check_every_request_on_the_display"],
+        expect: &[
+            "check on the display is exactly what Amendment 12 allows, in the module's order",
+        ],
+    },
     Control {
         name: "within-loosened",
         file: MAPPING,

@@ -126,7 +126,7 @@ pub(crate) fn boot(base: &Settings) -> Result {
         ));
     }
     println!(
-        "xtask: boot-panic passed ({} of {} boots, in each the kernel panicked while a program drew on the screen, and its report was the last thing on the UART and, {} s later, all there was on the screen) in {} s: the build {built} s; {}",
+        "xtask: boot-panic passed ({} of {} boots: in each the kernel panicked, with a program drawing on the screen or a second processor panicking too, and one report was the last thing on the UART and, {} s later, the last on the screen) in {} s: the build {built} s; {}",
         times.len(),
         all.len(),
         QUIET.as_secs(),
