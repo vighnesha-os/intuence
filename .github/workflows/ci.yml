@@ -4,11 +4,11 @@
 # - The first run (47008753271, at 7c287ef6845b1c1cdd4d7ef308c2319416f8d310) read both machines'
 #   tables. acpiexec refused each QEMU block's batch of commands as longer than 1,023 characters,
 #   so neither was compared.
-# - The second run (on a word of its own) gives each block's names in batches acpiexec takes.
-#   Three steps are the control run's alone: acpiexec's output on QEMU's two blocks, the same
-#   commands on its standard input, and how long one run takes on the large block. `compare` fails
-#   on each disagreement the ledger does not list, so this run fails if QEMU's tables show one: each
-#   is then ruled from ACPI 6.6.
+# - The second run (47013363543, at ff149cbb40fd1f00a0225bf095bff5b9c7c80982) compared both blocks:
+#   every name agrees, and every evaluation but three on each, whose object acpiexec's debugger
+#   cannot show.
+# - The third run is the job exactly as ci.yml has it, with no step of the control run's own, and is
+#   to pass.
 #
 # GitHub's standard runners are free for this public repository, and this workflow uses nothing
 # else (§80). It has no secrets and only reads the repository.
@@ -117,45 +117,18 @@ jobs:
           done
       - name: Compare, and fail on any disagreement the ledger does not list
         run: cargo --locked xtask aml-oracle compare "$BLOCKS"
-      - name: "Control run: acpiexec's output on QEMU's two blocks"
-        # All of it but the namespaces, of which each block's first 300 lines are shown: the large
-        # one's is 32,506 names of two patterns, and compare names each that differs.
-        if: ${{ !cancelled() }}
+      - name: acpiexec's output on each block, when the comparison failed
+        if: failure()
         run: |
-          wc -l -c "$BLOCKS"/*qemu*
-          for f in "$BLOCKS"/*-qemu-*.acpiexec; do
-            echo "::group::$(basename "$f"), its first 300 lines"
-            head -n 300 "$f"
-            echo "::endgroup::"
-            echo "::group::$(basename "$f"), without its namespaces"
-            sed '/ACPI Namespace (from Namespace Root):/,/Namespace node count:/d' "$f" | head -n 20000
+          for f in "$BLOCKS"/*.acpiexec; do
+            [ -e "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            # QEMU's namespaces are tens of thousands of lines, and compare names each difference.
+            case "$f" in
+              *-qemu-*) sed '/ACPI Namespace (from Namespace Root):/,/Namespace node count:/d' "$f" ;;
+              *) cat "$f" ;;
+            esac
             echo "::endgroup::"
           done
-      - name: "Control run: the same commands on acpiexec's standard input, in one state"
-        # Each block's names are given in batches, each from the block as it loads. Here they are one
-        # process's commands, one a line. Its output, and how its evaluations differ from the batches'
-        # (< the batches, > standard input; the addresses are left out, as they are a process's own).
-        if: ${{ !cancelled() }}
-        run: |
-          plain() {
-            sed '/ACPI Namespace (from Namespace Root):/,/Namespace node count:/d' "$1" \
-              | sed -n '/Evaluating/,$p' | sed -E 's/0x[0-9a-fA-F]+/ADDR/g'
-          }
-          for aml in "$BLOCKS"/*-qemu-*.aml; do
-            stem="${aml%.aml}"
-            { echo namespace; sed -n 's/^\(.\)/evaluate \1/p' "$stem.names"; echo quit; } > "$stem.commands"
-            timeout 120 "$ACPIEXEC" -di -dr "$aml" < "$stem.commands" > "$stem.stdin" 2>&1 \
-              || echo "exit status $?" >> "$stem.stdin"
-            echo "::group::$(basename "$stem"): $(wc -l < "$stem.commands") commands; the output's first 120 lines"
-            head -n 120 "$stem.stdin"
-            echo "::endgroup::"
-            echo "::group::$(basename "$stem"): the differences"
-            diff <(plain "$stem.acpiexec") <(plain "$stem.stdin") | head -n 1000 || true
-            echo "::endgroup::"
-          done
-      - name: "Control run: how long one run of acpiexec takes on the large block"
-        if: ${{ !cancelled() }}
-        run: |
-          time (timeout 300 "$ACPIEXEC" -di -dr -b namespace "$BLOCKS"/*-qemu-listed.aml </dev/null | wc -l)
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh
