@@ -152,7 +152,8 @@ fn half_disc(
     let reach = i64::from(radius) * 2;
     for row in 0..radius {
         let up = i64::from(row) * 2 + 1;
-        let across = (reach * reach - up * up).isqrt() as i32;
+        // `up` is less than `reach`. Unsigned, as the root of a signed number can panic.
+        let across = ((reach * reach - up * up) as u64).isqrt() as i32;
         let pixels = if width % 2 == 0 {
             (across + 1) / 2 * 2
         } else {
