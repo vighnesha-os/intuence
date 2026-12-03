@@ -488,10 +488,48 @@ fn an_ignored_entry_ends_on_its_day() {
     assert_eq!(ignored_too_long(&policy, "2027-01-01").len(), 1);
     let undated = edited(&policy, "; until 2026-12-30", "");
     assert!(ignored_too_long(&undated, "2026-12-03")[0].starts_with("no `until"));
+    let vague = edited(&policy, "until 2026-12-30", "until 2026, or so");
+    assert!(ignored_too_long(&vague, "2026-12-03")[0].starts_with("no `until"));
     assert_eq!(
-        ignored_too_long("\nignore = []\n", "2026-12-03"),
+        ignored_too_long("ignore = []\n", "2026-12-03"),
         Vec::<String>::new()
     );
+}
+
+/// A list in any other form is refused, with its days in it or not: an entry that is not read would
+/// never end.
+#[test]
+fn a_list_of_ignored_entries_in_another_form_is_refused() {
+    let entry = r#"{ crate = "a@1.0.0", reason = "TASKS item 1; until 2026-12-30" }"#;
+    let good = format!("[advisories]\nignore = [\n    {entry},\n]\n");
+    assert_eq!(ignored(&good), Ok(vec![format!("{entry},").as_str()]));
+    for bad in [
+        // No list at all, and one that does not end.
+        "[advisories]\n".to_string(),
+        format!("ignore = [\n    {entry},\n"),
+        // On one line, with another space, with another name for the key, and in an inline table.
+        format!("ignore = [{entry}]\n"),
+        format!("ignore=[\n    {entry},\n]\n"),
+        format!("\"ignore\" = [\n    {entry},\n]\n"),
+        format!("advisories = {{ ignore = [{entry}] }}\n"),
+        // A second list, beside an empty one and beside the first.
+        format!("ignore = []\n[other]\nignore = [{entry}]\n"),
+        format!("{good}[other]\nignore = [\n    {entry},\n]\n"),
+        // Two entries on a line, one over two lines, one with no table, and a list that ends on an
+        // entry's line.
+        format!("ignore = [\n    {entry}, {entry},\n]\n"),
+        "ignore = [\n    { crate = \"a@1.0.0\",\n    reason = \"b\" },\n]\n".to_string(),
+        "ignore = [\n    \"RUSTSEC-2026-0001\",\n]\n".to_string(),
+        format!("ignore = [\n    {entry}]\n"),
+    ] {
+        assert!(ignored(&bad).is_err(), "{bad}");
+        let late = ignored_too_long(&bad, "2026-12-03");
+        assert!(
+            late.len() == 1 && late[0].contains("must say `ignore` once"),
+            "{bad}"
+        );
+        named(|tree| tree.policy = bad.clone(), "must say `ignore` once");
+    }
 }
 
 // ------------------------------------------------------------------ the gate

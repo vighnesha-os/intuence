@@ -507,26 +507,76 @@ fn missed(control: &Control, report: &std::result::Result<Report, String>) -> Op
     })
 }
 
+/// The entries of `policy`'s `ignore` list, one a line.
+///
+/// This reads the one form the policy is written in, and refuses every other, since an entry it did
+/// not see would never end: one line that says `ignore`, which is `ignore = []` or opens a list with
+/// one entry on each line up to the line `]`.
+fn ignored(policy: &str) -> Result<Vec<&str>> {
+    let form = || {
+        Err(format!(
+            "{POLICY} must say `ignore` once, as `ignore = []` or as `ignore = [`, then one \
+             `{{ ... }},` on each line and then `]`: in any other form an entry's last day is not read"
+        ))
+    };
+    let mut entries = Vec::new();
+    let mut found = 0;
+    let mut lines = policy.lines();
+    while let Some(line) = lines.next() {
+        if line.trim_start().starts_with('#') || !line.contains("ignore") {
+            continue;
+        }
+        found += 1;
+        match line {
+            "ignore = []" => {}
+            "ignore = [" => loop {
+                let Some(entry) = lines.next() else {
+                    return form();
+                };
+                if entry == "]" {
+                    break;
+                }
+                let entry = entry.trim();
+                let one = entry.starts_with('{')
+                    && entry.ends_with("},")
+                    && entry.matches(['{', '}']).count() == 2;
+                if !one {
+                    return form();
+                }
+                entries.push(entry);
+            },
+            _ => return form(),
+        }
+    }
+    if found == 1 { Ok(entries) } else { form() }
+}
+
 /// Which entries of `policy`'s `ignore` list no longer hold on the day `today`, or name no last day.
 /// Days are written `YYYY-MM-DD`, so their texts compare as days. The check is the daily run's and
-/// not `check`'s, so that no commit fails by the calendar (TASKS item 254).
+/// not `check`'s, so that no commit fails by the calendar (TASKS item 254). That the list has the
+/// form this reads is the gate's as well.
 fn ignored_too_long(policy: &str, today: &str) -> Vec<String> {
-    let list = policy
-        .split_once("\nignore = [\n")
-        .and_then(|(_, rest)| rest.split_once("\n]"))
-        .map_or("", |(list, _)| list);
-    list.lines()
+    let entries = match ignored(policy) {
+        Ok(entries) => entries,
+        Err(e) => return vec![e],
+    };
+    let is_day = |day: &str| {
+        day.bytes().enumerate().all(|(at, byte)| match at {
+            4 | 7 => byte == b'-',
+            _ => byte.is_ascii_digit(),
+        })
+    };
+    entries
+        .into_iter()
         .filter_map(|entry| {
             let last = entry
                 .rsplit_once("until ")
-                .and_then(|(_, day)| day.get(..10));
+                .and_then(|(_, day)| day.get(..10))
+                .filter(|day| is_day(day));
             match last {
-                Some(day) if day.starts_with("20") && today <= day => None,
-                Some(day) if day.starts_with("20") => Some(format!(
-                    "the last day of this entry was {day}: {}",
-                    entry.trim()
-                )),
-                _ => Some(format!("no `until YYYY-MM-DD` in {}", entry.trim())),
+                Some(day) if today <= day => None,
+                Some(day) => Some(format!("the last day of this entry was {day}: {entry}")),
+                None => Some(format!("no `until YYYY-MM-DD` in {entry}")),
             }
         })
         .collect()
@@ -1087,6 +1137,7 @@ fn problems(tree: &Tree) -> Vec<String> {
             ));
         }
     }
+    problems.extend(ignored(&tree.policy).err());
     match build_scripts(&tree.policy) {
         Err(e) => problems.push(e),
         Ok(listed) => {
