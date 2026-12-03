@@ -1,6 +1,6 @@
 # Origin OS progress
 
-**3.4% of 1,709 requirements are done.** Done is the only state that counts as complete.
+**3.4% of 1,716 requirements are done.** Done is the only state that counts as complete.
 
 A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of an accepted ADR.
 
@@ -9,10 +9,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | State | Requirements | Share |
 |---|--:|--:|
 | Done | 58 | 3.4% |
-| Built | 376 | 22.0% |
-| In progress | 278 | 16.3% |
-| Not started | 997 | 58.3% |
-| **Total** | **1,709** | **100.0%** |
+| Built | 376 | 21.9% |
+| In progress | 278 | 16.2% |
+| Not started | 1,004 | 58.5% |
+| **Total** | **1,716** | **100.0%** |
 
 ## What the states mean
 
@@ -31,7 +31,7 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | An emulator (QEMU) | 153 |
 | A virtual machine on a real processor | 284 |
 | Physical hardware | 0 |
-| No evidence yet | 1,037 |
+| No evidence yet | 1,044 |
 
 ## By milestone
 
@@ -45,16 +45,16 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M3. SMP and scheduler | partial | 108 | 0.9% | 44.4% | 30.6% | 24.1% |
 | M4. Processes and IPC | partial | 140 | 0.7% | 69.3% | 17.1% | 12.9% |
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
-| M6. Native runtime | not started | 139 | 0.0% | 10.1% | 25.9% | 64.0% |
-| M7. Native packaging | not started | 77 | 2.6% | 3.9% | 14.3% | 79.2% |
-| M8. Native graphics | not started | 94 | 0.0% | 0.0% | 3.2% | 96.8% |
+| M6. Native runtime | not started | 141 | 0.0% | 9.9% | 25.5% | 64.6% |
+| M7. Native packaging | not started | 80 | 2.5% | 3.7% | 13.8% | 80.0% |
+| M8. Native graphics | not started | 95 | 0.0% | 0.0% | 3.2% | 96.8% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
 | M10. Connectivity and laptop support | partial | 131 | 0.8% | 0.0% | 8.4% | 90.8% |
 | M11. Graphics acceleration and compute | not started | 28 | 0.0% | 0.0% | 0.0% | 100.0% |
 | M12. System updates and recovery | not started | 75 | 0.0% | 8.0% | 1.3% | 90.7% |
 | M13. Production qualification | not started | 113 | 1.8% | 4.4% | 10.6% | 83.2% |
 
-In no milestone: 68 requirements that the roadmap lists as in none, with its reasons, and 329 standing rules, which belong to no milestone (decision item 256).
+In no milestone: 68 requirements that the roadmap lists as in none, with its reasons, and 330 standing rules, which belong to no milestone (decision item 256).
 
 ## By feature area
 
@@ -146,7 +146,7 @@ Each specification, standard and protocol the project relies on, with the requir
 | 8042 keyboard and mouse controller not pinned yet | 2 | 0.0% | 0.0% | 50.0% | 50.0% |
 | Virtual I/O devices (virtio) 1.1 | 1 | 0.0% | 100.0% | 0.0% | 0.0% |
 | Semantic Versioning 2.0.0 | 5 | 40.0% | 40.0% | 0.0% | 20.0% |
-| Origin Native Binary Format (ONBF) docs/spec/ONBF.md | 75 | 0.0% | 1.3% | 22.7% | 76.0% |
+| Origin Native Binary Format (ONBF) docs/spec/ONBF.md | 82 | 0.0% | 1.2% | 20.7% | 78.1% |
 | Origin Interface Definition Language (OIDL) docs/spec/OIDL.md | 39 | 0.0% | 25.6% | 18.0% | 56.4% |
 
 ## Details
@@ -299,7 +299,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 
 | ADR | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| ADR-0001: Origin Native Binary Format (ONBF) | 17 | 0.0% | 5.9% | 35.3% | 58.8% |
+| ADR-0001: Origin Native Binary Format (ONBF) | 24 | 0.0% | 4.2% | 25.0% | 70.8% |
 | ADR-0002: Boot path from UEFI to the Framekernel (M1) | 20 | 0.0% | 65.0% | 0.0% | 35.0% |
 | ADR-0003: Framekernel memory, interrupts, SMP start-up, first scheduler and first user mode (M2, M3, M4 groundwork) | 7 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0004: Virtual address-space layout, higher-half kernel and KASLR | 11 | 0.0% | 81.8% | 18.2% | 0.0% |
@@ -330,7 +330,7 @@ Rules on how the work is done, of `CLAUDE.md` and of the ADRs. They hold at ever
 
 | | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| Standing rules | 394 | 3.6% | 10.4% | 20.3% | 65.7% |
+| Standing rules | 395 | 3.5% | 10.4% | 20.3% | 65.8% |
 
 </details>
 
@@ -1569,7 +1569,7 @@ Named in the provenance table. §17 baseline: none. Implemented in: `origin-vers
 </details>
 
 <details>
-<summary>SP-61. Origin Native Binary Format (ONBF) docs/spec/ONBF.md: 75 requirements</summary>
+<summary>SP-61. Origin Native Binary Format (ONBF) docs/spec/ONBF.md: 82 requirements</summary>
 
 Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf-format`, `onbf-merkle`, `onbf-verify`, `onbf-pack`, `onbf-sign`, `origin-boot-uefi`.
 
@@ -1592,6 +1592,13 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 | A01-def10: private system calls, with `origin.core` as the only stable ABI | not started |
 | A01-def11: no downgrade except to the version kept locally | not started |
 | A01-def12: "Try" without installing | not started |
+| A01-N1: The container's name and the extensions | not started |
+| A01-N2: The bytes that carry the old letters follow in the same run | not started |
+| A01-N3: How a new native file type gets its extension | not started |
+| A01-N4: A file whose name and contents disagree is refused | not started |
+| A01-N5: Where the check lives | not started |
+| A01-N6: What the check does not cover | not started |
+| A01-N7: A shown name cannot hide its extension | not started |
 | H-14: `.ose`: ORIGINS System Executable | not started |
 | H-15: `.osi`: ORIGINS Software Installer | not started |
 | H-16: `.oapp`: ORIGINS Application Bundle | not started |
@@ -1715,9 +1722,9 @@ The milestone, feature-area and specification tables, with the number of require
 | M3. SMP and scheduler | 108 | 1 | 48 | 33 | 26 |
 | M4. Processes and IPC | 140 | 1 | 97 | 24 | 18 |
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
-| M6. Native runtime | 139 | 0 | 14 | 36 | 89 |
-| M7. Native packaging | 77 | 2 | 3 | 11 | 61 |
-| M8. Native graphics | 94 | 0 | 0 | 3 | 91 |
+| M6. Native runtime | 141 | 0 | 14 | 36 | 91 |
+| M7. Native packaging | 80 | 2 | 3 | 11 | 64 |
+| M8. Native graphics | 95 | 0 | 0 | 3 | 92 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
 | M10. Connectivity and laptop support | 131 | 1 | 0 | 11 | 119 |
 | M11. Graphics acceleration and compute | 28 | 0 | 0 | 0 | 28 |
@@ -1804,7 +1811,7 @@ The milestone, feature-area and specification tables, with the number of require
 | 8042 keyboard and mouse controller not pinned yet | 2 | 0 | 0 | 1 | 1 |
 | Virtual I/O devices (virtio) 1.1 | 1 | 0 | 1 | 0 | 0 |
 | Semantic Versioning 2.0.0 | 5 | 2 | 2 | 0 | 1 |
-| Origin Native Binary Format (ONBF) docs/spec/ONBF.md | 75 | 0 | 1 | 17 | 57 |
+| Origin Native Binary Format (ONBF) docs/spec/ONBF.md | 82 | 0 | 1 | 17 | 64 |
 | Origin Interface Definition Language (OIDL) docs/spec/OIDL.md | 39 | 0 | 10 | 7 | 22 |
 
 </details>
