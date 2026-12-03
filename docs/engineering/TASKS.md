@@ -11636,3 +11636,37 @@ Two rows need no new check under this task:
 4. Whether a check against Asterinas's source is wanted. No row names any Asterinas source as read; the design idea was taken from its publications, and README's Credits section says so.
 
 **No person has reviewed this contract.**
+
+### 237. U1: the kernel's rasterizer moved to `ui/rendering/`, shared, with no second copy (ADR-0021 G5; owner item 446)
+
+Built by lane A on `claude/b15-lane-a-t237` on 2026-12-02, from main `39554565`, and merged with batch 15 (`7b0ff862`) at `5a7ba05e`. The coordinating session cleared its content at `76f5e40a`, before ADR-0021 was accepted as text; it lands after that. **No person has reviewed it,** and there was no independent AI review: it moves code that was already there.
+
+**What changed** (`76f5e40a`).
+- **The move:** `framekernel/src/raster.rs` moved whole to `ui/rendering/src/lib.rs`, the crate `origin-rendering`. It is `no_std` outside its tests and forbids `unsafe`. It uses no `alloc` and has no dependency, and nothing in it depends on the kernel.
+- **The kernel** depends on the crate and re-exports it as `raster`, as it does `origin-paging` as `paging`. The rasterizer proof's code is unchanged.
+- **The CRC check moved the other way.** The host test of the demo scene's CRC used the kernel's `gpt::crc32`, which the crate cannot reach. Writing a second CRC-32 would break §7, so that check is now the kernel's host test `raster_crc::the_demo_scene_matches_the_published_crc`, with the same expected value, `0x912d_f877`. The crate keeps the test that two renderings are identical, and its other four.
+- **xtask's unsafe gate:** the crate is a layer of its own that depends on nothing, `framekernel` may depend on it, and its directory is one the gate scans.
+
+**Tests.**
+- At `76f5e40a`: `cargo test -p origin-rendering` (5 passed); `raster_crc` and `gpt::` in the kernel's library (11 passed); xtask's `unsafety` tests (16 passed); Clippy for the crate, the kernel's target, the host and xtask; the kernel's build; and the provenance, unsafe, image-graph, core, document, requirements and progress gates.
+- **A kernel boot** (`boot-test`'s `kernel boot`, the default machine, QEMU 11.1.3 TCG on the development Mac): 77 of 78 proofs passed, the speculation controls being the known failure, and "rasterizer" passed through the crate. It ran on the tree just before the CRC check moved. After it, the kernel gained a test-only module and nothing else in its image changed but a comment in the crate.
+- At the merge `5a7ba05e`: eleven quick gates, the build, the three Clippy runs, `origin-rendering` (5), `raster_crc` (1), `bootproof::` (12) and xtask's `unsafety` tests (16). No boot was run on the merge. `check`, `boot-test` and `boot-matrix` are the landing's.
+
+**What `check` runs for the crate: a gap, and its fix.** The crate was in the workspace and in the unsafe gate's lists, and in none of xtask's test lists. So `check` would not have run its five host tests, its Clippy on each target or the no-panic check, though it had run the tests and Clippy while the code was part of the kernel's library. The piece's own list of gates had left out `coverage-gate`. The keeper ran that gate on the merge with batch 15, and it refused the crate. Lane C made the fix on this branch on 2026-12-03, after `9a04f25a`:
+- **The crate is in `FREESTANDING_LIBS`** (`developer-tools/xtask/src/main.rs`), beside `origin-paging`. So `check` runs Clippy on the host with the tests, and on `x86_64-unknown-uefi` and `x86_64-unknown-none`; its tests; and the no-panic check, which the kernel's library never had. `coverage.rs` places it from the same list. All of them pass, with no change to the drawing code.
+- **Its lints are no fewer than before.** The workspace's lint tables and `#![forbid(unsafe_code)]` are the kernel library's. To them it adds `origin-sync`'s five panic lints, which it already passed. Unchecked arithmetic is not denied, as it was not in the kernel: Clippy finds 15 places.
+- **`cargo xtask panic-counts`** (TASKS item 160), which counted this code as the kernel's, counts the crate by name.
+
+**Limits.**
+- Only the kernel's proof uses the crate. The program in ring 3 that will share it is TASKS item 240.
+- It is the rasterizer as it was: filled rectangles, copies and blends over 32-bit pixels. There is no text and no layout.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 237 (U1 of ADR-0021) |
+| Objective | One renderer for the kernel's proof and the UI, in a crate that depends on neither |
+| Source ownership | `ui/rendering/`; `framekernel/src/lib.rs` (the re-export and `raster_crc`) and `framekernel/Cargo.toml`; `developer-tools/xtask/src/unsafety.rs` (the layer and the scanned directory); the workspace's `Cargo.toml` |
+| Architecture contract | ADR-0021 G5. No ABI or format change |
+| Security invariants | The crate forbids `unsafe`, and the gate scans it |
+| Performance constraints | None: the same code, called through another crate. Not measured |
+| Acceptance | The rasterizer proof passes through the crate; its host tests pass; the gates accept the new dependency; no copy stays in the kernel. Met at `76f5e40a`; the landing's gates are still to run |
