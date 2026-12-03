@@ -238,7 +238,9 @@ pub(crate) fn lend_display(process: &ObjectRef<Process>, out: &Console) -> Resul
     OPEN.store(loan.0, Ordering::SeqCst);
     if WITHHELD.load(Ordering::SeqCst) {
         // Since this hand-over began, when there was no loan yet to take back.
-        take_back(loan, "was to have it, and it is lent to nobody now").map(Shown::show);
+        if let Some(back) = take_back(loan, "was to have it, and it is lent to nobody now") {
+            back.show();
+        }
         return Err(NotLent::Refused(Refused::Kept));
     }
     // A process that has ended, or is ending, takes no handle: its table was closed. If it takes
@@ -246,14 +248,18 @@ pub(crate) fn lend_display(process: &ObjectRef<Process>, out: &Console) -> Resul
     process
         .grant(Object::Memory(object), DISPLAY_RIGHTS.bits())
         .map_err(|e| {
-            take_back(loan, "could not be given the handle").map(Shown::show);
+            if let Some(back) = take_back(loan, "could not be given the handle") {
+                back.show();
+            }
             NotLent::Failed(e)
         })
 }
 
 /// The process closed a handle to `object`: if that was its display handle, the screen goes back.
 pub(crate) fn closed(loan: Loan) {
-    take_back(loan, "closed its handle").map(Shown::show);
+    if let Some(back) = take_back(loan, "closed its handle") {
+        back.show();
+    }
 }
 
 /// Process `id` has ended, its last thread reaped: if it held the display, the screen goes back.
