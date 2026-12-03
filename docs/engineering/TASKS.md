@@ -1156,8 +1156,8 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 224. **Similarity checks beyond AML B5, the IOMMU code first, and the missing reference licence notices (CLAUDE.md §3, §6; the CEO session's list, item 8). Numbered by the coordinating session on 2026-12-01.**
     - **First:** a contract that lists each module whose provenance names consulted references, the tool and the method, and what a person signs. The sign-off is the owner's in person (item 440, part 4(c)).
-    - **Open again since 2026-12-03 (item 458).** The AI sessions' own logs show that more files of other projects were opened than the records list. The CTO session has completed the list from the logs ("Open again", under this item's contract). By the owner's word it then compared our code with the missed files (check 8) and with Asterinas's framework directory (check 7). **No copied code was found** ("Checks 7 and 8 made"). The corrected counts, and the one for the sentence about `intel_iommu_internal.h`, are in `AUTHORSHIP_FACTS_2026-12-01.md`. The signed reports keep their text, and `docs/AUTHORSHIP.md` changes only with the owner's new signature.
-    - **Still open:** that signature, with the seventh report's; and the provenance rows' edit, after batch 15.
+    - **Open again since 2026-12-03 (item 458).** The AI sessions' own logs show that more files of other projects were opened than the records list. The CTO session has completed the list from the logs ("Open again", under this item's contract). By the owner's word it then compared our code with the missed files (check 8) and with Asterinas's framework directory (check 7). **No copied code was found** ("Checks 7 and 8 made"). The corrected counts, and the one for the sentence about `intel_iommu_internal.h`, are in `AUTHORSHIP_FACTS_2026-12-01.md`. The signed reports keep their text. **The owner signed the seventh report and the corrected `docs/AUTHORSHIP.md` on 2026-12-03:** "I read, I sign".
+    - **Still open:** the provenance rows' edit, after batch 15.
 
 225. **A first human reviewer's entry point. Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
     - **What:** what to read first (the files that may hold `unsafe`, the boot path, one driver), a clean-checkout build and QEMU boot in one sitting, and where findings go. It says plainly that no person has reviewed anything yet.
@@ -11797,15 +11797,17 @@ By the CTO session, at the Founder session's request. **The sweep above read the
 
 #### Checks 7 and 8 made (2026-12-03)
 
-By the CTO session, after the owner's "Yes, compare all" in the Founder session (owner item 458). **No copied code was found in either check.** Report, with the controls and the limits: `docs/engineering/SIMILARITY_QEMU_REST_AND_ASTERINAS_2026-12-03.md`. It is not signed yet, and no person has repeated the comparison.
+By the CTO session, after the owner's "Yes, compare all" in the Founder session (owner item 458). **No copied code was found in either check.** Report, with the controls and the limits: `docs/engineering/SIMILARITY_QEMU_REST_AND_ASTERINAS_2026-12-03.md`. The owner has signed it, and no person has repeated the comparison.
 
 - **Check 8, the 17 QEMU files:** no shared run of eight code words. The twelve shared names are ordinary words of the field, such as `device_id`, or a standard's. None of the lines that the AMD agent's note quotes is in the public repository or its history.
 - **Check 7, Asterinas's framework, in two versions:** the shared runs of code are the forms that Rust asks for. Two design choices agree, and the report lists them with three smaller ones. The closest is how a request to flush the TLB is packed into one 64-bit word, with a limit of 32 pages (`origin-sync`'s `shootdown.rs`, 2026-11-09). The writing session's log shows no other kernel's source. What the AI model knew from training cannot be told. **No change to the code is proposed.**
 - **What the aids missed:** that closest agreement was found by reading, not by an aid. A shared idea written in other code is what this method finds least well.
-- **The records are corrected once,** in `AUTHORSHIP_FACTS_2026-12-01.md`, "Corrections from the session logs, 2026-12-03": 36 QEMU files opened and not 18, and the header `intel_iommu_internal.h` not shown as opened. The signed reports are left as they were signed. `docs/AUTHORSHIP.md` has the old figures until the owner signs a corrected text.
+- **The records are corrected once,** in `AUTHORSHIP_FACTS_2026-12-01.md`, "Corrections from the session logs, 2026-12-03": 36 QEMU files opened and not 18, and the header `intel_iommu_internal.h` not shown as opened. The signed reports are left as they were signed. `docs/AUTHORSHIP.md` is replaced by the corrected text that the owner signed.
 - **The 478 files were deleted** on 2026-12-03 at 04:39 UTC. The report keeps their hashes.
 - **Asterinas's source was read by the CTO session only.** Its log holds the parts it printed, so **no session that writes project code opens that log.**
-- **Still open:** the owner's signature on the seventh report and on the corrected statement; and the provenance rows' edit, after batch 15. The sentence about INIT in ADR-0008 is corrected (C7's correction of 2026-12-03, with TASKS item 250 for the code).
+- **Signed by the owner on 2026-12-03,** in the Founder session, once for the seventh report and the corrected statement. Asked "Have you read the new statement and the report, and do you sign them?", the owner answered "I read, I sign". The report was as at `aeed3558` and the statement as at `8ab894e8`. Since then only the lines about the signature have changed. It means that the owner has read both and accepts the report as the project's check. It is not a review of the code.
+- **The session logs are kept.** They are the evidence for the counts above.
+- **Still open:** the provenance rows' edit, after batch 15. The sentence about INIT in ADR-0008 is corrected (C7's correction of 2026-12-03, with TASKS item 250 for the code).
 
 ### 211. The working lessons and the sessions' rules, in the repository (owner items 414, 438 and 442)
 
