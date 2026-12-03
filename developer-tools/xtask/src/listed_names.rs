@@ -84,6 +84,10 @@ const PROOF_PROCESS_FILES: &[(&str, &str)] = &[
         "the creator of the first program's launches, which never runs",
     ),
     (
+        "framekernel/src/examples_proof.rs",
+        "the creator of the example programs' launches, which never runs",
+    ),
+    (
         "framekernel/src/ipc_proof/kernel_bound.rs",
         "the kernel-wide bound's creator and holder, which never run, and a process made only to be paid for and dropped",
     ),

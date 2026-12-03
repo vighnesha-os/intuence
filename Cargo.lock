@@ -3,6 +3,31 @@
 version = 4
 
 [[package]]
+name = "alpha-package"
+version = "0.0.0"
+dependencies = [
+ "origin-crypto",
+]
+
+[[package]]
+name = "example-isolation"
+version = "0.0.0"
+dependencies = [
+ "origin-abi",
+ "origin-kernel-client",
+ "origin-rt",
+]
+
+[[package]]
+name = "example-messages"
+version = "0.0.0"
+dependencies = [
+ "origin-abi",
+ "origin-kernel-client",
+ "origin-rt",
+]
+
+[[package]]
 name = "first-program"
 version = "0.0.0"
 dependencies = [
@@ -253,6 +278,7 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "alpha-package",
  "framekernel",
  "oidl",
  "onbf-format",

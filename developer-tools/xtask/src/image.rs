@@ -55,7 +55,7 @@ use crate::{Result, build_kernel, corestubs, llvm_tool, read_file, ring3};
 const PIN_FUNCTION: &str = "framekernel::syscall::pin_verdict";
 
 /// The crates the toolchain ships already compiled.
-const PREBUILT_CRATES: &[&str] = &["core", "alloc", "compiler_builtins"];
+pub(crate) const PREBUILT_CRATES: &[&str] = &["core", "alloc", "compiler_builtins"];
 
 /// The functions of `compiler_builtins` whose names are not mangled, as found in the kernel
 /// today. One that is not listed is held to the rule, so a new one fails the gate until it is

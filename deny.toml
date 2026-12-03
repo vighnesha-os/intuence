@@ -1,0 +1,78 @@
+# cargo-deny's policy (owner item 421; CLAUDE.md §4, §5 and §60; TASKS item 212): one policy for
+# the repository's workspace, the fuzzers' (tests/fuzz) and Loom's scratch workspace, each checked
+# with its own lock by `cargo xtask deny` in CI. Every third-party crate here is host-only: none
+# ships, and the repository's own workspace has none (CLAUDE.md §5; `cargo xtask check`).
+#
+# A change here is a change of policy. `cargo xtask check` holds the parts that can go stale, and
+# the negative controls that name this file's lines are in developer-tools/xtask/src/supply_chain.rs.
+
+[graph]
+# No `targets`: the crates of every platform are checked. Three of Loom's locked crates are in no
+# graph, since only a weak feature names them and nothing builds them: supply_chain.rs lists them.
+# `exclude-dev` stays false: Loom's crates reach the graph only as dev-dependencies.
+
+[licenses]
+# Loom's 30 crates are dev-dependencies of the scratch copy's origin-sync. Without this, cargo-deny
+# reads none of their licences.
+include-dev = true
+include-build = true
+# What our own crates offer, and what every third-party crate here offers at least one of.
+allow = ["MIT", "Apache-2.0"]
+exceptions = [
+    # libFuzzer's licence, which libfuzzer-sys states beside its own:
+    # "(MIT OR Apache-2.0) AND NCSA".
+    { crate = "libfuzzer-sys", allow = ["NCSA"] },
+]
+
+[bans]
+multiple-versions = "deny"
+multiple-versions-include-dev = true
+wildcards = "deny"
+# First-party path dependencies, between crates that are all `publish = false`.
+allow-wildcard-paths = true
+# Each host-only crate we chose is reached only through its own door (decision item 20).
+deny = [
+    { crate = "loom", wrappers = ["origin-sync"], reason = "the Loom models' scratch workspace only (developer-tools/xtask/src/loom.rs)" },
+    { crate = "libfuzzer-sys", wrappers = ["origin-fuzz"], reason = "the fuzz targets only (owner item 359)" },
+    { crate = "arbitrary", wrappers = ["origin-fuzz-harness", "libfuzzer-sys"], reason = "the fuzz harness only (owner item 359)" },
+]
+
+[bans.workspace-dependencies]
+# How our own manifests share versions is no supply-chain question.
+duplicates = "allow"
+unused = "allow"
+
+[bans.build]
+# The crates with a build script, each at the version that was read. Another one, or another
+# version of one of these, fails until it has been read too. A procedural macro's code also runs
+# while its users are built. cargo-deny has no list for those, and only scans them, as it scans
+# these, for executables and scripts.
+allow-build-scripts = [
+    "generator@0.8.11",
+    "getrandom@0.4.3",
+    "libc@0.2.191",
+    "libfuzzer-sys@0.4.13",
+    "rustversion@1.0.23",
+]
+executables = "deny"
+interpreted = "deny"
+include-archives = true
+
+[sources]
+# cargo-deny only warns about either unless told to fail.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
+
+[advisories]
+db-urls = ["https://github.com/RustSec/advisory-db"]
+yanked = "deny"
+unmaintained = "all"
+unsound = "all"
+# An entry is the coordinating session's ruling: one crate at one version, or one advisory, on a line
+# of its own, with its TASKS item, its reason and the last day it holds. cargo-deny gives a yank no
+# expiry, so `cargo xtask deny --advisories` refuses an entry once that day has passed.
+ignore = [
+    { crate = "pin-project-lite@0.2.17", reason = "TASKS item 254: yanked for a fault in what its macro accepts (project_replace with PinnedDrop), which none of Loom's crates writes; until 2026-12-30" },
+]
