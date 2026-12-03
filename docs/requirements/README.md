@@ -173,6 +173,9 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 448 | none | What an EXE's manifest and sections hold, for the first program (ONBF erratum EX3), decided by the Founder session under item 440. An erratum to the format's specification, which rows S43-01 to S43-13 follow and no statement of the directive or decision of an ADR carries. |
 | 449 | none | The new name published in the README, which ends item 436's privacy; the rename still waits (item 432). A decision of publication, which no statement of the directive or decision of an ADR carries. |
 | 451 | none | The downloads for the similarity checks of TASKS item 224, allowed by the owner; no new report for the reserved-memory test crate, decided by the Founder session; and Asterinas's source not asked about until checks 1 to 5 are done. Rules of process, which rows S6-12 and S6-16 rest on and no new requirement carries. |
+| 452 | none | Three points of the program format that errata EX2 and EX3 left open: the suite of the role `origin-boot-program`, an EXE's `build_id` checked, and the rules of nested maps (ONBF errata EX4 to EX6), decided by the Founder session under item 440. Errata to the format's specification, which rows S43-01 to S43-13 follow and no statement of the directive or decision of an ADR carries. |
+| 453 | none | The owner's signed statement of how the project was written, published as `docs/AUTHORSHIP.md`. A decision of publication, which no statement of the directive or decision of an ADR carries. |
+| 455 | none | The order of work, with a developer alpha first, and which documents-only pull requests need no word of their own (item 430 made more exact). A direction of the work, which no row carries. |
 
 ## Scope changes
 
