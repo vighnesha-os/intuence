@@ -252,7 +252,7 @@ static TX_WAKES: AtomicU64 = AtomicU64::new(0);
 static TX_FULL: AtomicU64 = AtomicU64::new(0);
 /// How often a transmitter blocked on [`TX_WAIT`].
 static TX_SLEPT: AtomicU64 = AtomicU64::new(0);
-/// How often a transmitter's wait ran out.
+/// How often a transmitter's wait lasted until its deadline.
 static TX_LEFT_WAITING: AtomicU64 = AtomicU64::new(0);
 /// Batches [`announce`] queued, and whether one of them showed the wait for a full ring.
 static TX_TRIES: AtomicU64 = AtomicU64::new(0);
@@ -574,18 +574,23 @@ fn tx_kick_then_pending() -> bool {
 }
 
 /// Sleeps on [`TX_WAIT`] until a TX completion is pending (see [`tx_kick_then_pending`]);
-/// `false` once `deadline` (monotonic nanoseconds) has passed, which is counted: that sender
-/// was left waiting. Checked first as well as inside the wait, so a device that always reports
-/// another completion cannot hold a transmitter past it.
+/// `false` once `deadline` (monotonic nanoseconds) has passed. Checked first as well as inside
+/// the wait, so a device that always reports another completion cannot hold a transmitter past
+/// it. A wait that ended only with its deadline is counted: that sender was left waiting. If the
+/// interrupt never woke it, it finds the completion then, and the wait itself says nothing.
 fn tx_sleep_for_completion(deadline: u64) -> bool {
-    if crate::time::monotonic_nanos() < deadline
-        && let Ok(blocked) = TX_WAIT.wait_until_deadline(tx_kick_then_pending, deadline)
-    {
-        TX_SLEPT.fetch_add(blocked, Ordering::Relaxed);
-        return true;
+    let in_time = || crate::time::monotonic_nanos() < deadline;
+    let pending = in_time()
+        && TX_WAIT
+            .wait_until_deadline(tx_kick_then_pending, deadline)
+            .inspect(|&blocked| {
+                TX_SLEPT.fetch_add(blocked, Ordering::Relaxed);
+            })
+            .is_ok();
+    if !(pending && in_time()) {
+        TX_LEFT_WAITING.fetch_add(1, Ordering::Relaxed);
     }
-    TX_LEFT_WAITING.fetch_add(1, Ordering::Relaxed);
-    false
+    pending
 }
 
 /// Transmits `frame` (a complete Ethernet frame) through the TX ring, kicking the device now

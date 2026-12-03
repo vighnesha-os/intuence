@@ -26,7 +26,8 @@ pub struct Transmit {
     /// Frames queued, and frames the card reported done.
     pub sent: u64,
     pub reclaimed: u64,
-    /// How often a sender's wait ran out.
+    /// How often a sender's wait lasted until its time ran out, whether or not its frame was done by then: a
+    /// card that is done and an interrupt that wakes nobody leave a sender waiting too.
     pub left_waiting: u64,
     /// How often a frame found every descriptor in flight.
     pub full: u64,
