@@ -2428,3 +2428,55 @@ You sent a wordmark image to the Founder session with "Update in README". It ask
 - **What does not change:** item 432. The rename of the files, the identifiers and the repository's address waits for a trademark lawyer's answer and your word, and nobody renames anything piecemeal. Until then the records and the code use the names the tree has.
 - **Done on GitHub on your instruction the same day, by the Founder session:** the repository's description is "Arnava OS". Its topics and the project board's title are unchanged.
 - **Where it is written:** this sheet, with a note in item 436's row; the requirements README's list of items without rows; and the wordmark's own record in `docs/engineering/SOURCE_PROVENANCE.md`.
+
+### The first signed program (items 447 and 448): decided by the Founder session under item 440, 2026-12-02 and 2026-12-03
+
+TASKS item 236 put five parts as item 447, with a recommendation each (lane C's contract). TASKS item 238 then found that ONBF had never given a program's manifest its own keys, which is item 448. The Founder session decided both with conditions, read the texts, and asked for additions. Nothing of them is built yet, and no person has reviewed them.
+
+| # | Question | Answer |
+|---|---|---|
+| 447, answered | How the first signed program starts. (1) It is a file on the EFI partition beside the kernel. (2) The Code Integrity Table starts from a versioned list of verified roots in the boot information. (3) The boot loader checks the signature, under a role of its own. (4) The kernel calls, an ABI change: `process_create`, `process_start` and `execute` from a sealed object, behind one capability, `process.launch`. (5) The goal's wording. | **Accept**, all five, with conditions. Decided by the Founder session under item 440 |
+| 448, answered | What a program's manifest and sections hold. (1) Keys 6 `abi`, 7 `image_span`, 8 `stack`, 9 `tls` and 11 `capabilities`. (2) Key 10 `deps` and the layout of IMPORTS wait for the first shared library. (3) Written as an ONBF erratum, and built in both parsers in one batch. | **Accept**, with part 1 narrowed: keys 6, 7 and 8 are assigned, and 9 and 11 are reserved by number and name until the first program that uses each. Decided by the Founder session under item 440 |
+
+- **Item 447's conditions,** each stated in the texts:
+  - **Part 1:** the file's name, place and largest size; untrusted until it is verified; what a failed verification does; and one field that the release's root will use too.
+  - **Part 2:** the list has a stated maximum, and no call adds to the table until the Package Service exists. A reader can check that there is none.
+  - **Part 3:** an image signed under the wrong role is refused, each way, with a control for each.
+  - **Part 4:** the operations' semantics (a child never started, a second start, a failed start, and who pays); a sealed object is never mapped writable; the kernel's own direct map is a named limit, open as T17 of the address-space threat model; shadow stacks are stated as not built; and a control for every refusal.
+  - **Part 5:** wherever the goal is shown, it says that the signing key is a development key.
+- **Six additions, after the Founder session read the first texts (2026-12-02):** canonical addresses checked before a start; the creator keeps no way into a program it has started; the image handle carries no right it does not need; more controls; the shape of each entry in the boot information checked by the kernel; and "the boot goes on" as the rule for this first program only.
+- **Three changes of substance, found before any code was written (2026-12-03):**
+  - **The root covers the whole stored file,** and the entry names the one range that may be executable. The first texts named a root that ONBF does not define, and one reading of it would have let a signed program's data be mapped executable.
+  - **`process_create` maps `origin.core` and returns its address,** because the creator writes the import slots before the program starts.
+  - **A start is refused while anything else holds an unsealed object mapped into the child.** Otherwise a launcher could go on writing to a program it has started.
+- **Item 448's conditions:** what version `abi` states, and the loader's rule for it; `image_span` in bytes; bounds for `stack`; and a refusal, as "not supported", of every section kind that has no byte layout. Its limit is stated with it: until IMPORTS exists, the Loader Service can start only a program whose slot table its own build carries.
+- **What follows:** TASKS items 238 and 241 are built together, then items 244 to 248.
+- **Where it is written:** this sheet; ADR-0005 Amendment 13; ADR-0002 Amendment 8; ONBF errata EX1 to EX3; rows A05-K1 to A05-K9 and A02-F1 to A02-F5; cost rows CL66 to CL68; and, for item 448, the requirements README's list of items without rows.
+
+### How a program learns about the display (item 450): decided by the Founder session under item 440, 2026-12-03
+
+TASKS item 239's contract put four parts. They add to the kernel's interface as its minor 0.8 and change nothing that exists.
+
+| # | Question | Answer |
+|---|---|---|
+| 450, answered | (1) A call, `display_info`, on a handle to the display's object: its width, height, stride, format and length. (2) An enumeration, `pixel_format`: `bgrx` = 1 and `rgbx` = 2. (3) The handle's one right is `map`, which gives the one read-write mapping. (4) Closing the handle also removes the mapping. | **Accept**, all four, with conditions. Decided by the Founder session under item 440 |
+
+- **Part 1:** the first pixel is at offset 0 of the mapping. Stride times height is at most the length, and what lies past it is not shown. The answer cannot change while the handle is open. The method is renamed if its name collides with the structure's in the generated C header or Rust bindings.
+- **Part 2:** zero is never a value. A program treats a value it does not know as "not supported". The display ignores the fourth byte.
+- **Part 3:** the interface names this kind of object as the exception beside `memory_map`'s rule. Any request other than the whole object, read and write, in the holder's own space is refused with a stated error.
+- **Part 4:** after a shootdown that a processor did not answer, the display is not lent again, and the console does not take it back, until no processor can still reach the old mapping. The same holds for a holder that ends meanwhile, and a control covers it.
+- **The panic limit found with it:** a panic today stops only its own processor. TASKS item 242 stops them all, before the first program that draws.
+- **Where it is written:** this sheet; row A05-Am12's "Decided by"; `docs/STATUS.md` for the panic limit; and, when TASKS item 239 is built, the kernel's interface definition and a note on ADR-0005 Amendment 12.
+
+### The downloads for the similarity checks (item 451): your answer, and two parts by the Founder session, 2026-12-03
+
+TASKS item 224's checks compare the project's code with the reference files that its records say were read. That needs the files' text on this machine, and each download needs your word.
+
+| # | Question | Answer |
+|---|---|---|
+| 451, answered | (1) May the checking session download the 28 files listed in TASKS item 224's entry, 1,570,363 bytes in all? (2) Does the reserved-memory test crate need a new report? (3) Is a check against Asterinas's source wanted? | (1) **"Yes, allow the downloads"**, your answer in the CTO session. (2) **No**, decided by the Founder session under item 440: check 1 compares the same file again. (3) **Not asked yet** |
+
+- **Part 1 covers those 28 files and no others.** They stay in a folder outside the repository, and are deleted after the last of checks 1 to 5. A file that is not on the list needs your word again.
+- **Part 3:** item 94 does not name that project, so reading its source would be an exception only you can make. It is put to you once, with its own list, when checks 1 to 5 are done.
+- **Read by:** the coordinating session found your answer in the CTO session's transcript.
+- **Where it is written:** this sheet, TASKS item 224's entry, and the requirements README's list of items without rows.
