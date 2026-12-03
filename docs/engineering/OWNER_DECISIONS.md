@@ -2425,6 +2425,6 @@ You sent a wordmark image to the Founder session with "Update in README". It ask
 
 - **The name is Arnava OS,** or Arnava alone, as item 435 says it is written. README's banner is the wordmark, and the line under it says that the project is being renamed.
 - **What changes:** item 436 no longer keeps the name out of the repository.
-- **What does not change:** item 432. The rename of the files, the identifiers and the repository's address waits for a trademark lawyer's answer and your word, and nobody renames anything piecemeal. Until then the records and the code use the names the tree has. A search does not hold a name; only a filed application does.
+- **What does not change:** item 432. The rename of the files, the identifiers and the repository's address waits for a trademark lawyer's answer and your word, and nobody renames anything piecemeal. Until then the records and the code use the names the tree has.
 - **Done on GitHub on your instruction the same day, by the Founder session:** the repository's description is "Arnava OS". Its topics and the project board's title are unchanged.
 - **Where it is written:** this sheet, with a note in item 436's row; the requirements README's list of items without rows; and the wordmark's own record in `docs/engineering/SOURCE_PROVENANCE.md`.
