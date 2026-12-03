@@ -2678,3 +2678,20 @@ ADR-0001 Amendment 1 carries out items 461 and 462. The coordinating session wro
 - **Performance cost** (ADR-0018 V3): unmeasured, owed (CL69).
 - **Checked against:** `CLAUDE.md` 7.10 §42 to §47, §51, §52, §58 and §84; ADR-0001; ADR-0011 N12; `docs/spec/ONBF.md` §1, §3, §4.2, §4.5, §4.6, §6.2, §6.3, §7.1, §8 and §9.1. The check was made by the coordinating session. No person has reviewed it.
 - **Where it is written:** this sheet; ADR-0001 Amendment 1; rows A01-N1 to A01-N7; the roadmap's M6, M7 and M8; cost row CL69; and TASKS items 215 and 259.
+
+### The network check on a fast virtual card, and the display's handle (items 464 and 465): decided by the Founder session under item 440, 2026-12-03
+
+Both correct a text that was already accepted. Lane A found the first while it built item 460. The second came from the reviews of TASKS item 239.
+
+| # | Question | Answer |
+|---|---|---|
+| 464, answered | May the network check count a ring that never filled as "not shown on this machine", and not as failed, if everything else of that result holds (ADR-0013 Amendment 4)? | **Yes.** Decided by the Founder session under item 440, with one condition: the boot test's allowance for that line under KVM goes in the same change, with two controls |
+| 465, answered | Are the words "the kernel refuses a second display handle while one exists" corrected in ADR-0021 and ADR-0005 Amendment 12 to what is built? | **Yes.** Decided by the Founder session under item 440, and in a third place, ADR-0021's U2, too |
+
+- **464, why.** One of the check's five results queues one frame more than the card's ring holds and expects the ring to fill. Under KVM, QEMU's card can empty the ring as fast as it is filled. The kernel is right then, and the boot test has long let that line pass. With item 460 it would have told a tester "Network FAILED" on a machine where the network works.
+- **464, the paragraph added to Amendment 4:** "The transmit ring's result holds when every frame was sent and taken back and no sender was left waiting. That the ring also fills, so that a sender has to wait, is tried up to three times, each time after the card has nothing left to do. A card that empties the ring as fast as it is filled shows no fault of the kernel. The kernel's line then says that the wait for a full ring was not shown on this machine, and the result holds. On QEMU's software processor the project's own boot test still requires that the ring filled."
+- **464 is built with item 460,** by TASKS item 255, which also writes Amendment 4 into ADR-0013. Until then ADR-0013 stands as it is.
+- **465, the words now:** "The kernel lends the display to one process at a time, and only the handle of the present loan can map it. A handle to a loan that has ended stays until it is closed, and maps nothing." The rule "one holder at a time" does not change, and neither does any code. Closing a handle in a process's table from outside was not taken: its number could then come to mean another object under a running program.
+- **Performance cost** (ADR-0018 V3): none, by construction. 464 changes a boot proof, and 465 changes words.
+- **Checked against:** `CLAUDE.md` 7.10 §14, §30, §52 and §72; ADR-0013 R3 and R6; ADR-0021 G1 and U2; ADR-0005 Amendment 12; items 440, 446 and 460. The check was made by the coordinating session, and the Founder session read the code on the batch's branch. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0021 G1 (c) and U2; ADR-0005 Amendment 12; row A05-Am12; and TASKS item 239's contract row. Item 464's paragraph goes into ADR-0013 with TASKS item 255.
