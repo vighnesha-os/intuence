@@ -2602,3 +2602,16 @@ The first version of `docs/AUTHORSHIP.md` (item 453) was wrong or incomplete in 
 - **The first version stays in the repository's history.** It is replaced, not hidden.
 - **Read by:** the coordinating session found the question and your typed answer in the Founder session's transcript (04:51 UTC), and checked that the statement you were shown there is the one at `8ab894e8`.
 - **Where it is written:** this sheet, both signed texts, TASKS item 224, and the requirements README's list of items without rows.
+
+### The network card's check joins the boot's verdict (item 460): decided by the Founder session under item 440, 2026-12-03
+
+At the end of each start the kernel says how many of its checks passed. The network card's check was the only one not counted, because it returned nothing. The alpha's result page has a line for the network, so the check has to give a real answer.
+
+| # | Question | Answer |
+|---|---|---|
+| 460, answered | Does the network card's check count in the verdict, as Report: if it fails, the start goes on and the result names it? | **Yes.** Decided by the Founder session under item 440, with the whole text of ADR-0013 Amendment 4 |
+
+- **Three answers:** worked, failed, or nothing to test. Only "failed" counts against the start.
+- **What it costs:** a virtual machine on another network than QEMU's own fails this check, and its result says "degraded" although the kernel may be right. That is the safe answer while the check cannot tell the two apart.
+- **Two conditions on the build:** a real start with the alpha's own launcher, which cuts the guest off from the host and the internet, shows that the check passes there; and the tester's page says in one sentence what another network does.
+- **Where it is written:** this sheet, ADR-0013 Amendment 4, row A13-Am4, and TASKS items 253, 255 and 257.
