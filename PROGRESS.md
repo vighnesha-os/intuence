@@ -10,8 +10,8 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 |---|--:|--:|
 | Done | 58 | 3.4% |
 | Built | 376 | 22.0% |
-| In progress | 278 | 16.3% |
-| Not started | 996 | 58.3% |
+| In progress | 281 | 16.5% |
+| Not started | 993 | 58.1% |
 | **Total** | **1,708** | **100.0%** |
 
 ## What the states mean
@@ -27,11 +27,11 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 
 | Environment | Requirements |
 |---|--:|
-| The development host | 235 |
+| The development host | 238 |
 | An emulator (QEMU) | 153 |
 | A virtual machine on a real processor | 284 |
 | Physical hardware | 0 |
-| No evidence yet | 1,036 |
+| No evidence yet | 1,033 |
 
 ## By milestone
 
@@ -45,7 +45,7 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M3. SMP and scheduler | partial | 107 | 0.9% | 44.9% | 30.8% | 23.4% |
 | M4. Processes and IPC | partial | 140 | 0.7% | 69.3% | 17.1% | 12.9% |
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
-| M6. Native runtime | not started | 139 | 0.0% | 10.1% | 25.9% | 64.0% |
+| M6. Native runtime | not started | 139 | 0.0% | 10.1% | 28.0% | 61.9% |
 | M7. Native packaging | not started | 77 | 2.6% | 3.9% | 14.3% | 79.2% |
 | M8. Native graphics | not started | 94 | 0.0% | 0.0% | 3.2% | 96.8% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
@@ -67,16 +67,16 @@ The requirements of `CLAUDE.md` that ask for something to be built, by the secti
 | Kernel core | §24 to §30 | 92 | 0.0% | 53.2% | 28.3% | 18.5% |
 | Devices | §31 to §38 | 110 | 0.0% | 15.4% | 5.5% | 79.1% |
 | Storage and filesystem | §39 to §41 | 37 | 0.0% | 0.0% | 16.2% | 83.8% |
-| Native applications | §42 to §47 | 79 | 0.0% | 0.0% | 22.8% | 77.2% |
+| Native applications | §42 to §47 | 79 | 0.0% | 0.0% | 24.1% | 75.9% |
 | SDK and the SDK-only rule | §48 to §49 | 48 | 0.0% | 0.0% | 2.1% | 97.9% |
 | GUI | §50 to §53 | 67 | 0.0% | 0.0% | 4.5% | 95.5% |
 | Networking, audio and peripherals | §54 to §56 | 42 | 0.0% | 0.0% | 23.8% | 76.2% |
 | Accounts, security, cryptography and privacy | §57 to §61 | 60 | 5.0% | 13.3% | 16.7% | 65.0% |
 | Versions, updates and recovery | §62 to §65 | 48 | 4.2% | 12.5% | 0.0% | 83.3% |
 | Performance, power, time and reliability | §66 to §69 | 45 | 0.0% | 8.9% | 6.7% | 84.4% |
-| Developer platform | §70 to §71 | 27 | 0.0% | 3.7% | 7.4% | 88.9% |
+| Developer platform | §70 to §71 | 27 | 0.0% | 3.7% | 11.1% | 85.2% |
 | Testing, hardware qualification and release | §72 to §76 | 69 | 1.4% | 14.5% | 11.6% | 72.5% |
-| **All fourteen areas** | | 834 | 2.0% | 15.4% | 11.5% | 71.1% |
+| **All fourteen areas** | | 834 | 2.0% | 15.3% | 11.8% | 70.9% |
 
 Outside these areas: 154 more of `CLAUDE.md` that ask for something to be built, in the header (7), §1 (69), §6 (17), §18 (17), §79 (12), §82 (17), §84 (14), the final rules (1). They are counted in "Overall", and in a milestone where the roadmap places them.
 
@@ -146,7 +146,7 @@ Each specification, standard and protocol the project relies on, with the requir
 | 8042 keyboard and mouse controller not pinned yet | 2 | 0.0% | 0.0% | 50.0% | 50.0% |
 | Virtual I/O devices (virtio) 1.1 | 1 | 0.0% | 100.0% | 0.0% | 0.0% |
 | Semantic Versioning 2.0.0 | 5 | 40.0% | 40.0% | 0.0% | 20.0% |
-| Origin Native Binary Format (ONBF) docs/spec/ONBF.md | 75 | 0.0% | 1.3% | 22.7% | 76.0% |
+| Origin Native Binary Format (ONBF) docs/spec/ONBF.md | 75 | 0.0% | 1.3% | 25.3% | 73.4% |
 | Origin Interface Definition Language (OIDL) docs/spec/OIDL.md | 39 | 0.0% | 25.6% | 18.0% | 56.4% |
 
 ## Details
@@ -215,7 +215,7 @@ Each specification, standard and protocol the project relies on, with the requir
 | Section | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
 | §42. ORIGINS executable ABI | 14 | 0.0% | 0.0% | 57.1% | 42.9% |
-| §43. `.ose` | 14 | 0.0% | 0.0% | 71.4% | 28.6% |
+| §43. `.ose` | 14 | 0.0% | 0.0% | 78.6% | 21.4% |
 | §44. ORIGINS standard library | 15 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §45. `.oapp` | 11 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §46. `.osi` | 13 | 0.0% | 0.0% | 0.0% | 100.0% |
@@ -277,7 +277,7 @@ Each specification, standard and protocol the project relies on, with the requir
 
 | Section | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| §70. ORIGINS development tools | 16 | 0.0% | 6.2% | 12.5% | 81.3% |
+| §70. ORIGINS development tools | 16 | 0.0% | 6.2% | 18.8% | 75.0% |
 | §71. Native application development | 11 | 0.0% | 0.0% | 0.0% | 100.0% |
 
 **Testing, hardware qualification and release (§72 to §76)**
@@ -1592,7 +1592,7 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 | A01-def10: private system calls, with `origin.core` as the only stable ABI | not started |
 | A01-def11: no downgrade except to the version kept locally | not started |
 | A01-def12: "Try" without installing | not started |
-| H-14: `.ose`: ORIGINS System Executable | not started |
+| H-14: `.ose`: ORIGINS System Executable | in progress |
 | H-15: `.osi`: ORIGINS Software Installer | not started |
 | H-16: `.oapp`: ORIGINS Application Bundle | not started |
 | H-17: `.od`: ORIGINS Driver Package | not started |
@@ -1601,7 +1601,7 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 | S43-01: Create a native executable container with: File magic. | in progress |
 | S43-02: Create a native executable container with: Header version. | in progress |
 | S43-03: Create a native executable container with: Architecture. | in progress |
-| S43-04: Create a native executable container with: ABI version. | not started |
+| S43-04: Create a native executable container with: ABI version. | in progress |
 | S43-05: Create a native executable container with: A native ONBF segment table. ELF64 PIE exists only as linker output and is converted by `onbf-pack`; the loader never parses ELF (ADR-0001). | in progress |
 | S43-06: Create a native executable container with: Executable segments. | in progress |
 | S43-07: Create a native executable container with: Entry point. | in progress |
@@ -1715,7 +1715,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M3. SMP and scheduler | 107 | 1 | 48 | 33 | 25 |
 | M4. Processes and IPC | 140 | 1 | 97 | 24 | 18 |
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
-| M6. Native runtime | 139 | 0 | 14 | 36 | 89 |
+| M6. Native runtime | 139 | 0 | 14 | 39 | 86 |
 | M7. Native packaging | 77 | 2 | 3 | 11 | 61 |
 | M8. Native graphics | 94 | 0 | 0 | 3 | 91 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
@@ -1731,16 +1731,16 @@ The milestone, feature-area and specification tables, with the number of require
 | Kernel core | §24 to §30 | 92 | 0 | 49 | 26 | 17 |
 | Devices | §31 to §38 | 110 | 0 | 17 | 6 | 87 |
 | Storage and filesystem | §39 to §41 | 37 | 0 | 0 | 6 | 31 |
-| Native applications | §42 to §47 | 79 | 0 | 0 | 18 | 61 |
+| Native applications | §42 to §47 | 79 | 0 | 0 | 19 | 60 |
 | SDK and the SDK-only rule | §48 to §49 | 48 | 0 | 0 | 1 | 47 |
 | GUI | §50 to §53 | 67 | 0 | 0 | 3 | 64 |
 | Networking, audio and peripherals | §54 to §56 | 42 | 0 | 0 | 10 | 32 |
 | Accounts, security, cryptography and privacy | §57 to §61 | 60 | 3 | 8 | 10 | 39 |
 | Versions, updates and recovery | §62 to §65 | 48 | 2 | 6 | 0 | 40 |
 | Performance, power, time and reliability | §66 to §69 | 45 | 0 | 4 | 3 | 38 |
-| Developer platform | §70 to §71 | 27 | 0 | 1 | 2 | 24 |
+| Developer platform | §70 to §71 | 27 | 0 | 1 | 3 | 23 |
 | Testing, hardware qualification and release | §72 to §76 | 69 | 1 | 10 | 8 | 50 |
-| **All fourteen areas** | | 834 | 17 | 128 | 96 | 593 |
+| **All fourteen areas** | | 834 | 17 | 128 | 98 | 591 |
 
 | Specification | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
@@ -1804,7 +1804,7 @@ The milestone, feature-area and specification tables, with the number of require
 | 8042 keyboard and mouse controller not pinned yet | 2 | 0 | 0 | 1 | 1 |
 | Virtual I/O devices (virtio) 1.1 | 1 | 0 | 1 | 0 | 0 |
 | Semantic Versioning 2.0.0 | 5 | 2 | 2 | 0 | 1 |
-| Origin Native Binary Format (ONBF) docs/spec/ONBF.md | 75 | 0 | 1 | 17 | 57 |
+| Origin Native Binary Format (ONBF) docs/spec/ONBF.md | 75 | 0 | 1 | 19 | 55 |
 | Origin Interface Definition Language (OIDL) docs/spec/OIDL.md | 39 | 0 | 10 | 7 | 22 |
 
 </details>
