@@ -2396,3 +2396,21 @@ Both came from the CTO session, on your words "Yes, send both", which the coordi
 - **Item 445:** the code is the project's own. The term "framekernel" and its two-part idea come from Asterinas's published work, and are credited there. No record says that nothing is referenced from Asterinas.
 - **Read by:** the coordinating session read each answer in the Founder session's transcript.
 - **Where it is written:** this sheet, the requirements README's list of items without rows, README.md, and ONBF's errata.
+
+### The graphics path to the first pixels (item 446): decided by the Founder session under item 440, 2026-12-02
+
+TASKS item 235 put six parts, with a recommendation each (lane A's contract). The Founder session accepted all six with conditions, then accepted ADR-0021 and ADR-0005 Amendment 12 as text, as they stood at commit `7f46334d`.
+
+| # | Question | Answer |
+|---|---|---|
+| 446, answered | ADR-0021, the graphics path. (1) The kernel lends the display to one process at a time, through a display capability over a device object (ADR-0005 Amendment 12, an ABI change). (2) The display is reached only through `origin.core`, granted to a declared manifest. (3) Two firmware pixel formats, else "not supported". (4) The first-pixels program is a proof before the compositor. (5) The renderer moves from `raster.rs` into one shared crate. (6) The texts are written Proposed first. | **Accept**, all six, with conditions. Decided by the Founder session under item 440 |
+
+- **Part 1's conditions, each stated in ADR-0021 with its test or control:**
+  - (a) the framebuffer is cleared before each hand-over, so no holder reads another's pixels;
+  - (b) the kernel takes the display back without the holder's help, on a panic or an end;
+  - (c) the mapping is read-write, never executable, and the handle is neither duplicated nor sent;
+  - (d) the object covers exactly the reported framebuffer, any part-page explained or refused;
+  - (e) the cost is stated, as measured, with write-combining as the later measured change.
+- **Part 5:** the crate is at `ui/rendering/` (§81), a plain library with no SDK interface, and nothing under `ui/` depends on the kernel.
+- **Part 6:** U1 (TASKS item 237) may be built now and lands only after this acceptance. U2 and U3 are numbered after it.
+- **Where it is written:** this sheet; ADR-0021; ADR-0005 Amendment 12; and row A05-Am12's "Decided by".
