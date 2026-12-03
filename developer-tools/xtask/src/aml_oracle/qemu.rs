@@ -25,6 +25,9 @@
 //! them `Processor` objects and the others `Device` objects, so the first four of each form are
 //! taken. Every name is in the namespace's comparison.
 //!
+//! An evaluation that touches a region, asks for a table or reaches a `BreakPoint` is left out and
+//! counted, and neither interpreter makes it before the others ([`evaluated`]).
+//!
 //! **The tables are QEMU's own.** They are written only under `target/`, and never committed or
 //! uploaded. Their bytes, and so any disagreement the ledger lists for them, are of one version of
 //! QEMU, which `.github/ci/install-qemu.sh` pins for CI (Q8).
@@ -44,7 +47,9 @@ use origin_acpi_tables::{Signature, sums_to_zero};
 
 use origin_aml::{ErrorKind, Interpreter};
 
-use super::{Load, OracleHost, loaded, namespace, put, run_origin};
+use super::{
+    BATCH, Eval, Load, OracleHost, Results, batch_len, loaded, namespace, put, run_origin,
+};
 use crate::reproducible::hex;
 use crate::settings::{Settings, Topology};
 use crate::{Capture, Result};
@@ -508,6 +513,53 @@ fn names(tables: &[&[u8]]) -> Result<Names> {
     Ok(out)
 }
 
+/// `names` in the runs of `acpiexec` that evaluate them, each a batch it takes: the command
+/// `namespace`, and one `evaluate` for each name, as CI's step writes them. There is always one run.
+fn runs(names: &[String]) -> Vec<Vec<String>> {
+    let mut runs = Vec::new();
+    let mut run: Vec<String> = Vec::new();
+    for name in names {
+        run.push(name.clone());
+        if batch_len(&run) > BATCH && run.len() > 1 {
+            run.pop();
+            runs.push(std::mem::replace(&mut run, vec![name.clone()]));
+        }
+    }
+    runs.push(run);
+    runs
+}
+
+/// The runs of `acpiexec` that evaluate `names` of the block `tables` make, and ORIGINS' results.
+/// Each run starts from the block as it loads, on both sides.
+///
+/// `acpiexec` answers the region accesses ORIGINS' host refuses, so an evaluation that is left out
+/// can store into a name there and not here, for a later one to read. So the names are evaluated
+/// again without those left out until none is, and `acpiexec` is given only the names that stay.
+fn evaluated(tables: &[&[u8]], names: &[String]) -> Result<(Vec<Vec<String>>, Results)> {
+    let mut stay = names.to_vec();
+    let mut left_out = Vec::new();
+    loop {
+        let runs = runs(&stay);
+        let mut results = run_origin(tables, &[])?;
+        for run in &runs {
+            results.evals.extend(run_origin(tables, run)?.evals);
+        }
+        let touched = |e: &Eval| matches!(e, Eval::LeftOut(_));
+        if !results.evals.iter().any(|(_, e)| touched(e)) {
+            results.evals.append(&mut left_out);
+            return Ok((runs, results));
+        }
+        stay.clear();
+        for (name, eval) in results.evals {
+            if touched(&eval) {
+                left_out.push((name, eval));
+            } else {
+                stay.push(name);
+            }
+        }
+    }
+}
+
 // --- The command ---------------------------------------------------------------------------------
 
 /// Refuses a directory that is not under `target/`, where Git ignores it: the tables are QEMU's, and
@@ -612,26 +664,33 @@ pub(super) fn run(dir: &Path) -> Result {
 /// not evaluated.
 fn write_block(dir: &Path, stem: &str, block: &[&[u8]]) -> Result {
     let names = names(block).map_err(|e| format!("{stem}: {e}"))?;
+    let (runs, results) = evaluated(block, &names.evaluated).map_err(|e| format!("{stem}: {e}"))?;
     if let Some(missing) = BOOT_PROOF
         .iter()
-        .find(|n| !names.evaluated.iter().any(|e| e == *n))
+        .find(|n| !runs.iter().flatten().any(|e| e == *n))
     {
         return Err(format!(
             "{stem}: {missing}, which the kernel's boot proof checks, is not among the names \
-             evaluated"
+             compared"
         ));
     }
-    let results = run_origin(block, &names.evaluated).map_err(|e| format!("{stem}: {e}"))?;
-    put(dir, stem, block, &results)?;
+    let given: Vec<Vec<&str>> = runs
+        .iter()
+        .map(|run| run.iter().map(String::as_str).collect())
+        .collect();
+    put(dir, stem, block, &given, &results)?;
     let (regions, tables, breakpoints, _) = results.left_out();
     println!(
         "xtask: aml-oracle: {stem}: {} definition blocks, {} names made; {} evaluations, of which \
          {regions} are left out as they touched a region, {tables} as they asked for a table and \
-         {breakpoints} as they reached a BreakPoint; not evaluated: {} methods that take arguments, \
-         and {} names of the processors after the first {SAMPLE} of each form",
+         {breakpoints} as they reached a BreakPoint, and {} are for {} runs of acpiexec; not \
+         evaluated: {} methods that take arguments, and {} names of the processors after the first \
+         {SAMPLE} of each form",
         block.len(),
         results.names.len(),
         results.evals.len(),
+        runs.iter().flatten().count(),
+        runs.len(),
         names.with_arguments,
         names.of_other_processors
     );
@@ -1213,8 +1272,8 @@ mod block_tests {
     use std::path::Path;
 
     use super::super::encode::*;
-    use super::super::{Eval, parse_origin, run_origin};
-    use super::{blocks_in, given_by, names, write_block};
+    use super::super::{BATCH, Eval, Touch, parse_origin, run_origin};
+    use super::{blocks_in, evaluated, given_by, names, runs, write_block};
 
     /// The four names the boot proof checks, as tables give them.
     fn boot_proof_names() -> Vec<B> {
@@ -1336,6 +1395,74 @@ mod block_tests {
         assert_eq!(
             e,
             "01-qemu-x: its load gives LeftOut(Region), so nothing of it would be compared"
+        );
+    }
+
+    #[test]
+    fn each_run_s_batch_is_one_acpiexec_takes() {
+        assert_eq!(runs(&[]), [Vec::<String>::new()]);
+        let names: Vec<String> = (0..200).map(|k| format!("\\_SB_.N{k:03}")).collect();
+        let given = runs(&names);
+        assert_eq!(given.concat(), names);
+        // `;evaluate \_SB_.N000` is 20 characters and `namespace` 9, so 49 names make 989.
+        assert_eq!(
+            given.iter().map(Vec::len).collect::<Vec<_>>(),
+            [49, 49, 49, 49, 4]
+        );
+        // A batch of exactly the longest length is one run.
+        let exact = |last: usize| {
+            let mut names = names[..48].to_vec();
+            names.push("N".repeat(last));
+            runs(&names).len()
+        };
+        let room = BATCH - 9 - 48 * 20 - 10;
+        assert_eq!((exact(room), exact(room + 1)), (1, 2));
+    }
+
+    #[test]
+    fn each_run_starts_from_the_block_as_it_loads() {
+        // `M000` adds one to `N`, and the last name, `N` itself, is in the second run: there it has
+        // the value the block gives it.
+        let mut body = vec![
+            name("N", zero()),
+            method("M000", 0, &[store(one(), nm("N")), ret(nm("N"))]),
+        ];
+        body.extend((1..60).map(|k| name(&format!("M{k:03}"), one())));
+        let dsdt = table(b"DSDT", 2, &body);
+        let mut all: Vec<String> = (0..60).map(|k| format!("\\M{k:03}")).collect();
+        all.extend((0..20).map(|_| "\\N___".to_string()));
+        let (given, r) = evaluated(&[&dsdt], &all).unwrap();
+        assert_eq!(given.len(), 2);
+        assert_eq!(r.evals.len(), all.len());
+        assert_eq!(r.evals[0], ("\\M000".into(), Eval::Value("int 0x1".into())));
+        let (first, second) = (given[0].len(), given[1].len());
+        assert!(first > 61 && second > 1, "{first} and {second}");
+        assert_eq!(r.evals[first - 1].1, Eval::Value("int 0x1".into()));
+        assert_eq!(r.evals[first].1, Eval::Value("int 0x0".into()));
+    }
+
+    #[test]
+    fn an_evaluation_left_out_changes_none_that_is_compared() {
+        // `A` stores into `N`, then reads a region, so it is left out. `C` and `N` have the value
+        // the block gives `N`, which is what `acpiexec`, never given `A`, reads too.
+        let body = [
+            name("N", zero()),
+            op_region("R0", 1, byte(0x70), byte(1)),
+            field("R0", 1, &[Fe::Named("FU", 8)]),
+            method("A", 0, &[store(one(), nm("N")), ret(nm("FU"))]),
+            method("C", 0, &[ret(nm("N"))]),
+        ];
+        let dsdt = table(b"DSDT", 2, &body);
+        let all = ["\\A___", "\\C___", "\\N___"].map(String::from);
+        let (given, r) = evaluated(&[&dsdt], &all).unwrap();
+        assert_eq!(given, [["\\C___", "\\N___"]]);
+        assert_eq!(
+            r.evals,
+            [
+                ("\\C___".into(), Eval::Value("int 0x0".into())),
+                ("\\N___".into(), Eval::Value("int 0x0".into())),
+                ("\\A___".into(), Eval::LeftOut(Touch::Region)),
+            ]
         );
     }
 

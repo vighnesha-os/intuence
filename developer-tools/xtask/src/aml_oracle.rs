@@ -30,7 +30,7 @@
 //! **`compare`** reads `acpiexec`'s output beside each block, in the form the first control
 //! run's log showed (run 46317517473; Q5), and compares. It fails on a disagreement the ledger
 //! does not list, on a listed one whose results changed or which no longer occurs, and on output
-//! it cannot read (Q-B). Two limits follow from the rulings of 2026-11-30:
+//! it cannot read (Q-B). These limits follow:
 //!
 //! - **`acpiexec` runs with `-di` and `-dr`:** no `_STA` or `_INI` at initialization, and no
 //!   repair of a method's returned value (Q-A), as Origin's side does neither. So the comparison
@@ -43,6 +43,10 @@
 //!   not given to `acpiexec`: as a debugger, it stops there and refuses the rest of its batch.
 //!   ACPI 6.6 §19.6.9 makes `BreakPoint` a Noop outside a debugger, so these could be compared
 //!   once `acpiexec` can run without stopping at one.
+//! - **`acpiexec` refuses a batch of commands longer than 1,023 characters** (run 47008753271). Each
+//!   block here is one run of it. A block of QEMU's has too many names for one, so it has several
+//!   ([`qemu`]), each from the block as it loads, on both sides: no evaluation sees what one of
+//!   another run stored.
 //! - **An evaluation that reads `Timer` is left out** ([`TIMER`] names them): Origin's clock is
 //!   its host's count and `acpiexec`'s the time of day, so `Timer`'s value is never compared.
 //!   The list fails closed: a result that depends on `Timer` and is not listed differs from run
@@ -989,17 +993,43 @@ fn mark_timer(
     Ok(mine)
 }
 
+/// The longest batch of commands given to one run of `acpiexec`. It refused one of 4,009 characters
+/// as longer than its maximum of 1,023 (run 47008753271).
+const BATCH: usize = 1000;
+
+/// How long the batch is that has `acpiexec` list the namespace and evaluate `names`, as CI's step
+/// writes it: `namespace;evaluate NAME;evaluate NAME…`.
+fn batch_len<S: AsRef<str>>(names: &[S]) -> usize {
+    let evaluate = |n: &S| ";evaluate ".len() + n.as_ref().len();
+    "namespace".len() + names.iter().map(evaluate).sum::<usize>()
+}
+
+/// The text of a block's `.names` file: what each run of `acpiexec` evaluates, one name a line, and
+/// an empty line between two runs. No line at all when there is one run and no name in it (the
+/// review of 2026-11-30, finding 8).
+fn names_text(runs: &[Vec<&str>]) -> String {
+    let run = |names: &Vec<&str>| names.iter().map(|n| format!("{n}\n")).collect::<String>();
+    runs.iter().map(run).collect::<Vec<_>>().join("\n")
+}
+
+/// The runs a `.names` file gives: the inverse of [`names_text`].
+fn names_read(text: &str) -> Vec<Vec<String>> {
+    text.split("\n\n")
+        .map(|run| run.lines().map(str::to_string).collect())
+        .collect()
+}
+
 /// One block's files in `dir`: its first table as `stem.aml`, any further ones as `stem.ssdt1` and
-/// on, in load order, the names for `acpiexec` as `stem.names`, and ORIGINS' results as
-/// `stem.origin`.
-fn put(dir: &Path, stem: &str, tables: &[&[u8]], results: &Results) -> Result {
-    // One name a line; no line at all when there is none (the review of 2026-11-30, finding 8).
-    let mut names = results.acpiexec_names().join("\n");
-    if !names.is_empty() {
-        names.push('\n');
+/// on, in load order, the names for each of `acpiexec`'s runs as `stem.names`, and ORIGINS' results
+/// as `stem.origin`. Refuses a run whose batch `acpiexec` would: it is never cut short.
+fn put(dir: &Path, stem: &str, tables: &[&[u8]], runs: &[Vec<&str>], results: &Results) -> Result {
+    if let Some(long) = runs.iter().map(|r| batch_len(r)).find(|l| *l > BATCH) {
+        return Err(format!(
+            "{stem}: a batch of {long} characters for acpiexec, which is given {BATCH} at most"
+        ));
     }
     let mut files = vec![
-        (format!("{stem}.names"), names.into_bytes()),
+        (format!("{stem}.names"), names_text(runs).into_bytes()),
         (format!("{stem}.origin"), results.render().into_bytes()),
     ];
     for (k, table) in tables.iter().enumerate() {
@@ -1041,7 +1071,7 @@ fn write(dir: &Path) -> Result {
             run_origin(&[&table], &block.names).map_err(|e| format!("{stem}: {e}"))?;
         timed +=
             mark_timer(&block.slug, &mut results, TIMER).map_err(|e| format!("{stem}: {e}"))?;
-        put(dir, &stem, &[&table], &results)?;
+        put(dir, &stem, &[&table], &[results.acpiexec_names()], &results)?;
         let (r, t, b, c) = results.left_out();
         evals += results.evals.len();
         regions += r;
@@ -1235,7 +1265,34 @@ fn node_line(line: &str) -> Option<NodeLine<'_>> {
     })
 }
 
-/// `acpiexec`'s output on a block given `names` to evaluate.
+/// What CI's step writes between the outputs of two runs of `acpiexec` on one block.
+const NEXT_RUN: &str = "\n=== acpiexec again\n";
+
+/// `acpiexec`'s output on a block, `runs` of it with the names each evaluated. Each run loads the
+/// block anew, so each must show the same namespace.
+fn parse_runs(text: &str, runs: &[Vec<String>]) -> std::result::Result<Acpiexec, String> {
+    let outputs: Vec<&str> = text.split(NEXT_RUN).collect();
+    if outputs.len() != runs.len() {
+        return Err(format!(
+            "it holds {} runs of acpiexec, and the names are for {}",
+            outputs.len(),
+            runs.len()
+        ));
+    }
+    let mut all: Option<Acpiexec> = None;
+    for (k, (output, names)) in outputs.iter().zip(runs).enumerate() {
+        let one = parse_acpiexec(output, names)
+            .map_err(|e| format!("run {} of {}: {e}", k + 1, runs.len()))?;
+        match &mut all {
+            None => all = Some(one),
+            Some(a) if a.names == one.names => a.evals.extend(one.evals),
+            Some(_) => return Err(format!("run {} shows another namespace", k + 1)),
+        }
+    }
+    all.ok_or_else(|| "no run of acpiexec".to_string())
+}
+
+/// `acpiexec`'s output on a block, one run of it given `names` to evaluate.
 fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec, String> {
     let lines: Vec<&str> = text.lines().map(|l| l.trim_end_matches('\r')).collect();
     let loaded = lines.iter().any(|l| {
@@ -1897,12 +1954,8 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
         }
         let outcome = (|| {
             let origin = parse_origin(&read(stem, "origin")?)?;
-            let names: Vec<String> = read(stem, "names")?
-                .lines()
-                .filter(|l| !l.is_empty())
-                .map(str::to_string)
-                .collect();
-            let acpi = parse_acpiexec(&read(stem, "acpiexec")?, &names)?;
+            let runs = names_read(&read(stem, "names")?);
+            let acpi = parse_runs(&read(stem, "acpiexec")?, &runs)?;
             compare_block(slug, &origin, &acpi)
         })();
         match outcome {
@@ -2374,6 +2427,92 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 // Given whole, wider than a 32-bit block's width, so that it differs.
                 ("\\WX__", "int 0x100000000".to_string()),
             ]
+        );
+    }
+
+    #[test]
+    fn a_batch_acpiexec_would_refuse_is_never_written() {
+        let names: Vec<String> = (0..62).map(|k| format!("\\N{k:03}")).collect();
+        let body = (0..62)
+            .map(|k| name(&format!("N{k:03}"), one()))
+            .collect::<Vec<_>>();
+        let dsdt = table(b"DSDT", 2, &body);
+        let results = ok(run_origin(&[&dsdt], &names));
+        let d = Dir::new("batch", "", "");
+        let mut given = results.acpiexec_names();
+        // 9 characters, and 15 for each name: 939. Four names more are 999, and the last one makes
+        // it 1,014.
+        assert_eq!(batch_len(&given), 939);
+        given.extend(["\\N000"; 4]);
+        assert_eq!(batch_len(&given), 999);
+        ok(put(&d.0, "01-x", &[&dsdt], &[given.clone()], &results));
+        given.push("\\N000");
+        let e = put(&d.0, "02-x", &[&dsdt], &[vec![], given], &results).expect_err("written");
+        assert_eq!(
+            e,
+            "02-x: a batch of 1014 characters for acpiexec, which is given 1000 at most"
+        );
+        assert!(!d.0.join("02-x.names").exists());
+    }
+
+    #[test]
+    fn a_names_file_gives_each_run_s_names() {
+        for (runs, text) in [
+            (vec![vec![]], ""),
+            (vec![vec!["\\A___", "\\B___"]], "\\A___\n\\B___\n"),
+            (
+                vec![vec!["\\A___", "\\B___"], vec!["\\C___"]],
+                "\\A___\n\\B___\n\n\\C___\n",
+            ),
+        ] {
+            assert_eq!(names_text(&runs), text);
+            assert_eq!(names_read(text), runs);
+        }
+    }
+
+    #[test]
+    fn the_line_between_two_runs_is_the_one_ci_writes() {
+        let ci = ok(fs::read_to_string(
+            crate::repo_root().join(".github/workflows/ci.yml"),
+        ));
+        let written = format!("printf '{}' >> \"$stem.acpiexec\"", NEXT_RUN.escape_debug());
+        assert_eq!(ci.matches(&written).count(), 1, "{written}");
+    }
+
+    #[test]
+    fn several_runs_of_acpiexec_are_read_as_one_result() {
+        let names = shown_names();
+        let (first, second) = (names.clone(), names[..1].to_vec());
+        let two = format!("{SHOWN}{NEXT_RUN}{SHOWN}");
+        let a = ok(parse_runs(&two, &[first.clone(), second.clone()]));
+        let one = ok(parse_acpiexec(SHOWN, &names));
+        assert_eq!(a.names, one.names);
+        assert_eq!(a.evals[..names.len()], one.evals);
+        assert_eq!(a.evals[names.len()..], one.evals[..1]);
+        assert_eq!(ok(parse_runs(SHOWN, &[names])), one);
+
+        let refused = |text: &str, runs: &[Vec<String>], with: &str| {
+            let e = parse_runs(text, runs).expect_err("it was read");
+            assert!(e.contains(with), "{e:?} does not say {with:?}");
+        };
+        let runs = [first, second];
+        refused(SHOWN, &runs, "1 runs of acpiexec, and the names are for 2");
+        refused(
+            &two,
+            &runs[..1],
+            "2 runs of acpiexec, and the names are for 1",
+        );
+        refused(
+            &format!("{SHOWN}{NEXT_RUN}exit status 255\n"),
+            &runs,
+            "run 2 of 2: no namespace listing",
+        );
+        let other = SHOWN.replace(" QX__ ", " QY__ ");
+        assert_ne!(other, SHOWN);
+        refused(
+            &format!("{SHOWN}{NEXT_RUN}{other}"),
+            &runs,
+            "run 2 shows another namespace",
         );
     }
 
