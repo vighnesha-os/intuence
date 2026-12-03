@@ -1063,10 +1063,16 @@ pub(crate) fn attach_framebuffer(out: &mut Console, info: &BootInfo, regions: &[
         return;
     }
     match screen_for(&framebuffer, regions) {
-        Ok((screen, memory)) => {
+        // Bound as before the alpha's build was made, so that every other build has the same instructions.
+        #[cfg_attr(
+            origin_alpha,
+            expect(unused_mut, reason = "the alpha's build draws on another memory")
+        )]
+        Ok((screen, mut memory)) => {
             let _ = SCREEN.set((screen, memory));
             #[cfg(origin_alpha)]
             crate::alpha::begin(screen, memory);
+            #[cfg(origin_alpha)]
             let (screen, mut memory) = drawn_on((screen, memory));
             screen.clear(&CURSOR, &mut memory);
             // The same pages as what the kernel may lend, if they can be (ADR-0021 G1 (d), G3).
