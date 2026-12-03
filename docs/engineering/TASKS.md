@@ -12121,7 +12121,7 @@ The 22nd, W1, adds a job `deny` to `ci.yml` itself. I had named one test for it,
 
 **The turn** (2026-12-03, 01:06 to 01:11 UTC, under `exclusive`, on AC power, at `eaec2af4`): xtask's host tests, 691 passed and 2 ignored; Clippy on xtask, clean; the quick gates, this one among them, passed; `cargo xtask progress` left `PROGRESS.md` unchanged. The turn's own script ended "FAILED", on W1 alone.
 
-**With batch 16** (2026-12-03, merged at `e6723e8a`): TASKS item 212's job `supply-chain` joined the list, as one that is skipped for documents. Before that the gate failed, as it should, and named the two things missing: the job in `JOBS`, and in the last job's `needs`.
+**With batch 16** (2026-12-03, merged at `e6723e8a`): TASKS item 212's job `supply-chain` joined the list, as one that is skipped for documents. Before that the gate failed, as it should, and named the two things missing: the job in `JOBS`, and in the last job's `needs`. TASKS item 212's own gate, `deny-gate`, compares the job's lines as one piece, so it holds the new condition too. The first commit forgot that, and that gate refused it.
 
 **On GitHub** (2026-12-03). Run 47012631860 of the control branch `ci-control/t229`, at `ab4dc1a5`. `changes` and `merge-rule` are the real jobs. The others are stubs that test nothing, and one leg of `fuzz` is planted to fail.
 
@@ -12299,7 +12299,7 @@ So something else in the firmware changed it. Which part is not known, and the l
 
 ### 253. The alpha's package: its file, steps P1 and P2 (`docs/ALPHA_PLAN.md`; owner items 440, 455 and 456; CLAUDE.md §58, §60, §75)
 
-Assigned by the coordinating session to lane B with TASKS item 255. Its contract is `t253-contract.md` in the coordination notes, accepted on 2026-12-03 with all six of its recommendations. The rulings that change it are below. Built on `claude/b16-lane-b-t253`, cut from TASKS item 222's tip `75ed8a94`, with `a14ab8fe` (batch 16, and TASKS items 229 and 222) merged in afterwards. The quick gates and the host tests after that merge are in the hand-over.
+Assigned by the coordinating session to lane B with TASKS item 255. Its contract is `t253-contract.md` in the coordination notes, accepted on 2026-12-03 with all six of its recommendations. The rulings that change it are below. Built on `claude/b16-lane-b-t253`, cut from TASKS item 222's tip `75ed8a94`, with `5227efc0` (batch 16, and TASKS items 229 and 222) merged in afterwards. The quick gates and the host tests after that merge are in the hand-over.
 
 **The whole of it, in steps:**
 
