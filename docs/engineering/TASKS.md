@@ -1204,7 +1204,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 240. **U3: the first frame drawn by a program (ADR-0021 G4). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 239.**
     - **What:** a carried program draws one frame through the shared renderer, and the boot proof reads it back from the screen.
 
-241. **The second parser's side of role 6, the program profile's keys and the refusals (ONBF errata EX2 to EX7). Numbered by the coordinating session on 2026-12-03; lane D, under the clean room, in one batch with TASKS item 238.**
+241. **The second parser's side of role 6, the program profile's keys and the refusals (ONBF errata EX2 to EX7). Numbered by the coordinating session on 2026-12-03; lane D, after TASKS item 256, under the clean room, in one batch with TASKS item 238.**
 
 242. **Every processor stopped at every panic (CLAUDE.md §69; found by TASKS item 239's contract). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 239 and before 240, or inside 239 if it is no larger there.**
     - **Why:** a panic today halts only the processor that panicked (`docs/STATUS.md`). The others go on, and one of them can still write to a disk.
@@ -1213,7 +1213,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 243. **The quick gates as one command, `cargo xtask quick-gates`. Numbered by the coordinating session on 2026-12-03; lane B, after TASKS item 222.**
     - **Why:** a piece reached the keeper after 11 of the 22 gates, with a crate whose tests `check` did not run. The list lives in a script outside the repository.
 
-244. **A2: sealed memory objects, each page checked when it is first filled (ADR-0005 K5 and K6; CL66). Numbered by the coordinating session on 2026-12-03; after TASKS items 238 and 241.**
+244. **A2: sealed memory objects, each page checked when it is first filled (ADR-0005 K5 and K6; CL66). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 240; it lands after items 238 and 241.**
     - **What:** content that cannot change, with its root and page hashes from the boot information; a page that does not match is not mapped, and the process gets an integrity fault.
 
 245. **A3: the first program's image from the boot loader, the Code Integrity Table, and the mapping rule (ADR-0002 Amendment 8; ADR-0005 K6; CL68). Numbered by the coordinating session on 2026-12-03; after TASKS item 244.**
@@ -1247,6 +1247,13 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What it found:** a console a tester can type into is not a small task, so the plan names a smaller true promise. No promise needs the signed program. Which key the download is signed with needs a decision before it is published.
     - **The tasks it names:** items 253 and 255 to 257, which go first, beside the first frame (items 239, 242 and 240). Nothing was built or booted for the page.
     - **Not on the page, since it is not for a tester:** if "diagnostic console" becomes "diagnostic report", the Sponsors text changes too. The wording is the owner's. The Founder session takes it to the owner with the key (item 268) and the word to publish, once the package exists and that session has started it.
+
+253. **The alpha's package: one file to download, one command or double-click to start (`docs/ALPHA_PLAN.md`; item 455). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 255.**
+    - **What:** one file that a person can download, and one command or double-click that starts it in QEMU on macOS, Linux and Windows. It is the same, byte for byte, from a Linux and a macOS build, and holds its checksums, the release identity, our licences and every other notice it owes.
+    - **Safe for the person who runs it:** no administrator rights, no raw host disk, no open host port, and every write inside the package's own folder.
+    - **The proof:** CI unpacks the finished file and starts it through its launcher on each of the three systems. Its machine is one that `boot-test` also boots.
+    - **Nothing is published by it,** a CI artifact included, since anyone signed in can download those from a public repository. Publishing is the owner's word.
+    - **First:** a contract.
 
 255. **The alpha's first and last page, in plain words (`docs/ALPHA_PLAN.md`; ADR-0013). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 253.**
     - **What:** the first page gives the limits. The last gives what ran, what failed and why, the storage and network results, and where the log is; it stays on the screen.
