@@ -11511,3 +11511,64 @@ Two rows need no new check under this task:
 4. Whether a check against Asterinas's source is wanted. No row names any Asterinas source as read; the design idea was taken from its publications, and README's Credits section says so.
 
 **No person has reviewed this contract.**
+
+### 212. cargo-deny on CI: licences, sources and bans on every pull request, advisories each day (owner item 421; CLAUDE.md §4, §5 and §60; row S60-08)
+
+Assigned by the coordinating session to lane C under its contract (`t212-contract.md` in the coordination notes; its rulings are `t212-218-219-rulings.md`). Built on `claude/lane-c-t212-cargo-deny`, cut from `main` at `742b3759`, 2026-12-03.
+
+**What was built.**
+- **`2adc3338`:**
+  - `deny.toml`, one policy for all three lock files: the repository's, the fuzzers' and Loom's.
+  - `developer-tools/xtask/src/supply_chain.rs`: `cargo xtask deny` checks licences, sources and bans, and `cargo xtask deny --advisories` checks the RustSec advisories. Each then runs its negative controls. Both refuse outside GitHub Actions, since cargo-deny is never installed on the development Mac (item 421 (1)).
+  - `cargo xtask deny-gate`, in `check`, which needs no cargo-deny.
+  - `.github/ci/install-cargo-deny.sh`: cargo-deny 0.21.0 from crates.io, its crate checked against a pinned SHA-256 before it is unpacked, and built from the lock it carries.
+  - The job `supply-chain` in `ci.yml`, named "licences, sources and bans (cargo-deny)".
+  - `.github/workflows/advisories.yml`: each day at 04:23 UTC, by hand, and on a pull request that changes the check itself.
+- **`ab332ed1`:** the review's findings answered.
+
+**How a run is judged.** The judge reads cargo-deny's JSON lines and never its exit code (the ruling of 2026-12-01). Before 0.22.1 the exit code could differ with the output's format (cargo-deny's issue #928). A diagnostic of severity `error` fails the run.
+
+That alone would pass a run that checked nothing: cargo-deny that stops early prints one `ERROR` log line and no diagnostic. So three more things are needed, which the ruling did not name:
+- every line can be read, and no log line is an error;
+- there is one summary, which names exactly the checks that were asked for and counts the errors that were printed;
+- each package of the lock has its licence reported as accepted, by name and version, so a crate that a setting kept out of the graph is seen. The day's run checks licences too, for this reason alone.
+
+**The controls.** Each is one fault in a copy of the tree or of the policy. It is caught only when the run finished and an error with the expected code names the expected crate.
+
+| Control | Fault | Expected |
+|---|---|---|
+| K1 | a licence outside the list, on the fuzz harness | `rejected`, `origin-fuzz-harness` |
+| K2 | MIT left out of the list, against Loom's workspace | `rejected`, `loom 0.7.2` |
+| K3 | a crate from a Git repository made in the run, added to a workspace member | `source-not-allowed`, `planted-git-source` |
+| K4 | `arbitrary` added to a workspace member | `banned`, `arbitrary 1.5.0` |
+| K5 | `libfuzzer-sys` left out of the crates that may have a build script | `build-script-not-allowed`, `libfuzzer-sys 0.4.13` |
+| K6 | `smallvec` 0.6.13 added to Loom's dev-dependencies | `vulnerability` with RUSTSEC-2021-0003, `smallvec 0.6.13` |
+
+**The review.** One AI reviewer read `2adc3338` and cargo-deny 0.21.0's source, and reported eight findings. Each was checked against that source, and answered in `ab332ed1`:
+1. **A bug.** cargo-deny reports an accepted licence at its lowest severity, below what the run asked it to print. So every package would have counted as unread, and the first run on CI would have failed. `--allow=accepted` raises it.
+2. **A bug.** `aho-corasick`, `memchr` and `valuable` are in Loom's lock and in no graph of cargo-deny's: only a weak feature names them, so Cargo locks them and never builds them. They are listed, with the reason, and the run fails unless they are exactly what was left out.
+3. **A `deny.exceptions.toml`,** beside a manifest or above it, widens the licences whatever policy the run is given. The gate refuses one anywhere in the tree.
+4. **The gate held single lines of the workflows and the installer,** so a job could have been skipped or allowed to fail. It holds each job in one piece now, and the download, the digest's check and the unpacking in that order.
+5. **A failed run could lose its reasons.** Every reason is kept, and a control that could not be set up is a failed line of the report.
+6. **Three nits** (its findings 6 to 8): two comments and one line of the provenance that said too much or too little.
+
+It found no way for a run that should fail to pass, no plant that leaks, and no text of a pull request that reaches a shell. **No person has reviewed this.**
+
+**Evidence on the development Mac,** which has no cargo-deny:
+- **At `ab332ed1`** (2026-12-03, 01:13 to 01:14 UTC): `xtask`'s 693 tests pass, 32 of them this module's, and Clippy is clean.
+- **28 planted faults in `supply_chain.rs`,** each in turn and then taken back: each fails a test of the module, and the restored file passes.
+- **`deny.toml` and both workflows** parse, by Python's `tomllib` and Ruby's YAML reader.
+- **The crate itself,** read in memory and never saved: its SHA-256 is the pinned one, and its `Cargo.lock` holds 188 dependencies, all from crates.io with a checksum.
+- **Cargo's own graph of the fuzz workspace** holds all 30 packages of its lock. Loom's, for either host, holds no `aho-corasick`, `memchr` or `valuable`.
+- **The quick gates and `cargo xtask check`:** run on this entry's first commit, and added by the next.
+
+**CI has not run it yet.** Until it has, what cargo-deny prints is known from its source alone, the tests' lines are written by hand from that, and no control has been seen to be caught. The branch needs a run before it lands: a control branch, pushed with the owner's or the Founder session's word.
+
+**Limits.**
+- **cargo-deny 0.21.0 is not the newest.** It was the newest release at least 14 days old when this was built (the ruling). Moving to 0.22.x, once one is that old, brings #928's fix.
+- **Three packages of Loom's lock are not checked by it,** as finding 2 says. They are pinned by checksum and were approved with the rest (`APPROVED_THIRD_PARTY`), and they are never built.
+- **cargo-deny's own 188 dependencies were not read crate by crate.** They are pinned through the one digest.
+- **A new procedural macro without a build script passes the ban on build-time code.** cargo-deny lists build scripts only. A new crate in Loom's lock is refused by `check`. In the fuzzers' lock it is seen only in the review of the change, until TASKS item 214.
+- **No control plants a yanked, unmaintained or unsound crate,** nor a duplicate or a wildcard.
+- **A daily run that fails opens no issue** (item 421 (4)): someone has to look. GitHub runs a schedule on the default branch only, and stops it after 60 days without activity in a public repository.
+- **The later rename** renames `origin-sync`, `origin-fuzz` and `origin-fuzz-harness` in `deny.toml` and in the controls, with the crates.
