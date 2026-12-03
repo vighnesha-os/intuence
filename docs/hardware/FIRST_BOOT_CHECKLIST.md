@@ -34,6 +34,7 @@ The roadmap lists what must be closed, or accepted by the owner by name for that
 | `THREAT_MODEL_SYSCALLS.md` | E12 (the nested NMI) and I2 (ADR-0017's controls read back on a processor in scope), before any claim about real hardware | |
 | `THREAT_MODEL_ADDRESS_SPACES.md` | T10, which only hardware shows | |
 | `THREAT_MODEL_SYSTEM.md` | "Any claim about real hardware": the IOMMU model's list, and ADR-0017's proofs on a processor in scope | |
+| `ADR-0008-cpu-index.md`, C7's correction | TASKS item 250 (a processor that a lost INIT leaves running does no harm), before the kernel starts more than one processor | |
 
 This file does not say which of these are closed today. Read each model on the day and fill the last column.
 

@@ -25,7 +25,7 @@ Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGI
 ## 2. The rules of working together (item 442)
 
 1. **One task, one number, one owner.** No work starts without a TASKS number and a contract, and a lane holds one piece in flight.
-2. **One way up:** a lane to the coordinating session, to the Founder session, to the owner.
+2. **One way up:** a lane to the coordinating session, to the Founder session, to the owner. The CEO and CTO sessions report to the Founder session (items 438 and 440).
 3. **Read before you write.** Read the repository and the other session's messages first. Then send one message that says whether a reply is needed, and wait for the reply before sending another.
 4. **One report form,** of at most twelve lines: Done, In flight, Blocked on, Next, Not verified.
 5. **Report at fixed points:** a cleared piece, a merged batch, and each weekly reset.
