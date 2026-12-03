@@ -11917,7 +11917,11 @@ Built by lane D on `claude/b16-lane-d-t256` on 2026-12-03, on batch 15's head `a
 **Tests.**
 - **The first boot,** at `22598e23` (`boot-test`'s kernel boot, the default machine, QEMU 11.1.3 TCG on the development Mac): 80 of 81 proofs passed, the speculation controls being the known failure. All four lines of the isolation example and all ten of the messages example were there, each whole and once. Both rows passed, with the heap and the free frames back to the byte.
 - **Host tests** there: the kernel's `bootproof` (12 passed), and xtask's (665 passed, 2 ignored).
-- **On the final commit:** `cargo xtask check` and the whole `boot-test` follow this entry, and their results are added to it.
+- **The gates, at `03e94eae`,** with a clean tree, on the development Mac. After it only this entry changed.
+  - `cargo xtask check` passed in 1,139 s. The reproducible-build gate in it finds both programs in the kernel's image, the same from two builds. It had failed on lane C's commit alone, where nothing used the two constants yet.
+  - The whole `boot-test`: 11 of 11 scenarios in 49 s.
+  - The kernel boot on other machines: one processor and four with AMD's IOMMU; a processor with RDRAND alone, and one with no generator (`boot-random`); and two processors with high APIC IDs (`boot-x2apic`). Each gave both result lines and 80 of 81 proofs. The one with no generator said "randomness is withheld, so the two example programs did not run", with 71 of 73 proofs passed and 8 not run, as it should.
+  - **Not run in this lane:** the machines with 3 and 65 processors, and the rest of `boot-matrix`. Those are the landing's. On 65 emulated processors the programs' waits of 5 seconds are most at risk.
 
 **Controls,** each planted in an export of `22598e23`, each compiled, and each judged on the lines it names (`boot-test`'s kernel boot, QEMU TCG on the development Mac):
 
@@ -11941,7 +11945,7 @@ Built by lane D on `claude/b16-lane-d-t256` on 2026-12-03, on batch 15's head `a
 
 Its two notes were on the examples' README (how to leave the virtual machine, and one call it did not name), and are done. The reviewer did not open the files closed to this lane, so it could not judge the launch's own error paths.
 
-**Cost.** Lane C measured 32,792 bytes of kernel image for the two programs alone (2,392,432 to 2,425,224 bytes). The figure with the proof follows with the gates.
+**Cost.** The kernel's image grew by 45,080 bytes, from 2,392,432 on batch 15's final head `28fcb97b` to 2,437,512 at `03e94eae`, both before signing. Of these, lane C measured 32,792 bytes for the two programs alone. What the proof adds to a boot's time was not measured.
 
 **Limits.**
 - **QEMU only,** with its software processor, on the development Mac. CI's KVM jobs run them on a real processor, inside a virtual machine, once the batch is pushed. No physical machine has run them.
@@ -11957,4 +11961,4 @@ Its two notes were on the examples' README (how to leave the virtual machine, an
 | Architecture contract | ADR-0011 (a program reaches the kernel through the SDK), ADR-0013 (Report rows), ADR-0016 R8 (left out when randomness is withheld). No ABI or format change |
 | Security invariants | The programs get a channel end and nothing else. `unsafe` in one listed file. The proof has none |
 | Performance constraints | None set. The image's growth is under "Cost" |
-| Acceptance | Both result lines at every boot that has randomness, on every machine `boot-test` boots; both rows pass; every control does as its row says; all gates. The last of these is open until the gates' results are here. |
+| Acceptance | Both result lines at every boot that has randomness, on every machine `boot-test` boots; both rows pass; every control does as its row says; all gates. Met, except for `boot-matrix`, which is the landing's. |
