@@ -1,6 +1,7 @@
 //! The panic boot's part on the display's way back (TASKS item 239; owner item 450): a processor that is
-//! in the holder's address space answers no shootdown, so it may still reach the screen. Nobody may have
-//! it until that has passed: not the console, and not another process.
+//! in the holder's address space answers no shootdown, so it may still reach the screen; or the space is
+//! being changed, and that change does not end. Nobody may have the screen until that has passed: not the
+//! console, and not another process.
 //!
 //! It is in that boot and no other because it keeps a processor out of reach for seconds, which every
 //! other proof would feel. Two holders, each with a kernel thread in its space, on a processor of its
@@ -14,6 +15,10 @@
 //! Each time the console does not have the screen while the processor stays, the holder's `TERMINATED`
 //! raised or not, and another process is refused it. Once the processor has left the space, the console
 //! has the screen. A display lent after that is the panic boot's own.
+//!
+//! **During a change:** the kernel takes the display from a third holder, which draws, while it has that
+//! space's turn to change itself. It gives up after a second, says so, and lets the space go; whoever reaps
+//! threads next then ends what it began.
 #![forbid(unsafe_code)]
 
 use core::fmt::Write;
@@ -156,7 +161,7 @@ fn unmapped(
     ));
     s.call(close("", h(DISPLAY), OK));
     let ready = Ready::new(p)?;
-    let (kernel, go) = kernel_channel(&ready)?;
+    let (kernel, go) = kernel_channel(&ready, KERNEL)?;
     lend(com1, &ready, tsc_hz).ok()?;
     ready.start(on)?;
     sched::yield_until(|| ready.process.reports().len() >= mapped, tsc_hz, PATIENCE);
@@ -176,7 +181,39 @@ fn unmapped(
     ))
 }
 
-/// Both, on a machine with the two processors they need besides the boot processor. `false` if a part
+/// The kernel takes the display from a holder that draws, whose space is being changed for longer than it
+/// waits.
+fn during_a_change(
+    com1: &mut Console,
+    memory: &DisplayMemory,
+    on: CpuIndex,
+    other: &Ready,
+    tsc_hz: u64,
+) -> Option<bool> {
+    let program = draw_for_ever(com1, memory, on, tsc_hz)?;
+    let drew = program.draws();
+    let DrawsForEver(ready) = program;
+    let space = ready.process.memory()?;
+    let (mut nobody, mut refused) = (false, false);
+    space.while_changing(|| {
+        nobody = display::recall() && LENDING.state() == State::Stranded;
+        refused =
+            display::lend_display(&other.process, com1) == Err(NotLent::Refused(Refused::Stranded));
+    });
+    drop(space);
+    sched::yield_until(with_the_console, tsc_hz, 10);
+    let back = with_the_console();
+    let ended = ready.gone(tsc_hz, 10) && ready.faulted(memory.pages(), WRITE, PRESENT);
+    let ok = drew && nobody && refused && back && ended;
+    let _ = writeln!(
+        com1,
+        "{LINE}: taken from a holder that drew: {drew}, while its address space was being changed: nobody had the screen: {nobody}, and another process was refused it: {refused}; once that change had ended, the console had it: {back}; its next write faulted and it ended: {ended}{}",
+        if ok { "" } else { ": panic boot failed" }
+    );
+    Some(ok)
+}
+
+/// All three, on a machine with the two processors they need besides the boot processor. `false` if a part
 /// of it did not hold, or could not be set up, which it says.
 pub(crate) fn prove(
     com1: &mut Console,
@@ -190,11 +227,12 @@ pub(crate) fn prove(
             Some([
                 recalled(com1, memory, cpus, &other, tsc_hz)?,
                 unmapped(com1, memory, cpus, &other, tsc_hz)?,
+                during_a_change(com1, memory, cpus[0], &other, tsc_hz)?,
             ])
         });
     if ran.is_none() {
         LEAVE.store(true, Ordering::Release);
         let _ = writeln!(com1, "{LINE}: it could not be set up: panic boot failed");
     }
-    ran == Some([true; 2])
+    ran == Some([true; 3])
 }

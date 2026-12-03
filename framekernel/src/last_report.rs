@@ -13,18 +13,20 @@
 //!   The other halts at once and says nothing: what it failed on is lost, and the one report is whole.
 //!   Its processor is named, if it had failed before the stop reached it.
 //! - **A report that fails in its turn** ends there, with what it had said and one line that says so
-//!   ([`FAILED`]). There is no second report and no second stop, and if that line fails, nothing more.
+//!   ([`FAILED`]), or that says the others may still run, if it failed while it was stopping them
+//!   ([`FAILED_FIRST`]). There is no second report and no second stop, and if that line fails, nothing more.
 //! - **Before the other processors are up,** and while they start: one that has not come online is not
 //!   asked, and halts where it would come online.
 //! - **A processor that does not stop** in that time is named by its number, and the report is made all
 //!   the same. One in firmware (SMM), or in the handler of an earlier NMI, is silent for as long as that
-//!   lasts. A processor that fails so early in its start that it cannot stop the others says that. Only
-//!   then can the report be disturbed, and the line says so.
+//!   lasts. A processor that fails so early in its start that it cannot stop the others says that; the
+//!   boot processor, which is waiting for it, stops of itself. Only then can the report be disturbed, and
+//!   the line says so.
 #![forbid(unsafe_code)]
 
 use core::fmt;
 
-use origin_frame::stop::{self, Stopped};
+use origin_frame::stop::{self, ReportFailed, Stopped};
 
 use crate::console::{self, Console};
 use crate::cpu::without_interrupts_here;
@@ -36,11 +38,14 @@ use crate::cpu::without_interrupts_here;
 pub(crate) fn begin() {
     use fmt::Write as _;
     let mut out = Console::urgent();
-    let Ok((stopped, taken)) =
-        without_interrupts_here(|here| stop::claim(here).map(console::stop_for_report))
-    else {
-        let _ = out.write_str(FAILED);
-        crate::cpu::halt()
+    let claimed = without_interrupts_here(|here| stop::claim(here).map(console::stop_for_report));
+    let (stopped, taken) = match claimed {
+        Ok(begun) => begun,
+        Err(ReportFailed { others_asked }) => {
+            console::end_line();
+            let _ = out.write_str(if others_asked { FAILED } else { FAILED_FIRST });
+            crate::cpu::halt()
+        }
     };
     let others = Others(stopped);
     let _ = if taken {
@@ -55,6 +60,9 @@ pub(crate) fn begin() {
 
 /// What ends a report that failed in its turn.
 const FAILED: &str = "origin-kernel: this report failed in its turn, and ends here\n";
+
+/// The same, if it failed while it was still stopping the others.
+const FAILED_FIRST: &str = "origin-kernel: this report failed before every other processor was asked to stop, and ends here: they may still run\n";
 
 /// What became of the other processors, in words.
 struct Others(Option<Stopped>);

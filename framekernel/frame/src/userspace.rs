@@ -380,18 +380,35 @@ impl From<Stalled> for ChangeError {
     }
 }
 
-/// Why a processor may still reach the display through a space ([`UserSpace::take_display`]): one did
-/// not answer a shootdown, so it may still hold a translation the tables no longer give; or, without
-/// one, the tables do not hold what the space's records say, so nobody can tell what they still give.
+/// How far the display's memory has come on its way out of a space ([`UserSpace::take_display`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Taking {
+    /// The pages before this one are out of the tables.
+    next: u64,
+    /// The processor that did not answer the last flush, and what it must answer past.
+    stalled: Option<Stalled>,
+}
+
+impl Taking {
+    /// The processor that did not answer, by its index.
+    pub fn waits_for(&self) -> Option<usize> {
+        self.stalled.map(|stalled| stalled.cpu)
+    }
+}
+
+/// What one step of [`UserSpace::take_display`] came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use]
-pub struct Unreached(Option<Stalled>);
-
-impl Unreached {
-    /// The processor that did not answer, by its index.
-    pub fn cpu(self) -> Option<usize> {
-        self.0.map(|stalled| stalled.cpu)
-    }
+pub enum Taken {
+    /// No processor can reach the display through the space.
+    Gone,
+    /// Some of it is out of the tables. There is more to do, at once.
+    Some,
+    /// Nothing was done: another is changing the space at this moment; or a processor did not answer,
+    /// and has neither answered since nor left the space ([`Taking::waits_for`]).
+    NotNow,
+    /// The tables do not hold what the space's records say, so nobody can tell what they still give.
+    Broken,
 }
 
 /// What `state` holds.
@@ -931,7 +948,8 @@ impl UserSpace {
     /// System calls come here with interrupts on, and a waiter that the holder has been
     /// preempted under is preempted in turn; with interrupts off (the boot flow) nothing
     /// preempts the waiter, so it must not contend with a holder on its own processor. Not for an
-    /// idle flow, which could be switched out with the turn and not run again ([`in_turn`](Self::in_turn)).
+    /// idle flow, which could be switched out with the turn and not run again
+    /// ([`take_display`](Self::take_display)).
     fn edit(&self) -> SpinGuard<'_, ()> {
         loop {
             if let Some(turn) = self.editor.try_lock() {
@@ -940,6 +958,17 @@ impl UserSpace {
             crate::tlb::service();
             core::hint::spin_loop();
         }
+    }
+
+    /// [`edit`](Self::edit), for a call that maps. If pages have left the tables and not every processor
+    /// has been asked to drop them, it asks first: what is mapped where they were is then what every
+    /// thread of this space reaches there. One that does not answer in time fails no map: it takes the
+    /// interrupt that asks it before it runs a program again. So a call that maps is not made holding a
+    /// lock as [`unmap`](Self::unmap) says, either.
+    fn edit_to_map(&self) -> SpinGuard<'_, ()> {
+        let turn = self.edit();
+        let _ = self.confirm();
+        turn
     }
 
     /// As [`new`](Self::new), with the top-level entry of the kernel probe page's slot empty:
@@ -1021,7 +1050,7 @@ impl UserSpace {
         }
         let frame = memory::zeroed_frame().ok_or(MapError::OutOfMemory)?;
         let phys = frame.phys();
-        let _turn = self.edit();
+        let _turn = self.edit_to_map();
         let mapped = self.with_state(|s| {
             s.tables.refused = None;
             s.map(virt, Frame::Private(frame), access)
@@ -1058,8 +1087,9 @@ impl UserSpace {
 
     /// Maps `frames`, one page each from the user page `base`, all with `access`, as this
     /// space's own mappings of frames others may map too: every one of them, or none (S3-5b's
-    /// review, finding B). Needs no shootdown: a translation that was not present is in no
-    /// TLB, and after a failure no entry of the run has ever been present.
+    /// review, finding B). Needs no shootdown of its own: a translation that was not present is in no
+    /// TLB once every processor has been asked about what left the tables (`edit_to_map`), and after a
+    /// failure no entry of the run has ever been present.
     ///
     /// Everything that can fail is done for the whole run before its first entry is written:
     /// the check that no page of it is mapped, the room for its records, its page tables, and
@@ -1093,7 +1123,7 @@ impl UserSpace {
             return Ok(());
         }
         let mode = Mode::of(access);
-        let _turn = self.edit();
+        let _turn = self.edit_to_map();
         self.with_state(|s| s.prepare_run(base, end, frames.len()))?;
         // Counted before any entry is written; the counts taken go back if one cannot be.
         for (counted, frame) in frames.iter().enumerate() {
@@ -1149,7 +1179,7 @@ impl UserSpace {
         // As in `map_shared_run` (Z9).
         let base = crate::nospec::user_address(base);
         let count = usize::try_from(memory.pages()).map_err(|_| ChangeError::Limit)?;
-        let _turn = self.edit();
+        let _turn = self.edit_to_map();
         if !held() {
             return Err(ChangeError::Withheld);
         }
@@ -1174,37 +1204,45 @@ impl UserSpace {
     /// mapped here by now (`held`, [`map_display`](Self::map_display)). Must not be called holding a
     /// lock as [`unmap`](Self::unmap) says.
     ///
-    /// When it returns, no processor can reach the display through this space, whoever unmapped it:
-    /// an earlier change of this space that a processor did not answer is made good first.
+    /// This is one step of it, and `taking` says how far the steps before it came. Any flow can make the
+    /// next one, once the step before has returned. After [`Taken::Gone`] no processor can reach the
+    /// display through this space, whoever unmapped it: an earlier change of this space that a processor
+    /// did not answer is made good first.
     ///
-    /// Its caller may be an idle flow, which runs only when no thread is ready. So the space's turn to
-    /// change is never held where its holder can be switched out, as that of a thread's change is: it is
-    /// taken for [`CHUNK`] pages at a time, in one section with interrupts off, and again for the one
-    /// flush at the end, as long as a shootdown always is. While another has the turn, `wait` runs
-    /// between two tries: with interrupts off it must let the threads of this processor run, since one
-    /// of them may have it.
-    ///
-    /// # Errors
-    ///
-    /// [`Unreached`]: a processor did not answer, and may still reach it. It is out of the tables all
-    /// the same. [`ask_again`](Self::ask_again) says when no processor can.
-    pub fn take_display(&self, memory: &DisplayMemory, wait: impl Fn()) -> Result<(), Unreached> {
-        let mut first = 0;
-        while first < memory.pages() {
-            let pages = first..(first + CHUNK as u64).min(memory.pages());
-            let next = pages.end;
-            match self.in_turn(|| self.retire_display(memory, pages)) {
-                Some(Some(())) => first = next,
-                Some(None) => return Err(Unreached(None)),
-                None => wait(),
-            }
+    /// A step never waits for the space's turn to change, and holds it in one section with interrupts
+    /// off: it takes [`CHUNK`] pages out, or makes the one flush at the end, as long as a shootdown always
+    /// is. So a flow that is switched out, an idle one for as long as any thread is ready, has not got it.
+    /// A processor that did not answer is asked again only once it has answered something since, or has
+    /// left the space.
+    pub fn take_display(&self, memory: &DisplayMemory, taking: &mut Taking) -> Taken {
+        if let Some(stalled) = taking.stalled
+            && !crate::tlb::answered(stalled)
+            && crate::tlb::holds(stalled.cpu, self.root)
+        {
+            return Taken::NotNow;
         }
-        loop {
-            match self.in_turn(|| self.confirm()) {
-                Some(confirmed) => return confirmed,
-                None => wait(),
+        crate::cpu::without_interrupts(|| {
+            let Some(_turn) = self.editor.try_lock() else {
+                // Whoever has it may be waiting for this processor's answer.
+                crate::tlb::service();
+                return Taken::NotNow;
+            };
+            if taking.next < memory.pages() {
+                let end = (taking.next + CHUNK as u64).min(memory.pages());
+                if self.retire_display(memory, taking.next..end).is_none() {
+                    return Taken::Broken;
+                }
+                taking.next = end;
+                return Taken::Some;
             }
-        }
+            match self.confirm() {
+                Ok(()) => Taken::Gone,
+                Err(stalled) => {
+                    taking.stalled = Some(stalled);
+                    Taken::NotNow
+                }
+            }
+        })
     }
 
     /// With this space's turn to change: what is mapped of those pages of the display's memory leaves
@@ -1219,50 +1257,25 @@ impl UserSpace {
         Some(())
     }
 
-    /// Whether the processor that did not answer ([`take_display`](Self::take_display)) can reach
-    /// nothing of what left this space by now, and no other can. Asks the processors again, by a
-    /// flush of the whole space, only once that one has answered a request since or has left the
-    /// space, and only if nobody is changing the space at this moment: otherwise it returns at once.
-    /// Must not be called holding a lock as [`unmap`](Self::unmap) says.
-    ///
-    /// # Errors
-    ///
-    /// [`Unreached`]: not yet, and on which processor it waits now.
-    pub fn ask_again(&self, unreached: Unreached) -> Result<(), Unreached> {
-        let Some(stalled) = unreached.0 else {
-            return Err(unreached);
-        };
-        if !crate::tlb::answered(stalled) && crate::tlb::holds(stalled.cpu, self.root) {
-            return Err(unreached);
-        }
-        self.in_turn(|| self.confirm()).unwrap_or(Err(unreached))
-    }
-
-    /// Runs `f` with this space's turn to change, if nobody has it, in one section with interrupts
-    /// off: so whoever runs this is not switched out with the turn. If another has it, a request that
-    /// one may be waiting for is served.
-    fn in_turn<T>(&self, f: impl FnOnce() -> T) -> Option<T> {
-        crate::cpu::without_interrupts(|| {
-            if let Some(_turn) = self.editor.try_lock() {
-                return Some(f());
-            }
-            crate::tlb::service();
-            None
-        })
-    }
-
     /// With this space's turn to change: makes good an earlier change some processor did not answer,
     /// or was not asked about, if there is one, by a flush of the whole space on every processor in it.
-    fn confirm(&self) -> Result<(), Unreached> {
+    fn confirm(&self) -> Result<(), Stalled> {
         let flushed = self
             .confirmation
-            .settle(|| crate::tlb::shootdown_space(self.root, Request::NonGlobal))
-            .map_err(|stalled| Unreached(Some(stalled)))?;
+            .settle(|| crate::tlb::shootdown_space(self.root, Request::NonGlobal))?;
         if flushed.is_some() {
             // As after a change's own flush: every old permission is gone everywhere.
             self.with_state(|s| s.give_back_pending(0, u64::MAX));
         }
         Ok(())
+    }
+
+    /// Runs `f` with this space's turn to change, as another thread's change would have it. For the panic
+    /// boot, and in no other build.
+    #[cfg(origin_panic_boot)]
+    pub fn while_changing(&self, f: impl FnOnce()) {
+        let _turn = self.edit();
+        f();
     }
 
     /// Goes into this space on this processor, sets `inside`, and stays until `leave` is set, with

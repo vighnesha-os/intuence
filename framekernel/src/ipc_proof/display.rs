@@ -19,7 +19,8 @@
 //!   and what the holder drew is still on all of the screen.
 //! - **One holder:** while it has the display, another process is refused it, and a process that
 //!   was never lent it can neither map nor close it by the value of the holder's handle.
-//! - **Taken back,** three ways. The first holder closes its handle: its next read faults. The
+//! - **Taken back,** three ways. The first holder closes its handle: no page of the display is mapped
+//!   for it any more, and its next read faults. The
 //!   second ends without unmapping it, by jumping into its mapping, where the instruction fetch
 //!   faults. The third draws without pause on another processor, where there is one, and never
 //!   asks for anything again: the kernel takes the display away, and its next write faults. Each
@@ -28,16 +29,16 @@
 //! - **Only the display is taken back:** a holder unmaps it, maps an object of its own at the same
 //!   place and closes its handle. The object stays.
 //! - **A handle from before** stands for nothing: the kernel takes the display from a holder that
-//!   waits and lends it to another. The first one's handle then maps nothing and still describes the
-//!   display, and closing it takes nothing from the second.
+//!   waits, and leaves no page of it mapped there, and lends it to another. The first one's handle then
+//!   maps nothing and still describes the display, and closing it takes nothing from the second.
 //! - **An ended process** is not lent it: the console keeps the screen.
 //! - **Costs,** as figures that judge nothing (G1 (e)): the hand-over with its clear, one frame
 //!   drawn through the mapping, and the largest message copied from the screen and to it by the
 //!   kernel, which copies with interrupts on (the coordinating session's ruling Q5 on TASKS item
 //!   239).
 //!
-//! A processor that does not answer while the display is taken back is the panic boot's alone
-//! (`unreached`): it keeps that processor out of reach for seconds.
+//! A processor that does not answer while the display is taken back, and a change of the holder's address
+//! space that does not end, are the panic boot's alone (`unreached`): they last for seconds.
 //!
 //! A machine whose display cannot be lent says why, and has nothing to prove. If the proof fails,
 //! the display is not lent in that boot ([`display::withhold`]; ADR-0013 R2).
@@ -107,6 +108,8 @@ const SHORT_INFO: u64 = request_at(7);
 const DISPLAY: u64 = 1;
 const OTHER: u64 = 2;
 const KERNEL: u64 = 3;
+/// A second channel from the kernel, for a holder that waits for it twice.
+const KERNEL_AGAIN: u64 = 7;
 /// The two ends of a channel of the first holder's own.
 const OWN: u64 = 4;
 
@@ -383,6 +386,13 @@ fn mapped_as_it_must_be(process: &Process, memory: &DisplayMemory) -> bool {
     })
 }
 
+/// Whether no page of the display is mapped for `process`, which lives.
+fn none_of_it(process: &Process, memory: &DisplayMemory) -> bool {
+    process
+        .memory()
+        .is_some_and(|space| (0..memory.pages()).all(|k| space.translate(AT + k * PAGE).is_none()))
+}
+
 /// The console has the screen, and may lend it again.
 fn with_the_console() -> bool {
     LENDING.state() == State::Console
@@ -453,16 +463,17 @@ fn first_script(p: &mut Program, memory: &DisplayMemory) -> usize {
         s.call(value_at("", out(CLOCKS + k), 0));
         s.call(value_at("", out(CLOCKS + k) + 4, 0));
     }
-    // The kernel looks at the screen, and lets it go on.
+    // The kernel looks at the screen, and lets it go on; then at its mapping.
     s.call(readable(h(KERNEL)));
     s.call(close("", display, OK));
+    s.call(readable(h(KERNEL_AGAIN)));
     s.call(faulting_read(AT));
     clocks
 }
 
-/// A channel from the kernel to `ready`, whose end goes into its slot [`KERNEL`]: the process that
+/// A channel from the kernel to `ready`, whose end goes into its `slot`: the process that
 /// holds the kernel's end, never started, and that end's handle.
-fn kernel_channel(ready: &Ready) -> Option<(Process, Handle)> {
+fn kernel_channel(ready: &Ready, slot: u64) -> Option<(Process, Handle)> {
     let holder = Process::proof(LIMITS, (CODE, CODE + PAGE), 0)?;
     let (ours, theirs) = ipc::create_channel(&holder.account).ok()?;
     let theirs = ready
@@ -470,7 +481,7 @@ fn kernel_channel(ready: &Ready) -> Option<(Process, Handle)> {
         .grant(Object::Channel(theirs), rights::CHANNEL)
         .ok()?;
     let ours = holder.grant(Object::Channel(ours), rights::CHANNEL).ok()?;
-    write_slot(&ready.process, KERNEL, theirs).then_some((holder, ours))
+    write_slot(&ready.process, slot, theirs).then_some((holder, ours))
 }
 
 /// Sends a message from the kernel's end `go` of a [`kernel_channel`], which `kernel` holds.
@@ -521,7 +532,8 @@ fn first(
     let mut p = program(pages)?;
     let clocks = first_script(&mut p, memory);
     let ready = Ready::new(p)?;
-    let (kernel, go) = kernel_channel(&ready)?;
+    let (kernel, go) = kernel_channel(&ready, KERNEL)?;
+    let (kernel_again, go_again) = kernel_channel(&ready, KERNEL_AGAIN)?;
     let strong = ready
         .process
         .grant(Object::Process(other.process.clone()), rights::PROCESS)
@@ -567,11 +579,16 @@ fn first(
         && stranger.process.ending() == Some(Ending::Exited(0));
     let still = LENDING.state() == State::Lent;
 
-    // It closes its handle.
+    // It closes its handle, and waits.
     let told = tell(&kernel, go);
+    let closes = || ready.process.reports().len() >= wanted + 2 || ready.process.ending().is_some();
+    sched::yield_until(closes, tsc_hz, 10);
+    let none = with_the_console() && none_of_it(&ready.process, memory);
+    let told = told && tell(&kernel_again, go_again);
     let _ = await_end(&ready.process, tsc_hz, 10);
     let script = told && ready.right();
-    let closed = ready.faulted(pages, 0, PRESENT | WRITE | FETCH) && with_the_console();
+    let faulted = ready.faulted(pages, 0, PRESENT | WRITE | FETCH);
+    let closed = none && faulted && with_the_console();
     let _ = ready.gone(tsc_hz, 10);
 
     if told {
@@ -599,7 +616,7 @@ fn first(
     );
     let _ = writeln!(
         com1,
-        "origin-kernel: display: its holder closed the handle, its next read faulted and the console had the screen: {closed}{}",
+        "origin-kernel: display: its holder closed the handle, and the console had the screen with no page of it left mapped: {none}; its next read faulted: {faulted}{}",
         verdict(closed)
     );
     let shown = figures(&ready.process.reports(), clocks);
@@ -715,7 +732,7 @@ fn stale(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u64)
     p.script.call(close("", h(DISPLAY), OK));
     let ready = Ready::new(p)?;
     let next = Ready::new(program(memory.pages())?)?;
-    let (kernel, go) = kernel_channel(&ready)?;
+    let (kernel, go) = kernel_channel(&ready, KERNEL)?;
     if let Err(why) = lend(com1, &ready, tsc_hz) {
         let _ = writeln!(
             com1,
@@ -729,6 +746,7 @@ fn stale(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u64)
     sched::yield_until(waits, tsc_hz, 10);
     let recalled = display::recall();
     sched::yield_until(with_the_console, tsc_hz, 10);
+    let none = none_of_it(&ready.process, memory);
     let lent = lend(com1, &next, tsc_hz).is_ok();
     let told = tell(&kernel, go);
     let ended = ready.gone(tsc_hz, 10) && ready.process.ending() == Some(Ending::Exited(0));
@@ -741,10 +759,10 @@ fn stale(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u64)
     ready.explain(com1, "waiting");
     let _ = writeln!(
         com1,
-        "origin-kernel: display: the kernel took it from a holder that waited and lent it to another: the first one's handle mapped nothing, still described it and was closed: {nothing}; the second kept the display: {kept}; it was abandoned before it ran, and the console had the screen: {back}{}",
-        verdict(nothing && kept && back)
+        "origin-kernel: display: the kernel took it from a holder that waited, with no page of it left mapped: {none}; and lent it to another: the first one's handle mapped nothing, still described it and was closed: {nothing}; the second kept the display: {kept}; it was abandoned before it ran, and the console had the screen: {back}{}",
+        verdict(none && nothing && kept && back)
     );
-    Some(nothing && kept && back)
+    Some(none && nothing && kept && back)
 }
 
 /// A program that holds the display and draws on all of it, again and again, without pause.

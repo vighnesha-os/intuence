@@ -874,7 +874,7 @@ fn nvme_queued_for(cpus: u32, pairs: u32) -> u32 {
 
 /// The per-CPU tables the kernel sizes at discovery, the framework's and the kernel crate's
 /// (ADR-0008 Amendment 1, D1; `per_cpu` checks that each is sized).
-const PER_CPU_TABLES: u32 = 31;
+const PER_CPU_TABLES: u32 = 32;
 
 /// The cores of each package of the 288-processor run (`ORIGIN_QEMU_TOPOLOGY=many`, outside the
 /// gate since decision item 294).
@@ -5036,7 +5036,7 @@ fn display_markers(elsewhere: bool) -> Vec<String> {
             1280 * 800
         ),
         "origin-kernel: display: while it was lent another process was refused it: true; a process without the handle could neither map nor close it: true".into(),
-        "origin-kernel: display: its holder closed the handle, its next read faulted and the console had the screen: true".into(),
+        "origin-kernel: display: its holder closed the handle, and the console had the screen with no page of it left mapped: true; its next read faulted: true".into(),
         "origin-kernel: display: 4000 KiB handed over, cleared, in ".into(),
         back(" ended"),
         "origin-kernel: display: a second holder read zero, nothing of the first's: true; it jumped into its mapping and the fetch faulted: true; it ended with the display mapped, and the console had the screen by its TERMINATED: true".into(),
@@ -5045,7 +5045,7 @@ fn display_markers(elsewhere: bool) -> Vec<String> {
         "origin-kernel: display: a holder unmapped it, mapped an object of its own in its place and closed its handle: the object stayed: true; the console had the screen: true".into(),
         back(" was told to give it back"),
         back(" ended"),
-        "origin-kernel: display: the kernel took it from a holder that waited and lent it to another: the first one's handle mapped nothing, still described it and was closed: true; the second kept the display: true; it was abandoned before it ran, and the console had the screen: true".into(),
+        "origin-kernel: display: the kernel took it from a holder that waited, with no page of it left mapped: true; and lent it to another: the first one's handle mapped nothing, still described it and was closed: true; the second kept the display: true; it was abandoned before it ran, and the console had the screen: true".into(),
         back(" was told to give it back"),
         format!(
             "origin-kernel: display: a third holder drew without pause{}: true; the kernel took the display from it, in ",
@@ -5491,7 +5491,7 @@ fn boot_matrix(base: &Settings) -> Result {
         );
     }
     println!(
-        "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes, the two stack-overflow boots, the three panic boots{})",
+        "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes, the two stack-overflow boots, the panic boots{})",
         if any_count {
             "1, 2, 3, 4 and 65"
         } else {

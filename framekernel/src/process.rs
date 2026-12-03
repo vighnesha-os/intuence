@@ -1037,7 +1037,7 @@ impl Process {
         ipc::close_table(table, self.id);
         ipc::reap_closed();
         // It has no thread to be reaped, so a display it was lent goes back here.
-        crate::display::ended(self.id);
+        crate::display::ended(self.id).show();
     }
 
     /// A thread of this process has been reaped, and its reference to the address space is
@@ -1056,9 +1056,11 @@ impl Process {
     /// Everything the process held has been given back, or is here: the display, if it held it
     /// (ADR-0021 G1 (b)), then the objects it had mapped, then `TERMINATED`.
     fn released(&self) {
-        crate::display::ended(self.id);
+        let screen = crate::display::ended(self.id);
         self.release_unmapped();
         self.termination.raise();
+        // Nobody who waits for this process waits for the console's screen to be drawn.
+        screen.show();
     }
 
     /// The last thread has been reaped, and with it the last reference to the address space a

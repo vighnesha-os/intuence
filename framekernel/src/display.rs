@@ -20,7 +20,12 @@
 //! may still hold a translation, and may still draw. So nobody has the screen until no processor can
 //! reach it: not the console, whose lines are on the UART alone meanwhile, and not another holder
 //! (owner item 450). The holder may go on or end. The kernel keeps its address space, and asks again
-//! where it reaps threads and where the display is next asked for ([`retry`]).
+//! once that processor has answered something, or has left the space.
+//!
+//! **The way back is nobody's own.** A loan that is over is in [`BACK`] until the console has the screen,
+//! and each step of its way back is one section with interrupts off ([`step`]). So a flow that is switched
+//! out, as an idle one is for as long as any thread is ready, never has it: whoever reaps threads next
+//! goes on with it ([`retry`]), and so does whoever asks for the display.
 //!
 //! **A report that ends the kernel** takes the screen whoever has it, once the other processors are
 //! stopped ([`crate::last_report`]).
@@ -42,13 +47,13 @@ use origin_frame::display::{DisplayMemory, NoDisplay};
 use origin_frame::objref::ObjectRef;
 use origin_frame::once::SetOnce;
 use origin_frame::sync::SpinLock;
-use origin_frame::userspace::{Unreached, UserSpace};
+use origin_frame::userspace::{Taken, Taking, UserSpace};
 use origin_syscalls::origin_kernel::types::DISPLAY_RIGHTS;
 
-use crate::console::{Console, LENDING};
+use crate::console::{Console, LENDING, Queued};
 use crate::cpu::without_interrupts;
 use crate::ipc::Object;
-use crate::lending::Refused;
+use crate::lending::{Refused, State};
 use crate::memory_object::{self, MemoryObject};
 use crate::process::Process;
 
@@ -60,10 +65,11 @@ static OPEN: AtomicU64 = AtomicU64::new(0);
 static LOANS: AtomicU64 = AtomicU64::new(0);
 /// Who the display is lent to.
 static HOLDER: SpinLock<Option<Holder>> = SpinLock::new(None);
-/// Who it was last lent to, while a processor may still reach it through that process's space.
-static STRANDED: SpinLock<Option<Stranded>> = SpinLock::new(None);
-/// Whether [`STRANDED`] holds one, or held one that is being asked about: what the reaper reads.
-static WAITING: AtomicBool = AtomicBool::new(false);
+/// Who it was lent to last, until the console has the screen again. Empty also during a [`step`] on
+/// another processor, which puts it back.
+static BACK: SpinLock<Option<Back>> = SpinLock::new(None);
+/// The loan that is on its way back and that a step can take further, or 0: what the reaper reads.
+static RETURNING: AtomicU64 = AtomicU64::new(0);
 /// The display's boot proof failed ([`withhold`]). `SeqCst` with [`OPEN`], as a lender opens its loan and
 /// then reads this, and [`withhold`] writes this and then looks for a loan to close.
 static WITHHELD: AtomicBool = AtomicBool::new(false);
@@ -76,11 +82,44 @@ struct Holder {
     space: ObjectRef<UserSpace>,
 }
 
-/// The address space the display was taken out of while a processor did not answer.
-struct Stranded {
-    process: u64,
-    space: ObjectRef<UserSpace>,
-    unreached: Unreached,
+/// A loan that is over, on its way back to the console.
+struct Back {
+    holder: Holder,
+    /// What the holder did or was told.
+    did: &'static str,
+    /// How far the display is out of its space.
+    taking: Taking,
+    /// No processor can reach it any more: the console can have it.
+    gone: bool,
+}
+
+/// What one step of the way back came to.
+enum Step {
+    /// There is more to do, at once.
+    More,
+    /// Nothing was done: another flow is at it, or at something it needs, or a processor has not answered.
+    NotNow,
+    /// That processor has just not answered: nobody has the screen from here on.
+    Stranded { process: u64, cpu: usize },
+    /// Nobody will have the screen in this boot: the page tables of that process are not what the records
+    /// say.
+    Never { process: u64 },
+    /// The console has the screen, with the line that says so handed over.
+    Done(Queued),
+}
+
+/// The line that says the console has the screen again, still to be sent, and the screen to be drawn.
+#[must_use = "the line and the new screen are drawn by `show`"]
+pub(crate) struct Shown(Option<Queued>);
+
+impl Shown {
+    /// Sends the line, and draws the screen. It takes as long as a start of the screen does, so whoever
+    /// has something to say that another waits for says it first.
+    pub(crate) fn show(self) {
+        if let Some(line) = self.0 {
+            crate::sched::here_console().finish(line);
+        }
+    }
 }
 
 /// 32-bit words cleared at a time, between two chances to take an interrupt: what the console writes
@@ -199,7 +238,7 @@ pub(crate) fn lend_display(process: &ObjectRef<Process>, out: &Console) -> Resul
     OPEN.store(loan.0, Ordering::SeqCst);
     if WITHHELD.load(Ordering::SeqCst) {
         // Since this hand-over began, when there was no loan yet to take back.
-        take_back(loan, "was to have it, and it is lent to nobody now");
+        take_back(loan, "was to have it, and it is lent to nobody now").map(Shown::show);
         return Err(NotLent::Refused(Refused::Kept));
     }
     // A process that has ended, or is ending, takes no handle: its table was closed. If it takes
@@ -207,36 +246,38 @@ pub(crate) fn lend_display(process: &ObjectRef<Process>, out: &Console) -> Resul
     process
         .grant(Object::Memory(object), DISPLAY_RIGHTS.bits())
         .map_err(|e| {
-            take_back(loan, "could not be given the handle");
+            take_back(loan, "could not be given the handle").map(Shown::show);
             NotLent::Failed(e)
         })
 }
 
 /// The process closed a handle to `object`: if that was its display handle, the screen goes back.
 pub(crate) fn closed(loan: Loan) {
-    take_back(loan, "closed its handle");
+    take_back(loan, "closed its handle").map(Shown::show);
 }
 
 /// Process `id` has ended, its last thread reaped: if it held the display, the screen goes back.
 /// Called before `TERMINATED` is raised, so whoever sees that sees that this process no longer has it:
-/// the screen is the console's again, or a processor may still reach it, or another flow, which took
-/// it back first, is still giving it to the console.
-pub(crate) fn ended(id: u64) {
-    if OPEN.load(Ordering::Acquire) == 0 {
-        return;
-    }
-    if let Some((loan, holder)) = held()
-        && holder == id
-    {
-        take_back(loan, "ended");
-    }
+/// the screen is the console's again, or it is on its way there and needs nothing of this process. What
+/// is returned is shown after that.
+pub(crate) fn ended(id: u64) -> Shown {
+    let held = if OPEN.load(Ordering::Acquire) == 0 {
+        None
+    } else {
+        held().filter(|&(_, holder)| holder == id)
+    };
+    held.and_then(|(loan, _)| take_back(loan, "ended"))
+        .unwrap_or(Shown(None))
 }
 
 /// The kernel takes the display back from whoever holds it: the holder goes on, and its next touch
 /// of the screen faults. `false` if nobody held it: one that a lender is still handing over is held
 /// by nobody yet.
 pub(crate) fn recall() -> bool {
-    held().is_some_and(|(loan, _)| take_back(loan, "was told to give it back"))
+    held()
+        .and_then(|(loan, _)| take_back(loan, "was told to give it back"))
+        .map(Shown::show)
+        .is_some()
 }
 
 /// The loan that is open, if one is, and its holder.
@@ -244,69 +285,140 @@ fn held() -> Option<(Loan, u64)> {
     without_interrupts(|| HOLDER.lock().as_ref().map(|h| (h.loan, h.process.id())))
 }
 
-/// Takes the display back from `loan`'s holder, who `did` something. `false` if it is not out on
-/// this loan, or another caller is taking it back.
-fn take_back(loan: Loan, did: &str) -> bool {
-    if !loan.close() {
-        return false;
-    }
-    // Only this caller comes here for this loan, and no other is made before it is done. The step is
-    // refused only once a report that ends the kernel has the screen.
-    let _ = LENDING.take_back();
-    let Some(holder) = without_interrupts(|| HOLDER.lock().take()) else {
-        return false;
-    };
-    let process = holder.process.id();
-    let gone = memory().map_or(Ok(()), |memory| {
-        memory_object::seize(&holder.process, &holder.space, loan, memory)
-    });
-    match gone {
-        Ok(()) => give_back(format_args!("process {process} {did}; {SCREEN_AGAIN}")),
-        Err(unreached) => {
-            let _ = LENDING.strand();
-            // Said before anybody can ask again and say that it is over.
-            say(format_args!(
-                "process {process} {did}, but {}",
-                StillReached(unreached)
-            ));
-            strand(Stranded {
-                process,
-                space: holder.space,
-                unreached,
-            });
+/// Takes the display back from `loan`'s holder, who `did` something. When it returns, the console has the
+/// screen, or the kernel has said what that waits for and goes on with it where it reaps ([`retry`]).
+/// `None` if it is not out on this loan, or another caller took it back.
+fn take_back(loan: Loan, did: &'static str) -> Option<Shown> {
+    let process = without_interrupts(|| {
+        if !loan.close() {
+            return None;
+        }
+        // Only this caller comes here for this loan, and no other is made before the console has the
+        // screen. The step is refused only once a report that ends the kernel has the screen.
+        let _ = LENDING.take_back();
+        let holder = HOLDER.lock().take()?;
+        let process = holder.process.id();
+        *BACK.lock() = Some(Back {
+            holder,
+            did,
+            taking: Taking::default(),
+            gone: false,
+        });
+        RETURNING.store(loan.0, Ordering::Release);
+        Some(process)
+    })?;
+    let start = crate::cpu::rdtsc();
+    let patience = crate::time::tsc_hz().saturating_mul(PATIENCE_SECONDS);
+    // Another flow may make the last step, or any other.
+    while RETURNING.load(Ordering::Acquire) == loan.0 {
+        match step() {
+            Step::More => {}
+            Step::Done(line) => return Some(Shown(Some(line))),
+            Step::Stranded { cpu, .. } => {
+                say(format_args!(
+                    "process {process} {did}, but CPU {cpu} did not answer and may still reach the screen: nobody has it until none can"
+                ));
+                break;
+            }
+            Step::Never { .. } => {
+                say(format_args!(
+                    "process {process} {did}, but its page tables are not what the kernel's records say: nobody has the screen in this boot"
+                ));
+                break;
+            }
+            // Another flow strands it, and says so, or this one has waited long enough for a change of
+            // the space that does not end.
+            Step::NotNow if LENDING.state() == State::Stranded => break,
+            Step::NotNow if crate::cpu::rdtsc().wrapping_sub(start) >= patience => {
+                if LENDING.strand() {
+                    say(format_args!(
+                        "process {process} {did}, but a change of its address space does not end: nobody has the screen until it has"
+                    ));
+                }
+                break;
+            }
+            Step::NotNow => crate::sched::let_others_run(),
         }
     }
-    true
+    Some(Shown(None))
 }
 
-/// Why nobody has the screen, in words.
-struct StillReached(Unreached);
-
-impl fmt::Display for StillReached {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0.cpu() {
-            Some(cpu) => write!(
-                f,
-                "CPU {cpu} did not answer and may still reach the screen: nobody has it until none can"
-            ),
-            None => f.write_str(
-                "its page tables are not what the kernel's records say: nobody has the screen in this boot",
-            ),
+/// One step of the way back, if there is one to make and no other flow is making it. It is one section
+/// with interrupts off, after which the loan is in [`BACK`] again or the console has the screen. So the
+/// flow that made it can be switched out, and another makes the next.
+fn step() -> Step {
+    let (step, over) = without_interrupts(|| {
+        let Some(mut back) = BACK.lock().take() else {
+            return (Step::NotNow, None);
+        };
+        let step = back.step();
+        match step {
+            Step::Done(_) => {
+                RETURNING.store(0, Ordering::Release);
+                return (step, Some(back));
+            }
+            // Nothing more can be done for it, and its space is kept: nobody knows what its tables give.
+            Step::Never { .. } => RETURNING.store(0, Ordering::Release),
+            _ => {}
         }
+        *BACK.lock() = Some(back);
+        (step, None)
+    });
+    // The last references to the holder and its space may be among what is dropped here.
+    drop(over);
+    step
+}
+
+impl Back {
+    /// As [`step`], with this loan taken out of [`BACK`].
+    fn step(&mut self) -> Step {
+        let process = self.holder.process.id();
+        if !self.gone {
+            // There is one: it was lent.
+            let Ok(memory) = memory() else {
+                return Step::NotNow;
+            };
+            match self.holder.space.take_display(memory, &mut self.taking) {
+                Taken::Some => return Step::More,
+                Taken::Gone => {
+                    memory_object::forget(&self.holder.process, self.holder.loan);
+                    self.gone = true;
+                }
+                Taken::NotNow => {
+                    return match self.taking.waits_for() {
+                        Some(cpu) if LENDING.strand() => Step::Stranded { process, cpu },
+                        _ => Step::NotNow,
+                    };
+                }
+                Taken::Broken => {
+                    let _ = LENDING.strand();
+                    return Step::Never { process };
+                }
+            }
+        }
+        let kept = WITHHELD.load(Ordering::SeqCst);
+        let mut out = crate::sched::here_console();
+        let line = if LENDING.state() == State::Stranded {
+            out.take_screen(
+                kept,
+                format_args!(
+                    "{LINE}no processor can reach it through process {process}'s space any more; {SCREEN_AGAIN}"
+                ),
+            )
+        } else {
+            let did = self.did;
+            out.take_screen(
+                kept,
+                format_args!("{LINE}process {process} {did}; {SCREEN_AGAIN}"),
+            )
+        };
+        // A UART's queue had no room for the line, and has sent some of what it holds.
+        line.map_or(Step::More, Step::Done)
     }
 }
 
 /// How the line ends that begins a screen of the console's: xtask compares the screen from there.
 const SCREEN_AGAIN: &str = "the console has the screen again";
-
-/// The console has the screen again, with `line` the first on it, and keeps it if the boot proof
-/// failed.
-fn give_back(line: fmt::Arguments<'_>) {
-    crate::sched::here_console().take_screen(
-        WITHHELD.load(Ordering::Acquire),
-        format_args!("{LINE}{line}"),
-    );
-}
 
 /// How every line of this module's begins.
 const LINE: &str = "origin-kernel: display: ";
@@ -317,38 +429,30 @@ fn say(line: fmt::Arguments<'_>) {
     let _ = writeln!(crate::sched::here_console(), "{LINE}{line}");
 }
 
-/// Keeps `stranded` to be asked about again.
-fn strand(stranded: Stranded) {
-    without_interrupts(|| *STRANDED.lock() = Some(stranded));
-    WAITING.store(true, Ordering::Release);
-}
-
-/// If a processor may still reach the display through its last holder's space, asks whether that has
-/// passed, and if so gives the screen to the console. Called wherever threads are reaped, which every
-/// processor's idle flow does, so it costs one read while there is nothing to ask. While there is, each
-/// such place takes [`STRANDED`]'s lock and looks, and asks only once that processor has answered
-/// something since, or has left the space (`UserSpace::ask_again`). Whoever finds that pays for the one
-/// shootdown, which can stall in its turn, and for the start of the console's screen. Nobody else asks
-/// meanwhile.
+/// Goes on with the way back of a loan that is over, if there is one, as far as it goes at this moment.
+/// Called wherever threads are reaped, which every processor's idle flow does, so it costs one read while
+/// there is none. While there is, each such place takes [`BACK`]'s lock and looks, and asks a processor
+/// that did not answer only once it has answered something since, or has left the space
+/// (`UserSpace::take_display`). Whoever finds that pays for the one shootdown, which can stall in its turn,
+/// and for the start of the console's screen.
 pub(crate) fn retry() {
-    if !WAITING.load(Ordering::Relaxed) {
-        return;
-    }
-    let Some(stranded) = without_interrupts(|| STRANDED.lock().take()) else {
-        return;
-    };
-    match stranded.space.ask_again(stranded.unreached) {
-        Ok(()) => {
-            WAITING.store(false, Ordering::Release);
-            give_back(format_args!(
-                "no processor can reach it through process {}'s space any more; {SCREEN_AGAIN}",
-                stranded.process
-            ));
+    while RETURNING.load(Ordering::Relaxed) != 0 {
+        match step() {
+            Step::More => {}
+            Step::Done(line) => Shown(Some(line)).show(),
+            Step::NotNow => return,
+            // Its line is the caller's that took the loan back, unless that one is switched out.
+            Step::Stranded { process, cpu } => {
+                return say(format_args!(
+                    "process {process}'s space: CPU {cpu} did not answer and may still reach the screen: nobody has it until none can"
+                ));
+            }
+            Step::Never { process } => {
+                return say(format_args!(
+                    "process {process}'s page tables are not what the kernel's records say: nobody has the screen in this boot"
+                ));
+            }
         }
-        Err(unreached) => strand(Stranded {
-            unreached,
-            ..stranded
-        }),
     }
 }
 

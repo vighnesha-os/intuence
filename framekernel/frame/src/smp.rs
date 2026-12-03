@@ -826,7 +826,8 @@ fn delay(micros: u64, tsc_hz: u64) {
     }
 }
 
-/// Polls `ready` for up to `micros` microseconds; returns whether it became true.
+/// Polls `ready` for up to `micros` microseconds; returns whether it became true. If a processor that
+/// was started fails meanwhile, its report is the last thing that runs (`stop::give_way`).
 fn within(micros: u64, tsc_hz: u64, ready: impl Fn() -> bool) -> bool {
     let begin = rdtsc();
     let ticks = tsc_hz / 1_000_000 * micros;
@@ -834,6 +835,7 @@ fn within(micros: u64, tsc_hz: u64, ready: impl Fn() -> bool) -> bool {
         if ready() {
             return true;
         }
+        crate::stop::give_way();
         core::hint::spin_loop();
     }
     ready()
@@ -872,9 +874,13 @@ unsafe fn wake(lapic: &X2Apic, apic_id: u32, tsc_hz: u64, up: impl Fn() -> bool)
 /// # Safety
 ///
 /// The processor at `apic_id` must not be online: it must never have reached
-/// `sched::run_ap`. Until then it takes no lock and runs no thread, so stopping it anywhere
-/// leaves nothing that another processor waits for.
+/// `sched::run_ap`. Until then it runs no thread and takes no lock, so stopping it anywhere
+/// leaves nothing that another processor waits for. One that fails takes the console's lock for its
+/// report: that report is the kernel's last, and this processor gives way to it first. A processor that
+/// fails between that and the INIT has its report cut off, and may leave that lock taken: this
+/// processor then stops at its next line. What a late processor does in that instant is all it costs.
 unsafe fn park(lapic: &X2Apic, apic_id: u32, tsc_hz: u64) {
+    crate::stop::give_way();
     // SAFETY: INIT only resets the processor at `apic_id` into wait-for-SIPI, and that
     // processor is not online (the caller's contract).
     unsafe { lapic.send_ipi(apic_id, INIT_ASSERT) };
@@ -1154,6 +1160,8 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
         let _ = start.handshake.refuse(Refusal::NoX2Apic);
         cpu::halt();
     }
+    #[cfg(origin_panic_boot)]
+    crate::stop::deaf::fails_as_it_starts(me.index().get(), false);
     // SAFETY: CPL 0, this AP only, interrupts disabled, x2APIC supported, and the spurious
     // vector has a gate in the shared IDT.
     let lapic = unsafe { X2Apic::enable(me) };
@@ -1179,6 +1187,8 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     if !start.handshake.answer(id) {
         cpu::halt();
     }
+    #[cfg(origin_panic_boot)]
+    crate::stop::deaf::fails_as_it_starts(me.index().get(), true);
     // This processor's random-number generator (ADR-0016 R5): its instructions' start-up tests
     // and a first seed from the root, before anything can run here that asks for a value.
     crate::random::start_this_processor(me);

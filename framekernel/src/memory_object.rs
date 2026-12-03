@@ -30,7 +30,7 @@ use alloc::vec::Vec;
 use origin_abi::{Error, Handle};
 use origin_frame::display::DisplayMemory;
 use origin_frame::objref::ObjectRef;
-use origin_frame::userspace::{Change, ChangeError, SharedFrame, Unreached, UserSpace};
+use origin_frame::userspace::{Change, ChangeError, SharedFrame, UserSpace};
 
 use crate::cpu::without_interrupts;
 use crate::display::Loan;
@@ -244,35 +244,9 @@ pub(crate) fn map(
     Ok(base)
 }
 
-/// Takes the mapping of the display that `loan` gave, if there is one, out of `space`, its holder's,
-/// whatever the holder is doing with it, and its record with it. `loan` is closed by now, so no other
-/// is made (`UserSpace::map_display`). Charged to nobody: the kernel decided on it.
-///
-/// # Errors
-///
-/// [`Unreached`]: it is gone, but a processor may still reach the display through it, or through one
-/// the holder unmapped itself.
-pub(crate) fn seize(
-    holder: &Process,
-    space: &UserSpace,
-    loan: Loan,
-    memory: &DisplayMemory,
-) -> Result<(), Unreached> {
-    // No record: never mapped, unmapped by the holder, or the holder has ended, and its mappings are
-    // in its space alone. The space says what is so.
-    let record = without_interrupts(|| holder.mappings.lock().seize(|o| o.loan() == Some(loan)));
-    let gone = space.take_display(memory, crate::sched::let_others_run);
-    // Not if another call is making or changing it: that call removes it ([`unchanged`], [`map`]).
-    if let Some((base, true)) = record {
-        let object = without_interrupts(|| holder.mappings.lock().remove(base));
-        drop(object);
-    }
-    gone
-}
-
 /// The change of `target`'s mapping at `base` was not made: it stays, and allows `allow`. Unless it is
 /// the display's, and the kernel took that back meanwhile: its pages are out of the tables, and the
-/// taker found its record busy and left it to this call ([`seize`]).
+/// taker found its record busy and left it to this call ([`forget`]).
 fn unchanged(target: &Process, base: u64, allow: Allow) {
     let loan = without_interrupts(|| {
         let mut mappings = target.mappings.lock();
@@ -286,9 +260,9 @@ fn unchanged(target: &Process, base: u64, allow: Allow) {
     }
 }
 
-/// Removes the record of the mapping `loan` gave, whose pages have gone, unless another call is
-/// changing it, which then removes it.
-fn forget(target: &Process, loan: Loan) {
+/// Removes the record of the mapping `loan` gave, if there is one: its pages have gone from the tables,
+/// and `loan` is closed. Not if another call is making or changing it: that call then removes it.
+pub(crate) fn forget(target: &Process, loan: Loan) {
     let object = without_interrupts(|| {
         let mut mappings = target.mappings.lock();
         match mappings.seize(|o| o.loan() == Some(loan)) {
@@ -443,7 +417,7 @@ pub(crate) fn unmap(
         // mapping is out of the tables, and the frames a processor may still reach are kept
         // from reuse for good (T3). The mapping is gone, as `timed_out` says (D5). The display,
         // whose memory is no frame of the allocator's, is kept from its next holder when it goes
-        // back ([`seize`]).
+        // back ([`forget`]).
         Err(ChangeError::Stalled { .. }) => Err(Error::TimedOut),
         Err(e) => {
             // Not reached in this version: the space refuses only a range it cannot have,

@@ -298,16 +298,20 @@ enum Sink {
 /// What became of a line handed to the console.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sent {
-    /// Accepted: the positions at which it will have reached each sink, `None` for a sink it
-    /// is not going to (that sink is gone, or had no room and the writer cannot wait).
-    Queued {
-        uart: Option<u64>,
-        /// On the loader's UART ([`LoaderLine`]).
-        loader: Option<u64>,
-        screen: Option<u64>,
-    },
+    /// Accepted.
+    Queued(Queued),
     /// Nowhere yet: a queue is full and this writer can wait for room.
     NoRoom,
+}
+
+/// A line that was handed over: the positions at which it will have reached each sink, `None` for a sink
+/// it is not going to (that sink is gone, or had no room and the writer cannot wait).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Queued {
+    uart: Option<u64>,
+    /// On the loader's UART ([`LoaderLine`]).
+    loader: Option<u64>,
+    screen: Option<u64>,
 }
 
 /// What the screen is told when the UART goes.
@@ -358,6 +362,9 @@ struct Sinks {
     /// goes on before it has, so the machine's owner is told even if nothing is printed again.
     /// 0 until the UART stops.
     stop_notice: u64,
+    /// The last bytes handed over end in the middle of a line: a longer one goes out in pieces, and a
+    /// processor can be stopped between two of them.
+    mid_line: bool,
 }
 
 impl Sinks {
@@ -381,6 +388,7 @@ impl Sinks {
             com1_from_loader: false,
             backlog: Backlog::new(),
             stop_notice: 0,
+            mid_line: false,
         }
     }
 
@@ -447,28 +455,29 @@ impl Sinks {
         if self.early_open {
             self.early.push(bytes);
         }
+        self.mid_line = bytes.last().is_some_and(|&last| last != b'\n');
         if screen.is_some() {
             note_line();
         }
-        Sent::Queued {
+        Sent::Queued(Queued {
             uart,
             loader,
             screen,
-        }
+        })
     }
 
     /// The console has the screen again, from the process it was lent to, and keeps it if `kept`:
     /// starts it again from its top-left cell, and hands `bytes`, the line that says so, over, in one
     /// section. So that line is the first on the new screen, whoever else prints. If a report that
     /// ends the kernel took the screen meanwhile, the line alone goes out.
-    fn take_screen(&mut self, bytes: &[u8], may_wait: bool, kept: bool) -> Sent {
-        if may_wait && !self.every_uart_has_room(bytes.len()) {
+    fn take_screen(&mut self, bytes: &[u8], kept: bool) -> Sent {
+        if !self.every_uart_has_room(bytes.len()) {
             return Sent::NoRoom;
         }
         if LENDING.back(kept) {
             self.restart_screen();
         }
-        self.send(bytes, may_wait)
+        self.send(bytes, true)
     }
 
     /// Starts the screen again: what it showed is gone, so what its owner must not miss is said
@@ -674,6 +683,7 @@ pub(crate) fn init(uart: Uart16550<KernelUart>, firmware_line: LineSettings) {
             com1_from_loader: false,
             backlog: Backlog::new(),
             stop_notice: 0,
+            mid_line: false,
         });
     });
 }
@@ -810,41 +820,36 @@ fn pause(flow: Flow) {
 /// `between` runs after each section but the last, with interrupts as the caller has them:
 /// for [`prove`].
 fn send_and_draw(bytes: &[u8], flow: Flow, between: &mut dyn FnMut(Sink, u32)) {
-    hand_over(bytes, flow, between, None);
-}
-
-/// [`send_and_draw`], and with `back` the screen is the console's again first, and stays its if `back`
-/// says so ([`Sinks::take_screen`]).
-fn hand_over(bytes: &[u8], flow: Flow, between: &mut dyn FnMut(Sink, u32), back: Option<bool>) {
-    let (uart, loader, screen) = loop {
+    let line = loop {
         let sent = with_sinks(flow, |sinks| {
-            let may_wait = flow != Flow::NoWaiting;
-            let sent = match back {
-                None => sinks.send(bytes, may_wait),
-                Some(kept) => sinks.take_screen(bytes, may_wait, kept),
-            };
+            let sent = sinks.send(bytes, flow != Flow::NoWaiting);
             match sent {
                 Sent::NoRoom => sinks.make_room(bytes.len()),
                 // What it can do for its line without waiting: it has interrupts off anyway.
-                Sent::Queued { .. } if flow == Flow::NoWaiting => {
+                Sent::Queued(_) if flow == Flow::NoWaiting => {
                     sinks.pump_uart();
                 }
-                Sent::Queued { .. } => {}
+                Sent::Queued(_) => {}
             }
             sent
         });
         match sent {
-            Sent::Queued {
-                uart,
-                loader,
-                screen,
-            } => break (uart, loader, screen),
+            Sent::Queued(line) => break line,
             Sent::NoRoom => pause(flow),
         }
     };
-    if flow == Flow::NoWaiting {
-        return;
+    if flow != Flow::NoWaiting {
+        finish(line, flow, between);
     }
+}
+
+/// Sends and then draws what was handed over, until `line` is out, a section at a time.
+fn finish(line: Queued, flow: Flow, between: &mut dyn FnMut(Sink, u32)) {
+    let Queued {
+        uart,
+        loader,
+        screen,
+    } = line;
     let polls_given = UART_GIVEN_UP_AFTER.load(Ordering::Relaxed);
     if uart.is_some() || loader.is_some() {
         let mut section = 0;
@@ -876,6 +881,10 @@ fn hand_over(bytes: &[u8], flow: Flow, between: &mut dyn FnMut(Sink, u32), back:
 
 /// Runs `f` on the console's state for a report: with the lock, which it waits for only
 /// [`URGENT_ATTEMPTS`] times, and `None` if it could not be got.
+///
+/// A stop does not let this end, as it does [`try_locked`]'s: nobody stops the processor whose report is
+/// the last one. A breakpoint's report is not, and its processor goes on: one that is stopped in here keeps
+/// the lock, and the last report then goes out without it, as [`send_urgent`] says.
 fn urgent_section<T>(f: impl FnOnce(&mut Sinks) -> T) -> Option<T> {
     let mut guard = (0..URGENT_ATTEMPTS).find_map(|_| {
         let guard = SINKS.try_lock();
@@ -899,11 +908,11 @@ fn send_report(bytes: &[u8]) -> Option<()> {
             }
             sent
         })?;
-        if let Sent::Queued {
+        if let Sent::Queued(Queued {
             uart,
             loader,
             screen,
-        } = sent
+        }) = sent
         {
             break (uart, loader, screen);
         }
@@ -931,6 +940,7 @@ fn send_report(bytes: &[u8]) -> Option<()> {
 /// when nobody is left to lend it, draw on it or take it back.
 pub(crate) fn stop_for_report(claim: Claim<'_>) -> (Option<Stopped>, bool) {
     let stopped = claim.stop_others();
+    end_line();
     let taken = LENDING.seize().is_some_and(State::away);
     if taken
         && urgent_section(Sinks::restart_screen).is_none()
@@ -941,6 +951,27 @@ pub(crate) fn stop_for_report(claim: Claim<'_>) -> (Option<Stopped>, bool) {
         screen.clear(&CURSOR, &mut memory);
     }
     (stopped, taken)
+}
+
+/// Ends the line whose last piece never comes, if there is one, so that what is said next begins a line of
+/// its own: of a processor that was stopped, or of a report that failed. Not if the lock cannot be got.
+pub(crate) fn end_line() {
+    let open = crate::cpu::without_interrupts(|| urgent_section(|sinks| sinks.mid_line));
+    if open == Some(true) {
+        send_urgent(b"\n");
+    }
+}
+
+/// Goes into a section of the console's and never ends it, with its lock held: for the panic boot's processor
+/// that answers nothing in there, and in no other build.
+#[cfg(origin_panic_boot)]
+pub(crate) fn in_a_section_for_ever(stay: impl FnOnce(origin_frame::trap::Here<'_>)) {
+    crate::cpu::without_interrupts_here(|here| {
+        origin_frame::stop::unstopped(here, || {
+            let _sinks = SINKS.lock();
+            stay(here);
+        });
+    });
 }
 
 /// An exception or panic report: on the UART first and then, whatever it takes, on the screen,
@@ -1627,17 +1658,36 @@ impl Console {
     }
 
     /// The console has the screen again, keeps it if `kept`, and `line`, at most [`LINE`] bytes with its
-    /// end, is the first on it ([`Sinks::take_screen`]).
-    pub(crate) fn take_screen(&mut self, kept: bool, line: fmt::Arguments<'_>) {
-        self.flush();
+    /// end, is the first on it ([`Sinks::take_screen`]). One section, and no waiting: `None`, with nothing
+    /// changed, if a UART's queue has no room for the line, of which it then sends a section. The line is
+    /// handed over; [`finish`](Self::finish) sends and draws it.
+    pub(crate) fn take_screen(&mut self, kept: bool, line: fmt::Arguments<'_>) -> Option<Queued> {
         let _ = fmt::Write::write_fmt(self, line);
         if let Some(slot) = self.line.get_mut(self.len) {
             *slot = b'\n';
             self.len += 1;
         }
         let bytes = self.line.get(..self.len).unwrap_or(&[]);
-        hand_over(bytes, self.flow(), &mut |_, _| {}, Some(kept));
+        let sent = with_sinks(Flow::NoWaiting, |sinks| {
+            let sent = sinks.take_screen(bytes, kept);
+            if sent == Sent::NoRoom {
+                sinks.make_room(bytes.len());
+            }
+            sent
+        });
         self.len = 0;
+        match sent {
+            Sent::Queued(line) => Some(line),
+            Sent::NoRoom => None,
+        }
+    }
+
+    /// Sends and then draws `line`, as after any line of this writer's own.
+    pub(crate) fn finish(&self, line: Queued) {
+        let flow = self.flow();
+        if flow != Flow::NoWaiting {
+            finish(line, flow, &mut |_, _| {});
+        }
     }
 
     /// Sends the buffered bytes, if any.

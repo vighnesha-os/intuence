@@ -20,7 +20,9 @@
 //! - **A processor that never came online is not asked and not waited for:** the one the boot
 //!   processor parked by INIT waits for a start-up message and takes no NMI. One already halted
 //!   with interrupts off (`cpu::halt`) answers like any other, since an NMI ends a `hlt`.
-//! - **The boot processor runs from the start,** so one that fails while it is being started stops it.
+//! - **The boot processor runs from the start,** so one that fails while it is being started stops it, or,
+//!   if it fails before it can send an NMI, finds that the boot processor stops of itself where it waits
+//!   for it ([`give_way`]).
 //! - **One that comes online after the claim halts there and then** ([`online`]). It stores that it
 //!   is online and then reads the claim; the asker stores the claim and then reads who is online.
 //!   All four are `SeqCst`, so at least one of the two sees the other.
@@ -260,6 +262,8 @@ mod machine {
     static CLAIMED: AtomicUsize = AtomicUsize::new(NOBODY);
     /// The report of the processor that has it failed, and it was told.
     static TOLD: AtomicBool = AtomicBool::new(false);
+    /// Every other processor was asked, and waited for.
+    static ASKED: AtomicBool = AtomicBool::new(false);
 
     struct Nmis<'a>(NmiSender<'a>);
 
@@ -297,7 +301,11 @@ mod machine {
 
     /// The report of the processor that has the claim failed in its turn. It may say so, and halts.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub struct ReportFailed;
+    pub struct ReportFailed {
+        /// [`stop_others`](Claim::stop_others) had ended. If not, it failed in there, and some processors
+        /// may not have been asked to stop.
+        pub others_asked: bool,
+    }
 
     /// Takes the boot's one claim for this processor. From any context; `here` keeps the caller on
     /// its processor.
@@ -319,7 +327,11 @@ mod machine {
         });
         match super::claim_for(&CLAIMED, me.as_ref().map(|(_, index)| *index)) {
             Attempt::Got => return Ok(Claim(me)),
-            Attempt::Again if !TOLD.swap(true, Ordering::SeqCst) => return Err(ReportFailed),
+            Attempt::Again if !TOLD.swap(true, Ordering::SeqCst) => {
+                return Err(ReportFailed {
+                    others_asked: ASKED.load(Ordering::SeqCst),
+                });
+            }
             Attempt::Again => {}
             Attempt::Lost => {
                 if let Some(word) = me.and_then(|(_, index)| WORDS.get(index)) {
@@ -354,6 +366,13 @@ mod machine {
         result
     }
 
+    /// Halts this processor if another has the claim, as the end of a section does. For the boot processor
+    /// where it waits for one it started, and before it resets that one: the one may be failing, so early
+    /// that it cannot stop the boot processor itself ([`Claim::stop_others`]).
+    pub(crate) fn give_way() {
+        cpu::without_interrupts_here(|here| unstopped(here, || ()));
+    }
+
     /// The processors that did not answer the stop, by their indexes, once
     /// [`stop_others`](Claim::stop_others) has returned.
     pub fn silent() -> impl Iterator<Item = usize> {
@@ -376,7 +395,9 @@ mod machine {
         pub fn stop_others(self) -> Option<Stopped> {
             let (sender, me) = self.0?;
             let patience = super::patience(crate::monotonic::tsc_hz());
-            Some(super::ask(&Nmis(sender), me, patience))
+            let stopped = super::ask(&Nmis(sender), me, patience);
+            ASKED.store(true, Ordering::SeqCst);
+            Some(stopped)
         }
     }
 
@@ -408,12 +429,14 @@ mod machine {
     }
 
     /// The panic boot's processors that answer no NMI: each stays in the handler of one it sent itself, and
-    /// the processor takes no further one until that handler returns. In no other build.
+    /// the processor takes no further one until that handler returns; and the one that fails as it starts. In
+    /// no other build.
     #[cfg(origin_panic_boot)]
     pub mod deaf {
         use core::sync::atomic::{AtomicU64, Ordering};
 
-        use super::{CLAIMED, NOBODY};
+        use super::{CLAIMED, NOBODY, WORDS, Word};
+        use crate::cpu;
         use crate::timer::NmiSender;
 
         /// Who must stay in the handler of its next NMI, who does, and who fails there once another
@@ -440,6 +463,19 @@ mod machine {
             INSIDE.load(Ordering::SeqCst) & 1 << cpu != 0
         }
 
+        /// The last processor of a machine of six or seven panics as it starts, where `answered` says: with
+        /// six once it has answered the boot processor, and every other before it is online, so that it
+        /// stops them all; with seven before that, when it can send no NMI.
+        pub(crate) fn fails_as_it_starts(me: usize, answered: bool) {
+            let count = cpu::count();
+            if me + 1 == count && matches!((count, answered), (6, true) | (7, false)) {
+                while answered && !WORDS.iter().take(me).all(Word::came_online) {
+                    core::hint::spin_loop();
+                }
+                panic!("panic boot: on purpose, as it starts");
+            }
+        }
+
         pub(super) fn taken(by: Option<usize>) {
             let Some(bit) = by.and_then(|index| 1u64.checked_shl(index as u32)) else {
                 return;
@@ -462,7 +498,7 @@ pub use machine::deaf;
 #[cfg(target_os = "none")]
 pub use machine::{Claim, ReportFailed, claim, failed, silent, unstopped};
 #[cfg(target_os = "none")]
-pub(crate) use machine::{online, taken};
+pub(crate) use machine::{give_way, online, taken};
 
 #[cfg(test)]
 mod tests {
@@ -609,6 +645,23 @@ mod tests {
         machine.words[2].fail();
         machine.words[3].fail();
         assert!(!failed(2) && !failed(3));
+    }
+
+    /// The boot processor is asked, and waited for, also while no other has come online: a processor
+    /// that fails as it is started stops it.
+    #[test]
+    fn the_boot_processor_is_asked_by_one_it_is_starting() {
+        let mut machine = Fake::new(&[AT_ONCE, PARKED]);
+        machine.words[0] = Word::boot();
+        assert_eq!(
+            ask(&machine, 1, 100),
+            Stopped {
+                asked: 1,
+                silent: 0
+            }
+        );
+        assert_eq!(*machine.sent.borrow(), [0]);
+        assert!(!machine.words[0].runs() && !machine.words[0].silent());
     }
 
     /// A processor that was stopped stays so: coming online afterwards changes nothing.
