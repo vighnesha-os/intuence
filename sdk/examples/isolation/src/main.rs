@@ -117,7 +117,7 @@ fn intruder(channel: Handle) -> u64 {
     // Nothing below runs, unless the rule was not kept.
     say!("B: I wrote there, and nothing stopped me.");
     let _ = send(channel, DONE);
-    WORKED
+    FAILED
 }
 
 /// Says in one line what went wrong. A says it for both, as A is the one that goes on.

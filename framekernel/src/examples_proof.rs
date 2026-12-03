@@ -13,8 +13,9 @@
 //!   frames are back where they were.
 //!
 //! Both are Report proofs: "ring-3 isolation" and "IPC and handles" refuse a boot for the same
-//! properties. A correct kernel can fail them only where a program does not run for the 5 s its
-//! partner waits.
+//! properties. A correct kernel can fail them where a processor stands still for some seconds:
+//! each program waits 5 s for the other, B has begun to wait when the boot processor starts A,
+//! and the other processors have 10 s for each step of giving back what the two held.
 #![forbid(unsafe_code)]
 
 use core::fmt::Write;
@@ -29,7 +30,8 @@ use crate::program::{
 };
 use crate::{ipc, memory, sched};
 
-/// What both programs end with when all went well (`WORKED` in each example's `main.rs`).
+/// What a program ends with when all went well (`WORKED` in each example's `main.rs`). The
+/// isolation example's B never gets there: the kernel ends it.
 const WORKED: u64 = 0;
 
 /// The page fault's vector, and its error code's bits (Intel SDM Vol. 3A, §4.7; AMD64 APM Vol. 2,
@@ -45,7 +47,7 @@ const PF_FETCH: u64 = 16;
 /// longest chain of such waits is the messages example's, three answers long.
 const PATIENCE: u64 = 20;
 
-/// How often the two are started, at most, to find B a place that leaves A's addresses free (see
+/// How many pairs are made, at most, to find B a place that leaves A's addresses free (see
 /// [`run`]).
 const STARTS: usize = 8;
 
@@ -75,9 +77,9 @@ struct Ended {
 /// **B has no page of its own where A's image is.** The launch places each program at random, so
 /// both could lie at the same addresses. B's write would then reach B's own memory, and would show
 /// nothing. So B is started first, when all its pages are in place, and waits for A's first
-/// message. If it has a page there, the channel is closed, which ends it, and both are started
-/// again, [`STARTS`] times at most. If B had a page there each time, the proof fails and says so,
-/// since the example has shown nothing.
+/// message. If it has a page there, A is dropped before it has started, the channel is closed,
+/// which ends B, and a new pair is made: [`STARTS`] tries in all. If B had a page there in each of
+/// them, the proof fails and says so, since the example has shown nothing.
 fn run(
     creator: &Process,
     program: &'static Carried,
@@ -123,7 +125,7 @@ fn run(
             b: b.process.ending(),
         });
     }
-    Err("B had a page of its own where A's image was, each time they were started")
+    Err("B had a page of its own where A's image was, in every try")
 }
 
 /// Whether `address` is in the writable data of `program` at `base`.

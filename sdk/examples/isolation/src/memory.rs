@@ -6,7 +6,7 @@ use core::sync::atomic::AtomicU64;
 
 /// Where `number` is in this process's memory.
 pub(crate) fn address_of(number: &AtomicU64) -> u64 {
-    number.as_ptr().expose_provenance() as u64
+    number.as_ptr().addr() as u64
 }
 
 /// Reads `number` from memory, really.
@@ -20,11 +20,16 @@ pub(crate) fn read(number: &AtomicU64) -> u64 {
     unsafe { number.as_ptr().read_volatile() }
 }
 
-/// Writes `value` at `address`, whatever is there. This breaks the rule on purpose.
+/// Writes `value` at `address`, an address of another process. This breaks the rule on purpose.
+///
+/// The address must be a multiple of 8, and this process must have nothing there. B calls this
+/// once, with the address of A's number, for which both are so.
 pub(crate) fn write_at(address: u64, value: u64) {
-    let target = core::ptr::with_exposed_provenance_mut::<u64>(address as usize);
-    // SAFETY: none is claimed. The address is in another process's memory, and this process has
-    // nothing there, so the write is meant to fail: the processor stops it, and the kernel ends
-    // this process before anything is written.
+    let target = core::ptr::without_provenance_mut::<u64>(address as usize);
+    // SAFETY: Rust allows a volatile write to an address where the program has nothing of its
+    // own, and allows it to be stopped there, if that ends the program at once (the documentation
+    // of `write_volatile`). Both are so: this process has nothing at the address, the processor
+    // stops the write before anything is written, and the kernel ends this process. The address is
+    // aligned.
     unsafe { target.write_volatile(value) }
 }
