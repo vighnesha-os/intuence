@@ -1194,7 +1194,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 237. **U1: the renderer in one shared crate at `ui/rendering/` (ADR-0021 G5; row A21-G5; item 446, part 6). Numbered by the coordinating session on 2026-12-02; lane A.**
     - **What:** `framekernel/src/raster.rs` moves whole into the crate, with its host tests and no second copy; the kernel depends on it.
 
-238. **A1: the program profile's writer and the first parser's side (item 447; ONBF errata EX2 and EX3, item 448). Numbered by the coordinating session on 2026-12-02; lane C, once the Founder session accepts the texts.**
+238. **A1: the program profile's writer and the first parser's side (items 447, 448 and 452; ONBF errata EX2 to EX7). Numbered by the coordinating session on 2026-12-02; lane C, once the Founder session accepts the texts.**
     - **What:** `onbf-pack` writes an EXE image; `onbf-format` takes role 6, the keys and the refusals, in one batch with TASKS item 241.
 
 239. **U2: the display capability and the device object (ADR-0021 G1 to G3; ADR-0005 Amendment 12). Numbered by the coordinating session on 2026-12-03; lane A.**
@@ -1204,7 +1204,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 240. **U3: the first frame drawn by a program (ADR-0021 G4). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 239.**
     - **What:** a carried program draws one frame through the shared renderer, and the boot proof reads it back from the screen.
 
-241. **The second parser's side of role 6, the program profile's keys and the refusals (ONBF errata EX2 and EX3). Numbered by the coordinating session on 2026-12-03; lane D, under the clean room, in one batch with TASKS item 238.**
+241. **The second parser's side of role 6, the program profile's keys and the refusals (ONBF errata EX2 to EX7). Numbered by the coordinating session on 2026-12-03; lane D, after TASKS item 256, under the clean room, in one batch with TASKS item 238.**
 
 242. **Every processor stopped at every panic (CLAUDE.md §69; found by TASKS item 239's contract). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 239 and before 240, or inside 239 if it is no larger there.**
     - **Why:** a panic today halts only the processor that panicked (`docs/STATUS.md`). The others go on, and one of them can still write to a disk.
@@ -1213,7 +1213,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 243. **The quick gates as one command, `cargo xtask quick-gates`. Numbered by the coordinating session on 2026-12-03; lane B, after TASKS item 222.**
     - **Why:** a piece reached the keeper after 11 of the 22 gates, with a crate whose tests `check` did not run. The list lives in a script outside the repository.
 
-244. **A2: sealed memory objects, each page checked when it is first filled (ADR-0005 K5 and K6; CL66). Numbered by the coordinating session on 2026-12-03; after TASKS items 238 and 241.**
+244. **A2: sealed memory objects, each page checked when it is first filled (ADR-0005 K5 and K6; CL66). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 240; it lands after items 238 and 241.**
     - **What:** content that cannot change, with its root and page hashes from the boot information; a page that does not match is not mapped, and the process gets an integrity fault.
 
 245. **A3: the first program's image from the boot loader, the Code Integrity Table, and the mapping rule (ADR-0002 Amendment 8; ADR-0005 K6; CL68). Numbered by the coordinating session on 2026-12-03; after TASKS item 244.**
@@ -1237,9 +1237,38 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** an AP uses start-up data only if it is its own, and stops by itself once the boot processor has given up on it; what it may still use is never given to another. A contract first, with the case planted: an AP whose INIT is left out, slowed past its handshake.
     - **Where it is required:** `docs/ROADMAP.md`, "Before a first boot on a machine in scope", and `docs/hardware/FIRST_BOOT_CHECKLIST.md`.
 
+251. **The bench boots accept the firmware's own retry (ADR-0002 B5, step 4; CLAUDE.md §72). Numbered by the coordinating session on 2026-12-03; lane B, after TASKS item 249.**
+    - **Seen:** CI run 47014715914 on `main` at `2ab5f5cd`, in `boot-matrix` under KVM (the job on ubuntu-26.04), in the scenario "ResetSystem not called, the reset through the FADT's register". The first `ExitBootServices` call returned `EFI_INVALID_PARAMETER`, which means that the memory map had changed since it was read. The loader read the map again and the retry succeeded, as B5 says it must. The reset followed and QEMU exited. The test failed because it accepts only "boot services exited on the first call".
+    - **What:** the scenarios that ask for no stale key accept a success on the first call, or one retry after `EFI_INVALID_PARAMETER`, and print which of the two it was. A retry after any other status still fails, and so does a retry that names a stale key nobody asked for. The scenarios that ask for a stale key do not change.
+    - **First, from the code:** whether the loader itself changes the map between reading it and the call. If it does, that is the fault, and the test was right.
+
+252. **The developer alpha's plan, on one page (the Founder session's goal of 2026-12-03, under item 440). Numbered by the coordinating session on 2026-12-03; the CTO session.**
+    - **What:** `docs/ALPHA_PLAN.md`: the alpha's five promises against what is on `main` and in batch 15, what is missing, and the fewest tasks that close it.
+    - **What it found:** a console a tester can type into is not a small task, so the plan names a smaller true promise. No promise needs the signed program. Which key the download is signed with needs a decision before it is published.
+    - **The tasks it names:** items 253 and 255 to 257, which go first, beside the first frame (items 239, 242 and 240). Nothing was built or booted for the page.
+    - **Not on the page, since it is not for a tester:** if "diagnostic console" becomes "diagnostic report", the Sponsors text changes too. The wording is the owner's. The Founder session takes it to the owner with the key (item 268) and the word to publish, once the package exists and that session has started it.
+
+253. **The alpha's package: one file to download, one command or double-click to start (`docs/ALPHA_PLAN.md`; item 455). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 255.**
+    - **What:** one file that a person can download, and one command or double-click that starts it in QEMU on macOS, Linux and Windows. It is the same, byte for byte, from a Linux and a macOS build, and holds its checksums, the release identity, our licences and every other notice it owes.
+    - **Safe for the person who runs it:** no administrator rights, no raw host disk, no open host port, and every write inside the package's own folder.
+    - **The proof:** CI unpacks the finished file and starts it through its launcher on each of the three systems. Its machine is one that `boot-test` also boots.
+    - **Nothing is published by it,** a CI artifact included, since anyone signed in can download those from a public repository. Publishing is the owner's word.
+    - **First:** a contract.
+
 254. **`pin-project-lite` in Loom's lock updated to 0.2.19 or newer (found by TASKS item 212's first advisory run). Numbered by the coordinating session on 2026-12-03; the tools lane, from 2026-12-16.**
     - **Why:** 0.2.17 was yanked from crates.io on 2026-12-02 for a fault fixed in 0.2.19, which is 14 days old on 2026-12-16. Until then `deny.toml` ignores that one crate at that one version, and its entry ends on 2026-12-30: `cargo xtask deny --advisories` refuses it from the day after.
     - **What:** the new version in `developer-tools/xtask/src/loom.lock`, its checksum approved again in `APPROVED_THIRD_PARTY`, the entry taken out of `deny.toml`, and the Loom models run.
+
+255. **The alpha's first and last page, in plain words (`docs/ALPHA_PLAN.md`; ADR-0013). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 253.**
+    - **What:** the first page gives the limits. The last gives what ran, what failed and why, the storage and network results, and where the log is; it stays on the screen.
+    - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. That change goes to the Founder session as text first.
+
+256. **Two example programs in Rust, written to be read (`docs/ALPHA_PLAN.md`; CLAUDE.md §48, §71). Numbered by the coordinating session on 2026-12-03; lane D, before TASKS item 241, or lane B if the clean room forbids it.**
+    - **What:** in one, a program breaks a memory rule and is ended while another goes on. In the other, two programs exchange messages. The kernel carries them as it carries `tests/kernel/first-program`, and they reach it through `origin.core` alone.
+    - **First:** a contract, which checks that no new kernel call is needed.
+
+257. **The tester's page (`docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-03; the CTO session, after TASKS items 253, 255 and 256, against the finished package.**
+    - **What:** what a tester needs, the steps, the configurations CI ran, the known limits, and how to report a fault. Documents only.
 
 ## Waiting on the owner
 
@@ -11816,6 +11845,23 @@ Made by the CTO session, on the coordinating session's ruling that this session 
 - **Still open:** the provenance rows' edit, after batch 15; and the sentence about INIT in ADR-0008.
 - **No person has repeated any of the comparisons,** and no person has reviewed the code (TASKS item 225).
 
+### 211. The working lessons and the sessions' rules, in the repository (owner items 414, 438 and 442)
+
+Built by lane B on `claude/b16-lane-b-t211`, cut from `main` at `742b3759`, on 2026-12-03. The coordinating session gave the contract that day: the roles of item 438 and the rules of item 442, by duties and never by session identifiers; the lessons item 414 names, taken from the records on `main` and not from private notes, each with its reason and where it was learned; the rule for changes under `.github/`; short enough to read at the start of a session; and a pointer from `AGENTS.md` if its own rules allow that edit. Documents only.
+
+- **`docs/engineering/CONTEXT_PROTOCOL.md`,** new:
+  - **§1 and §2** are items 438 and 442, with item 440's limits and item 441's word for merges in one row each. Nothing is added to them. Rule 2 of §2 also says whom the CEO and CTO sessions report to, which items 438 and 440 say; the Founder session asked for it when it accepted the text on 2026-12-03.
+  - **§3, from a task to `main`,** has no decision item of its own. Its points 1 to 3 are the practice of `AGENTS.md` §1 and §6, and that a ruling is written down when it is given. Point 4 is items 430 and 441. Point 5 is the coordinating session's ruling on TASKS item 229: a merge request names what it changes under `.github/`, and says it was read.
+  - **§4** says what is written where, and what stays out of the repository.
+  - **§5 holds 21 lessons.** For each, the record it names was opened on `main` at `742b3759` and read. A lesson that only private notes hold was left out: it needs a record first (§6).
+- **`AGENTS.md`,** two lines: §1's step 4 sends a session to the new file, and §9's "write lessons here" is now that file's §6.
+  - **Allowed:** item 414 accepted the pointer with the move. `CODEOWNERS` asks for the owner's review of any change to `AGENTS.md` (item 411), so the pull request's description names these two lines.
+  - **Size (item 412):** 11,998 bytes, from 11,930. That is under 12 KB read either way, as 12,000 or 12,288 bytes, which TASKS item 210 settles. With the smaller reading, the next addition must take something out.
+- **Not changed:** CLAUDE.md, and no requirement's state. Row S79-15 ("Do not rely on one AI context window to remember the project") stays `not-started`: for a rule that means nothing in the tree checks it, and nothing checks this file either.
+- **Limits:** kept by hand. No gate holds the file to the items it repeats, so a change to item 438, 440, 441 or 442 must change it too. No gate checks its links or the records it names.
+- **Performance cost** (ADR-0018 V3): none. No code changes.
+- **Review:** none by another AI session. No person has reviewed this.
+
 ### 237. U1: the kernel's rasterizer moved to `ui/rendering/`, shared, with no second copy (ADR-0021 G5; owner item 446)
 
 Built by lane A on `claude/b15-lane-a-t237` on 2026-12-02, from main `39554565`, and merged with batch 15 (`7b0ff862`) at `5a7ba05e`. The coordinating session cleared its content at `76f5e40a`, before ADR-0021 was accepted as text; it lands after that. **No person has reviewed it,** and there was no independent AI review: it moves code that was already there.
@@ -11835,6 +11881,8 @@ Built by lane A on `claude/b15-lane-a-t237` on 2026-12-02, from main `39554565`,
 - **The crate is in `FREESTANDING_LIBS`** (`developer-tools/xtask/src/main.rs`), beside `origin-paging`. So `check` runs Clippy on the host with the tests, and on `x86_64-unknown-uefi` and `x86_64-unknown-none`; its tests; and the no-panic check, which the kernel's library never had. `coverage.rs` places it from the same list. All of them pass, with no change to the drawing code.
 - **Its lints are no fewer than before.** The workspace's lint tables and `#![forbid(unsafe_code)]` are the kernel library's. To them it adds `origin-sync`'s five panic lints, which it already passed. Unchecked arithmetic is not denied, as it was not in the kernel: Clippy finds 15 places.
 - **`cargo xtask panic-counts`** (TASKS item 160), which counted this code as the kernel's, counts the crate by name.
+
+**The fuzzers' lock file, a second gap.** `tests/fuzz` is a workspace of its own with its own `Cargo.lock`. Its harness depends on the kernel's library, which now depends on this crate, and that lock did not name it. The keeper's `check` on the merged batch refused it at its fuzz step, after the build and the kernel's tests had passed (2026-12-03). The coordinating session wrote the lock again with `cargo metadata --offline`: one dependency line and the crate's own entry, nothing else. `--locked` refused the lock before, and accepts it now. Neither lane had run the whole `check` on the piece. The keeper's quick gates now ask both lock files.
 
 **Limits.**
 - Only the kernel's proof uses the crate. The program in ring 3 that will share it is TASKS item 240.
