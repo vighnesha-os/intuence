@@ -7,7 +7,8 @@
 # the negative controls that name this file's lines are in developer-tools/xtask/src/supply_chain.rs.
 
 [graph]
-# No `targets`: every crate a lock holds is checked, whatever platform it serves.
+# No `targets`: the crates of every platform are checked. Three of Loom's locked crates are in no
+# graph, since only a weak feature names them and nothing builds them: supply_chain.rs lists them.
 # `exclude-dev` stays false: Loom's crates reach the graph only as dev-dependencies.
 
 [licenses]
@@ -42,8 +43,10 @@ duplicates = "allow"
 unused = "allow"
 
 [bans.build]
-# The crates whose code runs while they are built, each at the version that was read. Another
-# crate, or another version of one of these, fails until it has been read too.
+# The crates with a build script, each at the version that was read. Another one, or another
+# version of one of these, fails until it has been read too. A procedural macro's code also runs
+# while its users are built. cargo-deny has no list for those, and only scans them, as it scans
+# these, for executables and scripts.
 allow-build-scripts = [
     "generator@0.8.11",
     "getrandom@0.4.3",

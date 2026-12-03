@@ -123,6 +123,17 @@ const POLICY_CHECKS: &[Check] = &[Check::Bans, Check::Licences, Check::Sources];
 /// What each day's run checks.
 const ADVISORY_CHECKS: &[Check] = &[Check::Advisories, Check::Licences];
 
+/// The packages a lock holds and cargo-deny's graph does not, each in the workspace it is in and as
+/// `name version`. Only a weak feature of another crate names them (`memchr?/std`): Cargo locks
+/// what such a feature could turn on, and builds it only if something else does, which nothing
+/// here does (`cargo tree` for both hosts, 2026-12-03). cargo-deny leaves them out of every check,
+/// their licences and advisories too. The run fails when this is not exactly what was left out.
+const NEVER_BUILT: &[(Workspace, &str)] = &[
+    (Workspace::Loom, "aho-corasick 1.1.5"),
+    (Workspace::Loom, "memchr 2.8.3"),
+    (Workspace::Loom, "valuable 0.1.1"),
+];
+
 // ------------------------------------------------------------------ the negative controls
 
 /// What a control changes.
@@ -169,9 +180,9 @@ const MEMBER: &str = "developer-tools/onbf-sign/Cargo.toml";
 const MEMBER_LINE: &str = "origin-crypto.workspace = true\n";
 
 /// The controls, K1 to K6 (TASKS item 212's contract). Each workspace has at least one, and each
-/// check, so a lock that is not read or a check that does not run leaves one uncaught. The two
-/// places a default of cargo-deny's would leave a hole, the licences and the advisories of
-/// dev-dependencies, are K2's and K6's.
+/// check, so a lock that is not read or a check that does not run leaves one uncaught. K2's is the
+/// place where a default of cargo-deny's would leave a hole: it skips the licences of
+/// dev-dependencies, and every crate Loom brings is one.
 const CONTROLS: &[Control] = &[
     Control {
         name: "K1",
@@ -350,6 +361,7 @@ pub(crate) fn read_report(output: &str, checks: &[Check]) -> std::result::Result
     // `bug`, codespan's highest severity, fails the run as an error does. cargo-deny's summary
     // does not count it.
     let mut counted = 0u64;
+    let mut failures = Vec::new();
     for (at, line) in output.lines().enumerate() {
         if line.trim().is_empty() {
             continue;
@@ -363,10 +375,7 @@ pub(crate) fn read_report(output: &str, checks: &[Check]) -> std::result::Result
             Some("log") => {
                 if fields.get("level").and_then(Json::as_str) == Some("ERROR") {
                     let message = fields.get("message").and_then(Json::as_str);
-                    return Err(format!(
-                        "cargo-deny reported: {}",
-                        message.unwrap_or("an error without a message")
-                    ));
+                    failures.push(message.unwrap_or("an error without a message").to_string());
                 }
             }
             Some("diagnostic") => {
@@ -389,6 +398,12 @@ pub(crate) fn read_report(output: &str, checks: &[Check]) -> std::result::Result
             Some("summary") => summaries.push(fields.clone()),
             other => return Err(refused(format!("a line of type {other:?}"))),
         }
+    }
+    if !failures.is_empty() {
+        // A diagnostic before it may say why: for a mistake in the policy, only the diagnostic
+        // names the key.
+        failures.extend(report.errors.iter().map(Finding::shown));
+        return Err(format!("cargo-deny reported: {}", failures.join("; ")));
     }
     let [Json::Object(members)] = summaries.as_slice() else {
         return Err(format!(
@@ -434,6 +449,30 @@ pub(crate) fn unread(lock: &str, report: &Report) -> Vec<String> {
                     .any(|error| error.krates.contains(package))
         })
         .collect()
+}
+
+/// What is wrong with `unread`, the packages of `workspace`'s lock that were not read: it must be
+/// what [`NEVER_BUILT`] lists for it, no more and no less.
+fn left_out(workspace: Workspace, unread: &[String]) -> Vec<String> {
+    let listed: Vec<&str> = NEVER_BUILT
+        .iter()
+        .filter(|(place, _)| *place == workspace)
+        .map(|(_, package)| *package)
+        .collect();
+    let mut problems: Vec<String> = unread
+        .iter()
+        .filter(|package| !listed.contains(&package.as_str()))
+        .map(|package| format!("{package} is in the lock, and its licence was not read"))
+        .collect();
+    problems.extend(
+        listed
+            .iter()
+            .filter(|package| !unread.iter().any(|u| u == *package))
+            .map(|package| {
+                format!("{package} was read, and supply_chain.rs's NEVER_BUILT still lists it")
+            }),
+    );
+    problems
 }
 
 /// Why `control` is not caught by what its run printed, or `None` if it is.
@@ -493,7 +532,7 @@ fn arguments(manifest: &Path, policy: &Path, checks: &[Check]) -> Vec<OsString> 
         "json",
         "--color",
         "never",
-        // `accepted`, which `unread` needs for each crate, is a note.
+        // Notes too: `accepted`, below, is what `unread` needs for each crate.
         "--log-level",
         "info",
         // Every member is a root of the graph, not only the package beside the manifest.
@@ -507,6 +546,9 @@ fn arguments(manifest: &Path, policy: &Path, checks: &[Check]) -> Vec<OsString> 
     args.push("--config".into());
     args.push(policy.into());
     args.push("check".into());
+    // cargo-deny reports an accepted licence at its lowest severity, `help`, which `info` leaves
+    // out. This makes it a note.
+    args.push("--allow=accepted".into());
     if checks.contains(&Check::Advisories) {
         // A crate whose entry in the registry's index cannot be read has not been checked for a
         // yank. cargo-deny only warns.
@@ -676,6 +718,16 @@ struct Line {
     detail: String,
 }
 
+impl Line {
+    fn failed(what: String, detail: String) -> Self {
+        Self {
+            what,
+            passed: false,
+            detail,
+        }
+    }
+}
+
 /// The report as Markdown, for the job's summary page.
 fn markdown(title: &str, lines: &[Line]) -> String {
     let cell = |text: &str| text.replace('|', "\\|").replace('\n', " ");
@@ -723,11 +775,7 @@ fn check_workspace(
         Err(e) => problems.push(format!("the run shows nothing: {e}")),
         Ok(report) => {
             problems.extend(report.errors.iter().map(Finding::shown));
-            problems.extend(
-                unread(&lock, &report).into_iter().map(|package| {
-                    format!("{package} is in the lock, and its licence was not read")
-                }),
-            );
+            problems.extend(left_out(workspace, &unread(&lock, &report)));
             let _ = write!(
                 detail,
                 "{} packages read, {} warnings",
@@ -788,25 +836,26 @@ pub(crate) fn run(advisories: bool) -> Result {
             Workspace::Repository | Workspace::Fuzz => &root,
             Workspace::Loom => &places.loom,
         };
-        lines.push(check_workspace(
-            workspace,
-            &root,
-            top,
-            checks,
-            &places.reports,
-        )?);
+        let checked = check_workspace(workspace, &root, top, checks, &places.reports);
+        lines.push(checked.unwrap_or_else(|e| Line::failed(workspace.name().into(), e)));
     }
     // Then each control of these checks. The licences are the other run's to control.
     for control in CONTROLS
         .iter()
         .filter(|control| (control.check == Check::Advisories) == advisories)
     {
-        let missed = missed(control, &run_control(control, &root, &places)?);
-        lines.push(Line {
-            what: format!("control {}: {}", control.name, control.what),
-            passed: missed.is_none(),
-            detail: missed
-                .unwrap_or_else(|| format!("caught: `{}` names {}", control.code, control.krate)),
+        let what = format!("control {}: {}", control.name, control.what);
+        let missed = match run_control(control, &root, &places) {
+            Ok(report) => missed(control, &report),
+            Err(e) => Some(format!("it could not be planted or run: {e}")),
+        };
+        lines.push(match missed {
+            Some(why) => Line::failed(what, why),
+            None => Line {
+                what,
+                passed: true,
+                detail: format!("caught: `{}` names {}", control.code, control.krate),
+            },
         });
     }
 
@@ -851,6 +900,8 @@ struct Tree {
     provenance: String,
     /// Each planted file's text, as the copy a control plants in holds it.
     planted: Vec<(Workspace, &'static str, String)>,
+    /// Every file with one of [`EXCEPTIONS`]' names.
+    exceptions: Vec<String>,
 }
 
 impl Tree {
@@ -860,8 +911,15 @@ impl Tree {
             fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
         };
         let mut locks = Vec::new();
+        let mut exceptions = Vec::new();
         for file in scratch::listed(root, "deny-gate")? {
             let name = file.to_string_lossy().replace('\\', "/");
+            if file
+                .file_name()
+                .is_some_and(|last| EXCEPTIONS.iter().any(|known| last == *known))
+            {
+                exceptions.push(name.clone());
+            }
             if !name.ends_with(".lock") || !root.join(&file).is_file() {
                 continue;
             }
@@ -888,6 +946,7 @@ impl Tree {
             advisories: read(ADVISORIES)?,
             provenance: read(PROVENANCE)?,
             planted,
+            exceptions,
         })
     }
 }
@@ -915,34 +974,66 @@ fn build_scripts(policy: &str) -> std::result::Result<Vec<String>, String> {
         .collect()
 }
 
-/// `advisories.yml`'s lines that must stand as they are, each with what it holds.
-const ADVISORIES_LINES: &[(&str, &str)] = &[
+/// The names under which cargo-deny looks, beside each manifest and in every directory above it,
+/// for more licences to allow, whatever policy it is given. A file of that name would widen the
+/// policy without a change to `deny.toml`.
+const EXCEPTIONS: &[&str] = &["deny.exceptions.toml", ".deny.exceptions.toml"];
+
+/// The installer's lines that must stand as they are: nothing of the crate is unpacked before its
+/// digest is checked, and nothing but its own lock is built.
+const INSTALLER_LINES: &[(&str, &str)] = &[
     (
-        "on:\n  schedule:\n    - cron: \"23 4 * * *\"\n  workflow_dispatch:\n  pull_request:\n    paths:\n      - deny.toml\n      - .github/workflows/advisories.yml\n      - .github/ci/install-cargo-deny.sh\n      - developer-tools/xtask/src/supply_chain.rs\n\npermissions:\n  contents: read\n",
-        "its triggers (each day, by hand, and a pull request that changes the check itself) and its one permission, to read",
+        "\nset -euo pipefail\n",
+        "the line that stops it at the first failure",
     ),
     (
-        "        run: bash .github/ci/install-cargo-deny.sh\n",
-        "the step that installs the pinned cargo-deny",
+        "\ncurl -sSf --proto '=https' --tlsv1.2 --retry 3 -o \"$crate\" \\\n  \"https://static.crates.io/crates/cargo-deny/cargo-deny-$version.crate\"\necho \"$digest  $crate\" | sha256sum --check --strict\ntar -xzf \"$crate\" -C \"$work\"\n",
+        "the download, the check of its digest, and then the unpacking",
     ),
     (
-        "        run: cargo --locked xtask deny --advisories\n",
-        "the step that runs the check and its control",
+        "\ncargo install --locked --path \"$source\"\n",
+        "the build from the crate's own lock",
     ),
 ];
 
-/// `ci.yml`'s lines that must stand as they are.
-const CI_LINES: &[(&str, &str)] = &[
-    ("\n  supply-chain:\n", "the job `supply-chain`"),
-    (
-        "        run: bash .github/ci/install-cargo-deny.sh\n",
-        "the step that installs the pinned cargo-deny",
-    ),
-    (
-        "        run: cargo --locked xtask deny\n",
-        "the step that runs the checks and their controls",
-    ),
-];
+/// The two jobs' first lines, from the name GitHub shows to the step after the check, so that
+/// nothing between them can skip the check or let it fail: `if:` or `continue-on-error:`, say.
+/// The job `supply-chain`'s name is also what a summary of the jobs asks for.
+const CI_JOB: &str = "\n  supply-chain:\n    name: licences, sources and bans (cargo-deny)\n";
+const CI_CHECK: &str = "      - name: Check the licences, sources and bans, and that each check catches its planted fault\n        run: cargo --locked xtask deny\n";
+const ADVISORIES_JOB: &str = "\njobs:\n  advisories:\n    name: advisories (cargo-deny)\n";
+const ADVISORIES_CHECK: &str = "      - name: Check the advisories, and that a crate with a known one is caught\n        run: cargo --locked xtask deny --advisories\n";
+/// What stands between a job's name and its check.
+const JOB_SETUP: &str = "    runs-on: ubuntu-24.04\n    timeout-minutes: 30\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install the pinned Rust toolchain\n        run: bash .github/ci/install-rust.sh\n      - name: Install the pinned cargo-deny\n        run: bash .github/ci/install-cargo-deny.sh\n";
+/// The step after the check: one that could be added to the check's own step would stand before it.
+const JOB_NEXT: &str = "      - name: The report\n";
+
+/// When `advisories.yml` runs, and what it may do.
+const ADVISORIES_RUNS: &str = "\non:\n  schedule:\n    - cron: \"23 4 * * *\"\n  workflow_dispatch:\n  pull_request:\n    paths:\n      - deny.toml\n      - .github/workflows/advisories.yml\n      - .github/ci/install-cargo-deny.sh\n      - developer-tools/xtask/src/supply_chain.rs\n\npermissions:\n  contents: read\n";
+
+/// What is wrong with the job in `workflow` that starts with `job` and runs `check`.
+fn job_problems(name: &str, workflow: &str, job: &str, check: &str) -> Vec<String> {
+    let first = format!("{job}{JOB_SETUP}{check}{JOB_NEXT}");
+    if workflow.matches(&first).count() != 1 {
+        return vec![format!(
+            "{name}'s job for cargo-deny no longer holds, once and in one piece, its name, its \
+             set-up, its check and the step after it, as supply_chain.rs has them"
+        )];
+    }
+    // The rest of the job, up to the next one's comment or name. A key of the job itself is
+    // indented by four spaces, and may stand after its steps.
+    let rest = workflow.split_once(&first).map_or("", |(_, rest)| rest);
+    rest.lines()
+        .take_while(|line| line.is_empty() || line.starts_with("    "))
+        .filter(|line| line.starts_with("    ") && !line.starts_with("     "))
+        .map(|line| {
+            format!(
+                "{name}'s job for cargo-deny sets `{}` after its steps",
+                line.trim()
+            )
+        })
+        .collect()
+}
 
 /// What in the tree would leave a lock unchecked, a control without its text, or CI with another
 /// cargo-deny than the one that was read.
@@ -1016,15 +1107,42 @@ fn problems(tree: &Tree) -> Vec<String> {
             problems.push(format!("{PROVENANCE} does not record `{needed}`"));
         }
     }
-    for (workflow, text, lines) in [
-        (CI, &tree.ci, CI_LINES),
-        (ADVISORIES, &tree.advisories, ADVISORIES_LINES),
-    ] {
-        for (line, what) in lines {
-            if text.matches(line).count() != 1 {
-                problems.push(format!("{workflow} no longer holds, once, {what}"));
-            }
+    for (lines, what) in INSTALLER_LINES {
+        if tree.installer.matches(lines).count() != 1 {
+            problems.push(format!("{INSTALLER} no longer holds, once, {what}"));
         }
+    }
+    for name in &tree.exceptions {
+        problems.push(format!(
+            "{name} would widen {POLICY}'s licences by its place alone: put the exception in {POLICY}"
+        ));
+    }
+    for (workspace, package) in NEVER_BUILT {
+        let locked = tree
+            .locks
+            .iter()
+            .filter(|(name, _)| name == workspace.lock())
+            .flat_map(|(_, text)| locked_packages(text))
+            .any(|locked| format!("{} {}", locked.name, locked.version) == *package);
+        if !locked {
+            problems.push(format!(
+                "supply_chain.rs's NEVER_BUILT lists {package}, and {} does not hold it",
+                workspace.lock()
+            ));
+        }
+    }
+    problems.extend(job_problems(CI, &tree.ci, CI_JOB, CI_CHECK));
+    problems.extend(job_problems(
+        ADVISORIES,
+        &tree.advisories,
+        ADVISORIES_JOB,
+        ADVISORIES_CHECK,
+    ));
+    if tree.advisories.matches(ADVISORIES_RUNS).count() != 1 {
+        problems.push(format!(
+            "{ADVISORIES} no longer holds, once, its triggers (each day, by hand, and a pull \
+             request that changes the check itself) and its one permission, to read"
+        ));
     }
     for line in tree.advisories.lines().map(str::trim) {
         if line.starts_with('#') {

@@ -7588,12 +7588,12 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
   - **cargo-deny 0.21.0** (crates.io, `github.com/EmbarkStudios/cargo-deny`, published 2026-11-16; MIT OR Apache-2.0). Its crate's SHA-256 is `1f157ad008ab03dc465a9c255fa4caff59f3d7f86f005cb34f401142d1b269b5`, from crates.io's API, and the same for the crate itself, read in memory on 2026-12-03. The installer checks it before it unpacks or builds anything.
   - **Its dependencies:** 188, all from crates.io, each with a checksum in the `Cargo.lock` that the crate carries. `cargo install --locked` builds exactly those, and the installer refuses a lock with any other source. Its own source for licences and bans was not reviewed crate by crate.
   - **What it starts and reaches,** from its source at the tag (`src/git.rs`, `src/advisories/helpers/`, `src/cargo-deny/`):
-    - it starts `cargo fetch` and `cargo metadata`, and `git`;
+    - it starts `cargo fetch`, `cargo metadata` and `cargo -V`, and `git`;
     - it reaches crates.io through Cargo, and `github.com/RustSec/advisory-db` through Git when advisories are checked;
     - it can also fetch `github.com/embarkstudios/std-replacement-data`, which the policy does not ask for;
     - it writes the advisory database under Cargo's home directory.
   - **The whole source was not read.** What was read: the files named above, and `stats.rs`, `diag/grapher.rs`, `licenses.rs`, `sources.rs`, and the parts of `bans.rs` and its diagnostics on wrappers and build scripts.
-- **The 40 third-party crates** that the policy covers: their licences were read on 2026-12-01 from each crate's own manifest, and from crates.io's API for the three the Mac does not hold (`valuable`, `windows-result` and `windows-sys`).
+- **The 40 third-party crates** that the locks hold. cargo-deny checks 37 of them. `aho-corasick`, `memchr` and `valuable`, in Loom's lock, are named only by weak features and never built, so they are in no graph of its. All 40 licences were read on 2026-12-01 from each crate's own manifest, and from crates.io's API for the three the Mac does not hold (`valuable`, `windows-result` and `windows-sys`).
 - **Open-source references consulted (§3, §6):** none for the code. cargo-deny's source was read for the review above and for the shape of its JSON lines. No code of it is here.
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`).
 - **Evidence, review and known limits:** in TASKS item 212's entry.

@@ -2,7 +2,8 @@ use super::*;
 
 // The lines below have the shapes cargo-deny 0.21.0's source writes (`src/cargo-deny/main.rs`,
 // `src/cargo-deny/stats.rs` and `src/diag/grapher.rs` at its tag, read 2026-12-03). They are
-// written by hand: the Mac has no cargo-deny.
+// written by hand: the Mac has no cargo-deny. `accepted` is `help` in its source
+// (`src/licenses.rs`), and a note here, as `--allow=accepted` makes it.
 
 fn log(level: &str, message: &str) -> String {
     format!(
@@ -88,6 +89,25 @@ fn an_error_in_the_log_is_refused_beside_a_summary() {
     assert!(error.contains("failed to fetch crates"), "{error}");
 }
 
+/// A mistake in the policy: only the diagnostic before the log's error names the key.
+#[test]
+fn a_failed_run_keeps_every_reason() {
+    let output = lines(&[
+        r#"{"fields":{"message":"unexpected keys 'lisenses'","severity":"error"},"type":"diagnostic"}"#
+            .to_string(),
+        log("ERROR", "failed to deserialize config"),
+        log("ERROR", "a second failure"),
+    ]);
+    let error = read_report(&output, POLICY_CHECKS).unwrap_err();
+    for reason in [
+        "failed to deserialize config",
+        "a second failure",
+        "'lisenses'",
+    ] {
+        assert!(error.contains(reason), "{error}");
+    }
+}
+
 #[test]
 fn a_check_that_did_not_run_is_refused() {
     let output = lines(&[summary(&[("licenses", 0), ("sources", 0)])]);
@@ -157,6 +177,29 @@ fn a_package_whose_licence_was_not_read_is_named() {
     let mut other = report;
     other.accepted.insert("b 2.0.1".into());
     assert_eq!(unread(lock, &other), ["b 2.0.0"]);
+}
+
+/// What a graph leaves out of Loom's lock is exactly the list: one more, or one fewer, is named.
+#[test]
+fn what_was_left_out_is_exactly_the_list() {
+    let listed: Vec<String> = NEVER_BUILT
+        .iter()
+        .filter(|(workspace, _)| *workspace == Workspace::Loom)
+        .map(|(_, package)| (*package).to_string())
+        .collect();
+    assert_eq!(listed.len(), 3);
+    assert_eq!(left_out(Workspace::Loom, &listed), Vec::<String>::new());
+    assert_eq!(left_out(Workspace::Fuzz, &[]), Vec::<String>::new());
+    let mut more = listed.clone();
+    more.push("loom 0.7.2".into());
+    let problems = left_out(Workspace::Loom, &more);
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].starts_with("loom 0.7.2 is in the lock"));
+    let problems = left_out(Workspace::Loom, &listed[1..]);
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].starts_with("aho-corasick 1.1.5 was read"));
+    // The list is Loom's: the same package left out of another workspace is named.
+    assert_eq!(left_out(Workspace::Fuzz, &listed).len(), 3);
 }
 
 // ------------------------------------------------------------------ the controls
@@ -286,18 +329,22 @@ fn the_arguments_hold_each_workspace_to_its_lock() {
             .map(|a| a.into_string().unwrap())
             .collect()
     };
-    let policy = shown(POLICY_CHECKS);
-    for needed in ["--locked", "--workspace", "json", "m/Cargo.toml", "info"] {
-        assert!(policy.iter().any(|a| a == needed), "{needed}");
+    let policy = shown(POLICY_CHECKS).join(" ");
+    for needed in [
+        "deny --format json ",
+        " --log-level info ",
+        " --workspace ",
+        " --locked ",
+        " --manifest-path m/Cargo.toml ",
+        " --config deny.toml ",
+    ] {
+        assert!(policy.contains(needed), "{needed}: {policy}");
     }
-    assert_eq!(
-        policy[policy.len() - 4..],
-        ["check", "bans", "licenses", "sources"]
-    );
-    let advisories = shown(ADVISORY_CHECKS);
-    assert_eq!(
-        advisories[advisories.len() - 4..],
-        ["check", "--deny=index-failure", "advisories", "licenses"]
+    assert!(policy.ends_with(" check --allow=accepted bans licenses sources"));
+    assert!(
+        shown(ADVISORY_CHECKS)
+            .join(" ")
+            .ends_with(" check --allow=accepted --deny=index-failure advisories licenses")
     );
 }
 
@@ -444,21 +491,135 @@ fn another_cargo_deny_is_named() {
     );
 }
 
+/// The review's finding 4: an installer that no longer checks the digest, or checks it after it
+/// unpacked the crate.
 #[test]
-fn a_workflow_that_no_longer_checks_is_named() {
+fn an_installer_that_checks_less_is_named() {
+    let check = "echo \"$digest  $crate\" | sha256sum --check --strict\n";
+    let unpack = "tar -xzf \"$crate\" -C \"$work\"\n";
+    let expected = "the download, the check of its digest, and then the unpacking";
     named(
-        |tree| tree.ci = tree.ci.replace("\n  supply-chain:\n", "\n  other:\n"),
-        "the job `supply-chain`",
+        |tree| tree.installer = tree.installer.replace(check, ""),
+        expected,
     );
     named(
         |tree| {
-            tree.ci = tree.ci.replace(
-                "        run: cargo --locked xtask deny\n",
-                "        run: cargo --locked xtask deny || true\n",
+            tree.installer = tree
+                .installer
+                .replace(&format!("{check}{unpack}"), &format!("{unpack}{check}"));
+        },
+        expected,
+    );
+    named(
+        |tree| tree.installer = tree.installer.replace("set -euo pipefail\n", ""),
+        "stops it at the first failure",
+    );
+    named(
+        |tree| tree.installer = tree.installer.replace("install --locked", "install"),
+        "the build from the crate's own lock",
+    );
+}
+
+/// The review's finding 3: cargo-deny reads more licences from a file of this name, by its place.
+#[test]
+fn a_file_that_would_widen_the_policy_is_named() {
+    named(
+        |tree| {
+            tree.exceptions
+                .push("tests/fuzz/deny.exceptions.toml".into())
+        },
+        "tests/fuzz/deny.exceptions.toml would widen",
+    );
+    let root = target_dir().join(format!("deny-tree-{}", std::process::id()));
+    for name in [
+        "a/deny.exceptions.toml",
+        "b/.deny.exceptions.toml",
+        "deny.toml",
+    ] {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "").unwrap();
+    }
+    let found: Vec<_> = scratch::listed(&root, "test")
+        .unwrap()
+        .into_iter()
+        .filter(|file| EXCEPTIONS.iter().any(|known| file.ends_with(known)))
+        .collect();
+    assert_eq!(found.len(), 2, "{found:?}");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_listed_package_no_lock_holds_is_named() {
+    named(
+        |tree| {
+            for (_, text) in &mut tree.locks {
+                *text = text.replace("name = \"valuable\"", "name = \"other\"");
+            }
+        },
+        "NEVER_BUILT lists valuable 0.1.1",
+    );
+}
+
+/// The review's finding 4: a job that runs the check and cannot fail by it, or does not run it.
+#[test]
+fn a_job_that_no_longer_checks_is_named() {
+    let ci = "ci.yml's job for cargo-deny";
+    for (old, new) in [
+        ("\n  supply-chain:\n", "\n  other:\n"),
+        // The check skipped, or let fail, before its line, on it, after it and for the whole job.
+        (
+            CI_CHECK,
+            "      - name: Check\n        if: false\n        run: cargo --locked xtask deny\n",
+        ),
+        (
+            "        run: cargo --locked xtask deny\n",
+            "        run: cargo --locked xtask deny || true\n",
+        ),
+        (
+            "        run: cargo --locked xtask deny\n",
+            "        run: cargo --locked xtask deny\n        continue-on-error: true\n",
+        ),
+        (
+            CI_JOB,
+            "\n  supply-chain:\n    name: licences, sources and bans (cargo-deny)\n    if: false\n",
+        ),
+    ] {
+        named(
+            |tree| {
+                assert_eq!(tree.ci.matches(old).count(), 1, "{old}");
+                tree.ci = tree.ci.replace(old, new);
+            },
+            ci,
+        );
+    }
+    // A key of the job's may stand after its steps.
+    let last = "      - name: The job left the checkout as committed\n        run: bash .github/ci/checkout-unchanged.sh\n";
+    named(
+        |tree| {
+            let (before, job) = tree.ci.split_once(CI_JOB).unwrap();
+            let job = job.replacen(last, &format!("{last}    continue-on-error: true\n"), 1);
+            tree.ci = format!("{before}{CI_JOB}{job}");
+        },
+        "sets `continue-on-error: true` after its steps",
+    );
+    named(
+        |tree| tree.advisories.push_str("    continue-on-error: true\n"),
+        "advisories.yml's job for cargo-deny sets `continue-on-error: true`",
+    );
+    named(
+        |tree| {
+            tree.advisories = tree.advisories.replace(
+                "run: cargo --locked xtask deny --advisories",
+                "run: \"true\"",
             );
         },
-        "ci.yml no longer holds, once, the step that runs the checks",
+        "advisories.yml's job for cargo-deny",
     );
+}
+
+#[test]
+fn a_workflow_that_may_do_more_is_named() {
     named(
         |tree| tree.advisories = tree.advisories.replace("      - deny.toml\n", ""),
         "its triggers",
