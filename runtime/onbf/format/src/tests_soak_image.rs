@@ -192,7 +192,7 @@ fn model_fault(b: &mut Builder, rng: &mut Rng) {
     }
     let n = b.sections.len();
     let i = rng.below(n);
-    match rng.below(25) {
+    match rng.below(26) {
         0 => b.sections[i].kind = rng.pick(&KINDS),
         1 => b.sections[i].kind = rng.edge_u32(),
         2 => b.sections[i].flags ^= 1 << rng.below(8),
@@ -251,6 +251,18 @@ fn model_fault(b: &mut Builder, rng: &mut Rng) {
             let m = b.sections.iter_mut().find(|s| s.kind == MANIFEST);
             if let Some(m) = m {
                 m.stored.resize((1 << 20) + rng.below(2), 0);
+            }
+        }
+        // Another composite (A27): compressed, with a content, in a section that may be, and
+        // nothing stored.
+        24 => {
+            let may_be = |s: &&mut Sec| {
+                !matches!(s.kind, MANIFEST | MERKLE) && s.flags & MAP == 0 && s.integrity == 0
+            };
+            if let Some(s) = b.sections.iter_mut().find(may_be) {
+                s.compression = 1;
+                s.content_size = Some(1 + rng.below(9000) as u64);
+                s.stored.clear();
             }
         }
         _ => b.signature = Some(vec![0x5A; rng.pick(&[1, 8, 9, 64, 4096])]),
@@ -390,7 +402,7 @@ fn error_name(e: Error) -> &'static str {
 }
 
 /// Every refusal the container soak must reach.
-const IMAGE_REFUSALS: [&str; 51] = [
+const IMAGE_REFUSALS: [&str; 52] = [
     "Truncated",
     "BadMagic",
     "UnsupportedFormatMajor",
@@ -426,6 +438,7 @@ const IMAGE_REFUSALS: [&str; 51] = [
     "TooLarge",
     "SizeMismatch",
     "EmptySection",
+    "EmptySection (A27)",
     "Repeated",
     "UnknownIntegrity",
     "IntegrityNotAllowed",
@@ -516,16 +529,14 @@ fn assert_refusal_is_truthful(case: usize, bytes: &[u8], e: Error) {
             index,
             error: SectionError::EmptySection,
         } => {
-            let e = entry(usize::from(index));
-            let word = |at: usize| u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
-            let (stored, content, mem) = (word(e + 16), word(e + 24), word(e + 40));
+            let (_, content, mem) = sizes(bytes, index);
             let nothing = if table_kinds(bytes)[usize::from(index)] == SEGMENT {
                 mem == 0
             } else {
                 content == 0
             };
             assert!(
-                nothing || (bytes[e + 48] == 1 && stored == 0),
+                nothing || stores_no_frame(bytes, index),
                 "case {case}: section {index} holds something"
             );
         }
@@ -536,6 +547,20 @@ fn assert_refusal_is_truthful(case: usize, bytes: &[u8], e: Error) {
         }
         _ => {}
     }
+}
+
+/// A section's stored, content and memory sizes, read from the bytes alone.
+fn sizes(bytes: &[u8], index: u16) -> (u64, u64, u64) {
+    let e = entry(usize::from(index));
+    let word = |at: usize| u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
+    (word(e + 16), word(e + 24), word(e + 40))
+}
+
+/// Whether a section says it is compressed and has a content, and stores nothing: what errata A27
+/// refuses and C14 does not.
+fn stores_no_frame(bytes: &[u8], index: u16) -> bool {
+    let (stored, content, _) = sizes(bytes, index);
+    bytes[entry(usize::from(index)) + 48] == 1 && stored == 0 && content != 0
 }
 
 /// The kinds in the section table, read from the bytes alone.
@@ -1023,7 +1048,15 @@ fn mutated_images_are_refused_or_keep_every_section_4_rule() {
         let result = Image::parse(&bytes, options);
         match &result {
             Err(e) => {
-                reached.hit(error_name(*e));
+                // One refusal for two rules: A27's is counted by itself, so that the soak must
+                // reach it.
+                reached.hit(match *e {
+                    Error::Section {
+                        index,
+                        error: SectionError::EmptySection,
+                    } if stores_no_frame(&bytes, index) => "EmptySection (A27)",
+                    e => error_name(e),
+                });
                 assert_refusal_is_truthful(case, &bytes, *e);
             }
             Ok(image) => assert_accepted(case, &bytes, image, options, &mut rng, &mut reached),
