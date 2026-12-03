@@ -179,6 +179,7 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 456 | none | The owner's direction for the product, and two new roles: QA, held by lane D, and an HCI Architect (TASKS items 258 and 259). Their rows come with the next revision of the directive, whose text the owner accepts. |
 | 457 | none | Six answers on how people use the system: disk sharing, no start without installing, installing without sight, WCAG 2.2 AA as the aim, three languages, and a trial on paper. Aims for rows that exist (§21, §23, §50, §51, §72), which the roadmap's notes to M8 and M9 name. |
 | 458 | none | The reference files that the records missed, and Asterinas's framework directory, compared by the CTO session alone: the owner's answer, and an exception to item 94 for this check. A rule of process, as item 451's. |
+| 459 | none | The corrected statement of authorship and the seventh comparison report, signed by the owner. A decision of publication, as item 453's. |
 
 ## Scope changes
 

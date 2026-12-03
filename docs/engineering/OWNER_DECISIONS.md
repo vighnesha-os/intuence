@@ -2588,3 +2588,17 @@ The records list the files of other projects that AI sessions read. The sessions
 - **Result, the same day:** both comparisons are made, and no copied code was found. The report lists what the two projects agree on and what cannot be known about it: `docs/engineering/SIMILARITY_QEMU_REST_AND_ASTERINAS_2026-12-03.md`. You signed it and the corrected `docs/AUTHORSHIP.md` the same day, in the Founder session: "I read, I sign".
 - **Read by:** the coordinating session found the question and your answer in the Founder session's transcript.
 - **Where it is written:** this sheet, TASKS item 224, and the requirements README's list of items without rows.
+
+### The corrected statement of authorship and the seventh report, signed (item 459): your answer, 2026-12-03
+
+The first version of `docs/AUTHORSHIP.md` (item 453) was wrong or incomplete in five points. Most came out when the sessions' logs were searched. The CTO session corrected it and wrote the report on the comparisons you allowed (item 458). The Founder session showed you the corrected statement and the report, and asked.
+
+| # | Question | Answer |
+|---|---|---|
+| 459, answered | "Have you read the new statement and the report, and do you sign them?" | **"I read, I sign"** |
+
+- **What you signed:** the statement as it stood at `8ab894e8`, and `SIMILARITY_QEMU_REST_AND_ASTERINAS_2026-12-03.md` as it stood at `aeed3558`. Since then only the lines about the signature have changed in either. The statement's last section lists the five points.
+- **What it means:** you have read both and accept the report as the project's check. It is not a review of the code, and not a legal opinion.
+- **The first version stays in the repository's history.** It is replaced, not hidden.
+- **Read by:** the coordinating session found the question and your typed answer in the Founder session's transcript (04:51 UTC), and checked that the statement you were shown there is the one at `8ab894e8`.
+- **Where it is written:** this sheet, both signed texts, TASKS item 224, and the requirements README's list of items without rows.
