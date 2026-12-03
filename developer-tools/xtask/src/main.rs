@@ -5040,8 +5040,8 @@ fn display_markers(elsewhere: bool) -> Vec<String> {
         back(" closed its handle"),
         "origin-kernel: display: a holder unmapped it, mapped an object of its own in its place and closed its handle: the object stayed: true; the console had the screen: true".into(),
         back(" was told to give it back"),
-        back(" was told to give it back"),
-        "origin-kernel: display: the kernel took it from a holder that waited and lent it to another: the first one's handle mapped nothing, still described it and was closed: true; the second kept the display: true".into(),
+        back(" ended"),
+        "origin-kernel: display: the kernel took it from a holder that waited and lent it to another: the first one's handle mapped nothing, still described it and was closed: true; the second kept the display: true; it was abandoned before it ran, and the console had the screen: true".into(),
         back(" was told to give it back"),
         format!(
             "origin-kernel: display: a third holder drew without pause{}: true; the kernel took the display from it, in ",

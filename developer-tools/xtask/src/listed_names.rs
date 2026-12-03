@@ -125,6 +125,10 @@ const LEND_DISPLAY_FILES: &[(&str, &str)] = &[
         "framekernel/src/ipc_proof/display.rs",
         "the display proof lends it to its own programs, one after another",
     ),
+    (
+        "framekernel/src/ipc_proof/display/unreached.rs",
+        "the panic boot's part on the display's way back, in no other build, asks that it be refused",
+    ),
 ];
 
 /// Whether `tokens` name `lend_display`: the identifier anywhere, since nothing else has it.

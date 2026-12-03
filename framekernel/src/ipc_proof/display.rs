@@ -646,7 +646,8 @@ fn instead(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u6
 
 /// The kernel takes the display from a holder that waits, and lends it to another process. The first
 /// one's handle then stands for nothing: it maps nothing, the place it had is free, and closing it
-/// takes nothing from the second. It still describes the display.
+/// takes nothing from the second. It still describes the display. The second never runs, and gives the
+/// display back when the kernel gives up launching it.
 fn stale(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u64) -> Option<bool> {
     let mut p = program(memory.pages())?;
     p.script.call(map(h(0), h(DISPLAY), WHOLE, OK));
@@ -681,15 +682,17 @@ fn stale(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u64)
     let ended = ready.gone(tsc_hz, 10) && ready.process.ending() == Some(Ending::Exited(0));
     let nothing = recalled && told && ended && ready.right();
     let kept = lent && LENDING.state() == State::Lent;
-    let _ = display::recall();
-    sched::yield_until(with_the_console, tsc_hz, 10);
+    // The second has no thread, so nothing of it is ever reaped: it is abandoned, as by a launch that
+    // failed, and the display goes back with everything else it has.
+    next.process.abandon();
+    let back = with_the_console();
     ready.explain(com1, "waiting");
     let _ = writeln!(
         com1,
-        "origin-kernel: display: the kernel took it from a holder that waited and lent it to another: the first one's handle mapped nothing, still described it and was closed: {nothing}; the second kept the display: {kept}{}",
-        verdict(nothing && kept)
+        "origin-kernel: display: the kernel took it from a holder that waited and lent it to another: the first one's handle mapped nothing, still described it and was closed: {nothing}; the second kept the display: {kept}; it was abandoned before it ran, and the console had the screen: {back}{}",
+        verdict(nothing && kept && back)
     );
-    Some(nothing && kept)
+    Some(nothing && kept && back)
 }
 
 /// A program that holds the display and draws on all of it, again and again, without pause.
