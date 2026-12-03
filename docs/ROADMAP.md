@@ -417,6 +417,16 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 | A11-T3 | Six SDK areas for §49: Origin UI, Windows and display, Desktop shell, Settings, Time and Developer tools (ADR-0011 Amendment 4) |
 | S49-32 to S49-34 | The SDK for Origin UI, windows and display, and the desktop shell (CLAUDE.md 7.9 §49) |
 
+**One more row placed here (owner item 446, 2026-12-02).** Proposed with ADR-0021, the graphics path to the first pixels; in no exit test, and it changes none.
+
+| Rows | Subject |
+|---|---|
+| A05-Am12 | The device object, for the display (ADR-0005 Amendment 12) |
+| A21-G1 | The kernel holds the display and lends it to one process at a time (ADR-0021) |
+| A21-G2 | A program reaches the display only through `origin.core` (ADR-0021) |
+| A21-G3 | Two pixel formats, from the firmware's report (ADR-0021) |
+| A21-G5 | The renderer from `raster.rs`, at `ui/rendering/` (ADR-0021) |
+
 ## M9. Installable operating system
 
 **Proposed, by the rule of item 256; M9-8 accepted by item 266.** **State, 2026-11-12: not started.**

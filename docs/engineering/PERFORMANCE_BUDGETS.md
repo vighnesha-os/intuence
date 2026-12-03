@@ -176,6 +176,7 @@ One row for each place the design pays on each operation, or pays a price nobody
 | CL62 | The ask: an idle processor's request that a busy one publish a waiting thread's frame | ADR-0020 Am1 | On the busy processor: one reschedule interrupt taken, one publication (two plain stores on lines the processor owns) and one IPI sent, at most once a tick, and only while an idle processor waits for one of its threads. On the idle processor: one IPI sent. Nothing on the switch path | **TASKS item 98 (2026-11-25, `emu`):** asks taken 10 to 167 a pulled phase, never more than one by a source in one of its ticks; the asker's section claims its interrupt and sends after the section. Not separable under TCG from the sections it sits in; the static switch path is unchanged. A figure on a declared machine is owed (V9) | Publishing from the trap stub, which every switch pays, in assembly Loom cannot check; holding the thread back at the source's tick, which changes the tick's step (ADR-0020 Amendment 1's alternatives) | The cost of one ask on a declared machine |
 | CL63 | The processors' ticks spread over the period | ADR-0020 S7 (S7.3's note of 2026-11-29, TASKS item 203) | Energy: an otherwise idle package wakes `n` times a period instead of about once, which on laptops and desktops can keep it out of its deeper idle states. Time: each application processor waits under one period, once, at its start, with interrupts off and before it is a shootdown target. Nothing on the switch path | Unmeasured, owed: no package idle state is used or measured before M10 | Ticks started together (the base), whose phases met the source's own tick at the periodic look's one try; a second try at the look, which costs the busy path (B22) | Tickless idle or a package idle policy (M10), and a figure from it on a declared machine |
 | CL64 | The periodic pull's pass-over, and the tick watch's first tick, on every tick | ADR-0020 S7 (S7.3's note of 2026-11-30, TASKS item 203) | Each tick: one load and one store of the processor's own pass-over word, a refusal check for each candidate `busiest` weighs, and one direct call (`PassOver::after`); while the preemption window has the watch armed, its first-tick bookkeeping. Nothing on the switch path | **TASKS item 203 (2026-11-30, `emu`, static):** `on_tick` grows from (561, 26, 5) to (607, 27, 5) instructions, calls and locked instructions against `14403f5f`'s image, with `periodic` and `note_tick` inlined into it in both; `periodic_look` from 853 to 858 instructions; the switch path (`resume`, `dispatch`, `on_yield`, `on_block`, `on_reschedule`, `on_exit`, `wake`, `RunQueue::switch` and `floor`, `follow_thread`, `reap`) and `tick_balanced` the same counts (llvm-objdump of the release kernels, addresses masked). B1 on the default machine, three alternating pairs against `14403f5f`: base 1,744, 1,792 and 1,755 cycles, the tip 1,812, 1,690 and 1,695. No time on the tick path measured; a figure on a declared machine is owed (V9) | Republishing the census at a yield, a sleep and a block, which removes the stale word but puts a census and a store on the switch path (ADR-0018 V1); one word for each level, which `Own` holds past one cache line | TASKS item 208's count of the looks a stale word costs, and its choice between those two |
+| CL65 | Drawing to the lent framebuffer, mapped uncached | ADR-0021 G1 (e); ADR-0005 Amendment 12 | Each pixel the display's holder writes: one uncached write to device memory | Measured, `virt`: 105 to 245 ns a pixel under KVM on an AMD EPYC 7763 (`console.rs`'s figures), about 0.11 to 0.25 s a 1280-by-800 frame | A kernel "present" call, a second compositing path and a copy per frame (ADR-0021's alternatives) | Write-combining, as a later measured change |
 
 ### Each ADR, with its rows or "none"
 
@@ -187,7 +188,7 @@ ADR-0018 V8 asks the ledger to list ADR-0001 to ADR-0017, each with its rows or 
 | ADR-0002 | CL3 | |
 | ADR-0003 | CL4, CL5, CL43 | |
 | ADR-0004 | CL45 | |
-| ADR-0005 | CL6, CL7, CL8, CL16, CL37, CL38, CL44, CL59 | |
+| ADR-0005 | CL6, CL7, CL8, CL16, CL37, CL38, CL44, CL59, CL65 | |
 | ADR-0006 | none | OriginFS v0 is read-only and is to be replaced. Its Trade-offs name limits of the format (files up to 2 MiB, no snapshots, a block that can tear once writing comes), not a cost on an operation |
 | ADR-0007 | CL9, CL10, CL11, CL39 | |
 | ADR-0008 | CL12, CL13, CL40 | |
@@ -202,6 +203,7 @@ ADR-0018 V8 asks the ledger to list ADR-0001 to ADR-0017, each with its rows or 
 | ADR-0017 | CL26, CL27, CL28, CL29, CL30, CL31, CL32, CL33, CL34, CL35, CL36 | |
 | ADR-0019 | CL41 | |
 | ADR-0020 | CL20, CL47, CL48, CL49, CL50, CL51, CL52, CL53, CL54, CL55, CL56, CL57, CL58, CL60, CL61, CL62, CL63, CL64 | |
+| ADR-0021 | CL65 | |
 | The threat models | CL5, CL8, CL31, CL36 | |
 
 What the first fill found, in short:

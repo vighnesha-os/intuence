@@ -137,6 +137,12 @@ A31 and A32 were found by the coordinating session's review of the production co
 | A31 | The signature encodings' "Follows" row (K1–K4) | Whether keys ≥ 1000 in an entry or a statement are skipped as extensions. | **Strict in v1.** An entry or statement holding a key outside its listed keys is refused, 1000 and above included. An extension of either comes with a format minor version. (Item 406.) |
 | A32 | Key 24 `boot_info_abi` | The range of `major` and `minor`. | **Each is a u16,** 0 to 65,535. A larger value is refused. (Item 407.) |
 
+## Editorial changes
+
+| # | Where | Change |
+|---|---|---|
+| ED1 | §8, "CPU and FPU" | "which is an OSTD-level service" became "which the kernel's privileged framework provides". OSTD is another project's name for its own framework (item 445). The meaning is unchanged. (2026-12-02) |
+
 ## Open gaps
 
 None at present. O1 is under "Decided gaps" and O2–O5 under "Decided for certificate chains".
