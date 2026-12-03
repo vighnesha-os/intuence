@@ -4,9 +4,10 @@
 //! to the holder is [`crate::display`]'s.
 //!
 //! ```text
-//! console -> clearing -> lent -> returning -> console
-//!               |                    ^   \-> kept (never lent again in this boot)
-//!               \--------------------/
+//! console -> clearing -> lent -> returning -> console (or kept, if its proof failed)
+//!               |                  ^    \        ^
+//!               \------------------/     \-> stranded (a processor may still reach it)
+//! any of them -> seized (a report that ends the kernel took it, for good)
 //! ```
 //!
 //! The console reads the word inside its own lock, before it draws. So once the word has left
@@ -20,17 +21,24 @@ use core::sync::atomic::{AtomicU8, Ordering};
 pub enum State {
     /// The console draws on it.
     Console = 0,
-    /// The console draws on it, and it is not lent again in this boot: a processor did not answer
-    /// when its last holder's mapping was taken away, so a stale translation may still reach it.
+    /// The console draws on it, and it is not lent in this boot: the display's boot proof failed
+    /// (ADR-0013 R2).
     Kept = 1,
+    /// The console draws on it, and for good: a report that ends the kernel took it from whoever had
+    /// it (G1 (b)).
+    Seized = 2,
     /// Nobody draws: it is being cleared for a holder.
-    Clearing = 2,
+    Clearing = 3,
     /// A process holds it.
-    Lent = 3,
+    Lent = 4,
     /// Nobody draws: it is being taken back.
-    Returning = 4,
+    Returning = 5,
     /// The console gave it up for good: the kernel's own tables could not map it (ADR-0010).
-    Withdrawn = 5,
+    Withdrawn = 6,
+    /// Nobody draws: its last holder's mapping is gone, but a processor has not answered the
+    /// shootdown, so a translation it kept may still reach the screen. Neither the console nor
+    /// another holder has it until none can (item 450).
+    Stranded = 7,
 }
 
 /// Why the display was not lent.
@@ -38,8 +46,10 @@ pub enum State {
 pub enum Refused {
     /// A process holds it, or it is on its way to or from one.
     Out,
-    /// It is not lent again in this boot ([`State::Kept`]).
+    /// It is not lent in this boot ([`State::Kept`], [`State::Seized`]).
     Kept,
+    /// A processor may still reach it through its last holder's mapping ([`State::Stranded`]).
+    Stranded,
     /// There is no screen to lend ([`State::Withdrawn`]).
     NoScreen,
 }
@@ -49,9 +59,11 @@ impl State {
         match word {
             0 => Self::Console,
             1 => Self::Kept,
-            2 => Self::Clearing,
-            3 => Self::Lent,
-            4 => Self::Returning,
+            2 => Self::Seized,
+            3 => Self::Clearing,
+            4 => Self::Lent,
+            5 => Self::Returning,
+            7 => Self::Stranded,
             // Nothing writes another value; "no screen" is the safe reading of one.
             _ => Self::Withdrawn,
         }
@@ -59,13 +71,16 @@ impl State {
 
     /// Whether the console may draw.
     pub const fn console_draws(self) -> bool {
-        matches!(self, Self::Console | Self::Kept)
+        matches!(self, Self::Console | Self::Kept | Self::Seized)
     }
 
-    /// Whether a process may reach the screen, or may still be reaching it. A panic then stops
-    /// the other processors before it draws.
+    /// Whether a process may reach the screen, or may still be reaching it, so that what it shows is
+    /// not the console's.
     pub const fn away(self) -> bool {
-        matches!(self, Self::Clearing | Self::Lent | Self::Returning)
+        matches!(
+            self,
+            Self::Clearing | Self::Lent | Self::Returning | Self::Stranded
+        )
     }
 }
 
@@ -101,8 +116,9 @@ impl Lending {
             return Ok(());
         }
         Err(match self.state() {
-            State::Kept => Refused::Kept,
+            State::Kept | State::Seized => Refused::Kept,
             State::Withdrawn => Refused::NoScreen,
+            State::Stranded => Refused::Stranded,
             // `Console` again: it was out when the step was tried.
             _ => Refused::Out,
         })
@@ -125,16 +141,40 @@ impl Lending {
         self.step(State::Lent, State::Returning) || self.step(State::Clearing, State::Returning)
     }
 
-    /// No process reaches it any more and it is clear: the console has it, for good if a processor
-    /// did not answer (`stalled`). `false` if it was not being taken back.
-    pub fn back(&self, stalled: bool) -> bool {
-        let to = if stalled { State::Kept } else { State::Console };
-        self.step(State::Returning, to)
+    /// No process reaches it any more: the console has it, and keeps it if its proof failed (`kept`).
+    /// `false` if it was not on its way back.
+    pub fn back(&self, kept: bool) -> bool {
+        let to = if kept { State::Kept } else { State::Console };
+        self.step(State::Returning, to) || self.step(State::Stranded, to)
     }
 
-    /// The console gives it up for good. Only while it draws on it.
+    /// A processor may still reach it, so nobody has it until [`back`](Self::back). `false` if it was
+    /// not being taken back.
+    pub fn strand(&self) -> bool {
+        self.step(State::Returning, State::Stranded)
+    }
+
+    /// The console keeps it: it is lent to nobody in this boot. `false` if the console has not got it,
+    /// or keeps it already.
+    pub fn keep(&self) -> bool {
+        self.step(State::Console, State::Kept)
+    }
+
+    /// The console gives it up for good. Only while it draws on it, before any is lent.
     pub fn withdraw(&self) -> bool {
         self.step(State::Console, State::Withdrawn) || self.step(State::Kept, State::Withdrawn)
+    }
+
+    /// A report that ends the kernel takes the screen for good, whoever has it: who had it. `None`, with nothing changed, if such a report has it already or there is no
+    /// screen.
+    pub fn seize(&self) -> Option<State> {
+        self.0
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |word| {
+                let from = State::from_word(word);
+                (!matches!(from, State::Seized | State::Withdrawn)).then_some(State::Seized as u8)
+            })
+            .ok()
+            .map(State::from_word)
     }
 }
 
@@ -150,13 +190,15 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
     use std::vec::Vec;
 
-    const ALL: [State; 6] = [
+    const ALL: [State; 8] = [
         State::Console,
         State::Kept,
+        State::Seized,
         State::Clearing,
         State::Lent,
         State::Returning,
         State::Withdrawn,
+        State::Stranded,
     ];
 
     fn at(state: State) -> Lending {
@@ -169,7 +211,7 @@ mod tests {
         type Step = fn(&Lending) -> bool;
         /// Its name, the step, and where it leads from each state it is allowed in.
         type Row<'a> = (&'a str, Step, &'a [(State, State)]);
-        let steps: [Row<'_>; 7] = [
+        let steps: [Row<'_>; 10] = [
             (
                 "lend",
                 |l| l.lend().is_ok(),
@@ -192,19 +234,43 @@ mod tests {
             (
                 "back",
                 |l| l.back(false),
-                &[(State::Returning, State::Console)],
+                &[
+                    (State::Returning, State::Console),
+                    (State::Stranded, State::Console),
+                ],
             ),
             (
-                "back, stalled",
+                "back, and kept",
                 |l| l.back(true),
-                &[(State::Returning, State::Kept)],
+                &[
+                    (State::Returning, State::Kept),
+                    (State::Stranded, State::Kept),
+                ],
             ),
+            (
+                "strand",
+                Lending::strand,
+                &[(State::Returning, State::Stranded)],
+            ),
+            ("keep", Lending::keep, &[(State::Console, State::Kept)]),
             (
                 "withdraw",
                 Lending::withdraw,
                 &[
                     (State::Console, State::Withdrawn),
                     (State::Kept, State::Withdrawn),
+                ],
+            ),
+            (
+                "seize",
+                |l| l.seize().is_some(),
+                &[
+                    (State::Console, State::Seized),
+                    (State::Kept, State::Seized),
+                    (State::Clearing, State::Seized),
+                    (State::Lent, State::Seized),
+                    (State::Returning, State::Seized),
+                    (State::Stranded, State::Seized),
                 ],
             ),
         ];
@@ -218,8 +284,8 @@ mod tests {
         }
     }
 
-    /// The console draws exactly when no process may reach the screen, and not once it has given
-    /// it up.
+    /// The console draws exactly when no process may reach the screen, on no processor, and not once
+    /// it has given it up.
     #[test]
     fn the_console_never_draws_while_a_process_may() {
         for state in ALL {
@@ -234,7 +300,8 @@ mod tests {
         assert_eq!(State::from_word(200), State::Withdrawn);
     }
 
-    /// A lend is refused by name while one is out, after a stall, and with no screen.
+    /// A lend is refused by name while one is out, while a processor may still reach it, and with no
+    /// screen.
     #[test]
     fn a_second_holder_is_refused() {
         for (state, why) in [
@@ -242,9 +309,34 @@ mod tests {
             (State::Lent, Refused::Out),
             (State::Returning, Refused::Out),
             (State::Kept, Refused::Kept),
+            (State::Seized, Refused::Kept),
             (State::Withdrawn, Refused::NoScreen),
+            (State::Stranded, Refused::Stranded),
         ] {
             assert_eq!(at(state).lend(), Err(why));
+        }
+    }
+
+    /// A last report learns who had the screen, so that it starts it again if that was not the console,
+    /// and once it has the screen no step gives it away.
+    #[test]
+    fn a_last_report_takes_the_screen_from_whoever_has_it() {
+        for from in ALL {
+            let lending = at(from);
+            let had = lending.seize();
+            match from {
+                State::Seized | State::Withdrawn => assert_eq!(had, None),
+                _ => assert_eq!(had, Some(from)),
+            }
+            if from == State::Withdrawn {
+                continue;
+            }
+            assert_eq!(lending.state(), State::Seized);
+            assert!(lending.state().console_draws() && !lending.state().away());
+            assert!(lending.lend().is_err() && !lending.lent() && !lending.take_back());
+            assert!(!lending.back(false) && !lending.strand());
+            assert!(!lending.give_up() && !lending.withdraw());
+            assert_eq!((lending.state(), lending.seize()), (State::Seized, None));
         }
     }
 

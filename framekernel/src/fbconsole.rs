@@ -287,13 +287,26 @@ impl Screen {
         true
     }
 
+    /// Moves the cursor to the top-left cell. Painting the rectangles this returns leaves the
+    /// display as a console starts: all background, and the bar in its first row.
+    fn begin_again(&self, cursor: &Cursor) -> Painting {
+        let mut painting = Painting::new();
+        painting.add(Stroke::new(
+            0,
+            0,
+            self.width,
+            self.height,
+            Ink::Solid(self.background),
+        ));
+        painting.add(self.bar_row(0));
+        cursor.set(0, 0);
+        painting
+    }
+
     /// Paints the whole display and moves the cursor to the top-left cell.
     pub fn clear(&self, cursor: &Cursor, out: &mut impl PixelSink) {
         let mut budget = u32::MAX;
-        let mut all = Stroke::new(0, 0, self.width, self.height, Ink::Solid(self.background));
-        self.paint_stroke(out, &mut all, &mut budget);
-        cursor.set(0, 0);
-        self.paint_stroke(out, &mut self.bar_row(0), &mut budget);
+        self.paint(out, &mut self.begin_again(cursor), &mut budget);
     }
 
     /// Starts one byte at the cursor and moves the cursor past it: what is left is painting
@@ -443,6 +456,8 @@ pub struct Backlog<const N: usize> {
     painted: u64,
     /// The character in progress.
     painting: Option<Painting>,
+    /// The whole display, to be painted first: the console got it back ([`Backlog::restart`]).
+    again: Option<Painting>,
 }
 
 impl<const N: usize> Backlog<N> {
@@ -452,6 +467,7 @@ impl<const N: usize> Backlog<N> {
             lines: LineQueue::new(LOST_NOTICE),
             painted: 0,
             painting: None,
+            again: None,
         }
     }
 
@@ -482,6 +498,12 @@ impl<const N: usize> Backlog<N> {
         pixels: u32,
     ) -> bool {
         let mut budget = pixels;
+        if let Some(again) = self.again.as_mut() {
+            if !screen.paint(out, again, &mut budget) {
+                return true;
+            }
+            self.again = None;
+        }
         loop {
             if let Some(painting) = self.painting.as_mut() {
                 if !screen.paint(out, painting, &mut budget) {
@@ -504,14 +526,23 @@ impl<const N: usize> Backlog<N> {
 
     /// Whether everything accepted is on the screen.
     pub const fn is_empty(&self) -> bool {
-        self.lines.is_empty() && self.painting.is_none()
+        self.lines.is_empty() && self.painting.is_none() && self.again.is_none()
     }
 
     /// Forgets everything queued: the screen is gone.
     pub fn clear(&mut self) {
         self.lines.clear();
         self.painting = None;
+        self.again = None;
         self.painted = self.lines.queued();
+    }
+
+    /// Forgets everything queued and starts the screen again, whatever is on it: the next pixels
+    /// painted are the whole display's, as [`Screen::clear`] paints it, and then the text accepted
+    /// after this, from the top-left cell.
+    pub fn restart(&mut self, screen: &Screen, cursor: &Cursor) {
+        self.clear();
+        self.again = Some(screen.begin_again(cursor));
     }
 }
 
@@ -1066,5 +1097,55 @@ mod tests {
         assert!(backlog.is_empty());
         assert_eq!(backlog.painted(), end);
         assert!(!backlog.paint(&s, &cursor, &mut m, 100));
+    }
+
+    /// The display comes back from a program that drew all over it, in the middle of a line of the
+    /// console's: in any steps, the frame becomes the one a new screen has with the new text alone.
+    #[test]
+    fn a_restarted_screen_shows_what_came_after_and_nothing_before() {
+        use crate::testing::Rng;
+        let f = small();
+        let s = Screen::new(&f).unwrap();
+        let mut rng = Rng::new(0x5C4E);
+        for case in 0..crate::testing::cases(200) {
+            let mut m = frame(&f);
+            let cursor = Cursor::new();
+            s.clear(&cursor, &mut m);
+            let mut backlog: Backlog<256> = Backlog::new();
+            let old = backlog.push(b"cut off here, and never seen\n").unwrap();
+            // Anywhere in it, and sometimes before it or after it.
+            let _ = backlog.paint(&s, &cursor, &mut m, rng.below(8000) as u32);
+            m.pixels.fill(rng.next() as u32);
+            backlog.restart(&s, &cursor);
+            assert!(
+                !backlog.is_empty(),
+                "case {case}: the display is to be painted"
+            );
+            assert_eq!(
+                backlog.painted(),
+                old,
+                "case {case}: the old text is let go"
+            );
+            // Restarted again before it is painted: the same.
+            if rng.below(3) == 0 {
+                let _ = backlog.paint(&s, &cursor, &mut m, rng.below(20_000) as u32);
+                backlog.restart(&s, &cursor);
+            }
+            let text: Vec<u8> = (0..rng.below(80)).map(|_| rng.byte()).collect();
+            let end = backlog.push(&text).unwrap();
+            let mut more = true;
+            while more {
+                let step = rng.below(900) as u32;
+                let mut counted = Counting {
+                    memory: &mut m,
+                    written: 0,
+                };
+                more = backlog.paint(&s, &cursor, &mut counted, step);
+                assert!(counted.written <= step, "case {case}: over the budget");
+            }
+            assert!(backlog.is_empty(), "case {case}");
+            assert_eq!(backlog.painted(), end, "case {case}");
+            assert_eq!(m.pixels, written(&s, &f, &text).pixels, "case {case}");
+        }
     }
 }

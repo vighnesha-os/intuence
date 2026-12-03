@@ -1,0 +1,333 @@
+//! The display, as the kernel lends it to one process at a time (ADR-0021 G1 to G3; ADR-0005
+//! Amendment 12; TASKS item 239).
+//!
+//! The console has the firmware's framebuffer. [`lend_display`] takes it from the console, clears every byte
+//! of it and gives a process a handle with the `map` right and no other: to a memory object that is
+//! the display's own pages (`MemoryObject::display`), mapped read and write, uncached, never
+//! executable, into that process's own space and once at a time (`crate::mapping::Kind`).
+//!
+//! **One holder, decided in two words.** [`LENDING`] says who has the screen, and [`OPEN`] which loan
+//! may be mapped. Each loan has a number of its own, never used again in a boot, so a handle or a
+//! mapping left from an earlier loan stands for nothing, however late it is used.
+//!
+//! **Taken back without the holder's help** ([`take_back`]): the loan is closed, so no map of it can
+//! succeed from then on (`UserSpace::map_display` asks in the space's own turn); its mapping is taken
+//! out of the holder's space, with the shootdown every unmap has; the console starts the screen again
+//! and says so on both outputs. That happens when the holder closes its handle ([`closed`]), when it
+//! ends, before `TERMINATED` is raised ([`ended`]), and whenever the kernel decides to ([`recall`]).
+//!
+//! **If a processor does not answer** that shootdown, or the one of an unmap of the holder's own, it
+//! may still hold a translation, and may still draw. So nobody has the screen until no processor can
+//! reach it: not the console, whose lines are on the UART alone meanwhile, and not another holder
+//! (owner item 450). The holder may go on or end. The kernel keeps its address space, and asks again
+//! where it reaps threads and where the display is next asked for ([`retry`]).
+//!
+//! **A report that ends the kernel** takes the screen whoever has it, once the other processors are
+//! stopped ([`crate::last_report`]).
+//!
+//! **Who may be lent it:** whoever names [`lend_display`], which the gate on listed names keeps to the boot
+//! proof until the compositor's threat model names a holder (ADR-0021 G2 and G4).
+//!
+//! **What it costs.** Clearing the screen at a hand-over is one uncached write for each four bytes of
+//! it: at the figures of ADR-0021's "Cost", 0.1 to 0.25 s for 1280 by 800. It runs with interrupts as
+//! the caller has them, [`PIECE`] words at a time, so it holds nothing up but its caller. The
+//! console's own start of the screen goes through its queue, a section at a time.
+#![forbid(unsafe_code)]
+
+use core::fmt;
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+use origin_abi::{Error, Handle, rights};
+use origin_boot_info::{Framebuffer, MemoryRegion};
+use origin_frame::display::{DisplayMemory, NoDisplay};
+use origin_frame::objref::ObjectRef;
+use origin_frame::once::SetOnce;
+use origin_frame::sync::SpinLock;
+use origin_frame::userspace::{Unreached, UserSpace};
+
+use crate::console::{Console, LENDING};
+use crate::cpu::without_interrupts;
+use crate::ipc::Object;
+use crate::lending::Refused;
+use crate::memory_object::{self, MemoryObject};
+use crate::process::Process;
+
+/// What the console found to draw on, as memory that can be lent or why it cannot be.
+static DISPLAY: SetOnce<Result<DisplayMemory, NoDisplay>> = SetOnce::new();
+/// The loan that may be mapped, or 0.
+static OPEN: AtomicU64 = AtomicU64::new(0);
+/// The loans made so far: each one's number is this count with it.
+static LOANS: AtomicU64 = AtomicU64::new(0);
+/// Who the display is lent to.
+static HOLDER: SpinLock<Option<Holder>> = SpinLock::new(None);
+/// Who it was last lent to, while a processor may still reach it through that process's space.
+static STRANDED: SpinLock<Option<Stranded>> = SpinLock::new(None);
+/// Whether [`STRANDED`] holds one, or held one that is being asked about: what the reaper reads.
+static WAITING: AtomicBool = AtomicBool::new(false);
+/// The display's boot proof failed ([`withhold`]).
+static WITHHELD: AtomicBool = AtomicBool::new(false);
+
+/// The process that has the display. Its address space is held besides it, so that a mapping of the
+/// display can be taken out of it also once the process has ended.
+struct Holder {
+    loan: Loan,
+    process: ObjectRef<Process>,
+    space: ObjectRef<UserSpace>,
+}
+
+/// The address space the display was taken out of while a processor did not answer.
+struct Stranded {
+    process: u64,
+    space: ObjectRef<UserSpace>,
+    unreached: Unreached,
+}
+
+/// 32-bit words cleared at a time, between two chances to take an interrupt: what the console writes
+/// in one section.
+const PIECE: usize = 256;
+
+/// One loan of the display. Its number is never used again in a boot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Loan(u64);
+
+impl Loan {
+    /// Whether it may be mapped: it was made and has not been taken back.
+    pub(crate) fn is_open(self) -> bool {
+        OPEN.load(Ordering::Acquire) == self.0
+    }
+
+    /// Closes it. Of any number of callers at once, one succeeds, and that one gives the screen
+    /// back to the console.
+    fn close(self) -> bool {
+        OPEN.compare_exchange(self.0, 0, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+}
+
+/// Why the display was not lent. Nothing is left changed, but for [`NotLent::Drawing`], as it says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NotLent {
+    /// The console has no screen: no framebuffer, or not one it can use.
+    NoScreen,
+    /// The framebuffer is not one that can be lent (ADR-0021 G1 (d), G3).
+    NotSupported(NoDisplay),
+    /// Another process holds it or may still reach it, or the console keeps it.
+    Refused(Refused),
+    /// The console was still drawing after [`PATIENCE_SECONDS`]. It goes on where it was; what was
+    /// printed meanwhile is on the UART alone.
+    Drawing,
+    /// The process has no room for the handle, or the kernel no memory for the object.
+    Failed(Error),
+}
+
+impl fmt::Display for NotLent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoScreen => f.write_str("not supported: the console has no screen"),
+            Self::NotSupported(why) => write!(f, "not supported: {why:?}"),
+            Self::Refused(Refused::Out) => f.write_str("refused: it is lent already"),
+            Self::Refused(Refused::Kept) => f.write_str("refused: the console keeps it"),
+            Self::Refused(Refused::Stranded) => {
+                f.write_str("refused: a processor may still reach it")
+            }
+            Self::Refused(Refused::NoScreen) => f.write_str("refused: the console gave it up"),
+            Self::Drawing => f.write_str("refused: the console was still drawing"),
+            Self::Failed(e) => write!(f, "failed: {e:?}"),
+        }
+    }
+}
+
+/// How long a lender waits for the console to stop drawing: as long as a shootdown waits for a
+/// processor. A section is tens of microseconds, so only a processor that stopped inside one is
+/// ever this late.
+const PATIENCE_SECONDS: u64 = 1;
+
+/// The console has found a framebuffer it can use, and takes what of it can be lent. Called once, by
+/// the boot processor.
+pub(crate) fn found(framebuffer: &Framebuffer, regions: &[MemoryRegion]) {
+    let _ = DISPLAY.set(origin_frame::display::take(framebuffer, regions));
+}
+
+/// The display's memory, if there is one to lend.
+pub(crate) fn memory() -> Result<&'static DisplayMemory, NotLent> {
+    match DISPLAY.get() {
+        None => Err(NotLent::NoScreen),
+        Some(Err(why)) => Err(NotLent::NotSupported(*why)),
+        Some(Ok(memory)) => Ok(memory),
+    }
+}
+
+/// Lends the display to `process`: a handle in its table, with the `map` right alone (ADR-0021 G1
+/// (c)). In this order, so that the holder reads nothing anyone left behind (G1 (a)) and nobody else
+/// draws: the screen leaves the console; the console's last section ends; every byte is cleared; the
+/// loan opens; the handle is made. `out` is the caller's console, which says how it may wait.
+///
+/// # Errors
+///
+/// [`NotLent`].
+pub(crate) fn lend_display(process: &ObjectRef<Process>, out: &Console) -> Result<Handle, NotLent> {
+    let memory = memory()?;
+    retry();
+    // A process that has ended has none.
+    let space = process
+        .memory()
+        .ok_or(NotLent::Failed(Error::InvalidArgs))?;
+    let loan = Loan(LOANS.fetch_add(1, Ordering::AcqRel) + 1);
+    // Before anything changes: what can fail for want of memory.
+    let object = ObjectRef::try_new(MemoryObject::display(memory, loan))
+        .map_err(|_| NotLent::Failed(Error::NoMemory))?;
+    LENDING.lend().map_err(NotLent::Refused)?;
+    if !out.leave_screen(crate::time::tsc_hz().saturating_mul(PATIENCE_SECONDS)) {
+        LENDING.give_up();
+        return Err(NotLent::Drawing);
+    }
+    for first in (0..memory.words()).step_by(PIECE) {
+        memory.clear(first, PIECE);
+        out.pause();
+    }
+    if !LENDING.lent() {
+        // A report that ends the kernel took the screen: this processor is being stopped.
+        return Err(NotLent::Refused(Refused::Kept));
+    }
+    let holder = Holder {
+        loan,
+        process: process.clone(),
+        space,
+    };
+    without_interrupts(|| *HOLDER.lock() = Some(holder));
+    OPEN.store(loan.0, Ordering::Release);
+    // A process that has ended, or is ending, takes no handle: its table was closed. If it takes
+    // this one, its table was open after the loan was, so its end finds the loan ([`ended`]).
+    process
+        .grant(Object::Memory(object), rights::MAP)
+        .map_err(|e| {
+            take_back(loan, "could not be given the handle");
+            NotLent::Failed(e)
+        })
+}
+
+/// The process closed a handle to `object`: if that was its display handle, the screen goes back.
+pub(crate) fn closed(loan: Loan) {
+    take_back(loan, "closed its handle");
+}
+
+/// Process `id` has ended, its last thread reaped: if it held the display, the screen goes back.
+/// Called before `TERMINATED` is raised, so whoever sees that sees the display free.
+pub(crate) fn ended(id: u64) {
+    if OPEN.load(Ordering::Acquire) == 0 {
+        return;
+    }
+    if let Some((loan, holder)) = held()
+        && holder == id
+    {
+        take_back(loan, "ended");
+    }
+}
+
+/// The kernel takes the display back from whoever holds it: the holder goes on, and its next touch
+/// of the screen faults. `false` if nobody held it.
+pub(crate) fn recall() -> bool {
+    held().is_some_and(|(loan, _)| take_back(loan, "was told to give it back"))
+}
+
+/// The loan that is open, if one is, and its holder.
+fn held() -> Option<(Loan, u64)> {
+    without_interrupts(|| HOLDER.lock().as_ref().map(|h| (h.loan, h.process.id())))
+}
+
+/// Takes the display back from `loan`'s holder, who `did` something. `false` if it is not out on
+/// this loan, or another caller is taking it back.
+fn take_back(loan: Loan, did: &str) -> bool {
+    if !loan.close() {
+        return false;
+    }
+    // Only this caller comes here for this loan, and no other is made before it is done. The step is
+    // refused only once a report that ends the kernel has the screen.
+    let _ = LENDING.take_back();
+    let Some(holder) = without_interrupts(|| HOLDER.lock().take()) else {
+        return false;
+    };
+    let process = holder.process.id();
+    let gone = memory().map_or(Ok(()), |memory| {
+        memory_object::seize(&holder.process, &holder.space, loan, memory)
+    });
+    match gone {
+        Ok(()) => give_back(format_args!("process {process} {did}; {SCREEN_AGAIN}")),
+        Err(unreached) => {
+            let _ = LENDING.strand();
+            // Said before anybody can ask again and say that it is over.
+            say(format_args!(
+                "process {process} {did}, but CPU {} did not answer and may still reach the screen: nobody has it until none can",
+                unreached.cpu()
+            ));
+            strand(Stranded {
+                process,
+                space: holder.space,
+                unreached,
+            });
+        }
+    }
+    true
+}
+
+/// How the line ends that begins a screen of the console's: xtask compares the screen from there.
+const SCREEN_AGAIN: &str = "the console has the screen again";
+
+/// The console has the screen again, with `line` the first on it, and keeps it if the boot proof
+/// failed.
+fn give_back(line: fmt::Arguments<'_>) {
+    crate::sched::here_console().take_screen(
+        WITHHELD.load(Ordering::Acquire),
+        format_args!("{LINE}{line}"),
+    );
+}
+
+/// How every line of this module's begins.
+const LINE: &str = "origin-kernel: display: ";
+
+/// A line that is on the screen only if the console has it.
+fn say(line: fmt::Arguments<'_>) {
+    use fmt::Write as _;
+    let _ = writeln!(crate::sched::here_console(), "{LINE}{line}");
+}
+
+/// Keeps `stranded` to be asked about again.
+fn strand(stranded: Stranded) {
+    without_interrupts(|| *STRANDED.lock() = Some(stranded));
+    WAITING.store(true, Ordering::Release);
+}
+
+/// If a processor may still reach the display through its last holder's space, asks whether that has
+/// passed, and if so gives the screen to the console. Called wherever threads are reaped, which every
+/// processor's idle flow does, so it costs one read while there is nothing to ask. It never waits for
+/// the processor it waits on: it asks only once that one has answered something since, or has left the
+/// space (`UserSpace::ask_again`). Nobody else asks meanwhile.
+pub(crate) fn retry() {
+    if !WAITING.load(Ordering::Relaxed) {
+        return;
+    }
+    let Some(stranded) = without_interrupts(|| STRANDED.lock().take()) else {
+        return;
+    };
+    match stranded.space.ask_again(stranded.unreached) {
+        Ok(()) => {
+            WAITING.store(false, Ordering::Release);
+            give_back(format_args!(
+                "no processor can reach it through process {}'s space any more; {SCREEN_AGAIN}",
+                stranded.process
+            ));
+        }
+        Err(unreached) => strand(Stranded {
+            unreached,
+            ..stranded
+        }),
+    }
+}
+
+/// The display's boot proof failed: it is lent to nobody in this boot (ADR-0013 R2).
+pub(crate) fn withhold() {
+    // First, so that whoever is taking it back still, or asks again later, keeps it for the console.
+    WITHHELD.store(true, Ordering::Release);
+    let _ = recall();
+    let _ = LENDING.keep();
+}

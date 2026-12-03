@@ -74,6 +74,7 @@ use core::fmt;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::fbconsole::{Backlog, Cursor, PixelSink, Screen, ScreenError};
+use crate::lending::{Lending, State};
 use crate::paging::layout;
 use crate::serial::{
     DIVISOR, EarlyLog, LCR_8N1, LineSettings, LineSetup, Pumped, Register, TX_FIFO_BYTES, TxQueue,
@@ -85,6 +86,7 @@ use origin_frame::addr::PhysAddr;
 use origin_frame::mmio::MmioRegion;
 use origin_frame::once::SetOnce;
 use origin_frame::port::PortRange;
+use origin_frame::stop::{Claim, Stopped};
 use origin_frame::sync::SpinLock;
 
 use crate::COM1_BASE;
@@ -213,14 +215,17 @@ impl PixelSink for Counted {
 }
 
 /// The framebuffer console, once [`attach_framebuffer`] has run (set once; the kernel's own
-/// page tables may then force [`withdraw_framebuffer`]).
+/// page tables may then force [`withdraw_framebuffer`], and the kernel may lend it).
 static SCREEN: SetOnce<(Screen, FramebufferMemory)> = SetOnce::new();
-/// The screen was withdrawn: the kernel's tables could not map the framebuffer.
-static SCREEN_WITHDRAWN: AtomicBool = AtomicBool::new(false);
+/// Who has the screen: the console, or the process the kernel lent the display to
+/// ([`crate::display`], which makes every step but the console's own). Read in the section that
+/// draws, so once it says another has it and the lender has held the console's lock once, no line
+/// is being drawn ([`Console::leave_screen`]).
+pub(crate) static LENDING: Lending = Lending::new();
 
-/// The screen, unless it is unset or was withdrawn.
+/// The screen, unless it is unset, was withdrawn or is not the console's now.
 fn screen() -> Option<(Screen, FramebufferMemory)> {
-    if SCREEN_WITHDRAWN.load(Ordering::Acquire) {
+    if !LENDING.state().console_draws() {
         return None;
     }
     SCREEN.get().copied()
@@ -449,6 +454,33 @@ impl Sinks {
             uart,
             loader,
             screen,
+        }
+    }
+
+    /// The console has the screen again, from the process it was lent to, and keeps it if `kept`:
+    /// starts it again from its top-left cell, and hands `bytes`, the line that says so, over, in one
+    /// section. So that line is the first on the new screen, whoever else prints. If a report that
+    /// ends the kernel took the screen meanwhile, the line alone goes out.
+    fn take_screen(&mut self, bytes: &[u8], may_wait: bool, kept: bool) -> Sent {
+        if may_wait && !self.every_uart_has_room(bytes.len()) {
+            return Sent::NoRoom;
+        }
+        if LENDING.back(kept) {
+            self.restart_screen();
+        }
+        self.send(bytes, may_wait)
+    }
+
+    /// Starts the screen again: what it showed is gone, so what its owner must not miss is said
+    /// again: that the UART stopped, if it did.
+    fn restart_screen(&mut self) {
+        if let Some((screen, _)) = SCREEN.get() {
+            self.backlog.restart(screen, &CURSOR);
+            if !self.uart_alive
+                && let Some(end) = self.backlog.push(UART_STOPPED)
+            {
+                self.stop_notice = end;
+            }
         }
     }
 
@@ -766,9 +798,19 @@ fn pause(flow: Flow) {
 /// `between` runs after each section but the last, with interrupts as the caller has them:
 /// for [`prove`].
 fn send_and_draw(bytes: &[u8], flow: Flow, between: &mut dyn FnMut(Sink, u32)) {
+    hand_over(bytes, flow, between, None);
+}
+
+/// [`send_and_draw`], and with `back` the screen is the console's again first, and stays its if `back`
+/// says so ([`Sinks::take_screen`]).
+fn hand_over(bytes: &[u8], flow: Flow, between: &mut dyn FnMut(Sink, u32), back: Option<bool>) {
     let (uart, loader, screen) = loop {
         let sent = with_sinks(flow, |sinks| {
-            let sent = sinks.send(bytes, flow != Flow::NoWaiting);
+            let may_wait = flow != Flow::NoWaiting;
+            let sent = match back {
+                None => sinks.send(bytes, may_wait),
+                Some(kept) => sinks.take_screen(bytes, may_wait, kept),
+            };
             match sent {
                 Sent::NoRoom => sinks.make_room(bytes.len()),
                 // What it can do for its line without waiting: it has interrupts off anyway.
@@ -867,6 +909,38 @@ fn send_report(bytes: &[u8]) -> Option<()> {
     Some(())
 }
 
+/// Stops the other processors for a report that ends the kernel, and then takes the screen for good,
+/// whoever has it ([`Lending::seize`]), starting it again if that was not the console: what became of
+/// the processors, and whether the screen was another's. The caller keeps interrupts off from here on.
+///
+/// The processors are stopped with the console's lock held, if it can be had, so that none of them
+/// stops while holding it: the report then goes through the queues, behind what was printed before it,
+/// and not round a lock that is never let go. The screen is taken after that, when nobody is left to
+/// lend it, draw on it or take it back.
+pub(crate) fn stop_for_report(claim: Claim<'_>) -> (Option<Stopped>, bool) {
+    let mut claim = Some(claim);
+    let mut stop = || {
+        let stopped = claim.take().and_then(Claim::stop_others);
+        (stopped, LENDING.seize().is_some_and(State::away))
+    };
+    urgent_section(|sinks| {
+        let (stopped, taken) = stop();
+        if taken {
+            sinks.restart_screen();
+        }
+        (stopped, taken)
+    })
+    .unwrap_or_else(|| {
+        // The holder is stuck, as in `send_urgent`: the screen is painted without the lock, and so
+        // is the report.
+        let (stopped, taken) = stop();
+        if taken && let Some(&(screen, mut memory)) = SCREEN.get() {
+            screen.clear(&CURSOR, &mut memory);
+        }
+        (stopped, taken)
+    })
+}
+
 /// An exception or panic report: on the UART first and then, whatever it takes, on the screen,
 /// after everything queued before it. See the module documentation.
 fn send_urgent(bytes: &[u8]) {
@@ -946,6 +1020,8 @@ pub(crate) fn attach_framebuffer(out: &mut Console, info: &BootInfo, regions: &[
         Ok((screen, mut memory)) => {
             let _ = SCREEN.set((screen, memory));
             screen.clear(&CURSOR, &mut memory);
+            // The same pages as what the kernel may lend, if they can be (ADR-0021 G1 (d), G3).
+            crate::display::found(&framebuffer, regions);
             crumb!(b"8\r\n");
             let _ = writeln!(
                 out,
@@ -982,7 +1058,7 @@ pub(crate) fn withdraw_framebuffer(out: &mut Console) {
         out,
         "origin-kernel: console: the kernel's page tables cannot map the framebuffer; output goes to the UART only"
     );
-    SCREEN_WITHDRAWN.store(true, Ordering::Release);
+    LENDING.withdraw();
 }
 
 /// Whether the console draws on the framebuffer.
@@ -1519,6 +1595,51 @@ impl Console {
         }
     }
 
+    /// After the screen has been given away ([`LENDING`]): waits until no section is drawing, at
+    /// most `patience` TSC ticks, and forgets what the screen had not shown. `false` if the console's
+    /// lock could not be had in that time, so a line may still be being drawn. One section of at
+    /// most [`SECTION_PIXELS`] pixels is all there can be to wait for, behind the writers that want
+    /// the lock too.
+    pub(crate) fn leave_screen(&self, patience: u64) -> bool {
+        let start = crate::cpu::rdtsc();
+        loop {
+            let left = crate::cpu::without_interrupts(|| {
+                let mut guard = SINKS.try_lock()?;
+                if let Some(sinks) = guard.as_mut() {
+                    sinks.backlog.clear();
+                }
+                Some(())
+            });
+            if left.is_some() {
+                return true;
+            }
+            if crate::cpu::rdtsc().wrapping_sub(start) >= patience {
+                return false;
+            }
+            self.pause();
+        }
+    }
+
+    /// Between two pieces of a long piece of work on the screen's memory: takes whatever interrupts
+    /// were waiting, as between two sections of a line.
+    pub(crate) fn pause(&self) {
+        pause(self.flow());
+    }
+
+    /// The console has the screen again, keeps it if `kept`, and `line`, at most [`LINE`] bytes with its
+    /// end, is the first on it ([`Sinks::take_screen`]).
+    pub(crate) fn take_screen(&mut self, kept: bool, line: fmt::Arguments<'_>) {
+        self.flush();
+        let _ = fmt::Write::write_fmt(self, line);
+        if let Some(slot) = self.line.get_mut(self.len) {
+            *slot = b'\n';
+            self.len += 1;
+        }
+        let bytes = self.line.get(..self.len).unwrap_or(&[]);
+        hand_over(bytes, self.flow(), &mut |_, _| {}, Some(kept));
+        self.len = 0;
+    }
+
     /// Sends the buffered bytes, if any.
     fn flush(&mut self) {
         self.flush_with(&mut |_, _| {});
@@ -1601,6 +1722,11 @@ pub(crate) fn report_exception(r: &origin_frame::trap::ExceptionReport<'_>) {
     use crate::descriptors::exception_name;
     use crate::phys::told;
     use core::fmt::Write as _;
+    // Every exception that comes here but a breakpoint is one the kernel cannot recover from: this is
+    // its last report.
+    if r.vector != 3 {
+        crate::last_report::begin();
+    }
     let mut com1 = Console::urgent();
     let _ = writeln!(
         com1,

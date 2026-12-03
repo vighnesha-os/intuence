@@ -316,6 +316,9 @@ pub enum Refused {
     Tables,
     /// No free frame for a page table, or no kernel memory for the space's records.
     Memory,
+    /// The display was taken back from this process ([`Kind::Display`]; ADR-0021 G1 (b)): the
+    /// handle maps nothing any more.
+    Withheld,
     /// Anything else: addresses the space cannot map, or a frame that would be writable and
     /// executable. `check` and this version's mappings rule both out.
     Other,
@@ -330,6 +333,7 @@ impl Refused {
             Self::Mapped => None,
             Self::Tables => Some(Error::Limit),
             Self::Memory => Some(Error::NoMemory),
+            Self::Withheld => Some(Error::AccessDenied),
             Self::Other => Some(Error::InvalidArgs),
         }
     }
@@ -568,6 +572,30 @@ impl<T> Mappings<T> {
     pub fn remove(&mut self, base: u64) -> Option<T> {
         let at = self.records.iter().position(|r| r.base == base)?;
         Some(self.records.swap_remove(at).object)
+    }
+
+    /// Whether a mapping, made or being made, is of an object `wanted` picks.
+    pub fn any(&self, wanted: impl Fn(&T) -> bool) -> bool {
+        self.records.iter().any(|r| wanted(&r.object))
+    }
+
+    /// The object of the mapping at `base`.
+    pub fn object(&self, base: u64) -> Option<&T> {
+        self.records
+            .iter()
+            .find(|r| r.base == base)
+            .map(|r| &r.object)
+    }
+
+    /// The mapping whose object `wanted` picks, for one that takes the object away from the process
+    /// whatever the process is doing with it: its first address, and whether it was taken for the
+    /// change, as [`begin`](Self::begin) takes it. If it was not, another call is making or changing
+    /// it at this moment, its record is that call's to remove, and the place may be another mapping's
+    /// as soon as it has.
+    pub fn seize(&mut self, wanted: impl Fn(&T) -> bool) -> Option<(u64, bool)> {
+        let r = self.records.iter_mut().find(|r| wanted(&r.object))?;
+        let taken = !core::mem::replace(&mut r.busy, true);
+        Some((r.base, taken))
     }
 
     /// What the mapping at `base` allows, and whether it is changing.
@@ -871,6 +899,11 @@ mod tests {
         );
         assert_eq!(Refused::Other.status(), Some(Error::InvalidArgs));
         assert_eq!(
+            Refused::Withheld.status(),
+            Some(Error::AccessDenied),
+            "the display was taken back: no other place would do"
+        );
+        assert_eq!(
             Refused::Mapped.status(),
             None,
             "the place is taken: its map says what that means"
@@ -1121,6 +1154,37 @@ mod tests {
             m.reserve(a, 1, Allow::Read, 4),
             Err((Error::InvalidArgs, 4))
         );
+    }
+
+    /// Whoever takes an object away finds its mapping whatever state it is in, and is told whose the
+    /// record is to remove.
+    #[test]
+    fn a_seized_mapping_is_the_taker_s_unless_another_call_has_it() {
+        let mut m: Mappings<u32> = Mappings::new(3);
+        let a = 0x0000_2000_0000_0000;
+        let b = a + 16 * PAGE;
+        assert_eq!(m.reserve(a, 2, Allow::ReadWrite, 1), Ok(()));
+        m.made(a);
+        assert_eq!(m.reserve(b, 3, Allow::ReadWrite, 2), Ok(()));
+        assert!(m.any(|&o| o == 2) && !m.any(|&o| o == 9));
+        assert_eq!((m.object(a), m.object(b)), (Some(&1), Some(&2)));
+        assert_eq!(m.object(a + PAGE), None, "by its first address alone");
+
+        // Being made, and then being changed: the record is the other call's.
+        assert_eq!(m.seize(|&o| o == 2), Some((b, false)));
+        assert_eq!(m.get(b), Some((3, Allow::ReadWrite, true)), "as it was");
+        m.made(b);
+        assert_eq!(m.begin(b, 3), Ok(Allow::ReadWrite));
+        assert_eq!(m.seize(|&o| o == 2), Some((b, false)));
+        m.end(b, Allow::ReadWrite);
+
+        // Nobody's: the taker has it, and no other call can change it or take it too.
+        assert_eq!(m.seize(|&o| o == 2), Some((b, true)));
+        assert_eq!(m.begin(b, 3), Err(Error::ShouldWait));
+        assert_eq!(m.seize(|&o| o == 2), Some((b, false)));
+        assert_eq!(m.remove(b), Some(2));
+        assert_eq!(m.seize(|&o| o == 2), None);
+        assert_eq!(m.get(a), Some((2, Allow::ReadWrite, false)), "untouched");
     }
 
     #[test]

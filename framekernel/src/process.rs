@@ -970,8 +970,7 @@ impl Process {
             self.close_out(ending);
         }
         if done {
-            self.release_unmapped();
-            self.termination.raise();
+            self.released();
         }
     }
 
@@ -1037,6 +1036,8 @@ impl Process {
         // The bindings it made are cancelled before its handles close (F11).
         ipc::close_table(table, self.id);
         ipc::reap_closed();
+        // It has no thread to be reaped, so a display it was lent goes back here.
+        crate::display::ended(self.id);
     }
 
     /// A thread of this process has been reaped, and its reference to the address space is
@@ -1048,9 +1049,16 @@ impl Process {
             life.ended && life.unreaped == 0
         });
         if done {
-            self.release_unmapped();
-            self.termination.raise();
+            self.released();
         }
+    }
+
+    /// Everything the process held has been given back, or is here: the display, if it held it
+    /// (ADR-0021 G1 (b)), then the objects it had mapped, then `TERMINATED`.
+    fn released(&self) {
+        crate::display::ended(self.id);
+        self.release_unmapped();
+        self.termination.raise();
     }
 
     /// The last thread has been reaped, and with it the last reference to the address space a
