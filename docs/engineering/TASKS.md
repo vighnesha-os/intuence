@@ -11771,6 +11771,18 @@ By the CTO session, at the Founder session's request. **The sweep above read the
 
 **What the logs cannot show:** what the AI model learned in training; work in another tool, such as Codex, which wrote the public index, and whose own logs were not searched; and anything done outside the development Mac.
 
+#### Checks 7 and 8 made (2026-12-03)
+
+By the CTO session, after the owner's "Yes, compare all" in the Founder session (owner item 458). **No copied code was found in either check.** Report, with the controls and the limits: `docs/engineering/SIMILARITY_QEMU_REST_AND_ASTERINAS_2026-12-03.md`. It is not signed yet, and no person has repeated the comparison.
+
+- **Check 8, the 17 QEMU files:** no shared run of eight code words. The twelve shared names are ordinary words of the field, such as `device_id`, or a standard's. None of the lines that the AMD agent's note quotes is in the public repository or its history.
+- **Check 7, Asterinas's framework, in two versions:** the shared runs of code are the forms that Rust asks for. Two design choices agree, and the report lists them with three smaller ones. The closest is how a request to flush the TLB is packed into one 64-bit word, with a limit of 32 pages (`origin-sync`'s `shootdown.rs`, 2026-11-09). The writing session's log shows no other kernel's source. What the AI model knew from training cannot be told. **No change to the code is proposed.**
+- **What the aids missed:** that closest agreement was found by reading, not by an aid. A shared idea written in other code is what this method finds least well.
+- **The records are corrected once,** in `AUTHORSHIP_FACTS_2026-12-01.md`, "Corrections from the session logs, 2026-12-03": 36 QEMU files opened and not 18, and the header `intel_iommu_internal.h` not shown as opened. The signed reports are left as they were signed. `docs/AUTHORSHIP.md` has the old figures until the owner signs a corrected text.
+- **The 478 files were deleted** on 2026-12-03 at 04:39 UTC. The report keeps their hashes.
+- **Asterinas's source was read by the CTO session only.** Its log holds the parts it printed, so **no session that writes project code opens that log.**
+- **Still open:** the owner's signature on the seventh report and on the corrected statement; the provenance rows' edit, after batch 15; and the sentence about INIT in ADR-0008.
+
 ### 211. The working lessons and the sessions' rules, in the repository (owner items 414, 438 and 442)
 
 Built by lane B on `claude/b16-lane-b-t211`, cut from `main` at `742b3759`, on 2026-12-03. The coordinating session gave the contract that day: the roles of item 438 and the rules of item 442, by duties and never by session identifiers; the lessons item 414 names, taken from the records on `main` and not from private notes, each with its reason and where it was learned; the rule for changes under `.github/`; short enough to read at the start of a session; and a pointer from `AGENTS.md` if its own rules allow that edit. Documents only.
