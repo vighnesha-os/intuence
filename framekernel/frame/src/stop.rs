@@ -264,8 +264,8 @@ mod machine {
     static CLAIMED: AtomicUsize = AtomicUsize::new(NOBODY);
     /// The report of the processor that has it failed, and it was told.
     static TOLD: AtomicBool = AtomicBool::new(false);
-    /// Every other processor was asked, and waited for.
-    static ASKED: AtomicBool = AtomicBool::new(false);
+    /// Every other processor was asked, and the wait for them has ended.
+    static ENDED: AtomicBool = AtomicBool::new(false);
 
     struct Nmis<'a>(NmiSender<'a>);
 
@@ -304,9 +304,9 @@ mod machine {
     /// The report of the processor that has the claim failed in its turn. It may say so, and halts.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub struct ReportFailed {
-        /// [`stop_others`](Claim::stop_others) had ended. If not, it failed in there, and some processors
-        /// may not have been asked to stop.
-        pub others_asked: bool,
+        /// [`stop_others`](Claim::stop_others) had ended. If not, it failed in there: some processors may
+        /// not have been asked to stop, or it was still waiting for them.
+        pub stop_ended: bool,
     }
 
     /// Takes the boot's one claim for this processor. From any context; `here` keeps the caller on
@@ -318,7 +318,8 @@ mod machine {
     /// # Errors
     ///
     /// [`ReportFailed`], once in a boot: this processor has the claim already. The next time it halts
-    /// here, so a caller that fails again in saying so goes no further.
+    /// here, so a caller that fails again in saying so goes no further. One with no index of its own cannot be
+    /// told from another, so its second failure halts here at once, as another processor's does.
     pub fn claim(here: crate::trap::Here<'_>) -> Result<Claim<'_>, ReportFailed> {
         // By the APIC's ID, not through GS. Without an index of its own it would stop itself.
         let me = NmiSender::here(here).and_then(|sender| {
@@ -331,7 +332,7 @@ mod machine {
             Attempt::Got => return Ok(Claim(me)),
             Attempt::Again if !TOLD.swap(true, Ordering::SeqCst) => {
                 return Err(ReportFailed {
-                    others_asked: ASKED.load(Ordering::SeqCst),
+                    stop_ended: ENDED.load(Ordering::SeqCst),
                 });
             }
             Attempt::Again => {}
@@ -398,7 +399,7 @@ mod machine {
             let (sender, me) = self.0?;
             let patience = super::patience(crate::monotonic::tsc_hz());
             let stopped = super::ask(&Nmis(sender), me, patience);
-            ASKED.store(true, Ordering::SeqCst);
+            ENDED.store(true, Ordering::SeqCst);
             Some(stopped)
         }
     }

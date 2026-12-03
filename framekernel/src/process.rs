@@ -23,8 +23,11 @@
 //!   once nothing can reach them (the independent review of task S4-3, finding B2).
 //! - Only then is `TERMINATED` raised (P11's order: handles, memory, signal): whoever sees it
 //!   knows the process's handles have closed, that neither it nor any of its threads holds
-//!   the address space any more, and that what its mappings held has been given back. A thread is counted before it takes its reference, so one being
-//!   started cannot keep the space past `TERMINATED`. A kernel helper that took a reference of
+//!   the address space any more, and that what its mappings held has been given back. A thread is counted
+//!   before it takes its reference, so one being started cannot keep the space past `TERMINATED`. The
+//!   kernel itself can keep the space past it, in two ways. If the process had the display, the way back
+//!   has a reference of its own, until no processor can reach the screen through the space
+//!   (`crate::display`). And a kernel helper that took a reference of
 //!   its own through [`Process::memory`] (`root`, `write_frame`, `frame_of`, `translate`, and the
 //!   boot proof that reads a process's memory after it has ended) keeps the space until it lets
 //!   go. The scheduler reaps a thread once its processor has left it: on a processor kept busy

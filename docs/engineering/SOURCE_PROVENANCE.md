@@ -7622,6 +7622,6 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **Dependencies:** none added.
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`).
 - **Firmware and data:** none.
-- **Test evidence:** the boot proof "display" in every kernel boot of `check`, `boot-test` and `boot-matrix`, and the seven boots of `cargo xtask boot-panic`, at `4b9d3ca5`; host tests in `stop.rs`, `lending.rs`, `layout.rs`, `mapping.rs` and `shootdown.rs`; one new Kani harness with three controls; and C239-1 to C239-23 in ADR-0013. The figures are in the task's entry. Under emulation only.
-- **Review:** one AI reviewer independent of the author, twice, `docs/engineering/REVIEW_T239_2026-12-03.md`, each finding answered. The second answers, `628563e9`, and what the boots then changed (`5610dca6`, `5567e471` and `cf4a7bd8`) have had no reading by another reviewer. No person has reviewed it.
+- **Test evidence:** the boot proof "display" in every kernel boot of `check`, `boot-test` and `boot-matrix`, and the seven boots of `cargo xtask boot-panic`, at `4b9d3ca5`; host tests in `stop.rs`, `lending.rs`, `layout.rs`, `mapping.rs` and `shootdown.rs`; one new Kani harness with three controls; and C239-1 to C239-24 in ADR-0013. The figures are in the task's entry. Under emulation only.
+- **Review:** one AI reviewer independent of the author, twice, `docs/engineering/REVIEW_T239_2026-12-03.md`, each finding answered. Another AI reader read the second answers, `628563e9`, and what the boots then changed (`5610dca6`, `5567e471` and `cf4a7bd8`). The answers to that reading are the last commit of code. No person has reviewed it.
 - **Known limits:** in TASKS item 239's entry.

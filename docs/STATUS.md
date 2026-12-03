@@ -9,7 +9,7 @@
 
 ## A program can be lent the screen, and a panic stops every processor (TASKS items 239 and 242; 2026-12-03)
 
-On `claude/b16-lane-a-t239`, not landed. Under QEMU's software processor only. Two AI reviews, `docs/engineering/REVIEW_T239_2026-12-03.md`; no person has reviewed it.
+On `claude/b16-lane-a-t239`, not landed. Under QEMU's software processor only. Three AI readings, `docs/engineering/REVIEW_T239_2026-12-03.md`; no person has reviewed it.
 
 - **The screen.** The kernel can lend the firmware's framebuffer to one process at a time, cleared first, behind a handle that can only be mapped. It takes it back without the program's help, and the console goes on. Only the boot proof may lend it, until the compositor exists (ADR-0021). The first program that draws a picture is TASKS item 240.
 - **A panic** now stops every other processor before its report. That closes the limit this page stated from its finding on 2026-12-03: until then the others went on running threads and device work after a panic.

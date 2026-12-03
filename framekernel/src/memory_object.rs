@@ -199,8 +199,9 @@ const fn refused(e: ChangeError) -> Refused {
         ChangeError::Limit => Refused::Tables,
         ChangeError::Map(MapError::OutOfMemory) => Refused::Memory,
         ChangeError::Withheld => Refused::Withheld,
-        // Not reached in this version: the run's addresses were checked (`mapping::check`), no
-        // mapping of an object is executable, and entering a run waits for no processor.
+        // Not reached in this version: the run's addresses were checked (`mapping::check`), and no
+        // mapping of an object is executable. Entering a run can wait for processors, if a flush of the
+        // space is owed (`UserSpace::map_display`), but one that does not answer fails no map.
         _ => Refused::Other,
     }
 }
@@ -237,16 +238,18 @@ pub(crate) fn map(
     if let Some(loan) = object.loan()
         && !loan.is_open()
     {
-        // Taken back meanwhile, and the taker found this record busy: its pages are out of the
-        // tables, and its record is this call's to remove. The map had succeeded.
+        // Taken back meanwhile, and the taker found this record busy, or will find it gone: it is this
+        // call's to remove. The loan closes first, so the pages can still be on their way out of the
+        // tables. Nothing can be mapped over one until it is, and whoever takes them out needs no
+        // record (`UserSpace::take_display`). The map had succeeded.
         forget(target, loan);
     }
     Ok(base)
 }
 
 /// The change of `target`'s mapping at `base` was not made: it stays, and allows `allow`. Unless it is
-/// the display's, and the kernel took that back meanwhile: its pages are out of the tables, and the
-/// taker found its record busy and left it to this call ([`forget`]).
+/// the display's, and the kernel took that back meanwhile: its pages are out of the tables or on their way
+/// out, and its record is this call's to remove if the taker found it busy ([`forget`]).
 fn unchanged(target: &Process, base: u64, allow: Allow) {
     let loan = without_interrupts(|| {
         let mut mappings = target.mappings.lock();
@@ -260,8 +263,9 @@ fn unchanged(target: &Process, base: u64, allow: Allow) {
     }
 }
 
-/// Removes the record of the mapping `loan` gave, if there is one: its pages have gone from the tables,
-/// and `loan` is closed. Not if another call is making or changing it: that call then removes it.
+/// Removes the record of the mapping `loan` gave, if there is one. `loan` is closed: its pages have gone
+/// from the tables, or the kernel is taking them out. Not if another call is making or changing it: that
+/// call then removes it.
 pub(crate) fn forget(target: &Process, loan: Loan) {
     let object = without_interrupts(|| {
         let mut mappings = target.mappings.lock();

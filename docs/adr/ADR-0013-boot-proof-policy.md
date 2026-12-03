@@ -1288,6 +1288,7 @@ The gates at the same tip passed at their first run: all 48 kick lines placed ev
 | C239-21 | The boot processor does not count as running until another is up (`stop.rs`) | Host: `the_boot_processor_is_asked_by_one_it_is_starting`. Panic, 6: it stops the boot processor | Both failed. Host: that test. Panic: "0 other processors stopped", and 31 lines followed the report |
 | C239-22 | The display is taken out of a space while another change of that space goes on (`userspace.rs`) | Panic, 3: the space's turn is waited for | Failed: "while its address space was being changed: nobody had the screen: false" |
 | C239-23 | The last pages of the display stay mapped (`userspace.rs`) | Boot: no page is left mapped | Failed: "the console had the screen with no page of it left mapped: false" |
+| C239-24 | The end of one loan clears the word also when it names the next one (`lending.rs`, `Returning::end`). Added after the third reading, on that commit's code | Host: `a_late_end_leaves_the_next_loans_way_back` | Failed: `returning.is(2)` is false, so nobody would go on with the second loan. Made in an export of the third reading's answers, 11:01 UTC, after both Clippy runs on the plant |
 
 ## Alternatives
 
