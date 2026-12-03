@@ -2474,9 +2474,9 @@ TASKS item 224's checks compare the project's code with the reference files that
 
 | # | Question | Answer |
 |---|---|---|
-| 451, answered | (1) May the checking session download the 28 files listed in TASKS item 224's entry, 1,570,363 bytes in all? (2) Does the reserved-memory test crate need a new report? (3) Is a check against Asterinas's source wanted? | (1) **"Yes, allow the downloads"**, your answer in the CTO session. (2) **No**, decided by the Founder session under item 440: check 1 compares the same file again. (3) **Not asked yet** |
+| 451, answered | (1) May the checking session download the 28 files listed in TASKS item 224's entry, 1,570,363 bytes in all? (2) Does the reserved-memory test crate need a new report? (3) Is a check against Asterinas's source wanted? | (1) **"Yes, allow the downloads"**, your answer in the CTO session; and for two more files, **"Yes, allow them"**, your answer in the Founder session. (2) **No**, decided by the Founder session under item 440: check 1 compares the same file again. (3) **Not asked yet** |
 
-- **Part 1 covers those 28 files and no others.** They stay in a folder outside the repository, and are deleted after the last of checks 1 to 5. A file that is not on the list needs your word again.
+- **Part 1 covers those 28 files and, by your second answer the same day, two QEMU headers that check 1 turned out to need** (`hw/i386/intel_iommu_internal.h` and `include/hw/i386/intel_iommu.h`, 46,777 bytes together, on the same terms). It covers no others: any other file needs your word again. All 30 were kept outside the repository, and deleted the same day, after the last of checks 1 to 5.
 - **Part 3:** item 94 does not name that project, so reading its source would be an exception only you can make. It is put to you once, with its own list, when checks 1 to 5 are done.
-- **Read by:** the coordinating session found your answer in the CTO session's transcript.
+- **Read by:** the coordinating session found your first answer in the CTO session's transcript, and your second in the Founder session's.
 - **Where it is written:** this sheet, TASKS item 224's entry, and the requirements README's list of items without rows.

@@ -1220,13 +1220,22 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** the loader reads and verifies `FIRST.OSE` and lists its root in boot information 0.9; the kernel checks each entry's shape and builds the table once; `memory_map` allows `execute` only inside a listed object's executable range.
 
 246. **A4: `process_create` and `process_start`, behind `process.launch` (ADR-0005 K1 to K4; CL67). Numbered by the coordinating session on 2026-12-03; after TASKS item 244.**
-    - **What:** the calls in the interface language, the kernel and `origin.core`, with the start's check that the child alone holds its memory, and K9's controls for them.
+    - **What:** the calls in the interface language, the kernel and `origin.core`, with the start's check that the child alone holds its memory, and K9's controls for them. An unmap whose shootdown times out marks the object for good, in `withdraw` as well as in `unmap` (K4 (6)).
 
 247. **A5: the Loader Service, as a carried program (ONBF §8.3; ADR-0005 Amendment 13; ONBF errata EX1 and EX3). Numbered by the coordinating session on 2026-12-03; after TASKS items 245 and 246.**
     - **What:** ONBF §8.3's steps for one image. It carries no verifier and holds no `cit.grant`.
 
 248. **A6: the first signed `.ose` and its boot proof (exit test M6-2). Numbered by the coordinating session on 2026-12-03; after TASKS item 247.**
     - **What:** the program runs in ring 3. A bad signature, a changed page and an unlisted root are each refused, each planted and each seen by the proof. The signing key is a development key, and the proof's lines say so.
+
+249. **A boot proof's cleanup that failed once (ADR-0013; CLAUDE.md §72). Numbered by the coordinating session on 2026-12-03; lane B.**
+    - **Seen:** CI run 47005572473 on `main` at `44db5093`, in `boot-matrix` on QEMU's software processor with 2 processors. The affinity proof said that heap, frames and stacks had not come back 2 s after it ended; everything else in it was right. The same check passed in the 22 other boots of that job.
+    - **What:** the cause, from the code first. The proof prints its counts before and after, whichever way it goes. The check stays as strict as it is, and a planted leak must still fail it.
+
+250. **An AP that a lost INIT leaves running does no harm (ADR-0008 C7's correction). Numbered by the coordinating session on 2026-12-03; after TASKS item 242, and before the kernel starts more than one processor on a physical machine.**
+    - **Why:** neither vendor's manual promises that an INIT is kept while a processor is in SMM, so an AP that missed its handshake may not be parked.
+    - **What:** an AP uses start-up data only if it is its own, and stops by itself once the boot processor has given up on it; what it may still use is never given to another. A contract first, with the case planted: an AP whose INIT is left out, slowed past its handshake.
+    - **Where it is required:** `docs/ROADMAP.md`, "Before a first boot on a machine in scope", and `docs/hardware/FIRST_BOOT_CHECKLIST.md`.
 
 ## Waiting on the owner
 

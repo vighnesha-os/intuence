@@ -50,6 +50,14 @@ ADR-0003 K6 starts APs one at a time through one trampoline data page (stack, en
 
 *Residual risk:* INIT is not taken at once in every state. It is blocked in VMX root operation, which the kernel never enters, and held while the processor is in SMM until it leaves (Intel SDM Vol. 3C). An SMI lasting more than 10 ms on a timed-out AP could still let it read the rewritten page. Per-AP data would close that, together with parallel start-up.
 
+**Correction (2026-12-03; TASKS items 224 and 250).** The paragraph above says that INIT is "held" while a processor is in SMM. Neither vendor's manual says so, and the residual risk is wider than it states.
+- **Intel:** INIT operations are among what is "inhibited when the processor enters SMM" (SDM Volume 3, 325384-093, §34.5, page 34-10). No sentence found in the volume says that an inhibited INIT is kept and taken later.
+- **AMD:** the processor "does not recognize INIT while in SMM" (APM Volume 2, 24593 Rev. 3.46, §10.3.3, page 338). For an SMI or an NMI that arrives in SMM the same list says "latched". For INIT it does not.
+- **So an INIT that arrives in SMM must be taken as lost.** Any SMI that covers its arrival leaves the AP unparked, however short the SMI is, and not only one of more than 10 ms. The AP then goes on when it leaves SMM, and can read the next AP's start-up data, or run on after the trampoline's mapping is gone.
+- **The park drill cannot show this case.** It parks a processor that is running its counting loop.
+- **What it takes:** an AP that has missed its 200 ms handshake and is in SMM at the moment of the INIT. Nothing of this has been seen. QEMU is the only place where the kernel has started other processors.
+- **What is decided:** TASKS item 250 makes the failure path safe when the INIT is lost, with start-up data that belongs to one AP. It no longer waits for parallel start-up (Amendment 1, D8). It is done before the kernel starts more than one processor on a physical machine.
+
 ## Consequences
 
 - Reports name a processor as `CPU {index} (APIC ID {id})` where the ID matters: AP start-up, MSI-X targets, interrupt delivery. Elsewhere they give `CPU {index}`, which equals the APIC ID only on dense machines.
