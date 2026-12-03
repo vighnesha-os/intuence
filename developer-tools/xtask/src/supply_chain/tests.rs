@@ -1,37 +1,71 @@
 use super::*;
 
-// The lines below have the shapes cargo-deny 0.21.0's source writes (`src/cargo-deny/main.rs`,
-// `src/cargo-deny/stats.rs` and `src/diag/grapher.rs` at its tag, read 2026-12-03). They are
-// written by hand: the Mac has no cargo-deny. `accepted` is `help` in its source
-// (`src/licenses.rs`), and a note here, as `--allow=accepted` makes it.
+/// Lines cargo-deny 0.21.0 printed on CI (run 47010339560, the job `prints` of the control run,
+/// 2026-12-03): a log line, an accepted licence, a warning, each control's error, the error on a
+/// yanked crate, and the summaries of the two kinds of run over Loom's workspace. In the advisory's
+/// line, the advisory's own description and the notes made from it are cut to `(cut)`. Nothing
+/// else is changed.
+const PRINTED: &str = include_str!("cargo-deny-0.21.0.jsonl");
 
+/// The line of [`PRINTED`] with `code` about `krate`, a `name version`.
+fn printed(code: &str, krate: &str) -> &'static str {
+    let (name, version) = krate.split_once(' ').unwrap();
+    let start =
+        format!(r#""code":"{code}","graphs":[{{"Krate":{{"name":"{name}","version":"{version}"}}"#);
+    let mut found = PRINTED.lines().filter(|line| line.contains(&start));
+    let line = found
+        .next()
+        .unwrap_or_else(|| panic!("no {code} of {krate}"));
+    assert_eq!(found.next(), None, "two lines have {code} of {krate}");
+    line
+}
+
+/// `line` with `from`, which it must hold once, replaced by `to`.
+fn edited(line: &str, from: &str, to: &str) -> String {
+    assert_eq!(line.matches(from).count(), 1, "{from}: {line}");
+    line.replace(from, to)
+}
+
+/// The printed log line, with another level and message.
 fn log(level: &str, message: &str) -> String {
-    format!(
-        r#"{{"fields":{{"level":"{level}","message":"{message}","timestamp":"2026-12-03T00:00:00Z"}},"type":"log"}}"#
-    )
+    let line = PRINTED.lines().next().unwrap();
+    let line = edited(line, r#""level":"INFO""#, &format!(r#""level":"{level}""#));
+    edited(&line, "gathered 28 crates in 68ms", message)
 }
 
+/// The printed line of an accepted licence, with another severity, code and crate, and an
+/// advisory's id if one is given.
 fn diagnostic(severity: &str, code: &str, krate: (&str, &str), advisory: &str) -> String {
-    let advisory = if advisory.is_empty() {
-        String::new()
-    } else {
-        format!(
-            r#","advisory":{{"id":"{advisory}","package":"{}"}}"#,
-            krate.0
-        )
-    };
-    format!(
-        r#"{{"fields":{{"code":"{code}","graphs":[{{"Krate":{{"name":"{}","version":"{}"}},"parents":[{{"Krate":{{"name":"a-parent","version":"1.0.0"}}}}]}}],"message":"a message","severity":"{severity}"{advisory}}},"type":"diagnostic"}}"#,
-        krate.0, krate.1
-    )
+    let line = printed("accepted", "cc 1.10.0");
+    let mut line = edited(
+        line,
+        r#""code":"accepted","graphs":[{"Krate":{"name":"cc","version":"1.10.0"}"#,
+        &format!(
+            r#""code":"{code}","graphs":[{{"Krate":{{"name":"{}","version":"{}"}}"#,
+            krate.0, krate.1
+        ),
+    );
+    line = edited(
+        &line,
+        r#""severity":"note""#,
+        &format!(r#""severity":"{severity}""#),
+    );
+    if !advisory.is_empty() {
+        line = edited(
+            &line,
+            r#"{"fields":{"code""#,
+            &format!(r#"{{"fields":{{"advisory":{{"id":"{advisory}"}},"code""#),
+        );
+    }
+    line
 }
 
-/// A summary of `checks`, each with its count of errors.
+/// A summary of `checks`, each with its count of errors, in the printed form.
 fn summary(checks: &[(&str, u64)]) -> String {
     let fields: Vec<String> = checks
         .iter()
         .map(|(name, errors)| {
-            format!(r#""{name}":{{"errors":{errors},"warnings":0,"notes":0,"helps":0}}"#)
+            format!(r#""{name}":{{"errors":{errors},"helps":0,"notes":0,"warnings":0}}"#)
         })
         .collect();
     format!(r#"{{"fields":{{{}}},"type":"summary"}}"#, fields.join(","))
@@ -44,6 +78,59 @@ fn lines(lines: &[String]) -> String {
 }
 
 // ------------------------------------------------------------------ the judge
+
+/// What cargo-deny printed is read as it stands: its summaries of a run of each kind, the crate
+/// whose licence was accepted, and the yanked crate CI's first advisory run found.
+#[test]
+fn the_lines_cargo_deny_printed_are_read() {
+    let summaries: Vec<&str> = PRINTED
+        .lines()
+        .filter(|line| line.ends_with(r#""type":"summary"}"#))
+        .collect();
+    let [policy, advisories] = summaries[..] else {
+        panic!("{} summaries", summaries.len());
+    };
+    let accepted = printed("accepted", "cc 1.10.0");
+    let clean = [PRINTED.lines().next().unwrap(), accepted, policy].map(str::to_string);
+    let report = read_report(&lines(&clean), POLICY_CHECKS).unwrap();
+    assert_eq!(report.errors, []);
+    assert_eq!(report.accepted, BTreeSet::from(["cc 1.10.0".to_string()]));
+
+    let yanked = printed("yanked", "pin-project-lite 0.2.17");
+    let found = [accepted, yanked, advisories].map(str::to_string);
+    let report = read_report(&lines(&found), ADVISORY_CHECKS).unwrap();
+    assert_eq!(report.errors.len(), 1);
+    assert_eq!(
+        report.errors[0].shown(),
+        "yanked (pin-project-lite 0.2.17): detected yanked crate (try `cargo update -p \
+         pin-project-lite`)"
+    );
+    // The form this file's own summaries are written in is the printed one.
+    let zeroed = |line: &str| -> String {
+        line.chars()
+            .map(|c| if c.is_ascii_digit() { '0' } else { c })
+            .collect::<String>()
+            .replace("00", "0")
+    };
+    assert_eq!(zeroed(policy), summary(CLEAN));
+}
+
+/// The error each control's run printed on CI is the one that catches it.
+#[test]
+fn the_error_each_control_printed_catches_it() {
+    for control in CONTROLS {
+        let output = lines(&[
+            printed(control.code, control.krate).to_string(),
+            summary(&[(control.check.name(), 1)]),
+        ]);
+        assert_eq!(
+            missed(control, &read_report(&output, &[control.check])),
+            None,
+            "{}",
+            control.name
+        );
+    }
+}
 
 #[test]
 fn a_clean_run_is_read() {

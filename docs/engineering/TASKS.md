@@ -11560,15 +11560,23 @@ It found no way for a run that should fail to pass, no plant that leaks, and no 
 - **`deny.toml` and both workflows** parse, by Python's `tomllib` and Ruby's YAML reader.
 - **The crate itself,** read in memory and never saved: its SHA-256 is the pinned one, and its `Cargo.lock` holds 188 dependencies, all from crates.io with a checksum.
 - **Cargo's own graph of the fuzz workspace** holds all 30 packages of its lock. Loom's, for either host, holds no `aho-corasick`, `memchr` or `valuable`.
-- **The quick gates and `cargo xtask check`:** run on this entry's first commit, and added by the next.
+- **At `bb0e6121`** (01:16 to 01:34 UTC): the keeper's quick gates, `deny-gate`, and `cargo xtask check`, which passed in 1,063 s. After it came the tests on the printed lines, two texts of the report and these records. What ran on them is added by the next commit.
 
-**CI has not run it yet.** Until it has, what cargo-deny prints is known from its source alone, the tests' lines are written by hand from that, and no control has been seen to be caught. The branch needs a run before it lands: a control branch, pushed with the owner's or the Founder session's word.
+**Evidence from CI.** The branch `ci-control/t212`, at `9d4d797b`, pushed once by the coordinating session with the Founder session's word, and never merged. It holds both jobs as this branch has them, and two jobs of its own (2026-12-03, GitHub's `ubuntu-24.04` runners):
+- **Run 47010339560, every job passed:**
+  - **`supply-chain`:** the licences, sources and bans of all three locks pass, 33 of 33, 30 of 30 and 28 of 31 packages read, and K1 to K5 are each caught by the expected error. The job took 2 min 16 s, the build of cargo-deny included.
+  - **Three planted faults in `deny.toml`** each made the real check fail and name the crate, as the job asked: `generator` 0.8.11 taken out of the build scripts; `include-dev = false`, which left the licences of Loom's crates unread; and the NCSA exception for `libfuzzer-sys` taken out.
+  - **What cargo-deny prints** was kept. The host tests now hold its real lines (`supply_chain/cargo-deny-0.21.0.jsonl`) in place of the ones written by hand. Only the order of the fields had been wrong. No run stopped early on CI, so the `ERROR` log line is the printed log line with its level and message changed.
+- **Run 47010339713, the advisory check, failed, and it was right to.** K6 was caught, and cargo-deny could read Cargo 1.100.0's index. The failure is a real finding, below.
+
+**The first finding: `pin-project-lite` 0.2.17 in Loom's lock was yanked** from crates.io on 2026-12-02, with the versions beside it, the day 0.2.19 fixed what they share. Its macro accepts code that `pin-project` refuses, `project_replace` together with `PinnedDrop` among it, which can break the drop guarantee. RustSec had no advisory on it on 2026-12-03. Of the crates in Loom's lock that could write such code, `tracing` alone uses the macro with `PinnedDrop`, and none uses `project_replace`. The crate is host-only and never ships. Nothing was changed for it here: the coordinating session numbers the task (its ruling of 2026-12-03). Until that is done, the daily run is red, and so is the advisory run of the pull request that brings this.
 
 **Limits.**
 - **cargo-deny 0.21.0 is not the newest.** It was the newest release at least 14 days old when this was built (the ruling). Moving to 0.22.x, once one is that old, brings #928's fix.
 - **Three packages of Loom's lock are not checked by it,** as finding 2 says. They are pinned by checksum and were approved with the rest (`APPROVED_THIRD_PARTY`), and they are never built.
 - **cargo-deny's own 188 dependencies were not read crate by crate.** They are pinned through the one digest.
 - **A new procedural macro without a build script passes the ban on build-time code.** cargo-deny lists build scripts only. A new crate in Loom's lock is refused by `check`. In the fuzzers' lock it is seen only in the review of the change, until TASKS item 214.
-- **No control plants a yanked, unmaintained or unsound crate,** nor a duplicate or a wildcard.
+- **No control plants an unmaintained or unsound crate,** nor a duplicate or a wildcard. A yanked one was found for real.
+- **cargo-deny 0.21.0 lets a yank be ignored without an expiry.** An advisory's entry can carry one.
 - **A daily run that fails opens no issue** (item 421 (4)): someone has to look. GitHub runs a schedule on the default branch only, and stops it after 60 days without activity in a public repository.
 - **The later rename** renames `origin-sync`, `origin-fuzz` and `origin-fuzz-harness` in `deny.toml` and in the controls, with the crates.

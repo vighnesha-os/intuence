@@ -244,7 +244,7 @@ const CONTROLS: &[Control] = &[
     },
     Control {
         name: "K5",
-        what: "libfuzzer-sys left out of the crates that may run code while they are built",
+        what: "libfuzzer-sys left out of the crates that may have a build script",
         workspace: Workspace::Fuzz,
         plant: Plant::Policy {
             from: "    \"libfuzzer-sys@0.4.13\",\n",
@@ -778,7 +778,8 @@ fn check_workspace(
             problems.extend(left_out(workspace, &unread(&lock, &report)));
             let _ = write!(
                 detail,
-                "{} packages read, {} warnings",
+                "{} of {} packages read, {} warnings",
+                report.accepted.len(),
                 locked_packages(&lock).len(),
                 report.warnings.len()
             );
