@@ -167,23 +167,47 @@ pub mod ps2;
 pub mod quota;
 pub use origin_rendering as raster;
 
-/// The rasterizer's published CRC, proven with the kernel's own CRC-32: the renderer's crate has
-/// none of its own, and no second copy is made (TASKS item 237; CLAUDE.md §7).
+/// The renderer's published CRCs, proven with the kernel's own CRC-32: the renderer's crate has
+/// none of its own, and no second copy is made (TASKS items 237 and 240; CLAUDE.md §7).
 #[cfg(test)]
 mod raster_crc {
     extern crate std;
-    use crate::raster::{DEMO_CRC, DEMO_HEIGHT, DEMO_WIDTH, Surface, demo_scene};
+    use crate::raster::{
+        DEMO_CRC, DEMO_HEIGHT, DEMO_WIDTH, FIRST_FRAME_CRC, FIRST_FRAME_HEIGHT, FIRST_FRAME_WIDTH,
+        Surface, demo_scene, first_frame,
+    };
 
     /// The CRC proven here; `DEMO_CRC` mirrors it for the kernel to check against.
     const EXPECTED: u32 = 0x912d_f877;
 
+    /// The CRC-32 of what `draw` draws on a surface of this size, each pixel as its four bytes.
+    fn drawn(width: i32, height: i32, draw: fn(&mut Surface<'_>)) -> u32 {
+        let mut buf = std::vec![0u32; (width * height) as usize];
+        draw(&mut Surface::new(&mut buf, width, height, width).unwrap());
+        let bytes: std::vec::Vec<u8> = buf.iter().flat_map(|p| p.to_le_bytes()).collect();
+        crate::gpt::crc32(&bytes)
+    }
+
+    #[test]
+    fn the_first_frame_matches_its_published_crc() {
+        let crc = drawn(FIRST_FRAME_WIDTH, FIRST_FRAME_HEIGHT, first_frame);
+        assert_eq!(crc, FIRST_FRAME_CRC, "FIRST_FRAME_CRC is {crc:#010x}");
+    }
+
+    /// A size that no part of the frame divides: an odd width for the sun, and a height that is no
+    /// multiple of the bands.
+    #[test]
+    fn the_first_frame_is_what_it_was_at_an_odd_size() {
+        let crc = drawn(1367, 771, first_frame);
+        assert_eq!(
+            crc, 0xd2b5_da81,
+            "the frame's CRC at 1367 by 771 is {crc:#010x}"
+        );
+    }
+
     #[test]
     fn the_demo_scene_matches_the_published_crc() {
-        let mut buf = std::vec![0u32; (DEMO_WIDTH * DEMO_HEIGHT) as usize];
-        let mut s = Surface::new(&mut buf, DEMO_WIDTH, DEMO_HEIGHT, DEMO_WIDTH).unwrap();
-        demo_scene(&mut s);
-        let bytes: std::vec::Vec<u8> = buf.iter().flat_map(|p| p.to_le_bytes()).collect();
-        let crc = crate::gpt::crc32(&bytes);
+        let crc = drawn(DEMO_WIDTH, DEMO_HEIGHT, demo_scene);
         assert_eq!(crc, EXPECTED, "update DEMO_CRC to {crc:#010x}");
         assert_eq!(DEMO_CRC, EXPECTED, "DEMO_CRC must match the proven CRC");
     }
@@ -236,6 +260,8 @@ mod display;
 mod dma;
 #[cfg(target_os = "none")]
 mod event;
+#[cfg(target_os = "none")]
+mod frame_proof;
 #[cfg(target_os = "none")]
 mod i8042;
 #[cfg(target_os = "none")]
