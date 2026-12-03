@@ -38,6 +38,7 @@ mod loom;
 mod merge_rule;
 mod mnemonics;
 mod nversion;
+mod package;
 mod panic_counts;
 mod per_cpu;
 mod process_tree;
@@ -175,6 +176,9 @@ commands:
               target/stack-measure (never signed, never rented), three scenarios three boots
               each, and the longest chain of the loader's own frames its disassembly allows.
               On demand: not part of check or boot-matrix
+  package     build the package a tester starts in QEMU, from the commit that is checked out,
+              into target/package, and print its SHA-256. It is not for publication, and
+              nothing uploads it
   run         boot under QEMU with the serial console on this terminal (Ctrl-A X quits)
   reproducible-gate only the gate on reproducible builds: the loader, each way it is built,
               and the kernel are built twice from nothing in two target directories; the
@@ -5171,6 +5175,7 @@ fn main() -> ExitCode {
         ["boot-stack-overflow"] => {
             in_turn_with_settings("boot-stack-overflow", stack_overflow::boot)
         }
+        ["package"] => in_turn("package", package::run),
         ["run"] => in_turn_with_settings("run", run),
         ["loom"] => in_turn("loom", loom::run),
         ["fuzz", rest @ ..] => in_turn("fuzz", || fuzz::run(rest)),
@@ -8299,12 +8304,37 @@ fn find_on_path(name: &str) -> Option<PathBuf> {
 /// Builds the `loader` variant and lays out a fresh ESP, holding `kernel` as the KRN image,
 /// and a fresh NVRAM copy for one boot on the machine `settings` describe.
 fn stage(kernel: &[u8], loader: Loader, settings: &Settings) -> Result<Staged> {
-    let efi = build_loader(loader)?;
-    let firmware = find_firmware(settings)?;
     let work = target_dir().join("xtask");
     let esp = work.join("esp");
+    lay_out_boot_partition(&esp, kernel, loader, settings)?;
+    let firmware = find_firmware(settings)?;
+    // A fresh NVRAM copy for every boot, so no run inherits variables from an earlier one.
+    let vars = work.join("ovmf-vars.fd");
+    fs::copy(&firmware.vars_template, &vars)
+        .map_err(|e| format!("copy {}: {e}", firmware.vars_template.display()))?;
+    // A fresh NVMe test disk for every boot, too.
+    let nvme = nvme_image(&work);
+    disk::write_image(&nvme)?;
+    Ok(Staged {
+        firmware,
+        esp,
+        vars,
+        nvme,
+    })
+}
+
+/// Builds the `loader` variant and lays out `esp` afresh, as the firmware and the loader expect
+/// the boot partition's files, holding `kernel` as the KRN image. The package's boot partition is
+/// this one too (`package`).
+fn lay_out_boot_partition(
+    esp: &Path,
+    kernel: &[u8],
+    loader: Loader,
+    settings: &Settings,
+) -> Result {
+    let efi = build_loader(loader)?;
     if esp.exists() {
-        fs::remove_dir_all(&esp).map_err(|e| format!("{}: {e}", esp.display()))?;
+        fs::remove_dir_all(esp).map_err(|e| format!("{}: {e}", esp.display()))?;
     }
     // The removable-media default boot path for x64 (UEFI 2.11 §3.5.1.1).
     let boot_dir = esp.join("EFI").join("BOOT");
@@ -8349,19 +8379,7 @@ fn stage(kernel: &[u8], loader: Loader, settings: &Settings) -> Result<Staged> {
     }
     fs::write(origin_dir.join("KERNEL.ONBF"), kernel)
         .map_err(|e| format!("write KERNEL.ONBF: {e}"))?;
-    // A fresh NVRAM copy for every boot, so no run inherits variables from an earlier one.
-    let vars = work.join("ovmf-vars.fd");
-    fs::copy(&firmware.vars_template, &vars)
-        .map_err(|e| format!("copy {}: {e}", firmware.vars_template.display()))?;
-    // A fresh NVMe test disk for every boot, too.
-    let nvme = nvme_image(&work);
-    disk::write_image(&nvme)?;
-    Ok(Staged {
-        firmware,
-        esp,
-        vars,
-        nvme,
-    })
+    Ok(())
 }
 
 /// A QEMU option value that ends in a path (`alpha_package::emulator::path_value`).

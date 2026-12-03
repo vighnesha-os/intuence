@@ -8,6 +8,7 @@ license.workspace = true
 
 # Std plus first-party crates only; no third-party dependencies (CLAUDE.md §5).
 [dependencies]
+origin-crypto.workspace = true
 
 [lints]
 workspace = true

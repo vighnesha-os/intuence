@@ -272,7 +272,7 @@ const LIBRARIES: &[&str] = &[
 /// or `onbf-sign`, which G2 reads itself. A library that gains any other, in its normal, build or
 /// target-specific dependencies, is refused until this list says why it may.
 const LIBRARY_DEPENDENCIES: &[(&str, &[&str])] = &[
-    ("developer-tools/alpha-package", &[]),
+    ("developer-tools/alpha-package", &["origin-crypto"]),
     (
         "developer-tools/onbf-pack",
         &[
