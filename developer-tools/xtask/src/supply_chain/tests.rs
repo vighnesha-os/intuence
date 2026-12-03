@@ -473,6 +473,27 @@ fn the_summary_page_is_a_table() {
     assert!(page.contains("| **failed** | two | a \\| b c |\n"));
 }
 
+/// An ignored entry holds on its last day and not on the next (TASKS item 254), and one without a
+/// last day never holds. The policy's own entry is the one read.
+#[test]
+fn an_ignored_entry_ends_on_its_day() {
+    let policy = fs::read_to_string(repo_root().join(POLICY)).unwrap();
+    assert_eq!(
+        ignored_too_long(&policy, "2026-12-30"),
+        Vec::<String>::new()
+    );
+    let late = ignored_too_long(&policy, "2026-12-31");
+    assert_eq!(late.len(), 1);
+    assert!(late[0].contains("was 2026-12-30") && late[0].contains("pin-project-lite@0.2.17"));
+    assert_eq!(ignored_too_long(&policy, "2027-01-01").len(), 1);
+    let undated = edited(&policy, "; until 2026-12-30", "");
+    assert!(ignored_too_long(&undated, "2026-12-03")[0].starts_with("no `until"));
+    assert_eq!(
+        ignored_too_long("\nignore = []\n", "2026-12-03"),
+        Vec::<String>::new()
+    );
+}
+
 // ------------------------------------------------------------------ the gate
 
 fn tree() -> Tree {

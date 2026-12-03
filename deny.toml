@@ -70,5 +70,9 @@ db-urls = ["https://github.com/RustSec/advisory-db"]
 yanked = "deny"
 unmaintained = "all"
 unsound = "all"
-# An entry is the coordinating session's ruling. It carries a reason, a TASKS item and an expiry.
-ignore = []
+# An entry is the coordinating session's ruling: one crate at one version, or one advisory, on a line
+# of its own, with its TASKS item, its reason and the last day it holds. cargo-deny gives a yank no
+# expiry, so `cargo xtask deny --advisories` refuses an entry once that day has passed.
+ignore = [
+    { crate = "pin-project-lite@0.2.17", reason = "TASKS item 254: yanked for a fault in what its macro accepts (project_replace with PinnedDrop), which none of Loom's crates writes; until 2026-12-30" },
+]

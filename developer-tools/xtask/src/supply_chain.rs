@@ -507,6 +507,31 @@ fn missed(control: &Control, report: &std::result::Result<Report, String>) -> Op
     })
 }
 
+/// Which entries of `policy`'s `ignore` list no longer hold on the day `today`, or name no last day.
+/// Days are written `YYYY-MM-DD`, so their texts compare as days. The check is the daily run's and
+/// not `check`'s, so that no commit fails by the calendar (TASKS item 254).
+fn ignored_too_long(policy: &str, today: &str) -> Vec<String> {
+    let list = policy
+        .split_once("\nignore = [\n")
+        .and_then(|(_, rest)| rest.split_once("\n]"))
+        .map_or("", |(list, _)| list);
+    list.lines()
+        .filter_map(|entry| {
+            let last = entry
+                .rsplit_once("until ")
+                .and_then(|(_, day)| day.get(..10));
+            match last {
+                Some(day) if day.starts_with("20") && today <= day => None,
+                Some(day) if day.starts_with("20") => Some(format!(
+                    "the last day of this entry was {day}: {}",
+                    entry.trim()
+                )),
+                _ => Some(format!("no `until YYYY-MM-DD` in {}", entry.trim())),
+            }
+        })
+        .collect()
+}
+
 // ------------------------------------------------------------------ running it
 
 /// Refuses outside GitHub Actions. It guards against a mistake and is no security boundary:
@@ -840,6 +865,16 @@ pub(crate) fn run(advisories: bool) -> Result {
         let checked = check_workspace(workspace, &root, top, checks, &places.reports);
         lines.push(checked.unwrap_or_else(|e| Line::failed(workspace.name().into(), e)));
     }
+    if advisories {
+        let today = succeed(Command::new("date").args(["-u", "+%F"]), "today's date")?;
+        let policy = fs::read_to_string(root.join(POLICY)).map_err(|e| format!("{POLICY}: {e}"))?;
+        let late = ignored_too_long(&policy, today.trim());
+        lines.push(Line {
+            what: format!("what {POLICY} ignores, on {}", today.trim()),
+            passed: late.is_empty(),
+            detail: late.join("; "),
+        });
+    }
     // Then each control of these checks. The licences are the other run's to control.
     for control in CONTROLS
         .iter()
@@ -873,11 +908,7 @@ pub(crate) fn run(advisories: bool) -> Result {
     }
     let failed = lines.iter().filter(|line| !line.passed).count();
     if failed == 0 {
-        println!(
-            "xtask: deny: {} workspaces and {} controls, as they must be",
-            Workspace::ALL.len(),
-            lines.len() - Workspace::ALL.len()
-        );
+        println!("xtask: deny: all {} lines as they must be", lines.len());
         Ok(())
     } else {
         Err(format!(
