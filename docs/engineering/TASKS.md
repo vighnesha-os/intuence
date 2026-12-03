@@ -1261,7 +1261,8 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - the guest reaches neither the host nor the internet, and a real start with that launcher shows that the network check still passes (item 460);
       - it is tested with a Linux distribution's own QEMU too, because that is what a tester has;
       - CI's macOS and Windows jobs for it may install QEMU, in a workflow of its own that no merge waits for at first;
-      - the ZIP and FAT writers are ours, from the published formats;
+      - the ZIP writer is ours, from the published format;
+      - **the first package has no disk image to boot from.** It holds the folder with the loader and the kernel, and QEMU shows that folder to the machine as a disk, as every boot test does. A disk image needs FAT32 with long names, and their specification opens with an agreement that binds whoever uses it. Accepting one is the owner's act, and no session has (lane B stopped there on 2026-12-03). So the first package works with QEMU alone;
       - until the owner's word the file is named "not for publication".
 
 255. **The alpha's screens, in plain words (`docs/ALPHA_PLAN.md`; ADR-0013; item 456). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 253, after item 259's first part.**
@@ -1297,6 +1298,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 260. **What comes after the alpha, on one page (item 456). Numbered by the coordinating session on 2026-12-03; the CTO session, once TASKS item 253's package exists and not before.**
     - **What:** typed input, then text and simple controls, then the installer onto a virtual disk, as the fewest tasks in order, with what each needs decided first.
+    - **One thing the installer needs decided, for the owner:** a UEFI system partition is FAT32 (UEFI 2.11 §13.3), and its specification, with the long file names, is Microsoft's "EFI FAT32 File System Specification" 1.03. It opens with an agreement that binds whoever downloads, copies or uses it. The page says what it asks, in plain words, and what else is possible: ECMA-107 has no such terms but covers FAT12 and FAT16 with short names only, which may be enough for a bootable CD image and so for other virtual machine programs. Nothing of this is legal advice.
 
 ## Waiting on the owner
 
