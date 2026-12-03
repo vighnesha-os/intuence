@@ -6,7 +6,9 @@
 
 use arbitrary::Unstructured;
 use onbf_format::signature::SignatureBlock;
-use onbf_format::{Image, Kind, KrnManifest, ParseOptions, ocbor};
+use onbf_format::{
+    ExeManifest, Image, Kind, KrnManifest, ParseOptions, Profile, ocbor, read_relocs,
+};
 use origin_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
 use origin_boot_uefi::{kernel, trust::STORE};
 
@@ -48,6 +50,48 @@ fn written_images_parse_and_verify() {
     assert!(
         verified * 5 >= RUNS,
         "the loader verifies too few written images: {verified} of {RUNS}"
+    );
+}
+
+/// The same writer's EXE images (TASKS item 238): mostly accepted, with a manifest that agrees
+/// with the image, and with relocations that read.
+#[test]
+fn written_exe_images_read() {
+    let (mut written, mut agreed, mut relocated, mut signed) = (0u64, 0u64, 0u64, 0u64);
+    for seed in 0..RUNS * 20 {
+        let data = fixed_bytes(seed, 8192);
+        let Ok(bytes) = crate::onbf::image(&mut Unstructured::new(&data)) else {
+            continue;
+        };
+        if bytes.get(12..14) != Some(&crate::onbf::EXE.to_le_bytes()[..]) {
+            continue;
+        }
+        written += 1;
+        crate::onbf::exercise(&bytes);
+        crate::onbf::loader(&bytes);
+        let Ok(image) = Image::parse(&bytes, DEVELOPER) else {
+            continue;
+        };
+        assert_eq!(image.header().profile, Profile::Exe);
+        agreed += u64::from(image.manifest().is_some_and(|m| {
+            ExeManifest::decode(m.stored).is_ok_and(|m| m.check_against(&image).is_ok())
+        }));
+        relocated += u64::from(
+            image
+                .sections()
+                .any(|s| read_relocs(&image, &s, |_| {}).is_ok_and(|n| n > 0)),
+        );
+        signed += u64::from(image.signature_block().is_some_and(|b| {
+            SignatureBlock::parse(b).is_ok_and(|b| b.entries().any(|e| e.role as u64 == 6))
+        }));
+    }
+    println!(
+        "ONBF writer: {written} EXE images, {agreed} whose manifest agrees, {relocated} with relocations that read, {signed} signed in a program's role"
+    );
+    assert!(written >= 100, "too few EXE images are written: {written}");
+    assert!(
+        agreed * 3 >= written && relocated * 10 >= written && signed * 20 >= written,
+        "the writer's EXE images are mostly refused"
     );
 }
 
