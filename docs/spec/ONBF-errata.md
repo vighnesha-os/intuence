@@ -161,11 +161,11 @@ Flipping every bit of the header and section table of a valid KRN image shows wh
 
 | ID | § | Question | Proposed reading | Note |
 |---|---|---|---|---|
-| P1 | §8.3 (interim rule) | How the first signed `.ose` starts before the Package Service exists | Item 197's interim rule stays for the carried first-party programs, the Loader Service among them. It gains one more case. One EXE image, `\EFI\ORIGIN\FIRST.OSE`, is verified by the boot loader under the role `origin-boot-program` (P2), and listed in the CIT from the boot information (ADR-0002 Amendment 8). The Loader Service then maps and starts it with §8.3's steps through the calls of ADR-0005 Amendment 13. The kernel still parses no ONBF for userspace. | The goal's wording, wherever it is shown, says that the signing key is a development key |
-| P2 | §7.5, §7 role list | Which role signs an EXE the boot loader verifies | A new role, `origin-boot-program` = 6, with the ML-DSA context `origin/onbf/1/origin-boot-program`. It is separate from `origin-kernel`, and each is refused where the other is required. §7.5 gains the row: an EXE verified by the boot loader requires `origin-boot-program`. | Until the Package Service; images installed later use §7.5's existing rows |
-| P3 | Key registry: keys 6–23 and the profile requirements; A1; §4.4; §6.1 | What an EXE's manifest and section table hold, for the first program | EXE's schema is assigned, with three new keys. Three more are reserved by number and name. An EXE holds only sections whose bytes are defined. The tables below are the reading. | Item 448. LIB, APP, PKG, DRV and SYS stay as A1 has them |
+| EX1 | §8.3 (interim rule) | How the first signed `.ose` starts before the Package Service exists | Item 197's interim rule stays for the carried first-party programs, the Loader Service among them. It gains one more case. One EXE image, `\EFI\ORIGIN\FIRST.OSE`, is verified by the boot loader under the role `origin-boot-program` (EX2), and listed in the CIT from the boot information (ADR-0002 Amendment 8). The Loader Service then maps and starts it with §8.3's steps through the calls of ADR-0005 Amendment 13. The kernel still parses no ONBF for userspace. | The goal's wording, wherever it is shown, says that the signing key is a development key |
+| EX2 | §7.5, §7 role list | Which role signs an EXE the boot loader verifies | A new role, `origin-boot-program` = 6, with the ML-DSA context `origin/onbf/1/origin-boot-program`. It is separate from `origin-kernel`, and each is refused where the other is required. §7.5 gains the row: an EXE verified by the boot loader requires `origin-boot-program`. | Until the Package Service; images installed later use §7.5's existing rows |
+| EX3 | Key registry: keys 6–23 and the profile requirements; A1; §4.4; §6.1 | What an EXE's manifest and section table hold, for the first program | EXE's schema is assigned, with three new keys. Three more are reserved by number and name. An EXE holds only sections whose bytes are defined. The tables below are the reading. | Item 448. LIB, APP, PKG, DRV and SYS stay as A1 has them |
 
-### P3: an EXE's manifest and sections
+### EX3: an EXE's manifest and sections
 
 **The manifest.** An EXE's required keys are 0 `schema`, 1 `build_id`, 2 `toolchain`, 3 `cpu_features`, 4 `cet`, 5 `entry`, and the three below. Keys of 1000 and up stay optional extensions. Each rule in the last column is a refusal.
 
@@ -193,5 +193,7 @@ Flipping every bit of the header and section table of a valid KRN image shows wh
 - EXPORTS stays refused in an EXE after that: §4.4 lists it for LIB and KRN (A12).
 
 **How the first program reaches `origin.core` without IMPORTS.** As carried programs do today: `onbf-pack` gives the build the image's import slots as a table beside the image, the build carries that table in the Loader Service, and each slot is given its export's address before the program's first thread exists, on a page that is read-only to the program.
+
+**A limit of that.** Until IMPORTS exists, only a program whose table the Loader Service's own build carries can be launched, so this launches the first program and is not yet a general launcher.
 
 **Tests.** Each refusal of a reader above has a case on both sides, in `onbf-format` and in the second parser, and both are built in one batch, so that the comparison of the two never disagrees on `main`. The Loader Service's checks are tested with it.
