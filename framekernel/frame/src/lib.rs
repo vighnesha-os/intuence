@@ -57,6 +57,7 @@ pub mod reserved;
 pub mod speculation;
 pub mod stackpaint;
 pub mod stalls;
+pub mod stop;
 pub mod tablebound;
 pub mod told;
 pub mod topology;

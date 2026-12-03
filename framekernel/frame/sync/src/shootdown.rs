@@ -683,7 +683,7 @@ impl<S: Records> Shootdown<S> {
     /// them, so a processor in the middle of a switch counts as holding both.
     ///
     /// [`switch_space`]: Self::switch_space
-    fn holds(&self, id: usize, root: u64) -> bool {
+    pub fn holds(&self, id: usize, root: u64) -> bool {
         self.loaded(id)
             .is_some_and(|loaded| loaded.load(Ordering::Acquire) == root)
             || self

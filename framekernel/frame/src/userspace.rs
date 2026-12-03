@@ -349,10 +349,15 @@ pub enum ChangeError {
     Stalled {
         /// The processor.
         cpu: usize,
+        /// The request it did not answer ([`Stalled::generation`]).
+        generation: u64,
     },
     /// A shared frame would be writable through one mapping and executable through another
     /// (review finding 5). Nothing was changed.
     WriteAndExecute,
+    /// The display is not the caller's to map any more ([`UserSpace::map_display`]). Nothing was
+    /// changed.
+    Withheld,
 }
 
 impl From<MapError> for ChangeError {
@@ -363,7 +368,23 @@ impl From<MapError> for ChangeError {
 
 impl From<Stalled> for ChangeError {
     fn from(stalled: Stalled) -> Self {
-        Self::Stalled { cpu: stalled.cpu }
+        Self::Stalled {
+            cpu: stalled.cpu,
+            generation: stalled.generation,
+        }
+    }
+}
+
+/// A processor that did not answer a shootdown of a space, so that it may still hold a translation
+/// the tables no longer give ([`UserSpace::take_display`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use]
+pub struct Unreached(Stalled);
+
+impl Unreached {
+    /// The processor, by its index.
+    pub fn cpu(self) -> usize {
+        self.0.cpu
     }
 }
 
@@ -819,6 +840,9 @@ pub struct UserSpace {
     /// Whether a stalled shootdown of this space has not been made good yet (review finding
     /// 3). Changed only under `editor`.
     confirmation: Confirmation,
+    /// Where the display's memory was last mapped in this space, or 0 ([`Self::map_display`]). It may
+    /// have been unmapped since. Read and changed only under `editor`.
+    display_at: AtomicU64,
 }
 
 impl core::fmt::Debug for UserSpace {
@@ -862,6 +886,7 @@ impl UserSpace {
             editor: SpinLock::new(()),
             state: SpinLock::new(state),
             confirmation: Confirmation::new(),
+            display_at: AtomicU64::new(0),
         })
     }
 
@@ -1068,19 +1093,35 @@ impl UserSpace {
     /// and uncached: every page of it, or none (ADR-0021 G1; ADR-0005 Amendment 12). It is the
     /// one way a space gets device memory, and `memory` is the one value that names any: the
     /// framework makes it, once, from the framebuffer it checked ([`crate::display::take`]).
-    /// [`unmap`](Self::unmap) takes it away as any run, and frees nothing.
+    /// [`unmap`](Self::unmap) takes it away as any run, and frees nothing. The kernel takes it away
+    /// with [`take_display`](Self::take_display), which needs to know neither whether it is mapped nor
+    /// where.
+    ///
+    /// `held` says whether the display is still lent to this space's process, and is asked in this
+    /// space's turn to change. So one that takes the display away makes `held` false first, then
+    /// unmaps it: a map that had asked before is made by then and goes, and one that asks after is
+    /// refused. `held` runs with that turn held: it only reads.
     ///
     /// # Errors
     ///
     /// Each before any entry is written: [`ChangeError::Map`] and [`ChangeError::Limit`], as
-    /// [`map_shared_run`](Self::map_shared_run).
-    pub fn map_display(&self, base: u64, memory: &DisplayMemory) -> Result<(), ChangeError> {
+    /// [`map_shared_run`](Self::map_shared_run), and [`ChangeError::Withheld`].
+    pub fn map_display(
+        &self,
+        base: u64,
+        memory: &DisplayMemory,
+        held: impl FnOnce() -> bool,
+    ) -> Result<(), ChangeError> {
         let end = user_range_end(base, memory.pages())?;
         // As in `map_shared_run` (Z9).
         let base = crate::nospec::user_address(base);
         let count = usize::try_from(memory.pages()).map_err(|_| ChangeError::Limit)?;
         let _turn = self.edit();
+        if !held() {
+            return Err(ChangeError::Withheld);
+        }
         self.with_state(|s| s.prepare_run(base, end, count))?;
+        self.display_at.store(base, Ordering::Relaxed);
         let mut done = 0;
         while done < memory.pages() {
             let round = (memory.pages() - done).min(CHUNK as u64);
@@ -1093,6 +1134,70 @@ impl UserSpace {
             done += round;
         }
         Ok(())
+    }
+
+    /// Takes the display's memory out of this space, if it is mapped here, and nothing else: what is
+    /// mapped now where the display was is not the display's, and stays. Must not be called holding a
+    /// lock as [`unmap`](Self::unmap) says.
+    ///
+    /// When it returns, no processor can reach the display through this space, whoever unmapped it:
+    /// an earlier change of this space that a processor did not answer is made good first.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreached`]: a processor did not answer, and may still reach it. It is out of the tables all
+    /// the same. [`ask_again`](Self::ask_again) says when no processor can.
+    pub fn take_display(&self, memory: &DisplayMemory) -> Result<(), Unreached> {
+        let _turn = self.edit();
+        // It was mapped there by `map_display`, so it is a range this space can have.
+        let base = self.display_at.load(Ordering::Relaxed);
+        // The whole of it goes in, and comes out, in one turn, so its first page stands for all.
+        let there = self.with_state(|s| {
+            s.mapping(base).is_some_and(
+                |m| matches!(&m.frame, Frame::Device(phys) if phys.raw() == memory.phys().raw()),
+            )
+        });
+        // An unmap can only stall, and its last request was a flush of the whole space.
+        if there
+            && let Err(ChangeError::Stalled { cpu, generation }) =
+                self.unmap_range(base, base + memory.pages() * PAGE)
+        {
+            return Err(Unreached(Stalled { cpu, generation }));
+        }
+        self.confirm()
+    }
+
+    /// Whether the processor that did not answer ([`take_display`](Self::take_display)) can reach
+    /// nothing of what left this space by now, and no other can. Asks the processors again, by a
+    /// flush of the whole space, only once that one has answered a request since or has left the
+    /// space: until then it returns at once. Must not be called holding a lock as
+    /// [`unmap`](Self::unmap) says.
+    ///
+    /// # Errors
+    ///
+    /// [`Unreached`]: not yet, and on which processor it waits now.
+    pub fn ask_again(&self, unreached: Unreached) -> Result<(), Unreached> {
+        if !crate::tlb::answered(unreached.0) && crate::tlb::holds(unreached.0.cpu, self.root) {
+            return Err(unreached);
+        }
+        let _turn = self.edit();
+        self.confirm()
+    }
+
+    /// With this space's turn to change: makes good an earlier change some processor did not answer,
+    /// if there is one, by a flush of the whole space on every processor in it.
+    fn confirm(&self) -> Result<(), Unreached> {
+        self.confirmation
+            .settle(|| crate::tlb::shootdown_space(self.root, Request::NonGlobal))
+            .map(drop)
+            .map_err(Unreached)
+    }
+
+    /// Runs `f` with this space loaded on this processor, and interrupts off, then puts back what was
+    /// there: for a boot proof that needs a processor which is in the space and answers nothing.
+    pub fn within<R>(&self, f: impl FnOnce() -> R) -> R {
+        // The space stays alive for this borrow, and is complete (`new`).
+        crate::tlb::visit(self.root, f)
     }
 
     /// Removes every mapping in the `pages` pages from `virt`, and gives back their frames.
