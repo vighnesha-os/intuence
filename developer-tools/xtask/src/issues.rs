@@ -1631,6 +1631,15 @@ const WORKFLOW_LINES: &[(&str, &str)] = &[
     ),
 ];
 
+/// Whether a workflow's `uses:` value names its action by a commit, and not by a tag or a branch,
+/// which can move.
+pub(crate) fn pinned_by_commit(action: &str) -> bool {
+    action.split_once('@').is_some_and(|(_, at)| {
+        let sha = at.split_whitespace().next().unwrap_or_default();
+        sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())
+    })
+}
+
 /// What in `text` (`.github/workflows/issues.yml`) lets the job write beyond its rules: a change
 /// to its triggers, permissions, concurrency or `apply`'s conditions, a second `issues: write`,
 /// a write permission of another kind, an expression in a `run:` line, an action not pinned by
@@ -1673,14 +1682,9 @@ pub(crate) fn workflow_problems(text: &str) -> Vec<String> {
         if let Some(action) = trimmed
             .strip_prefix("- uses: ")
             .or_else(|| trimmed.strip_prefix("uses: "))
+            && !pinned_by_commit(action)
         {
-            let pinned = action.split_once('@').is_some_and(|(_, at)| {
-                let sha = at.split_whitespace().next().unwrap_or_default();
-                sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())
-            });
-            if !pinned {
-                problems.push(format!("{WORKFLOW} uses an action not pinned by commit"));
-            }
+            problems.push(format!("{WORKFLOW} uses an action not pinned by commit"));
         }
     }
     // Each job builds xtask in a step of its own, and only then sets the token, so that no

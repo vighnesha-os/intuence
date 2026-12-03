@@ -1,0 +1,484 @@
+use super::*;
+
+// The lines below have the shapes cargo-deny 0.21.0's source writes (`src/cargo-deny/main.rs`,
+// `src/cargo-deny/stats.rs` and `src/diag/grapher.rs` at its tag, read 2026-12-03). They are
+// written by hand: the Mac has no cargo-deny.
+
+fn log(level: &str, message: &str) -> String {
+    format!(
+        r#"{{"fields":{{"level":"{level}","message":"{message}","timestamp":"2026-12-03T00:00:00Z"}},"type":"log"}}"#
+    )
+}
+
+fn diagnostic(severity: &str, code: &str, krate: (&str, &str), advisory: &str) -> String {
+    let advisory = if advisory.is_empty() {
+        String::new()
+    } else {
+        format!(
+            r#","advisory":{{"id":"{advisory}","package":"{}"}}"#,
+            krate.0
+        )
+    };
+    format!(
+        r#"{{"fields":{{"code":"{code}","graphs":[{{"Krate":{{"name":"{}","version":"{}"}},"parents":[{{"Krate":{{"name":"a-parent","version":"1.0.0"}}}}]}}],"message":"a message","severity":"{severity}"{advisory}}},"type":"diagnostic"}}"#,
+        krate.0, krate.1
+    )
+}
+
+/// A summary of `checks`, each with its count of errors.
+fn summary(checks: &[(&str, u64)]) -> String {
+    let fields: Vec<String> = checks
+        .iter()
+        .map(|(name, errors)| {
+            format!(r#""{name}":{{"errors":{errors},"warnings":0,"notes":0,"helps":0}}"#)
+        })
+        .collect();
+    format!(r#"{{"fields":{{{}}},"type":"summary"}}"#, fields.join(","))
+}
+
+const CLEAN: &[(&str, u64)] = &[("bans", 0), ("licenses", 0), ("sources", 0)];
+
+fn lines(lines: &[String]) -> String {
+    lines.join("\n") + "\n"
+}
+
+// ------------------------------------------------------------------ the judge
+
+#[test]
+fn a_clean_run_is_read() {
+    let output = lines(&[
+        log("INFO", "gathering crates"),
+        diagnostic("note", "accepted", ("loom", "0.7.2"), ""),
+        diagnostic("warning", "unused-wrapper", ("x", "1.0.0"), ""),
+        summary(CLEAN),
+    ]);
+    let report = read_report(&output, POLICY_CHECKS).unwrap();
+    assert_eq!(report.errors, []);
+    assert_eq!(report.warnings.len(), 1);
+    assert_eq!(report.accepted, BTreeSet::from(["loom 0.7.2".to_string()]));
+}
+
+/// The hole a judge of diagnostics alone would have: cargo-deny that fails before it checks
+/// anything prints no diagnostic.
+#[test]
+fn a_run_that_checked_nothing_is_refused() {
+    let failed = read_report(
+        &lines(&[log("ERROR", "failed to parse the manifest")]),
+        POLICY_CHECKS,
+    );
+    assert!(failed.unwrap_err().contains("failed to parse the manifest"));
+    let silent = read_report("", POLICY_CHECKS);
+    assert!(silent.unwrap_err().contains("0 summaries"));
+    let stopped = read_report(
+        &lines(&[diagnostic("note", "accepted", ("a", "1.0.0"), "")]),
+        POLICY_CHECKS,
+    );
+    assert!(stopped.unwrap_err().contains("0 summaries"));
+}
+
+/// An error in the log is refused even when a summary follows: cargo-deny goes on after it could
+/// not fetch the crates.
+#[test]
+fn an_error_in_the_log_is_refused_beside_a_summary() {
+    let output = lines(&[
+        log("ERROR", "failed to fetch crates: no network"),
+        summary(CLEAN),
+    ]);
+    let error = read_report(&output, POLICY_CHECKS).unwrap_err();
+    assert!(error.contains("failed to fetch crates"), "{error}");
+}
+
+#[test]
+fn a_check_that_did_not_run_is_refused() {
+    let output = lines(&[summary(&[("licenses", 0), ("sources", 0)])]);
+    let error = read_report(&output, POLICY_CHECKS).unwrap_err();
+    assert!(error.contains("was asked for"), "{error}");
+}
+
+#[test]
+fn two_summaries_are_refused() {
+    let output = lines(&[summary(CLEAN), summary(CLEAN)]);
+    assert!(
+        read_report(&output, POLICY_CHECKS)
+            .unwrap_err()
+            .contains("2 summaries")
+    );
+}
+
+#[test]
+fn the_summary_must_count_the_errors_that_were_printed() {
+    let output = lines(&[summary(&[("bans", 1), ("licenses", 0), ("sources", 0)])]);
+    let error = read_report(&output, POLICY_CHECKS).unwrap_err();
+    assert!(error.contains("counts 1 errors, and 0"), "{error}");
+}
+
+#[test]
+fn a_line_that_cannot_be_read_is_refused() {
+    for line in [
+        "thread 'main' panicked",
+        r#"{"type":"diagnostic"}"#,
+        r#"{"fields":{},"type":"something"}"#,
+        r#"{"fields":{"message":"m","severity":"fatal"},"type":"diagnostic"}"#,
+        r#"{"fields":{"severity":"error"},"type":"diagnostic"}"#,
+        r#"{"fields":{"graphs":[{"Krate":{"name":"a"}}],"message":"m","severity":"error"},"type":"diagnostic"}"#,
+    ] {
+        let output = lines(&[line.to_string(), summary(CLEAN)]);
+        let error = read_report(&output, POLICY_CHECKS).unwrap_err();
+        assert!(error.starts_with("line 1: "), "{line}: {error}");
+    }
+}
+
+#[test]
+fn an_error_and_a_bug_are_both_errors() {
+    let output = lines(&[
+        diagnostic("error", "rejected", ("a", "1.0.0"), ""),
+        diagnostic("bug", "", ("b", "2.0.0"), ""),
+        summary(&[("bans", 0), ("licenses", 1), ("sources", 0)]),
+    ]);
+    let report = read_report(&output, POLICY_CHECKS).unwrap();
+    let krates: Vec<_> = report.errors.iter().flat_map(|e| &e.krates).collect();
+    assert_eq!(krates, ["a 1.0.0", "b 2.0.0"]);
+}
+
+/// A crate that a setting keeps out of the graph is seen, since each package of the lock must
+/// have been read.
+#[test]
+fn a_package_whose_licence_was_not_read_is_named() {
+    let lock = "version = 4\n\n[[package]]\nname = \"a\"\nversion = \"1.0.0\"\n\n[[package]]\nname = \"b\"\nversion = \"2.0.0\"\n\n[[package]]\nname = \"c\"\nversion = \"3.0.0\"\n";
+    let output = lines(&[
+        diagnostic("note", "accepted", ("a", "1.0.0"), ""),
+        diagnostic("error", "rejected", ("c", "3.0.0"), ""),
+        summary(&[("bans", 0), ("licenses", 1), ("sources", 0)]),
+    ]);
+    let report = read_report(&output, POLICY_CHECKS).unwrap();
+    // `c` has an error of its own, which fails the run by itself.
+    assert_eq!(unread(lock, &report), ["b 2.0.0"]);
+    // Another version of `b` is another package.
+    let mut other = report;
+    other.accepted.insert("b 2.0.1".into());
+    assert_eq!(unread(lock, &other), ["b 2.0.0"]);
+}
+
+// ------------------------------------------------------------------ the controls
+
+fn control(name: &str) -> &'static Control {
+    CONTROLS.iter().find(|c| c.name == name).unwrap()
+}
+
+/// What `control`'s run prints when it is caught, with `advisory`.
+fn caught(control: &Control, advisory: &str) -> String {
+    let (name, version) = control.krate.split_once(' ').unwrap();
+    lines(&[
+        diagnostic("error", control.code, (name, version), advisory),
+        summary(&[(control.check.name(), 1)]),
+    ])
+}
+
+#[test]
+fn a_control_is_caught_by_its_own_error_alone() {
+    for control in CONTROLS {
+        let advisory = control.advisory.unwrap_or_default();
+        let checks = &[control.check];
+        let good = caught(control, advisory);
+        assert_eq!(missed(control, &read_report(&good, checks)), None);
+        // Another code, another crate, another version of it, and no error.
+        let name = control.krate.split_once(' ').unwrap().0;
+        for wrong in [
+            good.replace(control.code, "another-code"),
+            good.replace(name, "another-crate"),
+            good.replace(control.krate.split_once(' ').unwrap().1, "99.0.0"),
+            lines(&[summary(&[(control.check.name(), 0)])]),
+        ] {
+            assert!(
+                missed(control, &read_report(&wrong, checks)).is_some(),
+                "{}: {wrong}",
+                control.name
+            );
+        }
+    }
+}
+
+#[test]
+fn the_advisory_control_needs_its_own_advisory() {
+    let k6 = control("K6");
+    for other in ["", "RUSTSEC-2019-0009"] {
+        let output = caught(k6, other);
+        assert!(missed(k6, &read_report(&output, &[k6.check])).is_some());
+    }
+}
+
+/// A run that stopped early is never a catch, whatever its exit code was.
+#[test]
+fn a_control_whose_run_did_not_finish_is_missed() {
+    for control in CONTROLS {
+        let (name, version) = control.krate.split_once(' ').unwrap();
+        let cut = lines(&[diagnostic(
+            "error",
+            control.code,
+            (name, version),
+            control.advisory.unwrap_or_default(),
+        )]);
+        let why = missed(control, &read_report(&cut, &[control.check])).unwrap();
+        assert!(why.contains("shows nothing"), "{why}");
+    }
+}
+
+/// Each workspace and each check has a control, and the ones a pull request and a day run are all
+/// of them.
+#[test]
+fn every_workspace_and_every_check_has_a_control() {
+    for workspace in Workspace::ALL {
+        assert!(CONTROLS.iter().any(|c| c.workspace == workspace));
+    }
+    for check in POLICY_CHECKS.iter().chain(ADVISORY_CHECKS) {
+        assert!(CONTROLS.iter().any(|c| c.check == *check), "{check:?}");
+    }
+    let names: Vec<_> = CONTROLS.iter().map(|c| c.name).collect();
+    assert_eq!(names, ["K1", "K2", "K3", "K4", "K5", "K6"]);
+    let Plant::Tree { to, .. } = control("K3").plant else {
+        panic!("K3 plants in a manifest");
+    };
+    assert_eq!(to.matches(GIT).count(), 1);
+}
+
+#[test]
+fn a_plant_whose_text_is_not_there_once_is_refused() {
+    assert_eq!(planted("a b c", "b", "x", "K").unwrap(), "a x c");
+    assert!(planted("a c", "b", "x", "K").is_err());
+    assert!(planted("b b", "b", "x", "K").is_err());
+}
+
+/// K3's repository is one Git can clone, with the crate it plants, and its address is a file's.
+#[test]
+fn the_planted_repository_can_be_cloned() {
+    let dir = target_dir().join(format!("deny-git-{}", std::process::id()));
+    let address = planted_repository(&dir.join("made")).unwrap();
+    assert!(address.starts_with("file:///"), "{address}");
+    let clone = dir.join("clone");
+    succeed(
+        Command::new("git")
+            .args(["clone", "--quiet", &address])
+            .arg(&clone),
+        "the clone",
+    )
+    .unwrap();
+    let manifest = fs::read_to_string(clone.join("Cargo.toml")).unwrap();
+    assert!(manifest.contains("name = \"planted-git-source\""));
+    assert!(clone.join("src/lib.rs").is_file());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+// ------------------------------------------------------------------ running it
+
+#[test]
+fn it_refuses_outside_github_actions() {
+    assert!(guard(Some("true")).is_ok());
+    for actions in [None, Some(""), Some("false"), Some("1")] {
+        assert!(guard(actions).unwrap_err().contains("CI alone"));
+    }
+}
+
+#[test]
+fn the_arguments_hold_each_workspace_to_its_lock() {
+    let shown = |checks: &[Check]| -> Vec<String> {
+        arguments(Path::new("m/Cargo.toml"), Path::new("deny.toml"), checks)
+            .into_iter()
+            .map(|a| a.into_string().unwrap())
+            .collect()
+    };
+    let policy = shown(POLICY_CHECKS);
+    for needed in ["--locked", "--workspace", "json", "m/Cargo.toml", "info"] {
+        assert!(policy.iter().any(|a| a == needed), "{needed}");
+    }
+    assert_eq!(
+        policy[policy.len() - 4..],
+        ["check", "bans", "licenses", "sources"]
+    );
+    let advisories = shown(ADVISORY_CHECKS);
+    assert_eq!(
+        advisories[advisories.len() - 4..],
+        ["check", "--deny=index-failure", "advisories", "licenses"]
+    );
+}
+
+/// Loom's workspace is the one the models use: the committed lock, byte for byte, and the one
+/// manifest that names Loom.
+#[test]
+fn looms_workspace_is_the_models_own() {
+    let dir = target_dir().join(format!("deny-loom-{}", std::process::id()));
+    loom::write_workspace(&repo_root(), &dir).unwrap();
+    let lock = fs::read_to_string(dir.join("Cargo.lock")).unwrap();
+    assert_eq!(lock, loom::MODEL_LOCK);
+    let Plant::Tree { file, from, .. } = control("K6").plant else {
+        panic!("K6 plants in a manifest");
+    };
+    let manifest = fs::read_to_string(dir.join(file)).unwrap();
+    assert_eq!(manifest.matches(from).count(), 1);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_summary_page_is_a_table() {
+    let page = markdown(
+        "A title",
+        &[
+            Line {
+                what: "one".into(),
+                passed: true,
+                detail: "fine".into(),
+            },
+            Line {
+                what: "two".into(),
+                passed: false,
+                detail: "a | b\nc".into(),
+            },
+        ],
+    );
+    assert!(page.starts_with("## A title\n\n| | What | Result |\n|---|---|---|\n"));
+    assert!(page.contains("| passed | one | fine |\n"));
+    assert!(page.contains("| **failed** | two | a \\| b c |\n"));
+}
+
+// ------------------------------------------------------------------ the gate
+
+fn tree() -> Tree {
+    Tree::read(&repo_root()).unwrap()
+}
+
+#[test]
+fn the_tree_passes() {
+    assert_eq!(problems(&tree()), Vec::<String>::new());
+}
+
+/// One change to the tree that the gate must name.
+fn named(change: impl FnOnce(&mut Tree), expected: &str) {
+    let mut tree = tree();
+    change(&mut tree);
+    let problems = problems(&tree);
+    assert!(
+        problems.iter().any(|p| p.contains(expected)),
+        "`{expected}` is not in {problems:?}"
+    );
+}
+
+#[test]
+fn a_lock_nothing_checks_is_named() {
+    named(
+        |tree| {
+            tree.locks
+                .push(("new/Cargo.lock".into(), "[[package]]\n".into()));
+        },
+        "new/Cargo.lock is a lock file of Cargo's that",
+    );
+    named(
+        |tree| {
+            tree.locks
+                .retain(|(name, _)| name != "tests/fuzz/Cargo.lock")
+        },
+        "tests/fuzz/Cargo.lock is not there",
+    );
+}
+
+#[test]
+fn the_interface_locks_are_not_cargos() {
+    let names: Vec<_> = tree().locks.into_iter().map(|(name, _)| name).collect();
+    assert_eq!(
+        names.into_iter().collect::<BTreeSet<_>>(),
+        Workspace::ALL.map(|w| w.lock().to_string()).into()
+    );
+}
+
+#[test]
+fn a_build_script_no_lock_holds_is_named() {
+    named(
+        |tree| tree.policy = tree.policy.replace("libc@0.2.191", "libc@0.2.190"),
+        "lets libc 0.2.190 run code",
+    );
+    named(
+        |tree| {
+            tree.policy = tree
+                .policy
+                .replace("    \"libc@0.2.191\",\n", "    \"libc\",\n")
+        },
+        "is not one `\"name@version\",`",
+    );
+    named(
+        |tree| tree.policy = tree.policy.replace("allow-build-scripts", "allowed"),
+        "holds no `allow-build-scripts` list",
+    );
+}
+
+#[test]
+fn a_control_whose_text_is_gone_is_named() {
+    for control in CONTROLS {
+        let name = format!("control {}: its text occurs 0 times", control.name);
+        named(
+            |tree| match control.plant {
+                Plant::Policy { from, .. } => tree.policy = tree.policy.replace(from, ""),
+                Plant::Tree { file, from, .. } => {
+                    for (_, planted, text) in &mut tree.planted {
+                        if *planted == file {
+                            *text = text.replace(from, "");
+                        }
+                    }
+                }
+            },
+            &name,
+        );
+    }
+}
+
+#[test]
+fn another_cargo_deny_is_named() {
+    named(
+        |tree| tree.installer = tree.installer.replace("version=0.21.0", "version=0.22.2"),
+        "does not install supply_chain.rs's version",
+    );
+    named(
+        |tree| tree.installer = tree.installer.replace(DIGEST, &"0".repeat(64)),
+        "does not install supply_chain.rs's digest",
+    );
+    named(
+        |tree| tree.provenance = tree.provenance.replace(DIGEST, ""),
+        "does not record",
+    );
+}
+
+#[test]
+fn a_workflow_that_no_longer_checks_is_named() {
+    named(
+        |tree| tree.ci = tree.ci.replace("\n  supply-chain:\n", "\n  other:\n"),
+        "the job `supply-chain`",
+    );
+    named(
+        |tree| {
+            tree.ci = tree.ci.replace(
+                "        run: cargo --locked xtask deny\n",
+                "        run: cargo --locked xtask deny || true\n",
+            );
+        },
+        "ci.yml no longer holds, once, the step that runs the checks",
+    );
+    named(
+        |tree| tree.advisories = tree.advisories.replace("      - deny.toml\n", ""),
+        "its triggers",
+    );
+    named(
+        |tree| tree.advisories = tree.advisories.replace("contents: read", "contents: write"),
+        "grants a write permission",
+    );
+    named(
+        |tree| {
+            tree.advisories
+                .push_str("          token: ${{ secrets.TOKEN }}\n")
+        },
+        "uses a secret",
+    );
+    named(
+        |tree| {
+            tree.advisories
+                .push_str("      - uses: actions/checkout@v7\n")
+        },
+        "uses an action not pinned by commit",
+    );
+}

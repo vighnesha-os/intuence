@@ -497,6 +497,44 @@ jobs:
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh
 
+  # TASKS item 212 (owner item 421): cargo-deny over every lock file in the tree, by deny.toml:
+  # the licences, the sources and the bans of the crates each holds, then a planted fault for each
+  # check, which must be caught. The advisories are not checked here: a new one is nothing a pull
+  # request did, so advisories.yml checks them each day. cargo-deny is a host-only tool, built here
+  # from its pinned crate and never installed on the development Mac.
+  supply-chain:
+    name: licences, sources and bans (cargo-deny)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      - name: Install the pinned cargo-deny
+        run: bash .github/ci/install-cargo-deny.sh
+      - name: Check the licences, sources and bans, and that each check catches its planted fault
+        run: cargo --locked xtask deny
+      - name: The report
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f target/xtask/deny/summary.md ]; then
+            cat target/xtask/deny/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Keep what cargo-deny printed
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cargo-deny
+          path: target/xtask/deny
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh
+
   # TASKS item 162 (owner item 378; ADR-0019, row A19-A3): ACPICA's acpiexec as an oracle for the
   # AML interpreter. The job writes the oracle's blocks with origin-aml's results, downloads
   # ACPICA's release 20260930, checks it against the digest GitHub publishes for it (the

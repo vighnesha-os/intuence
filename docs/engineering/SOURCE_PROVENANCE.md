@@ -7573,3 +7573,27 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **Review:** none, by the coordinating session's ruling. **No person has reviewed it.**
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`).
 - **Open-source references consulted (§3, §6):** none.
+
+## TASKS item 212: cargo-deny on CI (owner item 421; CLAUDE.md §4, §5 and §60; row S60-08; 2026-12-03)
+
+- **Authoring:** lane C's session, 2026-12-03, on `claude/lane-c-t212-cargo-deny`, cut from `main` at `742b3759`.
+- **What it is.** Host-only code and configuration. Nothing here ships.
+  - **`deny.toml`:** the policy for all three lock files.
+  - **`developer-tools/xtask/src/supply_chain.rs`** and its tests: `cargo xtask deny`, `cargo xtask deny --advisories` and `cargo xtask deny-gate`.
+  - **`.github/ci/install-cargo-deny.sh`,** the job `supply-chain` of `ci.yml`, and `.github/workflows/advisories.yml`.
+  - Shared from other modules of `xtask`: `loom.rs`'s workspace (`write_workspace`), `scratch.rs`'s list of files, and `issues.rs`'s check that an action is pinned by commit.
+- **Specifications:** cargo-deny's own documentation at its tag `0.21.0` (the licences, bans, sources and advisories pages, and the command line's), read on 2026-12-01 and 2026-12-03.
+- **Architecture decisions:** owner items 421, 422, 367 and 368; decision item 20; the coordinating session's rulings (`t212-218-219-rulings.md` in the coordination notes).
+- **The tool, and CLAUDE.md §5's review of it** (host-only, on CI alone; owner item 421 (1)):
+  - **cargo-deny 0.21.0** (crates.io, `github.com/EmbarkStudios/cargo-deny`, published 2026-11-16; MIT OR Apache-2.0). Its crate's SHA-256 is `1f157ad008ab03dc465a9c255fa4caff59f3d7f86f005cb34f401142d1b269b5`, from crates.io's API, and the same for the crate itself, read in memory on 2026-12-03. The installer checks it before it unpacks or builds anything.
+  - **Its dependencies:** 188, all from crates.io, each with a checksum in the `Cargo.lock` that the crate carries. `cargo install --locked` builds exactly those, and the installer refuses a lock with any other source. Its own source for licences and bans was not reviewed crate by crate.
+  - **What it starts and reaches,** from its source at the tag (`src/git.rs`, `src/advisories/helpers/`, `src/cargo-deny/`):
+    - it starts `cargo fetch` and `cargo metadata`, and `git`;
+    - it reaches crates.io through Cargo, and `github.com/RustSec/advisory-db` through Git when advisories are checked;
+    - it can also fetch `github.com/embarkstudios/std-replacement-data`, which the policy does not ask for;
+    - it writes the advisory database under Cargo's home directory.
+  - **The whole source was not read.** What was read: the files named above, and `stats.rs`, `diag/grapher.rs`, `licenses.rs`, `sources.rs`, and the parts of `bans.rs` and its diagnostics on wrappers and build scripts.
+- **The 40 third-party crates** that the policy covers: their licences were read on 2026-12-01 from each crate's own manifest, and from crates.io's API for the three the Mac does not hold (`valuable`, `windows-result` and `windows-sys`).
+- **Open-source references consulted (§3, §6):** none for the code. cargo-deny's source was read for the review above and for the shape of its JSON lines. No code of it is here.
+- **Licensing:** MIT OR Apache-2.0 (the workspace's `license`).
+- **Evidence, review and known limits:** in TASKS item 212's entry.
