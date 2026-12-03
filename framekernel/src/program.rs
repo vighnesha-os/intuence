@@ -339,6 +339,8 @@ include!(concat!(
 #[cfg(target_os = "none")]
 include!(concat!(env!("ORIGIN_CARRIED_PROGRAMS"), "/pin_program.rs"));
 #[cfg(target_os = "none")]
+include!(concat!(env!("ORIGIN_CARRIED_PROGRAMS"), "/first_frame.rs"));
+#[cfg(target_os = "none")]
 include!(concat!(
     env!("ORIGIN_CARRIED_PROGRAMS"),
     "/example_isolation.rs"

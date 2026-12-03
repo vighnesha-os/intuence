@@ -74,6 +74,7 @@ pub(crate) const CRATES: &[&str] = &[
     "origin-kernel-client",
     "origin-rt",
     "origin-rt-mem",
+    "first-frame",
     "first-program",
     "pin-program",
     "example-isolation",
@@ -113,6 +114,11 @@ const PROGRAMS: &[Program] = &[
     Program {
         package: "example-messages",
         name: "example_messages",
+        entry: None,
+    },
+    Program {
+        package: "first-frame",
+        name: "first_frame",
         entry: None,
     },
 ];

@@ -228,6 +228,7 @@ pub(super) fn start(
     let given = Given {
         bootstrap: None,
         directory: None,
+        display: None,
         args: &args,
         env: &[],
     };
@@ -1059,6 +1060,7 @@ pub(crate) fn prove_entry_flags(
         let given = Given {
             bootstrap: None,
             directory: None,
+            display: None,
             args: &[b"flags"],
             env: &[],
         };

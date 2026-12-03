@@ -351,6 +351,12 @@ pub(crate) fn panic_boot_config() -> Result<Vec<String>> {
     kernel_flag_config(r#"["--cfg","origin_panic_boot"]"#)
 }
 
+/// The same with `--cfg origin_alpha`: the developer alpha's kernel (TASKS item 240). Only
+/// `alpha::build` and its Clippy run use it, into `target/alpha`.
+pub(crate) fn alpha_config() -> Result<Vec<String>> {
+    kernel_flag_config(r#"["--cfg","origin_alpha"]"#)
+}
+
 /// [`image_config`] and, for the kernel's target only, `flags`, a TOML array.
 fn kernel_flag_config(flags: &str) -> Result<Vec<String>> {
     let mut config = image_config()?;

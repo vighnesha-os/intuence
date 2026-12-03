@@ -566,6 +566,9 @@ pub mod start {
         // its directory (ADR-0011 N9).
         /// The channel to the service directory.
         pub const DIRECTORY: u32 = 5;
+        /// The display, lent to this process (owner item 454): a memory object, with the `map` right
+        /// alone. A process that was not lent the display has no such entry.
+        pub const DISPLAY: u32 = 6;
     }
 
     /// One handle the record names.

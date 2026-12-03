@@ -197,6 +197,7 @@ fn the_start_record_is_the_same() {
     assert_eq!(generated::StartRole::SelfProcess.raw(), role::SELF_PROCESS);
     assert_eq!(generated::StartRole::SelfThread.raw(), role::SELF_THREAD);
     assert_eq!(generated::StartRole::Directory.raw(), role::DIRECTORY);
+    assert_eq!(generated::StartRole::Display.raw(), role::DISPLAY);
     assert_eq!(
         generated::StartRole::from_raw(4),
         None,

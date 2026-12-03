@@ -209,6 +209,10 @@ enum start_role: u32 {
     self_thread = 3;
     /// The channel to the service directory.
     directory = 5;
+    /// The display, lent to this process: its entry's type is memory_object and its one right is
+    /// map. A process that was not lent the display has no such entry.
+    @since(0.8)
+    display = 6;
 }
 
 /// The start record's header (ADR-0005 P6, C4). The kernel writes the record before a process's
