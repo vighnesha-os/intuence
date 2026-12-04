@@ -165,6 +165,7 @@ mod tests {
             [
                 "p/MANIFEST.txt",
                 "p/START-HERE.txt",
+                "p/start.cmd",
                 "p/start.command",
                 "p/start.sh",
                 "p/boot/EFI/BOOT/BOOTX64.EFI",

@@ -37,11 +37,12 @@ if not exist run\writable goto unwritable
 del run\writable
 
 rem A start has run\process open for as long as it lasts, and so has its QEMU. Windows opens it for
-rem writing once, so a second start from this folder ends here.
+rem writing once, so a second start from this folder ends here. Only what Windows says to that is
+rem hidden. An error in the start is shown.
 set "alone="
 set "status=1"
-2>nul (
-    9>run\process call :start
+3>&2 2>nul (
+    9>run\process call :start 2>&3
 )
 if defined alone goto over
 echo(
@@ -89,7 +90,7 @@ echo START-HERE.txt says how to get it.
 goto not_started
 :found
 set "version="
-for /f "tokens=4" %%v in ('""%qemu%" --version"') do if not defined version set "version=%%v"
+for /f "tokens=4" %%v in ('^""%qemu%" --version^"') do if not defined version set "version=%%v"
 if defined version goto versioned
 echo(
 echo This does not say which version of QEMU it is:
@@ -164,7 +165,7 @@ exit /b
 :finished
 "%system%\findstr.exe" /l /c:"@LAST_LINE@" @LOG@ >nul 2>nul || goto early
 set "result="
-for /f "usebackq delims=" %%r in (`""%system%\findstr.exe" /b /l /c:"@VERDICT@" @LOG@"`) do set "result=%%r"
+for /f "delims=" %%r in ('^""%system%\findstr.exe" /b /l /c:"@VERDICT@" @LOG@^"') do set "result=%%r"
 set "result=%result:~@VERDICT_LENGTH@%"
 set "result=%result: proofs = checks %"
 echo(
@@ -192,8 +193,9 @@ rem One file of the manifest: its SHA-256, and its name.
 set "file=%~2"
 set "file=%file:/=\%"
 set "sum="
-for /f "skip=1 delims=" %%s in ('""%system%\certutil.exe" -hashfile "%file%" SHA256 2^>nul"') do if not defined sum set "sum=%%s"
-if defined sum if /i "%sum: =%"=="%~1" exit /b
+for /f "skip=1 delims=" %%s in ('^""%system%\certutil.exe" -hashfile "%file%" SHA256 2^>nul^"') do if not defined sum set "sum=%%s"
+if not defined sum set "sum=none"
+if /i "%sum: =%"=="%~1" exit /b
 if not defined damaged echo( & echo These files are missing or damaged. Unpack the ZIP file again:
 set "damaged=yes"
 echo   %~2
