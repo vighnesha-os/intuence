@@ -7824,3 +7824,16 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **Firmware and data:** none.
 - **Test evidence:** in item 253's entry in `TASKS.md`, its sixth part.
 - **Review:** one AI review of the kernel's part and its controls, independent of the author, and three readings of the answers by QA's AI session, up to the last commit of code (all in `REVIEW_T253_2026-12-04.md`). The coordinating session reads the rest. No person has reviewed it.
+
+## TASKS item 253, the seventh part: a start that fills a Mac's screen (`docs/ALPHA_PLAN.md`; owner items 440 and 473; CLAUDE.md §51, §72; 2026-12-04)
+
+- **What:** in `alpha-package`, the option `--full-screen` in `start.sh` and its refusal in `start.cmd`, `START-HERE.txt`, a test in `launcher.rs` and eight in `tests/start_script.rs`, which start it in a terminal of their own. In `xtask`, a step of `package_test.rs` that asks for the refusals. Built on `claude/b18-lane-b-t473`. The contract is `t473-contract.md` in the coordination notes.
+- **Authoring agent:** lane B's side session (Claude Opus 5.5), on the coordinating session's contract and the Founder session's decision. The words for a person are the HCI Architect's session's. Every line was written by those sessions (CLAUDE.md §3).
+- **Specifications:** QEMU's published reference of its management interface, for the two settings of a Mac's window and since when they exist. It is in `docs/research/2026-12-03-alpha-package-formats.md`.
+- **Open-source references consulted (§3, §6):** none.
+- **`unsafe`:** none.
+- **Dependencies:** none added.
+- **Licensing:** MIT OR Apache-2.0 (the workspace's `license`).
+- **Firmware and data:** none.
+- **Test evidence:** in item 253's entry in `TASKS.md`, its seventh part.
+- **Review:** No other session has read it yet. No person has reviewed it.

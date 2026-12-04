@@ -2824,3 +2824,27 @@ You tried the alpha's package on your Mac on 2026-12-04, as the first person to 
 - **Performance cost** (ADR-0018 V3): none for the kernel of any other build. The alpha's start gains texts and perhaps one device that the kernel has no driver for, and its time is measured again with the new package.
 - **Checked against:** `CLAUDE.md` 7.10 §1 (truthful claims, and "Report verified completion"), §23 and §53; ADR-0013, whose verdict does not change, and ADR-0017; items 440, 455 and 456. The check was made by the Founder session and the coordinating session. No person has reviewed it.
 - **Where it is written:** this sheet; TASKS items 253, 255, 257 and 259; and the list of items without rows in `docs/requirements/README.md`.
+
+### A start that fills a Mac's screen (item 473): decided by the Founder session, 2026-12-04
+
+You started the next file on your Mac on 2026-12-04, with item 472's five changes in it. The Founder session decided this on your behalf the same day (item 440), from what you saw and answered.
+
+| # | Question | Answer |
+|---|---|---|
+| 473, answered | Does the alpha's package get a start of its own that fills a Mac's screen? | **Yes: `sh start.sh --full-screen`.** The window stays the default |
+
+- **What was met:** in full screen, on a screen of 3840 by 2160 that looks like 1920 by 1080, the page stayed small in the middle, about a third of the width. The same had happened with the file before. Whether Zoom To Fit was chosen first is not known. A step in a menu that one person ended without twice will be missed by strangers too. You also wrote: "After clicked on green button screen is large or full not able to see 3 buttons like red, green, yellow to close or minimize or maximize." A Mac hides them in full screen until the mouse is at the very top.
+- **What was measured,** by the Founder session on your Mac with QEMU 11.1.3, in points: the window as it is 640 by 432, with `zoom-to-fit=on` alone 320 by 232, and with `zoom-to-fit=on,full-screen=on` 1728 by 1080. It also tried Control and C in the start's terminal while the screen was full: the machine ended at once, and no result was printed.
+- **What you answered:** you started the same file with those two settings, and were asked whether the page filled the screen and whether you could get out easily. You said: "Yes, both". You left by another way than the red button.
+- **What is in it:**
+    1. The option, on a Mac alone. `--software` goes with it.
+    2. Everywhere else it is refused in one sentence, before anything is started: with `--headless`, in a window of QEMU's that is not the Mac's, without a terminal, and on Windows. Nobody has seen a way for those.
+    3. It first says how to leave, and then waits for Enter, with no timer. Reading the lines takes longer than any wait that would not annoy whoever knows them. Control and C there changes nothing and starts nothing, and so does an input that ends.
+    4. Two ways to leave are named: Command and Tab and then Control and C in the terminal, and the mouse at the very top and then the red button. The first stands first, since the second has not been tried by anybody.
+    5. Control and C in the terminal, once the screen is filled, does what closing the window does: the machine ends, and the result is printed if it had finished.
+    6. The normal start on a Mac names this start in place of the View menu, and says that the green button does not make the page larger.
+- **Not shown:** the red button in full screen, and Command and Tab pressed by a person in a test. Nothing was said of the mouse pointer.
+- **Its cost:** one option more to explain. **The alternative** was to say the two steps in the menu more clearly, in a window that a person reads only after the page is small.
+- **Performance cost** (ADR-0018 V3): none by construction. No code of the system changes.
+- **Checked against:** `CLAUDE.md` 7.10 §1 (truthful claims) and §51; items 440, 456 and 472. The check was made by the Founder session and the coordinating session. No person has reviewed it.
+- **Where it is written:** this sheet; TASKS item 253, the seventh part; `docs/design/ALPHA_SCREENS.md`; and the list of items without rows in `docs/requirements/README.md`.
