@@ -777,6 +777,34 @@ fn a_full_screen_that_is_stopped_ends_the_machine_and_tells_of_its_result() {
     });
 }
 
+/// Who presses Control+C once more, while the result is read from the record, still gets it. The second one comes from a
+/// `tail` of the test's own, which the start file uses there.
+#[test]
+fn a_second_control_c_does_not_take_the_result_away() {
+    in_each_shell("twice-stopped", |tester| {
+        let pid = tester.root.join("pid");
+        let sent = tester.root.join("sent");
+        let (pid_path, sent_path) = (pid.display(), sent.display());
+        write(
+            &tester.qemu().with_file_name("tail"),
+            format!("#!/bin/sh\n[ ! -f '{pid_path}' ] || {{ kill -INT \"$(cat run/process)\"; echo sent >>'{sent_path}'; }}\nexec /usr/bin/tail \"$@\"\n").as_bytes(),
+            0o755,
+        );
+        tester.has_qemu(&format!("echo $$ >'{pid_path}'; {FINISHES}"), "none\ncocoa");
+        let mut terminal = Terminal::waits(tester, &["--full-screen"]);
+        terminal.types("\n");
+        wait_for("the record's end", || {
+            String::from_utf8_lossy(&tester.file("arnava-log.txt")).contains(LAST_LINE)
+        });
+        terminal.types("\x03");
+        let ended = terminal.ends();
+        assert!(sent.exists(), "no second one was sent");
+        assert_eq!(ended.status, Some(0), "{}", ended.said);
+        let told = format!("{ITS_RESULT}The full record is in arnava-log.txt, in this folder.\n");
+        assert!(ended.said.ends_with(&told), "{}", ended.said);
+    });
+}
+
 /// A machine that ends by itself is told of as in any start with a window.
 #[test]
 fn a_full_screen_whose_machine_ends_by_itself_is_told_of() {
