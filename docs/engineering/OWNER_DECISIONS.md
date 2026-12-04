@@ -2745,3 +2745,21 @@ Lane C found both while it planned TASKS item 246, the calls `process_create` an
 - **Performance cost** (ADR-0018 V3): none of its own. The calls' cost is row CL67.
 - **Checked against:** `CLAUDE.md` 7.10 §29, §31 and §42, and §1 ("Discover and report capabilities truthfully"); ADR-0005 K3, K4, K9 and G5; ONBF erratum EX3. The Founder session and the coordinating session made the check. No person has reviewed it.
 - **Where it is written:** this sheet; ADR-0005 Amendment 13, the notes after its table; rows A05-K3, A05-K4 and A05-K9.
+
+### The public site under Arnava OS, and three more tiers for sponsors (item 469): your words, 2026-12-04
+
+You gave both to the Founder session. The site, <https://vighnesha-os.github.io/origins/>, still said Origin OS, and its last two updates had failed.
+
+| # | Question | Answer |
+|---|---|---|
+| 469 (1), answered | Is the public site brought up to date, with a home page under the name Arnava OS? | **Yes.** In your words: "Update https://vighnesha-os.github.io/origins/ also", and, after you had seen a picture of the whole page, "Yes, publish it" |
+| 469 (2), answered | Does the Sponsors page get three more monthly tiers? | **Yes.** In your words: "I want you to add $5,000 and $10,000 and $12,000 also" |
+
+- **The site:** the Founder session wrote pull request 131 and merged it at `933494eb`, as `442bf578`. The site was published from that commit (run 47249167457). The page says what Arnava OS does today and does not do yet, that AI tools wrote almost all of it, and that no person has reviewed the code line by line. Its figures come from `PROGRESS.md` at each build.
+- **Why the updates had failed:** `docs/engineering/TASKS.md` had grown past 2 MiB, the site's limit for one file, with pull request 129. A file over the limit now gets a page that links to it on GitHub, and the site goes on. The coordinating session had looked at the tests on `main` after its two merges and not at this workflow. It now looks at every workflow after each merge.
+- **The list of files:** it gained 213 files, and it now holds every file that the tool's own `--candidates` names. That completes the catch-up of item 420. Item 419's rule for each records pull request goes on.
+- **Merged before the long tests:** "Public file index" had passed at the exact head, and the Founder session had run the repository's gates there on the Mac. "Test x86-64" had not started its jobs. Pull request 131 changed a Python tool, a workflow, an image and lists, and no Rust. `main`'s own run tests the same files. This was your word for one change, and no new rule: code keeps waiting for every check.
+- **The tiers:** $5,000, $10,000 and $12,000 a month, with the same words as the $10 tier, "This is a support-only tier", so a sponsor is promised nothing more. GitHub's API shows nine tiers on the public page, all of them monthly.
+- **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs in the operating system.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion") and §79; items 419, 420, 430, 432, 440, 449, 453, 466 and 467. The check was made by the coordinating session, which read your words in the Founder session's record, and the merge, the runs and the tiers on GitHub. No person other than you has reviewed it.
+- **Where it is written:** this sheet, TASKS item 234, `developer-tools/public-index/README.md`, and the list of items without rows in `docs/requirements/README.md`.

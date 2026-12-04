@@ -1193,7 +1193,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 233. **The facts for the authorship statement (item 443). Numbered by the coordinating session on 2026-12-01; the CTO session. Published by pull request 110 (item 444).**
 
 234. **`.github/FUNDING.yml` (item 443, part 4). Numbered by the coordinating session on 2026-12-01; held until the owner says GitHub has approved the Sponsors listing.**
-    - **Released on 2026-12-04:** the owner showed the Founder session GitHub's page, and GitHub's API says that the listing is public. The file is pull request 128, merged on 2026-12-04 on the owner's word before its last 8 checks had ended (item 467). The repository's "Sponsorships" setting, which the button needs too, was switched on the same day with the owner's word (item 466).
+    - **Released on 2026-12-04:** the owner showed the Founder session GitHub's page, and GitHub's API says that the listing is public. The file is pull request 128, merged on 2026-12-04 on the owner's word before its last 8 checks had ended (item 467). The repository's "Sponsorships" setting, which the button needs too, was switched on the same day with the owner's word (item 466). Three more monthly tiers, $5,000, $10,000 and $12,000, were added the same day on the owner's word (item 469).
 
 235. **The graphics path's ADR, for the first pixels (CLAUDE.md §18, §50–§52; the Founder session's direction after TASKS item 230). Numbered by the coordinating session on 2026-12-02; lane A.**
     - **What:** which process holds the display and how a ring-3 program reaches the framebuffer; whether one program holding the display is the compositor's first form or a proof before it (exit test M8-3); where the renderer starts, with no second copy (§7).
