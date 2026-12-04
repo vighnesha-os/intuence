@@ -1,9 +1,10 @@
 //! `cargo xtask package`: the package a tester downloads (TASKS item 253), built from the commit
 //! that is checked out.
 //!
-//! The library `alpha_package` says what is in it. This file builds the loader and the kernel,
-//! signs the kernel, reads the files and writes the ZIP below `target/package`. It uploads nothing
-//! and gives the file to nobody: publishing is the owner's word alone.
+//! The library `alpha_package` says what is in it. This file builds the loader and the alpha's
+//! kernel, signs the kernel, reads the files and writes the ZIP below `target/package`. It uploads
+//! nothing and gives the file to nobody: publishing is the owner's word alone.
+//! `cargo xtask package-test` starts the package as a tester would (`package_test`).
 //!
 //! **The same bytes from every host.** The loader and the kernel are (`reproducible`). The kernel's
 //! signature normally is not, because ML-DSA signs with fresh randomness. Here it signs with fixed
@@ -14,22 +15,38 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use alpha_package::contents::{self, Parts};
+use alpha_package::launcher::Texts;
 use alpha_package::manifest::{self, Identity};
 use alpha_package::notices::{NOTICES, Notice};
 use alpha_package::zip::Entry;
 
 use crate::settings::Settings;
 use crate::{
-    Loader, Result, TEST_KEY_TRUSTED, build_kernel, disk, documents, lay_out_boot_partition,
-    pack_kernel, read_file, repo_root, sign_kernel, target_dir, test_keys, toolchain,
+    BOOT_VERDICT, HALT_LINE, Loader, Result, TEST_KEY_TRUSTED, alpha, disk, documents,
+    lay_out_boot_partition, read_file, repo_root, sign_kernel, target_dir, test_keys, toolchain,
     write_atomically,
 };
 
 /// The name of the system in the package's file name and manifest.
 const PRODUCT: &str = origin_version::PUBLIC_NAME;
 
-/// Builds the package of the commit that is checked out, and prints its SHA-256 last.
+/// `cargo xtask package`: [`build`].
 pub(crate) fn run() -> Result {
+    build().map(|_| ())
+}
+
+/// A package that was built.
+pub(crate) struct Package {
+    /// The ZIP file.
+    pub(crate) path: PathBuf,
+    /// The folder in it.
+    pub(crate) name: String,
+    /// Its files, named from that folder.
+    pub(crate) files: Vec<Entry>,
+}
+
+/// Builds the package of the commit that is checked out, and prints its SHA-256 last.
+pub(crate) fn build() -> Result<Package> {
     let root = repo_root();
     let commit = commit(&root)?;
     let toolchain = toolchain::toolchain()?;
@@ -45,6 +62,20 @@ pub(crate) fn run() -> Result {
             ),
             commit: commit.clone(),
             compiler: format!("rustc {}, commit {}", toolchain.krn.rustc, toolchain.commit),
+        },
+        texts: Texts {
+            name: PRODUCT.into(),
+            version: format!(
+                "{}, build {}",
+                origin_version::VERSION,
+                origin_version::BUILD
+            ),
+            // The ones the first page has, so that the two cannot differ.
+            limits: framekernel::alpha_page::limits()
+                .map(String::from)
+                .collect(),
+            verdict: BOOT_VERDICT.into(),
+            last_line: HALT_LINE.into(),
         },
         boot: boot_partition()?,
         test_disk: disk::image_with(disk::Variant::Marked),
@@ -67,7 +98,11 @@ pub(crate) fn run() -> Result {
     write_atomically(&path, &zip)?;
     println!("xtask: package: {} ({} bytes)", path.display(), zip.len());
     println!("xtask: package: SHA-256 {}", manifest::sha256(&zip));
-    Ok(())
+    Ok(Package {
+        path,
+        name,
+        files: contents::files(&parts),
+    })
 }
 
 /// The commit that is checked out. A package names the source it came from, so a tree whose
@@ -101,13 +136,13 @@ fn check_notice(notice: &Notice, sysroot: &Path) -> Result {
     ))
 }
 
-/// The boot partition's files: the loader that starts signed kernels alone, and the kernel.
+/// The boot partition's files: the loader that starts signed kernels alone, and the kernel that
+/// shows its pages to a person (`alpha`).
 fn boot_partition() -> Result<Vec<Entry>> {
     // The check that the loader trusts the test key, as every boot test makes it.
     test_keys()?;
     let key = onbf_pack::HostKey::from_test_seed(TEST_KEY_TRUSTED, Box::new(FixedHedge));
-    let unsigned = pack_kernel(&build_kernel()?)?;
-    let kernel = sign_kernel(&unsigned, &key, "KERNEL.package.ONBF")?;
+    let kernel = sign_kernel(&alpha::build_unsigned()?, &key, "KERNEL.package.ONBF")?;
     let esp = target_dir().join("package").join("boot");
     // The machine's shape does not matter here: only the boot tests' planted tables do.
     lay_out_boot_partition(&esp, &kernel, Loader::Verifying, &Settings::default())?;
@@ -134,7 +169,7 @@ fn file(name: &str, path: &Path) -> Result<Entry> {
 
 /// Every file below `folder`, by its name from there, in the names' order. Anything that is
 /// neither a file nor a folder is refused: a link would put another file's bytes in the package.
-fn files_below(folder: &Path) -> Result<Vec<Entry>> {
+pub(crate) fn files_below(folder: &Path) -> Result<Vec<Entry>> {
     let mut files = Vec::new();
     let mut folders = vec![(String::new(), PathBuf::from(folder))];
     while let Some((before, folder)) = folders.pop() {

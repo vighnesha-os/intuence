@@ -193,6 +193,9 @@ pub(crate) struct Settings {
     pub(crate) memory: Memory,
     /// The firmware tables shaped as rental B's board has them ([`SHAPE`], `boot-rented`).
     pub(crate) shape: Shape,
+    /// The package's machine (`alpha_package::machine`), which sets everything above but the
+    /// accelerator itself ([`Settings::of_the_package`]).
+    pub(crate) package: bool,
     /// QEMU's log of interrupts and resets ([`DEBUG`]).
     pub(crate) debug: bool,
     /// A boot's timeout set by the person or by `boot-matrix` ([`TIMEOUT`]); `None` for
@@ -223,6 +226,7 @@ impl Default for Settings {
             acpi: false,
             memory: Memory::default(),
             shape: Shape::Off,
+            package: false,
             debug: false,
             timeout: None,
             only: String::new(),
@@ -279,6 +283,7 @@ impl Settings {
                 Some(v) => memory(v)?,
             },
             shape: shape(set(SHAPE))?,
+            package: false,
             debug: set(DEBUG).is_some(),
             timeout: set(TIMEOUT)
                 .map(|v| {
@@ -386,6 +391,28 @@ impl Settings {
             base.to_string()
         } else {
             format!("{base},{}", self.machine)
+        }
+    }
+
+    /// The machine a tester's start script makes (TASKS item 253), on this accelerator, with this
+    /// person's firmware and timeout. The fields beside `package` say what it is, for what is
+    /// expected of a boot on it.
+    pub(crate) fn of_the_package(&self) -> Settings {
+        let cpu = match self.accel {
+            Accel::Tcg => "max",
+            Accel::Kvm => "host",
+        };
+        Settings {
+            accel: self.accel,
+            cpu: cpu.into(),
+            package: true,
+            machine: "i8042=off".into(),
+            debug: self.debug,
+            timeout: self.timeout,
+            ovmf: self.ovmf.clone(),
+            any_count: self.any_count,
+            github_actions: self.github_actions,
+            ..Settings::default()
         }
     }
 

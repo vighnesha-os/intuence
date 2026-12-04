@@ -41,6 +41,7 @@ mod merge_rule;
 mod mnemonics;
 mod nversion;
 mod package;
+mod package_test;
 mod panic_boot;
 mod panic_counts;
 mod per_cpu;
@@ -77,7 +78,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use alpha_package::emulator::{Place, path_value};
+use alpha_package::emulator::{Argument, Place, path_value};
 use process_tree::Running;
 use settings::{Memory, Settings, Shape, Topology};
 
@@ -144,7 +145,8 @@ commands:
               leave one report, whole, as the last thing on the UART and on the screen; part
               of boot-matrix
   boot-alpha  Clippy over the developer alpha's kernel, its build, and four boots (TASKS items
-              240 and 255): the kernel boot, whose screen must show the alpha's first page with
+              240 and 255): the kernel boot on the machine the package's start file makes, not
+              on the settings' one, whose screen must show the alpha's first page with
               a dot for each check that has ended, after the verdict a program's picture for 8
               seconds, to the pixel, and then the last page with what the verdict says, all read
               from QEMU's own picture of the screen; the same kernel on a processor it refuses,
@@ -195,6 +197,11 @@ commands:
   package     build the package a tester starts in QEMU, from the commit that is checked out,
               into target/package, and print its SHA-256. It is not for publication, and
               nothing uploads it
+  package-test  build that package, unpack it with the system's own tool and start it by its
+              own start file, without a window: it must finish with the kernel's result, leave
+              its files as they were and open no network port here; a second start beside it,
+              a changed kernel and a signal must end as they should (TASKS item 253). With
+              ORIGIN_QEMU_ACCEL=kvm, once on this computer's processor and once on QEMU's
   run         boot under QEMU with the serial console on this terminal (Ctrl-A X quits)
   reproducible-gate only the gate on reproducible builds: the loader, each way it is built,
               and the kernel are built twice from nothing in two target directories; the
@@ -1791,6 +1798,9 @@ fn boot_scenario(settings: &Settings) -> Scenario {
     }
     if settings.shape.is_on() {
         rented_scenario(&mut scenario, settings.shape);
+    }
+    if settings.package {
+        package_test::machine_markers(&mut scenario);
     }
     if settings.machine_lacks("pit") {
         no_pit_markers(&mut scenario);
@@ -5311,6 +5321,7 @@ fn main() -> ExitCode {
         ["boot-panic"] => in_turn_with_settings("boot-panic", panic_boot::boot),
         ["boot-alpha"] => in_turn_with_settings("boot-alpha", alpha::boot),
         ["package"] => in_turn("package", package::run),
+        ["package-test"] => in_turn_with_settings("package-test", package_test::run),
         ["run"] => in_turn_with_settings("run", run),
         ["loom"] => in_turn("loom", loom::run),
         ["fuzz", rest @ ..] => in_turn("fuzz", || fuzz::run(rest)),
@@ -8555,7 +8566,22 @@ fn qemu_command(s: &Staged, settings: &Settings) -> Result<Command> {
     }
     let mut c = Command::new(QEMU);
     let network_files = repo_root().join("framekernel").join("assets");
-    for argument in emulator::description(settings, &machine) {
+    let description = if settings.package {
+        let mut machine = alpha_package::machine::arguments(
+            origin_version::PUBLIC_NAME,
+            match settings.accel {
+                Accel::Tcg => alpha_package::machine::Processor::Software,
+                Accel::Kvm => alpha_package::machine::Processor::Kvm,
+            },
+        );
+        // As on the other machines: no window, and a clock whose date is known.
+        machine.extend(["-display", "none", "-rtc"].map(Argument::from));
+        machine.push(format!("base={RTC_BASE}").into());
+        machine
+    } else {
+        emulator::description(settings, &machine)
+    };
+    for argument in description {
         c.arg(argument.resolve(|place| {
             utf8(match place {
                 Place::FirmwareCode => &s.firmware.code,

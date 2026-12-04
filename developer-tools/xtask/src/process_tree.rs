@@ -199,6 +199,11 @@ pub(crate) fn descendants(processes: &[Process], root: u32) -> Vec<u32> {
     found
 }
 
+/// Every process beneath `root` now.
+pub(crate) fn beneath(root: u32) -> Result<Vec<u32>> {
+    Ok(descendants(&listing()?, root))
+}
+
 /// The system's processes now.
 fn listing() -> Result<Vec<Process>> {
     let output = Command::new("ps")

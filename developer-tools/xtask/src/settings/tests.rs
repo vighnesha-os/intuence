@@ -75,6 +75,7 @@ fn each_variable_is_read_as_boot_test_read_it() {
             acpi: true,
             memory: Memory::gib(8),
             shape: Shape::Off,
+            package: false,
             debug: true,
             timeout: Some(Duration::from_secs(600)),
             only: "kernel boot,wrong key".into(),
