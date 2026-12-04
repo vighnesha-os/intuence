@@ -789,7 +789,9 @@ fn asks(at: u64) -> Step {
 /// so on.
 ///
 /// If the unmap is first, the comparison ends with nothing to enter. If it is not, the page is entered and
-/// goes with the unmap, and the program may have read it.
+/// goes with the unmap, and the program may have read it. A program that has read it waits until the unmap
+/// is over: on one processor it has the whole comparison and its read behind it before the kernel goes on,
+/// and the unmap must still find it.
 fn unmapped_while_compared(
     com1: &mut Console,
     images: &Images,
@@ -806,7 +808,9 @@ fn unmapped_while_compared(
         }
         // It ends here, if the page is gone.
         p.script.call(faulting_read(AT));
+        until_told(&mut p.script);
         let ready = Ready::new(p)?;
+        let (kernel, go) = kernel_channel(&ready, KERNEL)?;
         let process = &ready.process;
         let space = process.memory()?;
         let object = ObjectRef::try_new(MemoryObject::of_sealed_image(image)).ok()?;
@@ -817,6 +821,8 @@ fn unmapped_while_compared(
         sched::yield_until(begun, tsc_hz, PATIENCE);
         let begun = begun();
         let unmapped = memory_object::unmap(process, process, AT, PAGE) == Ok(());
+        // Refused if it has ended.
+        let _ = tell(&kernel, go);
         let ended = super::await_end(process, tsc_hz, 10);
         let none = none_in(&space, AT, 1);
         drop(space);
