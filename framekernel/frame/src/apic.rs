@@ -333,6 +333,12 @@ pub enum TickVerdict {
     /// or too few with nothing to show a stall, or with a median gap over 150 % of the period:
     /// the rate is wrong, or the interrupts do not come.
     Wrong,
+    /// Under a hypervisor alone ([`hosted_verdict`]; TASKS item 266): the count's period is in
+    /// bounds and all the interrupts came, but late ([`TickRun::late`]). A host that gives a
+    /// virtual processor its interrupts late looks like this, and so does a fault that delays them
+    /// and leaves the count right. It is measured again, and only the last run passes with it, in
+    /// words of its own ([`LateLine`]).
+    Late,
 }
 
 /// What [`judge_ticks`] found in one run, for the boot's line.
@@ -345,6 +351,10 @@ pub struct TickRun {
     pub median_gap: u64,
     /// The longest such gap.
     pub longest_gap: u64,
+    /// All the interrupts came, not too early, and over 150 % of their nominal time or with a
+    /// median gap over 150 % of the period. It is no verdict: what it means is
+    /// [`hosted_verdict`]'s.
+    pub late: bool,
 }
 
 /// The most interrupts [`judge_ticks`] looks at.
@@ -383,13 +393,15 @@ pub fn judge_ticks(start: u64, stamps: &[u64], wanted: usize, period: u64) -> Ti
     let elapsed = stamps.last().map_or(0, |&last| last.saturating_sub(start));
     let nominal = period.saturating_mul(wanted as u64);
     let all = stamps.len() >= wanted;
+    let slow_median = median_gap > period / 2 * 3;
+    let in_time = elapsed <= nominal / 2 * 3;
     let verdict = if wanted == 0 || period == 0 || stamps.is_empty() {
         TickVerdict::Wrong
     } else if all && elapsed < nominal / 100 * 95 {
         TickVerdict::TooFast
-    } else if median_gap > period / 2 * 3 {
+    } else if slow_median {
         TickVerdict::Wrong
-    } else if all && elapsed <= nominal / 2 * 3 {
+    } else if all && in_time {
         TickVerdict::InBounds
     } else if longest_gap >= period.saturating_mul(2) {
         TickVerdict::Stalled
@@ -401,6 +413,7 @@ pub fn judge_ticks(start: u64, stamps: &[u64], wanted: usize, period: u64) -> Ti
         elapsed,
         median_gap,
         longest_gap,
+        late: all && period != 0 && elapsed >= nominal / 100 * 95 && (slow_median || !in_time),
     }
 }
 
@@ -844,7 +857,114 @@ pub const fn tick_verdict(delivery: TickVerdict, rate: RateVerdict) -> TickVerdi
         (_, TickVerdict::TooFast) => TickVerdict::TooFast,
         (_, TickVerdict::Wrong) => TickVerdict::Wrong,
         (RateVerdict::Undecided, _) | (_, TickVerdict::Stalled) => TickVerdict::Stalled,
+        // No delivery is judged late: only `hosted_verdict` says so, of a run whose rate is in
+        // bounds.
+        (_, TickVerdict::Late) => TickVerdict::Wrong,
         (RateVerdict::InBounds, TickVerdict::InBounds) => TickVerdict::InBounds,
+    }
+}
+
+/// [`tick_verdict`] of `run`, where a hypervisor may run the processor (`hosted`, CPUID.01H:ECX[31];
+/// TASKS item 266). A host can give a virtual processor its interrupts late, every one of them, while
+/// the timer's count falls at its rate: on GitHub's macOS runner the median gap was 17 ms, and the
+/// count's period within 0.1 % of nominal in each of five runs. So there, and there alone, a run is
+/// [`TickVerdict::Late`] if its count's period was decided and is in bounds, all its interrupts came
+/// within the `limit` a run has, and they were late. Every other run is judged as without a
+/// hypervisor.
+#[must_use]
+pub const fn hosted_verdict(
+    run: &TickRun,
+    rate: RateVerdict,
+    hosted: bool,
+    limit: u64,
+) -> TickVerdict {
+    if hosted && run.late && run.elapsed <= limit && matches!(rate, RateVerdict::InBounds) {
+        TickVerdict::Late
+    } else {
+        tick_verdict(run.verdict, rate)
+    }
+}
+
+/// What follows from a run's verdict ([`after_run`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AfterRun {
+    /// The timer is measured again.
+    Again,
+    /// It passes: its rate and the delivery of its interrupts are in bounds.
+    Pass,
+    /// It passes, and the last run's interrupts were late ([`TickVerdict::Late`]).
+    PassLate,
+    /// It is refused, and the boot with it.
+    Refuse,
+}
+
+/// What follows from `verdict`, of the `last` run or of one before it. A run that says nothing is
+/// measured again and never passes. A late one is measured again too, so that a host that was busy
+/// for a moment is not reported as slow, and passes only as the last.
+#[must_use]
+pub const fn after_run(verdict: TickVerdict, last: bool) -> AfterRun {
+    match verdict {
+        TickVerdict::InBounds => AfterRun::Pass,
+        TickVerdict::Late if last => AfterRun::PassLate,
+        TickVerdict::Stalled | TickVerdict::Late if !last => AfterRun::Again,
+        TickVerdict::Stalled | TickVerdict::Late | TickVerdict::TooFast | TickVerdict::Wrong => {
+            AfterRun::Refuse
+        }
+    }
+}
+
+/// The words that both lines of a late run hold ([`LateLine`]), and no other line.
+pub const LATE_WORDS: &str = "late under a hypervisor";
+
+/// The line of a late run ([`TickVerdict::Late`]): the proof's own line where it passes with it, or
+/// that it is measured again. Both hold [`LATE_WORDS`], which `cargo xtask`'s boot tests fail on: where they boot, a kernel that had every interrupt late was refused before TASKS item
+/// 266, and none may pass for it now. A late run's times are within its limit of two seconds, so the line
+/// stays under the console's 160 bytes (the review's T66-R7).
+#[derive(Clone, Copy, Debug)]
+pub struct LateLine {
+    /// The run, from its stamps.
+    pub run: TickRun,
+    /// Its number, of how many, and whether the proof passes with it.
+    pub number: u32,
+    pub of: u32,
+    pub passes: bool,
+    /// The interrupts it took, and their nominal rate.
+    pub ticks: u64,
+    pub hz: u64,
+    /// The TSC's rate.
+    pub tsc_hz: u64,
+    /// The count's period, in parts per million of nominal.
+    pub ppm: u64,
+}
+
+impl core::fmt::Display for LateLine {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let micros = |ticks: u64| ticks.saturating_mul(1_000_000) / self.tsc_hz.max(1);
+        let Self {
+            number,
+            of,
+            ticks,
+            hz,
+            ppm,
+            ..
+        } = self;
+        let (elapsed, longest) = (
+            micros(self.run.elapsed) / 1000,
+            micros(self.run.longest_gap) / 1000,
+        );
+        let median = micros(self.run.median_gap);
+        write!(f, "origin-kernel: APIC timer: ")?;
+        if self.passes {
+            write!(
+                f,
+                "{ticks} interrupts at {hz} Hz in {elapsed} ms, {LATE_WORDS} (median gap {median} us, longest {longest} ms, period {ppm} ppm, run {number} of {of})"
+            )
+        } else {
+            write!(
+                f,
+                "run {number} of {of} {LATE_WORDS} ({ticks} ticks in {elapsed} ms, median gap {median} us, longest {longest} ms, period {ppm} ppm), measured again"
+            )
+        }
     }
 }
 
@@ -1938,6 +2058,206 @@ mod tests {
         assert_eq!(run.verdict, TickVerdict::Wrong);
     }
 
+    /// The stamps of a run whose gaps are these, in microseconds at [`PERIOD`]'s 1 GHz.
+    fn late_by(gaps: impl IntoIterator<Item = u64>) -> alloc::vec::Vec<u64> {
+        gaps.into_iter()
+            .scan(0, |at, gap| {
+                *at += gap * 1_000;
+                Some(*at)
+            })
+            .collect()
+    }
+
+    /// GitHub's macOS runner, 2026-12-04 (TASKS item 266): the five runs its two jobs printed, as their
+    /// elapsed time, median gap and longest gap in microseconds and the count's period in parts per
+    /// million. The stamps were not recorded, so these have each run's three figures and are otherwise
+    /// the author's. The first run of job 144858620000 and the first two of 144864700068 said milliseconds
+    /// and no median: theirs is the period.
+    const RUNNER: [(u64, u64, u64, u64); 5] = [
+        (802_000, 10_000, 44_000, 1_000_000),
+        (886_264, 16_916, 36_234, 999_895),
+        (842_000, 10_000, 44_000, 999_546),
+        (829_000, 10_000, 47_000, 1_000_972),
+        (980_434, 17_043, 50_668, 1_000_798),
+    ];
+
+    /// 50 gaps with that sum, median and maximum: the longest once, the median 26 times, which is more
+    /// than half, and the rest over the other 23.
+    fn runner(elapsed: u64, median: u64, longest: u64) -> alloc::vec::Vec<u64> {
+        let rest = elapsed - longest - 26 * median;
+        let each = rest / 23;
+        let mut gaps = alloc::vec![longest];
+        gaps.extend([median; 26]);
+        gaps.extend([each; 22]);
+        gaps.push(rest - 22 * each);
+        late_by(gaps)
+    }
+
+    const LIMIT: u64 = 2_000_000_000;
+
+    /// [`hosted_verdict`] of `stamps` with a count at `percent` % of nominal, hosted and not.
+    fn both(stamps: &[u64], rate: RateVerdict) -> (TickVerdict, TickVerdict) {
+        let run = judge_ticks(0, stamps, WANTED, PERIOD);
+        (
+            hosted_verdict(&run, rate, true, LIMIT),
+            hosted_verdict(&run, rate, false, LIMIT),
+        )
+    }
+
+    #[test]
+    fn the_runner_s_runs_are_late_there_and_wrong_on_a_machine() {
+        for (elapsed, median, longest, ppm) in RUNNER {
+            let s = runner(elapsed, median, longest);
+            let run = judge_ticks(0, &s, WANTED, PERIOD);
+            assert_eq!(
+                (run.elapsed, run.median_gap, run.longest_gap),
+                (elapsed * 1_000, median * 1_000, longest * 1_000)
+            );
+            let rate = judge_period(sample_at(100), PERIOD);
+            assert!((RATE_LOW_PPM..=RATE_HIGH_PPM).contains(&ppm));
+            assert!(run.late);
+            let before = if median > 15_000 {
+                TickVerdict::Wrong
+            } else {
+                TickVerdict::Stalled
+            };
+            assert_eq!(both(&s, rate), (TickVerdict::Late, before));
+        }
+    }
+
+    #[test]
+    fn a_late_run_is_measured_again_and_only_the_last_passes_with_it() {
+        use {AfterRun as A, TickVerdict as V};
+        assert_eq!(after_run(V::Late, false), A::Again);
+        assert_eq!(after_run(V::Late, true), A::PassLate);
+        // As before: a run that says nothing never passes, a good one passes whichever it is, and a
+        // wrong one is refused at once.
+        assert_eq!(after_run(V::Stalled, false), A::Again);
+        assert_eq!(after_run(V::Stalled, true), A::Refuse);
+        for last in [false, true] {
+            assert_eq!(after_run(V::InBounds, last), A::Pass);
+            assert_eq!(after_run(V::TooFast, last), A::Refuse);
+            assert_eq!(after_run(V::Wrong, last), A::Refuse);
+        }
+    }
+
+    #[test]
+    fn under_a_hypervisor_every_other_run_is_judged_as_before() {
+        use {RateVerdict as R, TickVerdict as V};
+        let good = late_by([10_000; WANTED]);
+        let even = late_by([17_000; WANTED]);
+        let stalled = stamps(WANTED, PERIOD, 10, 300_000_000);
+        let early = late_by([9_000; WANTED]);
+        // A median over 150 % of the period with the total in bounds: late as well.
+        let half = late_by((0..WANTED).map(|i| if i < 26 { 16_000 } else { 9_000 }));
+        // One over 150 % of the total, with neither a slow median nor a gap of two periods.
+        let uneven = late_by((0..WANTED).map(|i| if i < 24 { 19_900 } else { 14_000 }));
+        for (s, rate, hosted, alone) in [
+            (&good, R::InBounds, V::InBounds, V::InBounds),
+            (&even, R::InBounds, V::Late, V::Wrong),
+            (&half, R::InBounds, V::Late, V::Wrong),
+            (&uneven, R::InBounds, V::Late, V::Wrong),
+            (&stalled, R::InBounds, V::Late, V::Stalled),
+            // The count's period is out of bounds: refused at once, whatever the interrupts did.
+            (&good, R::Fast, V::TooFast, V::TooFast),
+            (&even, R::Fast, V::TooFast, V::TooFast),
+            (&even, R::Slow, V::Wrong, V::Wrong),
+            (&stalled, R::Slow, V::Wrong, V::Wrong),
+            // Too early.
+            (&early, R::InBounds, V::TooFast, V::TooFast),
+            (&early, R::Undecided, V::TooFast, V::TooFast),
+            // Nothing is known of the rate, so no run is late: a stalled one is measured again and never
+            // passes, and one with a slow median is refused at once.
+            (&good, R::Undecided, V::Stalled, V::Stalled),
+            (&stalled, R::Undecided, V::Stalled, V::Stalled),
+            (&even, R::Undecided, V::Wrong, V::Wrong),
+        ] {
+            assert_eq!(both(s, rate), (hosted, alone), "{rate:?}: {s:?}");
+        }
+        // Fewer than all of them, however late: 49 of 50, with a slow median and with a stall.
+        for s in [&even, &stalled] {
+            let run = judge_ticks(0, &s[..WANTED - 1], WANTED, PERIOD);
+            assert!(!run.late);
+            for hosted in [false, true] {
+                assert_eq!(
+                    hosted_verdict(&run, R::InBounds, hosted, LIMIT),
+                    tick_verdict(run.verdict, R::InBounds)
+                );
+            }
+        }
+        // All of them, the last past the run's limit: to the tick.
+        let at = |last: u64| {
+            let mut s = late_by([30_000; WANTED]);
+            s[WANTED - 1] = last;
+            judge_ticks(0, &s, WANTED, PERIOD)
+        };
+        assert_eq!(
+            hosted_verdict(&at(LIMIT), R::InBounds, true, LIMIT),
+            V::Late
+        );
+        assert_eq!(
+            hosted_verdict(&at(LIMIT + 1), R::InBounds, true, LIMIT),
+            V::Wrong
+        );
+        // Nothing to judge is not late: no interrupt wanted, none taken, or no period.
+        for run in [
+            judge_ticks(0, &even, 0, PERIOD),
+            judge_ticks(0, &[], WANTED, PERIOD),
+            judge_ticks(0, &even, WANTED, 0),
+        ] {
+            assert_eq!(hosted_verdict(&run, R::InBounds, true, LIMIT), V::Wrong);
+        }
+    }
+
+    #[test]
+    fn a_late_run_s_lines_are_pinned_and_short() {
+        let line = |run: TickRun, number, passes, tsc_hz, ppm| {
+            alloc::format!(
+                "{}",
+                LateLine {
+                    run,
+                    number,
+                    of: 4,
+                    passes,
+                    ticks: 50,
+                    hz: 100,
+                    tsc_hz,
+                    ppm,
+                }
+            )
+        };
+        let (elapsed, median, longest, ppm) = RUNNER[1];
+        let run = judge_ticks(0, &runner(elapsed, median, longest), WANTED, PERIOD);
+        assert_eq!(
+            line(run, 2, false, 1_000_000_000, ppm),
+            "origin-kernel: APIC timer: run 2 of 4 late under a hypervisor (50 ticks in 886 ms, \
+             median gap 16916 us, longest 36 ms, period 999895 ppm), measured again"
+        );
+        let (elapsed, median, longest, ppm) = RUNNER[4];
+        let run = judge_ticks(0, &runner(elapsed, median, longest), WANTED, PERIOD);
+        assert_eq!(
+            line(run, 4, true, 1_000_000_000, ppm),
+            "origin-kernel: APIC timer: 50 interrupts at 100 Hz in 980 ms, late under a hypervisor \
+             (median gap 17043 us, longest 50 ms, period 1000798 ppm, run 4 of 4)"
+        );
+        // The widest a late run can be, at any TSC rate: two seconds, and half of the gaps as long as
+        // the median.
+        let widest = TickRun {
+            elapsed: LIMIT,
+            median_gap: LIMIT / 25,
+            longest_gap: LIMIT,
+            ..run
+        };
+        for passes in [false, true] {
+            let said = line(widest, 4, passes, 1_000_000_000, RATE_HIGH_PPM);
+            assert!(said.len() < 160, "{} bytes: {said}", said.len());
+            // ADR-0013 R8, as for the count's figures: no failure's words, no address.
+            for word in ["fail", "FAIL", "WRONG", "wrong", "refused", "panic", "0x"] {
+                assert!(!said.contains(word), "{word:?} in {said}");
+            }
+        }
+    }
+
     fn read(at: u64, count: u64, width: u64) -> CountRead {
         CountRead {
             before: at,
@@ -2041,7 +2361,19 @@ mod tests {
                             percent > 103 || run.verdict == TickVerdict::Wrong,
                             "{percent}%: {run:?}"
                         ),
+                        TickVerdict::Late => unreachable!("only under a hypervisor: {run:?}"),
                     }
+                    // Under a hypervisor the same, but for a run that is late, with all its interrupts
+                    // in time and the count's period in bounds (TASKS item 266).
+                    let late = elapsed > nominal / 2 * 3 || run.median_gap > PERIOD / 2 * 3;
+                    let hosted = hosted_verdict(&run, rate, true, LIMIT);
+                    let expected = if rate_in && !at_bound && late && elapsed <= LIMIT {
+                        TickVerdict::Late
+                    } else {
+                        verdict
+                    };
+                    assert_eq!(hosted, expected, "{percent}% +{extra} at {at}: {run:?}");
+                    assert_eq!(hosted_verdict(&run, rate, false, LIMIT), verdict);
                     if !rate_in {
                         assert!(
                             matches!(verdict, TickVerdict::TooFast | TickVerdict::Wrong),
