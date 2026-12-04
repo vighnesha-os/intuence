@@ -275,15 +275,22 @@ if finished; then
     result=$(LC_ALL=C sed -n 's/^@VERDICT@//p' @LOG@ | tr -d '\r' | sed 's/ proofs / checks /' |
         tail -n 1)
     say "" "@NAME@ started, checked itself and finished. Its result:" "  $result"
+    # The checks that a machine of this kind is known to fail, and no other beside them.
+    controls='  With KVM, "speculation controls" can fail: the machine has only those that Linux lends it.'
+    remapped='  With KVM, "remapped I/O APIC" always fails: KVM does not filter that kind of device signal.'
     case $processor:$result in
     software:*"failed: speculation controls")
         say "  That check always fails on QEMU's software processor, which has no such controls."
         ;;
+    kvm:*"failed: speculation controls") say "$controls" ;;
+    kvm:*"failed: remapped I/O APIC") say "$remapped" ;;
+    kvm:*"failed: speculation controls, remapped I/O APIC") say "$controls" "$remapped" ;;
     esac
     say "The full record is in @LOG@, in this folder."
     exit 0
 fi
 say "" "It ended before @NAME@ had finished." \
-    "Did it end by itself, or had its page given way to small technical lines? Then please keep" \
-    "@LOG@, which says how far it came, and try again: each start is a new one."
+    "Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small" \
+    "technical lines? Then please keep @LOG@, which says how far it came, and try" \
+    "again: each start is a new one."
 [ $window = yes ] || exit 1

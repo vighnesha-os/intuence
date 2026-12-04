@@ -185,8 +185,9 @@ exit /b
 :early
 echo(
 echo It ended before @NAME@ had finished.
-echo Did it end by itself, or had its page given way to small technical lines? Then please keep
-echo @LOG@, which says how far it came, and try again: each start is a new one.
+echo Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small
+echo technical lines? Then please keep @LOG@, which says how far it came, and try
+echo again: each start is a new one.
 if "%window%"=="yes" set "status=0"
 exit /b
 

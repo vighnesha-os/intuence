@@ -38,9 +38,10 @@ use alpha_package::zip::Entry;
 use crate::process_tree::{self, Running};
 use crate::settings::Settings;
 use crate::{
-    Accel, BOOT_VERDICT, Completed, HALT_LINE, RTC_BASE_MARKER, Result, Scenario, alpha,
-    check_kernel_log, disk, package, read_file, serial, serial_line, stack_window_lines,
-    swap_marker, system, target_dir, turns, verdict_failed_beyond, verdict_so_far,
+    Accel, BOOT_VERDICT, Completed, HALT_LINE, IOAPIC_FAILED, RTC_BASE_MARKER, Result, Scenario,
+    alpha, check_kernel_log, disk, is_pin_limit, package, read_file, serial, serial_line,
+    stack_window_lines, swap_marker, system, target_dir, turns, verdict_failed_beyond,
+    verdict_so_far,
 };
 
 /// Where the package is unpacked: a name with what a careless script stumbles over.
@@ -60,6 +61,10 @@ const NETWORK: [&str; 5] = [
 
 /// The check that fails on every machine of QEMU's (decision item 154).
 const QEMU_LACKS: &str = "speculation controls";
+
+/// The check that fails at every start under KVM too, by two lines of its own (ADR-0013's table;
+/// [`is_pin_limit`]).
+const KVM_LACKS: &str = "remapped I/O APIC";
 
 /// The looks at a start's network ports there must be at least, with QEMU running.
 const LOOKS: usize = 3;
@@ -282,7 +287,7 @@ impl Tester<'_> {
                 "a kernel line holds the disk's serial number: {line:?}"
             ));
         }
-        let failed = verdict_failed_beyond(&log, &[QEMU_LACKS])?;
+        let failed = failed_beyond(&log, chosen.accel)?;
         if !failed.is_empty() {
             return Err(format!("these checks failed: {}", failed.join(", ")));
         }
@@ -685,6 +690,21 @@ fn line<'a>(text: &'a str, begins: &str) -> Option<&'a str> {
     text.lines().find(|line| line.starts_with(begins))
 }
 
+/// The checks that failed and must not on a start with `accel`. [`KVM_LACKS`] may under KVM, if what
+/// its proof found wrong are the two steps that the boot tests know of KVM, and nothing else.
+fn failed_beyond(log: &str, accel: Accel) -> Result<Vec<&str>> {
+    let wrong: Vec<&str> = log.lines().filter(|l| l.contains(IOAPIC_FAILED)).collect();
+    let limit = matches!(wrong.as_slice(), [first, second]
+        if is_pin_limit(first) && first.contains(" not present: ")
+            && is_pin_limit(second) && second.contains(" checking source ID "));
+    let allowed: &[&str] = if accel == Accel::Kvm && limit {
+        &[QEMU_LACKS, KVM_LACKS]
+    } else {
+        &[QEMU_LACKS]
+    };
+    verdict_failed_beyond(log, allowed)
+}
+
 /// Whether a QEMU that the package is not tested with is held to `marker` too.
 fn needed(marker: &str) -> bool {
     marker.starts_with("origin-boot: kernel signature verified: ")
@@ -802,6 +822,57 @@ mod tests {
                 ]
             );
         }
+    }
+
+    /// The records of run 47278680600, where the package was started under KVM for the first time.
+    #[test]
+    fn under_kvm_one_check_more_may_fail_and_only_by_its_two_lines() {
+        const MISSING: &str = "origin-kernel: I/O APIC: IRTE 5 not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+        const SOURCE: &str = "origin-kernel: I/O APIC: IRTE 5 checking source ID 0xff01 instead of 0xff00: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+        let failed = |accel, lines: &[&str], names: &str| {
+            let passed = 84 - names.split(", ").count();
+            let log = format!(
+                "{}\n{BOOT_VERDICT}degraded: {passed} of 84 proofs passed; failed: {names}\n",
+                lines.join("\n")
+            );
+            failed_beyond(&log, accel).unwrap().join(", ")
+        };
+        let known = [MISSING, SOURCE];
+        for names in [
+            "remapped I/O APIC",
+            "speculation controls, remapped I/O APIC",
+            "speculation controls",
+        ] {
+            assert_eq!(failed(Accel::Kvm, &known, names), "", "{names}");
+        }
+
+        // Another check beside it, one of the same device too.
+        for other in ["I/O APIC routing", "rasterizer", "NVMe (no storage)"] {
+            let names = format!("{other}, remapped I/O APIC");
+            let name = other.split(" (").next().unwrap();
+            assert_eq!(failed(Accel::Kvm, &known, &names), name);
+        }
+        // The same check by other lines: one of the two gone or twice, one that is not KVM's, a
+        // third beside them, or none.
+        let blocked = MISSING.replace("fault recorded: none", "fault recorded: source ID 0x0010");
+        let lost = SOURCE.replace("again: true", "again: false");
+        let third = "origin-kernel: I/O APIC: remapped: 3 PIT interrupts arrived on CPU 1 (APIC ID 1) through IRTE 5 in 2000 ms, 0 on other CPUs; fault recorded: none; consistent false: I/O APIC failed";
+        for lines in [
+            &[MISSING][..],
+            &[SOURCE],
+            &[MISSING, MISSING],
+            &[&blocked, SOURCE],
+            &[MISSING, &lost],
+            &[third, MISSING, SOURCE],
+            &[third],
+            &[],
+        ] {
+            let names = "speculation controls, remapped I/O APIC";
+            assert_eq!(failed(Accel::Kvm, lines, names), KVM_LACKS, "{lines:?}");
+        }
+        // And with the software processor never.
+        assert_eq!(failed(Accel::Tcg, &known, KVM_LACKS), KVM_LACKS);
+        assert_eq!(failed(Accel::Tcg, &[], QEMU_LACKS), "");
     }
 
     #[test]
