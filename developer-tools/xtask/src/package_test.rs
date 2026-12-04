@@ -150,6 +150,7 @@ impl Tester<'_> {
             began: Instant::now(),
             since: turns::now(),
             until: self.settings.boot_timeout(),
+            qemus: Vec::new(),
         })
     }
 
@@ -178,6 +179,9 @@ impl Tester<'_> {
             }
             thread::sleep(Duration::from_secs(1));
         };
+        if let Err(e) = start.left_nothing("it ended") {
+            return Err(start.failed(e));
+        }
         let whole = self.whole(&start, ended).and_then(|finished| {
             if looks < LOOKS {
                 return Err(format!(
@@ -328,7 +332,6 @@ impl Tester<'_> {
                 "{LOG_BEFORE} is not the record of the start before"
             ));
         }
-        let beneath = process_tree::beneath(start.pid)?;
         let (mut second, _) = system::typed(&self.folder);
         let second = second
             .arg("--headless")
@@ -342,7 +345,7 @@ impl Tester<'_> {
                 second.status
             ));
         }
-        if start.ended()?.is_some() || system::commands(&beneath)?.iter().all(|c| !is_qemu(c)) {
+        if start.ended()?.is_some() || !start.look()? {
             return Err("the second start ended the first".into());
         }
         if !start.stop()? {
@@ -353,11 +356,6 @@ impl Tester<'_> {
         }
         if !start.words().contains("\nStopped.\n") {
             return Err("the start file did not say that it was stopped".into());
-        }
-        if let Some(left) = system::commands(&beneath)?.iter().find(|c| is_qemu(c)) {
-            return Err(format!(
-                "a signal to the start file left this running: {left}"
-            ));
         }
         println!(
             "xtask: package-test: a second start beside a running one was refused, and a signal ended both the start file and QEMU"
@@ -457,6 +455,8 @@ struct Start {
     since: u64,
     /// How long it may take.
     until: Duration,
+    /// Each QEMU that was seen beneath it: its number and its command line.
+    qemus: Vec<(u32, String)>,
 }
 
 impl Start {
@@ -525,26 +525,53 @@ impl Start {
         Ok(())
     }
 
-    /// Ends it and waits for that: as a person does with `kill`, or with all beneath it where the
-    /// system has no such signal. Whether it was asked, and so ended itself.
+    /// Ends it and waits for that: as a person does with `kill`, and then its QEMU must have ended
+    /// with it, or with all beneath it where the system has no such signal. Whether it was asked,
+    /// and so ended itself.
     fn stop(&mut self) -> Result<bool> {
+        self.look()?;
         if !system::end(self.pid)? {
             let running = self.running.take().ok_or("it has ended by itself")?;
             return process_tree::stop(&mut running.release()).map(|_| false);
         }
-        match self.ends()?.code() {
+        let status = self.ends()?;
+        self.left_nothing("a signal ended it")?;
+        match status.code() {
             Some(130) => Ok(true),
             _ => Err("the start file did not end as one that was stopped".into()),
         }
     }
 
+    /// Fails if a QEMU that was seen beneath it still runs, now that the start file has ended. That
+    /// QEMU is ended first: the fault found here must leave nothing on the computer that finds it.
+    fn left_nothing(&mut self, how: &str) -> Result {
+        let seen = std::mem::take(&mut self.qemus);
+        let pids: Vec<u32> = seen.iter().map(|(pid, _)| *pid).collect();
+        // By its command line too, since a number may be another process's by now.
+        let mut left = system::commands(&pids)?;
+        left.retain(|one| seen.contains(one));
+        let Some((_, command)) = left.first() else {
+            return Ok(());
+        };
+        let pids: Vec<u32> = left.iter().map(|(pid, _)| *pid).collect();
+        system::signal("KILL", &pids)?;
+        Err(format!(
+            "{how}, and the start file left this running, which was then killed: {command}"
+        ))
+    }
+
     /// Whether QEMU is running. Fails if it or the start file has a network port of this computer
     /// open.
-    fn look(&self) -> Result<bool> {
+    fn look(&mut self) -> Result<bool> {
         let mut pids = process_tree::beneath(self.pid)?;
-        let qemu = system::commands(&pids)?
-            .iter()
-            .any(|command| is_qemu(command));
+        let found = system::commands(&pids)?;
+        let mut qemu = false;
+        for one in found.into_iter().filter(|(_, command)| is_qemu(command)) {
+            qemu = true;
+            if !self.qemus.contains(&one) {
+                self.qemus.push(one);
+            }
+        }
         pids.push(self.pid);
         let open = system::open_ports(&pids)?;
         if open.is_empty() {
@@ -556,8 +583,13 @@ impl Start {
         ))
     }
 
-    /// `error`, with all that was said printed before it. The start itself ends with this value.
-    fn failed(&self, error: String) -> String {
+    /// `error`, with all that was said printed before it. The start itself ends with this value, and
+    /// its QEMU with it: one that a start file left behind is ended here.
+    fn failed(&mut self, error: String) -> String {
+        let error = match self.over.map(|_| self.left_nothing("it ended")) {
+            Some(Err(left)) => format!("{error}; and {left}"),
+            _ => error,
+        };
         let qemu = self.record.with_file_name(RUN_FOLDER).join("qemu-said.txt");
         eprintln!(
             "--- the start file ---\n{}\n--- the record ---\n{}\n--- QEMU ---\n{}",

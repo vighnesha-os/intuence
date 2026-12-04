@@ -76,14 +76,15 @@ pub fn write(texts: &Texts) -> Vec<Entry> {
         bytes: fill(text, texts).into_bytes(),
         executable,
     };
+    // `cmd.exe` loses its place in a file whose lines end as elsewhere.
+    let for_windows = fill(include_str!("start.cmd"), texts).replace('\n', "\r\n");
     vec![
         file("START-HERE.txt", false, include_str!("START-HERE.txt")),
-        file(
-            "start.cmd",
-            false,
-            // `cmd.exe` loses its place in a file whose lines end as elsewhere.
-            &include_str!("start.cmd").replace('\n', "\r\n"),
-        ),
+        Entry {
+            name: "start.cmd".into(),
+            bytes: for_windows.into_bytes(),
+            executable: false,
+        },
         file("start.command", true, include_str!("start.command")),
         file("start.sh", true, include_str!("start.sh")),
     ]
@@ -433,6 +434,15 @@ set machine=^
                     assert!(line[..at].ends_with(r"%system%\"), "{line}");
                 }
                 assert!(!line.contains(&format!("{name} ")), "{line}");
+            }
+            // `cmd.exe` reads a command of `for` twice and counts its quotation marks each time. Both
+            // counts agree only if the outer two have a caret.
+            if let Some((_, command)) = line.split_once(" in ('") {
+                let command = command.split_once("') do ").expect("its end").0;
+                assert!(
+                    command.starts_with("^\"\"%") && command.ends_with("^\""),
+                    "{line}"
+                );
             }
             // An expansion ends on its line, and so does a quotation.
             assert!(line.matches('"').count().is_multiple_of(2), "{line}");

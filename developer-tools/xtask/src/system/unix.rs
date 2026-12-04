@@ -40,17 +40,21 @@ pub(crate) fn end(pid: u32) -> Result<bool> {
     crate::run_step(Command::new("kill").arg("-TERM").arg(pid.to_string())).map(|()| true)
 }
 
-/// The command lines of those of `pids` that are still there.
-pub(crate) fn commands(pids: &[u32]) -> Result<Vec<String>> {
+/// Those of `pids` that are still there, each with its command line.
+pub(crate) fn commands(pids: &[u32]) -> Result<Vec<(u32, String)>> {
     if pids.is_empty() {
         return Ok(Vec::new());
     }
     let output = Command::new("ps")
-        .args(["-o", "args=", "-p", &joined(pids)])
+        .args(["-o", "pid=", "-o", "args=", "-p", &joined(pids)])
         .output()
         .map_err(|e| format!("cannot run `ps`: {e}"))?;
     let text = String::from_utf8_lossy(&output.stdout);
-    Ok(text.lines().map(String::from).collect())
+    let one = |line: &str| {
+        let (pid, command) = line.trim_start().split_once(' ')?;
+        Some((pid.parse().ok()?, command.trim_start().into()))
+    };
+    Ok(text.lines().filter_map(one).collect())
 }
 
 /// The internet sockets that `pids` have open on this computer, by the system's own list.
@@ -197,12 +201,7 @@ mod tests {
         let found = commands(&[pid]);
         let _ = sleeping.kill();
         let _ = sleeping.wait();
-        assert!(
-            found
-                .unwrap()
-                .iter()
-                .any(|command| command.contains("sleep 30"))
-        );
+        assert_eq!(found, Ok(vec![(pid, "sleep 30".into())]));
         assert_eq!(commands(&[pid]), Ok(Vec::new()));
         assert_eq!(commands(&[]), Ok(Vec::new()));
     }
