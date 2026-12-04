@@ -170,6 +170,7 @@ pub use origin_frame::{
 pub use origin_paging as paging;
 pub mod ps2;
 pub mod quota;
+pub mod sealed;
 pub use origin_rendering as raster;
 
 /// The renderer's published CRCs, proven with the kernel's own CRC-32: the renderer's crate has
