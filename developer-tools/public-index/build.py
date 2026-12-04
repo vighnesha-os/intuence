@@ -66,7 +66,7 @@ main.home{max-width:none;padding:0}.home section{border-top:1px solid var(--line
 .actions a{border:2px solid var(--cream);border-radius:6px;padding:9px 18px;font-weight:600;text-decoration:none}
 .actions a:first-child{background:var(--cream);color:var(--brand)}.actions a:hover{text-decoration:underline}
 .two{display:grid;gap:32px 56px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
-#files ul{columns:3 220px}
+#files ul{columns:3 220px}#files li{margin:0;padding-bottom:12px;break-inside:avoid}
 .plain{list-style:none;padding:0;margin:0}.plain li{margin:0 0 16px}
 .bar{display:flex;height:18px;border-radius:4px;overflow:hidden;margin:20px 0 12px;max-width:68ch}
 .key{display:flex;flex-wrap:wrap;gap:4px 24px;list-style:none;padding:0;margin:0}.key li{margin:0}
