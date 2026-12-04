@@ -288,6 +288,81 @@ fn a_picture_that_failed_is_to_be_reported() {
     }
 }
 
+/// The result that the last page shows, and the record's.
+fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
+    let page = text(&last_on(tally, found, known));
+    let mut shown = page
+        .lines()
+        .filter_map(|row| row.strip_prefix("  RESULT: "));
+    let mut record = String::new();
+    write_recorded(&mut record, tally, found, known).unwrap();
+    let record = record.strip_prefix(RECORDED).unwrap();
+    let results = [shown.next().unwrap(), record.strip_suffix('\n').unwrap()].map(String::from);
+    assert_eq!(shown.next(), None);
+    results
+}
+
+/// The record says what the last page says, in each case that there is (`every_page_of_every_boot_fits` compares
+/// them in every boot).
+#[test]
+fn the_record_has_the_last_pages_result() {
+    let failed_picture = Found {
+        picture: Picture::Failed,
+        ..WORKED
+    };
+    let speculation = all_but(&[Proof::SpeculationControls]);
+    let both = all_but(&[Proof::SpeculationControls, Proof::IoApicRemapped]);
+    let mut short = Tally::new();
+    for &proof in &Proof::ALL[2..] {
+        short.record(proof, proof != Proof::Raster);
+    }
+    for (tally, found, known, result) in [
+        (all_but(&[]), WORKED, KVM, "all 84 checks passed."),
+        (
+            all_but(&[]),
+            failed_picture,
+            KVM,
+            "all 84 checks passed, but the picture FAILED. Please report it.",
+        ),
+        (
+            speculation,
+            WORKED,
+            SOFTWARE,
+            "83 of 84 checks passed. 1 FAILED, as expected here.",
+        ),
+        (
+            both,
+            WORKED,
+            KVM,
+            "82 of 84 checks passed. 2 FAILED, as expected here.",
+        ),
+        (
+            both,
+            WORKED,
+            KVM_ELSEWHERE,
+            "82 of 84 checks passed. 2 FAILED. Please report it.",
+        ),
+        (
+            speculation,
+            failed_picture,
+            SOFTWARE,
+            "83 of 84 checks passed. 1 FAILED. Please report it.",
+        ),
+        (
+            short,
+            WORKED,
+            SOFTWARE,
+            "81 of 84 checks passed. 1 FAILED, 2 did not run. Please report it.",
+        ),
+    ] {
+        let result = shown(result).replace(
+            "81 of 84",
+            &format!("{} of {}", Proof::ALL.len() - 3, Proof::ALL.len()),
+        );
+        assert_eq!(results(tally, found, known), [result.clone(), result]);
+    }
+}
+
 /// Another hypervisor, which offers what a machine under KVM does.
 const KVM_ELSEWHERE: Known = Known {
     host: Host::Other,
@@ -557,6 +632,8 @@ fn every_page_of_every_boot_fits() {
                 let page = last_on(tally, found, known);
                 assert!(!page.lost(), "{}", text(&page));
                 assert!(page.rows() <= 24, "{}", text(&page));
+                let [shown, recorded] = results(tally, found, known);
+                assert_eq!(shown, recorded);
             }
         }
     }

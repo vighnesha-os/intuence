@@ -36,9 +36,10 @@ use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use origin_frame::cpu::{self, CpuIndex};
 use origin_frame::once::SetOnce;
 use origin_frame::speculation;
+use origin_frame::trap::Pinned;
 
 use crate::alpha_page::{
-    self, COLUMNS, Controls, Disk, Filter, Found, Host, Known, Page, Picture, ROWS, Stopped,
+    self, COLUMNS, Controls, Disk, Filter, Found, Host, Known, Page, ROWS, Stopped,
 };
 use crate::bootproof::Tally;
 use crate::console::{self, Console, FramebufferMemory, LENDING};
@@ -161,8 +162,10 @@ pub(crate) fn network(found: Network) {
     NETWORK_CARD.store(found != Network::NothingToTest, Ordering::Relaxed);
 }
 
-/// Every check has ended, and the picture was shown: the last page, which stays.
-pub(crate) fn finished(tally: Tally, picture: Picture) {
+/// Every check has ended: the picture is shown, and then the last page, which stays. Its result stands in the record
+/// too, before the last line of it.
+pub(crate) fn finished(flow: Pinned<'_>, com1: &mut Console, tally: Tally) {
+    let picture = crate::frame_proof::show(flow, com1, tally);
     let disk = if crate::storage::geometry().is_none() {
         Disk::None
     } else if crate::storage::on_pattern_disk() && crate::storage::writable().is_some() {
@@ -175,9 +178,11 @@ pub(crate) fn finished(tally: Tally, picture: Picture) {
         network_card: NETWORK_CARD.load(Ordering::Relaxed),
         picture,
     };
+    let known = known();
     let mut page = Page::new();
-    let _ = alpha_page::write_last(&mut page, tally, found, known());
+    let _ = alpha_page::write_last(&mut page, tally, found, known);
     draw(&page);
+    let _ = alpha_page::write_recorded(com1, tally, found, known);
 }
 
 /// Whether the screen shows the pages, and nobody else has it.

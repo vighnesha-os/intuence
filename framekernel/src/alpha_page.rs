@@ -368,36 +368,59 @@ fn failures(page: &mut Page, tally: Tally, expected_by: Option<Host>) -> fmt::Re
     Ok(())
 }
 
-/// The row with the result: how many checks passed, and what a person is to think of the others, and of the picture
-/// if it alone failed.
-fn result(page: &mut Page, tally: Tally, picture_failed: bool, expected: bool) -> fmt::Result {
+/// How the record's line begins that has the last page's result ([`write_recorded`]).
+pub const RECORDED: &str = "origin-kernel: alpha: RESULT: ";
+
+/// The last page's result as a line of the record: the same sentence, by the same function, for a person who has no
+/// window to read it in, or none any more. The start files print it.
+///
+/// # Errors
+///
+/// What `out` returns.
+pub fn write_recorded(
+    out: &mut impl Write,
+    tally: Tally,
+    found: Found,
+    known: Known,
+) -> fmt::Result {
+    out.write_str(RECORDED)?;
+    result(out, tally, found, known)?;
+    out.write_str("\n")
+}
+
+/// The machine by which every failure there was is expected, if one explains them all and nothing else failed. The
+/// picture comes after the verdict, so the tally does not hold it, and it fails nowhere without a fault.
+fn expected_by(tally: Tally, found: Found, known: Known) -> Option<Host> {
+    let picture_failed = found.picture == Picture::Failed;
+    (known.explains(tally) && !picture_failed).then_some(known.host)
+}
+
+/// The result in one sentence: how many checks passed, and what a person is to think of the others, and of the
+/// picture if it alone failed.
+fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt::Result {
     let total = Proof::ALL.len();
     let ran = Proof::ALL.iter().filter(|&&p| tally.ran(p)).count();
     let failed = tally.failures().count();
     if failed == 0 && ran == total {
-        write!(page, "  RESULT: all {total} checks passed")?;
-        return page.write_str(if picture_failed {
-            ", but the picture FAILED. Please report it.\n"
+        write!(out, "all {total} checks passed")?;
+        return out.write_str(if found.picture == Picture::Failed {
+            ", but the picture FAILED. Please report it."
         } else {
-            ".\n"
+            "."
         });
     }
-    write!(
-        page,
-        "  RESULT: {} of {total} checks passed. ",
-        ran - failed
-    )?;
+    write!(out, "{} of {total} checks passed. ", ran - failed)?;
     if failed != 0 {
-        write!(page, "{failed} FAILED")?;
+        write!(out, "{failed} FAILED")?;
     }
     if ran != total {
         let comma = if failed == 0 { "" } else { ", " };
-        write!(page, "{comma}{} did not run", total - ran)?;
+        write!(out, "{comma}{} did not run", total - ran)?;
     }
-    page.write_str(if expected {
-        ", as expected here.\n"
+    out.write_str(if expected_by(tally, found, known).is_some() {
+        ", as expected here."
     } else {
-        ". Please report it.\n"
+        ". Please report it."
     })
 }
 
@@ -408,14 +431,13 @@ fn result(page: &mut Page, tally: Tally, picture_failed: bool, expected: bool) -
 ///
 /// None, as for [`write_first`].
 pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> fmt::Result {
-    // The picture comes after the verdict, so the tally does not hold it. It fails nowhere without a fault.
-    let picture_failed = found.picture == Picture::Failed;
-    let expected_by = (known.explains(tally) && !picture_failed).then_some(known.host);
+    let expected_by = expected_by(tally, found, known);
     title(page)?;
-    result(page, tally, picture_failed, expected_by.is_some())?;
+    page.write_str("  RESULT: ")?;
+    result(page, tally, found, known)?;
     writeln!(
         page,
-        "\n  {PUBLIC_NAME} has started, checked itself and finished. This page stays here."
+        "\n\n  {PUBLIC_NAME} has started, checked itself and finished. This page stays here."
     )?;
     let disk = match found.disk {
         Disk::Written => "Worked. Test data was written to a virtual disk and read back.",
@@ -477,7 +499,7 @@ pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> 
         page.write_str(
             "  It calls this result \"degraded\". START-HERE.txt says how to report it.\n",
         )?;
-    } else if picture_failed {
+    } else if found.picture == Picture::Failed {
         page.write_str("  START-HERE.txt says how to report it.\n")?;
     }
     write!(
