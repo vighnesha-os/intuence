@@ -73,7 +73,7 @@ fn a_dot_is_a_check_that_ended_and_a_row_appears_with_its_first() {
     let rows = |page: &Page| -> Vec<String> {
         text(page)
             .lines()
-            .skip_while(|line| !line.contains(" checks. A dot is "))
+            .skip_while(|line| !line.contains(" checks. A dot means "))
             .skip(1)
             .map(str::to_string)
             .collect()

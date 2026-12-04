@@ -189,7 +189,7 @@ pub fn write_first(page: &mut Page, tally: Tally) -> fmt::Result {
   The full record is in {LOG_FILE}, in the folder you unpacked.
   To leave at any time, close this window.
 
-  Running {} checks. A dot is a check that passed. An X is one that FAILED.",
+  Running {} checks. A dot means passed. An X means FAILED: see the result.",
         Proof::ALL.len()
     )?;
     let mut shown = None;

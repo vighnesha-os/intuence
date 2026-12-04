@@ -2695,3 +2695,37 @@ Both correct a text that was already accepted. Lane A found the first while it b
 - **Performance cost** (ADR-0018 V3): none, by construction. 464 changes a boot proof, and 465 changes words.
 - **Checked against:** `CLAUDE.md` 7.10 §14, §30, §52 and §72; ADR-0013 R3 and R6; ADR-0021 G1 and U2; ADR-0005 Amendment 12; items 440, 446 and 460. The check was made by the coordinating session, and the Founder session read the code on the batch's branch. No person has reviewed it.
 - **Where it is written:** this sheet; ADR-0021 G1 (c) and U2; ADR-0005 Amendment 12; row A05-Am12; and TASKS item 239's contract row. Item 464's paragraph goes into ADR-0013 with TASKS item 255.
+
+### The Sponsors page (item 466): your answer, 2026-12-04
+
+GitHub approved your Sponsors listing, and you showed the Founder session GitHub's page. That session and the CEO session then compared the public profile with `docs/ALPHA_PLAN.md`. Nothing it says about today was untrue, but two lines of its alpha list promised more than the alpha will have.
+
+| # | Question | Answer |
+|---|---|---|
+| 466, answered | Shall I make both GitHub changes: the Sponsorships setting and the two corrected lines? | **Yes, both** |
+
+- **The setting:** "Sponsorships" is on for the repository. GitHub's API says so. The button itself needs `.github/FUNDING.yml` on `main` too (TASKS item 234, pull request 128).
+- **The two lines, as the public page has them now:**
+  - "A diagnostic report, on screen and in a log, that shows system information and helps testers investigate failures." It said "A diagnostic console that exposes system information".
+  - "Storage and network checks that the kernel runs at every boot, with reproducible tests." It said "Storage and networking demonstrations with reproducible tests."
+- **Nothing else in the profile changed.** The alpha's screens and the tester's page keep the words "report" and "checks" (TASKS items 255 and 257).
+- **Still yours:** the key the alpha is signed with (item 268), and the word to publish it (item 455). They come to you with the finished package.
+- **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion") and §61; items 443, 455 and 460; `docs/ALPHA_PLAN.md`. The check was made by the coordinating session, which read your answer in the Founder session's record, and the setting and the two lines through GitHub's API. The Founder session made the changes. No person other than you has reviewed it.
+- **Where it is written:** this sheet, `docs/ALPHA_PLAN.md`, TASKS items 234 and 252, and the list of items without rows in `docs/requirements/README.md`.
+
+### A small file merged without the long wait (item 467): your words, 2026-12-04
+
+You said to the Founder session: "Merge PR #128, no need wait for docs PR". That pull request held one new file, `.github/FUNDING.yml`, which names your Sponsors profile. It is not Markdown, so item 430 did not cover it, and every check ran.
+
+| # | Question | Answer |
+|---|---|---|
+| 467 (1), answered | Is pull request 128 merged before its last checks have ended? | **Yes.** In your words: "Merge PR #128, no need wait for docs PR" |
+| 467 (2), answered | Does item 430's rule also cover a pull request whose only files are read by no build, test or workflow? | **Yes.** The Founder session read your words so, under item 440 |
+
+- **What was done:** the Founder session merged pull request 128 at `b4194518`, as `1a6635e4`. At that moment 26 of its 34 checks were green, 8 were still running, and none had failed. The 8 were four jobs of Kani's proofs, the coverage of the host tests, the boots on QEMU's software processor, and the boots on two real processors. `main`'s own run tests the same files.
+- **The rule from now on:** such a pull request merges once `cargo xtask check` has passed at its exact head, and the coordinating session has read its list of files. Code, workflows, lock files and everything that a gate or a build reads keep waiting for every check.
+- **One limit:** GitHub's own check, `merge rule` (TASKS item 229), counts Markdown and the requirements badge as documents and nothing else. Once branch protection asks for it, a file like this one waits for every job again. Such files are rare, so the check is not changed.
+- **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §79; items 430, 439, 440, 441 and 455. The check was made by the coordinating session, which read your words in the Founder session's record and the merge on GitHub. No person other than you has reviewed it.
+- **Where it is written:** this sheet, TASKS item 234, and the list of items without rows in `docs/requirements/README.md`.
