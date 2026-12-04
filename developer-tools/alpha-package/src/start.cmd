@@ -196,7 +196,7 @@ for /f "skip=1 delims=" %%s in ('""%system%\certutil.exe" -hashfile "%file%" SHA
 if defined sum if /i "%sum: =%"=="%~1" exit /b
 if not defined damaged echo( & echo These files are missing or damaged. Unpack the ZIP file again:
 set "damaged=yes"
-echo   %file%
+echo   %~2
 exit /b
 
 rem The first window of the two that this QEMU lists.
