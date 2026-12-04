@@ -347,9 +347,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
             Proof::FpuFormat,
             cpu::fpu_formats_alike(online.cpus()) == online.cpus().len(),
         );
-        // ADR-0017: what each processor reported and set as it started, and the two forms
-        // of the lookup every index and address from ring 3 goes through.
-        let controls = prove_speculation(&mut com1, online.cpus());
+        let controls = prove_speculation(&mut com1, online.cpus()); // ADR-0017, and the clamps below
         #[cfg(origin_alpha)]
         crate::alpha::speculation(online.cpus());
         proofs.record(Proof::SpeculationControls, controls);

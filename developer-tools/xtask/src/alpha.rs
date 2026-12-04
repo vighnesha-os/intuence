@@ -313,8 +313,8 @@ fn marks(shown: &[String], known: Known) -> Result<Vec<bool>> {
     let first = first.ok_or("the first page has no row for its first check")?;
     let of_rows = shown.iter().skip(first).map(|row| row.get(MARKS..));
     let marks: Vec<bool> = of_rows
-        .flat_map(|row| row.unwrap_or_default().chars())
-        .filter(|mark| matches!(mark, '.' | 'X'))
+        .flat_map(|row| row.unwrap_or_default().split(' ').next())
+        .flat_map(str::chars)
         .map(|mark| mark == '.')
         .collect();
     let mut tally = Tally::new();

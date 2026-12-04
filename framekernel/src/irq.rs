@@ -630,8 +630,8 @@ pub(crate) fn prove_remapped(
         after.len(),
         if tidy { "" } else { ": I/O APIC failed" }
     );
-    // What KVM does not do, and nothing else: each interrupt that had to be stopped came through, or none did
-    // in that time, and no fault was recorded. The boot test knows it by the same signs (`is_pin_limit`).
+    // What KVM leaves undone, and nothing else: for neither interrupt that had to be stopped was a fault
+    // recorded, and both came back afterwards. The boot tests know KVM by the same signs.
     #[cfg(origin_alpha)]
     crate::alpha::filter(
         entry_ok

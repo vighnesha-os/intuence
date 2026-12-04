@@ -727,33 +727,34 @@ fn is_qemu(command: &str) -> bool {
     command.contains("qemu-system-x86_64")
 }
 
-/// What the package's machine changes in the boot tests' markers: its boot partition is a virtio
-/// disk, one PCI function more than the SATA disk that hangs on the chipset's own controller.
+/// What the package's machine changes in the boot tests' markers: it has two PCI functions more. Its
+/// boot partition is a virtio disk, and not a SATA disk that hangs on the chipset's own controller,
+/// and it has a tablet.
 pub(crate) fn machine_markers(scenario: &mut Scenario) {
     for (old, new) in [
         (
             "origin-kernel: PCIe: bus mastering: the firmware left it on for 7 of 7 functions (",
-            "origin-kernel: PCIe: bus mastering: the firmware left it on for 8 of 8 functions (",
+            "origin-kernel: PCIe: bus mastering: the firmware left it on for 9 of 9 functions (",
         ),
         (
             "origin-kernel: PCIe: bus mastering: 1 of 7 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
-            "origin-kernel: PCIe: bus mastering: 1 of 8 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
+            "origin-kernel: PCIe: bus mastering: 1 of 9 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
         ),
         (
             "origin-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 7 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
-            "origin-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 8 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
+            "origin-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 9 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
         ),
         (
             "origin-kernel: PCIe: bus mastering: off on all 7 functions before any driver attached: true",
-            "origin-kernel: PCIe: bus mastering: off on all 8 functions before any driver attached: true",
+            "origin-kernel: PCIe: bus mastering: off on all 9 functions before any driver attached: true",
         ),
         (
             "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 5; IOMMU translating true; consistent true",
-            "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 6; IOMMU translating true; consistent true",
+            "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 7; IOMMU translating true; consistent true",
         ),
         (
             "bus/pci/count=7, block/nvme0/size_mib=16; read back pci count Some(7)",
-            "bus/pci/count=8, block/nvme0/size_mib=16; read back pci count Some(8)",
+            "bus/pci/count=9, block/nvme0/size_mib=16; read back pci count Some(9)",
         ),
     ] {
         swap_marker(scenario, old, new.into());

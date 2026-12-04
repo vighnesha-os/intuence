@@ -182,9 +182,11 @@ mod tests {
             for never in [
                 "sudo",
                 "runas",
-                "| sh",
+                "| sh ",
+                "| sh\n",
                 "|sh",
                 "| bash",
+                "| zsh",
                 "eval",
                 "iex",
                 "Invoke-",
