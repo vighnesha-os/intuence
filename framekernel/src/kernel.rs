@@ -466,6 +466,10 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         // pause, and this processor panics.
         #[cfg(origin_panic_boot)]
         crate::panic_boot::run(&mut com1, &online, tsc_hz);
+        // TASKS item 250, the late processors' build only: the last of them goes on now. This boot then
+        // runs to its verdict.
+        #[cfg(origin_late_ap)]
+        crate::late_ap::run(&mut com1, &online, tsc_hz);
         // ADR-0017 Z3, after the proofs above have run several processes in ring 3.
         proofs.record(Proof::Ibpb, prove_ibpb(flow, &mut com1, online.cpus()));
         // The example programs of `sdk/examples/` (TASKS item 256), as a developer reads them.
@@ -572,6 +576,9 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     let screen = console::prove_sections(flow, &mut com1);
     proofs.record(Proof::ConsoleSections, screen);
 
+    // What became of the processors that gave no answer at their start-up, if there were any (ADR-0008
+    // C7's correction; TASKS item 250).
+    smp::report_given_up(&mut com1);
     // The operator's summary: everything above scrolls past on a real machine's screen.
     let _ = proofs.write_verdict(&mut com1);
     // TASKS item 240, the alpha's build only: the picture a program draws, for a person to see. It

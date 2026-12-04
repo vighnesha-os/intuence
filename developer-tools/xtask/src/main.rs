@@ -34,6 +34,7 @@ mod interfaces;
 mod issues;
 mod json;
 mod kani;
+mod late_ap;
 mod lex;
 mod limits;
 mod listed_names;
@@ -108,7 +109,7 @@ commands:
   boot-matrix boot-test with each IOMMU (Intel VT-d, AMD-Vi) and 1, 2 and 4 processors,
               one after another, then boot-x2apic, boot-bridge, boot-disk, boot-legacy-free,
               boot-random, boot-identity, boot-console, boot-large, boot-rented,
-              boot-bench, boot-stack-overflow, boot-panic and boot-alpha
+              boot-bench, boot-stack-overflow, boot-panic, boot-late-ap and boot-alpha
   boot-bridge boot-test with the NIC behind a PCIe root port (both IOMMUs): bus mastering is
               cleared on the bridge too and opened again above the device its driver attached
   boot-reserved  the kernel boot with firmware-reserved memory (RMRRs, IVMDs) a TEST ONLY UEFI
@@ -146,6 +147,10 @@ commands:
               kernel panics while other processors go on (TASKS items 239 and 242): each must
               leave one report, whole, as the last thing on the UART and on the screen; part
               of boot-matrix
+  boot-late-ap  Clippy over the kernel built for it, that build, and one boot of seven
+              processors, of which three give no answer at their start-up, take no INIT and go on
+              later (TASKS item 250): each must stop by itself, and the other four must run to
+              the verdict with every other proof passed; part of boot-matrix
   boot-alpha  Clippy over the developer alpha's kernel, its build, and four boots (TASKS items
               240 and 255): the kernel boot on the machine the package's start file makes, not
               on the settings' one, whose screen must show the alpha's first page with
@@ -1762,16 +1767,20 @@ fn gpt_markers(variant: disk::Variant) -> Vec<String> {
     markers
 }
 
+/// How the line begins that says what the page tables the other processors start on map.
+const START_UP_TABLES: &str =
+    "origin-kernel: page protection: the tables other processors start on map ";
+
 /// The kernel boot on the machine `settings` describe, with its markers for that machine.
 fn boot_scenario(settings: &Settings) -> Scenario {
     let machine = machine(settings);
     let mut scenario = boot_scenario_markers(&machine, settings);
-    // Each AP's start-up line comes after the MADT line and the per-CPU line that follows it
-    // (ADR-0008 Amendment 1, D3), in index order.
+    // Each AP's start-up line comes after the MADT line, the per-CPU line that follows it
+    // (ADR-0008 Amendment 1, D3) and the start-up slots' two lines, in index order.
     if let Some(at) = scenario
         .markers
         .iter()
-        .position(|m| m.starts_with("; kernel stacks' region: room for "))
+        .position(|m| m.starts_with(START_UP_TABLES))
         .or_else(|| {
             scenario
                 .markers
@@ -2827,15 +2836,20 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
                 "; kernel stacks' region: room for {} processors, at most 262144 in its reserved address space; x2APIC IDs are 32-bit, 0 with the broadcast ID refused; held back: none",
                 cpus.max(64)
             ),
+            // ADR-0008 C7's correction (TASKS item 250): where the other processors start from, and the
+            // page tables they start on.
+            "origin-kernel: SMP: 4 start-up slots, each a page of code and one of data below 640 KiB, at 0x".into(),
+            ": 8 frames kept for good, with 4 of page tables".into(),
+            format!("{START_UP_TABLES}4 code pages to be read and executed, 4 data pages to be read and written, nothing else in their lower half, and the kernel half as it is, where the code pages are read-only"),
             format!(
-                "origin-kernel: SMP: {cpus} of {cpus} enabled processors online; trampoline identity pages removed true"
+                "origin-kernel: SMP: {cpus} of {cpus} enabled processors online; the kernel's own tables map none of the start-up pages: true"
             ),
             // D8: one at a time, and the total printed.
             format!(
                 "origin-kernel: SMP: application processors started one at a time (ADR-0008 C7, Amendment 1 D8): {} in ",
                 cpus - 1
             ),
-            "; 0 never sent INIT for want of memory".into(),
+            "; 0 never sent INIT for want of memory; start-up slots: 0 retired".into(),
             // Every processor's interrupt stacks end at a guard page, and each processor set
             // its own control state (CLAUDE.md §24, §58).
             format!(
@@ -5437,6 +5451,7 @@ fn main() -> ExitCode {
             in_turn_with_settings("boot-stack-overflow", stack_overflow::boot)
         }
         ["boot-panic"] => in_turn_with_settings("boot-panic", panic_boot::boot),
+        ["boot-late-ap"] => in_turn_with_settings("boot-late-ap", late_ap::boot),
         ["boot-alpha"] => in_turn_with_settings("boot-alpha", alpha::boot),
         ["package"] => in_turn("package", package::run),
         ["package-test"] => in_turn_with_settings("package-test", package_test::run),
@@ -5497,12 +5512,12 @@ fn entry_settings(command: &str, settings: Settings) -> Result<Settings> {
     Ok(settings)
 }
 
-/// `boot-matrix` and its sixteen scenario commands: each sets every machine's topology, bridge,
+/// `boot-matrix` and its seventeen scenario commands: each sets every machine's topology, bridge,
 /// reserved memory, ACPI tables, RAM and table shapes itself (the coordinating session's ruling R5
 /// of 2026-11-19; TASKS item 83). The list is of names, so a new scenario command of
 /// `boot-matrix`'s belongs here, by hand; the host test
-/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these seventeen.
-const SETS_ITS_MACHINES: [&str; 17] = [
+/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these eighteen.
+const SETS_ITS_MACHINES: [&str; 18] = [
     "boot-matrix",
     "boot-x2apic",
     "boot-bridge",
@@ -5522,6 +5537,8 @@ const SETS_ITS_MACHINES: [&str; 17] = [
     "boot-stack-overflow",
     // TASKS item 239: the same two.
     "boot-panic",
+    // TASKS item 250: its one plain machine.
+    "boot-late-ap",
 ];
 
 /// One machine `boot-matrix` or one of its scenario commands boots `boot-test` on: the line said
@@ -5614,6 +5631,8 @@ fn boot_matrix(base: &Settings) -> Result {
     stack_overflow::boot(base)?;
     // TASKS items 239 and 242: a panic while other processors go on, on 4 processors, on 3 and on 1.
     panic_boot::boot(base)?;
+    // TASKS item 250: processors that go on after the boot processor gave up on them.
+    late_ap::boot(base)?;
     // TASKS item 240: the developer alpha's kernel, with its picture after the verdict.
     alpha::boot(base)?;
     // ADR-0008 D7 as decision item 294 has it: the large sparse machine of 67 processors, and
@@ -5642,7 +5661,7 @@ fn boot_matrix(base: &Settings) -> Result {
         );
     }
     println!(
-        "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes, the two stack-overflow boots, the panic boots{})",
+        "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes, the two stack-overflow boots, the panic boots, the late processors' boot{})",
         if any_count {
             "1, 2, 3, 4 and 65"
         } else {
