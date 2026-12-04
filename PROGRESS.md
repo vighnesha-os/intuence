@@ -9,9 +9,9 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | State | Requirements | Share |
 |---|--:|--:|
 | Done | 58 | 3.4% |
-| Built | 388 | 22.6% |
-| In progress | 282 | 16.4% |
-| Not started | 988 | 57.6% |
+| Built | 389 | 22.7% |
+| In progress | 284 | 16.5% |
+| Not started | 985 | 57.4% |
 | **Total** | **1,716** | **100.0%** |
 
 ## What the states mean
@@ -28,10 +28,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Environment | Requirements |
 |---|--:|
 | The development host | 239 |
-| An emulator (QEMU) | 166 |
+| An emulator (QEMU) | 169 |
 | A virtual machine on a real processor | 283 |
 | Physical hardware | 0 |
-| No evidence yet | 1,028 |
+| No evidence yet | 1,025 |
 
 ## By milestone
 
@@ -45,7 +45,7 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M3. SMP and scheduler | partial | 108 | 0.9% | 45.4% | 30.6% | 23.1% |
 | M4. Processes and IPC | partial | 140 | 0.7% | 69.3% | 17.1% | 12.9% |
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
-| M6. Native runtime | partial | 141 | 0.0% | 13.5% | 28.4% | 58.1% |
+| M6. Native runtime | partial | 141 | 0.0% | 14.2% | 29.8% | 56.0% |
 | M7. Native packaging | not started | 80 | 2.5% | 3.7% | 13.8% | 80.0% |
 | M8. Native graphics | not started | 95 | 0.0% | 5.3% | 2.1% | 92.6% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
@@ -303,7 +303,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0002: Boot path from UEFI to the Framekernel (M1) | 20 | 0.0% | 90.0% | 0.0% | 10.0% |
 | ADR-0003: Framekernel memory, interrupts, SMP start-up, first scheduler and first user mode (M2, M3, M4 groundwork) | 7 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0004: Virtual address-space layout, higher-half kernel and KASLR | 11 | 0.0% | 81.8% | 18.2% | 0.0% |
-| ADR-0005: Process ABI, capability handles and IPC | 88 | 0.0% | 65.9% | 8.0% | 26.1% |
+| ADR-0005: Process ABI, capability handles and IPC | 88 | 0.0% | 67.1% | 10.2% | 22.7% |
 | ADR-0006: OriginFS v0, the native filesystem on-disk format | 7 | 0.0% | 0.0% | 71.4% | 28.6% |
 | ADR-0007: DMA isolation and interrupt remapping with the IOMMU (Intel VT-d and AMD-Vi) | 28 | 0.0% | 96.4% | 0.0% | 3.6% |
 | ADR-0008: Dense CPU indexes for per-CPU state; APIC IDs only as addresses | 14 | 7.1% | 92.9% | 0.0% | 0.0% |
@@ -1722,7 +1722,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M3. SMP and scheduler | 108 | 1 | 49 | 33 | 25 |
 | M4. Processes and IPC | 140 | 1 | 97 | 24 | 18 |
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
-| M6. Native runtime | 141 | 0 | 19 | 40 | 82 |
+| M6. Native runtime | 141 | 0 | 20 | 42 | 79 |
 | M7. Native packaging | 80 | 2 | 3 | 11 | 64 |
 | M8. Native graphics | 95 | 0 | 5 | 2 | 88 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
