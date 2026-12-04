@@ -894,21 +894,22 @@ mod tests {
         assert!(shows_last(&image, &verdict("speculation controls, NVMe (no storage)")).is_err());
         assert!(shows_last(&image, &verdict("gremlins")).is_err());
         assert!(shows_last(&image, "").is_err());
-        // Another page for the same verdict: the row is named.
+        // Another page for the same verdict: the row is named. Without its disk nothing is expected.
         let no_disk = Found {
             disk: Disk::None,
             ..found
         };
         let problem = shows_last(&shown(whole, no_disk), &verdict("speculation controls"));
         let problem = problem.unwrap_err();
-        assert!(
-            problem.contains("on the screen: Some(\"  Disk       Not tested."),
-            "{problem}"
-        );
-        assert!(
-            problem.contains("expected:      Some(\"  Disk       Worked."),
-            "{problem}"
-        );
+        let total = Proof::ALL.len();
+        for (page, result) in [
+            ("on the screen: ", "1 FAILED. Please report it."),
+            ("expected:      ", "1 FAILED, as expected here."),
+        ] {
+            let passed = total - 1;
+            let row = format!("{page}Some(\"  RESULT: {passed} of {total} checks passed. {result}");
+            assert!(problem.contains(&row), "{problem}");
+        }
         // Another machine's page, and one that does not know the machine: each names the failure in its own words.
         let kvm = known(Accel::Kvm, whole);
         let (on_kvm, unknown) = (
