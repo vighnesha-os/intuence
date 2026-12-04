@@ -125,6 +125,7 @@ mod tests {
                 limits: vec!["Never use it.".into()],
                 verdict: "result: ".into(),
                 last_line: "the end".into(),
+                late: "came late".into(),
             },
             boot: vec![file("EFI/BOOT/BOOTX64.EFI", b"loader")],
             test_disk: b"disk".into(),

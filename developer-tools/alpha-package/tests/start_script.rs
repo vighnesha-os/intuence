@@ -18,6 +18,7 @@ use alpha_package::zip::Entry;
 
 const LAST_LINE: &str = "kernel: the end";
 const RESULT: &str = "kernel: result: ";
+const LATE: &str = "came late (";
 
 /// What the program in QEMU's place does when it is told to start a machine.
 const FINISHES: &str = "printf 'a: first\\r\\nkernel: result: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: the end\\r\\n' >arnava-log.txt; exec sleep 60";
@@ -246,6 +247,7 @@ fn parts() -> Parts {
             limits: vec!["Never use it for $(real) data.".into()],
             verdict: RESULT.into(),
             last_line: LAST_LINE.into(),
+            late: LATE.into(),
         },
         boot: vec![file("EFI/BOOT/BOOTX64.EFI", b"loader")],
         test_disk: b"disk".into(),
@@ -515,6 +517,27 @@ fn a_result_is_called_normal_only_where_it_is() {
         ] {
             assert_eq!(own(result), NONE, "{result}");
             assert_eq!(software(result), NONE, "{result}");
+        }
+    });
+}
+
+/// Whether it finished or not, a start whose record has the kernel's words for a late timer ends with
+/// one line about it, and no other start does.
+#[test]
+fn a_slow_or_busy_computer_is_told_of() {
+    const SAYS: &str =
+        "\n  This computer seems to have been slow or busy, so the checks' times may be longer.\n";
+    in_each_shell("late", |tester| {
+        let at_once = FINISHES.replace("; exec sleep 60", "");
+        for (runs, finished) in [(at_once.as_str(), true), ("", false)] {
+            for (line, said) in [("kernel: 50 came late (1 s)", 1), ("kernel: 50 came", 0)] {
+                let runs = format!("{runs}\necho '{line}' >>arnava-log.txt");
+                tester.has_qemu(&runs, "gtk");
+                let ended = tester.starts(&[]);
+                assert_eq!(ended.status, Some(0), "{}", ended.said);
+                assert_eq!(ended.said.matches(SAYS).count(), said, "{}", ended.said);
+                assert_eq!(ended.said.contains("Its result:"), finished);
+            }
         }
     });
 }

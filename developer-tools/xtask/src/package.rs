@@ -45,6 +45,9 @@ pub(crate) struct Package {
     pub(crate) files: Vec<Entry>,
 }
 
+/// What the kernel says of a timer whose interrupts came late (TASKS item 266).
+pub(crate) const LATE: &str = "late under a hypervisor";
+
 /// Builds the package of the commit that is checked out, and prints its SHA-256 last.
 pub(crate) fn build() -> Result<Package> {
     let root = repo_root();
@@ -76,6 +79,7 @@ pub(crate) fn build() -> Result<Package> {
                 .collect(),
             verdict: BOOT_VERDICT.into(),
             last_line: HALT_LINE.into(),
+            late: LATE.into(),
         },
         boot: boot_partition()?,
         test_disk: disk::image_with(disk::Variant::Marked),

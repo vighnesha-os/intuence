@@ -35,6 +35,7 @@ use alpha_package::launcher::{TESTED, X2APIC_SINCE};
 use alpha_package::manifest;
 use alpha_package::zip::Entry;
 
+use crate::package::LATE;
 use crate::process_tree::{self, Running};
 use crate::settings::Settings;
 use crate::{
@@ -46,6 +47,9 @@ use crate::{
 
 /// Where the package is unpacked: a name with what a careless script stumbles over.
 const FOLDER: &str = "Für Tester, neu";
+
+/// What the start file says where the record has [`LATE`].
+const SLOW: &str = "This computer seems to have been slow or busy, ";
 
 /// How the kernel's line about the time begins.
 const WALL_CLOCK: &str = "origin-kernel: wall clock: ";
@@ -250,6 +254,8 @@ impl Tester<'_> {
         if chosen.version != TESTED {
             scenario.markers.retain(|marker| needed(marker));
         }
+        // A start may be on a slow or busy computer. The boot tests may not.
+        scenario.failures.retain(|failure| *failure != LATE);
         scenario
     }
 
@@ -318,6 +324,13 @@ impl Tester<'_> {
         let told = format!(" started, checked itself and finished. Its result:\n  {result}\n");
         if !words.contains(&told) {
             return Err(format!("the start file did not say {told:?}"));
+        }
+        let late = log.contains(LATE);
+        if words.contains(SLOW) != late {
+            return Err(format!(
+                "the log says {LATE:?}: {late}, and the start file {SLOW:?}: {}",
+                !late
+            ));
         }
         Ok(Finished {
             log,
@@ -898,6 +911,7 @@ mod tests {
             limits: Vec::new(),
             verdict: "v".into(),
             last_line: "l".into(),
+            late: "t".into(),
         };
         let files = alpha_package::launcher::write(&texts);
         let script = files.iter().find(|f| f.name == "start.sh").unwrap();
@@ -909,6 +923,7 @@ mod tests {
             "say \"\" \"N started, checked itself and finished. Its result:\" \"  $result\"",
             "\"\" \"Stopped.\"",
             "\"It is already running from this folder, ",
+            SLOW,
         ] {
             assert!(script.contains(words), "{words}");
         }

@@ -222,7 +222,13 @@ if [ $processor = kvm ]; then
 else
     say "Processor: QEMU's software processor, which is much slower than your computer's own."
 fi
-finished() { LC_ALL=C grep -q -F '@LAST_LINE@' @LOG@ 2>/dev/null; }
+recorded() { LC_ALL=C grep -q -F "$1" @LOG@ 2>/dev/null; }
+finished() { recorded '@LAST_LINE@'; }
+# What the record says of a timer that came late, in words for a person.
+late() {
+    ! recorded '@LATE@' ||
+        say "  This computer seems to have been slow or busy, so the checks' times may be longer."
+}
 if [ $window = yes ]; then
     say "It is running in its own window. To leave, close that window."
     # It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on it would open
@@ -286,6 +292,7 @@ if finished; then
     kvm:*"failed: remapped I/O APIC") say "$remapped" ;;
     kvm:*"failed: speculation controls, remapped I/O APIC") say "$controls" "$remapped" ;;
     esac
+    late
     say "The full record is in @LOG@, in this folder."
     exit 0
 fi
@@ -293,4 +300,5 @@ say "" "It ended before @NAME@ had finished." \
     "Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small" \
     "technical lines? Then please keep @LOG@, which says how far it came, and try" \
     "again: each start is a new one."
+late
 [ $window = yes ] || exit 1
