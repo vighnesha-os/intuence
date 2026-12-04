@@ -2,6 +2,8 @@
 
 TASKS item 259, part 1, for item 255. 2026-12-03, by an AI session, against batch 15 at `d9b23ca0`. No person has reviewed it. Nothing in it has been tested with people; **(A)** marks each guess about them.
 
+**Two versions are in here.** Page 1 and page 2 below are those of the package that exists. What replaces them is under "The next version", and is not built.
+
 **Size:** 80 columns by 25 rows of printable ASCII. The text uses rows 1 to 24; the console's cursor bar needs row 25. It is drawn from the top left corner, at the largest whole-number scale that fits: on QEMU's usual 1280 by 800 pixels that is exactly 80 by 25, in letters twice today's size. A larger screen stays empty around it. One below 640 by 400 pixels shows today's screen instead.
 
 ## Page 1: the limits, with the progress under them
@@ -141,6 +143,173 @@ The session that wrote these pages looked at three pictures of them as built, fr
 3. **The picture can pass for the desktop,** and then it is gone. For the tester's page: "A sunset over water fills the window for about 8 seconds. It is a test picture, and nothing in it can be clicked."
 4. **Nobody can see how much is left.** "Programs" takes most of the time and is one long row of dots. The tester's page gives QA's two times (question 5). In a later version, the row could also show how many checks are still to come.
 5. **"Isolation Worked" reads as one phrase,** because a single space separates them. One more column before every "Worked" fits, if the page is touched again.
+
+## The next version: the words that the owner's start asks for (owner item 472, 2026-12-04)
+
+**Not built.** The pages above are those of the package that exists. These replace them when lane B builds them: then their blocks move up, become the blocks marked `text`, and the old ones go. Until then they are not marked, because `cargo xtask limits-gate` compares the marked ones with the kernel's files.
+
+**Why:** on 2026-12-04 the owner started the package twice. Both starts were as they should be, 83 of 84, and the owner asked whether we know that a check fails under "Processors". So an X that must come looked like a fault. A click in the window also took the mouse pointer, and nothing in the window said how to get it back. That is one person's start and no usability test.
+
+### Three cases, and what the kernel must know for each
+
+| Case | When | What the pages say |
+|---|---|---|
+| **(a) QEMU's software processor** | The hypervisor's own CPUID leaf names it. The processor offers none of the controls, on every processor of the machine. "speculation controls" is the only check that failed, and every check ran | One X is expected |
+| **(b) KVM** | That leaf names KVM. Only these failed, and every check ran: "remapped I/O APIC", by the two steps that KVM always fails and no other; and "speculation controls", where something is not offered and everything offered was turned on and read back | One X is expected, or two |
+| **(c) Anything else** | No hypervisor, another one, one more failure, a check that did not run, or a control that is offered and could not be turned on | The word "expected" stands nowhere on the last page, and the person is asked to report it |
+
+The leaf chooses words and nothing else. The verdict, the counts and the record stay as they are, and a machine that names itself wrongly gets a wrong sentence and no better result.
+
+### Page 1, in case (a), while it runs
+
+```
+  Arnava OS 0.1.0-dev, build 0                        A development snapshot
+
+  This is an early test version of a new operating system, not a product.
+  * NEVER use it for real data.
+  * Use it only in a virtual machine. It has never fully started elsewhere.
+  * AI tools wrote almost all of it. No person has reviewed it line by line.
+  * Its signature uses a test key that anyone can use. To check your copy,
+    compare the file's SHA-256 with the published one.
+
+  It will start, check itself, show the result and stop. Nothing you type
+  or click does anything yet. How long it takes depends on your computer.
+  Before the result, a test program draws a picture for about 8 seconds.
+
+  The full record is in arnava-log.txt, in the folder you unpacked.
+  To leave at any time, close this window.
+  Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).
+
+  Running 84 checks. A dot means passed. An X means FAILED: see the result.
+  1 Memory             .....
+  2 Clocks             ......
+  3 Processors         ....X..........   One X is expected in this row.
+  4 Programs           ............
+  5 Disk and network
+  6 Other parts
+```
+
+- **The note stands beside its row,** where the X will be and where the owner looked. It is there before the first dot of that row.
+- **All six names stand there from the start,** and no longer one by one. So the note can be there early, and a person sees how many rows are still to come.
+- **In case (b)** the same note stands beside row 5, in the same column. It stands beside row 3 too if the first processor's record says that something is not offered. Then that X must come, and the note never says "may":
+
+```
+  3 Processors         ....X..........   One X is expected in this row.
+  4 Programs           .........................................
+  5 Disk and network   .....X.           One X is expected in this row.
+```
+
+- **In case (c)** there is no note. If page 1 had one and something else fails as well, the last page is that of case (c).
+- **The note promises one X and no more,** so a second one in that row is not covered by it.
+
+### The last page, in case (a)
+
+```
+  Arnava OS 0.1.0-dev, build 0                        A development snapshot
+
+  RESULT: 83 of 84 checks passed. 1 FAILED, as expected here.
+
+  Arnava OS has started, checked itself and finished. This page stays here.
+  Programs   Worked. Programs that broke a memory rule on purpose were ended.
+  Isolation  Worked. One example program could not change another's memory.
+  Messages   Worked. Two example programs talked, and every answer was right.
+  Disk       Worked. Test data was written to a virtual disk and read back.
+  Network    Worked. It got a small file, from QEMU and not the internet.
+  Picture    Worked. A test program drew the picture you saw.
+
+  FAILED: speculation controls (expected here)
+    QEMU's software processor has none of the guards that keep one program
+    from learning another's secrets by timing. So this check always fails on
+    it, and programs are not fully protected from each other.
+
+  The full record is in arnava-log.txt, in the folder you unpacked.
+  It calls this result "degraded", because not every check passed.
+  To leave, close this window. If you are asked whether to quit, say yes.
+  Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).
+  NEVER use this version for real data.
+```
+
+### The last page, in case (b), with both failures
+
+This is the longest page: 24 rows. With one failure, only that one's rows stand there, and the first line says `83 of 84` and `1 FAILED`.
+
+```
+  Arnava OS 0.1.0-dev, build 0                        A development snapshot
+
+  RESULT: 82 of 84 checks passed. 2 FAILED, as expected here.
+
+  Arnava OS has started, checked itself and finished. This page stays here.
+  Programs   Worked. Programs that broke a memory rule on purpose were ended.
+  Isolation  Worked. One example program could not change another's memory.
+  Messages   Worked. Two example programs talked, and every answer was right.
+  Disk       Worked. Test data was written to a virtual disk and read back.
+  Network    Worked. It got a small file, from QEMU and not the internet.
+  Picture    Worked. A test program drew the picture you saw.
+
+  FAILED: remapped I/O APIC (expected here)
+    With KVM, QEMU's filter for one kind of device signal lets through what
+    it should stop. So this check always fails with KVM.
+  FAILED: speculation controls (expected here)
+    At least one guard that keeps a program from learning another's secrets
+    by timing is missing here, so programs are not fully protected.
+
+  The full record is in arnava-log.txt, in the folder you unpacked.
+  It calls this result "degraded", because not every check passed.
+  To leave, close this window. If you are asked whether to quit, say yes.
+  Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).
+  NEVER use this version for real data.
+```
+
+### The last page, in case (c)
+
+The page is the same but for these rows, here with "speculation controls" as the only failure:
+
+```
+  RESULT: 83 of 84 checks passed. 1 FAILED. Please report it.
+
+  FAILED: speculation controls
+    These guards keep one program from learning another's secrets by timing.
+    At least one is missing here, or could not be confirmed, so programs are
+    not fully protected from each other.
+
+  The full record is in arnava-log.txt, in the folder you unpacked.
+  It calls this result "degraded". START-HERE.txt says how to report it.
+```
+
+- **"remapped I/O APIC" has one row here:** `The filter for one kind of device signal did not show all that it must.`
+- **More than two failures:** no check has a text, and the list is as it is today, with six rows at most.
+- **Checks that did not run:** `RESULT: 70 of 84 checks passed. 2 FAILED, 12 did not run. Please report it.`
+- **All passed, in every case:** `RESULT: all 84 checks passed.` There is no failure, no row about "degraded" and no request to report.
+
+### What went, and why
+
+| What | Why |
+|---|---|
+| Page 1: "the code" became "it", and a limit may be 76 columns wide, not 75 | "by line." stood alone on a row. The row this frees holds the keys for the pointer |
+| Page 1: the limit on real data is first, with NEVER in capitals. The last page has the capitals too | It looked like any other line. It stays one sentence in `alpha_limits.txt`, so `START-HERE.txt` gets the same |
+| Last page: the result is alone between two empty rows, and the programs, disk and network come before the failure | "1 FAILED" drew the eye before anything that worked |
+| Last page: the network's address and pings, and that it talked only to the virtual machine program | One row, not two. What a person may worry about stays: it did not reach the internet. The record has the rest |
+| Last page: "Arnava OS went on." | "has started, checked itself and finished" says it, above |
+| Last page: the row about "degraded" moved down, to the record that uses the word | Near the top it was one more bad word without a reason. Now it has one |
+| Last page: one more space before every "Worked" | "Isolation Worked" read as one phrase |
+
+### The mark stays an X
+
+I looked for another mark for "not offered by this processor", and recommend none. The check did fail, and the last page, the record and the count all say FAILED. A softer mark would need a third sign in the row that explains the marks, and would make a missing protection look like a small thing. Whether a failure was expected is a separate fact, and words say it better than a sign.
+
+### The pointer's row
+
+- **It stands on both pages,** because closing the window needs the pointer. It is a row of its own on each: if lane B's machine never takes the pointer, it goes, and nothing else changes.
+- **The keys:** the owner used Control, Option and G on the Mac. QEMU's [manual](https://www.qemu.org/docs/master/system/keys.html) (version 11.1.93, read on 2026-12-04) gives Ctrl, Alt and G for its windows. **Nobody in this project has tried that on Linux or Windows.** If QA cannot, the row is `Mouse pointer gone? On a Mac, press Control+Option+G.`
+- **A start file knows its system,** so it names one combination: `Mouse pointer gone? Press Control, Option and G together.`, or `Ctrl, Alt and G`.
+
+### What lane B has to know or measure
+
+1. Page 1's note needs the hypervisor's leaf and the first processor's record before row 3 begins. I have not checked that the record is there so early.
+2. `irq::prove_remapped` gives one yes or no. Case (b) needs to know that only the two steps failed which KVM always fails: the entry that is not present, and the one with a wrong source ID. If that is not to be had, "remapped I/O APIC" belongs to case (c).
+3. The long page has 24 rows, so nothing can be added to it.
+
+**(A)** That people read a note beside the row they look at; that "expected" calms them and hides nothing; that they read "+" between keys as "together", and "PC" as Linux and Windows.
 
 ## Questions and needs, with what I recommend
 
