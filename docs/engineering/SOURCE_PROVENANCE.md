@@ -7778,3 +7778,23 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **`unsafe`:** three new blocks in `framekernel/frame/src/early.rs`: the list of entries, an entry's image and its page hashes become slices once their shape is checked. Two in `boot/uefi/src/main.rs`: fresh loader data becomes the list and the hashes. The loader's calls of the file protocol moved inside that file. No file is new on the gate's list.
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`). No third-party code, data or assets.
 - **Open-source references consulted (§3, §6):** none.
+
+## TASKS items 244 and 245, part 2: sealed images and the mapping rule (ADR-0005 K5, K6 and K9; CL66; 2026-12-04)
+
+- **Modules:** new, `framekernel/frame/src/sealed.rs` and `sealedpage.rs`, `framekernel/src/sealed.rs`, `framekernel/src/ipc_proof/sealed_image.rs`. Changed, with what each gained:
+  - **`origin-frame`:** `early.rs` (an image that only the framework can make), `userspace.rs` (the map of an image that enters no page, the look-up of an address, the entry of one page; unmap and protect with pages that are not in), `trap.rs` and `cpu.rs` (a fault from ring 3 that the thread goes on after), `proof_programs.rs` (the script interpreter can call an address).
+  - **`framekernel`:** `mapping.rs` (`execute`, and the rule for each kind of memory object) with its Kani harness, `memory_object.rs` (an object of an image), `cit.rs` (the question by root, the one comparison of a page, `withhold`), `syscall.rs` (`copy_in` and the integrity fault), `process.rs` (`Ending::Damaged`), `bootproof.rs` and `sched.rs` (the proof).
+  - **The display proof's scripted programs** moved to `ipc_proof/ready.rs`, shared with the new proof.
+  - **The interface:** `sdk/interfaces/origin.kernel.oidl` 0.9 (the role `image`, `sealed_image_rights`, the text of `memory_map` and `memory_protect`), what `cargo xtask regenerate` makes of it, and `runtime/abi`.
+  - **`xtask`:** `main.rs` (the proof's markers) and `listed_names.rs` (the names that make, map, enter and judge an image's pages).
+- **Authoring agent:** a Claude Code session (Claude Opus 5.5), lane A of batch 17, 2026-12-04.
+- **Specifications:** ONBF §8.2, with the erratum EX2 as the loader reads it; Intel SDM Vol. 3A §4.7 and AMD64 APM Vol. 2 §8.4.2 for a page fault's error code, as the code cites them. Both manuals' sections were not read again for this piece.
+- **Architecture decisions:** ADR-0005 Amendment 13, K5, K6 and K9 (owner item 447); ADR-0002 Amendment 8, F4; the coordinating session's rulings on `t244-contract.md`.
+- **The clean room** (ONBF §13 item 6): the session opened nothing of `tests/onbf-nversion/second` or `compare`, nor the six functions of xtask's `main.rs` that make faulty images.
+- **Open-source references consulted (§3, §6):** none.
+- **`unsafe`:** no new block and no changed one. Four of the files are `#![forbid(unsafe_code)]`. The script interpreter of the proofs' programs, which is assembly that runs in ring 3, has one more pseudo-call, and there is one more small program beside it.
+- **Dependencies:** none added.
+- **Licensing:** MIT OR Apache-2.0 (the workspace's `license`). **Firmware and data:** none.
+- **Test evidence:** host tests of the map rule, the look at a fault, the page's state in every order of the steps that can meet, and the two sets of pages; Kani's harnesses of `mapping.rs`; the boot proof "sealed image"; controls C244-1 to C244-21 (ADR-0013). Gates and figures: TASKS item 244's entry.
+- **Review:** one AI reviewer independent of the author, `docs/engineering/REVIEW_T244_2026-12-04.md`, each finding answered. The answers, in `73c06ace`, have had no reading by another reviewer. **No person has reviewed it.**
+- **Known limits:** in TASKS item 244's entry.
