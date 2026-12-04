@@ -24,7 +24,8 @@ What you need
 How to start it
   1. Unpack the whole ZIP file. It does not start from inside the ZIP file.
   2. macOS: double-click start.command.
-     Linux: open a terminal in this folder, type   sh start.sh   and press Enter.
+     Linux: open a terminal in this folder, type this line and press Enter:
+       sh start.sh
      The same line works on macOS too. Use it if macOS will not open
      start.command. You need not make any file executable.
   3. A window opens. Its first page says what happens next, and how to leave.
@@ -49,8 +50,8 @@ How to remove it
   Close its window and delete this folder. Nothing else is left.
 
 If something goes wrong
-  Please keep @LOG@. It says how far the start came. It also says which
-  processor the machine was given: with KVM, that is your computer's.
+  Please keep @LOG@. It says how far the start came. It also says
+  which processor the machine was given: with KVM, that is your computer's.
 
 How to check your copy
   MANIFEST.txt has the SHA-256 of every file here, and the start file checks

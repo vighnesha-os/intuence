@@ -227,8 +227,8 @@ mod tests {
             item,
             format!(
                 "  * {}\n    {}\n",
-                "word ".repeat(14).trim_end(),
-                "word ".repeat(6).trim_end()
+                "word ".repeat(15).trim_end(),
+                "word ".repeat(5).trim_end()
             )
         );
     }

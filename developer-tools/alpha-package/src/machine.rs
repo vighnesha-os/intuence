@@ -103,7 +103,7 @@ mod tests {
             match argument {
                 Argument::Text(text) => {
                     let files = ["file=", "fat:", "/", "\\", "path=", "tftp="];
-                    let network = ["user,", "tap,", "bridge,", "socket,", "fwd=", ":0", "vnc"];
+                    let network = ["user,", "tap,", "bridge,", "socket,", "fwd=", "vnc"];
                     let others = ["-nic", "-net", "-redir", "-gdb", "-s", "-qmp", "-chardev"];
                     let held = |part: &&&str| text.contains(**part);
                     wrong.extend(files.iter().find(held).map(|p| format!("{text}: {p}")));

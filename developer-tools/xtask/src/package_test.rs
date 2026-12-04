@@ -168,7 +168,8 @@ impl Tester<'_> {
             .map_err(|e| format!("cannot start the package: {e}"))?;
         Ok(Start {
             pid: child.id(),
-            running: Running::new(child, shown),
+            running: Some(Running::new(child, shown)),
+            over: None,
             said: self.said.clone(),
             record,
             began: Instant::now(),
@@ -473,7 +474,9 @@ fn executable(path: &Path) -> Result<bool> {
 /// A start of the package that was made.
 struct Start {
     pid: u32,
-    running: Running,
+    /// Until it has ended. Afterwards its number is no longer its own, and nothing may act on it.
+    running: Option<Running>,
+    over: Option<ExitStatus>,
     said: PathBuf,
     record: PathBuf,
     began: Instant,
@@ -507,10 +510,18 @@ impl Start {
 
     /// How it ended, if it has.
     fn ended(&mut self) -> Result<Option<ExitStatus>> {
-        self.running
-            .child()
-            .try_wait()
-            .map_err(|e| format!("the start file: {e}"))
+        if let Some(running) = &mut self.running {
+            self.over = running
+                .child()
+                .try_wait()
+                .map_err(|e| format!("the start file: {e}"))?;
+            if self.over.is_some()
+                && let Some(running) = self.running.take()
+            {
+                drop(running.release());
+            }
+        }
+        Ok(self.over)
     }
 
     /// Waits for its end.
