@@ -1,5 +1,6 @@
 //! The files a person starts the package with, and the one they read first: `start.sh`,
-//! `start.command`, `start.cmd` and `START-HERE.txt` (TASKS item 253, P3 and P4).
+//! `start.cmd` and `START-HERE.txt` (TASKS item 253). macOS gets no file for a double-click: it
+//! refuses one that it does not know the maker of, and offers to delete it (owner item 472).
 //!
 //! The scripts are templates beside this file, filled in from [`machine`], from [`Texts`] and from
 //! the lists here, so that the machine they make and the one the boot tests know are one.
@@ -67,7 +68,9 @@ pub struct Texts {
     pub version: String,
     /// What it must not be trusted with, a sentence or two each.
     pub limits: Vec<String>,
-    /// How the line of the record begins that says what its checks came to.
+    /// How the line of the record begins that has the last page's result, in one sentence.
+    pub result: String,
+    /// How the line of the record begins that says what its checks came to, and names those that failed.
     pub verdict: String,
     /// The last line of the record of a start that finished.
     pub last_line: String,
@@ -92,7 +95,6 @@ pub fn write(texts: &Texts) -> Vec<Entry> {
             bytes: for_windows.into_bytes(),
             executable: false,
         },
-        file("start.command", true, include_str!("start.command")),
         file("start.sh", true, include_str!("start.sh")),
     ]
 }
@@ -117,6 +119,7 @@ fn fill(template: &str, texts: &Texts) -> String {
         ("@FLAGS@", flags),
         ("@LOG@", LOG.into()),
         ("@LOG_BEFORE@", LOG_BEFORE.into()),
+        ("@RESULT@", texts.result.clone()),
         ("@VERDICT@", texts.verdict.clone()),
         ("@LAST_LINE@", texts.last_line.clone()),
         ("@LATE@", texts.late.clone()),
@@ -142,6 +145,7 @@ fn fill(template: &str, texts: &Texts) -> String {
         ("@VARIABLES@", QEMUS_FIRMWARE[1].into()),
         ("@OWN_VARIABLES@", FIRMWARE_VARIABLES.into()),
         ("@TEST_DISK@", TEST_DISK.into()),
+        ("@RESULT_LENGTH@", texts.result.len().to_string()),
         ("@VERDICT_LENGTH@", texts.verdict.len().to_string()),
     ];
     values
@@ -288,6 +292,7 @@ mod tests {
             name: "The System".into(),
             version: "1.2.3, build 0".into(),
             limits: vec!["Never use it.".into(), "Do not.".into()],
+            result: "The result: ".into(),
             verdict: "kernel: result: ".into(),
             last_line: "kernel: the end".into(),
             late: "came late".into(),
@@ -309,8 +314,7 @@ mod tests {
             });
             assert_eq!(left, None, "{}", file.name);
             assert!(text.is_ascii() && text.ends_with('\n'), "{}", file.name);
-            let runs = ["start.command", "start.sh"].contains(&file.name.as_str());
-            assert_eq!(file.executable, runs, "{}", file.name);
+            assert_eq!(file.executable, file.name == "start.sh", "{}", file.name);
         }
     }
 
@@ -382,7 +386,8 @@ set -- "$@" \
     -drive if=none,id=boot,format=raw,readonly=on,file=fat:boot \
     -device virtio-blk-pci,drive=boot,disable-legacy=on,bootindex=0 \
     -vga std \
-    -display $display \
+    -device virtio-tablet-pci,disable-legacy=on \
+    -display $display$pointer \
     -monitor none \
     -serial file:arnava-log.txt
 "#;
@@ -417,7 +422,8 @@ set machine=^
  -device virtio-net-pci,netdev=net0,mac=52:54:00:aa:bb:cc,disable-legacy=on,iommu_platform=on ^
  -drive if=none,id=boot,format=raw,readonly=on,file=fat:boot ^
  -device virtio-blk-pci,drive=boot,disable-legacy=on,bootindex=0 ^
- -vga std
+ -vga std ^
+ -device virtio-tablet-pci,disable-legacy=on
 
 "#;
         assert!(script.contains(expected), "{script}");

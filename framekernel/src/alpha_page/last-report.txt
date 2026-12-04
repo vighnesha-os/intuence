@@ -1,0 +1,9 @@
+  RESULT: 83 of 84 checks passed. 1 FAILED. Please report it.
+
+  FAILED: speculation controls
+    These guards keep one program from learning another's secrets by timing.
+    At least one is missing here, or could not be confirmed, so programs are
+    not fully protected from each other.
+
+  The full record is in arnava-log.txt, in the folder you unpacked.
+  It calls this result "degraded". START-HERE.txt says how to report it.

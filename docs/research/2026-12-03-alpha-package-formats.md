@@ -51,3 +51,15 @@ Read by lane B's session on the day it wrote the Windows job. Nothing was downlo
 - **The way to another size:** QEMU's manual ("Keys in the graphical frontends" in its System Emulation part, the pages of 2026-12-04) has Ctrl+Alt+- for "Shrink the screen" and Ctrl+Alt++ for "Enlarge the screen". It names no menu. The words "View" and "Zoom To Fit" are in the Mac's QEMU 11.1.3 itself, read from the installed program and not from its source.
 - **The windows' sizes** were measured and are from no document. On the development Mac, with QEMU 11.1.3 and the firmware alone, from the window's top to its bottom: Cocoa 640 by 432 points, and with `zoom-to-fit=on` 320 by 232, on a screen of 1920 by 1080 points with 2 pixels a point. On Windows: control run 47250051033 on GitHub's `windows-2025`, with QEMU 11.1.0, its firmware alone in the window and no system. Run 47264499085 pressed Ctrl, Alt and minus: GTK's became 960 by 625 and then 640 by 425, and SDL's stayed. Inside the window, after 10 s: GTK 1280 by 825, GTK with `zoom-to-fit=on` 640 by 505, SDL 1280 by 800, on a screen of 1024 by 768 and on one of 1920 by 1080 alike.
 - **Ubuntu 24.04's QEMU** is 8.2.2 (`1:8.2.2+ds-0ubuntu1.20`), by Launchpad's list of published packages on 2026-12-04.
+
+## For the sixth part: the mouse pointer, and who runs the processor (2026-12-04)
+
+Read by lane B's session on the day it wrote them (owner item 472).
+
+| Source | Identity | What it gave |
+|---|---|---|
+| QEMU's manual, "USB emulation", on `usb-tablet`, and "Keys in the graphical frontends" | The pages of `master` at www.qemu.org, 2026-12-04 | A pointing device that reports where it is lets QEMU know the mouse's place without taking it. And the keys that give a taken mouse back: Ctrl, Alt and G |
+| The Linux kernel's published document on KVM's CPUID leaves, `docs.kernel.org/virt/kvm/x86/cpuid.html` | The page of 2026-12-04 | What KVM answers for leaf 4000_0000H: the word by which it names itself. It is documentation, and no source of Linux's was read |
+
+- **That QEMU's software processor answers "TCGTCGTCGTCG" there** is from no document. It is what it answered on the development Mac, and `boot-alpha` and `package-test` fail if it changes.
+- **Whether QEMU takes the pointer** was tried, and is in TASKS item 253's entry, its sixth part.

@@ -33,9 +33,14 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 
+use origin_frame::cpu::{self, CpuIndex};
 use origin_frame::once::SetOnce;
+use origin_frame::speculation;
+use origin_frame::trap::Pinned;
 
-use crate::alpha_page::{self, COLUMNS, Disk, Found, Page, Picture, ROWS};
+use crate::alpha_page::{
+    self, COLUMNS, Controls, Disk, Filter, Found, Host, Known, Page, ROWS, Stopped,
+};
 use crate::bootproof::Tally;
 use crate::console::{self, Console, FramebufferMemory, LENDING};
 use crate::fbconsole::{PixelSink, Screen};
@@ -66,6 +71,12 @@ static CELLS: [AtomicU8; COLUMNS * ROWS] = [const { AtomicU8::new(0) }; COLUMNS 
 static WHOLE_AT: AtomicU64 = AtomicU64::new(0);
 /// Whether there was a network card to test.
 static NETWORK_CARD: AtomicBool = AtomicBool::new(false);
+/// Who runs this machine.
+static HOST: SetOnce<Host> = SetOnce::new();
+/// What its processors have of the speculation controls, once all have started.
+static CONTROLS: SetOnce<Controls> = SetOnce::new();
+/// What its filter for the I/O APIC's interrupts did.
+static FILTER: SetOnce<Filter> = SetOnce::new();
 
 /// Pixels written to the screen in one stretch with interrupts off: what the console writes in one.
 const SECTION: u32 = 256;
@@ -100,6 +111,7 @@ pub(crate) fn begin(screen: Screen, memory: FramebufferMemory) {
         && let Some(page) = screen.for_page(COLUMNS as u32, ROWS as u32)
         && PAGE.set((page, memory)).is_ok()
     {
+        let _ = HOST.set(Host::of(cpu::cpuid));
         SHOWS.store(PAGES, Ordering::Release);
         recorded(Tally::new());
     }
@@ -114,10 +126,34 @@ pub(crate) fn drawn_on((screen, memory): (Screen, FramebufferMemory)) -> (Screen
     }
 }
 
+/// What is known of this machine by now: the boot processor's controls until all have started, which it has
+/// recorded before the first check ends.
+fn known() -> Known {
+    let boot = || Controls::of(speculation::recorded(CpuIndex::BOOT.get()));
+    Known {
+        host: HOST.get().copied().unwrap_or(Host::Nobody),
+        controls: CONTROLS.get().copied().unwrap_or_else(boot),
+        filter: FILTER.get().copied().unwrap_or(Filter::NotAsked),
+    }
+}
+
+/// The processors `cpus` have started, and each has recorded what it has of the speculation controls.
+pub(crate) fn speculation(cpus: &[CpuIndex]) {
+    let each = cpus
+        .iter()
+        .map(|cpu| Controls::of(speculation::recorded(cpu.get())));
+    let _ = CONTROLS.set(Controls::of_all(each));
+}
+
+/// The check of the filter for the I/O APIC's interrupts has ended, and what it saw ([`Filter::of`]).
+pub(crate) fn filter(other: bool, stopped: [Stopped; 2]) {
+    let _ = FILTER.set(Filter::of(other, stopped));
+}
+
 /// A check has ended, and `tally` holds what it came to: its dot is on the first page.
 pub(crate) fn recorded(tally: Tally) {
     let mut page = Page::new();
-    let _ = alpha_page::write_first(&mut page, tally);
+    let _ = alpha_page::write_first(&mut page, tally, known());
     draw(&page);
 }
 
@@ -126,8 +162,10 @@ pub(crate) fn network(found: Network) {
     NETWORK_CARD.store(found != Network::NothingToTest, Ordering::Relaxed);
 }
 
-/// Every check has ended, and the picture was shown: the last page, which stays.
-pub(crate) fn finished(tally: Tally, picture: Picture) {
+/// Every check has ended: the picture is shown, and then the last page, which stays. Its result stands in the record
+/// too, before the last line of it.
+pub(crate) fn finished(flow: Pinned<'_>, com1: &mut Console, tally: Tally) {
+    let picture = crate::frame_proof::show(flow, com1, tally);
     let disk = if crate::storage::geometry().is_none() {
         Disk::None
     } else if crate::storage::on_pattern_disk() && crate::storage::writable().is_some() {
@@ -140,9 +178,11 @@ pub(crate) fn finished(tally: Tally, picture: Picture) {
         network_card: NETWORK_CARD.load(Ordering::Relaxed),
         picture,
     };
+    let known = known();
     let mut page = Page::new();
-    let _ = alpha_page::write_last(&mut page, tally, found);
+    let _ = alpha_page::write_last(&mut page, tally, found, known);
     draw(&page);
+    let _ = alpha_page::write_recorded(com1, tally, found, known);
 }
 
 /// Whether the screen shows the pages, and nobody else has it.

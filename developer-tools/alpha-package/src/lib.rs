@@ -9,6 +9,7 @@
 //!   bytes.
 //! - [`manifest`]: the list of the package's files with their SHA-256, and the release they
 //!   belong to.
+//! - [`download`]: the lines with which a person gets the package and has it compared.
 //! - [`notices`]: the notices of the code this project did not write.
 //! - [`contents`]: the package's files, put together from what a build made.
 //!
@@ -18,6 +19,7 @@
 #![forbid(unsafe_code)]
 
 pub mod contents;
+pub mod download;
 pub mod emulator;
 pub mod launcher;
 pub mod machine;

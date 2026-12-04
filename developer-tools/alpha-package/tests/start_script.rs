@@ -17,11 +17,15 @@ use alpha_package::manifest::{self, Identity};
 use alpha_package::zip::Entry;
 
 const LAST_LINE: &str = "kernel: the end";
-const RESULT: &str = "kernel: result: ";
+const RESULT: &str = "kernel: RESULT: ";
+const VERDICT: &str = "kernel: verdict: ";
 const LATE: &str = "came late (";
 
 /// What the program in QEMU's place does when it is told to start a machine.
-const FINISHES: &str = "printf 'a: first\\r\\nkernel: result: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: the end\\r\\n' >arnava-log.txt; exec sleep 60";
+const FINISHES: &str = "printf 'a: first\\r\\nkernel: verdict: degraded: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: RESULT: 8 of 9 checks passed. 1 FAILED, as expected here.\\r\\nkernel: the end\\r\\n' >arnava-log.txt; exec sleep 60";
+/// What a start says of that record.
+const ITS_RESULT: &str =
+    "\n  8 of 9 checks passed. 1 FAILED, as expected here.\n  FAILED: speculation controls\n";
 
 /// An unpacked package in a folder of its own, removed with this, and a QEMU beside it.
 struct Tester {
@@ -245,7 +249,8 @@ fn parts() -> Parts {
             name: "The System".into(),
             version: "1.2.3, build 0".into(),
             limits: vec!["Never use it for $(real) data.".into()],
-            verdict: RESULT.into(),
+            result: RESULT.into(),
+            verdict: VERDICT.into(),
             last_line: LAST_LINE.into(),
             late: LATE.into(),
         },
@@ -313,7 +318,7 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
             "  * Never use it for $(real) data.\n",
             &format!("QEMU: 9.0.4. The System was tested with {TESTED}.\n"),
             "software processor, which is much slower",
-            "\n  8 of 9 checks passed; failed: speculation controls\n  That check always fails",
+            &format!("{ITS_RESULT}The full record is in "),
         ]);
         let given = tester.given();
         assert_eq!(value(&given, "-name", ""), "The System");
@@ -340,12 +345,23 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
 
 #[test]
 fn a_start_with_a_window_takes_the_one_qemu_has() {
-    let larger = "Zoom To Fit in its View menu";
-    let smaller = "Press Ctrl, Alt and the minus key together.";
-    for (displays, window, says) in [
-        ("none\ncurses\ncocoa\ndbus", "cocoa", larger),
-        ("none\ngtk\nsdl\negl-headless", "gtk", smaller),
-        ("sdl\nnone", "sdl", ""),
+    let mac =
+        "To make it larger: in its View menu choose Zoom To Fit, then click its green button.";
+    let gtk =
+        "To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together.";
+    let back = [
+        "Your mouse pointer can leave the window, whatever its title says. If not, press Control, Option and G together.",
+        "Your mouse pointer can leave the window, whatever its title says. If not, press Ctrl, Alt and G together.",
+    ];
+    for (displays, window, size, keys) in [
+        (
+            "none\ncurses\ncocoa\ndbus",
+            "cocoa,show-cursor=on",
+            mac,
+            back[0],
+        ),
+        ("none\ngtk\nsdl\negl-headless", "gtk", gtk, back[1]),
+        ("sdl\nnone", "sdl,show-cursor=on", "", back[1]),
     ] {
         let tester = Tester::new("window", "/bin/sh");
         tester.has_qemu(&FINISHES.replace("; exec sleep 60", ""), displays);
@@ -356,8 +372,9 @@ fn a_start_with_a_window_takes_the_one_qemu_has() {
             "checked itself and finished",
         ]);
         assert_eq!(value(&tester.given(), "-display", ""), window);
-        let told = [larger, smaller].map(|words| ended.said.contains(words));
-        assert_eq!(told, [says == larger, says == smaller], "{}", ended.said);
+        for (words, told) in [(mac, size), (gtk, size), (back[0], keys), (back[1], keys)] {
+            assert_eq!(ended.said.contains(words), words == told, "{}", ended.said);
+        }
     }
     let tester = Tester::new("no-window", "/bin/sh");
     tester.has_qemu(FINISHES, "none\ngtk-of-another-kind\ncurses");
@@ -472,58 +489,67 @@ fn an_older_qemu_is_not_started_with_its_software_processor() {
     });
 }
 
-/// The checks that a machine of its kind is known to fail, and no other, alone or beside them.
+/// With a window or without one, the result is the last page's own sentence, which says whether a failure is
+/// expected, and under it stand the names of the checks that failed. The start file itself judges nothing: where
+/// the record has no such sentence, it says what the checks came to, and no more.
 #[test]
-fn a_result_is_called_normal_only_where_it_is() {
-    const NONE: &str = "";
-    const REMAPPED: &str = "  With KVM that check always fails, a limit of KVM and no fault of your computer: no need to report it.\n";
-    const BOTH: &str = "  Both are known with KVM: \"remapped I/O APIC\" always fails there, and whether \"speculation controls\"\n  passes depends on your processor and on QEMU. No need to report them.\n";
+fn the_result_is_the_last_pages_own_sentence() {
     in_each_shell("results", |tester| {
         tester.is_a_linux_pc().lends_its_processor();
-        let says = |options: &[&str], result: &str| {
-            let finishes = FINISHES
-                .replace("8 of 9 proofs passed; failed: speculation controls", result)
-                .replace("; exec sleep 60", "");
-            tester.has_qemu(&finishes, "gtk");
-            let ended = tester.starts(options);
-            assert_eq!(ended.status, Some(0), "{}", ended.said);
-            let result = format!("\n  {}\n", result.replace(" proofs ", " checks "));
-            let (_, after) = ended.said.split_once(&result).expect(&ended.said);
-            let (said, _) = after.split_once("The full record is").expect(&ended.said);
-            said.to_string()
-        };
-        let own = |result: &str| says(&[], result);
-        let software = |result: &str| says(&["--software"], result);
-
-        let controls = "83 of 84 proofs passed; failed: speculation controls";
-        let remapped = "83 of 84 proofs passed; failed: remapped I/O APIC";
-        let both = "82 of 84 proofs passed; failed: speculation controls, remapped I/O APIC";
-        assert_eq!(own(remapped), REMAPPED);
-        assert_eq!(own(both), BOTH);
-        // The last page has what there is to say.
-        assert_eq!(own(controls), NONE);
-        assert_eq!(
-            software(controls),
-            "  That check always fails on QEMU's software processor, which has no such controls.\n"
-        );
-        assert_eq!(software(remapped), NONE);
-        assert_eq!(software(both), NONE);
-        for result in [
-            "all 84 proofs passed",
-            "83 of 84 proofs passed; failed: rasterizer",
-            "82 of 84 proofs passed; failed: rasterizer, remapped I/O APIC",
-            "82 of 84 proofs passed; failed: speculation controls, rasterizer",
-            "81 of 84 proofs passed; failed: speculation controls, rasterizer, remapped I/O APIC",
-            "81 of 84 proofs passed; failed: speculation controls, remapped I/O APIC, rasterizer",
+        for (verdict, result, says) in [
+            (
+                "84 of 84 proofs passed",
+                "all 84 checks passed.",
+                "all 84 checks passed.",
+            ),
+            (
+                "84 of 84 proofs passed",
+                "all 84 checks passed, but the picture FAILED. Please report it.",
+                "all 84 checks passed, but the picture FAILED. Please report it.",
+            ),
+            (
+                "degraded: 82 of 84 proofs passed; failed: remapped I/O APIC, speculation controls",
+                "82 of 84 checks passed. 2 FAILED, as expected here.",
+                "82 of 84 checks passed. 2 FAILED, as expected here.\n  FAILED: remapped I/O APIC, speculation controls",
+            ),
+            (
+                "degraded: 82 of 83 proofs passed; 1 did not run; failed: NVMe (no storage)",
+                "82 of 84 checks passed. 1 FAILED, 1 did not run. Please report it.",
+                "82 of 84 checks passed. 1 FAILED, 1 did not run. Please report it.\n  FAILED: NVMe (no storage)",
+            ),
+            (
+                "degraded: 80 of 80 proofs passed; 4 did not run",
+                "80 of 84 checks passed. 4 did not run. Please report it.",
+                "80 of 84 checks passed. 4 did not run. Please report it.",
+            ),
+            (
+                "degraded: 83 of 84 proofs passed; failed: speculation controls",
+                "",
+                "degraded: 83 of 84 checks passed; failed: speculation controls",
+            ),
+            ("84 of 84 proofs passed", "", "84 of 84 checks passed"),
         ] {
-            assert_eq!(own(result), NONE, "{result}");
-            assert_eq!(software(result), NONE, "{result}");
+            let record = if result.is_empty() {
+                format!("{VERDICT}{verdict}")
+            } else {
+                format!("{VERDICT}{verdict}\\r\\n{RESULT}{result}")
+            };
+            let finishes =
+                format!("printf 'a: first\\r\\n{record}\\r\\n{LAST_LINE}\\r\\n' >arnava-log.txt");
+            tester.has_qemu(&finishes, "gtk");
+            for options in [&[][..], &["--software"], &["--headless"]] {
+                let ended = tester.starts(options);
+                assert_eq!(ended.status, Some(0), "{}", ended.said);
+                ended.said_all(&[&format!(
+                    " finished. Its result:\n  {says}\nThe full record is in "
+                )]);
+            }
         }
     });
 }
 
 /// A start that finished, whose record has the kernel's words for a late timer, ends with one line
-/// about it, after what is said of the failed checks. No other start does.
+/// about it, after the result. No other start does.
 #[test]
 fn a_busy_or_slow_computer_is_told_of() {
     const SAYS: &str = "  Your computer was probably busy or slow, so some checks took longer. That is no fault.\n";
@@ -538,7 +564,7 @@ fn a_busy_or_slow_computer_is_told_of() {
             tester.has_qemu(&runs, "gtk");
             let ended = tester.starts(&[]);
             assert_eq!(ended.status, Some(0), "{}", ended.said);
-            let after = format!(" no such controls.\n{SAYS}The full record is in ");
+            let after = format!("{ITS_RESULT}{SAYS}The full record is in ");
             assert_eq!(ended.said.contains(&after), says, "{}", ended.said);
             assert_eq!(ended.said.contains("probably"), says, "{}", ended.said);
         }
@@ -769,11 +795,14 @@ fn a_signal_right_after_the_machine_s_start_leaves_nothing_running() {
 }
 
 #[test]
-fn the_file_for_a_double_click_does_the_same() {
-    let tester = Tester::new("command", "/bin/sh");
-    let mut command = Command::new(tester.folder().join("start.command"));
+fn the_file_starts_from_any_folder() {
+    let tester = Tester::new("dragged", "/bin/sh");
+    let mut command = Command::new("/bin/sh");
     let as_before = tester.command(&[]);
-    command.env_clear().current_dir("/").arg("--headless");
+    command.env_clear().current_dir("/");
+    command
+        .arg(tester.folder().join("start.sh"))
+        .arg("--headless");
     for (name, value) in as_before.get_envs() {
         command.env(name, value.expect("a value"));
     }

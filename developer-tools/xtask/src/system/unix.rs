@@ -138,13 +138,29 @@ pub(crate) fn typed(folder: &Path) -> (Command, &'static str) {
     (sh, "sh start.sh")
 }
 
-/// What START-HERE.txt tells a person to do first. A double-click starts elsewhere than in the
-/// package's `folder`.
+/// What START-HERE.txt tells a person to do first. On a Mac that is to drag the file into Terminal's
+/// window, which is elsewhere than in the package's `folder`.
 pub(crate) fn opened(folder: &Path) -> (Command, &'static str) {
     if cfg!(target_os = "macos") {
-        return (Command::new(folder.join("start.command")), "start.command");
+        let mut sh = Command::new("sh");
+        sh.arg(folder.join("start.sh")).current_dir("/");
+        return (sh, "sh and the dragged start.sh");
     }
     typed(folder)
+}
+
+/// `lines` as a person pastes them into a terminal, whose shell is zsh on a Mac and bash on most Linuxes. Their
+/// home folder is `home`.
+pub(crate) fn pasted(lines: &str, home: &Path) -> Command {
+    let shell = if cfg!(target_os = "macos") {
+        "zsh"
+    } else {
+        "bash"
+    };
+    let mut shell = Command::new(shell);
+    shell.arg("-c").arg(lines);
+    shell.current_dir(home).env("HOME", home);
+    shell
 }
 
 /// Whether everyone may run the file, where a file has that in its mode.

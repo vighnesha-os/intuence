@@ -33,14 +33,14 @@ use std::time::{Duration, Instant};
 use alpha_package::contents::{LOG, LOG_BEFORE, RUN_FOLDER};
 use alpha_package::launcher::{TESTED, X2APIC_SINCE};
 use alpha_package::manifest;
-use alpha_package::zip::Entry;
 
+use crate::package::{self, Package};
 use crate::process_tree::{self, Running};
 use crate::settings::Settings;
 use crate::{
     Accel, BOOT_VERDICT, Completed, HALT_LINE, IOAPIC_FAILED, LATE_TIMER, RTC_BASE_MARKER, Result,
-    Scenario, alpha, check_kernel_log, disk, is_pin_limit, package, read_file, serial, serial_line,
-    stack_window_lines, swap_marker, system, target_dir, turns, verdict_failed_beyond,
+    Scenario, alpha, check_kernel_log, disk, is_pin_limit, package_lines, read_file, serial,
+    serial_line, stack_window_lines, swap_marker, system, target_dir, turns, verdict_failed_beyond,
     verdict_so_far,
 };
 
@@ -88,10 +88,11 @@ pub(crate) fn run(settings: &Settings) -> Result {
     let tester = Tester {
         folder: work.join(&package.name),
         said: work.join("said.txt"),
-        files: &package.files,
+        package: &package,
         settings,
     };
     tester.unchanged(&[])?;
+    package_lines::run(&package, &work).map_err(|e| format!("package-test: {e}"))?;
     tester.run().map_err(|e| format!("package-test: {e}"))
 }
 
@@ -100,8 +101,7 @@ struct Tester<'a> {
     folder: PathBuf,
     /// Where the start file's own words go.
     said: PathBuf,
-    /// The package's files, as they were put in.
-    files: &'a [Entry],
+    package: &'a Package,
     settings: &'a Settings,
 }
 
@@ -299,11 +299,18 @@ impl Tester<'_> {
         let after = read_file(&self.folder.join(RUN_FOLDER).join("test-disk.img"))?;
         disk::check_writes(disk::Variant::Marked, &after, true)?;
         // What the person is told is what the kernel said.
-        let result = line(&log, BOOT_VERDICT)
-            .and_then(|l| l.strip_prefix(BOOT_VERDICT))
-            .ok_or("the log has no verdict")?
-            .replace(" proofs ", " checks ");
-        let told = format!(" started, checked itself and finished. Its result:\n  {result}\n");
+        let (result, expected) = (alpha::recorded(&log)?, alpha::result(&log, chosen.accel)?);
+        if result != expected {
+            return Err(format!(
+                "the kernel's result is {result:?}, and not {expected:?}"
+            ));
+        }
+        let verdict = line(&log, BOOT_VERDICT).ok_or("the log has no verdict")?;
+        let failed = verdict
+            .split_once("; failed: ")
+            .map_or(String::new(), |(_, names)| format!("  FAILED: {names}\n"));
+        let told =
+            format!(" started, checked itself and finished. Its result:\n  {result}\n{failed}");
         if !words.contains(&told) {
             return Err(format!("the start file did not say {told:?}"));
         }
@@ -439,33 +446,7 @@ impl Tester<'_> {
     /// Whether the package's files are as they were put in, with nothing beside them but the
     /// folder `run` and `records`.
     fn unchanged(&self, records: &[&str]) -> Result {
-        let mut found = package::files_below(&self.folder)?;
-        found.retain(|file| {
-            !file.name.starts_with(&format!("{RUN_FOLDER}/"))
-                && !records.contains(&file.name.as_str())
-        });
-        let mut names: Vec<&str> = self.files.iter().map(|file| file.name.as_str()).collect();
-        names.sort_unstable();
-        let shown: Vec<&str> = found.iter().map(|file| file.name.as_str()).collect();
-        if shown != names {
-            return Err(format!(
-                "package-test: the folder has {shown:?}, and the package {names:?}"
-            ));
-        }
-        for file in self.files {
-            let path = self.folder.join(&file.name);
-            if read_file(&path)? != file.bytes {
-                return Err(format!("package-test: {} has changed", file.name));
-            }
-            if system::executable(&path)?.is_some_and(|may| may != file.executable) {
-                return Err(format!(
-                    "package-test: {} {} be executable",
-                    file.name,
-                    if file.executable { "must" } else { "must not" }
-                ));
-            }
-        }
-        Ok(())
+        self.package.is_in(&self.folder, records)
     }
 }
 
@@ -753,33 +734,34 @@ fn is_qemu(command: &str) -> bool {
     command.contains("qemu-system-x86_64")
 }
 
-/// What the package's machine changes in the boot tests' markers: its boot partition is a virtio
-/// disk, one PCI function more than the SATA disk that hangs on the chipset's own controller.
+/// What the package's machine changes in the boot tests' markers: it has two PCI functions more. Its
+/// boot partition is a virtio disk, and not a SATA disk that hangs on the chipset's own controller,
+/// and it has a tablet.
 pub(crate) fn machine_markers(scenario: &mut Scenario) {
     for (old, new) in [
         (
             "origin-kernel: PCIe: bus mastering: the firmware left it on for 7 of 7 functions (",
-            "origin-kernel: PCIe: bus mastering: the firmware left it on for 8 of 8 functions (",
+            "origin-kernel: PCIe: bus mastering: the firmware left it on for 9 of 9 functions (",
         ),
         (
             "origin-kernel: PCIe: bus mastering: 1 of 7 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
-            "origin-kernel: PCIe: bus mastering: 1 of 8 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
+            "origin-kernel: PCIe: bus mastering: 1 of 9 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
         ),
         (
             "origin-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 7 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
-            "origin-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 8 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
+            "origin-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 9 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
         ),
         (
             "origin-kernel: PCIe: bus mastering: off on all 7 functions before any driver attached: true",
-            "origin-kernel: PCIe: bus mastering: off on all 8 functions before any driver attached: true",
+            "origin-kernel: PCIe: bus mastering: off on all 9 functions before any driver attached: true",
         ),
         (
             "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 5; IOMMU translating true; consistent true",
-            "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 6; IOMMU translating true; consistent true",
+            "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 7; IOMMU translating true; consistent true",
         ),
         (
             "bus/pci/count=7, block/nvme0/size_mib=16; read back pci count Some(7)",
-            "bus/pci/count=8, block/nvme0/size_mib=16; read back pci count Some(8)",
+            "bus/pci/count=9, block/nvme0/size_mib=16; read back pci count Some(9)",
         ),
     ] {
         swap_marker(scenario, old, new.into());
@@ -852,6 +834,7 @@ mod tests {
                     "origin-kernel: boot verdict: ",
                     "origin-kernel: alpha: the picture is o",
                     "origin-kernel: alpha: the picture: wor",
+                    framekernel::alpha_page::RECORDED,
                     HALT_LINE.get(..38).unwrap(),
                 ]
             );
@@ -930,6 +913,7 @@ mod tests {
             name: "N".into(),
             version: "V".into(),
             limits: Vec::new(),
+            result: "r".into(),
             verdict: "v".into(),
             last_line: "l".into(),
             late: "t".into(),
@@ -941,7 +925,7 @@ mod tests {
             "say \"QEMU: $version. N was tested with ",
             "say \"Processor: this computer's own, through KVM.\"",
             "say \"Processor: QEMU's software processor, ",
-            "say \"\" \"N started, checked itself and finished. Its result:\" \"  $result\"",
+            "say \"\" \"N started, checked itself and finished. Its result:\" \"  ${result:-$verdict}\"",
             "\"\" \"Stopped.\"",
             "\"It is already running from this folder, ",
             SLOW,

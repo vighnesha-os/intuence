@@ -128,6 +128,18 @@ pub(crate) fn opened(folder: &Path) -> (Command, &'static str) {
     typed(folder)
 }
 
+/// `lines` as a person pastes them into PowerShell, with the home folder `home`. Windows PowerShell has it from
+/// the drive and the path, and PowerShell 7 from the profile.
+pub(crate) fn pasted(lines: &str, home: &Path) -> Command {
+    let mut shell = powershell(lines);
+    shell.current_dir(home).env("USERPROFILE", home);
+    let path = home.display().to_string();
+    if let Some((drive, path)) = path.split_at_checked(2) {
+        shell.env("HOMEDRIVE", drive).env("HOMEPATH", path);
+    }
+    shell
+}
+
 /// Windows has no mode that says who may run a file.
 #[expect(clippy::unnecessary_wraps, reason = "the other form can fail")]
 pub(crate) fn executable(_: &Path) -> Result<Option<bool>> {

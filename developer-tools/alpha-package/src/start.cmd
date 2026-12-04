@@ -151,7 +151,12 @@ echo It is running in its own window. To leave, close that window.
 rem It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on it would open so
 rem small that nobody can read it, so the way to another size is the person's. SDL's window has none
 rem that we have seen work.
-if "%display%"=="gtk" echo Is it larger than your screen? Press Ctrl, Alt and the minus key together.
+if "%display%"=="gtk" echo To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together.
+rem The machine's tablet keeps QEMU from taking the pointer. SDL's title speaks of releasing it all the
+rem same, and the keys are for a QEMU that does take it.
+echo Your mouse pointer can leave the window, whatever its title says. If not, press Ctrl, Alt and G together.
+rem The system draws no mouse pointer, and SDL would hide the person's own while it is over the window.
+if "%display%"=="sdl" set "display=sdl,show-cursor=on"
 "%qemu%" %machine% -display %display% -monitor none -serial file:@LOG@ 2>run\qemu-said.txt
 set "ended=%errorlevel%"
 goto ended
@@ -171,14 +176,24 @@ echo @NAME@ was tested with QEMU @TESTED@. Yours is %version%.
 exit /b
 :finished
 "%system%\findstr.exe" /l /c:"@LAST_LINE@" @LOG@ >nul 2>nul || goto early
+rem The result is the last page's own sentence, which says whether a failure is expected. That is the
+rem system's to say and not this file's: it knows more of the machine than the names of the checks.
 set "result="
-for /f "delims=" %%r in ('^""%system%\findstr.exe" /b /l /c:"@VERDICT@" @LOG@^"') do set "result=%%r"
-set "result=%result:~@VERDICT_LENGTH@%"
-set "result=%result: proofs = checks %"
+for /f "delims=" %%r in ('^""%system%\findstr.exe" /b /l /c:"@RESULT@" @LOG@^"') do set "result=%%r"
+set "verdict="
+for /f "delims=" %%r in ('^""%system%\findstr.exe" /b /l /c:"@VERDICT@" @LOG@^"') do set "verdict=%%r"
+set "verdict=%verdict:~@VERDICT_LENGTH@%"
+set "verdict=%verdict: proofs = checks %"
 echo(
 echo @NAME@ started, checked itself and finished. Its result:
-echo   %result%
-if "%result:~-28%"=="failed: speculation controls" echo   That check always fails on QEMU's software processor, which has no such controls.
+if defined result goto its_own
+echo   %verdict%
+goto judged
+:its_own
+echo   %result:~@RESULT_LENGTH@%
+set "failed=%verdict:*; failed: =%"
+if not "%failed%"=="%verdict%" echo   FAILED: %failed%
+:judged
 rem The kernel's timer came late, and it went on.
 "%system%\findstr.exe" /l /c:"@LATE@" @LOG@ >nul 2>nul && echo   Your computer was probably busy or slow, so some checks took longer. That is no fault.
 echo The full record is in @LOG@, in this folder.

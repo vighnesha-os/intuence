@@ -1,0 +1,3 @@
+  3 Processors         ....X..........   One X is expected in this row.
+  4 Programs           .........................................
+  5 Disk and network   .....X.           One X is expected in this row.
