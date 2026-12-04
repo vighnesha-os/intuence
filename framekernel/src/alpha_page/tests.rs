@@ -1,8 +1,9 @@
 use super::*;
 
 /// The two pages as `docs/design/ALPHA_SCREENS.md` shows them, and the last page's rows where both checks
-/// that have a text failed. `cargo xtask limits-gate` holds the three files to the document: compiled in from there, a change to the document alone would change this crate's tests, and
-/// a change to documents alone runs no other job than `check` (TASKS item 229).
+/// that have a text failed. `cargo xtask limits-gate` holds the three files to the document: compiled in from
+/// there, a change to the document alone would change this crate's tests, and a change to documents alone
+/// runs no other job than `check` (TASKS item 229).
 const FIRST: &str = include_str!("first.txt");
 const LAST: &str = include_str!("last.txt");
 const BOTH: &str = include_str!("remapped.txt");

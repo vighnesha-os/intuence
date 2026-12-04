@@ -324,10 +324,10 @@ pub enum TickVerdict {
     /// interrupts later, and cannot move the count.
     TooFast,
     /// The run says nothing about the rate, so it is measured again, and never passes as it is
-    /// (under a hypervisor it may be [`TickVerdict::Late`] instead): no clean pair of count reads in [`PERIOD_PAIRS`]' worth, or interrupts too slow or too few with
-    /// the median gap between them not over 150 % of the period and some gap of two periods or
-    /// more (expiries merged while the processor was away: a virtual processor the host left
-    /// unscheduled, or an SMI).
+    /// (under a hypervisor it may be [`TickVerdict::Late`] instead): no clean pair of count reads
+    /// in [`PERIOD_PAIRS`]' worth, or interrupts too slow or too few with the median gap between
+    /// them not over 150 % of the period and some gap of two periods or more (expiries merged while
+    /// the processor was away: a virtual processor the host left unscheduled, or an SMI).
     Stalled,
     /// The count's period is over [`RATE_HIGH_PPM`] of nominal, or the interrupts are too slow
     /// or too few with nothing to show a stall, or with a median gap over 150 % of the period:
