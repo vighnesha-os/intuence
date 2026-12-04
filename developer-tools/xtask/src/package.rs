@@ -22,7 +22,7 @@ use alpha_package::zip::Entry;
 
 use crate::settings::Settings;
 use crate::{
-    BOOT_VERDICT, HALT_LINE, Loader, Result, TEST_KEY_TRUSTED, alpha, disk, documents,
+    BOOT_VERDICT, HALT_LINE, LATE_TIMER, Loader, Result, TEST_KEY_TRUSTED, alpha, disk, documents,
     lay_out_boot_partition, read_file, repo_root, sign_kernel, target_dir, test_keys, toolchain,
     write_atomically,
 };
@@ -76,6 +76,7 @@ pub(crate) fn build() -> Result<Package> {
                 .collect(),
             verdict: BOOT_VERDICT.into(),
             last_line: HALT_LINE.into(),
+            late: LATE_TIMER.into(),
         },
         boot: boot_partition()?,
         test_disk: disk::image_with(disk::Variant::Marked),

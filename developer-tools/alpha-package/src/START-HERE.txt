@@ -28,12 +28,13 @@ What you need
 How to start it
   1. Unpack the whole ZIP file. It does not start from inside the ZIP file.
   2. macOS: open Terminal. Type sh and a space, drag start.sh from this folder
-     into Terminal's window, and press Enter.
+     into Terminal's window, click in that window and press Enter.
      You can try a double-click on start.command instead. macOS may refuse it,
      because it does not know who made the file. Then use Terminal, and change
      no setting of macOS for it.
      If macOS asks whether Terminal may access the folder that this one is in,
-     such as Downloads, choose Allow.
+     such as Downloads, choose Allow. If you do not want that, or have already
+     refused, move this folder to your home folder and start it there.
      Linux: open a terminal in this folder, type this line and press Enter:
        sh start.sh
      You need not make any file executable.
@@ -47,10 +48,14 @@ How to start it
      Ctrl, Alt and the minus key together in it: each time it gets smaller.
      On a Mac you can make it larger: choose Zoom To Fit in its View menu, and
      then change its size.
+     The other window, with the start file's own lines, must stay open: the
+     result comes there too.
      A start takes half a minute to a minute on the Mac it was measured on, an
      Apple M1 Max, and longer on a slower computer. Each check that passed is a
      dot. One FAILED line at the end is normal with QEMU's software processor:
-     "speculation controls", which that processor does not have.
+     "speculation controls", which that processor does not have. With KVM, on
+     Linux, "remapped I/O APIC" always fails, and "speculation controls" can
+     fail too. Please report any other FAILED line.
 
   sh start.sh --headless   without a window. It ends when it has finished.
   sh start.sh --software   on Linux: with QEMU's software processor even where

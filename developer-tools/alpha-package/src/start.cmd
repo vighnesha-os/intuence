@@ -179,14 +179,17 @@ echo(
 echo @NAME@ started, checked itself and finished. Its result:
 echo   %result%
 if "%result:~-28%"=="failed: speculation controls" echo   That check always fails on QEMU's software processor, which has no such controls.
+rem The kernel's timer came late, and it went on.
+"%system%\findstr.exe" /l /c:"@LATE@" @LOG@ >nul 2>nul && echo   Your computer was probably busy or slow, so some checks took longer. That is no fault.
 echo The full record is in @LOG@, in this folder.
 set "status=0"
 exit /b
 :early
 echo(
 echo It ended before @NAME@ had finished.
-echo Did it end by itself, or had its page given way to small technical lines? Then please keep
-echo @LOG@, which says how far it came, and try again: each start is a new one.
+echo Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small
+echo technical lines? Then please keep @LOG@, which says how far it came, and try
+echo again: each start is a new one.
 if "%window%"=="yes" set "status=0"
 exit /b
 

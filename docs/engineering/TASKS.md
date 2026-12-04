@@ -1276,7 +1276,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - the ZIP writer is ours, from the published format;
       - **the first package has no disk image to boot from.** It holds the folder with the loader and the kernel, and QEMU shows that folder to the machine as a disk, as every boot test does. A disk image needs FAT32 with long names, and their specification opens with an agreement that binds whoever uses it. Accepting one is the owner's act, and no session has (lane B stopped there on 2026-12-03). So the first package works with QEMU alone;
       - until the owner's word the file is named "not for publication".
-    - **Built so far:** the file and its start on macOS, Linux and Windows (steps P1 to P4), under "253." below, and the screens by item 255. **Open:** the first run of its workflow.
+    - **Built so far:** the file and its start on macOS, Linux and Windows (steps P1 to P5), under "253." below, and the screens by item 255. Its workflow ran first on 2026-12-04 and was red, which P5 answers. **Open:** the workflow's next run.
 
 254. **`pin-project-lite` in Loom's lock updated to 0.2.19 or newer (found by TASKS item 212's first advisory run). Numbered by the coordinating session on 2026-12-03; the tools lane, from 2026-12-16.**
     - **Why:** 0.2.17 was yanked from crates.io on 2026-12-02 for a fault fixed in 0.2.19, which is 14 days old on 2026-12-16. Until then `deny.toml` ignores that one crate at that one version, and its entry ends on 2026-12-30: `cargo xtask deny --advisories` refuses it from the day after.
@@ -12510,7 +12510,7 @@ Its two notes were on the examples' README (how to leave the virtual machine, an
 | Performance constraints | None set. The image's growth is under "Cost" |
 | Acceptance | Both result lines at every boot that has randomness, on every machine `boot-test` boots; both rows pass; every control does as its row says; all gates. Met, except for `boot-matrix`, which is the landing's. |
 
-### 253. The alpha's package: its file and its start, steps P1 to P4 (`docs/ALPHA_PLAN.md`; owner items 440, 455 and 456; CLAUDE.md §58, §60, §75)
+### 253. The alpha's package: its file and its start, steps P1 to P5 (`docs/ALPHA_PLAN.md`; owner items 440, 455 and 456; CLAUDE.md §58, §60, §75)
 
 Assigned by the coordinating session to lane B with TASKS item 255. Its contract is `t253-contract.md` in the coordination notes, accepted on 2026-12-03 with all six of its recommendations. The rulings that change it are below. Built on `claude/b16-lane-b-t253`, cut from TASKS item 222's tip `75ed8a94`, with `5227efc0` (batch 16, and TASKS items 229 and 222) merged in afterwards. The quick gates and the host tests after that merge are in the hand-over.
 
@@ -12520,10 +12520,11 @@ Assigned by the coordinating session to lane B with TASKS item 255. Its contract
 |---|---|---|
 | P1 | The boot machine's arguments as data | Built, below |
 | P2 | `cargo xtask package`: one ZIP file, the same bytes from every host | Built, below. The comparison of a Linux and a macOS build is P3's, in CI |
-| P3 | The start files for macOS and Linux, the package's machine, `package-test` and its controls | Built, below. Its workflow has not run yet |
+| P3 | The start files for macOS and Linux, the package's machine, `package-test` and its controls | Built, below. Its workflow ran first on 2026-12-04 and was red: see P5 |
 | P4 | The start file for Windows, with a job for it | Built, below. It has run on GitHub's Windows Server, and on no person's computer |
-| P5 | TASKS item 255's screens, with the list of limits | Built, by TASKS item 255 |
-| P6 | The network check in the boot's verdict | Accepted by the Founder session on 2026-12-03 as item 460, and built by TASKS item 255 |
+| The contract's P5 | TASKS item 255's screens, with the list of limits | Built, by TASKS item 255 |
+| The contract's P6 | The network check in the boot's verdict | Accepted by the Founder session on 2026-12-03 as item 460, and built by TASKS item 255 |
+| P5, the number used again | What the workflow's first run found under KVM, QA's second report, and the line on a busy or slow computer | Built, below. A control run started it under KVM and on a slow Mac. The workflow itself has not run again |
 
 **It can be started on macOS, Linux and Windows** since P4 (2026-12-04), by whoever builds it. Nothing is published, and no job uploads it. Publishing is the owner's word alone.
 
@@ -12715,6 +12716,71 @@ origin-kernel: virtio-net initramfs: the fetched image extracted into a fresh VF
 **Review of P4.** No AI review. The coordinating session reads the diff. No person has reviewed it.
 
 **Performance cost of P4** (ADR-0018 V3): none. Nothing in an image changed.
+
+**P5: what the package says and tests on Linux, and QA's four texts** (2026-12-04). Built on `claude/b17-lane-b-t253-p5`, cut from `land/batch-17` at `15da0a75`: `724e6dc4` KVM's limit and QA's four texts, `fdc54131` the line on a busy or slow computer, `b634d33b` the HCI Architect's sentences for both, and the merges of TASKS item 266, whose words for a late timer that line rests on (`d3ba95fa` with its `8b7198f6`, and `defab302` with its `22d5b072`). The contract is `b17-253p5-contract.md` in the coordination notes.
+
+**Why: `package.yml` ran for the first time, and was red.** Run 47278680600 at `15da0a75`, in the batch's pull request:
+
+| Job | Result |
+|---|---|
+| Linux, QEMU 11.1.3, 144864756230 | Red. The package started under KVM on an Intel processor (family 6, model ADh) and finished, and 83 of 84 checks passed. "remapped I/O APIC" failed |
+| Linux, Ubuntu's QEMU 8.2.2, 144864702778 | Red. The same under KVM on an AMD one (family 19h, model 11h), with 82 of 84. "speculation controls" failed too, since that machine had none of them |
+| macOS, 144864700068 | Red. The kernel refused to go on, because its timer came late. That is TASKS item 266 |
+| Windows, QEMU 11.1.0, 144864771762 | Green. The start took 40.8 s |
+| The same bytes on each host, 144865813769 | Red, because a job that fails gives no hash to compare. By their logs, the Linux, the Ubuntu and the macOS job made the same file, SHA-256 `693b4a85b261700ad639d477cb7e8f0a8db137b2ee8ce475e2bb95dc18695d72`, and Windows another |
+
+- **"remapped I/O APIC" under KVM is a known limit** (ADR-0013's table): with KVM's split interrupt controller, QEMU keeps a pin's route when its entry in the interrupt remapping table is taken away. The check takes one away and then makes it ask for a wrong sender, and the interrupts arrive both times. The boot tests forgive exactly those two lines under KVM (`is_pin_limit`). `package-test` judged the verdict's list of names, and allowed "speculation controls" alone.
+- **`package-test` now allows it under KVM alone,** when the start file said that it used KVM and the lines that this check calls wrong are those two, each once. With another line, a third one or none it stays a failure, and so does every other check beside it. With the software processor it is never allowed.
+- **`start.sh` says under KVM why a check failed,** for exactly two lists of failed checks: "remapped I/O APIC" alone, and "speculation controls" with it. With any other list it says nothing. "speculation controls" alone under KVM is such a list too, by the HCI Architect's word. "remapped I/O APIC" has failed at every start under KVM that a record tells of, so that list would be a new one. `START-HERE.txt` says which FAILED lines are normal with which processor, and asks for a report of any other. The sentences are the HCI Architect's, and a check's name is written as it stands in the record.
+- **QA's second report** (`QA_REPORT_ALPHA_2.md`, at `851d067f`), its four small texts. On a Mac, the click into Terminal's window before Enter. What to do after a no to macOS's question about the folder: move it to the home folder. The closing question now fits a start whose dots stopped, in both start files. The other window must stay open, because the result comes there.
+- **A busy or slow computer** (owner item 471). Where the record of a start that finished has TASKS item 266's words for a timer that came late, both start files say it in one line, in the HCI Architect's words, and that it is no fault. A start that ended early does not say it, because "That is no fault" would mislead there. `package-test` accepts such a start, and fails if the record and the start file do not agree. The boot tests fail on those words.
+
+**The runs on the development Mac** (2026-12-04, QEMU 11.1.3's software processor, under `exclusive` and on AC power), at `defab302`, the last commit of code:
+
+| What | Result |
+|---|---|
+| `alpha-package`'s host tests | Passed: 26 tests of the library, and 16 that run `start.sh` |
+| `xtask`'s host tests | Passed: 828, with 2 ignored |
+| The records of the two red Linux starts, judged by the new code | Both accepted under KVM. With the software processor "remapped I/O APIC" is a failure in both |
+| `cargo xtask package-test` | Passed. The start took 34.7 s, and no port was open at any of 30 looks. The package has 19,645,615 bytes and the SHA-256 `538b6e909b9e6bc7c2b0618e3818f440f4ebbe7c106e7b75a073816386a9d863` |
+| `cargo xtask boot-alpha` | Passed in 139 s |
+
+**The control run on GitHub:** 47283265847 on the branch `ci-control/t253`, at `c3a02494`, which is `defab302` with that branch's own workflow and one script. It was **green**, 06:41:22 to 06:49:09 UTC. The jobs for macOS and Linux have `package.yml`'s steps. One more step started the package again and printed the whole record.
+
+| Job | Result |
+|---|---|
+| macOS 26, Homebrew's QEMU 11.1.3, 144873736571 | `package-test` passed, 41.6 s for the start. Three more starts, 39 to 41 s each, on a machine that was really slow (a load of 34 to 41 over five minutes): in each the timer was late in all four runs and passed by TASKS item 266's rule, no later check failed, and the start file said that the computer was probably busy or slow. All checks but "speculation controls" passed, 83 of 84 |
+| Linux, QEMU 11.1.3, 144873736949 | `package-test` passed: 47.4 s with KVM on an AMD processor (family 19h, model 11h), and 35.1 s with the software processor. 82 of 84 checks passed with KVM, and the start file said of both others that they are known |
+| Linux, Ubuntu's QEMU 8.2.2, 144873736831 | `package-test` passed: 47.7 s with KVM on an AMD processor (family 19h), with the same two checks and the same words. The software processor of that QEMU was refused, with the reason |
+| Windows Server, QEMU 11.1.0, 144873737059 | `package-test` passed, 33.9 s |
+
+Linux, Ubuntu and macOS made the same package there, SHA-256 `51574327ccb06c5edbe2c65fb159646162bb7422314014c0b34e8888e1f964cb`, and Windows another one, which the workflow reports and does not fail for.
+
+**Controls.** Each is one fault, planted in a clone, and the named host test must fail. All ten were found, at `defab302`.
+
+| | The fault | The test |
+|---|---|---|
+| C253-17 | "remapped I/O APIC" may fail with any processor | `under_kvm_one_check_more_may_fail_and_only_by_its_two_lines` |
+| C253-18 | Its first wrong line may be any | the same |
+| C253-19 | More wrong lines may stand before the two | the same |
+| C253-20 | `start.sh` explains it beside another failed check too | `a_result_is_called_normal_only_where_it_is` |
+| C253-21 | `start.sh` explains it with the software processor too | the same |
+| C253-22 | `start.sh` knows both checks only in the wrong order | the same |
+| C253-23 | The closing question leaves out the start whose dots stopped | `a_start_that_ended_early_is_not_called_finished` |
+| C253-24 | The start file says that the computer was busy or slow where the record does not, and is silent where it does | `a_busy_or_slow_computer_is_told_of` |
+| C253-25 | A late timer lets every other wrong line through `package-test` | `a_late_timer_alone_is_let_through` |
+| C253-26 | `package-test` fails for a late timer | the same |
+
+**Not verified:**
+- **A start under KVM with "remapped I/O APIC" alone failed,** as the Intel processor of the red run had it. Both Linux jobs of the control run had AMD ones, where "speculation controls" fails too. The words for that start have a host test, and the new code judged that start's record. The development Mac has no KVM.
+- **Two more checks can fail under KVM on a shared machine,** and `package-test` does not allow them, as ruled: a tiny step back of the processors' time counters, and an uneven share between two threads. The boot tests forgive both within bounds. If one of them makes the job red, that is why.
+- **`start.cmd` with a late timer in the record.** `start.sh` said its line in the control run's three starts. Nothing has run that part of `start.cmd` with the words in the record.
+- **How often a slow Mac's timer is late or worse.** The three starts were on one machine, within three minutes.
+- **What a person does** after a no to macOS's question, and after the click.
+
+**Review of P5.** No AI review. The coordinating session reads the diff. No person has reviewed it.
+
+**Performance cost of P5** (ADR-0018 V3): none by this step. It changes nothing in an image. TASKS item 266, which is merged in, does, and its cost is that item's to record.
 
 ### 239. U2: the display capability and the device object, and 242 with it: every processor stopped at every panic (ADR-0021 G1 to G3; ADR-0005 Amendment 12; owner items 446 and 450)
 

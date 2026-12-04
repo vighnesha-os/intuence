@@ -71,6 +71,8 @@ pub struct Texts {
     pub verdict: String,
     /// The last line of the record of a start that finished.
     pub last_line: String,
+    /// What the record says of a timer whose interrupts came late, which a slow or busy computer does.
+    pub late: String,
 }
 
 /// The package's files for the person: what to read, and what to start.
@@ -117,6 +119,7 @@ fn fill(template: &str, texts: &Texts) -> String {
         ("@LOG_BEFORE@", LOG_BEFORE.into()),
         ("@VERDICT@", texts.verdict.clone()),
         ("@LAST_LINE@", texts.last_line.clone()),
+        ("@LATE@", texts.late.clone()),
         ("@KVM@", processor(Processor::Kvm)),
         ("@SOFTWARE@", processor(Processor::Software)),
         (
@@ -287,6 +290,7 @@ mod tests {
             limits: vec!["Never use it.".into(), "Do not.".into()],
             verdict: "kernel: result: ".into(),
             last_line: "kernel: the end".into(),
+            late: "came late".into(),
         }
     }
 

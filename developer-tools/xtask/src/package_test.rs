@@ -38,13 +38,17 @@ use alpha_package::zip::Entry;
 use crate::process_tree::{self, Running};
 use crate::settings::Settings;
 use crate::{
-    Accel, BOOT_VERDICT, Completed, HALT_LINE, RTC_BASE_MARKER, Result, Scenario, alpha,
-    check_kernel_log, disk, package, read_file, serial, serial_line, stack_window_lines,
-    swap_marker, system, target_dir, turns, verdict_failed_beyond, verdict_so_far,
+    Accel, BOOT_VERDICT, Completed, HALT_LINE, IOAPIC_FAILED, LATE_TIMER, RTC_BASE_MARKER, Result,
+    Scenario, alpha, check_kernel_log, disk, is_pin_limit, package, read_file, serial, serial_line,
+    stack_window_lines, swap_marker, system, target_dir, turns, verdict_failed_beyond,
+    verdict_so_far,
 };
 
 /// Where the package is unpacked: a name with what a careless script stumbles over.
 const FOLDER: &str = "Für Tester, neu";
+
+/// What the start file says where the record has [`LATE_TIMER`].
+const SLOW: &str = "Your computer was probably busy or slow, ";
 
 /// How the kernel's line about the time begins.
 const WALL_CLOCK: &str = "origin-kernel: wall clock: ";
@@ -60,6 +64,10 @@ const NETWORK: [&str; 5] = [
 
 /// The check that fails on every machine of QEMU's (decision item 154).
 const QEMU_LACKS: &str = "speculation controls";
+
+/// The check that fails at every start under KVM too, by two lines of its own (ADR-0013's table;
+/// [`is_pin_limit`]).
+const KVM_LACKS: &str = "remapped I/O APIC";
 
 /// The looks at a start's network ports there must be at least, with QEMU running.
 const LOOKS: usize = 3;
@@ -223,7 +231,7 @@ impl Tester<'_> {
             return Ok(None);
         };
         let text = start.log();
-        let scenario = self.scenario(&chosen);
+        let scenario = scenario(&self.machine(&chosen), &chosen.version);
         let complete = text
             .get(..text.rfind('\n').map_or(0, |i| i + 1))
             .unwrap_or("");
@@ -231,21 +239,6 @@ impl Tester<'_> {
         let judged = chosen.accel.judged(complete);
         let verdict = verdict_so_far(&judged, &text, &scenario.failures, &markers);
         Ok(Some((chosen, verdict)))
-    }
-
-    /// The boot that a start with `chosen` must be.
-    fn scenario(&self, chosen: &Chosen) -> Scenario {
-        let mut scenario = alpha::scenario(&self.machine(chosen));
-        // The machine has this computer's clock, which `right_time` reads.
-        swap_marker(
-            &mut scenario,
-            &format!("{WALL_CLOCK}{RTC_BASE_MARKER}"),
-            WALL_CLOCK.into(),
-        );
-        if chosen.version != TESTED {
-            scenario.markers.retain(|marker| needed(marker));
-        }
-        scenario
     }
 
     fn machine(&self, chosen: &Chosen) -> Settings {
@@ -266,7 +259,7 @@ impl Tester<'_> {
             .judge(start)?
             .ok_or("the start file did not say which QEMU and processor it took")?;
         let log = start.log();
-        let scenario = self.scenario(&chosen);
+        let scenario = scenario(&self.machine(&chosen), &chosen.version);
         verdict.unwrap_or_else(|| {
             let markers: Vec<&str> = scenario.markers.iter().map(String::as_str).collect();
             let missing = serial::first_missing(&log, &markers).unwrap_or("(none)");
@@ -282,7 +275,7 @@ impl Tester<'_> {
                 "a kernel line holds the disk's serial number: {line:?}"
             ));
         }
-        let failed = verdict_failed_beyond(&log, &[QEMU_LACKS])?;
+        let failed = failed_beyond(&log, chosen.accel)?;
         if !failed.is_empty() {
             return Err(format!("these checks failed: {}", failed.join(", ")));
         }
@@ -313,6 +306,13 @@ impl Tester<'_> {
         let told = format!(" started, checked itself and finished. Its result:\n  {result}\n");
         if !words.contains(&told) {
             return Err(format!("the start file did not say {told:?}"));
+        }
+        let late = log.contains(LATE_TIMER);
+        if words.contains(SLOW) != late {
+            return Err(format!(
+                "the log says {LATE_TIMER:?}: {late}, and the start file {SLOW:?}: {}",
+                !late
+            ));
         }
         Ok(Finished {
             log,
@@ -648,6 +648,24 @@ impl Start {
     }
 }
 
+/// The boot that a start must be, on `machine` with this version of QEMU.
+fn scenario(machine: &Settings, version: &str) -> Scenario {
+    let mut scenario = alpha::scenario(machine);
+    // The machine has this computer's clock, which `right_time` reads.
+    swap_marker(
+        &mut scenario,
+        &format!("{WALL_CLOCK}{RTC_BASE_MARKER}"),
+        WALL_CLOCK.into(),
+    );
+    if version != TESTED {
+        scenario.markers.retain(|marker| needed(marker));
+    }
+    // A tester's computer may be busy or slow (TASKS item 266). Where the boot tests run, no timer
+    // may come late.
+    scenario.failures.retain(|failure| *failure != LATE_TIMER);
+    scenario
+}
+
 /// What the start file took, by its own words.
 struct Chosen {
     version: String,
@@ -683,6 +701,21 @@ fn too_old(version: &str) -> bool {
 /// The first line of `text` that begins so.
 fn line<'a>(text: &'a str, begins: &str) -> Option<&'a str> {
     text.lines().find(|line| line.starts_with(begins))
+}
+
+/// The checks that failed and must not on a start with `accel`. [`KVM_LACKS`] may under KVM, if what
+/// its proof found wrong are the two steps that the boot tests know of KVM, and nothing else.
+fn failed_beyond(log: &str, accel: Accel) -> Result<Vec<&str>> {
+    let wrong: Vec<&str> = log.lines().filter(|l| l.contains(IOAPIC_FAILED)).collect();
+    let limit = matches!(wrong.as_slice(), [first, second]
+        if is_pin_limit(first) && first.contains(" not present: ")
+            && is_pin_limit(second) && second.contains(" checking source ID "));
+    let allowed: &[&str] = if accel == Accel::Kvm && limit {
+        &[QEMU_LACKS, KVM_LACKS]
+    } else {
+        &[QEMU_LACKS]
+    };
+    verdict_failed_beyond(log, allowed)
 }
 
 /// Whether a QEMU that the package is not tested with is held to `marker` too.
@@ -765,6 +798,27 @@ mod tests {
         alpha::scenario(&base.of_the_package())
     }
 
+    /// A start is held to every failure that a boot test is, but for a timer that came late.
+    #[test]
+    fn a_late_timer_alone_is_let_through() {
+        for accel in [Accel::Tcg, Accel::Kvm] {
+            let machine = Settings {
+                accel,
+                ..Settings::default()
+            }
+            .of_the_package();
+            let mut boot = alpha::scenario(&machine).failures;
+            for version in [TESTED, "8.2.2"] {
+                let mut start = scenario(&machine, version).failures;
+                assert!(!start.contains(&LATE_TIMER));
+                start.push(LATE_TIMER);
+                start.sort_unstable();
+                boot.sort_unstable();
+                assert_eq!(start, boot);
+            }
+        }
+    }
+
     #[test]
     fn every_marker_the_package_s_machine_changes_is_there() {
         for accel in [Accel::Tcg, Accel::Kvm] {
@@ -804,6 +858,57 @@ mod tests {
         }
     }
 
+    /// The records of run 47278680600, where the package was started under KVM for the first time.
+    #[test]
+    fn under_kvm_one_check_more_may_fail_and_only_by_its_two_lines() {
+        const MISSING: &str = "origin-kernel: I/O APIC: IRTE 5 not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+        const SOURCE: &str = "origin-kernel: I/O APIC: IRTE 5 checking source ID 0xff01 instead of 0xff00: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+        let failed = |accel, lines: &[&str], names: &str| {
+            let passed = 84 - names.split(", ").count();
+            let log = format!(
+                "{}\n{BOOT_VERDICT}degraded: {passed} of 84 proofs passed; failed: {names}\n",
+                lines.join("\n")
+            );
+            failed_beyond(&log, accel).unwrap().join(", ")
+        };
+        let known = [MISSING, SOURCE];
+        for names in [
+            "remapped I/O APIC",
+            "speculation controls, remapped I/O APIC",
+            "speculation controls",
+        ] {
+            assert_eq!(failed(Accel::Kvm, &known, names), "", "{names}");
+        }
+
+        // Another check beside it, one of the same device too.
+        for other in ["I/O APIC routing", "rasterizer", "NVMe (no storage)"] {
+            let names = format!("{other}, remapped I/O APIC");
+            let name = other.split(" (").next().unwrap();
+            assert_eq!(failed(Accel::Kvm, &known, &names), name);
+        }
+        // The same check by other lines: one of the two gone or twice, one that is not KVM's, a
+        // third beside them, or none.
+        let blocked = MISSING.replace("fault recorded: none", "fault recorded: source ID 0x0010");
+        let lost = SOURCE.replace("again: true", "again: false");
+        let third = "origin-kernel: I/O APIC: remapped: 3 PIT interrupts arrived on CPU 1 (APIC ID 1) through IRTE 5 in 2000 ms, 0 on other CPUs; fault recorded: none; consistent false: I/O APIC failed";
+        for lines in [
+            &[MISSING][..],
+            &[SOURCE],
+            &[MISSING, MISSING],
+            &[&blocked, SOURCE],
+            &[MISSING, &lost],
+            &[third, MISSING, SOURCE],
+            &[third],
+            &[],
+        ] {
+            let names = "speculation controls, remapped I/O APIC";
+            assert_eq!(failed(Accel::Kvm, lines, names), KVM_LACKS, "{lines:?}");
+        }
+        // And with the software processor never.
+        assert_eq!(failed(Accel::Tcg, &known, KVM_LACKS), KVM_LACKS);
+        assert_eq!(failed(Accel::Tcg, &[], QEMU_LACKS), "");
+    }
+
     #[test]
     fn what_the_start_file_took_is_read_from_its_words() {
         let words = "Arnava OS\nQEMU: 11.1.3. Arnava OS was tested with 11.1.3.\n";
@@ -827,6 +932,7 @@ mod tests {
             limits: Vec::new(),
             verdict: "v".into(),
             last_line: "l".into(),
+            late: "t".into(),
         };
         let files = alpha_package::launcher::write(&texts);
         let script = files.iter().find(|f| f.name == "start.sh").unwrap();
@@ -838,6 +944,7 @@ mod tests {
             "say \"\" \"N started, checked itself and finished. Its result:\" \"  $result\"",
             "\"\" \"Stopped.\"",
             "\"It is already running from this folder, ",
+            SLOW,
         ] {
             assert!(script.contains(words), "{words}");
         }

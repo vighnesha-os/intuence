@@ -18,6 +18,7 @@ use alpha_package::zip::Entry;
 
 const LAST_LINE: &str = "kernel: the end";
 const RESULT: &str = "kernel: result: ";
+const LATE: &str = "came late (";
 
 /// What the program in QEMU's place does when it is told to start a machine.
 const FINISHES: &str = "printf 'a: first\\r\\nkernel: result: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: the end\\r\\n' >arnava-log.txt; exec sleep 60";
@@ -150,6 +151,20 @@ impl Tester {
         fs::write(manifest, lines.replace(&sums[0], &sums[1])).expect("the manifest");
     }
 
+    /// Whatever this host is: a PC with Linux, whose KVM and processor are two files here, which
+    /// this makes the script read. Neither is there yet.
+    fn is_a_linux_pc(&self) -> LinuxPc {
+        let pc = LinuxPc {
+            kvm: self.root.join("kvm"),
+            processor: self.root.join("cpuinfo"),
+        };
+        let uname = self.qemu().with_file_name("uname");
+        write(&uname, b"#!/bin/sh\necho 'Linux x86_64'\n", 0o755);
+        self.script_says("/dev/kvm", pc.kvm.to_str().expect("UTF-8"));
+        self.script_says("/proc/cpuinfo", pc.processor.to_str().expect("UTF-8"));
+        pc
+    }
+
     /// The command that starts the package, in an environment that has nothing of this host's but
     /// the system's own programs.
     fn command(&self, options: &[&str]) -> Command {
@@ -187,6 +202,26 @@ impl Tester {
     }
 }
 
+/// The two files of [`Tester::is_a_linux_pc`].
+struct LinuxPc {
+    kvm: PathBuf,
+    processor: PathBuf,
+}
+
+impl LinuxPc {
+    /// Its processor has `flags`, by Linux's names.
+    fn has(&self, flags: &str) {
+        let text = format!("processor\t: 0\nflags\t\t: vme {flags} ht\n");
+        write(&self.processor, text.as_bytes(), 0o644);
+    }
+
+    /// Everybody may use KVM, and the processor has what the system needs.
+    fn lends_its_processor(&self) {
+        self.has(&PROCESSOR_NEEDS.map(|(_, linux)| linux).join(" "));
+        write(&self.kvm, b"", 0o600);
+    }
+}
+
 fn write(path: &Path, bytes: &[u8], mode: u32) {
     fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
     let _ = fs::remove_file(path);
@@ -212,6 +247,7 @@ fn parts() -> Parts {
             limits: vec!["Never use it for $(real) data.".into()],
             verdict: RESULT.into(),
             last_line: LAST_LINE.into(),
+            late: LATE.into(),
         },
         boot: vec![file("EFI/BOOT/BOOTX64.EFI", b"loader")],
         test_disk: b"disk".into(),
@@ -412,37 +448,100 @@ fn an_older_qemu_is_not_started_with_its_software_processor() {
             ended.said_all(words);
             assert_eq!(tester.given(), [""; 0]);
         };
-        // Whatever this host is: a PC with Linux, whose KVM and processor are two files here.
-        let kvm = tester.root.join("kvm");
-        let processor = tester.root.join("cpuinfo");
-        let uname = tester.qemu().with_file_name("uname");
-        write(&uname, b"#!/bin/sh\necho 'Linux x86_64'\n", 0o755);
-        tester.script_says("/dev/kvm", kvm.to_str().expect("UTF-8"));
-        tester.script_says("/proc/cpuinfo", processor.to_str().expect("UTF-8"));
-        let has = |flags: &str| {
-            let text = format!("processor\t: 0\nflags\t\t: vme {flags} ht\n");
-            write(&processor, text.as_bytes(), 0o644);
-        };
+        let pc = tester.is_a_linux_pc();
         let flags = PROCESSOR_NEEDS.map(|(_, linux)| linux).join(" ");
 
-        has(&flags);
+        pc.has(&flags);
         refused(&["--headless"], &["\nPlease get a newer QEMU.\n"]);
-        write(&kvm, b"", 0o000);
+        write(&pc.kvm, b"", 0o000);
         refused(&["--headless"], &["through KVM", "an administrator"]);
-        write(&kvm, b"", 0o600);
+        write(&pc.kvm, b"", 0o600);
         let without = ["start this without --software"];
         refused(&["--headless", "--software"], &without);
-        has(&flags.replace(" avx2 ", " "));
+        pc.has(&flags.replace(" avx2 ", " "));
         let lacks = ["needs: avx2.", "\nPlease get a newer QEMU.\n"];
         refused(&["--headless"], &lacks);
 
-        has(&flags);
+        pc.lends_its_processor();
         let ended = tester.starts(&["--headless"]);
         assert_eq!(ended.status, Some(0), "{}", ended.said);
         ended.said_all(&["own, through KVM.", "checked itself and finished"]);
         let given = tester.given();
         let machine = value(&given, "-machine", "");
         assert!(machine.contains(",accel=kvm,"), "{machine}");
+    });
+}
+
+/// The checks that a machine of its kind is known to fail, and no other, alone or beside them.
+#[test]
+fn a_result_is_called_normal_only_where_it_is() {
+    const NONE: &str = "";
+    const REMAPPED: &str = "  With KVM that check always fails, a limit of KVM and no fault of your computer: no need to report it.\n";
+    const BOTH: &str = "  Both are known with KVM: \"remapped I/O APIC\" always fails there, and whether \"speculation controls\"\n  passes depends on your processor and on QEMU. No need to report them.\n";
+    in_each_shell("results", |tester| {
+        tester.is_a_linux_pc().lends_its_processor();
+        let says = |options: &[&str], result: &str| {
+            let finishes = FINISHES
+                .replace("8 of 9 proofs passed; failed: speculation controls", result)
+                .replace("; exec sleep 60", "");
+            tester.has_qemu(&finishes, "gtk");
+            let ended = tester.starts(options);
+            assert_eq!(ended.status, Some(0), "{}", ended.said);
+            let result = format!("\n  {}\n", result.replace(" proofs ", " checks "));
+            let (_, after) = ended.said.split_once(&result).expect(&ended.said);
+            let (said, _) = after.split_once("The full record is").expect(&ended.said);
+            said.to_string()
+        };
+        let own = |result: &str| says(&[], result);
+        let software = |result: &str| says(&["--software"], result);
+
+        let controls = "83 of 84 proofs passed; failed: speculation controls";
+        let remapped = "83 of 84 proofs passed; failed: remapped I/O APIC";
+        let both = "82 of 84 proofs passed; failed: speculation controls, remapped I/O APIC";
+        assert_eq!(own(remapped), REMAPPED);
+        assert_eq!(own(both), BOTH);
+        // The last page has what there is to say.
+        assert_eq!(own(controls), NONE);
+        assert_eq!(
+            software(controls),
+            "  That check always fails on QEMU's software processor, which has no such controls.\n"
+        );
+        assert_eq!(software(remapped), NONE);
+        assert_eq!(software(both), NONE);
+        for result in [
+            "all 84 proofs passed",
+            "83 of 84 proofs passed; failed: rasterizer",
+            "82 of 84 proofs passed; failed: rasterizer, remapped I/O APIC",
+            "82 of 84 proofs passed; failed: speculation controls, rasterizer",
+            "81 of 84 proofs passed; failed: speculation controls, rasterizer, remapped I/O APIC",
+            "81 of 84 proofs passed; failed: speculation controls, remapped I/O APIC, rasterizer",
+        ] {
+            assert_eq!(own(result), NONE, "{result}");
+            assert_eq!(software(result), NONE, "{result}");
+        }
+    });
+}
+
+/// A start that finished, whose record has the kernel's words for a late timer, ends with one line
+/// about it, after what is said of the failed checks. No other start does.
+#[test]
+fn a_busy_or_slow_computer_is_told_of() {
+    const SAYS: &str = "  Your computer was probably busy or slow, so some checks took longer. That is no fault.\n";
+    in_each_shell("late", |tester| {
+        let at_once = FINISHES.replace("; exec sleep 60", "");
+        for (runs, line, says) in [
+            (at_once.as_str(), "kernel: 50 came late (1 s)", true),
+            (&at_once, "kernel: 50 came", false),
+            ("", "kernel: 50 came late (1 s)", false),
+        ] {
+            let runs = format!("{runs}\necho '{line}' >>arnava-log.txt");
+            tester.has_qemu(&runs, "gtk");
+            let ended = tester.starts(&[]);
+            assert_eq!(ended.status, Some(0), "{}", ended.said);
+            let after = format!(" no such controls.\n{SAYS}The full record is in ");
+            assert_eq!(ended.said.contains(&after), says, "{}", ended.said);
+            assert_eq!(ended.said.contains("probably"), says, "{}", ended.said);
+        }
     });
 }
 
@@ -577,8 +676,9 @@ fn a_start_that_ended_early_is_not_called_finished() {
             assert_eq!(ended.status, Some(status), "{}", ended.said);
             ended.said_all(&[
                 "It ended before The System had finished",
-                "small technical lines",
-                "each start is a new one",
+                "Did it end by itself, had no new dot come for 2 minutes, or ",
+                "small\ntechnical lines?",
+                "try\nagain: each start is a new one",
             ]);
             assert!(!ended.said.contains("checked itself"), "{}", ended.said);
         }
