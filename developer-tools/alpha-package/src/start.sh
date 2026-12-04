@@ -160,6 +160,22 @@ then
         say "Your computer's processor lacks what @NAME@ needs:$missing."
     fi
 fi
+if [ $processor = software ] && [ "${version%%.*}" -lt @X2APIC_SINCE@ ]; then
+    # The other way out, where this computer has KVM and only this start did not use it.
+    set -- "Please get a newer QEMU."
+    if [ "$(uname -sm)" = "Linux x86_64" ] && [ -e /dev/kvm ] && [ -z "${missing:-}" ]; then
+        group=$(ls -l /dev/kvm | awk '{ print $4 }')
+        if [ $software = yes ]; then
+            set -- "Please start this without --software, or get a newer QEMU."
+        elif [ "$group" != root ]; then
+            set -- "Please get a newer QEMU, or use your computer's own processor, through KVM. That is for" \
+                "the members of its group $group: an administrator of this computer can add you to it," \
+                "and you sign in again."
+        fi
+    fi
+    stop "Your QEMU is $version. Its software processor has no x2APIC, which @NAME@ needs. The first" \
+        "one that has it is QEMU @X2APIC_SINCE@.0." "$@"
+fi
 
 # The window that this QEMU has.
 display=none
@@ -174,8 +190,9 @@ if [ $window = yes ]; then
     [ $display != none ] || stop \
         "This QEMU has no window of its own. On Ubuntu, the package qemu-system-gui adds it." \
         "Without a window: sh start.sh --headless"
-    # The machine's screen has 800 rows, and a laptop's may have fewer. The window can be made
-    # smaller, and the picture with it, where this QEMU's own help lists that for this window.
+    # The machine's screen is 1280 by 800, and a laptop's may have fewer rows. With this option the
+    # picture follows the window's size, where this QEMU's own help lists it for this window. GTK's
+    # window then opens at 640 by 480, and the person makes it larger.
     display=$display$("$qemu" -help 2>/dev/null | LC_ALL=C awk -v kind="$display" '
         /^-/ { here = index($0, "-display " kind "[") == 1 }
         here && /zoom-to-fit=on/ { print ",zoom-to-fit=on"; exit }')
@@ -211,6 +228,9 @@ fi
 finished() { LC_ALL=C grep -q -F '@LAST_LINE@' @LOG@ 2>/dev/null; }
 if [ $window = yes ]; then
     say "It is running in its own window. To leave, close that window."
+    case $display in
+    *zoom-to-fit*) say "Is its picture too small or too large? Change the window's size: it follows." ;;
+    esac
     "$qemu" "$@" 2>run/qemu-said.txt
     status=$?
 else

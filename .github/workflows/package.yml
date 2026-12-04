@@ -15,9 +15,11 @@ on:
     # this file uses. Any other change of the kernel is booted on the package's machine by
     # `boot-alpha`, which is part of boot-matrix.
     paths:
+      - .github/ci/checkout-unchanged.sh
       - .github/ci/enable-kvm.sh
       - .github/ci/install-qemu.sh
       - .github/ci/install-qemu-windows.sh
+      - .github/ci/install-rust.sh
       - .github/ci/package-test.sh
       - .github/workflows/package.yml
       - LICENSE-*
@@ -25,6 +27,7 @@ on:
       - developer-tools/xtask/src/alpha.rs
       - developer-tools/xtask/src/package.rs
       - developer-tools/xtask/src/package_test.rs
+      - developer-tools/xtask/src/system.rs
       - developer-tools/xtask/src/system/**
       - framekernel/assets/**
       - framekernel/src/alpha*
@@ -32,6 +35,29 @@ on:
       - rust-toolchain.toml
   push:
     branches: [main]
+    # The same, and the whole kernel and loader: a merged batch is started here on every system, and
+    # a change of records alone is not.
+    paths:
+      - .github/ci/checkout-unchanged.sh
+      - .github/ci/enable-kvm.sh
+      - .github/ci/install-qemu.sh
+      - .github/ci/install-qemu-windows.sh
+      - .github/ci/install-rust.sh
+      - .github/ci/package-test.sh
+      - .github/workflows/package.yml
+      - LICENSE-*
+      - developer-tools/alpha-package/**
+      - developer-tools/xtask/src/alpha.rs
+      - developer-tools/xtask/src/package.rs
+      - developer-tools/xtask/src/package_test.rs
+      - developer-tools/xtask/src/system.rs
+      - developer-tools/xtask/src/system/**
+      - framekernel/assets/**
+      - framekernel/src/alpha*
+      - origin-version.toml
+      - rust-toolchain.toml
+      - framekernel/**
+      - boot/**
 
 permissions:
   contents: read

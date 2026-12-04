@@ -31,7 +31,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use alpha_package::contents::{LOG, LOG_BEFORE, RUN_FOLDER};
-use alpha_package::launcher::TESTED;
+use alpha_package::launcher::{TESTED, X2APIC_SINCE};
 use alpha_package::manifest;
 use alpha_package::zip::Entry;
 
@@ -106,8 +106,9 @@ impl Tester<'_> {
             if first.version == TESTED {
                 last = self.finishes(&["--software"])?.log;
                 self.unchanged(&[LOG, LOG_BEFORE])?;
+            } else if too_old(&first.version) {
+                self.refuses_an_old_software_processor(&first.version)?;
             } else {
-                // Older ones have no x2APIC there, which the kernel needs.
                 println!(
                     "xtask: package-test: not run: QEMU {} with its software processor",
                     first.version
@@ -359,6 +360,29 @@ impl Tester<'_> {
         }
         println!(
             "xtask: package-test: a second start beside a running one was refused, and a signal ended both the start file and QEMU"
+        );
+        Ok(())
+    }
+
+    /// With `version`, whose software processor the kernel cannot use, the start file says so and
+    /// starts nothing.
+    fn refuses_an_old_software_processor(&self, version: &str) -> Result {
+        let (mut start, shown) = system::typed(&self.folder);
+        let output = start
+            .args(["--headless", "--software"])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| format!("cannot run {shown}: {e}"))?;
+        let said = String::from_utf8_lossy(&output.stdout);
+        if output.status.code() != Some(1) || !said.contains("no x2APIC") || chosen(&said).is_some()
+        {
+            return Err(format!(
+                "QEMU {version}'s software processor was not refused: {}: {said}",
+                output.status
+            ));
+        }
+        println!(
+            "xtask: package-test: QEMU {version}'s software processor was refused, and the start file said why"
         );
         Ok(())
     }
@@ -627,6 +651,12 @@ fn chosen(words: &str) -> Option<Chosen> {
     })
 }
 
+/// Whether the kernel cannot use the software processor of this QEMU.
+fn too_old(version: &str) -> bool {
+    let first = version.split('.').next().and_then(|n| n.parse().ok());
+    first.is_some_and(|first: u32| first < X2APIC_SINCE)
+}
+
 /// The first line of `text` that begins so.
 fn line<'a>(text: &'a str, begins: &str) -> Option<&'a str> {
     text.lines().find(|line| line.starts_with(begins))
@@ -797,6 +827,44 @@ mod tests {
         assert!(right_time(log, 1_796_342_409, 1_796_342_460).is_err());
         assert!(right_time(log, 1_796_342_300, 1_796_342_401).is_err());
         assert!(right_time("", 0, u64::MAX / 2).is_err());
+    }
+
+    /// What a pull request has the package started for, a push to `main` has too, with the whole
+    /// kernel and loader. A file that is named there and has moved would no longer be looked at.
+    #[test]
+    fn the_package_is_started_for_the_same_files_on_main() {
+        let root = crate::repo_root();
+        let text = fs::read_to_string(root.join(".github/workflows/package.yml")).unwrap();
+        let lists: Vec<Vec<&str>> = text
+            .split("    paths:\n")
+            .skip(1)
+            .map(|list| {
+                let lines = list.lines();
+                lines.map_while(|l| l.strip_prefix("      - ")).collect()
+            })
+            .collect();
+        let [asked, merged] = lists.as_slice() else {
+            panic!("{} lists", lists.len());
+        };
+        let (same, more) = merged.split_at(asked.len());
+        assert_eq!(same, asked.as_slice());
+        assert_eq!(more, ["framekernel/**", "boot/**"]);
+        for file in asked.iter().filter(|file| !file.contains('*')) {
+            assert!(root.join(file).exists(), "{file}");
+        }
+        for (_, run) in text
+            .lines()
+            .filter_map(|line| line.split_once("run: bash "))
+        {
+            assert!(asked.contains(&run), "{run} is run and not named");
+        }
+    }
+
+    #[test]
+    fn a_qemu_without_x2apic_is_known_by_its_first_number() {
+        for (version, old) in [("8.2.2", true), ("9.0.0", false), ("11.1.3", false)] {
+            assert_eq!(too_old(version), old, "{version}");
+        }
     }
 
     /// The start file takes a computer's own processor only if it has what the kernel needs.

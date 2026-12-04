@@ -96,9 +96,16 @@ echo(
 echo This does not say which version of QEMU it is:
 echo   "%qemu%"
 goto not_started
+:versioned
+for /f "delims=." %%m in ("%version%") do set "major=%%m"
+if %major% GEQ @X2APIC_SINCE@ goto new_enough
+echo(
+echo Your QEMU is %version%. Its software processor has no x2APIC, which @NAME@ needs. The first
+echo one that has it is QEMU @X2APIC_SINCE@.0. Please get a newer QEMU.
+goto not_started
+:new_enough
 
 rem QEMU's firmware: the files that QEMU itself comes with.
-:versioned
 for %%q in ("%qemu%") do set "home=%%~dpq"
 set "firmware="
 if exist "%home%share\@CODE@" if exist "%home%share\@VARIABLES@" set "firmware=%home%share"
@@ -120,8 +127,9 @@ echo(
 echo This QEMU has no window of its own. Without a window: start.cmd --headless
 goto not_started
 :scaled
-rem The machine's screen has 800 rows, and a laptop's may have fewer. The window can be made smaller,
-rem and the picture with it, where this QEMU's own help lists that: of these two, for GTK's alone.
+rem The machine's screen is 1280 by 800, and a laptop's may have fewer rows. With this option the
+rem picture follows the window's size, where this QEMU's own help lists it: of these two, for GTK's
+rem alone. GTK's window then opens at 640 by 480, and the person makes it larger.
 if not "%display%"=="gtk" goto shown
 "%qemu%" -help 2>nul | "%system%\findstr.exe" /c:"zoom-to-fit=on" >nul && set "display=gtk,zoom-to-fit=on"
 :shown
@@ -145,6 +153,7 @@ echo QEMU: %version%. @NAME@ was tested with @TESTED@.
 echo Processor: QEMU's software processor, which is much slower than your computer's own.
 if "%window%"=="no" goto without_a_window
 echo It is running in its own window. To leave, close that window.
+if not "%display%"=="%display:zoom=%" echo Is its picture too small or too large? Change the window's size: it follows.
 "%qemu%" %machine% -display %display% -monitor none -serial file:@LOG@ 2>run\qemu-said.txt
 set "ended=%errorlevel%"
 goto ended
