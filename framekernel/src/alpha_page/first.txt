@@ -1,0 +1,22 @@
+  Arnava OS 0.1.0-dev, build 0                        A development snapshot
+
+  This is an early test version of a new operating system, not a product.
+  * Use it only in a virtual machine. It has never fully started elsewhere.
+  * Never use it for real data.
+  * AI tools wrote almost all of it. No person has reviewed the code line
+    by line.
+  * Its signature uses a test key that anyone can use. To check your copy,
+    compare the file's SHA-256 with the published one.
+
+  It will start, check itself, show the result and stop. Nothing you type
+  or click does anything yet. How long it takes depends on your computer.
+  Before the result, a test program draws a picture for about 8 seconds.
+
+  The full record is in arnava-log.txt, in the folder you unpacked.
+  To leave at any time, close this window.
+
+  Running 79 checks. A dot means passed. An X means FAILED: see the result.
+  1 Memory             .....
+  2 Clocks             ......
+  3 Processors         ....X..........
+  4 Programs           ............

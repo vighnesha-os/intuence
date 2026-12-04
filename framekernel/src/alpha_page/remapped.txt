@@ -1,0 +1,6 @@
+  FAILED: remapped I/O APIC
+    The filter for one kind of device signal did not show all that it must.
+    With KVM, on Linux, that is expected. Without KVM, please report it.
+  FAILED: speculation controls
+    Programs are not fully protected here from learning each other's secrets
+    by timing. At least one guard is missing, or could not be confirmed.

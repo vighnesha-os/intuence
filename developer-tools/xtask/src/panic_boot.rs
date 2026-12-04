@@ -31,6 +31,11 @@
 //! With three to five processors, the display's way back from a processor that answers nothing, and from a
 //! space that is being changed, comes before (`ipc_proof::display::unreached`). `boot-matrix` runs all seven.
 //!
+//! **The alpha's kernel** ([`boot_alpha`]; TASKS item 255) is built once more with this flag too, and booted by
+//! `boot-alpha` as two of these cases, with four processors and with two. Its screen shows a page and not the
+//! log, so a report must take the page's place: the page is looked for first, and the report is judged as in
+//! every other boot here.
+//!
 //! **A processor that is late** ([`LATE`]): the kernel waits a tenth of a second for the others, and a host
 //! that is loaded may not run a virtual one for that long. If that is all that is wrong with a boot, it is
 //! run again, three times in all, and each is said: the rule is the kernel's, and the machine under it is not
@@ -40,8 +45,9 @@ use std::time::{Duration, Instant};
 
 use crate::settings::{Settings, Topology};
 use crate::{
-    Capture, Completed, Loader, Result, SCREEN_AGAIN, SCREEN_SEIZED, Scenario, check_screen,
-    qemu_boot_failures, run_scenario, screen_start, stack_overflow, toolchain,
+    Capture, Completed, Loader, Looks, Result, SCREEN_AGAIN, SCREEN_SEIZED, Scenario, alpha,
+    check_screen, check_screen_text, qemu_boot_failures, run_scenario, screen_start,
+    stack_overflow, toolchain,
 };
 
 /// The text every line of this build holds and no other image may (F2).
@@ -92,6 +98,12 @@ pub(crate) const CONFIG_FILES: &[(&str, &str)] = &[
     ("developer-tools/xtask/src/toolchain.rs", "its definition"),
     ("developer-tools/xtask/src/panic_boot.rs", "its one caller"),
 ];
+
+/// The function that gives this flag and the alpha's together, held in the same way.
+pub(crate) const ALPHA_CONFIG_FN: &str = "alpha_panic_config";
+
+/// The files that may name [`ALPHA_CONFIG_FN`].
+pub(crate) const ALPHA_CONFIG_FILES: &[(&str, &str)] = CONFIG_FILES;
 
 /// The processor counts of the boots, each of which the kernel makes another case of.
 const MACHINES: [u32; 7] = [4, 3, 1, 5, 2, 6, 7];
@@ -150,26 +162,8 @@ pub(crate) fn boot(base: &Settings) -> Result {
             .into_iter()
             .find(|&cpus| label(cpus) == scenario.label)
             .ok_or("a panic-boot scenario with no machine")?;
-        let said = format!(
-            "xtask: boot-panic: a plain machine of {cpus} processor{}",
-            if cpus == 1 { "" } else { "s" }
-        );
-        println!("{said}");
-        let settings = Settings {
-            topology: Topology::Plain(cpus),
-            ..base.clone()
-        };
         let booting = Instant::now();
-        let mut run = 1;
-        while let Err(e) = run_scenario(scenario, kernel, &settings, Some(&said)) {
-            if run == RUNS || !e.contains(LATE) {
-                return Err(format!("boot-panic with {cpus} processors: {e}"));
-            }
-            run += 1;
-            println!(
-                "xtask: boot-panic: with {cpus} processors {e}. Nothing else was wrong, and the host may not have run it: run {run} of {RUNS}"
-            );
-        }
+        boot_on(cpus, scenario, kernel, base)?;
         times.push(format!(
             "{} {} s",
             scenario.label,
@@ -184,6 +178,65 @@ pub(crate) fn boot(base: &Settings) -> Result {
         started.elapsed().as_secs(),
         times.join(", ")
     );
+    Ok(())
+}
+
+/// Boots `scenario` on a plain machine of `cpus` processors, again if all that is wrong is a late one.
+fn boot_on(cpus: u32, scenario: &Scenario, kernel: &[u8], base: &Settings) -> Result {
+    let said = format!(
+        "xtask: boot-panic: a plain machine of {cpus} processor{}",
+        if cpus == 1 { "" } else { "s" }
+    );
+    println!("{said}");
+    let settings = Settings {
+        topology: Topology::Plain(cpus),
+        ..base.clone()
+    };
+    let mut run = 1;
+    while let Err(e) = run_scenario(scenario, kernel, &settings, Some(&said)) {
+        if run == RUNS || !e.contains(LATE) {
+            return Err(format!("boot-panic with {cpus} processors: {e}"));
+        }
+        run += 1;
+        println!(
+            "xtask: boot-panic: with {cpus} processors {e}. Nothing else was wrong, and the host may not have run it: run {run} of {RUNS}"
+        );
+    }
+    Ok(())
+}
+
+/// The alpha's kernel with this build's flag too, on four processors, where a program has the display, and on
+/// two, where the report fails in its turn: the first page is there, and then the report is and not the page.
+pub(crate) fn boot_alpha(base: &Settings) -> Result {
+    let target = crate::target_dir().join("alpha-panic");
+    let kernel = stack_overflow::build_with(
+        &target,
+        &toolchain::alpha_panic_config()?,
+        MARKER,
+        "KERNEL.alpha-panic.ONBF",
+    )?;
+    for (cpus, label) in [
+        (4, "the alpha's panic with the display lent on 4 processors"),
+        (
+            2,
+            "the alpha's panic whose report fails on one of 2 processors",
+        ),
+    ] {
+        let scenario = Scenario {
+            label,
+            check: Some(|done, settings| {
+                alpha::first_page_was_there(done)?;
+                check(done, settings)
+            }),
+            picture: Some(Looks {
+                during: &[alpha::EARLY],
+                end: check_screen_text,
+            }),
+            built: Some(target.clone()),
+            ..scenario(cpus)
+        };
+        boot_on(cpus, &scenario, &kernel, base)?;
+    }
     Ok(())
 }
 

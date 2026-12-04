@@ -476,6 +476,19 @@ pub(crate) fn retry() {
     }
 }
 
+/// The loans there have been: as long as that does not change, nobody but the console had the screen.
+#[cfg(origin_alpha)]
+pub(crate) fn loans() -> u64 {
+    LOANS.load(Ordering::Acquire)
+}
+
+/// Whether a loan is over and the display is still on its way back ([`retry`]): for as long as a processor does
+/// not answer, that is so.
+#[cfg(origin_alpha)]
+pub(crate) fn returning() -> bool {
+    RETURNING.any()
+}
+
 /// Whether the display is lent to nobody in this boot, since a proof of it failed.
 pub(crate) fn withheld() -> bool {
     WITHHELD.load(Ordering::SeqCst)

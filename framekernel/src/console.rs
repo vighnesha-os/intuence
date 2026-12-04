@@ -190,8 +190,21 @@ impl UartRegisters for KernelUart {
 
 /// The framebuffer as a pixel sink: 32-bit volatile writes through its typed region.
 #[derive(Clone, Copy, Debug)]
-struct FramebufferMemory {
+pub(crate) struct FramebufferMemory {
     region: MmioRegion,
+}
+
+/// What the console draws on: the screen, or in the alpha's build the log that its pages hide
+/// ([`crate::alpha`]).
+#[cfg(origin_alpha)]
+use crate::alpha::{Surface, drawn_on};
+#[cfg(not(origin_alpha))]
+use FramebufferMemory as Surface;
+
+/// What the console draws on now, in place of the screen: the screen.
+#[cfg(not(origin_alpha))]
+fn drawn_on(screen: (Screen, FramebufferMemory)) -> (Screen, Surface) {
+    screen
 }
 
 impl PixelSink for FramebufferMemory {
@@ -203,7 +216,7 @@ impl PixelSink for FramebufferMemory {
 /// [`FramebufferMemory`], counting what really gets written, so that the proof of
 /// [`SECTION_PIXELS`] does not take the budget's word for it.
 struct Counted {
-    memory: FramebufferMemory,
+    memory: Surface,
     written: u64,
 }
 
@@ -224,11 +237,11 @@ static SCREEN: SetOnce<(Screen, FramebufferMemory)> = SetOnce::new();
 pub(crate) static LENDING: Lending = Lending::new();
 
 /// The screen, unless it is unset, was withdrawn or is not the console's now.
-fn screen() -> Option<(Screen, FramebufferMemory)> {
+fn screen() -> Option<(Screen, Surface)> {
     if !LENDING.state().console_draws() {
         return None;
     }
-    SCREEN.get().copied()
+    SCREEN.get().copied().map(drawn_on)
 }
 /// Where the next glyph goes, kept outside every lock for urgent reports (see the module
 /// documentation).
@@ -944,7 +957,7 @@ pub(crate) fn stop_for_report(claim: Claim<'_>) -> (Option<Stopped>, bool) {
     let taken = LENDING.seize().is_some_and(State::away);
     if taken
         && urgent_section(Sinks::restart_screen).is_none()
-        && let Some(&(screen, mut memory)) = SCREEN.get()
+        && let Some((screen, mut memory)) = SCREEN.get().copied().map(drawn_on)
     {
         // This processor failed inside the console, or one that did not stop has the lock, as in
         // `send_urgent`: the screen is painted without it, and so is the report.
@@ -1050,8 +1063,17 @@ pub(crate) fn attach_framebuffer(out: &mut Console, info: &BootInfo, regions: &[
         return;
     }
     match screen_for(&framebuffer, regions) {
+        // Bound as before the alpha's build was made, so that every other build has the same instructions.
+        #[cfg_attr(
+            origin_alpha,
+            expect(unused_mut, reason = "the alpha's build draws on another memory")
+        )]
         Ok((screen, mut memory)) => {
             let _ = SCREEN.set((screen, memory));
+            #[cfg(origin_alpha)]
+            crate::alpha::begin(screen, memory);
+            #[cfg(origin_alpha)]
+            let (screen, mut memory) = drawn_on((screen, memory));
             screen.clear(&CURSOR, &mut memory);
             // The same pages as what the kernel may lend, if they can be (ADR-0021 G1 (d), G3).
             crate::display::found();
@@ -1091,6 +1113,8 @@ pub(crate) fn withdraw_framebuffer(out: &mut Console) {
         out,
         "origin-kernel: console: the kernel's page tables cannot map the framebuffer; output goes to the UART only"
     );
+    #[cfg(origin_alpha)]
+    crate::alpha::reveal();
     LENDING.withdraw();
 }
 
@@ -1804,6 +1828,8 @@ pub(crate) fn report_exception(r: &origin_frame::trap::ExceptionReport<'_>) {
     if let Some(report) = r.machine_check {
         let _ = writeln!(com1, "origin-kernel: machine check: {report}");
     }
+    #[cfg(origin_alpha)]
+    crate::alpha::reveal();
 }
 
 /// Lines each processor prints in the proof.

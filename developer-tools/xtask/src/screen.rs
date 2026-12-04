@@ -178,7 +178,11 @@ struct Decoded {
 
 /// Reads a frame back into text and checks its margins are the background.
 fn decode(image: &Image) -> Result<Decoded> {
-    let grid = Grid::new(image.width, image.height)?;
+    decode_grid(image, Grid::new(image.width, image.height)?)
+}
+
+/// [`decode`] for text in the cells of `grid`.
+fn decode_grid(image: &Image, grid: Grid) -> Result<Decoded> {
     let (width, height) = (image.width, image.height);
     let (cell_w, cell_h) = (font::WIDTH * grid.scale, font::HEIGHT * grid.scale);
     let mut by_bits: HashMap<[u8; 16], char> = (font::FIRST..=font::LAST)
@@ -263,6 +267,34 @@ pub(crate) fn screen_text(image: &Image) -> Result<Vec<String>> {
         .filter(|row| !row.is_empty())
         .cloned()
         .collect())
+}
+
+/// The rows of a page of the alpha's (TASKS item 255), without the blanks at their ends and the empty rows
+/// below the last: 80 columns by 25 rows at the top left, at the largest whole-number scale that fits, every
+/// cell one glyph in the console's colors, and everything beside them the background.
+pub(crate) fn page_rows(image: &Image) -> Result<Vec<String>> {
+    let grid = Grid {
+        columns: 80,
+        rows: 25,
+        scale: (image.width / (80 * font::WIDTH)).min(image.height / (25 * font::HEIGHT)),
+    };
+    if grid.scale == 0 {
+        return Err(format!(
+            "a {}x{} display has no page",
+            image.width, image.height
+        ));
+    }
+    let mut decoded = decode_grid(image, grid)?;
+    if let Some(row) = decoded.bar {
+        return Err(format!("row {row} of the page is painted as the bar"));
+    }
+    if let Some(row) = decoded.rows.iter().find(|row| row.contains('\u{FFFD}')) {
+        return Err(format!("a cell of the page is no glyph: {row:?}"));
+    }
+    while decoded.rows.last().is_some_and(String::is_empty) {
+        decoded.rows.pop();
+    }
+    Ok(decoded.rows)
 }
 
 /// Checks that `image` shows what the console must draw for `text`: every row the text says,

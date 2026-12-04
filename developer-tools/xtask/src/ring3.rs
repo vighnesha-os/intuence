@@ -258,13 +258,15 @@ pub(crate) fn generate(target: Option<&Path>) -> Result<Generated> {
     let quoted = |file: PathBuf| -> Result<String> {
         let text = file
             .to_str()
-            .ok_or_else(|| format!("{} is not UTF-8", file.display()))?;
+            .ok_or_else(|| format!("{} is not UTF-8", file.display()))?
+            // Windows takes this one for its own too, and here it needs no escape.
+            .replace(std::path::MAIN_SEPARATOR, "/");
         if text.contains('"') || text.contains('\\') {
             return Err(format!(
                 "{text}: a path the generated `#[path]` cannot quote"
             ));
         }
-        Ok(text.to_string())
+        Ok(text)
     };
     // Clippy finds one thing in the generated client, which only the generator can change: an
     // `Ok(x?)` (`needless_question_mark`). It is allowed on that module alone.

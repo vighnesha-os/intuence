@@ -1135,6 +1135,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - They are evaluated by both interpreters, as item 162's blocks are.
       - Every disagreement is resolved from ACPI 6.6 and listed in the ledger.
     - **First:** a contract. It says which file gives the DSDT's address, how the tables leave QEMU, and how the oracle's Timer list and left-out evaluations apply to tables that are not the project's own.
+    - **Built** on 2026-12-03 to the contract the coordinating session ruled on (`### 216.` below). Not landed yet.
 
 217. **The document gate reads a different set of files in a plain copy than in a checkout (TASKS item 215's hand-over). Numbered by the coordinating session on 2026-11-30; the tools lane.**
     - **Why:** in a checkout the gate's lister reads git's tracked files, `.github/` and `.cargo/` among them, and the branch's history. In a plain copy it walks the tree, skipping hidden directories, `target/` and `specifications/`, with no history, and still says that every file in the tree was read.
@@ -1275,6 +1276,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - the ZIP writer is ours, from the published format;
       - **the first package has no disk image to boot from.** It holds the folder with the loader and the kernel, and QEMU shows that folder to the machine as a disk, as every boot test does. A disk image needs FAT32 with long names, and their specification opens with an agreement that binds whoever uses it. Accepting one is the owner's act, and no session has (lane B stopped there on 2026-12-03). So the first package works with QEMU alone;
       - until the owner's word the file is named "not for publication".
+    - **Built so far:** the file and its start on macOS, Linux and Windows (steps P1 to P5), under "253." below, and the screens by item 255. Its workflow ran first on 2026-12-04 and was red, which P5 answers. **Open:** the workflow's next run.
 
 254. **`pin-project-lite` in Loom's lock updated to 0.2.19 or newer (found by TASKS item 212's first advisory run). Numbered by the coordinating session on 2026-12-03; the tools lane, from 2026-12-16.**
     - **Why:** 0.2.17 was yanked from crates.io on 2026-12-02 for a fault fixed in 0.2.19, which is 14 days old on 2026-12-16. Until then `deny.toml` ignores that one crate at that one version, and its entry ends on 2026-12-30: `cargo xtask deny --advisories` refuses it from the day after.
@@ -1306,9 +1308,10 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 259. **The HCI Architect: how people and Arnava work together (item 456; CLAUDE.md §1, §22, §23, §50 to §53). Numbered by the coordinating session on 2026-12-03; a session of its own, documents only.**
     - **First, the alpha's screens,** on one page, before lane B builds item 255: the first page, the progress while it starts, the last page, and what is shown when something fails. In words, at a given size in characters. They must be possible with what exists: one font of 8 by 16 pixels with the printable ASCII characters, in text rows on the kernel's screen. **Written on 2026-12-03** (`docs/design/ALPHA_SCREENS.md`), and accepted the same day by the coordinating session and, for what it claims in public, by the Founder session. Nobody has tried it with people, and it is not built (item 255).
+      **Seen as built on 2026-12-04** (`ALPHA_SCREENS.md`, "Seen on the screen"): page 1's row 18 now reads "A dot means passed. An X means FAILED: see the result.", in the document and in the kernel.
     - **Then at most two pages:** who uses Arnava; the principles of its interaction; the first minutes, from power-on to something useful; the guided installer, screen by screen, in words; the keyboard, accessibility and languages from the start, Telugu and Hindi among them; and how messages are worded.
       **Written on 2026-12-03** (`docs/design/INTERACTION.md`) and accepted the same day by the coordinating session. Its six questions are answered (owner item 457). Nothing in it has been tried with people.
-    - **Still open here:** the HCI Architect looks at the built screens (item 255), and at the words of the tester's page (item 257). Also, when that session next works, one short paragraph in `INTERACTION.md` on file types (item 461):
+    - **Still open here:** the HCI Architect looks at the last page as item 266 changed it, and at the words of the testers' page (item 257). It looked at the built screens of item 255 on 2026-12-04 (`ALPHA_SCREENS.md`). Also, when that session next works, one short paragraph in `INTERACTION.md` on file types (item 461):
       - a person recognises a file by its type's name and icon, in their own language;
       - the real extension is always shown for programs, libraries, installers, applications and driver packages, drawn apart from the name so that nothing in the name can hide it (ADR-0001 N7);
       - what the message says when a file's name and contents disagree. It may offer to rename the file, and never opens it (ADR-0001 N4).
@@ -1360,7 +1363,10 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **The rule,** as item 471 has it in [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md). ADR-0013's note is written with the code, and the Founder session reads it before it lands.
     - **Tests:** each clause with the bit that names a hypervisor set and with it clear; the two jobs' figures as data; and, as controls in a boot: late interrupts with the right rate pass and our own boot test fails on the words, the same with the bit taken away is refused, and a wrong rate, an undecided rate, interrupts too early and fewer than 50 in two seconds are each refused.
     - **With it, for Linux:** "remapped I/O APIC" fails at every start under KVM, as ADR-0013's table says. The same run showed it: 83 of 84 checks passed with QEMU 11.1.3 (job 144864756230), and 82 of 84 with Ubuntu's 8.2.2, where "speculation controls" failed too (job 144864702778). That job ran on an AMD processor (family 19h) and the other on an Intel one (family 6, model ADh), so the run does not show whether QEMU or the processor made that difference. No text told a tester about "remapped I/O APIC". The last page gets a text for it here. The package's test, its start files and the testers' page get theirs in items 253 and 257.
-    - **Not known yet:** whether later checks fail on that Mac too. No other check's bounds are loosened for it. If they do, the Founder session gets the list.
+    - **Built on 2026-12-04, for the seventeenth batch:** "266." under "Task contracts", with its controls in ADR-0013.
+    - **Whether later checks fail on that Mac too:** none did in control run 47283265847 (job 144873736571), where the package was started four times and the timer was late in each of the three starts that printed their record. One came close: the 50 ms wait of "wait timing" took 54 ms in its first run of 8, 66 ms in its seventh and 71 ms in its second. No check's bounds were loosened. By the Founder session's decision of the same day:
+        - **A macOS job of `package.yml` that is red for "wait timing" alone** may be run again once, and the pull request says so, with the failed run's number and its line. Red twice in a row, it goes to the Founder session. No other red job is run again until it is green without a cause being found.
+        - **Testers get a sentence about it** only after it has been seen to fail once.
 
 ## Waiting on the owner
 
@@ -11599,6 +11605,61 @@ Built by lane A on `claude/b14-lane-a-t221`, cut from `baa318cb` (batch 13 with 
 | Performance constraints | None in the kernel. One file line a KVM boot |
 | Acceptance | The gates under TCG; T221-1 to T221-4; C221-1 and C221-2 caught; CI's real-processor jobs pass on the landing branch (open). No person has reviewed it |
 
+### 216. QEMU's own ACPI tables through the AML oracle (TASKS item 162's step (b); owner item 378; ADR-0019; row A19-A3)
+
+Built by batch 16's lane D on `claude/b16-lane-d-t216`, cut from `main` at `742b3759e3264a84caa0ebc693e49442cb1fd5ae`, with batch 17's head `3a3c4025ebfe6a893a2ba8739e93c503f0e03632` merged at `9e9ed6e7d8c29711cc80b7f92bb4030e6168801d`.
+
+**The contract and its rulings.** All are in the coordination notes:
+- the contract, `t216-contract.md`, and the coordinating session's rulings on it of 2026-11-30, `t216-rulings.md` (Q1 to Q10);
+- the plan and its rulings of 2026-12-01, `t216-plan.md`: xtask reads the RSDP itself (A), and the reads are a hook inside `run_scenario`, with no second boot loop (B);
+- the rulings of 2026-12-03 on the control runs: several batches, the first four processors of each form, what is left out is made by neither side first, and the objects `acpiexec`'s debugger cannot show.
+
+**What was built.**
+- **`cargo xtask aml-oracle qemu <dir>`** (`developer-tools/xtask/src/aml_oracle/qemu.rs`):
+  - It boots two machines: `boot-test`'s own, with two processors, and the discovery machine, whose MADT lists 4,096.
+  - When the kernel has printed the RSDP's address, it stops the guest, and reads each table through QEMU's monitor with one `pmemsave`, then tells QEMU to quit. Each saved file is deleted as soon as it is read.
+  - It finds the tables as ACPI 6.6 §5.2 has an operating system find them. `origin-acpi-tables`, the kernel's own parser, checks and reads every one but the RSDP, which it has no reader of.
+  - It writes each machine's DSDT and SSDTs as one block beside `write`'s, in the same form, with `origin-aml`'s results. It writes nowhere but under `target/`.
+- **What it evaluates:** each named Integer, String, Buffer and Package, and each method that takes no arguments. Below `\_SB.CPUS` it takes the first four processors of each form QEMU makes. The four names the kernel's boot proof checks must be among those compared, and a block whose load ORIGINS does not finish is refused.
+- **Batches:** `acpiexec` refuses a batch of commands longer than 1,023 characters. A block's names are given in as many runs as they need, each from the block as it loads, on both sides. The 23 blocks of item 162 are one run each, as before, and a longer batch is refused when a block is written.
+- **`compare`** reads a block's runs as one result. It fails if their number is not the one the names are for, or if two show different namespaces. **The values of three objects on each block are not compared; only their number of elements is.** They are QEMU 11.1.3's PCI interrupt routing: `PRTP` and `PRTA`, 128 packages each, and `_PRT`, which gives one of them. Each needs 17,432 bytes, and `acpiexec`'s debugger shows 16,384. The list `TOO_LONG` names them and fails closed. The namespace gives no number of elements for `_PRT`, a method.
+- **CI's job `aml-oracle`** also builds QEMU, with the script the boot jobs use, and runs the new command. It takes about 7.5 minutes, 4.5 of them QEMU's build, so it needs no job of its own (Q7). It fails on a block with an SSDT, since no machine has one and that form of `acpiexec` has not been run.
+- **`run_scenario`** takes the reader as an argument that every other boot leaves out, and its path is unchanged for them.
+
+**The result** (control run `47013363543`; `docs/research/2026-11-29-aml-oracle.md`, §6). **Nothing is wrong in `origin-aml`.**
+
+| | Two processors | Discovery machine |
+|---|---|---|
+| DSDT | 8,557 bytes | 496,594 bytes |
+| Names | 260 of 260 agree | 32,506 of 32,506 agree |
+| Evaluations compared | 125, and all agree | 145, and all agree |
+| Left out: touched a region | 29 | 35 |
+| Values not compared: `acpiexec`'s debugger cannot show the object | 3 | 3 |
+
+**The evidence.**
+- **The control runs,** on `ci-control/t216`, each on the Founder session's word, given through the coordinating session:
+  - `47008753271` at `7c287ef6845b1c1cdd4d7ef308c2319416f8d310`: `acpiexec` refused both QEMU blocks' batches, and the comparison failed, as it must on output it cannot read.
+  - `47013363543` at `ff149cbb40fd1f00a0225bf095bff5b9c7c80982`: the results above. It failed on the 6 evaluations that `TOO_LONG` now names. It also gave the same commands on `acpiexec`'s standard input: one state and fresh states gave no different evaluation on either block, so that form goes no further.
+  - `47021737241` at `b9d3751bb23c96ca8b21783148d28b83e2762158`, 2026-12-03: **passed,** in 9.5 minutes. The table above, on QEMU's two blocks. On all 25 blocks together, 33,076 names of 33,077 agree and 476 evaluations of 492 compared; the one name and the 16 evaluations are item 162's listed ones, and 81 evaluations are left out, each with its reason. The 6 that `TOO_LONG` names are among the 81, as "acpiexec's debugger cannot show the object". Their values are **not compared**, on either machine.
+- **Host tests and controls:** at the merge with batch 17, `xtask`'s 813 host tests passed (2 ignored), and its Clippy run is clean. 48 faults were planted in exports of the branch, 39 at `36622507` and 13 at `5b2b00cb`, of which 4 are the same. Each compiled, passed Clippy and failed exactly the tests that name its check. The first run at `5b2b00cb` judged one of the 13 wrongly, as the control's own text was wrong: it was corrected, and all 13 ran again.
+- **On the Mac,** the command read both machines, before the merge with batch 17 and again at it. Their DSDTs have the same SHA-256 each time, and on CI's runner, and the counts of names and evaluations are the same.
+- **Gates:** the keeper's quick gates ran on the final commit of the branch, and the hand-over note has their results. `cargo xtask check` and the boots are the landing's: the piece changes no boot but the two that this command makes, and `run_scenario`'s path is unchanged for every other.
+
+**The independent review** was an AI agent's, of 2026-12-03 at `5b7f1f49`. **No person has reviewed this.** It found four things to fix, and each is fixed with a test:
+- the processors' sample took only `Device` objects, and QEMU's first 255 are `Processor` objects;
+- a block whose load was left out would have passed with nothing compared;
+- a method that fails with a type error as its value is given back was taken for one with arguments;
+- new text said Origin.
+
+Of its seven smaller points, six are done: a cap on the XSDT's entries, the directory checked before the boot, a path the monitor would misread refused, a late save's file deleted, an SSDT refused in CI, and tests for what had none. The seventh stays: the `Timer` list cannot hold a QEMU entry. Neither DSDT uses `Timer`, and a result that did would fail the job. What came after the review (the batches and `TOO_LONG`) was seen by the coordinating session only in its messages and by its tests.
+
+**Limits.**
+- The limits of the comparison are the ledger's §5 and §6: what touches a region, methods with arguments, most processors' names, and the values of three objects on each block.
+- A disagreement is of QEMU 11.1.3's tables. When `install-qemu.sh` takes another version, the blocks change, and `TOO_LONG` is checked again by the job itself.
+- It says nothing of a real machine's firmware.
+
+**What could follow, not numbered:** the three long objects could be compared an element at a time, through an SSDT of the oracle's own loaded beside QEMU's DSDT. It is new machinery, and the coordinating session ruled on 2026-12-03 that it is not worth it now.
+
 ### 218. One interface identifier held to a known answer (the independent review of TASKS item 215's run, F12; OIDL §7.7)
 
 Assigned by the coordinating session to lane C on 2026-12-01 and ruled on its contract (`t218-219-contract.md` in the coordination notes, Q1 and Q2), with no separate review. It was built on `claude/b14-lane-c-t218-219`, cut from `land/batch-13` at `baa318cb`, for batch 14.
@@ -12468,7 +12529,7 @@ Its two notes were on the examples' README (how to leave the virtual machine, an
 | Performance constraints | None set. The image's growth is under "Cost" |
 | Acceptance | Both result lines at every boot that has randomness, on every machine `boot-test` boots; both rows pass; every control does as its row says; all gates. Met, except for `boot-matrix`, which is the landing's. |
 
-### 253. The alpha's package: its file, steps P1 and P2 (`docs/ALPHA_PLAN.md`; owner items 440, 455 and 456; CLAUDE.md §58, §60, §75)
+### 253. The alpha's package: its file and its start, steps P1 to P5 (`docs/ALPHA_PLAN.md`; owner items 440, 455 and 456; CLAUDE.md §58, §60, §75)
 
 Assigned by the coordinating session to lane B with TASKS item 255. Its contract is `t253-contract.md` in the coordination notes, accepted on 2026-12-03 with all six of its recommendations. The rulings that change it are below. Built on `claude/b16-lane-b-t253`, cut from TASKS item 222's tip `75ed8a94`, with `5227efc0` (batch 16, and TASKS items 229 and 222) merged in afterwards. The quick gates and the host tests after that merge are in the hand-over.
 
@@ -12478,12 +12539,13 @@ Assigned by the coordinating session to lane B with TASKS item 255. Its contract
 |---|---|---|
 | P1 | The boot machine's arguments as data | Built, below |
 | P2 | `cargo xtask package`: one ZIP file, the same bytes from every host | Built, below. The comparison of a Linux and a macOS build is P3's, in CI |
-| P3 | The start scripts for macOS and Linux, the package's machine, `package-test` and its controls | Not built |
-| P4 | Windows | Not built |
-| P5 | TASKS item 255's screens, with the list of limits | Not built. It needs items 239, 242, 240 and 256 |
-| P6 | The network check in the boot's verdict | Accepted by the Founder session on 2026-12-03 as item 460. Not built |
+| P3 | The start files for macOS and Linux, the package's machine, `package-test` and its controls | Built, below. Its workflow ran first on 2026-12-04 and was red: see P5 |
+| P4 | The start file for Windows, with a job for it | Built, below. It has run on GitHub's Windows Server, and on no person's computer |
+| The contract's P5 | TASKS item 255's screens, with the list of limits | Built, by TASKS item 255 |
+| The contract's P6 | The network check in the boot's verdict | Accepted by the Founder session on 2026-12-03 as item 460, and built by TASKS item 255 |
+| P5, the number used again | What the workflow's first run found under KVM, QA's second report, and the line on a busy or slow computer | Built, below. A control run started it under KVM and on a slow Mac. The workflow itself has not run again |
 
-**Nobody can start the package yet,** because it has no start script until P3. Nothing is published, and no job uploads it. Publishing is the owner's word alone.
+**It can be started on macOS, Linux and Windows** since P4 (2026-12-04), by whoever builds it. Nothing is published, and no job uploads it. Publishing is the owner's word alone.
 
 **Rulings that changed the contract** (2026-12-03):
 - **The boot partition is a folder of two files, and not a disk image.** UEFI 2.11 §13.3 leaves the size rules of FAT to a document whose use means accepting Microsoft's agreement. Nobody accepts it, and nothing past that agreement was read. QEMU presents the folder as a disk. So this version starts in QEMU only, and the FAT writer waits for M9 and the owner.
@@ -12517,13 +12579,227 @@ Assigned by the coordinating session to lane B with TASKS item 255. Its contract
 | The whole `cargo xtask check`, at `463775eb` with the records (08:49 to 09:09 UTC) | passed: 3,299 tests, none failed, 34 ignored |
 | `boot-test`, in the same turn | 11 of 11 scenarios |
 
-**Not verified here:**
+**Not verified with P1 and P2:**
 - That Linux builds the same bytes. CI's comparison comes with P3. The loader and the kernel are compared between the two hosts today, and they are the only compiled parts.
-- That a person can start it. There is no script yet.
+- That a person can start it. There was no start file yet.
 
-**Review.** No AI review. The coordinating session reads the diff. No person has reviewed it.
+**Review of P1 and P2.** No AI review. The coordinating session reads the diff. No person has reviewed it.
 
-**Performance cost** (ADR-0018 V3): none. Nothing that ships changed but one constant in `origin-version`, the name a tester will see, and nothing in an image reads it yet.
+**Performance cost of P1 and P2** (ADR-0018 V3): none. Nothing that ships changed but one constant in `origin-version`, the name a tester will see, and nothing in an image reads it yet.
+
+**P3: the start files, the package's machine, and `package-test`** (2026-12-04). Built on `claude/b17-lane-b-t253-p3`, cut from `land/batch-17` at `3a3c4025`, with that branch's `1485e8c4` merged in before the last gates: `cc860749`, `50532283`, `cd83fe54`, `ff20e4cb`, `7d405b88`, `5c3532f6`, the merge `b803c090`, `ba93138a` and `3f74fc28`.
+
+- **The package has the alpha's kernel** (item 255's), where P2 had the normal one. `alpha.rs` builds it for both `boot-alpha` and the package, so the flag still has one caller.
+- **The machine** (`alpha-package`'s `machine.rs`) is the boot tests' plain one, with these differences:
+  - The boot partition is the package's own folder, shown to the firmware as a disk that cannot be written to. **The firmware starts from it,** so no copy is made and nothing can change the package. QEMU refuses this for a SATA disk, so it is a virtio disk, the machine's 8th PCI function.
+  - No keyboard and mouse controller, so that a click in the window holds no pointer.
+  - No default devices, and none of the person's own QEMU configuration.
+  - QEMU's network passes nothing on (`restrict=on`), and no port of the computer is opened.
+  - It does without the option that pins the processors' shared caches, which older QEMUs lack.
+- **One description, used three times.** The start file is written from it. `boot-alpha`'s first boot is on it, with every marker and the screen's checks, so `boot-matrix` holds the kernel to the tester's machine. `package-test` starts it through the start file.
+- **`start.sh`** (and `start.command`, which a double-click on macOS opens) checks the package's files by `MANIFEST.txt`, finds QEMU and its firmware, makes its copies in `run/`, starts the machine and says how it ended. It refuses to run as root, from a folder that cannot be written to, twice at once, and with a missing or changed file.
+  - **The firmware** is found by the lists that come with QEMU, in the order QEMU's document gives. One that holds Secure Boot keys or needs system management mode is passed over.
+  - **KVM** is used only on a 64-bit Linux PC whose `/dev/kvm` the person can open and whose processor has the 21 features that the kernel refuses to start without. A test holds that list to the kernel's.
+  - **Another QEMU** than 11.1.3 is named beside the tested version, and the start goes on.
+- **A screen with fewer than 800 rows** (the HCI Architect's finding of 2026-12-04). P3 gave QEMU's window `zoom-to-fit=on` for it, where that QEMU's help lists the option. P4 took it out again, because the window then opens too small to read, and names the window's own way to another size (below).
+- **`START-HERE.txt`** says what it is, its limits (the first page's own, from one file), what is needed, how to start it, what it does on the computer, and how to remove it. It names QEMU's download page, Homebrew and Ubuntu's packages, which the workflow installs, and no other source (the coordinating session's condition of 2026-12-04). These are the author's words, and the coordinating session's to change.
+- **`cargo xtask package-test`** builds the package, unpacks it with the system's own tool into a folder named "Für Tester, neu", and starts it by its start file. What must hold is in `package_test.rs`'s description. With QEMU 11.1.3 the record must be the one the boot tests ask of this kernel on this machine. With another QEMU it is held to the signature, the network's five results, the program's picture, the verdict and the last line, and the command says so.
+- **`.github/workflows/package.yml`:** Linux with CI's own QEMU, Linux with Ubuntu's QEMU and firmware, macOS with Homebrew's, and a last job that compares the three hashes. It has `contents: read`, no secret, no upload, no cache and a time limit on each job, and it is not among the jobs a merge needs. **It has not run yet:** its first push is the batch's pull request.
+
+**The five results of the network** (owner item 460, its first condition), from the record of a start by the package's own start file on the development Mac, with the guest cut off from the computer and the internet:
+
+```text
+origin-kernel: virtio-net: 52:54:00:aa:bb:cc, features_ok true, link_up true, DRIVER_OK true; ARP 10.0.2.2 -> 52:55:0a:00:02:02; DHCP lease 10.0.2.15 (1 retransmitted after a 500 ms timeout, the first DISCOVER dropped on purpose); receive thread on CPU 1 (APIC ID 1): slept 8, woken by the NIC's interrupt 8 (of 17 MSI-X interrupts, the last on CPU 1 (APIC ID 1)); consistent true
+origin-kernel: virtio-net TX: 25 frames through 4 descriptors (buffers allocated once), 25 completions reclaimed, 4 of 4 free at the end; the ring was full 1 times and senders slept 2 times, woken by the TX-completion interrupt 2 (of 22); 0 waits ran out; in 1 of at most 3 tries the wait for a full ring was shown; consistent true
+origin-kernel: virtio-net ping: 10.0.2.15 -> 10.0.2.2 (52:55:0a:00:02:02): 4 of 4 echo replies (identifier, sequence and data matched); round trip min/avg/max 47/134/346 us; consistent true
+origin-kernel: virtio-net TFTP: initramfs.tar from 10.0.2.2: 4608 bytes in 10 blocks (the last empty), identical to the embedded image; 1 retransmitted after a 500 ms timeout (the first read request is dropped on purpose); the receive ring's 8 buffers carried 17 frames (16 recycled); consistent true
+origin-kernel: virtio-net initramfs: the fetched image extracted into a fresh VFS: 4 entries; /etc/hostname true, implicit /boot dir true; consistent true
+```
+
+**The runs of P3** (2026-12-04, on the development Mac, QEMU 11.1.3's software processor, under `exclusive` and on AC power):
+
+| What | Result |
+|---|---|
+| The firmware's start from a read-only folder, tried first | It starts through a virtio disk. A SATA disk is refused: "Block node is read-only" |
+| `cargo xtask package-test`, at `ff20e4cb`, `7d405b88` and the last commit of code, `3f74fc28` | Passed. At `3f74fc28`: the start took 34.5 s, and no port was open at any of 30 looks. The package has 19,626,305 bytes and the SHA-256 `3533811da9ff0fc26fc3e436551a041e77177438937fa8979f2db3837b8a856e` |
+| `cargo xtask package` again, right after it, at `7d405b88` | The same file |
+| `cargo xtask boot-alpha`, whose first boot is on the package's machine | Passed in 150 s at `3f74fc28`. The boot on the package's machine took 32.5 s |
+| `alpha-package`'s host tests, and Clippy on it and on `xtask` | Passed at `3f74fc28`: 22 tests of the library, and 12 that run `start.sh` with the Mac's `sh`, `dash` and `bash` |
+| The whole `cargo xtask check` | Passed in 1181 s at `3f74fc28` |
+| `cargo xtask boot-test` | Passed, 11 of 11 scenarios, in 52 s at `3f74fc28` |
+
+**Controls.** Each is one fault, planted in a clone, and `package-test` must fail with its own words:
+
+| | The fault | Result |
+|---|---|---|
+| C253-1 | The machine forwards a port of the computer | Found at `3f74fc28`: "network ports are open on this computer", with the port |
+| C253-2 | The machine writes to the package's own test disk | Found at `3f74fc28`: "the NVMe test disk is unchanged after a boot whose write proofs say they wrote to it" |
+| C253-3 | The start file ends at the verdict and not at the last line | Found at `7d405b88`: the first missing line is the one that says that the console has the screen again |
+| C253-4 | A signal ends the start file and leaves QEMU running | Found at `3f74fc28`: "a signal ended it, and the start file left this running, which was then killed", with QEMU's command line |
+| C253-5 | QEMU's network has no file to give | Found at `3f74fc28`: the kernel's own line says that the network card's checks failed |
+| C253-6 | The start file leaves out which checks failed | Found at `3f74fc28`: "the start file did not say" the result with the failed check's name |
+| C253-7 | The start file ends by itself and leaves QEMU running | Found at `3f74fc28`: "it ended, and the start file left this running, which was then killed", with QEMU's command line |
+
+`package-test` has two more in every run: a kernel with one byte changed, which the start file refuses, and the same kernel with its number in the manifest, which the loader refuses.
+
+**What the first runs found in the author's own work,** all repaired before the last ones:
+- three host tests that were wrong about the texts, and one of them that took the network card's address for an open port;
+- `package-test` said that it had stopped processes of a start that had ended by itself (`7d405b88`);
+- the host tests of the start file took minutes, because the program in QEMU's place left a child behind (`5c3532f6`);
+- a QEMU that went on running for half an hour. The coordinating session found it on the Mac. The planted fault C253-4 had left it, and `package-test` had caught that fault without cleaning up. The command now looks after every start, ends what it finds and fails with its command line (`3f74fc28`);
+- a short gap in `start.sh`, found while reading for that one: a signal between QEMU's start and the line that sets the handler for it would have left QEMU running. It is closed, and a host test sends a signal at that moment (`3f74fc28`).
+
+**Not verified:**
+- **Linux, and everything the workflow does:** that it makes the same bytes, KVM with the processor's own features on this machine, Ubuntu's older QEMU and its firmware's lists, and each job. The workflow runs first in the batch's pull request, as ruled.
+- **A window on a person's screen:** that it opens, at a size that fits, and that a click in it captures nothing. Nothing here opened one. QA and a person do that (TASKS item 258). On GitHub's Windows machine, with `zoom-to-fit=on`, QEMU's GTK window opened at 640 by 480, where the picture has 1280 by 800 (P4's control run 47247078279, 2026-12-04). So with GTK on Linux too a person may have to enlarge the window first, and `START-HERE.txt` speaks of making it smaller alone. P4 settles that.
+- **A double-click on `start.command`** in the Finder, with the mark that macOS puts on a downloaded file. `START-HERE.txt` has the line to type instead.
+- **The computer's ports** were looked at once a second and not traced. A port open for less than that would not be seen.
+- **A start without a window whose start file is ended with `kill -9`** leaves its QEMU running, because no shell can act on that signal. With a window, the person still has the window to close.
+- **Windows** is step P4.
+
+**Review of P3.** No AI review. The coordinating session reads the diff. No person has reviewed it. The texts in `START-HERE.txt` and in the start file are the author's, and the coordinating session's to change.
+
+**Performance cost of P3** (ADR-0018 V3): none. Nothing that ships changed but which kernel is in the package. `boot-matrix` has no boot more: `boot-alpha`'s first one is on another machine than before.
+
+**P4: the start file for Windows** (2026-12-04). Built on `claude/b17-lane-b-t253-p4`, cut from P3 and merged onto `land/batch-17` at `6d59c44c`: `7f3fe38d` to `4dc45c91` the start file, the two forms and the job; `db67e9c1` and `b26ef5e1` what the first two runs on Windows found; `f9396134` the coordinating session's and the keeper's points from reading P3; `5c76bde2` the merge of the batch; `2d7b3415` to `16126a55` the points of QA and the HCI Architect, with what the later runs found, and there the last gates ran.
+
+- **`start.cmd`** does what `start.sh` does, with Windows' own programs: it checks the files by `MANIFEST.txt`, finds QEMU and the firmware that comes with it, makes its copies in `run\`, starts the same machine and says how it ended. It is made from the same description and the same texts. The differences:
+  - **Always QEMU's software processor.** Windows has an accelerator of its own, which is off by default and which no test of ours has used.
+  - **An administrator is told, and not refused.** A double-click starts it without those rights, and Windows has people who always have them, the user of CI's Windows machines among them.
+  - **QEMU is looked for in the `PATH` and in the folder of the one installer we used.** The firmware is found by its two names beside QEMU, and not by the lists: they name paths of whoever built that QEMU.
+  - **Without a window, QEMU ends by its own command "quit",** which the start file writes to it, because a batch file can send no signal.
+- **Why a batch file and no PowerShell script:** Windows runs no PowerShell script that came from the internet unless a setting is changed or passed by, and a start file must do neither.
+- **What `xtask` asks of its system is one module with two forms,** `system/unix.rs` and `system/windows.rs`, and no condition is spread over other files (the coordinating session's ruling of 2026-12-04). The host tests compile the Windows form on every system, so a change there cannot break it unseen. `package-test` alone is for Windows.
+- **`package-test` on Windows** unpacks the package with Windows' own tool and judges the start as elsewhere. Its processes and their ports are read from PowerShell's and `netstat`'s lists. Two things it does not test there: a file's execute bit, which Windows has not, and the end by a signal.
+- **The job `windows`** in `package.yml` makes the package itself, installs the QEMU that QEMU's download page leads to and runs `package-test`. That QEMU is 11.1.0, the newest release there, by one name. Its published SHA-512 (beside the file) and its published SHA-256 (in `microsoft/winget-pkgs`, for the same address) are both checked before it runs. The last job says whether Windows' package has the same bytes, and does not fail for it, as ruled.
+
+**Also in P4, from the coordinating session's reading of P3:**
+- **An older QEMU.** The kernel needs x2APIC, and QEMU's software processor has it since 9.0. With an older one the start files say so before they start anything, and name what the person can do: get a newer QEMU, leave out `--software`, or ask for the group that KVM is for. Ubuntu 24.04's QEMU is 8.2.2, so its testers need KVM. `package-test` asks for this refusal where it has such a QEMU.
+- **`START-HERE.txt`** says that a QEMU which the person installed for this stays.
+- **`package.yml` on `main`** runs for the pull request's files and for the whole kernel and loader, and not for records alone. A host test holds the two lists together, and to the scripts that the file runs.
+
+**Also in P4, from QA's first run of the package on this Mac** (2026-12-04, at `6d59c44c`; TASKS item 258):
+- **The window opens readable.** P3 gave QEMU `zoom-to-fit=on`, so that the picture follows the window's size, and nobody had looked at the window. Measured since, with the firmware alone: Cocoa's on this Mac opens at 320 by 232 points with that option and at 640 by 432 without it, and the page's letters are then 8 points wide and 16 high. On GitHub's Windows machine, inside the window and the same on a screen of 1024 by 768 and one of 1920 by 1080, GTK's opens at 640 by 505 with it and at 1280 by 825 without it, and SDL's, which has no such option, at 1280 by 800. So the start files leave the option out.
+- **The way to another size** is the window's own, in one step and with no new start, and both the start file and `START-HERE.txt` name it. On Linux and Windows it is Ctrl, Alt and the minus key together, from QEMU's manual, and control run 47264499085 pressed them: GTK's window goes from 1280 by 825 to 960 by 625, and then to 640 by 425. SDL's window ignores them, so the start files say nothing about its size. On a Mac it is "Zoom To Fit" in the View menu. The manual does not name that menu, and its words were read in the installed program.
+- **The start on a Mac.** macOS's own check rejected a `start.command` marked as downloaded, in QA's run, so a double-click will very likely be refused. `START-HERE.txt` names Terminal first, with `start.sh` dragged into its window, and the double-click second, with the words that macOS may refuse it and that no setting need be changed.
+- **What else the text lacked,** from QA's report (`docs/engineering/QA_REPORT_ALPHA_1.md`) and the HCI Architect's reading: how long a start takes, when it is stuck, that one FAILED line is normal with QEMU's software processor, where to report a fault and that a report is public, that the ZIP file is the person's to delete, what macOS and Windows may ask, and the name of the QEMU for Windows that the job installs. `start.sh` tells files that cannot be read from damaged ones.
+- **A start that cannot go on.** The kernel then shows its technical lines in place of the page and stays so. `START-HERE.txt` and the start file say what that is, that the record is worth keeping, and that the next start is a new try. A start without a window "ends when it has finished", where P3 said "ends by itself".
+
+**The control runs on Windows** (the branch `ci-control/t253`, which the Founder session allowed on 2026-12-04, owner item 440, and which is never merged):
+
+| Run | Commit | Result |
+|---|---|---|
+| 47244540588 | `5ad727b7` | Red. Everything compiled, QEMU was installed, and the package was built and unpacked. `start.cmd` took every file for a damaged one: `cmd.exe` reads a command of `for` twice and counts its quotation marks each time, so `2^>nul` reached `certutil` as a word. Two host tests failed, of the line ends and of the ZIP's names |
+| 47247078279 | `562ff4aa` | Red for one host test alone, which took an empty line for an open block. `package-test` passed: the start took 36.3 s, with the five network results, no port open at 20 looks, a second start refused, and a changed kernel refused by the start file and by the loader. A start with QEMU's window reached the result page, and closing the window ended it with the result and exit code 0 |
+| 47250051033 | `4897e157` | Green: all of the above, 37.4 s for the start, and the windows' sizes measured |
+| 47251352721 | `5224443b`, which is `5c76bde2` with that branch's own workflow | Green, 02:24:47 to 02:31:29 UTC: `alpha-package`'s 25 tests of the library, and `package-test` with the two refusals. The start took 39.1 s, and no port was open at any of 19 looks. The package's SHA-256 is `375d0c876e5182f5fd20f2819f5e9f85ab2539afa634c5f952a6dd7694c22040`. The start with QEMU's window reached its result, and closing the window ended it with exit code 0 |
+| 47263420161 | `dfd3ee7c`, with the window as QA asked for it | Red, 04:01:19 to 04:07:10 UTC, for a fault of `package-test`: a start just after one that it had ended by force was told that the package is already running. Windows stops no process while the tree is listed, and the start file begins a program each second that lives for a second, so one was probably left with the start's file open. It was not caught in the act. `package-test` now waits until that file can be opened. The start before that passed (36.8 s, no port at 20 looks), and so did the one with a window |
+| 47264499085 | `b30ab041`, where `package-test` waits for the ended start's file | Red for `package-test` alone, which took the word "finished" for a result. A running start says since QA's points that it "ends when it has finished". The wait worked both times it was asked. The keys were pressed in the windows on both screens: GTK's goes from 1280 by 825 to 960 by 625 and to 640 by 425, the package's own window too, and SDL's stays as it is |
+| 47265764302 | `a8b68f8a`, which is `16126a55` with that branch's own workflow | **Green**, 04:19:53 to 04:29:38 UTC. `alpha-package`'s 26 tests of the library, and `package-test` four times, each with the two refusals: the starts took 39.6 to 40.0 s, and no port was open at any of 19 looks in each. The package's SHA-256 is `1643e77363339e4078d5743fc7dc1ba9447bb43467e015741818584f6f707b0c`. The start with QEMU's window reached its result, the keys made that window 960 by 625, and closing it ended the start with exit code 0 |
+
+**What a green run means:** the code compiles, and the tests named in it passed on GitHub's Windows Server runner, with QEMU's software processor. It does not mean that the package works on a tester's Windows 11. QA's table keeps the two apart.
+
+**The runs of P4 on the development Mac** (2026-12-04, QEMU 11.1.3's software processor, under `exclusive` and on AC power), at `16126a55`, the last commit of code. A first turn at `5c76bde2` ended at its first step: the new test of an older QEMU looked for KVM in the wrong one of QEMU's options. The start file was right, and the test was corrected:
+
+| What | Result |
+|---|---|
+| `alpha-package`'s host tests | Passed: 26 tests of the library, and 14 that run `start.sh` with the Mac's `sh`, `dash` and `bash` |
+| `xtask`'s host tests | Passed: 825, with 2 ignored |
+| The whole `cargo xtask check` | Passed in 1175 s: 3,501 tests, with 34 ignored |
+| `cargo xtask boot-test` | Passed, 11 of 11 scenarios, in 52 s |
+| `cargo xtask boot-alpha` | Passed in 140 s. The boot on the package's machine took 32.5 s |
+| `cargo xtask package-test` | Passed. The start took 34.6 s, and no port was open at any of 30 looks. The package has 19,640,057 bytes and the SHA-256 `05d84a61cf44c07ac25008cbd86d411ba900b45c5cab59df99c59f3b7961cc38` |
+
+**Controls.** Each is one fault, planted in a clone, and the named host test must fail. All nine were found, at `16126a55`.
+
+| | The fault | The test |
+|---|---|---|
+| C253-8 | An older QEMU is not refused | `an_older_qemu_is_not_started_with_its_software_processor` |
+| C253-9 | `start.cmd`'s lines end as on other systems | `the_windows_file_is_whole` |
+| C253-10 | A command of `for` in `start.cmd` has no caret before its outer quotation marks | `the_windows_file_is_whole` |
+| C253-11 | QEMU is given `zoom-to-fit=on`, with which its window opens too small | `a_start_with_a_window_takes_the_one_qemu_has` |
+| C253-12 | `package.yml` runs a script that its pull requests are not looked at for | `the_package_is_started_for_the_same_files_on_main` |
+| C253-13 | Windows' list of processes gives others than those asked for | `both_lists_are_read_by_the_processes_numbers` |
+| C253-14 | A Mac's window is given the words for the other windows | `a_start_with_a_window_takes_the_one_qemu_has` |
+| C253-15 | Files that cannot be read are called damaged | `files_that_cannot_be_read_are_not_called_damaged` |
+| C253-16 | CI installs another QEMU on Windows than the one `START-HERE.txt` names | `the_qemu_named_for_windows_is_the_one_that_ci_installs` |
+
+**Not verified:**
+- **A person's Windows 10 or 11:** a double-click on `start.cmd`, what Windows asks about a file from the internet, a user without administrator rights, and a path with letters outside ASCII in the person's own folder name. The runner is Windows Server, and its user is an administrator.
+- **What macOS and Windows ask a person,** as `START-HERE.txt` says it since the HCI Architect's reading: macOS's question whether Terminal may access a folder such as Downloads, and what follows from a no; that Windows may show `start.cmd` as "start" and may not start it; and that the file then starts when it is dragged into Command Prompt. This is what the HCI Architect knows of the two systems, and nobody has seen it here.
+- **What a person sees in the window.** The runs measured the window and not the picture, and no picture was taken. The keys were pressed on Windows and not on Linux, and nobody has chosen "Zoom To Fit" on a Mac. QA's list has both (TASKS item 258).
+- **The refusal of an older QEMU** with a real one. The host test has a stand-in. The workflow's Ubuntu job is the first with QEMU 8.2.2.
+- **The end of a start by a signal on Windows.** `package-test` ends it there with everything beneath it, and says that this is not a test of the start file.
+- **`package.yml` as a whole,** which first runs in the batch's pull request.
+
+**Review of P4.** No AI review. The coordinating session reads the diff. No person has reviewed it.
+
+**Performance cost of P4** (ADR-0018 V3): none. Nothing in an image changed.
+
+**P5: what the package says and tests on Linux, and QA's four texts** (2026-12-04). Built on `claude/b17-lane-b-t253-p5`, cut from `land/batch-17` at `15da0a75`: `724e6dc4` KVM's limit and QA's four texts, `fdc54131` the line on a busy or slow computer, `b634d33b` the HCI Architect's sentences for both, and the merges of TASKS item 266, whose words for a late timer that line rests on (`d3ba95fa` with its `8b7198f6`, and `defab302` with its `22d5b072`). The contract is `b17-253p5-contract.md` in the coordination notes.
+
+**Why: `package.yml` ran for the first time, and was red.** Run 47278680600 at `15da0a75`, in the batch's pull request:
+
+| Job | Result |
+|---|---|
+| Linux, QEMU 11.1.3, 144864756230 | Red. The package started under KVM on an Intel processor (family 6, model ADh) and finished, and 83 of 84 checks passed. "remapped I/O APIC" failed |
+| Linux, Ubuntu's QEMU 8.2.2, 144864702778 | Red. The same under KVM on an AMD one (family 19h, model 11h), with 82 of 84. "speculation controls" failed too, since that machine had none of them |
+| macOS, 144864700068 | Red. The kernel refused to go on, because its timer came late. That is TASKS item 266 |
+| Windows, QEMU 11.1.0, 144864771762 | Green. The start took 40.8 s |
+| The same bytes on each host, 144865813769 | Red, because a job that fails gives no hash to compare. By their logs, the Linux, the Ubuntu and the macOS job made the same file, SHA-256 `693b4a85b261700ad639d477cb7e8f0a8db137b2ee8ce475e2bb95dc18695d72`, and Windows another |
+
+- **"remapped I/O APIC" under KVM is a known limit** (ADR-0013's table): with KVM's split interrupt controller, QEMU keeps a pin's route when its entry in the interrupt remapping table is taken away. The check takes one away and then makes it ask for a wrong sender, and the interrupts arrive both times. The boot tests forgive exactly those two lines under KVM (`is_pin_limit`). `package-test` judged the verdict's list of names, and allowed "speculation controls" alone.
+- **`package-test` now allows it under KVM alone,** when the start file said that it used KVM and the lines that this check calls wrong are those two, each once. With another line, a third one or none it stays a failure, and so does every other check beside it. With the software processor it is never allowed.
+- **`start.sh` says under KVM why a check failed,** for exactly two lists of failed checks: "remapped I/O APIC" alone, and "speculation controls" with it. With any other list it says nothing. "speculation controls" alone under KVM is such a list too, by the HCI Architect's word. "remapped I/O APIC" has failed at every start under KVM that a record tells of, so that list would be a new one. `START-HERE.txt` says which FAILED lines are normal with which processor, and asks for a report of any other. The sentences are the HCI Architect's, and a check's name is written as it stands in the record.
+- **QA's second report** (`QA_REPORT_ALPHA_2.md`, at `851d067f`), its four small texts. On a Mac, the click into Terminal's window before Enter. What to do after a no to macOS's question about the folder: move it to the home folder. The closing question now fits a start whose dots stopped, in both start files. The other window must stay open, because the result comes there.
+- **A busy or slow computer** (owner item 471). Where the record of a start that finished has TASKS item 266's words for a timer that came late, both start files say it in one line, in the HCI Architect's words, and that it is no fault. A start that ended early does not say it, because "That is no fault" would mislead there. `package-test` accepts such a start, and fails if the record and the start file do not agree. The boot tests fail on those words.
+
+**The runs on the development Mac** (2026-12-04, QEMU 11.1.3's software processor, under `exclusive` and on AC power), at `defab302`, the last commit of code:
+
+| What | Result |
+|---|---|
+| `alpha-package`'s host tests | Passed: 26 tests of the library, and 16 that run `start.sh` |
+| `xtask`'s host tests | Passed: 828, with 2 ignored |
+| The records of the two red Linux starts, judged by the new code | Both accepted under KVM. With the software processor "remapped I/O APIC" is a failure in both |
+| `cargo xtask package-test` | Passed. The start took 34.7 s, and no port was open at any of 30 looks. The package has 19,645,615 bytes and the SHA-256 `538b6e909b9e6bc7c2b0618e3818f440f4ebbe7c106e7b75a073816386a9d863` |
+| `cargo xtask boot-alpha` | Passed in 139 s |
+
+**The control run on GitHub:** 47283265847 on the branch `ci-control/t253`, at `c3a02494`, which is `defab302` with that branch's own workflow and one script. It was **green**, 06:41:22 to 06:49:09 UTC. The jobs for macOS and Linux have `package.yml`'s steps. One more step started the package again and printed the whole record.
+
+| Job | Result |
+|---|---|
+| macOS 26, Homebrew's QEMU 11.1.3, 144873736571 | `package-test` passed, 41.6 s for the start. Three more starts, 39 to 41 s each, on a machine that was really slow (a load of 34 to 41 over five minutes): in each the timer was late in all four runs and passed by TASKS item 266's rule, no later check failed, and the start file said that the computer was probably busy or slow. All checks but "speculation controls" passed, 83 of 84 |
+| Linux, QEMU 11.1.3, 144873736949 | `package-test` passed: 47.4 s with KVM on an AMD processor (family 19h, model 11h), and 35.1 s with the software processor. 82 of 84 checks passed with KVM, and the start file said of both others that they are known |
+| Linux, Ubuntu's QEMU 8.2.2, 144873736831 | `package-test` passed: 47.7 s with KVM on an AMD processor (family 19h), with the same two checks and the same words. The software processor of that QEMU was refused, with the reason |
+| Windows Server, QEMU 11.1.0, 144873737059 | `package-test` passed, 33.9 s |
+
+Linux, Ubuntu and macOS made the same package there, SHA-256 `51574327ccb06c5edbe2c65fb159646162bb7422314014c0b34e8888e1f964cb`, and Windows another one, which the workflow reports and does not fail for.
+
+**Controls.** Each is one fault, planted in a clone, and the named host test must fail. All ten were found, at `defab302`.
+
+| | The fault | The test |
+|---|---|---|
+| C253-17 | "remapped I/O APIC" may fail with any processor | `under_kvm_one_check_more_may_fail_and_only_by_its_two_lines` |
+| C253-18 | Its first wrong line may be any | the same |
+| C253-19 | More wrong lines may stand before the two | the same |
+| C253-20 | `start.sh` explains it beside another failed check too | `a_result_is_called_normal_only_where_it_is` |
+| C253-21 | `start.sh` explains it with the software processor too | the same |
+| C253-22 | `start.sh` knows both checks only in the wrong order | the same |
+| C253-23 | The closing question leaves out the start whose dots stopped | `a_start_that_ended_early_is_not_called_finished` |
+| C253-24 | The start file says that the computer was busy or slow where the record does not, and is silent where it does | `a_busy_or_slow_computer_is_told_of` |
+| C253-25 | A late timer lets every other wrong line through `package-test` | `a_late_timer_alone_is_let_through` |
+| C253-26 | `package-test` fails for a late timer | the same |
+
+**Not verified:**
+- **A start under KVM with "remapped I/O APIC" alone failed,** as the Intel processor of the red run had it. Both Linux jobs of the control run had AMD ones, where "speculation controls" fails too. The words for that start have a host test, and the new code judged that start's record. The development Mac has no KVM.
+- **Two more checks can fail under KVM on a shared machine,** and `package-test` does not allow them, as ruled: a tiny step back of the processors' time counters, and an uneven share between two threads. The boot tests forgive both within bounds. If one of them makes the job red, that is why.
+- **`start.cmd` with a late timer in the record.** `start.sh` said its line in the control run's three starts. Nothing has run that part of `start.cmd` with the words in the record.
+- **How often a slow Mac's timer is late or worse.** The three starts were on one machine, within three minutes.
+- **What a person does** after a no to macOS's question, and after the click.
+
+**Review of P5.** No AI review. The coordinating session reads the diff. No person has reviewed it.
+
+**Performance cost of P5** (ADR-0018 V3): none by this step. It changes nothing in an image. TASKS item 266, which is merged in, does, and its cost is that item's to record.
 
 ### 239. U2: the display capability and the device object, and 242 with it: every processor stopped at every panic (ADR-0021 G1 to G3; ADR-0005 Amendment 12; owner items 446 and 450)
 
@@ -12669,7 +12945,7 @@ Built by lane A on `claude/b16-lane-a-t240` on 2026-12-03, on TASKS item 239's t
 - **A screen larger than 1920 by 1200** is not proven: the proof says so and passes, and the alpha says "not tested".
 - **The alpha's "worked" rests on the kernel's own reading of the display's memory,** on any machine but the one xtask boots. No camera looks at the panel.
 - **Owed with the first real machine: what the proof's reading costs.** It reads the whole display three times in every boot: two CRCs, around the launch without the display, and the comparison. QEMU's figures say nothing about a real machine, where that memory is uncached and slow to read. It has no budget today, and the proof may then have to read less.
-- **`cargo xtask package` (TASKS item 253) still builds the normal kernel.** The tester's package needs the alpha's. `alpha_config` has one caller, and a gate holds it to that. So item 253's next step takes the kernel from `alpha.rs`, and the gate on the marker must allow it there. That is lane B's.
+- **`cargo xtask package` (TASKS item 253) still built the normal kernel** when this was written. The tester's package needs the alpha's, and takes it from `alpha.rs` since item 253's step P3, so `alpha_config` still has one caller.
 - **QEMU's software processor only.** The KVM side is CI's, and nothing has run on hardware.
 
 | Field | |
@@ -12681,3 +12957,111 @@ Built by lane A on `claude/b16-lane-a-t240` on 2026-12-03, on TASKS item 239's t
 | Security invariants | `THREAT_MODEL_SYSCALLS.md`, S13 to S15 |
 | Performance constraints | None set. The times to draw and to copy are trends (CL65) |
 | Acceptance | The proof passes in the kernel boot, the alpha's boot shows the picture from outside, every control fails what it must, the gates pass. All of it holds under QEMU's software processor. The KVM side is accepted when CI's jobs on real processors pass |
+
+### 255. The alpha's screens, and the network card's proof in the verdict (ADR-0013 Amendment 4; owner items 456, 460 and 464)
+
+Built by lane A on `claude/b17-lane-a-t255` on 2026-12-03, on TASKS item 240's tip (`acb615d5`). The contract is sections 5 and 6 of `t253-contract.md` in the coordination notes (its steps P5 and P6), with the coordinating session's rulings there; `t255-split.md` says which lane owns which file. An AI reviewer independent of the author read the draft (`REVIEW_T255_2026-12-03.md`), and a second one the change for item 464 (the same record). **No person has reviewed it.** It is on TASKS item 225's list.
+
+**What it does.** A person who starts the alpha sees two pages in plain words instead of the boot log. The first says what it is, what it must not be trusted with and how to leave, with a dot or an X for each check under it. The last says what ran, what failed and why, and stays. Everything that the log says today is still on the serial port, line for line, and so in the launcher's file. Every other build shows what it showed.
+
+**How it is built.**
+- **The log is drawn as ever, into memory** (`framekernel/src/alpha.rs`): 4,096,000 bytes of the alpha's kernel alone, in its image and not allocated. So the console's checks run as in every build.
+- **The kernel's own lines are never seen, not even for a moment.** The hidden log is there from the kernel's first line, which is more than the contract asked. The loader's own lines stay on the screen until page 1 is drawn over them: 224 ms in one boot under QEMU's software processor, timed on the serial port from the loader's first line to the kernel's framebuffer line, just before the page is drawn. 128 ms of it are the loader's.
+- **The pages are text first** (`alpha_page.rs`), pure and tested on the host against `docs/design/ALPHA_SCREENS.md`. Their counts, marks and rows come from the boot's own tally and from what its disk, network card and picture came to.
+- **A dot or an X appears as `Tally::record` is called.** The checks are recorded in exactly the order of their table, so a page with a given number of marks has one right form.
+- **A failure is never hidden.** A panic, an exception that ends the boot, a refused boot and every other end before the last page copy the log to the screen, once, without a lock or an allocation, after the report is on the serial port. Eight places do it, and a control takes it out of each.
+- **The limits are one file** (`framekernel/src/alpha_limits.txt`). Each sentence names the rows of the requirements matrix it rests on, with the state each had. `cargo xtask limits-gate`, part of `check`, fails when one of those states changes. It also holds the pages' words, as the kernel's tests read them, to the document.
+- **The network card's proof returns worked, failed or nothing to test,** and has a row in the verdict. The table has 84 (item 460).
+- **A transmit ring that never filled is "not shown on this machine"** and the result holds (item 464). `txproof.rs` judges, and xtask forgives nothing of this proof under KVM any more.
+
+**Evidence from outside** (`cargo xtask boot-alpha`, four boots): xtask takes QEMU's own picture of the screen twice while the checks run, once with the program's picture and once at the end. Each page must be the one the kernel writes for exactly the checks the log has by then, to the cell; each mark is compared with the verdict. A second boot is a processor the kernel refuses, whose log must be on the screen. Two more are the panic boot's, with the alpha's flag: a panic on one of 4 processors while a program draws, and a report that fails in its turn.
+
+**What the independent review found** and what was done: `REVIEW_T255_2026-12-03.md`. Four of its seven findings were gaps in the author's code or its tests, and are repaired.
+
+**What the quick gates found:** the kernel's tests compiled the screens' document in, which the merge rule's gate (TASKS item 229) refuses. The pages are files beside the tests now, and the gate holds them to the document.
+
+**What it costs.** (Trends, which judge nothing, ADR-0018.)
+- **The paths the kernel already ran, in every other build:** by `llvm-objdump` of the release kernels, `6cce6430` (the network card's answers, this task's first commit) against `149da2b4`, with addresses masked. Of the 2,333 functions that both have, 2,329 are the same instruction for instruction: the scheduler's, the system calls', the exceptions', the console's and the panic's are among them. The other four are the network card's (`virtionet::prove`, `proves`, `net_thread` and `tx_sleep_for_completion`), and the two that only `149da2b4` has are its as well.
+- **What does differ in those builds:** the order in which the linker lays out text constants, and the addresses that follow from it. So the image is not the same byte for byte, which the contract asked, and the coordinating session has accepted that. Comparing `149da2b4`'s change of the console alone, all 2,333 functions were the same and the files the same length.
+- **The image:** the alpha's `KERNEL.ONBF` is 32,776 bytes larger than the normal kernel's at the same revision (2,581,992 against 2,549,216). The hidden log's 4,096,000 bytes are memory that the loader clears, and take nothing of the file.
+- **The gates:** `boot-matrix` has three boots more, of 4.5, 25.8 and 44.8 seconds. `boot-alpha` had one boot and has four.
+
+**Gates** at `149da2b4`, in one turn on 2026-12-03, 16:34 to 17:40 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0, the tree clean), each at its first run:
+- `cargo xtask check` passed: 3,422 tests, none failed, 34 ignored.
+- `cargo xtask boot-test` passed (11 of 11 scenarios). The kernel boot has 83 of 84 proofs; the one that fails is QEMU's known speculation controls.
+- `cargo xtask boot-matrix` passed: 253 boots, `boot-alpha`'s four and the panic boots among them. Of its 47 kernel boots that give all 84 proofs' verdicts, 44 fail only those controls, two (with 65 and 67 processors) also scheduler fairness, forgiven by name (ADR-0013), and one has no storage. The other three have devices taken from them on purpose. In the one without randomness the network card's proof fails, as it did before, and the verdict now says so.
+- **The transmit ring** filled at the first of at most three tries in all 47 boots that had a network, and no wait ran out. That is under the software processor only.
+- The records came after it, and no code changed.
+
+**Controls** C255-1 to C255-32: ADR-0013's table. All 32 did what they must, with the code of `149da2b4`. Two things about them are told there:
+- **C255-31 had to be made again.** Its first plant held back a descriptor that the later frames never use, so the boot passed and showed nothing.
+- **Three had shown nothing in the first run,** through mistakes in the author's control boots and not in the kernel: C255-12 and C255-13 did not judge the screen, and C255-14 had one of its two panics.
+
+**Limits.**
+- **Whether the ring fills under KVM is not known.** The pause before each try is meant to make it so. It is only seen in CI, whose real processors say it in the kernel's line, and nothing is claimed before.
+- **A hang leaves page 1 with its dots.** Nothing on the screen says after how long a start is stuck (the tester's page, TASKS item 257).
+- **One case leaves page 1 with no X for it:** a report that fails in its turn on a processor that has no number yet. The serial port has what it had said.
+- **A screen above 1280 by 800 pixels or below 640 by 400** shows the log, as every other build does. QEMU's own size, which the launcher has, is 1280 by 800.
+- **A machine with an NVMe disk and no virtio network card fails "IOMMU proofs through NVMe",** as the controls without a card showed (C255-26 and C255-27). That proof asks for the network card's two interrupt entries as well as the disk's three. It was so before this task, the launcher's machine always has the card, and nothing was changed here. It is not what ADR-0013's R6 says of a machine with nothing to test.
+- **English only:** Telugu and Hindi need §51's text engine and fonts we may ship.
+- **Of item 460's two conditions one is open:** the tester's page says that another network fails this check (TASKS item 257). The other was met on 2026-12-04: a real start with the launcher that cuts the guest off showed that all five results hold (TASKS item 253, step P3).
+- **The package has this build's kernel** since item 253's step P3.
+- **QEMU's software processor only.** The KVM side is CI's, and nothing has run on hardware.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 255 (steps P5 and P6 of `t253-contract.md`) |
+| Objective | The alpha's two pages in plain words, with the whole log kept and no failure hidden; and the network card's proof in the verdict |
+| Source ownership | `framekernel/src/{alpha,alpha_page,txproof}.rs`, `alpha_limits.txt`, and the lines `virtionet.rs`, `console.rs`, `kernel.rs`, `last_report.rs`, `frame_proof.rs` and `bootproof.rs` gain; `developer-tools/xtask/src/{alpha,limits,second_monitor}.rs` and the alpha's part of `panic_boot.rs` |
+| Architecture contract | ADR-0013 with Amendment 4 (items 460 and 464); `docs/design/ALPHA_SCREENS.md` (item 259) |
+| Security invariants | No new `unsafe`. While a process has the display, no page is drawn on it. A report goes to the serial port first, and the copy of the log to the screen takes no lock and allocates nothing |
+| Performance constraints | None set |
+| Acceptance | `boot-alpha` reads both pages back, every control does what it must, the gates pass, and every other build's kernel is what it was but for the network card's lines. All of it under QEMU's software processor. The KVM side is accepted when CI's jobs on real processors pass |
+
+### 266. A timer whose rate is right and whose interrupts come late (ADR-0013; decision item 471; CLAUDE.md §68, §72)
+
+Built by lane A on `claude/b17-lane-a-t266` on 2026-12-04, on `15da0a75` (batch 17). It is there for the alpha: the package did not start on GitHub's macOS runner. The contract is `t266-contract.md` in the coordination notes, with the conditions that the Founder session put on item 471. One AI reviewer independent of the author read the rule (`REVIEW_T266_2026-12-04.md`). **No person has reviewed it.** It is for TASKS item 225's list.
+
+**What went wrong.** QEMU's software processor on that runner gave the kernel's timer proof its 50 interrupts in 802 to 980 ms instead of 500, about one every 17 ms, and the kernel refused the boot with `APIC timer is wrong`. The timer's count, read against the TSC, said in all five runs that the rate was right, within 0.3 % of nominal. That a slow or busy host gives the guest its interrupts late is the reading that fits. Nothing here proves it.
+
+**What it does.** Only where the processor's own bit says that a hypervisor runs it, a run whose rate is right and whose interrupts all came within its two seconds, but late, is measured again. If the last of the four runs is such a run, the check passes with a line of its own: the rate is right, and the interrupts come late under a hypervisor. In every other case nothing changed. The rule, its reasons, what relies on the tick coming on time and what the rule costs are ADR-0013's note ("Under a hypervisor, a right rate whose interrupts come late").
+
+**How it is built.**
+- **The rule is pure and tested on the host** (`framekernel/frame/src/apic.rs`): `judge_ticks` says whether a run is late, `hosted_verdict` judges it, and `after_run` says what follows and which line is printed. One test goes through every sequence of four runs of nine kinds at four rates, as the kernel was before and as it is. Without a hypervisor nothing differs, and under one no boot passes for the rule without its words.
+- **Our own boots are as strict as they were.** The words `late under a hypervisor` are a failure in `cargo xtask`'s list, for the software processor and for KVM. `package-test` alone takes them out (TASKS item 253, step P5).
+- **The last page says what "remapped I/O APIC" is about** (`framekernel/src/alpha_page.rs`; the words are TASKS item 259's, `docs/design/ALPHA_SCREENS.md`). That check fails at every start under KVM, and the page gave a tester only its name. If the speculation controls failed too, their text is the short one there. The document's "did not do all that it must" became "did not show": the check also fails when a signal sent before the block is taken more than 5 ms late, and the filter did its part then. `limits-gate` holds the kernel to this block too.
+
+**It works where it was needed.** Lane B's control run 47283265847 started the package four times on the same kind of GitHub runner at `22d5b072`, and each start passed. Three of them printed their records: all four timer runs late, the last one passed, and 83 of 84 checks. The figures and the margin seen are in ADR-0013's note. What changed since `22d5b072` changes no line and no verdict of the timer. One runner on one day: it is no rate.
+
+**What the later checks do with ticks that late** (read in the code; nothing was changed for it):
+- **Late ticks alone refuse none of them.** At 17 ms a tick the preemption proof takes about 255 ms for its 15 switches, of 500 allowed, and about 0.9 s for its 50 ticks, of 10 s.
+- **"Wait timing" may be reported as failed there, though it was not.** Its wait of 50 ms must return within 80 and sleeps five ticks, which is 85 ms at 17 ms a tick. It is run again, up to eight times in all, when three ticks or more were lost. In the three printed starts it passed in its first, seventh and second run. It stops no boot. A tester would see one more failed check.
+- **"Remapped I/O APIC" may be reported as failed,** if an interrupt sent before the block is taken more than 5 ms late. It passed in all three.
+- **If such a host also gave a halted processor its wake-ups about 17 ms late,** two proofs could refuse the boot: wait queues (1,000 round trips in 5 s) and IPC (1,000 in 20 s). Both passed in all three.
+- By item 471's condition (e), no check's bounds are loosened for that computer.
+
+**What was run,** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), on 2026-12-04. By the contract there was no whole `check` and no `boot-matrix`: those are the batch's.
+- At `bf98581f`, 06:55 to 07:06 UTC, the tree clean: `cargo xtask boot-test` passed (11 of 11 scenarios, the timer's check in its first run in every boot). A `kernel boot` with ten busy loops on the Mac passed, with the timer's 50 interrupts in 501 ms. One Kani harness of each crate with proofs passed, its controls caught: `mapping::proofs::allow_from_every_bits` and `frames::proofs::free_takes_back_only_what_was_handed_out_one_word`.
+- At `4be41db6`, 07:08 to 07:13 UTC: `cargo xtask boot-alpha` passed (four boots).
+- **Those boots stand for the tip.** What came after `bf98581f` is comments and records. The release kernel built at `4be41db6` is the one built at `bf98581f`, byte for byte (SHA-256 `e5948f85…`).
+- The host tests of `origin-frame`, `framekernel` and `xtask` passed at `4be41db6`: 426, 692 and 826 tests, none failed.
+
+**Controls** C266-1 to C266-31: ADR-0013's table.
+
+**Limits.**
+- **A host about a quarter slower than the slowest run seen is still refused,** since a run of the proof may take 2 s.
+- **A real fault that delays the interrupts and leaves the count right passes under a hypervisor,** with only its words in the log.
+- **Two console boots are judged by the screen alone** and could miss the words (the note's stated limit).
+- **On a machine without a hypervisor nothing has run.** That the rule is off there is shown by a control that takes the bit away, and by the host tests.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 266 |
+| Objective | The alpha starts where a host gives the guest its timer's interrupts late, and no check of ours is weaker for it |
+| Source ownership | `framekernel/frame/src/{apic,timer}.rs`, the timer's proof; `framekernel/src/alpha_page.rs` with its tests and `remapped.txt`; `developer-tools/xtask/src/limits.rs`, and in `main.rs` the failure's words and their message |
+| Architecture contract | ADR-0013's table and "Timing proofs that judge the kernel"; decision item 471; `docs/design/ALPHA_SCREENS.md` |
+| Relevant specifications | The Intel SDM and AMD's manual on CPUID leaf 1, ECX bit 31, as `cpuident.rs` already cites them. None new |
+| Security invariants | No new `unsafe`. No check's bounds changed. The clock does not count ticks |
+| Performance constraints | None set. Nothing on a path that runs after the boot's proofs changed |
+| Required tests | The host tests above, the controls, one kernel boot under load |
+| Acceptance | The rule's clauses each have a control that fails without it; our boots fail on its words; the gates pass |

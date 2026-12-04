@@ -1,8 +1,8 @@
-# Research ledger: the AML interpreter against ACPICA's `acpiexec` (TASKS item 162)
+# Research ledger: the AML interpreter against ACPICA's `acpiexec` (TASKS items 162 and 216)
 
 | | |
 |---|---|
-| Date | Started 2026-11-29 (UTC) with the item's contract; the control runs' findings ruled 2026-11-30, and the fourth run passed the same day. |
+| Date | Started 2026-11-29 (UTC) with the item's contract; the control runs' findings ruled 2026-11-30, and the fourth run passed the same day. QEMU's own tables were added on 2026-12-03 (TASKS item 216, §6). |
 | For | TASKS item 162 (owner item 378; ADR-0019, row A19-A3): ACPICA's `acpiexec` as a test oracle for `origin-aml`. The comparison is `cargo xtask aml-oracle compare` (`developer-tools/xtask/src/aml_oracle.rs`), run by CI's job `aml-oracle`. |
 | Requires | CLAUDE.md §3 and §4 (approved external test tooling), §16; owner item 378 ("a disagreement is resolved from ACPI 6.6, never by matching ACPICA"); the coordinating session's rulings of 2026-11-29 (Q1 to Q10) and 2026-11-30 (F1 to F3 and Q-A to Q-C on the first control run; F1 to F12, P1 to P4, Q-D and Q-E on the second; F13 and Timer on the third) |
 | Oracle | ACPICA release **20260930**, `acpica-unix-20260930.tar.gz` (1,533,616 bytes; SHA-256 `aa18901b92e30749be0edc3081c8d550c61fce4fa37546fc6a65d367a4ae71a5`, GitHub's published digest, which `ci.yml` pins). It was the newest release on 2026-11-29 and again on 2026-11-30. It is built and run on CI's runners only, and never distributed; its licence is the unix archive's BSD-3-Clause or GPL-2.0. |
@@ -39,7 +39,17 @@
   - **What `compare` read:** all 23 blocks, and every load agrees. Of the names, 310 of 311 agree. Of the evaluations, 206 of 222 compared agree.
   - **Left out:** 11 evaluations, 5 for regions, 3 for tables, 2 for BreakPoints and 1 for `Timer`.
   - **What it found:** the one name and 16 evaluations that differ, each listed, with both results as ruled. Nothing new.
-
+- **TASKS item 216's first control run,** 2026-12-03: run `47008753271`, on `ci-control/t216` at `7c287ef6845b1c1cdd4d7ef308c2319416f8d310`, with QEMU's own tables as two blocks more (§6). It failed at the comparison, after 7 minutes.
+  - **The 23 blocks** were as in the fourth run.
+  - **QEMU's two were not read:** `acpiexec` refused each block's batch of commands, as "The length of command line (4009) exceeded maximum (1023)", and 4,609 for the large one. `compare` failed on both, as it does on any output it cannot read.
+  - **What changed:** a block's names are given in as many runs of `acpiexec` as they need, each from the block as it loads, on both sides.
+- **Its second control run,** 2026-12-03: run `47013363543`, on `ci-control/t216` at `ff149cbb40fd1f00a0225bf095bff5b9c7c80982`. It failed at the comparison, after 7.5 minutes, with one finding (§6).
+  - **What `compare` read:** all 25 blocks, and every load agrees. Of the names, 33,076 of 33,077 agree. Of the evaluations, 476 of 498 compared agree; 16 of the others are the listed ones, and 6 are new.
+  - **The 6:** three objects on each of QEMU's blocks, which `acpiexec`'s debugger cannot show. Neither interpreter is wrong, and they are left out since, from a list that fails closed (§5).
+  - **The same commands on `acpiexec`'s standard input,** in one process and one state, gave the same evaluations as the batches: one state and fresh states gave no different evaluation on either block. So the batches stay.
+- **Its third control run,** 2026-12-03: run `47021737241`, on `ci-control/t216` at `b9d3751bb23c96ca8b21783148d28b83e2762158`. It passed, in 9.5 minutes.
+  - **What `compare` read:** all 25 blocks, and every load agrees. Of the names, 33,076 of 33,077 agree. Of 492 evaluations compared, 476 agree, and the 16 others are the listed ones, with both results as ruled.
+  - **Left out:** 81 evaluations. 69 touched a region, 3 asked for a table, 2 reached a BreakPoint, 1 read the clock, and 6 gave an object that `acpiexec`'s debugger cannot show (§5). The values of those 6 are not compared.
 ## 3. The findings
 
 Each entry of `LISTED` pins both results exactly, as `compare` prints them.
@@ -180,5 +190,45 @@ Each entry of `LISTED` pins both results exactly, as `compare` prints them.
 - **What a check evaluates itself:** only the names a `semantics.rs` check reads through its helpers, with no arguments, are recorded and compared. Its own calls with arguments, such as `F0` with 5, 15 and 25, are not.
 - **The blocks:** the oracle's own four, and the cases of `origin-aml`'s `semantics.rs`.
   - **Not `random.rs`'s:** they need `origin-aml`'s private modules (TASKS item 201).
-  - **Not QEMU's tables:** a second step of their own (ruling Q1 (b)).
+  - **QEMU's tables** are blocks too since TASKS item 216, with limits of their own (§6).
+- **An object longer than `acpiexec`'s debugger can show.** The values of three objects on each of QEMU's two blocks are not compared; only their number of elements is: `\_SB_.PCI0.PRTP`, `\_SB_.PCI0.PRTA` and `\_SB_.PCI0._PRT`, the PCI interrupt routing of QEMU 11.1.3 (the ruling of 2026-12-03).
+  - **Why:** the debugger's buffer holds 0x4000 bytes (16,384), and each of these objects needs 0x4418 (17,432). `acpiexec` prints that, and gives no value.
+  - **Neither interpreter is wrong,** and no sentence of ACPI 6.6 decides it. ACPICA's interpreter makes the object and reports nothing of it.
+  - **The number of elements:** `acpiexec`'s namespace gives 0x80 for `PRTP` and for `PRTA`, and ORIGINS' values have 128. `compare` checks both. It gives none for `_PRT`, a method, which returns one of the two, so nothing of what `_PRT` gives is compared but that it gives an object.
+  - **It fails closed:** an evaluation is left out only if the oracle's `TOO_LONG` list names it, `acpiexec` printed its two lines for that object, and ORIGINS gave a value. Any other is a disagreement, and an entry that is not left out for this fails the comparison.
 - **The parser** knows only the forms the control runs showed. Any other form fails the job, or is kept as printed and shown as a disagreement. It is never guessed.
+
+## 6. QEMU's own tables (TASKS item 216)
+
+**What they are.** The ACPI tables QEMU 11.1.3 makes for two of `boot-test`'s machines, with the firmware those boots use. `cargo xtask aml-oracle qemu` boots each machine until the kernel has printed the RSDP's address, stops it, and reads each table out of its memory through QEMU's monitor, one `pmemsave` a table.
+
+- **Where they are found:** as ACPI 6.6 §5.2 has an operating system find them. From the RSDP (§5.2.5.3) to the XSDT, to each table it lists, and from the FADT to the DSDT. Each table's signature, length and checksum are checked, and one that fails refuses the run.
+- **What a block is:** the DSDT, then each SSDT in the XSDT's order (§5.2.11). Neither machine has an SSDT, and the job refuses a block that has one until it can load one into `acpiexec`.
+- **Where they stay:** under `target/`, on the machine that read them. No table is committed or uploaded. The log holds each table's signature, length and SHA-256.
+
+| | `qemu-two` | `qemu-listed` |
+|---|---|---|
+| The machine | `boot-test`'s own, two processors | the discovery machine, whose MADT lists 4,096 |
+| DSDT | 8,557 bytes, SHA-256 `e0f6c206a5b4d00db6ed3113cbbf1f4a605aa4467981949ddda9a3a2ba033c49` | 496,594 bytes, SHA-256 `ffdb76a0444ee19315d10e9280cbf199240c5c087a255c9429aa93ea42f42b51` |
+| The load | agrees | agrees |
+| Names made | 260, and all agree | 32,506, and all agree |
+| Evaluations | 157 | 183 |
+| … compared, and agree | 125 | 145 |
+| … left out, as they touched a region | 29 | 35 |
+| … values not compared, as `acpiexec`'s debugger cannot show the object (§5) | 3 | 3 |
+| … left out for a table or a BreakPoint | 0 | 0 |
+| Methods not evaluated, as they take arguments | 32 | 44 |
+| Processors' names not evaluated | 0 | 28,114 |
+
+Both DSDTs had these digests on the CI runner and on the development Mac. A disagreement is of one version of QEMU: another version's tables are other blocks.
+
+**The limits.** The comparison does not cover every object of these tables.
+
+- **The evaluations left out for a region** are 29 and 35: every method that reads or writes a hardware register ORIGINS' host refuses.
+  - They are the interrupt links' `_STA`, `_CRS` and `_DIS` (24 on each), each evaluated processor's `_STA` (2 and 8), `\_SB_.CPUS.CSCN`, `\_SB_.HPET._STA` and `\_GPE._E02`.
+  - What `acpiexec`'s emulation of a region answers is not ORIGINS' to match (ruling Q4).
+  - On these two blocks neither interpreter makes such an evaluation before the others, so none can leave a name in one state there and in another here.
+- **Methods that take arguments** are not evaluated: none is invented for them (ruling Q4).
+- **The processors:** QEMU makes one object for each processor the MADT lists, of two patterns. The first 255 are `Processor` objects, and the others are `Device` objects. The first four of each form have their names evaluated, which is the two there are on the small machine. Every processor's names are in the namespace's comparison.
+- **The evaluations' order:** by path, in 4 and 5 runs of `acpiexec`, each from the block as it loads on both sides. So no evaluation sees what one of another run stored.
+- **QEMU's tables only.** They say nothing of a real machine's firmware.
