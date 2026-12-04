@@ -1193,6 +1193,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 233. **The facts for the authorship statement (item 443). Numbered by the coordinating session on 2026-12-01; the CTO session. Published by pull request 110 (item 444).**
 
 234. **`.github/FUNDING.yml` (item 443, part 4). Numbered by the coordinating session on 2026-12-01; held until the owner says GitHub has approved the Sponsors listing.**
+    - **Released on 2026-12-04:** the owner showed the Founder session GitHub's page, and GitHub's API says that the listing is public. The file is pull request 128, merged on 2026-12-04 on the owner's word before its last 8 checks had ended (item 467). The repository's "Sponsorships" setting, which the button needs too, was switched on the same day with the owner's word (item 466).
 
 235. **The graphics path's ADR, for the first pixels (CLAUDE.md §18, §50–§52; the Founder session's direction after TASKS item 230). Numbered by the coordinating session on 2026-12-02; lane A.**
     - **What:** which process holds the display and how a ring-3 program reaches the framebuffer; whether one program holding the display is the compositor's first form or a proof before it (exit test M8-3); where the renderer starts, with no second copy (§7).
@@ -1258,6 +1259,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What it found:** a console a tester can type into is not a small task, so the plan names a smaller true promise. No promise needs the signed program. Which key the download is signed with needs a decision before it is published.
     - **The tasks it names:** items 253 and 255 to 257, which go first, beside the first frame (items 239, 242 and 240). Nothing was built or booted for the page.
     - **Not on the page, since it is not for a tester:** if "diagnostic console" becomes "diagnostic report", the Sponsors text changes too. The wording is the owner's. The Founder session takes it to the owner with the key (item 268) and the word to publish, once the package exists and that session has started it.
+    - **The wording is settled (item 466, 2026-12-04):** the profile now says "diagnostic report" and "storage and network checks that the kernel runs at every boot". The alpha's screens and the tester's page (item 257) keep the same two words, "report" and "checks". The key and the word to publish still go to the owner with the package.
 
 253. **The alpha's package: one file to download, one command or double-click to start (`docs/ALPHA_PLAN.md`; item 455). Numbered by the coordinating session on 2026-12-03; lane B, with TASKS item 255.**
     - **What:** one file that a person can download, and one command or double-click that starts it in QEMU on macOS, Linux and Windows. It is the same, byte for byte, from a Linux and a macOS build, and holds its checksums, the release identity, our licences and every other notice it owes.
@@ -1438,11 +1440,44 @@ One row for each backlog item whose work is finished, added by whoever lands the
 | 175 | completed | PR 90 |
 | 177 | completed | PR 90 |
 | 183 | completed | PR 90 |
+| 191 | completed | PR 101 |
 | 194 | completed | PR 90 |
 | 196 | completed | PR 90 |
 | 197 | completed | PR 90 |
+| 202 | completed | PR 101 |
 | 203 | completed | PR 90 |
+| 204 | completed | PR 101 |
 | 207 | completed | PR 90 |
+| 208 | completed | PR 101 |
+| 209 | completed | PR 101 |
+| 211 | completed | PR 122 |
+| 212 | completed | PR 126 |
+| 213 | completed | PR 101 |
+| 218 | completed | PR 103 |
+| 219 | completed | PR 103 |
+| 220 | completed | PR 115 |
+| 221 | completed | PR 103 |
+| 222 | completed | PR 126 |
+| 223 | completed | PR 105 |
+| 224 | completed | PR 123 |
+| 225 | completed | PR 108 |
+| 226 | completed | PR 113 |
+| 227 | completed | PR 109 |
+| 228 | completed | PR 106 |
+| 230 | completed | PR 111 |
+| 232 | completed | PR 107 |
+| 233 | completed | PR 110 |
+| 234 | completed | PR 128 |
+| 235 | completed | PR 114 |
+| 236 | completed | PR 119 |
+| 237 | completed | PR 115 |
+| 239 | completed | PR 126 |
+| 240 | completed | PR 126 |
+| 242 | completed | PR 126 |
+| 249 | completed | PR 126 |
+| 251 | completed | PR 126 |
+| 252 | completed | PRs 122 and 123 |
+| 256 | completed | PR 126 |
 
 ## Task contracts (CLAUDE.md §78; decision item 122)
 
