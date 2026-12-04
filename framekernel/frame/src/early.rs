@@ -65,15 +65,30 @@ static RELOCATION_PROBE: &[u8; 8] = &RELOCATION_TARGET;
 
 /// An image whose signature the boot loader verified, as the loader describes it, its shape
 /// checked (ADR-0002 Amendment 8, F4). The memory of the image and of its page hashes is never
-/// handed out.
+/// handed out. Only this module makes one, so one that a caller holds names an image of the loader's
+/// ([`crate::sealed`] maps its pages into ring 3).
 #[derive(Clone, Copy, Debug)]
 pub struct VerifiedImage {
+    entry: &'static CitRoot,
+    pages: &'static [u8],
+    page_hashes: &'static [[u8; 32]],
+}
+
+impl VerifiedImage {
     /// The loader's entry.
-    pub entry: &'static CitRoot,
+    pub const fn entry(&self) -> &'static CitRoot {
+        self.entry
+    }
+
     /// The image's pages, whole: the file, and zeros from its end to its last page's end.
-    pub pages: &'static [u8],
+    pub const fn pages(&self) -> &'static [u8] {
+        self.pages
+    }
+
     /// The hash of each of the image's pages, in page order.
-    pub page_hashes: &'static [[u8; 32]],
+    pub const fn page_hashes(&self) -> &'static [[u8; 32]] {
+        self.page_hashes
+    }
 }
 
 /// What the loader says of the images it verified, in its order: an entry is refused if its shape

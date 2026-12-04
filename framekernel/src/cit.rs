@@ -20,11 +20,11 @@ use origin_boot_info::{CitArrayError, CitRoot, CitRootError, MAX_CIT_ROOTS};
 #[cfg(target_os = "none")]
 use core::fmt::Write;
 #[cfg(target_os = "none")]
-use origin_frame::addr::PhysAddr;
-#[cfg(target_os = "none")]
 use origin_frame::early::{BootData, VerifiedImage};
 #[cfg(target_os = "none")]
 use origin_frame::once::SetOnce;
+#[cfg(target_os = "none")]
+use origin_frame::sealed::{NotSealed, SealedImage};
 
 /// One image of the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +51,8 @@ pub enum Refusal {
     /// The kernel does not keep the image's pages or those of its hashes, so anything may be in
     /// them.
     NotKept,
+    /// The kernel keeps no more lists of checked pages.
+    TooMany,
 }
 
 impl fmt::Display for Refusal {
@@ -60,6 +62,7 @@ impl fmt::Display for Refusal {
             Self::Root => f.write_str("its root is not that of its page hashes"),
             Self::Page(at) => write!(f, "page {at} is not what its hash says"),
             Self::NotKept => f.write_str("its memory was not kept"),
+            Self::TooMany => f.write_str("there are too many"),
         }
     }
 }
@@ -119,14 +122,15 @@ impl Listed {
         if onbf_merkle::root_of_leaves(entry.image_len, page_hashes) != Ok(entry.root) {
             return Err(Refusal::Root);
         }
-        for at in [0, page_hashes.len().saturating_sub(1)] {
-            let page = pages.chunks(onbf_merkle::BLOCK_SIZE).nth(at);
-            let at_u64 = at as u64;
-            let right = page
-                .zip(page_hashes.get(at))
-                .is_some_and(|(page, hash)| onbf_merkle::leaf_hash(at_u64, page) == *hash);
+        for at in [0, entry.page_hash_count.saturating_sub(1)] {
+            let right = u32::try_from(at).is_ok_and(|number| {
+                pages
+                    .chunks(onbf_merkle::BLOCK_SIZE)
+                    .nth(number as usize)
+                    .is_some_and(|page| page_is_right(page_hashes, number, page))
+            });
             if !right {
-                return Err(Refusal::Page(at_u64));
+                return Err(Refusal::Page(at));
             }
         }
         Ok(Self {
@@ -136,6 +140,25 @@ impl Listed {
             page_hashes,
         })
     }
+}
+
+/// Whether `page` is what `page_hashes` says page number `at` is: the one comparison of a page with
+/// its hash, here for an image's ends and in `sealed` for each page that is touched.
+pub fn page_is_right(page_hashes: &[[u8; 32]], at: u32, page: &[u8]) -> bool {
+    page_hashes
+        .get(at as usize)
+        .is_some_and(|hash| onbf_merkle::leaf_hash(u64::from(at), page) == *hash)
+}
+
+/// The run of pages that may be mapped executable of the image with the root `root`, as the first
+/// and how many: `None` if it is not among `images`. This is what a map asks the table (ADR-0005 K6).
+pub fn executable<'a>(
+    mut images: impl Iterator<Item = &'a Listed>,
+    root: &[u8; 32],
+) -> Option<(u64, u64)> {
+    images
+        .find(|listed| listed.root == *root)
+        .map(|listed| listed.execute)
 }
 
 const PAGE: u64 = onbf_merkle::BLOCK_SIZE as u64;
@@ -157,12 +180,20 @@ impl fmt::Display for Listed {
     }
 }
 
+/// An image of the table, with its memory.
+#[cfg(target_os = "none")]
+#[derive(Debug)]
+struct Image {
+    listed: Listed,
+    memory: SealedImage,
+}
+
 /// The table.
 #[cfg(target_os = "none")]
 #[derive(Debug)]
 pub struct Cit {
     /// What became of each of the loader's entries, in its order; or why there are none.
-    images: Result<[Option<Result<Listed, Refusal>>; MAX_CIT_ROOTS], CitArrayError>,
+    images: Result<[Option<Result<Image, Refusal>>; MAX_CIT_ROOTS], CitArrayError>,
 }
 
 #[cfg(target_os = "none")]
@@ -171,7 +202,7 @@ impl Cit {
     /// back: what the table names must not have gone with it.
     fn new(data: &BootData) -> Self {
         let images = data.verified_images().map(|images| {
-            let mut slots = [None; MAX_CIT_ROOTS];
+            let mut slots = [const { None }; MAX_CIT_ROOTS];
             for (slot, image) in slots.iter_mut().zip(images) {
                 *slot = Some(image.map_err(Refusal::Shape).and_then(list));
             }
@@ -180,27 +211,35 @@ impl Cit {
         Self { images }
     }
 
-    /// The images that may be mapped executable.
-    pub fn images(&self) -> impl Iterator<Item = &Listed> {
+    /// The images, in the loader's order.
+    fn images(&self) -> impl Iterator<Item = &Image> {
         self.images
             .iter()
             .flatten()
             .filter_map(|slot| slot.as_ref()?.as_ref().ok())
     }
+
+    /// The memory of each image, in the loader's order: what a sealed memory object is made of.
+    pub fn sealed(&self) -> impl Iterator<Item = &SealedImage> {
+        self.images().map(|image| &image.memory)
+    }
+
+    /// The run of pages that may be mapped executable of the image with the root `root`, or `None` if
+    /// the table does not list it.
+    pub fn executable(&self, root: &[u8; 32]) -> Option<(u64, u64)> {
+        executable(self.images().map(|image| &image.listed), root)
+    }
 }
 
 /// The entry of `image`, if its memory is the kernel's to keep and its root is right.
 #[cfg(target_os = "none")]
-fn list(image: VerifiedImage) -> Result<Listed, Refusal> {
-    let kept = |(base, pages)| crate::memory::is_run_kept(PhysAddr::new(base), pages);
-    if !image
-        .entry
-        .memory()
-        .is_some_and(|m| m.into_iter().all(kept))
-    {
-        return Err(Refusal::NotKept);
-    }
-    Listed::check(image.entry, image.pages, image.page_hashes)
+fn list(image: VerifiedImage) -> Result<Image, Refusal> {
+    let memory = SealedImage::new(image).map_err(|why| match why {
+        NotSealed::NotKept => Refusal::NotKept,
+        NotSealed::TooMany => Refusal::TooMany,
+    })?;
+    let listed = Listed::check(image.entry(), image.pages(), image.page_hashes())?;
+    Ok(Image { listed, memory })
 }
 
 /// Set once, by [`start`].
@@ -235,7 +274,7 @@ pub fn start(com1: &mut dyn Write, data: &BootData) {
         Ok(images) => {
             for (i, image) in images.iter().flatten().enumerate() {
                 let _ = match image {
-                    Ok(listed) => {
+                    Ok(Image { listed, .. }) => {
                         writeln!(com1, "origin-kernel: code integrity: image {i}: {listed}")
                     }
                     Err(why) => writeln!(
@@ -312,6 +351,7 @@ mod tests {
             (Refusal::Root, "its root"),
             (Refusal::Page(4), "page 4 is"),
             (Refusal::NotKept, "its memory was not kept"),
+            (Refusal::TooMany, "there are too many"),
         ] {
             let said = std::format!("{refusal}");
             assert!(said.starts_with(words), "{said}");
@@ -361,6 +401,47 @@ mod tests {
         other = entry;
         other.image_len += 1;
         assert_eq!(check(&other, hashes), Err(Refusal::Root));
+    }
+
+    /// The table answers for the images it has and no other: the run of the image asked for, and
+    /// nothing for a root that differs in one bit.
+    #[test]
+    fn the_table_is_asked_by_root() {
+        let listed = |content: &[u8], execute| {
+            let (mut entry, pages, hashes) = verified(content);
+            (entry.execute_offset, entry.execute_len) = execute;
+            Listed::check(&entry, &pages, hashes).unwrap()
+        };
+        let table = [
+            listed(&[1; 9 * 4096], (0x2000, 0x3000)),
+            listed(&[2; 5 * 4096], (0x1000, 0x1000)),
+        ];
+        let ask = |root: &[u8; 32]| executable(table.iter(), root);
+        assert_eq!(ask(&table[0].root), Some((2, 3)));
+        assert_eq!(ask(&table[1].root), Some((1, 1)));
+        for bit in 0..256 {
+            let mut other = table[0].root;
+            other[bit / 8] ^= 1 << (bit % 8);
+            assert_eq!(ask(&other), None, "bit {bit}");
+        }
+        assert_eq!(executable([].iter(), &table[0].root), None);
+    }
+
+    /// A page's hash covers its number: one page's bytes are right for that page alone, though another
+    /// has the same, and a page past the list has no hash to be right by.
+    #[test]
+    fn a_page_is_right_only_under_its_own_number() {
+        let content = [0x77; 4 * 4096];
+        let (_, pages, hashes) = verified(&content);
+        for at in 0..4 {
+            assert!(page_is_right(hashes, at, &pages[..4096]), "{at}");
+            assert!(!page_is_right(&hashes[1..], at, &pages[..4096]), "{at}");
+        }
+        assert!(!page_is_right(hashes, 4, &pages[..4096]));
+        let mut changed = pages[..4096].to_vec();
+        changed[4095] ^= 1;
+        assert!(!page_is_right(hashes, 0, &changed));
+        assert!(!page_is_right(hashes, 0, &pages[..4095]));
     }
 
     /// An image that is not where the entry says is refused: one changed byte in its first page, one
