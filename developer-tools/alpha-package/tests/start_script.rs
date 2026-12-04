@@ -18,7 +18,8 @@ use alpha_package::zip::Entry;
 
 const LAST_LINE: &str = "kernel: the end";
 const RESULT: &str = "kernel: RESULT: ";
-const REPORT: &str = "Please report it.";
+const PASSED: &str = "all 84 checks passed.";
+const EXPECTED: &str = "as expected here.";
 const PARTS: &str = "kernel: did not work: ";
 const VERDICT: &str = "kernel: verdict: ";
 const LATE: &str = "came late (";
@@ -252,7 +253,8 @@ fn parts() -> Parts {
             version: "1.2.3, build 0".into(),
             limits: vec!["Never use it for $(real) data.".into()],
             result: RESULT.into(),
-            report: REPORT.into(),
+            passed: PASSED.into(),
+            expected: EXPECTED.into(),
             parts: PARTS.into(),
             verdict: VERDICT.into(),
             last_line: LAST_LINE.into(),
@@ -556,8 +558,9 @@ fn the_result_is_the_last_pages_own_sentence() {
 const SAYS: &str =
     "  Your computer was probably busy or slow, so some checks took longer. That is no fault.\n";
 
-/// The parts that did not work have a line under the checks that failed, and a late timer is called no fault only
-/// where the result asks for no report: never under a result that does, and never where the record has none.
+/// The parts that did not work have a line under the checks that failed, and a late timer is called no fault only under
+/// the two results that say that nothing is wrong: never under one that asks for a report, never under one that is cut
+/// or mixed with another line, and never where the record has none.
 #[test]
 fn a_late_timer_is_no_excuse_for_what_is_to_be_reported() {
     in_each_shell("parts", |tester| {
@@ -593,6 +596,30 @@ fn a_late_timer_is_no_excuse_for_what_is_to_be_reported() {
                 "  degraded: 83 of 84 checks passed; failed: speculation controls\n".into(),
             ),
             ("84 of 84 proofs passed", "", "", "  84 of 84 checks passed\n".into()),
+            (
+                one,
+                "83 of 84 checks passed. 1 FAILED, as exp",
+                "",
+                format!("  83 of 84 checks passed. 1 FAILED, as exp\n{failed}"),
+            ),
+            (
+                one,
+                "83 of 84 checks passed.",
+                "",
+                format!("  83 of 84 checks passed.\n{failed}"),
+            ),
+            (
+                one,
+                "83 of 84 checks passed. 1 FAILED, as expected here. Processor 1 started",
+                "",
+                format!("  83 of 84 checks passed. 1 FAILED, as expected here. Processor 1 started\n{failed}"),
+            ),
+            (
+                "84 of 84 proofs passed",
+                "all 84 checks passed. all 84 checks passed.",
+                "",
+                "  all 84 checks passed. all 84 checks passed.\n".into(),
+            ),
         ] {
             let mut record = format!("kernel: 50 came late (1 s)\\r\\n{VERDICT}{verdict}\\r\\n");
             for (begins, rest) in [(RESULT, result), (PARTS, parts)] {

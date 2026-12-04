@@ -41,7 +41,9 @@
 
 use alpha_package::emulator::Argument;
 use alpha_package::machine::{Processor, arguments};
-use framekernel::alpha_page::{self, Controls, Disk, Filter, Found, Host, Known, Page, Picture};
+use framekernel::alpha_page::{
+    self, Controls, Disk, Filter, Found, Host, Known, Others, Page, Picture,
+};
 use framekernel::bootproof::{Proof, Tally};
 use framekernel::raster::{
     FIRST_FRAME_CRC, FIRST_FRAME_HEIGHT, FIRST_FRAME_WIDTH, Surface, first_frame,
@@ -503,6 +505,7 @@ pub(crate) const WORKED: Found = Found {
     disk: Disk::Written,
     network_card: true,
     picture: Picture::Worked,
+    others: Others::ALL,
 };
 
 /// The last page of a boot whose checks came to `tally` on a machine that is `known` and has what [`WORKED`] says.
@@ -742,12 +745,7 @@ mod tests {
             assert!(super::machine(&another).is_err());
         }
         let whole = until(Proof::ALL.len());
-        let found = Found {
-            disk: Disk::Written,
-            network_card: true,
-            picture: Picture::Worked,
-        };
-        let on = |known| rows(|p| alpha_page::write_last(p, whole, found, known)).unwrap();
+        let on = |known| rows(|p| alpha_page::write_last(p, whole, WORKED, known)).unwrap();
         let (unknown, software) = (on(Known::NOTHING), on(known(Accel::Tcg, whole)));
         assert_eq!(asks_for_a_report(&unknown), Ok(()));
         let problem = asks_for_a_report(&software).unwrap_err();
@@ -860,12 +858,7 @@ mod tests {
             assert!(shows_first::<40>(&image(&pixels)).is_err(), "{cells}");
         }
         // The last page, a page without its first limit, and the console's own text.
-        let found = Found {
-            disk: Disk::Written,
-            network_card: true,
-            picture: Picture::Worked,
-        };
-        let last = page(|p| alpha_page::write_last(p, whole, found, software));
+        let last = page(|p| alpha_page::write_last(p, whole, WORKED, software));
         assert!(judged(&last).is_err());
         assert!(judged(&vec![0x000B_111A; good.len()]).is_err());
     }
@@ -882,13 +875,8 @@ mod tests {
             |tally, found, known| image(&page(|p| alpha_page::write_last(p, tally, found, known)));
         let software = known(Accel::Tcg, until(Proof::ALL.len()));
         let shown = |tally, found| shown_on(tally, found, software);
-        let found = Found {
-            disk: Disk::Written,
-            network_card: true,
-            picture: Picture::Worked,
-        };
         let whole = until(Proof::ALL.len());
-        let image = shown(whole, found);
+        let image = shown(whole, WORKED);
         assert_eq!(shows_last(&image, &verdict("speculation controls")), Ok(()));
         // Another verdict, one that names no check, and none at all.
         assert!(shows_last(&image, &verdict("speculation controls, NVMe (no storage)")).is_err());
@@ -897,7 +885,7 @@ mod tests {
         // Another page for the same verdict: the row is named. Without its disk nothing is expected.
         let no_disk = Found {
             disk: Disk::None,
-            ..found
+            ..WORKED
         };
         let problem = shows_last(&shown(whole, no_disk), &verdict("speculation controls"));
         let problem = problem.unwrap_err();
@@ -913,8 +901,8 @@ mod tests {
         // Another machine's page, and one that does not know the machine: each names the failure in its own words.
         let kvm = known(Accel::Kvm, whole);
         let (on_kvm, unknown) = (
-            shown_on(whole, found, kvm),
-            shown_on(whole, found, Known::NOTHING),
+            shown_on(whole, WORKED, kvm),
+            shown_on(whole, WORKED, Known::NOTHING),
         );
         assert_eq!(check_last(&image, whole, software), Ok(()));
         assert_eq!(check_last(&on_kvm, whole, kvm), Ok(()));

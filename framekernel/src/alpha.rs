@@ -35,16 +35,18 @@ use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 
 use origin_frame::cpu::{self, CpuIndex};
 use origin_frame::once::SetOnce;
+use origin_frame::random::StackValue;
 use origin_frame::speculation;
 use origin_frame::trap::Pinned;
 
 use crate::alpha_page::{
-    self, COLUMNS, Controls, Disk, Filter, Found, Host, Known, Page, ROWS, Stopped,
+    self, COLUMNS, Controls, Disk, Filter, Found, Host, Known, Others, Page, ROWS, Stopped,
 };
 use crate::bootproof::Tally;
 use crate::console::{self, Console, FramebufferMemory, LENDING};
 use crate::fbconsole::{PixelSink, Screen};
 use crate::virtionet::Network;
+use crate::{acpi, firmware};
 
 /// The largest screen that shows the pages: its width and its height. [`LOG`] has a word for each pixel.
 const LARGEST: (u32, u32) = (1280, 800);
@@ -75,6 +77,8 @@ static NETWORK_CARD: AtomicBool = AtomicBool::new(false);
 static HOST: SetOnce<Host> = SetOnce::new();
 /// What its processors have of the speculation controls, once all have started.
 static CONTROLS: SetOnce<Controls> = SetOnce::new();
+/// Whether a second processor has started.
+static SECOND: AtomicBool = AtomicBool::new(false);
 /// What its filter for the I/O APIC's interrupts did.
 static FILTER: SetOnce<Filter> = SetOnce::new();
 
@@ -133,7 +137,8 @@ fn known(controls: Option<Controls>) -> Known {
 
 /// The processors `cpus` have started, and each has recorded what it has of the speculation controls: it must be
 /// every processor that the kernel has a place for.
-pub(crate) fn speculation(cpus: &[CpuIndex]) {
+pub(crate) fn started(cpus: &[CpuIndex]) {
+    SECOND.store(cpus.len() >= 2, Ordering::Relaxed);
     let each = cpus.iter().map(|cpu| speculation::recorded(cpu.get()));
     let _ = CONTROLS.set(Controls::of_all(each, cpu::count()));
 }
@@ -158,9 +163,42 @@ pub(crate) fn network(found: Network) {
     NETWORK_CARD.store(found != Network::NothingToTest, Ordering::Relaxed);
 }
 
+/// What else of the package's machine was there for the checks, once they have all ended, on a machine whose disk came
+/// to `disk`. Each is asked of what the check itself went by, since every one of them passes where it had nothing to
+/// test.
+fn others(disk: Disk, rsdp: u64) -> Others {
+    let interrupted = |cpu| {
+        let taken = crate::storage::CPU_INTERRUPTS.get(cpu);
+        taken.is_some_and(|taken| taken.load(Ordering::Relaxed) != 0)
+    };
+    Others {
+        protection: crate::iommu::translating() && crate::iommu::routes_ioapic_pins(),
+        second_processor: SECOND.load(Ordering::Relaxed),
+        device_interrupts: crate::irq::had_a_pin_to_route(),
+        disk_interrupts: disk != Disk::Written || (0..cpu::count()).all(interrupted),
+        firmware_tables: firmware_tables(rsdp),
+        loader_value: origin_frame::random::stack_value() == StackValue::Taken,
+        record: console::uart_is_on(),
+    }
+}
+
+/// Whether the firmware at `rsdp` gives every table without which a check passes untested and which the package's
+/// machine has: SRAT and SLIT with its two nodes of memory, the HPET's, an ACPI PM timer and a CMOS clock in the FADT,
+/// and code that the interpreter ran.
+fn firmware_tables(rsdp: u64) -> bool {
+    let table = |signature| firmware::acpi_table(rsdp, signature);
+    let fadt = table(b"FACP").ok().and_then(|t| acpi::parse_fadt(t).ok());
+    let slit = table(b"SLIT").ok().and_then(|t| acpi::parse_slit(t).ok());
+    table(b"SRAT").is_ok()
+        && slit.is_some_and(|slit| slit.localities() == 2)
+        && table(b"HPET").is_ok()
+        && fadt.is_some_and(|fadt| fadt.pm_timer_port.is_some() && !fadt.cmos_rtc_absent)
+        && crate::cpc::FOUND.get().is_some()
+}
+
 /// Every check has ended: the picture is shown, and then the last page, which stays. Its result stands in the record
-/// too, before the last line of it.
-pub(crate) fn finished(flow: Pinned<'_>, com1: &mut Console, tally: Tally) {
+/// too, before the last line of it. `rsdp` is where the firmware's tables are.
+pub(crate) fn finished(flow: Pinned<'_>, com1: &mut Console, tally: Tally, rsdp: u64) {
     let picture = crate::frame_proof::show(flow, com1, tally);
     let disk = if crate::storage::geometry().is_none() {
         Disk::None
@@ -173,6 +211,7 @@ pub(crate) fn finished(flow: Pinned<'_>, com1: &mut Console, tally: Tally) {
         disk,
         network_card: NETWORK_CARD.load(Ordering::Relaxed),
         picture,
+        others: others(disk, rsdp),
     };
     // Here the boot processor stands for no other.
     let known = known(CONTROLS.get().copied());

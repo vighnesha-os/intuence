@@ -70,8 +70,10 @@ pub struct Texts {
     pub limits: Vec<String>,
     /// How the line of the record begins that has the last page's result, in one sentence.
     pub result: String,
-    /// How that sentence ends where the person is asked for a report.
-    pub report: String,
+    /// That sentence, whole, where every check passed and nothing is to be reported.
+    pub passed: String,
+    /// How it ends where checks failed and each of them was expected to.
+    pub expected: String,
     /// How the line of the record begins that names the parts that did not work, if there are any.
     pub parts: String,
     /// How the line of the record begins that says what its checks came to, and names those that failed.
@@ -124,7 +126,8 @@ fn fill(template: &str, texts: &Texts) -> String {
         ("@LOG@", LOG.into()),
         ("@LOG_BEFORE@", LOG_BEFORE.into()),
         ("@RESULT@", texts.result.clone()),
-        ("@REPORT@", texts.report.clone()),
+        ("@PASSED@", texts.passed.clone()),
+        ("@EXPECTED@", texts.expected.clone()),
         ("@PARTS@", texts.parts.clone()),
         ("@VERDICT@", texts.verdict.clone()),
         ("@LAST_LINE@", texts.last_line.clone()),
@@ -300,7 +303,8 @@ mod tests {
             version: "1.2.3, build 0".into(),
             limits: vec!["Never use it.".into(), "Do not.".into()],
             result: "The result: ".into(),
-            report: "Report it.".into(),
+            passed: "All passed.".into(),
+            expected: "as expected.".into(),
             parts: "The parts: ".into(),
             verdict: "kernel: result: ".into(),
             last_line: "kernel: the end".into(),
@@ -493,15 +497,15 @@ set machine=^
         assert_eq!(depth, 1, "one block, around the start");
     }
 
-    /// The end of a start, in both files: the late timer's line is behind the question whether the result asks for a
-    /// report.
+    /// The end of a start, in both files: the late timer's line is behind the question whether the result is one of the
+    /// two good ones.
     #[test]
     fn a_late_timer_is_told_of_behind_the_result() {
         let windows = text("start.cmd").replace("\r\n", "\n");
         let order = [
             "/c:\"The parts: \" arnava-log.txt",
             "if defined parts echo   Did not work, or was not tested: %parts:~11%\n",
-            "if not defined result goto told\nif not \"%result:Report it.=%\"==\"%result%\" goto told\n",
+            "if not defined result goto told\nif \"%result:*as expected.=%\"==\"\" goto late\nif not \"%result:~12%\"==\"All passed.\" goto told\n:late\n",
             "/l /c:\"came late\" arnava-log.txt >nul 2>nul && echo   Your computer ",
             "\n:told\necho The full record is in ",
         ];
@@ -510,11 +514,9 @@ set machine=^
             rest = rest.split_once(part).unwrap_or_else(|| panic!("{part}")).1;
         }
         let script = text("start.sh");
-        assert!(
-            script.contains(
-                "    \"\" | *'Report it.') ;;\n    *)\n        ! recorded 'came late' ||\n"
-            )
-        );
+        assert!(script.contains(
+            "    case $result in\n    'All passed.' | *'as expected.')\n        ! recorded 'came late' ||\n"
+        ));
     }
 
     #[test]

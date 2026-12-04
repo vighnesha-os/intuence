@@ -77,6 +77,74 @@ const WORKED: Found = Found {
     disk: Disk::Written,
     network_card: true,
     picture: Picture::Worked,
+    others: Others::ALL,
+};
+
+/// The machine without one of the parts that the last page has no row for, and that part's name in the record.
+fn without_one() -> [(Others, &'static str); 7] {
+    let all = Others::ALL;
+    [
+        (
+            Others {
+                protection: false,
+                ..all
+            },
+            "device protection",
+        ),
+        (
+            Others {
+                second_processor: false,
+                ..all
+            },
+            "second processor",
+        ),
+        (
+            Others {
+                device_interrupts: false,
+                ..all
+            },
+            "device interrupts",
+        ),
+        (
+            Others {
+                disk_interrupts: false,
+                ..all
+            },
+            "disk interrupts",
+        ),
+        (
+            Others {
+                firmware_tables: false,
+                ..all
+            },
+            "firmware tables",
+        ),
+        (
+            Others {
+                loader_value: false,
+                ..all
+            },
+            "random value from the loader",
+        ),
+        (
+            Others {
+                record: false,
+                ..all
+            },
+            "full record",
+        ),
+    ]
+}
+
+/// The machine without any of them.
+const NO_OTHERS: Others = Others {
+    protection: false,
+    second_processor: false,
+    device_interrupts: false,
+    disk_interrupts: false,
+    firmware_tables: false,
+    loader_value: false,
+    record: false,
 };
 
 /// A boot that has come to the `ended`th check of the row that begins with `row`, `failed` having failed.
@@ -304,17 +372,23 @@ fn not_whole() -> Vec<Found> {
                     disk,
                     network_card,
                     picture,
+                    others: Others::ALL,
                 });
             }
         }
     }
     not_whole.retain(|found| *found != WORKED);
-    assert_eq!(not_whole.len(), 23);
+    let others = without_one().map(|(others, _)| others);
+    for others in others.into_iter().chain([NO_OTHERS]) {
+        not_whole.push(Found { others, ..WORKED });
+    }
+    assert_eq!(not_whole.len(), 23 + 8);
     not_whole
 }
 
-/// Nothing is expected beside a disk, a network card or a picture that was not found, only read, or not tested, and
-/// nobody is told that every check passed and no more: the package's machine has all three.
+/// Nothing is expected beside a disk, a network card or a picture that was not found, only read, or not tested, nor on a
+/// machine without one of the others, and nobody is told that every check passed and no more: the package's machine has
+/// them all.
 #[test]
 fn a_part_that_did_not_work_is_to_be_reported() {
     let total = Proof::ALL.len();
@@ -361,7 +435,7 @@ fn a_part_that_did_not_work_is_to_be_reported() {
 }
 
 /// The result that the last page shows, and the record's. The record names the parts that did not work, as the last
-/// page has them: those whose row does not begin with that they did.
+/// page has them: those whose row does not begin with that they did. After them it names those that have no row.
 fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
     let page = text(&last_on(tally, found, known));
     let mut shown = page
@@ -383,7 +457,11 @@ fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
         assert_eq!(rows.next(), None, "{page}");
         (!worked).then(|| name.to_lowercase())
     });
-    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    let others = without_one()
+        .into_iter()
+        .filter(|&(without, _)| lacks(found.others, without))
+        .map(|(_, name)| name.to_string());
+    let parts: Vec<String> = parts.into_iter().flatten().chain(others).collect();
     let said = lines
         .next()
         .map(|line| line.strip_prefix(RECORDED_PARTS).unwrap());
@@ -391,6 +469,23 @@ fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
     assert_eq!(said.is_some(), !parts.is_empty());
     assert_eq!(lines.next(), None, "{record}");
     results
+}
+
+/// Whether `others` is without the one part that `without` is without.
+fn lacks(others: Others, without: Others) -> bool {
+    let each = |o: Others| {
+        [
+            o.protection,
+            o.second_processor,
+            o.device_interrupts,
+            o.disk_interrupts,
+            o.firmware_tables,
+            o.loader_value,
+            o.record,
+        ]
+    };
+    let missing = |(has, one): (bool, bool)| !has && !one;
+    each(others).into_iter().zip(each(without)).any(missing)
 }
 
 /// The record's line about the parts, word for word, and none where each of them worked.
@@ -407,11 +502,19 @@ fn the_record_names_the_parts_that_did_not_work() {
         disk: Disk::None,
         network_card: false,
         picture: Picture::NotTested,
+        others: NO_OTHERS,
     };
     assert_eq!(
         line(speculation, nothing),
-        "origin-kernel: alpha: did not work, or was not tested: disk, network, picture\n"
+        "origin-kernel: alpha: did not work, or was not tested: disk, network, picture, device protection, second processor, device interrupts, disk interrupts, firmware tables, random value from the loader, full record\n"
     );
+    for (others, name) in without_one() {
+        let found = Found { others, ..WORKED };
+        assert_eq!(
+            line(speculation, found),
+            format!("{RECORDED_PARTS}{name}\n")
+        );
+    }
     let only_read = Found {
         disk: Disk::ReadOnly,
         ..WORKED
@@ -432,7 +535,8 @@ fn the_record_names_the_parts_that_did_not_work() {
     );
 }
 
-/// Every result that asks for a report ends with the words that the start files look for, and no other has them.
+/// Every result ends in one of the three ways that the start files and the boot tests know: with the words that ask for a
+/// report, or with one of the two that say something good. No other has them anywhere.
 #[test]
 fn a_result_asks_for_a_report_in_one_way() {
     for (tally, found, known, asks) in [
@@ -456,6 +560,14 @@ fn a_result_asks_for_a_report_in_one_way() {
         for result in results(tally, found, known) {
             assert_eq!(result.ends_with(REPORT), asks, "{result}");
             assert_eq!(result.contains("report"), asks, "{result}");
+            assert_eq!(is_good(&result), !asks, "{result}");
+            // No beginning of it says anything good, which is what is left of one that was cut.
+            for end in 0..result.len() {
+                assert!(
+                    !is_good(&result[..end]),
+                    "{result}, cut to {end} characters"
+                );
+            }
         }
     }
 }
@@ -792,6 +904,7 @@ fn every_page_of_every_boot_fits() {
                 assert!(page.rows() <= 24, "{}", text(&page));
                 let [shown, recorded] = results(tally, found, known);
                 assert_eq!(shown, recorded);
+                assert_ne!(is_good(&shown), shown.ends_with(REPORT), "{shown}");
             }
         }
     }

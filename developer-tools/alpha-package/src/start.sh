@@ -291,11 +291,10 @@ if finished; then
     [ -z "$result" ] || [ "$failed" = "$verdict" ] || say "  FAILED: $failed"
     parts=$(said_after '@PARTS@')
     [ -z "$parts" ] || say "  Did not work, or was not tested: $parts"
-    # The kernel's timer came late, and it went on. That alone is no fault, so it is said only where the result asks
-    # for no report.
+    # The kernel's timer came late, and it went on. That alone is no fault, and it is said only where the result says
+    # that nothing else is one: not under a result that asks for a report, and not under one that is not whole.
     case $result in
-    "" | *'@REPORT@') ;;
-    *)
+    '@PASSED@' | *'@EXPECTED@')
         ! recorded '@LATE@' ||
             say "  Your computer was probably busy or slow, so some checks took longer. That is no fault."
         ;;

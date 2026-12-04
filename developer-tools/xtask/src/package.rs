@@ -107,7 +107,11 @@ pub(crate) fn texts() -> Texts {
             .map(String::from)
             .collect(),
         result: framekernel::alpha_page::RECORDED.into(),
-        report: framekernel::alpha_page::REPORT.into(),
+        passed: format!(
+            "all {} checks passed.",
+            framekernel::bootproof::Proof::ALL.len()
+        ),
+        expected: framekernel::alpha_page::EXPECTED.into(),
         parts: framekernel::alpha_page::RECORDED_PARTS.into(),
         verdict: BOOT_VERDICT.into(),
         last_line: HALT_LINE.into(),
