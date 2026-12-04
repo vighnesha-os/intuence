@@ -329,6 +329,46 @@ pub fn send_nmi_to_self(me: crate::cpu::ThisCpu<'_>) {
     }
 }
 
+/// Sends NMIs to other processors, for [`crate::stop`] alone, from any context: nothing here reads
+/// this processor's CPU-local area, which an exception taken with a program's GS could not.
+/// Used only within the life of the witness it was made under: the ID is this processor's.
+#[derive(Debug)]
+pub(crate) struct NmiSender<'a> {
+    own: u32,
+    here: PhantomData<crate::trap::Here<'a>>,
+}
+
+impl<'a> NmiSender<'a> {
+    /// `None` if this processor's APIC is not in x2APIC mode, by the mode's own register.
+    pub(crate) fn here(_: crate::trap::Here<'a>) -> Option<Self> {
+        // SAFETY: IA32_APIC_BASE exists on every x86-64 processor, and reading it has no effect.
+        let base = unsafe { rdmsr(IA32_APIC_BASE) };
+        if base & apic::APIC_X2APIC == 0 {
+            return None;
+        }
+        // SAFETY: x2APIC mode is on, so the register exists, and reading it has no effect.
+        let own = unsafe { rdmsr(X2APIC_ID) };
+        Some(Self {
+            own: own as u32,
+            here: PhantomData,
+        })
+    }
+
+    /// This processor's x2APIC ID.
+    pub(crate) fn own(&self) -> u32 {
+        self.own
+    }
+
+    /// Sends the processor with x2APIC ID `apic_id` an NMI. Safe: an online processor's NMI handler
+    /// only counts it or, in a stop, halts there, and one in wait-for-SIPI takes none.
+    pub(crate) fn send(&self, apic_id: u32) {
+        // SAFETY: x2APIC mode is on (`here`), so the ICR exists. An NMI may arrive at any
+        // instruction: its gate has a stack of its own, and its handler takes no lock and reads
+        // nothing the interrupted code may be in the middle of changing.
+        unsafe { crate::cpu::wrmsr(X2APIC_ICR, (u64::from(apic_id) << 32) | ICR_NMI) };
+    }
+}
+
 /// Makes the I/O APIC's interrupt ([`crate::cpu::IOAPIC_VECTOR`]) pending on this processor,
 /// as if its device had raised it (x2APIC ICR, fixed delivery, "self" shorthand), so that a
 /// proof can see where it is taken: with interrupts off, it waits until something lets it in.

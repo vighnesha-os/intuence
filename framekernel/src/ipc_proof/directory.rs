@@ -675,6 +675,7 @@ fn exchange(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -
     let given = |bootstrap, directory| Given {
         bootstrap,
         directory,
+        display: None,
         args: &[],
         env: &[],
     };

@@ -287,13 +287,26 @@ impl Screen {
         true
     }
 
+    /// Moves the cursor to the top-left cell. Painting the rectangles this returns leaves the
+    /// display as a console starts: all background, and the bar in its first row.
+    fn begin_again(&self, cursor: &Cursor) -> Painting {
+        let mut painting = Painting::new();
+        painting.add(Stroke::new(
+            0,
+            0,
+            self.width,
+            self.height,
+            Ink::Solid(self.background),
+        ));
+        painting.add(self.bar_row(0));
+        cursor.set(0, 0);
+        painting
+    }
+
     /// Paints the whole display and moves the cursor to the top-left cell.
     pub fn clear(&self, cursor: &Cursor, out: &mut impl PixelSink) {
         let mut budget = u32::MAX;
-        let mut all = Stroke::new(0, 0, self.width, self.height, Ink::Solid(self.background));
-        self.paint_stroke(out, &mut all, &mut budget);
-        cursor.set(0, 0);
-        self.paint_stroke(out, &mut self.bar_row(0), &mut budget);
+        self.paint(out, &mut self.begin_again(cursor), &mut budget);
     }
 
     /// Starts one byte at the cursor and moves the cursor past it: what is left is painting
@@ -359,6 +372,99 @@ impl Screen {
             let mut painting = self.begin(cursor, byte);
             let mut budget = u32::MAX;
             self.paint(out, &mut painting, &mut budget);
+        }
+    }
+}
+
+/// For a picture that is not the console's own text: the alpha's pages and the log under them (TASKS item 255).
+impl Screen {
+    /// Pixels in a line.
+    pub const fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// Lines.
+    pub const fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// The same screen for a page of `columns` by `rows` cells from its top left corner, at the largest
+    /// whole-number scale at which they fit. `None` if they fit at none.
+    pub fn for_page(self, columns: u32, rows: u32) -> Option<Self> {
+        let wide = self.width.checked_div(columns.checked_mul(font::WIDTH)?)?;
+        let high = self.height.checked_div(rows.checked_mul(font::HEIGHT)?)?;
+        let scale = wide.min(high);
+        (scale != 0).then_some(Self {
+            scale,
+            columns,
+            rows,
+            ..self
+        })
+    }
+
+    /// The same screen in memory that has its lines one after the other, with nothing between them.
+    pub const fn packed(self) -> Self {
+        Self {
+            stride: self.width * 4,
+            ..self
+        }
+    }
+
+    /// Paints `stroke`, at most `pixels` at a time, for as long as `go_on` says so between two times. True
+    /// when it is finished.
+    fn paint_in_pieces(
+        &self,
+        out: &mut impl PixelSink,
+        mut stroke: Stroke,
+        pixels: u32,
+        go_on: &mut impl FnMut() -> bool,
+    ) -> bool {
+        loop {
+            let mut budget = pixels.max(1);
+            if self.paint_stroke(out, &mut stroke, &mut budget) {
+                return true;
+            }
+            if !go_on() {
+                return false;
+            }
+        }
+    }
+
+    /// Paints the whole screen in the background's color, as [`Self::put`] paints a cell.
+    pub fn blank(
+        &self,
+        out: &mut impl PixelSink,
+        pixels: u32,
+        go_on: &mut impl FnMut() -> bool,
+    ) -> bool {
+        let all = Stroke::new(0, 0, self.width, self.height, Ink::Solid(self.background));
+        self.paint_in_pieces(out, all, pixels, go_on)
+    }
+
+    /// Paints `byte` in the cell at `(column, row)`, at most `pixels` pixels at a time, for as long as `go_on`
+    /// says so between two times. False if it ended that. Nothing is painted for a cell the screen has not.
+    pub fn put(
+        &self,
+        out: &mut impl PixelSink,
+        (column, row): (u32, u32),
+        byte: u8,
+        pixels: u32,
+        go_on: &mut impl FnMut() -> bool,
+    ) -> bool {
+        if column >= self.columns || row >= self.rows {
+            return true;
+        }
+        self.paint_in_pieces(out, self.glyph_cell(column, row, byte), pixels, go_on)
+    }
+
+    /// Paints every pixel with what `pixel` has for its number, counted line by line from the top left.
+    pub fn copy(&self, out: &mut impl PixelSink, pixel: impl Fn(usize) -> u32) {
+        let mut number = 0;
+        for y in 0..self.height {
+            for x in 0..self.width {
+                out.write32(self.offset(x, y), pixel(number));
+                number += 1;
+            }
         }
     }
 }
@@ -443,6 +549,8 @@ pub struct Backlog<const N: usize> {
     painted: u64,
     /// The character in progress.
     painting: Option<Painting>,
+    /// The whole display, to be painted first: the console got it back ([`Backlog::restart`]).
+    again: Option<Painting>,
 }
 
 impl<const N: usize> Backlog<N> {
@@ -452,6 +560,7 @@ impl<const N: usize> Backlog<N> {
             lines: LineQueue::new(LOST_NOTICE),
             painted: 0,
             painting: None,
+            again: None,
         }
     }
 
@@ -482,6 +591,12 @@ impl<const N: usize> Backlog<N> {
         pixels: u32,
     ) -> bool {
         let mut budget = pixels;
+        if let Some(again) = self.again.as_mut() {
+            if !screen.paint(out, again, &mut budget) {
+                return true;
+            }
+            self.again = None;
+        }
         loop {
             if let Some(painting) = self.painting.as_mut() {
                 if !screen.paint(out, painting, &mut budget) {
@@ -504,14 +619,23 @@ impl<const N: usize> Backlog<N> {
 
     /// Whether everything accepted is on the screen.
     pub const fn is_empty(&self) -> bool {
-        self.lines.is_empty() && self.painting.is_none()
+        self.lines.is_empty() && self.painting.is_none() && self.again.is_none()
     }
 
     /// Forgets everything queued: the screen is gone.
     pub fn clear(&mut self) {
         self.lines.clear();
         self.painting = None;
+        self.again = None;
         self.painted = self.lines.queued();
+    }
+
+    /// Forgets everything queued and starts the screen again, whatever is on it: the next pixels
+    /// painted are the whole display's, as [`Screen::clear`] paints it, and then the text accepted
+    /// after this, from the top-left cell.
+    pub fn restart(&mut self, screen: &Screen, cursor: &Cursor) {
+        self.clear();
+        self.again = Some(screen.begin_again(cursor));
     }
 }
 
@@ -1066,5 +1190,168 @@ mod tests {
         assert!(backlog.is_empty());
         assert_eq!(backlog.painted(), end);
         assert!(!backlog.paint(&s, &cursor, &mut m, 100));
+    }
+
+    /// The display comes back from a program that drew all over it, in the middle of a line of the
+    /// console's: in any steps, the frame becomes the one a new screen has with the new text alone.
+    #[test]
+    fn a_restarted_screen_shows_what_came_after_and_nothing_before() {
+        use crate::testing::Rng;
+        let f = small();
+        let s = Screen::new(&f).unwrap();
+        let mut rng = Rng::new(0x5C4E);
+        for case in 0..crate::testing::cases(200) {
+            let mut m = frame(&f);
+            let cursor = Cursor::new();
+            s.clear(&cursor, &mut m);
+            let mut backlog: Backlog<256> = Backlog::new();
+            let old = backlog.push(b"cut off here, and never seen\n").unwrap();
+            // Anywhere in it, and sometimes before it or after it.
+            let _ = backlog.paint(&s, &cursor, &mut m, rng.below(8000) as u32);
+            m.pixels.fill(rng.next() as u32);
+            backlog.restart(&s, &cursor);
+            assert!(
+                !backlog.is_empty(),
+                "case {case}: the display is to be painted"
+            );
+            assert_eq!(
+                backlog.painted(),
+                old,
+                "case {case}: the old text is let go"
+            );
+            // Restarted again before it is painted: the same.
+            if rng.below(3) == 0 {
+                let _ = backlog.paint(&s, &cursor, &mut m, rng.below(20_000) as u32);
+                backlog.restart(&s, &cursor);
+            }
+            let text: Vec<u8> = (0..rng.below(80)).map(|_| rng.byte()).collect();
+            let end = backlog.push(&text).unwrap();
+            let mut more = true;
+            while more {
+                let step = rng.below(900) as u32;
+                let mut counted = Counting {
+                    memory: &mut m,
+                    written: 0,
+                };
+                more = backlog.paint(&s, &cursor, &mut counted, step);
+                assert!(counted.written <= step, "case {case}: over the budget");
+            }
+            assert!(backlog.is_empty(), "case {case}");
+            assert_eq!(backlog.painted(), end, "case {case}");
+            assert_eq!(m.pixels, written(&s, &f, &text).pixels, "case {case}");
+        }
+    }
+
+    /// A display of `w` by `h` pixels, with `padding` bytes after each line.
+    fn of_size(w: u32, h: u32, padding: u32) -> Framebuffer {
+        let mut f = display();
+        (f.width, f.height, f.stride) = (w, h, w * 4 + padding);
+        f.size = u64::from(f.stride) * u64::from(h);
+        f
+    }
+
+    #[test]
+    fn a_page_has_the_largest_whole_scale_at_which_it_fits() {
+        for (w, h, scale) in [
+            (1280, 800, Some(2)),
+            (640, 400, Some(1)),
+            (639, 400, None),
+            (640, 399, None),
+            (1279, 800, Some(1)),
+            (1024, 768, Some(1)),
+            (1920, 1080, Some(2)),
+            (3840, 2160, Some(5)),
+        ] {
+            let page = Screen::new(&of_size(w, h, 0)).unwrap().for_page(80, 25);
+            let got = page.map(|s| (s.columns(), s.rows(), s.scale()));
+            assert_eq!(got, scale.map(|scale| (80, 25, scale)), "{w}x{h}");
+        }
+        let screen = Screen::new(&display()).unwrap();
+        assert_eq!(screen.for_page(0, 25), None);
+        assert_eq!(screen.for_page(80, u32::MAX), None);
+    }
+
+    /// Every cell of a page is where its column and row say, at its scale, and painted a few pixels at a time;
+    /// and what does not go on is left where it was.
+    #[test]
+    fn a_page_is_painted_in_pieces_and_stops_when_it_is_told_to() {
+        let f = of_size(100, 70, 12);
+        let mut memory = frame(&f);
+        let screen = Screen::new(&of_size(1280, 800, 0)).unwrap();
+        let screen = Screen {
+            width: f.width,
+            height: f.height,
+            stride: f.stride,
+            ..screen
+        };
+        let page = screen.for_page(5, 2).unwrap();
+        assert_eq!(page.scale(), 2);
+        let mut pieces = 0;
+        let mut go_on = || {
+            pieces += 1;
+            true
+        };
+        assert!(page.blank(&mut memory, 256, &mut go_on));
+        assert!(page.put(&mut memory, (4, 1), b'A', 100, &mut go_on));
+        // 7000 pixels by 256, and a glyph's 512 by 100: one fewer pause than pieces, each time.
+        assert_eq!(pieces, 27 + 5);
+        for y in 0..f.height {
+            for x in 0..f.width {
+                let (left, top) = (4 * 16, 32);
+                let ink = x >= left
+                    && x < left + 16
+                    && y >= top
+                    && y < top + 32
+                    && font::glyph(b'A')[((y - top) / 2) as usize] & (0x80 >> ((x - left) / 2))
+                        != 0;
+                let expected = if ink {
+                    page.foreground()
+                } else {
+                    page.background()
+                };
+                assert_eq!(memory.get(x, y), expected, "{x},{y}");
+            }
+        }
+        // A cell the page has not is not painted, and one that is told to stop is not finished.
+        let before = memory.pixels.clone();
+        for cell in [(5, 0), (0, 2)] {
+            assert!(page.put(&mut memory, cell, b'A', 100, &mut || false));
+        }
+        assert_eq!(memory.pixels, before);
+        let painted = |memory: &Memory| memory.pixels.iter().filter(|&&p| p != 0xDEAD_BEEF).count();
+        let mut memory = frame(&f);
+        assert!(!page.blank(&mut memory, 256, &mut || false));
+        assert_eq!(painted(&memory), 256);
+        let mut memory = frame(&f);
+        assert!(!page.put(&mut memory, (0, 0), b'#', 100, &mut || false));
+        assert_eq!(painted(&memory), 100);
+    }
+
+    /// A picture drawn in memory with no padding, and copied, is the picture drawn on the screen itself.
+    #[test]
+    fn a_copy_of_the_packed_picture_is_the_picture() {
+        let f = of_size(330, 170, 24);
+        let screen = Screen::new(&f).unwrap();
+        let text = b"one line\nanother, longer than the screen is wide, so that it goes on below\n";
+        let mut direct = frame(&f);
+        let cursor = Cursor::new();
+        screen.clear(&cursor, &mut direct);
+        screen.write(&cursor, &mut direct, text);
+
+        let packed = screen.packed();
+        let mut hidden = Memory {
+            pixels: vec![0; (f.width * f.height) as usize],
+            stride: f.width as usize * 4,
+        };
+        let cursor = Cursor::new();
+        packed.clear(&cursor, &mut hidden);
+        packed.write(&cursor, &mut hidden, text);
+        let mut copied = frame(&f);
+        screen.copy(&mut copied, |pixel| hidden.pixels[pixel]);
+        for y in 0..f.height {
+            for x in 0..f.width {
+                assert_eq!(copied.get(x, y), direct.get(x, y), "{x},{y}");
+            }
+        }
     }
 }

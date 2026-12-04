@@ -399,7 +399,7 @@ ADR-0020 S16 lends a waiting thread's weight and class to the owner of a lock it
 
 - **Never zeroed when it is made, never freed to the allocator, not charged as memory:** it is the device's own memory, outside the account's figure (P11). The kernel clears what it covers before each hand-over (ADR-0021 G1 (a)).
 - **Mapped read-write, never executable, uncached** (write-combining later, as a measured change), through the same mapping calls as other memory objects (C7), into the holder's space only.
-- **Behind a handle with the `map` right and no other:** it can be neither duplicated nor sent, and the kernel refuses a second handle while one exists. The kernel can end the mapping without the holder (ADR-0021 G1 (b)).
+- **Behind a handle with the `map` right and no other:** it can be neither duplicated nor sent. The kernel lends the display to one process at a time, and only the handle of the present loan can map it. A handle to a loan that has ended stays until it is closed, and maps nothing. The kernel can end the mapping without the holder (ADR-0021 G1 (b)). (Corrected on 2026-12-03 by owner item 465, as ADR-0021 G1 (c) is.)
 - **Covering exactly the range the boot information reported and the loader checked,** whole pages only, as ADR-0021 G1 (d) states.
 
 **Evidence.** ADR-0021; `memory_object.rs` (C7's objects are allocator frames only).
@@ -407,6 +407,8 @@ ADR-0020 S16 lends a waiting thread's weight and class to the owner of a lock it
 **Cost.** As ADR-0021's "Cost": an uncached write, 105 to 245 ns a pixel, measured under KVM on an AMD EPYC 7763.
 
 **Migration.** The start record gains the display capability as a limit its creator sets (P11), when ADR-0005's start record next changes. Until then only the boot proof grants it.
+
+**Note, 2026-12-03 (owner item 454).** The start record gains the role `DISPLAY = 6`, "the display, lent to this process". Its entry's type is `memory_object` and its one right is `map`. A program that was not lent the display has no such entry. Only the boot proof lends it, as above.
 
 ## Amendment 13 (Accepted, 2026-12-03, by the Founder session under item 440, as owner item 447): the calls a user-mode loader needs, for the first signed program
 

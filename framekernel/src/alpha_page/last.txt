@@ -1,0 +1,23 @@
+  Arnava OS 0.1.0-dev, build 0                        A development snapshot
+
+  Arnava OS has started, checked itself and finished. This page stays here.
+  79 checks: 78 passed, 1 FAILED.
+  The full record calls this result "degraded", and has the details.
+
+  FAILED: speculation controls
+    These guards keep one program from learning another's secrets by timing.
+    At least one is missing here, or could not be confirmed, so programs are
+    not fully protected from each other. QEMU's software processor has none
+    of them: there, this check always fails. Arnava OS went on.
+
+  Programs  Worked. Programs that broke a memory rule on purpose were ended.
+  Isolation Worked. One example program could not change another's memory.
+  Messages  Worked. Two example programs talked, and every answer was right.
+  Disk      Worked. Test data was written to a virtual disk and read back.
+  Network   Worked. It got an address, its pings were answered and a small
+            file arrived. It talked only to the virtual machine program.
+  Picture   Worked. A test program drew the picture you saw.
+
+  The full record is in arnava-log.txt, in the folder you unpacked.
+  To leave, close this window. If you are asked whether to quit, say yes.
+  Never use this version for real data.

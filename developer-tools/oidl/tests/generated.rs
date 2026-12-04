@@ -1604,7 +1604,7 @@ fn the_definition_has_exactly_the_hand_written_abi_s_statuses_rights_signals_and
         .iter()
         .map(|m| (m.name.as_str(), m.ordinal))
         .collect();
-    assert_eq!(numbers.len(), 20);
+    assert_eq!(numbers.len(), 21);
     assert_eq!(u64::from(numbers["thread_exit"]), syscall::THREAD_EXIT);
     assert_eq!(u64::from(numbers["debug_report"]), syscall::DEBUG_REPORT);
     assert_eq!(u64::from(numbers["debug_write"]), syscall::DEBUG_WRITE);
@@ -1640,6 +1640,7 @@ fn the_definition_has_exactly_the_hand_written_abi_s_statuses_rights_signals_and
     assert_eq!(u64::from(numbers["port_wait"]), syscall::PORT_WAIT);
     assert_eq!(u64::from(numbers["port_cancel"]), syscall::PORT_CANCEL);
     assert_eq!(u64::from(numbers["clock_read"]), syscall::CLOCK_READ);
+    assert_eq!(u64::from(numbers["display_info"]), syscall::DISPLAY_INFO);
     let object_type = comp.object_type.as_ref().expect("object_type");
     assert_eq!(
         object_type

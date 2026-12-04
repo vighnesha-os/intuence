@@ -18,6 +18,7 @@ resolver = "3"
 members = [
     "boot/info",
     "boot/uefi",
+    "developer-tools/alpha-package",
     "developer-tools/onbf-pack",
     "developer-tools/oidl",
     "developer-tools/onbf-sign",
@@ -29,6 +30,7 @@ members = [
     "framekernel/frame",
     "framekernel/frame/sync",
     "framekernel/paging",
+    "ui/rendering",
     "framekernel/syscalls",
     "runtime/abi",
     "runtime/core",
@@ -40,10 +42,14 @@ members = [
     "runtime/rt-mem",
     "runtime/version",
     "sdk/directory",
+    # The example programs (TASKS item 256): read `sdk/examples/README.md`.
+    "sdk/examples/isolation",
+    "sdk/examples/messages",
     "security/crypto",
     "security/random",
     "services/directory",
     "tests/emulator/reserved-memory",
+    "tests/kernel/first-frame",
     "tests/kernel/first-program",
     "tests/kernel/pin-program",
     # ONBF's N-version check: the comparison, the first implementation's side and the second
@@ -57,13 +63,14 @@ members = [
 exclude = ["tests/fuzz"]
 # Host-buildable crates only. The UEFI loader's and the Framekernel's binaries cannot be
 # built for the host, and the ring-3 crates (`runtime/core`, `runtime/rt`,
-# `runtime/kernel-client`, `tests/kernel/first-program` and `tests/kernel/pin-program`) are built
-# only for the userspace triple, by `cargo xtask` with `.cargo/userspace.toml` (CLAUDE.md §11;
-# tasks S4-1 and S4-2).
+# `runtime/kernel-client`, the two examples in `sdk/examples` and the programs under `tests/kernel`)
+# are built only for the userspace triple, by `cargo xtask` with `.cargo/userspace.toml` (CLAUDE.md
+# §11; tasks S4-1 and S4-2; TASKS item 256).
 # `runtime/rt-mem`, the bodies of the runtime's `mem*` functions, is built for both, so the host
 # can test it.
 default-members = [
     "boot/info",
+    "developer-tools/alpha-package",
     "developer-tools/oidl",
     "developer-tools/onbf-pack",
     "developer-tools/onbf-sign",
@@ -74,6 +81,7 @@ default-members = [
     "framekernel/frame",
     "framekernel/frame/sync",
     "framekernel/paging",
+    "ui/rendering",
     "framekernel/syscalls",
     "runtime/abi",
     "runtime/onbf/format",
@@ -137,7 +145,11 @@ unreachable_pub = "warn"
 # `cfg(origin_stack_overflow)`: the kernel's stack-overflow boot (TASKS item 163; owner item 379).
 # Only `cargo xtask boot-stack-overflow` sets it, into `target/stack-overflow`; no normal image
 # holds any of it (F1 and F2, as for the bench flag).
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)', 'cfg(origin_bench)', 'cfg(origin_bench_minimal)', 'cfg(origin_bench_bisect)', 'cfg(origin_bench_kernel)', 'cfg(origin_stack_measure)', 'cfg(origin_stack_overflow)'] }
+# `cfg(origin_panic_boot)`: the kernel's panic while other processors go on (TASKS items 239 and
+# 242). Only `cargo xtask boot-panic` sets it, into `target/panic-boot`, as above.
+# `cfg(origin_alpha)`: the developer alpha's kernel, which shows a program's picture after the
+# verdict (TASKS item 240). Only `cargo xtask boot-alpha` sets it, into `target/alpha`, as above.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)', 'cfg(origin_bench)', 'cfg(origin_bench_minimal)', 'cfg(origin_bench_bisect)', 'cfg(origin_bench_kernel)', 'cfg(origin_stack_measure)', 'cfg(origin_stack_overflow)', 'cfg(origin_panic_boot)', 'cfg(origin_alpha)'] }
 
 [workspace.lints.clippy]
 # CLAUDE.md §13 and final rule 5: every unsafe boundary documents its invariants.

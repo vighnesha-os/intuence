@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Accepted** by the owner, 2026-11-07 |
+| Status | **Accepted** by the owner, 2026-11-07. Amendment 1 (Arnava's names, and a file whose name and contents disagree) accepted on 2026-12-03 by the Founder session under item 440, as item 463: not built |
 | Covers these CLAUDE.md §18 topics | application executable format; package format; cryptographic profile; driver packaging and trust (the runtime Driver ABI gets its own ADR) |
 | Specification | `docs/spec/ONBF.md` v1.0 (design) |
 | Evidence | `docs/research/2026-11-07-onbf.md` (R1–R20, E1–E4) |
@@ -84,6 +84,8 @@ Executable and package formats are long-lived ABI commitments. Every binary a th
 
 **Migration consequences.** Suite IDs and the reserved 32-byte digest slot let a new suite (for example hash-based roots) be added without a new format major version. Old suites can be retired by signed policy.
 
+**Note (2026-12-03; item 452, accepted by the Founder session under item 440).** The role `origin-boot-program`, added by ONBF errata EX2 for the first signed program, uses Ed25519 with ML-DSA-87 too (errata EX4). It is in neither list above, because it did not exist then. It goes with root, kernel and release keys: its key is one of the system's own, and the boot loader trusts it as it trusts the kernel's.
+
 ## Decision 4: open publishing, in tiers
 
 **Decision.** Three tiers: Verified (free registration with identity checks), Notarized (Verified plus a notary counter-signature) and Unverified (self-generated key).
@@ -141,3 +143,88 @@ The owner accepted all twelve defaults in spec Appendix B:
 - **Integer key numbers** for the OCBOR-1 schemas: assigned when `onbf-format` is implemented. *Resolved for the policy and the KRN profile on 2026-11-07 (owner decisions K1–K4): `docs/spec/ONBF-manifest-keys.md`. The other profiles follow the same registry.*
 - **User-process ABI details** (TLS model, calling-convention specifics, system-call mechanism): owned by the user-ABI ADR, M4–M6.
 - **Vector icon format**: owned by the UI ADR.
+
+## Amendment 1 (Accepted, 2026-12-03, by the Founder session under item 440, as item 463): Arnava's names, and a file whose name and contents disagree
+
+**Status: Accepted as text. Nothing of it is built, and nothing in the tree is renamed now.** It carries out items 461 (the owner's) and 462 (the Founder session's, under item 440). N1 and N2 are applied by the rename (item 432). N4 to N6 are built with the services that open, start and install files (M6 and M7), and N7 with the desktop's file views (M8). `CLAUDE.md`, `docs/spec/ONBF.md` and the code keep today's names until the rename runs.
+
+### N1. The container's name and the extensions
+
+The container becomes ANBF, Arnava Native Binary Format. Profile numbers and contents stay as they are.
+
+| ID | Profile | Extension today | With the rename |
+|---|---|---|---|
+| 1 | EXE | `.ose` | `.aexe` |
+| 2 | LIB | `.osl` | `.alib` |
+| 3 | APP | `.oapp` | `.aapp` |
+| 4 | PKG | `.osi` | `.ainst` |
+| 5 | DRV | `.od` | `.adrv` |
+| 6, 7 | KRN, SYS | `.onbf` | `.anbf` |
+| 8 | SYM | `.osym` | `.asym` |
+
+Interface sources change from `.oidl` to `.anidl`. They are text, not a profile of the container.
+
+### N2. The bytes that carry the old letters follow in the same run
+
+- The header's magic becomes `89 41 4E 42 46 0D 0A 1A`. The magics `ONBFSIG1`, `ONBFKEY1` and `ONBFTKEY` become `ANBFSIG1`, `ANBFKEY1` and `ANBFTKEY`. Every length stays, so no offset moves.
+- `format_major` stays 1, because nothing has shipped. A file with the old magic is refused as any other wrong magic is. No reader accepts both (ONBF-R6).
+- The header's magic is inside the content digest (§4.5), and the Merkle root's label `ONBF-MERKLE-1` is inside every root (§4.6). So every root, digest, signature, signed vector and stored fixture is made again. The rename's contract lists them, and it decides the strings that carry the product's name, such as the signature's context `origin/onbf/1/<role>`.
+
+### N3. How a new native file type gets its extension
+
+It needs a written specification and a decision of its own. Its extension is "a" and then a clear English word or abbreviation, at least four characters in all, in lower case, checked against the public lists on the day. None is reserved in advance.
+
+### N4. A file whose name and contents disagree is refused
+
+What may run is decided by the signed contents, as before. The name is checked as well, so that a file cannot look like one thing and be another.
+
+- **When:** a person or a program names a file and asks for what its type does: open it, start it, try it or install it, or add it as a driver.
+- **Refused, in both directions:**
+  - the name has one of N1's seven extensions, and the contents are not the container, or are a profile that the extension does not stand for. `.anbf` stands for KRN and SYS, and each other extension for one profile;
+  - the contents are the container, and the name does not have that profile's extension. A picture's name, the interface sources' `.anidl` and a name with no extension are all refused here.
+- **How a name is read:** the extension is what follows the last dot. A name with no dot, or with nothing after the last one, has none. It is compared as ASCII with case ignored. No other character counts as one of these letters, whatever it looks like, and nothing is trimmed. So `photo.jpg.aexe` is a program, and a name with a Cyrillic "а" in "aexe" has no native extension.
+- **How the contents are read:** the service opens the file once. It reads the 128-byte header there, which ONBF-R1 allows before a signature is checked, and looks at the magic and the profile. Contents that begin with the magic are the container, whatever follows; a file too short to hold it is not. Everything later uses that same open file, and its contents may not change between the check and the use: the task that builds each service says how (a sealed copy, or a file that nobody may write meanwhile). So a file swapped or renamed after the check gains nothing. The name is the one the file was opened by, as the file service gives it, not text from the caller.
+- **The profile is trusted only after the signature.** The check may refuse a file on an unproved profile, and never accepts one on it. Signature verification follows as before, and it binds the profile (§4.5, §7.1).
+- **No way past it.** The message says what the file really is and that it was not opened. It offers no "open anyway". It may show the right name and offer to rename the file. Renaming does only that. Opening is a separate act, on a file that is then shown as what it is.
+
+### N5. Where the check lives
+
+- **In the services that act on a file by its name:** the one that decides what opens a file, the Loader Service when it starts a program or tries an application from a file, the Package Service's `inspect`, and the Device Service when a driver is added from a file. The desktop, the file manager, the shell and the terminal all go through them, as SDK clients.
+- **Written once,** as one function in one library that all four use, with one set of tests.
+- **Not in the kernel, the boot loader or the container's parser.** They see bytes and handles and no name. The boot loader reads the kernel and the release manifest from fixed places, and their signed contents decide.
+- **No application may claim a native type.** The Package Service refuses a manifest whose `file_types` names one of N1's extensions or the container's type. Otherwise an application could make itself what opens every program.
+
+### N6. What the check does not cover
+
+- **A file read as data.** Copying, moving, deleting, backing up, scanning or sending a file is never refused for its name, or nobody could remove or examine a bad one. The same holds when a person picks the application that shall open it: that application reads the bytes, and nothing runs.
+- **What is installed.** An installed program is started by its identity, and its contents are content-addressed blobs, which have no name. Their profile comes from the signed record that lists them.
+- **An installer's payloads,** which have no file name. The signed manifest gives each one's profile and root, and each is verified against them (§6.3).
+- **Files inside a sealed application or driver package.** One signature covers the whole tree, and the signed manifest says which file is started. The loader checks that file's own profile, not its name. `onbf-pack` refuses to build a package in which a file's name and contents disagree, so an honest publisher cannot ship one by mistake. A file copied out of a package is an ordinary file again, and N4 holds.
+- **A request that carries an open file and no name.** There is nothing to disagree with. The signature, the capability and the consent screen decide, and the consent screen shows what the signed contents say.
+
+### N7. A shown name cannot hide its extension
+
+N4 compares bytes, but a person reads the screen. Characters that change the direction of text can make a name that ends in `.aexe` look as if it ended in `.jpg`. N4 lets that file through, because its name and its contents agree.
+
+- **The extension is drawn on its own,** after the name, as a separate piece of text with its own left-to-right direction. Nothing in the name can move it, cover it or shorten it.
+- **A long name is shortened before its extension,** which always stays whole.
+- **Where:** wherever a person sees the name of a program, a library, an installer, an application or a driver package. That includes the file views, the open and save dialogs, the consent screen and N4's message.
+- **The characters are not refused.** Honest names in Arabic, Hindi and Telugu must keep working, so the answer is to keep the two texts apart.
+- **Its tests,** with the desktop's file views (M8): names that hold direction controls, and honest names in Arabic, Hindi and Telugu.
+
+### Why, and what it costs
+
+**Alternatives.**
+- (b) The contents decide, and the name is ignored. This is the rule today. It is as safe for the machine, but a person sees a picture's name on a program.
+- (c) The name decides. A renamed file then runs as whatever its name says. Never.
+- (d) The check in the container's parser or the kernel. Both would need names, which neither has, and the parser would take unsigned input it does not need.
+- (e) A warning with "open anyway". People learn to press it, and no honest file needs it.
+- (f) For N7, refusing a name that holds a direction control. It would refuse honest names too, and a long name cut short would still hide its extension.
+
+**Trade-offs.** A file that something renamed, such as a download saved under a wrong name, must be renamed before it opens. Every open by name reads the first 128 bytes before it knows what the file is.
+
+**Evidence.** The public lists of file extensions, read on 2026-12-03, and their limits: the decision sheet, item 461. No test with people has been made.
+
+**Performance cost (ADR-0018 V3).** Unmeasured, owed (CL69): for each request by name, one read of the file's first 128 bytes, and one comparison. N7 draws a name as two pieces of text in place of one. Nothing on the path of an installed program, a page fault or a system call.
+
+**Migration consequences.** None for users, because nothing has shipped. `docs/spec/ONBF.md` §1, §4.2, §6.2, §8.3, §8.4 and §9.1 take the names and N4 to N6 when they are applied.

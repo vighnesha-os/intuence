@@ -2093,7 +2093,7 @@ On 2026-11-30 you gave two instructions in another session: **"Always refer ORIG
 | 424 (3), answered | The possessive is "ORIGINS'" or a rewording, never "ORIGINS's"? | **Accept** |
 | 424 (4), answered | `CLAUDE.md` changes as a new revision through its own pull request, with one line saying the product was called Origin OS until 2026-11-30? | **Accept** |
 | 424 (5), answered | The text throughout the repository is rewritten: ADRs, research, specifications, documents and past decision entries' own prose, apart from what part 14 keeps? | **Accept** |
-| 424 (6), answered | The formats keep their acronyms and extensions (ONBF, `.ose`, `.osi`, `.oapp`, `.od`, `.osl`), and only their expansions change, such as "ORIGINS Native Binary Format"? No byte of any format changes for this. | **Accept** |
+| 424 (6), answered | The formats keep their acronyms and extensions (ONBF, `.ose`, `.osi`, `.oapp`, `.od`, `.osl`), and only their expansions change, such as "ORIGINS Native Binary Format"? No byte of any format changes for this. | **Accept**. *Replaced on 2026-12-03 by item 461: the formats get Arnava's own names and extensions, in the rename* |
 | 424 (7), answered | OriginFS, version 0, which never ships, becomes ORIGINSFS? | **Accept** |
 | 424 (8), answered | The bytes that carry the name change in the same task, with the boot proofs and tools that read them: the kernel's path on the boot volume and the bench paths beside it, the GPT partition labels, the boot banner, the `_OS` name of item 315, the product string of the release identity, and the bench tool's paths? Nothing has shipped, so nothing migrates. | **Accept** |
 | 424 (9), answered | The identifiers are renamed too, about 7,300 uses in all, in lowercase `origins` where the language requires it and `ORIGINS_` for environment variables? See the list below the table. | **Accept** |
@@ -2240,7 +2240,7 @@ The coordinating session put items 431 to 435, with a recommendation each, and y
 | 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer") |
 | 433, answered | Is pull request 99, the ORIGINS run, closed unmerged, with its branch kept and its tool reused? | **Accept** |
 | 434, answered | Is `main` no longer frozen for the rename, so that batch 13 lands now, its pieces without the rename's run? | **Accept** |
-| 435, answered | Is the chosen name written in full with "OS", and alone, in title case, with capitals only where a field or path already uses them? Identifiers would be in lower case with a hyphen or an underscore, and format bytes decided in the rename's contract. | **Accept** |
+| 435, answered | Is the chosen name written in full with "OS", and alone, in title case, with capitals only where a field or path already uses them? Identifiers would be in lower case with a hyphen or an underscore, and format bytes decided in the rename's contract. | **Accept**. *Items 461 and 462 (2026-12-03) decide the formats' names, extensions and magics; the other bytes that carry the name stay with the contract* |
 | 436, answered | Does the chosen name stay out of the public repository (its files, commits, branch names, pull requests, issues and the published index) until you have filed for it? | **Yes** ("Yes, keep it private"). *Changed on 2026-12-02 by item 449: you published the name in the README before the filing* |
 
 - **Done on 2026-12-01:**
@@ -2474,9 +2474,224 @@ TASKS item 224's checks compare the project's code with the reference files that
 
 | # | Question | Answer |
 |---|---|---|
-| 451, answered | (1) May the checking session download the 28 files listed in TASKS item 224's entry, 1,570,363 bytes in all? (2) Does the reserved-memory test crate need a new report? (3) Is a check against Asterinas's source wanted? | (1) **"Yes, allow the downloads"**, your answer in the CTO session. (2) **No**, decided by the Founder session under item 440: check 1 compares the same file again. (3) **Not asked yet** |
+| 451, answered | (1) May the checking session download the 28 files listed in TASKS item 224's entry, 1,570,363 bytes in all? (2) Does the reserved-memory test crate need a new report? (3) Is a check against Asterinas's source wanted? | (1) **"Yes, allow the downloads"**, your answer in the CTO session; and for two more files, **"Yes, allow them"**, your answer in the Founder session. (2) **No**, decided by the Founder session under item 440: check 1 compares the same file again. (3) **Not asked yet** |
 
-- **Part 1 covers those 28 files and no others.** They stay in a folder outside the repository, and are deleted after the last of checks 1 to 5. A file that is not on the list needs your word again.
+- **Part 1 covers those 28 files and, by your second answer the same day, two QEMU headers that check 1 turned out to need** (`hw/i386/intel_iommu_internal.h` and `include/hw/i386/intel_iommu.h`, 46,777 bytes together, on the same terms). It covers no others: any other file needs your word again. All 30 were kept outside the repository, and deleted the same day, after the last of checks 1 to 5.
 - **Part 3:** item 94 does not name that project, so reading its source would be an exception only you can make. It is put to you once, with its own list, when checks 1 to 5 are done.
-- **Read by:** the coordinating session found your answer in the CTO session's transcript.
+- **Read by:** the coordinating session found your first answer in the CTO session's transcript, and your second in the Founder session's.
 - **Where it is written:** this sheet, TASKS item 224's entry, and the requirements README's list of items without rows.
+
+### Three points the program format left open (item 452): decided by the Founder session under item 440, 2026-12-03
+
+Two sessions build two readers of the program format from the same text, and neither sees the other's code. Before either was built, the contract for TASKS item 241 found three points where ONBF errata EX2 and EX3 are silent, so that the two could have differed.
+
+| # | Question | Answer |
+|---|---|---|
+| 452, answered | (1) Which signature suite does role 6, `origin-boot-program`, require? (2) Is a program's `build_id` checked? (3) Which rules hold inside the map `stack`? | **Accept**, all three as recommended, part 1 with conditions. (1) OSS-1R, Ed25519 with ML-DSA-87, as the kernel's. (2) Yes, as a KRN's is. (3) The key registry's rules, which hold for every nested map unless its own text says otherwise. Decided by the Founder session under item 440 |
+
+- **Part 1's conditions:** the erratum says why the role goes with root, kernel and release keys; ADR-0001 has a dated note under Decision 3; no claim that the loader gets smaller; and controls for an image and for a trust-store entry with the other suite.
+- **Left for the next revision of CLAUDE.md, which you accept:** §59's sentence "Root, kernel and release keys use Ed25519 + ML-DSA-87" does not name this role. (§14 and §24 are on the same list: they do not yet name ADR-0017.)
+- **A fourth point needed no decision:** the checks on `toolchain` and `cet`, written for KRN, hold in an EXE, because K1 gives a key the same meaning in every profile (EX7).
+- **Where it is written:** this sheet; ONBF errata EX4 to EX7; the key registry's rule for nested maps; ADR-0001's note; cost row CL68; and the requirements README's list of items without rows.
+
+### The statement of authorship, signed and published (item 453): your answers, 2026-12-03
+
+The Founder session gave you the whole text of `docs/AUTHORSHIP.md`, drafted by AI sessions from this repository's records, and advised that a copyright lawyer could read it first.
+
+| # | Question | Answer |
+|---|---|---|
+| 453, answered | Publish the statement of how the project was written, signed by you? | **"Publish it"**, and, after the whole text, **"I read it, I sign"** |
+
+- **It is yours.** Nobody edits the text. A correction to it goes back to you.
+- **What it adds to the records:** the four logo and banner commits of 2026-11-28 were made with ChatGPT, and ChatGPT was used for some of the other 12 commits without an AI line. `docs/engineering/AUTHORSHIP_FACTS_2026-12-01.md` has a dated note.
+- **What it does not say** is in its own section of that name: that the code is proven original, that it is a legal opinion, or that it is complete.
+- **The six comparison reports it names** were signed by you the same day, in the coordinating session: "Read them, I sign" (TASKS item 224).
+- **You were asked twice that day, and signed twice.** In the Founder session you signed this text. In the CEO session you signed another draft, "Read it, I sign", which differs in two sentences: "I will correct it" where this one says "I will look into it", and a last line that adds "and from my answers to their questions". This sheet records the text that was published. The Founder session has asked you which one stands, and another choice would be a new, dated version.
+- **Read by:** the coordinating session found your answers in the Founder session's and the CEO session's transcripts.
+- **Where it is written:** this sheet, and the requirements README's list of items without rows.
+
+### The display in a program's start record (item 454): decided by the Founder session under item 440, 2026-12-03
+
+TASKS item 240's contract put it: how the first program that draws finds the display it was lent.
+
+| # | Question | Answer |
+|---|---|---|
+| 454, answered | Does the start record gain the role `DISPLAY = 6`, "the display, lent to this process", an entry whose type is `memory_object`? The alternative is the handle's number in the argument bytes, a second way to pass a handle. | **Accept.** Decided by the Founder session under item 440 |
+
+- **Item 450's rule holds:** the entry's one right is `map`, and the handle is neither duplicated nor sent.
+- **A program that was not lent the display has no such entry,** and a test shows it.
+- **The minor:** `origin.kernel` 0.8, which no release carries yet, or 0.9 if one does by then.
+- **Where it is written:** this sheet, a note on ADR-0005 Amendment 12, row A05-Am12's "Decided by"; and the interface definition, when TASKS item 240 is built.
+
+### The goal is a developer alpha, and which records need no word (item 455): decided by the Founder session under item 440, 2026-12-03
+
+You had told the Founder session that day to think like a founder and to decide.
+
+| # | Question | Answer |
+|---|---|---|
+| 455, answered | (1) What does every session work for? (2) Which pull requests that hold documents only does the coordinating session merge without asking first? | (1) **One goal: a developer alpha that a stranger can download, start in a virtual machine and see working.** (2) **Accepted texts, task entries, evidence, dated corrections of fact, test results, and readings of an erratum that decide nothing new.** Decided by the Founder session under item 440 |
+
+- **Part 1, the order of work:**
+  - The alpha goes first: TASKS items 253, 255, 256 and 257, beside the first frame drawn by a program (239 with 242, then 240). `docs/ALPHA_PLAN.md` is its plan, and says when it is ready.
+  - The first signed program (238, 241, 244 to 248) goes on beside it, and the alpha does not wait for it.
+  - Other work waits, unless it fixes a fault in data safety or security, or unblocks a lane.
+  - No gate, control or independent review is left out for it.
+- **It is built as a development snapshot, build 0, and not as a release.** Publishing it, the key it is signed with (item 268) and the words about it in the Sponsors profile stay yours. The Founder session brings them to you together, once the package exists and it has started it itself.
+- **Part 2 makes item 430 more exact.** Such a pull request still needs `cargo xtask check` at its exact head, and the coordinating session reports each merge, once a day in one list. These still go to the Founder session as text before the merge: an ADR or an amendment, a decision on a format or an ABI, a change to `CLAUDE.md` or `AGENTS.md`, and what the project says about itself in public. Code always does.
+- **Where it is written:** this sheet, `docs/ALPHA_PLAN.md` and TASKS items 252 to 257.
+
+### The product's direction, and two new roles (item 456): your words, 2026-12-03
+
+You gave them to the Founder session in person. What follows from them was decided by that session the same day, under item 440.
+
+| # | Question | Answer |
+|---|---|---|
+| 456, answered | What is Arnava, what comes first in it, and who tests it before anyone else does? | **Your words:** "we are building custom own OS, ARNAVA"; its applications are built "specifically" for it; "Performance, Security, Boot, Installation, User experience are top priority"; "We need QA, and HCI (Human Computer Interaction) Architect. also"; and "First plan is we should be able to boot in QEMU or Virtual box, that is what I think, before ask others" |
+
+- **We test inside first.** Our own QA passes the package, then the Founder session starts it, then you do. People outside are asked only before a public release.
+- **QA is a duty with a name,** and lane D holds it beside its adversarial work (TASKS item 258). It tests a build as a user meets it, and no package goes further without its written pass.
+- **An HCI Architect is a new role,** in a session of its own (TASKS item 259). It designs how people and Arnava work together, from principles and from people, and it copies no other system's screens (§3). It writes no kernel code.
+- **The alpha's screen is calm.** It shows short progress in plain words while the whole log goes to the file. A developer build keeps today's screen, and its checks stay as they are (TASKS item 255).
+- **After the alpha:** typed input, then text and simple controls, then the installer onto a virtual disk. The CTO session plans that on one page, once the alpha's package exists and not before (TASKS item 260).
+- **VirtualBox cannot start Arnava on your Mac.** Oracle's manual for VirtualBox 7.2, read on 2026-12-03, lists only Arm systems as guests on an Arm computer, and Arnava is for x86-64. QEMU can, by emulating the processor. Where VirtualBox can start it, on a PC with Windows or Linux, is part of TASKS item 258.
+- **Left for the next revision of CLAUDE.md, which you accept:** the two roles in §1, and your priorities in your words. Correctness and security stay P0 in §2, above every other priority.
+- **Read by:** the coordinating session found your words in the Founder session's transcript.
+- **Where it is written:** this sheet, `docs/ALPHA_PLAN.md`, TASKS items 255 and 258 to 260, and the requirements README's list of items without rows.
+
+### Six questions on how people use Arnava (item 457): decided by the Founder session under item 440, 2026-12-03
+
+The HCI Architect's paper, `docs/design/INTERACTION.md`, asked them. None blocks work today.
+
+| # | Question | Answer |
+|---|---|---|
+| 457, answered | (1) May the first installer share a disk with another system? (2) Can people try Arnava without installing it? (3) Who reads the first screens aloud? (4) Is WCAG 2.2 at level AA the measure for accessibility? (5) Are English, Hindi and Telugu complete at the first public release? (6) Do people walk through the installer's screens on paper before they are coded? | **Yes to all six, as the coordinating session recommended.** (1) Only a whole disk or empty space. (2) Not in the first installer. (3) A person who cannot see can install Arnava alone, as a condition of the first public release with an installer. (4) Yes, as the aim. (5) Yes, as the goal. (6) Yes, in M9's plan. Decided by the Founder session under item 440 |
+
+- **Part 1:** the installer never shrinks another system's part, because a mistake there costs people their files.
+- **Part 3:** how is worked out in M9's plan. Sound is planned for M10, after the installer, and no milestone moves now. Until it works, every release says the limit openly.
+- **Part 4:** WCAG is written for the web, so it is read for software with W3C's WCAG2ICT. No conformance is claimed before it is tested.
+- **Part 5:** somebody who speaks each language reads it first. A translation that no such person has read says so. It is not a public promise yet, and you can change the list.
+- **Part 6:** finding people outside is yours. The Founder session asks you when the paper version exists.
+- **The nine principles** in the paper's section 2 are the product's guide for the desktop, the installer and the tools. They bind no code: what needs an interface or a format goes through an ADR.
+- **Where it is written:** this sheet, `docs/design/INTERACTION.md`, the roadmap's notes to M8 and M9, and the requirements README's list of items without rows.
+
+### The missed reference files, and Asterinas's framework (item 458): your answer, 2026-12-03
+
+The records list the files of other projects that AI sessions read. The sessions' own logs on your computer show that more were opened on 8 and 9 November than the records say, most of them QEMU's, and for most only a few lines were printed. The six comparisons you signed for (TASKS item 224) did not cover those files. The Founder session told you so, and asked.
+
+| # | Question | Answer |
+|---|---|---|
+| 458, answered | "Compare our code with Asterinas's too, along with the missed files?" | **"Yes, compare all"** |
+
+- **Part 1:** the CTO session may download the files that the logs show were opened and that the six comparisons left out, and compare our code with them.
+- **Part 2, an exception to item 94,** whose list does not name Asterinas: the CTO session alone may read Asterinas's framework directory, for the comparison only. No other session reads it, and nothing is taken from it. It replaces the Founder session's answer in item 451 that this check was not asked for.
+- **TASKS item 224 is open again until then.** No count of files read that stands in the records is a total. The six reports and `docs/AUTHORSHIP.md` stay as you signed them, and one dated correction comes to you for your signature when the list is complete.
+- **Result, the same day:** both comparisons are made, and no copied code was found. The report lists what the two projects agree on and what cannot be known about it: `docs/engineering/SIMILARITY_QEMU_REST_AND_ASTERINAS_2026-12-03.md`. You signed it and the corrected `docs/AUTHORSHIP.md` the same day, in the Founder session: "I read, I sign".
+- **Read by:** the coordinating session found the question and your answer in the Founder session's transcript.
+- **Where it is written:** this sheet, TASKS item 224, and the requirements README's list of items without rows.
+
+### The corrected statement of authorship and the seventh report, signed (item 459): your answer, 2026-12-03
+
+The first version of `docs/AUTHORSHIP.md` (item 453) was wrong or incomplete in five points. Most came out when the sessions' logs were searched. The CTO session corrected it and wrote the report on the comparisons you allowed (item 458). The Founder session showed you the corrected statement and the report, and asked.
+
+| # | Question | Answer |
+|---|---|---|
+| 459, answered | "Have you read the new statement and the report, and do you sign them?" | **"I read, I sign"** |
+
+- **What you signed:** the statement as it stood at `8ab894e8`, and `SIMILARITY_QEMU_REST_AND_ASTERINAS_2026-12-03.md` as it stood at `aeed3558`. Since then only the lines about the signature have changed in either. The statement's last section lists the five points.
+- **What it means:** you have read both and accept the report as the project's check. It is not a review of the code, and not a legal opinion.
+- **The first version stays in the repository's history.** It is replaced, not hidden.
+- **Read by:** the coordinating session found the question and your typed answer in the Founder session's transcript (04:51 UTC), and checked that the statement you were shown there is the one at `8ab894e8`.
+- **Where it is written:** this sheet, both signed texts, TASKS item 224, and the requirements README's list of items without rows.
+
+### The network card's check joins the boot's verdict (item 460): decided by the Founder session under item 440, 2026-12-03
+
+At the end of each start the kernel says how many of its checks passed. The network card's check was the only one not counted, because it returned nothing. The alpha's result page has a line for the network, so the check has to give a real answer.
+
+| # | Question | Answer |
+|---|---|---|
+| 460, answered | Does the network card's check count in the verdict, as Report: if it fails, the start goes on and the result names it? | **Yes.** Decided by the Founder session under item 440, with the whole text of ADR-0013 Amendment 4 |
+
+- **Three answers:** worked, failed, or nothing to test. Only "failed" counts against the start.
+- **What it costs:** a virtual machine on another network than QEMU's own fails this check, and its result says "degraded" although the kernel may be right. That is the safe answer while the check cannot tell the two apart.
+- **Two conditions on the build:** a real start with the alpha's own launcher, which cuts the guest off from the host and the internet, shows that the check passes there; and the tester's page says in one sentence what another network does.
+- **Where it is written:** this sheet, ADR-0013 Amendment 4, row A13-Am4, and TASKS items 253, 255 and 257.
+
+### Arnava's file extensions (item 461, yours; item 462, the Founder session's under item 440), 2026-12-03
+
+You asked the Founder session to "define or decide on extensions like for Arnava executable .ae or .ase (Arnava Software Executable), Arnava drivers .ad similar like this for other needs, very carefully". It recommended another set with its reasons, and you answered "Yes, accept the set".
+
+You then asked about the installer: "what about Arnava installer .ai or Arnava Software Installer .asi? what do you think?" The Founder session advised against both, and named `.ainstall` as the one alternative. You answered "Keep .ainst", so the set is unchanged.
+
+| # | Question | Answer |
+|---|---|---|
+| 461, answered | Does every native file type get the extension in the table below, and the container the name ANBF (Arnava Native Binary Format), applied once, with the rename? And is a file whose name and contents disagree refused, with a clear message? | **Yes** ("Yes, accept the set") |
+| 462 (1), answered | Do the formats' magics follow the name in the same run? | **Yes.** The header's `ONBF` becomes `ANBF`, and `ONBFSIG1`, `ONBFKEY1` and `ONBFTKEY` follow. Each keeps its length, so no offset moves. `format_major` stays 1, because nothing has shipped. Decided by the Founder session under item 440 |
+| 462 (2), answered | Do the second parser's documents and the first side's contract change in that run too? | **Yes,** by the same tool. Nobody opens the clean room's closed parts for it. Decided by the Founder session under item 440 |
+| 462 (3), answered | How does a new native file type get its extension? | It needs a written specification and a decision of its own. Its extension is "a" and then a clear English word or abbreviation, at least four characters in all, in lower case, checked against the public lists on the day. None is reserved in advance. Decided by the Founder session under item 440 |
+| 462 (4), answered | What do the code, the tests, the alpha's package and `CLAUDE.md` call the formats until the rename runs? | Today's names. `CLAUDE.md`'s table of formats, §43, §45 to §47 and rule 13 change in the rename's own revision. Decided by the Founder session under item 440 |
+| 462 (5), answered | What is an `.ainst` file called for people? | "Arnava Software Installer", in your own words. Chosen as the type's name by the Founder session under item 440 |
+
+| File | Profile | Today | Arnava |
+|---|---|---|---|
+| Program | EXE | `.ose` | `.aexe` |
+| Shared library | LIB | `.osl` | `.alib` |
+| Application | APP | `.oapp` | `.aapp` |
+| Installer | PKG | `.osi` | `.ainst` |
+| Driver package | DRV | `.od` | `.adrv` |
+| Kernel image and release manifest | KRN, SYS | `.onbf` | `.anbf` |
+| Debug symbols | SYM | `.osym` | `.asym` |
+| Interface sources (text, not a profile) | none | `.oidl` | `.anidl` |
+
+- **Nothing is renamed now.** Nothing has shipped. The set is applied once, with the rename, after the trademark lawyer's answer and your word (item 432). If the name is not available, the set is looked at again.
+- **What it replaces:** item 424 (6), which kept the old acronyms and extensions, and the part of item 435 that left the formats' names to the rename's contract.
+- **What decides whether a file may run:** its signed contents, never its name. The format works that way already. The refusal is an added check for people, and it replaces no signature check. Where it lives is ADR-0001 Amendment 1 (item 463, below).
+- **Why not the shorter names:**
+  - `.ase` belongs to Aseprite's drawings, Adobe's colour swatches and 3D scene files;
+  - `.ad` belongs to After Dark and Anno Designer;
+  - `.ae` says nothing to a reader;
+  - `.ai` belongs to Adobe Illustrator;
+  - `.asi` is an add-on for Windows games that is itself program code;
+  - `.aidl` belongs to Android, hence `.anidl`.
+- **What was checked, by the Founder session on 2026-12-03:** FileInfo's and FILEXT's lists for "A", Wikipedia's list from A to E, Apache's `mime.types`, GitHub Linguist's `languages.yml`, and GitHub's code search.
+  - None of the seven container extensions is in the five lists. `.anidl` was checked only on FILEXT's and FileInfo's own pages and in the code search.
+  - Files the code search found: `.ainst`, `.adrv`, `.anbf` and `.anidl` 0, `.aexe` 12, `.alib` 34, `.aapp` 49, `.asym` 207.
+  - `.alib` is also a library of a chip-design tool, by one secondary source.
+- **The limit of that check:** it cannot show that nobody uses a name privately, and the code search covers only what GitHub indexes. The lists are read again when the rename's contract is written.
+- **Not decided here:** the other acronyms that begin with "O" for Origin (OIDL as the language's own name, OCBOR-1, the Origin Key Certificates, OriginFS), and the strings that carry the product's name in full. They stay with the rename's contract.
+- **Performance cost** (ADR-0018 V3): none, by construction, for the names. The refusal's cost is stated in ADR-0001 Amendment 1.
+- **Checked against:** `CLAUDE.md` 7.10's table of formats, §18, §43 to §47, §63 and §84; ADR-0001; `docs/spec/ONBF.md` §1, §3, §4.2, §4.5, §7.1 and §8; items 424, 432, 435 and 440. The check was made by the coordinating session, which read your questions and your answers in the Founder session's transcript (08:34 to 08:46 UTC).
+- **Where it is written:** this sheet, with a dated note on items 424 (6) and 435; rows A01-N1 to A01-N4 (item 463); and TASKS items 215 and 259.
+
+### A file whose name and contents disagree is refused (item 463): decided by the Founder session under item 440, 2026-12-03
+
+ADR-0001 Amendment 1 carries out items 461 and 462. The coordinating session wrote it after checking the rule against the format and the plan for the services. The Founder session accepted it with two additions, which are in the text.
+
+| # | Question | Answer |
+|---|---|---|
+| 463, answered | Is ADR-0001 Amendment 1 accepted: N1 to N3, the names and their bytes; N4 to N6, the refusal, where it lives and what it does not cover; and N7, a shown name that cannot hide its extension? | **Yes.** Decided by the Founder session under item 440, with two additions: N7, and that renaming a file never opens it |
+
+- **The check lives in the services that act on a file by its name,** written once. The kernel, the boot loader and the container's parser see no names and have no part in it.
+- **Reading a file as data is never refused,** or nobody could delete or examine a bad one.
+- **No application may claim a native type.** Otherwise an application could make itself what opens every program. This is new, and no rule of the format said it.
+- **The shown name:** direction controls can make a name that ends in `.aexe` look as if it ended in `.jpg`. So the extension is drawn apart from the name. The characters stay allowed, because Arabic, Hindi and Telugu names need to work.
+- **Not built, and nothing is renamed.** The names come with the rename (item 432), the check with the services of M6 and M7, and the shown name with the desktop's file views at M8.
+- **Performance cost** (ADR-0018 V3): unmeasured, owed (CL69).
+- **Checked against:** `CLAUDE.md` 7.10 §42 to §47, §51, §52, §58 and §84; ADR-0001; ADR-0011 N12; `docs/spec/ONBF.md` §1, §3, §4.2, §4.5, §4.6, §6.2, §6.3, §7.1, §8 and §9.1. The check was made by the coordinating session. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0001 Amendment 1; rows A01-N1 to A01-N7; the roadmap's M6, M7 and M8; cost row CL69; and TASKS items 215 and 259.
+
+### The network check on a fast virtual card, and the display's handle (items 464 and 465): decided by the Founder session under item 440, 2026-12-03
+
+Both correct a text that was already accepted. Lane A found the first while it built item 460. The second came from the reviews of TASKS item 239.
+
+| # | Question | Answer |
+|---|---|---|
+| 464, answered | May the network check count a ring that never filled as "not shown on this machine", and not as failed, if everything else of that result holds (ADR-0013 Amendment 4)? | **Yes.** Decided by the Founder session under item 440, with one condition: the boot test's allowance for that line under KVM goes in the same change, with two controls |
+| 465, answered | Are the words "the kernel refuses a second display handle while one exists" corrected in ADR-0021 and ADR-0005 Amendment 12 to what is built? | **Yes.** Decided by the Founder session under item 440, and in a third place, ADR-0021's U2, too |
+
+- **464, why.** One of the check's five results queues one frame more than the card's ring holds and expects the ring to fill. Under KVM, QEMU's card can empty the ring as fast as it is filled. The kernel is right then, and the boot test has long let that line pass. With item 460 it would have told a tester "Network FAILED" on a machine where the network works.
+- **464, the paragraph added to Amendment 4:** "The transmit ring's result holds when every frame was sent and taken back and no sender was left waiting. That the ring also fills, so that a sender has to wait, is tried up to three times, each time after the card has nothing left to do. A card that empties the ring as fast as it is filled shows no fault of the kernel. The kernel's line then says that the wait for a full ring was not shown on this machine, and the result holds. On QEMU's software processor the project's own boot test still requires that the ring filled."
+- **464 is built with item 460,** by TASKS item 255, which also writes Amendment 4 into ADR-0013. Until then ADR-0013 stands as it is.
+- **465, the words now:** "The kernel lends the display to one process at a time, and only the handle of the present loan can map it. A handle to a loan that has ended stays until it is closed, and maps nothing." The rule "one holder at a time" does not change, and neither does any code. Closing a handle in a process's table from outside was not taken: its number could then come to mean another object under a running program.
+- **Performance cost** (ADR-0018 V3): none, by construction. 464 changes a boot proof, and 465 changes words.
+- **Checked against:** `CLAUDE.md` 7.10 §14, §30, §52 and §72; ADR-0013 R3 and R6; ADR-0021 G1 and U2; ADR-0005 Amendment 12; items 440, 446 and 460. The check was made by the coordinating session, and the Founder session read the code on the batch's branch. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0021 G1 (c) and U2; ADR-0005 Amendment 12; row A05-Am12; and TASKS item 239's contract row. Item 464's paragraph goes into ADR-0013 with TASKS item 255.

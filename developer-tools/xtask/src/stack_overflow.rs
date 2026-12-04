@@ -18,6 +18,7 @@
 //! the machine: under `-no-reboot` a triple fault, the processor's shutdown when a double fault
 //! cannot be delivered, ends QEMU ([`check_text`]). `boot-matrix` runs it.
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::settings::{Settings, Topology};
@@ -82,7 +83,7 @@ pub(crate) fn target() -> std::path::PathBuf {
 /// how long each took. `ORIGIN_BOOT_TEST_ONLY` picks boots by label, as for `boot-bench`.
 pub(crate) fn boot(base: &Settings) -> Result {
     let started = Instant::now();
-    clippy()?;
+    clippy_with(&target(), toolchain::stack_overflow_config()?)?;
     let building = Instant::now();
     let kernel = build()?;
     let built = building.elapsed().as_secs();
@@ -136,35 +137,51 @@ fn label(cpus: u32) -> &'static str {
     }
 }
 
-/// Clippy on the kernel built with the flag, which no other Clippy run sees.
-fn clippy() -> Result {
+/// Clippy on the kernel built with `config`'s flag into `target`, which no other Clippy run sees.
+pub(crate) fn clippy_with(target: &Path, config: Vec<String>) -> Result {
     let mut kernel = cargo();
     kernel
         .args(["clippy", "--package", crate::KERNEL_PACKAGE, "--target"])
         .arg(crate::KERNEL_TARGET)
         .arg("--target-dir")
-        .arg(target())
-        .args(toolchain::stack_overflow_config()?)
+        .arg(target)
+        .args(config)
         .args(["--", "-D", "warnings"]);
     // The kernel includes the programs it carries, which xtask builds and names, as for its build.
-    let kernel = crate::ring3::with_programs(&mut kernel, Some(&target()))?;
+    let kernel = crate::ring3::with_programs(&mut kernel, Some(target))?;
     run_step(kernel)
 }
 
 /// Builds, packs and signs the kernel with the flag, and returns the signed image. Fails unless
 /// the unsigned image holds [`MARKER`] (F2's control).
 pub(crate) fn build() -> Result<Vec<u8>> {
-    let dir = target();
-    let elf = crate::build_kernel_with(Some(&dir), &toolchain::stack_overflow_config()?)?;
-    let unsigned = crate::pack_kernel_to(&elf, &dir.join("xtask").join(crate::KERNEL_IMAGE))?;
-    if !bench::holds(&read_file(&unsigned)?, MARKER) {
+    build_with(
+        &target(),
+        &toolchain::stack_overflow_config()?,
+        MARKER,
+        "KERNEL.stack-overflow.ONBF",
+    )
+}
+
+/// Builds the kernel with `config`'s flag into `target`, packs it and signs it as `signed`. Fails
+/// unless the unsigned image holds `marker`, the text F2 looks for in every other image.
+pub(crate) fn build_with(
+    target: &Path,
+    config: &[String],
+    marker: &[u8],
+    signed: &str,
+) -> Result<Vec<u8>> {
+    let elf = crate::build_kernel_with(Some(target), config)?;
+    let unsigned = crate::pack_kernel_to(&elf, &target.join("xtask").join(crate::KERNEL_IMAGE))?;
+    if !bench::holds(&read_file(&unsigned)?, marker) {
         return Err(format!(
-            "{} is a stack-overflow image without the text \"stack overflow boot\": F2's search in the normal images could not see its code",
-            unsigned.display()
+            "{} is an image of its own boot without the text \"{}\": F2's search in the normal images could not see its code",
+            unsigned.display(),
+            String::from_utf8_lossy(marker)
         ));
     }
     let (trusted, _) = crate::test_keys()?;
-    crate::sign_kernel(&unsigned, &trusted, "KERNEL.stack-overflow.ONBF")
+    crate::sign_kernel(&unsigned, &trusted, signed)
 }
 
 /// The boot on a plain machine of `cpus` processors.
@@ -185,6 +202,8 @@ fn scenario(cpus: u32) -> Scenario {
         capture: Capture::Com1,
         qemu_args: None,
         quiet: Some(QUIET),
+        picture: None,
+        built: Some(target()),
     }
 }
 

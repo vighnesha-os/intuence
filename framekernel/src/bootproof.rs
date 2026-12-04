@@ -137,12 +137,26 @@ proofs! {
     // Hard affinity (ADR-0020 S11, S23; TASKS item 100): no thread of the proof switched in outside
     // its hard affinity, directed moves into a new one, the movers' refusals.
     Affinity "affinity" => Refuse;
+    // Classes and levels (ADR-0020 S12, S13; TASKS item 102): B23's case by its structure, a
+    // Background thread's share, a move, and a class above the ceiling refused.
+    Classes "scheduling classes" => Report;
+    // The display, lent to programs in ring 3 (ADR-0021 G1 to G3; TASKS item 239): after the proofs
+    // above, whose lines the screen loses when it is lent.
+    Display "display" => Withdraw("the display is never lent");
+    // The first frame a program draws on the screen (ADR-0021 G2, G4, G5; TASKS item 240): it needs
+    // a display that can be lent, and a generator to be launched.
+    FirstFrame "first frame" => Withdraw("the display is never lent");
     Ibpb "IBPB at each change of process" => Refuse;
+    // The example programs of `sdk/examples/` (TASKS item 256): what they show is refused a boot
+    // for by "ring-3 isolation" and "IPC and handles".
+    IsolationExample "the isolation example" => Report;
+    MessagesExample "the messages example" => Report;
     HardwareCapacity "hardware capacity" => Report;
     // Devices.
     Pcie "PCIe enumeration" => Withdraw("no device drivers");
     BusMastersQuiet "bus masters quiet" => Withdraw("no device drivers");
     Nvme "NVMe" => Withdraw("no storage");
+    NetworkCard "network card" => Report;
     IommuDevices "IOMMU proofs through NVMe" => Report;
     IoApicRemapped "remapped I/O APIC" => Report;
     BusMastering "bus mastering after the drivers" => Report;
@@ -183,10 +197,26 @@ impl Tally {
         if !passed {
             self.failed |= bit;
         }
+        // The alpha's first page has a dot or an X for it (TASKS item 255).
+        #[cfg(origin_alpha)]
+        crate::alpha::recorded(*self);
+    }
+
+    /// Whether `proof` ran, and passed.
+    #[must_use]
+    pub const fn passed(self, proof: Proof) -> bool {
+        let bit = 1u128 << (proof as u32);
+        self.ran & bit != 0 && self.failed & bit == 0
+    }
+
+    /// Whether `proof` ran, whatever it found.
+    #[must_use]
+    pub const fn ran(self, proof: Proof) -> bool {
+        self.ran & (1u128 << (proof as u32)) != 0
     }
 
     /// The proofs that have failed, in boot order.
-    fn failures(self) -> impl Iterator<Item = Proof> {
+    pub(crate) fn failures(self) -> impl Iterator<Item = Proof> {
         Proof::ALL
             .iter()
             .copied()
@@ -293,13 +323,15 @@ mod tests {
     ];
 
     /// Every proof whose failure withholds a capability (ADR-0013 R2, Amendment 1).
-    const WITHDRAWING: [Proof; 9] = [
+    const WITHDRAWING: [Proof; 11] = [
         Proof::BusMasterQuiesce,
         Proof::Iommu,
         Proof::Processors,
         Proof::FpuFormat,
         Proof::Random,
         Proof::MigrationDelivery,
+        Proof::Display,
+        Proof::FirstFrame,
         Proof::Pcie,
         Proof::BusMastersQuiet,
         Proof::Nvme,
@@ -327,7 +359,7 @@ mod tests {
 
     #[test]
     fn the_table_has_one_row_per_proof_in_order() {
-        assert_eq!(Proof::ALL.len(), 78);
+        assert_eq!(Proof::ALL.len(), 84);
         for (i, &proof) in Proof::ALL.iter().enumerate() {
             assert_eq!(proof as usize, i, "{proof:?} is out of order");
             assert!(!proof.name().is_empty(), "{proof:?} has no name");
@@ -372,6 +404,13 @@ mod tests {
             Consequence::Withdraw("no thread moves")
         );
         assert_eq!(Proof::MigrationIntegrity.consequence(), Consequence::Refuse);
+        // ADR-0021 G1, G2 (TASKS item 239): the console keeps the screen, and the boot goes on.
+        for p in [Proof::Display, Proof::FirstFrame] {
+            assert_eq!(
+                p.consequence(),
+                Consequence::Withdraw("the display is never lent")
+            );
+        }
         // ADR-0020 S6 (TASKS items 94 and 96): the mover withholds a processor whose FPU format
         // differs (`sched::Unmoved::FpuFormat`), so a failure withdraws moves to and from it, as
         // ADR-0013's row foresaw (the review of TASKS item 96, R96-14).
@@ -380,11 +419,14 @@ mod tests {
             Consequence::Withdraw("thread moves to or from that processor")
         );
         assert_eq!(Proof::FpuFormat.name(), "FPU format");
+        // ADR-0013 Amendment 4 (TASKS item 255): nothing relies on the network yet.
+        assert_eq!(Proof::NetworkCard.consequence(), Consequence::Report);
+        assert_eq!(Proof::NetworkCard as u32, Proof::Nvme as u32 + 1);
     }
 
     #[test]
     fn a_machine_with_no_generator_reaches_a_verdict_that_names_it() {
-        // ADR-0016 R8: the boot goes on, the five proofs that launch a process and the one
+        // ADR-0016 R8: the boot goes on, the eight proofs that launch a process and the one
         // that maps memory objects at addresses chosen at random do not run, and the verdict
         // names the generator.
         let mut tally = Tally::new();
@@ -397,6 +439,9 @@ mod tests {
                     | Proof::EntryFlags
                     | Proof::Directory
                     | Proof::Memory
+                    | Proof::IsolationExample
+                    | Proof::MessagesExample
+                    | Proof::FirstFrame
             ) {
                 tally.record(proof, proof != Proof::Random);
             }
@@ -404,7 +449,7 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 71 of 72 proofs passed; 6 did not run; failed: random-number generator (no randomness)\n"
+            "origin-kernel: boot verdict: degraded: 74 of 75 proofs passed; 9 did not run; failed: random-number generator (no randomness)\n"
         );
     }
 
@@ -424,6 +469,18 @@ mod tests {
         assert!(!tally.must_stop());
         tally.record(Proof::PageTables, true);
         assert!(!tally.must_stop());
+    }
+
+    #[test]
+    fn a_proof_that_did_not_run_has_not_passed() {
+        let mut tally = Tally::new();
+        assert!(!tally.passed(Proof::FirstFrame));
+        tally.record(Proof::FirstFrame, true);
+        assert!(tally.passed(Proof::FirstFrame));
+        assert!(!tally.passed(Proof::Display));
+        tally.record(Proof::FirstFrame, false);
+        tally.record(Proof::FirstFrame, true);
+        assert!(!tally.passed(Proof::FirstFrame));
     }
 
     #[test]
@@ -455,7 +512,7 @@ mod tests {
     fn the_verdict_of_a_clean_boot_is_exact() {
         assert_eq!(
             verdict(passed_all()),
-            "origin-kernel: boot verdict: 78 of 78 proofs passed\n"
+            "origin-kernel: boot verdict: 84 of 84 proofs passed\n"
         );
     }
 
@@ -467,7 +524,7 @@ mod tests {
         tally.record(Proof::Nvme, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 75 of 78 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
+            "origin-kernel: boot verdict: degraded: 81 of 84 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
         );
     }
 
@@ -478,7 +535,7 @@ mod tests {
         tally.record(Proof::PageTables, true);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 76 did not run\n"
+            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 82 did not run\n"
         );
     }
 
@@ -489,7 +546,7 @@ mod tests {
         tally.record(Proof::Raster, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 77 of 78 proofs passed; failed: rasterizer\n"
+            "origin-kernel: boot verdict: degraded: 83 of 84 proofs passed; failed: rasterizer\n"
         );
     }
 

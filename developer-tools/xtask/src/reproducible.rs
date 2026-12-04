@@ -536,6 +536,22 @@ fn check_pair(
             first.name
         ));
     }
+    // TASKS items 239 and 242: nor the panic boot's, whose lines all say "panic boot"
+    // (`panic_boot::build` requires the text in its image).
+    if crate::bench::holds(&first.bytes, crate::panic_boot::MARKER) {
+        return Err(format!(
+            "{} holds the text \"panic boot\": the panic boot's code reached an image a normal build makes (TASKS item 239, F2)",
+            first.name
+        ));
+    }
+    // TASKS item 240: nor the alpha's, whose lines all say "alpha: the picture" (`alpha::build`
+    // requires the text in its image).
+    if crate::bench::holds(&first.bytes, crate::alpha::MARKER) {
+        return Err(format!(
+            "{} holds the text \"alpha: the picture\": the alpha's code reached an image a normal build makes (TASKS item 240, F2)",
+            first.name
+        ));
+    }
     if let Some((path, at)) = toolchain::host_path_in(&first.bytes, host_paths) {
         return Err(format!(
             "{} holds a path of the machine that built it (CLAUDE.md §75, §60): {}, `{}`, at offset {at:#x}\n  the text there: `{}`\n  `xtask` remaps the toolchain's source directory in every image build (`toolchain::image_config`, `toolchain::userspace_config`). A path that still reaches an image needs a remap of its own, or must not be compiled in",

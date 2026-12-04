@@ -7,6 +7,26 @@
 //! with a stride, so a view into a larger framebuffer works. Every operation clips to the
 //! surface, so out-of-bounds coordinates are safe and simply draw nothing where they fall
 //! outside.
+//!
+//! A crate of its own since TASKS item 237 (ADR-0021 G5): the kernel's rasterizer proof and the UI
+//! both depend on it, and there is no second copy (CLAUDE.md §7). A plain library: no SDK
+//! interface, no `alloc`, no `unsafe`, no dependency, and nothing here depends on the kernel.
+#![cfg_attr(not(test), no_std)]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::panic,
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::indexing_slicing,
+        clippy::unreachable
+    )
+)]
+#![forbid(unsafe_code)]
+
+mod first_frame;
+
+pub use first_frame::{FIRST_FRAME_CRC, FIRST_FRAME_HEIGHT, FIRST_FRAME_WIDTH, first_frame};
 
 /// A packed `0xAARRGGBB` pixel. Helpers keep the channel layout in one place.
 pub mod color {
@@ -202,8 +222,8 @@ pub fn demo_scene(s: &mut Surface<'_>) {
     s.blit(&sprite, 8, 8, 6, 6);
 }
 
-/// The CRC-32 of [`demo_scene`] on a 160×48 surface (proven by the host test, checked by
-/// the kernel, so the two renderers agree bit for bit).
+/// The CRC-32 of [`demo_scene`] on a 160×48 surface (proven by the kernel's host test
+/// `raster_crc`, with the kernel's own CRC-32, and checked by the kernel at boot).
 pub const DEMO_WIDTH: i32 = 160;
 pub const DEMO_HEIGHT: i32 = 48;
 pub const DEMO_CRC: u32 = 0x912d_f877;
@@ -278,7 +298,7 @@ mod tests {
     }
 
     #[test]
-    fn the_demo_scene_is_deterministic_and_matches_the_published_crc() {
+    fn the_demo_scene_is_deterministic() {
         let mut buf = vec![0u32; (DEMO_WIDTH * DEMO_HEIGHT) as usize];
         let mut s = Surface::new(&mut buf, DEMO_WIDTH, DEMO_HEIGHT, DEMO_WIDTH).unwrap();
         demo_scene(&mut s);
@@ -287,13 +307,5 @@ mod tests {
         let mut s2 = Surface::new(&mut buf2, DEMO_WIDTH, DEMO_HEIGHT, DEMO_WIDTH).unwrap();
         demo_scene(&mut s2);
         assert_eq!(buf, buf2);
-        // The CRC the kernel will check against.
-        let bytes: std::vec::Vec<u8> = buf.iter().flat_map(|p| p.to_le_bytes()).collect();
-        let crc = crate::gpt::crc32(&bytes);
-        assert_eq!(crc, EXPECTED, "update DEMO_CRC to {crc:#010x}");
-        assert_eq!(DEMO_CRC, EXPECTED, "DEMO_CRC must match the proven CRC");
     }
-
-    /// The CRC proven here; `DEMO_CRC` mirrors it for the kernel to check against.
-    const EXPECTED: u32 = 0x912d_f877;
 }

@@ -123,11 +123,13 @@ use Arg::{Handle as Hd, Imm};
 
 mod core_pin;
 mod directory;
+pub(crate) mod display;
 mod events_ports;
 mod kernel_bound;
 mod memory_objects;
 pub(crate) use core_pin::{prove_core_pin, prove_entry_flags};
 pub(crate) use directory::prove_directory;
+pub(crate) use display::prove_display;
 pub(crate) use events_ports::{prove_events_ports, prove_user_clock};
 pub(crate) use kernel_bound::prove_kernel_bound;
 pub(crate) use memory_objects::prove_memory;
@@ -3129,6 +3131,7 @@ fn launch_one(creator: &Process, cpu: CpuIndex, tsc_hz: u64) -> Option<Launch> {
     let given = Given {
         bootstrap: Some(boot_child),
         directory: Some(dir_child),
+        display: None,
         args: &LAUNCH_ARGS,
         env: &LAUNCH_ENV,
     };
@@ -3236,6 +3239,7 @@ fn refused_launches(creator: &Process) -> (bool, bool) {
         let given = Given {
             bootstrap: Some(child_end),
             directory: None,
+            display: None,
             args,
             env: &[],
         };

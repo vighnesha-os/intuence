@@ -91,6 +91,13 @@ const thread_rights: rights = wait | manage | duplicate | transfer;
 @since(0.5)
 const memory_object_rights: rights = read | write | map | duplicate | transfer;
 
+/// The rights of a handle to the display (ADR-0021 G1; ADR-0005 Amendment 12): it can be mapped,
+/// as memory_map says, and neither duplicated nor sent. The kernel makes every such handle; no call
+/// makes one. At most one of them maps anything at a time: one whose display the kernel took back maps
+/// nothing more, and stays until it is closed.
+@since(0.8)
+const display_rights: rights = map;
+
 /// The rights of a new event (ADR-0005 C6; Amendment 7, F6).
 @since(0.6)
 const event_rights: rights = wait | signal | duplicate | transfer;
@@ -202,6 +209,10 @@ enum start_role: u32 {
     self_thread = 3;
     /// The channel to the service directory.
     directory = 5;
+    /// The display, lent to this process: its entry's type is memory_object and its one right is
+    /// map. A process that was not lent the display has no such entry.
+    @since(0.8)
+    display = 6;
 }
 
 /// The start record's header (ADR-0005 P6, C4). The kernel writes the record before a process's
@@ -292,6 +303,36 @@ sized struct map_request {
     address: u64;
 }
 
+/// How one pixel of the display lies in memory: four bytes, named from the lowest address
+/// (ADR-0021 G3). The display ignores the fourth. 0 is never a format, so a zeroed buffer names
+/// none. A new format is a new minor of origin.kernel: a program treats a value it does not know as
+/// a display that is not supported.
+@since(0.8)
+enum pixel_format: u32 {
+    /// Blue, green, red, ignored: 0xXXRRGGBB, read as one little-endian word.
+    bgrx = 1;
+    /// Red, green, blue, ignored: 0xXXBBGGRR, read as one little-endian word.
+    rgbx = 2;
+}
+
+/// The display, as display_info reports it (ADR-0021 G3). The first pixel is at offset 0 of the
+/// mapping, and the first pixel of line n at n times stride. stride is at least four times width, and
+/// stride times height at most length. What lies past a line's last pixel, and past the last line, is
+/// mapped and not shown.
+@since(0.8)
+sized struct display_info {
+    /// Pixels in a line.
+    width: u32;
+    /// Lines.
+    height: u32;
+    /// Bytes from the start of one line to the start of the next.
+    stride: u32;
+    /// How a pixel lies in memory.
+    format: pixel_format;
+    /// Bytes to map: the whole object, a multiple of page_size.
+    length: u64;
+}
+
 /// What made a port packet (ADR-0005 C9; Amendment 7, F1). 0 is never a kind, so a zeroed
 /// buffer is not a packet.
 @since(0.6)
@@ -345,7 +386,10 @@ interface kernel {
         text: vector<u8, debug_write_max>,
     ) errors(not_supported, invalid_args, fault) requires kernel.debug else not_supported;
 
-    /// Closes a handle. A thread waiting on it completes with canceled.
+    /// Closes a handle. A thread waiting on it completes with canceled. Closing the handle to the
+    /// display also removes its mapping, which no other close does, and gives the screen back
+    /// (ADR-0021 G1). If a processor does not answer that shootdown, nobody is given the screen until
+    /// none can reach it any more.
     method handle_close = 3 (
         /// The handle.
         handle: handle<any>,
@@ -442,12 +486,18 @@ interface kernel {
 
     /// Maps part of a memory object into a process and returns where (ADR-0005 P7, C7, C8, D2,
     /// D5).
-    /// The mapping holds the object: closing a handle never unmaps. access_denied: the
-    /// object's handle lacks read, or write for a writable mapping, or execute was asked.
+    /// The mapping holds the object: closing a handle never unmaps, but for the display's
+    /// (handle_close). access_denied: the object's handle lacks read, or write for a writable
+    /// mapping, or execute was asked.
     /// invalid_args: a malformed request, or a fixed address any page of which is mapped.
     /// limit: past the process's mappings, or its page tables are full, or eight places
     /// drawn at random in a row were all taken. not_supported: the kernel's random-number
     /// generator gave no number to place it at random (ADR-0016).
+    /// The display is the exception to what a handle needs and to what can be mapped (ADR-0021 G1;
+    /// ADR-0005 Amendment 12): map alone gives its one mapping, which is the whole object, readable
+    /// and writable, in the caller's own process. invalid_args: a part of it, or without write.
+    /// access_denied: into another process, or after the kernel took the display back. limit: it
+    /// is mapped already.
     @since(0.5)
     method memory_map = 12 (
         /// The process whose address space changes: write is needed, the caller's own
@@ -467,8 +517,9 @@ interface kernel {
     /// mapping. should_wait: the process's budget of shootdowns cannot pay for it now, or
     /// another call is making or changing the mapping at this moment; either way nothing
     /// changed. timed_out: a processor did not answer the shootdown; the mapping is gone, and
-    /// its frames are kept from reuse for good. no_memory: only after such a stall, when the
-    /// kernel heap cannot replace the bookkeeping it leaked (D5).
+    /// its frames are kept from reuse for good; the display, which has none, goes to nobody until no
+    /// processor can reach it. no_memory: only after such a stall, when the kernel heap cannot
+    /// replace the bookkeeping it leaked (D5).
     @since(0.5)
     method memory_unmap = 13 (
         /// The process whose address space changes.
@@ -480,7 +531,8 @@ interface kernel {
     ) errors(bad_handle, wrong_type, access_denied, invalid_args, no_memory, should_wait, timed_out) requires none;
 
     /// Reduces what one whole mapping allows (ADR-0005 P7, C7, D3). When it returns, no processor
-    /// uses the old access. access_denied: the new access is not within the old one.
+    /// uses the old access. access_denied: the new access is not within the old one, or the mapping
+    /// is the display's, which stays as it was made.
     /// invalid_args, should_wait and timed_out as for memory_unmap.
     @since(0.5)
     method memory_protect = 14 (
@@ -560,4 +612,16 @@ interface kernel {
         /// Nanoseconds.
         nanos: u64,
     ) errors(fault) requires none;
+
+    /// Reports the display behind a handle to it (ADR-0021 G3; ADR-0005 Amendment 12). The answer is
+    /// the same for as long as the handle is open, also after the kernel took the display back:
+    /// changing its mode is not decided. wrong_type: the object is not the display.
+    @since(0.8)
+    method display_info = 20 (
+        /// The display.
+        display: handle<memory_object, map>,
+    ) -> (
+        /// What it is; set size before the call.
+        info: display_info,
+    ) errors(bad_handle, wrong_type, access_denied, invalid_args, fault) requires none;
 }

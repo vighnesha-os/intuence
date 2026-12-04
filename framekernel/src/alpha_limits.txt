@@ -1,0 +1,26 @@
+# What the developer alpha must not be trusted with (TASKS item 255), for a tester who knows nothing of it.
+#
+# The one copy of these sentences: the alpha's first page (alpha_page.rs) and the package's texts are written
+# from this file. Their words were accepted with docs/design/ALPHA_SCREENS.md, and change only with it.
+#
+# A line that begins at the margin is a limit. The indented lines under it are the rows of the requirements
+# matrix it rests on, each with the state the row had when the sentence was written. `cargo xtask limits-gate`,
+# which is part of `cargo xtask check`, fails when a row is gone or its state has changed. Then read the
+# sentence again, change it if it is no longer true, and write the new state here.
+
+Use it only in a virtual machine. It has never fully started elsewhere.
+  S74-18 built
+  S76-13 not-started
+
+Never use it for real data.
+  S40-01 not-started
+  S40-02 not-started
+  S40-12 not-started
+
+AI tools wrote almost all of it. No person has reviewed the code line by line.
+  S1-90 partial
+  S59-11 not-verified
+
+Its signature uses a test key that anyone can use. To check your copy, compare the file's SHA-256 with the published one.
+  S60-06 not-started
+  S60-07 not-started

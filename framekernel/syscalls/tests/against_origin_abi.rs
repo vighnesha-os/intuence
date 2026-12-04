@@ -108,6 +108,7 @@ fn the_call_numbers_are_the_same() {
         (number::PORT_WAIT, abi::PORT_WAIT),
         (number::PORT_CANCEL, abi::PORT_CANCEL),
         (number::CLOCK_READ, abi::CLOCK_READ),
+        (number::DISPLAY_INFO, abi::DISPLAY_INFO),
     ];
     assert_eq!(server::CALLS.len(), pairs.len());
     for (ours, theirs) in pairs {
@@ -196,6 +197,7 @@ fn the_start_record_is_the_same() {
     assert_eq!(generated::StartRole::SelfProcess.raw(), role::SELF_PROCESS);
     assert_eq!(generated::StartRole::SelfThread.raw(), role::SELF_THREAD);
     assert_eq!(generated::StartRole::Directory.raw(), role::DIRECTORY);
+    assert_eq!(generated::StartRole::Display.raw(), role::DISPLAY);
     assert_eq!(
         generated::StartRole::from_raw(4),
         None,
@@ -358,6 +360,40 @@ fn memory_objects_are_the_same() {
     ));
 }
 
+/// The display (ADR-0021 G1, G3; ADR-0005 Amendment 12): its handle's rights, what `display_info`
+/// writes and the two formats.
+#[test]
+fn the_display_is_the_same() {
+    use origin_abi::{display_info, pixel_format};
+    type Info = generated::DisplayInfo;
+    assert_eq!(
+        generated::DISPLAY_RIGHTS.bits(),
+        origin_abi::rights::DISPLAY
+    );
+    assert_eq!(Info::SIZE, display_info::SIZE);
+    for (ours, theirs) in [
+        (Info::SIZE_AT, display_info::SIZE_AT),
+        (Info::WIDTH_AT, display_info::WIDTH_AT),
+        (Info::HEIGHT_AT, display_info::HEIGHT_AT),
+        (Info::STRIDE_AT, display_info::STRIDE_AT),
+        (Info::FORMAT_AT, display_info::FORMAT_AT),
+        (Info::LENGTH_AT, display_info::LENGTH_AT),
+    ] {
+        assert_eq!(ours, theirs);
+    }
+    // A caller of a later minor gives a longer structure, and gets what this one has.
+    assert!(!Info::accepts_result_size(display_info::SIZE - 1));
+    assert!(Info::accepts_result_size(display_info::SIZE + 8));
+    assert_eq!(Info::writable(display_info::SIZE + 8), display_info::SIZE);
+    assert_eq!(generated::PixelFormat::Bgrx.raw(), pixel_format::BGRX);
+    assert_eq!(generated::PixelFormat::Rgbx.raw(), pixel_format::RGBX);
+    assert_eq!(
+        generated::PixelFormat::from_raw(0),
+        None,
+        "0 is never a format"
+    );
+}
+
 /// An implementation of the interface that only records that it ran.
 #[derive(Default)]
 struct Recorder {
@@ -511,6 +547,14 @@ impl Calls for Recorder {
         Ok(())
     }
     fn clock_read(&self, _: rt::UserRef<u64>) -> Result<(), server::ClockReadError> {
+        self.ran.set(true);
+        Ok(())
+    }
+    fn display_info(
+        &self,
+        _: rt::HandleArg,
+        _: rt::UserRef<generated::DisplayInfo>,
+    ) -> Result<(), server::DisplayInfoError> {
         self.ran.set(true);
         Ok(())
     }
