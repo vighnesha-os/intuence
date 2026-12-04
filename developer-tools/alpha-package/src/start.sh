@@ -190,12 +190,6 @@ if [ $window = yes ]; then
     [ $display != none ] || stop \
         "This QEMU has no window of its own. On Ubuntu, the package qemu-system-gui adds it." \
         "Without a window: sh start.sh --headless"
-    # The machine's screen is 1280 by 800, and a laptop's may have fewer rows. With this option the
-    # picture follows the window's size, where this QEMU's own help lists it for this window. GTK's
-    # window then opens at 640 by 480, and the person makes it larger.
-    display=$display$("$qemu" -help 2>/dev/null | LC_ALL=C awk -v kind="$display" '
-        /^-/ { here = index($0, "-display " kind "[") == 1 }
-        here && /zoom-to-fit=on/ { print ",zoom-to-fit=on"; exit }')
 fi
 
 rm -f run/test-disk.img run/firmware-variables.fd
@@ -228,13 +222,16 @@ fi
 finished() { LC_ALL=C grep -q -F '@LAST_LINE@' @LOG@ 2>/dev/null; }
 if [ $window = yes ]; then
     say "It is running in its own window. To leave, close that window."
+    # It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on it would open
+    # so small that nobody can read it, so the way to another size is the person's.
     case $display in
-    *zoom-to-fit*) say "Is its picture too small or too large? Change the window's size: it follows." ;;
+    cocoa) say "Would you like it larger? Choose Zoom To Fit in its View menu, then change its size." ;;
+    *) say "Is it larger than your screen? Press Ctrl, Alt and the minus key together." ;;
     esac
     "$qemu" "$@" 2>run/qemu-said.txt
     status=$?
 else
-    say "It is running without a window, and ends by itself. To leave before, press Ctrl+C."
+    say "It is running without a window, and ends when it has finished. To leave before, press Ctrl+C."
     # A signal that comes before the machine's number is known is acted on once it is, so that none
     # leaves QEMU running.
     stopping=
@@ -282,6 +279,7 @@ if finished; then
     say "The full record is in @LOG@, in this folder."
     exit 0
 fi
-say "" "It ended before @NAME@ had finished. If it was not you who closed it, please keep" \
-    "@LOG@: it says how far it came."
+say "" "It ended before @NAME@ had finished." \
+    "Did it end by itself, or had its page given way to small technical lines? Then please keep" \
+    "@LOG@, which says how far it came, and try again: each start is a new one."
 [ $window = yes ] || exit 1

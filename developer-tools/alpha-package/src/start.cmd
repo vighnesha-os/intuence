@@ -122,16 +122,10 @@ rem The window that this QEMU has.
 set "display=none"
 if "%window%"=="no" goto shown
 for %%k in (gtk sdl) do call :window %%k
-if not "%display%"=="none" goto scaled
+if not "%display%"=="none" goto shown
 echo(
 echo This QEMU has no window of its own. Without a window: start.cmd --headless
 goto not_started
-:scaled
-rem The machine's screen is 1280 by 800, and a laptop's may have fewer rows. With this option the
-rem picture follows the window's size, where this QEMU's own help lists it: of these two, for GTK's
-rem alone. GTK's window then opens at 640 by 480, and the person makes it larger.
-if not "%display%"=="gtk" goto shown
-"%qemu%" -help 2>nul | "%system%\findstr.exe" /c:"zoom-to-fit=on" >nul && set "display=gtk,zoom-to-fit=on"
 :shown
 
 del /f /q run\test-disk.img run\@OWN_VARIABLES@ run\status 2>nul
@@ -153,12 +147,14 @@ echo QEMU: %version%. @NAME@ was tested with @TESTED@.
 echo Processor: QEMU's software processor, which is much slower than your computer's own.
 if "%window%"=="no" goto without_a_window
 echo It is running in its own window. To leave, close that window.
-if not "%display%"=="%display:zoom=%" echo Is its picture too small or too large? Change the window's size: it follows.
+rem It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on it would open so
+rem small that nobody can read it, so the way to another size is the person's.
+echo Is it larger than your screen? Press Ctrl, Alt and the minus key together.
 "%qemu%" %machine% -display %display% -monitor none -serial file:@LOG@ 2>run\qemu-said.txt
 set "ended=%errorlevel%"
 goto ended
 :without_a_window
-echo It is running without a window, and ends by itself. To leave before, press Ctrl+C.
+echo It is running without a window, and ends when it has finished. To leave before, press Ctrl+C.
 .\start.cmd --its-end | .\start.cmd --the-machine
 set "ended=1"
 for /f %%s in (run\status) do set "ended=%%s"
@@ -186,8 +182,9 @@ set "status=0"
 exit /b
 :early
 echo(
-echo It ended before @NAME@ had finished. If it was not you who closed it, please keep
-echo @LOG@: it says how far it came.
+echo It ended before @NAME@ had finished.
+echo Did it end by itself, or had its page given way to small technical lines? Then please keep
+echo @LOG@, which says how far it came, and try again: each start is a new one.
 if "%window%"=="yes" set "status=0"
 exit /b
 
