@@ -2839,9 +2839,9 @@ You started the next file on your Mac on 2026-12-04, with item 472's five change
 - **What is in it:**
     1. The option, on a Mac alone. `--software` goes with it.
     2. Everywhere else it is refused in one sentence, before anything is started: with `--headless`, in a window of QEMU's that is not the Mac's, without a terminal, and on Windows. Nobody has seen a way for those.
-    3. It first says how to leave, and then waits for Enter, with no timer. Reading the lines takes longer than any wait that would not annoy whoever knows them. Control and C there changes nothing and starts nothing, and so does an input that ends.
+    3. It first says how to leave, and then waits for Enter, with no timer. Reading the lines takes longer than any wait that would not annoy whoever knows them. Control and C there changes nothing and starts nothing, and so does an input that ends, or a word before Enter.
     4. Two ways to leave are named: Command and Tab and then Control and C in the terminal, and the mouse at the very top and then the red button. The first stands first, since the second has not been tried by anybody.
-    5. Control and C in the terminal, once the screen is filled, does what closing the window does: the machine ends, and the result is printed if it had finished.
+    5. Control and C in the terminal, once the screen is filled, does what closing the window does: the machine ends, and the result is printed if it had finished. If it had not, it says what to look for and which record to keep.
     6. The normal start on a Mac names this start in place of the View menu, and says that the green button does not make the page larger.
 - **Not shown:** the red button in full screen, and Command and Tab pressed by a person in a test. Nothing was said of the mouse pointer.
 - **Its cost:** one option more to explain. **The alternative** was to say the two steps in the menu more clearly, in a window that a person reads only after the page is small.

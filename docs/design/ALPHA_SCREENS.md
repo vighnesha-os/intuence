@@ -239,16 +239,16 @@ The accepted words had a row on both pages, `Mouse pointer gone? Press Control+O
 
 In the owner's full screen the page stayed small in the middle, with the file before and with this one. So a Mac has a start of its own for it, `sh start.sh --full-screen`, and no text names the View menu any more. The window stays the default.
 
-- **Before it fills the screen,** in the terminal, which it then hides. These are the last lines there while it waits for Enter, with no timer:
+- **Before it fills the screen,** in the terminal, which it then hides. These are the last lines there while it waits for Enter, with no timer. Only an empty line is Enter:
 
-  - `In full screen, a Mac hides the window's buttons. There are two ways to leave:`
+  - `In full screen, a Mac hides the window's buttons. Two ways to leave:`
   - `  * Press Command+Tab to come back to this window, and then Control+C.`
   - `  * Or move the mouse to the very top of the screen, and keep it there until the buttons come back.`
   - `    Then click the red one. If asked to quit, say yes.`
   - `Press Enter, and it fills your screen. To stop now, press Control+C.`
 
 - **Stopped before Enter:** `Stopped. Arnava OS was not started.` Every refusal ends in the same words.
-- **Control+C once the screen is filled:** the result, as after closing the window. If the system had not finished: `Stopped.` The two must stay different, because only the first one says that nothing was started.
+- **Control+C once the screen is filled:** the result, as after closing the window. If the system had not finished: `Stopped.`, and under it the three lines that follow a closed window, which ask whether something went wrong and for the record. `Stopped.` and `Stopped. Arnava OS was not started.` must stay different, because only the second one says that nothing was started.
 - **The normal start on a Mac,** in place of the View menu's line: `To see it fill your screen, close that window and start it again, with --full-screen after start.sh.` and `Its green button does not make the page larger, and hides the buttons until the mouse is at the very top.` Whoever presses the green button no longer sees the terminal, and has to know it before.
 - **Where no screen can be filled,** one sentence each, which says what to do:
   - with `--headless`: `Please leave one out: --full-screen fills the screen, and --headless has no window.`
