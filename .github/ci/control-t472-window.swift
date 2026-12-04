@@ -1,5 +1,8 @@
 // For the branch ci-control/t253 alone: what a click in QEMU's window on a Mac does with the pointer, and how
-// large that window is. It says what it sees in words, takes no picture, and nothing leaves the job.
+// large that window is. It says what it sees in words, and nothing but those words leaves the job.
+// To see whether the pointer is hidden it takes two pictures of the runner's screen, one with the pointer and one
+// without, compares them and deletes both at once. They lie on the runner's own disk for that moment, and are
+// never kept, printed or uploaded. It runs on GitHub's runners alone, and never on a person's Mac.
 import Cocoa
 import IOKit.hidsystem
 

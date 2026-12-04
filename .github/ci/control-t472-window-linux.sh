@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# For the branch ci-control/t253 alone: a click in QEMU's two windows on Ubuntu, GTK's and SDL's, with the package's machine as it
-# was and with a tablet, and what makes that window larger. Only the firmware runs in it, on a screen that exists
-# in memory alone.
+# For the branch ci-control/t253 alone: a click in QEMU's two windows on Ubuntu, GTK's and SDL's, with the
+# package's machine as it was and with a tablet, and what makes that window larger. Only the firmware runs in it,
+# on a screen that exists in memory alone. It takes no picture of it, and counts the pixels of the pointer's own.
 set -uo pipefail
 
 export DISPLAY=:9

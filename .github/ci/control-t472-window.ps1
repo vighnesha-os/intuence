@@ -1,5 +1,6 @@
 # For the branch ci-control/t253 alone: a click in QEMU's GTK window on Windows, with the package's machine as it
-# was and with a tablet, and what makes that window larger. Only the firmware runs in it. It takes no picture.
+# was and with a tablet, and what makes that window larger. Only the firmware runs in it. It takes no
+# picture of the screen: it draws the pointer's own picture into memory, and counts its pixels.
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System;

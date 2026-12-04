@@ -24,8 +24,11 @@
 # - **The key:** the kernel is signed with the project's test key, which is no secret: its private
 #   half comes from a text in this repository (boot/uefi/trust/README.md). The runner derives it in
 #   memory. No key file is written, and nothing prints one.
-# - It has no secret, it only reads the repository, it takes no picture, and it uploads, publishes and
-#   caches nothing.
+# - It has no secret, it only reads the repository, and it uploads, publishes and caches nothing.
+# - **Pictures:** the job for the Mac's window takes pictures of the runner's screen, two each time: one
+#   with the mouse pointer and one without. It compares them and deletes both at once, and prints how
+#   many points differ. `boot-alpha` has QEMU write the virtual machine's own screen into target/ and
+#   reads the alpha's pages from it. None of them is printed or uploaded, and all go with the runner.
 name: Control run, TASKS 253, part six
 
 on:

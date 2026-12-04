@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # For the branch ci-control/t253 alone: a click in QEMU's window on a Mac, with the package's machine as it was
-# and with a tablet, and what makes that window larger. Only the firmware runs in it.
+# and with a tablet, and what makes that window larger. Only the firmware runs in it. It runs on GitHub's runners
+# alone, and never on a person's Mac: it takes pictures of the screen (control-t472-window.swift says how).
 set -uo pipefail
 
 here=$GITHUB_WORKSPACE/.github/ci
