@@ -265,9 +265,17 @@ fn check(done: &Completed, settings: &Settings) -> Result {
     same_result(&done.serial, &shown)
 }
 
-/// The record's line with the result has what stands in the last page's row: `shown`, read from the screen.
+/// The record's line with the result has what stands in the last page's row: `shown`, read from the screen. Of the
+/// parts that did not work the record has no line, since [`check_last`] has found each of them on that page to have
+/// worked.
 fn same_result(serial: &str, shown: &[String]) -> Result {
     let recorded = recorded(serial)?;
+    let parts = |line: &&str| line.starts_with(alpha_page::RECORDED_PARTS);
+    if let Some(line) = serial.lines().find(parts) {
+        return Err(format!(
+            "the last page names no part that did not work, and the record says {line:?}"
+        ));
+    }
     let mut rows = shown
         .iter()
         .filter_map(|row| row.strip_prefix("  RESULT: "));
@@ -291,12 +299,12 @@ pub(crate) fn recorded(serial: &str) -> Result<&str> {
     }
 }
 
-/// The result of the package's own start with `accel`, whose record is `serial`, where each failure there was is one
-/// of that machine's own.
-pub(crate) fn result(serial: &str, accel: Accel) -> Result<String> {
+/// The result of the package's own start with `accel`, whose record is `serial` and whose disk, network card and
+/// picture came to what is `found`, where each failure there was is one of that machine's own.
+pub(crate) fn result(serial: &str, accel: Accel, found: Found) -> Result<String> {
     let tally = tally(serial)?;
     let mut line = String::new();
-    alpha_page::write_recorded(&mut line, tally, WORKED, known(accel, tally))
+    alpha_page::write_recorded(&mut line, tally, found, known(accel, tally))
         .map_err(|e| format!("the result: {e}"))?;
     recorded(&line).map(String::from)
 }
@@ -350,7 +358,7 @@ fn asks_for_a_report(rows: &[String]) -> Result {
     if let Some(row) = rows.iter().find(|row| row.contains("expected")) {
         return Err(format!("the last page calls a failure expected: {row:?}"));
     }
-    let asks = |row: &String| row.starts_with("  RESULT: ") && row.ends_with(" Please report it.");
+    let asks = |row: &String| row.starts_with("  RESULT: ") && row.ends_with(alpha_page::REPORT);
     if !rows.iter().any(asks) {
         return Err("the last page does not ask for a report".into());
     }
@@ -491,7 +499,7 @@ fn shows_last(image: &screen::Image, serial: &str) -> Result {
 
 /// What a whole boot comes to on a machine that has what `boot-test`'s has: a prepared disk, QEMU's own network, and
 /// a screen.
-const WORKED: Found = Found {
+pub(crate) const WORKED: Found = Found {
     disk: Disk::Written,
     network_card: true,
     picture: Picture::Worked,
@@ -775,18 +783,23 @@ mod tests {
             total - 1
         );
         assert_eq!(
-            result(&serial("speculation controls", &[]), Accel::Tcg),
+            result(&serial("speculation controls", &[]), Accel::Tcg, WORKED),
             Ok(one.clone())
         );
-        assert_eq!(result(&serial(both, &[]), Accel::Kvm), Ok(two.clone()));
+        assert_eq!(
+            result(&serial(both, &[]), Accel::Kvm, WORKED),
+            Ok(two.clone())
+        );
         // With the software processor the filter's check does not fail.
-        assert_ne!(result(&serial(both, &[]), Accel::Tcg), Ok(two));
+        assert_ne!(result(&serial(both, &[]), Accel::Tcg, WORKED), Ok(two));
         let page = [String::new(), format!("  RESULT: {one}"), "  Disk".into()];
         let log = |results: &[&str]| serial("speculation controls", results);
         assert_eq!(same_result(&log(&[&one]), &page), Ok(()));
         assert!(same_result(&log(&[&report]), &page).is_err());
         assert!(same_result(&log(&[]), &page).is_err());
         assert!(same_result(&log(&[&one, &one]), &page).is_err());
+        let with_parts = log(&[&one]) + alpha_page::RECORDED_PARTS + "disk\n";
+        assert!(same_result(&with_parts, &page).is_err());
         assert!(same_result(&log(&[&one]), &page[..1]).is_err());
     }
 

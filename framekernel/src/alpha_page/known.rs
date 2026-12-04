@@ -72,7 +72,8 @@ pub enum Controls {
     Some,
     /// None is offered.
     None,
-    /// One that is offered did not take what the kernel set, or a processor left no record: never expected.
+    /// One that is offered did not take what the kernel set, a processor left no record, or two of them differ:
+    /// never expected.
     Wrong,
 }
 
@@ -93,17 +94,27 @@ impl Controls {
         }
     }
 
-    /// Of a machine whose processors have these: what is wrong with one is wrong with the machine, and a
-    /// control that only some processors offer is offered.
+    /// Of a machine with `processors`, by `each` one's record. QEMU and KVM give all processors of the package's
+    /// machine the same, so every one must have a record, and the same one: a difference is a fault, of the machine
+    /// or of the kernel that read it.
     #[must_use]
-    pub fn of_all(each: impl IntoIterator<Item = Self>) -> Self {
-        each.into_iter()
-            .reduce(|one, other| match (one, other) {
-                (one, other) if one == other => one,
-                (Self::Wrong, _) | (_, Self::Wrong) => Self::Wrong,
-                _ => Self::Some,
-            })
-            .unwrap_or(Self::Wrong)
+    pub fn of_all(each: impl IntoIterator<Item = Option<(Plan, bool)>>, processors: usize) -> Self {
+        let mut each = each.into_iter();
+        let Some(first) = each.next() else {
+            return Self::Wrong;
+        };
+        let mut records = 1;
+        for other in each {
+            if other != first {
+                return Self::Wrong;
+            }
+            records += 1;
+        }
+        if records == processors {
+            Self::of(first)
+        } else {
+            Self::Wrong
+        }
     }
 }
 
@@ -163,6 +174,16 @@ impl Known {
         controls: Controls::Wrong,
         filter: Filter::NotAsked,
     };
+
+    /// By what was collected of this machine. What never was is not known, and no failure is expected by it.
+    #[must_use]
+    pub fn of(host: Option<Host>, controls: Option<Controls>, filter: Option<Filter>) -> Self {
+        Self {
+            host: host.unwrap_or(Self::NOTHING.host),
+            controls: controls.unwrap_or(Self::NOTHING.controls),
+            filter: filter.unwrap_or(Self::NOTHING.filter),
+        }
+    }
 
     /// Whether `proof`, which failed, fails on a machine like this one without a fault of anybody's.
     #[must_use]
@@ -343,27 +364,63 @@ mod tests {
         }
     }
 
+    /// The processors of one machine must be alike: what any of them has that another does not is wrong, also where
+    /// both have some of the controls.
     #[test]
-    fn a_machine_is_no_better_than_its_processors() {
-        let machine = |each: &[Controls]| Controls::of_all(each.iter().copied());
-        for one in CONTROLS {
-            assert_eq!(machine(&[one]), one);
-            assert_eq!(machine(&[one, one, one]), one);
-            for other in CONTROLS {
-                let both = if one == other {
-                    one
-                } else if one == Controls::Wrong || other == Controls::Wrong {
-                    Controls::Wrong
-                } else {
-                    Controls::Some
-                };
-                assert_eq!(machine(&[one, other]), both);
-                assert_eq!(machine(&[one, one, other]), both);
-                assert_eq!(machine(&[other, one, one]), both);
+    fn a_machine_whose_processors_differ_is_wrong() {
+        let machine = |each: &[_]| Controls::of_all(each.iter().copied(), each.len());
+        let records = [
+            (Some((plan(INTEL, |_| ()), true)), Controls::None),
+            (
+                Some((plan(INTEL, |r| r.leaf7[0][3] = 1 << 26), true)),
+                Controls::Some,
+            ),
+            (
+                Some((plan(INTEL, |r| r.leaf7[0][3] = 1 << 31), true)),
+                Controls::Some,
+            ),
+            (Some((plan(INTEL, all), true)), Controls::All),
+            (Some((plan(INTEL, all), false)), Controls::Wrong),
+            (None, Controls::Wrong),
+        ];
+        for (at, &(one, has)) in records.iter().enumerate() {
+            assert_eq!(machine(&[one]), has);
+            assert_eq!(machine(&[one, one, one]), has);
+            for (_, &(other, _)) in records.iter().enumerate().filter(|&(n, _)| n != at) {
+                for each in [&[one, other][..], &[one, one, other], &[other, one, one]] {
+                    assert_eq!(machine(each), Controls::Wrong, "{each:?}");
+                }
             }
         }
-        // No processor is no knowledge.
-        assert_eq!(machine(&[]), Controls::Wrong);
+    }
+
+    /// A machine is known by all of its processors or not at all.
+    #[test]
+    fn a_record_for_each_processor_or_nothing_is_known() {
+        let none = Some((plan(INTEL, |_| ()), true));
+        assert_eq!(Controls::of_all([none, none], 2), Controls::None);
+        // The first processor alone, or one too many for the machine there is.
+        assert_eq!(Controls::of_all([none], 2), Controls::Wrong);
+        assert_eq!(Controls::of_all([none, none, none], 2), Controls::Wrong);
+        // No processor is no knowledge, whatever the machine is said to have.
+        for processors in 0..3 {
+            assert_eq!(Controls::of_all([], processors), Controls::Wrong);
+        }
+    }
+
+    /// Each fact that was never collected, and the failure that it would have explained is none to expect.
+    #[test]
+    fn what_was_never_collected_explains_nothing() {
+        use Proof::{IoApicRemapped, SpeculationControls};
+        let (host, controls) = (Some(Host::Kvm), Some(Controls::None));
+        let filter = Some(Filter::AsUnderKvm);
+        let expects =
+            |known: Known| [SpeculationControls, IoApicRemapped].map(|p| known.expects(p));
+        assert_eq!(expects(Known::of(host, controls, filter)), [true, true]);
+        assert_eq!(expects(Known::of(None, controls, filter)), [false, false]);
+        assert_eq!(expects(Known::of(host, None, filter)), [false, true]);
+        assert_eq!(expects(Known::of(host, controls, None)), [true, false]);
+        assert_eq!(Known::of(None, None, None), Known::NOTHING);
     }
 
     /// Every machine there is, for every check: what is expected, written out.

@@ -288,7 +288,80 @@ fn a_picture_that_failed_is_to_be_reported() {
     }
 }
 
-/// The result that the last page shows, and the record's.
+/// The disk, the network and the picture, each with every other thing that it can come to: never all that is expected
+/// of the package's machine.
+fn not_whole() -> Vec<Found> {
+    let mut not_whole = Vec::new();
+    for disk in [Disk::Written, Disk::ReadOnly, Disk::None] {
+        for network_card in [true, false] {
+            for picture in [
+                Picture::Worked,
+                Picture::NotRun,
+                Picture::NotTested,
+                Picture::Failed,
+            ] {
+                not_whole.push(Found {
+                    disk,
+                    network_card,
+                    picture,
+                });
+            }
+        }
+    }
+    not_whole.retain(|found| *found != WORKED);
+    assert_eq!(not_whole.len(), 23);
+    not_whole
+}
+
+/// Nothing is expected beside a disk, a network card or a picture that was not found, only read, or not tested, and
+/// nobody is told that every check passed and no more: the package's machine has all three.
+#[test]
+fn a_part_that_did_not_work_is_to_be_reported() {
+    let total = Proof::ALL.len();
+    let speculation = [Proof::SpeculationControls];
+    let both = [Proof::SpeculationControls, Proof::IoApicRemapped];
+    for found in not_whole() {
+        for (failed, known) in [
+            (&speculation[..], SOFTWARE),
+            (&speculation, KVM),
+            (&both, KVM),
+        ] {
+            let page = text(&last_on(all_but(failed), found, known));
+            let result = format!(
+                "\n\n  RESULT: {} of {total} checks passed. {} FAILED. Please report it.\n\n",
+                total - failed.len(),
+                failed.len()
+            );
+            assert!(page.contains(&result), "{page}");
+            assert!(!page.contains("expected"), "{page}");
+            assert!(
+                page.contains(
+                    "\n  It calls this result \"degraded\". START-HERE.txt says how to report it.\n"
+                ),
+                "{page}"
+            );
+        }
+        let but = if found.picture == Picture::Failed {
+            "the picture FAILED"
+        } else {
+            "a part was not tested"
+        };
+        for known in [Known::NOTHING, SOFTWARE, KVM] {
+            let page = text(&last_on(all_but(&[]), found, known));
+            let result = format!(
+                "\n\n  RESULT: all {total} checks passed, but {but}. Please report it.\n\n"
+            );
+            assert!(page.contains(&result), "{page}");
+            assert!(
+                page.contains("\n  START-HERE.txt says how to report it.\n"),
+                "{page}"
+            );
+        }
+    }
+}
+
+/// The result that the last page shows, and the record's. The record names the parts that did not work, as the last
+/// page has them: those whose row does not begin with that they did.
 fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
     let page = text(&last_on(tally, found, known));
     let mut shown = page
@@ -296,10 +369,95 @@ fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
         .filter_map(|row| row.strip_prefix("  RESULT: "));
     let mut record = String::new();
     write_recorded(&mut record, tally, found, known).unwrap();
-    let record = record.strip_prefix(RECORDED).unwrap();
-    let results = [shown.next().unwrap(), record.strip_suffix('\n').unwrap()].map(String::from);
+    let mut lines = record.strip_suffix('\n').unwrap().split('\n');
+    let recorded = lines.next().unwrap().strip_prefix(RECORDED).unwrap();
+    let results = [shown.next().unwrap(), recorded].map(String::from);
     assert_eq!(shown.next(), None);
+    let parts = ["Disk", "Network", "Picture"].map(|name| {
+        let mut rows = page.lines().filter(|row| {
+            row.strip_prefix("  ")
+                .and_then(|row| row.strip_prefix(name))
+                .is_some_and(|rest| rest.starts_with(' '))
+        });
+        let worked = rows.next().unwrap()[13..].starts_with("Worked. ");
+        assert_eq!(rows.next(), None, "{page}");
+        (!worked).then(|| name.to_lowercase())
+    });
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    let said = lines
+        .next()
+        .map(|line| line.strip_prefix(RECORDED_PARTS).unwrap());
+    assert_eq!(said.unwrap_or(""), parts.join(", "), "{page}");
+    assert_eq!(said.is_some(), !parts.is_empty());
+    assert_eq!(lines.next(), None, "{record}");
     results
+}
+
+/// The record's line about the parts, word for word, and none where each of them worked.
+#[test]
+fn the_record_names_the_parts_that_did_not_work() {
+    let line = |tally, found| {
+        let mut record = String::new();
+        write_recorded(&mut record, tally, found, SOFTWARE).unwrap();
+        record.split_once('\n').unwrap().1.to_string()
+    };
+    let speculation = all_but(&[Proof::SpeculationControls]);
+    assert_eq!(line(speculation, WORKED), "");
+    let nothing = Found {
+        disk: Disk::None,
+        network_card: false,
+        picture: Picture::NotTested,
+    };
+    assert_eq!(
+        line(speculation, nothing),
+        "origin-kernel: alpha: did not work, or was not tested: disk, network, picture\n"
+    );
+    let only_read = Found {
+        disk: Disk::ReadOnly,
+        ..WORKED
+    };
+    assert_eq!(
+        line(speculation, only_read),
+        format!("{RECORDED_PARTS}disk\n")
+    );
+    // What its check did not pass is no part that worked, whatever was found before.
+    let failed = all_but(&[Proof::Nvme, Proof::NetworkCard]);
+    assert_eq!(
+        line(failed, WORKED),
+        format!("{RECORDED_PARTS}disk, network\n")
+    );
+    assert_eq!(
+        line(Tally::new(), WORKED),
+        format!("{RECORDED_PARTS}disk, network\n")
+    );
+}
+
+/// Every result that asks for a report ends with the words that the start files look for, and no other has them.
+#[test]
+fn a_result_asks_for_a_report_in_one_way() {
+    for (tally, found, known, asks) in [
+        (all_but(&[]), WORKED, KVM, false),
+        (
+            all_but(&[Proof::SpeculationControls]),
+            WORKED,
+            SOFTWARE,
+            false,
+        ),
+        (
+            all_but(&[Proof::SpeculationControls]),
+            WORKED,
+            KVM_ELSEWHERE,
+            true,
+        ),
+        (Tally::new(), WORKED, SOFTWARE, true),
+        (all_but(Proof::ALL), WORKED, KVM, true),
+        (all_but(&[]), not_whole()[0], KVM, true),
+    ] {
+        for result in results(tally, found, known) {
+            assert_eq!(result.ends_with(REPORT), asks, "{result}");
+            assert_eq!(result.contains("report"), asks, "{result}");
+        }
+    }
 }
 
 /// The record says what the last page says, in each case that there is (`every_page_of_every_boot_fits` compares
@@ -308,6 +466,10 @@ fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
 fn the_record_has_the_last_pages_result() {
     let failed_picture = Found {
         picture: Picture::Failed,
+        ..WORKED
+    };
+    let no_disk = Found {
+        disk: Disk::None,
         ..WORKED
     };
     let speculation = all_but(&[Proof::SpeculationControls]);
@@ -347,6 +509,18 @@ fn the_record_has_the_last_pages_result() {
             failed_picture,
             SOFTWARE,
             "83 of 84 checks passed. 1 FAILED. Please report it.",
+        ),
+        (
+            speculation,
+            no_disk,
+            SOFTWARE,
+            "83 of 84 checks passed. 1 FAILED. Please report it.",
+        ),
+        (
+            all_but(&[]),
+            no_disk,
+            KVM,
+            "all 84 checks passed, but a part was not tested. Please report it.",
         ),
         (
             short,
@@ -597,23 +771,7 @@ fn every_page_of_every_boot_fits() {
             assert_eq!(page.rows(), 23);
         }
     }
-    let found = [Disk::Written, Disk::ReadOnly, Disk::None]
-        .into_iter()
-        .flat_map(|disk| [true, false].map(|network_card| (disk, network_card)))
-        .flat_map(|(disk, network_card)| {
-            [
-                Picture::Worked,
-                Picture::NotRun,
-                Picture::NotTested,
-                Picture::Failed,
-            ]
-            .map(|picture| Found {
-                disk,
-                network_card,
-                picture,
-            })
-        });
-    for found in found {
+    for found in not_whole().into_iter().chain([WORKED]) {
         let mut tallies = vec![worst, all_but(&[]), Tally::new()];
         // Two digits in each of the three counts.
         let mut half = Tally::new();

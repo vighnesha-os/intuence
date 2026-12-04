@@ -123,6 +123,8 @@ pub(crate) fn build() -> Result<Package> {
                 .map(String::from)
                 .collect(),
             result: framekernel::alpha_page::RECORDED.into(),
+            report: framekernel::alpha_page::REPORT.into(),
+            parts: framekernel::alpha_page::RECORDED_PARTS.into(),
             verdict: BOOT_VERDICT.into(),
             last_line: HALT_LINE.into(),
             late: LATE_TIMER.into(),

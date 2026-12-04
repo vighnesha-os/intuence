@@ -126,23 +126,16 @@ pub(crate) fn drawn_on((screen, memory): (Screen, FramebufferMemory)) -> (Screen
     }
 }
 
-/// What is known of this machine by now: the boot processor's controls until all have started, which it has
-/// recorded before the first check ends.
-fn known() -> Known {
-    let boot = || Controls::of(speculation::recorded(CpuIndex::BOOT.get()));
-    Known {
-        host: HOST.get().copied().unwrap_or(Host::Nobody),
-        controls: CONTROLS.get().copied().unwrap_or_else(boot),
-        filter: FILTER.get().copied().unwrap_or(Filter::NotAsked),
-    }
+/// What is known of this machine by now, with what its processors have of the `controls`.
+fn known(controls: Option<Controls>) -> Known {
+    Known::of(HOST.get().copied(), controls, FILTER.get().copied())
 }
 
-/// The processors `cpus` have started, and each has recorded what it has of the speculation controls.
+/// The processors `cpus` have started, and each has recorded what it has of the speculation controls: it must be
+/// every processor that the kernel has a place for.
 pub(crate) fn speculation(cpus: &[CpuIndex]) {
-    let each = cpus
-        .iter()
-        .map(|cpu| Controls::of(speculation::recorded(cpu.get())));
-    let _ = CONTROLS.set(Controls::of_all(each));
+    let each = cpus.iter().map(|cpu| speculation::recorded(cpu.get()));
+    let _ = CONTROLS.set(Controls::of_all(each, cpu::count()));
 }
 
 /// The check of the filter for the I/O APIC's interrupts has ended, and what it saw ([`Filter::of`]).
@@ -150,10 +143,13 @@ pub(crate) fn filter(other: bool, stopped: [Stopped; 2]) {
     let _ = FILTER.set(Filter::of(other, stopped));
 }
 
-/// A check has ended, and `tally` holds what it came to: its dot is on the first page.
+/// A check has ended, and `tally` holds what it came to: its dot is on the first page. Until all processors have
+/// started, the boot processor stands for them: it has recorded its controls before the first check ends.
 pub(crate) fn recorded(tally: Tally) {
+    let boot = || Controls::of(speculation::recorded(CpuIndex::BOOT.get()));
+    let controls = CONTROLS.get().copied().unwrap_or_else(boot);
     let mut page = Page::new();
-    let _ = alpha_page::write_first(&mut page, tally, known());
+    let _ = alpha_page::write_first(&mut page, tally, known(Some(controls)));
     draw(&page);
 }
 
@@ -178,7 +174,8 @@ pub(crate) fn finished(flow: Pinned<'_>, com1: &mut Console, tally: Tally) {
         network_card: NETWORK_CARD.load(Ordering::Relaxed),
         picture,
     };
-    let known = known();
+    // Here the boot processor stands for no other.
+    let known = known(CONTROLS.get().copied());
     let mut page = Page::new();
     let _ = alpha_page::write_last(&mut page, tally, found, known);
     draw(&page);

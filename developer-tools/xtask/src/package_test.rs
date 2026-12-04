@@ -14,6 +14,10 @@
 //! a changed file, and one whose changed kernel has its number in the manifest too, which the
 //! loader refuses.
 //!
+//! **And of one whose machine has no test disk:** no other check fails there than with it, and the
+//! result must ask for a report and name the disk all the same, with nothing said beside it of a busy
+//! computer.
+//!
 //! **Another QEMU than the package is tested with** may show the kernel another machine. There the
 //! log is held to less ([`needed`]): the kernel's own verdict, the network, the program's picture
 //! and the last line.
@@ -33,6 +37,7 @@ use std::time::{Duration, Instant};
 use alpha_package::contents::{LOG, LOG_BEFORE, RUN_FOLDER};
 use alpha_package::launcher::{TESTED, X2APIC_SINCE};
 use alpha_package::manifest;
+use framekernel::alpha_page::{Disk, Found, RECORDED_PARTS, REPORT};
 
 use crate::package::{self, Package};
 use crate::process_tree::{self, Running};
@@ -47,8 +52,9 @@ use crate::{
 /// Where the package is unpacked: a name with what a careless script stumbles over.
 const FOLDER: &str = "Für Tester, neu";
 
-/// What the start file says where the record has [`LATE_TIMER`].
-const SLOW: &str = "Your computer was probably busy or slow, ";
+/// What the start file says where the record has [`LATE_TIMER`] and the result asks for no report.
+const SLOW: &str =
+    "  Your computer was probably busy or slow, so some checks took longer. That is no fault.\n";
 
 /// How the kernel's line about the time begins.
 const WALL_CLOCK: &str = "origin-kernel: wall clock: ";
@@ -128,9 +134,11 @@ impl Tester<'_> {
         }
         self.is_stopped(&last)?;
         self.unchanged(&[LOG, LOG_BEFORE])?;
+        self.asks_for_a_report_without_the_disk()?;
+        self.unchanged(&[LOG, LOG_BEFORE])?;
         self.refuses_a_changed_file()?;
         println!(
-            "xtask: package-test passed: the package was unpacked and started by its own start file, with QEMU {}; it finished with the kernel's result; no network port was open on this computer; its files are as they were; a second start beside the first was refused, and a changed kernel was refused twice, by the start file and by the loader",
+            "xtask: package-test passed: the package was unpacked and started by its own start file, with QEMU {}; it finished with the kernel's result; no network port was open on this computer; its files are as they were; a second start beside the first was refused; without its test disk it asked for a report; and a changed kernel was refused twice, by the start file and by the loader",
             first.version
         );
         Ok(())
@@ -298,29 +306,7 @@ impl Tester<'_> {
         right_time(&log, start.since, turns::now())?;
         let after = read_file(&self.folder.join(RUN_FOLDER).join("test-disk.img"))?;
         disk::check_writes(disk::Variant::Marked, &after, true)?;
-        // What the person is told is what the kernel said.
-        let (result, expected) = (alpha::recorded(&log)?, alpha::result(&log, chosen.accel)?);
-        if result != expected {
-            return Err(format!(
-                "the kernel's result is {result:?}, and not {expected:?}"
-            ));
-        }
-        let verdict = line(&log, BOOT_VERDICT).ok_or("the log has no verdict")?;
-        let failed = verdict
-            .split_once("; failed: ")
-            .map_or(String::new(), |(_, names)| format!("  FAILED: {names}\n"));
-        let told =
-            format!(" started, checked itself and finished. Its result:\n  {result}\n{failed}");
-        if !words.contains(&told) {
-            return Err(format!("the start file did not say {told:?}"));
-        }
-        let late = log.contains(LATE_TIMER);
-        if words.contains(SLOW) != late {
-            return Err(format!(
-                "the log says {LATE_TIMER:?}: {late}, and the start file {SLOW:?}: {}",
-                !late
-            ));
-        }
+        tells(&words, &log, chosen.accel, alpha::WORKED)?;
         Ok(Finished {
             log,
             accel: chosen.accel,
@@ -397,13 +383,77 @@ impl Tester<'_> {
         Ok(())
     }
 
+    /// The machine without its test disk, which the package's always has. The start file is for this one start what
+    /// [`without_the_disk`] makes of it, with its number in the manifest.
+    fn asks_for_a_report_without_the_disk(&self) -> Result {
+        let path = self.folder.join(if cfg!(windows) {
+            "start.cmd"
+        } else {
+            "start.sh"
+        });
+        let write =
+            |bytes: &[u8]| fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()));
+        let whole = read_file(&path)?;
+        let changed = without_the_disk(&String::from_utf8_lossy(&whole))?.into_bytes();
+        write(&changed)?;
+        self.renumber(&whole, &changed)?;
+
+        let mut start = self.start(&[])?;
+        let judged = start.ends().and_then(|status| {
+            if !status.success() {
+                return Err(format!("the start file ended with {status}"));
+            }
+            let (words, log) = (start.words(), start.log());
+            let accel = chosen(&words)
+                .ok_or("the start file did not say which processor it took")?
+                .accel;
+            let failed = failed_beyond(&log, accel)?;
+            if !failed.is_empty() {
+                return Err(format!("these checks failed: {}", failed.join(", ")));
+            }
+            let parts = line(&log, RECORDED_PARTS).and_then(|l| l.strip_prefix(RECORDED_PARTS));
+            if parts != Some("disk") {
+                return Err(format!("the parts that did not work are {parts:?}"));
+            }
+            let no_disk = Found {
+                disk: Disk::None,
+                ..alpha::WORKED
+            };
+            tells(&words, &log, accel, no_disk)?;
+            let result = alpha::recorded(&log)?;
+            if !result.ends_with(REPORT) {
+                return Err(format!("the result asks for no report: {result:?}"));
+            }
+            println!("xtask: package-test: without its test disk: {result}");
+            Ok(())
+        });
+        judged.map_err(|e| start.failed(format!("without its test disk: {e}")))?;
+        write(&whole)?;
+        self.renumber(&changed, &whole)
+    }
+
+    /// Gives a file of the package that was `old` and is `new` its new number in the manifest.
+    fn renumber(&self, old: &[u8], new: &[u8]) -> Result {
+        let path = self.folder.join(manifest::NAME);
+        let list = String::from_utf8(read_file(&path)?).map_err(|e| e.to_string())?;
+        let number = manifest::sha256(old);
+        if list.matches(&number).count() != 1 {
+            return Err(format!(
+                "{} does not have the file once: {number}",
+                manifest::NAME
+            ));
+        }
+        let list = list.replace(&number, &manifest::sha256(new));
+        fs::write(&path, list).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
     /// The kernel with one byte changed: refused by the start file, and, once the manifest has the
     /// changed file's number, by the loader.
     fn refuses_a_changed_file(&self) -> Result {
         const KERNEL: &str = "boot/EFI/ORIGIN/KERNEL.ONBF";
         let path = self.folder.join(KERNEL);
-        let mut kernel = read_file(&path)?;
-        let number = manifest::sha256(&kernel);
+        let whole = read_file(&path)?;
+        let mut kernel = whole.clone();
         let middle = kernel.len() / 2;
         *kernel.get_mut(middle).ok_or("the kernel is empty")? ^= 1;
         fs::write(&path, &kernel).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -418,13 +468,7 @@ impl Tester<'_> {
         });
         refused.map_err(|e| start.failed(e))?;
 
-        let list = self.folder.join(manifest::NAME);
-        let listed = String::from_utf8(read_file(&list)?).map_err(|e| e.to_string())?;
-        if listed.matches(&number).count() != 1 {
-            return Err(format!("{} does not have the kernel once", manifest::NAME));
-        }
-        let listed = listed.replace(&number, &manifest::sha256(&kernel));
-        fs::write(&list, listed).map_err(|e| format!("{}: {e}", list.display()))?;
+        self.renumber(&whole, &kernel)?;
         let mut start = self.start(&[])?;
         let refused = start
             .says("origin-boot: kernel rejected")
@@ -673,6 +717,58 @@ fn chosen(words: &str) -> Option<Chosen> {
     })
 }
 
+/// Fails unless the start file's `words` end with what the kernel said in `log`, whose result is the one of a machine
+/// with `accel` that is `found` so.
+fn tells(words: &str, log: &str, accel: Accel, found: Found) -> Result {
+    let (result, expected) = (alpha::recorded(log)?, alpha::result(log, accel, found)?);
+    if result != expected {
+        return Err(format!(
+            "the kernel's result is {result:?}, and not {expected:?}"
+        ));
+    }
+    let told = told(log)?;
+    if words.contains(&told) {
+        return Ok(());
+    }
+    Err(format!("the start file did not say {told:?}"))
+}
+
+/// What the start file must say at the end of a start whose record is `log`: the kernel's own result, the checks that
+/// failed and the parts that did not work. A late timer is no fault by itself, and so it must be told of where the
+/// result asks for no report, and must not be where it does.
+fn told(log: &str) -> Result<String> {
+    let result = alpha::recorded(log)?;
+    let mut told = format!(" started, checked itself and finished. Its result:\n  {result}\n");
+    let verdict = line(log, BOOT_VERDICT).ok_or("the log has no verdict")?;
+    if let Some((_, names)) = verdict.split_once("; failed: ") {
+        told += &format!("  FAILED: {names}\n");
+    }
+    if let Some(parts) = line(log, RECORDED_PARTS).and_then(|l| l.strip_prefix(RECORDED_PARTS)) {
+        told += &format!("  Did not work, or was not tested: {parts}\n");
+    }
+    if log.contains(LATE_TIMER) && !result.ends_with(REPORT) {
+        told += SLOW;
+    }
+    Ok(told + "The full record is in ")
+}
+
+/// The start file `file` for a machine that has no test disk. What it looks for to find a late timer is in every
+/// record, so that it must keep silent about one here.
+fn without_the_disk(file: &str) -> Result<String> {
+    let of_the_disk = |line: &&str| line.contains("nvme0");
+    let (lines, late) = (
+        file.lines().filter(of_the_disk).count(),
+        file.matches(LATE_TIMER).count(),
+    );
+    if (lines, late) != (2, 1) {
+        return Err(format!(
+            "the start file has {lines} lines for the test disk and {late} for a late timer"
+        ));
+    }
+    let kept = file.split_inclusive('\n').filter(|line| !of_the_disk(line));
+    Ok(kept.collect::<String>().replace(LATE_TIMER, BOOT_VERDICT))
+}
+
 /// Whether the kernel cannot use the software processor of this QEMU.
 fn too_old(version: &str) -> bool {
     let first = version.split('.').next().and_then(|n| n.parse().ok());
@@ -914,6 +1010,8 @@ mod tests {
             version: "V".into(),
             limits: Vec::new(),
             result: "r".into(),
+            report: "o".into(),
+            parts: "p".into(),
             verdict: "v".into(),
             last_line: "l".into(),
             late: "t".into(),
@@ -928,9 +1026,88 @@ mod tests {
             "say \"\" \"N started, checked itself and finished. Its result:\" \"  ${result:-$verdict}\"",
             "\"\" \"Stopped.\"",
             "\"It is already running from this folder, ",
-            SLOW,
+            SLOW.trim(),
         ] {
             assert!(script.contains(words), "{words}");
+        }
+    }
+
+    /// A late timer must be told of where the result asks for no report, and must not be where it does. The parts that
+    /// did not work have their own line.
+    #[test]
+    fn a_late_timer_is_told_of_only_where_no_report_is_asked_for() {
+        use framekernel::alpha_page::RECORDED;
+        let begins = " started, checked itself and finished. Its result:\n";
+        let ends = "The full record is in ";
+        let failed = "  FAILED: speculation controls\n";
+        for (result, parts, says) in [
+            ("1 FAILED, as expected here.", None, [failed, SLOW].concat()),
+            ("1 FAILED. Please report it.", None, failed.into()),
+            (
+                "1 FAILED. Please report it.",
+                Some("disk, picture"),
+                format!("{failed}  Did not work, or was not tested: disk, picture\n"),
+            ),
+        ] {
+            let mut log = format!(
+                "{BOOT_VERDICT}degraded: 83 of 84 proofs passed; failed: speculation controls\n{RECORDED}{result}\n"
+            );
+            if let Some(parts) = parts {
+                log += &format!("{RECORDED_PARTS}{parts}\n");
+            }
+            let in_time = says.replace(SLOW, "");
+            assert_eq!(
+                told(&log),
+                Ok(format!("{begins}  {result}\n{in_time}{ends}"))
+            );
+            log += LATE_TIMER;
+            assert_eq!(told(&log), Ok(format!("{begins}  {result}\n{says}{ends}")));
+        }
+        let all =
+            format!("{BOOT_VERDICT}84 of 84 proofs passed\n{RECORDED}all passed.\n{LATE_TIMER}");
+        assert_eq!(
+            told(&all),
+            Ok(format!("{begins}  all passed.\n{SLOW}{ends}"))
+        );
+        assert!(told(BOOT_VERDICT).is_err() && told(&format!("{RECORDED}x")).is_err());
+    }
+
+    /// Both start files can be made to start a machine without the test disk, and nothing else of them changes.
+    #[test]
+    fn the_disk_can_be_taken_out_of_both_start_files() {
+        let texts = alpha_package::launcher::Texts {
+            name: "N".into(),
+            version: "V".into(),
+            limits: Vec::new(),
+            result: "r".into(),
+            report: "o".into(),
+            parts: "p".into(),
+            verdict: "v".into(),
+            last_line: "l".into(),
+            late: LATE_TIMER.into(),
+        };
+        for name in ["start.sh", "start.cmd"] {
+            let files = alpha_package::launcher::write(&texts);
+            let file = files.iter().find(|f| f.name == name).unwrap();
+            let whole = String::from_utf8(file.bytes.clone()).unwrap();
+            let changed = without_the_disk(&whole).unwrap();
+            let end = if name == "start.cmd" {
+                " ^\r\n"
+            } else {
+                " \\\n"
+            };
+            let gone: Vec<&str> = whole
+                .split_inclusive('\n')
+                .filter(|line| !changed.contains(line) && !line.contains(LATE_TIMER))
+                .map(|line| line.strip_suffix(end).unwrap().trim())
+                .collect();
+            assert_eq!(gone.len(), 2, "{gone:?}");
+            assert!(gone[0].starts_with("-drive if=none,id=nvme0,"), "{gone:?}");
+            assert!(gone[1].starts_with("-device nvme,"), "{gone:?}");
+            assert!(!changed.contains("nvme") && !changed.contains(LATE_TIMER));
+            assert_eq!(changed.matches(BOOT_VERDICT).count(), 1);
+            assert_eq!(changed.lines().count() + 2, whole.lines().count());
+            assert!(without_the_disk(&changed).is_err());
         }
     }
 

@@ -371,8 +371,24 @@ fn failures(page: &mut Page, tally: Tally, expected_by: Option<Host>) -> fmt::Re
 /// How the record's line begins that has the last page's result ([`write_recorded`]).
 pub const RECORDED: &str = "origin-kernel: alpha: RESULT: ";
 
+/// How the record's line begins that names each of the disk, the network and the picture that did not work or was
+/// not tested. The record has it only if there is one ([`write_recorded`]).
+pub const RECORDED_PARTS: &str = "origin-kernel: alpha: did not work, or was not tested: ";
+
+/// [`REPORT`] for the texts that end with it, which are whole ones: then every other build of the kernel keeps its
+/// bytes.
+macro_rules! report {
+    () => {
+        "Please report it."
+    };
+}
+
+/// How a result ends that the person is asked to report.
+pub const REPORT: &str = report!();
+
 /// The last page's result as a line of the record: the same sentence, by the same function, for a person who has no
-/// window to read it in, or none any more. The start files print it.
+/// window to read it in, or none any more. Under it the parts that did not work, which the last page has rows for
+/// ([`RECORDED_PARTS`]). The start files print both.
 ///
 /// # Errors
 ///
@@ -385,31 +401,58 @@ pub fn write_recorded(
 ) -> fmt::Result {
     out.write_str(RECORDED)?;
     result(out, tally, found, known)?;
-    out.write_str("\n")
+    out.write_str("\n")?;
+    let mut before = RECORDED_PARTS;
+    for part in not_worked(tally, found) {
+        write!(out, "{before}{part}")?;
+        before = ", ";
+    }
+    if before != RECORDED_PARTS {
+        out.write_str("\n")?;
+    }
+    Ok(())
 }
 
-/// The machine by which every failure there was is expected, if one explains them all and nothing else failed. The
-/// picture comes after the verdict, so the tally does not hold it, and it fails nowhere without a fault.
+/// Those of the disk, the network and the picture that failed or were not tested: a check passes on a machine that
+/// has nothing for it to test (ADR-0013 Amendment 4), and the picture comes after the verdict, so the tally alone does
+/// not say it. The package's machine has all three, so there it is a fault.
+fn not_worked(tally: Tally, found: Found) -> impl Iterator<Item = &'static str> {
+    [
+        (
+            "disk",
+            tally.passed(Proof::Nvme) && found.disk == Disk::Written,
+        ),
+        (
+            "network",
+            tally.passed(Proof::NetworkCard) && found.network_card,
+        ),
+        ("picture", found.picture == Picture::Worked),
+    ]
+    .into_iter()
+    .filter_map(|(name, worked)| (!worked).then_some(name))
+}
+
+/// The machine by which every failure there was is expected, if one explains them all and everything else worked.
 fn expected_by(tally: Tally, found: Found, known: Known) -> Option<Host> {
-    let picture_failed = found.picture == Picture::Failed;
-    (known.explains(tally) && !picture_failed).then_some(known.host)
+    let worked = not_worked(tally, found).next().is_none();
+    (worked && known.explains(tally)).then_some(known.host)
 }
 
-/// The result in one sentence: how many checks passed, and what a person is to think of the others, and of the
-/// picture if it alone failed.
+/// The result in one sentence: how many checks passed, and what a person is to think of the others, or of the parts
+/// that did not work where every check passed.
 fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt::Result {
     let total = Proof::ALL.len();
     let ran = Proof::ALL.iter().filter(|&&p| tally.ran(p)).count();
     let failed = tally.failures().count();
     if failed == 0 && ran == total {
-        return if found.picture == Picture::Failed {
-            write!(
-                out,
-                "all {total} checks passed, but the picture FAILED. Please report it."
-            )
+        write!(out, "all {total} checks ")?;
+        return out.write_str(if found.picture == Picture::Failed {
+            concat!("passed, but the picture FAILED. ", report!())
+        } else if not_worked(tally, found).next().is_some() {
+            concat!("passed, but a part was not tested. ", report!())
         } else {
-            write!(out, "all {total} checks passed.")
-        };
+            "passed."
+        });
     }
     write!(out, "{} of {total} checks passed. ", ran - failed)?;
     if failed != 0 {
@@ -422,7 +465,7 @@ fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt
     out.write_str(if expected_by(tally, found, known).is_some() {
         ", as expected here."
     } else {
-        ". Please report it."
+        concat!(". ", report!())
     })
 }
 
@@ -501,7 +544,7 @@ pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> 
         page.write_str(
             "  It calls this result \"degraded\". START-HERE.txt says how to report it.\n",
         )?;
-    } else if found.picture == Picture::Failed {
+    } else if not_worked(tally, found).next().is_some() {
         page.write_str("  START-HERE.txt says how to report it.\n")?;
     }
     write!(
