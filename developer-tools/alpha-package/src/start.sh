@@ -172,7 +172,7 @@ if [ $window = yes ]; then
         fi
     done
     [ $display != none ] || stop \
-        "This QEMU has no window of its own. On Debian and Ubuntu, the package qemu-system-gui adds it." \
+        "This QEMU has no window of its own. On Ubuntu, the package qemu-system-gui adds it." \
         "Without a window: sh start.sh --headless"
     # The machine's screen has 800 rows, and a laptop's may have fewer. The window can be made
     # smaller, and the picture with it, where this QEMU's own help lists that for this window.
