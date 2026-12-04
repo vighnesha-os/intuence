@@ -382,7 +382,7 @@ set -- "$@" \
     -device virtio-blk-pci,drive=boot,disable-legacy=on,bootindex=0 \
     -vga std \
     -device virtio-tablet-pci,disable-legacy=on \
-    -display $display \
+    -display $display$pointer \
     -monitor none \
     -serial file:arnava-log.txt
 "#;

@@ -1,4 +1,4 @@
-//! TASKS items 240 and 255: `cargo xtask boot-alpha`, the developer alpha's kernel, in four boots.
+//! TASKS items 240 and 255: `cargo xtask boot-alpha`, the developer alpha's kernel, in five boots.
 //!
 //! The build is the kernel with one more flag, `--cfg origin_alpha` ([`CFG`]), given by
 //! `toolchain::alpha_config` alone, into `target/alpha` ([`target`]). It does all that the normal one does,
@@ -27,7 +27,11 @@
 //!
 //! The pages' text is `framekernel::alpha_page`'s on both sides, and its own tests hold it to the document.
 //!
-//! **The second boot** is the same kernel on a processor without AVX2, which it must refuse: the screen must
+//! **The second boot** is the same on a machine whose hypervisor does not say who it is ([`unnamed`]). Its check of
+//! the speculation controls fails as before, and no failure may be called expected: the last page must ask for a
+//! report.
+//!
+//! **The third boot** is the same kernel on a processor without AVX2, which it must refuse: the screen must
 //! then show the log, as any other build's does.
 //!
 //! **Two more boots** are of a kernel with the panic boot's flag too ([`crate::panic_boot::boot_alpha`]): the first
@@ -135,6 +139,12 @@ pub(crate) fn boot(base: &Settings) -> Result {
     let package = base.of_the_package();
     run_scenario(&scenario(&package), &kernel, &package, None)
         .map_err(|e| format!("boot-alpha: {e}"))?;
+    let nameless = unnamed(&package);
+    let another = Scenario {
+        label: "the alpha's kernel under a hypervisor that does not say who it is",
+        ..scenario(&nameless)
+    };
+    run_scenario(&another, &kernel, &nameless, None).map_err(|e| format!("boot-alpha: {e}"))?;
     let old = Settings {
         cpu: format!("{},-avx2", base.cpu),
         ..base.clone()
@@ -142,7 +152,7 @@ pub(crate) fn boot(base: &Settings) -> Result {
     run_scenario(&refused(base), &kernel, &old, None).map_err(|e| format!("boot-alpha: {e}"))?;
     crate::panic_boot::boot_alpha(base).map_err(|e| format!("boot-alpha: {e}"))?;
     println!(
-        "xtask: boot-alpha passed: the first page was on the screen with the checks that had ended; after the verdict a program's picture stayed for 8 s, with every pixel of the frame; then the last page said what the verdict says; and a processor the kernel refuses, a panic and a report that failed in its turn left the log on the screen"
+        "xtask: boot-alpha passed: the first page was on the screen with the checks that had ended; after the verdict a program's picture stayed for 8 s, with every pixel of the frame; then the last page said what the verdict says, and asked for a report under a hypervisor that does not say who it is; and a processor the kernel refuses, a panic and a report that failed in its turn left the log on the screen"
     );
     Ok(())
 }
@@ -232,7 +242,11 @@ fn check(done: &Completed, settings: &Settings) -> Result {
     let [(_, early_accepts), (_, late_accepts), _] = DURING;
     early_accepts(early).map_err(|e| format!("the first page, early: {e}"))?;
     late_accepts(late).map_err(|e| format!("the first page, later: {e}"))?;
-    let known = known(settings.accel, tally);
+    let known = if is_unnamed(settings) {
+        Known::NOTHING
+    } else {
+        known(settings.accel, tally)
+    };
     let first = |page, when| {
         check_first(page, tally, known).map_err(|e| format!("the first page, {when}: {e}"))
     };
@@ -240,7 +254,42 @@ fn check(done: &Completed, settings: &Settings) -> Result {
     println!("xtask: the first page had {early} checks early, and {late} later");
     check_picture(picture)?;
     let last = done.screen.as_ref().ok_or("no screen dump was taken")?;
-    check_last(last, tally, known)
+    check_last(last, tally, known)?;
+    if is_unnamed(settings) {
+        asks_for_a_report(&screen::page_rows(last)?)?;
+    }
+    Ok(())
+}
+
+/// `machine` whose hypervisor keeps its name to itself, as KVM and QEMU's software processor both can. Everything
+/// else is the same.
+fn unnamed(machine: &Settings) -> Settings {
+    let keeps = match machine.accel {
+        Accel::Tcg => "tcg-cpuid",
+        Accel::Kvm => "kvm",
+    };
+    Settings {
+        cpu: format!("{},{keeps}=off", machine.cpu),
+        ..machine.clone()
+    }
+}
+
+/// Whether `settings` are an [`unnamed`] machine's.
+fn is_unnamed(settings: &Settings) -> bool {
+    settings.cpu_lacks("tcg-cpuid") || settings.cpu_lacks("kvm")
+}
+
+/// Fails unless the last page, `rows`, asks for a report and calls nothing expected. The other tests ask the
+/// kernel's own rule what the page must say. This one does not.
+fn asks_for_a_report(rows: &[String]) -> Result {
+    if let Some(row) = rows.iter().find(|row| row.contains("expected")) {
+        return Err(format!("the last page calls a failure expected: {row:?}"));
+    }
+    let asks = |row: &String| row.starts_with("  RESULT: ") && row.ends_with(" Please report it.");
+    if !rows.iter().any(asks) {
+        return Err("the last page does not ask for a report".into());
+    }
+    Ok(())
 }
 
 /// What the kernel must know of the machine that `accel` gives it, whose checks came to `tally`: where
@@ -340,7 +389,8 @@ fn shows_first<const ENDED: usize>(image: &screen::Image) -> Result {
         known(Accel::Kvm, offers),
     ];
     let [software, kvm, kvm_with_all] = machines.map(|known| marks(&shown, known));
-    let marks = software.or_else(|e| kvm.or(kvm_with_all).map_err(|_| e))?;
+    let others = kvm.or(kvm_with_all).or(marks(&shown, Known::NOTHING));
+    let marks = software.or_else(|e| others.map_err(|_| e))?;
     if marks.len() < ENDED {
         return Err(format!("{} checks, and {ENDED} had ended", marks.len()));
     }
@@ -367,8 +417,11 @@ fn check_first(image: &screen::Image, tally: Tally, known: Known) -> Result<usiz
 /// [`check_last`].
 fn shows_last(image: &screen::Image, serial: &str) -> Result {
     let tally = tally(serial)?;
-    check_last(image, tally, known(Accel::Tcg, tally))
-        .or_else(|e| check_last(image, tally, known(Accel::Kvm, tally)).map_err(|_| e))
+    check_last(image, tally, known(Accel::Tcg, tally)).or_else(|e| {
+        check_last(image, tally, known(Accel::Kvm, tally))
+            .or(check_last(image, tally, Known::NOTHING))
+            .map_err(|_| e)
+    })
 }
 
 /// The last page of a boot whose checks came to `tally` on a machine that is `known` and has what `boot-test`'s
@@ -574,9 +627,41 @@ mod tests {
                 let judged = check_first(&image, whole, known);
                 assert_eq!(judged.is_ok(), at == other, "{at}, {other}: {judged:?}");
             }
-            // While the boot goes on, any machine's will do, but for one on which nothing is expected.
-            assert_eq!(shows_first::<40>(&image).is_ok(), shown != Known::NOTHING);
+            // While the boot goes on, any machine's will do.
+            assert_eq!(shows_first::<40>(&image), Ok(()));
         }
+    }
+
+    #[test]
+    fn under_a_nameless_hypervisor_the_last_page_asks_for_a_report() {
+        let kvm = Settings {
+            accel: Accel::Kvm,
+            ..Settings::default()
+        };
+        for (machine, cpu) in [
+            (Settings::default(), "max,tcg-cpuid=off"),
+            (kvm, "host,kvm=off"),
+        ] {
+            let package = machine.of_the_package();
+            assert!(!is_unnamed(&package));
+            assert_eq!(unnamed(&package).cpu, cpu);
+            assert!(is_unnamed(&unnamed(&package)));
+        }
+        let whole = until(Proof::ALL.len());
+        let found = Found {
+            disk: Disk::Written,
+            network_card: true,
+            picture: Picture::Worked,
+        };
+        let on = |known| rows(|p| alpha_page::write_last(p, whole, found, known)).unwrap();
+        let (unknown, software) = (on(Known::NOTHING), on(known(Accel::Tcg, whole)));
+        assert_eq!(asks_for_a_report(&unknown), Ok(()));
+        let problem = asks_for_a_report(&software).unwrap_err();
+        assert!(problem.contains("expected here"), "{problem}");
+        // Neither word is enough: a page that asks for nothing, and one that also calls the failure expected.
+        assert!(asks_for_a_report(&unknown[4..]).is_err());
+        let both = [unknown, vec!["  (expected here)".into()]].concat();
+        assert!(asks_for_a_report(&both).is_err());
     }
 
     #[test]
@@ -702,8 +787,9 @@ mod tests {
             assert!(check_last(page, whole, machine).is_err());
         }
         let verdict = verdict("speculation controls");
-        assert_eq!(shows_last(&on_kvm, &verdict), Ok(()));
-        assert!(shows_last(&unknown, &verdict).is_err());
+        for page in [&image, &on_kvm, &unknown] {
+            assert_eq!(shows_last(page, &verdict), Ok(()));
+        }
     }
 
     #[test]

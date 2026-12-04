@@ -138,11 +138,38 @@ fn the_note_stands_beside_its_row_from_the_start() {
     assert_eq!(notes(early(KVM)), [2, 4]);
     assert!(notes(Known::NOTHING).is_empty());
     // A whole row of marks leaves the note its place, where a row has one.
-    let whole = text(&first_on(all_but(&[]), early(KVM)));
-    for line in whole.lines().filter(|line| line.contains(" expected ")) {
+    let failed = [Proof::SpeculationControls, Proof::IoApicRemapped];
+    let whole = progress(&first_on(all_but(&failed), KVM));
+    for row in [2, 4] {
+        let line = &whole[row];
         assert_eq!(line.find("One X is expected"), Some(NOTE), "{line}");
         assert!(line[..NOTE].ends_with("   "), "{line}");
     }
+}
+
+/// The note goes with an X that it does not mean, and with the check that it means, if that one passed. The other
+/// row keeps its own.
+#[test]
+fn the_note_stands_beside_no_other_x() {
+    use Proof::{IoApicRemapped, Iommu, Pcie, SpeculationControls};
+    let notes = |failed: &[Proof], known| -> Vec<usize> {
+        let rows = progress(&first_on(all_but(failed), known));
+        (0..rows.len())
+            .filter(|&row| rows[row].contains("expected"))
+            .collect()
+    };
+    let both = [SpeculationControls, IoApicRemapped];
+    assert_eq!(notes(&both, KVM), [2, 4]);
+    assert_eq!(notes(&both[..1], KVM), [2]);
+    assert_eq!(notes(&both[1..], KVM), [4]);
+    assert!(notes(&[], KVM).is_empty());
+    assert_eq!(notes(&[both[0], both[1], Pcie], KVM), [2]);
+    assert_eq!(notes(&[both[0], both[1], Iommu], KVM), [4]);
+    let otherwise = Known {
+        filter: Filter::Otherwise,
+        ..KVM
+    };
+    assert_eq!(notes(&both, otherwise), [2]);
 }
 
 #[test]
@@ -217,6 +244,47 @@ fn a_failure_that_is_not_expected_is_to_be_reported() {
             assert!(!page.contains("expected"), "{page}");
             assert!(page.contains(". 2 FAILED. Please report it.\n"), "{page}");
         }
+    }
+}
+
+/// The picture comes after the verdict, and fails nowhere without a fault: no other failure is expected beside it,
+/// and it is to be reported where it is the only one.
+#[test]
+fn a_picture_that_failed_is_to_be_reported() {
+    let found = Found {
+        picture: Picture::Failed,
+        ..WORKED
+    };
+    let total = Proof::ALL.len();
+    let speculation = [Proof::SpeculationControls];
+    for (failed, known, result, record) in [
+        (
+            &speculation[..],
+            SOFTWARE,
+            format!(
+                "{} of {total} checks passed. 1 FAILED. Please report it.",
+                total - 1
+            ),
+            "It calls this result \"degraded\". START-HERE.txt says how to report it.",
+        ),
+        (
+            &[],
+            Known {
+                controls: Controls::All,
+                ..KVM
+            },
+            format!("all {total} checks passed, but the picture FAILED. Please report it."),
+            "START-HERE.txt says how to report it.",
+        ),
+    ] {
+        let page = text(&last_on(all_but(failed), found, known));
+        assert!(
+            page.contains(&format!("\n\n  RESULT: {result}\n\n")),
+            "{page}"
+        );
+        assert!(page.contains("\n  Picture    FAILED. Arnava OS went on without it.\n"));
+        assert!(page.contains(&format!("\n  {record}\n")), "{page}");
+        assert!(!page.contains("expected"), "{page}");
     }
 }
 
@@ -451,7 +519,7 @@ fn every_page_of_every_boot_fits() {
         for tally in [Tally::new(), worst, all_but(&[])] {
             let page = first_on(tally, known);
             assert!(!page.lost());
-            assert_eq!(page.rows(), 24);
+            assert_eq!(page.rows(), 23);
         }
     }
     let found = [Disk::Written, Disk::ReadOnly, Disk::None]
@@ -472,6 +540,12 @@ fn every_page_of_every_boot_fits() {
         });
     for found in found {
         let mut tallies = vec![worst, all_but(&[]), Tally::new()];
+        // Two digits in each of the three counts.
+        let mut half = Tally::new();
+        for &proof in &Proof::ALL[..Proof::ALL.len() / 2] {
+            half.record(proof, (proof as usize).is_multiple_of(2));
+        }
+        tallies.push(half);
         // Each check failed alone, and with each of the two that have a text of their own.
         for &proof in Proof::ALL {
             tallies.push(all_but(&[proof]));

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| What | TASKS item 258, part 1: the test list, what VirtualBox needs, and where it can run. Documents only: when it was written, no package existed and no test had been run. **The runs have reports of their own,** one for each package tested: [`QA_REPORT_ALPHA_1.md`](QA_REPORT_ALPHA_1.md) and [`QA_REPORT_ALPHA_2.md`](QA_REPORT_ALPHA_2.md) (both 2026-12-04, macOS alone) |
+| What | TASKS item 258, part 1: the test list, what VirtualBox needs, and where it can run. Documents only: when it was written, no package existed and no test had been run. **The runs have reports of their own,** one for each package tested: [`QA_REPORT_ALPHA_1.md`](QA_REPORT_ALPHA_1.md), [`QA_REPORT_ALPHA_2.md`](QA_REPORT_ALPHA_2.md) and [`QA_REPORT_ALPHA_3.md`](QA_REPORT_ALPHA_3.md) (all 2026-12-04, macOS alone) |
 | Written | 2026-12-03, by lane D, an AI session. No person has reviewed it |
 | Held by | Lane D. The package and its screens are lane B's (TASKS items 253 and 255). The two example programs are lane D's own (item 256), so lane D is not independent on them: the Founder session's start covers them too |
 | The screens' words | [`docs/design/ALPHA_SCREENS.md`](../design/ALPHA_SCREENS.md) (item 259), "the screens' page" below. It is final, and the tests use its exact words. A word on the screen that differs from it is a failure of one of the two, and QA does not choose which |

@@ -45,9 +45,6 @@ How to start it
      key together in it, or the minus key to make it smaller. With the QEMUs
      named above it is about 1280 by 825 pixels inside, so a screen of 1366 by
      768 needs it smaller.
-     A click in it should not take your mouse pointer away. If the pointer is
-     gone, press Control, Option and G together on a Mac, and Ctrl, Alt and G on
-     Linux and Windows.
      The other window, with the start file's own lines, must stay open: the
      result comes there too.
      A start takes half a minute to a minute on the Mac it was measured on, an
@@ -60,6 +57,8 @@ How to start it
   sh start.sh --software   on Linux: with QEMU's software processor even where
                            your computer's own could be used, through KVM.
   start.cmd --headless     on Windows, without a window.
+  Whether a check that failed is expected on your computer is on the last page
+  alone, and only a start with a window shows that.
 
 What it does on your computer
   * It needs no administrator rights. On macOS and Linux it refuses to run with

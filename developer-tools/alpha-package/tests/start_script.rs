@@ -21,7 +21,7 @@ const RESULT: &str = "kernel: result: ";
 const LATE: &str = "came late (";
 
 /// What the program in QEMU's place does when it is told to start a machine.
-const FINISHES: &str = "printf 'a: first\\r\\nkernel: result: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: the end\\r\\n' >arnava-log.txt; exec sleep 60";
+const FINISHES: &str = "printf 'a: first\\r\\nkernel: result: degraded: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: the end\\r\\n' >arnava-log.txt; exec sleep 60";
 
 /// An unpacked package in a folder of its own, removed with this, and a QEMU beside it.
 struct Tester {
@@ -313,7 +313,9 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
             "  * Never use it for $(real) data.\n",
             &format!("QEMU: 9.0.4. The System was tested with {TESTED}.\n"),
             "software processor, which is much slower",
-            "\n  8 of 9 checks passed; failed: speculation controls\n  That check always fails",
+            &format!(
+                "\n  degraded: 8 of 9 checks passed; failed: speculation controls\n{WITHOUT_ONE}"
+            ),
         ]);
         let given = tester.given();
         assert_eq!(value(&given, "-name", ""), "The System");
@@ -345,13 +347,18 @@ fn a_start_with_a_window_takes_the_one_qemu_has() {
     let gtk =
         "To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together.";
     let back = [
-        "Mouse pointer gone? Press Control, Option and G together.",
-        "Mouse pointer gone? Press Ctrl, Alt and G together.",
+        "Your mouse pointer can leave the window, whatever its title says. If not, press Control, Option and G together.",
+        "Your mouse pointer can leave the window, whatever its title says. If not, press Ctrl, Alt and G together.",
     ];
     for (displays, window, size, keys) in [
-        ("none\ncurses\ncocoa\ndbus", "cocoa", mac, back[0]),
+        (
+            "none\ncurses\ncocoa\ndbus",
+            "cocoa,show-cursor=on",
+            mac,
+            back[0],
+        ),
         ("none\ngtk\nsdl\negl-headless", "gtk", gtk, back[1]),
-        ("sdl\nnone", "sdl", "", back[1]),
+        ("sdl\nnone", "sdl,show-cursor=on", "", back[1]),
     ] {
         let tester = Tester::new("window", "/bin/sh");
         tester.has_qemu(&FINISHES.replace("; exec sleep 60", ""), displays);
@@ -479,52 +486,45 @@ fn an_older_qemu_is_not_started_with_its_software_processor() {
     });
 }
 
-/// The checks that a machine of its kind is known to fail, and no other, alone or beside them.
+/// What a start says of a result in which not everything passed. It names no check: whether a failure is expected
+/// is on the last page, and the system alone can tell.
+const AT_THE_WINDOW: &str =
+    "  The last page said whether that is expected here, or asked you to report it.\n";
+const WITHOUT_ONE: &str = "  Whether that is expected here is on the last page, which only a start with a window shows.\n";
+
 #[test]
-fn a_result_is_called_normal_only_where_it_is() {
-    const NONE: &str = "";
-    const REMAPPED: &str = "  With KVM that check always fails, a limit of KVM and no fault of your computer: no need to report it.\n";
-    const BOTH: &str = "  Both are known with KVM: \"remapped I/O APIC\" always fails there, and whether \"speculation controls\"\n  passes depends on your processor and on QEMU. No need to report them.\n";
+fn a_failed_check_is_the_last_pages_to_judge() {
     in_each_shell("results", |tester| {
         tester.is_a_linux_pc().lends_its_processor();
-        let says = |options: &[&str], result: &str| {
-            let finishes = FINISHES
-                .replace("8 of 9 proofs passed; failed: speculation controls", result)
-                .replace("; exec sleep 60", "");
-            tester.has_qemu(&finishes, "gtk");
-            let ended = tester.starts(options);
-            assert_eq!(ended.status, Some(0), "{}", ended.said);
-            let result = format!("\n  {}\n", result.replace(" proofs ", " checks "));
-            let (_, after) = ended.said.split_once(&result).expect(&ended.said);
-            let (said, _) = after.split_once("The full record is").expect(&ended.said);
-            said.to_string()
-        };
-        let own = |result: &str| says(&[], result);
-        let software = |result: &str| says(&["--software"], result);
-
-        let controls = "83 of 84 proofs passed; failed: speculation controls";
-        let remapped = "83 of 84 proofs passed; failed: remapped I/O APIC";
-        let both = "82 of 84 proofs passed; failed: speculation controls, remapped I/O APIC";
-        assert_eq!(own(remapped), REMAPPED);
-        assert_eq!(own(both), BOTH);
-        // The last page has what there is to say.
-        assert_eq!(own(controls), NONE);
-        assert_eq!(
-            software(controls),
-            "  That check always fails on QEMU's software processor, which has no such controls.\n"
-        );
-        assert_eq!(software(remapped), NONE);
-        assert_eq!(software(both), NONE);
         for result in [
             "all 84 proofs passed",
-            "83 of 84 proofs passed; failed: rasterizer",
-            "82 of 84 proofs passed; failed: rasterizer, remapped I/O APIC",
-            "82 of 84 proofs passed; failed: speculation controls, rasterizer",
-            "81 of 84 proofs passed; failed: speculation controls, rasterizer, remapped I/O APIC",
-            "81 of 84 proofs passed; failed: speculation controls, remapped I/O APIC, rasterizer",
+            "degraded: 83 of 84 proofs passed; failed: speculation controls",
+            "degraded: 83 of 84 proofs passed; failed: remapped I/O APIC",
+            "degraded: 82 of 84 proofs passed; failed: speculation controls, rasterizer",
+            "degraded: 80 of 80 proofs passed; 4 did not run",
         ] {
-            assert_eq!(own(result), NONE, "{result}");
-            assert_eq!(software(result), NONE, "{result}");
+            let finishes = FINISHES
+                .replace(
+                    "degraded: 8 of 9 proofs passed; failed: speculation controls",
+                    result,
+                )
+                .replace("; exec sleep 60", "");
+            tester.has_qemu(&finishes, "gtk");
+            let shown = format!("\n  {}\n", result.replace(" proofs ", " checks "));
+            for (options, says) in [
+                (&[][..], AT_THE_WINDOW),
+                (&["--software"], AT_THE_WINDOW),
+                (&["--headless"], WITHOUT_ONE),
+            ] {
+                let says = if result.starts_with("degraded") {
+                    says
+                } else {
+                    ""
+                };
+                let ended = tester.starts(options);
+                assert_eq!(ended.status, Some(0), "{}", ended.said);
+                ended.said_all(&[&format!("{shown}{says}The full record is in ")]);
+            }
         }
     });
 }
@@ -545,7 +545,7 @@ fn a_busy_or_slow_computer_is_told_of() {
             tester.has_qemu(&runs, "gtk");
             let ended = tester.starts(&[]);
             assert_eq!(ended.status, Some(0), "{}", ended.said);
-            let after = format!(" no such controls.\n{SAYS}The full record is in ");
+            let after = format!("{AT_THE_WINDOW}{SAYS}The full record is in ");
             assert_eq!(ended.said.contains(&after), says, "{}", ended.said);
             assert_eq!(ended.said.contains("probably"), says, "{}", ended.said);
         }

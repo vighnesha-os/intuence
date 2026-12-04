@@ -194,6 +194,9 @@ if [ $window = yes ]; then
         "This QEMU has no window of its own. On Ubuntu, the package qemu-system-gui adds it." \
         "Without a window: sh start.sh --headless"
 fi
+# The system draws no mouse pointer, and these two would hide the person's own while it is over the window.
+pointer=
+case $display in cocoa | sdl) pointer=,show-cursor=on ;; esac
 
 rm -f run/test-disk.img run/firmware-variables.fd
 cp test-disk.img run/test-disk.img && cp "$variables" run/firmware-variables.fd &&
@@ -212,7 +215,7 @@ else
 fi
 set -- "$@" \
 @MACHINE@
-    -display $display \
+    -display $display$pointer \
     -monitor none \
     -serial file:@LOG@
 
@@ -233,11 +236,11 @@ if [ $window = yes ]; then
     cocoa) say "To make it larger: in its View menu choose Zoom To Fit, then click its green button." ;;
     gtk) say "To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together." ;;
     esac
-    # The machine's tablet keeps QEMU from taking the pointer. This is for a QEMU that takes it all the same.
-    case $display in
-    cocoa) say "Mouse pointer gone? Press Control, Option and G together." ;;
-    *) say "Mouse pointer gone? Press Ctrl, Alt and G together." ;;
-    esac
+    # The machine's tablet keeps QEMU from taking the pointer. A Mac's title and SDL's speak of releasing it all the
+    # same, and the keys are for a QEMU that does take it.
+    keys="Ctrl, Alt and G"
+    [ $display != cocoa ] || keys="Control, Option and G"
+    say "Your mouse pointer can leave the window, whatever its title says. If not, press $keys together."
     "$qemu" "$@" 2>run/qemu-said.txt
     status=$?
 else
@@ -281,18 +284,11 @@ if finished; then
     result=$(LC_ALL=C sed -n 's/^@VERDICT@//p' @LOG@ | tr -d '\r' | sed 's/ proofs / checks /' |
         tail -n 1)
     say "" "@NAME@ started, checked itself and finished. Its result:" "  $result"
-    # The checks that a machine of this kind is known to fail, and no other beside them.
-    case $processor:$result in
-    software:*"failed: speculation controls")
-        say "  That check always fails on QEMU's software processor, which has no such controls."
-        ;;
-    kvm:*"failed: remapped I/O APIC")
-        say "  With KVM that check always fails, a limit of KVM and no fault of your computer: no need to report it."
-        ;;
-    kvm:*"failed: speculation controls, remapped I/O APIC")
-        say '  Both are known with KVM: "remapped I/O APIC" always fails there, and whether "speculation controls"' \
-            "  passes depends on your processor and on QEMU. No need to report them."
-        ;;
+    # Whether a failure is expected is the system's to say: it knows more of the machine than the names in
+    # the result.
+    case $window:$result in
+    yes:degraded*) say "  The last page said whether that is expected here, or asked you to report it." ;;
+    no:degraded*) say "  Whether that is expected here is on the last page, which only a start with a window shows." ;;
     esac
     # The kernel's timer came late, and it went on.
     ! recorded '@LATE@' ||

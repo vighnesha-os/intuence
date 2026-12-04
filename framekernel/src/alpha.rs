@@ -38,7 +38,7 @@ use origin_frame::once::SetOnce;
 use origin_frame::speculation;
 
 use crate::alpha_page::{
-    self, COLUMNS, Controls, Disk, Filter, Found, Host, Known, Page, Picture, ROWS,
+    self, COLUMNS, Controls, Disk, Filter, Found, Host, Known, Page, Picture, ROWS, Stopped,
 };
 use crate::bootproof::Tally;
 use crate::console::{self, Console, FramebufferMemory, LENDING};
@@ -144,14 +144,9 @@ pub(crate) fn speculation(cpus: &[CpuIndex]) {
     let _ = CONTROLS.set(Controls::of_all(each));
 }
 
-/// The check of the filter for the I/O APIC's interrupts has ended, and whether it saw what it sees under KVM
-/// ([`Filter::AsUnderKvm`]) and nothing else.
-pub(crate) fn filter(as_under_kvm: bool) {
-    let _ = FILTER.set(if as_under_kvm {
-        Filter::AsUnderKvm
-    } else {
-        Filter::Otherwise
-    });
+/// The check of the filter for the I/O APIC's interrupts has ended, and what it saw ([`Filter::of`]).
+pub(crate) fn filter(other: bool, stopped: [Stopped; 2]) {
+    let _ = FILTER.set(Filter::of(other, stopped));
 }
 
 /// A check has ended, and `tally` holds what it came to: its dot is on the first page.

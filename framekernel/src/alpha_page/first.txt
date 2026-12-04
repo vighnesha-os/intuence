@@ -13,7 +13,6 @@
 
   The full record is in arnava-log.txt, in the folder you unpacked.
   To leave at any time, close this window.
-  Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).
 
   Running 84 checks. A dot means passed. An X means FAILED: see the result.
   1 Memory             .....
