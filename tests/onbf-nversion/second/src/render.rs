@@ -258,7 +258,7 @@ fn structure_lines(out: &mut String, img: &Image) {
     }
 }
 
-/// The `integrity` stage (VERDICT.md §4.4): its detail lines, or a refusal.
+/// The `integrity` stage (VERDICT.md §4.5): its detail lines, or a refusal.
 fn integrity(file: &[u8], img: &Image) -> Result<String, Refusal> {
     let mut lines = String::new();
     for (i, s) in img.sections.iter().enumerate() {

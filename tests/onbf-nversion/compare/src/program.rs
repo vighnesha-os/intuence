@@ -1,7 +1,11 @@
 //! The program images and manifests of ONBF errata EX3 to EX7 (TASKS item 241), from the second
-//! side's writer: one input for each rule an EXE has that no other profile's inputs reach, with
-//! the verdict it is for, so that a probe that stops reaching its rule fails a test
-//! ([`tests::every_probe_has_its_verdict`]).
+//! side's writer: inputs for the rules an EXE has that no other profile's inputs reach, and for
+//! the nested maps it shares with KRN, which the sweeps' flips do not reach.
+//!
+//! Each has the verdict it is for, and a test holds the second side to it
+//! ([`tests::every_probe_has_its_verdict`]). Every rule of the schema has the one label `M`, so
+//! for those the test shows only that the schema refuses the manifest. Each breaks one rule as it
+//! is written here, but `-stack-reserve-0`, whose `commit` cannot be right either.
 
 use onbf_second::build::{self, Part, cbor};
 use onbf_second::container::{flag, kind, profile};
@@ -22,6 +26,8 @@ const KIND_RESERVED: &str = "structure refused # E1-not-supported";
 
 /// The bare manifest the sweep flips bit by bit, and reads as every other profile's.
 pub(crate) const MANIFEST: &str = "made/exe-manifest";
+/// The bare KRN manifests of [`NESTED`].
+const KRN_MANIFEST: &str = "made/krn-manifest";
 
 /// 2 GiB, the most `image_span` and `stack`'s `reserve` may be (errata EX3).
 const MOST: u64 = 1 << 31;
@@ -104,8 +110,8 @@ fn images() -> Vec<(&'static str, Vec<Part>, Edit, &'static str)> {
     let as_made: Edit = |_| {};
     let mut no_relocs = sections();
     no_relocs.pop();
-    // The packer pads the executable content to a whole page, so that no byte of the last page is
-    // missing from the file. `exe`'s does not end on one, and both are valid.
+    // A packer may pad the executable content to a whole page. `exe`'s does not end on one, and
+    // both are valid.
     let mut whole_pages = sections();
     whole_pages[0] = Part::segment(rx, pattern(8192, 10), 0, 8192);
     // The last segment ends at 2 GiB, and a slot lies in it (errata A24 in every profile).
@@ -180,7 +186,7 @@ fn images() -> Vec<(&'static str, Vec<Part>, Edit, &'static str)> {
             as_made,
             "structure refused # T2-count",
         ),
-        // The kinds whose bytes are not defined, and EXPORTS, which is not an EXE's (A12).
+        // The kinds whose bytes are not defined, and one that is not an EXE's.
         ("exe-strings", also(kind::STRINGS), as_made, KIND_RESERVED),
         (
             "exe-resources",
@@ -197,7 +203,8 @@ fn images() -> Vec<(&'static str, Vec<Part>, Edit, &'static str)> {
             as_made,
             KIND_RESERVED,
         ),
-        ("exe-exports", also(kind::EXPORTS), as_made, KIND),
+        ("exe-exports", also(kind::EXPORTS), as_made, KIND_RESERVED),
+        ("exe-image-fs", also(kind::IMAGE_FS), as_made, KIND),
     ]
 }
 
@@ -317,7 +324,7 @@ const MANIFESTS: &[(&str, Edit, &str)] = &[
         },
         M,
     ),
-    // EX6: the registry's rules for nested maps hold for `stack`, and for the two before it.
+    // EX6: the registry's rules for nested maps hold for `stack`. [`NESTED`] has the other two.
     ("-stack-key-2", |p| nested(p, 8, stack_of(2)), M),
     ("-stack-key-999", |p| nested(p, 8, stack_of(999)), M),
     (
@@ -325,9 +332,56 @@ const MANIFESTS: &[(&str, Edit, &str)] = &[
         |p| nested(p, 8, stack_of(1000)),
         ACCEPTED,
     ),
+];
+
+/// The maps an EXE and a KRN share, `toolchain` and `cet` (A2, A3, R4, EX6 and EX7), each with one
+/// change, in a bare manifest of both.
+const NESTED: &[(&str, Edit, &str)] = &[
     ("-cet-key-2", |p| nested(p, 4, cet_of(2)), M),
     ("-cet-key-1000", |p| nested(p, 4, cet_of(1000)), ACCEPTED),
+    ("-toolchain-key-4", |p| tool(p, 4, cbor::uint(1)), M),
+    ("-toolchain-key-999", |p| tool(p, 999, cbor::uint(1)), M),
+    (
+        "-toolchain-key-1000",
+        |p| tool(p, 1000, cbor::uint(1)),
+        ACCEPTED,
+    ),
+    ("-rustc-empty", |p| tool(p, 0, cbor::text("")), M),
+    (
+        "-rustc-delete",
+        |p| tool(p, 0, cbor::text("rustc\u{7f}")),
+        M,
+    ),
+    ("-commit-39", |p| tool(p, 1, cbor::text(&COMMIT[1..])), M),
+    (
+        "-commit-41",
+        |p| tool(p, 1, cbor::text(&format!("{COMMIT}0"))),
+        M,
+    ),
+    (
+        "-commit-upper-case",
+        |p| tool(p, 1, cbor::text(&COMMIT.to_uppercase())),
+        M,
+    ),
+    ("-llvm-empty", |p| tool(p, 2, cbor::text("")), M),
+    ("-flags-31", |p| tool(p, 3, cbor::bytes(&[0; 31])), M),
+    ("-flags-33", |p| tool(p, 3, cbor::bytes(&[0; 33])), M),
 ];
+
+/// A commit of 40 hexadecimal digits, with letters among them.
+const COMMIT: &str = "db20806588c9eeb7c02f2367d9b85a522d8e44a0";
+
+/// A `toolchain` that is right but for `key`.
+fn tool(pairs: &mut Pairs, key: u64, value: cbor::Enc) {
+    let mut map = vec![
+        (0, cbor::text("rustc 1.100.0")),
+        (1, cbor::text(COMMIT)),
+        (2, cbor::text("LLVM 22.1.0")),
+        (3, cbor::bytes(&[0x5a; 32])),
+    ];
+    set(&mut map, key, value);
+    nested(pairs, 2, map);
+}
 
 fn nested(pairs: &mut Pairs, key: u64, map: Pairs) {
     set(pairs, key, cbor::map(&map));
@@ -351,7 +405,7 @@ fn cet_of(key: u64) -> Pairs {
     ]
 }
 
-/// Every probe: the images, one of them nested too, and the bare manifests.
+/// Every probe: the images, the nested ones, and the bare manifests.
 pub(crate) fn probes() -> Vec<Probe> {
     let probe = |name: String, mode: &str, bytes: Vec<u8>, verdict: &'static str| {
         let input = Input {
@@ -371,19 +425,49 @@ pub(crate) fn probes() -> Vec<Probe> {
             verdict,
         ));
     }
-    // A package's payload may be an EXE.
-    out.push(probe(
-        "made/exe-nested".to_owned(),
-        "nested",
-        image(sections(), |_| {}),
-        ACCEPTED,
-    ));
-    for (name, edit, verdict) in MANIFESTS {
+    // An EXE in an IMAGE_FS (§6.2, §6.4) may leave a section's bytes to its parent's tree (C11).
+    // Its build ID is still checked against them, and no image but a nested one may do it.
+    let covered = || {
+        let mut s = sections();
+        s[2].integrity = 3;
+        s
+    };
+    let wrong_id: Edit = |p| set(p, 1, cbor::bytes(&[0; 32]));
+    for (name, mode, edit, verdict) in [
+        ("", "nested", (|_| {}) as Edit, ACCEPTED),
+        (
+            "-build-id-zero",
+            "nested",
+            wrong_id,
+            "manifest refused # X1",
+        ),
+        ("-at-top", "image", |_| {}, "structure refused # E9"),
+    ] {
+        out.push(probe(
+            format!("made/exe-parent-covered{name}"),
+            mode,
+            image(covered(), edit),
+            verdict,
+        ));
+    }
+    for (name, edit, verdict) in MANIFESTS.iter().chain(NESTED) {
         let mut p = pairs(&[0x5a; 32], END);
         edit(&mut p);
         out.push(probe(
             format!("{MANIFEST}{name}"),
             "manifest-1",
+            cbor::map(&p).0,
+            verdict,
+        ));
+    }
+    for (name, edit, verdict) in NESTED {
+        let mut p = pairs(&[0x5a; 32], END);
+        p.retain(|k| k.0 < 6);
+        p.push((24, uints(&[0, 8])));
+        edit(&mut p);
+        out.push(probe(
+            format!("{KRN_MANIFEST}{name}"),
+            "manifest-6",
             cbor::map(&p).0,
             verdict,
         ));

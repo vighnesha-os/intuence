@@ -532,7 +532,7 @@ fn e1_kinds_and_profiles() {
 }
 
 /// Errata EX3: an EXE holds MANIFEST, SEGMENT, RELOCS and MERKLE only. The six kinds whose bytes are
-/// not defined are refused as "not supported", and a kind that is not EXE's as before.
+/// not defined are refused as "not supported", EXPORTS too, and any other kind as before.
 #[test]
 fn e1_an_exe_holds_four_kinds_of_section() {
     assert_ok(&exe_with(&|p| p), "image");
@@ -546,6 +546,7 @@ fn e1_an_exe_holds_four_kinds_of_section() {
         kind::STRINGS,
         kind::RESOURCES,
         kind::IMPORTS,
+        kind::EXPORTS,
         kind::TLS,
         kind::UNWIND,
         kind::DEBUG_LINK,
@@ -556,7 +557,6 @@ fn e1_an_exe_holds_four_kinds_of_section() {
         );
     }
     for k in [
-        kind::EXPORTS,
         kind::IMAGE_FS,
         kind::PAYLOAD,
         kind::FIRMWARE,
@@ -1512,6 +1512,47 @@ fn ex7_an_exe_s_first_keys_are_checked_as_a_kernel_s() {
     for (key, value) in refused {
         assert_refused(&exe_manifest(key, value), "manifest-1", "manifest", "M");
     }
+    // `toolchain`'s texts and digest, one at a time.
+    for (rustc, commit, llvm, digest, ok) in [
+        ("rustc", commit, "LLVM", 32, true),
+        ("rustc\u{7f}", commit, "LLVM", 32, false),
+        ("rustc", &commit[1..], "LLVM", 32, false),
+        ("rustc", &format!("{commit}0"), "LLVM", 32, false),
+        ("rustc", commit, "", 32, false),
+        ("rustc", commit, "LL\u{1f}VM", 32, false),
+        ("rustc", commit, "LLVM", 31, false),
+        ("rustc", commit, "LLVM", 33, false),
+    ] {
+        let t = cbor::map(&[
+            (0, cbor::text(rustc)),
+            (1, cbor::text(commit)),
+            (2, cbor::text(llvm)),
+            (3, cbor::bytes(&vec![0; digest])),
+        ]);
+        let v = render(&exe_manifest(2, t), "manifest-1");
+        assert_eq!(line(&v, "manifest").starts_with("manifest ok "), ok, "{v}");
+    }
+}
+
+/// Errata EX6: in each nested map an unknown key below 1000 is refused, and one from 1000 up is
+/// skipped.
+#[test]
+fn ex6_the_nested_maps_of_an_exe() {
+    let two = |a: cbor::Enc, b: cbor::Enc| vec![(0, a), (1, b)];
+    let (yes, no) = (cbor::boolean(true), cbor::boolean(false));
+    let mut tools = two(
+        cbor::text("rustc"),
+        cbor::text("0123456789abcdef0123456789abcdef01234567"),
+    );
+    tools.extend([(2, cbor::text("LLVM")), (3, cbor::bytes(&[0; 32]))]);
+    let sizes = two(cbor::uint(8192), cbor::uint(4096));
+    for (key, map) in [(2, tools), (4, two(yes, no)), (8, sizes)] {
+        for (unknown, ok) in [(4, false), (999, false), (1000, true), (70_000, true)] {
+            let m = exe_manifest(key, cbor::map(&with(map.clone(), unknown, cbor::uint(1))));
+            let v = render(&m, "manifest-1");
+            assert_eq!(line(&v, "manifest").starts_with("manifest ok "), ok, "{v}");
+        }
+    }
 }
 
 /// Errata EX3: `abi`, `image_span` and `stack`, each shape and each bound.
@@ -1648,8 +1689,7 @@ fn x1_x2_x4_program_cross_checks() {
             assert_refused(&f, "image", "manifest", "X4");
         }
     }
-    // Every segment is read, not the last alone, and the zero-filled tail counts: a first segment
-    // whose bytes fit and whose memory does not.
+    // The zero-filled tail counts: a segment whose bytes fit in the span and whose memory does not.
     let text = pattern(100, 1);
     let mut pairs = exe_pairs(&sha256(&[&text]), 0);
     pairs = with(pairs, 7, cbor::uint(4096));
@@ -1902,6 +1942,7 @@ fn every_prefix_and_flip_is_rendered() {
     let images = [
         krn(),
         signed_krn_with(&|_| {}),
+        exe_with(&|p| p),
         sym(&[(1, ".debug_info")], &[kind::DWARF]),
     ];
     for f in &images {
