@@ -11,6 +11,26 @@ echo "--- this QEMU's windows, and its firmware for x86-64"
 "$qemu" -display help
 ls "/c/Program Files/qemu/share" | grep -i edk2 || true
 
+windows() {
+  powershell -NoProfile -ExecutionPolicy Bypass -File "$here/control-t253-window.ps1"
+}
+
+# How large each of QEMU's windows opens, on a small screen and on a larger one. The firmware alone
+# runs in it, and its picture is 1280 by 800 too.
+for screen in "1024 768" "1920 1080"; do
+  powershell -NoProfile -Command "Set-DisplayResolution -Width ${screen% *} -Height ${screen#* } -Force" || true
+  for display in gtk gtk,zoom-to-fit=on sdl; do
+    echo "--- -display $display"
+    "$qemu" -machine q35 -m 256M -nodefaults -vga std -display "$display" \
+      -drive "if=pflash,format=raw,readonly=on,file=C:/Program Files/qemu/share/edk2-x86_64-code.fd" \
+      < /dev/null &
+    sleep 10
+    windows || true
+    taskkill //F //IM qemu-system-x86_64.exe > /dev/null || true
+    wait $! || true
+  done
+done
+
 zip=$(ls "$(cygpath -u "$GITHUB_WORKSPACE")"/target/package/*.zip)
 place=$(cygpath -u "$RUNNER_TEMP")/window
 mkdir "$place"
@@ -19,10 +39,6 @@ unzip -q "$zip"
 cd ./*/
 cmd //c start.cmd < /dev/null > ../said.txt 2>&1 &
 start=$!
-
-windows() {
-  powershell -NoProfile -ExecutionPolicy Bypass -File "$here/control-t253-window.ps1"
-}
 
 last=$(sed -n 's/.*findstr.exe" \/l \/c:"\([^"]*\)".*/\1/p' start.cmd | sed -n 1p)
 for second in $(seq 600); do
