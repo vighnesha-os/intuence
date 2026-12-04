@@ -7,8 +7,10 @@
 //! process of a run. [`Running`] stops the tree on every return before its child is waited for or
 //! released, and on an unwinding panic.
 //!
-//! It lists processes with `ps` and signals them with `kill`, the system's programs (Unix only:
-//! macOS and Linux, `xtask`'s hosts).
+//! It lists processes with `ps` and signals them with `kill`, the system's programs. On Windows,
+//! which only `package-test` is for (TASKS item 253, P4), it lists them with PowerShell and ends
+//! them with `taskkill`. Nothing there stops a process for a while, so one may start another
+//! between two listings, and that one is not found.
 
 use std::io::{self, Read, Write};
 use std::process::{Child, Command, ExitStatus, Output};
@@ -204,14 +206,28 @@ pub(crate) fn beneath(root: u32) -> Result<Vec<u32>> {
     Ok(descendants(&listing()?, root))
 }
 
+/// Windows' processes as [`processes_in`] reads them. A process there keeps its parent's number
+/// after the parent has ended and another process has that number, so one that is older than its
+/// parent is shown without one.
+const WINDOWS_PROCESSES: &str = "$all = @(Get-CimInstance Win32_Process); $born = @{}; \
+    foreach ($one in $all) { $born[$one.ProcessId] = $one.CreationDate }; \
+    foreach ($one in $all) { $parent = $one.ParentProcessId; \
+    if (-not $born[$parent] -or $born[$parent] -gt $one.CreationDate) { $parent = 0 }; \
+    '{0} {1} R' -f $one.ProcessId, $parent }";
+
 /// The system's processes now.
 fn listing() -> Result<Vec<Process>> {
-    let output = Command::new("ps")
-        .args(["-A", "-o", "pid=", "-o", "ppid=", "-o", "stat="])
+    let (name, args): (&str, &[&str]) = if cfg!(windows) {
+        ("powershell", &["-NoProfile", "-Command", WINDOWS_PROCESSES])
+    } else {
+        ("ps", &["-A", "-o", "pid=", "-o", "ppid=", "-o", "stat="])
+    };
+    let output = Command::new(name)
+        .args(args)
         .output()
-        .map_err(|e| format!("cannot run `ps`: {e}"))?;
+        .map_err(|e| format!("cannot run `{name}`: {e}"))?;
     if !output.status.success() {
-        return Err(format!("`ps` failed ({})", output.status));
+        return Err(format!("`{name}` failed ({})", output.status));
     }
     Ok(processes_in(&String::from_utf8_lossy(&output.stdout)))
 }
@@ -219,15 +235,22 @@ fn listing() -> Result<Vec<Process>> {
 /// Sends `signal` to each of `pids`. `kill` fails for one that has gone meanwhile, which is not
 /// an error here: [`stop`] judges by what is left.
 fn signal(signal: &str, pids: &[u32]) -> Result {
-    if pids.is_empty() {
+    if pids.is_empty() || (cfg!(windows) && signal != "KILL") {
         return Ok(());
     }
-    Command::new("kill")
-        .arg(format!("-{signal}"))
-        .args(pids.iter().map(u32::to_string))
+    let name = if cfg!(windows) { "taskkill" } else { "kill" };
+    let mut command = Command::new(name);
+    if cfg!(windows) {
+        command.arg("/F");
+        command.args(pids.iter().flat_map(|pid| ["/PID".into(), pid.to_string()]));
+    } else {
+        command.arg(format!("-{signal}"));
+        command.args(pids.iter().map(u32::to_string));
+    }
+    command
         .output()
         .map(drop)
-        .map_err(|e| format!("cannot run `kill`: {e}"))
+        .map_err(|e| format!("cannot run `{name}`: {e}"))
 }
 
 /// Stops `child` and everything beneath it: each process is stopped (`SIGSTOP`), so that none
