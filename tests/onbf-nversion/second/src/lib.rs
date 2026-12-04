@@ -14,7 +14,7 @@
 //! its own, and it forbids `unsafe`. It never panics on any input: it takes the parser lints of
 //! ONBF §12 (it may allocate, which §12 forbids `onbf-format`).
 //!
-//! Where the specification leaves room, it follows the readings A1–A26 named in VERDICT.md, each
+//! Where the specification leaves room, it follows the readings A1–A36 named in VERDICT.md, each
 //! marked `reading Ann` at the rule that applies it.
 #![forbid(unsafe_code)]
 #![deny(

@@ -99,7 +99,19 @@ pub struct Image {
     pub sections: Vec<Section>,
 }
 
-/// Whether `kind` is a known kind, and if so whether `profile` may hold it (E1; reading A12).
+/// The kinds §4.4's Profiles column gives to EXE and no EXE may hold yet: their bytes are not
+/// defined (errata EX3). They are refused as "not supported", apart from a kind that is not EXE's.
+const NOT_YET_IN_EXE: [u32; 6] = [
+    kind::STRINGS,
+    kind::RESOURCES,
+    kind::IMPORTS,
+    kind::TLS,
+    kind::UNWIND,
+    kind::DEBUG_LINK,
+];
+
+/// Whether `kind` is a known kind, and if so whether §4.4's column lets `profile` hold it (E1;
+/// reading A12). [`NOT_YET_IN_EXE`] takes six kinds from EXE again.
 fn allowed(kind: u32, p: u16) -> Option<bool> {
     use profile::*;
     Some(match kind {
@@ -217,8 +229,12 @@ fn entry(raw: &[u8], p: u16, nested: bool) -> Result<Section, Refusal> {
     rule(le64(raw, 56, "H5")? == 0, "E11")?;
     let tail: [u8; 32] = array(raw, 96, "H5")?;
     rule(tail == [0; 32], "E11")?;
-    // E1 (C13; reading A12)
+    // E1 (C13; reading A12; errata EX3)
     rule(allowed(s.kind, p).ok_or(Refusal("E1"))?, "E1")?;
+    rule(
+        p != profile::EXE || !NOT_YET_IN_EXE.contains(&s.kind),
+        "E1-not-supported",
+    )?;
     // E2 (G5)
     rule(s.flags & !flag::ALL == 0, "E2")?;
     rule(s.has(flag::REQUIRED), "E2")?;
