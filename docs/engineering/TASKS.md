@@ -12932,3 +12932,51 @@ Built by lane A on `claude/b17-lane-a-t255` on 2026-12-03, on TASKS item 240's t
 | Security invariants | No new `unsafe`. While a process has the display, no page is drawn on it. A report goes to the serial port first, and the copy of the log to the screen takes no lock and allocates nothing |
 | Performance constraints | None set |
 | Acceptance | `boot-alpha` reads both pages back, every control does what it must, the gates pass, and every other build's kernel is what it was but for the network card's lines. All of it under QEMU's software processor. The KVM side is accepted when CI's jobs on real processors pass |
+
+### 266. A timer whose rate is right and whose interrupts come late (ADR-0013; decision item 471; CLAUDE.md §68, §72)
+
+Built by lane A on `claude/b17-lane-a-t266` on 2026-12-04, on `15da0a75` (batch 17). It is there for the alpha: the package did not start on GitHub's macOS runner. The contract is `t266-contract.md` in the coordination notes, with the conditions that the Founder session put on item 471. One AI reviewer independent of the author read the rule (`REVIEW_T266_2026-12-04.md`). **No person has reviewed it.** It is for TASKS item 225's list.
+
+**What went wrong.** QEMU's software processor on that runner gave the kernel's timer proof its 50 interrupts in 802 to 980 ms instead of 500, about one every 17 ms, and the kernel refused the boot with `APIC timer is wrong`. The timer's count, read against the TSC, said in all five runs that the rate was right, within 0.3 % of nominal. That a slow or busy host gives the guest its interrupts late is the reading that fits. Nothing here proves it.
+
+**What it does.** Only where the processor's own bit says that a hypervisor runs it, a run whose rate is right and whose interrupts all came within its two seconds, but late, is measured again. If the last of the four runs is such a run, the check passes with a line of its own: the rate is right, and the interrupts come late under a hypervisor. In every other case nothing changed. The rule, its reasons, what relies on the tick coming on time and what the rule costs are ADR-0013's note ("Under a hypervisor, a right rate whose interrupts come late").
+
+**How it is built.**
+- **The rule is pure and tested on the host** (`framekernel/frame/src/apic.rs`): `judge_ticks` says whether a run is late, `hosted_verdict` judges it, and `after_run` says what follows and which line is printed. One test goes through every sequence of four runs of nine kinds at four rates, as the kernel was before and as it is. Without a hypervisor nothing differs, and under one no boot passes for the rule without its words.
+- **Our own boots are as strict as they were.** The words `late under a hypervisor` are a failure in `cargo xtask`'s list, for the software processor and for KVM. `package-test` alone takes them out (TASKS item 253, step P5).
+- **The last page says what "remapped I/O APIC" is about** (`framekernel/src/alpha_page.rs`; the words are TASKS item 259's, `docs/design/ALPHA_SCREENS.md`). That check fails at every start under KVM, and the page gave a tester only its name. If the speculation controls failed too, their text is the short one there. The document's "did not do all that it must" became "did not show": the check also fails when a signal sent before the block is taken more than 5 ms late, and the filter did its part then. `limits-gate` holds the kernel to this block too.
+
+**It works where it was needed.** Lane B's control run 47283265847 started the package four times on the same kind of GitHub runner at `22d5b072`, and each start passed. Three of them printed their records: all four timer runs late, the last one passed, and 83 of 84 checks. The figures and the margin seen are in ADR-0013's note. What changed since `22d5b072` changes no line and no verdict of the timer. One runner on one day: it is no rate.
+
+**What the later checks do with ticks that late** (read in the code; nothing was changed for it):
+- **Late ticks alone refuse none of them.** At 17 ms a tick the preemption proof takes about 255 ms for its 15 switches, of 500 allowed, and about 0.9 s for its 50 ticks, of 10 s.
+- **"Wait timing" may be reported as failed there, though it was not.** Its wait of 50 ms must return within 80 and sleeps five ticks, which is 85 ms at 17 ms a tick. It is run again, up to eight times in all, when three ticks or more were lost. In the three printed starts it passed in its first, seventh and second run. It stops no boot. A tester would see one more failed check.
+- **"Remapped I/O APIC" may be reported as failed,** if an interrupt sent before the block is taken more than 5 ms late. It passed in all three.
+- **If such a host also gave a halted processor its wake-ups about 17 ms late,** two proofs could refuse the boot: wait queues (1,000 round trips in 5 s) and IPC (1,000 in 20 s). Both passed in all three.
+- By item 471's condition (e), no check's bounds are loosened for that computer.
+
+**What was run,** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), on 2026-12-04. By the contract there was no whole `check` and no `boot-matrix`: those are the batch's.
+- At `bf98581f`, 06:55 to 07:06 UTC, the tree clean: `cargo xtask boot-test` passed (11 of 11 scenarios, the timer's check in its first run in every boot). A `kernel boot` with ten busy loops on the Mac passed, with the timer's 50 interrupts in 501 ms. One Kani harness of each crate with proofs passed, its controls caught: `mapping::proofs::allow_from_every_bits` and `frames::proofs::free_takes_back_only_what_was_handed_out_one_word`.
+- At `4be41db6`, 07:08 to 07:13 UTC: `cargo xtask boot-alpha` passed (four boots).
+- **Those boots stand for the tip.** What came after `bf98581f` is comments and records. The release kernel built at `4be41db6` is the one built at `bf98581f`, byte for byte (SHA-256 `e5948f85…`).
+- The host tests of `origin-frame`, `framekernel` and `xtask` passed at `4be41db6`: 426, 692 and 826 tests, none failed.
+
+**Controls** C266-1 to C266-31: ADR-0013's table.
+
+**Limits.**
+- **A host about a quarter slower than the slowest run seen is still refused,** since a run of the proof may take 2 s.
+- **A real fault that delays the interrupts and leaves the count right passes under a hypervisor,** with only its words in the log.
+- **Two console boots are judged by the screen alone** and could miss the words (the note's stated limit).
+- **On a machine without a hypervisor nothing has run.** That the rule is off there is shown by a control that takes the bit away, and by the host tests.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 266 |
+| Objective | The alpha starts where a host gives the guest its timer's interrupts late, and no check of ours is weaker for it |
+| Source ownership | `framekernel/frame/src/{apic,timer}.rs`, the timer's proof; `framekernel/src/alpha_page.rs` with its tests and `remapped.txt`; `developer-tools/xtask/src/limits.rs`, and in `main.rs` the failure's words and their message |
+| Architecture contract | ADR-0013's table and "Timing proofs that judge the kernel"; decision item 471; `docs/design/ALPHA_SCREENS.md` |
+| Relevant specifications | The Intel SDM and AMD's manual on CPUID leaf 1, ECX bit 31, as `cpuident.rs` already cites them. None new |
+| Security invariants | No new `unsafe`. No check's bounds changed. The clock does not count ticks |
+| Performance constraints | None set. Nothing on a path that runs after the boot's proofs changed |
+| Required tests | The host tests above, the controls, one kernel boot under load |
+| Acceptance | The rule's clauses each have a control that fails without it; our boots fail on its words; the gates pass |
