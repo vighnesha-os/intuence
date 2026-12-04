@@ -323,8 +323,8 @@ pub enum TickVerdict {
     /// of their nominal time: the rate is wrong, and it fails at once. A stall can only make
     /// interrupts later, and cannot move the count.
     TooFast,
-    /// The run says nothing about the rate, so it is measured again, and never passes: no clean
-    /// pair of count reads in [`PERIOD_PAIRS`]' worth, or interrupts too slow or too few with
+    /// The run says nothing about the rate, so it is measured again, and never passes as it is
+    /// (under a hypervisor it may be [`TickVerdict::Late`] instead): no clean pair of count reads in [`PERIOD_PAIRS`]' worth, or interrupts too slow or too few with
     /// the median gap between them not over 150 % of the period and some gap of two periods or
     /// more (expiries merged while the processor was away: a virtual processor the host left
     /// unscheduled, or an SMI).
@@ -337,7 +337,7 @@ pub enum TickVerdict {
     /// bounds and all the interrupts came, but late ([`TickRun::late`]). A host that gives a
     /// virtual processor its interrupts late looks like this, and so does a fault that delays them
     /// and leaves the count right. It is measured again, and only the last run passes with it, in
-    /// words of its own ([`LateLine`]).
+    /// words of its own ([`LateLine`]). A run that a stall explains can be late too.
     Late,
 }
 
@@ -393,8 +393,8 @@ pub fn judge_ticks(start: u64, stamps: &[u64], wanted: usize, period: u64) -> Ti
     let elapsed = stamps.last().map_or(0, |&last| last.saturating_sub(start));
     let nominal = period.saturating_mul(wanted as u64);
     let all = stamps.len() >= wanted;
-    let slow_median = median_gap > period / 2 * 3;
-    let in_time = elapsed <= nominal / 2 * 3;
+    let slow_median = median_gap > (period / 2).saturating_mul(3);
+    let in_time = elapsed <= (nominal / 2).saturating_mul(3);
     let verdict = if wanted == 0 || period == 0 || stamps.is_empty() {
         TickVerdict::Wrong
     } else if all && elapsed < nominal / 100 * 95 {
@@ -866,11 +866,11 @@ pub const fn tick_verdict(delivery: TickVerdict, rate: RateVerdict) -> TickVerdi
 
 /// [`tick_verdict`] of `run`, where a hypervisor may run the processor (`hosted`, CPUID.01H:ECX[31];
 /// TASKS item 266). A host can give a virtual processor its interrupts late, every one of them, while
-/// the timer's count falls at its rate: on GitHub's macOS runner the median gap was 17 ms, and the
-/// count's period within 0.1 % of nominal in each of five runs. So there, and there alone, a run is
-/// [`TickVerdict::Late`] if its count's period was decided and is in bounds, all its interrupts came
-/// within the `limit` a run has, and they were late. Every other run is judged as without a
-/// hypervisor.
+/// the timer's count falls at its rate. That is the reading that fits what GitHub's macOS runner showed:
+/// a median gap of 17 ms, with the count's period within 0.3 % of nominal in each of five runs. So there,
+/// and there alone, a run is [`TickVerdict::Late`] if its count's period was decided and is in bounds, all
+/// its interrupts came within the `limit` a run has, and they were late. Every other run is judged as
+/// without a hypervisor.
 #[must_use]
 pub const fn hosted_verdict(
     run: &TickRun,
@@ -885,27 +885,34 @@ pub const fn hosted_verdict(
     }
 }
 
-/// What follows from a run's verdict ([`after_run`]).
+/// What follows from a run ([`after_run`]), and what is said of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AfterRun {
-    /// The timer is measured again.
+    /// The timer is measured again, and the run's line says what disturbed it.
     Again,
+    /// The timer is measured again, and the run's line has [`LATE_WORDS`] ([`LateLine`]): without a
+    /// hypervisor this run is refused at once.
+    AgainLate,
     /// It passes: its rate and the delivery of its interrupts are in bounds.
     Pass,
-    /// It passes, and the last run's interrupts were late ([`TickVerdict::Late`]).
+    /// It passes, and its line has [`LATE_WORDS`]: the last run's interrupts were late.
     PassLate,
     /// It is refused, and the boot with it.
     Refuse,
 }
 
-/// What follows from `verdict`, of the `last` run or of one before it. A run that says nothing is
-/// measured again and never passes. A late one is measured again too, so that a host that was busy
-/// for a moment is not reported as slow, and passes only as the last.
+/// What follows from `run`, whose verdict is `verdict`, if it is the `last` run or one before it. A run
+/// that says nothing is measured again and never passes. A late one is measured again too, so that a host
+/// that was busy for a moment is not reported as slow, and passes only as the last.
+///
+/// No boot passes for the rule of TASKS item 266 without [`LATE_WORDS`] in its record: a late run that
+/// a stall explains was measured again before that rule, and one that nothing explains was refused.
 #[must_use]
-pub const fn after_run(verdict: TickVerdict, last: bool) -> AfterRun {
+pub const fn after_run(run: &TickRun, verdict: TickVerdict, last: bool) -> AfterRun {
     match verdict {
         TickVerdict::InBounds => AfterRun::Pass,
         TickVerdict::Late if last => AfterRun::PassLate,
+        TickVerdict::Late if !matches!(run.verdict, TickVerdict::Stalled) => AfterRun::AgainLate,
         TickVerdict::Stalled | TickVerdict::Late if !last => AfterRun::Again,
         TickVerdict::Stalled | TickVerdict::Late | TickVerdict::TooFast | TickVerdict::Wrong => {
             AfterRun::Refuse
@@ -913,15 +920,15 @@ pub const fn after_run(verdict: TickVerdict, last: bool) -> AfterRun {
     }
 }
 
-/// The words that both lines of a late run hold ([`LateLine`]), and no other line.
+/// The words that both of [`LateLine`]'s lines hold, and no other line of the kernel.
 pub const LATE_WORDS: &str = "late under a hypervisor";
 
-/// The line of a late run ([`TickVerdict::Late`]): that it is measured again, or the proof's own line
-/// where the last run passes with it. That line says what is known and no more: the rate is right, and
-/// the interrupts came late. Both hold [`LATE_WORDS`], which `cargo xtask`'s boot tests fail on: the
-/// kernel refused a boot whose interrupts all came late before TASKS item 266, and no boot of ours may
-/// pass for this rule. A late run's times are within its limit of two seconds, so the line stays under
-/// the console's 160 bytes (the review's T66-R7).
+/// The line of a run that is [`AfterRun::AgainLate`] or [`AfterRun::PassLate`]: that it is measured
+/// again, or the proof's own line, where the last run passes late. That line says what is known and no
+/// more: the rate is right, and the interrupts came late. Both hold [`LATE_WORDS`], which `cargo xtask`'s
+/// boot tests fail on, so that none of them passes where it failed before TASKS item 266. A late run's
+/// times are within its limit of two seconds, so the line stays under the console's 160 bytes (the
+/// review's T66-R7).
 #[derive(Clone, Copy, Debug)]
 pub struct LateLine {
     /// The run, from its stamps.
@@ -2070,13 +2077,13 @@ mod tests {
             .collect()
     }
 
-    /// GitHub's macOS runner, 2026-12-04 (TASKS item 266): the five runs its two jobs printed, as their
-    /// elapsed time, median gap and longest gap in microseconds and the count's period in parts per
-    /// million. The stamps were not recorded, so these have each run's three figures and are otherwise
-    /// the author's. The first run of job 144858620000 and the first two of 144864700068 said milliseconds
-    /// and no median: theirs is the period.
+    /// GitHub's macOS runner, 2026-12-04 (TASKS item 266): the five runs that the two attempts of run
+    /// 47278680600's macOS job printed, as their elapsed time, median gap and longest gap in
+    /// microseconds and the count's period in parts per million. The stamps were not recorded, so these
+    /// have each run's figures and are otherwise the author's. The first run of job 144858620000 and the
+    /// first two of 144864700068 gave milliseconds and no median: theirs here is the period.
     const RUNNER: [(u64, u64, u64, u64); 5] = [
-        (802_000, 10_000, 44_000, 1_000_000),
+        (802_000, 10_000, 44_000, 1_002_902),
         (886_264, 16_916, 36_234, 999_895),
         (842_000, 10_000, 44_000, 999_546),
         (829_000, 10_000, 47_000, 1_000_972),
@@ -2097,7 +2104,7 @@ mod tests {
 
     const LIMIT: u64 = 2_000_000_000;
 
-    /// [`hosted_verdict`] of `stamps` with a count at `percent` % of nominal, hosted and not.
+    /// [`hosted_verdict`] of `stamps` with a count judged `rate`, under a hypervisor and without one.
     fn both(stamps: &[u64], rate: RateVerdict) -> (TickVerdict, TickVerdict) {
         let run = judge_ticks(0, stamps, WANTED, PERIOD);
         (
@@ -2127,33 +2134,122 @@ mod tests {
         }
     }
 
+    /// One run of each kind that matters, as its stamps: in time; every interrupt late; a slow median
+    /// with the total in time; a slow total with neither a slow median nor a gap of two periods; a stall;
+    /// too early, evenly and with a slow median; fewer than all, late and with a stall.
+    fn kinds() -> [alloc::vec::Vec<u64>; 9] {
+        let even = late_by([17_000; WANTED]);
+        let stalled = stamps(WANTED, PERIOD, 10, 300_000_000);
+        [
+            late_by([10_000; WANTED]),
+            even.clone(),
+            late_by((0..WANTED).map(|i| if i < 26 { 16_000 } else { 9_000 })),
+            late_by((0..WANTED).map(|i| if i < 24 { 19_900 } else { 14_000 })),
+            stalled.clone(),
+            late_by([9_000; WANTED]),
+            late_by((0..WANTED).map(|i| if i < 26 { 16_000 } else { 1_000 })),
+            even[..WANTED - 1].to_vec(),
+            stalled[..WANTED - 1].to_vec(),
+        ]
+    }
+
     #[test]
     fn a_late_run_is_measured_again_and_only_the_last_passes_with_it() {
         use {AfterRun as A, TickVerdict as V};
-        assert_eq!(after_run(V::Late, false), A::Again);
-        assert_eq!(after_run(V::Late, true), A::PassLate);
+        let of = |kind: usize| judge_ticks(0, &kinds()[kind], WANTED, PERIOD);
+        // Nothing explains that every interrupt is late: its line has the words. A stall explains the
+        // other, which was measured again before too.
+        assert_eq!(after_run(&of(1), V::Late, false), A::AgainLate);
+        assert_eq!(after_run(&of(4), V::Late, false), A::Again);
+        for kind in [1, 4] {
+            assert_eq!(after_run(&of(kind), V::Late, true), A::PassLate);
+        }
         // As before: a run that says nothing never passes, a good one passes whichever it is, and a
         // wrong one is refused at once.
-        assert_eq!(after_run(V::Stalled, false), A::Again);
-        assert_eq!(after_run(V::Stalled, true), A::Refuse);
-        for last in [false, true] {
-            assert_eq!(after_run(V::InBounds, last), A::Pass);
-            assert_eq!(after_run(V::TooFast, last), A::Refuse);
-            assert_eq!(after_run(V::Wrong, last), A::Refuse);
+        for kind in 0..kinds().len() {
+            let run = of(kind);
+            assert_eq!(after_run(&run, V::Stalled, false), A::Again);
+            assert_eq!(after_run(&run, V::Stalled, true), A::Refuse);
+            for last in [false, true] {
+                assert_eq!(after_run(&run, V::InBounds, last), A::Pass);
+                assert_eq!(after_run(&run, V::TooFast, last), A::Refuse);
+                assert_eq!(after_run(&run, V::Wrong, last), A::Refuse);
+            }
         }
+    }
+
+    /// What a boot's tests rest on, over every sequence of four runs of each kind with each rate: without
+    /// a hypervisor nothing changed, and under one a boot that passes where it was refused before TASKS
+    /// item 266 has the words in its record, and one that passed before has not.
+    #[test]
+    fn no_sequence_of_runs_passes_for_the_new_rule_without_its_words() {
+        use {AfterRun as A, RateVerdict as R, TickVerdict as V};
+        let mut runs = alloc::vec::Vec::new();
+        for s in kinds() {
+            let run = judge_ticks(0, &s, WANTED, PERIOD);
+            for rate in [R::InBounds, R::Fast, R::Slow, R::Undecided] {
+                runs.push((
+                    run,
+                    tick_verdict(run.verdict, rate),
+                    hosted_verdict(&run, rate, true, LIMIT),
+                    hosted_verdict(&run, rate, false, LIMIT),
+                ));
+            }
+        }
+        // How it ends: whether it passes, by which run, and whether the words were said.
+        let end = |sequence: [usize; 4], hosted: bool| {
+            let mut words = false;
+            for (n, kind) in sequence.into_iter().enumerate() {
+                let (run, _, under, alone) = &runs[kind];
+                let verdict = if hosted { *under } else { *alone };
+                match after_run(run, verdict, n == 3) {
+                    A::Again => {}
+                    A::AgainLate => words = true,
+                    A::Pass => return (true, n, words),
+                    A::PassLate => return (true, n, true),
+                    A::Refuse => return (false, n, words),
+                }
+            }
+            unreachable!("the last run decides");
+        };
+        // The same before TASKS item 266.
+        let before = |sequence: [usize; 4]| {
+            for (n, kind) in sequence.into_iter().enumerate() {
+                match runs[kind].1 {
+                    V::InBounds => return (true, n),
+                    V::Stalled if n < 3 => {}
+                    _ => return (false, n),
+                }
+            }
+            unreachable!("the last run decides");
+        };
+        let all = runs.len();
+        let (mut new, mut same) = (0, 0);
+        for code in 0..all.pow(4) {
+            let sequence = [
+                code % all,
+                code / all % all,
+                code / all.pow(2) % all,
+                code / all.pow(3),
+            ];
+            let (passed, n) = before(sequence);
+            assert_eq!(end(sequence, false), (passed, n, false), "{sequence:?}");
+            let (passes, m, words) = end(sequence, true);
+            if passed {
+                assert_eq!((passes, m, words), (true, n, false), "{sequence:?}");
+                same += 1;
+            } else if passes {
+                assert!(words, "{sequence:?}");
+                new += 1;
+            }
+        }
+        assert!(new > 0 && same > 0, "{new} and {same}");
     }
 
     #[test]
     fn under_a_hypervisor_every_other_run_is_judged_as_before() {
         use {RateVerdict as R, TickVerdict as V};
-        let good = late_by([10_000; WANTED]);
-        let even = late_by([17_000; WANTED]);
-        let stalled = stamps(WANTED, PERIOD, 10, 300_000_000);
-        let early = late_by([9_000; WANTED]);
-        // A median over 150 % of the period with the total in bounds: late as well.
-        let half = late_by((0..WANTED).map(|i| if i < 26 { 16_000 } else { 9_000 }));
-        // One over 150 % of the total, with neither a slow median nor a gap of two periods.
-        let uneven = late_by((0..WANTED).map(|i| if i < 24 { 19_900 } else { 14_000 }));
+        let [good, even, half, uneven, stalled, early, early_slow, ..] = kinds();
         for (s, rate, hosted, alone) in [
             (&good, R::InBounds, V::InBounds, V::InBounds),
             (&even, R::InBounds, V::Late, V::Wrong),
@@ -2167,6 +2263,7 @@ mod tests {
             (&stalled, R::Slow, V::Wrong, V::Wrong),
             // Too early.
             (&early, R::InBounds, V::TooFast, V::TooFast),
+            (&early_slow, R::InBounds, V::TooFast, V::TooFast),
             (&early, R::Undecided, V::TooFast, V::TooFast),
             // Nothing is known of the rate, so no run is late: a stalled one is measured again and never
             // passes, and one with a slow median is refused at once.
@@ -2209,6 +2306,9 @@ mod tests {
         ] {
             assert_eq!(hosted_verdict(&run, R::InBounds, true, LIMIT), V::Wrong);
         }
+        // A period no clock has: no arithmetic overflows.
+        let run = judge_ticks(0, &[1; WANTED], WANTED, u64::MAX / 4);
+        assert_eq!((run.verdict, run.late), (V::TooFast, false));
     }
 
     #[test]

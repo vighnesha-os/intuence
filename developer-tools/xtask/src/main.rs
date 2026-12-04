@@ -4290,11 +4290,12 @@ fn screen_can_hold(markers: &[&str]) -> Result {
     Ok(())
 }
 
-/// The words of a run of the APIC timer's proof whose interrupts came late while its count was right. Under
-/// a hypervisor the kernel measures such a run again, and passes if the last one is so (TASKS item 266;
-/// ADR-0013's note of 2026-12-04). It refused the boot before, and our boots hold it to that, under QEMU's
-/// software processor and KVM alike, the runs measured again included. `package-test` alone lets them pass:
-/// its start runs on computers that are not ours.
+/// The words of the APIC timer's proof where, under a hypervisor, its interrupts came late and its count was
+/// right, and where the kernel refused the boot before TASKS item 266: it now measures such a run again, and
+/// passes if the last one is late (ADR-0013's note of 2026-12-04). Our boots are held to what they were held
+/// to before, under QEMU's software processor and KVM alike. A late run that a stall explains was measured
+/// again before too, and has other words. `package-test` is the one that may let them pass: its start runs
+/// on computers that are not ours.
 const LATE_TIMER: &str = framekernel::apic::LATE_WORDS;
 
 /// How every clock proof ends a line that failed.
