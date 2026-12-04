@@ -28,6 +28,8 @@ How to start it
      The same line works on macOS too. Use it if macOS will not open
      start.command. You need not make any file executable.
   3. A window opens. Its first page says what happens next, and how to leave.
+     Its picture is 1280 by 800. If your screen is smaller, make the window
+     smaller.
 
   sh start.sh --headless   without a window. It ends by itself.
   sh start.sh --software   on Linux: with QEMU's software processor even where

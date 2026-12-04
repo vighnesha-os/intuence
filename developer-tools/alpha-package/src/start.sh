@@ -174,6 +174,11 @@ if [ $window = yes ]; then
     [ $display != none ] || stop \
         "This QEMU has no window of its own. On Debian and Ubuntu, the package qemu-system-gui adds it." \
         "Without a window: sh start.sh --headless"
+    # The machine's screen has 800 rows, and a laptop's may have fewer. The window can be made
+    # smaller, and the picture with it, where this QEMU's own help lists that for this window.
+    display=$display$("$qemu" -help 2>/dev/null | LC_ALL=C awk -v kind="$display" '
+        /^-/ { here = index($0, "-display " kind "[") == 1 }
+        here && /zoom-to-fit=on/ { print ",zoom-to-fit=on"; exit }')
 fi
 
 rm -f run/test-disk.img run/firmware-variables.fd

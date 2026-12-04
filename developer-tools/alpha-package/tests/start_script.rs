@@ -18,6 +18,14 @@ use alpha_package::zip::Entry;
 
 const LAST_LINE: &str = "kernel: the end";
 const RESULT: &str = "kernel: result: ";
+/// A QEMU's help on its windows: the second one alone can scale its picture.
+const HELP: &str = "-display sdl[,gl=on|core|es|off][,show-cursor=on|off]
+            [,window-close=on|off]
+-display gtk[,full-screen=on|off][,gl=on|off]
+            [,show-menubar=on|off][,zoom-to-fit=on|off]
+-display cocoa[,full-grab=on|off]
+              [,show-cursor=on|off][,full-screen=on|off]
+-name string1[,process=string2]";
 
 /// What the program in QEMU's place does when it is told to start a machine.
 const FINISHES: &str = "printf 'a: first\\r\\nkernel: result: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: the end\\r\\n' >arnava-log.txt; sleep 60";
@@ -120,7 +128,7 @@ impl Tester {
     /// A QEMU that writes each word it is given on a line of `given`, and then does `starts`.
     fn has_qemu(&self, starts: &str, displays: &str) {
         let script = format!(
-            "#!/bin/sh\ncase $1:${{2:-}} in\n--version:*) echo 'QEMU emulator version 8.2.2 (Debian 1:8.2.2)'; exit ;;\n-display:help) echo 'Available display backend types:'; echo '{displays}'; exit ;;\nesac\nfor word in \"$@\"; do printf '%s\\n' \"$word\"; done >'{}'\n{starts}\n",
+            "#!/bin/sh\ncase $1:${{2:-}} in\n--version:*) echo 'QEMU emulator version 8.2.2 (Debian 1:8.2.2)'; exit ;;\n-display:help) echo 'Available display backend types:'; echo '{displays}'; exit ;;\n-help:*) printf '%s\\n' '{HELP}'; exit ;;\nesac\nfor word in \"$@\"; do printf '%s\\n' \"$word\"; done >'{}'\n{starts}\n",
             self.root.join("given").display()
         );
         write(&self.qemu(), script.as_bytes(), 0o755);
@@ -306,7 +314,7 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
 fn a_start_with_a_window_takes_the_one_qemu_has() {
     for (displays, window) in [
         ("none\ncurses\ncocoa\ndbus", "cocoa"),
-        ("none\ngtk\nsdl\negl-headless", "gtk"),
+        ("none\ngtk\nsdl\negl-headless", "gtk,zoom-to-fit=on"),
         ("sdl\nnone", "sdl"),
     ] {
         let tester = Tester::new("window", "/bin/sh");
