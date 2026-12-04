@@ -218,7 +218,7 @@ fn listing() -> Result<Vec<Process>> {
 
 /// Sends `signal` to each of `pids`. `kill` fails for one that has gone meanwhile, which is not
 /// an error here: [`stop`] judges by what is left.
-fn signal(signal: &str, pids: &[u32]) -> Result {
+pub(crate) fn signal(signal: &str, pids: &[u32]) -> Result {
     if pids.is_empty() {
         return Ok(());
     }

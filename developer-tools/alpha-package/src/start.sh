@@ -215,9 +215,14 @@ if [ $window = yes ]; then
     status=$?
 else
     say "It is running without a window, and ends by itself. To leave before, press Ctrl+C."
+    # A signal that comes before the machine's number is known is acted on once it is, so that none
+    # leaves QEMU running.
+    stopping=
+    trap 'stopping=yes' HUP INT TERM
     "$qemu" "$@" 2>run/qemu-said.txt &
     machine=$!
     trap 'kill $machine 2>/dev/null; wait $machine; say "" "Stopped."; exit 130' HUP INT TERM
+    [ -z "$stopping" ] || kill -TERM $$
     status=
     while kill -0 $machine 2>/dev/null; do
         if finished; then
