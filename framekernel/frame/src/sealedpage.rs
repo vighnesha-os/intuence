@@ -7,8 +7,8 @@
 //! that page and not entered yet ([`SealedPage::enter`]). So the check can be raced by anything the
 //! space's other threads do:
 //!
-//! - **Two touches of one page at once** may both check it. One enters it, and the other finds it
-//!   there. Checking twice changes nothing: the page cannot change.
+//! - **Touches of one page at once** may each check it. One enters it, and the others find it there.
+//!   Checking more than once changes nothing: the page cannot change.
 //! - **An unmap** takes the record first, and the entry finds none.
 //! - **A reduction** changes the record first, entered or not, and a page entered afterwards has
 //!   what the record says then.
@@ -90,12 +90,13 @@ impl<I: Copy + PartialEq> SealedPage<I> {
     }
 }
 
-/// Which pages of an image have been found right, one bit each. A page is hashed once in a boot,
-/// whoever maps it and however often, and twice at most at the moment two touches of it meet.
+/// Some of an image's pages, one bit each: those that were found right, or those that were not. With
+/// both, a page is hashed by the touches that find it in neither, which is one in a boot, whoever maps it
+/// and however often, unless touches of it meet: then each of those hashes it.
 #[derive(Debug)]
-pub struct Checked<const WORDS: usize>([AtomicU64; WORDS]);
+pub struct PageSet<const WORDS: usize>([AtomicU64; WORDS]);
 
-impl<const WORDS: usize> Checked<WORDS> {
+impl<const WORDS: usize> PageSet<WORDS> {
     /// How many pages it has bits for.
     pub const PAGES: usize = WORDS * 64;
 
@@ -104,26 +105,28 @@ impl<const WORDS: usize> Checked<WORDS> {
         Self([const { AtomicU64::new(0) }; WORDS])
     }
 
-    /// Whether page `page` has been found right. A page it has no bit for never has.
-    pub fn is(&self, page: u32) -> bool {
+    /// Whether page `page` is one of them. A page it has no bit for never is.
+    pub fn has(&self, page: u32) -> bool {
         let page = page as usize;
         self.0
             .get(page / 64)
             .is_some_and(|word| word.load(Ordering::Relaxed) & (1 << (page % 64)) != 0)
     }
 
-    /// Page `page` has been found right.
+    /// Page `page` is one of them from now on. Returns whether it was not until now: one caller is told
+    /// so for each page, however many say it at once.
     ///
     /// Relaxed: the bit guards no other memory. The page was written by the boot loader, before any
     /// thread ran, and nobody writes it since.
-    pub fn mark(&self, page: u32) {
+    pub fn add(&self, page: u32) -> bool {
         let page = page as usize;
-        if let Some(word) = self.0.get(page / 64) {
-            word.fetch_or(1 << (page % 64), Ordering::Relaxed);
-        }
+        let bit = 1 << (page % 64);
+        self.0
+            .get(page / 64)
+            .is_some_and(|word| word.fetch_or(bit, Ordering::Relaxed) & bit == 0)
     }
 
-    /// How many pages have been found right.
+    /// How many they are.
     pub fn count(&self) -> u64 {
         self.0
             .iter()
@@ -132,7 +135,7 @@ impl<const WORDS: usize> Checked<WORDS> {
     }
 }
 
-impl<const WORDS: usize> Default for Checked<WORDS> {
+impl<const WORDS: usize> Default for PageSet<WORDS> {
     fn default() -> Self {
         Self::new()
     }
@@ -315,20 +318,19 @@ mod tests {
 
     #[test]
     fn each_page_has_a_bit_of_its_own_and_those_past_the_last_have_none() {
-        let checked = Checked::<2>::new();
-        assert_eq!(Checked::<2>::PAGES, 128);
-        assert_eq!(checked.count(), 0);
+        let set = PageSet::<2>::new();
+        assert_eq!(PageSet::<2>::PAGES, 128);
+        assert_eq!(set.count(), 0);
         for page in [0, 63, 64, 127] {
-            assert!(!checked.is(page));
-            checked.mark(page);
-            checked.mark(page);
-            assert!(checked.is(page));
+            assert!(!set.has(page));
+            assert!(set.add(page), "{page} is new");
+            assert!(!set.add(page), "{page} is there");
+            assert!(set.has(page));
         }
-        let marked: Vec<u32> = (0..200).filter(|&page| checked.is(page)).collect();
-        assert_eq!(marked, [0, 63, 64, 127]);
-        checked.mark(128);
-        checked.mark(u32::MAX);
-        assert!(!checked.is(128) && !checked.is(u32::MAX));
-        assert_eq!(checked.count(), 4);
+        let there: Vec<u32> = (0..200).filter(|&page| set.has(page)).collect();
+        assert_eq!(there, [0, 63, 64, 127]);
+        assert!(!set.add(128) && !set.add(u32::MAX));
+        assert!(!set.has(128) && !set.has(u32::MAX));
+        assert_eq!(set.count(), 4);
     }
 }

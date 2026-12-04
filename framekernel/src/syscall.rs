@@ -421,7 +421,8 @@ fn checked(p: &UserContext, addr: u64, len: u64, access: UserAccess) -> Result<(
 
 /// Fills `dst` from the caller's memory at `src`: the one way a call reads it. It may be in pages of a
 /// sealed image that nothing has touched yet, a program's constants for one, and then they are entered
-/// first. So no caller holds a lock, and interrupts are on.
+/// first. So no caller holds a lock, and interrupts are on. Every caller returns what this returns as its
+/// call's failure: [`run`] looks for a damaged page only when a call has failed.
 fn copy_in(p: &UserContext, dst: &mut [u8], src: u64) -> Result<(), Error> {
     match p.space.copy_in(dst, src) {
         Err(Error::Fault) => copy_in_untouched(p, dst, src),

@@ -12,13 +12,16 @@
 //! - **A page that is not what its hash says is not entered.** The kernel prints one line that names
 //!   the image and the page, and the thread ends, with an ending of its own
 //!   ([`crate::process::Ending::Damaged`]). This is the integrity fault of K6. Nothing repairs the
-//!   page: that is the Package Service's, which is not built.
+//!   page: that is the Package Service's, which is not built. So the kernel remembers it: each later touch
+//!   of it ends its thread too, with no second comparison and no second line, however often a program is
+//!   started again.
 //! - **A system call that reads its caller's memory** finds pages that no touch has entered yet, so
 //!   `syscall::copy_in` enters them as a touch would. The call itself never ends the thread: it fails
 //!   on its ordinary path, with everything it holds given back, and `syscall::run` ends the thread on
 //!   its way out to ring 3.
 //! - **What this finds today** is a page changed between the boot loader's check and its first touch. A
-//!   page is compared once in a boot and not again (`THREAT_MODEL_ADDRESS_SPACES.md` T44, open).
+//!   page that was found right is not compared at a later touch (`THREAT_MODEL_ADDRESS_SPACES.md` T44,
+//!   open).
 #![forbid(unsafe_code)]
 
 use core::fmt;
@@ -94,12 +97,14 @@ pub(crate) enum Served {
     Damaged(Damaged),
 }
 
-/// The comparisons made.
+/// The comparisons made at a touch. Each is counted before it is made, so that the boot proof can take a
+/// page away from under one.
 #[cfg(target_os = "none")]
 static COMPARED: AtomicU64 = AtomicU64::new(0);
 
-/// How many pages were compared with their hashes since the kernel started: each page of an image
-/// once, but for one that two touches found at the same moment, and one that was not right.
+/// How many times a touch had a page compared with its hash since the kernel started: once for each page
+/// touched, and once more for each other touch that found it uncompared at the same moment. What
+/// [`cit`](crate::cit) compares when it takes an image into its table is not among them.
 #[cfg(target_os = "none")]
 pub(crate) fn compared() -> u64 {
     COMPARED.load(Ordering::Relaxed)
@@ -109,11 +114,22 @@ pub(crate) fn compared() -> u64 {
 #[cfg(target_os = "none")]
 static MASKED: AtomicU64 = AtomicU64::new(0);
 
-/// How many pages were compared with interrupts off, where a lock can be held and nothing preempts
-/// 4096 bytes of hashing: none, in a kernel that is right.
+/// How many of them were made with interrupts off, where a lock can be held and nothing preempts 4096
+/// bytes of hashing: none, in a kernel that is right.
 #[cfg(target_os = "none")]
 pub(crate) fn masked() -> u64 {
     MASKED.load(Ordering::Relaxed)
+}
+
+/// The pages that were no longer mapped once they had been compared.
+#[cfg(target_os = "none")]
+static GONE: AtomicU64 = AtomicU64::new(0);
+
+/// How many times a page was taken from its place, or another put there, while a touch of it was served:
+/// it was then not entered.
+#[cfg(target_os = "none")]
+pub(crate) fn gone() -> u64 {
+    GONE.load(Ordering::Relaxed)
 }
 
 /// Serves a program's `touch` of `addr` in `space`: enters the page, if it is one of a sealed image
@@ -132,6 +148,14 @@ pub(crate) fn serve(space: &UserSpace, addr: u64, touch: Touch) -> Served {
     }
     let (image, page) = (seen.image, seen.page);
     if !image.is_right(page) {
+        let [a, b, c, d, e, f, g, h, ..] = *image.root();
+        let damaged = Damaged {
+            root: [a, b, c, d, e, f, g, h],
+            page,
+        };
+        if image.is_wrong(page) {
+            return Served::Damaged(damaged);
+        }
         COMPARED.fetch_add(1, Ordering::Relaxed);
         if !crate::cpu::interrupts_enabled() {
             MASKED.fetch_add(1, Ordering::Relaxed);
@@ -140,22 +164,23 @@ pub(crate) fn serve(space: &UserSpace, addr: u64, touch: Touch) -> Served {
             .page(page)
             .is_some_and(|bytes| crate::cit::page_is_right(image.page_hashes(), page, bytes));
         if !right {
-            let [a, b, c, d, e, f, g, h, ..] = *image.root();
-            let damaged = Damaged {
-                root: [a, b, c, d, e, f, g, h],
-                page,
-            };
-            let mut line = crate::console::Console::new();
-            let _ = writeln!(
-                line,
-                "origin-kernel: code integrity: {damaged}: it is not mapped, and the thread that touched it ends"
-            );
+            if image.mark_wrong(page) {
+                let mut line = crate::console::Console::new();
+                let _ = writeln!(
+                    line,
+                    "origin-kernel: code integrity: {damaged}: it is not mapped, and each thread that touches it ends"
+                );
+            }
             return Served::Damaged(damaged);
         }
         image.mark_right(page);
     }
     match space.enter_sealed(addr, &seen) {
-        Entered::Here | Entered::Gone => Served::Again,
+        Entered::Here => Served::Again,
+        Entered::Gone => {
+            GONE.fetch_add(1, Ordering::Relaxed);
+            Served::Again
+        }
         // Not reached: the page has its bit, and the map made the tables.
         Entered::Unchecked | Entered::Broken => Served::NotOurs,
     }

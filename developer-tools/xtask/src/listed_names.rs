@@ -197,7 +197,7 @@ const IDENTIFIERS: &[Identifier] = &[
         does: "makes an image that is checked against a list of hashes its caller names (ADR-0005 K6)",
         files: &[(
             "framekernel/src/ipc_proof/sealed_image.rs",
-            "the sealed-image proof's image whose pages are not what their hashes say, and the one that is not in the table",
+            "the sealed-image proof's images: two whose pages are not what their hashes say, one of them not in the table, and two of which no page was compared",
         )],
     },
     Identifier {
@@ -219,6 +219,14 @@ const IDENTIFIERS: &[Identifier] = &[
     Identifier {
         name: "mark_right",
         does: "says that a page of a verified image is what its hash says (ADR-0005 K6)",
+        files: &[(
+            SERVES_TOUCHES,
+            "the first touch of the page, which compared it",
+        )],
+    },
+    Identifier {
+        name: "mark_wrong",
+        does: "says that a page of a verified image is not what its hash says, for the rest of the boot (ADR-0005 K6)",
         files: &[(
             SERVES_TOUCHES,
             "the first touch of the page, which compared it",

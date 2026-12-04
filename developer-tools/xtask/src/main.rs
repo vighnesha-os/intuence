@@ -1810,7 +1810,7 @@ fn boot_scenario(settings: &Settings) -> Scenario {
     }
     match (settings.cpu_lacks("rdseed"), settings.cpu_lacks("rdrand")) {
         (true, false) => rdrand_only_markers(&mut scenario),
-        (true, true) => no_generator_markers(&mut scenario),
+        (true, true) => no_generator_markers(&mut scenario, &machine, settings),
         _ => {}
     }
     cpu_identity_marker(&mut scenario, settings);
@@ -1849,7 +1849,7 @@ fn rdrand_only_markers(scenario: &mut Scenario) {
 /// placed at fixed addresses, every request is refused, no process is launched and no mapping
 /// placed at a random address, the network asks for no lease, and the boot still reaches its
 /// verdict, which names the generator (ADR-0016 R8).
-fn no_generator_markers(scenario: &mut Scenario) {
+fn no_generator_markers(scenario: &mut Scenario, machine: &Machine, settings: &Settings) {
     scenario.markers = vec![
         "origin-boot: UEFI 2.".into(),
         "origin-boot: random: known-answer test passed; RDSEED absent, RDRAND absent; no generator: the kernel is placed at a fixed address and is handed no seed".into(),
@@ -1867,13 +1867,15 @@ fn no_generator_markers(scenario: &mut Scenario) {
         "origin-kernel: kernel bound: the root holds ".into(),
         " KiB kept for the kernel's own use; a second sizing is refused and changes nothing: true".into(),
         "origin-kernel: start: randomness is withheld, so no process is launched and no mapping is placed at a random address: the process-start, Rust-program, origin.core, entry-flags, service-directory and memory-object proofs did not run".into(),
-        "origin-kernel: kernel stacks: the region's base is 2 MiB-aligned with the whole region in PML4 slots 384-447: true; the loader handed over no random value: true, and the region is at its fixed base: true".into(),
     ];
+    // Nothing of the sealed images' proof is placed at random.
+    scenario
+        .markers
+        .extend(sealed_image_markers(machine.cpus(), settings.accel));
+    scenario.markers.push("origin-kernel: kernel stacks: the region's base is 2 MiB-aligned with the whole region in PML4 slots 384-447: true; the loader handed over no random value: true, and the region is at its fixed base: true".into());
     // The bound's proof refuses a launch before any place is drawn, so it runs here too; only
     // the run of the program to its end is left out (ADR-0005 G5).
     scenario.markers.extend(kernel_bound_markers(false));
-    // Nothing of the sealed images' proof is placed at random.
-    scenario.markers.extend(sealed_image_markers());
     scenario.markers.extend([
         "origin-kernel: first frame: randomness is withheld or the display is, so no program is launched with it: the proof did not run".into(),
         "origin-kernel: examples: randomness is withheld, so the two example programs did not run"
@@ -2982,6 +2984,8 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
         .chain(directory_markers())
         .chain(memory_markers())
         .chain(events_ports_markers())
+        // "sealed image" (Withdraw; ADR-0005 K5, K6; TASKS items 244 and 245, part 2).
+        .chain(sealed_image_markers(cpus, settings.accel))
         .chain(stack_markers(machine))
         .chain([
             "origin-kernel: scheduler: exited threads' stacks reaped on their own CPUs: heap ".into(),
@@ -3063,8 +3067,6 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
                 "origin-kernel: scheduler: classes: needs two processors taking part (1): not run".into(),
             ]
         })
-        // "sealed image" (Withdraw; ADR-0005 K5, K6; TASKS items 244 and 245, part 2).
-        .chain(sealed_image_markers())
         // "display" (Withdraw; ADR-0021 G1 to G3; TASKS item 239).
         .chain(display_markers(cpus > 1))
         // "first frame" (Withdraw; ADR-0021 G2, G4, G5; TASKS item 240).
@@ -5044,11 +5046,11 @@ fn memory_markers() -> Vec<String> {
 /// The proof of sealed images (ADR-0005 K5 and K6; TASKS items 244 and 245, part 2;
 /// `ipc_proof::prove_sealed_image`), on a medium with a program the loader verifies: each part's facts,
 /// and the kernel's own line for each page that was not what its hash says.
-fn sealed_image_markers() -> Vec<String> {
+fn sealed_image_markers(cpus: u32, accel: Accel) -> Vec<String> {
     let damaged = |page| {
         [
             format!("origin-kernel: code integrity: page {page} of the image with root "),
-            " is not what its hash says: it is not mapped, and the thread that touched it ends"
+            " is not what its hash says: it is not mapped, and each thread that touches it ends"
                 .into(),
         ]
     };
@@ -5056,21 +5058,35 @@ fn sealed_image_markers() -> Vec<String> {
         "origin-kernel: sealed image: a map of its ".into(),
         " pages entered none and compared none: true; a program then touched page ".into(),
         ", which was compared and entered alone, to be read and neither written nor executed: true".into(),
+        "origin-kernel: sealed image: it was refused a change of the mapping to be written: true; its unmap of all ".into(),
+        " pages, with that one in, left none in: true".into(),
         "origin-kernel: sealed image: what it sent of the first ".into(),
-        " pages, from this mapping and from a second, is the image: true; they were entered in both to be read alone: true; each was compared once: true".into(),
+        " pages, from this mapping and from a second, is the image: true; they were entered in both to be read alone: true; each was compared once: true; it is charged no memory for them: true".into(),
         "origin-kernel: sealed image: it called a ret in page ".into(),
-        ", and that page alone was entered, executable and not writable: true; it took execute away, from that page and from those it touched afterwards: true; execute was not given back, and its next call there ended it: true; it was charged no memory: true".into(),
+        ", and that page alone was entered, executable and not writable: true; it took execute away, from that page and from those it touched afterwards: true; execute was not given back, and its next call there ended it: true".into(),
         " ns once it is in, each with the proof's own loop, over ".into(),
         "origin-kernel: sealed image: through handles with every right it was not mapped writable, here or in another process, nor executable but for the ".into(),
         " listed pages, nor was an image that is not listed, nor ordinary memory; a handle without execute did not give it, and the image's own handle was neither duplicated nor sent: true; its listed pages, mapped into another process, ran there: true".into(),
         "origin-kernel: sealed image: of pages mapped to be read, a write of one that was not in ended its thread: true; so did a write of one that was: true; and a call into one: true".into(),
     ];
-    markers.extend([1, 0, 1].into_iter().flat_map(damaged));
+    // The third program touches the first one's page again, with no line. The fourth's is the one with the
+    // code it calls, and its number is the image's.
+    markers.extend([1, 0].into_iter().flat_map(damaged));
     markers.extend([
-        "origin-kernel: sealed image: with the list of hashes moved by one, a touch of a page ended its thread with an integrity fault: true; so did a message from one: true; and a request in one: true; no page was taken for right: true".into(),
-        "origin-kernel: sealed image: two threads had its first page read without pause while it was mapped and unmapped: 64 of 64 times it was read when it was mapped, and nothing was entered once it was not; their calls were refused then: true; both ended when they were told: true".into(),
+        "origin-kernel: sealed image: with the list of hashes moved by one, under the listed root, a read of a page ended its thread with an integrity fault: true; so did a message from one: true; a request in one: true; and a call into one mapped executable: true; none was entered, and each was compared once, whoever touched it afterwards: true".into(),
+        "origin-kernel: sealed image: 8 pages were each unmapped as soon as the comparison of them had begun: nothing was left in, and a program that came too late faulted, 8 times; ".into(),
+        // That the unmap comes while a page is hashed needs the program on another processor, and the kernel
+        // cannot promise it: its verdict does not rest on it. It is required here of one page of the eight,
+        // under QEMU's software processor, which takes long to hash one. Under KVM the line says which.
+        if cpus > 1 && accel == Accel::Tcg {
+            "the unmap was first at least once: true, ".into()
+        } else {
+            "the unmap was first at least once: ".into()
+        },
+        " times; each was compared: true".into(),
+        "origin-kernel: sealed image: two threads had its first page read without pause while it was mapped and unmapped, every other time once both had read it and otherwise at once: 64 of 64 times nothing was entered once it was unmapped; their calls were refused then: true; both ended when they were told: true".into(),
         "origin-kernel: sealed image: of the ".into(),
-        " pages compared in this boot, 0 were with interrupts off; no page of the table's own image was: true; every process and object of the proof is gone: heap ".into(),
+        " comparisons that a touch had made in this boot, 0 were with interrupts off; none was through the table's own image: true; every process and object of the proof is gone: heap ".into(),
     ]);
     markers
 }

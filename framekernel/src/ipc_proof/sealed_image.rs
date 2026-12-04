@@ -3,16 +3,19 @@
 //! else, through the system calls, and the kernel looks at their page tables and counts its own
 //! comparisons.
 //!
-//! The proof makes two images of its own from the boot loader's, each with no page checked yet: the
-//! same pages with the same hashes, and the same pages with the list of hashes moved by one, so that no
-//! page is what its hash says and its root is not in the table. Nothing is written to the image, and
-//! nothing of the one in the table is checked by this proof.
+//! The proof makes four images of its own from the boot loader's, each with no page compared yet: twice the
+//! same pages with the same hashes, and twice the same pages with the list of hashes moved by one, so that
+//! no page is what its hash says. One of those two has the root of that list, which the table does not
+//! have, and the other the image's own, which it has. Nothing is written to the image, and this proof
+//! touches no page through the one in the table.
 //!
 //! - **Entered one by one:** a map of the whole image enters no page and compares none. The first touch
-//!   of one page compares that page and enters it alone, to be read and neither written nor executed.
+//!   of one page compares that page and enters it alone, to be read and neither written nor executed. The
+//!   mapping is not made writable afterwards, and an unmap of the whole takes that page with it.
 //! - **The image's bytes:** what a program then sends to the kernel from its mapping is the image, byte
 //!   for byte. It reads the same pages through a second mapping, and each has been compared once. The
-//!   kernel's own reading, for that message, entered what the program had not touched.
+//!   kernel's own reading, for that message, entered what the program had not touched. The program is
+//!   charged for none of it.
 //! - **Executed:** the program maps the pages the table lists as executable and calls a `ret` in them.
 //!   That page is entered, executable and not writable, and no other of the mapping. It takes execute
 //!   away: from the page that is in, and from one it touches afterwards. It is not given back, and its next
@@ -26,14 +29,19 @@
 //!   to it, and that one runs it.
 //! - **One touch that is not allowed** ends its thread with the page fault it always was: a write of a page
 //!   that is not in, a write of one that is, and a call into a page mapped to be read.
-//! - **A page that is not what its hash says** is not entered, and the thread ends with an ending of its
-//!   own and a line that names the image and the page: touched by the program, and read by two system
-//!   calls.
-//! - **A touch against an unmap:** two threads, on two other processors where there are, have the kernel read
+//! - **A page that is not what its hash says,** of an image that the table lists, is not entered, and the
+//!   thread ends with an ending of its own: one that read it, one that had two system calls read it, and
+//!   one that called into it, mapped executable (ADR-0005 K9's third control). The first to touch a page
+//!   has it compared, and the kernel prints a line that names the image and the page. Those after it
+//!   end with neither.
+//! - **An unmap under a comparison:** a program touches a page for the first time, itself or through a system
+//!   call, and the kernel unmaps it as soon as the comparison has begun. If the unmap is first, the page
+//!   is not entered when the comparison ends, and the program faults on it. How often the unmap was first is
+//!   printed, and the verdict does not rest on it: with one processor it seldom is.
+//! - **Touches against unmaps:** two threads, on two other processors where there are, have the kernel read
 //!   the first page again and again, while the kernel maps it and unmaps it. After each unmap, once the
 //!   calls of that moment are over, nothing is entered there.
-//! - **Interrupts were on** at every comparison of this boot ([`sealed::masked`]), and nobody was charged
-//!   for an image.
+//! - **Interrupts were on** at every comparison that a touch had made in this boot ([`sealed::masked`]).
 //! - **Costs,** as figures that judge nothing (CL66).
 //!
 //! A machine whose boot loader verified no program says so, and has nothing to prove. If the proof
@@ -51,10 +59,11 @@ use origin_frame::objref::ObjectRef;
 use origin_frame::once::SetOnce;
 use origin_frame::proof_programs::{self, DATA};
 use origin_frame::sealed::SealedImage;
+use origin_frame::userspace::UserSpace;
 
 use super::memory_objects::{
     FIXED, PLENTY, Program, READ, READ_WRITE, faulting_read, limits, map_object, map_pages, out,
-    protect_mapping, request_at,
+    protect_mapping, request_at, unmap_mapping,
 };
 use super::ready::{CLOCKS, FETCH, PRESENT, Ready, WRITE, clock, kernel_channel, pseudo, tell};
 use super::{
@@ -94,8 +103,10 @@ const OWN: u64 = 8;
 
 /// The most pages that are read: as many as one message carries.
 const LOOKED_AT: u32 = (MAX_MESSAGE_BYTES as u64 / PAGE) as u32;
-/// The most pages of one figure.
+/// The most pages of one figure, and of those a program touches once it may not run them.
 const TIMED: u32 = 8;
+/// The most pages that are unmapped while they are compared.
+const RACED: u32 = 8;
 /// Where in a page a program reads a word.
 const WITHIN: u64 = 0x40;
 /// Where it puts one.
@@ -123,16 +134,23 @@ fn verdict(ok: bool) -> &'static str {
 
 // ------------------------------------------------------------------ the images
 
-/// The two images the proof makes: the boot loader's with no page checked, and the one whose hashes
-/// are not its pages'.
+/// The images the proof makes: the boot loader's with no page compared, and again for the races; and the
+/// one whose hashes are not its pages', with the root of those hashes and with the boot loader's.
 static FRESH: SetOnce<SealedImage> = SetOnce::new();
+static AGAIN_FRESH: SetOnce<SealedImage> = SetOnce::new();
 static MOVED: SetOnce<SealedImage> = SetOnce::new();
+static ALTERED: SetOnce<SealedImage> = SetOnce::new();
 
 /// What the proof maps.
 #[derive(Clone, Copy)]
 struct Images {
     fresh: &'static SealedImage,
+    /// Its pages are compared in [`unmapped_while_compared`] and nowhere else.
+    raced: &'static SealedImage,
+    /// No page is right, and the table does not list it.
     moved: &'static SealedImage,
+    /// No page is right, and the table lists it.
+    altered: &'static SealedImage,
     pages: u32,
     /// The pages the table lists as executable, as the first and how many.
     run: (u32, u32),
@@ -149,8 +167,15 @@ impl Images {
         let hashes = image.page_hashes();
         let moved = hashes.get(1..)?;
         let root = onbf_merkle::root_of_leaves(moved.len() as u64 * PAGE, moved).ok()?;
-        let _ = FRESH.set(image.with_page_hashes(hashes, *image.root()).ok()?);
-        let _ = MOVED.set(image.with_page_hashes(moved, root).ok()?);
+        let listed = *image.root();
+        for (place, hashes, root) in [
+            (&FRESH, hashes, listed),
+            (&AGAIN_FRESH, hashes, listed),
+            (&MOVED, moved, root),
+            (&ALTERED, moved, listed),
+        ] {
+            let _ = place.set(image.with_page_hashes(hashes, root).ok()?);
+        }
         let (first, count) = cit::table()?.executable(image.root())?;
         let run = (u32::try_from(first).ok()?, u32::try_from(count).ok()?);
         // The last page with one, so that the pages before it stay untouched if there are any.
@@ -162,7 +187,9 @@ impl Images {
         let whole = run.0 >= 1 && run.0 + run.1 < pages;
         whole.then_some(Self {
             fresh: FRESH.get()?,
+            raced: AGAIN_FRESH.get()?,
             moved: MOVED.get()?,
+            altered: ALTERED.get()?,
             pages,
             run,
             ret,
@@ -183,6 +210,11 @@ impl Images {
     /// Which page of the run has the `ret`.
     const fn ret_page(&self) -> u64 {
         self.ret / PAGE
+    }
+
+    /// How many pages of the run are touched once they may not run. The one with the `ret` is in before.
+    fn reduced(&self) -> u32 {
+        self.run.1.min(TIMED)
     }
 
     /// The bytes of the pages that are read.
@@ -236,6 +268,11 @@ fn map(process: u64, object: u64, k: usize, want: i64) -> Step {
 
 // ------------------------------------------------------------------ the program that reads and runs it
 
+/// Whether nothing of the image, mapped at `at`, is in `space`'s tables.
+fn none_in(space: &UserSpace, at: u64, pages: u32) -> bool {
+    (0..pages).all(|k| space.translate(at + u64::from(k) * PAGE).is_none())
+}
+
 /// What `process` has in its tables at a run of pages.
 struct Entered {
     /// How many of the pages.
@@ -274,6 +311,9 @@ fn until_told(s: &mut Script) {
 struct Stops {
     mapped: usize,
     touched: usize,
+    /// Which report is the answer to the change to write.
+    to_write: usize,
+    unmapped: usize,
     clocks: usize,
     all_read: usize,
     ran: usize,
@@ -301,7 +341,16 @@ fn reader_script(p: &mut Program, images: &Images) -> Option<Stops> {
     ));
     let touched = s.reported();
     until_told(s);
-    // Touched first through this mapping, then through a second, and then once more.
+    let denied = Error::AccessDenied.raw();
+    let whole = u64::from(images.pages) * PAGE;
+    let to_write = s.reported();
+    s.call(protect_mapping(h(0), AT, whole, READ_WRITE, denied));
+    s.call(unmap_mapping(h(0), AT, whole, OK));
+    let unmapped = s.reported();
+    until_told(s);
+    // Mapped there again, which needs the place to be free. Touched first through this mapping, then through
+    // a second, and then once more.
+    s.call(map(0, IMAGE, WHOLE, OK));
     s.call(map(0, IMAGE, AGAIN, OK));
     for (k, at) in [AT, AGAIN_AT, AGAIN_AT].into_iter().enumerate() {
         s.call(clock(k as u64));
@@ -335,14 +384,8 @@ fn reader_script(p: &mut Program, images: &Images) -> Option<Stops> {
     until_told(s);
     // And does so no more.
     s.call(protect_mapping(h(0), RUN_AT, run, READ, OK));
-    s.call(protect_mapping(
-        h(0),
-        RUN_AT,
-        run,
-        EXECUTE,
-        Error::AccessDenied.raw(),
-    ));
-    for k in 0..count {
+    s.call(protect_mapping(h(0), RUN_AT, run, EXECUTE, denied));
+    for k in 0..images.reduced() {
         s.call(copy32(RUN_AT + u64::from(k) * PAGE, SPARE));
     }
     s.call(value_at("", SPARE + 4, 0));
@@ -352,6 +395,8 @@ fn reader_script(p: &mut Program, images: &Images) -> Option<Stops> {
     Some(Stops {
         mapped,
         touched,
+        to_write,
+        unmapped,
         clocks,
         all_read,
         ran,
@@ -442,6 +487,16 @@ fn reader(com1: &mut Console, images: &Images, cpu: CpuIndex, tsc_hz: u64) -> Op
         images.alone(),
         verdict(nothing && one)
     );
+    let there = reader.go() && reader.at(reader.stops.unmapped);
+    let taken = there && of(AT).pages == 0;
+    let answer = process.reports().get(reader.stops.to_write).copied();
+    let refused = answer == Some(Error::AccessDenied.raw() as u64);
+    let _ = writeln!(
+        com1,
+        "origin-kernel: sealed image: it was refused a change of the mapping to be written: {refused}; its unmap of all {} pages, with that one in, left none in: {taken}{}",
+        images.pages,
+        verdict(refused && taken)
+    );
 
     let there = reader.go() && reader.at(reader.stops.all_read);
     let same = there && reader.sent_the_image(images) && reader.sent_the_image(images);
@@ -451,10 +506,11 @@ fn reader(com1: &mut Console, images: &Images, cpu: CpuIndex, tsc_hz: u64) -> Op
         .iter()
         .all(|e| (e.pages, e.read_only, e.executable) == (looked_at, true, 0));
     let once = compared() == looked_at as u64 && image.right() == looked_at as u64;
+    let uncharged = process.account.committed() == 0;
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: what it sent of the first {looked_at} pages, from this mapping and from a second, is the image: {same}; they were entered in both to be read alone: {read}; each was compared once: {once}{}",
-        verdict(same && read && once)
+        "origin-kernel: sealed image: what it sent of the first {looked_at} pages, from this mapping and from a second, is the image: {same}; they were entered in both to be read alone: {read}; each was compared once: {once}; it is charged no memory for them: {uncharged}{}",
+        verdict(same && read && once && uncharged)
     );
 
     let there = reader.go() && reader.at(reader.stops.ran);
@@ -467,25 +523,28 @@ fn reader(com1: &mut Console, images: &Images, cpu: CpuIndex, tsc_hz: u64) -> Op
         && called.executable == 1;
     let there = reader.go() && reader.at(reader.stops.reduced);
     let run = of_run(0..count);
-    let reduced = there && (run.pages, run.read_only, run.executable) == (count as usize, true, 0);
+    let touched = images.reduced() + u32::from(ret_page >= images.reduced());
+    let reduced =
+        there && (run.pages, run.read_only, run.executable) == (touched as usize, true, 0);
     let there = reader.go() && super::await_end(process, tsc_hz, 10);
     let at = RUN_AT + images.ret;
     let ended = there
         && reader.ready.faulted(&(at..at + 1), PRESENT | FETCH, WRITE)
         && reader.ready.right();
-    let uncharged = process.account.committed() == 0;
     reader.ready.explain(com1, "sealed image", "first");
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: it called a ret in page {} of the {count} the table lists from page {first}, and that page alone was entered, executable and not writable: {ran}; it took execute away, from that page and from those it touched afterwards: {reduced}; execute was not given back, and its next call there ended it: {ended}; it was charged no memory: {uncharged}{}",
+        "origin-kernel: sealed image: it called a ret in page {} of the {count} the table lists from page {first}, and that page alone was entered, executable and not writable: {ran}; it took execute away, from that page and from those it touched afterwards: {reduced}; execute was not given back, and its next call there ended it: {ended}{}",
         first + ret_page,
-        verdict(ran && reduced && ended && uncharged)
+        verdict(ran && reduced && ended)
     );
     let costs = figures(com1, images, &reader);
     let gone = reader.ready.gone(tsc_hz, 10);
     Some(
         nothing
             && one
+            && refused
+            && taken
             && same
             && read
             && once
@@ -658,53 +717,138 @@ fn not_allowed(com1: &mut Console, images: &Images, cpu: CpuIndex, tsc_hz: u64) 
 
 // ------------------------------------------------------------------ pages that are not right
 
-/// Programs that touch a page that is not what its hash says, themselves and through system calls.
+/// Programs that touch a page that is not what its hash says: themselves, through system calls and by
+/// running it. The table lists the image, and the page is mapped executable for the last, so that its hash
+/// alone is what stops it.
 fn damaged(com1: &mut Console, images: &Images, cpu: CpuIndex, tsc_hz: u64) -> Option<bool> {
-    let moved = images.moved;
-    let [a, b, c, d, e, f, g, i, ..] = *moved.root();
+    let altered = images.altered;
+    let [a, b, c, d, e, f, g, i, ..] = *altered.root();
     let root = [a, b, c, d, e, f, g, i];
+    let (first, count) = images.run;
     let before = sealed::compared();
     let mut one = |steps: &[Step], page: u32| {
-        let mut p = program(&[map_pages(READ, FIXED, 0, images.pages.into(), AT)])?;
+        let mut p = program(&[
+            map_pages(READ, FIXED, 0, images.pages.into(), AT),
+            map_pages(EXECUTE, FIXED, first.into(), count.into(), RUN_AT),
+        ])?;
         p.script.call(map(0, IMAGE, 0, OK));
+        p.script.call(map(0, IMAGE, 1, OK));
         for &step in steps {
             p.script.call(step);
         }
         let ready = Ready::new(p)?;
-        give(&ready.process, moved, rights::SEALED_IMAGE, IMAGE)?;
+        give(&ready.process, altered, rights::SEALED_IMAGE, IMAGE)?;
+        let space = ready.process.memory()?;
         ready.start(cpu)?;
+        let ended = super::await_end(&ready.process, tsc_hz, 10);
+        let none = none_in(&space, AT, images.pages) && none_in(&space, RUN_AT, count);
+        drop(space);
         let gone = ready.gone(tsc_hz, 10);
         ready.explain(com1, "sealed image", "damaged");
         let ending = Some(Ending::Damaged(Damaged { root, page }));
-        Some(
-            gone && ready.right()
-                && ready.process.ending() == ending
-                && ready.process.account.committed() == 0,
-        )
+        Some(ended && none && gone && ready.right() && ready.process.ending() == ending)
     };
     // The calls' statuses are never seen: the thread ends on its way out.
-    let unseen = |number, args: &[super::Arg]| Step {
-        want: Want::Nothing,
-        ..step("", number, args, OK)
-    };
     let touched = one(&[faulting_read(AT + PAGE)], 1)?;
     let message = [h(OWN), Imm(AT + 8), Imm(64), Imm(0), Imm(0)];
     let sent = one(&[create(OWN), unseen(sys::CHANNEL_WRITE, &message)], 0)?;
-    let asked = one(
-        &[unseen(
-            sys::MEMORY_OBJECT_CREATE,
-            &[Imm(AT + PAGE), Imm(slot_addr(OWN))],
-        )],
-        1,
-    )?;
-    let none = moved.right() == 0 && sealed::compared() - before == 3;
-    let ok = touched && sent && asked && none;
+    // The page of the first program.
+    let asked = one(&[asks(AT + PAGE)], 1)?;
+    let code = first + images.ret_page() as u32;
+    let ran = one(&[call(RUN_AT + images.ret)], code)?;
+    let pages = if code == 1 { 2 } else { 3 };
+    let compared = sealed::compared() - before;
+    let once = (compared, altered.wrong(), altered.right()) == (pages, pages, 0);
+    let ok = touched && sent && asked && ran && once;
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: with the list of hashes moved by one, a touch of a page ended its thread with an integrity fault: {touched}; so did a message from one: {sent}; and a request in one: {asked}; no page was taken for right: {none}{}",
+        "origin-kernel: sealed image: with the list of hashes moved by one, under the listed root, a read of a page ended its thread with an integrity fault: {touched}; so did a message from one: {sent}; a request in one: {asked}; and a call into one mapped executable: {ran}; none was entered, and each was compared once, whoever touched it afterwards: {once}{}",
         verdict(ok)
     );
     Some(ok)
+}
+
+/// A call whose status is not reported.
+fn unseen(number: u64, args: &[super::Arg]) -> Step {
+    Step {
+        want: Want::Nothing,
+        ..step("", number, args, OK)
+    }
+}
+
+/// A call that has the kernel read a request at `at`, which is none.
+fn asks(at: u64) -> Step {
+    unseen(sys::MEMORY_OBJECT_CREATE, &[Imm(at), Imm(slot_addr(OWN))])
+}
+
+// ------------------------------------------------------------------ an unmap under a comparison
+
+/// The kernel maps one page of `images.raced` into a program that touches it, and unmaps it as soon as the
+/// comparison of it has begun. Each page is compared here for the first time, so that it lasts as long as
+/// the hashing of a page. The program touches the first page itself, has the kernel read the second, and
+/// so on.
+///
+/// If the unmap is first, the comparison ends with nothing to enter. If it is not, the page is entered and
+/// goes with the unmap, and the program may have read it.
+fn unmapped_while_compared(
+    com1: &mut Console,
+    images: &Images,
+    cpu: CpuIndex,
+    tsc_hz: u64,
+) -> Option<bool> {
+    let pages = images.pages.min(RACED);
+    let image = images.raced;
+    let (mut right, mut unmap_first) = (0, 0);
+    for k in 0..pages {
+        let mut p = program(&[])?;
+        if k % 2 == 1 {
+            p.script.call(asks(AT));
+        }
+        // It ends here, if the page is gone.
+        p.script.call(faulting_read(AT));
+        let ready = Ready::new(p)?;
+        let process = &ready.process;
+        let space = process.memory()?;
+        let object = ObjectRef::try_new(MemoryObject::of_sealed_image(image)).ok()?;
+        let (compared, gone) = (sealed::compared(), sealed::gone());
+        let mapped = maps(process, &object, k);
+        ready.start(cpu)?;
+        let begun = || sealed::compared() != compared;
+        sched::yield_until(begun, tsc_hz, PATIENCE);
+        let begun = begun();
+        let unmapped = memory_object::unmap(process, process, AT, PAGE) == Ok(());
+        let ended = super::await_end(process, tsc_hz, 10);
+        let none = none_in(&space, AT, 1);
+        drop(space);
+        let faulted = ready.faulted(&(AT..AT + 4), 0, PRESENT | WRITE | FETCH);
+        let first = sealed::gone() != gone;
+        let ending = faulted || (!first && process.ending() == Some(Ending::Exited(0)));
+        let over = ready.gone(tsc_hz, 10);
+        right += u32::from(mapped && begun && unmapped && ended && none && ending && over);
+        unmap_first += u32::from(first);
+    }
+    let once = image.right() == u64::from(pages);
+    let ok = right == pages && once;
+    let _ = writeln!(
+        com1,
+        "origin-kernel: sealed image: {pages} pages were each unmapped as soon as the comparison of them had begun: nothing was left in, and a program that came too late faulted, {right} times; the unmap was first at least once: {}, {unmap_first} times; each was compared: {once}{}",
+        unmap_first > 0,
+        verdict(ok)
+    );
+    Some(ok)
+}
+
+/// Whether the kernel maps page `page` of `object`, an image's, to be read at [`AT`].
+fn maps(process: &ObjectRef<Process>, object: &ObjectRef<MemoryObject>, page: u32) -> bool {
+    let request = Request {
+        access: READ,
+        flags: FIXED,
+        offset: u64::from(page) * PAGE,
+        length: PAGE,
+        address: AT,
+    };
+    let held = rights::SEALED_IMAGE;
+    memory_object::map(process, process, object, held, &request, &|_| Ok(())) == Ok(AT)
 }
 
 // ------------------------------------------------------------------ touches against unmaps
@@ -753,19 +897,10 @@ fn against_unmaps(
         );
         there()
     };
-    let request = Request {
-        access: READ,
-        flags: FIXED,
-        offset: 0,
-        length: PAGE,
-        address: AT,
-    };
     let mut served = 0;
     for round in 0..ROUNDS {
         let from = read();
-        let held = rights::SEALED_IMAGE;
-        let mapped =
-            memory_object::map(&process, &process, &object, held, &request, &|_| Ok(())) == Ok(AT);
+        let mapped = maps(&process, &object, 0);
         // Every other time the unmap comes at once, and may find them at any point of a call.
         let seen = round % 2 == 1 || risen(&read, from, 1);
         let unmapped = memory_object::unmap(&process, &process, AT, PAGE) == Ok(());
@@ -789,7 +924,7 @@ fn against_unmaps(
     let ok = served == ROUNDS && unread && ended;
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: two threads had its first page read without pause while it was mapped and unmapped: {served} of {ROUNDS} times it was read when it was mapped, and nothing was entered once it was not; their calls were refused then: {unread}; both ended when they were told: {ended}{}",
+        "origin-kernel: sealed image: two threads had its first page read without pause while it was mapped and unmapped, every other time once both had read it and otherwise at once: {served} of {ROUNDS} times nothing was entered once it was unmapped; their calls were refused then: {unread}; both ended when they were told: {ended}{}",
         verdict(ok)
     );
     Some(ok)
@@ -814,11 +949,12 @@ fn parts(
             refusals(com1, &images, on, tsc_hz)?,
             not_allowed(com1, &images, on, tsc_hz)?,
             damaged(com1, &images, on, tsc_hz)?,
+            unmapped_while_compared(com1, &images, on, tsc_hz)?,
             against_unmaps(com1, &images, two, tsc_hz)?,
         ])
     });
     match ran {
-        Some(parts) => parts == [true; 5],
+        Some(parts) => parts == [true; 6],
         None => {
             let _ = writeln!(
                 com1,
@@ -866,7 +1002,7 @@ pub(crate) fn prove_sealed_image(
     let ok = ok && back && untouched && masked == 0;
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: of the {} pages compared in this boot, {masked} were with interrupts off; no page of the table's own image was: {untouched}; every process and object of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        "origin-kernel: sealed image: of the {} comparisons that a touch had made in this boot, {masked} were with interrupts off; none was through the table's own image: {untouched}; every process and object of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         sealed::compared(),
         verdict(ok)
     );
