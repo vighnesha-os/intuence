@@ -85,8 +85,7 @@ If both checks that have a text failed, the long text of "speculation controls" 
 ```
 
 - **What the check does:** it sends a timer's interrupts through the filter that the IOMMU has for interrupts (ADR-0007 I8), and looks whether the filter stops those that it must stop. KVM does not filter this one kind (ADR-0013's table).
-- **Why the text is so general:** the page does not know where it runs, and the check can also fail in other ways, for example if the interrupts never arrive.
-- **Why "did not show", and not "did not do":** the check also fails if a signal sent before the block is taken more than 5 ms late. The filter then did its part, and only the proof is missing (TASKS 266).
+- **Why the text is so general:** the page does not know where it runs, and the check can also fail in other ways, for example if the interrupts never arrive. It says "show" and not "do", because a slow computer can deliver an interrupt so late that the check counts it, although the filter did all that it must (lane A's reading of the code).
 - **How a tester knows whether it was KVM:** the start file says so in the terminal. **(A)** That a tester looks there.
 
 ## What the kernel fills in. Every other word is fixed
