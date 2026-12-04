@@ -15,7 +15,9 @@
 //!    check past its two-second deadline), and check the TSC-measured time ([`apic::judge_ticks`]);
 //!    then read the timer's count against the TSC for its period ([`apic::judge_period`]). A
 //!    run a stall made slow, or with no pair of count reads that decides, is measured again, up to
-//!    [`PROOF_ATTEMPTS`] runs ([`apic::tick_verdict`]);
+//!    [`PROOF_ATTEMPTS`] runs ([`apic::tick_verdict`]). Under a hypervisor a run whose count is right
+//!    and whose interrupts came late is measured again too, and the last one passes
+//!    ([`apic::hosted_verdict`]; TASKS item 266);
 //! 5. mask the timer again: nothing schedules on it yet (M3).
 
 use core::fmt::Write;
@@ -24,13 +26,14 @@ use core::sync::atomic::{AtomicU8, Ordering};
 
 use crate::acpi;
 use crate::apic::{
-    self, CalibrationWindow, IA32_APIC_BASE, SPURIOUS_VECTOR, TIMER_VECTOR, TickVerdict, TimerMode,
-    X2APIC_ID, X2APIC_LVT_TIMER, X2APIC_SVR, X2APIC_TIMER_CURRENT, X2APIC_TIMER_DIVIDE,
-    X2APIC_TIMER_INITIAL, X2APIC_VERSION,
+    self, AfterRun, CalibrationWindow, IA32_APIC_BASE, LateLine, SPURIOUS_VECTOR, TIMER_VECTOR,
+    TickRun, TimerMode, X2APIC_ID, X2APIC_LVT_TIMER, X2APIC_SVR, X2APIC_TIMER_CURRENT,
+    X2APIC_TIMER_DIVIDE, X2APIC_TIMER_INITIAL, X2APIC_VERSION,
 };
 use crate::clock;
 
 use crate::cpu::{self, rdmsr, rdtsc, wrmsr};
+use crate::cpuident::Signature;
 use crate::port::{inb, outb};
 
 /// Periodic timer rate for the proof. 10 ms periods tolerate an emulator's wake-up latency
@@ -40,9 +43,12 @@ pub const HZ: u64 = 100;
 /// Interrupts to take.
 const PROOF_TICKS: u64 = 50;
 /// Runs the periodic proof may make: another only after a run that said nothing about the rate
-/// ([`apic::TickVerdict::Stalled`]), each against the same bounds. Each run is at most 2 s, so
-/// a boot pays for more only while disturbed (TASKS item 66).
+/// ([`apic::TickVerdict::Stalled`]), or whose interrupts a hypervisor may have given late
+/// ([`apic::TickVerdict::Late`]), each against the same bounds. Each run is at most
+/// [`PROOF_SECONDS`], so a boot pays for more only while disturbed (TASKS item 66).
 const PROOF_ATTEMPTS: u32 = 4;
+/// The most a run of the proof may take.
+const PROOF_SECONDS: u64 = 2;
 // The count's figures line stays under 160 bytes only while a run's number has one digit
 // (`apic::CountFigures::line`).
 const _: () = assert!(PROOF_ATTEMPTS < 10);
@@ -702,20 +708,38 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
     // time in total, and at most 50 % slower (an emulator may coalesce late expiries; physical
     // hardware qualification will tighten that, CLAUDE.md §74). A run with no pair of count
     // reads that decides, or whose delivery a stall made slow, and only such a run, is measured
-    // again against the same bounds (`apic::tick_verdict`).
+    // again against the same bounds (`apic::tick_verdict`). Under a hypervisor a run whose count
+    // is right and whose interrupts came late is measured again too, and the last one passes, in
+    // words of its own (`apic::hosted_verdict`, `apic::after_run`; TASKS item 266).
     let period = tsc_hz / HZ;
     let micros = |ticks: u64| ticks.saturating_mul(1_000_000) / tsc_hz.max(1);
     let expected = PROOF_TICKS * 1_000_000 / HZ;
+    let late_line = |run: TickRun, number: u32, passes: bool, seen: &PeriodSeen| LateLine {
+        run,
+        number,
+        of: PROOF_ATTEMPTS,
+        passes,
+        ticks: PROOF_TICKS,
+        hz: HZ,
+        tsc_hz,
+        // A late run has a decided period: without one it is not judged late.
+        ppm: seen.ppm.unwrap_or(0),
+    };
     let mut stamps = [0u64; PROOF_TICKS as usize];
     // How each count read's TSC readings are fenced, chosen once (TASKS item 78, Q7).
     let fence = cpu::TscFence::detect();
+    let leaf1 = cpu::cpuid(1);
+    let hosted = Signature::new(cpu::cpuid(0), leaf1[0], leaf1[2]).hosted;
+    let limit = tsc_hz.saturating_mul(PROOF_SECONDS);
     let mut attempts = 0;
-    let (run, verdict, seen_period, timed, lasted) = loop {
+    let (run, after, seen_period, timed, lasted) = loop {
         attempts += 1;
-        let timed = take_ticks(&lapic, fence, count, tsc_hz, &mut stamps);
+        let timed = take_ticks(&lapic, fence, count, tsc_hz, limit, &mut stamps);
         let seen = stamps.get(..timed.taken).unwrap_or(&[]);
         let run = apic::judge_ticks(timed.start, seen, PROOF_TICKS as usize, period);
-        let verdict = apic::tick_verdict(run.verdict, apic::judge_period(timed.sample, period));
+        let rate = apic::judge_period(timed.sample, period);
+        let verdict = apic::hosted_verdict(&run, rate, hosted, limit);
+        let after = apic::after_run(&run, verdict, attempts == PROOF_ATTEMPTS);
         let seen_period = PeriodSeen {
             ppm: timed.sample.map(|sample| sample.ppm_of(period)),
             tries: timed.tries,
@@ -723,14 +747,20 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
         // What the count reads showed, on every run and before its verdict's line: it judges
         // nothing, and says why a run's period was or was not decided (TASKS item 78).
         let _ = writeln!(com1, "{}", timed.figures.line(attempts, tsc_hz));
-        if verdict != TickVerdict::Stalled || attempts == PROOF_ATTEMPTS {
+        if !matches!(after, AfterRun::Again | AfterRun::AgainLate) {
             // A short run lasted until its limit, not until its last interrupt.
             let lasted = if (timed.taken as u64) < PROOF_TICKS {
                 timed.end.wrapping_sub(timed.start)
             } else {
                 run.elapsed
             };
-            break (run, verdict, seen_period, timed, lasted);
+            break (run, after, seen_period, timed, lasted);
+        }
+        // In words that our own boot tests fail on: without a hypervisor, and before TASKS item 266,
+        // this run ends the boot.
+        if after == AfterRun::AgainLate {
+            let _ = writeln!(com1, "{}", late_line(run, attempts, false, &seen_period));
+            continue;
         }
         // Each run measured again is said, with what made it say nothing: a repeat is a finding
         // on a machine without a hypervisor (ADR-0013's note of TASKS item 66). Lines stay under
@@ -744,7 +774,7 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
         );
     };
     let taken = timed.taken;
-    if verdict != TickVerdict::InBounds {
+    if after == AfterRun::Refuse {
         let _ = writeln!(
             com1,
             "origin-kernel: {taken} ticks in {} us, not {PROOF_TICKS} in {expected} (median gap {} us, longest {} us, {}, run {attempts} of {PROOF_ATTEMPTS}): APIC timer is wrong",
@@ -755,15 +785,19 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
         );
         return None;
     }
-    let _ = write!(
-        com1,
-        "origin-kernel: APIC timer: {PROOF_TICKS} interrupts at {HZ} Hz in {} ms (initial count {count}, {seen_period})",
-        micros(run.elapsed) / 1000
-    );
-    if attempts > 1 {
-        let _ = write!(com1, ", run {attempts} of {PROOF_ATTEMPTS}");
+    if after == AfterRun::PassLate {
+        let _ = writeln!(com1, "{}", late_line(run, attempts, true, &seen_period));
+    } else {
+        let _ = write!(
+            com1,
+            "origin-kernel: APIC timer: {PROOF_TICKS} interrupts at {HZ} Hz in {} ms (initial count {count}, {seen_period})",
+            micros(run.elapsed) / 1000
+        );
+        if attempts > 1 {
+            let _ = write!(com1, ", run {attempts} of {PROOF_ATTEMPTS}");
+        }
+        let _ = writeln!(com1);
     }
-    let _ = writeln!(com1);
     let registers = timed.registers;
     for (cell, value) in TIMED.iter().zip(registers) {
         cell.store(value, core::sync::atomic::Ordering::Release);
@@ -780,7 +814,7 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
 }
 
 /// Runs the APIC timer periodically with `count` and stamps each interrupt with the TSC at the
-/// poll that saw it, until `stamps` is full or two seconds pass, polling with interrupt windows
+/// poll that saw it, until `stamps` is full or `limit` TSC ticks pass, polling with interrupt windows
 /// (never halting, so a lost interrupt cannot hang the check). Returns the TSC at the start and
 /// how many interrupts were stamped, and the TSC at the end. The timer is stopped again.
 fn take_ticks(
@@ -788,6 +822,7 @@ fn take_ticks(
     fence: cpu::TscFence,
     count: u32,
     tsc_hz: u64,
+    limit: u64,
     stamps: &mut [u64],
 ) -> TimedRun {
     // An expiry a stopped run left pending is taken here, before the count starts, so that a
@@ -795,7 +830,6 @@ fn take_ticks(
     cpu::interrupt_window();
     let before = cpu::ticks();
     let start = rdtsc();
-    let limit = tsc_hz.saturating_mul(2); // two seconds
     lapic.write(
         ApicWrite::LvtTimer,
         apic::lvt_timer(TIMER_VECTOR, TimerMode::Periodic, false),

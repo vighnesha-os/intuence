@@ -1,10 +1,12 @@
 use super::*;
 
-/// The two pages as `docs/design/ALPHA_SCREENS.md` shows them. `cargo xtask limits-gate` holds both files to
-/// the document: compiled in from there, a change to the document alone would change this crate's tests, and
-/// a change to documents alone runs no other job than `check` (TASKS item 229).
+/// The two pages as `docs/design/ALPHA_SCREENS.md` shows them, and the last page's rows where both checks
+/// that have a text failed. `cargo xtask limits-gate` holds the three files to the document: compiled in from
+/// there, a change to the document alone would change this crate's tests, and a change to documents alone
+/// runs no other job than `check` (TASKS item 229).
 const FIRST: &str = include_str!("first.txt");
 const LAST: &str = include_str!("last.txt");
+const BOTH: &str = include_str!("remapped.txt");
 
 /// `page` as the document shows it, with the two numbers that have grown since it was written.
 fn shown(page: &str) -> String {
@@ -208,6 +210,45 @@ fn each_line_says_what_the_boot_found() {
     }
 }
 
+#[test]
+fn the_two_texts_are_the_documents_and_stand_only_where_they_fit() {
+    use Proof::{IoApicRemapped, Nvme, Raster, SpeculationControls};
+    // The rows between the two empty ones that the failed checks stand between.
+    let failures = |failed: &[Proof]| -> String {
+        let text = text(&last(all_but(failed), WORKED));
+        let rows = text.lines().skip_while(|row| !row.contains("FAILED: "));
+        rows.take_while(|row| !row.is_empty())
+            .flat_map(|row| [row, "\n"])
+            .collect()
+    };
+    assert_eq!(failures(&[IoApicRemapped, SpeculationControls]), BOTH);
+    // Alone it has the same rows, and so it has with another check that has no text.
+    let alone = &BOTH[..BOTH.find("  FAILED: speculation").unwrap()];
+    assert_eq!(failures(&[IoApicRemapped]), alone);
+    assert_eq!(
+        failures(&[Nvme, IoApicRemapped]),
+        format!("  FAILED: NVMe (no storage)\n{alone}")
+    );
+    // The short text of the speculation controls is for that pair alone.
+    for failed in [
+        &[SpeculationControls][..],
+        &[Nvme, SpeculationControls],
+        &[Raster, SpeculationControls],
+    ] {
+        let rows = failures(failed);
+        assert!(
+            rows.contains("QEMU's software processor has none"),
+            "{rows}"
+        );
+        assert!(!rows.contains("Programs are not fully"), "{rows}");
+    }
+    // With a third, no text.
+    assert_eq!(
+        failures(&[Nvme, IoApicRemapped, SpeculationControls]),
+        "  FAILED: NVMe (no storage)\n  FAILED: remapped I/O APIC\n  FAILED: speculation controls\n"
+    );
+}
+
 /// The rows that name failed checks.
 fn named(page: &Page) -> Vec<String> {
     text(page)
@@ -269,10 +310,11 @@ fn every_page_of_every_boot_fits() {
         });
     for found in found {
         let mut tallies = vec![worst, all_but(&[]), Tally::new()];
-        // Each check failed alone, and with the one that has a text of its own.
+        // Each check failed alone, and with each of the two that have a text of their own.
         for &proof in Proof::ALL {
             tallies.push(all_but(&[proof]));
             tallies.push(all_but(&[proof, Proof::SpeculationControls]));
+            tallies.push(all_but(&[proof, Proof::IoApicRemapped]));
         }
         for tally in tallies {
             let page = last(tally, found);
