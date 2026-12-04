@@ -183,6 +183,7 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 466 | none | The repository's "Sponsorships" setting switched on, and two lines of the public Sponsors profile corrected to what the alpha will do: the owner's answer. A decision of publication, as item 453's. |
 | 467 | none | Pull request 128 merged before its last checks had ended, on the owner's word, and item 430's rule for a file that no build, test or workflow reads. A rule of process, as item 430's. |
 | 469 | none | The public site brought up to date under the name Arnava OS, and three more monthly tiers on the Sponsors page: the owner's words. A decision of publication, as item 453's. |
+| 470 | none | The repository's new address, once the attorney says that the name is fine: the owner's answer. A decision of naming, as item 435's. |
 
 ## Scope changes
 

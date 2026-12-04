@@ -2237,7 +2237,7 @@ The coordinating session put items 431 to 435, with a recommendation each, and y
 | # | Question | Answer |
 |---|---|---|
 | 431, answered | Is the product's chosen name the one you picked on 2026-12-01, subject to a trademark lawyer's check, with ORIGINS dropped because of vivo's registered ORIGINOS marks? The name itself stays out of this repository (item 436). | **Accept** |
-| 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer") |
+| 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer"). *The repository's address moves earlier than the files, since item 470 (2026-12-04)* |
 | 433, answered | Is pull request 99, the ORIGINS run, closed unmerged, with its branch kept and its tool reused? | **Accept** |
 | 434, answered | Is `main` no longer frozen for the rename, so that batch 13 lands now, its pieces without the rename's run? | **Accept** |
 | 435, answered | Is the chosen name written in full with "OS", and alone, in title case, with capitals only where a field or path already uses them? Identifiers would be in lower case with a hyphen or an underscore, and format bytes decided in the rename's contract. | **Accept**. *Items 461 and 462 (2026-12-03) decide the formats' names, extensions and magics; the other bytes that carry the name stay with the contract* |
@@ -2763,3 +2763,20 @@ You gave both to the Founder session. The site, <https://vighnesha-os.github.io/
 - **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs in the operating system.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion") and §79; items 419, 420, 430, 432, 440, 449, 453, 466 and 467. The check was made by the coordinating session, which read your words in the Founder session's record, and the merge, the runs and the tiers on GitHub. No person other than you has reviewed it.
 - **Where it is written:** this sheet, TASKS item 234, `developer-tools/public-index/README.md`, and the list of items without rows in `docs/requirements/README.md`.
+
+### The repository's new address (item 470): your answer, 2026-12-04
+
+You asked the Founder session: "change repository name to arnava like it will effect from https://github.com/vighnesha-os/origins to https://github.com/vighnesha-os/arnava or https://github.com/vighnesha-os/os. Which one is good you think?" It recommended `arnava`, after the attorney's answer and before the alpha is announced, and asked you when.
+
+| # | Question | Answer |
+|---|---|---|
+| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"** |
+
+- **The address** becomes `vighnesha-os/arnava`, and not `vighnesha-os/os`. `os` says nothing about the project and is almost impossible to search for. Its one advantage, that it would survive a "no" on the name, was told to you.
+- **When:** once the attorney says that ARNAVA is fine, and before the developer alpha is announced. If the attorney says no, the name is looked at again and nothing is renamed.
+- **A step of its own,** before the files and identifiers are renamed. That changes the order of item 432 in this one point: the address no longer waits for the files. The rest of item 432 stands.
+- **Why not now:** GitHub forwards a repository's web and git addresses after a rename, and not the address of its site. So each move ends one address of the site for good, and one move is better than two.
+- **Nothing is renamed yet,** and nobody changes the address piecemeal. TASKS item 263 has the steps for the day.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 435, 440, 441, 449 and 469. The check was made by the coordinating session, which read your question and your answer in the Founder session's record. No person other than you has reviewed it.
+- **Where it is written:** this sheet, with a dated note in item 432's row; TASKS items 215 and 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.
