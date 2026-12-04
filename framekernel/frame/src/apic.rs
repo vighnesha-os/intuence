@@ -916,10 +916,12 @@ pub const fn after_run(verdict: TickVerdict, last: bool) -> AfterRun {
 /// The words that both lines of a late run hold ([`LateLine`]), and no other line.
 pub const LATE_WORDS: &str = "late under a hypervisor";
 
-/// The line of a late run ([`TickVerdict::Late`]): the proof's own line where it passes with it, or
-/// that it is measured again. Both hold [`LATE_WORDS`], which `cargo xtask`'s boot tests fail on: where they boot, a kernel that had every interrupt late was refused before TASKS item
-/// 266, and none may pass for it now. A late run's times are within its limit of two seconds, so the line
-/// stays under the console's 160 bytes (the review's T66-R7).
+/// The line of a late run ([`TickVerdict::Late`]): that it is measured again, or the proof's own line
+/// where the last run passes with it. That line says what is known and no more: the rate is right, and
+/// the interrupts came late. Both hold [`LATE_WORDS`], which `cargo xtask`'s boot tests fail on: the
+/// kernel refused a boot whose interrupts all came late before TASKS item 266, and no boot of ours may
+/// pass for this rule. A late run's times are within its limit of two seconds, so the line stays under
+/// the console's 160 bytes (the review's T66-R7).
 #[derive(Clone, Copy, Debug)]
 pub struct LateLine {
     /// The run, from its stamps.
@@ -957,7 +959,7 @@ impl core::fmt::Display for LateLine {
         if self.passes {
             write!(
                 f,
-                "{ticks} interrupts at {hz} Hz in {elapsed} ms, {LATE_WORDS} (median gap {median} us, longest {longest} ms, period {ppm} ppm, run {number} of {of})"
+                "{ticks} interrupts at {hz} Hz in {elapsed} ms, {LATE_WORDS}, rate right (median gap {median} us, longest {longest} ms, period {ppm} ppm)"
             )
         } else {
             write!(
@@ -2237,8 +2239,8 @@ mod tests {
         let run = judge_ticks(0, &runner(elapsed, median, longest), WANTED, PERIOD);
         assert_eq!(
             line(run, 4, true, 1_000_000_000, ppm),
-            "origin-kernel: APIC timer: 50 interrupts at 100 Hz in 980 ms, late under a hypervisor \
-             (median gap 17043 us, longest 50 ms, period 1000798 ppm, run 4 of 4)"
+            "origin-kernel: APIC timer: 50 interrupts at 100 Hz in 980 ms, late under a hypervisor, \
+             rate right (median gap 17043 us, longest 50 ms, period 1000798 ppm)"
         );
         // The widest a late run can be, at any TSC rate: two seconds, and half of the gaps as long as
         // the median.
