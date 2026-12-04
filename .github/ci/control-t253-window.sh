@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# For the branch ci-control/t253 alone: starts the package as a double-click does, with QEMU's window,
+# on the runner's own desktop, and closes that window when the record has its last line. It says how
+# large the screen and the window are. No picture is taken, and nothing leaves the job.
+set -euo pipefail
+
+here=$(cygpath -m "$GITHUB_WORKSPACE")/.github/ci
+
+qemu='/c/Program Files/qemu/qemu-system-x86_64.exe'
+echo "--- this QEMU's windows, and its firmware for x86-64"
+"$qemu" -display help
+ls "/c/Program Files/qemu/share" | grep -i edk2 || true
+
+zip=$(ls "$(cygpath -u "$GITHUB_WORKSPACE")"/target/package/*.zip)
+place=$(cygpath -u "$RUNNER_TEMP")/window
+mkdir "$place"
+cd "$place"
+unzip -q "$zip"
+cd ./*/
+cmd //c start.cmd < /dev/null > ../said.txt 2>&1 &
+start=$!
+
+windows() {
+  powershell -NoProfile -ExecutionPolicy Bypass -File "$here/control-t253-window.ps1"
+}
+
+last=$(sed -n 's/.*findstr.exe" \/l \/c:"\([^"]*\)".*/\1/p' start.cmd | sed -n 1p)
+for second in $(seq 600); do
+  kill -0 $start 2>/dev/null || break
+  if [ "$second" = 20 ]; then windows || true; fi
+  grep -qF "$last" arnava-log.txt 2>/dev/null && break
+  sleep 1
+done
+echo "--- after $second s"
+windows || true
+echo "--- the window is asked to close"
+taskkill //IM qemu-system-x86_64.exe || true
+for _ in $(seq 60); do
+  kill -0 $start 2>/dev/null || break
+  sleep 1
+done
+code=0
+if kill -0 $start 2>/dev/null; then
+  echo "it did not close"
+  taskkill //F //IM qemu-system-x86_64.exe || true
+  code=1
+fi
+wait $start || code=$?
+echo "--- the start file (exit code $code)"
+cat ../said.txt
+echo "--- QEMU"
+cat run/qemu-said.txt || true
+echo "--- the end of the record"
+tail -n 5 arnava-log.txt || true
+grep -q 'started, checked itself and finished' ../said.txt && [ $code = 0 ]

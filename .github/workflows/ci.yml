@@ -69,6 +69,10 @@ jobs:
       - name: Start the package as a tester would
         if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.qemu.outcome == 'success' }}
         run: bash .github/ci/package-test.sh
+      - name: Start the package with its window, as a double-click does, and close the window
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.qemu.outcome == 'success' }}
+        timeout-minutes: 15
+        run: bash .github/ci/control-t253-window.sh
       - name: The job left the checkout as committed
         if: ${{ !cancelled() }}
         run: bash .github/ci/checkout-unchanged.sh
