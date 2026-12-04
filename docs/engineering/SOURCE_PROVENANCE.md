@@ -7854,5 +7854,5 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **Dependencies:** none added.
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`). **Firmware and data:** none.
 - **Test evidence:** host tests of the map rule, the look at a fault, the page's state in every order of the steps that can meet, and the two sets of pages; Kani's harnesses of `mapping.rs`; the boot proof "sealed image"; controls C244-1 to C244-21 (ADR-0013). Gates and figures: TASKS item 244's entry.
-- **Review:** one AI reviewer independent of the author, `docs/engineering/REVIEW_T244_2026-12-04.md`, each finding answered. The answers, in `73c06ace`, have had no reading by another reviewer. **No person has reviewed it.**
+- **Review:** one AI reviewer independent of the author, `docs/engineering/REVIEW_T244_2026-12-04.md`, each finding answered. The answers, in `73c06ace`, and the repair of the boot proof, in `10adea82`, have had no reading by another reviewer. **No person has reviewed it.**
 - **Known limits:** in TASKS item 244's entry.

@@ -1419,7 +1419,9 @@ The gates at the same tip passed at their first run: all 48 kick lines placed ev
 
 **Three were planted twice.** C244-12's first form left a part of the framework's rule standing, and the change was refused with another answer (`invalid_args`): the boot failed, but only because the kernel's rule was out. C244-20 and C244-21 first changed ordinary memory too, and two earlier proofs, "address spaces" and "ipc", failed before the boot came to this one.
 
-**What they do not show.** The order of two touches, an unmap and a new map at the same address is the host model's (`sealedpage.rs`), in every order; a boot has the orders it happened to have. All of them ran on QEMU's software processor.
+**C244-10 ran again** at `d00bedc5` (10:59 UTC the same day), after the part it belongs to was repaired. It failed on the same line, with "faulted, 0 times" where it must be 8, and the boot before it, with nothing planted, passed. The repair was the proof's: on a machine with one processor its program had ended before the kernel's unmap came, so the proof failed there with nothing wrong in the kernel. `boot-matrix` found it at its first machine. TASKS item 244's entry has the rest.
+
+**What they do not show.** The order of two touches, an unmap and a new map at the same address is the host model's (`sealedpage.rs`), in every order; a boot has the orders it happened to have. On one processor the unmap always comes after the comparison. All of them ran on QEMU's software processor.
 
 ## Alternatives
 
