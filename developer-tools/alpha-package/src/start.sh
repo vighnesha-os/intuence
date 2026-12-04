@@ -40,6 +40,9 @@ say ""
 [ -f MANIFEST.txt ] || stop \
     "The package's other files are not here. Unpack the whole ZIP file first, and start this from" \
     "the folder that comes out of it."
+cat MANIFEST.txt >/dev/null 2>&1 || stop \
+    "The files in this folder cannot be read. On a Mac it may be that macOS does not let Terminal read" \
+    "this folder. Move it to your home folder, and start it there."
 if command -v shasum >/dev/null 2>&1; then
     checked=$(shasum -a 256 -c MANIFEST.txt 2>/dev/null)
 elif command -v sha256sum >/dev/null 2>&1; then
@@ -160,6 +163,22 @@ then
         say "Your computer's processor lacks what @NAME@ needs:$missing."
     fi
 fi
+if [ $processor = software ] && [ "${version%%.*}" -lt @X2APIC_SINCE@ ]; then
+    # The other way out, where this computer has KVM and only this start did not use it.
+    set -- "Please get a newer QEMU."
+    if [ "$(uname -sm)" = "Linux x86_64" ] && [ -e /dev/kvm ] && [ -z "${missing:-}" ]; then
+        group=$(ls -l /dev/kvm | awk '{ print $4 }')
+        if [ $software = yes ]; then
+            set -- "Please start this without --software, or get a newer QEMU."
+        elif [ "$group" != root ]; then
+            set -- "Please get a newer QEMU, or use your computer's own processor, through KVM. That is for" \
+                "the members of its group $group: an administrator of this computer can add you to it," \
+                "and you sign in again."
+        fi
+    fi
+    stop "Your QEMU is $version. Its software processor has no x2APIC, which @NAME@ needs. The first" \
+        "one that has it is QEMU @X2APIC_SINCE@.0." "$@"
+fi
 
 # The window that this QEMU has.
 display=none
@@ -174,11 +193,6 @@ if [ $window = yes ]; then
     [ $display != none ] || stop \
         "This QEMU has no window of its own. On Ubuntu, the package qemu-system-gui adds it." \
         "Without a window: sh start.sh --headless"
-    # The machine's screen has 800 rows, and a laptop's may have fewer. The window can be made
-    # smaller, and the picture with it, where this QEMU's own help lists that for this window.
-    display=$display$("$qemu" -help 2>/dev/null | LC_ALL=C awk -v kind="$display" '
-        /^-/ { here = index($0, "-display " kind "[") == 1 }
-        here && /zoom-to-fit=on/ { print ",zoom-to-fit=on"; exit }')
 fi
 
 rm -f run/test-disk.img run/firmware-variables.fd
@@ -211,10 +225,17 @@ fi
 finished() { LC_ALL=C grep -q -F '@LAST_LINE@' @LOG@ 2>/dev/null; }
 if [ $window = yes ]; then
     say "It is running in its own window. To leave, close that window."
+    # It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on it would open
+    # so small that nobody can read it, so the way to another size is the person's. SDL's window has
+    # none that we have seen work.
+    case $display in
+    cocoa) say "Would you like it larger? Choose Zoom To Fit in its View menu, then change its size." ;;
+    gtk) say "Is it larger than your screen? Press Ctrl, Alt and the minus key together." ;;
+    esac
     "$qemu" "$@" 2>run/qemu-said.txt
     status=$?
 else
-    say "It is running without a window, and ends by itself. To leave before, press Ctrl+C."
+    say "It is running without a window, and ends when it has finished. To leave before, press Ctrl+C."
     # A signal that comes before the machine's number is known is acted on once it is, so that none
     # leaves QEMU running.
     stopping=
@@ -262,6 +283,7 @@ if finished; then
     say "The full record is in @LOG@, in this folder."
     exit 0
 fi
-say "" "It ended before @NAME@ had finished. If it was not you who closed it, please keep" \
-    "@LOG@: it says how far it came."
+say "" "It ended before @NAME@ had finished." \
+    "Did it end by itself, or had its page given way to small technical lines? Then please keep" \
+    "@LOG@, which says how far it came, and try again: each start is a new one."
 [ $window = yes ] || exit 1

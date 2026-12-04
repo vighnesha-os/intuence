@@ -2,12 +2,11 @@
 //! (TASKS item 255). The first one shares the serial port's way out, so it can only be asked once the kernel
 //! has nothing more to say.
 
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use std::{env, fs, process, thread};
 
-use crate::{Result, dump_screen, qemu_path_arg, screen};
+use crate::{Result, dump_screen, qemu_path_arg, screen, system};
 
 /// How long [`SecondMonitor::look`] waits for the screen to show what it must.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -38,7 +37,7 @@ impl SecondMonitor {
     ) -> Result<screen::Image> {
         let deadline = Instant::now() + PATIENCE;
         loop {
-            let mut socket = UnixStream::connect(&self.0)
+            let mut socket = system::connect(&self.0)
                 .map_err(|e| format!("cannot reach QEMU's second monitor: {e}"))?;
             let image = dump_screen(&mut socket, path, false)?;
             if seen(&image).is_ok() || Instant::now() > deadline {

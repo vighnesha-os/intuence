@@ -4,8 +4,10 @@
 # The package itself goes nowhere: nothing here uploads or keeps it.
 set -euo pipefail
 
-qemu-system-x86_64 --version | sed -n 1p | tee -a "$GITHUB_STEP_SUMMARY"
-said="$RUNNER_TEMP/package-test.txt"
+# The installer for Windows puts QEMU in no PATH, and the start file knows its folder.
+qemu=$(command -v qemu-system-x86_64 || echo '/c/Program Files/qemu/qemu-system-x86_64.exe')
+"$qemu" --version | sed -n 1p | tee -a "$GITHUB_STEP_SUMMARY"
+said=$RUNNER_TEMP/package-test.txt
 cargo --locked xtask package-test | tee "$said"
 sum=$(sed -n 's/^xtask: package: SHA-256 \([0-9a-f]\{64\}\)$/\1/p' "$said")
 if [ -z "$sum" ]; then

@@ -12,20 +12,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use alpha_package::contents::{self, Parts};
-use alpha_package::launcher::{TESTED, Texts};
+use alpha_package::launcher::{PROCESSOR_NEEDS, TESTED, Texts};
 use alpha_package::manifest::{self, Identity};
 use alpha_package::zip::Entry;
 
 const LAST_LINE: &str = "kernel: the end";
 const RESULT: &str = "kernel: result: ";
-/// A QEMU's help on its windows: the second one alone can scale its picture.
-const HELP: &str = "-display sdl[,gl=on|core|es|off][,show-cursor=on|off]
-            [,window-close=on|off]
--display gtk[,full-screen=on|off][,gl=on|off]
-            [,show-menubar=on|off][,zoom-to-fit=on|off]
--display cocoa[,full-grab=on|off]
-              [,show-cursor=on|off][,full-screen=on|off]
--name string1[,process=string2]";
 
 /// What the program in QEMU's place does when it is told to start a machine.
 const FINISHES: &str = "printf 'a: first\\r\\nkernel: result: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: the end\\r\\n' >arnava-log.txt; exec sleep 60";
@@ -128,7 +120,7 @@ impl Tester {
     /// A QEMU that writes each word it is given on a line of `given`, and then does `starts`.
     fn has_qemu(&self, starts: &str, displays: &str) {
         let script = format!(
-            "#!/bin/sh\ncase $1:${{2:-}} in\n--version:*) echo 'QEMU emulator version 8.2.2 (Debian 1:8.2.2)'; exit ;;\n-display:help) echo 'Available display backend types:'; echo '{displays}'; exit ;;\n-help:*) printf '%s\\n' '{HELP}'; exit ;;\nesac\nfor word in \"$@\"; do printf '%s\\n' \"$word\"; done >'{}'\n{starts}\n",
+            "#!/bin/sh\ncase $1:${{2:-}} in\n--version:*) echo 'QEMU emulator version 9.0.4 (Debian 1:9.0.4)'; exit ;;\n-display:help) echo 'Available display backend types:'; echo '{displays}'; exit ;;\nesac\nfor word in \"$@\"; do printf '%s\\n' \"$word\"; done >'{}'\n{starts}\n",
             self.root.join("given").display()
         );
         write(&self.qemu(), script.as_bytes(), 0o755);
@@ -283,7 +275,7 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
         ended.said_all(&[
             "The System 1.2.3, build 0, a development snapshot\n",
             "  * Never use it for $(real) data.\n",
-            &format!("QEMU: 8.2.2. The System was tested with {TESTED}.\n"),
+            &format!("QEMU: 9.0.4. The System was tested with {TESTED}.\n"),
             "software processor, which is much slower",
             "\n  8 of 9 checks passed; failed: speculation controls\n  That check always fails",
         ]);
@@ -312,10 +304,12 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
 
 #[test]
 fn a_start_with_a_window_takes_the_one_qemu_has() {
-    for (displays, window) in [
-        ("none\ncurses\ncocoa\ndbus", "cocoa"),
-        ("none\ngtk\nsdl\negl-headless", "gtk,zoom-to-fit=on"),
-        ("sdl\nnone", "sdl"),
+    let larger = "Zoom To Fit in its View menu";
+    let smaller = "Press Ctrl, Alt and the minus key together.";
+    for (displays, window, says) in [
+        ("none\ncurses\ncocoa\ndbus", "cocoa", larger),
+        ("none\ngtk\nsdl\negl-headless", "gtk", smaller),
+        ("sdl\nnone", "sdl", ""),
     ] {
         let tester = Tester::new("window", "/bin/sh");
         tester.has_qemu(&FINISHES.replace("; exec sleep 60", ""), displays);
@@ -326,6 +320,8 @@ fn a_start_with_a_window_takes_the_one_qemu_has() {
             "checked itself and finished",
         ]);
         assert_eq!(value(&tester.given(), "-display", ""), window);
+        let told = [larger, smaller].map(|words| ended.said.contains(words));
+        assert_eq!(told, [says == larger, says == smaller], "{}", ended.said);
     }
     let tester = Tester::new("no-window", "/bin/sh");
     tester.has_qemu(FINISHES, "none\ngtk-of-another-kind\ncurses");
@@ -399,6 +395,57 @@ fn what_is_missing_is_named() {
     });
 }
 
+/// QEMU 8.2.2, which Ubuntu 24.04 has, can start the system through KVM alone.
+#[test]
+fn an_older_qemu_is_not_started_with_its_software_processor() {
+    in_each_shell("older", |tester| {
+        let qemu = fs::read_to_string(tester.qemu()).expect("the stand-in for QEMU");
+        write(
+            &tester.qemu(),
+            qemu.replace("9.0.4", "8.2.2").as_bytes(),
+            0o755,
+        );
+        let always = ["Your QEMU is 8.2.2.", "no x2APIC", "QEMU 9.0."];
+        let refused = |options: &[&str], words: &[&str]| {
+            let ended = tester.starts(options);
+            ended.refused(&always);
+            ended.said_all(words);
+            assert_eq!(tester.given(), [""; 0]);
+        };
+        // Whatever this host is: a PC with Linux, whose KVM and processor are two files here.
+        let kvm = tester.root.join("kvm");
+        let processor = tester.root.join("cpuinfo");
+        let uname = tester.qemu().with_file_name("uname");
+        write(&uname, b"#!/bin/sh\necho 'Linux x86_64'\n", 0o755);
+        tester.script_says("/dev/kvm", kvm.to_str().expect("UTF-8"));
+        tester.script_says("/proc/cpuinfo", processor.to_str().expect("UTF-8"));
+        let has = |flags: &str| {
+            let text = format!("processor\t: 0\nflags\t\t: vme {flags} ht\n");
+            write(&processor, text.as_bytes(), 0o644);
+        };
+        let flags = PROCESSOR_NEEDS.map(|(_, linux)| linux).join(" ");
+
+        has(&flags);
+        refused(&["--headless"], &["\nPlease get a newer QEMU.\n"]);
+        write(&kvm, b"", 0o000);
+        refused(&["--headless"], &["through KVM", "an administrator"]);
+        write(&kvm, b"", 0o600);
+        let without = ["start this without --software"];
+        refused(&["--headless", "--software"], &without);
+        has(&flags.replace(" avx2 ", " "));
+        let lacks = ["needs: avx2.", "\nPlease get a newer QEMU.\n"];
+        refused(&["--headless"], &lacks);
+
+        has(&flags);
+        let ended = tester.starts(&["--headless"]);
+        assert_eq!(ended.status, Some(0), "{}", ended.said);
+        ended.said_all(&["own, through KVM.", "checked itself and finished"]);
+        let given = tester.given();
+        let machine = value(&given, "-machine", "");
+        assert!(machine.contains(",accel=kvm,"), "{machine}");
+    });
+}
+
 #[test]
 fn an_administrator_is_refused() {
     in_each_shell("root", |tester| {
@@ -407,6 +454,19 @@ fn an_administrator_is_refused() {
         tester.starts(&["--headless"]).refused(&["without sudo"]);
         assert!(!tester.folder().join("run").exists());
         assert_eq!(tester.given(), [""; 0]);
+    });
+}
+
+/// As on a Mac whose owner did not let Terminal read the folder: the files are there.
+#[test]
+fn files_that_cannot_be_read_are_not_called_damaged() {
+    in_each_shell("unread", |tester| {
+        let manifest = tester.folder().join(manifest::NAME);
+        let mode = fs::Permissions::from_mode(0o000);
+        fs::set_permissions(manifest, mode).expect("its mode");
+        let ended = tester.starts(&["--headless"]);
+        ended.refused(&["cannot be read", "to your home folder"]);
+        assert!(!ended.said.contains("damaged"), "{}", ended.said);
     });
 }
 
@@ -486,7 +546,7 @@ fn the_firmware_is_the_one_that_qemus_lists_put_first() {
 #[test]
 fn a_qemu_that_fails_is_told_of_with_the_versions_tested() {
     in_each_shell("fails", |tester| {
-        let tested = format!("tested with QEMU {TESTED}. Yours is 8.2.2.");
+        let tested = format!("tested with QEMU {TESTED}. Yours is 9.0.4.");
         for options in [&["--headless"][..], &[]] {
             tester.has_qemu("echo 'qemu: no such property' >&2; exit 1", "gtk");
             let ended = tester.starts(options);
@@ -515,7 +575,11 @@ fn a_start_that_ended_early_is_not_called_finished() {
         for (options, status) in [(&["--headless"][..], 1), (&[], 0)] {
             let ended = tester.starts(options);
             assert_eq!(ended.status, Some(status), "{}", ended.said);
-            ended.said_all(&["It ended before The System had finished"]);
+            ended.said_all(&[
+                "It ended before The System had finished",
+                "small technical lines",
+                "each start is a new one",
+            ]);
             assert!(!ended.said.contains("checked itself"), "{}", ended.said);
         }
     });

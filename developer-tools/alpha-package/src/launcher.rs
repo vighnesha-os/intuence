@@ -1,5 +1,5 @@
 //! The files a person starts the package with, and the one they read first: `start.sh`,
-//! `start.command` and `START-HERE.txt` (TASKS item 253, P3).
+//! `start.command`, `start.cmd` and `START-HERE.txt` (TASKS item 253, P3 and P4).
 //!
 //! The scripts are templates beside this file, filled in from [`machine`], from [`Texts`] and from
 //! the lists here, so that the machine they make and the one the boot tests know are one.
@@ -17,6 +17,20 @@ pub const TESTED: &str = "11.1.3";
 /// Where else than in the person's `PATH` QEMU is looked for: Homebrew's two folders, and
 /// MacPorts'. A window opened by a double-click may know none of them.
 const QEMU_FOLDERS: &str = "/opt/homebrew/bin /usr/local/bin /opt/local/bin";
+
+/// The first QEMU whose software processor has x2APIC, which the kernel needs: its first number.
+/// (QEMU's commit `774204cf9874`, which is in 9.0.0 and not in 8.2; the research ledger of
+/// 2026-12-03 on the package's formats.)
+pub const X2APIC_SINCE: u32 = 9;
+
+/// The same on Windows: the folder of the installer that QEMU's download page leads to, which puts
+/// nothing in the `PATH`.
+const WINDOWS_QEMU_FOLDER: &str = r"%ProgramFiles%\qemu";
+
+/// The UEFI firmware that comes with QEMU itself: its code for x86-64 without Secure Boot, and the
+/// variables to copy. On Windows, where nobody else gives a QEMU its firmware, it is looked for by
+/// these names.
+const QEMUS_FIRMWARE: [&str; 2] = ["edk2-x86_64-code.fd", "edk2-i386-vars.fd"];
 
 /// What the kernel refuses to start without (`framekernel::features`, x86-64-v3), by the kernel's
 /// name for it and the name Linux has for it in `/proc/cpuinfo`.
@@ -67,8 +81,15 @@ pub fn write(texts: &Texts) -> Vec<Entry> {
         bytes: fill(text, texts).into_bytes(),
         executable,
     };
+    // `cmd.exe` loses its place in a file whose lines end as elsewhere.
+    let for_windows = fill(include_str!("start.cmd"), texts).replace('\n', "\r\n");
     vec![
         file("START-HERE.txt", false, include_str!("START-HERE.txt")),
+        Entry {
+            name: "start.cmd".into(),
+            bytes: for_windows.into_bytes(),
+            executable: false,
+        },
         file("start.command", true, include_str!("start.command")),
         file("start.sh", true, include_str!("start.sh")),
     ]
@@ -89,6 +110,7 @@ fn fill(template: &str, texts: &Texts) -> String {
         ("@VERSION@", texts.version.clone()),
         ("@LIMITS@", limits.trim_end().into()),
         ("@TESTED@", TESTED.into()),
+        ("@X2APIC_SINCE@", X2APIC_SINCE.to_string()),
         ("@FOLDERS@", QEMU_FOLDERS.into()),
         ("@FLAGS@", flags),
         ("@LOG@", LOG.into()),
@@ -101,6 +123,23 @@ fn fill(template: &str, texts: &Texts) -> String {
             "@MACHINE@",
             shell(&machine::rest(&texts.name), "    ") + " \\",
         ),
+        ("@CMD_FOLDER@", WINDOWS_QEMU_FOLDER.into()),
+        ("@CMD_LIMITS@", batch_echo(&limits)),
+        (
+            "@CMD_MACHINE@",
+            batch(
+                &[
+                    machine::processor(Processor::Software),
+                    machine::rest(&texts.name),
+                ]
+                .concat(),
+            ),
+        ),
+        ("@CODE@", QEMUS_FIRMWARE[0].into()),
+        ("@VARIABLES@", QEMUS_FIRMWARE[1].into()),
+        ("@OWN_VARIABLES@", FIRMWARE_VARIABLES.into()),
+        ("@TEST_DISK@", TEST_DISK.into()),
+        ("@VERDICT_LENGTH@", texts.verdict.len().to_string()),
     ];
     values
         .iter()
@@ -129,9 +168,23 @@ fn item(text: &str) -> String {
 /// `arguments` as a POSIX shell's words, an option and its value on a line, each line after
 /// `indent` and with a backslash between them.
 fn shell(arguments: &[Argument], indent: &str) -> String {
+    options(arguments, indent, word).join(" \\\n")
+}
+
+/// `arguments` as the value of one `set` of `cmd.exe`'s, which goes on after a caret.
+fn batch(arguments: &[Argument]) -> String {
+    options(arguments, " ", batch_word).join(" ^\n")
+}
+
+/// `arguments` as `written`, an option and its value on a line, each line after `indent`.
+fn options(
+    arguments: &[Argument],
+    indent: &str,
+    written: impl Fn(&Argument) -> String,
+) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for argument in arguments {
-        let word = word(argument);
+        let word = written(argument);
         match lines.last_mut() {
             // A value belongs to the option before it.
             Some(line) if !word.starts_with('-') => {
@@ -141,7 +194,7 @@ fn shell(arguments: &[Argument], indent: &str) -> String {
             _ => lines.push(format!("{indent}{word}")),
         }
     }
-    lines.join(" \\\n")
+    lines
 }
 
 /// One argument as a POSIX shell's word. The firmware's code is in the script's variable `code`,
@@ -171,11 +224,56 @@ fn below(place: Place) -> String {
 
 /// `text` as one word of a POSIX shell.
 fn quoted(text: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "-_.,:=/".contains(c);
-    if !text.is_empty() && text.chars().all(plain) {
+    if plain(text) {
         return text.into();
     }
     format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+/// Whether a shell and `cmd.exe` both take `text` for a word that means itself.
+fn plain(text: &str) -> bool {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_.,:=/".contains(c);
+    !text.is_empty() && text.chars().all(plain)
+}
+
+/// One argument as `cmd.exe` hands it on and a Windows program reads it. The firmware's code is in
+/// the script's variable `code`. A host test keeps what quotation marks do not hold out of the
+/// machine's own words.
+fn batch_word(argument: &Argument) -> String {
+    let text = match argument {
+        Argument::Text(text) => text.clone(),
+        Argument::Path {
+            before,
+            place: Place::FirmwareCode,
+        } => format!("{before}%code%"),
+        Argument::Path { before, place } => path_value(before, &below(*place)),
+    };
+    if plain(&text) {
+        return text;
+    }
+    format!("\"{text}\"")
+}
+
+/// `text` as lines of `echo`: a character that `cmd.exe` would act on has a caret before it.
+fn batch_echo(text: &str) -> String {
+    let lines: Vec<String> = text
+        .trim_end()
+        .lines()
+        .map(|line| {
+            let mut echo = String::from("echo(");
+            for c in line.chars() {
+                if "^&|<>\"".contains(c) {
+                    echo.push('^');
+                }
+                echo.push(c);
+                if c == '%' {
+                    echo.push(c);
+                }
+            }
+            echo
+        })
+        .collect();
+    lines.join("\n")
 }
 
 #[cfg(test)]
@@ -207,7 +305,8 @@ mod tests {
             });
             assert_eq!(left, None, "{}", file.name);
             assert!(text.is_ascii() && text.ends_with('\n'), "{}", file.name);
-            assert_eq!(file.executable, file.name.starts_with("start."));
+            let runs = ["start.command", "start.sh"].contains(&file.name.as_str());
+            assert_eq!(file.executable, runs, "{}", file.name);
         }
     }
 
@@ -217,6 +316,15 @@ mod tests {
         let wide = text.lines().find(|line| line.len() > 80);
         assert_eq!(wide, None);
         assert!(text.contains("\n  * Never use it.\n  * Do not.\n\n"));
+    }
+
+    #[test]
+    fn the_qemu_named_for_windows_is_the_one_that_ci_installs() {
+        let script = include_str!("../../../.github/ci/install-qemu-windows.sh");
+        let name = script.lines().find_map(|line| line.strip_prefix("name="));
+        let named = format!("{}, in the folder 2026. ", name.unwrap());
+        assert!(text("START-HERE.txt").contains(&named), "{named}");
+        assert!(script.contains("/w64/2026/$name"));
     }
 
     #[test]
@@ -275,6 +383,103 @@ set -- "$@" \
     -serial file:arnava-log.txt
 "#;
         assert!(script.contains(expected), "{script}");
+    }
+
+    /// The same machine as above on QEMU's software processor, for `cmd.exe`.
+    #[test]
+    fn the_windows_file_gives_qemu_the_same_machine() {
+        let script = text("start.cmd").replace("\r\n", "\n");
+        let expected = r#"
+set machine=^
+ -machine q35,i8042=off ^
+ -cpu max ^
+ -nodefaults ^
+ -no-user-config ^
+ -no-reboot ^
+ -name "The System" ^
+ -m 512M ^
+ -smp 2 ^
+ -object memory-backend-ram,id=onuma0,size=256M ^
+ -object memory-backend-ram,id=onuma1,size=256M ^
+ -numa node,nodeid=0,memdev=onuma0 ^
+ -numa node,nodeid=1,memdev=onuma1 ^
+ -numa dist,src=0,dst=1,val=21 ^
+ -drive "if=pflash,format=raw,readonly=on,file=%code%" ^
+ -drive if=pflash,format=raw,file=run/firmware-variables.fd ^
+ -device intel-iommu,intremap=on,eim=on ^
+ -drive if=none,id=nvme0,format=raw,file=run/test-disk.img ^
+ -device nvme,serial=ORIGIN0001,drive=nvme0 ^
+ -netdev user,id=net0,restrict=on,tftp=net ^
+ -device virtio-net-pci,netdev=net0,mac=52:54:00:aa:bb:cc,disable-legacy=on,iommu_platform=on ^
+ -drive if=none,id=boot,format=raw,readonly=on,file=fat:boot ^
+ -device virtio-blk-pci,drive=boot,disable-legacy=on,bootindex=0 ^
+ -vga std
+
+"#;
+        assert!(script.contains(expected), "{script}");
+        // Quotation marks do not keep these from `cmd.exe`, and it must find none but the script's.
+        for argument in machine::rest(&texts().name) {
+            let word = batch_word(&argument).replace("%code%", "");
+            assert!(!word.contains(['%', '^', '!']), "{word}");
+            assert!(word.matches('"').count().is_multiple_of(2), "{word}");
+        }
+    }
+
+    /// No host of these tests has `cmd.exe`, so this reads what CI's Windows job runs.
+    #[test]
+    fn the_windows_file_is_whole() {
+        let script = text("start.cmd");
+        assert_eq!(script.matches('\n').count(), script.matches("\r\n").count());
+        let lines: Vec<&str> = script.lines().map(str::trim).collect();
+        let labels: Vec<&str> = lines
+            .iter()
+            .filter_map(|line| line.strip_prefix(':'))
+            .collect();
+        let mut used = Vec::new();
+        for line in lines.iter().filter(|line| !line.starts_with("rem ")) {
+            for before in ["goto ", "call :"] {
+                for (at, _) in line.match_indices(before) {
+                    let name = line[at + before.len()..].split([' ', ')']).next();
+                    used.push(name.expect("a label"));
+                }
+            }
+            // The system's programs, by their own place: the folder of the script is searched first.
+            for name in ["certutil", "findstr", "attrib", "ping", "fltmc"] {
+                for (at, _) in line.match_indices(&format!("{name}.exe")) {
+                    assert!(line[..at].ends_with(r"%system%\"), "{line}");
+                }
+                assert!(!line.contains(&format!("{name} ")), "{line}");
+            }
+            // `cmd.exe` reads a command of `for` twice and counts its quotation marks each time. Both
+            // counts agree only if the outer two have a caret.
+            if let Some((_, command)) = line.split_once(" in ('") {
+                let command = command.split_once("') do ").expect("its end").0;
+                assert!(
+                    command.starts_with("^\"\"%") && command.ends_with("^\""),
+                    "{line}"
+                );
+            }
+            // An expansion ends on its line, and so does a quotation.
+            assert!(line.matches('"').count().is_multiple_of(2), "{line}");
+        }
+        for label in &labels {
+            assert!(used.contains(label), "{label} is never used");
+        }
+        for label in used {
+            assert!(labels.contains(&label), "there is no {label}");
+        }
+        // `cmd.exe` closes a block at the first `)`, whatever a person is told in it. `echo(` opens
+        // none: it is an empty line.
+        let depth = lines.iter().filter(|line| line.ends_with(" (")).count();
+        assert_eq!(depth, 1, "one block, around the start");
+    }
+
+    #[test]
+    fn a_line_means_itself_to_cmd() {
+        assert_eq!(
+            batch_echo("  * 5% < \"a\" & b\n    (c)\n"),
+            "echo(  * 5%% ^< ^\"a^\" ^& b\necho(    (c)"
+        );
     }
 
     #[test]

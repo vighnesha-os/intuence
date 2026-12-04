@@ -24,14 +24,14 @@
 //! **It shows no window.** A person does that, and the package's own look at the screen is
 //! `boot-alpha`'s.
 
-use std::fs::{self, File};
-use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::fs::{self, File, OpenOptions};
+use std::path::PathBuf;
+use std::process::{ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use alpha_package::contents::{LOG, LOG_BEFORE, RUN_FOLDER};
-use alpha_package::launcher::TESTED;
+use alpha_package::launcher::{TESTED, X2APIC_SINCE};
 use alpha_package::manifest;
 use alpha_package::zip::Entry;
 
@@ -40,7 +40,7 @@ use crate::settings::Settings;
 use crate::{
     Accel, BOOT_VERDICT, Completed, HALT_LINE, RTC_BASE_MARKER, Result, Scenario, alpha,
     check_kernel_log, disk, package, read_file, serial, serial_line, stack_window_lines,
-    swap_marker, target_dir, turns, verdict_failed_beyond, verdict_so_far,
+    swap_marker, system, target_dir, turns, verdict_failed_beyond, verdict_so_far,
 };
 
 /// Where the package is unpacked: a name with what a careless script stumbles over.
@@ -64,6 +64,9 @@ const QEMU_LACKS: &str = "speculation controls";
 /// The looks at a start's network ports there must be at least, with QEMU running.
 const LOOKS: usize = 3;
 
+/// How long what is left of a start may have its file open after that start was ended by force.
+const FREE_WITHIN: Duration = Duration::from_secs(10);
+
 /// `cargo xtask package-test`.
 pub(crate) fn run(settings: &Settings) -> Result {
     settings.refuse_machine("package-test")?;
@@ -73,7 +76,7 @@ pub(crate) fn run(settings: &Settings) -> Result {
         fs::remove_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
     }
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
-    unpack(&package.path, &work)?;
+    system::unpack(&package.path, &work)?;
     let tester = Tester {
         folder: work.join(&package.name),
         said: work.join("said.txt"),
@@ -82,20 +85,6 @@ pub(crate) fn run(settings: &Settings) -> Result {
     };
     tester.unchanged(&[])?;
     tester.run().map_err(|e| format!("package-test: {e}"))
-}
-
-/// Unpacks `zip` into `folder` with the system's own tool.
-fn unpack(zip: &Path, folder: &Path) -> Result {
-    let mut command = if cfg!(target_os = "macos") {
-        let mut ditto = Command::new("ditto");
-        ditto.args(["-x", "-k"]).arg(zip).arg(folder);
-        ditto
-    } else {
-        let mut unzip = Command::new("unzip");
-        unzip.arg("-q").arg(zip).arg("-d").arg(folder);
-        unzip
-    };
-    crate::run_step(&mut command)
 }
 
 /// The package as a tester has it, and what they do with it.
@@ -120,8 +109,9 @@ impl Tester<'_> {
             if first.version == TESTED {
                 last = self.finishes(&["--software"])?.log;
                 self.unchanged(&[LOG, LOG_BEFORE])?;
+            } else if too_old(&first.version) {
+                self.refuses_an_old_software_processor(&first.version)?;
             } else {
-                // Older ones have no x2APIC there, which the kernel needs.
                 println!(
                     "xtask: package-test: not run: QEMU {} with its software processor",
                     first.version
@@ -132,7 +122,7 @@ impl Tester<'_> {
         self.unchanged(&[LOG, LOG_BEFORE])?;
         self.refuses_a_changed_file()?;
         println!(
-            "xtask: package-test passed: the package was unpacked and started by its own start file, with QEMU {}; it finished with the kernel's result; no network port was open on this computer; its files are as they were; a second start beside the first was refused, a signal left no QEMU behind, and a changed kernel was refused twice, by the start file and by the loader",
+            "xtask: package-test passed: the package was unpacked and started by its own start file, with QEMU {}; it finished with the kernel's result; no network port was open on this computer; its files are as they were; a second start beside the first was refused, and a changed kernel was refused twice, by the start file and by the loader",
             first.version
         );
         Ok(())
@@ -146,18 +136,7 @@ impl Tester<'_> {
         let errors = words
             .try_clone()
             .map_err(|e| format!("the start's words: {e}"))?;
-        // What START-HERE.txt tells a person to do. A double-click starts elsewhere than in the
-        // package's folder.
-        let (mut command, shown) = if cfg!(target_os = "macos") {
-            (
-                Command::new(self.folder.join("start.command")),
-                "start.command",
-            )
-        } else {
-            let mut sh = Command::new("sh");
-            sh.arg("start.sh").current_dir(&self.folder);
-            (sh, "sh start.sh")
-        };
+        let (mut command, shown) = system::opened(&self.folder);
         let child = command
             .arg("--headless")
             .args(options)
@@ -357,9 +336,9 @@ impl Tester<'_> {
                 "{LOG_BEFORE} is not the record of the start before"
             ));
         }
-        let second = Command::new("sh")
-            .args(["start.sh", "--headless"])
-            .current_dir(&self.folder)
+        let (mut second, _) = system::typed(&self.folder);
+        let second = second
+            .arg("--headless")
             .stdin(Stdio::null())
             .output()
             .map_err(|e| format!("cannot start the package again: {e}"))?;
@@ -373,12 +352,40 @@ impl Tester<'_> {
         if start.ended()?.is_some() || !start.look()? {
             return Err("the second start ended the first".into());
         }
-        start.stop()?;
+        if !start.stop()? {
+            println!(
+                "xtask: package-test: a second start beside a running one was refused; not run: ending a start, since this system sends a start file no signal"
+            );
+            return Ok(());
+        }
         if !start.words().contains("\nStopped.\n") {
             return Err("the start file did not say that it was stopped".into());
         }
         println!(
             "xtask: package-test: a second start beside a running one was refused, and a signal ended both the start file and QEMU"
+        );
+        Ok(())
+    }
+
+    /// With `version`, whose software processor the kernel cannot use, the start file says so and
+    /// starts nothing.
+    fn refuses_an_old_software_processor(&self, version: &str) -> Result {
+        let (mut start, shown) = system::typed(&self.folder);
+        let output = start
+            .args(["--headless", "--software"])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| format!("cannot run {shown}: {e}"))?;
+        let said = String::from_utf8_lossy(&output.stdout);
+        if output.status.code() != Some(1) || !said.contains("no x2APIC") || chosen(&said).is_some()
+        {
+            return Err(format!(
+                "QEMU {version}'s software processor was not refused: {}: {said}",
+                output.status
+            ));
+        }
+        println!(
+            "xtask: package-test: QEMU {version}'s software processor was refused, and the start file said why"
         );
         Ok(())
     }
@@ -415,9 +422,9 @@ impl Tester<'_> {
         let refused = start
             .says("origin-boot: kernel rejected")
             .and_then(|()| start.stop())
-            .and_then(|()| {
+            .and_then(|_| {
                 let judged = self.judge(&start)?.and_then(|(_, verdict)| verdict);
-                if start.words().contains("finished") || !matches!(judged, Some(Err(_))) {
+                if start.words().contains("Its result:") || !matches!(judged, Some(Err(_))) {
                     return Err("a start whose kernel the loader refused counted as one".into());
                 }
                 Ok(())
@@ -450,7 +457,7 @@ impl Tester<'_> {
             if read_file(&path)? != file.bytes {
                 return Err(format!("package-test: {} has changed", file.name));
             }
-            if executable(&path)? != file.executable {
+            if system::executable(&path)?.is_some_and(|may| may != file.executable) {
                 return Err(format!(
                     "package-test: {} {} be executable",
                     file.name,
@@ -460,13 +467,6 @@ impl Tester<'_> {
         }
         Ok(())
     }
-}
-
-/// Whether everyone may run the file.
-fn executable(path: &Path) -> Result<bool> {
-    use std::os::unix::fs::PermissionsExt as _;
-    let found = fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(found.permissions().mode() & 0o111 == 0o111)
 }
 
 /// A start of the package that was made.
@@ -489,7 +489,10 @@ struct Start {
 impl Start {
     /// What the start file has said.
     fn words(&self) -> String {
-        fs::read(&self.said).map_or_else(|_| String::new(), |b| String::from_utf8_lossy(&b).into())
+        fs::read(&self.said).map_or_else(
+            |_| String::new(),
+            |bytes| String::from_utf8_lossy(&bytes).replace("\r\n", "\n"),
+        )
     }
 
     /// The record, once this start has begun it.
@@ -549,16 +552,41 @@ impl Start {
         Ok(())
     }
 
-    /// Ends it as a person does with `kill`, and waits for that. Its QEMU must have ended with it.
-    fn stop(&mut self) -> Result {
+    /// Ends it and waits for that: as a person does with `kill`, and then its QEMU must have ended
+    /// with it, or with all beneath it where the system has no such signal. Whether it was asked,
+    /// and so ended itself.
+    fn stop(&mut self) -> Result<bool> {
         self.look()?;
-        crate::run_step(Command::new("kill").arg("-TERM").arg(self.pid.to_string()))?;
+        if !system::end(self.pid)? {
+            let running = self.running.take().ok_or("it has ended by itself")?;
+            process_tree::stop(&mut running.release())?;
+            return self.frees_the_folder().map(|()| false);
+        }
         let status = self.ends()?;
         self.left_nothing("a signal ended it")?;
         match status.code() {
-            Some(130) => Ok(()),
+            Some(130) => Ok(true),
             _ => Err("the start file did not end as one that was stopped".into()),
         }
+    }
+
+    /// Waits until nothing has this start's file open, which the next start from the folder asks
+    /// too. A program that the start file began while the tree beneath it was being listed is not
+    /// ended with that tree, and the one it uses to count a second lives that long.
+    fn frees_the_folder(&self) -> Result {
+        let path = self.record.with_file_name(RUN_FOLDER).join("process");
+        let ended = Instant::now();
+        while let Err(e) = OpenOptions::new().write(true).open(&path) {
+            if ended.elapsed() > FREE_WITHIN {
+                return Err(format!(
+                    "{} cannot be opened {} s after the start was ended: {e}",
+                    path.display(),
+                    FREE_WITHIN.as_secs()
+                ));
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        Ok(())
     }
 
     /// Fails if a QEMU that was seen beneath it still runs, now that the start file has ended. That
@@ -567,13 +595,13 @@ impl Start {
         let seen = std::mem::take(&mut self.qemus);
         let pids: Vec<u32> = seen.iter().map(|(pid, _)| *pid).collect();
         // By its command line too, since a number may be another process's by now.
-        let mut left = commands(&pids)?;
+        let mut left = system::commands(&pids)?;
         left.retain(|one| seen.contains(one));
         let Some((_, command)) = left.first() else {
             return Ok(());
         };
         let pids: Vec<u32> = left.iter().map(|(pid, _)| *pid).collect();
-        process_tree::signal("KILL", &pids)?;
+        system::signal("KILL", &pids)?;
         Err(format!(
             "{how}, and the start file left this running, which was then killed: {command}"
         ))
@@ -583,7 +611,7 @@ impl Start {
     /// open.
     fn look(&mut self) -> Result<bool> {
         let mut pids = process_tree::beneath(self.pid)?;
-        let found = commands(&pids)?;
+        let found = system::commands(&pids)?;
         let mut qemu = false;
         for one in found.into_iter().filter(|(_, command)| is_qemu(command)) {
             qemu = true;
@@ -592,7 +620,7 @@ impl Start {
             }
         }
         pids.push(self.pid);
-        let open = open_ports(&pids)?;
+        let open = system::open_ports(&pids)?;
         if open.is_empty() {
             return Ok(qemu);
         }
@@ -646,6 +674,12 @@ fn chosen(words: &str) -> Option<Chosen> {
     })
 }
 
+/// Whether the kernel cannot use the software processor of this QEMU.
+fn too_old(version: &str) -> bool {
+    let first = version.split('.').next().and_then(|n| n.parse().ok());
+    first.is_some_and(|first: u32| first < X2APIC_SINCE)
+}
+
 /// The first line of `text` that begins so.
 fn line<'a>(text: &'a str, begins: &str) -> Option<&'a str> {
     text.lines().find(|line| line.starts_with(begins))
@@ -682,85 +716,8 @@ fn right_time(log: &str, since: u64, until: u64) -> Result {
     ))
 }
 
-/// Those of `pids` that are still there, each with its command line.
-fn commands(pids: &[u32]) -> Result<Vec<(u32, String)>> {
-    if pids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let output = Command::new("ps")
-        .args(["-o", "pid=", "-o", "args=", "-p", &joined(pids)])
-        .output()
-        .map_err(|e| format!("cannot run `ps`: {e}"))?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    let one = |line: &str| {
-        let (pid, command) = line.trim_start().split_once(' ')?;
-        Some((pid.parse().ok()?, command.trim_start().into()))
-    };
-    Ok(text.lines().filter_map(one).collect())
-}
-
 fn is_qemu(command: &str) -> bool {
     command.contains("qemu-system-x86_64")
-}
-
-fn joined(pids: &[u32]) -> String {
-    let pids: Vec<String> = pids.iter().map(u32::to_string).collect();
-    pids.join(",")
-}
-
-/// The internet sockets that `pids` have open on this computer, by the system's own list.
-fn open_ports(pids: &[u32]) -> Result<Vec<String>> {
-    if cfg!(target_os = "linux") {
-        return linux_ports(pids);
-    }
-    let output = Command::new("lsof")
-        .args(["-nP", "-a", "-i", "-p", &joined(pids)])
-        .output()
-        .map_err(|e| format!("cannot run `lsof`: {e}"))?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    // It ends with 1 when it lists nothing, and the first line has the columns' names.
-    Ok(text.lines().skip(1).map(String::from).collect())
-}
-
-/// [`open_ports`] on Linux, from each process's open files and its network's lists.
-fn linux_ports(pids: &[u32]) -> Result<Vec<String>> {
-    let mut open = Vec::new();
-    for pid in pids {
-        let process = Path::new("/proc").join(pid.to_string());
-        // A process that has ended meanwhile has nothing open.
-        let Ok(files) = fs::read_dir(process.join("fd")) else {
-            continue;
-        };
-        let sockets: Vec<String> = files
-            .flatten()
-            .filter_map(|file| fs::read_link(file.path()).ok())
-            .filter_map(|link| {
-                let link = link.to_str()?;
-                let number = link.strip_prefix("socket:[")?.strip_suffix(']')?;
-                Some(number.to_string())
-            })
-            .collect();
-        for kind in ["tcp", "tcp6", "udp", "udp6", "raw", "raw6"] {
-            let list = process.join("net").join(kind);
-            let text = match fs::read_to_string(&list) {
-                Ok(text) => text,
-                // No IPv6, or a process that has ended.
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(format!("{}: {e}", list.display())),
-            };
-            let held = |line: &&str| {
-                let number = line.split_whitespace().nth(9);
-                number.is_some_and(|number| sockets.iter().any(|socket| socket == number))
-            };
-            open.extend(
-                text.lines()
-                    .skip(1)
-                    .filter(held)
-                    .map(|line| format!("process {pid}, {kind}: {}", line.trim())),
-            );
-        }
-    }
-    Ok(open)
 }
 
 /// What the package's machine changes in the boot tests' markers: its boot partition is a virtio
@@ -799,7 +756,6 @@ pub(crate) fn machine_markers(scenario: &mut Scenario) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::{TcpListener, UdpSocket};
 
     fn package(accel: Accel) -> Scenario {
         let base = Settings {
@@ -896,47 +852,42 @@ mod tests {
         assert!(right_time("", 0, u64::MAX / 2).is_err());
     }
 
-    /// The look at a start would see a port: this process's own, of each kind, while it is open.
+    /// What a pull request has the package started for, a push to `main` has too, with the whole
+    /// kernel and loader. A file that is named there and has moved would no longer be looked at.
     #[test]
-    fn an_open_port_is_seen_and_a_closed_one_is_not() {
-        let me = [std::process::id()];
-        let tcp = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let udp = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
-        // As each system writes a port.
-        let shown = |port: u16| {
-            if cfg!(target_os = "linux") {
-                format!(":{port:04X} ")
-            } else {
-                format!(":{port}")
-            }
+    fn the_package_is_started_for_the_same_files_on_main() {
+        let root = crate::repo_root();
+        let text = fs::read_to_string(root.join(".github/workflows/package.yml")).unwrap();
+        let lists: Vec<Vec<&str>> = text
+            .split("    paths:\n")
+            .skip(1)
+            .map(|list| {
+                let lines = list.lines();
+                lines.map_while(|l| l.strip_prefix("      - ")).collect()
+            })
+            .collect();
+        let [asked, merged] = lists.as_slice() else {
+            panic!("{} lists", lists.len());
         };
-        let ports = [
-            shown(tcp.local_addr().unwrap().port()),
-            shown(udp.local_addr().unwrap().port()),
-        ];
-        let seen = || {
-            let open = open_ports(&me).unwrap();
-            ports
-                .each_ref()
-                .map(|port| open.iter().any(|line| line.contains(port.as_str())))
-        };
-        assert_eq!(seen(), [true, true]);
-        drop(tcp);
-        assert_eq!(seen(), [false, true]);
-        drop(udp);
-        assert_eq!(seen(), [false, false]);
+        let (same, more) = merged.split_at(asked.len());
+        assert_eq!(same, asked.as_slice());
+        assert_eq!(more, ["framekernel/**", "boot/**"]);
+        for file in asked.iter().filter(|file| !file.contains('*')) {
+            assert!(root.join(file).exists(), "{file}");
+        }
+        for (_, run) in text
+            .lines()
+            .filter_map(|line| line.split_once("run: bash "))
+        {
+            assert!(asked.contains(&run), "{run} is run and not named");
+        }
     }
 
     #[test]
-    fn a_process_s_command_is_found_and_a_gone_one_is_not() {
-        let mut sleeping = Command::new("sleep").arg("30").spawn().unwrap();
-        let pid = sleeping.id();
-        let found = commands(&[pid]);
-        let _ = sleeping.kill();
-        let _ = sleeping.wait();
-        assert_eq!(found, Ok(vec![(pid, "sleep 30".into())]));
-        assert_eq!(commands(&[pid]), Ok(Vec::new()));
-        assert_eq!(commands(&[]), Ok(Vec::new()));
+    fn a_qemu_without_x2apic_is_known_by_its_first_number() {
+        for (version, old) in [("8.2.2", true), ("9.0.0", false), ("11.1.3", false)] {
+            assert_eq!(too_old(version), old, "{version}");
+        }
     }
 
     /// The start file takes a computer's own processor only if it has what the kernel needs.

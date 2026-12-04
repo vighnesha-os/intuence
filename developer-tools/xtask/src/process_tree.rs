@@ -7,15 +7,17 @@
 //! process of a run. [`Running`] stops the tree on every return before its child is waited for or
 //! released, and on an unwinding panic.
 //!
-//! It lists processes with `ps` and signals them with `kill`, the system's programs (Unix only:
-//! macOS and Linux, `xtask`'s hosts).
+//! [`crate::system`] lists processes and signals them with the system's programs: `ps` and `kill`
+//! on macOS and Linux. On Windows nothing stops a process for a while, so one may start another
+//! between two listings, and that one is not found.
 
 use std::io::{self, Read, Write};
-use std::process::{Child, Command, ExitStatus, Output};
+use std::process::{Child, ExitStatus, Output};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::Result;
+use crate::system::{processes, signal};
 
 /// The listings [`stop`] makes, stopping each new descendant, before it gives up on finding them
 /// all.
@@ -159,7 +161,7 @@ fn read_all(pipe: Option<impl Read>) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// One process in `ps`'s listing.
+/// One process in the system's list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Process {
     pid: u32,
@@ -168,8 +170,7 @@ pub(crate) struct Process {
     state: String,
 }
 
-/// The processes in `ps -A -o pid= -o ppid= -o stat=`'s output. Lines it cannot read are
-/// skipped.
+/// The processes in [`processes`]' list. Lines it cannot read are skipped.
 pub(crate) fn processes_in(table: &str) -> Vec<Process> {
     table
         .lines()
@@ -206,28 +207,7 @@ pub(crate) fn beneath(root: u32) -> Result<Vec<u32>> {
 
 /// The system's processes now.
 fn listing() -> Result<Vec<Process>> {
-    let output = Command::new("ps")
-        .args(["-A", "-o", "pid=", "-o", "ppid=", "-o", "stat="])
-        .output()
-        .map_err(|e| format!("cannot run `ps`: {e}"))?;
-    if !output.status.success() {
-        return Err(format!("`ps` failed ({})", output.status));
-    }
-    Ok(processes_in(&String::from_utf8_lossy(&output.stdout)))
-}
-
-/// Sends `signal` to each of `pids`. `kill` fails for one that has gone meanwhile, which is not
-/// an error here: [`stop`] judges by what is left.
-pub(crate) fn signal(signal: &str, pids: &[u32]) -> Result {
-    if pids.is_empty() {
-        return Ok(());
-    }
-    Command::new("kill")
-        .arg(format!("-{signal}"))
-        .args(pids.iter().map(u32::to_string))
-        .output()
-        .map(drop)
-        .map_err(|e| format!("cannot run `kill`: {e}"))
+    Ok(processes_in(&processes()?))
 }
 
 /// Stops `child` and everything beneath it: each process is stopped (`SIGSTOP`), so that none
@@ -410,6 +390,7 @@ mod tests {
 
     use super::fixture::{Failing, Tree};
     use super::*;
+    use std::process::Command;
 
     /// A child that writes more than a pipe holds to its errors, then to its output, is read
     /// whole (TASKS item 222): its errors are read while its output is still empty.
