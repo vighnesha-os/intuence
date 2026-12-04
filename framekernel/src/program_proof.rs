@@ -203,6 +203,7 @@ fn launch(creator: &Process, mode: &[u8], cpu: CpuIndex, tsc_hz: u64) -> Option<
     let given = Given {
         bootstrap: Some(child_end),
         directory: None,
+        display: None,
         args: &[mode],
         env: &[],
     };

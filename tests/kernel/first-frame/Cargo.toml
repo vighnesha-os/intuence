@@ -1,0 +1,25 @@
+[package]
+name = "first-frame"
+description = "The first frame a program draws on the screen: a boot proof the kernel carries in its image and lends the display (ADR-0021 G2 and G4; TASKS item 240)"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Built only for the userspace triple, with `.cargo/userspace.toml`, by `cargo xtask`; never a
+# default member. `onbf-pack carried` then describes its linker output for the kernel, which
+# compiles the description in (`framekernel/src/program.rs`).
+[[bin]]
+name = "first-frame"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+origin-abi = { path = "../../../runtime/abi" }
+origin-kernel-client = { path = "../../../runtime/kernel-client" }
+origin-rendering = { path = "../../../ui/rendering" }
+origin-rt = { path = "../../../runtime/rt" }
+
+[lints]
+workspace = true

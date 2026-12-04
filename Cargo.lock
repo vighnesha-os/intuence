@@ -28,6 +28,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "first-frame"
+version = "0.0.0"
+dependencies = [
+ "origin-abi",
+ "origin-kernel-client",
+ "origin-rendering",
+ "origin-rt",
+]
+
+[[package]]
 name = "first-program"
 version = "0.0.0"
 dependencies = [

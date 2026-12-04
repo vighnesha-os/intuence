@@ -135,6 +135,8 @@ fn hand_written(call: u64, a: [u64; 6], debug_calls: bool) -> Verdict {
         18 => handle_arg(a0).and_then(|_| handle_arg(a1)).map(|_| ()),
         // clock_read: only a pointer.
         19 => Ok(()),
+        // display_info (TASKS item 239, ADR-0005 Amendment 12): the handle, then a pointer.
+        20 => handle_arg(a0).map(|_| ()),
         // Every other number: the catch-all.
         _ => Err(NOT_SUPPORTED),
     };
@@ -281,6 +283,13 @@ impl s::Calls for Reached {
     fn clock_read(&self, _nanos: rt::UserRef<u64>) -> Result<(), s::ClockReadError> {
         Ok(())
     }
+    fn display_info(
+        &self,
+        _display: rt::HandleArg,
+        _info: rt::UserRef<k::DisplayInfo>,
+    ) -> Result<(), s::DisplayInfoError> {
+        Ok(())
+    }
 }
 
 fn generated(call: u64, a: [u64; 6], debug_calls: bool) -> Verdict {
@@ -345,7 +354,7 @@ fn main() {
     let mut mismatches = 0usize;
     let mut cases = 0u64;
     // Every call number the kernel knows and several it does not.
-    for call in (0..=21u64).chain([65_535, 1 << 32, u64::MAX]) {
+    for call in (0..=22u64).chain([65_535, 1 << 32, u64::MAX]) {
         for debug_calls in [false, true] {
             // Every edge in the first three registers, with the rest at the extremes.
             for &a0 in &EDGES {

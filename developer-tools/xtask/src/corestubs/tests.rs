@@ -206,7 +206,7 @@ fn what_each_stub_must_be_follows_from_its_parameters() {
         assert_eq!(stub.instructions[at + 1], "syscall");
         assert_eq!(stub.symbol, format!("origin_kernel_{}", stub.method));
     }
-    assert_eq!(stubs.len(), 20);
+    assert_eq!(stubs.len(), 21);
     assert!(
         stubs
             .iter()
@@ -313,7 +313,7 @@ fn a_second_syscall_for_one_number_is_refused() {
         &stubs,
         "`origin_kernel_handle_close` is not its stub",
     );
-    refused(&image, &stubs, "21 `syscall` instructions for 20 methods");
+    refused(&image, &stubs, "22 `syscall` instructions for 21 methods");
 }
 
 #[test]
@@ -526,6 +526,13 @@ fn a_listing_or_a_table_that_does_not_read_is_an_error() {
     assert!(read_listing("0000000000001000 <f>:\n    1000:\tret\n  what is this\n").is_err());
     // An instruction before any function.
     assert!(read_listing("    1000:\tret\n").is_err());
+    // A remark's second line belongs to the instruction before it, and to nothing else.
+    let remarks = "0000000000001000 <f>:\n    1000:\tvbroadcasti128\tymm6, [rip - 0x23a0] # ymm6 = mem[0,1,0,1]\n        # 0x710 <g+0x710>\n    1009:\tret\n";
+    let read = read_listing(remarks).unwrap();
+    assert_eq!(read[0].instructions.len(), 2);
+    assert_eq!(read[0].instructions[1], (0x1009, "ret".to_string()));
+    assert!(read_listing("0000000000001000 <f>:\n        # 0x710 <g+0x710>\n").is_err());
+    assert!(read_listing("# 0x710 <g+0x710>\n").is_err());
     let functions = read_listing(
         "\nx.so:\tfile format elf64-x86-64\n\nDisassembly of section .text:\n\n0000000000001000 <f>:\n    1000:      \tmov\teax, 0x5\n    1005:      \tsyscall\n",
     )

@@ -188,6 +188,7 @@ pub(crate) const RING3_CRATES: &[&str] = &[
     "runtime/rt-mem",
     "sdk/examples/isolation",
     "sdk/examples/messages",
+    "tests/kernel/first-frame",
     "tests/kernel/first-program",
     "tests/kernel/pin-program",
 ];
@@ -216,6 +217,10 @@ const RING3_UNSAFE_FILES: &[(&str, &str)] = &[
         "the example's volatile read of its own number, which the compiler may not answer by itself, and the write into another process's memory that the kernel must stop",
     ),
     (
+        "tests/kernel/first-frame/src/mapped.rs",
+        "its two mappings: the frame it draws, in an object of its own, as a slice, and the display's memory, which it writes word by word",
+    ),
+    (
         "tests/kernel/first-program/src/faults.rs",
         "the proof's deliberate faults: a write to its own code, a jump into its own data and a write to its relocated read-only data",
     ),
@@ -237,6 +242,7 @@ const RING3_ROOTS: &[&str] = &[
     "runtime/rt/src/lib.rs",
     "sdk/examples/isolation/src/main.rs",
     "sdk/examples/messages/src/main.rs",
+    "tests/kernel/first-frame/src/main.rs",
     "tests/kernel/first-program/src/main.rs",
     "tests/kernel/pin-program/src/main.rs",
 ];

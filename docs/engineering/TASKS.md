@@ -928,6 +928,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - a compressed section that stores no bytes.
 
       Each comes with a host test, a malicious-corpus case and a control. When it lands, D164-9, D164-10 and D164-11 leave `known-disagreements`.
+    - **Given to lane C on 2026-12-03,** with item 190, after item 245's first part is handed over. Both are on `main` before item 245's loader, which reads a program's file from a disk.
 190. **The signature-block parser's rules of readings A28 and A30 (owner items 403 and 405; ONBF errata). Numbered by the coordinating session on 2026-11-28; batch 13.**
     - **What:** `SignatureBlock::parse` refuses a non-empty `chain` and a statement `profile` outside 1–8, in every mode. Each comes with a host test and a control. When it lands, D164-5 and D164-12 leave `known-disagreements`.
 191. **The second parser follows owner items 400, 404, 406 and 407 (TASKS item 164; ONBF errata A24, A29, A31 and A32). Numbered by the coordinating session on 2026-11-28; for the session that wrote `onbf-second`, after batch 12 is on `main`.**
@@ -1118,6 +1119,13 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Gates:** the full `cargo xtask check`, `boot-test`, `boot-matrix`, `reproducible-compare` against a fresh build, and CI's Kani jobs.
     - **First:** a contract. It lists every kind of occurrence with its count, the script's rules and allowlist, and the order of the pull requests.
     - **2026-12-01, owner items 431 to 434:** the name changes again after a trademark search. The run for ORIGINS was pull request 99, which passed its gates on the Mac and was closed unmerged (433). The rename runs once, after a trademark lawyer's check and the owner's word (432), with this item's tool re-pointed. Batch 13 lands before it, without the run (434). The tool's commits are kept on `claude/b13-lane-c-t215`.
+    - **2026-12-03, items 461 and 462:** the formats get Arnava's own names and extensions, in the same run. The contract adds:
+      - **the names:** item 461's table, with ANBF for ONBF, and the public lists read again on the day;
+      - **every signed or hashed string that carries the old letters,** by its place in the specification. The header's magic is inside the content digest (ONBF §4.5). Besides the three magics of item 462, there are the Merkle root's label `ONBF-MERKLE-1` (§4.6) and the signature's context string `origin/onbf/1/<role>` (§7.1), so every root, digest and signature changes;
+      - **everything made again because of it:** the signed vectors, the second parser's corpus, the fuzzers' seeds and the stored fixtures;
+      - **a development key file that already exists on a machine with the old magic:** made again, or converted once by the tool, and what the tool says. Nobody finds out when a build stops (the Founder session, item 463);
+      - **the second parser's documents and the first side's contract,** changed by the same tool, without anyone opening the clean room's closed parts;
+      - **the acronyms that item 461 leaves open:** OIDL, OCBOR-1, the Origin Key Certificates and OriginFS.
 
 216. **QEMU's ACPI tables through the AML oracle (TASKS item 162's step (b); owner item 378; row A19-A3). Numbered by the coordinating session on 2026-11-30; lane D, batch 13.**
     - **Why:** TASKS item 162's line names two kinds of input, the original encoder's definition blocks and QEMU's tables. The coordinating session ruled the tables a second step with a contract of its own, once the first had landed. Item 162 compares the encoder's blocks only.
@@ -1157,7 +1165,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 224. **Similarity checks beyond AML B5, the IOMMU code first, and the missing reference licence notices (CLAUDE.md §3, §6; the CEO session's list, item 8). Numbered by the coordinating session on 2026-12-01.**
     - **First:** a contract that lists each module whose provenance names consulted references, the tool and the method, and what a person signs. The sign-off is the owner's in person (item 440, part 4(c)).
     - **Open again since 2026-12-03 (item 458).** The AI sessions' own logs show that more files of other projects were opened than the records list. The CTO session has completed the list from the logs ("Open again", under this item's contract). By the owner's word it then compared our code with the missed files (check 8) and with Asterinas's framework directory (check 7). **No copied code was found** ("Checks 7 and 8 made"). The corrected counts, and the one for the sentence about `intel_iommu_internal.h`, are in `AUTHORSHIP_FACTS_2026-12-01.md`. The signed reports keep their text. **The owner signed the seventh report and the corrected `docs/AUTHORSHIP.md` on 2026-12-03:** "I read, I sign".
-    - **Still open:** the provenance rows' edit, after batch 15.
+    - **The provenance rows name the files and the reports since the same day,** by the CTO session's script, run and checked by the coordinating session. The comparisons and the records of this item are closed. The session logs are kept.
 
 225. **A first human reviewer's entry point. Numbered by the coordinating session on 2026-12-01; the CTO session, after the usage reset.**
     - **What:** what to read first (the files that may hold `unsafe`, the boot path, one driver), a clean-checkout build and QEMU boot in one sitting, and where findings go. It says plainly that no person has reviewed anything yet.
@@ -1258,7 +1266,14 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Safe for the person who runs it:** no administrator rights, no raw host disk, no open host port, and every write inside the package's own folder.
     - **The proof:** CI unpacks the finished file and starts it through its launcher on each of the three systems. Its machine is one that `boot-test` also boots.
     - **Nothing is published by it,** a CI artifact included, since anyone signed in can download those from a public repository. Publishing is the owner's word.
-    - **First:** a contract.
+    - **The contract was ruled by the coordinating session on 2026-12-03,** with item 255's. In short:
+      - one ZIP, with a readable script for each system and no compiled launcher; QEMU and its firmware are the tester's own;
+      - the guest reaches neither the host nor the internet, and a real start with that launcher shows that the network check still passes (item 460);
+      - it is tested with a Linux distribution's own QEMU too, because that is what a tester has;
+      - CI's macOS and Windows jobs for it may install QEMU, in a workflow of its own that no merge waits for at first;
+      - the ZIP writer is ours, from the published format;
+      - **the first package has no disk image to boot from.** It holds the folder with the loader and the kernel, and QEMU shows that folder to the machine as a disk, as every boot test does. A disk image needs FAT32 with long names, and their specification opens with an agreement that binds whoever uses it. Accepting one is the owner's act, and no session has (lane B stopped there on 2026-12-03). So the first package works with QEMU alone;
+      - until the owner's word the file is named "not for publication".
 
 254. **`pin-project-lite` in Loom's lock updated to 0.2.19 or newer (found by TASKS item 212's first advisory run). Numbered by the coordinating session on 2026-12-03; the tools lane, from 2026-12-16.**
     - **Why:** 0.2.17 was yanked from crates.io on 2026-12-02 for a fault fixed in 0.2.19, which is 14 days old on 2026-12-16. Until then `deny.toml` ignores that one crate at that one version, and its entry ends on 2026-12-30: `cargo xtask deny --advisories` refuses it from the day after.
@@ -1269,7 +1284,8 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **The words and their order are the HCI Architect's** (item 259): `docs/design/ALPHA_SCREENS.md`. What is true is the kernel's: a page says only what the checks recorded.
     - **A failure is never hidden.** A panic, a refused boot and an unrecoverable exception take the screen and show what they show today, and the log has every line.
     - **In the alpha's build alone.** A developer build keeps today's screen, and its checks stay as they are.
-    - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. That change goes to the Founder session as text first.
+    - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. The text is accepted (item 460, ADR-0013 Amendment 4) and not built.
+    - **The contract, with item 253's, was ruled by the coordinating session on 2026-12-03.** The whole log is still drawn, into hidden memory, so that the checks and the log stay the same and a panic can show today's screen. The page is drawn on the real screen alone, at most 1280 by 800 pixels.
 
 256. **Two example programs in Rust, written to be read (`docs/ALPHA_PLAN.md`; CLAUDE.md §48, §71). Numbered by the coordinating session on 2026-12-03; lane D, before TASKS item 241, or lane B if the clean room forbids it.**
     - **What:** in one, a program breaks a memory rule and is ended while another goes on. In the other, two programs exchange messages. The kernel carries them as it carries `tests/kernel/first-program`, and they reach it through `origin.core` alone.
@@ -1277,9 +1293,10 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 257. **The tester's page (`docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-03; the CTO session, after TASKS items 253, 255 and 256, against the finished package.**
     - **What:** what a tester needs, the steps, the configurations CI ran, the known limits, and how to report a fault. Documents only.
+    - **It says in one sentence** that a start on another network setup shows the network check as failed, and that this is expected for now (item 460).
 
 258. **QA: a build tested as a user meets it (item 456; CLAUDE.md §72, §76). Numbered by the coordinating session on 2026-12-03; lane D, beside its adversarial work: the list after TASKS item 256, the runs once item 253's package exists.**
-    - **What, first:** one test list for a build as a user meets it: the download, the start, how long it takes, what is on the screen, what is reported when something fails, the shutdown, and a second start. Each test says what is done, what must be seen, and what counts as a failure.
+    - **What, first:** one test list for a build as a user meets it: the download, the start, how long it takes, what is on the screen, what is reported when something fails, the shutdown, and a second start. Each test says what is done, what must be seen, and what counts as a failure. **Written on 2026-12-03** (`docs/engineering/QA.md`), with what VirtualBox needs, from its documents alone. No test in it has been run, because no package exists yet.
     - **What, then:** the list run on the finished package in QEMU, on macOS, Linux and Windows, with a written result that names the file by its SHA-256. No package goes further without its pass, and a changed file is tested again.
     - **A second virtual machine program after QEMU,** because other firmware and other devices find other faults. First from its documents: what VirtualBox needs from the kernel and the loader, and where we can run it without spending. It does not run x86-64 guests on the development Mac (item 456). Installing it anywhere needs the owner's word.
     - **One sentence to keep true:** the last page says that the speculation check always fails on QEMU's software processor. QA looks at it on each computer the package is tried on.
@@ -1289,12 +1306,22 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **First, the alpha's screens,** on one page, before lane B builds item 255: the first page, the progress while it starts, the last page, and what is shown when something fails. In words, at a given size in characters. They must be possible with what exists: one font of 8 by 16 pixels with the printable ASCII characters, in text rows on the kernel's screen. **Written on 2026-12-03** (`docs/design/ALPHA_SCREENS.md`), and accepted the same day by the coordinating session and, for what it claims in public, by the Founder session. Nobody has tried it with people, and it is not built (item 255).
     - **Then at most two pages:** who uses Arnava; the principles of its interaction; the first minutes, from power-on to something useful; the guided installer, screen by screen, in words; the keyboard, accessibility and languages from the start, Telugu and Hindi among them; and how messages are worded.
       **Written on 2026-12-03** (`docs/design/INTERACTION.md`) and accepted the same day by the coordinating session. Its six questions are answered (owner item 457). Nothing in it has been tried with people.
-    - **Still open here:** the HCI Architect looks at the built screens (item 255), and at the words of the tester's page (item 257).
+    - **Still open here:** the HCI Architect looks at the built screens (item 255), and at the words of the tester's page (item 257). Also, when that session next works, one short paragraph in `INTERACTION.md` on file types (item 461):
+      - a person recognises a file by its type's name and icon, in their own language;
+      - the real extension is always shown for programs, libraries, installers, applications and driver packages, drawn apart from the name so that nothing in the name can hide it (ADR-0001 N7);
+      - what the message says when a file's name and contents disagree. It may offer to rename the file, and never opens it (ADR-0001 N4).
     - **From principles and people,** with each source named. It copies no other system's screens (§3), and it says which parts are assumptions that nobody has tested with people.
     - **It decides nothing that binds code.** What needs an ADR goes to its owner as a question.
 
 260. **What comes after the alpha, on one page (item 456). Numbered by the coordinating session on 2026-12-03; the CTO session, once TASKS item 253's package exists and not before.**
     - **What:** typed input, then text and simple controls, then the installer onto a virtual disk, as the fewest tasks in order, with what each needs decided first.
+    - **One thing the installer needs decided, for the owner:** a UEFI system partition is FAT32 (UEFI 2.11 §13.3), and its specification, with the long file names, is Microsoft's "EFI FAT32 File System Specification" 1.03. It opens with an agreement that binds whoever downloads, copies or uses it. The page says what it asks, in plain words, and what else is possible: ECMA-107 has no such terms but covers FAT12 and FAT16 with short names only, which may be enough for a bootable CD image and so for other virtual machine programs. Nothing of this is legal advice.
+
+261. **The IOMMU's check asks for a network card that a machine need not have (ADR-0013 R6; found by TASKS item 255's controls C255-26 and C255-27). Numbered by the coordinating session on 2026-12-03; lane A.**
+    - **What is wrong:** the check "IOMMU proofs through NVMe" counts the interrupt entries of the NVMe controller and of the virtio network card together, and expects exactly two of the card's (`framekernel/src/storage.rs`, `routes.len() == nvme_routes + 2`). On a machine with an NVMe disk and no virtio network card it fails, and the verdict is "degraded", though nothing is wrong. R6 says that a machine with nothing to test says so and passes.
+    - **What to do:** expect the card's two entries when its driver programmed them, and none when there is no such card. A card that is there and whose entries are missing must still fail. The line says which of the two it was.
+    - **Tests:** a boot without a network card and one with a card of another kind, both with a whole verdict for this check; and a control that takes one of the card's entries away, which must fail.
+    - **Why now:** the first real machine will have no virtio card. The alpha's virtual machine always has one, so no tester meets this.
 
 ## Waiting on the owner
 
@@ -11936,7 +11963,7 @@ Made by the CTO session, on the coordinating session's ruling that this session 
 - **How well the method worked,** which bears on whether a check against Asterinas is worth making. In each of checks 1 to 4, a function copied, renamed, reordered or closely translated into Rust was caught by at least one aid. The translation is the hardest: the shape aid gave it 3.29 against 2.70 for the best real pair in check 1, 3.39 against 2.49 in check 2, 2.66 against 2.58 in check 3, and 4.10 against 2.46 in check 4. A looser adaptation from C could pass. Between two Rust projects, text, names and structure can all be compared directly, so the same method should work better there.
 - **Check 6:** `SIMILARITY_LOOM_2026-12-03.md`, from Loom's source in the local registry. No copied code or wording was found. It is the only check between two Rust projects. Text compares directly there: a copied test shares 58 runs of twelve words out of 61, and the project's files share none.
 - **Signed by the owner on 2026-12-03,** in the coordinating session, once for all six reports as they stood at `eec7f5c1`: "Read them, I sign". That session had read the six against this contract first, and repeated none of the comparisons. Each report's last section says what the signature means and what it does not.
-- **Still open:** the provenance rows' edit, after batch 15. *(The sentence about INIT was corrected the same day: ADR-0008 C7's correction, with TASKS item 250 for the code.)*
+- **Still open:** nothing. The provenance rows were edited the same day, after batch 15. *(The sentence about INIT was corrected the same day: ADR-0008 C7's correction, with TASKS item 250 for the code.)*
 - **No person has repeated any of the comparisons,** and no person has reviewed the code (TASKS item 225).
 
 #### Open again: what the session logs show, and the list for checks 7 and 8 (2026-12-03)
@@ -12006,7 +12033,7 @@ By the CTO session, after the owner's "Yes, compare all" in the Founder session 
 - **Asterinas's source was read by the CTO session only.** Its log holds the parts it printed, so **no session that writes project code opens that log.**
 - **Signed by the owner on 2026-12-03,** in the Founder session, once for the seventh report and the corrected statement. Asked "Have you read the new statement and the report, and do you sign them?", the owner answered "I read, I sign". The report was as at `aeed3558` and the statement as at `8ab894e8`. Since then only the lines about the signature have changed. It means that the owner has read both and accepts the report as the project's check. It is not a review of the code.
 - **The session logs are kept.** They are the evidence for the counts above.
-- **Still open:** the provenance rows' edit, after batch 15. The sentence about INIT in ADR-0008 is corrected (C7's correction of 2026-12-03, with TASKS item 250 for the code).
+- **The provenance rows were edited the same day,** after batch 15, by the script this item's contract describes, with the missing QEMU files added. The sentence about INIT in ADR-0008 is corrected (C7's correction of 2026-12-03, with TASKS item 250 for the code).
 
 ### 211. The working lessons and the sessions' rules, in the repository (owner items 414, 438 and 442)
 
@@ -12426,6 +12453,223 @@ Assigned by the coordinating session to lane B with TASKS item 255. Its contract
 
 **Performance cost** (ADR-0018 V3): none. Nothing that ships changed but one constant in `origin-version`, the name a tester will see, and nothing in an image reads it yet.
 
+### 239. U2: the display capability and the device object, and 242 with it: every processor stopped at every panic (ADR-0021 G1 to G3; ADR-0005 Amendment 12; owner items 446 and 450)
+
+Built by lane A on `claude/b16-lane-a-t239` on 2026-12-02 and 2026-12-03, from 237's tip `9a04f25a`, with batch 15 merged up to its final head `28fcb97b` at `d8d15f25`, main's `8675dac0` at `4b9d3ca5`, its `ef29a657` at `29f125d5` and its `a32ca27a` at `52e3e643` (documents only, all three). The contract is `t239-contract.md` in the coordination notes; owner item 450 and the coordinating session's rulings change it in four places, and the entry says the built form. An AI reviewer independent of the author read it twice, and another read what its second reading had changed (`REVIEW_T239_2026-12-03.md`). The last commit of code, the answers to that third reading, had been read by nobody else when it was made. **No person has reviewed it.** It is shared kernel code and is on TASKS item 225's list.
+
+**TASKS item 242 is closed here.** Owner item 450 put it inside this piece: the stop the lent display needs is the same stop, and a second one for other panics would have been a second path.
+
+**What it does.**
+- **One process at a time can have the screen.** The kernel makes a handle that can be mapped and nothing else, and clears the screen first. The program draws by writing to the mapping, and has no other access to the hardware. Until the compositor exists only the boot proof may lend it.
+- **The kernel takes it back without the program's help:** when the handle is closed, when the process ends, or when the kernel decides to. The mapping is gone, the program's next access faults, and the console clears the screen and starts again with a line that says why.
+- **At every panic and every fatal exception,** the failing processor first asks every other one to stop, then waits for them for at most a tenth of a second, takes the screen if a program had it, and makes the one report of that boot. Before, only the failing processor halted, and the others went on running threads and issuing device work.
+
+**What it changed.**
+- **The interface,** `origin.kernel` 0.8 and `user-abi` "0.8" (owner item 450, points 1 to 3): `display_info` (call 20) with its structure, `pixel_format` and `display_rights`. The calls are 21. The fingerprints of 0.0 to 0.7 are as recorded, and the lock gained one line. Two sentences of documentation changed after item 450; they are in no fingerprint.
+- **The framework** (`framekernel/frame`):
+  - `display.rs`: the type that stands for the display's pages. Only the framework makes it, once, from the framebuffer it checked itself, so no other code can give ring 3 another physical range.
+  - `userspace.rs`: one call that maps that type, and `take_display`, which takes the mapping out step by step, never waits for the space, and says which processor it waits for.
+  - `stop.rs`: the claim, so that one processor makes the report; the NMIs; the bounded wait; and each processor's one word.
+- **The kernel** (`framekernel/src`): `lending.rs` (who has the screen, a pure state machine with host tests), `display.rs` (lending and the way back), `last_report.rs` (what comes before the report's first line), and the console, which writes a line in pieces so that a stop never waits for a whole one.
+- **xtask:** `cargo xtask boot-panic`, seven boots of a build of its own (below), in `boot-matrix`. The names gate lists the files that may name `display::lend`.
+- **The boot proof "display",** the kernel's 80th, class Withdraw: ADR-0013's table has what it checks.
+
+**A processor that does not answer** (owner item 450, point 4). If one does not confirm that it dropped its translation while the display is taken back, the display is lent to nobody **and the console does not take it either**, until no processor can reach it. The kernel says so on the UART and looks again wherever it reaps. The same rule holds for a holder that ends meanwhile, and for one that changes its address space without pause.
+
+**The stop, by the coordinating session's five points.**
+1. **A silent processor is named** in the report by its number, and the report goes on. Boot "five" has two that never answer.
+2. **It asks before it waits:** every NMI goes out before the console's lock is waited for and before the first line. In boot "five" a silent processor holds that lock for ever.
+3. **Too early to time:** until the clock is calibrated the wait is 100 million of the processor's ticks, or as many readings of the counter if it does not count. That is 100 ms at 1 GHz and 20 ms at 5 GHz. The bound is a host test; a boot cannot show a clock that stands still.
+4. **A second fault inside the report** ends that processor with one fixed line. It makes no second report and no second stop. Boot "two" overflows the stack inside the report.
+5. **The limits** are listed below and in the matrix.
+
+**The seven boots of `cargo xtask boot-panic`.** One image, built with a flag that no other build has and that two gates hold to it. Each boot passes only if the whole report is the last thing on the UART, and on the screen undisturbed, two seconds later. So a missing report fails as one that was drawn over does.
+
+| Processors | Case |
+|---|---|
+| 4 | A program draws on one, one is halted with interrupts off, one prints without pause: the report says it stopped three |
+| 3 | Two panic at the same moment: one report, which names the other |
+| 1 | Nobody to stop, and the program is off the processor |
+| 5 | Two never answer, one of them with the console's lock; a third answers no NMI and panics itself: each is named |
+| 2 | The report's own code overflows its stack: it ends there, with one line |
+| 6 | The last one panics as it starts, once it has answered the boot processor: it stops that one. The four before it wait for their schedulers and are not asked |
+| 7 | The last one panics as it starts, before it can send an NMI: it says so, and the boot processor gives way |
+
+With three to five processors the display's way back from a deaf processor, and from a space that is being changed, comes before the panic. A loaded host may not run a virtual processor for a tenth of a second. If that is all that is wrong with a boot, it is made again, three times in all, and each is said.
+
+**What it costs.**
+- **The normal paths:** by `llvm-objdump` of the release kernels, batch 15's head `28fcb97b` against `4b9d3ca5`, with addresses masked:
+  - **The same, instruction for instruction:** `RunQueue::switch`, `cpu::resume`, `sched::on_tick`, `on_yield`, `on_block`, `on_sleep`, `on_reschedule`, `on_exit` and `wake`, and `ipc::close_table`.
+  - **`cpu::dispatch`** has three instructions more (430 to 433), all in the arm for an NMI: the call that asks whether it is a stop, and the register kept across it. Every other path through it is the same, so B1 and the IPC round trip were not run in pairs.
+  - **Longer:** `sched::reap` by one call (66 to 67); `syscall::run` (636 to 655, the new call's case); `memory_object::map` (599 to 612) and `protect` (285 to 314); `ipc::handle_close` (83 to 131: the object's kind, and the display's way back). `memory_object::unmap` (317 to 285) and the call `memory_map` (276 to 179) became shorter.
+  - **A section of the console's** takes two locked steps more, one on each side.
+- **A panic:** at most a tenth of a second more before its first line. Where every processor answers, the wait ends with the last answer.
+- **Figures of the kernel boot** (they judge nothing; QEMU's software processor on the development Mac; 55 boots of one `boot-matrix` at `4b9d3ca5`, with 1 to 67 processors):
+  - the display handed over, cleared: 5.5 to 6.1 ms;
+  - one frame of 1280 by 800 written through the mapping: 2.3 to 2.8 ms;
+  - the largest message copied from the screen: 195 to 350 µs, and to it: 179 to 213 µs, with interrupts on;
+  - the display taken back from a holder that draws without pause, with the console's line: 37 to 53 ms.
+- **The gates:** `boot-matrix` has seven more boots, which took 204 seconds of its 43 minutes.
+
+**Gates** at `4b9d3ca5`, in one turn on 2026-12-03, 06:59 to 08:08 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0):
+- `cargo xtask check` passed, and `cargo xtask boot-test` passed (11 of 11 scenarios).
+- `cargo xtask boot-matrix` passed: 249 boots, the seven panic boots among them. Of its 46 kernel boots that give all 80 proofs' verdicts, 44 fail only QEMU's known speculation controls; one of the two with 65 processors also failed scheduler fairness, forgiven by name (ADR-0013); one has no storage. No scheduler window ran twice.
+- `cargo xtask boot-panic` passed before it, too: 7 of 7 boots in 232 seconds.
+- Three Kani harnesses passed, with their eight controls caught: `check_every_request_on_the_display`, `check_every_request` and `a_checked_request_maps_its_own_pages`, all of `mapping.rs`.
+- After `4b9d3ca5` one commit changed code: the answers to the third reading (`REVIEW_T239_2026-12-03.md`, section 5). At that code, in an export, on the same machine, 10:55 to 11:01 UTC: both Clippy runs, the host and documentation tests of `framekernel` and `origin-frame`, the kernel boot (79 of 80 proofs, the one failure QEMU's known speculation controls; "display" passed) and the seven panic boots. `check`, `boot-test` and `boot-matrix` were not run again on it: they run where it lands.
+
+**What the boots found in the author's own tests and code** before all seven passed:
+- The base of the kernel stacks' region was looked for by the normal build's symbols in a kernel of another build (`5610dca6`).
+- The line about a processor that does not answer can be either of two flows', each with its own words (`5567e471`).
+- The kernel gave a wrong reason for a stranded screen: "a change of its address space does not end", where a processor had not answered. It counted the time in which another flow made the step (`cf4a7bd8`).
+- The case with six processors could never panic, since it waited for processors that come online only later (`cf4a7bd8`).
+
+**Controls** C239-1 to C239-24: ADR-0013's table. All failed what they must, the first 23 at `4b9d3ca5`. **Two passed in the first run,** C239-14 and C239-20, because the plant was never where it matters: no NMI landed inside a section, and QEMU's reports are shorter than the 200 ms the boot processor waits. Each was made again as a pair: the boot aimed at that moment passes, and fails with the plant as well. C239-14 did so with 3 processors and in its host test; with 4 its planted boot passed once more. So the unaimed panic boots alone do not hold those two rules.
+
+**Limits.**
+- **A processor whose scheduler has not begun** is not asked to stop and not counted. It waits with interrupts off for a word that only the boot processor gives, runs no thread, and halts if that word comes after the claim.
+- **Commands already handed to a controller complete.** The kernel stops processors and not devices, so a disk write that was issued before a panic still happens.
+- **A processor in SMM, or still in the handler of an earlier NMI** (threat row E12), is silent for as long as that lasts. It can then still draw, print or write. The report names it.
+- **A fatal exception now stops the whole machine,** where before its processor alone halted. Of two processors that fail at the same moment only one report is made, machine checks included. The other is named if it had failed by then, and what it failed on is lost.
+- **A processor that panics before its local APIC is in x2APIC mode** can stop nobody, and says so. The boot processor, which waits for it, gives way. One that fails between that last look and its next INIT is cut off, and can leave the console's lock taken.
+- **Open: the flush a map makes is not priced** (the third reading; to follow, with TASKS item 244 or later). While a processor that is in the space does not answer, each `memory_map` of that space asks it again, also one that is then refused. Each can wait up to a second with interrupts off, and hold the machine's one turn for shootdowns. The way to go is to ask again only once that processor has answered something or has left the space, as `take_display` does, or to price it as an unmap's shootdown is.
+- **A holder's `TERMINATED` waits for the flow that takes the screen back.** If that flow is switched out between two steps, whoever waits for the process waits for it to run again. The screen does not: any other flow goes on with it.
+- **Shown by the code and by no boot:** the line for a report that fails while it is stopping the others; the flush a later map makes after a stall; and that the clear comes before the handle.
+- **Lines printed while a lend gives up, or while the display is with nobody,** are on the UART alone.
+- **Whoever reaps the holder or closes its handle pays** for the screen's restart.
+- **No boot has** a display with padding at the end of a line, or with a last page that is only partly the framebuffer. No case covers a recall that races the holder's own map or unmap, a lender that gives up because the console still draws, a full handle table, or a launch that fails after the lend. The last is TASKS item 240's.
+- **No Loom model of the claim against a processor that comes online.** The order rests on sequentially consistent accesses, which Loom weakens to acquire and release, so a model would fail on correct code. The argument is in `stop.rs` and the review.
+- **QEMU's software processor only.** The KVM side is CI's, and nothing has run on hardware.
+
+| Field | |
+|---|---|
+| Task ID | TASKS items 239 (U2 of ADR-0021) and 242 |
+| Objective | One process at a time can draw on the screen, through a handle, and the kernel can always take it back; a panic stops the machine before it reports |
+| Source ownership | `sdk/interfaces/origin.kernel.oidl` and what is generated from it; `framekernel/frame/src/{display,stop,userspace,smp,timer}.rs`; `framekernel/paging/src/layout.rs` (which framebuffer can be lent); `framekernel/src/{display,lending,last_report,panic_boot,console,fbconsole,mapping,memory_object}.rs` and `ipc_proof/display*`; `runtime/abi`, `runtime/core`; `developer-tools/xtask/src/panic_boot.rs` |
+| Architecture contract | ADR-0021 G1 to G3; ADR-0005 Amendment 12; owner items 446 and 450. Interface `origin.kernel` 0.8, `user-abi` "0.8". ADR-0005 Amendment 12's "refuses a second handle while one exists" holds for what can be mapped: a handle to a loan that is over still exists until it is closed, and maps nothing. Owner item 465 corrected those words in both ADRs on 2026-12-03 |
+| Security invariants | `THREAT_MODEL_SYSCALLS.md`, S1 to S12 |
+| Performance constraints | No new work on a path that is not the display's or a panic's, but for the console's two locked steps a section (CL65) |
+| Acceptance | ADR-0021's tests for U2 pass in the kernel boot and in `boot-panic`; every control fails what it must; the gates pass. The KVM side is accepted when CI's jobs on real processors pass |
+
+### 240. U3: the first frame drawn by a program (ADR-0021 G2, G4 and G5; owner items 446, 450 and 454)
+
+Built by lane A on `claude/b16-lane-a-t240` on 2026-12-03, on TASKS item 239's tip. That tip has batch 16 merged (`2f50c1a4`), so what ran here ran on the tree it lands on. The contract is `t240-contract.md` in the coordination notes, with the coordinating session's rulings in its section 7 and owner item 454 in its section 8. An AI reviewer independent of the author read the draft (`REVIEW_T240_2026-12-03.md`). **No person has reviewed it.** It is on TASKS item 225's list.
+
+**What it does.** A program in ring 3 draws a picture of an ocean at dawn and puts it on the screen. It reaches the screen as every program will: through `origin.core` alone, with a handle its launcher gave it before its first instruction. The kernel draws the same picture itself and compares every pixel with what it reads from the screen. The program then ends without giving the screen back, and the console goes on.
+
+**What it changed.**
+- **The start record has one more role,** `DISPLAY = 6` (owner item 454): a memory object, to map and nothing else. A program that was not lent the display has no such entry. It is in `origin.kernel` 0.8 with 239's calls, since no release carries 0.8 yet.
+- **`origin-rendering`:** `first_frame`, a pure function of the surface's size. It has rectangles, blends and integer arithmetic, and no text, no name and no logo. Its CRC is published for 1280 by 800, and a host test has another size with an odd width and a height the bands do not divide.
+- **The program,** `tests/kernel/first-frame`, carried in the kernel's image as `first-program` is. It asks `display_info` what the screen is, draws into memory of its own, copies the finished frame to the screen line by line, says how long each took, waits for its answer and ends. One small file of it holds its `unsafe`.
+- **The launch path** (`launch.rs`): the display is lent between making the child and writing its start record. If the launch fails after that, the screen goes back to the console. A launch whose DISPLAY handle is to no loan is refused.
+- **The boot proof "first frame",** class Withdraw; the kernel has 83 with it: ADR-0013's table has what it checks.
+- **The alpha's build,** `cargo xtask boot-alpha`, in `boot-matrix`: with `--cfg origin_alpha` the kernel launches the program once more after the verdict, and its picture stays for 8 seconds for a person to see. The flag changes nothing else, and two gates hold it apart from every other image, as for the panic boot. `show` returns what became of the picture in four answers (worked, not run, not tested, failed), for TASKS item 255's last page.
+
+**Evidence from outside.** Both sides of the kernel's comparison draw with the same crate, so a mistake in it would be the same on both. While the alpha's picture stays, xtask asks QEMU for what is on the screen, compares every pixel with the frame it draws itself, and compares its CRC with the published one, which a host test pins.
+
+**What the author decided,** since the contract left it open:
+- The outside comparison is in the alpha's boot and not in the ordinary one, where the picture is there for a fraction of a second.
+- A screen of more than 2,250 pages (1920 by 1200) has "nothing to prove": the program maps the frame and the screen, and a space may have 32 page tables.
+- The launch that fails after the loan fails by its thread limit.
+- The sun has a faint glow, which the description of the picture does not have.
+
+**What `check` found** in the first form, at `2f19f609`: the sun's rows came from the square root of a signed number, which names a panic, and `origin-rendering` may name none (ONBF §12). It is an unsigned root now, and the picture is the same.
+
+**Moved, on the coordinating session's word:** TASKS item 102's row in ADR-0013, "Scheduling classes", stood in the table of the Refuse proofs. It is of class Report and stands in that table now.
+
+**What it costs.** (Trends, which judge nothing, ADR-0018.)
+- **The paths the kernel already ran:** by `llvm-objdump` of the release kernels, `2f50c1a4` (239) against `817bdc18`, with addresses masked, these are the same instruction for instruction: `RunQueue::switch`, `cpu::resume`, `cpu::dispatch`, `sched::on_tick`, `on_yield`, `on_block`, `on_sleep`, `on_reschedule`, `on_exit`, `wake` and `reap`, and `memory_object::map`, `unmap` and `protect`. `ipc::close` has no symbol of its own in either kernel, so it was not compared.
+- **The image:** the kernel's text is 31 KiB larger (2,386,503 to 2,417,991 bytes). 16 KiB of that is the program it carries.
+- **The frame,** 1280 by 800, as the program times it: 25.5 to 37.0 ms to draw in its own memory, and 2.1 to 2.3 ms to copy to the screen (56 boots of `boot-test` and one `boot-matrix` on the development Mac, QEMU's software processor, 1 to 67 processors). The copy is what 239 measured for one frame through the mapping. Why the drawing falls into two groups, about 26 and about 35 ms, was not looked into.
+- **The gates:** `boot-matrix` has one more boot, the alpha's, of 34 seconds.
+
+**Gates** at `817bdc18`, in one turn on 2026-12-03, 12:07 to 13:12 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0):
+- `cargo xtask check` passed: 3,399 tests, none failed, 34 ignored.
+- `cargo xtask boot-test` passed (11 of 11 scenarios). The kernel boot has 82 of 83 proofs; the one that fails is QEMU's known speculation controls.
+- `cargo xtask boot-matrix` passed: 250 boots, the alpha's and the seven panic boots among them. Of its 47 kernel boots that give all 83 proofs' verdicts, 44 fail only those controls, two (with 65 and 67 processors) also scheduler fairness, forgiven by name (ADR-0013), and one has no storage. The other three have devices taken from them on purpose: one has no randomness, and "first frame" does not run in it; in two, of `boot-rented`, the kernel may not read ACPI tables that lie in its own RAM, and "first frame" passed in both. No scheduler window ran twice.
+- The records came after it, and no code changed.
+
+**Controls** C240-1 to C240-8: ADR-0013's table. All nine failed what they must. Two things they showed are in the table's text: C240-1 passes the kernel's own comparison, as it must, and C240-5 had to be made again.
+
+**Limits.**
+- **It is not yet a signed program.** It is carried inside the kernel's image until TASKS items 238, 241 and 244 to 246 exist.
+- **One program, one picture, no window.** The compositor is M8's, and its threat model names who may hold the display.
+- **A screen larger than 1920 by 1200** is not proven: the proof says so and passes, and the alpha says "not tested".
+- **The alpha's "worked" rests on the kernel's own reading of the display's memory,** on any machine but the one xtask boots. No camera looks at the panel.
+- **Owed with the first real machine: what the proof's reading costs.** It reads the whole display three times in every boot: two CRCs, around the launch without the display, and the comparison. QEMU's figures say nothing about a real machine, where that memory is uncached and slow to read. It has no budget today, and the proof may then have to read less.
+- **`cargo xtask package` (TASKS item 253) still builds the normal kernel.** The tester's package needs the alpha's. `alpha_config` has one caller, and a gate holds it to that. So item 253's next step takes the kernel from `alpha.rs`, and the gate on the marker must allow it there. That is lane B's.
+- **QEMU's software processor only.** The KVM side is CI's, and nothing has run on hardware.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 240 (U3 of ADR-0021) |
+| Objective | A program in ring 3 draws one frame on the screen through `origin.core`, and the kernel shows that it did |
+| Source ownership | `ui/rendering/src/first_frame.rs`; `tests/kernel/first-frame`; `framekernel/src/{frame_proof,launch}.rs`; `runtime/abi`'s start record and `sdk/interfaces/origin.kernel.oidl`'s role; `developer-tools/xtask/src/alpha.rs` |
+| Architecture contract | ADR-0021 G2, G4 and G5; ADR-0005 C5 with owner item 454; owner item 450 |
+| Security invariants | `THREAT_MODEL_SYSCALLS.md`, S13 to S15 |
+| Performance constraints | None set. The times to draw and to copy are trends (CL65) |
+| Acceptance | The proof passes in the kernel boot, the alpha's boot shows the picture from outside, every control fails what it must, the gates pass. All of it holds under QEMU's software processor. The KVM side is accepted when CI's jobs on real processors pass |
+
+### 255. The alpha's screens, and the network card's proof in the verdict (ADR-0013 Amendment 4; owner items 456, 460 and 464)
+
+Built by lane A on `claude/b17-lane-a-t255` on 2026-12-03, on TASKS item 240's tip (`acb615d5`). The contract is sections 5 and 6 of `t253-contract.md` in the coordination notes (its steps P5 and P6), with the coordinating session's rulings there; `t255-split.md` says which lane owns which file. An AI reviewer independent of the author read the draft (`REVIEW_T255_2026-12-03.md`), and a second one the change for item 464 (the same record). **No person has reviewed it.** It is on TASKS item 225's list.
+
+**What it does.** A person who starts the alpha sees two pages in plain words instead of the boot log. The first says what it is, what it must not be trusted with and how to leave, with a dot or an X for each check under it. The last says what ran, what failed and why, and stays. Everything that the log says today is still on the serial port, line for line, and so in the launcher's file. Every other build shows what it showed.
+
+**How it is built.**
+- **The log is drawn as ever, into memory** (`framekernel/src/alpha.rs`): 4,096,000 bytes of the alpha's kernel alone, in its image and not allocated. So the console's checks run as in every build.
+- **The kernel's own lines are never seen, not even for a moment.** The hidden log is there from the kernel's first line, which is more than the contract asked. The loader's own lines stay on the screen until page 1 is drawn over them: 224 ms in one boot under QEMU's software processor, timed on the serial port from the loader's first line to the kernel's framebuffer line, just before the page is drawn. 128 ms of it are the loader's.
+- **The pages are text first** (`alpha_page.rs`), pure and tested on the host against `docs/design/ALPHA_SCREENS.md`. Their counts, marks and rows come from the boot's own tally and from what its disk, network card and picture came to.
+- **A dot or an X appears as `Tally::record` is called.** The checks are recorded in exactly the order of their table, so a page with a given number of marks has one right form.
+- **A failure is never hidden.** A panic, an exception that ends the boot, a refused boot and every other end before the last page copy the log to the screen, once, without a lock or an allocation, after the report is on the serial port. Eight places do it, and a control takes it out of each.
+- **The limits are one file** (`framekernel/src/alpha_limits.txt`). Each sentence names the rows of the requirements matrix it rests on, with the state each had. `cargo xtask limits-gate`, part of `check`, fails when one of those states changes. It also holds the pages' words, as the kernel's tests read them, to the document.
+- **The network card's proof returns worked, failed or nothing to test,** and has a row in the verdict. The table has 84 (item 460).
+- **A transmit ring that never filled is "not shown on this machine"** and the result holds (item 464). `txproof.rs` judges, and xtask forgives nothing of this proof under KVM any more.
+
+**Evidence from outside** (`cargo xtask boot-alpha`, four boots): xtask takes QEMU's own picture of the screen twice while the checks run, once with the program's picture and once at the end. Each page must be the one the kernel writes for exactly the checks the log has by then, to the cell; each mark is compared with the verdict. A second boot is a processor the kernel refuses, whose log must be on the screen. Two more are the panic boot's, with the alpha's flag: a panic on one of 4 processors while a program draws, and a report that fails in its turn.
+
+**What the independent review found** and what was done: `REVIEW_T255_2026-12-03.md`. Four of its seven findings were gaps in the author's code or its tests, and are repaired.
+
+**What the quick gates found:** the kernel's tests compiled the screens' document in, which the merge rule's gate (TASKS item 229) refuses. The pages are files beside the tests now, and the gate holds them to the document.
+
+**What it costs.** (Trends, which judge nothing, ADR-0018.)
+- **The paths the kernel already ran, in every other build:** by `llvm-objdump` of the release kernels, `6cce6430` (the network card's answers, this task's first commit) against `149da2b4`, with addresses masked. Of the 2,333 functions that both have, 2,329 are the same instruction for instruction: the scheduler's, the system calls', the exceptions', the console's and the panic's are among them. The other four are the network card's (`virtionet::prove`, `proves`, `net_thread` and `tx_sleep_for_completion`), and the two that only `149da2b4` has are its as well.
+- **What does differ in those builds:** the order in which the linker lays out text constants, and the addresses that follow from it. So the image is not the same byte for byte, which the contract asked, and the coordinating session has accepted that. Comparing `149da2b4`'s change of the console alone, all 2,333 functions were the same and the files the same length.
+- **The image:** the alpha's `KERNEL.ONBF` is 32,776 bytes larger than the normal kernel's at the same revision (2,581,992 against 2,549,216). The hidden log's 4,096,000 bytes are memory that the loader clears, and take nothing of the file.
+- **The gates:** `boot-matrix` has three boots more, of 4.5, 25.8 and 44.8 seconds. `boot-alpha` had one boot and has four.
+
+**Gates** at `149da2b4`, in one turn on 2026-12-03, 16:34 to 17:40 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0, the tree clean), each at its first run:
+- `cargo xtask check` passed: 3,422 tests, none failed, 34 ignored.
+- `cargo xtask boot-test` passed (11 of 11 scenarios). The kernel boot has 83 of 84 proofs; the one that fails is QEMU's known speculation controls.
+- `cargo xtask boot-matrix` passed: 253 boots, `boot-alpha`'s four and the panic boots among them. Of its 47 kernel boots that give all 84 proofs' verdicts, 44 fail only those controls, two (with 65 and 67 processors) also scheduler fairness, forgiven by name (ADR-0013), and one has no storage. The other three have devices taken from them on purpose. In the one without randomness the network card's proof fails, as it did before, and the verdict now says so.
+- **The transmit ring** filled at the first of at most three tries in all 47 boots that had a network, and no wait ran out. That is under the software processor only.
+- The records came after it, and no code changed.
+
+**Controls** C255-1 to C255-32: ADR-0013's table. All 32 did what they must, with the code of `149da2b4`. Two things about them are told there:
+- **C255-31 had to be made again.** Its first plant held back a descriptor that the later frames never use, so the boot passed and showed nothing.
+- **Three had shown nothing in the first run,** through mistakes in the author's control boots and not in the kernel: C255-12 and C255-13 did not judge the screen, and C255-14 had one of its two panics.
+
+**Limits.**
+- **Whether the ring fills under KVM is not known.** The pause before each try is meant to make it so. It is only seen in CI, whose real processors say it in the kernel's line, and nothing is claimed before.
+- **A hang leaves page 1 with its dots.** Nothing on the screen says after how long a start is stuck (the tester's page, TASKS item 257).
+- **One case leaves page 1 with no X for it:** a report that fails in its turn on a processor that has no number yet. The serial port has what it had said.
+- **A screen above 1280 by 800 pixels or below 640 by 400** shows the log, as every other build does. QEMU's own size, which the launcher has, is 1280 by 800.
+- **A machine with an NVMe disk and no virtio network card fails "IOMMU proofs through NVMe",** as the controls without a card showed (C255-26 and C255-27). That proof asks for the network card's two interrupt entries as well as the disk's three. It was so before this task, the launcher's machine always has the card, and nothing was changed here. It is not what ADR-0013's R6 says of a machine with nothing to test.
+- **English only:** Telugu and Hindi need §51's text engine and fonts we may ship.
+- **The two conditions of item 460 are open:** a real start with the launcher that cuts the guest off shows that all five results hold (TASKS item 253), and the tester's page says that another network fails this check (TASKS item 257).
+- **The package still builds the normal kernel** until lane B's P4.
+- **QEMU's software processor only.** The KVM side is CI's, and nothing has run on hardware.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 255 (steps P5 and P6 of `t253-contract.md`) |
+| Objective | The alpha's two pages in plain words, with the whole log kept and no failure hidden; and the network card's proof in the verdict |
+| Source ownership | `framekernel/src/{alpha,alpha_page,txproof}.rs`, `alpha_limits.txt`, and the lines `virtionet.rs`, `console.rs`, `kernel.rs`, `last_report.rs`, `frame_proof.rs` and `bootproof.rs` gain; `developer-tools/xtask/src/{alpha,limits,second_monitor}.rs` and the alpha's part of `panic_boot.rs` |
+| Architecture contract | ADR-0013 with Amendment 4 (items 460 and 464); `docs/design/ALPHA_SCREENS.md` (item 259) |
+| Security invariants | No new `unsafe`. While a process has the display, no page is drawn on it. A report goes to the serial port first, and the copy of the log to the screen takes no lock and allocates nothing |
+| Performance constraints | None set |
+| Acceptance | `boot-alpha` reads both pages back, every control does what it must, the gates pass, and every other build's kernel is what it was but for the network card's lines. All of it under QEMU's software processor. The KVM side is accepted when CI's jobs on real processors pass |
+
 ### 238. A1: the program profile's writer and the first parser's side (items 447, 448 and 452; ONBF errata EX2 to EX7)
 
 Built by lane C on `claude/b16-lane-c-t238` on 2026-12-03, from batch 15 (`a75a3397`) with the pull request of item 452's texts (`9de3fec3`), and merged with batch 15's final head (`28fcb97b`). The contract was ruled that day. **It lands in one batch with TASKS item 241,** the second parser's side. Until then the two parsers disagree on role 6 and on an EXE's manifest, and `cargo xtask check` on this branch alone fails in their comparison, as it must. **No person has reviewed it.**
@@ -12495,11 +12739,15 @@ Built by lane C on `claude/b16-lane-c-t245` on 2026-12-03, on TASKS item 238's b
 - **An unsigned program is refused in developer mode too.** Developer mode is for an unsigned kernel.
 - **Boot information 0.9** hands the kernel up to eight `CitRoot` entries, 96 bytes each: the root, the file, its page hashes, and the range that may be executable. It has one field more than F4 lists, the number of page hashes, so that F4's check of their length has something to check.
 - **The kernel checks each entry's shape** before it reads anything the entry names: nine reasons to refuse one, with every sum and product checked. No entry may lie on what the kernel runs on, whatever the memory map says of it: its image, its stack, the boot information, the loader's secret, the root of its page tables, and the frames the other processors start from. A bad entry is refused with one line, and the boot goes on.
-- **The Code Integrity Table** (`framekernel/src/cit.rs`) is made once, from the boot information alone, and has no way to add to it (F5). The kernel computes each root again from the page hashes and refuses an entry where they differ. So a root in the table is the root of the hashes beside it. It also hashes the image's first and last page, so it knows that the image lies where the entry says, at both ends. Every page is checked when the image is sealed (K6, TASKS item 244). **The kernel links `onbf-merkle` for this,** which the unsafe gate's table of layers now allows and whose files it now scans. The crate hashes and parses nothing, and forbids `unsafe`. The parser stays out of the kernel.
+- **The Code Integrity Table** (`framekernel/src/cit.rs`) is made once, from the boot information alone, and has no way to add to it (F5). The kernel computes each root again from the page hashes and refuses an entry where they differ. So a root in the table is the root of the hashes beside it. It also hashes the image's first and last page, so it knows that the image lies where the entry says, at both ends. Each page is checked the first time a sealed mapping fills it (K6, TASKS item 244). **The kernel links `onbf-merkle` for this,** which the unsafe gate's table of layers now allows and whose files it now scans. The crate hashes and parses nothing, and forbids `unsafe`. The parser stays out of the kernel.
 - **F4's rule for the executable pages is in `onbf-format`,** and the packer and the loader call the same function. It also refuses a segment that takes more memory than its pages in the file. It is no part of the parser's verdict, so VERDICT.md does not change.
 - **Every boot medium that a boot test starts from has a program on it:** the first carried program, packed as a program and signed in memory with the second test key. Nothing starts it. The first real one is TASKS item 248's. **The package a tester downloads (TASKS item 253) has none yet,** so a boot from it says that there is no program, and goes on. The package must be the same bytes from every host, and this signature is made with random ones. **For TASKS item 248:** the package then carries the first program too, signed with fixed bytes in the random ones' place, as it signs the kernel (`FixedHedge` in `xtask`'s `package.rs`).
 
 **One thing the contract had wrong.** It said that the kernel never uses the loader's memory. It does: once every processor has left the firmware's code, the kernel takes that memory over and hands it out. The image and its hashes lie there. So the frame allocator now keeps the frames of every accepted entry, from the same step that takes the rest: no call hands one out, and freeing one is refused. The table asks it, and refuses an entry that it does not keep. F4's words stay as they are.
+
+**How much that keeps:** an image of 16 MiB, the most an entry may name, is 4,096 frames and its page hashes are 32 more. So the one program the loader reads keeps at most 4,128 frames (16.1 MiB), and the carried one keeps 13. A full table of eight such images would keep 33,024 (129 MiB), and no loader makes one.
+
+**Three differences from the contract,** which the coordinating session accepted on 2026-12-03: the kept frames, which are the sealed pages of TASKS item 244; the number of page hashes in `CitRoot`; and the refusal of an executable segment that takes more memory than its pages in the file. `onbf-pack` never writes such a segment: it refuses the linker's output that has one (`Error::ExecutableMemory`), and its check of what it wrote refuses the image too. Both have a test. The hash of the first and last page at boot was accepted with them.
 
 **It is no new boot proof** (ADR-0013 is unchanged). An entry that fails is refused and the boot goes on, so no proof can fail for it.
 
@@ -12558,4 +12806,4 @@ The large image came from a test and a change to the build tool that were taken 
 | Required dependencies | TASKS item 238, whose branch it is built on |
 | Security invariants | Nothing beyond the header and the section table is read before the signature verifies; the role and the profile come from the called function; every address, length and count is checked before it is used; what the table names is never handed out; nothing adds to the table |
 | Performance constraints | CL68: once a boot |
-| Acceptance | The tests, the planted faults and the boots above. The tests and the planted faults ran at `ea9aa27d`. The branch was then put on TASKS item 238's last commit, which changed documents only. The gates ran at `bc80b946`: `boot-test` passed, 19 of 19, and so did the whole `boot-matrix`, which a first run had not finished because the Mac slept during a boot. `check` passed every step before its last, the comparison of the two parsers, which fails until TASKS item 241 is merged. Batch 16 (`11674918`, with TASKS items 253 and 256) was merged in after that; the quick gates and the host tests it touches ran on the merge, and the boots run again with batch 17 |
+| Acceptance | The tests, the planted faults and the boots above. The tests and the planted faults ran at `ea9aa27d`. The branch was then put on TASKS item 238's last commit, which changed documents only. The gates ran at `bc80b946`: `boot-test` passed, 19 of 19, and so did the whole `boot-matrix`, which a first run had not finished because the Mac slept during a boot. `check` passed every step before its last, the comparison of the two parsers, which fails until TASKS item 241 is merged. Batch 16 (`11674918`, with TASKS items 253 and 256) was merged in after that; the quick gates and the host tests it touches ran on the merge. Then batch 17's base (`3a3c4025`, with TASKS items 239, 240 and 255) was merged in: the quick gates ran on that merge, and the boots, the matrix and the host tests run on it once, before the landing. The developer alpha's boot checks the image's two lines too, since its medium has the program on it |

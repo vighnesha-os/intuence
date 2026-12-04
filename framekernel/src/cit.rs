@@ -8,9 +8,9 @@
 //! What the loader says of an image is trusted, and its shape is checked all the same: in
 //! `origin_boot_info::check_cit_roots`, before anything the entry names is read, and here, where the
 //! root is computed again from the page hashes. So a root the table holds is the root of the hashes
-//! it holds, and pages are checked against those: each of them when a program's image is sealed
-//! (ADR-0005 K6), and here the first and the last, so that the image is known to lie where the entry
-//! says, at both ends. An entry that fails any of it is refused, and so is one whose memory the
+//! it holds, and pages are checked against those: each page of a sealed mapping the first time it is
+//! filled (ADR-0005 K6), and here the first and the last, so that the image is known to lie where the
+//! entry says, at both ends. An entry that fails any of it is refused, and so is one whose memory the
 //! kernel has not kept; the boot goes on without it.
 
 use core::fmt;
@@ -365,7 +365,7 @@ mod tests {
 
     /// An image that is not where the entry says is refused: one changed byte in its first page, one
     /// in its last, one after the file's end, and an image a page off. A page between the ends is
-    /// checked when the image is sealed, and not here.
+    /// checked when it is first filled, and not here.
     #[test]
     fn an_image_that_is_not_there_is_refused() {
         let content: std::vec::Vec<u8> = (0..3 * 4096 + 7u32).map(|i| (i % 251) as u8).collect();

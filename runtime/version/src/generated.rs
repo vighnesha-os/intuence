@@ -25,4 +25,4 @@ pub const BOOT_INFO_MINOR: u16 = 9;
 /// Origin userspace ABI major version (`[compatibility] user-abi`, ADR-0005 P12).
 pub const USER_ABI_MAJOR: u16 = 0;
 /// Origin userspace ABI minor version (`[compatibility] user-abi`).
-pub const USER_ABI_MINOR: u16 = 7;
+pub const USER_ABI_MINOR: u16 = 8;

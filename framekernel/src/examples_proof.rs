@@ -96,6 +96,7 @@ fn run(
         let given = Given {
             bootstrap: Some(b_end),
             directory: None,
+            display: None,
             args: &[b"B"],
             env: &[],
         };
@@ -110,6 +111,7 @@ fn run(
         let given = Given {
             bootstrap: Some(a_end),
             directory: None,
+            display: None,
             args: &[b"A"],
             env: &[],
         };

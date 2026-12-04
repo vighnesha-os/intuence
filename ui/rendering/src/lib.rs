@@ -24,6 +24,10 @@
 )]
 #![forbid(unsafe_code)]
 
+mod first_frame;
+
+pub use first_frame::{FIRST_FRAME_CRC, FIRST_FRAME_HEIGHT, FIRST_FRAME_WIDTH, first_frame};
+
 /// A packed `0xAARRGGBB` pixel. Helpers keep the channel layout in one place.
 pub mod color {
     pub const fn argb(a: u8, r: u8, g: u8, b: u8) -> u32 {

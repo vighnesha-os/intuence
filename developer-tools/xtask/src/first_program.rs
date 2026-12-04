@@ -266,6 +266,8 @@ pub(crate) fn scenarios(unsigned: &[u8], signed: &[u8]) -> Result<Vec<(Scenario,
 fn without_a_program(label: &'static str, file: crate::QemuArgs, why: &str) -> Scenario {
     Scenario {
         quiet: None,
+        picture: None,
+        built: None,
         label,
         loader: crate::Loader::Verifying,
         markers: vec![

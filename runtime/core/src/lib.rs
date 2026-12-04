@@ -29,7 +29,7 @@
 //! - **No `ENDBR64`.** A stub is reached by an indirect call through an import slot. When
 //!   indirect-branch tracking is turned on for ring 3 (CLAUDE.md §14) each stub gains one, and
 //!   the generator, the gate's expected form and every offset the kernel holds change with it.
-//! - **No trap after its `ret`.** The stubs are aligned to 4 bytes: of the 19 that return, 12
+//! - **No trap after its `ret`.** The stubs are aligned to 4 bytes: of the 20 that return, 13
 //!   are followed at once by the next stub's first instruction, 6 by the linker's `int3`, and
 //!   the last by the rest of the page, which the kernel fills with `int3`. ADR-0017's rule on
 //!   returns is written for the kernel and the framework and says nothing of ring 3 either way;

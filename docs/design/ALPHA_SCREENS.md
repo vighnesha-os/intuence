@@ -87,6 +87,22 @@ Rows `5 Disk and network` and `6 Other parts` follow. A row appears when its fir
 
 **English only.** The font has no other letters. Telugu and Hindi need fonts we may ship and a text engine that joins and places their letters (`CLAUDE.md` §51), and neither exists. Their letters drawn one to a cell would be wrong.
 
+## As built (TASKS item 255, 2026-12-03)
+
+By the AI session that built both pages. The words are the ones above: the kernel's own tests compare them with the two blocks of this document, kept word for word in `framekernel/src/alpha_page/` (`cargo xtask limits-gate` holds those files to this document), and one more sentence was the coordinating session's. What the page says or does that this document left open, or that is now otherwise:
+
+- **The checks are 84,** not 79: more came before this was built, and the network card's is one of them. The counts come from the table, as above. On QEMU's software processor a whole start says "84 checks: 83 passed, 1 FAILED."
+- **Which screens:** at least 640 by 400 pixels and at most 1280 by 800, since the hidden log has a place in memory for every pixel of it. Any other shows today's screen. QEMU's own size, which every boot test has, is 1280 by 800.
+- **No cursor bar.** Row 25 is empty.
+- **When a row appears:** when the first check of its part ends, not when it begins.
+- **The kernel's own lines are never seen,** not even for a moment: from its first line the log is drawn into memory. The loader's lines stay on the screen until the kernel draws page 1 over them.
+- **A check that draws on the screen** (question 2): the console's checks draw into the hidden log. After a program had the display, the page is drawn whole again with the next check that ends.
+- **The last page comes after the picture,** and waits for the screen if a processor is late in giving it back.
+- **Picture, not tested:** "Not tested. It has no screen that this picture can be drawn on."
+- **When it cannot go on:** the whole log takes the page's place, at today's size, once the reason is on the serial port. One case leaves page 1: a report that fails in its turn on a processor that has no number yet.
+- **What the log says of drawing** (the times and sections of the console's checks) is of memory in this version, and not of a screen.
+- **The limits** are in one file, `framekernel/src/alpha_limits.txt`, each with the rows of the requirements matrix it rests on and their states. `cargo xtask limits-gate`, part of `check`, fails when one of those states changes, until a person or a session has read the sentence again.
+
 ## Questions and needs, with what I recommend
 
 1. **Answered.** The Founder session read what the pages claim in public and accepted it on 2026-12-03, under item 440, for building and for our own testing: who wrote the system, the test key (until item 268 is decided), the failed check shown and explained, and the name. It changed page 1's first sentence. Publishing stays the owner's word.
