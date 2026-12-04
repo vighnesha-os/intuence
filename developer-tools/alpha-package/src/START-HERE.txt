@@ -1,0 +1,59 @@
+@NAME@ @VERSION@: a development snapshot, not for publication
+@RULE@
+
+What this is
+  An early test version of a new operating system, not a product. It starts in
+  a virtual machine on your computer, checks itself, shows the result and
+  stops. Nothing you type or click in it does anything yet.
+  This version starts in QEMU only: in no other virtual machine program, and
+  not on a computer itself.
+
+What you must not trust it with
+@LIMITS@
+
+What you need
+  * A Mac, or a PC with 64-bit Linux, with about 1 GB of free memory.
+    There is no start file for Windows yet.
+  * QEMU, a free program that runs a computer inside yours, with its UEFI
+    firmware: https://www.qemu.org/download/
+      macOS, with Homebrew (https://brew.sh):  brew install qemu
+      Ubuntu and Debian: the packages qemu-system-x86, qemu-system-gui and ovmf
+    @NAME@ was tested with QEMU @TESTED@. Another version may work, and
+    the start file says which one it found.
+
+How to start it
+  1. Unpack the whole ZIP file. It does not start from inside the ZIP file.
+  2. macOS: double-click start.command.
+     Linux: open a terminal in this folder, type   sh start.sh   and press Enter.
+     The same line works on macOS too. Use it if macOS will not open
+     start.command. You need not make any file executable.
+  3. A window opens. Its first page says what happens next, and how to leave.
+
+  sh start.sh --headless   without a window. It ends by itself.
+  sh start.sh --software   on Linux: with QEMU's software processor even where
+                           your computer's own could be used, through KVM.
+
+What it does on your computer
+  * It needs no administrator rights, and refuses to run with them.
+  * It installs nothing, downloads nothing and sends nothing.
+  * It writes in this folder only: the folder run, and the record of the start,
+    @LOG@. The record of the start before that is kept as
+    @LOG_BEFORE@.
+  * The machine in the window sees none of your disks and no network but the
+    one QEMU makes for it. That one ends in QEMU: no computer can be reached
+    from it, yours included, and it opens no port.
+
+How to remove it
+  Close its window and delete this folder. Nothing else is left.
+
+If something goes wrong
+  Please keep @LOG@. It says how far the start came. It also says which
+  processor the machine was given: with KVM, that is your computer's.
+
+How to check your copy
+  MANIFEST.txt has the SHA-256 of every file here, and the start file checks
+  them. The SHA-256 of the ZIP file is published beside it. Both show a damaged
+  file, and not a forged one: whoever can change the file can change the number.
+
+LICENSE-MIT and LICENSE-APACHE are this project's licences, and you may choose
+either. THIRD-PARTY.txt has the notices of the other code in it.
