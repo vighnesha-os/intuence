@@ -35,12 +35,11 @@ use alpha_package::launcher::{TESTED, X2APIC_SINCE};
 use alpha_package::manifest;
 use alpha_package::zip::Entry;
 
-use crate::package::LATE;
 use crate::process_tree::{self, Running};
 use crate::settings::Settings;
 use crate::{
-    Accel, BOOT_VERDICT, Completed, HALT_LINE, IOAPIC_FAILED, RTC_BASE_MARKER, Result, Scenario,
-    alpha, check_kernel_log, disk, is_pin_limit, package, read_file, serial, serial_line,
+    Accel, BOOT_VERDICT, Completed, HALT_LINE, IOAPIC_FAILED, LATE_TIMER, RTC_BASE_MARKER, Result,
+    Scenario, alpha, check_kernel_log, disk, is_pin_limit, package, read_file, serial, serial_line,
     stack_window_lines, swap_marker, system, target_dir, turns, verdict_failed_beyond,
     verdict_so_far,
 };
@@ -48,8 +47,8 @@ use crate::{
 /// Where the package is unpacked: a name with what a careless script stumbles over.
 const FOLDER: &str = "Für Tester, neu";
 
-/// What the start file says where the record has [`LATE`].
-const SLOW: &str = "This computer seems to have been slow or busy, ";
+/// What the start file says where the record has [`LATE_TIMER`].
+const SLOW: &str = "Your computer was probably busy or slow, ";
 
 /// How the kernel's line about the time begins.
 const WALL_CLOCK: &str = "origin-kernel: wall clock: ";
@@ -232,7 +231,7 @@ impl Tester<'_> {
             return Ok(None);
         };
         let text = start.log();
-        let scenario = self.scenario(&chosen);
+        let scenario = scenario(&self.machine(&chosen), &chosen.version);
         let complete = text
             .get(..text.rfind('\n').map_or(0, |i| i + 1))
             .unwrap_or("");
@@ -240,23 +239,6 @@ impl Tester<'_> {
         let judged = chosen.accel.judged(complete);
         let verdict = verdict_so_far(&judged, &text, &scenario.failures, &markers);
         Ok(Some((chosen, verdict)))
-    }
-
-    /// The boot that a start with `chosen` must be.
-    fn scenario(&self, chosen: &Chosen) -> Scenario {
-        let mut scenario = alpha::scenario(&self.machine(chosen));
-        // The machine has this computer's clock, which `right_time` reads.
-        swap_marker(
-            &mut scenario,
-            &format!("{WALL_CLOCK}{RTC_BASE_MARKER}"),
-            WALL_CLOCK.into(),
-        );
-        if chosen.version != TESTED {
-            scenario.markers.retain(|marker| needed(marker));
-        }
-        // A start may be on a slow or busy computer. The boot tests may not.
-        scenario.failures.retain(|failure| *failure != LATE);
-        scenario
     }
 
     fn machine(&self, chosen: &Chosen) -> Settings {
@@ -277,7 +259,7 @@ impl Tester<'_> {
             .judge(start)?
             .ok_or("the start file did not say which QEMU and processor it took")?;
         let log = start.log();
-        let scenario = self.scenario(&chosen);
+        let scenario = scenario(&self.machine(&chosen), &chosen.version);
         verdict.unwrap_or_else(|| {
             let markers: Vec<&str> = scenario.markers.iter().map(String::as_str).collect();
             let missing = serial::first_missing(&log, &markers).unwrap_or("(none)");
@@ -325,10 +307,10 @@ impl Tester<'_> {
         if !words.contains(&told) {
             return Err(format!("the start file did not say {told:?}"));
         }
-        let late = log.contains(LATE);
+        let late = log.contains(LATE_TIMER);
         if words.contains(SLOW) != late {
             return Err(format!(
-                "the log says {LATE:?}: {late}, and the start file {SLOW:?}: {}",
+                "the log says {LATE_TIMER:?}: {late}, and the start file {SLOW:?}: {}",
                 !late
             ));
         }
@@ -666,6 +648,24 @@ impl Start {
     }
 }
 
+/// The boot that a start must be, on `machine` with this version of QEMU.
+fn scenario(machine: &Settings, version: &str) -> Scenario {
+    let mut scenario = alpha::scenario(machine);
+    // The machine has this computer's clock, which `right_time` reads.
+    swap_marker(
+        &mut scenario,
+        &format!("{WALL_CLOCK}{RTC_BASE_MARKER}"),
+        WALL_CLOCK.into(),
+    );
+    if version != TESTED {
+        scenario.markers.retain(|marker| needed(marker));
+    }
+    // A tester's computer may be busy or slow (TASKS item 266). Where the boot tests run, no timer
+    // may come late.
+    scenario.failures.retain(|failure| *failure != LATE_TIMER);
+    scenario
+}
+
 /// What the start file took, by its own words.
 struct Chosen {
     version: String,
@@ -796,6 +796,27 @@ mod tests {
             ..Settings::default()
         };
         alpha::scenario(&base.of_the_package())
+    }
+
+    /// A start is held to every failure that a boot test is, but for a timer that came late.
+    #[test]
+    fn a_late_timer_alone_is_let_through() {
+        for accel in [Accel::Tcg, Accel::Kvm] {
+            let machine = Settings {
+                accel,
+                ..Settings::default()
+            }
+            .of_the_package();
+            let mut boot = alpha::scenario(&machine).failures;
+            for version in [TESTED, "8.2.2"] {
+                let mut start = scenario(&machine, version).failures;
+                assert!(!start.contains(&LATE_TIMER));
+                start.push(LATE_TIMER);
+                start.sort_unstable();
+                boot.sort_unstable();
+                assert_eq!(start, boot);
+            }
+        }
     }
 
     #[test]

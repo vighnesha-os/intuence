@@ -476,8 +476,8 @@ fn an_older_qemu_is_not_started_with_its_software_processor() {
 #[test]
 fn a_result_is_called_normal_only_where_it_is() {
     const NONE: &str = "";
-    const CONTROLS: &str = "  With KVM, \"speculation controls\" can fail: the machine has only those that Linux lends it.\n";
-    const REMAPPED: &str = "  With KVM, \"remapped I/O APIC\" always fails: KVM does not filter that kind of device signal.\n";
+    const REMAPPED: &str = "  With KVM that check always fails, a limit of KVM and no fault of your computer: no need to report it.\n";
+    const BOTH: &str = "  Both are known with KVM: \"remapped I/O APIC\" always fails there, and whether \"speculation controls\"\n  passes depends on your processor and on QEMU. No need to report them.\n";
     in_each_shell("results", |tester| {
         tester.is_a_linux_pc().lends_its_processor();
         let says = |options: &[&str], result: &str| {
@@ -498,9 +498,10 @@ fn a_result_is_called_normal_only_where_it_is() {
         let controls = "83 of 84 proofs passed; failed: speculation controls";
         let remapped = "83 of 84 proofs passed; failed: remapped I/O APIC";
         let both = "82 of 84 proofs passed; failed: speculation controls, remapped I/O APIC";
-        assert_eq!(own(controls), CONTROLS);
         assert_eq!(own(remapped), REMAPPED);
-        assert_eq!(own(both), format!("{CONTROLS}{REMAPPED}"));
+        assert_eq!(own(both), BOTH);
+        // The last page has what there is to say.
+        assert_eq!(own(controls), NONE);
         assert_eq!(
             software(controls),
             "  That check always fails on QEMU's software processor, which has no such controls.\n"
@@ -521,23 +522,25 @@ fn a_result_is_called_normal_only_where_it_is() {
     });
 }
 
-/// Whether it finished or not, a start whose record has the kernel's words for a late timer ends with
-/// one line about it, and no other start does.
+/// A start that finished, whose record has the kernel's words for a late timer, ends with one line
+/// about it, after what is said of the failed checks. No other start does.
 #[test]
-fn a_slow_or_busy_computer_is_told_of() {
-    const SAYS: &str =
-        "\n  This computer seems to have been slow or busy, so the checks' times may be longer.\n";
+fn a_busy_or_slow_computer_is_told_of() {
+    const SAYS: &str = "  Your computer was probably busy or slow, so some checks took longer. That is no fault.\n";
     in_each_shell("late", |tester| {
         let at_once = FINISHES.replace("; exec sleep 60", "");
-        for (runs, finished) in [(at_once.as_str(), true), ("", false)] {
-            for (line, said) in [("kernel: 50 came late (1 s)", 1), ("kernel: 50 came", 0)] {
-                let runs = format!("{runs}\necho '{line}' >>arnava-log.txt");
-                tester.has_qemu(&runs, "gtk");
-                let ended = tester.starts(&[]);
-                assert_eq!(ended.status, Some(0), "{}", ended.said);
-                assert_eq!(ended.said.matches(SAYS).count(), said, "{}", ended.said);
-                assert_eq!(ended.said.contains("Its result:"), finished);
-            }
+        for (runs, line, says) in [
+            (at_once.as_str(), "kernel: 50 came late (1 s)", true),
+            (&at_once, "kernel: 50 came", false),
+            ("", "kernel: 50 came late (1 s)", false),
+        ] {
+            let runs = format!("{runs}\necho '{line}' >>arnava-log.txt");
+            tester.has_qemu(&runs, "gtk");
+            let ended = tester.starts(&[]);
+            assert_eq!(ended.status, Some(0), "{}", ended.said);
+            let after = format!(" no such controls.\n{SAYS}The full record is in ");
+            assert_eq!(ended.said.contains(&after), says, "{}", ended.said);
+            assert_eq!(ended.said.contains("probably"), says, "{}", ended.said);
         }
     });
 }

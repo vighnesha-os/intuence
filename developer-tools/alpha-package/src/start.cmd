@@ -179,7 +179,8 @@ echo(
 echo @NAME@ started, checked itself and finished. Its result:
 echo   %result%
 if "%result:~-28%"=="failed: speculation controls" echo   That check always fails on QEMU's software processor, which has no such controls.
-call :late
+rem The kernel's timer came late, and it went on.
+"%system%\findstr.exe" /l /c:"@LATE@" @LOG@ >nul 2>nul && echo   Your computer was probably busy or slow, so some checks took longer. That is no fault.
 echo The full record is in @LOG@, in this folder.
 set "status=0"
 exit /b
@@ -189,7 +190,6 @@ echo It ended before @NAME@ had finished.
 echo Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small
 echo technical lines? Then please keep @LOG@, which says how far it came, and try
 echo again: each start is a new one.
-call :late
 if "%window%"=="yes" set "status=0"
 exit /b
 
@@ -198,11 +198,6 @@ echo(
 echo @NAME@ was not started.
 exit /b
 
-
-rem What the record says of a timer that came late, in words for a person.
-:late
-"%system%\findstr.exe" /l /c:"@LATE@" @LOG@ >nul 2>nul && echo   This computer seems to have been slow or busy, so the checks' times may be longer.
-exit /b
 
 rem One file of the manifest: its SHA-256, and its name.
 :check

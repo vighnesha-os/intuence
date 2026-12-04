@@ -22,7 +22,7 @@ use alpha_package::zip::Entry;
 
 use crate::settings::Settings;
 use crate::{
-    BOOT_VERDICT, HALT_LINE, Loader, Result, TEST_KEY_TRUSTED, alpha, disk, documents,
+    BOOT_VERDICT, HALT_LINE, LATE_TIMER, Loader, Result, TEST_KEY_TRUSTED, alpha, disk, documents,
     lay_out_boot_partition, read_file, repo_root, sign_kernel, target_dir, test_keys, toolchain,
     write_atomically,
 };
@@ -44,9 +44,6 @@ pub(crate) struct Package {
     /// Its files, named from that folder.
     pub(crate) files: Vec<Entry>,
 }
-
-/// What the kernel says of a timer whose interrupts came late (TASKS item 266).
-pub(crate) const LATE: &str = "late under a hypervisor";
 
 /// Builds the package of the commit that is checked out, and prints its SHA-256 last.
 pub(crate) fn build() -> Result<Package> {
@@ -79,7 +76,7 @@ pub(crate) fn build() -> Result<Package> {
                 .collect(),
             verdict: BOOT_VERDICT.into(),
             last_line: HALT_LINE.into(),
-            late: LATE.into(),
+            late: LATE_TIMER.into(),
         },
         boot: boot_partition()?,
         test_disk: disk::image_with(disk::Variant::Marked),

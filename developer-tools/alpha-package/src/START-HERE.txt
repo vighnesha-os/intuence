@@ -52,12 +52,10 @@ How to start it
      result comes there too.
      A start takes half a minute to a minute on the Mac it was measured on, an
      Apple M1 Max, and longer on a slower computer. Each check that passed is a
-     dot. Which FAILED lines are normal at the end depends on the processor. The
-     start file says which one is used:
-       QEMU's software processor: "speculation controls", because it has none.
-       This computer's own, through KVM, which is on Linux alone: "remapped I/O
-       APIC" at each start, and on some computers "speculation controls" too.
-     Please report any other.
+     dot. One FAILED line at the end is normal with QEMU's software processor:
+     "speculation controls", which that processor does not have. With KVM, on
+     Linux, "remapped I/O APIC" always fails, and "speculation controls" can
+     fail too. Please report any other FAILED line.
 
   sh start.sh --headless   without a window. It ends when it has finished.
   sh start.sh --software   on Linux: with QEMU's software processor even where
