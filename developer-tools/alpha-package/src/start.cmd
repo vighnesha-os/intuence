@@ -47,6 +47,7 @@ set "status=1"
 if defined alone goto over
 echo(
 echo It is already running from this folder. Close its window first.
+echo If you just ended it, wait a few seconds and try again.
 goto stopped
 
 :unwritable
@@ -148,8 +149,9 @@ echo Processor: QEMU's software processor, which is much slower than your comput
 if "%window%"=="no" goto without_a_window
 echo It is running in its own window. To leave, close that window.
 rem It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on it would open so
-rem small that nobody can read it, so the way to another size is the person's.
-echo Is it larger than your screen? Press Ctrl, Alt and the minus key together.
+rem small that nobody can read it, so the way to another size is the person's. SDL's window has none
+rem that we have seen work.
+if "%display%"=="gtk" echo Is it larger than your screen? Press Ctrl, Alt and the minus key together.
 "%qemu%" %machine% -display %display% -monitor none -serial file:@LOG@ 2>run\qemu-said.txt
 set "ended=%errorlevel%"
 goto ended

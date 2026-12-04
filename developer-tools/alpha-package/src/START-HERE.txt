@@ -18,7 +18,9 @@ What you need
     firmware: https://www.qemu.org/download/
       macOS, with Homebrew (https://brew.sh):  brew install qemu
       Ubuntu: the packages qemu-system-x86, qemu-system-gui and ovmf
-      Windows: the 64-bit installer that the page above leads to
+      Windows: the page above leads to a list of 64-bit installers by date.
+        Tried with it: qemu-w64-setup-20260811.exe, in the folder 2026. That is
+        QEMU 11.1.0.
     @NAME@ was tested with QEMU @TESTED@. Another version may work, and
     the start file says which one it found. One older than @X2APIC_SINCE@.0 can work on
     Linux alone, with KVM.
@@ -30,17 +32,25 @@ How to start it
      You can try a double-click on start.command instead. macOS may refuse it,
      because it does not know who made the file. Then use Terminal, and change
      no setting of macOS for it.
+     If macOS asks whether Terminal may access the folder that this one is in,
+     such as Downloads, choose Allow.
      Linux: open a terminal in this folder, type this line and press Enter:
        sh start.sh
      You need not make any file executable.
-     Windows: double-click start.cmd. Windows may ask you first, because it does
-     not know who made the file.
+     Windows: double-click start.cmd, which Windows may show as start. If
+     Windows does not start it, because it does not know who made the file, open
+     Command Prompt, drag the file into its window, click in that window and
+     press Enter. Change no setting of Windows for it.
   3. A window opens. Its first page says what happens next, and how to leave.
-     On Linux and Windows its inside is about 1280 by 825 pixels. If your
-     screen is smaller, such as one of 1366 by 768, press Ctrl, Alt and the
-     minus key together in it, and it gets smaller.
+     On Linux and Windows, with the QEMUs named above, its inside is about 1280
+     by 825 pixels. If your screen is smaller, such as one of 1366 by 768, press
+     Ctrl, Alt and the minus key together in it: each time it gets smaller.
      On a Mac you can make it larger: choose Zoom To Fit in its View menu, and
      then change its size.
+     A start takes half a minute to a minute on the Mac it was measured on, an
+     Apple M1 Max, and longer on a slower computer. Each check that passed is a
+     dot. One FAILED line at the end is normal with QEMU's software processor:
+     "speculation controls", which that processor does not have.
 
   sh start.sh --headless   without a window. It ends when it has finished.
   sh start.sh --software   on Linux: with QEMU's software processor even where
@@ -59,18 +69,22 @@ What it does on your computer
     from it, yours included, and it opens no port.
 
 How to remove it
-  Close its window and delete this folder. If you installed QEMU for this, it
-  stays until you remove it the way you installed it. Nothing else is left.
+  Close its window, and delete this folder and the ZIP file. If you installed
+  QEMU for this, it stays until you remove it the way you installed it. Nothing
+  else is left.
 
 If something goes wrong
-  The page can give way to small technical lines that fill the window. Then the
-  start could not go on, and it stays like that. Close the window (or press
-  Ctrl+C, if you started it without one) and start again: the next start is a
-  new try.
+  Before its last page, it is stuck if no new dot has come for 2 minutes, or if
+  small technical lines have filled the window in place of the page. It then
+  stays like that. Close the window (or press Ctrl+C, if you started it without
+  one) and start again: the next start is a new try.
   Please keep @LOG@ of the start that failed, and copy it to another
-  folder first, because later starts replace it. It says how far the start came.
-  It also says which processor the machine was given: with KVM, that is your
-  computer's.
+  folder first, because later starts replace it. It says how far the start came,
+  the date and time, and which processor the machine was given: with KVM, that
+  is your computer's.
+  You can report it on GitHub, with a free account there:
+    https://github.com/vighnesha-os/origins/issues
+  A report there is public. Please look through the file before you add it.
 
 How to check your copy
   MANIFEST.txt has the SHA-256 of every file here, and the start file checks

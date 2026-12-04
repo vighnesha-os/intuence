@@ -319,6 +319,15 @@ mod tests {
     }
 
     #[test]
+    fn the_qemu_named_for_windows_is_the_one_that_ci_installs() {
+        let script = include_str!("../../../.github/ci/install-qemu-windows.sh");
+        let name = script.lines().find_map(|line| line.strip_prefix("name="));
+        let named = format!("{}, in the folder 2026. ", name.unwrap());
+        assert!(text("START-HERE.txt").contains(&named), "{named}");
+        assert!(script.contains("/w64/2026/$name"));
+    }
+
+    #[test]
     fn a_long_limit_is_wrapped_under_itself() {
         let long = "word ".repeat(20);
         let item = item(long.trim_end());

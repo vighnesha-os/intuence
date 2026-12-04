@@ -40,6 +40,9 @@ say ""
 [ -f MANIFEST.txt ] || stop \
     "The package's other files are not here. Unpack the whole ZIP file first, and start this from" \
     "the folder that comes out of it."
+cat MANIFEST.txt >/dev/null 2>&1 || stop \
+    "The files in this folder cannot be read. On a Mac it may be that macOS does not let Terminal read" \
+    "this folder. Move it to your home folder, and start it there."
 if command -v shasum >/dev/null 2>&1; then
     checked=$(shasum -a 256 -c MANIFEST.txt 2>/dev/null)
 elif command -v sha256sum >/dev/null 2>&1; then
@@ -223,10 +226,11 @@ finished() { LC_ALL=C grep -q -F '@LAST_LINE@' @LOG@ 2>/dev/null; }
 if [ $window = yes ]; then
     say "It is running in its own window. To leave, close that window."
     # It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on it would open
-    # so small that nobody can read it, so the way to another size is the person's.
+    # so small that nobody can read it, so the way to another size is the person's. SDL's window has
+    # none that we have seen work.
     case $display in
     cocoa) say "Would you like it larger? Choose Zoom To Fit in its View menu, then change its size." ;;
-    *) say "Is it larger than your screen? Press Ctrl, Alt and the minus key together." ;;
+    gtk) say "Is it larger than your screen? Press Ctrl, Alt and the minus key together." ;;
     esac
     "$qemu" "$@" 2>run/qemu-said.txt
     status=$?

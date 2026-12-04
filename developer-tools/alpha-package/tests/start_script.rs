@@ -309,7 +309,7 @@ fn a_start_with_a_window_takes_the_one_qemu_has() {
     for (displays, window, says) in [
         ("none\ncurses\ncocoa\ndbus", "cocoa", larger),
         ("none\ngtk\nsdl\negl-headless", "gtk", smaller),
-        ("sdl\nnone", "sdl", smaller),
+        ("sdl\nnone", "sdl", ""),
     ] {
         let tester = Tester::new("window", "/bin/sh");
         tester.has_qemu(&FINISHES.replace("; exec sleep 60", ""), displays);
@@ -454,6 +454,19 @@ fn an_administrator_is_refused() {
         tester.starts(&["--headless"]).refused(&["without sudo"]);
         assert!(!tester.folder().join("run").exists());
         assert_eq!(tester.given(), [""; 0]);
+    });
+}
+
+/// As on a Mac whose owner did not let Terminal read the folder: the files are there.
+#[test]
+fn files_that_cannot_be_read_are_not_called_damaged() {
+    in_each_shell("unread", |tester| {
+        let manifest = tester.folder().join(manifest::NAME);
+        let mode = fs::Permissions::from_mode(0o000);
+        fs::set_permissions(manifest, mode).expect("its mode");
+        let ended = tester.starts(&["--headless"]);
+        ended.refused(&["cannot be read", "to your home folder"]);
+        assert!(!ended.said.contains("damaged"), "{}", ended.said);
     });
 }
 
