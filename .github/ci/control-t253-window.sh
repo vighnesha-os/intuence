@@ -19,7 +19,7 @@ windows() {
 # do that START-HERE.txt names. The firmware alone runs in it, and its picture is 1280 by 800 too.
 for screen in "1024 768" "1920 1080"; do
   powershell -NoProfile -Command "Set-DisplayResolution -Width ${screen% *} -Height ${screen#* } -Force" || true
-  for display in gtk sdl; do
+  for display in sdl gtk; do
     echo "--- -display $display"
     "$qemu" -machine q35,i8042=off -m 256M -nodefaults -vga std -display "$display" \
       -drive "if=pflash,format=raw,readonly=on,file=C:/Program Files/qemu/share/edk2-x86_64-code.fd" \
@@ -72,3 +72,12 @@ cat run/qemu-said.txt || true
 echo "--- the end of the record"
 tail -n 5 arnava-log.txt || true
 grep -q 'started, checked itself and finished' ../said.txt && [ $code = 0 ]
+
+# In run 47263420161 a start just after one that was ended by force was refused. So this ends and
+# starts it some times more.
+cd "$(cygpath -u "$GITHUB_WORKSPACE")"
+for again in 1 2 3; do
+  echo "--- package-test again, $again of 3"
+  cargo --locked xtask package-test > ../again.txt 2>&1 || { cat ../again.txt; exit 1; }
+  grep 'xtask: package-test' ../again.txt
+done
