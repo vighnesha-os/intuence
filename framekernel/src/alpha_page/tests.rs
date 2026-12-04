@@ -1,17 +1,35 @@
 use super::*;
 
-/// The two pages as `docs/design/ALPHA_SCREENS.md` shows them. `cargo xtask limits-gate` holds both files to
-/// the document: compiled in from there, a change to the document alone would change this crate's tests, and
-/// a change to documents alone runs no other job than `check` (TASKS item 229).
+/// The pages as `docs/design/ALPHA_SCREENS.md` shows them: on QEMU's software processor, what is different under
+/// KVM, and what is different where a failure is not expected. `cargo xtask limits-gate` holds the files to the
+/// document: compiled in from there, a change to the document alone would change this crate's tests, and a change
+/// to documents alone runs no other job than `check` (TASKS item 229).
 const FIRST: &str = include_str!("first.txt");
+const FIRST_KVM: &str = include_str!("first-kvm.txt");
 const LAST: &str = include_str!("last.txt");
+const LAST_KVM: &str = include_str!("last-kvm.txt");
+const LAST_REPORT: &str = include_str!("last-report.txt");
 
-/// `page` as the document shows it, with the two numbers that have grown since it was written.
+/// `page` as the document shows it, with the number that grows with the kernel.
 fn shown(page: &str) -> String {
     let total = Proof::ALL.len();
-    page.replace("79 checks", &format!("{total} checks"))
-        .replace(": 78 passed", &format!(": {} passed", total - 1))
+    page.replace("84 checks", &format!("{total} checks"))
+        .replace("83 of 84", &format!("{} of {total}", total - 1))
+        .replace("82 of 84", &format!("{} of {total}", total - 2))
 }
+
+/// QEMU's software processor, as the kernel knows it at the end.
+const SOFTWARE: Known = Known {
+    host: Host::Software,
+    controls: Controls::None,
+    filter: Filter::Otherwise,
+};
+/// A machine under KVM whose processor offers some of the controls.
+const KVM: Known = Known {
+    host: Host::Kvm,
+    controls: Controls::Some,
+    filter: Filter::AsUnderKvm,
+};
 
 /// A page's rows, each without the blanks at its end.
 fn text(page: &Page) -> String {
@@ -23,16 +41,26 @@ fn text(page: &Page) -> String {
     text
 }
 
-fn first(tally: Tally) -> Page {
+fn first_on(tally: Tally, known: Known) -> Page {
     let mut page = Page::new();
-    write_first(&mut page, tally).unwrap();
+    write_first(&mut page, tally, known).unwrap();
     page
 }
 
-fn last(tally: Tally, found: Found) -> Page {
+/// The first page where nothing is expected.
+fn first(tally: Tally) -> Page {
+    first_on(tally, Known::NOTHING)
+}
+
+fn last_on(tally: Tally, found: Found, known: Known) -> Page {
     let mut page = Page::new();
-    write_last(&mut page, tally, found).unwrap();
+    write_last(&mut page, tally, found, known).unwrap();
     page
+}
+
+/// The last page where nothing is expected.
+fn last(tally: Tally, found: Found) -> Page {
+    last_on(tally, found, Known::NOTHING)
 }
 
 /// A boot whose every check passed, but for `failed`.
@@ -51,58 +79,181 @@ const WORKED: Found = Found {
     picture: Picture::Worked,
 };
 
+/// A boot that has come to the `ended`th check of the row that begins with `row`, `failed` having failed.
+fn until(row: Proof, ended: usize, failed: &[Proof]) -> Tally {
+    let mut tally = Tally::new();
+    for &proof in &Proof::ALL[..row as usize + ended] {
+        tally.record(proof, !failed.contains(&proof));
+    }
+    tally
+}
+
 #[test]
 fn the_first_page_is_the_documents() {
     // The document's is a boot that has come to the twelfth check of "Programs".
-    let end = Proof::Preemption as usize + 12;
-    let mut tally = Tally::new();
-    for &proof in &Proof::ALL[..end] {
-        tally.record(proof, proof != Proof::SpeculationControls);
+    let tally = until(Proof::Preemption, 12, &[Proof::SpeculationControls]);
+    assert_eq!(text(&first_on(tally, SOFTWARE)), shown(FIRST));
+}
+
+/// The rows of the progress.
+fn progress(page: &Page) -> Vec<String> {
+    let rows: Vec<String> = text(page).lines().map(str::to_string).collect();
+    rows[rows.len() - PARTS.len()..].to_vec()
+}
+
+#[test]
+fn the_first_page_under_kvm_is_the_documents() {
+    // The document's is a boot that has come to the seventh check of "Disk and network".
+    let failed = [Proof::SpeculationControls, Proof::IoApicRemapped];
+    let tally = until(Proof::Pcie, 7, &failed);
+    let rows = progress(&first_on(tally, KVM));
+    let shown: Vec<&str> = FIRST_KVM.lines().collect();
+    assert_eq!(rows[2], shown[0]);
+    assert_eq!(rows[4], shown[2]);
+    assert!(rows[3].starts_with(shown[1]), "{}", rows[3]);
+    // A processor that has all of them: the note stands beside the one row.
+    let all = Known {
+        controls: Controls::All,
+        ..KVM
+    };
+    let rows = progress(&first_on(until(Proof::Pcie, 7, &failed[1..]), all));
+    assert!(!rows[2].contains("expected"), "{}", rows[2]);
+    assert_eq!(rows[4], shown[2]);
+}
+
+/// The note is there before the first dot, in no other row, and never where no failure is expected.
+#[test]
+fn the_note_stands_beside_its_row_from_the_start() {
+    let notes = |known| -> Vec<usize> {
+        let rows = progress(&first_on(Tally::new(), known));
+        (0..rows.len())
+            .filter(|&row| rows[row].contains("One X is expected in this row."))
+            .collect()
+    };
+    let early = |known| Known {
+        filter: Filter::NotAsked,
+        ..known
+    };
+    assert_eq!(notes(early(SOFTWARE)), [2]);
+    assert_eq!(notes(early(KVM)), [2, 4]);
+    assert!(notes(Known::NOTHING).is_empty());
+    // A whole row of marks leaves the note its place, where a row has one.
+    let whole = text(&first_on(all_but(&[]), early(KVM)));
+    for line in whole.lines().filter(|line| line.contains(" expected ")) {
+        assert_eq!(line.find("One X is expected"), Some(NOTE), "{line}");
+        assert!(line[..NOTE].ends_with("   "), "{line}");
     }
-    assert_eq!(text(&first(tally)), shown(FIRST));
 }
 
 #[test]
 fn the_last_page_is_the_documents() {
     let tally = all_but(&[Proof::SpeculationControls]);
-    assert_eq!(text(&last(tally, WORKED)), shown(LAST));
+    assert_eq!(text(&last_on(tally, WORKED, SOFTWARE)), shown(LAST));
+    let tally = all_but(&[Proof::SpeculationControls, Proof::IoApicRemapped]);
+    assert_eq!(text(&last_on(tally, WORKED, KVM)), shown(LAST_KVM));
 }
 
+/// With one failure under KVM, the page has that one's rows, and the count is one.
 #[test]
-fn a_dot_is_a_check_that_ended_and_a_row_appears_with_its_first() {
-    let rows = |page: &Page| -> Vec<String> {
-        text(page)
-            .lines()
-            .skip_while(|line| !line.contains(" checks. A dot means "))
-            .skip(1)
-            .map(str::to_string)
-            .collect()
+fn the_last_page_under_kvm_has_the_failures_there_were() {
+    let shown = shown(LAST_KVM);
+    let (remapped, speculation) = {
+        let from = shown.find("  FAILED: remapped").unwrap();
+        let to = shown.find("  FAILED: speculation").unwrap();
+        let end = to + shown[to..].find("\n\n").unwrap() + 1;
+        (&shown[from..to], &shown[to..end])
     };
+    for (proof, other) in [
+        (Proof::IoApicRemapped, speculation),
+        (Proof::SpeculationControls, remapped),
+    ] {
+        let total = Proof::ALL.len();
+        let one = shown.replace(other, "").replace(
+            &format!("{} of {total} checks passed. 2 FAILED", total - 2),
+            &format!("{} of {total} checks passed. 1 FAILED", total - 1),
+        );
+        assert_eq!(text(&last_on(all_but(&[proof]), WORKED, KVM)), one);
+    }
+}
+
+/// What fails where it is not expected: the document's rows, and the word "expected" nowhere on the page.
+#[test]
+fn a_failure_that_is_not_expected_is_to_be_reported() {
+    let offered = Known {
+        controls: Controls::Wrong,
+        ..SOFTWARE
+    };
+    let tally = all_but(&[Proof::SpeculationControls]);
+    for known in [Known::NOTHING, offered, KVM_ELSEWHERE] {
+        let page = text(&last_on(tally, WORKED, known));
+        assert!(!page.contains("expected"), "{page}");
+        let blocks: Vec<String> = shown(LAST_REPORT).split("\n\n").map(Into::into).collect();
+        let [result, failure, record] = blocks.as_slice() else {
+            panic!("{blocks:?}");
+        };
+        assert!(page.contains(&format!("\n\n{result}\n\n")), "{page}");
+        assert!(
+            page.contains(&format!("\n\n{failure}\n\n{record}")),
+            "{page}"
+        );
+        // Everything else is the page's of a boot that has an explanation.
+        let rest = |page: &str| -> Vec<String> {
+            let rows = page.lines().filter(|row| !row.starts_with("    "));
+            rows.filter(|row| !row.contains("RESULT") && !row.contains("FAILED"))
+                .filter(|row| !row.contains("degraded"))
+                .map(Into::into)
+                .collect()
+        };
+        assert_eq!(rest(&page), rest(&shown(LAST)));
+    }
+    // One failure more, and the one that would be expected is not called that either.
+    for known in [SOFTWARE, KVM] {
+        for &beside in Proof::ALL {
+            if known.expects(beside) {
+                continue;
+            }
+            let tally = all_but(&[Proof::SpeculationControls, beside]);
+            let page = text(&last_on(tally, WORKED, known));
+            assert!(!page.contains("expected"), "{page}");
+            assert!(page.contains(". 2 FAILED. Please report it.\n"), "{page}");
+        }
+    }
+}
+
+/// Another hypervisor, which offers what a machine under KVM does.
+const KVM_ELSEWHERE: Known = Known {
+    host: Host::Other,
+    ..KVM
+};
+
+#[test]
+fn a_dot_is_a_check_that_ended_and_every_row_is_there_from_the_start() {
+    let names = [
+        "1 Memory",
+        "2 Clocks",
+        "3 Processors",
+        "4 Programs",
+        "5 Disk and network",
+        "6 Other parts",
+    ];
     let mut tally = Tally::new();
-    assert!(rows(&first(tally)).is_empty());
+    assert_eq!(
+        progress(&first(tally)),
+        names.map(|name| format!("  {name}"))
+    );
     let mut dots = 0;
     for &proof in Proof::ALL {
+        let before: Vec<usize> = progress(&first(tally)).iter().map(String::len).collect();
         tally.record(proof, true);
         dots += 1;
-        let shown = rows(&first(tally));
-        assert_eq!(shown.len(), part(proof) + 1, "{proof:?}");
+        let shown = progress(&first(tally));
+        for (row, (shown, name)) in shown.iter().zip(names).enumerate() {
+            assert_eq!(shown.get(..MARKS).unwrap_or(shown).trim(), name);
+            assert_eq!(shown.len() != before[row], row == part(proof), "{proof:?}");
+        }
         let now: usize = shown.iter().map(|row| row.matches('.').count()).sum();
         assert_eq!(now, dots, "{proof:?}");
     }
-    // The six rows, and what begins each.
-    let rows = rows(&first(tally));
-    let names: Vec<&str> = rows.iter().map(|row| row[..23].trim()).collect();
-    assert_eq!(
-        names,
-        [
-            "1 Memory",
-            "2 Clocks",
-            "3 Processors",
-            "4 Programs",
-            "5 Disk and network",
-            "6 Other parts"
-        ]
-    );
     // A second result of a check is no second dot.
     let before = first(tally);
     tally.record(Proof::Heap, true);
@@ -117,7 +268,7 @@ fn rows(page: &Page, name: &str) -> Vec<String> {
         if line.starts_with(&format!("  {name}")) {
             rows.push(line.to_string());
         } else if !rows.is_empty() {
-            if !line.starts_with("            ") {
+            if !line.starts_with("             ") {
                 break;
             }
             rows.push(line.to_string());
@@ -129,8 +280,9 @@ fn rows(page: &Page, name: &str) -> Vec<String> {
 #[test]
 fn a_boot_with_no_failure_says_so_and_nothing_of_degraded() {
     let page = text(&last(all_but(&[]), WORKED));
-    assert!(page.contains(&format!("\n  {} checks: all passed.\n", Proof::ALL.len())));
-    for absent in ["degraded", "FAILED", "did not run"] {
+    let total = Proof::ALL.len();
+    assert!(page.contains(&format!("\n\n  RESULT: all {total} checks passed.\n\n")));
+    for absent in ["degraded", "FAILED", "did not run", "expected", "report"] {
         assert!(!page.contains(absent), "{absent}: {page}");
     }
 }
@@ -144,14 +296,25 @@ fn the_counts_add_up_when_checks_did_not_run() {
     let page = text(&last(tally, WORKED));
     let total = Proof::ALL.len();
     assert!(page.contains(&format!(
-        "\n  {total} checks: 9 passed, 1 FAILED, {} did not run.\n",
+        "\n  RESULT: 9 of {total} checks passed. 1 FAILED, {} did not run. Please report it.\n",
         total - 10
     )));
     assert!(page.contains("\n  FAILED: clock sources\n"), "{page}");
     for name in ["Programs", "Isolation", "Messages", "Disk", "Network"] {
         let rows = rows(&last(tally, WORKED), name);
-        assert_eq!(rows, [format!("  {name:<10}{NOT_RUN}")]);
+        assert_eq!(rows, [format!("  {name:<11}{NOT_RUN}")]);
     }
+    // None failed, and some did not run: that too is to be reported, on every machine.
+    let mut tally = Tally::new();
+    for &proof in &Proof::ALL[..10] {
+        tally.record(proof, true);
+    }
+    let page = text(&last_on(tally, WORKED, SOFTWARE));
+    assert!(page.contains(&format!(
+        "\n  RESULT: 10 of {total} checks passed. {} did not run. Please report it.\n",
+        total - 10
+    )));
+    assert!(page.contains("START-HERE.txt says how to report it."));
 }
 
 #[test]
@@ -204,8 +367,44 @@ fn each_line_says_what_the_boot_found() {
         ),
     ] {
         let row = rows(&last(all_but(&[proof]), WORKED), name);
-        assert_eq!(row, [format!("  {name:<10}{says}")]);
+        assert_eq!(row, [format!("  {name:<11}{says}")]);
     }
+}
+
+#[test]
+fn the_two_texts_stand_only_where_they_fit() {
+    use Proof::{IoApicRemapped, Nvme, SpeculationControls};
+    // The rows between the two empty ones that the failed checks stand between.
+    let failures = |failed: &[Proof]| -> String {
+        let text = text(&last(all_but(failed), WORKED));
+        let rows = text.lines().skip_while(|row| !row.contains("FAILED: "));
+        rows.take_while(|row| !row.is_empty())
+            .flat_map(|row| [row, "\n"])
+            .collect()
+    };
+    let speculation: String = LAST_REPORT
+        .lines()
+        .skip(2)
+        .take(4)
+        .flat_map(|row| [row, "\n"])
+        .collect();
+    let remapped = format!("  FAILED: remapped I/O APIC\n    {REMAPPED}\n");
+    assert_eq!(failures(&[SpeculationControls]), speculation);
+    assert_eq!(failures(&[IoApicRemapped]), remapped);
+    // Two of them, in the order of the boot, but for the one that comes last.
+    assert_eq!(
+        failures(&[IoApicRemapped, SpeculationControls]),
+        format!("{remapped}{speculation}")
+    );
+    assert_eq!(
+        failures(&[Nvme, IoApicRemapped]),
+        format!("  FAILED: NVMe (no storage)\n{remapped}")
+    );
+    // With a third, no text.
+    assert_eq!(
+        failures(&[Nvme, IoApicRemapped, SpeculationControls]),
+        "  FAILED: NVMe (no storage)\n  FAILED: remapped I/O APIC\n  FAILED: speculation controls\n"
+    );
 }
 
 /// The rows that name failed checks.
@@ -247,9 +446,13 @@ fn failures_are_in_boot_order_with_the_speculation_controls_last_and_explained()
 #[test]
 fn every_page_of_every_boot_fits() {
     let worst = all_but(Proof::ALL);
-    for page in [first(worst), first(all_but(&[]))] {
-        assert!(!page.lost());
-        assert_eq!(page.rows(), 24);
+    let every = [Known::NOTHING, SOFTWARE, KVM];
+    for known in every {
+        for tally in [Tally::new(), worst, all_but(&[])] {
+            let page = first_on(tally, known);
+            assert!(!page.lost());
+            assert_eq!(page.rows(), 24);
+        }
     }
     let found = [Disk::Written, Disk::ReadOnly, Disk::None]
         .into_iter()
@@ -269,15 +472,18 @@ fn every_page_of_every_boot_fits() {
         });
     for found in found {
         let mut tallies = vec![worst, all_but(&[]), Tally::new()];
-        // Each check failed alone, and with the one that has a text of its own.
+        // Each check failed alone, and with each of the two that have a text of their own.
         for &proof in Proof::ALL {
             tallies.push(all_but(&[proof]));
             tallies.push(all_but(&[proof, Proof::SpeculationControls]));
+            tallies.push(all_but(&[proof, Proof::IoApicRemapped]));
         }
         for tally in tallies {
-            let page = last(tally, found);
-            assert!(!page.lost(), "{}", text(&page));
-            assert!(page.rows() <= 24, "{}", text(&page));
+            for known in every {
+                let page = last_on(tally, found, known);
+                assert!(!page.lost(), "{}", text(&page));
+                assert!(page.rows() <= 24, "{}", text(&page));
+            }
         }
     }
 }

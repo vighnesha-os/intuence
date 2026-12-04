@@ -8,16 +8,16 @@
 # which is part of `cargo xtask check`, fails when a row is gone or its state has changed. Then read the
 # sentence again, change it if it is no longer true, and write the new state here.
 
-Use it only in a virtual machine. It has never fully started elsewhere.
-  S74-18 built
-  S76-13 not-started
-
-Never use it for real data.
+NEVER use it for real data.
   S40-01 not-started
   S40-02 not-started
   S40-12 not-started
 
-AI tools wrote almost all of it. No person has reviewed the code line by line.
+Use it only in a virtual machine. It has never fully started elsewhere.
+  S74-18 built
+  S76-13 not-started
+
+AI tools wrote almost all of it. No person has reviewed it line by line.
   S1-90 partial
   S59-11 not-verified
 

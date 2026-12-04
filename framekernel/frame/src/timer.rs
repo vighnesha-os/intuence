@@ -27,7 +27,7 @@ use core::sync::atomic::{AtomicU8, Ordering};
 use crate::acpi;
 use crate::apic::{
     self, AfterRun, CalibrationWindow, IA32_APIC_BASE, LateLine, SPURIOUS_VECTOR, TIMER_VECTOR,
-    TickRun, TickVerdict, TimerMode, X2APIC_ID, X2APIC_LVT_TIMER, X2APIC_SVR, X2APIC_TIMER_CURRENT,
+    TickRun, TimerMode, X2APIC_ID, X2APIC_LVT_TIMER, X2APIC_SVR, X2APIC_TIMER_CURRENT,
     X2APIC_TIMER_DIVIDE, X2APIC_TIMER_INITIAL, X2APIC_VERSION,
 };
 use crate::clock;
@@ -709,8 +709,8 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
     // hardware qualification will tighten that, CLAUDE.md §74). A run with no pair of count
     // reads that decides, or whose delivery a stall made slow, and only such a run, is measured
     // again against the same bounds (`apic::tick_verdict`). Under a hypervisor a run whose count
-    // is right and whose interrupts all came late is measured again too, and the last one passes,
-    // in words of its own (`apic::hosted_verdict`, `apic::after_run`; TASKS item 266).
+    // is right and whose interrupts came late is measured again too, and the last one passes, in
+    // words of its own (`apic::hosted_verdict`, `apic::after_run`; TASKS item 266).
     let period = tsc_hz / HZ;
     let micros = |ticks: u64| ticks.saturating_mul(1_000_000) / tsc_hz.max(1);
     let expected = PROOF_TICKS * 1_000_000 / HZ;
@@ -739,7 +739,7 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
         let run = apic::judge_ticks(timed.start, seen, PROOF_TICKS as usize, period);
         let rate = apic::judge_period(timed.sample, period);
         let verdict = apic::hosted_verdict(&run, rate, hosted, limit);
-        let after = apic::after_run(verdict, attempts == PROOF_ATTEMPTS);
+        let after = apic::after_run(&run, verdict, attempts == PROOF_ATTEMPTS);
         let seen_period = PeriodSeen {
             ppm: timed.sample.map(|sample| sample.ppm_of(period)),
             tries: timed.tries,
@@ -747,7 +747,7 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
         // What the count reads showed, on every run and before its verdict's line: it judges
         // nothing, and says why a run's period was or was not decided (TASKS item 78).
         let _ = writeln!(com1, "{}", timed.figures.line(attempts, tsc_hz));
-        if after != AfterRun::Again {
+        if !matches!(after, AfterRun::Again | AfterRun::AgainLate) {
             // A short run lasted until its limit, not until its last interrupt.
             let lasted = if (timed.taken as u64) < PROOF_TICKS {
                 timed.end.wrapping_sub(timed.start)
@@ -756,10 +756,9 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
             };
             break (run, after, seen_period, timed, lasted);
         }
-        // A late run that was refused at once before TASKS item 266: in words that our own boot
-        // tests fail on, so that none of them passes now because a run was measured again. One that
-        // a stall explains was measured again before, and is said as before.
-        if verdict == TickVerdict::Late && run.verdict == TickVerdict::Wrong {
+        // In words that our own boot tests fail on: without a hypervisor, and before TASKS item 266,
+        // this run ends the boot.
+        if after == AfterRun::AgainLate {
             let _ = writeln!(com1, "{}", late_line(run, attempts, false, &seen_period));
             continue;
         }

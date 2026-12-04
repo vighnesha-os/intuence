@@ -2780,3 +2780,25 @@ You asked the Founder session: "change repository name to arnava like it will ef
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 435, 440, 441, 449 and 469. The check was made by the coordinating session, which read your question and your answer in the Founder session's record. No person other than you has reviewed it.
 - **Where it is written:** this sheet, with a dated note in item 432's row; TASKS items 215 and 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.
+
+### An APIC timer whose interrupts come late (item 471): decided by the Founder session, 2026-12-04
+
+The Founder session decided it on your behalf (item 440), from the coordinating session's text and after reading the code, ADR-0013 and the logs.
+
+| # | Question | Answer |
+|---|---|---|
+| 471, answered | May a start go on under a hypervisor when the APIC timer's rate is right and only its interrupts come late? | **Yes, with the conditions below** |
+
+- **The rule, as accepted:** "Under a hypervisor, interrupts of the APIC timer that come late no longer stop the boot by themselves. If the timer's own count runs at the right rate, and all 50 interrupts came within the proof's two seconds, a late run is measured again, up to the four runs there are now. If the last one is late too, the kernel goes on and the record says so. A wrong rate, an undecided rate, interrupts too early, or fewer than 50 in two seconds still stop the boot. On a machine without a hypervisor nothing changes. Our own boot tests fail on the new words, so they let nothing pass that they refuse today; only the package's test accepts them."
+- **Why:** on GitHub's Mac the alpha's package refused to start, twice, with a timer that counted right to 0.1 % and whose 50 interrupts took 829 to 980 ms instead of 500 (TASKS item 266 has the figures). ADR-0013's R1(a) stops a boot because nothing can run without a tick. Here there is a tick, and it comes late. That the busy host causes it is the reading that fits, and nothing proves it.
+- **The Founder session's conditions:**
+    - "Under a hypervisor" means the processor's own hypervisor bit (CPUID leaf 1, ECX bit 31) and nothing else. One control takes it away with the same late interrupts, and the boot must be refused. Each other refusal has its control with the bit set.
+    - ADR-0013's note says, from reading the code, what relies on the tick coming on time. Later is acceptable. If a late tick makes anything wrong or unsafe, the question comes back.
+    - The check counts as passed and is never said to be more: its line says that the rate is right and the interrupts come late.
+    - A tester reads one plain line in the first window: the computer was busy or slow, so parts of the test took longer.
+    - No other check's bounds are loosened to make GitHub's Mac pass. If later checks fail there too, the Founder session gets the list, and that one job may be taken out with its reason written down.
+- **Its cost:** under a hypervisor, a real fault that delays interrupts and leaves the rate right would now start, with the words in the record, where before it stopped.
+- **The alternative:** leave the rule, and tell people with slow computers that the system cannot start there. The refusal would blame a timer that is right, and GitHub's Mac could never test the package.
+- **Performance cost** (ADR-0018 V3): at run time none, by construction: the rule is one more judgement of figures that the proof takes today. A start on a host that delivers late measures up to four runs, about 1 s each, where it stopped before.
+- **Checked against:** `CLAUDE.md` 7.10 §2 (P0), §18, §68 and §74; ADR-0013 R1(a), R7 and its table's row for the APIC timer; TASKS items 66 and 78. The check was made by the coordinating session and, on its own reading, by the Founder session. No person has reviewed it.
+- **Where it is written:** this sheet, TASKS item 266, and ADR-0013's row A13-R1 in `docs/requirements/adr-0013.md`. Its note in ADR-0013 comes with the code.

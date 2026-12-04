@@ -8,8 +8,12 @@
 //!   only, and its virtio disks can.
 //! - **Nothing it was not told of:** no default devices, and none of the person's own QEMU
 //!   configuration.
-//! - **No mouse and no keyboard,** which this version reads neither of, so that a click in the
-//!   window has nothing to hold the pointer with.
+//! - **No keyboard, and a tablet that the system never reads.** A tablet says where on the screen it
+//!   is, so QEMU need not take the mouse pointer to know how far it moved (QEMU's manual, "USB
+//!   emulation", on `usb-tablet`). Without any pointing device a click in the window takes the
+//!   pointer, as the owner met on 2026-12-04. This one is a single PCI function; a USB tablet would
+//!   bring a USB controller too. QEMU uses it without any driver of the system's: it was QEMU's
+//!   current mouse, and an absolute one, from the firmware to the last page.
 //! - **No way out.** The network card is on QEMU's own network, which answers it and passes
 //!   nothing on, and no port of the host's is open.
 
@@ -77,6 +81,7 @@ pub fn rest(title: &str) -> Vec<Argument> {
     let boot = "virtio-blk-pci,drive=boot,disable-legacy=on,bootindex=0";
     option("-device", boot.into());
     option("-vga", "std".into());
+    option("-device", "virtio-tablet-pci,disable-legacy=on".into());
     arguments
 }
 

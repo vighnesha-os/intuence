@@ -769,11 +769,14 @@ fn a_signal_right_after_the_machine_s_start_leaves_nothing_running() {
 }
 
 #[test]
-fn the_file_for_a_double_click_does_the_same() {
-    let tester = Tester::new("command", "/bin/sh");
-    let mut command = Command::new(tester.folder().join("start.command"));
+fn the_file_starts_from_any_folder() {
+    let tester = Tester::new("dragged", "/bin/sh");
+    let mut command = Command::new("/bin/sh");
     let as_before = tester.command(&[]);
-    command.env_clear().current_dir("/").arg("--headless");
+    command.env_clear().current_dir("/");
+    command
+        .arg(tester.folder().join("start.sh"))
+        .arg("--headless");
     for (name, value) in as_before.get_envs() {
         command.env(name, value.expect("a value"));
     }

@@ -16,6 +16,9 @@ use origin_version::{BUILD, PUBLIC_NAME, VERSION};
 
 use crate::bootproof::{Consequence, Proof, Tally};
 
+mod known;
+pub use known::{Controls, Filter, Host, Known};
+
 /// A page's columns.
 pub const COLUMNS: usize = 80;
 /// A page's rows.
@@ -107,7 +110,7 @@ impl Write for Page {
 }
 
 /// The most columns a limit's row takes.
-const WRAP: usize = 75;
+const WRAP: usize = 76;
 
 /// Writes the limit `text`, with a new row whenever the next word would not fit.
 fn write_limit(page: &mut Page, text: &str) -> fmt::Result {
@@ -167,19 +170,26 @@ fn part(proof: Proof) -> usize {
         .unwrap_or(0)
 }
 
-/// The first page, as it is once `tally` holds what it holds: the limits, and a dot or an X for each check
-/// that has ended. A row of the progress is there from its first check on.
+/// Where a row's marks begin, and the column that the note beside them has.
+const MARKS: usize = 23;
+const NOTE: usize = 41;
+
+/// How a person gets their mouse pointer back if the window took it.
+const POINTER: &str = "  Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).\n";
+
+/// The first page, as it is once `tally` holds what it holds: the limits, a dot or an X for each check that has
+/// ended, and a note beside each row in which `known` says that one fails here without a fault.
 ///
 /// # Errors
 ///
 /// None: a page takes whatever is written to it, and says so if it had no room ([`Page::lost`]).
-pub fn write_first(page: &mut Page, tally: Tally) -> fmt::Result {
+pub fn write_first(page: &mut Page, tally: Tally, known: Known) -> fmt::Result {
     title(page)?;
     page.write_str("  This is an early test version of a new operating system, not a product.\n")?;
     for limit in limits() {
         write_limit(page, limit)?;
     }
-    write!(
+    writeln!(
         page,
         "
   It will start, check itself, show the result and stop. Nothing you type
@@ -188,21 +198,28 @@ pub fn write_first(page: &mut Page, tally: Tally) -> fmt::Result {
 
   The full record is in {LOG_FILE}, in the folder you unpacked.
   To leave at any time, close this window.
-
+{POINTER}
   Running {} checks. A dot means passed. An X means FAILED: see the result.",
         Proof::ALL.len()
     )?;
-    let mut shown = None;
-    for &proof in Proof::ALL.iter().filter(|&&proof| tally.ran(proof)) {
-        let part = part(proof);
-        if shown != Some(part) {
-            let name = PARTS.get(part).map_or("", |&(_, name)| name);
-            write!(page, "\n  {} {name:<19}", part + 1)?;
-            shown = Some(part);
+    for (at, &(_, name)) in PARTS.iter().enumerate() {
+        write!(page, "  {} {name:<width$}", at + 1, width = MARKS - 4)?;
+        let of_row = || {
+            Proof::ALL
+                .iter()
+                .copied()
+                .filter(|&proof| part(proof) == at)
+        };
+        for proof in of_row().filter(|&proof| tally.ran(proof)) {
+            page.write_str(if tally.passed(proof) { "." } else { "X" })?;
         }
-        page.write_str(if tally.passed(proof) { "." } else { "X" })?;
+        if of_row().any(|proof| known.foretells(proof)) {
+            let gap = NOTE.saturating_sub(page.column);
+            write!(page, "{:gap$}One X is expected in this row.", "")?;
+        }
+        page.write_str("\n")?;
     }
-    page.write_str("\n")
+    Ok(())
 }
 
 /// What a boot's disk came to, if its check passed.
@@ -270,15 +287,49 @@ fn answer(tally: Tally, proof: Proof, worked: &'static str, failed: &'static str
 /// The most rows the failed checks take.
 const FAILURES: usize = 6;
 
-/// What the one check is about that fails on every machine without its controls (ADR-0017).
+/// What "speculation controls" is about (ADR-0017), where its failure is not expected: true of every way it can
+/// fail.
 const SPECULATION: &str = "\
 These guards keep one program from learning another's secrets by timing.
 At least one is missing here, or could not be confirmed, so programs are
-not fully protected from each other. QEMU's software processor has none
-of them: there, this check always fails. <name> went on.";
+not fully protected from each other.";
 
-/// The failed checks, in boot order with the speculation controls last, in [`FAILURES`] rows at most.
-fn failures(page: &mut Page, tally: Tally) -> fmt::Result {
+/// The same, and why it fails on QEMU's software processor.
+const SPECULATION_SOFTWARE: &str = "\
+QEMU's software processor has none of the guards that keep one program
+from learning another's secrets by timing. So this check always fails on
+it, and programs are not fully protected from each other.";
+
+/// The same, and why it fails under KVM.
+const SPECULATION_KVM: &str = "\
+At least one guard that keeps a program from learning another's secrets
+by timing is missing here, so programs are not fully protected.";
+
+/// What "remapped I/O APIC" is about (`irq::prove_remapped`), where its failure is not expected: true of every
+/// way it can fail.
+const REMAPPED: &str = "The filter for one kind of device signal did not show all that it must.";
+
+/// The same, and why it fails at every start under KVM (ADR-0013's table).
+const REMAPPED_KVM: &str = "\
+With KVM, QEMU's filter for one kind of device signal lets through what
+it should stop. So this check always fails with KVM.";
+
+/// The text under `proof`, which failed, for the two checks that have one. With `expected_by`, the failure is
+/// expected on the machine that it says this is.
+fn explanation(proof: Proof, expected_by: Option<Host>) -> Option<&'static str> {
+    match (proof, expected_by) {
+        (Proof::SpeculationControls, None) => Some(SPECULATION),
+        (Proof::SpeculationControls, Some(Host::Kvm)) => Some(SPECULATION_KVM),
+        (Proof::SpeculationControls, Some(_)) => Some(SPECULATION_SOFTWARE),
+        (Proof::IoApicRemapped, None) => Some(REMAPPED),
+        (Proof::IoApicRemapped, Some(_)) => Some(REMAPPED_KVM),
+        _ => None,
+    }
+}
+
+/// The failed checks, in boot order with the speculation controls last, in [`FAILURES`] rows at most. Two of
+/// them have a text ([`explanation`]), which is left out when more than two checks failed.
+fn failures(page: &mut Page, tally: Tally, expected_by: Option<Host>) -> fmt::Result {
     let others = || {
         tally
             .failures()
@@ -299,9 +350,14 @@ fn failures(page: &mut Page, tally: Tally) -> fmt::Result {
         if let Consequence::Withdraw(what) = proof.consequence() {
             write!(page, " ({what})")?;
         }
+        if expected_by.is_some() {
+            page.write_str(" (expected here)")?;
+        }
         page.write_str("\n")?;
-        if proof == Proof::SpeculationControls && others().count() <= 1 {
-            write_rows(page, "    ", "    ", SPECULATION)?;
+        if count <= 2
+            && let Some(text) = explanation(proof, expected_by)
+        {
+            write_rows(page, "    ", "    ", text)?;
         }
     }
     if named < count {
@@ -314,46 +370,54 @@ fn failures(page: &mut Page, tally: Tally) -> fmt::Result {
     Ok(())
 }
 
-/// The last page: what the checks came to, and how to leave.
+/// The row with the result: how many checks passed, and what a person is to think of the others.
+fn result(page: &mut Page, tally: Tally, expected: bool) -> fmt::Result {
+    let total = Proof::ALL.len();
+    let ran = Proof::ALL.iter().filter(|&&p| tally.ran(p)).count();
+    let failed = tally.failures().count();
+    if failed == 0 && ran == total {
+        return writeln!(page, "  RESULT: all {total} checks passed.");
+    }
+    write!(
+        page,
+        "  RESULT: {} of {total} checks passed. ",
+        ran - failed
+    )?;
+    if failed != 0 {
+        write!(page, "{failed} FAILED")?;
+    }
+    if ran != total {
+        let comma = if failed == 0 { "" } else { ", " };
+        write!(page, "{comma}{} did not run", total - ran)?;
+    }
+    page.write_str(if expected {
+        ", as expected here.\n"
+    } else {
+        ". Please report it.\n"
+    })
+}
+
+/// The last page: what the checks came to, what worked, what failed and whether that is expected on the machine
+/// that is `known`, and how to leave.
 ///
 /// # Errors
 ///
 /// None, as for [`write_first`].
-pub fn write_last(page: &mut Page, tally: Tally, found: Found) -> fmt::Result {
+pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> fmt::Result {
+    let expected_by = known.explains(tally).then_some(known.host);
     title(page)?;
-    let total = Proof::ALL.len();
-    let ran = Proof::ALL.iter().filter(|&&p| tally.ran(p)).count();
-    let failed = tally.failures().count();
+    result(page, tally, expected_by.is_some())?;
     writeln!(
         page,
-        "  {PUBLIC_NAME} has started, checked itself and finished. This page stays here."
+        "\n  {PUBLIC_NAME} has started, checked itself and finished. This page stays here."
     )?;
-    if failed == 0 && ran == total {
-        writeln!(page, "  {total} checks: all passed.")?;
-    } else {
-        write!(page, "  {total} checks: {} passed", ran - failed)?;
-        if failed != 0 {
-            write!(page, ", {failed} FAILED")?;
-        }
-        if ran != total {
-            write!(page, ", {} did not run", total - ran)?;
-        }
-        page.write_str(
-            ".\n  The full record calls this result \"degraded\", and has the details.\n",
-        )?;
-    }
-    if failed != 0 {
-        page.write_str("\n")?;
-        failures(page, tally)?;
-    }
-    page.write_str("\n")?;
     let disk = match found.disk {
         Disk::Written => "Worked. Test data was written to a virtual disk and read back.",
         Disk::ReadOnly => "Read only. It is not a prepared test disk, so nothing was written.",
         Disk::None => "Not tested. No disk of a kind it knows was found.",
     };
     let network = if found.network_card {
-        "Worked. It got an address, its pings were answered and a small\nfile arrived. It talked only to the virtual machine program."
+        "Worked. It got a small file, from QEMU and not the internet."
     } else {
         "Not tested. No network card of a kind it knows was found."
     };
@@ -363,52 +427,55 @@ pub fn write_last(page: &mut Page, tally: Tally, found: Found) -> fmt::Result {
         Picture::NotTested => "Not tested. It has no screen that this picture can be drawn on.",
         Picture::Failed => WENT_ON_WITHOUT,
     };
+    let programs = answer(
+        tally,
+        Proof::RustProgram,
+        "Worked. Programs that broke a memory rule on purpose were ended.",
+        WENT_ON_WITHOUT,
+    );
+    let isolation = answer(
+        tally,
+        Proof::IsolationExample,
+        "Worked. One example program could not change another's memory.",
+        SHOWED_WRONG,
+    );
+    let messages = answer(
+        tally,
+        Proof::MessagesExample,
+        "Worked. Two example programs talked, and every answer was right.",
+        SHOWED_WRONG,
+    );
+    let disk = answer(tally, Proof::Nvme, disk, WENT_ON_WITHOUT);
+    let network = answer(tally, Proof::NetworkCard, network, WENT_ON_WITHOUT);
     for (name, text) in [
-        (
-            "  Programs  ",
-            answer(
-                tally,
-                Proof::RustProgram,
-                "Worked. Programs that broke a memory rule on purpose were ended.",
-                WENT_ON_WITHOUT,
-            ),
-        ),
-        (
-            "  Isolation ",
-            answer(
-                tally,
-                Proof::IsolationExample,
-                "Worked. One example program could not change another's memory.",
-                SHOWED_WRONG,
-            ),
-        ),
-        (
-            "  Messages  ",
-            answer(
-                tally,
-                Proof::MessagesExample,
-                "Worked. Two example programs talked, and every answer was right.",
-                SHOWED_WRONG,
-            ),
-        ),
-        (
-            "  Disk      ",
-            answer(tally, Proof::Nvme, disk, WENT_ON_WITHOUT),
-        ),
-        (
-            "  Network   ",
-            answer(tally, Proof::NetworkCard, network, WENT_ON_WITHOUT),
-        ),
-        ("  Picture   ", picture),
+        ("  Programs   ", programs),
+        ("  Isolation  ", isolation),
+        ("  Messages   ", messages),
+        ("  Disk       ", disk),
+        ("  Network    ", network),
+        ("  Picture    ", picture),
     ] {
-        write_rows(page, name, "            ", text)?;
+        write_rows(page, name, "             ", text)?;
+    }
+    if tally.failures().next().is_some() {
+        page.write_str("\n")?;
+        failures(page, tally, expected_by)?;
     }
     write!(
         page,
-        "
-  The full record is in {LOG_FILE}, in the folder you unpacked.
-  To leave, close this window. If you are asked whether to quit, say yes.
-  Never use this version for real data.
+        "\n  The full record is in {LOG_FILE}, in the folder you unpacked.\n"
+    )?;
+    if expected_by.is_some() {
+        page.write_str("  It calls this result \"degraded\", because not every check passed.\n")?;
+    } else if Proof::ALL.iter().any(|&proof| !tally.passed(proof)) {
+        page.write_str(
+            "  It calls this result \"degraded\". START-HERE.txt says how to report it.\n",
+        )?;
+    }
+    write!(
+        page,
+        "  To leave, close this window. If you are asked whether to quit, say yes.
+{POINTER}  NEVER use this version for real data.
 "
     )
 }

@@ -630,5 +630,22 @@ pub(crate) fn prove_remapped(
         after.len(),
         if tidy { "" } else { ": I/O APIC failed" }
     );
+    // What KVM leaves undone, and nothing else: for neither interrupt that had to be stopped was a fault
+    // recorded, and both came back afterwards. The boot tests know KVM by the same signs.
+    #[cfg(origin_alpha)]
+    crate::alpha::filter(
+        entry_ok
+            && irte_ok
+            && agree
+            && delivered
+            && tidy
+            && [&a, &b].iter().all(|probe| {
+                probe.written
+                    && probe.fault.is_none()
+                    && !probe.lost
+                    && probe.restored
+                    && probe.resumed
+            }),
+    );
     entry_ok && irte_ok && agree && delivered && a_ok && b_ok && tidy
 }
