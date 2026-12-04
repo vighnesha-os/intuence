@@ -10,6 +10,8 @@ TASKS item 252, 2026-12-03, by an AI session, from `main` at `1e653aa3` and batc
 | **Storage and networking demonstrations** | Inside the kernel, at every boot, checked by `cargo xtask boot-test`: a write to QEMU's NVMe disk, flushed and read back; DHCP, a ping and a file by TFTP from QEMU's own network | The network check is not in the verdict. No filesystem is mounted, and TCP runs only in memory | 255, as "the kernel's storage and network checks" |
 | **Published limits** | `PROGRESS.md`, `docs/STATUS.md`, `DEMO_RUNBOOK.md` | One page for a tester | 257 |
 
+**Since 2026-12-04 the public Sponsors profile says the smaller, true promise for two of these rows** (item 466): "a diagnostic report, on screen and in a log", and "storage and network checks that the kernel runs at every boot". The table keeps the words it was checked against on 2026-12-03.
+
 ## The fewest tasks, in order
 
 1. **253, lane B: the package.** Its machine is one `boot-test` boots, and CI starts the finished file on Linux, macOS and Windows.
