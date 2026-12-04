@@ -85,7 +85,8 @@ impl Person {
             .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
             .output()
             .expect("a shell");
-        String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned()
+        // What the programs say beside it comes first, so that the last word is the lines' own.
+        String::from_utf8_lossy(&[output.stderr, output.stdout].concat()).into_owned()
     }
 
     /// Fetches what `published` says, and gives back what was said.
@@ -99,13 +100,11 @@ impl Person {
 
     /// Nothing was unpacked, and the person is told not to start it.
     fn refused(&self, what: &str, said: &str) {
-        let last = said.lines().rfind(|line| !line.starts_with("curl: "));
-        assert!(said.contains(WRONG), "{what}: {said}");
+        assert!(said.trim_end().ends_with(WRONG), "{what}: {said}");
         assert!(
             !said.contains(RIGHT) && !said.contains(NOT_UNPACKED),
             "{what}: {said}"
         );
-        assert!(last.is_some(), "{what}: {said}");
         assert!(!self.unpacked().exists(), "{what}");
     }
 }
@@ -313,11 +312,12 @@ fn a_folder_is_compared_with_the_list_and_the_list_with_its_number() {
     each("folder", |person| {
         let said = checks(person, &files);
         assert!(said.trim_end().ends_with(FOLDER_RIGHT), "{said}");
-        // The list's first lines, which are no checksums, trouble nobody.
-        assert!(
-            !said.contains("WARNING") && !said.contains(FOLDER_WRONG),
-            "{said}"
-        );
+        assert!(!said.contains(FOLDER_WRONG), "{said}");
+        // The list's first lines, which are no checksums, trouble nobody. Apple's own `sha256sum`
+        // warns of them, and nobody is told to use that one.
+        if person.system == System::Mac || cfg!(target_os = "linux") {
+            assert!(!said.contains("WARNING"), "{said}");
+        }
         for file in &files {
             assert!(said.contains(&format!("{}: OK", file.name)), "{said}");
         }

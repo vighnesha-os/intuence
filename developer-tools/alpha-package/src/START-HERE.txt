@@ -40,19 +40,21 @@ How to start it
      Command Prompt, drag the file into its window, click in that window and
      press Enter. Change no setting of Windows for it.
   3. A window opens. Its first page says what happens next, and how to leave.
-     On Linux and Windows, with the QEMUs named above, its inside is about 1280
-     by 825 pixels. If your screen is smaller, such as one of 1366 by 768, press
-     Ctrl, Alt and the minus key together in it: each time it gets smaller.
-     On a Mac you can make it larger: choose Zoom To Fit in its View menu, and
-     then change its size.
+     To make it larger on a Mac, choose Zoom To Fit in its View menu, and then
+     click its green button. On Linux and Windows, press Ctrl, Alt and the plus
+     key together in it, or the minus key to make it smaller. With the QEMUs
+     named above it is about 1280 by 825 pixels inside, so a screen of 1366 by
+     768 needs it smaller.
+     A click in it should not take your mouse pointer away. If the pointer is
+     gone, press Control, Option and G together on a Mac, and Ctrl, Alt and G on
+     Linux and Windows.
      The other window, with the start file's own lines, must stay open: the
      result comes there too.
      A start takes half a minute to a minute on the Mac it was measured on, an
      Apple M1 Max, and longer on a slower computer. Each check that passed is a
-     dot. One FAILED line at the end is normal with QEMU's software processor:
-     "speculation controls", which that processor does not have. With KVM, on
-     Linux, "remapped I/O APIC" always fails, and "speculation controls" can
-     fail too. Please report any other FAILED line.
+     dot, and one that failed is an X. One X is normal, and on Linux, with KVM,
+     there can be two. The first page says where, and the last page says which
+     and why. If the last page asks you to report a failure, please do.
 
   sh start.sh --headless   without a window. It ends when it has finished.
   sh start.sh --software   on Linux: with QEMU's software processor even where
@@ -89,9 +91,14 @@ If something goes wrong
   A report there is public. Please look through the file before you add it.
 
 How to check your copy
-  MANIFEST.txt has the SHA-256 of every file here, and the start file checks
-  them. The SHA-256 of the ZIP file is published beside it. Both show a damaged
-  file, and not a forged one: whoever can change the file can change the number.
+  The page that publishes the ZIP file has lines to paste. With them your
+  computer fetches it, compares its SHA-256 with the published one, and unpacks
+  it only if they are the same. For a folder that your browser unpacked, it has
+  one line for macOS and Linux, which compares MANIFEST.txt with its published
+  SHA-256, and every other file with MANIFEST.txt.
+  The start file compares every other file with MANIFEST.txt too, at each start.
+  All of this shows a damaged or different file, and not a forged one: whoever
+  can change the file can change the number beside it.
 
 LICENSE-MIT and LICENSE-APACHE are this project's licences, and you may choose
 either. THIRD-PARTY.txt has the notices of the other code in it.

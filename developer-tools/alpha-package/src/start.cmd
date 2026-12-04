@@ -151,7 +151,9 @@ echo It is running in its own window. To leave, close that window.
 rem It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on it would open so
 rem small that nobody can read it, so the way to another size is the person's. SDL's window has none
 rem that we have seen work.
-if "%display%"=="gtk" echo Is it larger than your screen? Press Ctrl, Alt and the minus key together.
+if "%display%"=="gtk" echo To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together.
+rem The machine's tablet keeps QEMU from taking the pointer. This is for a QEMU that takes it all the same.
+echo Mouse pointer gone? Press Ctrl, Alt and G together.
 "%qemu%" %machine% -display %display% -monitor none -serial file:@LOG@ 2>run\qemu-said.txt
 set "ended=%errorlevel%"
 goto ended

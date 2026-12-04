@@ -60,11 +60,12 @@ impl System {
         }
     }
 
-    /// What compares the SHA-256 in a list with a file's, if a POSIX shell is what it has.
+    /// What compares the SHA-256 in a list with a file's, if a POSIX shell is what it has. The short
+    /// options, because not every `sha256sum` has the long ones.
     const fn compares(self) -> Option<&'static str> {
         match self {
-            Self::Mac => Some("shasum --algorithm 256 --check"),
-            Self::Linux => Some("sha256sum --check"),
+            Self::Mac => Some("shasum -a 256 -c"),
+            Self::Linux => Some("sha256sum -c"),
             Self::Windows => None,
         }
     }
@@ -91,7 +92,7 @@ impl Published {
         match system.compares() {
             Some(compares) => format!(
                 "mkdir -p ~/{FOLDER} && cd ~/{FOLDER} && curl --fail --location --output {FILE} '{address}'\n\
-                 if echo '{zip}  {FILE}' | {compares}\n\
+                 if echo '{zip}  {FILE}' | {compares} -\n\
                  then unzip -q -o {FILE} && echo '{RIGHT}' || echo '{NOT_UNPACKED}'\n\
                  else echo '{WRONG}'\n\
                  fi\n"
@@ -127,7 +128,7 @@ impl Published {
         let list = manifest::NAME;
         system.compares().map(|compares| {
             format!(
-                "echo '{}  {list}' | {compares} && {compares} {list} && echo '{FOLDER_RIGHT}' || echo '{FOLDER_WRONG}'\n",
+                "echo '{}  {list}' | {compares} - && {compares} {list} && echo '{FOLDER_RIGHT}' || echo '{FOLDER_WRONG}'\n",
                 self.manifest
             )
         })
