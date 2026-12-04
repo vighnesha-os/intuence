@@ -12807,3 +12807,82 @@ The large image came from a test and a change to the build tool that were taken 
 | Security invariants | Nothing beyond the header and the section table is read before the signature verifies; the role and the profile come from the called function; every address, length and count is checked before it is used; what the table names is never handed out; nothing adds to the table |
 | Performance constraints | CL68: once a boot |
 | Acceptance | The tests, the planted faults and the boots above. The tests and the planted faults ran at `ea9aa27d`. The branch was then put on TASKS item 238's last commit, which changed documents only. The gates ran at `bc80b946`: `boot-test` passed, 19 of 19, and so did the whole `boot-matrix`, which a first run had not finished because the Mac slept during a boot. `check` passed every step before its last, the comparison of the two parsers, which fails until TASKS item 241 is merged. Batch 16 (`11674918`, with TASKS items 253 and 256) was merged in after that; the quick gates and the host tests it touches ran on the merge. Then batch 17's base (`3a3c4025`, with TASKS items 239, 240 and 255) was merged in: the quick gates ran on that merge, and the boots, the matrix and the host tests run on it once, before the landing. The developer alpha's boot checks the image's two lines too, since its medium has the program on it |
+
+### 244, with part 2 of 245. A2: sealed memory objects, and the mapping rule (ADR-0005 K5 and K6; CL66)
+
+Built by lane A on `claude/b17-lane-a-t244` on 2026-12-04, on TASKS item 245 part 1's branch (`ef836a0f`), which has batch 17 merged with the display, the first frame and the alpha's screens. The contract is `t244-contract.md` in the coordination notes, with the coordinating session's rulings at its end. One AI reviewer independent of the author read the draft (`REVIEW_T244_2026-12-04.md`). **No person has reviewed it.** It is on TASKS item 225's list.
+
+**What it does.** A program can hold a memory object that is the image the boot loader verified. It maps it, and each page is compared with its hash the first time something touches it. A page that is not what its hash says is not given to the program: the kernel says so in one line, and the thread ends with an ending of its own. And a mapping may be executed in one case alone: it is of such an object, the handle has the right, the Code Integrity Table lists the image, and the pages are in the run the table gives. Until TASKS item 247 only the boot proof gets such a handle, and the names gate holds that.
+
+**What it changed.**
+- **The first page fault that a thread goes on after** (`framekernel/src/sealed.rs`, called from the hook for exceptions from ring 3 in `syscall.rs`). Until now a fault from ring 3 always ended the thread. Now a read or a fetch of a page that is not in, at an address of a sealed mapping, is served: look the page up, compare it, enter it, go back. The comparison runs with interrupts on, on the thread's own kernel stack, with no lock held. Every other fault ends the thread as before.
+- **The framework's sealed images** (`origin_frame::sealed`). A `SealedImage` is made only from what the framework read of the boot loader's list, and only if the frame allocator keeps that memory. `map_sealed` makes the records and the page tables and enters no page, so a touch allocates nothing and cannot fail for want of memory. `sealed_at` and `enter_sealed` are the two halves of a touch, and the second asks again whether the same image, page and address are still mapped there.
+- **Two bits for each page of an image:** found right, and found wrong. A page is compared once, or once for each touch that finds it unmarked at the same moment. A page found wrong is named once and not hashed again.
+- **`copy_in`,** the one way a system call reads its caller's memory, enters missing pages as a touch does. Without that, a program's first message out of its read-only data would be refused.
+- **The mapping rule** (`mapping.rs`): `execute` as above; a sealed image is never mapped writable; `memory_protect` takes `execute` away and never gives it. Each refusal is `access_denied`, and `write` with `execute` stays `invalid_args`.
+- **The interface:** `origin.kernel` 0.9, with the role `image` (7) and the constant `sealed_image_rights`. It has no new call. TASKS item 246's calls join 0.9 if no release carries it by then, and the text says so.
+- **The boot proof "sealed image",** class Withdraw; the kernel has 85 with it. ADR-0013's table has what it checks. If it fails, the table lists nothing for the rest of that boot, so no image is mapped executable.
+- **The names gate** holds the eight names that make, map, enter or mark a sealed image to the files that may use them, in one table with the display's two.
+
+**What the author decided,** since the contract left it open:
+- The comparison is remembered for the image and not for the mapping, so a second mapping hashes nothing.
+- A page found wrong is remembered too. The reviewer found that one bad page could otherwise make a line for each thread that touches it.
+- The refusals are asked in this order: what is never allowed, the handle's rights, the range in the object, the listed run, what the kind offers, the place. So a refusal says nothing about the table to who lacks the right.
+- The proof makes four images of its own from the boot loader's, with a constructor that takes another list of hashes. That constructor is the proof's alone, and the names gate holds it. The image is never written to.
+- The medium's program has 12 pages. So 12 are read, 8 are timed, and 8 are unmapped while they are compared.
+
+**Two processors that touch one page at the same time** may both hash it. One enters it and the other finds it there, which is an answer of its own and no failure. `sealedpage.rs` has a model of the steps, run on the host in every order: two touches, an unmap, a map of something else at the same address, and a loss of `execute`. In a boot, two threads on two processors have the kernel read one page while it is mapped and unmapped 64 times, and eight pages are unmapped while each is being compared.
+
+**The callers of `copy_in`,** for the coordinating session's second condition. All are in `framekernel/src/syscall.rs`. Each runs with interrupts on and holds no lock, copies before the call has any effect, and returns the error. So no call that fails there has done anything, and the thread ends only once the call has returned and given back what it held (`after_failure`).
+
+| Caller | What it copies | What has happened before it |
+|---|---|---|
+| `debug_write` | The text | Nothing is printed |
+| `channel_write` | The bytes | A heap buffer, dropped on failure |
+| `channel_write` | The list of handles | The same; no handle has moved |
+| `channel_read` | The size word | No message was taken |
+| `copy_request`, for `memory_object_create` and `memory_map` | The size word | Nothing is made or mapped |
+| `copy_request`, the same | The rest of the request | The same |
+| `display_info` | The size word | The handle is not looked up yet |
+
+**Cost** (CL66). A page's first touch costs the exception, the look-up, SHA-256 over its 4,096 bytes with the comparison, and the entry in the tables. Its first touch in another mapping costs the same without the hashing, and later touches cost nothing. The proof prints the figures in every boot and judges none. Two kernel boots at `73c06ace` with nothing planted, 2 processors, under QEMU 11.1.3's software processor on the development Mac, each over 8 pages, with the proof's own loop in each figure:
+
+| | Boot 1 | Boot 2 |
+|---|--:|--:|
+| A page at its first touch | 75,750 ns | 77,875 ns |
+| At its first touch in a second mapping | 3,250 ns | 3,250 ns |
+| Once it is in | 500 ns | 625 ns |
+| The comparison alone, over 12 pages | 73,252 ns | 70,839 ns |
+
+So nearly all of a first touch is the hashing. The kernel hashes with ordinary instructions, since it runs without SIMD. A program of 256 KiB of which every page is touched would pay about 5 ms there, once. **No figure from a real processor exists,** and the KVM side is CI's.
+
+**The gates.** `boot-test` passed at `73c06ace`, the last code, 19 of 19 scenarios, with 84 of 85 proofs in the kernel boot ("speculation controls" is QEMU's known one). **Still to run:** `check`, `boot-test` again and `boot-matrix` in one turn, then the quick gates. Their results go here before the hand-over.
+
+**The controls** (ADR-0013's table, C244-1 to C244-21, with C244-5b, 7b and 7c): 24 planted faults at `73c06ace`, one kernel boot each, after a boot without one that passed. Each failed its boot at the line it was planted for. Three had to be planted a second time: C244-12's first form left part of the framework's rule standing, and C244-20 and C244-21 first touched ordinary memory too, so that earlier proofs failed before this one began. The table says so.
+
+**The paths that must not change.** The kernel of the base (`ef836a0f`) and of `73c06ace`, both built in one tree, were compared instruction by instruction, with addresses masked. Identical: the scheduler's switch (`RunQueue::switch`, `resume`), its tick, yield, block, sleep, reschedule, exit, wake-up and reap, the system-call entry, the common entry of every exception, and the copy between user and kernel memory. `cpu::dispatch` has 437 instructions where it had 433: after its call of the hook for an exception from ring 3 it now tests whether the thread goes on, and the rest is the compiler's order of the same arms. So a fault at an address with no sealed record takes the path it took, with that test and, before the thread ends, the look-up that finds no record. What else differs is what this task changed: `memory_map`, `memory_protect` and the system calls' own function (700 instructions, 655 before).
+
+**Kani** (the pinned version, on the development Mac, 2026-12-04, 03:23 to 03:25 UTC). The seven harnesses of `framekernel/src/mapping/proofs.rs` that the mapping rule touches verified, each with every cover property satisfied, and each of their 17 controls was caught. The slowest, `check_every_request_on_a_sealed_object`, took 4.0 seconds, and none took more than 0.38 GB. It is new here: for every request on a sealed object, every size of it, every set of rights and every answer of the Code Integrity Table, `check` answers what the module's reference says. None is ever mapped to be written, and one is mapped executable only with the right and only for a listed image. Its controls are `sealed-object-written`, `unlisted-image-executes`, `listed-run-one-page-longer` and `listed-run-from-the-image-s-start`. It says nothing of the page faults, which are the boot proof's and the host model's. `mapping.rs` and its proofs have not changed since the revision that ran (`40407182`).
+
+**Found in TASKS item 245, part 1, on the way:** nothing of `origin-frame` or the kernel compiled under Kani at `ef836a0f`, since `any_state` in `frames/proofs.rs` did not name the allocator's two new fields for kept ranges. It was reported to the coordinating session, and it is lane C's to mend. The run above is of a copy in which the two fields are zero, so it says nothing of kept ranges.
+
+**Limits.**
+- **Nothing starts a program from an image yet.** The proof runs a `ret` in one. The calls are TASKS item 246's, and the role is given out by 247.
+- **What the check can find today is small.** The loader hashed the same memory moments before the kernel started, so a page that differs was changed in between. It means more once pages come from storage.
+- **A page is not checked again after it was found right** (T44 stays open).
+- **Who holds an image can time whether a page of it was compared before,** by anyone. Accepted by name: T49 of `THREAT_MODEL_ADDRESS_SPACES.md`.
+- **A bad page ends a thread and not its process.** For a process of one thread that is the same. K6's text says the process, and it has a dated note.
+- **The flush a map makes is still not priced** (TASKS item 239's entry). A touch never flushes.
+- **QEMU's software processor only.** The KVM side is CI's, and nothing has run on hardware.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 244, and TASKS item 245 part 2 (A2 and A3 of the path to the first program) |
+| Objective | A program can map the image the boot loader verified, each page checked at its first touch, and execute only what the Code Integrity Table lists |
+| Source ownership | `framekernel/frame/src/{sealed,sealedpage,userspace}.rs`, and the arm for exceptions from ring 3 in its `cpu.rs`; `framekernel/src/{sealed,mapping,memory_object,cit,syscall}.rs`; `framekernel/src/ipc_proof/{sealed_image,ready}.rs`; `sdk/interfaces/origin.kernel.oidl`; `developer-tools/xtask/src/listed_names.rs` |
+| Architecture contract | ADR-0005 K5, K6, K7 and K9; ADR-0002 F3 to F5; ONBF §8.2; owner item 447 |
+| Specifications | Intel SDM Vol. 3A and AMD64 APM Vol. 2, page-fault error codes and paging, as the framework used them already; FIPS 180-4 |
+| Required dependencies | TASKS items 238, 241 and 245 part 1 |
+| Security invariants | `THREAT_MODEL_ADDRESS_SPACES.md`, T45 to T49; `THREAT_MODEL_SYSCALLS.md`, E13 and Z9 |
+| Performance constraints | CL66: no bound yet. The switch, tick, wake-up and system-call entry paths are the same instruction for instruction |
+| Acceptance | The proof passes in the kernel boot, every control fails what it must, the gates pass. All of it holds under QEMU's software processor. The KVM side is accepted when CI's jobs on real processors pass |
