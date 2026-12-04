@@ -1311,7 +1311,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       **Seen as built on 2026-12-04** (`ALPHA_SCREENS.md`, "Seen on the screen"): page 1's row 18 now reads "A dot means passed. An X means FAILED: see the result.", in the document and in the kernel.
     - **Then at most two pages:** who uses Arnava; the principles of its interaction; the first minutes, from power-on to something useful; the guided installer, screen by screen, in words; the keyboard, accessibility and languages from the start, Telugu and Hindi among them; and how messages are worded.
       **Written on 2026-12-03** (`docs/design/INTERACTION.md`) and accepted the same day by the coordinating session. Its six questions are answered (owner item 457). Nothing in it has been tried with people.
-    - **Still open here:** the HCI Architect looks at the built screens (item 255), and at the words of the tester's page (item 257). Also, when that session next works, one short paragraph in `INTERACTION.md` on file types (item 461):
+    - **Still open here:** the HCI Architect looks at the last page as item 266 changed it, and at the words of the testers' page (item 257). It looked at the built screens of item 255 on 2026-12-04 (`ALPHA_SCREENS.md`). Also, when that session next works, one short paragraph in `INTERACTION.md` on file types (item 461):
       - a person recognises a file by its type's name and icon, in their own language;
       - the real extension is always shown for programs, libraries, installers, applications and driver packages, drawn apart from the name so that nothing in the name can hide it (ADR-0001 N7);
       - what the message says when a file's name and contents disagree. It may offer to rename the file, and never opens it (ADR-0001 N4).
@@ -1348,6 +1348,25 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Tests:** a check that never ends is the last one that the record names; the order of the lines is checked by the boot test; a boot with 96 MiB names the memory.
     - **What it must not change:** the figures that a check measures. A line is written before its clock starts.
     - **It does not hold up the alpha:** its start file always gives 512 MiB, and the testers' page says to close the window after 2 minutes without a new dot and to send the record.
+
+265. **A quick gate compiles the Kani proofs. Numbered by the coordinating session on 2026-12-04; lane C, after item 246's turns and on a word of its own.**
+    - **Why:** the quick gates do not compile the proof harnesses. A change that breaks one, or that brings a warning into a proof file, is seen only by CI's jobs for Kani, after the batch is pushed.
+    - **What to do:** one gate that compiles the harnesses of the four packages that have them, without running a proof, and refuses a compiler warning inside a proof file. It joins `cargo xtask check` and the list that a piece runs before its hand-over.
+    - **Tests:** a harness that no longer compiles fails the gate, and so does a warning in a proof file; a warning in other code is left to the gates that read it today.
+    - **It does not hold up the alpha.**
+
+266. **An APIC timer whose interrupts a hypervisor's host delivers late is late, not wrong (item 471). Numbered by the coordinating session on 2026-12-04; lane A, at once: the alpha's package does not start on GitHub's Mac without it.**
+    - **What was seen:** `package.yml` ran for the first time on 2026-12-04, on pull request 135 (head `15da0a75`, run 47278680600). Its macOS job failed twice, each time with `boot refused: APIC timer failed`:
+        - **Job 144858620000:** run 2 of 4 took 50 interrupts in 886,264 µs, with a median gap of 16,916 µs and a count's period of 999,895 ppm.
+        - **Job 144864700068:** runs 1 to 3 took them in 842, 829 and 980 ms, with periods of 999,546, 1,000,972 and 1,000,798 ppm, and the third's median gap was 17,043 µs.
+    - **What it means:** the timer counts at the right rate, and its interrupts come late. That the host delivers them late is the reading that fits. Nothing here proves it. `apic::judge_ticks` calls a median gap over 150 % of the period wrong at once, whatever the count says, and the APIC timer's proof stops the boot (ADR-0013's table). A tester's slow or busy computer can meet the same refusal.
+    - **The rule,** as item 471 has it in [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md). ADR-0013's note is written with the code, and the Founder session reads it before it lands.
+    - **Tests:** each clause with the bit that names a hypervisor set and with it clear; the two jobs' figures as data; and, as controls in a boot: late interrupts with the right rate pass and our own boot test fails on the words, the same with the bit taken away is refused, and a wrong rate, an undecided rate, interrupts too early and fewer than 50 in two seconds are each refused.
+    - **With it, for Linux:** "remapped I/O APIC" fails at every start under KVM, as ADR-0013's table says. The same run showed it: 83 of 84 checks passed with QEMU 11.1.3 (job 144864756230), and 82 of 84 with Ubuntu's 8.2.2, where "speculation controls" failed too (job 144864702778). That job ran on an AMD processor (family 19h) and the other on an Intel one (family 6, model ADh), so the run does not show whether QEMU or the processor made that difference. No text told a tester about "remapped I/O APIC". The last page gets a text for it here. The package's test, its start files and the testers' page get theirs in items 253 and 257.
+    - **Built on 2026-12-04, for the seventeenth batch:** "266." under "Task contracts", with its controls in ADR-0013.
+    - **Whether later checks fail on that Mac too:** none did in control run 47283265847 (job 144873736571), where the package was started four times and the timer was late in each of the three starts that printed their record. One came close: the 50 ms wait of "wait timing" took 54 ms in its first run of 8, 66 ms in its seventh and 71 ms in its second. No check's bounds were loosened. By the Founder session's decision of the same day:
+        - **A macOS job of `package.yml` that is red for "wait timing" alone** may be run again once, and the pull request says so, with the failed run's number and its line. Red twice in a row, it goes to the Founder session. No other red job is run again until it is green without a cause being found.
+        - **Testers get a sentence about it** only after it has been seen to fail once.
 
 ## Waiting on the owner
 
