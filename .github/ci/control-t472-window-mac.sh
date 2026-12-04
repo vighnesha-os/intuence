@@ -45,10 +45,11 @@ for machine in 'as it was' 'with a tablet' 'with a tablet, and its pointer shown
   window hand
   over
 done
-with 'the window, made larger' cocoa "${tablet[@]}"
+with 'the window, made larger, and back' cocoa,show-cursor=on "${tablet[@]}"
 window fit
 window green
 window click
 window pointer
+window green
 over
 exit 0

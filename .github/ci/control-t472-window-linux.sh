@@ -78,12 +78,14 @@ for display in gtk sdl; do
   keys ctrl+alt+g
   away
   over
+  # As start.sh opens it: SDL hides the pointer unless it is told not to.
+  [ $display = gtk ] || display=sdl,show-cursor=on
   with 'with a tablet' $display "${tablet[@]}"
   click
   away
   over
 done
-with 'the window, made larger' sdl "${tablet[@]}"
+with 'the window, made larger' sdl,show-cursor=on "${tablet[@]}"
 keys ctrl+alt+plus
 keys ctrl+alt+minus
 keys ctrl+alt+f
