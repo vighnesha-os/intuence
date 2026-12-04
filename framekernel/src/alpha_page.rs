@@ -17,7 +17,7 @@ use origin_version::{BUILD, PUBLIC_NAME, VERSION};
 use crate::bootproof::{Consequence, Proof, Tally};
 
 mod known;
-pub use known::{Controls, Filter, Host, Known};
+pub use known::{Controls, Filter, Host, Known, Stopped};
 
 /// A page's columns.
 pub const COLUMNS: usize = 80;
@@ -178,7 +178,8 @@ const NOTE: usize = 41;
 const POINTER: &str = "  Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).\n";
 
 /// The first page, as it is once `tally` holds what it holds: the limits, a dot or an X for each check that has
-/// ended, and a note beside each row in which `known` says that one fails here without a fault.
+/// ended, and a note beside each row in which `known` says that one fails here without a fault, as long as no
+/// other has failed there.
 ///
 /// # Errors
 ///
@@ -213,7 +214,7 @@ pub fn write_first(page: &mut Page, tally: Tally, known: Known) -> fmt::Result {
         for proof in of_row().filter(|&proof| tally.ran(proof)) {
             page.write_str(if tally.passed(proof) { "." } else { "X" })?;
         }
-        if of_row().any(|proof| known.foretells(proof)) {
+        if known.expects_in(of_row(), tally) {
             let gap = NOTE.saturating_sub(page.column);
             write!(page, "{:gap$}One X is expected in this row.", "")?;
         }
@@ -370,13 +371,19 @@ fn failures(page: &mut Page, tally: Tally, expected_by: Option<Host>) -> fmt::Re
     Ok(())
 }
 
-/// The row with the result: how many checks passed, and what a person is to think of the others.
-fn result(page: &mut Page, tally: Tally, expected: bool) -> fmt::Result {
+/// The row with the result: how many checks passed, and what a person is to think of the others, and of the picture
+/// if it alone failed.
+fn result(page: &mut Page, tally: Tally, picture_failed: bool, expected: bool) -> fmt::Result {
     let total = Proof::ALL.len();
     let ran = Proof::ALL.iter().filter(|&&p| tally.ran(p)).count();
     let failed = tally.failures().count();
     if failed == 0 && ran == total {
-        return writeln!(page, "  RESULT: all {total} checks passed.");
+        write!(page, "  RESULT: all {total} checks passed")?;
+        return page.write_str(if picture_failed {
+            ", but the picture FAILED. Please report it.\n"
+        } else {
+            ".\n"
+        });
     }
     write!(
         page,
@@ -404,9 +411,11 @@ fn result(page: &mut Page, tally: Tally, expected: bool) -> fmt::Result {
 ///
 /// None, as for [`write_first`].
 pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> fmt::Result {
-    let expected_by = known.explains(tally).then_some(known.host);
+    // The picture comes after the verdict, so the tally does not hold it. It fails nowhere without a fault.
+    let picture_failed = found.picture == Picture::Failed;
+    let expected_by = (known.explains(tally) && !picture_failed).then_some(known.host);
     title(page)?;
-    result(page, tally, expected_by.is_some())?;
+    result(page, tally, picture_failed, expected_by.is_some())?;
     writeln!(
         page,
         "\n  {PUBLIC_NAME} has started, checked itself and finished. This page stays here."
@@ -471,6 +480,8 @@ pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> 
         page.write_str(
             "  It calls this result \"degraded\". START-HERE.txt says how to report it.\n",
         )?;
+    } else if picture_failed {
+        page.write_str("  START-HERE.txt says how to report it.\n")?;
     }
     write!(
         page,

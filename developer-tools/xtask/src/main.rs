@@ -2133,11 +2133,12 @@ fn is_uneven_fair_share(line: &str) -> bool {
     }
 }
 
-/// The two lines of [`kvm_pin_markers`], exactly as KVM leaves them: no fault was recorded and
-/// the interrupts came back.
+/// The two lines of [`kvm_pin_markers`], exactly as KVM leaves them: the interrupts came through
+/// where they had to be stopped, no fault was recorded, and they came back.
 fn is_pin_limit(line: &str) -> bool {
     line.starts_with("origin-kernel: I/O APIC: IRTE ")
         && (line.contains(" not present: ") || line.contains(" checking source ID "))
+        && number_before(line, " interrupts arrived in ").is_some_and(|came| came > 0)
         && line.contains("; fault recorded: none; IRTE restored, ")
         && line.ends_with(" again: true; consistent false: I/O APIC failed")
 }
@@ -11589,6 +11590,9 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
             KVM_WRONG_SOURCE.replace("again: true", "again: false"),
             // A fault was recorded, so QEMU did act on the entry: not this limit.
             KVM_NOT_PRESENT.replace("fault recorded: none", "fault recorded: source ID 0x0010"),
+            // None came through, so the entry held, and the fault was lost: not this limit either.
+            KVM_NOT_PRESENT.replace(": 10 interrupts", ": 0 interrupts"),
+            KVM_WRONG_SOURCE.replace(": 10 interrupts", ": 0 interrupts"),
             // Every other I/O APIC proof.
             "origin-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE 5 released: false; 0 fault(s) recorded after: I/O APIC failed".to_string(),
             "origin-kernel: I/O APIC: remapped: 0 PIT interrupts arrived on CPU 1 (APIC ID 1) through IRTE 5 in 200 ms, 0 on other CPUs; fault recorded: none; consistent false: I/O APIC failed".to_string(),

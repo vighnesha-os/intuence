@@ -180,7 +180,12 @@ set "result=%result: proofs = checks %"
 echo(
 echo @NAME@ started, checked itself and finished. Its result:
 echo   %result%
-if "%result:~-28%"=="failed: speculation controls" echo   That check always fails on QEMU's software processor, which has no such controls.
+rem Whether a failure is expected is the system's to say: it knows more of the machine than the names
+rem in the result.
+if not "%result:~0,8%"=="degraded" goto judged
+if "%window%"=="yes" echo   The last page said whether that is expected here, or asked you to report it.
+if "%window%"=="no" echo   Whether that is expected here is on the last page, which only a start with a window shows.
+:judged
 rem The kernel's timer came late, and it went on.
 "%system%\findstr.exe" /l /c:"@LATE@" @LOG@ >nul 2>nul && echo   Your computer was probably busy or slow, so some checks took longer. That is no fault.
 echo The full record is in @LOG@, in this folder.

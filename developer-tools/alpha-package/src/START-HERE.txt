@@ -60,6 +60,8 @@ How to start it
   sh start.sh --software   on Linux: with QEMU's software processor even where
                            your computer's own could be used, through KVM.
   start.cmd --headless     on Windows, without a window.
+  Whether a check that failed is expected on your computer is on the last page
+  alone, and only a start with a window shows that.
 
 What it does on your computer
   * It needs no administrator rights. On macOS and Linux it refuses to run with

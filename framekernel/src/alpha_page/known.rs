@@ -67,7 +67,8 @@ impl Host {
 pub enum Controls {
     /// All of them, and each is on.
     All,
-    /// Some of them, and those are on.
+    /// Some of them, and what the kernel sets of those is on. It does not set every one that is offered: AMD's
+    /// STIBP, for one, only where the processor recommends it (ADR-0017).
     Some,
     /// None is offered.
     None,
@@ -106,16 +107,42 @@ impl Controls {
     }
 }
 
+/// What the check saw of interrupts that the filter had to stop for a while.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stopped {
+    /// The filter was told to stop them, and its entry read back so.
+    pub told: bool,
+    /// How many came through all the same.
+    pub arrived: u64,
+    /// The filter recorded a fault for them, or lost one.
+    pub recorded: bool,
+    /// They came again once it was told to let them through.
+    pub back: bool,
+}
+
 /// What the check of the filter for the I/O APIC's interrupts saw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Filter {
     /// Nothing yet.
     NotAsked,
-    /// All that KVM does, and all that it leaves undone: interrupts were routed and came back each time, and
-    /// for the two that had to be stopped no fault was recorded.
+    /// All that KVM does, and all that it leaves undone ([`Filter::of`]).
     AsUnderKvm,
     /// Anything else.
     Otherwise,
+}
+
+impl Filter {
+    /// By whether every `other` step of the check held, and what it saw in the two in which the interrupts had to
+    /// be stopped: KVM lets them through both times, and records nothing.
+    #[must_use]
+    pub fn of(other: bool, stopped: [Stopped; 2]) -> Self {
+        let as_kvm = |one: &Stopped| one.told && one.arrived != 0 && !one.recorded && one.back;
+        if other && stopped.iter().all(as_kvm) {
+            Self::AsUnderKvm
+        } else {
+            Self::Otherwise
+        }
+    }
 }
 
 /// What is known of this machine.
@@ -152,18 +179,33 @@ impl Known {
         }
     }
 
-    /// Whether `proof` will fail here, as far as that is known before it ran: for the first page, which a
-    /// person reads before they see the X.
+    /// Whether `proof` will fail here, as far as that is known before it ran: a person reads the note about it
+    /// before they see the X.
     #[must_use]
     pub const fn foretells(self, proof: Proof) -> bool {
         let known = Self {
-            filter: match self.filter {
-                Filter::NotAsked => Filter::AsUnderKvm,
-                asked => asked,
-            },
+            filter: Filter::AsUnderKvm,
             ..self
         };
         known.expects(proof)
+    }
+
+    /// Whether one X is expected among the checks `row`, of which `tally` has those that ended: one failed, or
+    /// will, as expected, and none failed otherwise.
+    #[must_use]
+    pub fn expects_in(self, row: impl IntoIterator<Item = Proof>, tally: Tally) -> bool {
+        let mut one = false;
+        for proof in row {
+            if !tally.ran(proof) {
+                one |= self.foretells(proof);
+            } else if !tally.passed(proof) {
+                if !self.expects(proof) {
+                    return false;
+                }
+                one = true;
+            }
+        }
+        one
     }
 
     /// Whether `tally` is a whole boot's with a failure, and each of its failures is expected. One more failure,
@@ -411,24 +453,77 @@ mod tests {
         assert!(!Known::NOTHING.explains(of(&[speculation], Proof::ALL)));
     }
 
-    /// The first page says it before the check ran, and no longer once the check saw something else.
+    /// What KVM does with the interrupts that the filter has to stop, and each way in which something else would
+    /// be another machine's.
     #[test]
-    fn what_is_foretold_is_what_would_be_expected() {
-        for host in HOSTS {
-            for controls in CONTROLS {
-                let known = |filter| Known {
-                    host,
-                    controls,
-                    filter,
-                };
-                for &proof in Proof::ALL {
-                    let before = known(Filter::NotAsked).foretells(proof);
-                    assert_eq!(before, known(Filter::AsUnderKvm).expects(proof));
-                    for asked in [Filter::AsUnderKvm, Filter::Otherwise] {
-                        assert_eq!(known(asked).foretells(proof), known(asked).expects(proof));
-                    }
-                }
+    fn the_filter_is_kvms_only_if_both_interrupts_came_through_unrecorded() {
+        let kvm = Stopped {
+            told: true,
+            arrived: 10,
+            recorded: false,
+            back: true,
+        };
+        assert_eq!(Filter::of(true, [kvm; 2]), Filter::AsUnderKvm);
+        assert_eq!(Filter::of(false, [kvm; 2]), Filter::Otherwise);
+        let once = Stopped { arrived: 1, ..kvm };
+        assert_eq!(Filter::of(true, [once; 2]), Filter::AsUnderKvm);
+        for other in [
+            Stopped { told: false, ..kvm },
+            // Stopped, as it had to be, and no fault was read for it.
+            Stopped { arrived: 0, ..kvm },
+            Stopped {
+                recorded: true,
+                ..kvm
+            },
+            Stopped { back: false, ..kvm },
+            // What it does where it works.
+            Stopped {
+                arrived: 0,
+                recorded: true,
+                ..kvm
+            },
+        ] {
+            for stopped in [[other, kvm], [kvm, other], [other, other]] {
+                assert_eq!(Filter::of(true, stopped), Filter::Otherwise, "{stopped:?}");
             }
+        }
+    }
+
+    /// The first page's note stands before the check ran, and after it only if it failed in the way that was
+    /// expected. Nothing else may have failed beside it.
+    #[test]
+    fn one_x_is_expected_only_while_it_is_the_one() {
+        use Proof::{IoApicRemapped, Nvme, Pcie};
+        let known = |host, filter| Known {
+            host,
+            controls: Controls::Some,
+            filter,
+        };
+        let row = [Pcie, IoApicRemapped, Nvme];
+        let notes = |known: Known, ended: &[(Proof, bool)]| {
+            let mut tally = Tally::new();
+            for &(proof, passed) in ended {
+                tally.record(proof, passed);
+            }
+            known.expects_in(row, tally)
+        };
+        let before = known(Host::Kvm, Filter::NotAsked);
+        let as_kvm = known(Host::Kvm, Filter::AsUnderKvm);
+        assert!(notes(before, &[]) && notes(before, &[(Pcie, true)]));
+        assert!(notes(as_kvm, &[(Pcie, true), (IoApicRemapped, false)]));
+        let whole = [(Pcie, true), (IoApicRemapped, false), (Nvme, true)];
+        assert!(notes(as_kvm, &whole));
+        // Another check of the row failed: before this one, so that this one never ran, or after it.
+        assert!(!notes(before, &[(Pcie, false)]));
+        assert!(!notes(as_kvm, &[(IoApicRemapped, false), (Nvme, false)]));
+        // It failed otherwise, or before it asked the filter. Or it passed, and no X will come.
+        for filter in [Filter::Otherwise, Filter::NotAsked] {
+            assert!(!notes(known(Host::Kvm, filter), &[(IoApicRemapped, false)]));
+        }
+        assert!(!notes(before, &[(IoApicRemapped, true)]));
+        for host in [Host::Nobody, Host::Software, Host::Other] {
+            assert!(!notes(known(host, Filter::NotAsked), &[]));
+            assert!(!notes(known(host, Filter::AsUnderKvm), &whole));
         }
     }
 }
