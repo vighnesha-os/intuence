@@ -47,6 +47,7 @@ set "status=1"
 if defined alone goto over
 echo(
 echo It is already running from this folder. Close its window first.
+echo If you just ended it, wait a few seconds and try again.
 goto stopped
 
 :unwritable
