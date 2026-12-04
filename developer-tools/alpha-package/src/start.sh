@@ -209,22 +209,24 @@ if [ $filled = yes ]; then
     [ $display = cocoa ] || stop \
         "Please start this without --full-screen, which has been tried only in QEMU's own window on a Mac."
     size=,zoom-to-fit=on,full-screen=on
-    [ -t 0 ] || stop "Please start this in Terminal: --full-screen waits until you press Enter there."
+    # Its lines have to be seen too.
+    [ -t 0 ] && [ -t 1 ] ||
+        stop "Please start this in Terminal: --full-screen waits until you press Enter there."
     # It hides this window, so how to leave comes first, with the time that a person needs to read it. Nothing of an
     # earlier start has been touched yet.
     not_started() {
         say "" "Stopped. @NAME@ was not started."
         exit 130
     }
-    trap not_started HUP INT TERM
-    say "" "In full screen, a Mac hides the window's buttons. There are two ways to leave:" \
+    trap not_started HUP INT QUIT TERM
+    say "" "In full screen, a Mac hides the window's buttons. Two ways to leave:" \
         "  * Press Command+Tab to come back to this window, and then Control+C." \
         "  * Or move the mouse to the very top of the screen, and keep it there until the buttons come back." \
         "    Then click the red one. If asked to quit, say yes." \
         "Press Enter, and it fills your screen. To stop now, press Control+C."
-    # An input that ends without Enter is no Enter.
-    read -r answer || not_started
-    trap 'exit 130' HUP INT TERM
+    # An input that ends without Enter is no Enter, and neither is a "no", or a line typed before the question.
+    read -r answer && [ -z "$answer" ] || not_started
+    trap 'exit 130' HUP INT QUIT TERM
 fi
 
 rm -f run/test-disk.img run/firmware-variables.fd
@@ -256,16 +258,23 @@ else
 fi
 recorded() { LC_ALL=C grep -q -F "$1" @LOG@ 2>/dev/null; }
 finished() { recorded '@LAST_LINE@'; }
+# For whoever left a start that had not finished: whether something went wrong, and what to keep then.
+unfinished() {
+    say "" "$1" \
+        "Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small" \
+        "technical lines? Then please keep @LOG@, which says how far it came, and try" \
+        "again: each start is a new one."
+}
 if [ $filled = yes ]; then
     # How to leave was said before. Ctrl+C in this window is one of the ways, and does what closing the machine's does:
-    # the machine ends, and then comes its result, if it had one. Ctrl+C reaches QEMU too, or not, since a shell starts
-    # a program behind it without that signal. So the machine is asked to end here as well, and the record is whole
-    # only once it has.
+    # the machine ends, and then comes its result, if it had one, or else what to do with the record. Ctrl+C reaches
+    # QEMU too, or not, since a shell starts a program behind it without that signal. The same is true of Ctrl+\. So the
+    # machine is asked to end here as well, and the record is whole only once it has.
     stopping=
-    trap 'stopping=yes' HUP INT TERM
+    trap 'stopping=yes' HUP INT QUIT TERM
     "$qemu" "$@" 2>run/qemu-said.txt &
     machine=$!
-    trap 'stopping=yes; kill $machine 2>/dev/null' HUP INT TERM
+    trap 'stopping=yes; kill $machine 2>/dev/null' HUP INT QUIT TERM
     [ -z "$stopping" ] || kill $machine 2>/dev/null
     while :; do
         wait $machine
@@ -273,10 +282,10 @@ if [ $filled = yes ]; then
         kill -0 $machine 2>/dev/null || break
     done
     # A second Ctrl+C does not take the result away.
-    trap '' HUP INT TERM
+    trap '' HUP INT QUIT TERM
     if [ -n "$stopping" ]; then
         finished || {
-            say "" "Stopped."
+            unfinished "Stopped."
             exit 130
         }
         status=0
@@ -359,8 +368,5 @@ if finished; then
     say "The full record is in @LOG@, in this folder."
     exit 0
 fi
-say "" "It ended before @NAME@ had finished." \
-    "Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small" \
-    "technical lines? Then please keep @LOG@, which says how far it came, and try" \
-    "again: each start is a new one."
+unfinished "It ended before @NAME@ had finished."
 [ $window = yes ] || exit 1

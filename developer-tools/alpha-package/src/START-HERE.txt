@@ -89,8 +89,9 @@ How to remove it
 If something goes wrong
   Before its last page, it is stuck if no new dot has come for 2 minutes, or if
   small technical lines have filled the window in place of the page. It then
-  stays like that. Close the window (or press Ctrl+C, if you started it without
-  one) and start again: the next start is a new try.
+  stays like that. Close the window, or leave the full screen as in 3, or press
+  Ctrl+C if you started it without a window. Then start again: the next start is
+  a new try.
   Please keep @LOG@ of the start that failed, and copy it to another
   folder first, because later starts replace it. It says how far the start came,
   the date and time, and which processor the machine was given: with KVM, that

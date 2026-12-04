@@ -253,8 +253,7 @@ struct Terminal<'a> {
 }
 
 impl<'a> Terminal<'a> {
-    fn starts(tester: &'a Tester, options: &[&str]) -> Self {
-        let start = tester.command(options);
+    fn runs(tester: &'a Tester, start: &Command) -> Self {
         let mut script = Command::new("/usr/bin/script");
         script.env_clear();
         for (name, value) in start.get_envs() {
@@ -285,7 +284,7 @@ impl<'a> Terminal<'a> {
 
     /// One that waits for Enter, with everything said that comes before it.
     fn waits(tester: &'a Tester, options: &[&str]) -> Self {
-        let terminal = Self::starts(tester, options);
+        let terminal = Self::runs(tester, &tester.command(options));
         wait_for("the question", || {
             terminal.said().ends_with("press Control+C.\n")
         });
@@ -618,13 +617,20 @@ fn each_start_gives_qemu_these_words_and_no_other() {
 
 /// What a start that fills the screen says before it does, as the last thing in the terminal while it waits.
 const LEAVE: &str = "
-In full screen, a Mac hides the window's buttons. There are two ways to leave:
+In full screen, a Mac hides the window's buttons. Two ways to leave:
   * Press Command+Tab to come back to this window, and then Control+C.
   * Or move the mouse to the very top of the screen, and keep it there until the buttons come back.
     Then click the red one. If asked to quit, say yes.
 Press Enter, and it fills your screen. To stop now, press Control+C.
 ";
 const NOT_STARTED: &str = "\nStopped. The System was not started.\n";
+/// What the terminal says under its first line when a start had not finished, its window closed or its full screen
+/// stopped: who left a stuck one is asked to keep its record.
+const UNFINISHED: &str = "\
+Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small
+technical lines? Then please keep arnava-log.txt, which says how far it came, and try
+again: each start is a new one.
+";
 
 /// The screen hides Terminal's window, so a person has to have read how to leave. The lines come first, then the wait
 /// for Enter, and only then what is the machine's: until then nothing of an earlier start has changed.
@@ -671,13 +677,22 @@ fn a_full_screen_waits_for_enter_before_anything_is_touched() {
     });
 }
 
-/// Control+C, the end of the input, with or without a word before it, a window that closes and a program that ends it.
-/// Each leaves everything as it was.
+/// Control+C and Control+Backslash, a word and Enter, the end of the input, with or without a word before it, a window
+/// that closes and a program that ends it. Each leaves everything as it was.
 #[test]
 fn a_full_screen_that_is_stopped_before_enter_leaves_everything_as_it_was() {
     in_each_shell("stopped-before", |tester| {
         let before = tester.an_earlier_start();
-        for how in ["\x03", "\x04", "yes\x04\x04", "HUP", "TERM"] {
+        for how in [
+            "\x03",
+            "\x1c",
+            "no\n",
+            "yes\n\n",
+            "\x04",
+            "yes\x04\x04",
+            "HUP",
+            "TERM",
+        ] {
             let mut terminal = Terminal::waits(tester, &["--full-screen"]);
             match how {
                 "HUP" | "TERM" => terminal.gets(how),
@@ -692,9 +707,12 @@ fn a_full_screen_that_is_stopped_before_enter_leaves_everything_as_it_was() {
     });
 }
 
-/// Nobody can press Enter where the input is no terminal, whatever is in it.
+/// Nobody can press Enter where the input is no terminal, whatever is in it. And where the output is none, nobody sees
+/// how to leave.
 #[test]
 fn a_full_screen_without_a_terminal_is_refused() {
+    const REFUSED: &str =
+        "\nPlease start this in Terminal: --full-screen waits until you press Enter there.\n";
     in_each_shell("no-terminal", |tester| {
         let before = tester.an_earlier_start();
         let enter = tester.root.join("enter");
@@ -705,16 +723,35 @@ fn a_full_screen_without_a_terminal_is_refused() {
         ] {
             let output = tester.command(&["--full-screen"]).stdin(input).output();
             let ended = Ended::new(&output.expect("a shell"));
-            ended.refused(&["\nPlease start this in Terminal: --full-screen waits until you press Enter there.\n"]);
+            ended.refused(&[REFUSED]);
             assert!(!ended.said.contains("Press Enter,"), "{}", ended.said);
             assert_eq!(tester.given(), [""; 0], "QEMU was started");
             assert_eq!(tester.everything(), before);
         }
+        let seen = tester.root.join("seen");
+        let start = tester.command(&["--full-screen"]);
+        let mut unseen = Command::new("/bin/sh");
+        unseen
+            .args(["-c", "exec \"$@\" >\"$0\""])
+            .arg(&seen)
+            .arg(start.get_program())
+            .args(start.get_args());
+        for (name, value) in start.get_envs() {
+            unseen.env(name, value.expect("a value"));
+        }
+        let mut terminal = Terminal::runs(tester, &unseen);
+        terminal.types("\n");
+        let status = terminal.ends().status;
+        let said = fs::read_to_string(&seen).expect("what it said");
+        Ended { status, said }.refused(&[REFUSED]);
+        assert_eq!(tester.given(), [""; 0], "QEMU was started");
+        assert_eq!(tester.everything(), before);
     });
 }
 
 /// Once the screen is filled, Control+C in the terminal does what closing the window does: the machine ends, and its
-/// result is told of if it had finished. A window that closes and a program that ends the start do the same.
+/// result is told of if it had finished, and what to do with its record if it had not. A window that closes and a
+/// program that ends the start do the same. So does Control+Backslash, which a shell keeps from what runs behind it.
 #[test]
 fn a_full_screen_that_is_stopped_ends_the_machine_and_tells_of_its_result() {
     let pid = |tester: &Tester| tester.root.join("pid");
@@ -729,8 +766,9 @@ fn a_full_screen_that_is_stopped_ends_the_machine_and_tells_of_its_result() {
             "{record}; ends() {{ sleep 1; {end}; exit 0; }}; trap ends TERM; {number}; while :; do sleep 0.1; done"
         );
         let early = format!("{record}; {number}; exec sleep 60");
+        let stopped = format!("\nStopped.\n{UNFINISHED}");
         for (machine, result) in [(&finished, true), (&slow, true), (&early, false)] {
-            for how in ["\x03", "\x03\x03", "HUP", "TERM"] {
+            for how in ["\x03", "\x03\x03", "\x1c", "HUP", "TERM"] {
                 tester.has_qemu(machine, "cocoa");
                 let _ = fs::remove_file(pid(tester));
                 let mut terminal = Terminal::waits(tester, &["--full-screen"]);
@@ -761,11 +799,7 @@ fn a_full_screen_that_is_stopped_ends_the_machine_and_tells_of_its_result() {
                     assert!(ended.said.ends_with(&told), "{how:?}: {}", ended.said);
                 } else {
                     assert_eq!(ended.status, Some(130), "{how:?}: {}", ended.said);
-                    assert!(
-                        ended.said.ends_with("\nStopped.\n"),
-                        "{how:?}: {}",
-                        ended.said
-                    );
+                    assert!(ended.said.ends_with(&stopped), "{how:?}: {}", ended.said);
                     assert!(
                         !ended.said.contains("checked itself"),
                         "{how:?}: {}",
@@ -777,8 +811,8 @@ fn a_full_screen_that_is_stopped_ends_the_machine_and_tells_of_its_result() {
     });
 }
 
-/// Who presses Control+C once more, while the result is read from the record, still gets it. The second one comes from a
-/// `tail` of the test's own, which the start file uses there.
+/// Who presses Control+C once more, or Control+Backslash, while the result is read from the record, still gets it. They
+/// come from a `tail` of the test's own, which the start file uses there.
 #[test]
 fn a_second_control_c_does_not_take_the_result_away() {
     in_each_shell("twice-stopped", |tester| {
@@ -787,7 +821,7 @@ fn a_second_control_c_does_not_take_the_result_away() {
         let (pid_path, sent_path) = (pid.display(), sent.display());
         write(
             &tester.qemu().with_file_name("tail"),
-            format!("#!/bin/sh\n[ ! -f '{pid_path}' ] || {{ kill -INT \"$(cat run/process)\"; echo sent >>'{sent_path}'; }}\nexec /usr/bin/tail \"$@\"\n").as_bytes(),
+            format!("#!/bin/sh\n[ ! -f '{pid_path}' ] || {{ for how in INT QUIT; do kill -$how \"$(cat run/process)\"; done; echo sent >>'{sent_path}'; }}\nexec /usr/bin/tail \"$@\"\n").as_bytes(),
             0o755,
         );
         tester.has_qemu(&format!("echo $$ >'{pid_path}'; {FINISHES}"), "none\ncocoa");
@@ -818,7 +852,7 @@ fn a_full_screen_whose_machine_ends_by_itself_is_told_of() {
             (
                 "echo early >arnava-log.txt",
                 0,
-                "\nIt ended before The System had finished.\n",
+                &format!("\nIt ended before The System had finished.\n{UNFINISHED}"),
             ),
         ] {
             tester.has_qemu(machine, "cocoa");
