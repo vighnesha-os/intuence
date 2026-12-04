@@ -26,7 +26,7 @@ Drawn before the first check, and left there until the last has ended. So it can
   The full record is in arnava-log.txt, in the folder you unpacked.
   To leave at any time, close this window.
 
-  Running 79 checks. A dot is a check that passed. An X is one that FAILED.
+  Running 79 checks. A dot means passed. An X means FAILED: see the result.
   1 Memory             .....
   2 Clocks             ......
   3 Processors         ....X..........
@@ -102,6 +102,20 @@ By the AI session that built both pages. The words are the ones above: the kerne
 - **When it cannot go on:** the whole log takes the page's place, at today's size, once the reason is on the serial port. One case leaves page 1: a report that fails in its turn on a processor that has no number yet.
 - **What the log says of drawing** (the times and sections of the console's checks) is of memory in this version, and not of a screen.
 - **The limits** are in one file, `framekernel/src/alpha_limits.txt`, each with the rows of the requirements matrix it rests on and their states. `cargo xtask limits-gate`, part of `check`, fails when one of those states changes, until a person or a session has read the sentence again.
+
+## Seen on the screen (2026-12-04)
+
+The session that wrote these pages looked at three pictures of them as built, from QEMU at 1280 by 800: page 1 with four rows of progress, the test program's picture, and page 2. Both pages say what is written above, in the places it gives them.
+
+**One change, on row 18.** The Founder session saw an X under "Processors" and nothing that said why. On the development Mac, by item 255's timings, about 20 seconds of checks and then the picture come before the result. So the row now sends the reader there. It is as wide as the old one, and no row moves. It is true on every machine: the result names each failed check or, past six rows, says where they all are. It promises no reason, since only one check has a text. If the start cannot go on, the log takes the page's place, as before.
+
+**What may still confuse a first-time tester, worst first (A).** None of it holds up the package:
+
+1. **The window may be taller than the screen.** It needs 800 rows of pixels and its frame, and a common laptop has 768. The progress and "To leave" are at the bottom. Try it on such a screen (QA's D7), or have QEMU fit its window.
+2. **Is one FAILED normal here?** Page 2 says that it is on QEMU's software processor, and a tester cannot know whether they have that one. For the tester's page, if the launcher is built as planned: "On a Mac and on Windows, a normal start shows one X, in the row Processors, and ends with 1 FAILED: speculation controls. On Linux it can show one or none. Please report any other X."
+3. **The picture can pass for the desktop,** and then it is gone. For the tester's page: "A sunset over water fills the window for about 8 seconds. It is a test picture, and nothing in it can be clicked."
+4. **Nobody can see how much is left.** "Programs" takes most of the time and is one long row of dots. The tester's page gives QA's two times (question 5). In a later version, the row could also show how many checks are still to come.
+5. **"Isolation Worked" reads as one phrase,** because a single space separates them. One more column before every "Worked" fits, if the page is touched again.
 
 ## Questions and needs, with what I recommend
 

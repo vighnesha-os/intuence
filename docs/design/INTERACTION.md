@@ -81,7 +81,16 @@ The line "Nothing on this computer has been changed" stays on every screen until
 | An application asks | "Allow access?" | "Notes wants to use the microphone. You will see a sign while it listens. [Allow while Notes is open] [Do not allow]" |
 | An update is ready | "Restart now!" | "Version 1.2 is ready. It starts at your next restart. If it does not start properly, this version comes back by itself. [Restart now] [Later]" |
 | Not supported | A grey button | "This printer prints in black only here. Its driver cannot do colour yet." |
+| A file's name and contents disagree | "Invalid file format" | "Photo.jpg was not opened. Its name says it is a picture, but it is a program. If you did not expect a program, delete it. You can also give it its right name, which does not open it. [Close] [Rename it to Photo.ose]" |
 | A server's service fails | "Service terminated unexpectedly" | "Files has stopped, and nobody can reach the shared folders. It stopped 3 times since 14:02, each time after disk 2 failed to read. [Look at disk 2] [Start Files again]" |
+
+**File types** (added on 2026-12-04; owner items 461 to 463; ADR-0001 Amendment 1, N4 and N7; not built, and not tried with people):
+
+- **A person knows a file by its type's name, in their own language, and an icon:** "Picture", "Program", "Installer". The name is always there, because an icon alone says nothing to some people.
+- **Programs, libraries, installers, applications and driver packages always show their real extension too:** today `.ose`, `.osl`, `.osi`, `.oapp` and `.od`. The extension is drawn apart from the name, after it, as a text of its own. Nothing in the name can move it, cover it or shorten it, and a long name is cut before it. For these five the type's name is the system's own, whatever icon the file brings (A). A screen reader says name, type and extension as three things (A).
+- **If the name and the contents disagree, the file is not opened,** and no button opens it anyway. The message is in the table above.
+- **Renaming a file never opens it.** Opening is a separate act, on a file that is by then shown as what it is.
+- **The new extensions come with the rename,** all at once (item 462 (4)). Until then every page and message uses today's, this one too.
 
 ## 7. Questions, with what I recommend
 
