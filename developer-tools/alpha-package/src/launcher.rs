@@ -453,8 +453,9 @@ set machine=^
         for label in used {
             assert!(labels.contains(&label), "there is no {label}");
         }
-        // `cmd.exe` closes a block at the first `)`, whatever a person is told in it.
-        let depth = lines.iter().filter(|line| line.ends_with('(')).count();
+        // `cmd.exe` closes a block at the first `)`, whatever a person is told in it. `echo(` opens
+        // none: it is an empty line.
+        let depth = lines.iter().filter(|line| line.ends_with(" (")).count();
         assert_eq!(depth, 1, "one block, around the start");
     }
 
