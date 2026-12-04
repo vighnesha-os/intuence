@@ -2237,7 +2237,7 @@ The coordinating session put items 431 to 435, with a recommendation each, and y
 | # | Question | Answer |
 |---|---|---|
 | 431, answered | Is the product's chosen name the one you picked on 2026-12-01, subject to a trademark lawyer's check, with ORIGINS dropped because of vivo's registered ORIGINOS marks? The name itself stays out of this repository (item 436). | **Accept** |
-| 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer") |
+| 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer"). *The repository's address moves earlier than the files, since item 470 (2026-12-04)* |
 | 433, answered | Is pull request 99, the ORIGINS run, closed unmerged, with its branch kept and its tool reused? | **Accept** |
 | 434, answered | Is `main` no longer frozen for the rename, so that batch 13 lands now, its pieces without the rename's run? | **Accept** |
 | 435, answered | Is the chosen name written in full with "OS", and alone, in title case, with capitals only where a field or path already uses them? Identifiers would be in lower case with a hyphen or an underscore, and format bytes decided in the rename's contract. | **Accept**. *Items 461 and 462 (2026-12-03) decide the formats' names, extensions and magics; the other bytes that carry the name stay with the contract* |
@@ -2745,3 +2745,38 @@ Lane C found both while it planned TASKS item 246, the calls `process_create` an
 - **Performance cost** (ADR-0018 V3): none of its own. The calls' cost is row CL67.
 - **Checked against:** `CLAUDE.md` 7.10 §29, §31 and §42, and §1 ("Discover and report capabilities truthfully"); ADR-0005 K3, K4, K9 and G5; ONBF erratum EX3. The Founder session and the coordinating session made the check. No person has reviewed it.
 - **Where it is written:** this sheet; ADR-0005 Amendment 13, the notes after its table; rows A05-K3, A05-K4 and A05-K9.
+
+### The public site under Arnava OS, and three more tiers for sponsors (item 469): your words, 2026-12-04
+
+You gave both to the Founder session. The site, <https://vighnesha-os.github.io/origins/>, still said Origin OS, and its last two updates had failed.
+
+| # | Question | Answer |
+|---|---|---|
+| 469 (1), answered | Is the public site brought up to date, with a home page under the name Arnava OS? | **Yes.** In your words: "Update https://vighnesha-os.github.io/origins/ also", and, after you had seen a picture of the whole page, "Yes, publish it" |
+| 469 (2), answered | Does the Sponsors page get three more monthly tiers? | **Yes.** In your words: "I want you to add $5,000 and $10,000 and $12,000 also" |
+
+- **The site:** the Founder session wrote pull request 131 and merged it at `933494eb`, as `442bf578`. The site was published from that commit (run 47249167457). The page says what Arnava OS does today and does not do yet, that AI tools wrote almost all of it, and that no person has reviewed the code line by line. Its figures come from `PROGRESS.md` at each build.
+- **Why the updates had failed:** `docs/engineering/TASKS.md` had grown past 2 MiB, the site's limit for one file, with pull request 129. A file over the limit now gets a page that links to it on GitHub, and the site goes on. The coordinating session had looked at the tests on `main` after its two merges and not at this workflow. It now looks at every workflow after each merge.
+- **The list of files:** it gained 213 files, and it now holds every file that the tool's own `--candidates` names. That completes the catch-up of item 420. Item 419's rule for each records pull request goes on.
+- **Merged before the long tests:** "Public file index" had passed at the exact head, and the Founder session had run the repository's gates there on the Mac. "Test x86-64" had not started its jobs. Pull request 131 changed a Python tool, a workflow, an image and lists, and no Rust. `main`'s own run tests the same files. This was your word for one change, and no new rule: code keeps waiting for every check.
+- **The tiers:** $5,000, $10,000 and $12,000 a month, with the same words as the $10 tier, "This is a support-only tier", so a sponsor is promised nothing more. GitHub's API shows nine tiers on the public page, all of them monthly.
+- **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs in the operating system.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion") and §79; items 419, 420, 430, 432, 440, 449, 453, 466 and 467. The check was made by the coordinating session, which read your words in the Founder session's record, and the merge, the runs and the tiers on GitHub. No person other than you has reviewed it.
+- **Where it is written:** this sheet, TASKS item 234, `developer-tools/public-index/README.md`, and the list of items without rows in `docs/requirements/README.md`.
+
+### The repository's new address (item 470): your answer, 2026-12-04
+
+You asked the Founder session: "change repository name to arnava like it will effect from https://github.com/vighnesha-os/origins to https://github.com/vighnesha-os/arnava or https://github.com/vighnesha-os/os. Which one is good you think?" It recommended `arnava`, after the attorney's answer and before the alpha is announced, and asked you when.
+
+| # | Question | Answer |
+|---|---|---|
+| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"** |
+
+- **The address** becomes `vighnesha-os/arnava`, and not `vighnesha-os/os`. `os` says nothing about the project and is almost impossible to search for. Its one advantage, that it would survive a "no" on the name, was told to you.
+- **When:** once the attorney says that ARNAVA is fine, and before the developer alpha is announced. If the attorney says no, the name is looked at again and nothing is renamed.
+- **A step of its own,** before the files and identifiers are renamed. That changes the order of item 432 in this one point: the address no longer waits for the files. The rest of item 432 stands.
+- **Why not now:** GitHub forwards a repository's web and git addresses after a rename, and not the address of its site. So each move ends one address of the site for good, and one move is better than two.
+- **Nothing is renamed yet,** and nobody changes the address piecemeal. TASKS item 263 has the steps for the day.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 435, 440, 441, 449 and 469. The check was made by the coordinating session, which read your question and your answer in the Founder session's record. No person other than you has reviewed it.
+- **Where it is written:** this sheet, with a dated note in item 432's row; TASKS items 215 and 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.
