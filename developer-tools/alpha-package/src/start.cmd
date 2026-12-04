@@ -12,8 +12,13 @@ if "%~1"=="--its-end" goto its_end
 set "window=yes"
 if "%~1"=="" goto known
 if "%~1"=="--headless" if "%~2"=="" set "window=no" & goto known
+if "%~1"=="--full-screen" goto no_full_screen
+if "%~1"=="--headless" if "%~2"=="--full-screen" goto no_full_screen
 echo Usage: start.cmd [--headless]
 echo   --headless  without a window, for a computer you reach from another one
+goto stopped
+:no_full_screen
+echo Please start this without --full-screen, which has been tried only on a Mac.
 goto stopped
 :known
 

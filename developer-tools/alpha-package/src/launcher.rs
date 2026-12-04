@@ -400,7 +400,7 @@ set -- "$@" \
     -device virtio-blk-pci,drive=boot,disable-legacy=on,bootindex=0 \
     -vga std \
     -device virtio-tablet-pci,disable-legacy=on \
-    -display $display$pointer \
+    -display $display$pointer$size \
     -monitor none \
     -serial file:arnava-log.txt
 "#;
@@ -495,6 +495,29 @@ set machine=^
         // none: it is an empty line.
         let depth = lines.iter().filter(|line| line.ends_with(" (")).count();
         assert_eq!(depth, 1, "one block, around the start");
+    }
+
+    /// `start.cmd` has no way to fill a screen, and says so in one sentence before it looks at anything: alone, and with
+    /// `--headless` in either order. `cargo xtask package-test` runs it on Windows.
+    #[test]
+    fn the_windows_file_refuses_a_full_screen_at_its_options() {
+        let script = text("start.cmd").replace("\r\n", "\n");
+        let options = r#"
+set "window=yes"
+if "%~1"=="" goto known
+if "%~1"=="--headless" if "%~2"=="" set "window=no" & goto known
+if "%~1"=="--full-screen" goto no_full_screen
+if "%~1"=="--headless" if "%~2"=="--full-screen" goto no_full_screen
+echo Usage: start.cmd [--headless]
+echo   --headless  without a window, for a computer you reach from another one
+goto stopped
+:no_full_screen
+echo Please start this without --full-screen, which has been tried only on a Mac.
+goto stopped
+:known
+"#;
+        assert!(script.contains(options), "{script}");
+        assert!(!script.contains("full-screen=on"));
     }
 
     /// The end of a start, in both files: the late timer's line is behind the question whether the result is one of the

@@ -12,18 +12,24 @@ stop() {
 
 window=yes
 software=no
+filled=no
 for option in "$@"; do
     case $option in
     --headless) window=no ;;
     --software) software=yes ;;
+    --full-screen) filled=yes ;;
     *)
-        say "Usage: sh start.sh [--headless] [--software]" \
-            "  --headless  without a window, for a computer you reach from another one" \
-            "  --software  always with QEMU's software processor"
+        say "Usage: sh start.sh [--full-screen | --headless] [--software]" \
+            "  --full-screen  on a Mac, over the whole screen; it first says how to leave" \
+            "  --headless     without a window, for a computer you reach from another one" \
+            "  --software     always with QEMU's software processor"
         stop "It does not know the option \"$option\"."
         ;;
     esac
 done
+if [ $filled = yes ] && [ $window = no ]; then
+    stop "Please leave one out: --full-screen fills the screen, and --headless has no window."
+fi
 
 if [ "$(id -u)" = 0 ]; then
     stop "Please start this as an ordinary user, without sudo. It needs no administrator rights."
@@ -197,6 +203,31 @@ fi
 # The system draws no mouse pointer, and these two would hide the person's own while it is over the window.
 pointer=
 case $display in cocoa | sdl) pointer=,show-cursor=on ;; esac
+# A Mac's window that fills the screen from the start. Nobody has seen GTK's or SDL's do so and come back.
+size=
+if [ $filled = yes ]; then
+    [ $display = cocoa ] || stop \
+        "Please start this without --full-screen, which has been tried only in QEMU's own window on a Mac."
+    size=,zoom-to-fit=on,full-screen=on
+    # Its lines have to be seen too.
+    [ -t 0 ] && [ -t 1 ] ||
+        stop "Please start this in Terminal: --full-screen waits until you press Enter there."
+    # It hides this window, so how to leave comes first, with the time that a person needs to read it. Nothing of an
+    # earlier start has been touched yet.
+    not_started() {
+        say "" "Stopped. @NAME@ was not started."
+        exit 130
+    }
+    trap not_started HUP INT QUIT TERM
+    say "" "In full screen, a Mac hides the window's buttons. Two ways to leave:" \
+        "  * Press Command+Tab to come back to this window, and then Control+C." \
+        "  * Or move the mouse to the very top of the screen, and keep it there until the buttons come back." \
+        "    Then click the red one. If asked to quit, say yes." \
+        "Press Enter, and it fills your screen. To stop now, press Control+C."
+    # An input that ends without Enter is no Enter, and neither is a "no", or a line typed before the question.
+    read -r answer && [ -z "$answer" ] || not_started
+    trap 'exit 130' HUP INT QUIT TERM
+fi
 
 rm -f run/test-disk.img run/firmware-variables.fd
 cp test-disk.img run/test-disk.img && cp "$variables" run/firmware-variables.fd &&
@@ -215,7 +246,7 @@ else
 fi
 set -- "$@" \
 @MACHINE@
-    -display $display$pointer \
+    -display $display$pointer$size \
     -monitor none \
     -serial file:@LOG@
 
@@ -227,13 +258,48 @@ else
 fi
 recorded() { LC_ALL=C grep -q -F "$1" @LOG@ 2>/dev/null; }
 finished() { recorded '@LAST_LINE@'; }
-if [ $window = yes ]; then
+# For whoever left a start that had not finished: whether something went wrong, and what to keep then.
+unfinished() {
+    say "" "$1" \
+        "Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small" \
+        "technical lines? Then please keep @LOG@, which says how far it came, and try" \
+        "again: each start is a new one."
+}
+if [ $filled = yes ]; then
+    # How to leave was said before. Ctrl+C in this window is one of the ways, and does what closing the machine's does:
+    # the machine ends, and then comes its result, if it had one, or else what to do with the record. Ctrl+C reaches
+    # QEMU too, or not, since a shell starts a program behind it without that signal. The same is true of Ctrl+\. So the
+    # machine is asked to end here as well, and the record is whole only once it has.
+    stopping=
+    trap 'stopping=yes' HUP INT QUIT TERM
+    "$qemu" "$@" 2>run/qemu-said.txt &
+    machine=$!
+    trap 'stopping=yes; kill $machine 2>/dev/null' HUP INT QUIT TERM
+    [ -z "$stopping" ] || kill $machine 2>/dev/null
+    while :; do
+        wait $machine
+        status=$?
+        kill -0 $machine 2>/dev/null || break
+    done
+    # A second Ctrl+C does not take the result away.
+    trap '' HUP INT QUIT TERM
+    if [ -n "$stopping" ]; then
+        finished || {
+            unfinished "Stopped."
+            exit 130
+        }
+        status=0
+    fi
+elif [ $window = yes ]; then
     say "It is running in its own window. To leave, close that window."
-    # It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on it would open so
-    # small that nobody can read it, so the way to another size is the person's. SDL's window has none
-    # that we have seen work.
+    # It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on alone it would open so
+    # small that nobody can read it. On a Mac another start fills the screen. In GTK's window another size is
+    # the person's to choose. SDL's has no way that we have seen work.
     case $display in
-    cocoa) say "To make it larger: in its View menu choose Zoom To Fit, then click its green button." ;;
+    cocoa)
+        say "To see it fill your screen, close that window and start it again, with --full-screen after start.sh." \
+            "Its green button does not make the page larger, and hides the buttons until the mouse is at the very top."
+        ;;
     gtk) say "To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together." ;;
     esac
     # The machine's tablet keeps QEMU from taking the pointer. A Mac's title and SDL's speak of releasing it all the
@@ -302,8 +368,5 @@ if finished; then
     say "The full record is in @LOG@, in this folder."
     exit 0
 fi
-say "" "It ended before @NAME@ had finished." \
-    "Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small" \
-    "technical lines? Then please keep @LOG@, which says how far it came, and try" \
-    "again: each start is a new one."
+unfinished "It ended before @NAME@ had finished."
 [ $window = yes ] || exit 1

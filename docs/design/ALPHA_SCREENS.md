@@ -232,8 +232,32 @@ The accepted words had a row on both pages, `Mouse pointer gone? Press Control+O
 | Ubuntu, QEMU 8.2.2, SDL's window, which a start file takes where QEMU has no GTK | The first click took it and hid it. Ctrl, Alt and G gave it back in one run, and not in the one before | Free. Hidden inside, and visible with `show-cursor=on`, which the start files give SDL too |
 
 - **On a Mac the window's title still speaks of releasing the pointer** while it is inside, and so does SDL's, which a start file takes where QEMU has no GTK. So the start file says in its own window that the pointer can leave, whatever the title says, and names the keys for a QEMU that takes it all the same.
-- **Larger, and back.** GTK's window changes by a quarter with each Ctrl, Alt and plus or minus. On a Mac, Zoom To Fit and then the green button fill the screen, the pointer stays free and visible, and a second click on the green button leaves the full screen. The window is small then (640 by 432 on that runner's screen), and a drag at its corner sizes it. SDL's window did not change with those keys. Ctrl, Alt and F filled the screen with it, in one run at the first press and in the other only after the second, and no run showed it come back. So the start files name no way for SDL.
+- **Larger, and back.** GTK's window changes by a quarter with each Ctrl, Alt and plus or minus. On a Mac, Zoom To Fit and then the green button fill the screen, the pointer stays free and visible, and a second click on the green button leaves the full screen. The window is small then (640 by 432 on that runner's screen), and a drag at its corner sizes it. SDL's window did not change with those keys. Ctrl, Alt and F filled the screen with it, in one run at the first press and in the other only after the second, and no run showed it come back. So the start files name no way for SDL. *(Since item 473 a Mac's start file names another start in place of the View menu, below.)*
 - **No person's hand was in it.** That is the owner's step on the new file, and QA's D8.
+
+### A start that fills a Mac's screen (item 473)
+
+In the owner's full screen the page stayed small in the middle, with the file before and with this one. So a Mac has a start of its own for it, `sh start.sh --full-screen`, and no text names the View menu any more. The window stays the default.
+
+- **Before it fills the screen,** in the terminal, which it then hides. These are the last lines there while it waits for Enter, with no timer. Only an empty line is Enter:
+
+  - `In full screen, a Mac hides the window's buttons. Two ways to leave:`
+  - `  * Press Command+Tab to come back to this window, and then Control+C.`
+  - `  * Or move the mouse to the very top of the screen, and keep it there until the buttons come back.`
+  - `    Then click the red one. If asked to quit, say yes.`
+  - `Press Enter, and it fills your screen. To stop now, press Control+C.`
+
+- **Stopped before Enter:** `Stopped. Arnava OS was not started.` Every refusal ends in the same words.
+- **Control+C once the screen is filled:** the result, as after closing the window. If the system had not finished: `Stopped.`, and under it the three lines that follow a closed window, which ask whether something went wrong and for the record. `Stopped.` and `Stopped. Arnava OS was not started.` must stay different, because only the second one says that nothing was started.
+- **The normal start on a Mac,** in place of the View menu's line: `To see it fill your screen, close that window and start it again, with --full-screen after start.sh.` and `Its green button does not make the page larger, and hides the buttons until the mouse is at the very top.` Whoever presses the green button no longer sees the terminal, and has to know it before.
+- **Where no screen can be filled,** one sentence each, which says what to do:
+  - with `--headless`: `Please leave one out: --full-screen fills the screen, and --headless has no window.`
+  - in another window than the Mac's: `Please start this without --full-screen, which has been tried only in QEMU's own window on a Mac.`
+  - without a terminal: `Please start this in Terminal: --full-screen waits until you press Enter there.`
+  - on Windows: `Please start this without --full-screen, which has been tried only on a Mac.`
+- **`START-HERE.txt`** says the same in its point 3 and in its list of options.
+
+The words are the HCI Architect's, and nobody has tested them with people. The way by Command and Tab stands first, because nobody has left by the red button yet (the Founder session, 2026-12-04). Nobody has pressed Command and Tab there in a test either. Both are QA's to look at.
 
 ### What lane B had to know or measure, and the answers
 
