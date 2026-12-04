@@ -2729,3 +2729,19 @@ You said to the Founder session: "Merge PR #128, no need wait for docs PR". That
 - **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §79; items 430, 439, 440, 441 and 455. The check was made by the coordinating session, which read your words in the Founder session's record and the merge on GitHub. No person other than you has reviewed it.
 - **Where it is written:** this sheet, TASKS item 234, and the list of items without rows in `docs/requirements/README.md`.
+
+### Two exact answers for the call that starts a program (item 468): decided by the Founder session under item 440, 2026-12-04
+
+Lane C found both while it planned TASKS item 246, the calls `process_create` and `process_start` (ADR-0005 Amendment 13, item 447).
+
+| # | Question | Answer |
+|---|---|---|
+| 468 (1), answered | What does a start do with a thread pointer, when the kernel does not set that register for programs yet (K3)? | **0 means none. Any other valid address is refused as "not supported",** and nothing changes. Decided by the Founder session under item 440, which added that the process may be started again or closed |
+| 468 (2), answered | When does the creator of a process get its payment back (K4 (4))? | **When the child's account is gone.** The Founder session read the kernel's code and corrected the coordinating session's sentence: an object that the child made keeps the account while another process holds it |
+
+- **Why (1):** the request of K3 has a field for the thread pointer. No program of this version may have thread-local storage (ONBF erratum EX3), and setting the register is work at every switch between threads. To check a value and then not use it would be a false success.
+- **Why (2):** K4 said "when the child is reaped", and G5 says "when the process is destroyed". Paying back earlier would leave memory that nobody pays for.
+- **Nothing is built.** TASKS item 246 builds both, with K9's controls and a test of a creator that ends before its child.
+- **Performance cost** (ADR-0018 V3): none of its own. The calls' cost is row CL67.
+- **Checked against:** `CLAUDE.md` 7.10 §29, §31 and §42, and §1 ("Discover and report capabilities truthfully"); ADR-0005 K3, K4, K9 and G5; ONBF erratum EX3. The Founder session and the coordinating session made the check. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0005 Amendment 13, the notes after its table; rows A05-K3, A05-K4 and A05-K9.
