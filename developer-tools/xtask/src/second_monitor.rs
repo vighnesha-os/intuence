@@ -2,13 +2,11 @@
 //! (TASKS item 255). The first one shares the serial port's way out, so it can only be asked once the kernel
 //! has nothing more to say.
 
-#[cfg(unix)]
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use std::{env, fs, process, thread};
 
-use crate::{Result, dump_screen, qemu_path_arg, screen};
+use crate::{Result, dump_screen, qemu_path_arg, screen, system};
 
 /// How long [`SecondMonitor::look`] waits for the screen to show what it must.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -39,8 +37,8 @@ impl SecondMonitor {
     ) -> Result<screen::Image> {
         let deadline = Instant::now() + PATIENCE;
         loop {
-            let mut socket =
-                connect(&self.0).map_err(|e| format!("cannot reach QEMU's second monitor: {e}"))?;
+            let mut socket = system::connect(&self.0)
+                .map_err(|e| format!("cannot reach QEMU's second monitor: {e}"))?;
             let image = dump_screen(&mut socket, path, false)?;
             if seen(&image).is_ok() || Instant::now() > deadline {
                 return Ok(image);
@@ -48,18 +46,6 @@ impl SecondMonitor {
             thread::sleep(Duration::from_millis(50));
         }
     }
-}
-
-#[cfg(unix)]
-fn connect(path: &Path) -> std::io::Result<UnixStream> {
-    UnixStream::connect(path)
-}
-
-/// `boot-alpha` is the one command that looks, and it runs on macOS and Linux. `package-test` is
-/// also for Windows, where `std` has no such socket.
-#[cfg(not(unix))]
-fn connect(_: &Path) -> std::io::Result<std::net::TcpStream> {
-    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 impl Drop for SecondMonitor {

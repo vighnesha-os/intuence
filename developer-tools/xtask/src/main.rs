@@ -63,6 +63,7 @@ mod stack_depth;
 // The kernel's stack overflowed on purpose (TASKS item 163).
 mod stack_overflow;
 mod supply_chain;
+mod system;
 mod targetcfg;
 mod toolchain;
 mod turns;

@@ -25,8 +25,8 @@
 //! `boot-alpha`'s.
 
 use std::fs::{self, File};
-use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::path::PathBuf;
+use std::process::{ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -40,7 +40,7 @@ use crate::settings::Settings;
 use crate::{
     Accel, BOOT_VERDICT, Completed, HALT_LINE, RTC_BASE_MARKER, Result, Scenario, alpha,
     check_kernel_log, disk, package, read_file, serial, serial_line, stack_window_lines,
-    swap_marker, target_dir, turns, verdict_failed_beyond, verdict_so_far,
+    swap_marker, system, target_dir, turns, verdict_failed_beyond, verdict_so_far,
 };
 
 /// Where the package is unpacked: a name with what a careless script stumbles over.
@@ -73,7 +73,7 @@ pub(crate) fn run(settings: &Settings) -> Result {
         fs::remove_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
     }
     fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
-    unpack(&package.path, &work)?;
+    system::unpack(&package.path, &work)?;
     let tester = Tester {
         folder: work.join(&package.name),
         said: work.join("said.txt"),
@@ -82,30 +82,6 @@ pub(crate) fn run(settings: &Settings) -> Result {
     };
     tester.unchanged(&[])?;
     tester.run().map_err(|e| format!("package-test: {e}"))
-}
-
-/// Unpacks `zip` into `folder` with the system's own tool.
-fn unpack(zip: &Path, folder: &Path) -> Result {
-    let mut command = if cfg!(windows) {
-        let quoted = |path: &Path| format!("'{}'", path.display().to_string().replace('\'', "''"));
-        let mut powershell = Command::new("powershell");
-        powershell.args(["-NoProfile", "-Command"]).arg(format!(
-            "$ProgressPreference = 'SilentlyContinue'; \
-             Expand-Archive -ErrorAction Stop -LiteralPath {} -DestinationPath {}",
-            quoted(zip),
-            quoted(folder)
-        ));
-        powershell
-    } else if cfg!(target_os = "macos") {
-        let mut ditto = Command::new("ditto");
-        ditto.args(["-x", "-k"]).arg(zip).arg(folder);
-        ditto
-    } else {
-        let mut unzip = Command::new("unzip");
-        unzip.arg("-q").arg(zip).arg("-d").arg(folder);
-        unzip
-    };
-    crate::run_step(&mut command)
 }
 
 /// The package as a tester has it, and what they do with it.
@@ -148,19 +124,6 @@ impl Tester<'_> {
         Ok(())
     }
 
-    /// The command that a person types in the package's folder.
-    fn typed(&self) -> (Command, &'static str) {
-        let (mut command, shown) = if cfg!(windows) {
-            (Command::new(self.folder.join("start.cmd")), "start.cmd")
-        } else {
-            let mut sh = Command::new("sh");
-            sh.arg("start.sh");
-            (sh, "sh start.sh")
-        };
-        command.current_dir(&self.folder);
-        (command, shown)
-    }
-
     /// Starts the package, with no window.
     fn start(&self, options: &[&str]) -> Result<Start> {
         // Never an earlier start's record.
@@ -169,16 +132,7 @@ impl Tester<'_> {
         let errors = words
             .try_clone()
             .map_err(|e| format!("the start's words: {e}"))?;
-        // What START-HERE.txt tells a person to do. A double-click starts elsewhere than in the
-        // package's folder.
-        let (mut command, shown) = if cfg!(target_os = "macos") {
-            (
-                Command::new(self.folder.join("start.command")),
-                "start.command",
-            )
-        } else {
-            self.typed()
-        };
+        let (mut command, shown) = system::opened(&self.folder);
         let child = command
             .arg("--headless")
             .args(options)
@@ -375,7 +329,7 @@ impl Tester<'_> {
             ));
         }
         let beneath = process_tree::beneath(start.pid)?;
-        let (mut second, _) = self.typed();
+        let (mut second, _) = system::typed(&self.folder);
         let second = second
             .arg("--headless")
             .stdin(Stdio::null())
@@ -388,20 +342,19 @@ impl Tester<'_> {
                 second.status
             ));
         }
-        if start.ended()?.is_some() || commands(&beneath)?.iter().all(|c| !is_qemu(c)) {
+        if start.ended()?.is_some() || system::commands(&beneath)?.iter().all(|c| !is_qemu(c)) {
             return Err("the second start ended the first".into());
         }
-        start.stop()?;
-        if cfg!(windows) {
+        if !start.stop()? {
             println!(
-                "xtask: package-test: a second start beside a running one was refused; not run: ending a start, since Windows sends a batch file no signal"
+                "xtask: package-test: a second start beside a running one was refused; not run: ending a start, since this system sends a start file no signal"
             );
             return Ok(());
         }
         if !start.words().contains("\nStopped.\n") {
             return Err("the start file did not say that it was stopped".into());
         }
-        if let Some(left) = commands(&beneath)?.iter().find(|c| is_qemu(c)) {
+        if let Some(left) = system::commands(&beneath)?.iter().find(|c| is_qemu(c)) {
             return Err(format!(
                 "a signal to the start file left this running: {left}"
             ));
@@ -444,7 +397,7 @@ impl Tester<'_> {
         let refused = start
             .says("origin-boot: kernel rejected")
             .and_then(|()| start.stop())
-            .and_then(|()| {
+            .and_then(|_| {
                 let judged = self.judge(&start)?.and_then(|(_, verdict)| verdict);
                 if start.words().contains("finished") || !matches!(judged, Some(Err(_))) {
                     return Err("a start whose kernel the loader refused counted as one".into());
@@ -479,7 +432,7 @@ impl Tester<'_> {
             if read_file(&path)? != file.bytes {
                 return Err(format!("package-test: {} has changed", file.name));
             }
-            if executable(&path)?.is_some_and(|may| may != file.executable) {
+            if system::executable(&path)?.is_some_and(|may| may != file.executable) {
                 return Err(format!(
                     "package-test: {} {} be executable",
                     file.name,
@@ -489,20 +442,6 @@ impl Tester<'_> {
         }
         Ok(())
     }
-}
-
-/// Whether everyone may run the file, where a file has that in its mode.
-#[cfg(unix)]
-fn executable(path: &Path) -> Result<Option<bool>> {
-    use std::os::unix::fs::PermissionsExt as _;
-    let found = fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(Some(found.permissions().mode() & 0o111 == 0o111))
-}
-
-/// Windows has no such mode.
-#[cfg(not(unix))]
-fn executable(_: &Path) -> Result<Option<bool>> {
-    Ok(None)
 }
 
 /// A start of the package that was made.
@@ -586,16 +525,15 @@ impl Start {
         Ok(())
     }
 
-    /// Ends it as a person does with `kill`, and waits for that. On Windows it is ended with all
-    /// beneath it, as by its console's window.
-    fn stop(&mut self) -> Result {
-        if cfg!(windows) {
+    /// Ends it and waits for that: as a person does with `kill`, or with all beneath it where the
+    /// system has no such signal. Whether it was asked, and so ended itself.
+    fn stop(&mut self) -> Result<bool> {
+        if !system::end(self.pid)? {
             let running = self.running.take().ok_or("it has ended by itself")?;
-            return process_tree::stop(&mut running.release()).map(drop);
+            return process_tree::stop(&mut running.release()).map(|_| false);
         }
-        crate::run_step(Command::new("kill").arg("-TERM").arg(self.pid.to_string()))?;
         match self.ends()?.code() {
-            Some(130) => Ok(()),
+            Some(130) => Ok(true),
             _ => Err("the start file did not end as one that was stopped".into()),
         }
     }
@@ -604,9 +542,11 @@ impl Start {
     /// open.
     fn look(&self) -> Result<bool> {
         let mut pids = process_tree::beneath(self.pid)?;
-        let qemu = commands(&pids)?.iter().any(|command| is_qemu(command));
+        let qemu = system::commands(&pids)?
+            .iter()
+            .any(|command| is_qemu(command));
         pids.push(self.pid);
-        let open = open_ports(&pids)?;
+        let open = system::open_ports(&pids)?;
         if open.is_empty() {
             return Ok(qemu);
         }
@@ -691,126 +631,8 @@ fn right_time(log: &str, since: u64, until: u64) -> Result {
     ))
 }
 
-/// The command lines of those of `pids` that are still there.
-fn commands(pids: &[u32]) -> Result<Vec<String>> {
-    if pids.is_empty() {
-        return Ok(Vec::new());
-    }
-    if cfg!(windows) {
-        let output = Command::new("tasklist")
-            .args(["/FO", "CSV", "/NH"])
-            .output()
-            .map_err(|e| format!("cannot run `tasklist`: {e}"))?;
-        return Ok(listed(&String::from_utf8_lossy(&output.stdout), pids));
-    }
-    let output = Command::new("ps")
-        .args(["-o", "args=", "-p", &joined(pids)])
-        .output()
-        .map_err(|e| format!("cannot run `ps`: {e}"))?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    Ok(text.lines().map(String::from).collect())
-}
-
-/// The lines of `tasklist`'s list that are for `pids`: its second column has the number.
-fn listed(list: &str, pids: &[u32]) -> Vec<String> {
-    let ours = |line: &&str| {
-        let number = line.split("\",\"").nth(1).and_then(|pid| pid.parse().ok());
-        number.is_some_and(|pid: u32| pids.contains(&pid))
-    };
-    list.lines().filter(ours).map(String::from).collect()
-}
-
 fn is_qemu(command: &str) -> bool {
     command.contains("qemu-system-x86_64")
-}
-
-fn joined(pids: &[u32]) -> String {
-    let pids: Vec<String> = pids.iter().map(u32::to_string).collect();
-    pids.join(",")
-}
-
-/// The internet sockets that `pids` have open on this computer, by the system's own list.
-fn open_ports(pids: &[u32]) -> Result<Vec<String>> {
-    if cfg!(target_os = "linux") {
-        return linux_ports(pids);
-    }
-    if cfg!(windows) {
-        let output = Command::new("netstat")
-            .arg("-ano")
-            .output()
-            .map_err(|e| format!("cannot run `netstat`: {e}"))?;
-        if !output.status.success() {
-            return Err(format!("`netstat` failed ({})", output.status));
-        }
-        return Ok(windows_ports(
-            &String::from_utf8_lossy(&output.stdout),
-            pids,
-        ));
-    }
-    let output = Command::new("lsof")
-        .args(["-nP", "-a", "-i", "-p", &joined(pids)])
-        .output()
-        .map_err(|e| format!("cannot run `lsof`: {e}"))?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    // It ends with 1 when it lists nothing, and the first line has the columns' names.
-    Ok(text.lines().skip(1).map(String::from).collect())
-}
-
-/// The lines of `netstat -ano` that are for `pids`: the last column has the number.
-fn windows_ports(list: &str, pids: &[u32]) -> Vec<String> {
-    let ours = |line: &&str| {
-        let mut columns = line.split_whitespace();
-        let socket = columns
-            .next()
-            .is_some_and(|kind| matches!(kind, "TCP" | "UDP"));
-        let number = columns.next_back().and_then(|pid| pid.parse().ok());
-        socket && number.is_some_and(|pid: u32| pids.contains(&pid))
-    };
-    list.lines()
-        .filter(ours)
-        .map(|line| line.trim().into())
-        .collect()
-}
-
-/// [`open_ports`] on Linux, from each process's open files and its network's lists.
-fn linux_ports(pids: &[u32]) -> Result<Vec<String>> {
-    let mut open = Vec::new();
-    for pid in pids {
-        let process = Path::new("/proc").join(pid.to_string());
-        // A process that has ended meanwhile has nothing open.
-        let Ok(files) = fs::read_dir(process.join("fd")) else {
-            continue;
-        };
-        let sockets: Vec<String> = files
-            .flatten()
-            .filter_map(|file| fs::read_link(file.path()).ok())
-            .filter_map(|link| {
-                let link = link.to_str()?;
-                let number = link.strip_prefix("socket:[")?.strip_suffix(']')?;
-                Some(number.to_string())
-            })
-            .collect();
-        for kind in ["tcp", "tcp6", "udp", "udp6", "raw", "raw6"] {
-            let list = process.join("net").join(kind);
-            let text = match fs::read_to_string(&list) {
-                Ok(text) => text,
-                // No IPv6, or a process that has ended.
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(format!("{}: {e}", list.display())),
-            };
-            let held = |line: &&str| {
-                let number = line.split_whitespace().nth(9);
-                number.is_some_and(|number| sockets.iter().any(|socket| socket == number))
-            };
-            open.extend(
-                text.lines()
-                    .skip(1)
-                    .filter(held)
-                    .map(|line| format!("process {pid}, {kind}: {}", line.trim())),
-            );
-        }
-    }
-    Ok(open)
 }
 
 /// What the package's machine changes in the boot tests' markers: its boot partition is a virtio
@@ -849,7 +671,6 @@ pub(crate) fn machine_markers(scenario: &mut Scenario) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::{TcpListener, UdpSocket};
 
     fn package(accel: Accel) -> Scenario {
         let base = Settings {
@@ -868,31 +689,6 @@ mod tests {
             let seven = |m: &&String| m.contains("7 functions") || m.contains("count=7");
             assert_eq!(markers.iter().find(seven), None);
         }
-    }
-
-    /// By the form of both lists on Windows 11, since no host of these tests has them.
-    #[test]
-    fn windows_lists_are_read_by_their_processes_numbers() {
-        let tasks = "\"System Idle Process\",\"0\",\"Services\",\"0\",\"8 K\"\r\n\
-            \"qemu-system-x86_64.exe\",\"4312\",\"Console\",\"1\",\"612,004 K\"\r\n\
-            \"cmd.exe\",\"431\",\"Console\",\"1\",\"4,312 K\"\r\n";
-        let found = listed(tasks, &[4312, 99]);
-        assert_eq!(found.len(), 1);
-        assert!(is_qemu(&found[0]));
-        assert_eq!(listed("INFO: No tasks are running.\r\n", &[4312]), [""; 0]);
-
-        let ports = "\r\nActive Connections\r\n\r\n  Proto  Local Address  Foreign Address  State  PID\r\n\
-            \x20 TCP    127.0.0.1:5900         0.0.0.0:0              LISTENING       4312\r\n\
-            \x20 TCP    127.0.0.1:4312         0.0.0.0:0              LISTENING       8\r\n\
-            \x20 UDP    [::]:69                *:*                                    4312\r\n";
-        assert_eq!(
-            windows_ports(ports, &[4312]),
-            [
-                "TCP    127.0.0.1:5900         0.0.0.0:0              LISTENING       4312",
-                "UDP    [::]:69                *:*                                    4312"
-            ]
-        );
-        assert_eq!(windows_ports(ports, &[99]), [""; 0]);
     }
 
     /// A QEMU that the package is not tested with is held to the same order of fewer lines.
@@ -969,54 +765,6 @@ mod tests {
         assert!(right_time(log, 1_796_342_409, 1_796_342_460).is_err());
         assert!(right_time(log, 1_796_342_300, 1_796_342_401).is_err());
         assert!(right_time("", 0, u64::MAX / 2).is_err());
-    }
-
-    /// The look at a start would see a port: this process's own, of each kind, while it is open.
-    #[test]
-    fn an_open_port_is_seen_and_a_closed_one_is_not() {
-        let me = [std::process::id()];
-        let tcp = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let udp = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
-        // As each system writes a port.
-        let shown = |port: u16| {
-            if cfg!(target_os = "linux") {
-                format!(":{port:04X} ")
-            } else {
-                format!(":{port}")
-            }
-        };
-        let ports = [
-            shown(tcp.local_addr().unwrap().port()),
-            shown(udp.local_addr().unwrap().port()),
-        ];
-        let seen = || {
-            let open = open_ports(&me).unwrap();
-            ports
-                .each_ref()
-                .map(|port| open.iter().any(|line| line.contains(port.as_str())))
-        };
-        assert_eq!(seen(), [true, true]);
-        drop(tcp);
-        assert_eq!(seen(), [false, true]);
-        drop(udp);
-        assert_eq!(seen(), [false, false]);
-    }
-
-    #[test]
-    fn a_process_s_command_is_found_and_a_gone_one_is_not() {
-        let mut sleeping = Command::new("sleep").arg("30").spawn().unwrap();
-        let pid = sleeping.id();
-        let found = commands(&[pid]);
-        let _ = sleeping.kill();
-        let _ = sleeping.wait();
-        assert!(
-            found
-                .unwrap()
-                .iter()
-                .any(|command| command.contains("sleep 30"))
-        );
-        assert_eq!(commands(&[pid]), Ok(Vec::new()));
-        assert_eq!(commands(&[]), Ok(Vec::new()));
     }
 
     /// The start file takes a computer's own processor only if it has what the kernel needs.

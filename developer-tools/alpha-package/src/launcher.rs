@@ -18,10 +18,9 @@ pub const TESTED: &str = "11.1.3";
 /// MacPorts'. A window opened by a double-click may know none of them.
 const QEMU_FOLDERS: &str = "/opt/homebrew/bin /usr/local/bin /opt/local/bin";
 
-/// The same on Windows: the folder of the installer that QEMU's download page names, which puts
-/// nothing in the `PATH`, and MSYS2's two.
-const WINDOWS_QEMU_FOLDERS: &str =
-    r#""%ProgramFiles%\qemu" "%SystemDrive%\msys64\ucrt64\bin" "%SystemDrive%\msys64\mingw64\bin""#;
+/// The same on Windows: the folder of the installer that QEMU's download page leads to, which puts
+/// nothing in the `PATH`.
+const WINDOWS_QEMU_FOLDER: &str = r"%ProgramFiles%\qemu";
 
 /// The UEFI firmware that comes with QEMU itself: its code for x86-64 without Secure Boot, and the
 /// variables to copy. On Windows, where nobody else gives a QEMU its firmware, it is looked for by
@@ -117,7 +116,7 @@ fn fill(template: &str, texts: &Texts) -> String {
             "@MACHINE@",
             shell(&machine::rest(&texts.name), "    ") + " \\",
         ),
-        ("@CMD_FOLDERS@", WINDOWS_QEMU_FOLDERS.into()),
+        ("@CMD_FOLDER@", WINDOWS_QEMU_FOLDER.into()),
         ("@CMD_LIMITS@", batch_echo(&limits)),
         (
             "@CMD_MACHINE@",

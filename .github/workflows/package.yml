@@ -25,6 +25,7 @@ on:
       - developer-tools/xtask/src/alpha.rs
       - developer-tools/xtask/src/package.rs
       - developer-tools/xtask/src/package_test.rs
+      - developer-tools/xtask/src/system/**
       - framekernel/assets/**
       - framekernel/src/alpha*
       - origin-version.toml

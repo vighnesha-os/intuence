@@ -79,12 +79,12 @@ if defined damaged goto not_started
 rem QEMU itself.
 set "qemu="
 for %%q in (qemu-system-x86_64.exe) do set "qemu=%%~$PATH:q"
-for %%f in (@CMD_FOLDERS@) do if not defined qemu if exist "%%~f\qemu-system-x86_64.exe" set "qemu=%%~f\qemu-system-x86_64.exe"
+if not defined qemu if exist "@CMD_FOLDER@\qemu-system-x86_64.exe" set "qemu=@CMD_FOLDER@\qemu-system-x86_64.exe"
 if defined qemu goto found
 echo(
 echo It needs QEMU, a free program that runs a computer inside yours, and cannot find it: there is
-echo no qemu-system-x86_64.exe in your PATH, nor in these folders:
-for %%f in (@CMD_FOLDERS@) do echo   %%~f
+echo no qemu-system-x86_64.exe in your PATH, nor in this folder:
+echo   "@CMD_FOLDER@"
 echo START-HERE.txt says how to get it.
 goto not_started
 :found
@@ -100,13 +100,12 @@ rem QEMU's firmware: the files that QEMU itself comes with.
 :versioned
 for %%q in ("%qemu%") do set "home=%%~dpq"
 set "firmware="
-for %%f in ("%home%share" "%home%..\share\qemu") do if not defined firmware if exist "%%~f\@CODE@" if exist "%%~f\@VARIABLES@" set "firmware=%%~f"
+if exist "%home%share\@CODE@" if exist "%home%share\@VARIABLES@" set "firmware=%home%share"
 if defined firmware goto complete
 echo(
-echo QEMU is here, but not its UEFI firmware for x86-64, which @NAME@ starts from. Neither of
-echo these folders has both @CODE@ and @VARIABLES@:
+echo QEMU is here, but not its UEFI firmware for x86-64, which @NAME@ starts from. This folder
+echo does not have both @CODE@ and @VARIABLES@:
 echo   "%home%share"
-echo   "%home%..\share\qemu"
 echo START-HERE.txt says how to get it.
 goto not_started
 :complete
