@@ -226,10 +226,11 @@ finished() { LC_ALL=C grep -q -F '@LAST_LINE@' @LOG@ 2>/dev/null; }
 if [ $window = yes ]; then
     say "It is running in its own window. To leave, close that window."
     # It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on it would open
-    # so small that nobody can read it, so the way to another size is the person's.
+    # so small that nobody can read it, so the way to another size is the person's. SDL's window has
+    # none that we have seen work.
     case $display in
     cocoa) say "Would you like it larger? Choose Zoom To Fit in its View menu, then change its size." ;;
-    *) say "Is it larger than your screen? Press Ctrl, Alt and the minus key together." ;;
+    gtk) say "Is it larger than your screen? Press Ctrl, Alt and the minus key together." ;;
     esac
     "$qemu" "$@" 2>run/qemu-said.txt
     status=$?

@@ -309,7 +309,7 @@ fn a_start_with_a_window_takes_the_one_qemu_has() {
     for (displays, window, says) in [
         ("none\ncurses\ncocoa\ndbus", "cocoa", larger),
         ("none\ngtk\nsdl\negl-headless", "gtk", smaller),
-        ("sdl\nnone", "sdl", smaller),
+        ("sdl\nnone", "sdl", ""),
     ] {
         let tester = Tester::new("window", "/bin/sh");
         tester.has_qemu(&FINISHES.replace("; exec sleep 60", ""), displays);

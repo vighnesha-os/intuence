@@ -424,7 +424,7 @@ impl Tester<'_> {
             .and_then(|()| start.stop())
             .and_then(|_| {
                 let judged = self.judge(&start)?.and_then(|(_, verdict)| verdict);
-                if start.words().contains("finished") || !matches!(judged, Some(Err(_))) {
+                if start.words().contains("Its result:") || !matches!(judged, Some(Err(_))) {
                     return Err("a start whose kernel the loader refused counted as one".into());
                 }
                 Ok(())

@@ -42,9 +42,9 @@ How to start it
      Command Prompt, drag the file into its window, click in that window and
      press Enter. Change no setting of Windows for it.
   3. A window opens. Its first page says what happens next, and how to leave.
-     On Linux and Windows its inside is about 1280 by 825 pixels. If your
-     screen is smaller, such as one of 1366 by 768, press Ctrl, Alt and the
-     minus key together in it, and it gets smaller.
+     On Linux and Windows, with the QEMUs named above, its inside is about 1280
+     by 825 pixels. If your screen is smaller, such as one of 1366 by 768, press
+     Ctrl, Alt and the minus key together in it: each time it gets smaller.
      On a Mac you can make it larger: choose Zoom To Fit in its View menu, and
      then change its size.
      A start takes half a minute to a minute on the Mac it was measured on, an
