@@ -17,7 +17,7 @@
 use core::ops::Deref;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-use origin_boot_info::{CitRoot, MAX_CIT_ROOTS, MAX_PROGRAM_IMAGE};
+use origin_boot_info::{MAX_CIT_ROOTS, MAX_PROGRAM_IMAGE};
 use origin_paging::PAGE;
 
 use crate::addr::PhysAddr;
@@ -28,9 +28,9 @@ use crate::sealedpage::Checked;
 /// One bit for each page of the largest image.
 type Bits = Checked<{ (MAX_PROGRAM_IMAGE / PAGE / 64) as usize }>;
 
-/// The most sealed images of one boot: the loader's list, and the one a boot proof makes of one of
+/// The most sealed images of one boot: the loader's list, and the two a boot proof makes of one of
 /// them ([`SealedImage::with_page_hashes`]).
-const IMAGES: usize = MAX_CIT_ROOTS + 1;
+const IMAGES: usize = MAX_CIT_ROOTS + 2;
 
 /// The bits of each sealed image, in the order they were made.
 static CHECKED: [Bits; IMAGES] = [const { Bits::new() }; IMAGES];
@@ -61,8 +61,10 @@ pub enum NotSealed {
 #[derive(Debug)]
 pub struct SealedImage {
     image: VerifiedImage,
-    /// What its pages are checked against: the image's own hashes, but for a boot proof's.
+    /// What its pages are checked against, and the root of these hashes: the image's own, but for a
+    /// boot proof's.
     page_hashes: &'static [[u8; 32]],
+    root: [u8; 32],
     checked: &'static Bits,
 }
 
@@ -84,28 +86,35 @@ impl SealedImage {
         Ok(Self {
             image,
             page_hashes: image.page_hashes(),
+            root: image.entry().root,
             checked: bits().ok_or(NotSealed::TooMany)?,
         })
     }
 
-    /// The same pages, to be checked against other hashes: for the boot proof that needs an image
-    /// whose pages are not what their hashes say, when no image may be written. Its pages have bits
-    /// of their own, and none of them is set.
+    /// The same pages, to be checked against `page_hashes`, whose root is `root`: for the boot proof
+    /// alone. It needs an image whose pages are not what their hashes say, when no image may be
+    /// written, and one that the Code Integrity Table does not list. Its pages have bits of their
+    /// own, and none of them is set.
     ///
     /// # Errors
     ///
     /// [`NotSealed::TooMany`].
-    pub fn with_page_hashes(&self, page_hashes: &'static [[u8; 32]]) -> Result<Self, NotSealed> {
+    pub fn with_page_hashes(
+        &self,
+        page_hashes: &'static [[u8; 32]],
+        root: [u8; 32],
+    ) -> Result<Self, NotSealed> {
         Ok(Self {
             image: self.image,
             page_hashes,
+            root,
             checked: bits().ok_or(NotSealed::TooMany)?,
         })
     }
 
-    /// What the boot loader said of it.
-    pub const fn entry(&self) -> &'static CitRoot {
-        self.image.entry()
+    /// Its root, which the Code Integrity Table is asked for.
+    pub const fn root(&self) -> &[u8; 32] {
+        &self.root
     }
 
     /// How many pages it has: at most as many as the largest image.
@@ -145,7 +154,7 @@ impl SealedImage {
 
     /// Where page `at` is. The caller has an `at` of this image's.
     pub(crate) fn phys(&self, at: u32) -> PhysAddr {
-        PhysAddr::new(self.entry().image + u64::from(at) * PAGE)
+        PhysAddr::new(self.image.entry().image + u64::from(at) * PAGE)
     }
 }
 

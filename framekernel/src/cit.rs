@@ -20,6 +20,8 @@ use origin_boot_info::{CitArrayError, CitRoot, CitRootError, MAX_CIT_ROOTS};
 #[cfg(target_os = "none")]
 use core::fmt::Write;
 #[cfg(target_os = "none")]
+use core::sync::atomic::{AtomicBool, Ordering};
+#[cfg(target_os = "none")]
 use origin_frame::early::{BootData, VerifiedImage};
 #[cfg(target_os = "none")]
 use origin_frame::once::SetOnce;
@@ -225,8 +227,11 @@ impl Cit {
     }
 
     /// The run of pages that may be mapped executable of the image with the root `root`, or `None` if
-    /// the table does not list it.
+    /// the table does not list it, or if the boot proof of sealed images failed ([`withhold`]).
     pub fn executable(&self, root: &[u8; 32]) -> Option<(u64, u64)> {
+        if WITHHELD.load(Ordering::Relaxed) {
+            return None;
+        }
         executable(self.images().map(|image| &image.listed), root)
     }
 }
@@ -245,6 +250,17 @@ fn list(image: VerifiedImage) -> Result<Image, Refusal> {
 /// Set once, by [`start`].
 #[cfg(target_os = "none")]
 static CIT: SetOnce<Cit> = SetOnce::new();
+
+/// The boot proof of sealed images failed (ADR-0013 R2).
+#[cfg(target_os = "none")]
+static WITHHELD: AtomicBool = AtomicBool::new(false);
+
+/// From now on the table lists nothing to a map, so nothing more is mapped executable from an image:
+/// what the boot proof of sealed images comes to if it fails.
+#[cfg(target_os = "none")]
+pub(crate) fn withhold() {
+    WITHHELD.store(true, Ordering::Relaxed);
+}
 
 /// The table, once it has been made.
 #[cfg(target_os = "none")]

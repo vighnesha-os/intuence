@@ -94,6 +94,17 @@ pub(crate) enum Served {
     Damaged(Damaged),
 }
 
+/// The comparisons made.
+#[cfg(target_os = "none")]
+static COMPARED: AtomicU64 = AtomicU64::new(0);
+
+/// How many pages were compared with their hashes since the kernel started: each page of an image
+/// once, but for one that two touches found at the same moment, and one that was not right.
+#[cfg(target_os = "none")]
+pub(crate) fn compared() -> u64 {
+    COMPARED.load(Ordering::Relaxed)
+}
+
 /// The comparisons made with interrupts off.
 #[cfg(target_os = "none")]
 static MASKED: AtomicU64 = AtomicU64::new(0);
@@ -121,6 +132,7 @@ pub(crate) fn serve(space: &UserSpace, addr: u64, touch: Touch) -> Served {
     }
     let (image, page) = (seen.image, seen.page);
     if !image.is_right(page) {
+        COMPARED.fetch_add(1, Ordering::Relaxed);
         if !crate::cpu::interrupts_enabled() {
             MASKED.fetch_add(1, Ordering::Relaxed);
         }
@@ -128,7 +140,7 @@ pub(crate) fn serve(space: &UserSpace, addr: u64, touch: Touch) -> Served {
             .page(page)
             .is_some_and(|bytes| crate::cit::page_is_right(image.page_hashes(), page, bytes));
         if !right {
-            let [a, b, c, d, e, f, g, h, ..] = image.entry().root;
+            let [a, b, c, d, e, f, g, h, ..] = *image.root();
             let damaged = Damaged {
                 root: [a, b, c, d, e, f, g, h],
                 page,

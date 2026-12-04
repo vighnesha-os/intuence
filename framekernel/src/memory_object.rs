@@ -112,8 +112,9 @@ impl MemoryObject {
     }
 
     /// `image`, which nothing writes: nothing is allocated, zeroed or charged for it (K5). No call
-    /// makes one. Until the Loader Service exists, only a boot proof does (TASKS item 247).
-    pub(crate) const fn sealed(image: &'static SealedImage) -> Self {
+    /// makes one. Until the Loader Service exists, only a boot proof does (TASKS item 247); the gate on
+    /// listed names holds that.
+    pub(crate) const fn of_sealed_image(image: &'static SealedImage) -> Self {
         Self(Backing::Sealed(image))
     }
 
@@ -133,8 +134,7 @@ impl MemoryObject {
             Backing::Frames { .. } => Kind::Frames,
             Backing::Display { .. } => Kind::Display,
             Backing::Sealed(image) => Kind::Sealed {
-                executable: crate::cit::table()
-                    .and_then(|table| table.executable(&image.entry().root)),
+                executable: crate::cit::table().and_then(|table| table.executable(image.root())),
             },
         }
     }
