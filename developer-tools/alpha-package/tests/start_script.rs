@@ -18,14 +18,6 @@ use alpha_package::zip::Entry;
 
 const LAST_LINE: &str = "kernel: the end";
 const RESULT: &str = "kernel: result: ";
-/// A QEMU's help on its windows: the second one alone can scale its picture.
-const HELP: &str = "-display sdl[,gl=on|core|es|off][,show-cursor=on|off]
-            [,window-close=on|off]
--display gtk[,full-screen=on|off][,gl=on|off]
-            [,show-menubar=on|off][,zoom-to-fit=on|off]
--display cocoa[,full-grab=on|off]
-              [,show-cursor=on|off][,full-screen=on|off]
--name string1[,process=string2]";
 
 /// What the program in QEMU's place does when it is told to start a machine.
 const FINISHES: &str = "printf 'a: first\\r\\nkernel: result: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: the end\\r\\n' >arnava-log.txt; exec sleep 60";
@@ -128,7 +120,7 @@ impl Tester {
     /// A QEMU that writes each word it is given on a line of `given`, and then does `starts`.
     fn has_qemu(&self, starts: &str, displays: &str) {
         let script = format!(
-            "#!/bin/sh\ncase $1:${{2:-}} in\n--version:*) echo 'QEMU emulator version 9.0.4 (Debian 1:9.0.4)'; exit ;;\n-display:help) echo 'Available display backend types:'; echo '{displays}'; exit ;;\n-help:*) printf '%s\\n' '{HELP}'; exit ;;\nesac\nfor word in \"$@\"; do printf '%s\\n' \"$word\"; done >'{}'\n{starts}\n",
+            "#!/bin/sh\ncase $1:${{2:-}} in\n--version:*) echo 'QEMU emulator version 9.0.4 (Debian 1:9.0.4)'; exit ;;\n-display:help) echo 'Available display backend types:'; echo '{displays}'; exit ;;\nesac\nfor word in \"$@\"; do printf '%s\\n' \"$word\"; done >'{}'\n{starts}\n",
             self.root.join("given").display()
         );
         write(&self.qemu(), script.as_bytes(), 0o755);
@@ -312,10 +304,12 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
 
 #[test]
 fn a_start_with_a_window_takes_the_one_qemu_has() {
-    for (displays, window) in [
-        ("none\ncurses\ncocoa\ndbus", "cocoa"),
-        ("none\ngtk\nsdl\negl-headless", "gtk,zoom-to-fit=on"),
-        ("sdl\nnone", "sdl"),
+    let larger = "Zoom To Fit in its View menu";
+    let smaller = "Press Ctrl, Alt and the minus key together.";
+    for (displays, window, says) in [
+        ("none\ncurses\ncocoa\ndbus", "cocoa", larger),
+        ("none\ngtk\nsdl\negl-headless", "gtk", smaller),
+        ("sdl\nnone", "sdl", smaller),
     ] {
         let tester = Tester::new("window", "/bin/sh");
         tester.has_qemu(&FINISHES.replace("; exec sleep 60", ""), displays);
@@ -326,8 +320,8 @@ fn a_start_with_a_window_takes_the_one_qemu_has() {
             "checked itself and finished",
         ]);
         assert_eq!(value(&tester.given(), "-display", ""), window);
-        let told = ended.said.contains("Change the window's size: it follows.");
-        assert_eq!(told, window.contains("zoom-to-fit"), "{}", ended.said);
+        let told = [larger, smaller].map(|words| ended.said.contains(words));
+        assert_eq!(told, [says == larger, says == smaller], "{}", ended.said);
     }
     let tester = Tester::new("no-window", "/bin/sh");
     tester.has_qemu(FINISHES, "none\ngtk-of-another-kind\ncurses");
@@ -568,7 +562,11 @@ fn a_start_that_ended_early_is_not_called_finished() {
         for (options, status) in [(&["--headless"][..], 1), (&[], 0)] {
             let ended = tester.starts(options);
             assert_eq!(ended.status, Some(status), "{}", ended.said);
-            ended.said_all(&["It ended before The System had finished"]);
+            ended.said_all(&[
+                "It ended before The System had finished",
+                "small technical lines",
+                "each start is a new one",
+            ]);
             assert!(!ended.said.contains("checked itself"), "{}", ended.said);
         }
     });
