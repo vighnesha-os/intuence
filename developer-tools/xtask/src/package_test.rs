@@ -56,6 +56,13 @@ const FOLDER: &str = "Für Tester, neu";
 const SLOW: &str =
     "  Your computer was probably busy or slow, so some checks took longer. That is no fault.\n";
 
+/// Words that tell a person that nothing is wrong. A start that asks to be reported says none of them, on neither
+/// screen (the Founder session, 2026-12-04): a person who reads one of them reports nothing.
+const CALMING: [&str; 14] = [
+    "busy", "expected", "fault", "fine", "harmless", "ignore", "normal", "normally", "okay",
+    "problem", "usual", "usually", "worry", "wrong",
+];
+
 /// How the kernel's line about the time begins.
 const WALL_CLOCK: &str = "origin-kernel: wall clock: ";
 
@@ -727,10 +734,26 @@ fn tells(words: &str, log: &str, accel: Accel, found: Found) -> Result {
         ));
     }
     let told = told(log)?;
-    if words.contains(&told) {
-        return Ok(());
+    if !words.contains(&told) {
+        return Err(format!("the start file did not say {told:?}"));
     }
-    Err(format!("the start file did not say {told:?}"))
+    if result.ends_with(REPORT) && !calming(words).is_empty() {
+        return Err(format!(
+            "the result asks for a report, and beside it stands {:?}",
+            calming(words)
+        ));
+    }
+    Ok(())
+}
+
+/// The lines of `said` that have one of the [`CALMING`] words.
+fn calming(said: &str) -> Vec<&str> {
+    let calms = |line: &&str| {
+        line.to_lowercase()
+            .split(|c: char| !c.is_alphabetic())
+            .any(|word| CALMING.contains(&word))
+    };
+    said.lines().filter(calms).collect()
 }
 
 /// What the start file must say at the end of a start whose record is `log`: the kernel's own result, the checks that
@@ -866,6 +889,9 @@ pub(crate) fn machine_markers(scenario: &mut Scenario) {
 
 #[cfg(test)]
 mod tests {
+    use framekernel::alpha_page::{self, Picture};
+    use framekernel::bootproof::{Proof, Tally};
+
     use super::*;
 
     fn package(accel: Accel) -> Scenario {
@@ -1070,6 +1096,114 @@ mod tests {
             Ok(format!("{begins}  all passed.\n{SLOW}{ends}"))
         );
         assert!(told(BOOT_VERDICT).is_err() && told(&format!("{RECORDED}x")).is_err());
+    }
+
+    /// No start that asks to be reported says that nothing is wrong, on neither screen. Of everything that the start
+    /// files can print, one sentence says so, and they say that one behind the result alone, where it asks for no
+    /// report (`a_late_timer_is_told_of_behind_the_result` in `alpha-package`). The last page says "expected" only
+    /// where it asks for none.
+    #[test]
+    fn nobody_who_is_asked_to_report_hears_that_nothing_is_wrong() {
+        let files = alpha_package::launcher::write(&package::texts());
+        for (name, remark) in [("start.sh", "#"), ("start.cmd", "rem ")] {
+            let file = files.iter().find(|file| file.name == name).unwrap();
+            let text = String::from_utf8_lossy(&file.bytes);
+            let printed: Vec<&str> = text
+                .lines()
+                .filter(|line| !line.trim_start().starts_with(remark))
+                .collect();
+            let printed = printed.join("\n");
+            let calm = calming(&printed);
+            assert!(
+                matches!(calm.as_slice(), [line] if line.contains(SLOW.trim_end())),
+                "{name}: {calm:?}"
+            );
+        }
+
+        let picture = |picture| Found {
+            picture,
+            ..alpha::WORKED
+        };
+        let parts = [
+            alpha::WORKED,
+            Found {
+                disk: Disk::None,
+                ..alpha::WORKED
+            },
+            Found {
+                disk: Disk::ReadOnly,
+                ..alpha::WORKED
+            },
+            Found {
+                network_card: false,
+                ..alpha::WORKED
+            },
+            picture(Picture::NotRun),
+            picture(Picture::NotTested),
+            picture(Picture::Failed),
+        ];
+        // No check failed, one of them, and one of them beside the one that always does.
+        let mut boots = vec![vec![]];
+        for &proof in Proof::ALL {
+            boots.push(vec![proof]);
+            boots.push(vec![proof, Proof::SpeculationControls]);
+        }
+        let (mut asked, mut calm) = (0, 0);
+        for failed in boots {
+            let mut tally = Tally::new();
+            for &proof in Proof::ALL {
+                tally.record(proof, !failed.contains(&proof));
+            }
+            for accel in [Accel::Tcg, Accel::Kvm] {
+                let known = alpha::known(accel, tally);
+                for found in parts {
+                    let page = alpha::rows(|p| alpha_page::write_last(p, tally, found, known));
+                    // The checks' own names are no words about the start.
+                    let page = Proof::ALL
+                        .iter()
+                        .fold(page.unwrap().join("\n"), |page, proof| {
+                            page.replace(proof.name(), "")
+                        });
+                    if page.contains(REPORT) {
+                        asked += 1;
+                        assert_eq!(calming(&page), [""; 0], "{page}");
+                    } else {
+                        calm += 1;
+                    }
+                }
+            }
+        }
+        // On each of the two machines: no failure, and "speculation controls" alone (twice in the list). Under KVM
+        // the filter's check too, alone and beside it.
+        assert_eq!((asked, calm), (2 * 7 * (1 + 2 * Proof::ALL.len()) - 8, 8));
+    }
+
+    /// The package test hears it too, wherever in the start file's words it stands.
+    #[test]
+    fn a_calming_word_beside_a_report_is_heard() {
+        let no_disk = Found {
+            disk: Disk::None,
+            ..alpha::WORKED
+        };
+        let total = Proof::ALL.len();
+        let mut log = format!(
+            "{BOOT_VERDICT}degraded: {} of {total} proofs passed; failed: speculation controls\n",
+            total - 1
+        );
+        let result = alpha::result(&log, Accel::Tcg, no_disk).unwrap();
+        assert!(result.ends_with(REPORT), "{result}");
+        log += &format!("{}{result}\n{RECORDED_PARTS}disk\n", alpha_page::RECORDED);
+        let words = told(&log).unwrap();
+        assert_eq!(tells(&words, &log, Accel::Tcg, no_disk), Ok(()));
+        for (before, after) in [
+            ("Is it busy?\n", ""),
+            ("", "\n  That is no fault.\n"),
+            ("", "\nNormal."),
+        ] {
+            let more = format!("{before}{words}{after}");
+            assert!(tells(&more, &log, Accel::Tcg, no_disk).is_err(), "{more}");
+        }
+        assert_eq!(calming("Its default is usable.\nIts business"), [""; 0]);
     }
 
     /// Both start files can be made to start a machine without the test disk, and nothing else of them changes.

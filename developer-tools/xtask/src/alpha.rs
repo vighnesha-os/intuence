@@ -367,7 +367,7 @@ fn asks_for_a_report(rows: &[String]) -> Result {
 
 /// What the kernel must know of the machine that `accel` gives it, whose checks came to `tally`: where
 /// [`check_kernel_log`] has accepted the log, each failure there was is one of that machine's own.
-fn known(accel: Accel, tally: Tally) -> Known {
+pub(crate) fn known(accel: Accel, tally: Tally) -> Known {
     match accel {
         Accel::Tcg => Known {
             host: Host::Software,
@@ -403,7 +403,7 @@ fn tally(serial: &str) -> Result<Tally> {
 }
 
 /// The rows of the page that `write` writes, as [`screen::page_rows`] gives them.
-fn rows(write: impl FnOnce(&mut Page) -> std::fmt::Result) -> Result<Vec<String>> {
+pub(crate) fn rows(write: impl FnOnce(&mut Page) -> std::fmt::Result) -> Result<Vec<String>> {
     let mut page = Page::new();
     write(&mut page).map_err(|e| format!("the page: {e}"))?;
     let rows = page.cells().iter().take(page.rows());

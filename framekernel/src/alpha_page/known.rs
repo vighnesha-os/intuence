@@ -14,6 +14,10 @@
 //!
 //! The word of a hypervisor is all there is on who it is, and it can say what it likes ([`crate::cpuident`] has
 //! the same limit). So this is a help for a person who reads the page, and no security decision rests on it.
+//!
+//! The rule can be fooled in one more way. That the filter was told to stop the interrupts is the kernel's own word
+//! ([`Stopped::told`]). A kernel that never told it, by a fault of its own, sees what it sees under KVM: they come
+//! through, and nothing is recorded. Under KVM the pages would call that failure expected.
 #![forbid(unsafe_code)]
 
 use origin_frame::speculation::Plan;
