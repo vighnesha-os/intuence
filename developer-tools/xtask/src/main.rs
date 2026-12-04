@@ -41,6 +41,7 @@ mod merge_rule;
 mod mnemonics;
 mod nversion;
 mod package;
+mod package_lines;
 mod package_test;
 mod panic_boot;
 mod panic_counts;

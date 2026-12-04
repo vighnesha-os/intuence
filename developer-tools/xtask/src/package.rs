@@ -14,7 +14,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use alpha_package::contents::{self, Parts};
+use alpha_package::contents::{self, Parts, RUN_FOLDER};
+use alpha_package::download::{self, Published};
 use alpha_package::launcher::Texts;
 use alpha_package::manifest::{self, Identity};
 use alpha_package::notices::{NOTICES, Notice};
@@ -23,8 +24,8 @@ use alpha_package::zip::Entry;
 use crate::settings::Settings;
 use crate::{
     BOOT_VERDICT, HALT_LINE, LATE_TIMER, Loader, Result, TEST_KEY_TRUSTED, alpha, disk, documents,
-    lay_out_boot_partition, read_file, repo_root, sign_kernel, target_dir, test_keys, toolchain,
-    write_atomically,
+    lay_out_boot_partition, read_file, repo_root, sign_kernel, system, target_dir, test_keys,
+    toolchain, write_atomically,
 };
 
 /// The name of the system in the package's file name and manifest.
@@ -39,10 +40,57 @@ pub(crate) fn run() -> Result {
 pub(crate) struct Package {
     /// The ZIP file.
     pub(crate) path: PathBuf,
+    /// Its SHA-256.
+    zip: String,
     /// The folder in it.
     pub(crate) name: String,
     /// Its files, named from that folder.
     pub(crate) files: Vec<Entry>,
+}
+
+impl Package {
+    /// The package as it would be published at `address`.
+    pub(crate) fn published(&self, address: String) -> Result<Published> {
+        let list = self.files.iter().find(|file| file.name == manifest::NAME);
+        Ok(Published {
+            address,
+            name: self.name.clone(),
+            zip: self.zip.clone(),
+            manifest: manifest::sha256(&list.ok_or("package: it has no list")?.bytes),
+        })
+    }
+
+    /// Whether `folder` holds this package's files, as they were put in and nothing else, but for what is in
+    /// the folder [`RUN_FOLDER`] and for `records`.
+    pub(crate) fn is_in(&self, folder: &Path, records: &[&str]) -> Result {
+        let mut found = files_below(folder)?;
+        found.retain(|file| {
+            !file.name.starts_with(&format!("{RUN_FOLDER}/"))
+                && !records.contains(&file.name.as_str())
+        });
+        let mut names: Vec<&str> = self.files.iter().map(|file| file.name.as_str()).collect();
+        names.sort_unstable();
+        let shown: Vec<&str> = found.iter().map(|file| file.name.as_str()).collect();
+        if shown != names {
+            return Err(format!(
+                "package-test: the folder has {shown:?}, and the package {names:?}"
+            ));
+        }
+        for file in &self.files {
+            let path = folder.join(&file.name);
+            if read_file(&path)? != file.bytes {
+                return Err(format!("package-test: {} has changed", file.name));
+            }
+            if system::executable(&path)?.is_some_and(|may| may != file.executable) {
+                return Err(format!(
+                    "package-test: {} {} be executable",
+                    file.name,
+                    if file.executable { "must" } else { "must not" }
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Builds the package of the commit that is checked out, and prints its SHA-256 last.
@@ -97,13 +145,32 @@ pub(crate) fn build() -> Result<Package> {
     let zip = contents::write(&parts, &name).map_err(|e| e.to_string())?;
     let path = target_dir().join("package").join(format!("{name}.zip"));
     write_atomically(&path, &zip)?;
-    println!("xtask: package: {} ({} bytes)", path.display(), zip.len());
-    println!("xtask: package: SHA-256 {}", manifest::sha256(&zip));
-    Ok(Package {
+    let package = Package {
         path,
+        zip: manifest::sha256(&zip),
         name,
         files: contents::files(&parts),
-    })
+    };
+    // For the page that publishes it, which is the owner's word alone: it has no address yet.
+    let published = package.published(download::NO_ADDRESS.into())?;
+    let lines = package.path.with_extension("lines.txt");
+    write_atomically(&lines, published.text().as_bytes())?;
+    println!(
+        "xtask: package: the lines for its page: {}",
+        lines.display()
+    );
+    println!(
+        "xtask: package: {}'s SHA-256 {}",
+        manifest::NAME,
+        published.manifest
+    );
+    println!(
+        "xtask: package: {} ({} bytes)",
+        package.path.display(),
+        zip.len()
+    );
+    println!("xtask: package: SHA-256 {}", package.zip);
+    Ok(package)
 }
 
 /// The commit that is checked out. A package names the source it came from, so a tree whose

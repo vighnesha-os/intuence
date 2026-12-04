@@ -29,9 +29,6 @@ How to start it
   1. Unpack the whole ZIP file. It does not start from inside the ZIP file.
   2. macOS: open Terminal. Type sh and a space, drag start.sh from this folder
      into Terminal's window, click in that window and press Enter.
-     You can try a double-click on start.command instead. macOS may refuse it,
-     because it does not know who made the file. Then use Terminal, and change
-     no setting of macOS for it.
      If macOS asks whether Terminal may access the folder that this one is in,
      such as Downloads, choose Allow. If you do not want that, or have already
      refused, move this folder to your home folder and start it there.

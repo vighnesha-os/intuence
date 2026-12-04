@@ -33,14 +33,14 @@ use std::time::{Duration, Instant};
 use alpha_package::contents::{LOG, LOG_BEFORE, RUN_FOLDER};
 use alpha_package::launcher::{TESTED, X2APIC_SINCE};
 use alpha_package::manifest;
-use alpha_package::zip::Entry;
 
+use crate::package::{self, Package};
 use crate::process_tree::{self, Running};
 use crate::settings::Settings;
 use crate::{
     Accel, BOOT_VERDICT, Completed, HALT_LINE, IOAPIC_FAILED, LATE_TIMER, RTC_BASE_MARKER, Result,
-    Scenario, alpha, check_kernel_log, disk, is_pin_limit, package, read_file, serial, serial_line,
-    stack_window_lines, swap_marker, system, target_dir, turns, verdict_failed_beyond,
+    Scenario, alpha, check_kernel_log, disk, is_pin_limit, package_lines, read_file, serial,
+    serial_line, stack_window_lines, swap_marker, system, target_dir, turns, verdict_failed_beyond,
     verdict_so_far,
 };
 
@@ -88,10 +88,11 @@ pub(crate) fn run(settings: &Settings) -> Result {
     let tester = Tester {
         folder: work.join(&package.name),
         said: work.join("said.txt"),
-        files: &package.files,
+        package: &package,
         settings,
     };
     tester.unchanged(&[])?;
+    package_lines::run(&package, &work).map_err(|e| format!("package-test: {e}"))?;
     tester.run().map_err(|e| format!("package-test: {e}"))
 }
 
@@ -100,8 +101,7 @@ struct Tester<'a> {
     folder: PathBuf,
     /// Where the start file's own words go.
     said: PathBuf,
-    /// The package's files, as they were put in.
-    files: &'a [Entry],
+    package: &'a Package,
     settings: &'a Settings,
 }
 
@@ -439,33 +439,7 @@ impl Tester<'_> {
     /// Whether the package's files are as they were put in, with nothing beside them but the
     /// folder `run` and `records`.
     fn unchanged(&self, records: &[&str]) -> Result {
-        let mut found = package::files_below(&self.folder)?;
-        found.retain(|file| {
-            !file.name.starts_with(&format!("{RUN_FOLDER}/"))
-                && !records.contains(&file.name.as_str())
-        });
-        let mut names: Vec<&str> = self.files.iter().map(|file| file.name.as_str()).collect();
-        names.sort_unstable();
-        let shown: Vec<&str> = found.iter().map(|file| file.name.as_str()).collect();
-        if shown != names {
-            return Err(format!(
-                "package-test: the folder has {shown:?}, and the package {names:?}"
-            ));
-        }
-        for file in self.files {
-            let path = self.folder.join(&file.name);
-            if read_file(&path)? != file.bytes {
-                return Err(format!("package-test: {} has changed", file.name));
-            }
-            if system::executable(&path)?.is_some_and(|may| may != file.executable) {
-                return Err(format!(
-                    "package-test: {} {} be executable",
-                    file.name,
-                    if file.executable { "must" } else { "must not" }
-                ));
-            }
-        }
-        Ok(())
+        self.package.is_in(&self.folder, records)
     }
 }
 
