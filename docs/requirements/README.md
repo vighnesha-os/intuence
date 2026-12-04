@@ -181,6 +181,7 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 458 | none | The reference files that the records missed, and Asterinas's framework directory, compared by the CTO session alone: the owner's answer, and an exception to item 94 for this check. A rule of process, as item 451's. |
 | 459 | none | The corrected statement of authorship and the seventh comparison report, signed by the owner. A decision of publication, as item 453's. |
 | 466 | none | The repository's "Sponsorships" setting switched on, and two lines of the public Sponsors profile corrected to what the alpha will do: the owner's answer. A decision of publication, as item 453's. |
+| 467 | none | Pull request 128 merged before its last checks had ended, on the owner's word, and item 430's rule for a file that no build, test or workflow reads. A rule of process, as item 430's. |
 
 ## Scope changes
 

@@ -2713,3 +2713,19 @@ GitHub approved your Sponsors listing, and you showed the Founder session GitHub
 - **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion") and §61; items 443, 455 and 460; `docs/ALPHA_PLAN.md`. The check was made by the coordinating session, which read your answer in the Founder session's record, and the setting and the two lines through GitHub's API. The Founder session made the changes. No person other than you has reviewed it.
 - **Where it is written:** this sheet, `docs/ALPHA_PLAN.md`, TASKS items 234 and 252, and the list of items without rows in `docs/requirements/README.md`.
+
+### A small file merged without the long wait (item 467): your words, 2026-12-04
+
+You said to the Founder session: "Merge PR #128, no need wait for docs PR". That pull request held one new file, `.github/FUNDING.yml`, which names your Sponsors profile. It is not Markdown, so item 430 did not cover it, and every check ran.
+
+| # | Question | Answer |
+|---|---|---|
+| 467 (1), answered | Is pull request 128 merged before its last checks have ended? | **Yes.** In your words: "Merge PR #128, no need wait for docs PR" |
+| 467 (2), answered | Does item 430's rule also cover a pull request whose only files are read by no build, test or workflow? | **Yes.** The Founder session read your words so, under item 440 |
+
+- **What was done:** the Founder session merged pull request 128 at `b4194518`, as `1a6635e4`. At that moment 26 of its 34 checks were green, 8 were still running, and none had failed. The 8 were four jobs of Kani's proofs, the coverage of the host tests, the boots on QEMU's software processor, and the boots on two real processors. `main`'s own run tests the same files.
+- **The rule from now on:** such a pull request merges once `cargo xtask check` has passed at its exact head, and the coordinating session has read its list of files. Code, workflows, lock files and everything that a gate or a build reads keep waiting for every check.
+- **One limit:** GitHub's own check, `merge rule` (TASKS item 229), counts Markdown and the requirements badge as documents and nothing else. Once branch protection asks for it, a file like this one waits for every job again. Such files are rare, so the check is not changed.
+- **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §79; items 430, 439, 440, 441 and 455. The check was made by the coordinating session, which read your words in the Founder session's record and the merge on GitHub. No person other than you has reviewed it.
+- **Where it is written:** this sheet, TASKS item 234, and the list of items without rows in `docs/requirements/README.md`.
