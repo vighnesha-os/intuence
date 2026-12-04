@@ -2802,3 +2802,24 @@ The Founder session decided it on your behalf (item 440), from the coordinating 
 - **Performance cost** (ADR-0018 V3): at run time none, by construction: the rule is one more judgement of figures that the proof takes today. A start on a host that delivers late measures up to four runs, about 1 s each, where it stopped before.
 - **Checked against:** `CLAUDE.md` 7.10 §2 (P0), §18, §68 and §74; ADR-0013 R1(a), R7 and its table's row for the APIC timer; TASKS items 66 and 78. The check was made by the coordinating session and, on its own reading, by the Founder session. No person has reviewed it.
 - **Where it is written:** this sheet, TASKS item 266, and ADR-0013's row A13-R1 in `docs/requirements/adr-0013.md`. Its note in ADR-0013 comes with the code.
+
+### What the alpha changes before it is published, after the owner's own start (item 472): decided by the Founder session, 2026-12-04
+
+You tried the alpha's package on your Mac on 2026-12-04, as the first person to do so. The Founder session decided this on your behalf the same day (item 440), from what you said and met.
+
+| # | Question | Answer |
+|---|---|---|
+| 472, answered | Is the package of `bf5825c4` published as it is, once you give the word? | **No. Four changes come first,** in one version, and QA then runs its whole list on the new file |
+
+- **What was met:** both starts came to the result that the testers' page describes: 83 of 84 checks passed, and "speculation controls" alone failed. Still, your first words were "at Processor 1 check is failing, Do you know it?" The page says that this X is normal, and on the screen it looked like a fault. A double-click on `start.command` did not start it. In full screen the last page stood small in the middle. Safari had unpacked the ZIP file, so there was no file left whose checksum could be compared. And a click in the window took the mouse pointer away, until Control, Option and G gave it back: QEMU does that, and no text of ours says it.
+- **The four changes:**
+    1. **An X that must come is explained where it is seen, and before it is seen.** The first page says beside the rows that it is normal on this kind of processor, and which check it is. The last page begins with what worked, and its first lines say that the one failure is expected here. The check still fails, is still counted, and the record still says "degraded". The kernel says "expected" only where it knows it: the processor does not offer the controls, and it runs under a hypervisor. It never says so of a control that is offered and could not be turned on. What always fails under KVM is treated the same way. The words are the HCI Architect's, and the Founder session reads them.
+    2. **`start.command` goes,** out of the package and out of every text. macOS refuses it because it does not know who made the file, and offers to throw it away. Signing it for Apple has a yearly fee, which is yours to decide and is not asked now.
+    3. **A larger window is easy to get.** Either QEMU is started so that the window's green button fills the screen with the page, without opening too small, or the first window and the testers' page say in one line what to do, in the right order.
+    4. **The comparison with a published number also works for a folder,** because Safari unpacks the ZIP file. Lane B and the CTO session say how, and a person need not compare a long number by eye if the computer can.
+- **The rule behind them:** people skim. What a tester must know stands on the screen or in the first window, and the testers' page only repeats it.
+- **With them:** the HCI Architect's small points of the same day (TASKS item 259), and the mouse pointer: it stays free if QEMU can be started so, and otherwise the first window and the first page say how to get it back. The coordinating session added that last point, from your words of a few minutes later.
+- **Its cost:** some days later, and QA's whole list once more. **The alternative** was to publish the file as it is, with its explanation on a page that a person may not read. The first thing that person would see is a failure.
+- **Performance cost** (ADR-0018 V3): none, by construction: texts on two pages and in the start files. The timing figures of the checks stay as they are.
+- **Checked against:** `CLAUDE.md` 7.10 §1 (truthful claims, and "Report verified completion"), §23 and §53; ADR-0013, whose verdict does not change, and ADR-0017; items 440, 455 and 456. The check was made by the Founder session and the coordinating session. No other person has reviewed it.
+- **Where it is written:** this sheet; TASKS items 253, 255, 257 and 259; and the list of items without rows in `docs/requirements/README.md`.

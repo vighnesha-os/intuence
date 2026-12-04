@@ -162,12 +162,15 @@ The project has one maintainer. Each report is welcome, and no answer by a certa
 | Where | What |
 |---|---|
 | A Mac with an Apple M1 Max, QEMU 11.1.3 | An AI session tested the package with scripts. Started as this page says, it came to the result described above each time. **It has not passed yet.** Four tests failed, none of them on such a start, and others wait for a person. The window was too small to read in the first package, and now opens larger |
+| The same Mac | One person, the project's owner, downloaded a package with Safari on that Mac on 4 December 2026 and started it twice in Terminal. Both starts came to the result described above. A double-click on `start.command` did not start it, and full screen left the page small. A click in the window took the mouse pointer away: pressing Control, Option and G together gives it back |
 | GitHub's Mac, macOS 26, QEMU 11.1.3 | [An automatic test](https://github.com/vighnesha-os/origins/actions/runs/47297710429/job/144921260305) ended with the result described above |
 | Windows Server 2025, QEMU 11.1.0 | [An automatic test](https://github.com/vighnesha-os/origins/actions/runs/47297710429/job/144921260319) ended with the result described above. An earlier package was also started there with its window. **Windows 10 and 11 have not been tried** |
 | Ubuntu 24.04 | Two automatic tests ended with the result described above: [one with QEMU 11.1.3](https://github.com/vighnesha-os/origins/actions/runs/47297710429/job/144921260437), with KVM and with QEMU's software processor, and [one with Ubuntu's own QEMU 8.2.2](https://github.com/vighnesha-os/origins/actions/runs/47297710429/job/144921260482), with KVM. **On Linux its window has not been opened yet, and no other Linux has been tried** |
 
 **The automatic tests ran on GitHub's computers, not on a tester's.** Each made the package itself from the same source code, and started it with its start file and without its window. A start took 36 to 49 seconds. They are in one run, number 47297710429.
 
-**Not tried by a person yet:** any of it. That includes what macOS and Windows ask, the window, and this page from its first line to its last. The project's own test comes first, and nobody outside is asked before it has passed.
+**Not tried by a person yet:** a start on Windows or on Linux, and this page from its first line to its last. The project's own test comes first, and nobody outside is asked before it has passed.
+
+**The package will change before it can be downloaded,** because of what its owner met (owner item 472): the window will say beside the dots which X is normal, `start.command` goes, and a larger window will be easier to get. This page changes with it.
 
 An AI session wrote this page. No person has reviewed it yet.
