@@ -63,6 +63,13 @@ const CALMING: [&str; 14] = [
     "problem", "usual", "usually", "worry", "wrong",
 ];
 
+/// What `start.sh` says first to a full screen without a window.
+const NOT_BOTH: &str =
+    "\nPlease leave one out: --full-screen fills the screen, and --headless has no window.\n";
+/// What `start.cmd` says first to any full screen.
+const NOT_HERE: &str =
+    "Please start this without --full-screen, which has been tried only on a Mac.\n";
+
 /// How the kernel's line about the time begins.
 const WALL_CLOCK: &str = "origin-kernel: wall clock: ";
 
@@ -145,6 +152,8 @@ impl Tester<'_> {
         self.is_stopped(&last)?;
         self.unchanged(&[LOG, LOG_BEFORE])?;
         self.asks_for_a_report_where_parts_are_missing()?;
+        self.unchanged(&[LOG, LOG_BEFORE])?;
+        self.refuses_a_full_screen()?;
         self.unchanged(&[LOG, LOG_BEFORE])?;
         self.refuses_a_changed_file()?;
         println!(
@@ -460,6 +469,44 @@ impl Tester<'_> {
         }
         let list = list.replace(&number, &manifest::sha256(new));
         fs::write(&path, list).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// A full screen that this computer cannot have, or not together with `--headless`: refused before anything is
+    /// started, with the records as they were. None of these is one that a Mac would fill its screen for.
+    fn refuses_a_full_screen(&self) -> Result {
+        let records = || [LOG, LOG_BEFORE].map(|name| fs::read(self.folder.join(name)).ok());
+        let before = records();
+        let mut tried = vec![
+            vec!["--full-screen", "--headless"],
+            vec!["--headless", "--full-screen"],
+        ];
+        if cfg!(windows) {
+            tried.push(vec!["--full-screen"]);
+        }
+        for options in tried {
+            let (mut start, shown) = system::typed(&self.folder);
+            let output = start
+                .args(&options)
+                .stdin(Stdio::null())
+                .output()
+                .map_err(|e| format!("cannot run {shown}: {e}"))?;
+            let said = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+            if output.status.code() != Some(1)
+                || !said.starts_with(if cfg!(windows) { NOT_HERE } else { NOT_BOTH })
+                || said.contains("Usage:")
+                || chosen(&said).is_some()
+                || records() != before
+            {
+                return Err(format!(
+                    "{options:?} was not refused as it must be: {}: {said}",
+                    output.status
+                ));
+            }
+        }
+        println!(
+            "xtask: package-test: a full screen was refused where there can be none, and nothing was started"
+        );
+        Ok(())
     }
 
     /// The kernel with one byte changed: refused by the start file, and, once the manifest has the
@@ -1063,9 +1110,13 @@ mod tests {
             "\"\" \"Stopped.\"",
             "\"It is already running from this folder, ",
             SLOW.trim(),
+            &format!("    stop \"{}\"\n", NOT_BOTH.trim()),
         ] {
             assert!(script.contains(words), "{words}");
         }
+        let windows = files.iter().find(|f| f.name == "start.cmd").unwrap();
+        let windows = String::from_utf8_lossy(&windows.bytes);
+        assert!(windows.contains(&format!("\r\necho {}\r\n", NOT_HERE.trim())));
     }
 
     /// A late timer must be told of where the result is a good one, and must not be under any other: not where it asks
