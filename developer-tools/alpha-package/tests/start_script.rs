@@ -532,6 +532,12 @@ fn wait_for(what: &str, done: impl Fn() -> bool) {
     panic!("{what} did not happen within 30 s");
 }
 
+/// Whether `signal` could be sent to the process `pid`.
+fn signal(signal: &str, pid: &str) -> bool {
+    let sent = Command::new("kill").args([signal, pid]).output();
+    sent.expect("kill").status.success()
+}
+
 #[test]
 fn a_second_start_is_refused_and_a_stopped_one_leaves_nothing_running() {
     in_each_shell("twice", |tester| {
@@ -550,10 +556,6 @@ fn a_second_start_is_refused_and_a_stopped_one_leaves_nothing_running() {
         let words = ["already running from this folder", started.as_str()];
         tester.starts(&["--headless"]).refused(&words);
 
-        let signal = |signal: &str, pid: &str| {
-            let sent = Command::new("kill").args([signal, pid]).output();
-            sent.expect("kill").status.success()
-        };
         let machine = fs::read_to_string(&pid).expect("its number");
         assert!(signal("-0", machine.trim()));
         assert!(signal("-TERM", &started));
@@ -573,6 +575,32 @@ fn a_second_start_is_refused_and_a_stopped_one_leaves_nothing_running() {
         );
         tester.has_qemu(FINISHES, "none");
         assert_eq!(tester.starts(&["--headless"]).status, Some(0));
+    });
+}
+
+/// The start file is asked to end in the moment after the machine's start, which a second's sleep
+/// makes long here, before it can end the machine.
+#[test]
+fn a_signal_right_after_the_machine_s_start_leaves_nothing_running() {
+    in_each_shell("at-once", |tester| {
+        let pid = tester.root.join("pid");
+        tester.has_qemu(
+            &format!(
+                "echo $$ >'{}'; kill -TERM $PPID; exec sleep 60",
+                pid.display()
+            ),
+            "none",
+        );
+        tester.script_says("    machine=$!\n", "    machine=$!\n    sleep 1\n");
+        let ended = tester.starts(&["--headless"]);
+        let machine = fs::read_to_string(&pid).expect("its number");
+        let runs = signal("-0", machine.trim());
+        if runs {
+            signal("-KILL", machine.trim());
+        }
+        assert!(!runs, "{}: {}", tester.shell, ended.said);
+        assert_eq!(ended.status, Some(130), "{}", ended.said);
+        ended.said_all(&["Stopped."]);
     });
 }
 

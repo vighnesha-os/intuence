@@ -58,8 +58,8 @@ pub(crate) fn end(_: u32) -> Result<bool> {
     Ok(false)
 }
 
-/// The lines about those of `pids` that are still there, each with its program's name.
-pub(crate) fn commands(pids: &[u32]) -> Result<Vec<String>> {
+/// Those of `pids` that are still there, each with its program's name.
+pub(crate) fn commands(pids: &[u32]) -> Result<Vec<(u32, String)>> {
     if pids.is_empty() {
         return Ok(Vec::new());
     }
@@ -70,13 +70,17 @@ pub(crate) fn commands(pids: &[u32]) -> Result<Vec<String>> {
     Ok(listed(&list, pids))
 }
 
-/// The lines of `tasklist`'s list that are for `pids`: its second column has the number.
-fn listed(list: &str, pids: &[u32]) -> Vec<String> {
-    let ours = |line: &&str| {
-        let number = line.split("\",\"").nth(1).and_then(|pid| pid.parse().ok());
-        number.is_some_and(|pid: u32| pids.contains(&pid))
+/// Those of `pids` in `tasklist`'s list, whose first two columns are a program's name and its
+/// process's number. The last one is the memory in use, which is another at each look.
+fn listed(list: &str, pids: &[u32]) -> Vec<(u32, String)> {
+    let one = |line: &str| {
+        let mut columns = line.strip_prefix('"')?.split("\",\"");
+        let name = columns.next()?;
+        Some((columns.next()?.parse().ok()?, name.into()))
     };
-    list.lines().filter(ours).map(String::from).collect()
+    let mut found: Vec<(u32, String)> = list.lines().filter_map(one).collect();
+    found.retain(|(pid, _)| pids.contains(pid));
+    found
 }
 
 /// The internet sockets that `pids` have open on this computer, by the system's own list.
@@ -145,10 +149,11 @@ mod tests {
         let tasks = "\"System Idle Process\",\"0\",\"Services\",\"0\",\"8 K\"\r\n\
             \"qemu-system-x86_64.exe\",\"4312\",\"Console\",\"1\",\"612,004 K\"\r\n\
             \"cmd.exe\",\"431\",\"Console\",\"1\",\"4,312 K\"\r\n";
-        let found = listed(tasks, &[4312, 99]);
-        assert_eq!(found.len(), 1);
-        assert!(found[0].contains("qemu-system-x86_64"));
-        assert_eq!(listed("INFO: No tasks are running.\r\n", &[4312]), [""; 0]);
+        assert_eq!(
+            listed(tasks, &[4312, 99]),
+            [(4312, "qemu-system-x86_64.exe".into())]
+        );
+        assert_eq!(listed("INFO: No tasks are running.\r\n", &[4312]), []);
 
         let ports = "\r\nActive Connections\r\n\r\n  Proto  Local Address  Foreign Address  State  PID\r\n\
             \x20 TCP    127.0.0.1:5900         0.0.0.0:0              LISTENING       4312\r\n\
