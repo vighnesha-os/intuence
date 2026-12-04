@@ -1119,6 +1119,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Gates:** the full `cargo xtask check`, `boot-test`, `boot-matrix`, `reproducible-compare` against a fresh build, and CI's Kani jobs.
     - **First:** a contract. It lists every kind of occurrence with its count, the script's rules and allowlist, and the order of the pull requests.
     - **2026-12-01, owner items 431 to 434:** the name changes again after a trademark search. The run for ORIGINS was pull request 99, which passed its gates on the Mac and was closed unmerged (433). The rename runs once, after a trademark lawyer's check and the owner's word (432), with this item's tool re-pointed. Batch 13 lands before it, without the run (434). The tool's commits are kept on `claude/b13-lane-c-t215`.
+    - **2026-12-04, item 470:** the repository's address is renamed before this run and apart from it (item 263).
     - **2026-12-03, items 461 and 462:** the formats get Arnava's own names and extensions, in the same run. The contract adds:
       - **the names:** item 461's table, with ANBF for ONBF, and the public lists read again on the day;
       - **every signed or hashed string that carries the old letters,** by its place in the specification. The header's magic is inside the content digest (ONBF §4.5). Besides the three magics of item 462, there are the Merkle root's label `ONBF-MERKLE-1` (§4.6) and the signature's context string `origin/onbf/1/<role>` (§7.1), so every root, digest and signature changes;
@@ -1194,7 +1195,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 233. **The facts for the authorship statement (item 443). Numbered by the coordinating session on 2026-12-01; the CTO session. Published by pull request 110 (item 444).**
 
 234. **`.github/FUNDING.yml` (item 443, part 4). Numbered by the coordinating session on 2026-12-01; held until the owner says GitHub has approved the Sponsors listing.**
-    - **Released on 2026-12-04:** the owner showed the Founder session GitHub's page, and GitHub's API says that the listing is public. The file is pull request 128, merged on 2026-12-04 on the owner's word before its last 8 checks had ended (item 467). The repository's "Sponsorships" setting, which the button needs too, was switched on the same day with the owner's word (item 466).
+    - **Released on 2026-12-04:** the owner showed the Founder session GitHub's page, and GitHub's API says that the listing is public. The file is pull request 128, merged on 2026-12-04 on the owner's word before its last 8 checks had ended (item 467). The repository's "Sponsorships" setting, which the button needs too, was switched on the same day with the owner's word (item 466). Three more monthly tiers, $5,000, $10,000 and $12,000, were added the same day on the owner's word (item 469).
 
 235. **The graphics path's ADR, for the first pixels (CLAUDE.md §18, §50–§52; the Founder session's direction after TASKS item 230). Numbered by the coordinating session on 2026-12-02; lane A.**
     - **What:** which process holds the display and how a ring-3 program reaches the framebuffer; whether one program holding the display is the compositor's first form or a proof before it (exit test M8-3); where the renderer starts, with no second copy (§7).
@@ -1303,6 +1304,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **A second virtual machine program after QEMU,** because other firmware and other devices find other faults. First from its documents: what VirtualBox needs from the kernel and the loader, and where we can run it without spending. It does not run x86-64 guests on the development Mac (item 456). Installing it anywhere needs the owner's word.
     - **One sentence to keep true:** the last page says that the speculation check always fails on QEMU's software processor. QA looks at it on each computer the package is tried on.
     - **Independence:** the package and its screens are lane B's. The two examples are lane D's own, so the Founder session's start also covers them.
+    - **The first run, on 2026-12-04:** the package of `6d59c44c` on macOS, in 37 starts ([`QA_REPORT_ALPHA_1.md`](QA_REPORT_ALPHA_1.md)). **It does not pass:** its window is too small to read. That and what the two texts did not say (the report's findings 2, 3, 5 and 6) go into item 253's fourth part, and the failed and the changed tests are run again on the package made from it. Finding 4 is item 261. Finding 7 and test E5 are item 264. Linux, Windows and VirtualBox have not been run by QA.
 
 259. **The HCI Architect: how people and Arnava work together (item 456; CLAUDE.md §1, §22, §23, §50 to §53). Numbered by the coordinating session on 2026-12-03; a session of its own, documents only.**
     - **First, the alpha's screens,** on one page, before lane B builds item 255: the first page, the progress while it starts, the last page, and what is shown when something fails. In words, at a given size in characters. They must be possible with what exists: one font of 8 by 16 pixels with the printable ASCII characters, in text rows on the kernel's screen. **Written on 2026-12-03** (`docs/design/ALPHA_SCREENS.md`), and accepted the same day by the coordinating session and, for what it claims in public, by the Founder session. Nobody has tried it with people, and it is not built (item 255).
@@ -1326,6 +1328,27 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Tests:** a boot without a network card and one with a card of another kind, both with a whole verdict for this check; and a control that takes one of the card's entries away, which must fail.
     - **Why now:** the first real machine will have no virtio card. The alpha's virtual machine always has one, so no tester meets this.
 
+262. **A short form for the alpha's testers (`docs/ALPHA_PLAN.md`; TASKS item 257). Numbered by the coordinating session on 2026-12-04; the CTO session, after QA's report (item 258).**
+    - **Why:** the bug form asks for what a tester cannot know: a clean checkout, the compiler's version and the commit by `git rev-parse`. Its field for output takes no attached file.
+    - **What:** one file, `.github/ISSUE_TEMPLATE/alpha_test.yml`, with what the person saw and expected, the record dragged in, their system and how they started it, the commit from `MANIFEST.txt`, and the warning that a report is public. The table in the testers' page that explains today's form then goes.
+    - **When it merges:** with the owner's word to publish the alpha, and not before. Nobody should meet a form for something that they cannot download.
+
+263. **The repository becomes `vighnesha-os/arnava` (owner item 470). Numbered by the coordinating session on 2026-12-04; waits for the attorney's answer and the owner's go on the day.**
+    - **Before:** no batch is in the middle of a merge, no run of CI that is needed is running, and each pull request that is open is noted. GitHub keeps issues, pull requests, stars and settings.
+    - **The rename on GitHub** is an account setting. It needs the owner's go on that day, after the attorney's answer.
+    - **At once after it, one pull request for the live addresses.** On `main` at `442bf578` they are in ten files: the four under `.github/ISSUE_TEMPLATE/`, `.github/workflows/public-index.yml`, `README.md`, `SECURITY.md`, and in `developer-tools/public-index/` `README.md`, `build.py` and `files.json`. Search again on the day, because the alpha's package and the testers' page may add more. The site is not published until `public-index.yml`'s test of the repository's name changes. The pull request changes a workflow, so it goes to the Founder session.
+    - **What keeps the old address:** the records, as hand-overs, `STATUS.md`, the ADRs and the provenance. GitHub forwards them, those that say `origin-os` too.
+    - **After it:** the remote address of the shared clone, and so of every worktree; the links on the Sponsors page and the owner's profile (the Founder session); the site's new address in Google's Search Console, which is the owner's account; then every workflow on `main` is looked at, and each link of the live site.
+    - **Never again a repository named `origins` or `origin-os`** on the account. That would end the forwarding.
+    - **The alpha's package** printed no address of this repository when this entry was written (looked at on `5c76bde2`, 2026-12-04). From item 253's fourth part, its `START-HERE.txt` gives the address of the issues on GitHub, which is forwarded, and not the site's. A package made after the rename gives the new one. The testers' page (item 257) and the testers' form (item 262) hold the old address too, and the form's pull request takes the new one before it merges.
+
+264. **The record says what a start was doing when it stopped (QA's finding 7 and test E5, `QA_REPORT_ALPHA_1.md`). Numbered by the coordinating session on 2026-12-04; lane A, with item 261: after the alpha, and before the first real machine.**
+    - **What is wrong:** a check writes its lines when it ends. When one never ends, the last line of the record belongs to the check before it. The order is fixed, so a developer can work out which one it was, and the record alone does not say it. With 64 and with 96 MiB of memory, the checks that failed are named, and not that the memory was too little.
+    - **What to do:** one line as each check begins, on the serial port, with the name that the record and the last page use for it; and one line on a machine whose memory is below what the checks need, which says so and with how much it was tested.
+    - **Tests:** a check that never ends is the last one that the record names; the order of the lines is checked by the boot test; a boot with 96 MiB names the memory.
+    - **What it must not change:** the figures that a check measures. A line is written before its clock starts.
+    - **It does not hold up the alpha:** its start file always gives 512 MiB, and the testers' page says to close the window after 2 minutes without a new dot and to send the record.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
@@ -1333,7 +1356,7 @@ Every design decision was finalised on 2026-11-07, under the owner's instruction
 | # | Decision | Blocks |
 |---|---|---|
 | — | The owner cannot buy machines for now. The steps that need the owner (sign-ups and small rentals) are in `docs/research/2026-11-09-testing-without-buying-hardware.md`; ADR-0009's choices (#2, then #5 once its serial option is confirmed, H5) stand for when that changes | The first physical boot (§74) |
-| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange | The first public release (§76); the rename (item 432) |
+| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange | The first public release (§76); the rename (item 432); the repository's new address (item 470) |
 | 78 | An organisation that can hold an EV certificate and pass Microsoft's annual audit | The Microsoft-signed first stage (ADR-0002 Amendment 1) |
 | 106 | Read revision 7.4's wording, and say whether the records pull request may merge | CLAUDE.md 7.4, ADR-0014, ADR-0015 and items 71–123 reaching `main` |
 | 122 | Confirm ADR-0009's text, which was delegated and not reviewed, and ADR-0007's two additions marked "for the owner's review" | Their acceptance being the owner's own (§18) |

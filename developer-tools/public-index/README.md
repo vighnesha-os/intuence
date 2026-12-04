@@ -1,4 +1,15 @@
-# Public source and documentation index
+# The public site: Arnava OS's home page, and an index of the public files
+
+The home page says what Arnava OS is, what it does today and does not do yet, how it is made and how
+to take part. Below that, and on the other pages, is the index of files.
+
+- **Its words** are in `home_page` in `build.py`. Each claim is one that the repository's README,
+  `docs/STATUS.md`, `docs/AUTHORSHIP.md` or ADR-0009 makes. When one of those changes, change the page
+  with it: nothing checks that they agree.
+- **Its figures** are read from the first table of `PROGRESS.md` at each build. If the table is not as
+  `cargo xtask progress` writes it, the page gives no figures and links to `PROGRESS.md`.
+- **Its name** is Arnava OS (owner item 449). The repository's address and the files keep the earlier
+  names until the rename (item 432), and the page says so.
 
 Task `PUBLIC-INDEX-2026-11-24`: make the public repository's appropriate files
 available as linked static HTML with an XML sitemap, at
@@ -18,7 +29,12 @@ version or requirement-completion claim.
 - A type/path policy excludes environment and credential files, hidden local
   directories, key material, raw hardware logs, binary archives and cryptographic
   vector data. A content check refuses recognizable credentials and private-key
-  encodings, binary/control characters, LFS pointers and files over 2 MiB.
+  encodings, binary/control characters and LFS pointers.
+- An approved file over 2 MiB does not stop the site. Its page says that it is too large to show, and
+  links to its plain text on GitHub at the same revision. `docs/engineering/TASKS.md` passed 2 MiB on
+  2026-12-04, and until this rule existed the whole site stayed at the revision before it.
+- Two images are published, and `files.json` names the committed file of each: the wordmark and the
+  tab icon. Each must be a regular file, at most 256 KiB, and begin with its own format's bytes.
 - The allowlist and filters reduce risk; pattern matching cannot prove that text
   has no secret. Review approved content changes before merging. A refusal stops
   deployment; it does not remove the previously published site. If a secret was
@@ -32,7 +48,7 @@ version or requirement-completion claim.
   missing/duplicate/mismatched metadata and failed checks refuse publication.
   Before making this repository private, disable or
   unpublish Pages separately: skipping a workflow does not remove an older site.
-- The artifact contains only generated HTML, a sitemap and `.nojekyll`. It never
+- The artifact contains only generated HTML, the two images, a sitemap and `.nojekyll`. It never
   uploads the checkout. Pull requests test/build without Pages write permission;
   deployment runs only from `main`. Actions are pinned by commit. The deploy job
   alone receives `pages: write` and `id-token: write`; no account secret is used.
@@ -57,7 +73,8 @@ compilation and require network access only to confirm public visibility.
 Tests exercise the actual Git-blob reader and output: unlisted/untracked/local
 files, symlinks, path restrictions, secrets, binary/oversize files, LFS pointers,
 HTML injection, URL encoding, sitemap coverage, complete internal-link reachability,
-old-artifact refusal and private/unknown repository checks. Two additional tests
+old-artifact refusal, private/unknown repository checks, the two images and the refusal of any other,
+the page of a file that is too large, the progress figures and the name. Two additional tests
 exercise the shared-runner API-rate-limit fallback and its refusal cases.
 
 The Pages setting must use **GitHub Actions**. The existing CI and raw Markdown
@@ -98,7 +115,9 @@ more likely to help readers than an indiscriminate file dump.
 ## Provenance and evidence
 
 Author: Codex, 2026-11-24, original host-side Python implementation with the
-standard library; MIT OR Apache-2.0. No OS or third-party implementation source
+standard library; MIT OR Apache-2.0. The home page, the images, the figures and the rule for files
+that are too large: Claude Opus 5.5 (the Founder session), 2026-12-04, on the owner's request to
+update the site. No OS or third-party implementation source
 was copied. No crate or shipping dependency was added. Acceptance: publication
 boundary tests pass, the static link graph covers the sitemap, the Pages
 deployment succeeds, and public HTTP responses contain the intended HTML and
