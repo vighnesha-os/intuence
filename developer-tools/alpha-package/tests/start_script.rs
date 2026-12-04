@@ -28,7 +28,7 @@ const HELP: &str = "-display sdl[,gl=on|core|es|off][,show-cursor=on|off]
 -name string1[,process=string2]";
 
 /// What the program in QEMU's place does when it is told to start a machine.
-const FINISHES: &str = "printf 'a: first\\r\\nkernel: result: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: the end\\r\\n' >arnava-log.txt; sleep 60";
+const FINISHES: &str = "printf 'a: first\\r\\nkernel: result: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: the end\\r\\n' >arnava-log.txt; exec sleep 60";
 
 /// An unpacked package in a folder of its own, removed with this, and a QEMU beside it.
 struct Tester {
@@ -318,7 +318,7 @@ fn a_start_with_a_window_takes_the_one_qemu_has() {
         ("sdl\nnone", "sdl"),
     ] {
         let tester = Tester::new("window", "/bin/sh");
-        tester.has_qemu(&FINISHES.replace("; sleep 60", ""), displays);
+        tester.has_qemu(&FINISHES.replace("; exec sleep 60", ""), displays);
         let ended = tester.starts(&[]);
         assert_eq!(ended.status, Some(0), "{}", ended.said);
         ended.said_all(&[
