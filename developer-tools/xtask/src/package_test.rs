@@ -1108,13 +1108,22 @@ mod tests {
     }
 
     /// No start whose result is no good one says that nothing is wrong, on neither screen. Of everything that the start
-    /// files can print, one sentence says so, and they say that one behind the result alone, where it is one of the two
-    /// good ones (`a_late_timer_is_told_of_behind_the_result` in `alpha-package`). The last page says "expected" only
+    /// files can print, one sentence says so (the other line with such a word prints nothing: it asks for the end of a
+    /// good result), and they say that one behind the result alone, where it is one of the two good ones (`a_late_timer_is_told_of_behind_the_result` in `alpha-package`). The last page says "expected" only
     /// where its result is one.
     #[test]
     fn nobody_who_is_asked_to_report_hears_that_nothing_is_wrong() {
-        let files = alpha_package::launcher::write(&package::texts());
-        for (name, remark) in [("start.sh", "#"), ("start.cmd", "rem ")] {
+        let texts = package::texts();
+        let files = alpha_package::launcher::write(&texts);
+        let (passed, expected) = (&texts.passed, &texts.expected);
+        for (name, remark, asks) in [
+            ("start.sh", "#", format!("'{passed}' | *'{expected}')")),
+            (
+                "start.cmd",
+                "rem ",
+                format!("if \"%result:*{expected}=%\"==\"\" goto late"),
+            ),
+        ] {
             let file = files.iter().find(|file| file.name == name).unwrap();
             let text = String::from_utf8_lossy(&file.bytes);
             let printed: Vec<&str> = text
@@ -1124,7 +1133,8 @@ mod tests {
             let printed = printed.join("\n");
             let calm = calming(&printed);
             assert!(
-                matches!(calm.as_slice(), [line] if line.contains(SLOW.trim_end())),
+                matches!(calm.as_slice(), [first, line]
+                    if first.trim() == asks && line.contains(SLOW.trim_end())),
                 "{name}: {calm:?}"
             );
         }
