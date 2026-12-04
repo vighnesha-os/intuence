@@ -4072,6 +4072,7 @@ fn boot_failures() -> Vec<&'static str> {
         "origin-kernel: the processor has no x2APIC",
         "origin-kernel: APIC timer calibration failed",
         ": APIC timer is wrong",
+        LATE_TIMER,
         "is unusable",
         "(reserved) at rip",
         "origin-kernel: heap contents are wrong",
@@ -4255,9 +4256,24 @@ fn counts_hold(text: &str, markers: &[&str]) -> Result {
 ///   leave out hold ([`counts_hold`]), and fails on the count if not.
 fn verdict_so_far(judged: &str, text: &str, failures: &[&str], markers: &[&str]) -> Option<Result> {
     if let Some(m) = failures.iter().find(|m| judged.contains(**m)) {
-        return Some(Err(format!("the serial output contains {m:?}")));
+        return Some(Err(if *m == LATE_TIMER {
+            late_timer(judged)
+        } else {
+            format!("the serial output contains {m:?}")
+        }));
     }
     serial::contains_in_order(text, markers).then(|| counts_hold(text, markers))
+}
+
+/// What a boot with [`LATE_TIMER`]'s words has failed on, with its line.
+fn late_timer(judged: &str) -> String {
+    let line = judged
+        .lines()
+        .find(|line| line.contains(LATE_TIMER))
+        .unwrap_or("");
+    format!(
+        "the APIC timer's interrupts came late while its count was right. The kernel lets that pass under a hypervisor, and this boot does not (TASKS item 266): {line:?}"
+    )
 }
 
 /// Whether a scenario read from the screen may hold `markers`: not one whose count is read from
@@ -4273,6 +4289,14 @@ fn screen_can_hold(markers: &[&str]) -> Result {
     }
     Ok(())
 }
+
+/// The words of a run of the APIC timer's proof whose interrupts came late while its count was right. Under
+/// a hypervisor the kernel measures such a run again, and passes if the last one is so (TASKS item 266;
+/// ADR-0013's note of 2026-12-04). It refused the boot before, and our boots hold it to that, under QEMU's
+/// software processor and KVM alike, the runs measured again included. `package-test` alone lets them pass:
+/// its start runs on computers that are not ours.
+const LATE_TIMER: &str = framekernel::apic::LATE_WORDS;
+
 /// How every clock proof ends a line that failed.
 const CLOCK_FAILED: &str = ": clock failed";
 
@@ -10531,6 +10555,62 @@ mod pit_routed_tests {
             verdict_so_far(&text, &text, &failures, &plain),
             Some(Ok(()))
         );
+    }
+
+    /// TASKS item 266: every boot of ours fails on both lines of a late run, in words of its own, whatever
+    /// its markers say, and on neither line of a run that was in time or that a stall made slow.
+    #[test]
+    fn every_boot_of_ours_fails_on_a_late_timer() {
+        use super::{Accel, LATE_TIMER, boot_failures, qemu_boot_failures};
+        use framekernel::apic::{LateLine, TickRun, TickVerdict};
+        let late = |passes| {
+            let line = LateLine {
+                run: TickRun {
+                    verdict: TickVerdict::Wrong,
+                    elapsed: 980_434_000,
+                    median_gap: 17_043_000,
+                    longest_gap: 50_668_000,
+                    late: true,
+                },
+                number: 4,
+                of: 4,
+                passes,
+                ticks: 50,
+                hz: 100,
+                tsc_hz: 1_000_000_000,
+                ppm: 1_000_798,
+            };
+            line.to_string()
+        };
+        let proof = "origin-kernel: APIC timer: 50 interrupts at 100 Hz in ";
+        let end = "origin-kernel: M1 entry complete; halting";
+        // The passing line holds the marker that the proof's line always had.
+        assert!(late(true).starts_with(proof) && !late(false).contains(proof));
+        let failures = boot_failures();
+        for accel in [Accel::Tcg, Accel::Kvm] {
+            for line in [late(true), late(false)] {
+                let text = format!("{line}\n{proof}501 ms (…)\n{end}\n");
+                let verdict = verdict_so_far(&accel.judged(&text), &text, &failures, &[proof, end]);
+                assert!(
+                    matches!(&verdict, Some(Err(e)) if e.contains("came late while its count was right") && e.contains(&line)),
+                    "{verdict:?}"
+                );
+                assert!(
+                    accel
+                        .screen_failures(&failures)
+                        .iter()
+                        .any(|f| line.contains(f))
+                );
+            }
+            let stalled = "origin-kernel: APIC timer: run 1 of 4 disturbed (50 ticks in 802 ms, longest gap 44 ms, period 1000000 ppm), measured again";
+            let text = format!("{stalled}\n{proof}501 ms (…)\n{end}\n");
+            assert_eq!(
+                verdict_so_far(&accel.judged(&text), &text, &failures, &[proof, end]),
+                Some(Ok(()))
+            );
+        }
+        // Every scenario's list starts from this one.
+        assert!(qemu_boot_failures().contains(&LATE_TIMER));
     }
 
     /// The review's R135-3: the count is read from a whole line, and the screen gives rows, so a

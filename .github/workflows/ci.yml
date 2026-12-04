@@ -1,21 +1,27 @@
-# A control run of TASKS item 253, P4 (the Founder session's permission of 2026-12-04, owner item
-# 440): the package's start file for Windows, and xtask's Windows half, on GitHub's Windows Server
-# runner. This file is ci.yml's place alone: it starts only on a push to the branch ci-control/t253,
-# which is never merged. What main needs comes with the batch, in package.yml.
+# A control run of TASKS item 253 (steps P4 and P5) with TASKS item 266, under the Founder session's
+# permission of 2026-12-04 (owner items 440 and 471). This file is ci.yml's place alone: it starts only
+# on a push to the branch ci-control/t253, which is never merged. What main needs comes with the batch,
+# in package.yml.
 #
-# What a green run means: the code compiles, and the tests named here passed on GitHub's Windows
-# Server runner. It does not mean that the package works on a tester's Windows 11. The start file
-# takes QEMU's software processor on Windows, never Windows Hypervisor Platform, so this is a run on
-# that software processor.
+# The three jobs for macOS and Linux have package.yml's steps at this commit, and one more, which
+# prints whole records. They are to show, before the batch does:
+# - whether the kernel goes on where GitHub's macOS runner gives it its timer late, and which later
+#   checks fail there. package.yml's first run, 47278680600, ended at the timer;
+# - whether the package's test and start file take what KVM cannot do for "remapped I/O APIC".
 #
-# - **QEMU:** 11.1.0, the installer qemu-w64-setup-20260811.exe from https://qemu.weilnetz.de/w64/2026/,
-#   which QEMU's download page leads to. Its published SHA-512 and SHA-256 are both checked before it
-#   runs (.github/ci/install-qemu-windows.sh).
+# What a green run means: the package was made and started on GitHub's runners, with QEMU's software
+# processor and on Linux through KVM too. It does not mean that it works on a tester's computer.
+#
+# - **QEMU:** on macOS Homebrew's, and on Ubuntu its own packages, as START-HERE.txt says; on Linux
+#   also 11.1.3, built from QEMU's signed release (.github/ci/install-qemu.sh); on Windows 11.1.0, the
+#   installer qemu-w64-setup-20260811.exe from https://qemu.weilnetz.de/w64/2026/, whose published
+#   SHA-512 and SHA-256 are both checked before it runs (.github/ci/install-qemu-windows.sh). Each job
+#   prints the version it has.
 # - **The key:** the kernel is signed with the project's test key, which is no secret: its private
 #   half comes from a text in this repository (boot/uefi/trust/README.md). The runner derives it in
 #   memory. No key file is written, and nothing prints one.
 # - It has no secret, it only reads the repository, and it uploads, publishes and caches nothing.
-name: Control run, TASKS 253 (Windows)
+name: Control run, TASKS 253 and 266
 
 on:
   push:
@@ -33,6 +39,98 @@ env:
   ORIGIN_BOOT_TEST_TIMEOUT: 600
 
 jobs:
+  linux:
+    name: Linux, with the QEMU the boot tests are pinned to
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+    env:
+      # The runner's own processor first, then QEMU's software processor.
+      ORIGIN_QEMU_ACCEL: kvm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      - name: Build QEMU
+        run: bash .github/ci/install-qemu.sh
+      - name: Let this job use KVM
+        run: bash .github/ci/enable-kvm.sh
+      - name: Start the package as a tester would
+        id: package
+        run: bash .github/ci/package-test.sh
+      # Not in package.yml. It runs after a red `package-test` too, if the package was made.
+      - name: Start it again, and print the whole record
+        if: ${{ !cancelled() && hashFiles('target/package/*.zip') != '' }}
+        timeout-minutes: 10
+        run: bash .github/ci/control-t253-record.sh 1
+      - name: The job left the checkout as committed
+        if: ${{ !cancelled() }}
+        run: bash .github/ci/checkout-unchanged.sh
+
+  ubuntu:
+    name: Linux, with Ubuntu's own QEMU and firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+    env:
+      ORIGIN_QEMU_ACCEL: kvm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      - name: Install Ubuntu's QEMU, as START-HERE.txt says
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf
+      - name: Let this job use KVM
+        run: bash .github/ci/enable-kvm.sh
+      - name: Start the package as a tester would
+        id: package
+        run: bash .github/ci/package-test.sh
+      # Not in package.yml. It runs after a red `package-test` too, if the package was made.
+      - name: Start it again, and print the whole record
+        if: ${{ !cancelled() && hashFiles('target/package/*.zip') != '' }}
+        timeout-minutes: 10
+        run: bash .github/ci/control-t253-record.sh 1
+      - name: The job left the checkout as committed
+        if: ${{ !cancelled() }}
+        run: bash .github/ci/checkout-unchanged.sh
+
+  macos:
+    name: macOS, with Homebrew's QEMU
+    runs-on: macos-26
+    timeout-minutes: 60
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      - name: Install Homebrew's QEMU, as START-HERE.txt says
+        run: |
+          brew --version
+          brew install qemu
+          brew list --versions qemu
+      - name: Start the package as a tester would
+        id: package
+        run: bash .github/ci/package-test.sh
+      # Not in package.yml. It runs after a red `package-test` too, if the package was made.
+      - name: Start it again, and print the whole record
+        if: ${{ !cancelled() && hashFiles('target/package/*.zip') != '' }}
+        timeout-minutes: 20
+        run: bash .github/ci/control-t253-record.sh 3
+      - name: The job left the checkout as committed
+        if: ${{ !cancelled() }}
+        run: bash .github/ci/checkout-unchanged.sh
+
   windows:
     name: the package's start file on a Windows Server runner, with QEMU's software processor
     runs-on: windows-2025
@@ -69,10 +167,6 @@ jobs:
       - name: Start the package as a tester would
         if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.qemu.outcome == 'success' }}
         run: bash .github/ci/package-test.sh
-      - name: Start the package with its window, as a double-click does, and close the window
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' && steps.qemu.outcome == 'success' }}
-        timeout-minutes: 15
-        run: bash .github/ci/control-t253-window.sh
       - name: The job left the checkout as committed
         if: ${{ !cancelled() }}
         run: bash .github/ci/checkout-unchanged.sh

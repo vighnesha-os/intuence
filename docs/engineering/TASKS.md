@@ -1119,6 +1119,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Gates:** the full `cargo xtask check`, `boot-test`, `boot-matrix`, `reproducible-compare` against a fresh build, and CI's Kani jobs.
     - **First:** a contract. It lists every kind of occurrence with its count, the script's rules and allowlist, and the order of the pull requests.
     - **2026-12-01, owner items 431 to 434:** the name changes again after a trademark search. The run for ORIGINS was pull request 99, which passed its gates on the Mac and was closed unmerged (433). The rename runs once, after a trademark lawyer's check and the owner's word (432), with this item's tool re-pointed. Batch 13 lands before it, without the run (434). The tool's commits are kept on `claude/b13-lane-c-t215`.
+    - **2026-12-04, item 470:** the repository's address is renamed before this run and apart from it (item 263).
     - **2026-12-03, items 461 and 462:** the formats get Arnava's own names and extensions, in the same run. The contract adds:
       - **the names:** item 461's table, with ANBF for ONBF, and the public lists read again on the day;
       - **every signed or hashed string that carries the old letters,** by its place in the specification. The header's magic is inside the content digest (ONBF §4.5). Besides the three magics of item 462, there are the Merkle root's label `ONBF-MERKLE-1` (§4.6) and the signature's context string `origin/onbf/1/<role>` (§7.1), so every root, digest and signature changes;
@@ -1194,7 +1195,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 233. **The facts for the authorship statement (item 443). Numbered by the coordinating session on 2026-12-01; the CTO session. Published by pull request 110 (item 444).**
 
 234. **`.github/FUNDING.yml` (item 443, part 4). Numbered by the coordinating session on 2026-12-01; held until the owner says GitHub has approved the Sponsors listing.**
-    - **Released on 2026-12-04:** the owner showed the Founder session GitHub's page, and GitHub's API says that the listing is public. The file is pull request 128, merged on 2026-12-04 on the owner's word before its last 8 checks had ended (item 467). The repository's "Sponsorships" setting, which the button needs too, was switched on the same day with the owner's word (item 466).
+    - **Released on 2026-12-04:** the owner showed the Founder session GitHub's page, and GitHub's API says that the listing is public. The file is pull request 128, merged on 2026-12-04 on the owner's word before its last 8 checks had ended (item 467). The repository's "Sponsorships" setting, which the button needs too, was switched on the same day with the owner's word (item 466). Three more monthly tiers, $5,000, $10,000 and $12,000, were added the same day on the owner's word (item 469).
 
 235. **The graphics path's ADR, for the first pixels (CLAUDE.md §18, §50–§52; the Founder session's direction after TASKS item 230). Numbered by the coordinating session on 2026-12-02; lane A.**
     - **What:** which process holds the display and how a ring-3 program reaches the framebuffer; whether one program holding the display is the compositor's first form or a proof before it (exit test M8-3); where the renderer starts, with no second copy (§7).
@@ -1275,7 +1276,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - the ZIP writer is ours, from the published format;
       - **the first package has no disk image to boot from.** It holds the folder with the loader and the kernel, and QEMU shows that folder to the machine as a disk, as every boot test does. A disk image needs FAT32 with long names, and their specification opens with an agreement that binds whoever uses it. Accepting one is the owner's act, and no session has (lane B stopped there on 2026-12-03). So the first package works with QEMU alone;
       - until the owner's word the file is named "not for publication".
-    - **Built so far:** the file and its start on macOS and Linux (steps P1 to P3), under "253." below, and the screens by item 255. **Open:** the start on Windows (P4), and the first run of its workflow.
+    - **Built so far:** the file and its start on macOS, Linux and Windows (steps P1 to P4), under "253." below, and the screens by item 255. **Open:** the first run of its workflow.
 
 254. **`pin-project-lite` in Loom's lock updated to 0.2.19 or newer (found by TASKS item 212's first advisory run). Numbered by the coordinating session on 2026-12-03; the tools lane, from 2026-12-16.**
     - **Why:** 0.2.17 was yanked from crates.io on 2026-12-02 for a fault fixed in 0.2.19, which is 14 days old on 2026-12-16. Until then `deny.toml` ignores that one crate at that one version, and its entry ends on 2026-12-30: `cargo xtask deny --advisories` refuses it from the day after.
@@ -1303,6 +1304,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **A second virtual machine program after QEMU,** because other firmware and other devices find other faults. First from its documents: what VirtualBox needs from the kernel and the loader, and where we can run it without spending. It does not run x86-64 guests on the development Mac (item 456). Installing it anywhere needs the owner's word.
     - **One sentence to keep true:** the last page says that the speculation check always fails on QEMU's software processor. QA looks at it on each computer the package is tried on.
     - **Independence:** the package and its screens are lane B's. The two examples are lane D's own, so the Founder session's start also covers them.
+    - **The first run, on 2026-12-04:** the package of `6d59c44c` on macOS, in 37 starts ([`QA_REPORT_ALPHA_1.md`](QA_REPORT_ALPHA_1.md)). **It does not pass:** its window is too small to read. That and what the two texts did not say (the report's findings 2, 3, 5 and 6) go into item 253's fourth part, and the failed and the changed tests are run again on the package made from it. Finding 4 is item 261. Finding 7 and test E5 are item 264. Linux, Windows and VirtualBox have not been run by QA.
 
 259. **The HCI Architect: how people and Arnava work together (item 456; CLAUDE.md §1, §22, §23, §50 to §53). Numbered by the coordinating session on 2026-12-03; a session of its own, documents only.**
     - **First, the alpha's screens,** on one page, before lane B builds item 255: the first page, the progress while it starts, the last page, and what is shown when something fails. In words, at a given size in characters. They must be possible with what exists: one font of 8 by 16 pixels with the printable ASCII characters, in text rows on the kernel's screen. **Written on 2026-12-03** (`docs/design/ALPHA_SCREENS.md`), and accepted the same day by the coordinating session and, for what it claims in public, by the Founder session. Nobody has tried it with people, and it is not built (item 255).
@@ -1326,6 +1328,27 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Tests:** a boot without a network card and one with a card of another kind, both with a whole verdict for this check; and a control that takes one of the card's entries away, which must fail.
     - **Why now:** the first real machine will have no virtio card. The alpha's virtual machine always has one, so no tester meets this.
 
+262. **A short form for the alpha's testers (`docs/ALPHA_PLAN.md`; TASKS item 257). Numbered by the coordinating session on 2026-12-04; the CTO session, after QA's report (item 258).**
+    - **Why:** the bug form asks for what a tester cannot know: a clean checkout, the compiler's version and the commit by `git rev-parse`. Its field for output takes no attached file.
+    - **What:** one file, `.github/ISSUE_TEMPLATE/alpha_test.yml`, with what the person saw and expected, the record dragged in, their system and how they started it, the commit from `MANIFEST.txt`, and the warning that a report is public. The table in the testers' page that explains today's form then goes.
+    - **When it merges:** with the owner's word to publish the alpha, and not before. Nobody should meet a form for something that they cannot download.
+
+263. **The repository becomes `vighnesha-os/arnava` (owner item 470). Numbered by the coordinating session on 2026-12-04; waits for the attorney's answer and the owner's go on the day.**
+    - **Before:** no batch is in the middle of a merge, no run of CI that is needed is running, and each pull request that is open is noted. GitHub keeps issues, pull requests, stars and settings.
+    - **The rename on GitHub** is an account setting. It needs the owner's go on that day, after the attorney's answer.
+    - **At once after it, one pull request for the live addresses.** On `main` at `442bf578` they are in ten files: the four under `.github/ISSUE_TEMPLATE/`, `.github/workflows/public-index.yml`, `README.md`, `SECURITY.md`, and in `developer-tools/public-index/` `README.md`, `build.py` and `files.json`. Search again on the day, because the alpha's package and the testers' page may add more. The site is not published until `public-index.yml`'s test of the repository's name changes. The pull request changes a workflow, so it goes to the Founder session.
+    - **What keeps the old address:** the records, as hand-overs, `STATUS.md`, the ADRs and the provenance. GitHub forwards them, those that say `origin-os` too.
+    - **After it:** the remote address of the shared clone, and so of every worktree; the links on the Sponsors page and the owner's profile (the Founder session); the site's new address in Google's Search Console, which is the owner's account; then every workflow on `main` is looked at, and each link of the live site.
+    - **Never again a repository named `origins` or `origin-os`** on the account. That would end the forwarding.
+    - **The alpha's package** printed no address of this repository when this entry was written (looked at on `5c76bde2`, 2026-12-04). From item 253's fourth part, its `START-HERE.txt` gives the address of the issues on GitHub, which is forwarded, and not the site's. A package made after the rename gives the new one. The testers' page (item 257) and the testers' form (item 262) hold the old address too, and the form's pull request takes the new one before it merges.
+
+264. **The record says what a start was doing when it stopped (QA's finding 7 and test E5, `QA_REPORT_ALPHA_1.md`). Numbered by the coordinating session on 2026-12-04; lane A, with item 261: after the alpha, and before the first real machine.**
+    - **What is wrong:** a check writes its lines when it ends. When one never ends, the last line of the record belongs to the check before it. The order is fixed, so a developer can work out which one it was, and the record alone does not say it. With 64 and with 96 MiB of memory, the checks that failed are named, and not that the memory was too little.
+    - **What to do:** one line as each check begins, on the serial port, with the name that the record and the last page use for it; and one line on a machine whose memory is below what the checks need, which says so and with how much it was tested.
+    - **Tests:** a check that never ends is the last one that the record names; the order of the lines is checked by the boot test; a boot with 96 MiB names the memory.
+    - **What it must not change:** the figures that a check measures. A line is written before its clock starts.
+    - **It does not hold up the alpha:** its start file always gives 512 MiB, and the testers' page says to close the window after 2 minutes without a new dot and to send the record.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
@@ -1333,7 +1356,7 @@ Every design decision was finalised on 2026-11-07, under the owner's instruction
 | # | Decision | Blocks |
 |---|---|---|
 | — | The owner cannot buy machines for now. The steps that need the owner (sign-ups and small rentals) are in `docs/research/2026-11-09-testing-without-buying-hardware.md`; ADR-0009's choices (#2, then #5 once its serial option is confirmed, H5) stand for when that changes | The first physical boot (§74) |
-| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange | The first public release (§76); the rename (item 432) |
+| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange | The first public release (§76); the rename (item 432); the repository's new address (item 470) |
 | 78 | An organisation that can hold an EV certificate and pass Microsoft's annual audit | The Microsoft-signed first stage (ADR-0002 Amendment 1) |
 | 106 | Read revision 7.4's wording, and say whether the records pull request may merge | CLAUDE.md 7.4, ADR-0014, ADR-0015 and items 71–123 reaching `main` |
 | 122 | Confirm ADR-0009's text, which was delegated and not reviewed, and ADR-0007's two additions marked "for the owner's review" | Their acceptance being the owner's own (§18) |
@@ -12487,7 +12510,7 @@ Its two notes were on the examples' README (how to leave the virtual machine, an
 | Performance constraints | None set. The image's growth is under "Cost" |
 | Acceptance | Both result lines at every boot that has randomness, on every machine `boot-test` boots; both rows pass; every control does as its row says; all gates. Met, except for `boot-matrix`, which is the landing's. |
 
-### 253. The alpha's package: its file and its start, steps P1 to P3 (`docs/ALPHA_PLAN.md`; owner items 440, 455 and 456; CLAUDE.md §58, §60, §75)
+### 253. The alpha's package: its file and its start, steps P1 to P4 (`docs/ALPHA_PLAN.md`; owner items 440, 455 and 456; CLAUDE.md §58, §60, §75)
 
 Assigned by the coordinating session to lane B with TASKS item 255. Its contract is `t253-contract.md` in the coordination notes, accepted on 2026-12-03 with all six of its recommendations. The rulings that change it are below. Built on `claude/b16-lane-b-t253`, cut from TASKS item 222's tip `75ed8a94`, with `5227efc0` (batch 16, and TASKS items 229 and 222) merged in afterwards. The quick gates and the host tests after that merge are in the hand-over.
 
@@ -12498,11 +12521,11 @@ Assigned by the coordinating session to lane B with TASKS item 255. Its contract
 | P1 | The boot machine's arguments as data | Built, below |
 | P2 | `cargo xtask package`: one ZIP file, the same bytes from every host | Built, below. The comparison of a Linux and a macOS build is P3's, in CI |
 | P3 | The start files for macOS and Linux, the package's machine, `package-test` and its controls | Built, below. Its workflow has not run yet |
-| P4 | Windows | Not built |
+| P4 | The start file for Windows, with a job for it | Built, below. It has run on GitHub's Windows Server, and on no person's computer |
 | P5 | TASKS item 255's screens, with the list of limits | Built, by TASKS item 255 |
 | P6 | The network check in the boot's verdict | Accepted by the Founder session on 2026-12-03 as item 460, and built by TASKS item 255 |
 
-**It can be started on macOS and Linux** since P3 (2026-12-04), by whoever builds it. Nothing is published, and no job uploads it. Publishing is the owner's word alone.
+**It can be started on macOS, Linux and Windows** since P4 (2026-12-04), by whoever builds it. Nothing is published, and no job uploads it. Publishing is the owner's word alone.
 
 **Rulings that changed the contract** (2026-12-03):
 - **The boot partition is a folder of two files, and not a disk image.** UEFI 2.11 §13.3 leaves the size rules of FAT to a document whose use means accepting Microsoft's agreement. Nobody accepts it, and nothing past that agreement was read. QEMU presents the folder as a disk. So this version starts in QEMU only, and the FAT writer waits for M9 and the owner.
@@ -12558,7 +12581,7 @@ Assigned by the coordinating session to lane B with TASKS item 255. Its contract
   - **The firmware** is found by the lists that come with QEMU, in the order QEMU's document gives. One that holds Secure Boot keys or needs system management mode is passed over.
   - **KVM** is used only on a 64-bit Linux PC whose `/dev/kvm` the person can open and whose processor has the 21 features that the kernel refuses to start without. A test holds that list to the kernel's.
   - **Another QEMU** than 11.1.3 is named beside the tested version, and the start goes on.
-- **A screen with fewer than 800 rows** (the HCI Architect's finding of 2026-12-04). QEMU's option `zoom-to-fit=on` makes the picture follow the window's size. The start file adds it only where that QEMU's own help lists it for the window it has (Cocoa and GTK in 11.1.3's documents; SDL has none), because a QEMU refuses an option that it does not know. `START-HERE.txt` tells the person to make the window smaller. **Not verified:** whether a window opens at a size that fits. That needs a person and such a screen, and QA has it on its list.
+- **A screen with fewer than 800 rows** (the HCI Architect's finding of 2026-12-04). P3 gave QEMU's window `zoom-to-fit=on` for it, where that QEMU's help lists the option. P4 took it out again, because the window then opens too small to read, and names the window's own way to another size (below).
 - **`START-HERE.txt`** says what it is, its limits (the first page's own, from one file), what is needed, how to start it, what it does on the computer, and how to remove it. It names QEMU's download page, Homebrew and Ubuntu's packages, which the workflow installs, and no other source (the coordinating session's condition of 2026-12-04). These are the author's words, and the coordinating session's to change.
 - **`cargo xtask package-test`** builds the package, unpacks it with the system's own tool into a folder named "Für Tester, neu", and starts it by its start file. What must hold is in `package_test.rs`'s description. With QEMU 11.1.3 the record must be the one the boot tests ask of this kernel on this machine. With another QEMU it is held to the signature, the network's five results, the program's picture, the verdict and the last line, and the command says so.
 - **`.github/workflows/package.yml`:** Linux with CI's own QEMU, Linux with Ubuntu's QEMU and firmware, macOS with Homebrew's, and a last job that compares the three hashes. It has `contents: read`, no secret, no upload, no cache and a time limit on each job, and it is not among the jobs a merge needs. **It has not run yet:** its first push is the batch's pull request.
@@ -12617,6 +12640,81 @@ origin-kernel: virtio-net initramfs: the fetched image extracted into a fresh VF
 **Review of P3.** No AI review. The coordinating session reads the diff. No person has reviewed it. The texts in `START-HERE.txt` and in the start file are the author's, and the coordinating session's to change.
 
 **Performance cost of P3** (ADR-0018 V3): none. Nothing that ships changed but which kernel is in the package. `boot-matrix` has no boot more: `boot-alpha`'s first one is on another machine than before.
+
+**P4: the start file for Windows** (2026-12-04). Built on `claude/b17-lane-b-t253-p4`, cut from P3 and merged onto `land/batch-17` at `6d59c44c`: `7f3fe38d` to `4dc45c91` the start file, the two forms and the job; `db67e9c1` and `b26ef5e1` what the first two runs on Windows found; `f9396134` the coordinating session's and the keeper's points from reading P3; `5c76bde2` the merge of the batch; `2d7b3415` to `16126a55` the points of QA and the HCI Architect, with what the later runs found, and there the last gates ran.
+
+- **`start.cmd`** does what `start.sh` does, with Windows' own programs: it checks the files by `MANIFEST.txt`, finds QEMU and the firmware that comes with it, makes its copies in `run\`, starts the same machine and says how it ended. It is made from the same description and the same texts. The differences:
+  - **Always QEMU's software processor.** Windows has an accelerator of its own, which is off by default and which no test of ours has used.
+  - **An administrator is told, and not refused.** A double-click starts it without those rights, and Windows has people who always have them, the user of CI's Windows machines among them.
+  - **QEMU is looked for in the `PATH` and in the folder of the one installer we used.** The firmware is found by its two names beside QEMU, and not by the lists: they name paths of whoever built that QEMU.
+  - **Without a window, QEMU ends by its own command "quit",** which the start file writes to it, because a batch file can send no signal.
+- **Why a batch file and no PowerShell script:** Windows runs no PowerShell script that came from the internet unless a setting is changed or passed by, and a start file must do neither.
+- **What `xtask` asks of its system is one module with two forms,** `system/unix.rs` and `system/windows.rs`, and no condition is spread over other files (the coordinating session's ruling of 2026-12-04). The host tests compile the Windows form on every system, so a change there cannot break it unseen. `package-test` alone is for Windows.
+- **`package-test` on Windows** unpacks the package with Windows' own tool and judges the start as elsewhere. Its processes and their ports are read from PowerShell's and `netstat`'s lists. Two things it does not test there: a file's execute bit, which Windows has not, and the end by a signal.
+- **The job `windows`** in `package.yml` makes the package itself, installs the QEMU that QEMU's download page leads to and runs `package-test`. That QEMU is 11.1.0, the newest release there, by one name. Its published SHA-512 (beside the file) and its published SHA-256 (in `microsoft/winget-pkgs`, for the same address) are both checked before it runs. The last job says whether Windows' package has the same bytes, and does not fail for it, as ruled.
+
+**Also in P4, from the coordinating session's reading of P3:**
+- **An older QEMU.** The kernel needs x2APIC, and QEMU's software processor has it since 9.0. With an older one the start files say so before they start anything, and name what the person can do: get a newer QEMU, leave out `--software`, or ask for the group that KVM is for. Ubuntu 24.04's QEMU is 8.2.2, so its testers need KVM. `package-test` asks for this refusal where it has such a QEMU.
+- **`START-HERE.txt`** says that a QEMU which the person installed for this stays.
+- **`package.yml` on `main`** runs for the pull request's files and for the whole kernel and loader, and not for records alone. A host test holds the two lists together, and to the scripts that the file runs.
+
+**Also in P4, from QA's first run of the package on this Mac** (2026-12-04, at `6d59c44c`; TASKS item 258):
+- **The window opens readable.** P3 gave QEMU `zoom-to-fit=on`, so that the picture follows the window's size, and nobody had looked at the window. Measured since, with the firmware alone: Cocoa's on this Mac opens at 320 by 232 points with that option and at 640 by 432 without it, and the page's letters are then 8 points wide and 16 high. On GitHub's Windows machine, inside the window and the same on a screen of 1024 by 768 and one of 1920 by 1080, GTK's opens at 640 by 505 with it and at 1280 by 825 without it, and SDL's, which has no such option, at 1280 by 800. So the start files leave the option out.
+- **The way to another size** is the window's own, in one step and with no new start, and both the start file and `START-HERE.txt` name it. On Linux and Windows it is Ctrl, Alt and the minus key together, from QEMU's manual, and control run 47264499085 pressed them: GTK's window goes from 1280 by 825 to 960 by 625, and then to 640 by 425. SDL's window ignores them, so the start files say nothing about its size. On a Mac it is "Zoom To Fit" in the View menu. The manual does not name that menu, and its words were read in the installed program.
+- **The start on a Mac.** macOS's own check rejected a `start.command` marked as downloaded, in QA's run, so a double-click will very likely be refused. `START-HERE.txt` names Terminal first, with `start.sh` dragged into its window, and the double-click second, with the words that macOS may refuse it and that no setting need be changed.
+- **What else the text lacked,** from QA's report (`docs/engineering/QA_REPORT_ALPHA_1.md`) and the HCI Architect's reading: how long a start takes, when it is stuck, that one FAILED line is normal with QEMU's software processor, where to report a fault and that a report is public, that the ZIP file is the person's to delete, what macOS and Windows may ask, and the name of the QEMU for Windows that the job installs. `start.sh` tells files that cannot be read from damaged ones.
+- **A start that cannot go on.** The kernel then shows its technical lines in place of the page and stays so. `START-HERE.txt` and the start file say what that is, that the record is worth keeping, and that the next start is a new try. A start without a window "ends when it has finished", where P3 said "ends by itself".
+
+**The control runs on Windows** (the branch `ci-control/t253`, which the Founder session allowed on 2026-12-04, owner item 440, and which is never merged):
+
+| Run | Commit | Result |
+|---|---|---|
+| 47244540588 | `5ad727b7` | Red. Everything compiled, QEMU was installed, and the package was built and unpacked. `start.cmd` took every file for a damaged one: `cmd.exe` reads a command of `for` twice and counts its quotation marks each time, so `2^>nul` reached `certutil` as a word. Two host tests failed, of the line ends and of the ZIP's names |
+| 47247078279 | `562ff4aa` | Red for one host test alone, which took an empty line for an open block. `package-test` passed: the start took 36.3 s, with the five network results, no port open at 20 looks, a second start refused, and a changed kernel refused by the start file and by the loader. A start with QEMU's window reached the result page, and closing the window ended it with the result and exit code 0 |
+| 47250051033 | `4897e157` | Green: all of the above, 37.4 s for the start, and the windows' sizes measured |
+| 47251352721 | `5224443b`, which is `5c76bde2` with that branch's own workflow | Green, 02:24:47 to 02:31:29 UTC: `alpha-package`'s 25 tests of the library, and `package-test` with the two refusals. The start took 39.1 s, and no port was open at any of 19 looks. The package's SHA-256 is `375d0c876e5182f5fd20f2819f5e9f85ab2539afa634c5f952a6dd7694c22040`. The start with QEMU's window reached its result, and closing the window ended it with exit code 0 |
+| 47263420161 | `dfd3ee7c`, with the window as QA asked for it | Red, 04:01:19 to 04:07:10 UTC, for a fault of `package-test`: a start just after one that it had ended by force was told that the package is already running. Windows stops no process while the tree is listed, and the start file begins a program each second that lives for a second, so one was probably left with the start's file open. It was not caught in the act. `package-test` now waits until that file can be opened. The start before that passed (36.8 s, no port at 20 looks), and so did the one with a window |
+| 47264499085 | `b30ab041`, where `package-test` waits for the ended start's file | Red for `package-test` alone, which took the word "finished" for a result. A running start says since QA's points that it "ends when it has finished". The wait worked both times it was asked. The keys were pressed in the windows on both screens: GTK's goes from 1280 by 825 to 960 by 625 and to 640 by 425, the package's own window too, and SDL's stays as it is |
+| 47265764302 | `a8b68f8a`, which is `16126a55` with that branch's own workflow | **Green**, 04:19:53 to 04:29:38 UTC. `alpha-package`'s 26 tests of the library, and `package-test` four times, each with the two refusals: the starts took 39.6 to 40.0 s, and no port was open at any of 19 looks in each. The package's SHA-256 is `1643e77363339e4078d5743fc7dc1ba9447bb43467e015741818584f6f707b0c`. The start with QEMU's window reached its result, the keys made that window 960 by 625, and closing it ended the start with exit code 0 |
+
+**What a green run means:** the code compiles, and the tests named in it passed on GitHub's Windows Server runner, with QEMU's software processor. It does not mean that the package works on a tester's Windows 11. QA's table keeps the two apart.
+
+**The runs of P4 on the development Mac** (2026-12-04, QEMU 11.1.3's software processor, under `exclusive` and on AC power), at `16126a55`, the last commit of code. A first turn at `5c76bde2` ended at its first step: the new test of an older QEMU looked for KVM in the wrong one of QEMU's options. The start file was right, and the test was corrected:
+
+| What | Result |
+|---|---|
+| `alpha-package`'s host tests | Passed: 26 tests of the library, and 14 that run `start.sh` with the Mac's `sh`, `dash` and `bash` |
+| `xtask`'s host tests | Passed: 825, with 2 ignored |
+| The whole `cargo xtask check` | Passed in 1175 s: 3,501 tests, with 34 ignored |
+| `cargo xtask boot-test` | Passed, 11 of 11 scenarios, in 52 s |
+| `cargo xtask boot-alpha` | Passed in 140 s. The boot on the package's machine took 32.5 s |
+| `cargo xtask package-test` | Passed. The start took 34.6 s, and no port was open at any of 30 looks. The package has 19,640,057 bytes and the SHA-256 `05d84a61cf44c07ac25008cbd86d411ba900b45c5cab59df99c59f3b7961cc38` |
+
+**Controls.** Each is one fault, planted in a clone, and the named host test must fail. All nine were found, at `16126a55`.
+
+| | The fault | The test |
+|---|---|---|
+| C253-8 | An older QEMU is not refused | `an_older_qemu_is_not_started_with_its_software_processor` |
+| C253-9 | `start.cmd`'s lines end as on other systems | `the_windows_file_is_whole` |
+| C253-10 | A command of `for` in `start.cmd` has no caret before its outer quotation marks | `the_windows_file_is_whole` |
+| C253-11 | QEMU is given `zoom-to-fit=on`, with which its window opens too small | `a_start_with_a_window_takes_the_one_qemu_has` |
+| C253-12 | `package.yml` runs a script that its pull requests are not looked at for | `the_package_is_started_for_the_same_files_on_main` |
+| C253-13 | Windows' list of processes gives others than those asked for | `both_lists_are_read_by_the_processes_numbers` |
+| C253-14 | A Mac's window is given the words for the other windows | `a_start_with_a_window_takes_the_one_qemu_has` |
+| C253-15 | Files that cannot be read are called damaged | `files_that_cannot_be_read_are_not_called_damaged` |
+| C253-16 | CI installs another QEMU on Windows than the one `START-HERE.txt` names | `the_qemu_named_for_windows_is_the_one_that_ci_installs` |
+
+**Not verified:**
+- **A person's Windows 10 or 11:** a double-click on `start.cmd`, what Windows asks about a file from the internet, a user without administrator rights, and a path with letters outside ASCII in the person's own folder name. The runner is Windows Server, and its user is an administrator.
+- **What macOS and Windows ask a person,** as `START-HERE.txt` says it since the HCI Architect's reading: macOS's question whether Terminal may access a folder such as Downloads, and what follows from a no; that Windows may show `start.cmd` as "start" and may not start it; and that the file then starts when it is dragged into Command Prompt. This is what the HCI Architect knows of the two systems, and nobody has seen it here.
+- **What a person sees in the window.** The runs measured the window and not the picture, and no picture was taken. The keys were pressed on Windows and not on Linux, and nobody has chosen "Zoom To Fit" on a Mac. QA's list has both (TASKS item 258).
+- **The refusal of an older QEMU** with a real one. The host test has a stand-in. The workflow's Ubuntu job is the first with QEMU 8.2.2.
+- **The end of a start by a signal on Windows.** `package-test` ends it there with everything beneath it, and says that this is not a test of the start file.
+- **`package.yml` as a whole,** which first runs in the batch's pull request.
+
+**Review of P4.** No AI review. The coordinating session reads the diff. No person has reviewed it.
+
+**Performance cost of P4** (ADR-0018 V3): none. Nothing in an image changed.
 
 ### 239. U2: the display capability and the device object, and 242 with it: every processor stopped at every panic (ADR-0021 G1 to G3; ADR-0005 Amendment 12; owner items 446 and 450)
 
