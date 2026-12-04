@@ -1346,6 +1346,39 @@ The gates at the same tip passed at their first run: all 48 kick lines placed ev
 
 **What went wrong in the controls themselves.** In the first run the author's control boot did not judge the screen for C255-12 and C255-13, so both passed and showed nothing; C255-14 had the second panic and not the first, so nothing panicked and its boot never said what it waited for. Both are repaired, in the control's boot and not in the kernel, and the results above are the second run's. Five others (C255-5, 7, 9, 11 and 19) had failed as they must, but with other words than the author had written down; they ran again with the words corrected. The real boots of `boot-alpha` judge the screen themselves, which C255-2, 15, 17, 20 and 21 show.
 
+**The controls of TASKS item 244 (sealed memory objects; ADR-0005 K5, K6 and K9).** They ran at `73c06ace` on 2026-12-04, 03:48 to 04:04 UTC, and three of them again at 04:56 to 04:58 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power), one export for all of them. Each is `boot-test`'s `kernel boot`, 2 processors. Without a plant that export passed it (84 of 85 proofs, "speculation controls" being QEMU's known one). Each plant is an edit to an export, never to the tree; each built and passed Clippy before it was judged. A boot ends at the first line that fails, so each shows the first thing that noticed. "Answer" is the answer a holder's script got to a call, against the one it must get. K9's numbers are in brackets where a control is one of its cases.
+
+| Control | Planted | What must fail | Result |
+|---|---|---|---|
+| C244-1 | A map enters every page, and compares none (`memory_object.rs`) | The map entered none | **Failed:** "a map of its 12 pages entered none and compared none: false" |
+| C244-2 | A page is compared, and is right whatever that says (`sealed.rs`) (3) | The image whose hashes are moved by one | **Failed:** its first holder read the page's bytes (`10100a9`), where its thread must end |
+| C244-3 | The boot loader changes one byte of page 6 after it verified and hashed the image (`boot/uefi/src/main.rs`) (3) | Page 6 is named, and its reader ends | **Failed:** "code integrity: page 6 of the image with root 23abdd36261ffab4 is not what its hash says", and the holder that reads the whole image got no further |
+| C244-4 | A system call's copy enters no page (`syscall.rs`) | The messages sent from the mapping | **Failed:** "what it sent of the first 12 pages, from this mapping and from a second, is the image: false" |
+| C244-5 | An image the table does not list may be executed (`mapping.rs`) (2) | That map is refused | **Failed:** its answer was "ok" |
+| C244-5b | One page more than the table lists may be executed (`mapping.rs`) (11) | The map of the page after the run is refused | **Failed:** its answer was "ok" |
+| C244-6 | The table does not list the image (`memory_object.rs`) (2) | The program that runs a page of it | **Failed:** the map it must get was refused, `access_denied`. So the table is what allows it |
+| C244-7 | An image may be mapped to be written (`mapping.rs`) (6) | That map is refused | **Failed:** its answer was "ok" |
+| C244-7b | Ordinary memory may be mapped executable (`mapping.rs`) (4) | That map is refused | **Failed:** its answer was "ok" |
+| C244-7c | An image is mapped executable through a handle without the right (`mapping.rs`) | That map is refused | **Failed:** its answer was "ok" |
+| C244-8 | Every page is entered executable (`sealedpage.rs`) | The first page touched is not executable | **Failed:** "compared and entered alone, to be read and neither written nor executed: false" |
+| C244-9 | A page that is not in keeps `execute` when its mapping loses it (`userspace.rs`) | `execute` goes from the pages touched afterwards too | **Failed:** "it took execute away, from that page and from those it touched afterwards: false" |
+| C244-10 | A page is entered though its record went while it was compared (`userspace.rs`) | Pages unmapped while they are compared | **Failed:** "nothing was left in, and a program that came too late faulted, 0 times", where it must be 8 |
+| C244-11 | A thread that found a damaged page ends inside the call's copy, with what the call holds (`syscall.rs`). The coordinating session asked for it | The proof's memory comes back | **Failed:** "heap 64240 bytes (was 54320), 127900 free frames (was 127940)" |
+| C244-12 | `execute` is given back to a mapping that lost it: neither the kernel's rule nor the framework's holds (`mapping.rs`, `sealedpage.rs`) | That change is refused | **Failed:** its answer was "ok" |
+| C244-13 | A page is marked right before it is compared (`sealed.rs`) | Whoever touches such a page after the first | **Failed:** the kernel read a request in page 1, which an earlier program's touch had found wrong, and answered it (`invalid_args`), where the thread must end |
+| C244-14 | A page fault is served with interrupts off (`syscall.rs`) | Each comparison ran with interrupts on | **Failed:** "of the 23 comparisons that a touch had made in this boot, 15 were with interrupts off". The others were made for system calls, which have interrupts on |
+| C244-15 | A page is compared at each first touch, found right before or not (`sealed.rs`) | A second mapping compares nothing | **Failed:** "each was compared once: false" |
+| C244-16 | A call into a page that is mapped to be read is served as a read (`sealed.rs`) | Its thread ends | **Failed:** "and a call into one: false" |
+| C244-17 | A write of a page that is not in is served as a read (`sealed.rs`) | Its thread ends | **Failed:** "a write of one that was not in ended its thread: false" |
+| C244-18 | A page found wrong is compared again at each touch (`sealed.rs`) | Each was compared once, whoever touched it | **Failed:** "none was entered, and each was compared once, whoever touched it afterwards: false" |
+| C244-19 | A page that is called is taken for right and not compared (`sealed.rs`) (3) | The call into a page whose hash is another's | **Failed:** "and a call into one mapped executable: false" |
+| C244-20 | An unmap takes only the first sealed page of its round out of the tables (`userspace.rs`) | The unmap of the whole image, with one page in | **Failed:** "its unmap of all 12 pages, with that one in, left none in: false" |
+| C244-21 | A sealed mapping may be made writable: neither the kernel's rule nor the framework's holds (`memory_object.rs`, `sealedpage.rs`) (6) | That change is refused | **Failed:** "it was refused a change of the mapping to be written: false" |
+
+**Three were planted twice.** C244-12's first form left a part of the framework's rule standing, and the change was refused with another answer (`invalid_args`): the boot failed, but only because the kernel's rule was out. C244-20 and C244-21 first changed ordinary memory too, and two earlier proofs, "address spaces" and "ipc", failed before the boot came to this one.
+
+**What they do not show.** The order of two touches, an unmap and a new map at the same address is the host model's (`sealedpage.rs`), in every order; a boot has the orders it happened to have. All of them ran on QEMU's software processor.
+
 ## Alternatives
 
 | Alternative | For | Against |
