@@ -19,6 +19,12 @@
 # Cargo.lock, fetched with `--locked` by `cargo xtask fuzz` (fuzz.rs). The root Cargo.lock holds
 # the workspace's packages alone (`cargo xtask check`).
 #
+# A documents-only change runs `check` alone (owner item 430; TASKS item 229): the first job,
+# `changes`, decides, and the last, `merge-rule`, judges every job's result. That last job is the
+# one check for the branch protection on `main` to require (owner item 439). Every job is listed,
+# with when it runs, in developer-tools/xtask/src/merge_rule.rs, and `cargo xtask check` holds
+# this file to it.
+#
 # Neither kind of boot below qualifies anything (§74, rule 30): the devices and the firmware are
 # QEMU's, and the processors are whatever GitHub's fleet holds, not the declared hardware.
 name: Test x86-64
@@ -32,7 +38,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.head_ref || github.ref }}
+  # The pull request's number, not its branch's name: two pull requests may come from branches
+  # of one name.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -41,11 +49,51 @@ env:
   ORIGIN_BOOT_TEST_TIMEOUT: 600
 
 jobs:
+  # Documents or code (owner item 430)? Every job but `check` waits for the answer, and is skipped
+  # when it is "documents". What cannot be shown to be documents only is code. A push to `main` is
+  # compared with the last commit whose run passed, so a failed or replaced run's code is tested by
+  # the next one.
+  changes:
+    name: documents or code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # This job's block replaces the workflow's: `contents: read` again, and `actions: read` to
+    # look up the last run on `main` that passed. Nothing writes.
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      documents: ${{ steps.kind.outputs.documents }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge base and the files changed since it need the history.
+          fetch-depth: 0
+      - name: The last commit of main that passed
+        id: last
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci/last-passed.sh
+      - name: Documents or code?
+        id: kind
+        env:
+          EVENT: ${{ github.event_name }}
+          INTO: ${{ github.base_ref || github.ref_name }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          LAST_PASSED: ${{ steps.last.outputs.commit }}
+        run: bash .github/ci/merge-rule.sh kind
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh
+
   # CLAUDE.md §9 and §10: the toolchain's own checks and the three regression tests, on the
   # compiler this run installed. §10's wcslen test builds the loader itself. The report goes to
   # the run's summary page and not into the checkout, which the last step holds unchanged.
   toolchain:
     name: toolchain verification (verify.sh)
+    needs: changes
+    if: ${{ needs.changes.outputs.documents != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -117,7 +165,8 @@ jobs:
   # has those.
   images-on-macos:
     name: the images on a macOS host, compared with the Linux host's
-    needs: check
+    needs: [changes, check]
+    if: ${{ needs.changes.outputs.documents != 'true' }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -163,6 +212,8 @@ jobs:
   # every harness and every control once.
   kani:
     name: Kani's proofs and controls (${{ matrix.job }})
+    needs: changes
+    if: ${{ needs.changes.outputs.documents != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -199,6 +250,8 @@ jobs:
   # The control: every proof, on QEMU's software CPU, as on the development Mac.
   boot-software-cpu:
     name: boots on QEMU's software CPU
+    needs: changes
+    if: ${{ needs.changes.outputs.documents != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -232,6 +285,8 @@ jobs:
   # kvm_forgives). The job above holds those too.
   boot-real-cpu:
     name: boots on a real CPU (${{ matrix.runner }})
+    needs: changes
+    if: ${{ needs.changes.outputs.documents != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -294,6 +349,8 @@ jobs:
   # names the virtual machine.
   windows-firmware-script:
     name: the Windows firmware-table script
+    needs: changes
+    if: ${{ needs.changes.outputs.documents != 'true' }}
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
@@ -324,8 +381,8 @@ jobs:
 
   processors:
     name: processors tested on
-    needs: boot-real-cpu
-    if: ${{ !cancelled() }}
+    needs: [changes, boot-real-cpu]
+    if: ${{ !cancelled() && needs.changes.outputs.documents != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # This job's block replaces the workflow's: `contents: read` again, and `actions: read` to
@@ -368,6 +425,8 @@ jobs:
   # once, so the boot jobs keep runners.
   fuzz:
     name: fuzz ${{ matrix.target }}
+    needs: changes
+    if: ${{ needs.changes.outputs.documents != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -423,6 +482,8 @@ jobs:
   # specification bug, for the owner's errata, unless known-disagreements lists it.
   onbf-nversion:
     name: ONBF's two parsers compared (onbf-nversion --full)
+    needs: changes
+    if: ${{ needs.changes.outputs.documents != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -461,6 +522,8 @@ jobs:
   # (ruling Q9).
   coverage:
     name: coverage of the host tests
+    needs: changes
+    if: ${{ needs.changes.outputs.documents != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -497,6 +560,46 @@ jobs:
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh
 
+  # TASKS item 212 (owner item 421): cargo-deny over every lock file in the tree, by deny.toml:
+  # the licences, the sources and the bans of the crates each holds, then a planted fault for each
+  # check, which must be caught. The advisories are not checked here: a new one is nothing a pull
+  # request did, so advisories.yml checks them each day. cargo-deny is a host-only tool, built here
+  # from its pinned crate and never installed on the development Mac.
+  supply-chain:
+    name: licences, sources and bans (cargo-deny)
+    needs: changes
+    if: ${{ needs.changes.outputs.documents != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      - name: Install the pinned cargo-deny
+        run: bash .github/ci/install-cargo-deny.sh
+      - name: Check the licences, sources and bans, and that each check catches its planted fault
+        run: cargo --locked xtask deny
+      - name: The report
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f target/xtask/deny/summary.md ]; then
+            cat target/xtask/deny/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Keep what cargo-deny printed
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cargo-deny
+          path: target/xtask/deny
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh
+
   # TASKS item 162 (owner item 378; ADR-0019, row A19-A3): ACPICA's acpiexec as an oracle for the
   # AML interpreter. The job writes the oracle's blocks with origin-aml's results, downloads
   # ACPICA's release 20260930, checks it against the digest GitHub publishes for it (the
@@ -513,6 +616,8 @@ jobs:
   # runner, under target/: never committed, never uploaded.
   aml-oracle:
     name: the AML interpreter against ACPICA's acpiexec (TASKS item 162)
+    needs: changes
+    if: ${{ needs.changes.outputs.documents != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -601,5 +706,61 @@ jobs:
             esac
             echo "::endgroup::"
           done
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh
+
+  # The one check for `main`'s branch protection to require (owner item 439, part 3(c)). It passes
+  # for a documents-only change when `changes` and `check` did, and for any other only when every
+  # job did: a job that was skipped, cancelled or failed never counts as passed. `always()`, since
+  # GitHub counts a required job that was skipped as passed, and skips a job when one it needs
+  # fails. So it also runs, for a minute or two, in a run that was cancelled, and refuses it.
+  #
+  # A pull request runs this file as it has changed it. So the session that asks for a merge reads
+  # every change under .github/ and says so (docs/engineering/TASKS.md, item 229).
+  merge-rule:
+    name: merge rule
+    needs:
+      - changes
+      - toolchain
+      - check
+      - images-on-macos
+      - kani
+      - boot-software-cpu
+      - boot-real-cpu
+      - windows-firmware-script
+      - processors
+      - fuzz
+      - onbf-nversion
+      - coverage
+      - supply-chain
+      - aml-oracle
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # This job's block replaces the workflow's: `contents: read` again, and `actions: read` to
+    # look up the last run on `main` that passed. Nothing writes.
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge base and the files changed since it need the history.
+          fetch-depth: 0
+      - name: The last commit of main that passed
+        id: last
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci/last-passed.sh
+      - name: Every job's result, judged
+        env:
+          EVENT: ${{ github.event_name }}
+          INTO: ${{ github.base_ref || github.ref_name }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          LAST_PASSED: ${{ steps.last.outputs.commit }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: bash .github/ci/merge-rule.sh verdict
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh

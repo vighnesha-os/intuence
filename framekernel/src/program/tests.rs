@@ -49,6 +49,7 @@ static CORE: CoreImage = CoreImage {
         port_wait: 0,
         port_cancel: 0,
         clock_read: 0,
+        display_info: 0,
     },
     release: RELEASE_FINGERPRINT,
 };

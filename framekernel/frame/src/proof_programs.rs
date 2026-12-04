@@ -30,7 +30,10 @@ global_asm!(
     // the address of a handle to load, all 64 bits of it (ADR-0005 Amendment 6, E1), so a
     // handle a call wrote can be used by a later call. After a real call its status is
     // reported, in order. The pseudo-steps: -1 ends the script, -2 copies a u32, -3 reports
-    // a u32, -4 faults, -5 copies a u64 (a handle).
+    // a u32, -4 faults, -5 copies a u64 (a handle). For the display proof: -10 reports what the a1
+    // u32s from a0 hold between them (their OR), -11 writes the u32 a2 to each of the a1 u32s from
+    // a0, -12 does that again and again, counting each time in the u64 at a3, and never ends, and
+    // -13 jumps to a0. (-6 to -8 are the carried Rust interpreter's own.)
     .globl ipc_script_start
     .globl ipc_script_end
     .globl ipc_launched_start
@@ -93,6 +96,14 @@ ipc_script_start:
     je .Lscript_fault
     cmp rax, -5
     je .Lscript_mov64
+    cmp rax, -10
+    je .Lscript_or32
+    cmp rax, -11
+    je .Lscript_fill32
+    cmp rax, -12
+    je .Lscript_draw
+    cmp rax, -13
+    je .Lscript_jump
     // -1: the end of the script.
     xor edi, edi
 .Lscript_exit:
@@ -117,6 +128,34 @@ ipc_script_start:
     mov eax, {DEBUG_REPORT}
     syscall
     jmp .Lscript_step
+.Lscript_or32:
+    mov rsi, qword ptr [rbx + 16]
+    mov rcx, qword ptr [rbx + 24]
+    xor edi, edi
+.Lscript_or32_next:
+    or edi, dword ptr [rsi]
+    add rsi, 4
+    dec rcx
+    jnz .Lscript_or32_next
+    mov eax, {DEBUG_REPORT}
+    syscall
+    jmp .Lscript_step
+.Lscript_fill32:
+    mov rdi, qword ptr [rbx + 16]
+    mov rcx, qword ptr [rbx + 24]
+    mov eax, dword ptr [rbx + 32]
+    rep stosd
+    jmp .Lscript_step
+.Lscript_draw:
+    mov rdi, qword ptr [rbx + 16]
+    mov rcx, qword ptr [rbx + 24]
+    mov eax, dword ptr [rbx + 32]
+    rep stosd
+    mov rsi, qword ptr [rbx + 40]
+    inc qword ptr [rsi]
+    jmp .Lscript_draw
+.Lscript_jump:
+    jmp qword ptr [rbx + 16]
 .Lscript_fault:
     ud2
 ipc_script_end:

@@ -10,7 +10,6 @@
 
 use core::fmt::Write;
 use core::panic::PanicInfo;
-use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::bootproof::{Proof, Tally};
 use origin_boot_info::{BootInfo, SEGMENT_EXECUTE, SEGMENT_WRITE};
@@ -27,9 +26,6 @@ use crate::{
 
 /// I/O port base of COM1 on PC-compatible platforms.
 pub(crate) const COM1_BASE: u16 = 0x3F8;
-
-/// Set by the first panic. A panic while reporting a panic only halts.
-static PANICKING: AtomicBool = AtomicBool::new(false);
 
 /// The kernel's Rust entry: `_start` jumps here with RBP zero, the stack aligned, and the
 /// loader's boot-info pointer as the [`Entry`] in RDI.
@@ -202,6 +198,8 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
             let _ = write!(com1, " AVX state in XCR0 ({xcr0:#x})");
         }
         let _ = writeln!(com1, ": CPU baseline failed");
+        #[cfg(origin_alpha)]
+        crate::alpha::reveal();
         halt();
     }
     proofs.record(Proof::Backtrace, prove_backtrace(&mut com1, &info));
@@ -209,6 +207,8 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     // M2, second step: the physical frame allocator over the boot-info regions, with a
     // pool of frames for page tables beside its bitmap.
     if !early.init_memory(&mut com1) {
+        #[cfg(origin_alpha)]
+        crate::alpha::reveal();
         halt();
     }
 
@@ -256,6 +256,8 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
                 com1,
                 "origin-kernel: supervisor protection from user pages is not in force: user isolation failed"
             );
+            #[cfg(origin_alpha)]
+            crate::alpha::reveal();
             halt();
         }
     }
@@ -457,8 +459,31 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         // a thread on the last one overflows its stack. It never returns.
         #[cfg(origin_stack_overflow)]
         crate::stack_overflow::run(&mut com1, &online, tsc_hz);
+        // TASKS items 239 and 242, the panic-boot build only: programs and threads that go on without
+        // pause, and this processor panics.
+        #[cfg(origin_panic_boot)]
+        crate::panic_boot::run(&mut com1, &online, tsc_hz);
         // ADR-0017 Z3, after the proofs above have run several processes in ring 3.
         proofs.record(Proof::Ibpb, prove_ibpb(flow, &mut com1, online.cpus()));
+        // The example programs of `sdk/examples/` (TASKS item 256), as a developer reads them.
+        // Like every launch they need randomness, for the places the programs go to; without it
+        // they are left out, as the launches in `sched::prove` are (ADR-0016 R8).
+        if random {
+            let bsp = cpu::this_cpu(flow.here()).index();
+            proofs.record(
+                Proof::IsolationExample,
+                crate::examples_proof::prove_isolation(&mut com1, online.cpus(), bsp, tsc_hz),
+            );
+            proofs.record(
+                Proof::MessagesExample,
+                crate::examples_proof::prove_messages(&mut com1, online.cpus(), bsp, tsc_hz),
+            );
+        } else {
+            let _ = writeln!(
+                com1,
+                "origin-kernel: examples: randomness is withheld, so the two example programs did not run"
+            );
+        }
         // ADR-0020 S9 and S17 (TASKS item 106): what the hardware reports of capacity and heat, and
         // the thermal round, once every processor's scheduler runs and takes interrupts.
         proofs.record(
@@ -492,9 +517,12 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
                 storage::init(flow, &mut com1, online.cpus(), tsc_hz),
             );
             // M10: bring up the virtio-net NIC; an interrupt-driven receive thread takes the
-            // OS onto the network (CLAUDE.md §31, §54). The one proof not in the verdict yet
-            // (ADR-0013): `virtionet` returns nothing, and it prints each failure itself.
-            virtionet::prove(flow, &mut com1, online.cpus(), tsc_hz);
+            // OS onto the network (CLAUDE.md §31, §54). A machine with no card it knows has
+            // nothing to test, which is no failure (ADR-0013 Amendment 4).
+            let network = virtionet::prove(flow, &mut com1, online.cpus(), tsc_hz);
+            #[cfg(origin_alpha)]
+            crate::alpha::network(network);
+            proofs.record(Proof::NetworkCard, network.passed());
             // The IOMMU's own proofs, through the bound NVMe controller: translated DMA, a
             // blocked and recorded DMA, remapped and blocked interrupts.
             let devices = storage::prove_iommu(flow, &mut com1, online.cpus(), tsc_hz);
@@ -543,6 +571,10 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
 
     // The operator's summary: everything above scrolls past on a real machine's screen.
     let _ = proofs.write_verdict(&mut com1);
+    // TASKS item 240, the alpha's build only: the picture a program draws, for a person to see. It
+    // changes nothing of the verdict. The last page says what became of it (TASKS item 255).
+    #[cfg(origin_alpha)]
+    crate::alpha::finished(proofs, crate::frame_proof::show(flow, &mut com1, proofs));
     let _ = report::write_halt(&mut com1);
     halt()
 }
@@ -556,7 +588,11 @@ fn record_or_stop(com1: &mut Console, proofs: &mut Tally, proof: Proof, passed: 
 /// Halts if a recorded failure means the kernel must stop (ADR-0013 R1), having said which.
 fn stop_if_refused(com1: &mut Console, proofs: Tally) {
     if proofs.must_stop() {
+        #[cfg(origin_alpha)]
+        crate::alpha::stop_the_others(com1);
         let _ = proofs.write_refusal(com1);
+        #[cfg(origin_alpha)]
+        crate::alpha::reveal();
         halt();
     }
 }
@@ -2317,25 +2353,36 @@ fn prove_nmi_ist(
 
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
-    if !PANICKING.swap(true, Ordering::AcqRel) {
-        // The urgent console never waits long for its lock, so a panic inside the console
-        // still reports; before `console::init` it programs COM1 itself.
-        let mut out = console::Console::urgent();
-        let _ = report::write_panic(&mut out, info);
-        let mut frames = [0u64; 16];
-        let n = cpu::capture_backtrace(&mut frames);
-        // As image offsets, which are what a symbol table needs; the base is never printed, in
-        // any mode (ADR-0004 Amendment 2, A6.2).
-        let _ = write!(out, "origin-kernel: backtrace:");
-        for (i, &addr) in frames.iter().take(n).enumerate() {
-            let _ = write!(
-                out,
-                "{} {}",
-                if i == 0 { "" } else { "," },
-                crate::phys::told(addr)
-            );
-        }
-        let _ = writeln!(out);
+    // Nothing else runs on this processor from here to the halt, and nothing on any other: what is
+    // printed below is the last thing said, whole, and what it is about stays as it was.
+    cpu::without_interrupts(|| {
+        // A panic inside this report comes here again, says that, and halts.
+        crate::last_report::begin();
+        report_panic(info);
+        #[cfg(origin_alpha)]
+        crate::alpha::reveal();
+        halt()
+    })
+}
+
+/// The panic's report, with interrupts off.
+fn report_panic(info: &PanicInfo) {
+    // The urgent console never waits long for its lock, so a panic inside the console still
+    // reports; before `console::init` it programs COM1 itself.
+    let mut out = console::Console::urgent();
+    let _ = report::write_panic(&mut out, info);
+    let mut frames = [0u64; 16];
+    let n = cpu::capture_backtrace(&mut frames);
+    // As image offsets, which are what a symbol table needs; the base is never printed, in any mode
+    // (ADR-0004 Amendment 2, A6.2).
+    let _ = write!(out, "origin-kernel: backtrace:");
+    for (i, &addr) in frames.iter().take(n).enumerate() {
+        let _ = write!(
+            out,
+            "{} {}",
+            if i == 0 { "" } else { "," },
+            crate::phys::told(addr)
+        );
     }
-    halt()
+    let _ = writeln!(out);
 }

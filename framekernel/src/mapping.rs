@@ -84,6 +84,51 @@ impl Allow {
     }
 }
 
+/// What kind of memory an object stands for, which decides what a handle to it needs and what may
+/// be mapped of it (ADR-0005 C7 and Amendment 12; the coordinating session's ruling Q2 on TASKS
+/// item 239).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Frames from the allocator (C7).
+    Frames,
+    /// The display's own memory, lent to one process (ADR-0021 G1). Its handle has `map` and no
+    /// other right, and `map` gives the one mapping there is: the whole of it, read and write,
+    /// in its holder's own space.
+    Display,
+}
+
+impl Kind {
+    /// The rights a handle to it needs for a mapping that allows `allow`.
+    pub const fn needs(self, allow: Allow) -> u32 {
+        match self {
+            Self::Frames => allow.needs(),
+            Self::Display => origin_abi::rights::MAP,
+        }
+    }
+
+    /// Whether a mapping that allows `allow`, of `pages` pages from `first`, is one this kind of
+    /// object of `object_pages` pages has at all.
+    const fn offers(self, allow: Allow, first: u64, pages: u64, object_pages: u64) -> bool {
+        match self {
+            Self::Frames => true,
+            Self::Display => {
+                matches!(allow, Allow::ReadWrite) && first == 0 && pages == object_pages
+            }
+        }
+    }
+
+    /// Whether it may be mapped into a process other than the caller, through a handle to that
+    /// process.
+    pub const fn maps_into_others(self) -> bool {
+        matches!(self, Self::Frames)
+    }
+
+    /// Whether what a mapping of it allows may be reduced afterwards.
+    pub const fn can_protect(self) -> bool {
+        matches!(self, Self::Frames)
+    }
+}
+
 /// `bytes` as whole pages, or `InvalidArgs` if it is not a multiple of a page.
 pub const fn whole_pages(bytes: u64) -> Result<u64, Error> {
     if !bytes.is_multiple_of(PAGE) {
@@ -165,16 +210,17 @@ pub struct Asked {
     pub place: Place,
 }
 
-/// Checks `request` against an object of `object_pages` pages held with the rights `held`, in
-/// this order: what it allows, the handle's rights for that, the range in the object, then the
-/// placement.
+/// Checks `request` against an object of `kind` and `object_pages` pages held with the rights
+/// `held`, in this order: what it allows, the handle's rights for that, the range in the object
+/// and whether the kind offers it, then the placement.
 ///
 /// The pages it returns are inside the object, and a fixed address's run inside the user half,
 /// on a wrongly guessed path too (ADR-0017 Z9): everything the map then looks up by them
 /// (the object's frames, the page tables, a random place) takes them from here.
-pub fn check(request: &Request, object_pages: u64, held: u32) -> Result<Asked, Error> {
+pub fn check(kind: Kind, request: &Request, object_pages: u64, held: u32) -> Result<Asked, Error> {
     let allow = Allow::from_bits(request.access)?;
-    if held & allow.needs() != allow.needs() {
+    let needs = kind.needs(allow);
+    if held & needs != needs {
         return Err(Error::AccessDenied);
     }
     let first = whole_pages(request.offset)?;
@@ -191,6 +237,9 @@ pub fn check(request: &Request, object_pages: u64, held: u32) -> Result<Asked, E
     // too; the check above has refused whatever these would.
     let pages = at_most(pages, object_pages).ok_or(Error::InvalidArgs)?;
     let first = at_most(first, object_pages - pages).ok_or(Error::InvalidArgs)?;
+    if !kind.offers(allow, first, pages, object_pages) {
+        return Err(Error::InvalidArgs);
+    }
     let (pages, place) = match request.flags {
         0 if request.address == 0 => (pages, Place::Anywhere),
         // So is a fixed address, which picks the page-table entries the pages go into.
@@ -267,6 +316,9 @@ pub enum Refused {
     Tables,
     /// No free frame for a page table, or no kernel memory for the space's records.
     Memory,
+    /// The display was taken back from this process ([`Kind::Display`]; ADR-0021 G1 (b)): the
+    /// handle maps nothing any more.
+    Withheld,
     /// Anything else: addresses the space cannot map, or a frame that would be writable and
     /// executable. `check` and this version's mappings rule both out.
     Other,
@@ -281,6 +333,7 @@ impl Refused {
             Self::Mapped => None,
             Self::Tables => Some(Error::Limit),
             Self::Memory => Some(Error::NoMemory),
+            Self::Withheld => Some(Error::AccessDenied),
             Self::Other => Some(Error::InvalidArgs),
         }
     }
@@ -521,6 +574,30 @@ impl<T> Mappings<T> {
         Some(self.records.swap_remove(at).object)
     }
 
+    /// Whether a mapping, made or being made, is of an object `wanted` picks.
+    pub fn any(&self, wanted: impl Fn(&T) -> bool) -> bool {
+        self.records.iter().any(|r| wanted(&r.object))
+    }
+
+    /// The object of the mapping at `base`.
+    pub fn object(&self, base: u64) -> Option<&T> {
+        self.records
+            .iter()
+            .find(|r| r.base == base)
+            .map(|r| &r.object)
+    }
+
+    /// The mapping whose object `wanted` picks, for one that takes the object away from the process
+    /// whatever the process is doing with it: its first address, and whether it was taken for the
+    /// change, as [`begin`](Self::begin) takes it. If it was not, another call is making or changing
+    /// it at this moment, its record is that call's to remove, and the place may be another mapping's
+    /// as soon as it has.
+    pub fn seize(&mut self, wanted: impl Fn(&T) -> bool) -> Option<(u64, bool)> {
+        let r = self.records.iter_mut().find(|r| wanted(&r.object))?;
+        let taken = !core::mem::replace(&mut r.busy, true);
+        Some((r.base, taken))
+    }
+
     /// What the mapping at `base` allows, and whether it is changing.
     pub fn get(&self, base: u64) -> Option<(u64, Allow, bool)> {
         self.records
@@ -590,7 +667,12 @@ mod tests {
     #[test]
     fn a_valid_request_names_its_pages_and_its_place() {
         assert_eq!(
-            check(&request(RW, 0, PAGE, 2 * PAGE, 0), 4, ALL_RIGHTS),
+            check(
+                Kind::Frames,
+                &request(RW, 0, PAGE, 2 * PAGE, 0),
+                4,
+                ALL_RIGHTS
+            ),
             Ok(Asked {
                 allow: Allow::ReadWrite,
                 first: 1,
@@ -601,6 +683,7 @@ mod tests {
         let at = 0x0000_3000_0000_0000;
         assert_eq!(
             check(
+                Kind::Frames,
                 &request(map_access::READ, map_flags::FIXED, 0, 4 * PAGE, at),
                 4,
                 ALL_RIGHTS
@@ -658,7 +741,11 @@ mod tests {
             (request(RW, 1 << 1, 0, PAGE, 0), Error::InvalidArgs),
         ];
         for (asked, why) in cases {
-            assert_eq!(check(&asked, 4, ALL_RIGHTS), Err(why), "{asked:?}");
+            assert_eq!(
+                check(Kind::Frames, &asked, 4, ALL_RIGHTS),
+                Err(why),
+                "{asked:?}"
+            );
         }
     }
 
@@ -666,13 +753,24 @@ mod tests {
     fn a_mapping_needs_the_rights_it_gives() {
         let read = request(map_access::READ, 0, 0, PAGE, 0);
         let write = request(RW, 0, 0, PAGE, 0);
-        assert!(check(&read, 1, rights::READ | rights::MAP).is_ok());
-        assert_eq!(check(&read, 1, rights::MAP), Err(Error::AccessDenied));
+        assert!(check(Kind::Frames, &read, 1, rights::READ | rights::MAP).is_ok());
         assert_eq!(
-            check(&write, 1, rights::READ | rights::MAP),
+            check(Kind::Frames, &read, 1, rights::MAP),
             Err(Error::AccessDenied)
         );
-        assert!(check(&write, 1, rights::READ | rights::WRITE | rights::MAP).is_ok());
+        assert_eq!(
+            check(Kind::Frames, &write, 1, rights::READ | rights::MAP),
+            Err(Error::AccessDenied)
+        );
+        assert!(
+            check(
+                Kind::Frames,
+                &write,
+                1,
+                rights::READ | rights::WRITE | rights::MAP
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -714,13 +812,14 @@ mod tests {
     fn a_request_keeps_its_pages_and_its_fixed_address_through_the_clamps() {
         // Every page of the object, its last page alone, and its last page at the last page of
         // the user half: the largest values each clamp lets through.
-        let whole = check(&request(RW, 0, 0, 8 * PAGE, 0), 8, ALL_RIGHTS).unwrap();
+        let whole = check(Kind::Frames, &request(RW, 0, 0, 8 * PAGE, 0), 8, ALL_RIGHTS).unwrap();
         assert_eq!(
             (whole.first, whole.pages, whole.place),
             (0, 8, Place::Anywhere)
         );
         let last = USER_END - PAGE;
         let fixed = check(
+            Kind::Frames,
             &request(RW, map_flags::FIXED, 7 * PAGE, PAGE, last),
             8,
             ALL_RIGHTS,
@@ -734,6 +833,7 @@ mod tests {
         // One page more than the user half has above the address is refused, as before.
         assert_eq!(
             check(
+                Kind::Frames,
                 &request(RW, map_flags::FIXED, 6 * PAGE, 2 * PAGE, last),
                 8,
                 ALL_RIGHTS
@@ -757,11 +857,24 @@ mod tests {
 
     #[test]
     fn a_request_maps_its_own_pages_of_the_object() {
-        let later = check(&request(RW, 0, 3 * PAGE, 2 * PAGE, 0), 8, ALL_RIGHTS).expect("valid");
+        let later = check(
+            Kind::Frames,
+            &request(RW, 0, 3 * PAGE, 2 * PAGE, 0),
+            8,
+            ALL_RIGHTS,
+        )
+        .expect("valid");
         assert_eq!(frames(&later), Some(3..5));
-        let whole = check(&request(RW, 0, 0, 8 * PAGE, 0), 8, ALL_RIGHTS).expect("valid");
+        let whole =
+            check(Kind::Frames, &request(RW, 0, 0, 8 * PAGE, 0), 8, ALL_RIGHTS).expect("valid");
         assert_eq!(frames(&whole), Some(0..8));
-        let last = check(&request(RW, 0, 7 * PAGE, PAGE, 0), 8, ALL_RIGHTS).expect("valid");
+        let last = check(
+            Kind::Frames,
+            &request(RW, 0, 7 * PAGE, PAGE, 0),
+            8,
+            ALL_RIGHTS,
+        )
+        .expect("valid");
         assert_eq!(frames(&last), Some(7..8));
         let uncountable = Asked {
             allow: Allow::Read,
@@ -785,6 +898,11 @@ mod tests {
             "a want of memory"
         );
         assert_eq!(Refused::Other.status(), Some(Error::InvalidArgs));
+        assert_eq!(
+            Refused::Withheld.status(),
+            Some(Error::AccessDenied),
+            "the display was taken back: no other place would do"
+        );
         assert_eq!(
             Refused::Mapped.status(),
             None,
@@ -1038,6 +1156,37 @@ mod tests {
         );
     }
 
+    /// Whoever takes an object away finds its mapping whatever state it is in, and is told whose the
+    /// record is to remove.
+    #[test]
+    fn a_seized_mapping_is_the_taker_s_unless_another_call_has_it() {
+        let mut m: Mappings<u32> = Mappings::new(3);
+        let a = 0x0000_2000_0000_0000;
+        let b = a + 16 * PAGE;
+        assert_eq!(m.reserve(a, 2, Allow::ReadWrite, 1), Ok(()));
+        m.made(a);
+        assert_eq!(m.reserve(b, 3, Allow::ReadWrite, 2), Ok(()));
+        assert!(m.any(|&o| o == 2) && !m.any(|&o| o == 9));
+        assert_eq!((m.object(a), m.object(b)), (Some(&1), Some(&2)));
+        assert_eq!(m.object(a + PAGE), None, "by its first address alone");
+
+        // Being made, and then being changed: the record is the other call's.
+        assert_eq!(m.seize(|&o| o == 2), Some((b, false)));
+        assert_eq!(m.get(b), Some((3, Allow::ReadWrite, true)), "as it was");
+        m.made(b);
+        assert_eq!(m.begin(b, 3), Ok(Allow::ReadWrite));
+        assert_eq!(m.seize(|&o| o == 2), Some((b, false)));
+        m.end(b, Allow::ReadWrite);
+
+        // Nobody's: the taker has it, and no other call can change it or take it too.
+        assert_eq!(m.seize(|&o| o == 2), Some((b, true)));
+        assert_eq!(m.begin(b, 3), Err(Error::ShouldWait));
+        assert_eq!(m.seize(|&o| o == 2), Some((b, false)));
+        assert_eq!(m.remove(b), Some(2));
+        assert_eq!(m.seize(|&o| o == 2), None);
+        assert_eq!(m.get(a), Some((2, Allow::ReadWrite, false)), "untouched");
+    }
+
     #[test]
     fn a_mapping_another_call_is_changing_says_wait() {
         let mut m: Mappings<u32> = Mappings::new(2);
@@ -1153,6 +1302,75 @@ mod tests {
             place_at_random(0, || Some(slots), |_| Ok(true)),
             Err(Error::InvalidArgs)
         );
+    }
+
+    /// The display's handle has `map` alone, and that gives its one mapping: all of it, read and
+    /// write (ADR-0021 G1 (c); ADR-0005 Amendment 12). Nothing else of it is offered, whatever the
+    /// handle had.
+    #[test]
+    fn the_display_is_mapped_whole_read_write_by_map_alone() {
+        const PAGES: u64 = 1000;
+        let whole = Request {
+            access: map_access::READ | map_access::WRITE,
+            flags: 0,
+            offset: 0,
+            length: PAGES * PAGE,
+            address: 0,
+        };
+        let asked = check(Kind::Display, &whole, PAGES, rights::MAP).unwrap();
+        assert_eq!(
+            (asked.allow, asked.first, asked.pages),
+            (Allow::ReadWrite, 0, PAGES)
+        );
+        // The same handle on ordinary memory maps nothing: the rule is the display's alone.
+        assert_eq!(
+            check(Kind::Frames, &whole, PAGES, rights::MAP),
+            Err(Error::AccessDenied)
+        );
+        // Without `map` nothing, though every other right is there.
+        assert_eq!(
+            check(Kind::Display, &whole, PAGES, rights::ALL & !rights::MAP),
+            Err(Error::AccessDenied)
+        );
+        let with = |change: &dyn Fn(&mut Request)| {
+            let mut request = whole;
+            change(&mut request);
+            check(Kind::Display, &request, PAGES, rights::ALL)
+        };
+        // Read only, a part from the start, a part at the end, and one page more than there is.
+        assert_eq!(
+            with(&|r| r.access = map_access::READ),
+            Err(Error::InvalidArgs)
+        );
+        assert_eq!(with(&|r| r.length -= PAGE), Err(Error::InvalidArgs));
+        assert_eq!(
+            with(&|r| {
+                r.offset = PAGE;
+                r.length -= PAGE;
+            }),
+            Err(Error::InvalidArgs)
+        );
+        assert_eq!(with(&|r| r.length += PAGE), Err(Error::InvalidArgs));
+        // Never executable.
+        assert_eq!(
+            with(&|r| r.access = map_access::READ | map_access::EXECUTE),
+            Err(Error::AccessDenied)
+        );
+        // At an address of its holder's choosing, as any mapping.
+        assert!(
+            with(&|r| {
+                r.flags = map_flags::FIXED;
+                r.address = 0x4000_0000;
+            })
+            .is_ok()
+        );
+    }
+
+    /// Only ordinary memory is mapped into another process, or reduced afterwards.
+    #[test]
+    fn the_display_stays_in_its_holder_s_space_as_it_was_mapped() {
+        assert!(Kind::Frames.maps_into_others() && Kind::Frames.can_protect());
+        assert!(!Kind::Display.maps_into_others() && !Kind::Display.can_protect());
     }
 }
 

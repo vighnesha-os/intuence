@@ -62,7 +62,7 @@ The release version is written only in `origin-version.toml`; every module reads
 | [`firmware/acpi/`](firmware/acpi) | ACPI tables and the AML interpreter |
 | [`security/`](security) | Cryptography and the random-number generator |
 | [`runtime/`](runtime) | The native binary format (ONBF), the ring-3 runtime and `origin.core`, and the release version |
-| [`sdk/`](sdk) | Interface definitions in the Origin interface language, and the SDK's first library |
+| [`sdk/`](sdk) | Interface definitions in the Origin interface language, the SDK's first library, and [two example programs](sdk/examples) |
 | [`services/`](services) | The first system service |
 | [`developer-tools/`](developer-tools) | `xtask` (the build tool), the ONBF packer and signer, the interface compiler, and the toolchain verification |
 | [`tests/`](tests) | Toolchain regression tests, the programs the kernel carries for its boot checks, and a test-only UEFI program for the emulated machines |

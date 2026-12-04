@@ -94,6 +94,8 @@ const MAPPED: u64 = DATA + 0x8C0;
 const REQ_FIXED_BELOW: u64 = DATA + 0xA00;
 const PACKET: u64 = DATA + 0x900;
 const CLOCK: u64 = DATA + 0x980;
+/// What `display_info` would write.
+const INFO: u64 = DATA + 0x9C0;
 
 /// RFLAGS bits (Intel SDM Volume 1, the EFLAGS register; AMD APM Volume 1, rFLAGS): carry,
 /// parity, auxiliary carry, zero, sign, interrupt enable, direction, overflow.
@@ -226,6 +228,7 @@ pub(super) fn start(
     let given = Given {
         bootstrap: None,
         directory: None,
+        display: None,
         args: &args,
         env: &[],
     };
@@ -306,7 +309,9 @@ fn every_call_limits() -> Limits {
 }
 
 /// A script that makes every call of `origin.kernel` once or more, each with arguments that
-/// must succeed. `thread_exit` is the script's end, and `debug_report` carries every status.
+/// must succeed, but for `display_info`: only the display proof's programs have a handle to the
+/// display, so here it is asked of a memory object and answers `wrong_type`. `thread_exit` is the
+/// script's end, and `debug_report` carries every status.
 fn every_call() -> Vec<Step> {
     let sig = u64::from(signals::SIGNALED);
     let (event, object, port) = (h(3), h(4), h(5));
@@ -376,12 +381,20 @@ fn every_call() -> Vec<Step> {
             OK
         ),
         step("clock_read", sys::CLOCK_READ, &[Imm(CLOCK)], OK),
+        step(
+            "display_info",
+            sys::DISPLAY_INFO,
+            &[object, Imm(INFO)],
+            Error::WrongType.raw()
+        ),
     ]
 }
 
 /// Writes the two requests [`every_call`] and the image clause use: one page of object, and a
-/// read-write map of all of it wherever the kernel chooses.
+/// read-write map of all of it wherever the kernel chooses; and the size of what `display_info`
+/// writes.
 fn write_requests(image: &Image) -> Option<()> {
+    image.write(INFO, &origin_abi::display_info::SIZE.to_le_bytes())?;
     image.write(REQ_OBJECT, &object_request(16, PAGE))?;
     image.write(
         REQ_MAP,
@@ -1047,6 +1060,7 @@ pub(crate) fn prove_entry_flags(
         let given = Given {
             bootstrap: None,
             directory: None,
+            display: None,
             args: &[b"flags"],
             env: &[],
         };

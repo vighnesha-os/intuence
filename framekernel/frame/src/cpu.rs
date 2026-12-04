@@ -1447,10 +1447,12 @@ extern "sysv64" fn dispatch(frame: &mut ExceptionFrame) -> u64 {
         unsafe { wrmsr(X2APIC_EOI, 0) };
         return here;
     }
-    // NMI: counted and resumed (no NMI source is used yet besides the boot proof).
+    // NMI: counted and resumed, unless another processor is stopping this one for good
+    // (`crate::stop`): the only NMIs the kernel sends are that stop's and the boot proof's.
     if frame.vector == 2 {
         NMI_FRAME.store(here, Ordering::SeqCst);
         NMIS.fetch_add(1, Ordering::SeqCst);
+        crate::stop::taken(here);
         return here;
     }
     // Scheduler requests from kernel threads (`sched::yield_now`, `sleep`, `exit`).

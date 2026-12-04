@@ -44,6 +44,7 @@ use crate::handles::Need;
 use crate::usercopy::UserAccess;
 use core::sync::atomic::{AtomicU64, Ordering};
 use origin_abi::{Error, Handle};
+use origin_frame::display::PixelOrder;
 use origin_frame::nospec;
 use origin_frame::once::SetOnce;
 use origin_frame::sync::ports::{Kind, Packet};
@@ -374,6 +375,14 @@ impl server::Calls for UserContext {
         // The clock never steps back (ADR-0012), so neither does what a program reads (F10).
         copy_out(self, nanos.addr(), &time::monotonic_nanos().to_le_bytes())
             .map_err(declared(server::ClockReadError::Fault))
+    }
+
+    fn display_info(
+        &self,
+        display: rt::HandleArg,
+        info: rt::UserRef<oidl::DisplayInfo>,
+    ) -> Result<(), server::DisplayInfoError> {
+        display_info(self, display, info).map_err(declared(server::DisplayInfoError::InvalidArgs))
     }
 }
 
@@ -706,6 +715,44 @@ fn memory_map(
     // written only by a call that succeeds (OIDL `@also_on`).
     let tell = |at: u64| copy_out(p, address.addr(), &at.to_le_bytes());
     memory_object::map(&p.process, &target, &object, held, &request, &tell).map(|_| ())
+}
+
+/// `display_info` (ADR-0021 G3): the out pointer is checked before the handle is looked up, as
+/// everywhere. What it says was fixed when the boot processor found the display, so it is the same
+/// for every holder and at any time.
+fn display_info(
+    p: &UserContext,
+    display: rt::HandleArg,
+    info: rt::UserRef<oidl::DisplayInfo>,
+) -> Result<(), Error> {
+    let size = read_u32(p, info.addr())?;
+    if !oidl::DisplayInfo::accepts_result_size(size) {
+        return Err(Error::InvalidArgs);
+    }
+    // The fields the caller knows, and never its own `size`, as `channel_read` does.
+    let limit = oidl::DisplayInfo::writable(size);
+    let first = oidl::DisplayInfo::WIDTH_AT;
+    let to = info.addr().checked_add(first as u64).ok_or(Error::Fault)?;
+    checked(p, to, u64::from(limit) - first as u64, UserAccess::Write)?;
+    let (object, _) = memory_object::object_of(&p.process, display.value(), need(display))?;
+    let memory = object.display_memory().ok_or(Error::WrongType)?;
+    let reported = oidl::DisplayInfo {
+        width: Some(memory.width()),
+        height: Some(memory.height()),
+        stride: Some(memory.stride()),
+        format: Some(match memory.order() {
+            PixelOrder::Bgrx => oidl::PixelFormat::Bgrx,
+            PixelOrder::Rgbx => oidl::PixelFormat::Rgbx,
+        }),
+        length: Some(memory.bytes()),
+    };
+    let mut fields = [0; oidl::DisplayInfo::SIZE as usize];
+    reported
+        .encode_fields(&mut fields, limit)
+        .map_err(|_| Error::Fault)?;
+    // `limit` comes from the `size` the caller wrote: it stays within `fields`.
+    let end = nospec::length(limit as usize, fields.len()).ok_or(Error::Fault)?;
+    copy_out(p, to, fields.get(first..end).ok_or(Error::Fault)?)
 }
 
 /// A call that makes one object and returns a handle to it with `rights` (ADR-0005 Amendment 7,

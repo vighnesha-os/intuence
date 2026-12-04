@@ -43,10 +43,11 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::process_tree::Running;
 use crate::{Result, collect_files, repo_root, scratch, target_dir};
 
 /// The Kani release the proofs are checked with, read on 2026-11-26 (owner item 358).
@@ -740,10 +741,41 @@ const CONTROLS: &[Control] = &[
     Control {
         name: "map-rights-loosened",
         file: MAPPING,
-        from: "    if held & allow.needs() != allow.needs() {\n",
-        to: "    if held & allow.needs() == 0 {\n",
+        from: "    if held & needs != needs {\n",
+        to: "    if held & needs == 0 {\n",
         harnesses: &["mapping::proofs::check_every_request"],
         expect: &["check is exactly what C6 to C8 and D2 allow, in the module's order"],
+    },
+    // TASKS item 239 (ADR-0005 Amendment 12): what the display's kind asks and has.
+    Control {
+        name: "display-mapped-with-read-and-write",
+        file: MAPPING,
+        from: "            Self::Display => origin_abi::rights::MAP,\n",
+        to: "            Self::Display => origin_abi::rights::MAP | allow.needs(),\n",
+        harnesses: &["mapping::proofs::check_every_request_on_the_display"],
+        expect: &[
+            "check on the display is exactly what Amendment 12 allows, in the module's order",
+        ],
+    },
+    Control {
+        name: "display-mapped-in-part",
+        file: MAPPING,
+        from: "                matches!(allow, Allow::ReadWrite) && first == 0 && pages == object_pages\n",
+        to: "                matches!(allow, Allow::ReadWrite) && first == 0 && pages <= object_pages\n",
+        harnesses: &["mapping::proofs::check_every_request_on_the_display"],
+        expect: &[
+            "check on the display is exactly what Amendment 12 allows, in the module's order",
+        ],
+    },
+    Control {
+        name: "display-mapped-read-only",
+        file: MAPPING,
+        from: "                matches!(allow, Allow::ReadWrite) && first == 0 && pages == object_pages\n",
+        to: "                matches!(allow, Allow::Read | Allow::ReadWrite) && first == 0 && pages == object_pages\n",
+        harnesses: &["mapping::proofs::check_every_request_on_the_display"],
+        expect: &[
+            "check on the display is exactly what Amendment 12 allows, in the module's order",
+        ],
     },
     Control {
         name: "within-loosened",
@@ -1753,27 +1785,43 @@ fn cargo_kani(
         extra.iter().map(|a| format!(" {a}")).collect::<String>()
     );
     println!("xtask: kani: $ {shown}");
-    let mut child = command
+    run_reading(&mut command, &shown, log)
+}
+
+/// Runs `command`, shown as `shown`: its output as read, then its errors, written to `log` and
+/// returned. Its exit status says nothing here, since a control must fail. If the output cannot
+/// be read, the command and everything beneath it are stopped before the error is returned; so
+/// they are on any other return before the wait, and on a panic (TASKS item 220).
+fn run_reading(command: &mut Command, shown: &str, log: &Path) -> Result<String> {
+    let child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("cannot run `{shown}`: {e}"))?;
-    let stderr = child.stderr.take().ok_or("cannot read Kani's errors")?;
+    let mut running = Running::new(child, shown);
+    let mut stderr = running
+        .child()
+        .stderr
+        .take()
+        .ok_or("cannot read Kani's errors")?;
+    // Read to the end as bytes: a line that is not UTF-8 must not close the pipe early, since
+    // `time` writes its report there last (TASKS item 220).
     let errors = std::thread::spawn(move || {
-        let mut text = String::new();
-        for line in BufReader::new(stderr)
-            .lines()
-            .map_while(std::io::Result::ok)
-        {
-            text.push_str(&line);
-            text.push('\n');
-        }
-        text
+        let mut bytes = Vec::new();
+        let _ = stderr.read_to_end(&mut bytes);
+        String::from_utf8_lossy(&bytes).into_owned()
     });
-    let stdout = child.stdout.take().ok_or("cannot read Kani's output")?;
+    let stdout = running
+        .child()
+        .stdout
+        .take()
+        .ok_or("cannot read Kani's output")?;
     let mut output = String::new();
     for line in BufReader::new(stdout).lines() {
-        let line = line.map_err(|e| format!("cannot read Kani's output: {e}"))?;
+        let line = match line {
+            Ok(line) => line,
+            Err(e) => return Err(running.stop_after(format!("cannot read Kani's output: {e}"))),
+        };
         let trimmed = line.trim();
         if trimmed.starts_with("Checking harness")
             || trimmed.starts_with("VERIFICATION:-")
@@ -1786,9 +1834,7 @@ fn cargo_kani(
         output.push_str(&line);
         output.push('\n');
     }
-    child
-        .wait()
-        .map_err(|e| format!("cannot run `{shown}`: {e}"))?;
+    running.wait()?;
     output.push_str(&errors.join().unwrap_or_default());
     if let Some(dir) = log.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -2531,6 +2577,8 @@ mod tests {
         assert_eq!(super::time_option("windows"), None);
     }
 
+    use crate::process_tree::fixture::Tree;
+
     use super::*;
 
     const SAMPLE: &str = "\
@@ -2793,6 +2841,66 @@ warning: trailing semicolon in macro used in expression position
                 original
             )
         );
+    }
+
+    /// A fresh directory under the target directory for one `run_reading` test.
+    fn reading_dir(name: &str) -> PathBuf {
+        let dir = target_dir().join(format!("kani-reading-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// `script` run by `sh`, through `run_reading`, logged in `dir`.
+    fn read_from(script: &str, dir: &Path) -> Result<String> {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        run_reading(&mut command, "the stand-in", &dir.join("run.log"))
+    }
+
+    /// When the output cannot be read, here a line that is not UTF-8, the child and the process
+    /// beneath it are stopped: the child reaped at once, the other within five seconds, by the
+    /// system (TASKS item 220). A stand-in, never Kani.
+    #[test]
+    fn a_failed_read_stops_the_child_and_all_beneath_it() {
+        let dir = reading_dir("stop");
+        let tree = Tree::new("kani");
+        let mut command =
+            tree.command("echo 'Checking harness stand_in'; printf 'not UTF-8: \\377\\n'");
+        let result = run_reading(&mut command, "the stand-in", &dir.join("run.log"));
+        let left = tree.left();
+        let _ = fs::remove_dir_all(&dir);
+        let error = result.expect_err("an output that cannot be read is an error");
+        assert!(
+            error.starts_with("cannot read Kani's output: ") && error.contains("was stopped"),
+            "{error}"
+        );
+        assert_eq!(left, (false, false), "what is still running: {error}");
+    }
+
+    /// A run read to its end gives its output, then its errors, logs them, and its exit status
+    /// is no error (a control's run must fail).
+    #[test]
+    fn a_run_read_to_its_end_is_waited_for_and_logged() {
+        let dir = reading_dir("end");
+        let result = read_from("echo out; echo err >&2; exit 3", &dir);
+        let logged = fs::read_to_string(dir.join("run.log")).ok();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(
+            (result, logged.as_deref()),
+            (Ok("out\nerr\n".to_string()), Some("out\nerr\n"))
+        );
+    }
+
+    /// Errors are read to their end, past a line that is not UTF-8, as `time`'s report comes
+    /// last (TASKS item 220).
+    #[test]
+    fn errors_are_read_past_a_line_that_is_not_utf8() {
+        let dir = reading_dir("errors");
+        let result = read_from("printf 'a \\377\\n' >&2; echo last >&2", &dir);
+        let _ = fs::remove_dir_all(&dir);
+        let output = result.unwrap();
+        assert!(output.ends_with("last\n"), "{output:?}");
     }
 
     #[test]
