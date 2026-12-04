@@ -219,15 +219,17 @@ I looked for another mark for "not offered by this processor", and recommend non
 
 The accepted words had a row on both pages, `Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).`, to go if the package's machine never takes the pointer. The Founder session ruled when that is shown: the pointer is free and visible on all three systems. It went on 2026-12-04, and nothing else changed.
 
-**What was seen,** in QEMU's own windows on GitHub's runners, with the firmware alone in them (run 47323334485). On each, the same clicks and movements came from a program:
+**What was seen,** in QEMU's own windows on GitHub's runners, with the firmware alone in them (runs 47323334485, 47325823565 and 47327712674). On each, the same clicks and movements came from a program:
 
 | System and window | The machine as it was | With the tablet that the package's machine has now |
 |---|---|---|
 | macOS 26, QEMU 11.1.3's own window | The second click took the pointer: it was hidden and stayed where it was. Control, Option and G gave it back | It left the window freely. It was hidden inside, and `show-cursor=on`, which the start file now gives, showed it there too |
 | Ubuntu, QEMU 8.2.2, GTK's window | The first click took it and hid it. Ctrl, Alt and G gave it back | Free and visible |
 | Windows Server, QEMU 11.1.0, GTK's window | The same | Free and visible |
+| Ubuntu, QEMU 8.2.2, SDL's window, which a start file takes where QEMU has no GTK | The first click took it and hid it. Ctrl, Alt and G gave it back in one run, and not in the one before | Free. Hidden inside, and visible with `show-cursor=on`, which the start files give SDL too |
 
 - **On a Mac the window's title still speaks of releasing the pointer** while it is inside, and so does SDL's, which a start file takes where QEMU has no GTK. So the start file says in its own window that the pointer can leave, whatever the title says, and names the keys for a QEMU that takes it all the same.
+- **Larger, and back.** GTK's window changes by a quarter with each Ctrl, Alt and plus or minus. On a Mac, Zoom To Fit and then the green button fill the screen, the pointer stays free and visible, and a second click on the green button leaves the full screen. The window is small then (640 by 432 on that runner's screen), and a drag at its corner sizes it. SDL's window did not change with those keys. Ctrl, Alt and F filled the screen with it, in one run at the first press and in the other only after the second, and no run showed it come back. So the start files name no way for SDL.
 - **No person's hand was in it.** That is the owner's step on the new file, and QA's D8.
 
 ### What lane B had to know or measure, and the answers

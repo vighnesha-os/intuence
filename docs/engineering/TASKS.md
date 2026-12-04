@@ -1277,9 +1277,9 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **the first package has no disk image to boot from.** It holds the folder with the loader and the kernel, and QEMU shows that folder to the machine as a disk, as every boot test does. A disk image needs FAT32 with long names, and their specification opens with an agreement that binds whoever uses it. Accepting one is the owner's act, and no session has (lane B stopped there on 2026-12-03). So the first package works with QEMU alone;
       - until the owner's word the file is named "not for publication".
     - **Built so far:** the file and its start on macOS, Linux and Windows (steps P1 to P5), under "253." below, and the screens by item 255. Its workflow ran first on 2026-12-04 and was red, which P5 answers. At batch 17's head `bf5825c4` all five of its jobs are green (run 47297710429).
-    - **Next, its sixth part, for item 472 (lane B; not before 2026-12-05):** `start.command` goes; a larger window is easy to get; a click in the window does not take the mouse pointer away, and the person is told how to get it back; the comparison with a published number works for an unpacked folder too. The pages that the kernel draws are item 255's.
+    - **Its sixth part, for item 472, is built** (2026-12-04, under "253." below): `start.command` is gone, each system's own way to a larger window is named, a click in the window no longer takes the mouse pointer, and the lines for a download compare its number, also for a folder that a browser unpacked. With it, the pages say which failed check is expected (item 255).
     - **Open, for the day it is published, after the owner's word and before anyone is told:** nobody has started on Windows the bytes that a tester would download, because a build on Windows makes another file than Linux and macOS do (QA's third report). So the file is put up unannounced, and a Windows job takes it from its public address, compares its SHA-256, and starts it with `start.cmd --headless`. Only then is it announced. Proposed by the Founder session on 2026-12-04, and agreed.
-    - **Small, with the next change of `package.yml`:** its last job says that the hosts made different packages when a job only failed and gave no hash.
+    - **Small, and done with the sixth part:** `package.yml`'s last job says which of the two it is, a job that gave no number or hosts that made different packages.
 
 254. **`pin-project-lite` in Loom's lock updated to 0.2.19 or newer (found by TASKS item 212's first advisory run). Numbered by the coordinating session on 2026-12-03; the tools lane, from 2026-12-16.**
     - **Why:** 0.2.17 was yanked from crates.io on 2026-12-02 for a fault fixed in 0.2.19, which is 14 days old on 2026-12-16. Until then `deny.toml` ignores that one crate at that one version, and its entry ends on 2026-12-30: `cargo xtask deny --advisories` refuses it from the day after.
@@ -1291,7 +1291,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **A failure is never hidden.** A panic, a refused boot and an unrecoverable exception take the screen and show what they show today, and the log has every line.
     - **In the alpha's build alone.** A developer build keeps today's screen, and its checks stay as they are.
     - **The network check joins the verdict:** `virtionet::prove` returns its result and gets a row in ADR-0013's table. The text is accepted (item 460, ADR-0013 Amendment 4) and not built.
-    - **Next, for item 472:** an X that must come is explained beside the rows of the first page, and first on the last page, only where the kernel knows that it is expected. With it, the HCI Architect's small points (item 259). The words come first, from the HCI Architect, and the Founder session reads them.
+    - **For item 472, built on 2026-12-04 with item 253's sixth part:** an X that must come is explained beside the rows of the first page, and first on the last page, only where the kernel knows that it is expected. The words are the HCI Architect's (item 259), and the Founder session accepted them. On any other machine, and for any other failure, the last page asks for a report.
     - **The contract, with item 253's, was ruled by the coordinating session on 2026-12-03.** The whole log is still drawn, into hidden memory, so that the checks and the log stay the same and a panic can show today's screen. The page is drawn on the real screen alone, at most 1280 by 800 pixels.
 
 256. **Two example programs in Rust, written to be read (`docs/ALPHA_PLAN.md`; CLAUDE.md §48, §71). Numbered by the coordinating session on 2026-12-03; lane D, before TASKS item 241, or lane B if the clean room forbids it.**
@@ -12560,7 +12560,7 @@ Its two notes were on the examples' README (how to leave the virtual machine, an
 | Performance constraints | None set. The image's growth is under "Cost" |
 | Acceptance | Both result lines at every boot that has randomness, on every machine `boot-test` boots; both rows pass; every control does as its row says; all gates. Met, except for `boot-matrix`, which is the landing's. |
 
-### 253. The alpha's package: its file and its start, steps P1 to P5 (`docs/ALPHA_PLAN.md`; owner items 440, 455 and 456; CLAUDE.md §58, §60, §75)
+### 253. The alpha's package: its file and its start, steps P1 to P5 and the sixth part (`docs/ALPHA_PLAN.md`; owner items 440, 455, 456 and 472; CLAUDE.md §58, §60, §75)
 
 Assigned by the coordinating session to lane B with TASKS item 255. Its contract is `t253-contract.md` in the coordination notes, accepted on 2026-12-03 with all six of its recommendations. The rulings that change it are below. Built on `claude/b16-lane-b-t253`, cut from TASKS item 222's tip `75ed8a94`, with `5227efc0` (batch 16, and TASKS items 229 and 222) merged in afterwards. The quick gates and the host tests after that merge are in the hand-over.
 
@@ -12574,7 +12574,8 @@ Assigned by the coordinating session to lane B with TASKS item 255. Its contract
 | P4 | The start file for Windows, with a job for it | Built, below. It has run on GitHub's Windows Server, and on no person's computer |
 | The contract's P5 | TASKS item 255's screens, with the list of limits | Built, by TASKS item 255 |
 | The contract's P6 | The network check in the boot's verdict | Accepted by the Founder session on 2026-12-03 as item 460, and built by TASKS item 255 |
-| P5, the number used again | What the workflow's first run found under KVM, QA's second report, and the line on a busy or slow computer | Built, below. A control run started it under KVM and on a slow Mac. The workflow itself has not run again |
+| P5, the number used again | What the workflow's first run found under KVM, QA's second report, and the line on a busy or slow computer | Built, below. A control run started it under KVM and on a slow Mac. The workflow ran again at batch 17's head, and was green |
+| The sixth part | What the owner's own start asked for (item 472): which failure is expected, the pointer, the window's size, one way to start on a Mac, and lines that compare a download | Built, below |
 
 **It can be started on macOS, Linux and Windows** since P4 (2026-12-04), by whoever builds it. Nothing is published, and no job uploads it. Publishing is the owner's word alone.
 
@@ -12831,6 +12832,141 @@ Linux, Ubuntu and macOS made the same package there, SHA-256 `51574327ccb06c5edb
 **Review of P5.** No AI review. The coordinating session reads the diff. No person has reviewed it.
 
 **Performance cost of P5** (ADR-0018 V3): none by this step. It changes nothing in an image. TASKS item 266, which is merged in, does, and its cost is that item's to record.
+
+**The sixth part: what the owner's own start asked for** (owner item 472; 2026-12-04). Built on `claude/b18-lane-b-t472`, cut from `24071ccd` and merged with `main` at `59f9224d`: `1289c9af`, `9c4bc476`, `b1d4305c`, `4238055c`, `3583f769`, `2aea6313`, `bd586b22`, `d2ede835`, `c1a0d41a` and `f7acd672`, with the HCI Architect's words from `0aa7b08b`. The contract is `t472-contract.md` in the coordination notes. The pages are TASKS item 255's, and are told here with the rest, since one review, one turn and one control run covered both.
+
+**Which failed check is expected, and on which machine** (`framekernel/src/alpha_page/known.rs`). The count stays exact, the check is still called failed, and the record still says "degraded". ADR-0013's verdict is unchanged, and so is the log of every other build. The alpha's own log has one line more (below).
+
+| Case | What the kernel must know | What the pages say |
+|---|---|---|
+| (a) QEMU's software processor | The processor says that a hypervisor runs it, and names itself as this one. No processor offers any speculation control. That check alone failed, and every check ran | "One X is expected in this row" on the first page from its start, and "1 FAILED, as expected here" on the last |
+| (b) KVM | It names itself as KVM. "remapped I/O APIC" failed in KVM's way and in no other: the filter was told twice to stop the interrupts, they came through both times, it recorded nothing, every other step held, and they came again once they were let through. "speculation controls" failed with every control on that the kernel sets, or passed | The same, for one failure or two |
+| (c) Anything else: another hypervisor, none, a control that did not take what was set, one failure more, a check that did not run, or a picture that failed | Nothing | "Please report it", and never the word "expected" |
+
+- **The note on the first page** stands beside its row from the start and goes as soon as another check of that row failed, or its own passed.
+- **The last page's result stands in the record too,** in the alpha's build alone: `origin-kernel: alpha: RESULT: 83 of 84 checks passed. 1 FAILED, as expected here.` on the software processor. One function writes both, so the two cannot differ. It stands before the record's last line, at which a start without a window ends.
+- **The start files print that sentence, and judge no check.** For P5 they judged one by its name, and could contradict the window. Under the sentence they give the failed checks' names from the verdict. If the record has no such line, they print the verdict and say nothing of "expected". So a start without a window says whether a failure is expected, in the last page's own words. The test of C253-20 to C253-22, `a_result_is_called_normal_only_where_it_is`, went with the sentences it held.
+- **`boot-alpha` has a fifth boot,** on a processor whose hypervisor does not say who it is. It is judged against "nothing is expected", and its last page must ask for a report. GitHub's third round found that the boot's machine did not get that processor, because the package's own had replaced it. `c1a0d41a` repaired that, and a host test looks at what QEMU is given.
+
+**The pointer.** The machine has a tablet (`virtio-tablet-pci`), a pointing device that says where it is, so QEMU has no need to take the mouse. The kernel has no driver for it and leaves it alone. What was seen on each system, with the machine as it was beside it, is in `docs/design/ALPHA_SCREENS.md`, "The pointer's row, which went". By the Founder session's rule the row then went from both pages and from `START-HERE.txt`. The title of a Mac's window still speaks of releasing the mouse, so the start file's first window says that the pointer can leave, and names the keys.
+
+**The size.** The start files and `START-HERE.txt` name the way that was seen to work in each window: View, Zoom To Fit and then the green button on a Mac, and Ctrl and Alt with plus or minus in GTK's. SDL's has none that worked.
+
+**One way to start on a Mac.** `start.command` is gone. macOS refuses a double-click on it, because it does not know who made the file, and offers to throw it away (item 472). The way through Terminal stays.
+
+**The lines for a download** (`alpha-package`'s `download.rs`; `cargo xtask package` writes them into a file beside the package, for the page that will publish it). The computer fetches the file, compares its SHA-256 with the number in the lines, and unpacks it only if they are the same. With any other file the last line says not to start it. One more line compares a folder that a browser unpacked, by the number of its `MANIFEST.txt`. Nothing that comes over the network is given to a shell, nothing asks for administrator rights, and no setting is changed. The address is a placeholder until the owner's word to publish. `package-test` runs the same lines against a server on the same computer.
+
+**`package.yml`'s last job** now tells a job that gave no number from hosts that made different packages.
+
+**The independent review** (`REVIEW_T253_2026-12-04.md`): six findings, of which four needed a repair, and all are answered there. The worst was a failed picture beside the word "expected".
+
+**On the development Mac** (Apple M1 Max, QEMU 11.1.3, its software processor), at `f7acd672`, inside one turn on 2026-12-04:
+
+| What | Result |
+|---|---|
+| Host tests: `alpha-package`, the kernel's pages, `xtask` | 28, 4 and 16, then 26, then 831 passed, and none failed (2 of `xtask`'s are ignored, as before) |
+| `cargo xtask package-test` | Passed in 61 s. The package finished in 34.7 s without a window |
+| `cargo xtask boot-alpha` | Passed in 166 s with its five boots: the ordinary machine; a hypervisor that does not say who it is; a processor that the kernel refuses; a panic with the display lent; and a report that failed |
+| Eight starts of the package's own machine with QEMU's window hidden, each last page read back from its picture | Each was as it must be (the next table) |
+
+**The Founder session's first condition: "expected" never covers more than it says.** Each case below is a whole start. "The window" is the last page, read from the picture of QEMU's screen by a script that learnt the letters' shapes from the known pages. "The terminal" is `sh start.sh --headless`.
+
+| Case | The window | The terminal |
+|---|---|---|
+| The package as it is | `83 of 84 checks passed. 1 FAILED, as expected here.` | The same, and `FAILED: speculation controls` |
+| No hypervisor bit (`-cpu max,-hypervisor`) | `83 of 84 checks passed. 1 FAILED. Please report it.` | Not run: the start file names its own processor |
+| A hypervisor with another leaf (`-cpu max,tcg-cpuid=off`) | The same | Not run, for the same reason |
+| Planted: one more check fails | `82 of 84 checks passed. 2 FAILED. Please report it.` | The same, and `FAILED: speculation controls, rasterizer` |
+| Planted: every processor has a control that did not take what was set | `83 of 84 checks passed. 1 FAILED. Please report it.` | Not run |
+| Planted: only the second processor has it | The same | Not run |
+| Planted: a check does not run | `82 of 84 checks passed. 1 FAILED, 1 did not run. Please report it.` | The same, and `FAILED: speculation controls` |
+| Planted: the picture failed | `83 of 84 checks passed. 1 FAILED. Please report it.`, and `Picture    FAILED.` | The same result, and `FAILED: speculation controls`. The picture's failure is named on the page and not there |
+
+- No last page of the seven had the word "expected". The first page's note, `One X is expected in this row.`, stood to the end in three of them, where the check it speaks of failed as it must and the fault was elsewhere. With the second processor's control not set, it went once that processor had started.
+- The page with "rasterizer" had one letter that the script did not know, "z", which no known page has. It was taken for a "z" in that one word.
+
+**What the normal build is.** It is the one at the base, byte for byte: `KERNEL.ONBF` is 2,548,440 bytes with SHA-256 `3204d0fad9263a3a58162e20e686d9292af0198baaebab7179ca769ad2e54b7c` at `24071ccd` and at `f7acd672`, built by `cargo xtask build`. The first form of the result's line did not keep that. The kernel's library is compiled into every build, and a text of one full stop in it moved that byte among every kernel's constants, with the same length and the same code. The comparison found it, and `f7acd672` put the stop into its sentence.
+
+**On GitHub's runners,** by a control branch (`ci-control/t253`, with `contents: read` alone, no secret, no upload and pinned actions). Each round built the package from the branch's commit and started it with `package-test` on Windows Server (QEMU 11.1.0), macOS 26 (11.1.3), Ubuntu (8.2.2, KVM) and Linux with the pinned 11.1.3 (KVM and the software processor), and looked at QEMU's own window on the first three systems:
+
+| Round | Commit | What it showed |
+|---|---|---|
+| 47320987946, all green | `f394fdcb` | The keys and menus that change the window's size, and that `zoom-to-fit=on` from the start is too small to read. The lines for a download |
+| 47323334485, all green | `69db6763` | The pointer, with the old machine as its control |
+| 47325823565, 6 green and 1 red | `7eb117c3` | `boot-alpha`'s fifth boot under KVM did not get its processor (above). Every `package-test` passed, with the review's repairs in the kernel |
+| 47327712674, all green | `fab8bb55`, with the code of `c1a0d41a` | The whole of it. The start files on all four gave the last page's sentence, "as expected here", and the failed checks' names: one failure with the software processor; under KVM on an Intel server one with 11.1.3 and two with Ubuntu's 8.2.2. `boot-alpha` passed under KVM with all five boots, and the one whose hypervisor does not say its name asked for a report |
+
+- **The times,** without a window and with the picture's 8 s: 34 s with the software processor and 47 to 49 s with KVM on the same runner; 47 to 51 s with Ubuntu's QEMU and KVM; 36 to 41 s on Windows Server; 40 to 43 s on macOS. Why KVM is the slower one is TASKS item 267's.
+- **The package is the same file** on Linux, Ubuntu and macOS, at `fab8bb55` with SHA-256 `f1d5a32c5ce9dd326dd039f827d6fd1be5cc6b76fc7a4f6573be0f1da0978e94`. A build on Windows makes another one (`08d79d00…`), as before.
+
+**Planted faults,** one at a time, in a clone. Each must be found by the tests of its own part and by no compiler error, and each was (C253-30 did not compile in its first form, and was written again):
+
+| Control | The planted fault | Found by |
+|---|---|---|
+| C253-27 | The hypervisor bit is not asked | `the_host_is_who_it_says_it_is` |
+| C253-28 | KVM by its first word alone | `the_host_is_who_it_says_it_is` |
+| C253-29 | The software processor by its first word alone | `the_host_is_who_it_says_it_is` |
+| C253-30 | A control that did not take what was set counts as on | `what_a_processor_has_is_what_it_recorded` |
+| C253-31 | IBPB alone counts as none | `one_control_that_is_offered_is_not_none` |
+| C253-32 | One processor's fault is no fault of the machine | `a_machine_is_no_better_than_its_processors` |
+| C253-33 | Expected under any hypervisor | `nothing_is_expected_but_the_two_where_they_are_known` |
+| C253-34 | Expected without a hypervisor | `nothing_is_expected_but_the_two_where_they_are_known` |
+| C253-35 | Expected on the software processor with some of them | `nothing_is_expected_but_the_two_where_they_are_known` |
+| C253-36 | Expected under KVM whatever the controls are | `nothing_is_expected_but_the_two_where_they_are_known` |
+| C253-37 | The filter's failure is expected under KVM whatever it saw | `nothing_is_expected_but_the_two_where_they_are_known`, `one_x_is_expected_only_while_it_is_the_one`, `the_note_stands_beside_no_other_x` |
+| C253-38 | The filter's failure is expected on the software processor too | `nothing_is_expected_but_the_two_where_they_are_known`, `one_x_is_expected_only_while_it_is_the_one` and 2 more |
+| C253-39 | Every failure under KVM is expected | `a_boot_is_explained_whole_or_not_at_all`, `nothing_is_expected_but_the_two_where_they_are_known` and 4 more |
+| C253-40 | One expected failure explains the others | `a_boot_is_explained_whole_or_not_at_all`, `a_failure_that_is_not_expected_is_to_be_reported` |
+| C253-41 | Checks that did not run are passed over | `a_boot_is_explained_whole_or_not_at_all` |
+| C253-42 | The note waits for the filter's check | `one_x_is_expected_only_while_it_is_the_one`, `the_note_stands_beside_its_row_from_the_start` |
+| C253-43 | The filter is KVM's though it let nothing through | `the_filter_is_kvms_only_if_both_interrupts_came_through_unrecorded` |
+| C253-44 | The filter is KVM's though it recorded a fault | `the_filter_is_kvms_only_if_both_interrupts_came_through_unrecorded` |
+| C253-45 | The filter is KVM's though it was never told to stop them | `the_filter_is_kvms_only_if_both_interrupts_came_through_unrecorded` |
+| C253-46 | The filter is KVM's though they did not come back | `the_filter_is_kvms_only_if_both_interrupts_came_through_unrecorded` |
+| C253-47 | One of the two times is enough | `the_filter_is_kvms_only_if_both_interrupts_came_through_unrecorded` |
+| C253-48 | The check's other steps do not matter | `the_filter_is_kvms_only_if_both_interrupts_came_through_unrecorded` |
+| C253-49 | The note stays beside an X that it does not mean | `one_x_is_expected_only_while_it_is_the_one`, `every_page_of_every_boot_fits`, `the_note_stands_beside_no_other_x` |
+| C253-50 | The note stays once its check has passed | `one_x_is_expected_only_while_it_is_the_one`, `the_note_stands_beside_no_other_x` |
+| C253-51 | The last page calls every failure expected | `a_boot_with_no_failure_says_so_and_nothing_of_degraded`, `a_failure_that_is_not_expected_is_to_be_reported` and 5 more |
+| C253-52 | The note stands beside every row | `a_dot_is_a_check_that_ended_and_every_row_is_there_from_the_start`, `every_page_of_every_boot_fits` and 4 more |
+| C253-53 | The count leaves out what is expected | `the_last_page_is_the_documents`, `the_last_page_under_kvm_has_the_failures_there_were`, `the_record_has_the_last_pages_result` |
+| C253-54 | An expected failure is not to be read as degraded | `the_last_page_is_the_documents`, `the_last_page_under_kvm_has_the_failures_there_were` |
+| C253-55 | A failure is expected beside a picture that failed | `a_picture_that_failed_is_to_be_reported`, `the_record_has_the_last_pages_result` |
+| C253-56 | A picture that alone failed is not to be reported | `a_picture_that_failed_is_to_be_reported`, `the_record_has_the_last_pages_result` |
+| C253-57 | The record judges the start without its picture | `every_page_of_every_boot_fits`, `the_record_has_the_last_pages_result` |
+| C253-58 | The record expects nothing | `every_page_of_every_boot_fits`, `the_record_has_the_last_pages_result` |
+| C253-59 | The boot test takes any machine's first page | `the_first_page_has_the_notes_of_its_machine` |
+| C253-60 | The boot test takes a last page without an explanation | `the_last_page_must_say_what_the_verdict_says` |
+| C253-61 | The boot test lets a nameless machine's page call a failure expected | `under_a_nameless_hypervisor_the_last_page_asks_for_a_report` |
+| C253-62 | The boot test lets a nameless machine's page ask for nothing | `under_a_nameless_hypervisor_the_last_page_asks_for_a_report` |
+| C253-63 | The nameless machine has its name | `under_a_nameless_hypervisor_the_last_page_asks_for_a_report` |
+| C253-64 | QEMU gets the package's processor whatever the settings add to it | `under_a_nameless_hypervisor_the_last_page_asks_for_a_report` |
+| C253-65 | The boot tests take a filter that stopped the interrupts for KVM's | `kvm_forgives_only_the_two_lines_qemu_cannot_pass` |
+| C253-66 | The boot test takes any result in the record | `the_record_must_have_the_last_pages_result` |
+| C253-67 | The boot test takes the first of two results in the record | `the_record_must_have_the_last_pages_result` |
+| C253-68 | Start.sh says the verdict though the record has the page's own sentence | `a_busy_or_slow_computer_is_told_of`, `a_start_without_a_window_ends_by_itself_and_says_how`, `the_result_is_the_last_pages_own_sentence` |
+| C253-69 | Start.sh leaves out the names of the checks that failed | `a_busy_or_slow_computer_is_told_of`, `a_start_without_a_window_ends_by_itself_and_says_how`, `the_result_is_the_last_pages_own_sentence` |
+| C253-70 | Start.sh names the checks twice where the record has no such sentence | `the_result_is_the_last_pages_own_sentence` |
+| C253-71 | The file is unpacked whatever its number | `any_other_file_is_not_unpacked` |
+| C253-72 | The lines say that it is right whatever its number | `a_computer_that_cannot_do_it_says_so`, `any_other_file_is_not_unpacked` |
+| C253-73 | The folder's files are not compared | `a_folder_is_compared_with_the_list_and_the_list_with_its_number` |
+| C253-74 | The folder's list is not compared | `a_folder_is_compared_with_the_list_and_the_list_with_its_number` |
+| C253-75 | The machine has no tablet | `the_script_gives_qemu_this_machine`, `the_windows_file_gives_qemu_the_same_machine` |
+
+C253-27 to C253-75 ran at `c1a0d41a`. Those that the last change touches ran again at `f7acd672`, which are C253-30, the pages', the record's and `start.sh`'s.
+
+**Not verified:**
+- **The last commit of code on GitHub's runners.** `f7acd672` writes the same sentences from texts that are cut in another place. It ran on the Mac alone, so KVM, Windows and macOS on a runner come with `package.yml` at the batch's head.
+- **A person's hand.** The clicks and movements in QEMU's windows came from programs. The owner's step on the new file, and QA's D8, are a person's.
+- **A desktop Windows and a desktop Linux.** GitHub's runners are Windows Server and Ubuntu with a virtual screen. No run there says anything about a tester's own computer.
+- **A filter that fails in another way than KVM's, on a whole start.** Its rule has host tests. This Mac has no KVM, and KVM fails in its one way only.
+- **A processor of AMD's that offers STIBP without recommending it.** The kernel does not set it there (ADR-0017), and under KVM that start still counts as case (b). Neither page says that the control is on.
+- **SDL's window** changed with Ctrl, Alt and F alone, which filled the screen, and no run showed it come back. So no way is named for it. A QEMU without GTK has that window.
+- **The lines for a download against a real address.** They ran against a server on the same computer, over HTTP. The public address is the publishing day's.
+
+**Review.** One AI review, independent of the author, of the kernel's part and its controls; the rest is the coordinating session's to read. No person has reviewed it. The words on the pages are the HCI Architect's and accepted by the Founder session. The words that came out of the review and of the pointer's result are the author's: the failed picture's two rows, the line in the record and the two lines that the start files print from it, the pointer's sentence in the first window, and the one for starts without a window in `START-HERE.txt`. The coordinating session read them, and the Founder session changed the third (2026-12-04).
+
+**Performance cost** (ADR-0018 V3): None for the normal kernel, whose image is the same file. The alpha's build reads two CPUID leaves once, reads each processor's record of its controls once more, and writes one more line into the record. That was not measured by itself.
 
 ### 239. U2: the display capability and the device object, and 242 with it: every processor stopped at every panic (ADR-0021 G1 to G3; ADR-0005 Amendment 12; owner items 446 and 450)
 
