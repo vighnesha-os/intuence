@@ -12833,20 +12833,62 @@ Linux, Ubuntu and macOS made the same package there, SHA-256 `51574327ccb06c5edb
 
 **Performance cost of P5** (ADR-0018 V3): none by this step. It changes nothing in an image. TASKS item 266, which is merged in, does, and its cost is that item's to record.
 
-**The sixth part: what the owner's own start asked for** (owner item 472; 2026-12-04). Built on `claude/b18-lane-b-t472`, cut from `24071ccd` and merged with `main` at `59f9224d`: `1289c9af`, `9c4bc476`, `b1d4305c`, `4238055c`, `3583f769`, `2aea6313`, `bd586b22`, `d2ede835`, `c1a0d41a` and `f7acd672`, with the HCI Architect's words from `0aa7b08b`. The contract is `t472-contract.md` in the coordination notes. The pages are TASKS item 255's, and are told here with the rest, since one review, one turn and one control run covered both.
+**The sixth part: what the owner's own start asked for** (owner item 472; 2026-12-04). Built on `claude/b18-lane-b-t472`, cut from `24071ccd` and merged with `main` at `59f9224d`: `1289c9af`, `9c4bc476`, `b1d4305c`, `4238055c`, `3583f769`, `2aea6313`, `bd586b22`, `d2ede835`, `c1a0d41a` and `f7acd672`, with the HCI Architect's words from `0aa7b08b`, and then, after QA's second and third readings, `ac67e950`, `97f95ff0`, `7cce43b5`, `0cd29693` and `3c83b466`. The contract is `t472-contract.md` in the coordination notes. The pages are TASKS item 255's, and are told here with the rest, since one review, one turn and one control run covered both.
 
 **Which failed check is expected, and on which machine** (`framekernel/src/alpha_page/known.rs`). The count stays exact, the check is still called failed, and the record still says "degraded". ADR-0013's verdict is unchanged, and so is the log of every other build. The alpha's own log has one line more (below).
 
 | Case | What the kernel must know | What the pages say |
 |---|---|---|
-| (a) QEMU's software processor | The processor says that a hypervisor runs it, and names itself as this one. No processor offers any speculation control. That check alone failed, and every check ran | "One X is expected in this row" on the first page from its start, and "1 FAILED, as expected here" on the last |
-| (b) KVM | It names itself as KVM. "remapped I/O APIC" failed in KVM's way and in no other: the filter was told twice to stop the interrupts, they came through both times, it recorded nothing, every other step held, and they came again once they were let through. "speculation controls" failed with every control on that the kernel sets, or passed | The same, for one failure or two |
-| (c) Anything else: another hypervisor, none, a control that did not take what was set, one failure more, a check that did not run, or a picture that failed | Nothing | "Please report it", and never the word "expected" |
+| (a) QEMU's software processor | The processor says that a hypervisor runs it, and names itself as this one. No processor offers any speculation control. That check alone failed, every check ran, and every part of the package's machine was there and worked (below) | "One X is expected in this row" on the first page from its start, and "1 FAILED, as expected here" on the last |
+| (b) KVM | It names itself as KVM. "remapped I/O APIC" failed in KVM's way and in no other: the filter was told twice to stop the interrupts, they came through both times, it recorded nothing, every other step held, and they came again once they were let through. "speculation controls" passed, or failed with every control on that the kernel sets and with all processors alike in it. Every check ran, and every part of the package's machine was there and worked (below) | The same, for one failure or two |
+| (c) Anything else: another hypervisor, none, a control that did not take what was set, two processors that differ in a failed "speculation controls", one failure more, a check that did not run, or a part of the package's machine that failed, was not found, was only read or was not tested | Nothing | "Please report it", and never the word "expected" |
 
+- **The whole machine.** Many checks pass on a machine that has nothing for them to test (ADR-0013 R6), and the tally says no more than "passed". So "expected" belongs to a start on the package's whole machine, and the kernel asks of each part whether it was there: `Found` and `Others` in `alpha_page.rs`, filled in by `alpha.rs` from what the kernel recorded for the checks. The table after these points has the parts and their checks.
 - **The note on the first page** stands beside its row from the start and goes as soon as another check of that row failed, or its own passed.
 - **The last page's result stands in the record too,** in the alpha's build alone: `origin-kernel: alpha: RESULT: 83 of 84 checks passed. 1 FAILED, as expected here.` on the software processor. One function writes both, so the two cannot differ. It stands before the record's last line, at which a start without a window ends.
-- **The start files print that sentence, and judge no check.** For P5 they judged one by its name, and could contradict the window. Under the sentence they give the failed checks' names from the verdict. If the record has no such line, they print the verdict and say nothing of "expected". So a start without a window says whether a failure is expected, in the last page's own words. The test of C253-20 to C253-22, `a_result_is_called_normal_only_where_it_is`, went with the sentences it held.
+- **The start files print that sentence, and judge no check.** For P5 they judged one by its name, and could contradict the window. Under the sentence they give the failed checks' names from the verdict, and the parts that did not work from a line of the record's own, which has the names in the table below. If the record has no such line, they print the verdict and say nothing of "expected". So a start without a window says whether a failure is expected, in the last page's own words. The test of C253-20 to C253-22, `a_result_is_called_normal_only_where_it_is`, went with the sentences it held.
+- **A late timer is called no fault only under a result that says that nothing is wrong:** the whole sentence `all 84 checks passed.`, or one that ends with `as expected here.` Under a result that asks for a report, a cut one, or one with another line mixed in, and where the record has none, the start files say nothing of it. A host test looks at every text that either screen can show for a word that calms a person, and `package-test` at what the start file said (the Founder session's and the coordinating session's rules of 2026-12-04).
+- **`package-test` starts a machine that lacks three parts** (the test disk, the IOMMU and the second processor), with a start file that is changed for that and has its new number in the manifest. The result must ask for a report and name the three, and no check may fail there that does not fail with them. Until `0cd29693` that start lacked the disk alone. It takes no longer.
 - **`boot-alpha` has a fifth boot,** on a processor whose hypervisor does not say who it is. It is judged against "nothing is expected", and its last page must ask for a report. GitHub's third round found that the boot's machine did not get that processor, because the package's own had replaced it. `c1a0d41a` repaired that, and a host test looks at what QEMU is given.
+
+**Every check that passes where there is nothing for it to test,** gone through once by ADR-0013's table and by the checks' own code at `0cd29693`, on the coordinating session's rule. First what the package's machine always has, so that its absence is a fault. The name is the one in the record and in the terminal:
+
+| The part | The checks that pass without it | What the kernel asks at the end |
+|---|---|---|
+| `disk` | "NVMe" with no controller, or with a disk that is not the prepared one, and "IOMMU proofs through NVMe" | The check passed, and the test data was written and read back |
+| `network` | "network card" with none, or one of another kind | The check passed, with a card that the kernel knows |
+| `picture` | "display", "first frame" and "console screen sections" without a screen of the right kind | The picture itself worked, after the checks |
+| `device protection` | "IOMMU bring-up" with no table of an IOMMU; "bus mastering after the drivers" with no IOMMU; "remapped I/O APIC" with no remapping, or with AMD's; "IOMMU proofs through NVMe" with no translation | The IOMMU translates the devices' accesses, and the I/O APIC's interrupts go through its remapping |
+| `second processor` | "application processors", "affinity", "load balancing", "scheduling classes", both "thread migration" checks, "TSC consistency" and "FPU format" have nothing to compare or to move. "Wait queues", "monotonic clock", "concurrent console", "kernel stacks", "display", "the flags at a thread's entry" and "origin.core and the call pin" ask less | Two processors at least have started |
+| `device interrupts` | "I/O APIC routing" and "remapped I/O APIC" with no I/O APIC, with no pin for the timer chip, or with a chip that does not count | The pin is recorded, and the chip counted |
+| `disk interrupts` | "NVMe" where the controller gives fewer queues than there are processors, or no interrupt for any. The check says "not proven" and passes, and so do the two steps of "IOMMU proofs through NVMe" that need those interrupts | Every processor took at least one of the disk's interrupts |
+| `firmware tables` | "clock sources" with no HPET, no ACPI timer or no CMOS clock; "NUMA affinities" with no SRAT; "NUMA distances" with no SLIT; "AML interpreter" with tables that are not QEMU's, of which it runs nothing | SRAT and HPET are there, the SLIT has two nodes, the FADT has both clocks, and the interpreter ran the firmware's code |
+| `random value from the loader` | "random-number generator" and "kernel stacks" where the loader handed none over | The kernel's stacks took it |
+| `full record` | "console UART sections" once the console has given its serial port up | It still writes there |
+
+**What the package's machine does not have.** These checks pass in every healthy start of it and test nothing there, or less than their name says. There is nothing to ask for, and no page says it:
+
+| The check | What it has nothing for |
+|---|---|
+| "i8042" | The controller. The machine is made without one, and the FADT says so |
+| "Hardware capacity" | HFI, HWP, CPPC and thermal sensors. QEMU's processors report none |
+| "IBPB at each change of process" | The barrier, where the processor has none. The count must then be zero. "Speculation controls" says what is missing |
+| "Scheduling domains" | A PPTT, and on the software processor the CPUID leaf of the caches. The domains then say nothing of caches |
+| "CPU topology" | Kinds of cores |
+| "Clock sources" | The rate in CPUID leaf 15h, which is the host's processor's |
+| "Application processors", "NVMe" | APIC IDs above 255 |
+| "IOMMU proofs through NVMe" | Memory that the firmware reserves for the disk's controller |
+| "Remapped I/O APIC" | A source ID in the I/O APIC's messages, which QEMU sends without one. So the step with a wrong source ID cannot be shown there, and the record's line says so |
+
+**What is not asked, since asking costs more than it is worth.** These are limits:
+
+| What can pass unseen | Why it is not asked |
+|---|---|
+| "Thread migration: delivery" without one wake-up that crossed processors | It is a race that the kernel does not promise. To ask for it would call a good start a fault now and then |
+| A PCI function that was not listed | How many there are differs between QEMU's versions. Those that the package uses are asked by what they did: the disk, the network card and the IOMMU |
+| Less memory than the machine was given | The firmware takes a part that differs. The kernel uses what it finds, and the two nodes are asked |
+| A table that is there and says too little | The checks judge what it says against the processors. Only the tables without which a check passes untested are asked by name |
+| "ACPI tables" with fewer tables than QEMU makes | It passes for whatever is listed. The same answer |
 
 **The pointer.** The machine has a tablet (`virtio-tablet-pci`), a pointing device that says where it is, so QEMU has no need to take the mouse. The kernel has no driver for it and leaves it alone. What was seen on each system, with the machine as it was beside it, is in `docs/design/ALPHA_SCREENS.md`, "The pointer's row, which went". By the Founder session's rule the row then went from both pages and from `START-HERE.txt`. The title of a Mac's window still speaks of releasing the mouse, so the start file's first window says that the pointer can leave, and names the keys.
 
@@ -12898,6 +12940,36 @@ Linux, Ubuntu and macOS made the same package there, SHA-256 `51574327ccb06c5edb
 
 - **The times,** without a window and with the picture's 8 s: 34 s with the software processor and 47 to 49 s with KVM on the same runner; 47 to 51 s with Ubuntu's QEMU and KVM; 36 to 41 s on Windows Server; 40 to 43 s on macOS. Why KVM is the slower one is TASKS item 267's.
 - **The package is the same file** on Linux, Ubuntu and macOS, at `fab8bb55` with SHA-256 `f1d5a32c5ce9dd326dd039f827d6fd1be5cc6b76fc7a4f6573be0f1da0978e94`. A build on Windows makes another one (`08d79d00…`), as before.
+
+**After QA's second and third readings** (`REVIEW_T253_2026-12-04.md`, sections 3 to 7), on the development Mac at `3c83b466`, with QEMU 11.1.3 and its software processor, on 2026-12-04:
+
+| What | Result |
+|---|---|
+| Host tests: `alpha-package`, the kernel's library, `xtask` | 29, 4 and 17, then 712, then 836 passed, and none failed (1 of the library's and 2 of `xtask`'s are ignored, as before) |
+| The normal build | The base's, byte for byte (below) |
+| `cargo xtask package-test` | Passed in 81 s, with the start that lacks three parts: `83 of 84 checks passed. 1 FAILED. Please report it.` |
+| `cargo xtask boot-alpha` | Passed in 165 s with its five boots |
+
+Each line below is a whole start of the package by its own `start.sh`, changed in the one option that the first column names, with its new number in the manifest. "Both" is a start without a window and a second one whose last page was read back from the picture of QEMU's screen. **In every one of them the tally is the same as on the whole machine,** 83 of 84 with "speculation controls" failed, unless the line says otherwise. Nothing else about them differs, so the rule as it was before would have called each of them "as expected here". That is read from its code.
+
+| The machine | Looked at | The result | The part that the terminal and the record name |
+|---|---|---|---|
+| As it is | Both | `1 FAILED, as expected here.` | None |
+| No test disk (at `97f95ff0`) | The window | `1 FAILED. Please report it.`, and `Disk       Not tested.` | `disk` (the record) |
+| No IOMMU | Both | `1 FAILED. Please report it.` | `device protection` |
+| One processor | Both | `1 FAILED. Please report it.` | `second processor` |
+| All three missing | The terminal (`package-test`) | `1 FAILED. Please report it.` | `disk, device protection, second processor` |
+| The disk's controller has one pair of queues (`max_ioqpairs=1`) | The terminal | `1 FAILED. Please report it.` | `disk interrupts` |
+| No distances between the nodes of memory, so no SLIT | The terminal | `1 FAILED. Please report it.` | `firmware tables` |
+| No HPET (`hpet=off`) | The terminal | `1 FAILED. Please report it.` | `firmware tables` |
+| No timer chip (`pit=off`) | The terminal | `1 FAILED. Please report it.` | `device interrupts` |
+
+- **The starts without the IOMMU and with one processor were made by hand,** as the coordinating session allowed. `package-test` has the one start that lacks three parts, which costs no minute more than the one without the disk did.
+- **Two of the parts no whole start has shown as missing:** the random value from the loader, and the full record. They have host tests and planted faults. The first needs a loader that gives none, and the second a serial port that fails.
+- **A planted kernel that never asks** (every part is there, whatever was found) fails `package-test`: "the parts that did not work are Some("disk")".
+- **Two planted kernels write a late timer's words into the record,** each started once as a package, without a window. Where nothing else fails, the terminal says `1 FAILED, as expected here.` and then that the computer was probably busy or slow. Where "rasterizer" fails too, it says `2 FAILED. Please report it.`, names both checks, and says nothing of a busy computer.
+- **Two planted kernels do not collect the processors' records,** one none of them and one only the first. `cargo xtask boot-alpha` fails with each, as it must. The first asks for a report on its last page, where the boot expects "as expected here". The second lacks the note "One X is expected in this row." on its first page.
+- **On GitHub's runners every part is there.** That was read from the whole records of run 47327712674, which is older than the rule: Ubuntu's QEMU 8.2.2 and the pinned 11.1.3 with KVM, and macOS's 11.1.3. Each has an HPET, the ACPI timer, the CMOS clock, SRAT and SLIT, a counting timer chip behind the I/O APIC, remapping on, and two processors with queues of their own. Windows Server's record is not in that run's log. `package.yml` shows the rule itself on all of them.
 
 **Planted faults,** one at a time, in a clone. Each must be found by the tests of its own part and by no compiler error, and each was (C253-30 did not compile in its first form, and was written again):
 
@@ -12952,11 +13024,69 @@ Linux, Ubuntu and macOS made the same package there, SHA-256 `51574327ccb06c5edb
 | C253-73 | The folder's files are not compared | `a_folder_is_compared_with_the_list_and_the_list_with_its_number` |
 | C253-74 | The folder's list is not compared | `a_folder_is_compared_with_the_list_and_the_list_with_its_number` |
 | C253-75 | The machine has no tablet | `the_script_gives_qemu_this_machine`, `the_windows_file_gives_qemu_the_same_machine` |
+| C253-76 | Processors that differ are judged by the first | `a_machine_whose_processors_differ_is_wrong` |
+| C253-77 | Two processors that differ have some, if both have some | `a_machine_whose_processors_differ_is_wrong` |
+| C253-78 | The first processor stands for the others | `a_record_for_each_processor_or_nothing_is_known` |
+| C253-79 | No record is needed of a machine without processors | `a_record_for_each_processor_or_nothing_is_known` |
+| C253-80 | Controls that were never collected are none | `what_was_never_collected_explains_nothing` |
+| C253-81 | A filter that was never asked is KVM's | `what_was_never_collected_explains_nothing` |
+| C253-82 | A host that was never asked is KVM | `what_was_never_collected_explains_nothing` |
+| C253-83 | A failure is expected beside a part that did not work | `a_part_that_did_not_work_is_to_be_reported`, `a_picture_that_failed_is_to_be_reported`, `the_record_has_the_last_pages_result` |
+| C253-84 | A disk that was only read worked | `a_part_that_did_not_work_is_to_be_reported`, `every_page_of_every_boot_fits`, `the_record_names_the_parts_that_did_not_work` |
+| C253-85 | A missing disk is no matter | `a_part_that_did_not_work_is_to_be_reported`, `every_page_of_every_boot_fits`, `the_record_has_the_last_pages_result` and 1 more |
+| C253-86 | A missing network card is no matter | `a_part_that_did_not_work_is_to_be_reported`, `every_page_of_every_boot_fits`, `the_record_names_the_parts_that_did_not_work` |
+| C253-87 | A picture that was not tested is no matter | `a_part_that_did_not_work_is_to_be_reported`, `a_result_asks_for_a_report_in_one_way`, `every_page_of_every_boot_fits` and 1 more |
+| C253-88 | A disk whose check failed worked | `a_result_asks_for_a_report_in_one_way`, `every_page_of_every_boot_fits`, `the_record_names_the_parts_that_did_not_work` |
+| C253-89 | All checks passed is enough | `a_part_that_did_not_work_is_to_be_reported`, `a_result_asks_for_a_report_in_one_way`, `the_record_has_the_last_pages_result` |
+| C253-90 | The last page does not say how to report it | `a_part_that_did_not_work_is_to_be_reported` |
+| C253-91 | The record does not name the parts | `a_result_asks_for_a_report_in_one_way`, `every_page_of_every_boot_fits`, `the_record_has_the_last_pages_result` and 1 more |
+| C253-92 | The record names the first part alone | `a_result_asks_for_a_report_in_one_way`, `every_page_of_every_boot_fits`, `the_record_names_the_parts_that_did_not_work` |
+| C253-93 | The boot test lets the record name a part that worked | `the_record_must_have_the_last_pages_result` |
+| C253-94 | The package test does not demand the parts | `a_late_timer_is_told_of_only_where_the_result_is_good` |
+| C253-95 | `start.sh` does not name the parts | `a_late_timer_is_no_excuse_for_what_is_to_be_reported` |
+| C253-96 | `start.sh` names parts though there are none | `a_busy_or_slow_computer_is_told_of`, `a_late_timer_is_no_excuse_for_what_is_to_be_reported`, `a_start_without_a_window_ends_by_itself_and_says_how` and 1 more |
+| C253-97 | `start.cmd` does not name the parts | `a_late_timer_is_told_of_behind_the_result` |
+| C253-98 | `start.sh` says that all is normal under every result | `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong` |
+| C253-99 | `start.cmd` says that all is normal under every result | `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong` |
+| C253-100 | `start.sh` says before the result that a failure is no fault | `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong` |
+| C253-101 | The last page says that it is harmless where it asks for a report | `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong` |
+| C253-102 | A capital letter hides a calming word | `a_calming_word_beside_a_report_is_heard` |
+| C253-103 | The package test demands the late timer's line under every result | `a_late_timer_is_told_of_only_where_the_result_is_good` |
+| C253-104 | The package test never demands the late timer's line | `a_late_timer_is_told_of_only_where_the_result_is_good` |
+| C253-105 | The package test demands the late timer's line wherever no report is asked for | `a_late_timer_is_told_of_only_where_the_result_is_good` |
+| C253-106 | The reduced start keeps its IOMMU | `three_parts_can_be_taken_out_of_both_start_files` |
+| C253-107 | The reduced start keeps its second processor | `three_parts_can_be_taken_out_of_both_start_files` |
+| C253-108 | The start files look for another sentence than the kernel's | `the_start_files_know_the_good_results` |
+| C253-109 | The package test does not listen for a calming word | `a_calming_word_beside_a_report_is_heard` |
+| C253-110 | `start.sh` calls a late timer no fault under every result | `a_late_timer_is_no_excuse_for_what_is_to_be_reported`, `a_late_timer_is_told_of_behind_the_result` |
+| C253-111 | `start.sh` takes a result that only ends like the whole sentence | `a_late_timer_is_no_excuse_for_what_is_to_be_reported`, `a_late_timer_is_told_of_behind_the_result` |
+| C253-112 | `start.sh` takes a result with another line behind it | `a_late_timer_is_no_excuse_for_what_is_to_be_reported`, `a_late_timer_is_told_of_behind_the_result` |
+| C253-113 | `start.sh` says the late timer's line under every other result than one that asks for a report | `a_late_timer_is_no_excuse_for_what_is_to_be_reported`, `a_late_timer_is_told_of_behind_the_result` |
+| C253-114 | `start.sh` never says the late timer's line where a failure is expected | `a_busy_or_slow_computer_is_told_of`, `a_late_timer_is_no_excuse_for_what_is_to_be_reported`, `a_late_timer_is_told_of_behind_the_result` |
+| C253-115 | `start.sh` never says the late timer's line where every check passed | `a_late_timer_is_no_excuse_for_what_is_to_be_reported`, `a_late_timer_is_told_of_behind_the_result` |
+| C253-116 | `start.cmd` calls a late timer no fault under every result | `a_late_timer_is_told_of_behind_the_result` |
+| C253-117 | `start.cmd` says the late timer's line where the record has no result | `a_late_timer_is_told_of_behind_the_result` |
+| C253-118 | `start.cmd` never says the late timer's line where a failure is expected | `a_late_timer_is_told_of_behind_the_result`, `the_windows_file_is_whole` |
+| C253-119 | A result that is cut behind "83 of 84 checks passed." is good | `a_result_asks_for_a_report_in_one_way` |
+| C253-120 | A result with something behind it is good | `a_result_asks_for_a_report_in_one_way` |
+| C253-121 | A machine without its device protection is whole | `a_part_that_did_not_work_is_to_be_reported`, `every_page_of_every_boot_fits`, `the_record_names_the_parts_that_did_not_work` |
+| C253-122 | A machine without its second processor is whole | `a_part_that_did_not_work_is_to_be_reported`, `every_page_of_every_boot_fits`, `the_record_names_the_parts_that_did_not_work` |
+| C253-123 | A machine without its device interrupts is whole | `a_part_that_did_not_work_is_to_be_reported`, `every_page_of_every_boot_fits`, `the_record_names_the_parts_that_did_not_work` |
+| C253-124 | A machine without its disk interrupts is whole | `a_part_that_did_not_work_is_to_be_reported`, `every_page_of_every_boot_fits`, `the_record_names_the_parts_that_did_not_work` |
+| C253-125 | A machine without its firmware tables is whole | `a_part_that_did_not_work_is_to_be_reported`, `every_page_of_every_boot_fits`, `the_record_names_the_parts_that_did_not_work` |
+| C253-126 | A machine without its random value from the loader is whole | `a_part_that_did_not_work_is_to_be_reported`, `every_page_of_every_boot_fits`, `the_record_names_the_parts_that_did_not_work` |
+| C253-127 | A machine without its full record is whole | `a_part_that_did_not_work_is_to_be_reported`, `every_page_of_every_boot_fits`, `the_record_names_the_parts_that_did_not_work` |
+| C253-128 | None of the seven parts without a row is asked for | `a_part_that_did_not_work_is_to_be_reported`, `every_page_of_every_boot_fits`, `the_record_names_the_parts_that_did_not_work` |
 
-C253-27 to C253-75 ran at `c1a0d41a`. Those that the last change touches ran again at `f7acd672`, which are C253-30, the pages', the record's and `start.sh`'s.
+C253-27 to C253-75 ran at `c1a0d41a`. Those that the next change touches ran again at `f7acd672`, which are C253-30, the pages', the record's and `start.sh`'s. C253-76 to C253-128 are from the answers to QA's readings. They ran at `3c83b466`, with 47 of the 49 older ones, and each was found again by the tests of the table. The two that are gone: C253-32's answer is the one that the second reading called wrong, and C253-76 and C253-77 stand in its place; C253-55 is C253-83 now, since a failed picture is one part among ten. The tests of C253-94 and C253-103 to C253-105 had another name in the first form of the rule.
 
 **Not verified:**
-- **The last commit of code on GitHub's runners.** `f7acd672` writes the same sentences from texts that are cut in another place. It ran on the Mac alone, so KVM, Windows and macOS on a runner come with `package.yml` at the batch's head.
+- **The commits of code after `c1a0d41a` on GitHub's runners,** with everything that came out of QA's readings. They ran on the Mac alone, so KVM, Windows and macOS on a runner come with `package.yml` at the batch's head. `start.cmd`'s new lines, the late timer's and the parts', have run nowhere yet: a host test reads them, and Windows runs them there.
+- **The rule can be fooled under KVM, in two ways.** A kernel that changes an interrupt's entry and never tells the filter to take note would be called "expected" there, since QEMU under KVM lets the interrupt through in either case. And so would a control that a processor offers and that the kernel misread as not offered. On the software processor a planted kernel of the first kind passed its check, as the filter there keeps no copy, so that start showed nothing.
+- **A panic after the record's last line.** The window shows it, and the terminal has said "finished" by then.
+- **The window does not name the seven parts that have no row.** Every row can say "Worked" there while the result asks for a report. The terminal and the record name the part, so the report has it.
+- **A console that gives its serial port up.** The last page still says that the full record is in the file, and the terminal, which waits for the record's last line, says that the start ended early. The page's result asks for a report all the same.
+- **A QEMU without an HPET.** The package leaves that part to QEMU's default. Where a version had none, a healthy start would ask for a report. That is meant: nobody has tried one.
 - **A person's hand.** The clicks and movements in QEMU's windows came from programs. The owner's step on the new file, and QA's D8, are a person's.
 - **A desktop Windows and a desktop Linux.** GitHub's runners are Windows Server and Ubuntu with a virtual screen. No run there says anything about a tester's own computer.
 - **A filter that fails in another way than KVM's, on a whole start.** Its rule has host tests. This Mac has no KVM, and KVM fails in its one way only.
@@ -12964,9 +13094,9 @@ C253-27 to C253-75 ran at `c1a0d41a`. Those that the last change touches ran aga
 - **SDL's window** changed with Ctrl, Alt and F alone, which filled the screen, and no run showed it come back. So no way is named for it. A QEMU without GTK has that window.
 - **The lines for a download against a real address.** They ran against a server on the same computer, over HTTP. The public address is the publishing day's.
 
-**Review.** One AI review, independent of the author, of the kernel's part and its controls; the rest is the coordinating session's to read. No person has reviewed it. The words on the pages are the HCI Architect's and accepted by the Founder session. The words that came out of the review and of the pointer's result are the author's: the failed picture's two rows, the line in the record and the two lines that the start files print from it, the pointer's sentence in the first window, and the one for starts without a window in `START-HERE.txt`. The coordinating session read them, and the Founder session changed the third (2026-12-04).
+**Review.** One AI review, independent of the author, of the kernel's part and its controls. QA's AI session then read the answers three times, up to `3c83b466`, and the coordinating session read that too. What each found and what became of it is in `REVIEW_T253_2026-12-04.md`. No person has reviewed it. The words on the pages are the HCI Architect's and accepted by the Founder session. The words that came out of the review and of the pointer's result are the author's: the failed picture's two rows, the line in the record and the two lines that the start files print from it, the pointer's sentence in the first window, and the one for starts without a window in `START-HERE.txt`. The coordinating session read them, and the Founder session changed the third (2026-12-04). The names of the seven parts without a row are the author's too, except "device protection" and "second processor", which are the coordinating session's.
 
-**Performance cost** (ADR-0018 V3): None for the normal kernel, whose image is the same file. The alpha's build reads two CPUID leaves once, reads each processor's record of its controls once more, and writes one more line into the record. That was not measured by itself.
+**Performance cost** (ADR-0018 V3): None for the normal kernel, whose image is the same file. The alpha's build reads two CPUID leaves once, reads each processor's record of its controls once more, and writes one more line into the record, or two. At its end it reads four of the firmware's tables once more. That was not measured by itself.
 
 ### 239. U2: the display capability and the device object, and 242 with it: every processor stopped at every panic (ADR-0021 G1 to G3; ADR-0005 Amendment 12; owner items 446 and 450)
 
