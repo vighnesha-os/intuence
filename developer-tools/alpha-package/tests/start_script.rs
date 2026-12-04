@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use alpha_package::contents::{self, Parts};
-use alpha_package::launcher::{TESTED, Texts};
+use alpha_package::launcher::{PROCESSOR_NEEDS, TESTED, Texts};
 use alpha_package::manifest::{self, Identity};
 use alpha_package::zip::Entry;
 
@@ -128,7 +128,7 @@ impl Tester {
     /// A QEMU that writes each word it is given on a line of `given`, and then does `starts`.
     fn has_qemu(&self, starts: &str, displays: &str) {
         let script = format!(
-            "#!/bin/sh\ncase $1:${{2:-}} in\n--version:*) echo 'QEMU emulator version 8.2.2 (Debian 1:8.2.2)'; exit ;;\n-display:help) echo 'Available display backend types:'; echo '{displays}'; exit ;;\n-help:*) printf '%s\\n' '{HELP}'; exit ;;\nesac\nfor word in \"$@\"; do printf '%s\\n' \"$word\"; done >'{}'\n{starts}\n",
+            "#!/bin/sh\ncase $1:${{2:-}} in\n--version:*) echo 'QEMU emulator version 9.0.4 (Debian 1:9.0.4)'; exit ;;\n-display:help) echo 'Available display backend types:'; echo '{displays}'; exit ;;\n-help:*) printf '%s\\n' '{HELP}'; exit ;;\nesac\nfor word in \"$@\"; do printf '%s\\n' \"$word\"; done >'{}'\n{starts}\n",
             self.root.join("given").display()
         );
         write(&self.qemu(), script.as_bytes(), 0o755);
@@ -283,7 +283,7 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
         ended.said_all(&[
             "The System 1.2.3, build 0, a development snapshot\n",
             "  * Never use it for $(real) data.\n",
-            &format!("QEMU: 8.2.2. The System was tested with {TESTED}.\n"),
+            &format!("QEMU: 9.0.4. The System was tested with {TESTED}.\n"),
             "software processor, which is much slower",
             "\n  8 of 9 checks passed; failed: speculation controls\n  That check always fails",
         ]);
@@ -326,6 +326,8 @@ fn a_start_with_a_window_takes_the_one_qemu_has() {
             "checked itself and finished",
         ]);
         assert_eq!(value(&tester.given(), "-display", ""), window);
+        let told = ended.said.contains("Change the window's size: it follows.");
+        assert_eq!(told, window.contains("zoom-to-fit"), "{}", ended.said);
     }
     let tester = Tester::new("no-window", "/bin/sh");
     tester.has_qemu(FINISHES, "none\ngtk-of-another-kind\ncurses");
@@ -396,6 +398,55 @@ fn what_is_missing_is_named() {
         let words = ["not its UEFI firmware", "/nowhere/usr", "/nowhere/etc"];
         tester.starts(&["--headless"]).refused(&words);
         assert_eq!(tester.given(), [""; 0]);
+    });
+}
+
+/// QEMU 8.2.2, which Ubuntu 24.04 has, can start the system through KVM alone.
+#[test]
+fn an_older_qemu_is_not_started_with_its_software_processor() {
+    in_each_shell("older", |tester| {
+        let qemu = fs::read_to_string(tester.qemu()).expect("the stand-in for QEMU");
+        write(
+            &tester.qemu(),
+            qemu.replace("9.0.4", "8.2.2").as_bytes(),
+            0o755,
+        );
+        let always = ["Your QEMU is 8.2.2.", "no x2APIC", "QEMU 9.0."];
+        let refused = |options: &[&str], words: &[&str]| {
+            let ended = tester.starts(options);
+            ended.refused(&always);
+            ended.said_all(words);
+            assert_eq!(tester.given(), [""; 0]);
+        };
+        // Whatever this host is: a PC with Linux, whose KVM and processor are two files here.
+        let kvm = tester.root.join("kvm");
+        let processor = tester.root.join("cpuinfo");
+        let uname = tester.qemu().with_file_name("uname");
+        write(&uname, b"#!/bin/sh\necho 'Linux x86_64'\n", 0o755);
+        tester.script_says("/dev/kvm", kvm.to_str().expect("UTF-8"));
+        tester.script_says("/proc/cpuinfo", processor.to_str().expect("UTF-8"));
+        let has = |flags: &str| {
+            let text = format!("processor\t: 0\nflags\t\t: vme {flags} ht\n");
+            write(&processor, text.as_bytes(), 0o644);
+        };
+        let flags = PROCESSOR_NEEDS.map(|(_, linux)| linux).join(" ");
+
+        has(&flags);
+        refused(&["--headless"], &["\nPlease get a newer QEMU.\n"]);
+        write(&kvm, b"", 0o000);
+        refused(&["--headless"], &["through KVM", "an administrator"]);
+        write(&kvm, b"", 0o600);
+        let without = ["start this without --software"];
+        refused(&["--headless", "--software"], &without);
+        has(&flags.replace(" avx2 ", " "));
+        let lacks = ["needs: avx2.", "\nPlease get a newer QEMU.\n"];
+        refused(&["--headless"], &lacks);
+
+        has(&flags);
+        let ended = tester.starts(&["--headless"]);
+        assert_eq!(ended.status, Some(0), "{}", ended.said);
+        ended.said_all(&["own, through KVM.", "checked itself and finished"]);
+        assert_eq!(value(&tester.given(), "-accel", ""), "kvm");
     });
 }
 
@@ -486,7 +537,7 @@ fn the_firmware_is_the_one_that_qemus_lists_put_first() {
 #[test]
 fn a_qemu_that_fails_is_told_of_with_the_versions_tested() {
     in_each_shell("fails", |tester| {
-        let tested = format!("tested with QEMU {TESTED}. Yours is 8.2.2.");
+        let tested = format!("tested with QEMU {TESTED}. Yours is 9.0.4.");
         for options in [&["--headless"][..], &[]] {
             tester.has_qemu("echo 'qemu: no such property' >&2; exit 1", "gtk");
             let ended = tester.starts(options);

@@ -18,6 +18,11 @@ pub const TESTED: &str = "11.1.3";
 /// MacPorts'. A window opened by a double-click may know none of them.
 const QEMU_FOLDERS: &str = "/opt/homebrew/bin /usr/local/bin /opt/local/bin";
 
+/// The first QEMU whose software processor has x2APIC, which the kernel needs: its first number.
+/// (QEMU's commit `774204cf9874`, which is in 9.0.0 and not in 8.2; the research ledger of
+/// 2026-12-03 on the package's formats.)
+pub const X2APIC_SINCE: u32 = 9;
+
 /// The same on Windows: the folder of the installer that QEMU's download page leads to, which puts
 /// nothing in the `PATH`.
 const WINDOWS_QEMU_FOLDER: &str = r"%ProgramFiles%\qemu";
@@ -105,6 +110,7 @@ fn fill(template: &str, texts: &Texts) -> String {
         ("@VERSION@", texts.version.clone()),
         ("@LIMITS@", limits.trim_end().into()),
         ("@TESTED@", TESTED.into()),
+        ("@X2APIC_SINCE@", X2APIC_SINCE.to_string()),
         ("@FOLDERS@", QEMU_FOLDERS.into()),
         ("@FLAGS@", flags),
         ("@LOG@", LOG.into()),

@@ -20,7 +20,8 @@ What you need
       Ubuntu: the packages qemu-system-x86, qemu-system-gui and ovmf
       Windows: the 64-bit installer that the page above leads to
     @NAME@ was tested with QEMU @TESTED@. Another version may work, and
-    the start file says which one it found.
+    the start file says which one it found. One older than @X2APIC_SINCE@.0 can work on
+    Linux alone, with KVM.
 
 How to start it
   1. Unpack the whole ZIP file. It does not start from inside the ZIP file.
@@ -32,8 +33,8 @@ How to start it
      Windows: double-click start.cmd. Windows may ask you first, because it does
      not know who made the file.
   3. A window opens. Its first page says what happens next, and how to leave.
-     Its picture is 1280 by 800. If your screen is smaller, make the window
-     smaller.
+     If its picture is too small to read, or larger than your screen, change
+     the window's size or maximise it. The picture follows.
 
   sh start.sh --headless   without a window. It ends by itself.
   sh start.sh --software   on Linux: with QEMU's software processor even where
@@ -52,7 +53,8 @@ What it does on your computer
     from it, yours included, and it opens no port.
 
 How to remove it
-  Close its window and delete this folder. Nothing else is left.
+  Close its window and delete this folder. If you installed QEMU for this, it
+  stays until you remove it the way you installed it. Nothing else is left.
 
 If something goes wrong
   Please keep @LOG@. It says how far the start came. It also says
