@@ -24,7 +24,7 @@
 //! **It shows no window.** A person does that, and the package's own look at the screen is
 //! `boot-alpha`'s.
 
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::path::PathBuf;
 use std::process::{ExitStatus, Stdio};
 use std::thread;
@@ -63,6 +63,9 @@ const QEMU_LACKS: &str = "speculation controls";
 
 /// The looks at a start's network ports there must be at least, with QEMU running.
 const LOOKS: usize = 3;
+
+/// How long what is left of a start may have its file open after that start was ended by force.
+const FREE_WITHIN: Duration = Duration::from_secs(10);
 
 /// `cargo xtask package-test`.
 pub(crate) fn run(settings: &Settings) -> Result {
@@ -556,7 +559,8 @@ impl Start {
         self.look()?;
         if !system::end(self.pid)? {
             let running = self.running.take().ok_or("it has ended by itself")?;
-            return process_tree::stop(&mut running.release()).map(|_| false);
+            process_tree::stop(&mut running.release())?;
+            return self.frees_the_folder().map(|()| false);
         }
         let status = self.ends()?;
         self.left_nothing("a signal ended it")?;
@@ -564,6 +568,25 @@ impl Start {
             Some(130) => Ok(true),
             _ => Err("the start file did not end as one that was stopped".into()),
         }
+    }
+
+    /// Waits until nothing has this start's file open, which the next start from the folder asks
+    /// too. A program that the start file began while the tree beneath it was being listed is not
+    /// ended with that tree, and the one it uses to count a second lives that long.
+    fn frees_the_folder(&self) -> Result {
+        let path = self.record.with_file_name(RUN_FOLDER).join("process");
+        let ended = Instant::now();
+        while let Err(e) = OpenOptions::new().write(true).open(&path) {
+            if ended.elapsed() > FREE_WITHIN {
+                return Err(format!(
+                    "{} cannot be opened {} s after the start was ended: {e}",
+                    path.display(),
+                    FREE_WITHIN.as_secs()
+                ));
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        Ok(())
     }
 
     /// Fails if a QEMU that was seen beneath it still runs, now that the start file has ended. That
