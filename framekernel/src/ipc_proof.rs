@@ -127,6 +127,7 @@ pub(crate) mod display;
 mod events_ports;
 mod kernel_bound;
 mod memory_objects;
+mod ready;
 pub(crate) use core_pin::{prove_core_pin, prove_entry_flags};
 pub(crate) use directory::prove_directory;
 pub(crate) use display::prove_display;
