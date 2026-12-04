@@ -174,9 +174,6 @@ fn part(proof: Proof) -> usize {
 const MARKS: usize = 23;
 const NOTE: usize = 41;
 
-/// How a person gets their mouse pointer back if the window took it.
-const POINTER: &str = "  Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).\n";
-
 /// The first page, as it is once `tally` holds what it holds: the limits, a dot or an X for each check that has
 /// ended, and a note beside each row in which `known` says that one fails here without a fault, as long as no
 /// other has failed there.
@@ -199,7 +196,7 @@ pub fn write_first(page: &mut Page, tally: Tally, known: Known) -> fmt::Result {
 
   The full record is in {LOG_FILE}, in the folder you unpacked.
   To leave at any time, close this window.
-{POINTER}
+
   Running {} checks. A dot means passed. An X means FAILED: see the result.",
         Proof::ALL.len()
     )?;
@@ -486,7 +483,7 @@ pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> 
     write!(
         page,
         "  To leave, close this window. If you are asked whether to quit, say yes.
-{POINTER}  NEVER use this version for real data.
+  NEVER use this version for real data.
 "
     )
 }

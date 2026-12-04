@@ -194,6 +194,9 @@ if [ $window = yes ]; then
         "This QEMU has no window of its own. On Ubuntu, the package qemu-system-gui adds it." \
         "Without a window: sh start.sh --headless"
 fi
+# The system draws no mouse pointer, and these two would hide the person's own while it is over the window.
+pointer=
+case $display in cocoa | sdl) pointer=,show-cursor=on ;; esac
 
 rm -f run/test-disk.img run/firmware-variables.fd
 cp test-disk.img run/test-disk.img && cp "$variables" run/firmware-variables.fd &&
@@ -212,7 +215,7 @@ else
 fi
 set -- "$@" \
 @MACHINE@
-    -display $display \
+    -display $display$pointer \
     -monitor none \
     -serial file:@LOG@
 
@@ -233,11 +236,11 @@ if [ $window = yes ]; then
     cocoa) say "To make it larger: in its View menu choose Zoom To Fit, then click its green button." ;;
     gtk) say "To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together." ;;
     esac
-    # The machine's tablet keeps QEMU from taking the pointer. This is for a QEMU that takes it all the same.
-    case $display in
-    cocoa) say "Mouse pointer gone? Press Control, Option and G together." ;;
-    *) say "Mouse pointer gone? Press Ctrl, Alt and G together." ;;
-    esac
+    # The machine's tablet keeps QEMU from taking the pointer. A Mac's title and SDL's speak of releasing it all the
+    # same, and the keys are for a QEMU that does take it.
+    keys="Ctrl, Alt and G"
+    [ $display != cocoa ] || keys="Control, Option and G"
+    say "Your mouse pointer can leave the window, whatever its title says. If not, press $keys together."
     "$qemu" "$@" 2>run/qemu-said.txt
     status=$?
 else

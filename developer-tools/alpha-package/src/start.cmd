@@ -152,8 +152,11 @@ rem It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit
 rem small that nobody can read it, so the way to another size is the person's. SDL's window has none
 rem that we have seen work.
 if "%display%"=="gtk" echo To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together.
-rem The machine's tablet keeps QEMU from taking the pointer. This is for a QEMU that takes it all the same.
-echo Mouse pointer gone? Press Ctrl, Alt and G together.
+rem The machine's tablet keeps QEMU from taking the pointer. SDL's title speaks of releasing it all the
+rem same, and the keys are for a QEMU that does take it.
+echo Your mouse pointer can leave the window, whatever its title says. If not, press Ctrl, Alt and G together.
+rem The system draws no mouse pointer, and SDL would hide the person's own while it is over the window.
+if "%display%"=="sdl" set "display=sdl,show-cursor=on"
 "%qemu%" %machine% -display %display% -monitor none -serial file:@LOG@ 2>run\qemu-said.txt
 set "ended=%errorlevel%"
 goto ended

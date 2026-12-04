@@ -347,13 +347,18 @@ fn a_start_with_a_window_takes_the_one_qemu_has() {
     let gtk =
         "To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together.";
     let back = [
-        "Mouse pointer gone? Press Control, Option and G together.",
-        "Mouse pointer gone? Press Ctrl, Alt and G together.",
+        "Your mouse pointer can leave the window, whatever its title says. If not, press Control, Option and G together.",
+        "Your mouse pointer can leave the window, whatever its title says. If not, press Ctrl, Alt and G together.",
     ];
     for (displays, window, size, keys) in [
-        ("none\ncurses\ncocoa\ndbus", "cocoa", mac, back[0]),
+        (
+            "none\ncurses\ncocoa\ndbus",
+            "cocoa,show-cursor=on",
+            mac,
+            back[0],
+        ),
         ("none\ngtk\nsdl\negl-headless", "gtk", gtk, back[1]),
-        ("sdl\nnone", "sdl", "", back[1]),
+        ("sdl\nnone", "sdl,show-cursor=on", "", back[1]),
     ] {
         let tester = Tester::new("window", "/bin/sh");
         tester.has_qemu(&FINISHES.replace("; exec sleep 60", ""), displays);

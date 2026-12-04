@@ -36,7 +36,6 @@ Drawn before the first check, and left there until the last has ended. So it can
 
   The full record is in arnava-log.txt, in the folder you unpacked.
   To leave at any time, close this window.
-  Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).
 
   Running 84 checks. A dot means passed. An X means FAILED: see the result.
   1 Memory             .....
@@ -85,13 +84,12 @@ Drawn before the first check, and left there until the last has ended. So it can
   The full record is in arnava-log.txt, in the folder you unpacked.
   It calls this result "degraded", because not every check passed.
   To leave, close this window. If you are asked whether to quit, say yes.
-  Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).
   NEVER use this version for real data.
 ```
 
 ### In case (b), with both failures
 
-This is the longest page: 24 rows. With one failure, only that one's rows stand there, and the first line says `83 of 84` and `1 FAILED`.
+This is the longest page: 23 rows. With one failure, only that one's rows stand there, and the first line says `83 of 84` and `1 FAILED`.
 
 ```text
   Arnava OS 0.1.0-dev, build 0                        A development snapshot
@@ -116,7 +114,6 @@ This is the longest page: 24 rows. With one failure, only that one's rows stand 
   The full record is in arnava-log.txt, in the folder you unpacked.
   It calls this result "degraded", because not every check passed.
   To leave, close this window. If you are asked whether to quit, say yes.
-  Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).
   NEVER use this version for real data.
 ```
 
@@ -205,7 +202,7 @@ The session that wrote these pages looked at three pictures of them as built, fr
 
 | What | Why |
 |---|---|
-| Page 1: "the code" became "it", and a limit may be 76 columns wide, not 75 | "by line." stood alone on a row. The row this frees holds the keys for the pointer |
+| Page 1: "the code" became "it", and a limit may be 76 columns wide, not 75 | "by line." stood alone on a row. It freed a row |
 | Page 1: the limit on real data is first, with NEVER in capitals. The last page has the capitals too | It looked like any other line. It stays one sentence in `alpha_limits.txt`, so `START-HERE.txt` gets the same |
 | Last page: the result is alone between two empty rows, and the programs, disk and network come before the failure | "1 FAILED" drew the eye before anything that worked |
 | Last page: the network's address and pings, and that it talked only to the virtual machine program | One row, not two. What a person may worry about stays: it did not reach the internet. The record has the rest |
@@ -217,17 +214,26 @@ The session that wrote these pages looked at three pictures of them as built, fr
 
 I looked for another mark for "not offered by this processor", and recommend none. The check did fail, and the last page, the record and the count all say FAILED. A softer mark would need a third sign in the row that explains the marks, and would make a missing protection look like a small thing. Whether a failure was expected is a separate fact, and words say it better than a sign.
 
-### The pointer's row
+### The pointer's row, which went
 
-- **It stands on both pages,** because closing the window needs the pointer. It is a row of its own on each: if lane B's machine never takes the pointer, it goes, and nothing else changes.
-- **The keys:** the owner used Control, Option and G on the Mac. QEMU's [manual](https://www.qemu.org/docs/master/system/keys.html) (version 11.1.93, read on 2026-12-04) gives Ctrl, Alt and G for its windows. **Nobody in this project has tried that on Linux or Windows.** If QA cannot, the row is `Mouse pointer gone? On a Mac, press Control+Option+G.`
-- **A start file knows its system,** so it names one combination: `Mouse pointer gone? Press Control, Option and G together.`, or `Ctrl, Alt and G`.
+The accepted words had a row on both pages, `Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).`, to go if the package's machine never takes the pointer. The Founder session ruled when that is shown: the pointer is free and visible on all three systems. It went on 2026-12-04, and nothing else changed.
+
+**What was seen,** in QEMU's own windows on GitHub's runners, with the firmware alone in them (run 47323334485). On each, the same clicks and movements came from a program:
+
+| System and window | The machine as it was | With the tablet that the package's machine has now |
+|---|---|---|
+| macOS 26, QEMU 11.1.3's own window | The second click took the pointer: it was hidden and stayed where it was. Control, Option and G gave it back | It left the window freely. It was hidden inside, and `show-cursor=on`, which the start file now gives, showed it there too |
+| Ubuntu, QEMU 8.2.2, GTK's window | The first click took it and hid it. Ctrl, Alt and G gave it back | Free and visible |
+| Windows Server, QEMU 11.1.0, GTK's window | The same | Free and visible |
+
+- **On a Mac the window's title still speaks of releasing the pointer** while it is inside, and so does SDL's, which a start file takes where QEMU has no GTK. So the start file says in its own window that the pointer can leave, whatever the title says, and names the keys for a QEMU that takes it all the same.
+- **No person's hand was in it.** That is the owner's step on the new file, and QA's D8.
 
 ### What lane B had to know or measure, and the answers
 
 1. **Is the first processor's record there before row 3 begins?** Yes: the boot processor records what it offers while it loads its tables, before the first check ends. Only the very first drawing, with no mark on it, can come before that.
 2. **Does `irq::prove_remapped` say that only KVM's two steps failed?** It does now, to these pages alone: every other step held, the interrupts came through both times that they had to be stopped, no fault was recorded, and they came back (`Filter::of`). Its verdict and its lines in the log stay as they were.
-3. **The long page has 24 rows,** and nothing was added to it.
+3. **The long page had 24 rows,** and has 23 without the pointer's.
 
 **(A)** That people read a note beside the row they look at; that "expected" calms them and hides nothing; that they read "+" between keys as "together", and "PC" as Linux and Windows.
 
@@ -235,7 +241,7 @@ I looked for another mark for "not offered by this processor", and recommend non
 
 1. **Answered.** The Founder session read what the pages claim in public and accepted it on 2026-12-03, under item 440, for building and for our own testing: who wrote the system, the test key (until item 268 is decided), the failed check shown and explained, and the name. It changed page 1's first sentence. Publishing stays the owner's word.
 2. **Lane B:** some checks draw on the screen (the console's own, and item 239's). Draw the current page again, whole, after each.
-3. **Lane B:** a click in QEMU's window can capture the mouse; its help gives Ctrl+Alt+G to free it. I recommend a launcher that never captures it; otherwise both pages need a row.
+3. **Answered on 2026-12-04:** the machine has a tablet, and the pointer is never taken (above). **Lane B:** a click in QEMU's window can capture the mouse; its help gives Ctrl+Alt+G to free it. I recommend a launcher that never captures it; otherwise both pages need a row.
 4. **Lane B:** the log's name is yours, if the launcher and both pages use the same one.
 5. **QA (258) and the tester's page (257):** how long a start takes, and after how long without a new dot it is stuck. The screen says neither.
 
