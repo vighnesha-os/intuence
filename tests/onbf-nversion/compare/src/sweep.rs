@@ -289,6 +289,9 @@ pub fn made() -> Vec<Input> {
         ("a24-relocs-unaligned", vec![8196]),
         ("a24-relocs-last-bit", vec![8192, 1 | 1 << 63]),
         ("a24-relocs-far", vec![8192, 8192 + 8 + 63 * 8]),
+        ("a24-relocs-back", vec![8192 + 800, 8192]),
+        ("a24-relocs-twice", vec![8192, 8192]),
+        ("relocs-bitmap-first", vec![3]),
     ] {
         let mut p = k.clone();
         p[3] = Part::plain(kind::RELOCS, words(&w));

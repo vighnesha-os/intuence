@@ -96,6 +96,32 @@ fn image(mut sections: Vec<Part>, edit: Edit) -> Vec<u8> {
     build::image(profile::EXE, &sections, None)
 }
 
+/// RELOCS contents for [`relocated`]: §6.1.2's rules, which errata A24 binds a reader of every
+/// profile to. A KRN has the same ones in `sweep`.
+const RELOCS: &[(&str, &[u64], &str)] = &[
+    ("last-word", &[8192 + 1016], ACCEPTED),
+    ("last-bit", &[8192, 1 | 1 << 63], ACCEPTED),
+    ("far", &[8192, 8192 + 8 + 63 * 8], ACCEPTED),
+    ("bitmap-first", &[3], "relocs refused # R2"),
+    ("unaligned", &[8196], "relocs refused # R3"),
+    ("back", &[8192 + 800, 8192], "relocs refused # R4"),
+    ("twice", &[8192, 8192], "relocs refused # R4"),
+    ("not-greedy", &[8192, 8200], "relocs refused # R5"),
+    ("empty-bitmap", &[8192, 1], "relocs refused # R5"),
+    ("in-text", &[16], "relocs refused # R6"),
+    ("in-zeroes", &[8192 + 4096], "relocs refused # R6"),
+    ("past-the-end", &[16_384], "relocs refused # R6"),
+];
+
+/// An executable SEGMENT and a writable one of 1,024 bytes at 8,192, with `relocs`.
+fn relocated(relocs: Vec<u8>) -> Vec<Part> {
+    vec![
+        Part::segment(flag::READ | flag::EXECUTE, pattern(6000, 10), 0, 8192),
+        Part::segment(flag::READ | flag::WRITE, pattern(1024, 12), 8192, 8192),
+        Part::plain(kind::RELOCS, relocs),
+    ]
+}
+
 /// [`sections`] and one more.
 fn also(kind: u32) -> Vec<Part> {
     let mut s = sections();
@@ -120,6 +146,11 @@ fn images() -> Vec<(&'static str, Vec<Part>, Edit, &'static str)> {
         Part::segment(rw, pattern(64, 12), MOST - 4096, 4096),
         Part::plain(kind::RELOCS, words(&[MOST - 4096, 1 | 1 << 7])),
     ];
+    // A slot that starts in a SEGMENT's bytes and ends past them: the 300 of the RELRO one.
+    let mut crossing = sections();
+    crossing[3] = Part::plain(kind::RELOCS, words(&[8192 + 296]));
+    let mut half_a_word = words(&[8192]);
+    half_a_word.extend_from_slice(&[0; 4]);
     let one_page = vec![Part::segment(rx, pattern(100, 10), 0, 4096)];
     vec![
         ("exe", sections(), as_made, ACCEPTED),
@@ -150,6 +181,18 @@ fn images() -> Vec<(&'static str, Vec<Part>, Edit, &'static str)> {
             sections(),
             |p| set(p, 5, cbor::uint(5999)),
             ACCEPTED,
+        ),
+        (
+            "exe-relocs-cross-the-content",
+            crossing,
+            as_made,
+            "relocs refused # R6",
+        ),
+        (
+            "exe-relocs-half-a-word",
+            relocated(half_a_word),
+            as_made,
+            "relocs refused # R1",
         ),
         // X1, X2 and X4.
         (
@@ -422,6 +465,14 @@ pub(crate) fn probes() -> Vec<Probe> {
             format!("made/{name}"),
             "image",
             image(sections, edit),
+            verdict,
+        ));
+    }
+    for (name, relocs, verdict) in RELOCS {
+        out.push(probe(
+            format!("made/exe-relocs-{name}"),
+            "image",
+            image(relocated(words(relocs)), |_| {}),
             verdict,
         ));
     }
