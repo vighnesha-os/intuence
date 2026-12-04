@@ -7776,5 +7776,6 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **Dependencies:** none from outside the repository. `framekernel` and `origin-boot-uefi` use crates of it that they did not name before (`onbf-merkle`, and `onbf-pack` for the loader's tests).
 - **Review:** one independent AI review of the code before its records, given the contract and the code. TASKS item 245's entry lists each finding with its answer. **No person has reviewed it.**
 - **`unsafe`:** three new blocks in `framekernel/frame/src/early.rs`: the list of entries, an entry's image and its page hashes become slices once their shape is checked. Two in `boot/uefi/src/main.rs`: fresh loader data becomes the list and the hashes. The loader's calls of the file protocol moved inside that file. No file is new on the gate's list.
+- **Kani:** on 2026-12-04 the proofs of `framekernel/frame/src/frames.rs` (`frames/proofs.rs`, with its controls in `xtask`'s `kani.rs`) were extended to the kept ranges, by the same session, from the allocator's documentation. No source outside the repository was read for it.
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`). No third-party code, data or assets.
 - **Open-source references consulted (§3, §6):** none.

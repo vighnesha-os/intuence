@@ -6981,26 +6981,28 @@ Assigned by the coordinating session on 2026-11-26. Built on `claude/t143-kani-a
 
 **The runs.** At `56e8d38c`, on the development Mac (Apple M1 Max, 64 GB; on AC power until 15:37:52 UTC and on battery after, its power mode set to high, with no sleep in `pmset -g log`), one harness at a time, each in a turn of its own, by `cargo xtask kani --harness <name>` with Kani 0.68.0 and CBMC 6.11.0 at Kani's default solver, on 2026-11-26 from 13:44 to 16:22 UTC: each of the 18 harnesses verified with every cover satisfied, and each of the 27 controls was caught, on the check it names, by every harness it names (31 pairs). The times are Kani's verification time for the harness, then for each of its controls; the memory is the largest process of the run (`/usr/bin/time -l`), in GB of 10⁹ bytes.
 
-| Harness | Proof | Controls | Memory |
-|---|---|---|---|
-| `frames::proofs::new_frees_exactly_the_owned_frames` | 70 s | 69, 73, 73 s | 5.7 GB |
-| `frames::proofs::new_refuses_a_bitmap_too_small` | 39 s | 29 s | 3.0 GB |
-| `frames::proofs::new_refuses_more_than_eight_ranges` | 2 s | 154 s | 6.1 GB |
-| `frames::proofs::allocate_hands_out_a_free_frame` | 52 s | 16, 18 s | 1.0 GB |
-| `frames::proofs::allocate_hands_out_a_free_frame_one_word` | 19 s | 16 s | 0.9 GB |
-| `frames::proofs::free_takes_back_only_what_was_handed_out` | 51 s | 39, 36 s | 1.0 GB |
-| `frames::proofs::free_takes_back_only_what_was_handed_out_one_word` | 27 s | 27 s | 1.0 GB |
-| `frames::proofs::claim_takes_only_a_free_frame` | 47 s | 41 s | 1.1 GB |
-| `frames::proofs::claim_takes_only_a_free_frame_one_word` | 29 s | 25 s | 1.1 GB |
-| `frames::proofs::allocate_run_hands_out_a_free_aligned_run` | 99 s | 40, 123 s | 2.6 GB |
-| `frames::proofs::free_run_is_all_or_nothing` | 110 s | 24, 108, 97 s | 2.5 GB |
-| `frames::proofs::two_hand_outs_never_overlap` | 298 s | 255 s | 5.0 GB |
-| `heap::proofs::plan_fits_every_layout` | 0.5 s | 0.4 s | 0.3 GB |
-| `heap::proofs::take_free_bit_takes_the_lowest_free_bit` | 3.3 s | 2.9 s | 0.4 GB |
-| `heap::proofs::the_rotation_stubs_equal_core_s` | 11 s | 11 s | 0.5 GB |
-| `heap::proofs::allocate_keeps_the_heap_whole` | 128 s | 129, 118, 115, 119 s | 4.0 GB |
-| `heap::proofs::free_takes_back_only_a_live_block` | 135 s | 179, 119, 100, 120 s | 3.3 GB |
-| `heap::proofs::two_allocations_never_overlap` | 87 s | 57 s | 6.4 GB |
+| Harness | Proof | Controls | Memory | Proof since TASKS item 245 |
+|---|---|---|---|---|
+| `frames::proofs::new_frees_exactly_the_owned_frames` | 70 s | 69, 73, 73 s | 5.7 GB | 92 s, 6.7 GB |
+| `frames::proofs::new_refuses_a_bitmap_too_small` | 39 s | 29 s | 3.0 GB | 49 s, 4.7 GB |
+| `frames::proofs::new_refuses_more_than_eight_ranges` | 2 s | 154 s | 6.1 GB | 2 s |
+| `frames::proofs::allocate_hands_out_a_free_frame` | 52 s | 16, 18 s | 1.0 GB | 53 s, 1.1 GB |
+| `frames::proofs::allocate_hands_out_a_free_frame_one_word` | 19 s | 16 s | 0.9 GB | 31 s, 1.0 GB |
+| `frames::proofs::free_takes_back_only_what_was_handed_out` | 51 s | 39, 36 s | 1.0 GB | 70 s, 1.5 GB |
+| `frames::proofs::free_takes_back_only_what_was_handed_out_one_word` | 27 s | 27 s | 1.0 GB | 47 s, 1.6 GB |
+| `frames::proofs::claim_takes_only_a_free_frame` | 47 s | 41 s | 1.1 GB | 94 s, 2.5 GB |
+| `frames::proofs::claim_takes_only_a_free_frame_one_word` | 29 s | 25 s | 1.1 GB | 58 s, 2.1 GB |
+| `frames::proofs::allocate_run_hands_out_a_free_aligned_run` | 99 s | 40, 123 s | 2.6 GB | 82 s, 2.9 GB |
+| `frames::proofs::free_run_is_all_or_nothing` | 110 s | 24, 108, 97 s | 2.5 GB | 196 s, 3.1 GB |
+| `frames::proofs::two_hand_outs_never_overlap` | 298 s | 255 s | 5.0 GB | 298 s, 4.9 GB |
+| `heap::proofs::plan_fits_every_layout` | 0.5 s | 0.4 s | 0.3 GB | not run again |
+| `heap::proofs::take_free_bit_takes_the_lowest_free_bit` | 3.3 s | 2.9 s | 0.4 GB | not run again |
+| `heap::proofs::the_rotation_stubs_equal_core_s` | 11 s | 11 s | 0.5 GB | not run again |
+| `heap::proofs::allocate_keeps_the_heap_whole` | 128 s | 129, 118, 115, 119 s | 4.0 GB | not run again |
+| `heap::proofs::free_takes_back_only_a_live_block` | 135 s | 179, 119, 100, 120 s | 3.3 GB | not run again |
+| `heap::proofs::two_allocations_never_overlap` | 87 s | 57 s | 6.4 GB | not run again |
+
+**Since TASKS item 245** (2026-12-04) the allocator has kept ranges, so every harness of `frames::proofs` draws up to 2 of them and ran again, on the same Mac and the same Kani. Most take longer, none more than twice as long. `two_hand_outs_never_overlap` draws none and costs what it did. TASKS item 245's entry has the three new harnesses and the controls.
 
 Every run is inside the local budget of 5 minutes and 8 GB. `two_hand_outs_never_overlap` is inside it by 2 s: at `6201e1b8` it took 186 s and its control 206 s. The rise is not explained: `56e8d38c` changed the specifications it calls (R143-4) and the steps' bodies (R143-1), and this run was on battery; none of the three was measured apart. The run had a processor to itself (555 s of user time in 558 s). If a later local run passes 5 minutes, its bound (8 frames) comes down and the records say so. The times on CI's standard runner are not known yet.
 
@@ -7588,6 +7590,8 @@ So the invariant holds after any sequence of `allocate`, `free`, `claim`, `alloc
 | `reclaim-not-recorded` | caught: "reclaim takes over its kind" | 136 s | 3.45 GB |
 
 The first run, at `c50396a9` before R154-B1's assertion, from 02:10 to 02:25 UTC: the harness verified with 1,362 checks in 241 s (3.46 GB), and the same four controls were caught on the same checks in 232, 47, 202 and 143 s.
+
+**Since TASKS item 245** (2026-12-04) this harness puts a stand-in in `allocatable`'s place, which a harness of its own proves right. It takes 77 s and 1.9 GB, and its four controls are each caught, in at most 72 s and 1.9 GB.
 
 The three unreachable checks are `set_free`'s branch that marks a frame used (its shift and its subtraction), which `reclaim` never takes, and one in core's formatting of a panic message, which no path reaches. Every run is inside the local budget of 5 minutes and 8 GB. The other 18 `origin-frame` harnesses were not run again: none of them calls `reclaim`, and no code they call changed.
 
@@ -12776,6 +12780,18 @@ Built by lane C on `claude/b16-lane-c-t245` on 2026-12-03, on TASKS item 238's b
 9. **The boot with a changed program took any refusal.** Fixed: it expects the changed section, by its number.
 10. **`sign_to_be_refused` asked the signer for its key twice,** so the key it checked need not be the one it signed with. Fixed. The loader's own tests turn its feature on too, as a dependency for tests.
 11. **A comment gave a wrong order.** Fixed.
+
+**The allocator's Kani proofs** (2026-12-04, after the review). Commit `bc940486` gave the frame allocator its kept ranges and left its proofs alone, so `cargo kani` no longer compiled `origin-frame`, nor `framekernel`, which is built on it (error E0063). Lane A found it. No gate here had: `kani-gate` reads the proofs' text, and nothing but Kani builds with `cfg(kani)`. The coordinating session's rule since then: a piece that changes a type or a function in a crate with Kani proofs runs one harness of that crate before its hand-over.
+- **What the proofs say now.** A kept frame is not the allocator's. Every state they start from has 0, 1 or 2 kept ranges of any base and size, which is what one image and its page hashes take. Every step but `reclaim_except` leaves the kept ranges as they were.
+- **Three new harnesses:**
+  - `reclaim_except` keeps its ranges and frees exactly the other frames of the kind (8 frames);
+  - given more ranges than there is room for, it changes nothing (one fixed frame: other maps are left to the host test `more_ranges_than_can_be_kept_take_nothing_over`);
+  - `allocatable` names exactly the frames the specification calls owned (64 frames).
+- **They were too dear at first.** One control took 37 minutes and 12.9 GB, and the proof of `reclaim_except` had not finished after 16 minutes, at 31 GB. Kani drew how many ranges are kept, and its solver then unrolls the walk over that list to the bound for every frame. So the two harnesses that take regions over now put a stand-in in `allocatable`'s place. Its answer is Kani's own for each frame, and the proved one at the frame they look at. That covers the real function, by the third harness.
+- **Five new controls,** each caught: a kept frame given out (found by `free`'s harness and by `allocatable`'s), the ranges not recorded, the ranges recorded only after the frames were freed, `keeps` without the range's start, and the ranges past the room dropped. Eight harnesses ran with all of their controls, old and new, and each control was caught: the three new ones, `reclaim`, `free_run`, `new`'s two and `free` over one word. For the other eight of the file the proof ran and its controls did not. CI runs them.
+- **What it costs:** no proof takes over 298 s and no control that ran over 199 s, and the highest peak is 6.9 GB, in a control of `new`, where CI allows 15 minutes and 8 GB. The job `origin-frame-frames` took 3,343 s on this Mac (TASKS item 177). With the new times, and the controls that did not run again scaled by their proofs, it takes about 3,860 s. So CI's 72.8 minutes become about 84, of the 120 a job may take. **That is inferred and not measured: CI has not run it yet.**
+- **What `reclaim_except` asks of its caller,** found here and now in its documentation: to keep only frames that are in use. A free one would be kept and free at once. The kernel's one call keeps ranges inside the loader's regions, before anything takes those over, so the code does not change.
+- **The other crates with proofs** compile at this commit too: one harness each of `framekernel`, `onbf-format`, `origin-paging` and `origin-frame`'s heap ran and verified.
 
 **Cost** (CL68). The loader prints its ticks in every boot, and the kernel its time. Under QEMU 11.1.3's software processor on the development Mac, with a time-stamp counter of 1,000 MHz:
 

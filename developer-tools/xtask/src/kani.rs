@@ -369,6 +369,54 @@ const CONTROLS: &[Control] = &[
             "ownership: every free frame is owned",
         ],
     },
+    // TASKS item 245: the ranges `reclaim_except` keeps. A kept frame is never the allocator's: not
+    // freed by the reclaim, not taken back by `free`.
+    Control {
+        name: "kept-frame-is-allocatable",
+        file: FRAMES,
+        from: "                .chain(self.kept())\n",
+        to: "",
+        harnesses: &[
+            "frames::proofs::free_takes_back_only_what_was_handed_out_one_word",
+            "frames::proofs::allocatable_names_exactly_the_owned_frames",
+        ],
+        expect: &[
+            "free takes back exactly an owned frame in use",
+            "allocatable names exactly the owned frames",
+        ],
+    },
+    Control {
+        name: "kept-ranges-not-recorded",
+        file: FRAMES,
+        from: "        (self.kept, self.kept_count) = (kept, count);\n",
+        to: "",
+        harnesses: &["frames::proofs::reclaim_except_takes_over_all_but_what_it_keeps"],
+        expect: &["reclaim_except keeps its ranges too, if it takes over the kind"],
+    },
+    Control {
+        name: "kept-ranges-recorded-after-the-walk",
+        file: FRAMES,
+        from: "        (self.kept, self.kept_count) = (kept, count);\n        self.reclaim(kind)\n",
+        to: "        let added = self.reclaim(kind);\n        (self.kept, self.kept_count) = (kept, count);\n        added\n",
+        harnesses: &["frames::proofs::reclaim_except_takes_over_all_but_what_it_keeps"],
+        expect: &["a kind and its kept ranges are recorded before any frame is taken over"],
+    },
+    Control {
+        name: "keeps-without-the-range-s-start",
+        file: FRAMES,
+        from: "                range.start <= wanted.start && wanted.end <= range.end\n",
+        to: "                wanted.end <= range.end\n",
+        harnesses: &["frames::proofs::reclaim_except_takes_over_all_but_what_it_keeps"],
+        expect: &["keeps names exactly the frames of the kept ranges"],
+    },
+    Control {
+        name: "kept-ranges-past-the-room-dropped",
+        file: FRAMES,
+        from: "            let Some(slot) = kept.get_mut(count) else {\n                return 0;\n            };\n",
+        to: "            let Some(slot) = kept.get_mut(count) else {\n                break;\n            };\n",
+        harnesses: &["frames::proofs::reclaim_except_keeps_no_more_than_it_holds"],
+        expect: &["with too many ranges nothing is taken over"],
+    },
     Control {
         name: "rotation-stub-walks-no-step",
         file: "framekernel/frame/src/heap/proofs.rs",
