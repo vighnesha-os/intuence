@@ -283,10 +283,10 @@ impl<'a> FrameAllocator<'a> {
     }
 
     /// Takes over every region of `kind` as [`Self::reclaim`] does, except the frames that the
-    /// ranges of `keep` (`(base, pages)`) touch. Those are not the allocator's, for good: no call
-    /// hands one out, and freeing one is refused. Returns how many frames became free. Once for
-    /// each kind, as [`Self::reclaim`]: a later call keeps nothing more and returns 0. With more
-    /// than [`MAX_KEPT`] ranges nothing is taken over, and it returns 0 too.
+    /// ranges of `keep` (`(base, pages)`) touch, for good: no call hands one out, and freeing one
+    /// is refused. The caller keeps only frames in use: one already free stays free. Returns how
+    /// many frames became free. Once for each kind, as [`Self::reclaim`]: a later call, or one
+    /// with more than [`MAX_KEPT`] ranges, keeps nothing more, takes nothing over and returns 0.
     pub fn reclaim_except(
         &mut self,
         kind: RegionKind,
