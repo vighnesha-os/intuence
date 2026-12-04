@@ -69,7 +69,7 @@ On Linux with KVM this check fails at every start, so it needs a text too. It ha
 
 ```
   FAILED: remapped I/O APIC
-    The filter for one kind of device signal did not do all that it must.
+    The filter for one kind of device signal did not show all that it must.
     With KVM, on Linux, that is expected. Without KVM, please report it.
 ```
 
@@ -77,7 +77,7 @@ If both checks that have a text failed, the long text of "speculation controls" 
 
 ```
   FAILED: remapped I/O APIC
-    The filter for one kind of device signal did not do all that it must.
+    The filter for one kind of device signal did not show all that it must.
     With KVM, on Linux, that is expected. Without KVM, please report it.
   FAILED: speculation controls
     Programs are not fully protected here from learning each other's secrets
@@ -85,7 +85,7 @@ If both checks that have a text failed, the long text of "speculation controls" 
 ```
 
 - **What the check does:** it sends a timer's interrupts through the filter that the IOMMU has for interrupts (ADR-0007 I8), and looks whether the filter stops those that it must stop. KVM does not filter this one kind (ADR-0013's table).
-- **Why the text is so general:** the page does not know where it runs, and the check can also fail in other ways, for example if the interrupts never arrive.
+- **Why the text is so general:** the page does not know where it runs, and the check can also fail in other ways, for example if the interrupts never arrive. It says "show" and not "do", because a slow computer can deliver an interrupt so late that the check counts it, although the filter did all that it must (lane A's reading of the code).
 - **How a tester knows whether it was KVM:** the start file says so in the terminal. **(A)** That a tester looks there.
 
 ## What the kernel fills in. Every other word is fixed
