@@ -1,27 +1,32 @@
-# A control run of TASKS item 253 (steps P4 and P5) with TASKS item 266, under the Founder session's
-# permission of 2026-12-04 (owner items 440 and 471). This file is ci.yml's place alone: it starts only
-# on a push to the branch ci-control/t253, which is never merged. What main needs comes with the batch,
-# in package.yml.
+# A control run of TASKS item 253, part six (owner item 472), under the Founder session's permission of
+# 2026-12-04 (owner items 440 and 471). This file is ci.yml's place alone: it starts only on a push to
+# the branch ci-control/t253, which is never merged. What main needs comes with the batch, in
+# package.yml.
 #
-# The three jobs for macOS and Linux have package.yml's steps at this commit, and one more, which
-# prints whole records. They are to show, before the batch does:
-# - whether the kernel goes on where GitHub's macOS runner gives it its timer late, and which later
-#   checks fail there. package.yml's first run, 47278680600, ended at the timer;
-# - whether the package's test and start file take what KVM cannot do for "remapped I/O APIC".
+# - **The four jobs for the package** have package.yml's steps at this commit, and on macOS and Linux one
+#   more, which prints whole records. They are to show the package's new machine, its new pages' kernel
+#   and the lines that a tester pastes, before the batch does.
+# - **The three jobs for the window** open QEMU's own window on the runner's desktop, or on a screen in
+#   memory, with the firmware in it and no kernel. They click in it, move the pointer, press the keys
+#   that QEMU's manual names, and print what the window then is. They are to show whether a tablet
+#   keeps QEMU from taking the pointer, which the machine without one does.
 #
 # What a green run means: the package was made and started on GitHub's runners, with QEMU's software
-# processor and on Linux through KVM too. It does not mean that it works on a tester's computer.
+# processor and on Linux through KVM too. The jobs for the window judge nothing, and their logs are to be
+# read. None of it means that it works on a tester's computer.
 #
 # - **QEMU:** on macOS Homebrew's, and on Ubuntu its own packages, as START-HERE.txt says; on Linux
 #   also 11.1.3, built from QEMU's signed release (.github/ci/install-qemu.sh); on Windows 11.1.0, the
 #   installer qemu-w64-setup-20260811.exe from https://qemu.weilnetz.de/w64/2026/, whose published
 #   SHA-512 and SHA-256 are both checked before it runs (.github/ci/install-qemu-windows.sh). Each job
-#   prints the version it has.
+#   prints the version it has. The job for Ubuntu's window also installs Ubuntu's own packages xvfb,
+#   openbox, xdotool and x11-utils: a screen in memory, a window manager, and what clicks.
 # - **The key:** the kernel is signed with the project's test key, which is no secret: its private
 #   half comes from a text in this repository (boot/uefi/trust/README.md). The runner derives it in
 #   memory. No key file is written, and nothing prints one.
-# - It has no secret, it only reads the repository, and it uploads, publishes and caches nothing.
-name: Control run, TASKS 253 and 266
+# - It has no secret, it only reads the repository, it takes no picture, and it uploads, publishes and
+#   caches nothing.
+name: Control run, TASKS 253, part six
 
 on:
   push:
@@ -170,3 +175,54 @@ jobs:
       - name: The job left the checkout as committed
         if: ${{ !cancelled() }}
         run: bash .github/ci/checkout-unchanged.sh
+
+  window-macos:
+    name: "QEMU's window: macOS, with Homebrew's QEMU"
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Homebrew's QEMU, as START-HERE.txt says
+        run: |
+          brew install qemu
+          brew list --versions qemu
+      - name: Click in its window
+        timeout-minutes: 15
+        run: bash .github/ci/control-t472-window-mac.sh
+
+  window-ubuntu:
+    name: "QEMU's window: Linux, with Ubuntu's own QEMU"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Ubuntu's QEMU, as START-HERE.txt says, and what clicks in its window
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf xvfb openbox xdotool x11-utils
+          qemu-system-x86_64 --version
+      - name: Click in its window
+        timeout-minutes: 15
+        run: bash .github/ci/control-t472-window-linux.sh
+
+  window-windows:
+    name: "QEMU's window: Windows, with QEMU 11.1.0"
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install QEMU 11.1.0, as START-HERE.txt says
+        run: bash .github/ci/install-qemu-windows.sh
+      - name: Click in its window
+        timeout-minutes: 15
+        shell: powershell
+        run: .github\ci\control-t472-window.ps1
