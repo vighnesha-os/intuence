@@ -350,6 +350,8 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         // ADR-0017: what each processor reported and set as it started, and the two forms
         // of the lookup every index and address from ring 3 goes through.
         let controls = prove_speculation(&mut com1, online.cpus());
+        #[cfg(origin_alpha)]
+        crate::alpha::speculation(online.cpus());
         proofs.record(Proof::SpeculationControls, controls);
         let clamps = prove_nospec(&mut com1);
         record_or_stop(&mut com1, &mut proofs, Proof::Nospec, clamps);

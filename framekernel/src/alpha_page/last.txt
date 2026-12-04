@@ -1,23 +1,22 @@
   Arnava OS 0.1.0-dev, build 0                        A development snapshot
 
+  RESULT: 83 of 84 checks passed. 1 FAILED, as expected here.
+
   Arnava OS has started, checked itself and finished. This page stays here.
-  79 checks: 78 passed, 1 FAILED.
-  The full record calls this result "degraded", and has the details.
+  Programs   Worked. Programs that broke a memory rule on purpose were ended.
+  Isolation  Worked. One example program could not change another's memory.
+  Messages   Worked. Two example programs talked, and every answer was right.
+  Disk       Worked. Test data was written to a virtual disk and read back.
+  Network    Worked. It got a small file, from QEMU and not the internet.
+  Picture    Worked. A test program drew the picture you saw.
 
-  FAILED: speculation controls
-    These guards keep one program from learning another's secrets by timing.
-    At least one is missing here, or could not be confirmed, so programs are
-    not fully protected from each other. QEMU's software processor has none
-    of them: there, this check always fails. Arnava OS went on.
-
-  Programs  Worked. Programs that broke a memory rule on purpose were ended.
-  Isolation Worked. One example program could not change another's memory.
-  Messages  Worked. Two example programs talked, and every answer was right.
-  Disk      Worked. Test data was written to a virtual disk and read back.
-  Network   Worked. It got an address, its pings were answered and a small
-            file arrived. It talked only to the virtual machine program.
-  Picture   Worked. A test program drew the picture you saw.
+  FAILED: speculation controls (expected here)
+    QEMU's software processor has none of the guards that keep one program
+    from learning another's secrets by timing. So this check always fails on
+    it, and programs are not fully protected from each other.
 
   The full record is in arnava-log.txt, in the folder you unpacked.
+  It calls this result "degraded", because not every check passed.
   To leave, close this window. If you are asked whether to quit, say yes.
-  Never use this version for real data.
+  Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).
+  NEVER use this version for real data.
