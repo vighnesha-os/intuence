@@ -340,12 +340,18 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
 
 #[test]
 fn a_start_with_a_window_takes_the_one_qemu_has() {
-    let larger = "Zoom To Fit in its View menu";
-    let smaller = "Press Ctrl, Alt and the minus key together.";
-    for (displays, window, says) in [
-        ("none\ncurses\ncocoa\ndbus", "cocoa", larger),
-        ("none\ngtk\nsdl\negl-headless", "gtk", smaller),
-        ("sdl\nnone", "sdl", ""),
+    let mac =
+        "To make it larger: in its View menu choose Zoom To Fit, then click its green button.";
+    let gtk =
+        "To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together.";
+    let back = [
+        "Mouse pointer gone? Press Control, Option and G together.",
+        "Mouse pointer gone? Press Ctrl, Alt and G together.",
+    ];
+    for (displays, window, size, keys) in [
+        ("none\ncurses\ncocoa\ndbus", "cocoa", mac, back[0]),
+        ("none\ngtk\nsdl\negl-headless", "gtk", gtk, back[1]),
+        ("sdl\nnone", "sdl", "", back[1]),
     ] {
         let tester = Tester::new("window", "/bin/sh");
         tester.has_qemu(&FINISHES.replace("; exec sleep 60", ""), displays);
@@ -356,8 +362,9 @@ fn a_start_with_a_window_takes_the_one_qemu_has() {
             "checked itself and finished",
         ]);
         assert_eq!(value(&tester.given(), "-display", ""), window);
-        let told = [larger, smaller].map(|words| ended.said.contains(words));
-        assert_eq!(told, [says == larger, says == smaller], "{}", ended.said);
+        for (words, told) in [(mac, size), (gtk, size), (back[0], keys), (back[1], keys)] {
+            assert_eq!(ended.said.contains(words), words == told, "{}", ended.said);
+        }
     }
     let tester = Tester::new("no-window", "/bin/sh");
     tester.has_qemu(FINISHES, "none\ngtk-of-another-kind\ncurses");
