@@ -1134,6 +1134,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - They are evaluated by both interpreters, as item 162's blocks are.
       - Every disagreement is resolved from ACPI 6.6 and listed in the ledger.
     - **First:** a contract. It says which file gives the DSDT's address, how the tables leave QEMU, and how the oracle's Timer list and left-out evaluations apply to tables that are not the project's own.
+    - **Built** on 2026-12-03 to the contract the coordinating session ruled on (`### 216.` below). Not landed yet.
 
 217. **The document gate reads a different set of files in a plain copy than in a checkout (TASKS item 215's hand-over). Numbered by the coordinating session on 2026-11-30; the tools lane.**
     - **Why:** in a checkout the gate's lister reads git's tracked files, `.github/` and `.cargo/` among them, and the branch's history. In a plain copy it walks the tree, skipping hidden directories, `target/` and `specifications/`, with no history, and still says that every file in the tree was read.
@@ -11524,6 +11525,61 @@ Built by lane A on `claude/b14-lane-a-t221`, cut from `baa318cb` (batch 13 with 
 | Security invariants | Unchanged: no kernel code changes |
 | Performance constraints | None in the kernel. One file line a KVM boot |
 | Acceptance | The gates under TCG; T221-1 to T221-4; C221-1 and C221-2 caught; CI's real-processor jobs pass on the landing branch (open). No person has reviewed it |
+
+### 216. QEMU's own ACPI tables through the AML oracle (TASKS item 162's step (b); owner item 378; ADR-0019; row A19-A3)
+
+Built by batch 16's lane D on `claude/b16-lane-d-t216`, cut from `main` at `742b3759e3264a84caa0ebc693e49442cb1fd5ae`, with batch 17's head `3a3c4025ebfe6a893a2ba8739e93c503f0e03632` merged at `9e9ed6e7d8c29711cc80b7f92bb4030e6168801d`.
+
+**The contract and its rulings.** All are in the coordination notes:
+- the contract, `t216-contract.md`, and the coordinating session's rulings on it of 2026-11-30, `t216-rulings.md` (Q1 to Q10);
+- the plan and its rulings of 2026-12-01, `t216-plan.md`: xtask reads the RSDP itself (A), and the reads are a hook inside `run_scenario`, with no second boot loop (B);
+- the rulings of 2026-12-03 on the control runs: several batches, the first four processors of each form, what is left out is made by neither side first, and the objects `acpiexec`'s debugger cannot show.
+
+**What was built.**
+- **`cargo xtask aml-oracle qemu <dir>`** (`developer-tools/xtask/src/aml_oracle/qemu.rs`):
+  - It boots two machines: `boot-test`'s own, with two processors, and the discovery machine, whose MADT lists 4,096.
+  - When the kernel has printed the RSDP's address, it stops the guest, and reads each table through QEMU's monitor with one `pmemsave`, then tells QEMU to quit. Each saved file is deleted as soon as it is read.
+  - It finds the tables as ACPI 6.6 §5.2 has an operating system find them. `origin-acpi-tables`, the kernel's own parser, checks and reads every one but the RSDP, which it has no reader of.
+  - It writes each machine's DSDT and SSDTs as one block beside `write`'s, in the same form, with `origin-aml`'s results. It writes nowhere but under `target/`.
+- **What it evaluates:** each named Integer, String, Buffer and Package, and each method that takes no arguments. Below `\_SB.CPUS` it takes the first four processors of each form QEMU makes. The four names the kernel's boot proof checks must be among those compared, and a block whose load ORIGINS does not finish is refused.
+- **Batches:** `acpiexec` refuses a batch of commands longer than 1,023 characters. A block's names are given in as many runs as they need, each from the block as it loads, on both sides. The 23 blocks of item 162 are one run each, as before, and a longer batch is refused when a block is written.
+- **`compare`** reads a block's runs as one result. It fails if their number is not the one the names are for, or if two show different namespaces. **The values of three objects on each block are not compared; only their number of elements is.** They are QEMU 11.1.3's PCI interrupt routing: `PRTP` and `PRTA`, 128 packages each, and `_PRT`, which gives one of them. Each needs 17,432 bytes, and `acpiexec`'s debugger shows 16,384. The list `TOO_LONG` names them and fails closed. The namespace gives no number of elements for `_PRT`, a method.
+- **CI's job `aml-oracle`** also builds QEMU, with the script the boot jobs use, and runs the new command. It takes about 7.5 minutes, 4.5 of them QEMU's build, so it needs no job of its own (Q7). It fails on a block with an SSDT, since no machine has one and that form of `acpiexec` has not been run.
+- **`run_scenario`** takes the reader as an argument that every other boot leaves out, and its path is unchanged for them.
+
+**The result** (control run `47013363543`; `docs/research/2026-11-29-aml-oracle.md`, §6). **Nothing is wrong in `origin-aml`.**
+
+| | Two processors | Discovery machine |
+|---|---|---|
+| DSDT | 8,557 bytes | 496,594 bytes |
+| Names | 260 of 260 agree | 32,506 of 32,506 agree |
+| Evaluations compared | 125, and all agree | 145, and all agree |
+| Left out: touched a region | 29 | 35 |
+| Values not compared: `acpiexec`'s debugger cannot show the object | 3 | 3 |
+
+**The evidence.**
+- **The control runs,** on `ci-control/t216`, each on the Founder session's word, given through the coordinating session:
+  - `47008753271` at `7c287ef6845b1c1cdd4d7ef308c2319416f8d310`: `acpiexec` refused both QEMU blocks' batches, and the comparison failed, as it must on output it cannot read.
+  - `47013363543` at `ff149cbb40fd1f00a0225bf095bff5b9c7c80982`: the results above. It failed on the 6 evaluations that `TOO_LONG` now names. It also gave the same commands on `acpiexec`'s standard input: one state and fresh states gave no different evaluation on either block, so that form goes no further.
+  - `47021737241` at `b9d3751bb23c96ca8b21783148d28b83e2762158`, 2026-12-03: **passed,** in 9.5 minutes. The table above, on QEMU's two blocks. On all 25 blocks together, 33,076 names of 33,077 agree and 476 evaluations of 492 compared; the one name and the 16 evaluations are item 162's listed ones, and 81 evaluations are left out, each with its reason. The 6 that `TOO_LONG` names are among the 81, as "acpiexec's debugger cannot show the object". Their values are **not compared**, on either machine.
+- **Host tests and controls:** at the merge with batch 17, `xtask`'s 813 host tests passed (2 ignored), and its Clippy run is clean. 48 faults were planted in exports of the branch, 39 at `36622507` and 13 at `5b2b00cb`, of which 4 are the same. Each compiled, passed Clippy and failed exactly the tests that name its check. The first run at `5b2b00cb` judged one of the 13 wrongly, as the control's own text was wrong: it was corrected, and all 13 ran again.
+- **On the Mac,** the command read both machines, before the merge with batch 17 and again at it. Their DSDTs have the same SHA-256 each time, and on CI's runner, and the counts of names and evaluations are the same.
+- **Gates:** the keeper's quick gates ran on the final commit of the branch, and the hand-over note has their results. `cargo xtask check` and the boots are the landing's: the piece changes no boot but the two that this command makes, and `run_scenario`'s path is unchanged for every other.
+
+**The independent review** was an AI agent's, of 2026-12-03 at `5b7f1f49`. **No person has reviewed this.** It found four things to fix, and each is fixed with a test:
+- the processors' sample took only `Device` objects, and QEMU's first 255 are `Processor` objects;
+- a block whose load was left out would have passed with nothing compared;
+- a method that fails with a type error as its value is given back was taken for one with arguments;
+- new text said Origin.
+
+Of its seven smaller points, six are done: a cap on the XSDT's entries, the directory checked before the boot, a path the monitor would misread refused, a late save's file deleted, an SSDT refused in CI, and tests for what had none. The seventh stays: the `Timer` list cannot hold a QEMU entry. Neither DSDT uses `Timer`, and a result that did would fail the job. What came after the review (the batches and `TOO_LONG`) was seen by the coordinating session only in its messages and by its tests.
+
+**Limits.**
+- The limits of the comparison are the ledger's §5 and §6: what touches a region, methods with arguments, most processors' names, and the values of three objects on each block.
+- A disagreement is of QEMU 11.1.3's tables. When `install-qemu.sh` takes another version, the blocks change, and `TOO_LONG` is checked again by the job itself.
+- It says nothing of a real machine's firmware.
+
+**What could follow, not numbered:** the three long objects could be compared an element at a time, through an SSDT of the oracle's own loaded beside QEMU's DSDT. It is new machinery, and the coordinating session ruled on 2026-12-03 that it is not worth it now.
 
 ### 218. One interface identifier held to a known answer (the independent review of TASKS item 215's run, F12; OIDL §7.7)
 
