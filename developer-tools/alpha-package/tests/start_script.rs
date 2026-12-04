@@ -457,6 +457,19 @@ fn an_administrator_is_refused() {
     });
 }
 
+/// As on a Mac whose owner did not let Terminal read the folder: the files are there.
+#[test]
+fn files_that_cannot_be_read_are_not_called_damaged() {
+    in_each_shell("unread", |tester| {
+        let manifest = tester.folder().join(manifest::NAME);
+        let mode = fs::Permissions::from_mode(0o000);
+        fs::set_permissions(manifest, mode).expect("its mode");
+        let ended = tester.starts(&["--headless"]);
+        ended.refused(&["cannot be read", "to your home folder"]);
+        assert!(!ended.said.contains("damaged"), "{}", ended.said);
+    });
+}
+
 #[test]
 fn a_folder_that_cannot_be_written_is_refused() {
     in_each_shell("read-only", |tester| {

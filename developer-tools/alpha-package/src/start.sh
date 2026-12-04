@@ -40,6 +40,9 @@ say ""
 [ -f MANIFEST.txt ] || stop \
     "The package's other files are not here. Unpack the whole ZIP file first, and start this from" \
     "the folder that comes out of it."
+cat MANIFEST.txt >/dev/null 2>&1 || stop \
+    "The files in this folder cannot be read. On a Mac it may be that macOS does not let Terminal read" \
+    "this folder. Move it to your home folder, and start it there."
 if command -v shasum >/dev/null 2>&1; then
     checked=$(shasum -a 256 -c MANIFEST.txt 2>/dev/null)
 elif command -v sha256sum >/dev/null 2>&1; then
