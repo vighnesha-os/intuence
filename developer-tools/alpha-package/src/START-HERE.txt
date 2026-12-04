@@ -51,7 +51,7 @@ How to start it
      Apple M1 Max, and longer on a slower computer. Each check that passed is a
      dot, and one that failed is an X. One X is normal, and on Linux, with KVM,
      there can be two. The first page says where, and the last page says which
-     and why. If the last page asks you to report a failure, please do.
+     and why. If the last page says "Please report it", please do.
 
   sh start.sh --headless   without a window. It ends when it has finished.
   sh start.sh --software   on Linux: with QEMU's software processor even where

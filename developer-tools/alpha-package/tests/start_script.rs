@@ -18,6 +18,9 @@ use alpha_package::zip::Entry;
 
 const LAST_LINE: &str = "kernel: the end";
 const RESULT: &str = "kernel: RESULT: ";
+const PASSED: &str = "all 84 checks passed.";
+const EXPECTED: &str = "as expected here.";
+const PARTS: &str = "kernel: did not work: ";
 const VERDICT: &str = "kernel: verdict: ";
 const LATE: &str = "came late (";
 
@@ -250,6 +253,9 @@ fn parts() -> Parts {
             version: "1.2.3, build 0".into(),
             limits: vec!["Never use it for $(real) data.".into()],
             result: RESULT.into(),
+            passed: PASSED.into(),
+            expected: EXPECTED.into(),
+            parts: PARTS.into(),
             verdict: VERDICT.into(),
             last_line: LAST_LINE.into(),
             late: LATE.into(),
@@ -548,11 +554,96 @@ fn the_result_is_the_last_pages_own_sentence() {
     });
 }
 
-/// A start that finished, whose record has the kernel's words for a late timer, ends with one line
+/// What a start says of a timer that came late.
+const SAYS: &str =
+    "  Your computer was probably busy or slow, so some checks took longer. That is no fault.\n";
+
+/// The parts that did not work have a line under the checks that failed, and a late timer is called no fault only under
+/// the two results that say that nothing is wrong: never under one that asks for a report, never under one that is cut
+/// or mixed with another line, and never where the record has none.
+#[test]
+fn a_late_timer_is_no_excuse_for_what_is_to_be_reported() {
+    in_each_shell("parts", |tester| {
+        let one = "degraded: 83 of 84 proofs passed; failed: speculation controls";
+        let expected = "83 of 84 checks passed. 1 FAILED, as expected here.";
+        let report = "83 of 84 checks passed. 1 FAILED. Please report it.";
+        let failed = "  FAILED: speculation controls\n";
+        for (verdict, result, parts, says) in [
+            (one, expected, "", format!("  {expected}\n{failed}{SAYS}")),
+            (one, report, "", format!("  {report}\n{failed}")),
+            (
+                one,
+                report,
+                "disk, picture",
+                format!("  {report}\n{failed}  Did not work, or was not tested: disk, picture\n"),
+            ),
+            (
+                "84 of 84 proofs passed",
+                "all 84 checks passed.",
+                "",
+                format!("  all 84 checks passed.\n{SAYS}"),
+            ),
+            (
+                "84 of 84 proofs passed",
+                "all 84 checks passed, but a part was not tested. Please report it.",
+                "network",
+                "  all 84 checks passed, but a part was not tested. Please report it.\n  Did not work, or was not tested: network\n".into(),
+            ),
+            (
+                one,
+                "",
+                "",
+                "  degraded: 83 of 84 checks passed; failed: speculation controls\n".into(),
+            ),
+            ("84 of 84 proofs passed", "", "", "  84 of 84 checks passed\n".into()),
+            (
+                one,
+                "83 of 84 checks passed. 1 FAILED, as exp",
+                "",
+                format!("  83 of 84 checks passed. 1 FAILED, as exp\n{failed}"),
+            ),
+            (
+                one,
+                "83 of 84 checks passed.",
+                "",
+                format!("  83 of 84 checks passed.\n{failed}"),
+            ),
+            (
+                one,
+                "83 of 84 checks passed. 1 FAILED, as expected here. Processor 1 started",
+                "",
+                format!("  83 of 84 checks passed. 1 FAILED, as expected here. Processor 1 started\n{failed}"),
+            ),
+            (
+                "84 of 84 proofs passed",
+                "all 84 checks passed. all 84 checks passed.",
+                "",
+                "  all 84 checks passed. all 84 checks passed.\n".into(),
+            ),
+        ] {
+            let mut record = format!("kernel: 50 came late (1 s)\\r\\n{VERDICT}{verdict}\\r\\n");
+            for (begins, rest) in [(RESULT, result), (PARTS, parts)] {
+                if !rest.is_empty() {
+                    record += &format!("{begins}{rest}\\r\\n");
+                }
+            }
+            let finishes = format!("printf '{record}{LAST_LINE}\\r\\n' >arnava-log.txt");
+            tester.has_qemu(&finishes, "gtk");
+            for options in [&[][..], &["--headless"]] {
+                let ended = tester.starts(options);
+                assert_eq!(ended.status, Some(0), "{}", ended.said);
+                ended.said_all(&[&format!(
+                    " finished. Its result:\n{says}The full record is in "
+                )]);
+            }
+        }
+    });
+}
+
+/// A start that finished as expected, whose record has the kernel's words for a late timer, ends with one line
 /// about it, after the result. No other start does.
 #[test]
 fn a_busy_or_slow_computer_is_told_of() {
-    const SAYS: &str = "  Your computer was probably busy or slow, so some checks took longer. That is no fault.\n";
     in_each_shell("late", |tester| {
         let at_once = FINISHES.replace("; exec sleep 60", "");
         for (runs, line, says) in [

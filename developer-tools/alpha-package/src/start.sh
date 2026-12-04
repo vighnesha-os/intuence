@@ -289,9 +289,16 @@ if finished; then
     say "" "@NAME@ started, checked itself and finished. Its result:" "  ${result:-$verdict}"
     failed=${verdict#*; failed: }
     [ -z "$result" ] || [ "$failed" = "$verdict" ] || say "  FAILED: $failed"
-    # The kernel's timer came late, and it went on.
-    ! recorded '@LATE@' ||
-        say "  Your computer was probably busy or slow, so some checks took longer. That is no fault."
+    parts=$(said_after '@PARTS@')
+    [ -z "$parts" ] || say "  Did not work, or was not tested: $parts"
+    # The kernel's timer came late, and it went on. That alone is no fault, and it is said only where the result says
+    # that nothing else is one: not under a result that asks for a report, and not under one that is not whole.
+    case $result in
+    '@PASSED@' | *'@EXPECTED@')
+        ! recorded '@LATE@' ||
+            say "  Your computer was probably busy or slow, so some checks took longer. That is no fault."
+        ;;
+    esac
     say "The full record is in @LOG@, in this folder."
     exit 0
 fi

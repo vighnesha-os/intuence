@@ -93,6 +93,32 @@ impl Package {
     }
 }
 
+/// What the package's start files say of this build.
+pub(crate) fn texts() -> Texts {
+    Texts {
+        name: PRODUCT.into(),
+        version: format!(
+            "{}, build {}",
+            origin_version::VERSION,
+            origin_version::BUILD
+        ),
+        // The ones the first page has, so that the two cannot differ.
+        limits: framekernel::alpha_page::limits()
+            .map(String::from)
+            .collect(),
+        result: framekernel::alpha_page::RECORDED.into(),
+        passed: format!(
+            "all {} checks passed.",
+            framekernel::bootproof::Proof::ALL.len()
+        ),
+        expected: framekernel::alpha_page::EXPECTED.into(),
+        parts: framekernel::alpha_page::RECORDED_PARTS.into(),
+        verdict: BOOT_VERDICT.into(),
+        last_line: HALT_LINE.into(),
+        late: LATE_TIMER.into(),
+    }
+}
+
 /// Builds the package of the commit that is checked out, and prints its SHA-256 last.
 pub(crate) fn build() -> Result<Package> {
     let root = repo_root();
@@ -111,22 +137,7 @@ pub(crate) fn build() -> Result<Package> {
             commit: commit.clone(),
             compiler: format!("rustc {}, commit {}", toolchain.krn.rustc, toolchain.commit),
         },
-        texts: Texts {
-            name: PRODUCT.into(),
-            version: format!(
-                "{}, build {}",
-                origin_version::VERSION,
-                origin_version::BUILD
-            ),
-            // The ones the first page has, so that the two cannot differ.
-            limits: framekernel::alpha_page::limits()
-                .map(String::from)
-                .collect(),
-            result: framekernel::alpha_page::RECORDED.into(),
-            verdict: BOOT_VERDICT.into(),
-            last_line: HALT_LINE.into(),
-            late: LATE_TIMER.into(),
-        },
+        texts: texts(),
         boot: boot_partition()?,
         test_disk: disk::image_with(disk::Variant::Marked),
         // The one file the kernel asks for, and not the folder: nothing uncommitted comes along.

@@ -41,7 +41,9 @@
 
 use alpha_package::emulator::Argument;
 use alpha_package::machine::{Processor, arguments};
-use framekernel::alpha_page::{self, Controls, Disk, Filter, Found, Host, Known, Page, Picture};
+use framekernel::alpha_page::{
+    self, Controls, Disk, Filter, Found, Host, Known, Others, Page, Picture,
+};
 use framekernel::bootproof::{Proof, Tally};
 use framekernel::raster::{
     FIRST_FRAME_CRC, FIRST_FRAME_HEIGHT, FIRST_FRAME_WIDTH, Surface, first_frame,
@@ -265,9 +267,17 @@ fn check(done: &Completed, settings: &Settings) -> Result {
     same_result(&done.serial, &shown)
 }
 
-/// The record's line with the result has what stands in the last page's row: `shown`, read from the screen.
+/// The record's line with the result has what stands in the last page's row: `shown`, read from the screen. Of the
+/// parts that did not work the record has no line, since [`check_last`] has found each of them on that page to have
+/// worked.
 fn same_result(serial: &str, shown: &[String]) -> Result {
     let recorded = recorded(serial)?;
+    let parts = |line: &&str| line.starts_with(alpha_page::RECORDED_PARTS);
+    if let Some(line) = serial.lines().find(parts) {
+        return Err(format!(
+            "the last page names no part that did not work, and the record says {line:?}"
+        ));
+    }
     let mut rows = shown
         .iter()
         .filter_map(|row| row.strip_prefix("  RESULT: "));
@@ -291,12 +301,12 @@ pub(crate) fn recorded(serial: &str) -> Result<&str> {
     }
 }
 
-/// The result of the package's own start with `accel`, whose record is `serial`, where each failure there was is one
-/// of that machine's own.
-pub(crate) fn result(serial: &str, accel: Accel) -> Result<String> {
+/// The result of the package's own start with `accel`, whose record is `serial` and whose disk, network card and
+/// picture came to what is `found`, where each failure there was is one of that machine's own.
+pub(crate) fn result(serial: &str, accel: Accel, found: Found) -> Result<String> {
     let tally = tally(serial)?;
     let mut line = String::new();
-    alpha_page::write_recorded(&mut line, tally, WORKED, known(accel, tally))
+    alpha_page::write_recorded(&mut line, tally, found, known(accel, tally))
         .map_err(|e| format!("the result: {e}"))?;
     recorded(&line).map(String::from)
 }
@@ -350,7 +360,7 @@ fn asks_for_a_report(rows: &[String]) -> Result {
     if let Some(row) = rows.iter().find(|row| row.contains("expected")) {
         return Err(format!("the last page calls a failure expected: {row:?}"));
     }
-    let asks = |row: &String| row.starts_with("  RESULT: ") && row.ends_with(" Please report it.");
+    let asks = |row: &String| row.starts_with("  RESULT: ") && row.ends_with(alpha_page::REPORT);
     if !rows.iter().any(asks) {
         return Err("the last page does not ask for a report".into());
     }
@@ -359,7 +369,7 @@ fn asks_for_a_report(rows: &[String]) -> Result {
 
 /// What the kernel must know of the machine that `accel` gives it, whose checks came to `tally`: where
 /// [`check_kernel_log`] has accepted the log, each failure there was is one of that machine's own.
-fn known(accel: Accel, tally: Tally) -> Known {
+pub(crate) fn known(accel: Accel, tally: Tally) -> Known {
     match accel {
         Accel::Tcg => Known {
             host: Host::Software,
@@ -395,7 +405,7 @@ fn tally(serial: &str) -> Result<Tally> {
 }
 
 /// The rows of the page that `write` writes, as [`screen::page_rows`] gives them.
-fn rows(write: impl FnOnce(&mut Page) -> std::fmt::Result) -> Result<Vec<String>> {
+pub(crate) fn rows(write: impl FnOnce(&mut Page) -> std::fmt::Result) -> Result<Vec<String>> {
     let mut page = Page::new();
     write(&mut page).map_err(|e| format!("the page: {e}"))?;
     let rows = page.cells().iter().take(page.rows());
@@ -491,10 +501,11 @@ fn shows_last(image: &screen::Image, serial: &str) -> Result {
 
 /// What a whole boot comes to on a machine that has what `boot-test`'s has: a prepared disk, QEMU's own network, and
 /// a screen.
-const WORKED: Found = Found {
+pub(crate) const WORKED: Found = Found {
     disk: Disk::Written,
     network_card: true,
     picture: Picture::Worked,
+    others: Others::ALL,
 };
 
 /// The last page of a boot whose checks came to `tally` on a machine that is `known` and has what [`WORKED`] says.
@@ -734,12 +745,7 @@ mod tests {
             assert!(super::machine(&another).is_err());
         }
         let whole = until(Proof::ALL.len());
-        let found = Found {
-            disk: Disk::Written,
-            network_card: true,
-            picture: Picture::Worked,
-        };
-        let on = |known| rows(|p| alpha_page::write_last(p, whole, found, known)).unwrap();
+        let on = |known| rows(|p| alpha_page::write_last(p, whole, WORKED, known)).unwrap();
         let (unknown, software) = (on(Known::NOTHING), on(known(Accel::Tcg, whole)));
         assert_eq!(asks_for_a_report(&unknown), Ok(()));
         let problem = asks_for_a_report(&software).unwrap_err();
@@ -775,18 +781,23 @@ mod tests {
             total - 1
         );
         assert_eq!(
-            result(&serial("speculation controls", &[]), Accel::Tcg),
+            result(&serial("speculation controls", &[]), Accel::Tcg, WORKED),
             Ok(one.clone())
         );
-        assert_eq!(result(&serial(both, &[]), Accel::Kvm), Ok(two.clone()));
+        assert_eq!(
+            result(&serial(both, &[]), Accel::Kvm, WORKED),
+            Ok(two.clone())
+        );
         // With the software processor the filter's check does not fail.
-        assert_ne!(result(&serial(both, &[]), Accel::Tcg), Ok(two));
+        assert_ne!(result(&serial(both, &[]), Accel::Tcg, WORKED), Ok(two));
         let page = [String::new(), format!("  RESULT: {one}"), "  Disk".into()];
         let log = |results: &[&str]| serial("speculation controls", results);
         assert_eq!(same_result(&log(&[&one]), &page), Ok(()));
         assert!(same_result(&log(&[&report]), &page).is_err());
         assert!(same_result(&log(&[]), &page).is_err());
         assert!(same_result(&log(&[&one, &one]), &page).is_err());
+        let with_parts = log(&[&one]) + alpha_page::RECORDED_PARTS + "disk\n";
+        assert!(same_result(&with_parts, &page).is_err());
         assert!(same_result(&log(&[&one]), &page[..1]).is_err());
     }
 
@@ -847,12 +858,7 @@ mod tests {
             assert!(shows_first::<40>(&image(&pixels)).is_err(), "{cells}");
         }
         // The last page, a page without its first limit, and the console's own text.
-        let found = Found {
-            disk: Disk::Written,
-            network_card: true,
-            picture: Picture::Worked,
-        };
-        let last = page(|p| alpha_page::write_last(p, whole, found, software));
+        let last = page(|p| alpha_page::write_last(p, whole, WORKED, software));
         assert!(judged(&last).is_err());
         assert!(judged(&vec![0x000B_111A; good.len()]).is_err());
     }
@@ -869,38 +875,34 @@ mod tests {
             |tally, found, known| image(&page(|p| alpha_page::write_last(p, tally, found, known)));
         let software = known(Accel::Tcg, until(Proof::ALL.len()));
         let shown = |tally, found| shown_on(tally, found, software);
-        let found = Found {
-            disk: Disk::Written,
-            network_card: true,
-            picture: Picture::Worked,
-        };
         let whole = until(Proof::ALL.len());
-        let image = shown(whole, found);
+        let image = shown(whole, WORKED);
         assert_eq!(shows_last(&image, &verdict("speculation controls")), Ok(()));
         // Another verdict, one that names no check, and none at all.
         assert!(shows_last(&image, &verdict("speculation controls, NVMe (no storage)")).is_err());
         assert!(shows_last(&image, &verdict("gremlins")).is_err());
         assert!(shows_last(&image, "").is_err());
-        // Another page for the same verdict: the row is named.
+        // Another page for the same verdict: the row is named. Without its disk nothing is expected.
         let no_disk = Found {
             disk: Disk::None,
-            ..found
+            ..WORKED
         };
         let problem = shows_last(&shown(whole, no_disk), &verdict("speculation controls"));
         let problem = problem.unwrap_err();
-        assert!(
-            problem.contains("on the screen: Some(\"  Disk       Not tested."),
-            "{problem}"
-        );
-        assert!(
-            problem.contains("expected:      Some(\"  Disk       Worked."),
-            "{problem}"
-        );
+        let total = Proof::ALL.len();
+        for (page, result) in [
+            ("on the screen: ", "1 FAILED. Please report it."),
+            ("expected:      ", "1 FAILED, as expected here."),
+        ] {
+            let passed = total - 1;
+            let row = format!("{page}Some(\"  RESULT: {passed} of {total} checks passed. {result}");
+            assert!(problem.contains(&row), "{problem}");
+        }
         // Another machine's page, and one that does not know the machine: each names the failure in its own words.
         let kvm = known(Accel::Kvm, whole);
         let (on_kvm, unknown) = (
-            shown_on(whole, found, kvm),
-            shown_on(whole, found, Known::NOTHING),
+            shown_on(whole, WORKED, kvm),
+            shown_on(whole, WORKED, Known::NOTHING),
         );
         assert_eq!(check_last(&image, whole, software), Ok(()));
         assert_eq!(check_last(&on_kvm, whole, kvm), Ok(()));

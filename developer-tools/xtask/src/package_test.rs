@@ -14,6 +14,10 @@
 //! a changed file, and one whose changed kernel has its number in the manifest too, which the
 //! loader refuses.
 //!
+//! **And of one whose machine lacks parts:** it has no test disk, no IOMMU and one processor. No other
+//! check fails there than with them, and the result must ask for a report and name all three all the
+//! same, with nothing said beside it of a busy computer.
+//!
 //! **Another QEMU than the package is tested with** may show the kernel another machine. There the
 //! log is held to less ([`needed`]): the kernel's own verdict, the network, the program's picture
 //! and the last line.
@@ -33,6 +37,7 @@ use std::time::{Duration, Instant};
 use alpha_package::contents::{LOG, LOG_BEFORE, RUN_FOLDER};
 use alpha_package::launcher::{TESTED, X2APIC_SINCE};
 use alpha_package::manifest;
+use framekernel::alpha_page::{self, Disk, Found, Others, RECORDED_PARTS};
 
 use crate::package::{self, Package};
 use crate::process_tree::{self, Running};
@@ -47,8 +52,16 @@ use crate::{
 /// Where the package is unpacked: a name with what a careless script stumbles over.
 const FOLDER: &str = "Für Tester, neu";
 
-/// What the start file says where the record has [`LATE_TIMER`].
-const SLOW: &str = "Your computer was probably busy or slow, ";
+/// What the start file says where the record has [`LATE_TIMER`] and the result is a good one ([`alpha_page::is_good`]).
+const SLOW: &str =
+    "  Your computer was probably busy or slow, so some checks took longer. That is no fault.\n";
+
+/// Words that tell a person that nothing is wrong. A start whose result is no good one says none of them, on neither
+/// screen (the Founder session, 2026-12-04): a person who reads one of them reports nothing.
+const CALMING: [&str; 14] = [
+    "busy", "expected", "fault", "fine", "harmless", "ignore", "normal", "normally", "okay",
+    "problem", "usual", "usually", "worry", "wrong",
+];
 
 /// How the kernel's line about the time begins.
 const WALL_CLOCK: &str = "origin-kernel: wall clock: ";
@@ -61,6 +74,9 @@ const NETWORK: [&str; 5] = [
     "origin-kernel: virtio-net TFTP: ",
     "origin-kernel: virtio-net initramfs: ",
 ];
+
+/// The parts that [`with_less`] takes away, by their names in the record.
+const MISSING: &str = "disk, device protection, second processor";
 
 /// The check that fails on every machine of QEMU's (decision item 154).
 const QEMU_LACKS: &str = "speculation controls";
@@ -128,9 +144,11 @@ impl Tester<'_> {
         }
         self.is_stopped(&last)?;
         self.unchanged(&[LOG, LOG_BEFORE])?;
+        self.asks_for_a_report_where_parts_are_missing()?;
+        self.unchanged(&[LOG, LOG_BEFORE])?;
         self.refuses_a_changed_file()?;
         println!(
-            "xtask: package-test passed: the package was unpacked and started by its own start file, with QEMU {}; it finished with the kernel's result; no network port was open on this computer; its files are as they were; a second start beside the first was refused, and a changed kernel was refused twice, by the start file and by the loader",
+            "xtask: package-test passed: the package was unpacked and started by its own start file, with QEMU {}; it finished with the kernel's result; no network port was open on this computer; its files are as they were; a second start beside the first was refused; without its test disk, its IOMMU and its second processor it asked for a report; and a changed kernel was refused twice, by the start file and by the loader",
             first.version
         );
         Ok(())
@@ -298,29 +316,7 @@ impl Tester<'_> {
         right_time(&log, start.since, turns::now())?;
         let after = read_file(&self.folder.join(RUN_FOLDER).join("test-disk.img"))?;
         disk::check_writes(disk::Variant::Marked, &after, true)?;
-        // What the person is told is what the kernel said.
-        let (result, expected) = (alpha::recorded(&log)?, alpha::result(&log, chosen.accel)?);
-        if result != expected {
-            return Err(format!(
-                "the kernel's result is {result:?}, and not {expected:?}"
-            ));
-        }
-        let verdict = line(&log, BOOT_VERDICT).ok_or("the log has no verdict")?;
-        let failed = verdict
-            .split_once("; failed: ")
-            .map_or(String::new(), |(_, names)| format!("  FAILED: {names}\n"));
-        let told =
-            format!(" started, checked itself and finished. Its result:\n  {result}\n{failed}");
-        if !words.contains(&told) {
-            return Err(format!("the start file did not say {told:?}"));
-        }
-        let late = log.contains(LATE_TIMER);
-        if words.contains(SLOW) != late {
-            return Err(format!(
-                "the log says {LATE_TIMER:?}: {late}, and the start file {SLOW:?}: {}",
-                !late
-            ));
-        }
+        tells(&words, &log, chosen.accel, alpha::WORKED)?;
         Ok(Finished {
             log,
             accel: chosen.accel,
@@ -397,13 +393,82 @@ impl Tester<'_> {
         Ok(())
     }
 
+    /// The machine without three of the parts that the package's always has. The start file is for this one start what
+    /// [`with_less`] makes of it, with its number in the manifest.
+    fn asks_for_a_report_where_parts_are_missing(&self) -> Result {
+        let path = self.folder.join(if cfg!(windows) {
+            "start.cmd"
+        } else {
+            "start.sh"
+        });
+        let write =
+            |bytes: &[u8]| fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()));
+        let whole = read_file(&path)?;
+        let changed = with_less(&String::from_utf8_lossy(&whole))?.into_bytes();
+        write(&changed)?;
+        self.renumber(&whole, &changed)?;
+
+        let mut start = self.start(&[])?;
+        let judged = start.ends().and_then(|status| {
+            if !status.success() {
+                return Err(format!("the start file ended with {status}"));
+            }
+            let (words, log) = (start.words(), start.log());
+            let accel = chosen(&words)
+                .ok_or("the start file did not say which processor it took")?
+                .accel;
+            let failed = failed_beyond(&log, accel)?;
+            if !failed.is_empty() {
+                return Err(format!("these checks failed: {}", failed.join(", ")));
+            }
+            let parts = line(&log, RECORDED_PARTS).and_then(|l| l.strip_prefix(RECORDED_PARTS));
+            if parts != Some(MISSING) {
+                return Err(format!("the parts that did not work are {parts:?}"));
+            }
+            let less = Found {
+                disk: Disk::None,
+                others: Others {
+                    protection: false,
+                    second_processor: false,
+                    ..Others::ALL
+                },
+                ..alpha::WORKED
+            };
+            tells(&words, &log, accel, less)?;
+            let result = alpha::recorded(&log)?;
+            if !result.ends_with(alpha_page::REPORT) {
+                return Err(format!("the result asks for no report: {result:?}"));
+            }
+            println!("xtask: package-test: without {MISSING}: {result}");
+            Ok(())
+        });
+        judged.map_err(|e| start.failed(format!("without {MISSING}: {e}")))?;
+        write(&whole)?;
+        self.renumber(&changed, &whole)
+    }
+
+    /// Gives a file of the package that was `old` and is `new` its new number in the manifest.
+    fn renumber(&self, old: &[u8], new: &[u8]) -> Result {
+        let path = self.folder.join(manifest::NAME);
+        let list = String::from_utf8(read_file(&path)?).map_err(|e| e.to_string())?;
+        let number = manifest::sha256(old);
+        if list.matches(&number).count() != 1 {
+            return Err(format!(
+                "{} does not have the file once: {number}",
+                manifest::NAME
+            ));
+        }
+        let list = list.replace(&number, &manifest::sha256(new));
+        fs::write(&path, list).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
     /// The kernel with one byte changed: refused by the start file, and, once the manifest has the
     /// changed file's number, by the loader.
     fn refuses_a_changed_file(&self) -> Result {
         const KERNEL: &str = "boot/EFI/ORIGIN/KERNEL.ONBF";
         let path = self.folder.join(KERNEL);
-        let mut kernel = read_file(&path)?;
-        let number = manifest::sha256(&kernel);
+        let whole = read_file(&path)?;
+        let mut kernel = whole.clone();
         let middle = kernel.len() / 2;
         *kernel.get_mut(middle).ok_or("the kernel is empty")? ^= 1;
         fs::write(&path, &kernel).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -418,13 +483,7 @@ impl Tester<'_> {
         });
         refused.map_err(|e| start.failed(e))?;
 
-        let list = self.folder.join(manifest::NAME);
-        let listed = String::from_utf8(read_file(&list)?).map_err(|e| e.to_string())?;
-        if listed.matches(&number).count() != 1 {
-            return Err(format!("{} does not have the kernel once", manifest::NAME));
-        }
-        let listed = listed.replace(&number, &manifest::sha256(&kernel));
-        fs::write(&list, listed).map_err(|e| format!("{}: {e}", list.display()))?;
+        self.renumber(&whole, &kernel)?;
         let mut start = self.start(&[])?;
         let refused = start
             .says("origin-boot: kernel rejected")
@@ -673,6 +732,75 @@ fn chosen(words: &str) -> Option<Chosen> {
     })
 }
 
+/// Fails unless the start file's `words` end with what the kernel said in `log`, whose result is the one of a machine
+/// with `accel` that is `found` so.
+fn tells(words: &str, log: &str, accel: Accel, found: Found) -> Result {
+    let (result, expected) = (alpha::recorded(log)?, alpha::result(log, accel, found)?);
+    if result != expected {
+        return Err(format!(
+            "the kernel's result is {result:?}, and not {expected:?}"
+        ));
+    }
+    let told = told(log)?;
+    if !words.contains(&told) {
+        return Err(format!("the start file did not say {told:?}"));
+    }
+    if !alpha_page::is_good(result) && !calming(words).is_empty() {
+        return Err(format!(
+            "the result is {result:?}, and beside it stands {:?}",
+            calming(words)
+        ));
+    }
+    Ok(())
+}
+
+/// The lines of `said` that have one of the [`CALMING`] words.
+fn calming(said: &str) -> Vec<&str> {
+    let calms = |line: &&str| {
+        line.to_lowercase()
+            .split(|c: char| !c.is_alphabetic())
+            .any(|word| CALMING.contains(&word))
+    };
+    said.lines().filter(calms).collect()
+}
+
+/// What the start file must say at the end of a start whose record is `log`: the kernel's own result, the checks that
+/// failed and the parts that did not work. A late timer is no fault by itself, and so it must be told of where the
+/// result is a good one, and must not be under any other.
+fn told(log: &str) -> Result<String> {
+    let result = alpha::recorded(log)?;
+    let mut told = format!(" started, checked itself and finished. Its result:\n  {result}\n");
+    let verdict = line(log, BOOT_VERDICT).ok_or("the log has no verdict")?;
+    if let Some((_, names)) = verdict.split_once("; failed: ") {
+        told += &format!("  FAILED: {names}\n");
+    }
+    if let Some(parts) = line(log, RECORDED_PARTS).and_then(|l| l.strip_prefix(RECORDED_PARTS)) {
+        told += &format!("  Did not work, or was not tested: {parts}\n");
+    }
+    if log.contains(LATE_TIMER) && alpha_page::is_good(result) {
+        told += SLOW;
+    }
+    Ok(told + "The full record is in ")
+}
+
+/// The start file `file` for a machine that has no test disk, no IOMMU and one processor. What it looks for to find a
+/// late timer is in every record, so that it must keep silent about one here.
+fn with_less(file: &str) -> Result<String> {
+    let [disk, iommu, two] = ["nvme0", "-device intel-iommu,", " -smp 2 "];
+    let gone = |line: &&str| line.contains(disk) || line.contains(iommu);
+    let found = [disk, iommu, two, LATE_TIMER].map(|word| file.matches(word).count());
+    if found != [2, 1, 1, 1] {
+        return Err(format!(
+            "the start file has the disk, the IOMMU, the processors and the late timer {found:?} times"
+        ));
+    }
+    let kept = file.split_inclusive('\n').filter(|line| !gone(line));
+    Ok(kept
+        .collect::<String>()
+        .replace(two, " -smp 1 ")
+        .replace(LATE_TIMER, BOOT_VERDICT))
+}
+
 /// Whether the kernel cannot use the software processor of this QEMU.
 fn too_old(version: &str) -> bool {
     let first = version.split('.').next().and_then(|n| n.parse().ok());
@@ -770,6 +898,9 @@ pub(crate) fn machine_markers(scenario: &mut Scenario) {
 
 #[cfg(test)]
 mod tests {
+    use framekernel::alpha_page::Picture;
+    use framekernel::bootproof::{Proof, Tally};
+
     use super::*;
 
     fn package(accel: Accel) -> Scenario {
@@ -914,6 +1045,9 @@ mod tests {
             version: "V".into(),
             limits: Vec::new(),
             result: "r".into(),
+            passed: "o".into(),
+            expected: "e".into(),
+            parts: "p".into(),
             verdict: "v".into(),
             last_line: "l".into(),
             late: "t".into(),
@@ -928,9 +1062,251 @@ mod tests {
             "say \"\" \"N started, checked itself and finished. Its result:\" \"  ${result:-$verdict}\"",
             "\"\" \"Stopped.\"",
             "\"It is already running from this folder, ",
-            SLOW,
+            SLOW.trim(),
         ] {
             assert!(script.contains(words), "{words}");
+        }
+    }
+
+    /// A late timer must be told of where the result is a good one, and must not be under any other: not where it asks
+    /// for a report, and not where it is cut. The parts that did not work have their own line.
+    #[test]
+    fn a_late_timer_is_told_of_only_where_the_result_is_good() {
+        use framekernel::alpha_page::RECORDED;
+        let begins = " started, checked itself and finished. Its result:\n";
+        let ends = "The full record is in ";
+        let failed = "  FAILED: speculation controls\n";
+        for (result, parts, says) in [
+            ("1 FAILED, as expected here.", None, [failed, SLOW].concat()),
+            ("1 FAILED. Please report it.", None, failed.into()),
+            ("83 of 84 checks passed.", None, failed.into()),
+            ("1 FAILED, as expected he", None, failed.into()),
+            (
+                "1 FAILED. Please report it.",
+                Some("disk, picture"),
+                format!("{failed}  Did not work, or was not tested: disk, picture\n"),
+            ),
+        ] {
+            let mut log = format!(
+                "{BOOT_VERDICT}degraded: 83 of 84 proofs passed; failed: speculation controls\n{RECORDED}{result}\n"
+            );
+            if let Some(parts) = parts {
+                log += &format!("{RECORDED_PARTS}{parts}\n");
+            }
+            let in_time = says.replace(SLOW, "");
+            assert_eq!(
+                told(&log),
+                Ok(format!("{begins}  {result}\n{in_time}{ends}"))
+            );
+            log += LATE_TIMER;
+            assert_eq!(told(&log), Ok(format!("{begins}  {result}\n{says}{ends}")));
+        }
+        let all = "all 84 checks passed.";
+        let log = format!("{BOOT_VERDICT}84 of 84 proofs passed\n{RECORDED}{all}\n{LATE_TIMER}");
+        assert_eq!(told(&log), Ok(format!("{begins}  {all}\n{SLOW}{ends}")));
+        assert!(told(BOOT_VERDICT).is_err() && told(&format!("{RECORDED}x")).is_err());
+    }
+
+    /// No start whose result is no good one says that nothing is wrong, on neither screen. Of everything that the start
+    /// files can print, one sentence says so (the other line with such a word prints nothing: it asks for the end of a
+    /// good result), and they say that one behind the result alone, where it is one of the two good ones (`a_late_timer_is_told_of_behind_the_result` in `alpha-package`). The last page says "expected" only
+    /// where its result is one.
+    #[test]
+    fn nobody_who_is_asked_to_report_hears_that_nothing_is_wrong() {
+        let texts = package::texts();
+        let files = alpha_package::launcher::write(&texts);
+        let (passed, expected) = (&texts.passed, &texts.expected);
+        for (name, remark, asks) in [
+            ("start.sh", "#", format!("'{passed}' | *'{expected}')")),
+            (
+                "start.cmd",
+                "rem ",
+                format!("if \"%result:*{expected}=%\"==\"\" goto late"),
+            ),
+        ] {
+            let file = files.iter().find(|file| file.name == name).unwrap();
+            let text = String::from_utf8_lossy(&file.bytes);
+            let printed: Vec<&str> = text
+                .lines()
+                .filter(|line| !line.trim_start().starts_with(remark))
+                .collect();
+            let printed = printed.join("\n");
+            let calm = calming(&printed);
+            assert!(
+                matches!(calm.as_slice(), [first, line]
+                    if first.trim() == asks && line.contains(SLOW.trim_end())),
+                "{name}: {calm:?}"
+            );
+        }
+
+        let picture = |picture| Found {
+            picture,
+            ..alpha::WORKED
+        };
+        let without = |others| Found {
+            others,
+            ..alpha::WORKED
+        };
+        let parts = [
+            alpha::WORKED,
+            without(Others {
+                protection: false,
+                ..Others::ALL
+            }),
+            without(Others {
+                second_processor: false,
+                ..Others::ALL
+            }),
+            Found {
+                disk: Disk::None,
+                ..alpha::WORKED
+            },
+            Found {
+                disk: Disk::ReadOnly,
+                ..alpha::WORKED
+            },
+            Found {
+                network_card: false,
+                ..alpha::WORKED
+            },
+            picture(Picture::NotRun),
+            picture(Picture::NotTested),
+            picture(Picture::Failed),
+        ];
+        // No check failed, one of them, and one of them beside the one that always does.
+        let mut boots = vec![vec![]];
+        for &proof in Proof::ALL {
+            boots.push(vec![proof]);
+            boots.push(vec![proof, Proof::SpeculationControls]);
+        }
+        let (mut asked, mut calm) = (0, 0);
+        for failed in boots {
+            let mut tally = Tally::new();
+            for &proof in Proof::ALL {
+                tally.record(proof, !failed.contains(&proof));
+            }
+            for accel in [Accel::Tcg, Accel::Kvm] {
+                let known = alpha::known(accel, tally);
+                for found in parts {
+                    let page = alpha::rows(|p| alpha_page::write_last(p, tally, found, known));
+                    // The checks' own names are no words about the start.
+                    let page = Proof::ALL
+                        .iter()
+                        .fold(page.unwrap().join("\n"), |page, proof| {
+                            page.replace(proof.name(), "")
+                        });
+                    let result = page.lines().find_map(|l| l.strip_prefix("  RESULT: "));
+                    if alpha_page::is_good(result.unwrap()) {
+                        calm += 1;
+                    } else {
+                        asked += 1;
+                        assert!(page.contains(alpha_page::REPORT), "{page}");
+                        assert_eq!(calming(&page), [""; 0], "{page}");
+                    }
+                }
+            }
+        }
+        // On each of the two machines: no failure, and "speculation controls" alone (twice in the list). Under KVM
+        // the filter's check too, alone and beside it.
+        assert_eq!(
+            (asked, calm),
+            (2 * parts.len() * (1 + 2 * Proof::ALL.len()) - 8, 8)
+        );
+    }
+
+    /// The package test hears it too, wherever in the start file's words it stands.
+    #[test]
+    fn a_calming_word_beside_a_report_is_heard() {
+        let no_disk = Found {
+            disk: Disk::None,
+            ..alpha::WORKED
+        };
+        let total = Proof::ALL.len();
+        let mut log = format!(
+            "{BOOT_VERDICT}degraded: {} of {total} proofs passed; failed: speculation controls\n",
+            total - 1
+        );
+        let result = alpha::result(&log, Accel::Tcg, no_disk).unwrap();
+        assert!(result.ends_with(alpha_page::REPORT), "{result}");
+        log += &format!("{}{result}\n{RECORDED_PARTS}disk\n", alpha_page::RECORDED);
+        let words = told(&log).unwrap();
+        assert_eq!(tells(&words, &log, Accel::Tcg, no_disk), Ok(()));
+        for (before, after) in [
+            ("Is it busy?\n", ""),
+            ("", "\n  That is no fault.\n"),
+            ("", "\nNormal."),
+        ] {
+            let more = format!("{before}{words}{after}");
+            assert!(tells(&more, &log, Accel::Tcg, no_disk).is_err(), "{more}");
+        }
+        assert_eq!(calming("Its default is usable.\nIts business"), [""; 0]);
+    }
+
+    /// The two results that the start files know as good ones are the kernel's own.
+    #[test]
+    fn the_start_files_know_the_good_results() {
+        let total = Proof::ALL.len();
+        let log = |passed, failed| {
+            let verdict = format!("{BOOT_VERDICT}degraded: {passed} of {total} proofs passed");
+            alpha::result(&(verdict + failed + "\n"), Accel::Tcg, alpha::WORKED).unwrap()
+        };
+        let texts = package::texts();
+        let all = format!("{BOOT_VERDICT}{total} of {total} proofs passed\n");
+        let all = alpha::result(&all, Accel::Tcg, alpha::WORKED);
+        assert_eq!(all, Ok(texts.passed));
+        let one = log(total - 1, "; failed: speculation controls");
+        assert!(one.ends_with(&texts.expected), "{one}");
+        assert!(alpha_page::is_good(&one));
+        let other = log(total - 1, "; failed: rasterizer");
+        assert!(!alpha_page::is_good(&other), "{other}");
+    }
+
+    /// Both start files can be made to start a machine that lacks three parts, and nothing else of them changes.
+    #[test]
+    fn three_parts_can_be_taken_out_of_both_start_files() {
+        let texts = alpha_package::launcher::Texts {
+            name: "N".into(),
+            version: "V".into(),
+            limits: Vec::new(),
+            result: "r".into(),
+            passed: "o".into(),
+            expected: "e".into(),
+            parts: "p".into(),
+            verdict: "v".into(),
+            last_line: "l".into(),
+            late: LATE_TIMER.into(),
+        };
+        for name in ["start.sh", "start.cmd"] {
+            let files = alpha_package::launcher::write(&texts);
+            let file = files.iter().find(|f| f.name == name).unwrap();
+            let whole = String::from_utf8(file.bytes.clone()).unwrap();
+            let changed = with_less(&whole).unwrap();
+            let end = if name == "start.cmd" {
+                " ^\r\n"
+            } else {
+                " \\\n"
+            };
+            let gone: Vec<&str> = whole
+                .split_inclusive('\n')
+                .filter(|line| !changed.contains(line) && !line.contains(LATE_TIMER))
+                .map(|line| line.strip_suffix(end).unwrap().trim())
+                .collect();
+            let begin = [
+                "-smp 2",
+                "-device intel-iommu,",
+                "-drive if=none,id=nvme0,",
+                "-device nvme,",
+            ];
+            assert_eq!(gone.len(), begin.len(), "{gone:?}");
+            for (gone, begins) in gone.iter().zip(begin) {
+                assert!(gone.starts_with(begins), "{gone}");
+            }
+            assert!(!changed.contains("nvme") && !changed.contains(LATE_TIMER));
+            let one = format!("-smp 1{end}");
+            assert_eq!(changed.matches(&one).count(), 1);
+            assert_eq!(changed.matches(BOOT_VERDICT).count(), 1);
+            assert_eq!(changed.lines().count() + 3, whole.lines().count());
+            assert!(with_less(&changed).is_err());
         }
     }
 

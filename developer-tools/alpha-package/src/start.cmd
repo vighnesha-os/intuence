@@ -194,8 +194,18 @@ echo   %result:~@RESULT_LENGTH@%
 set "failed=%verdict:*; failed: =%"
 if not "%failed%"=="%verdict%" echo   FAILED: %failed%
 :judged
-rem The kernel's timer came late, and it went on.
+set "parts="
+for /f "delims=" %%r in ('^""%system%\findstr.exe" /b /l /c:"@PARTS@" @LOG@^"') do set "parts=%%r"
+if defined parts echo   Did not work, or was not tested: %parts:~@PARTS_LENGTH@%
+rem The kernel's timer came late, and it went on. That alone is no fault, and it is said only where the
+rem result says that nothing else is one: not under a result that asks for a report, and not under one
+rem that is not whole. What ends as below has nothing left once all up to there is taken away.
+if not defined result goto told
+if "%result:*@EXPECTED@=%"=="" goto late
+if not "%result:~@RESULT_LENGTH@%"=="@PASSED@" goto told
+:late
 "%system%\findstr.exe" /l /c:"@LATE@" @LOG@ >nul 2>nul && echo   Your computer was probably busy or slow, so some checks took longer. That is no fault.
+:told
 echo The full record is in @LOG@, in this folder.
 set "status=0"
 exit /b

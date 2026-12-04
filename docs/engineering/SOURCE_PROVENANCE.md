@@ -7811,9 +7811,9 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 ## TASKS item 253, the sixth part: which failure is expected, the pointer, and the lines for a download (`docs/ALPHA_PLAN.md`; TASKS item 255; owner items 440 and 472; CLAUDE.md §58, §60, §72; 2026-12-04)
 
 - **What:**
-  - In `framekernel`: `alpha_page/known.rs`, what is known of the machine and which failure is expected on it; `alpha_page.rs` and the five texts beside it, with their tests; `alpha.rs`, which collects the facts and writes the last page's result into the record; and at the end of `irq.rs`, for this build alone, what the check of the I/O APIC's filter saw.
+  - In `framekernel`: `alpha_page/known.rs`, what is known of the machine and which failure is expected on it; `alpha_page.rs` and the five texts beside it, with their tests; `alpha.rs`, which collects the facts and writes the last page's result into the record; and at the end of `irq.rs`, for this build alone, what the check of the I/O APIC's filter saw, and whether there was a pin to route.
   - In `alpha-package`: `download.rs`, the lines that compare a download, with `tests/download_lines.rs`; the tablet in `machine.rs`; the two start files and `START-HERE.txt`. `start.command` is gone.
-  - In `xtask`: `alpha.rs` (the pages judged by case, and a fifth boot), `package_lines.rs` (the lines run as a person runs them, against a server on the same computer), `package.rs`, `package_test.rs`, `limits.rs` (five blocks of text), `system.rs`'s two forms, and `is_pin_limit` in `main.rs`.
+  - In `xtask`: `alpha.rs` (the pages judged by case, and a fifth boot), `package_lines.rs` (the lines run as a person runs them, against a server on the same computer), `package.rs`, `package_test.rs` (with a start of a machine that lacks three parts), `limits.rs` (five blocks of text), `system.rs`'s two forms, and `is_pin_limit` in `main.rs`.
   - Built on `claude/b18-lane-b-t472`. The contract is `t472-contract.md` in the coordination notes.
 - **Authoring agent:** lane B's side session (Claude Opus 5.5), on the coordinating session's contract and the Founder session's decisions. The pages' words are the HCI Architect's session's. Every line was written by those sessions (CLAUDE.md §3).
 - **Specifications:** QEMU's manual, for the tablet and the keys that give the mouse back; the Linux kernel's published document on KVM's CPUID leaves, for KVM's name. Both are in `docs/research/2026-12-03-alpha-package-formats.md`.
@@ -7823,4 +7823,4 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`).
 - **Firmware and data:** none.
 - **Test evidence:** in item 253's entry in `TASKS.md`, its sixth part.
-- **Review:** one AI review of the kernel's part and its controls, independent of the author (`REVIEW_T253_2026-12-04.md`). The coordinating session reads the rest. No person has reviewed it.
+- **Review:** one AI review of the kernel's part and its controls, independent of the author, and three readings of the answers by QA's AI session, up to the last commit of code (all in `REVIEW_T253_2026-12-04.md`). The coordinating session reads the rest. No person has reviewed it.

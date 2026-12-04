@@ -265,6 +265,57 @@ pub struct Found {
     pub network_card: bool,
     /// The picture.
     pub picture: Picture,
+    /// What the page has no row for.
+    pub others: Others,
+}
+
+/// What the package's machine always has beside what the last page has rows for. On a machine without one of them its
+/// checks pass, as they had nothing to test (ADR-0013 R6). The list of those checks, and what became of each, is in
+/// TASKS item 253's entry, its sixth part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Others {
+    /// An IOMMU holds every device to the memory it was given, and their interrupts go through its filter, those of
+    /// the I/O APIC too.
+    pub protection: bool,
+    /// Two processors at least have started.
+    pub second_processor: bool,
+    /// The I/O APIC has a pin for the timer chip's interrupts, and that chip counts.
+    pub device_interrupts: bool,
+    /// The disk has interrupted every processor, each of which has a queue of its own. Where the disk itself is to be
+    /// reported, this says nothing more, and is `true`.
+    pub disk_interrupts: bool,
+    /// The firmware's tables name the two nodes of memory and the three clocks, and its code ran in the interpreter.
+    pub firmware_tables: bool,
+    /// The loader handed over the random value by which the kernel places its stacks.
+    pub loader_value: bool,
+    /// The record is still being written: the console has not given up its serial port.
+    pub record: bool,
+}
+
+impl Others {
+    /// A machine that has them all.
+    pub const ALL: Self = Self {
+        protection: true,
+        second_processor: true,
+        device_interrupts: true,
+        disk_interrupts: true,
+        firmware_tables: true,
+        loader_value: true,
+        record: true,
+    };
+
+    /// Each with its name in the record.
+    const fn named(self) -> [(&'static str, bool); 7] {
+        [
+            ("device protection", self.protection),
+            ("second processor", self.second_processor),
+            ("device interrupts", self.device_interrupts),
+            ("disk interrupts", self.disk_interrupts),
+            ("firmware tables", self.firmware_tables),
+            ("random value from the loader", self.loader_value),
+            ("full record", self.record),
+        ]
+    }
 }
 
 const NOT_RUN: &str = "Not run, because an earlier check failed.";
@@ -371,8 +422,35 @@ fn failures(page: &mut Page, tally: Tally, expected_by: Option<Host>) -> fmt::Re
 /// How the record's line begins that has the last page's result ([`write_recorded`]).
 pub const RECORDED: &str = "origin-kernel: alpha: RESULT: ";
 
+/// How the record's line begins that names each part of the machine that did not work or was not tested: the disk, the
+/// network, the picture and [`Others`]. The record has it only if there is one ([`write_recorded`]).
+pub const RECORDED_PARTS: &str = "origin-kernel: alpha: did not work, or was not tested: ";
+
+/// [`REPORT`] for the texts that end with it, which are whole ones: then every other build of the kernel keeps its
+/// bytes.
+macro_rules! report {
+    () => {
+        "Please report it."
+    };
+}
+
+/// How a result ends that the person is asked to report.
+pub const REPORT: &str = report!();
+
+/// How a result ends whose every failure is expected on the machine that this is.
+pub const EXPECTED: &str = "as expected here.";
+
+/// Whether `result` is one of the two that ask for no report: "all 84 checks passed.", and one that ends with
+/// [`EXPECTED`]. A cut one is neither, not even one that is cut behind "83 of 84 checks passed."
+#[must_use]
+pub fn is_good(result: &str) -> bool {
+    let all = result.strip_prefix("all ");
+    result.ends_with(EXPECTED) || all.is_some_and(|rest| rest.ends_with(" checks passed."))
+}
+
 /// The last page's result as a line of the record: the same sentence, by the same function, for a person who has no
-/// window to read it in, or none any more. The start files print it.
+/// window to read it in, or none any more. Under it the parts that did not work ([`RECORDED_PARTS`]). The start files
+/// print both.
 ///
 /// # Errors
 ///
@@ -385,31 +463,59 @@ pub fn write_recorded(
 ) -> fmt::Result {
     out.write_str(RECORDED)?;
     result(out, tally, found, known)?;
-    out.write_str("\n")
+    out.write_str("\n")?;
+    let mut before = RECORDED_PARTS;
+    for part in not_worked(tally, found) {
+        write!(out, "{before}{part}")?;
+        before = ", ";
+    }
+    if before != RECORDED_PARTS {
+        out.write_str("\n")?;
+    }
+    Ok(())
 }
 
-/// The machine by which every failure there was is expected, if one explains them all and nothing else failed. The
-/// picture comes after the verdict, so the tally does not hold it, and it fails nowhere without a fault.
+/// The parts that failed or were not tested: a check passes on a machine that has nothing for it to test (ADR-0013 R6),
+/// and the picture comes after the verdict, so the tally alone does not say it. The package's machine has them all, so
+/// there it is a fault.
+fn not_worked(tally: Tally, found: Found) -> impl Iterator<Item = &'static str> {
+    [
+        (
+            "disk",
+            tally.passed(Proof::Nvme) && found.disk == Disk::Written,
+        ),
+        (
+            "network",
+            tally.passed(Proof::NetworkCard) && found.network_card,
+        ),
+        ("picture", found.picture == Picture::Worked),
+    ]
+    .into_iter()
+    .chain(found.others.named())
+    .filter_map(|(name, worked)| (!worked).then_some(name))
+}
+
+/// The machine by which every failure there was is expected, if one explains them all and everything else worked.
 fn expected_by(tally: Tally, found: Found, known: Known) -> Option<Host> {
-    let picture_failed = found.picture == Picture::Failed;
-    (known.explains(tally) && !picture_failed).then_some(known.host)
+    let worked = not_worked(tally, found).next().is_none();
+    (worked && known.explains(tally)).then_some(known.host)
 }
 
-/// The result in one sentence: how many checks passed, and what a person is to think of the others, and of the
-/// picture if it alone failed.
+/// The result in one sentence: how many checks passed, and what a person is to think of the others, or of the parts
+/// that did not work where every check passed.
 fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt::Result {
     let total = Proof::ALL.len();
     let ran = Proof::ALL.iter().filter(|&&p| tally.ran(p)).count();
     let failed = tally.failures().count();
     if failed == 0 && ran == total {
-        return if found.picture == Picture::Failed {
-            write!(
-                out,
-                "all {total} checks passed, but the picture FAILED. Please report it."
-            )
+        write!(out, "all {total} checks ")?;
+        return out.write_str(if found.picture == Picture::Failed {
+            concat!("passed, but the picture FAILED. ", report!())
+        } else if not_worked(tally, found).next().is_some() {
+            concat!("passed, but a part was not tested. ", report!())
         } else {
-            write!(out, "all {total} checks passed.")
-        };
+            "passed."
+        });
     }
     write!(out, "{} of {total} checks passed. ", ran - failed)?;
     if failed != 0 {
@@ -422,7 +528,7 @@ fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt
     out.write_str(if expected_by(tally, found, known).is_some() {
         ", as expected here."
     } else {
-        ". Please report it."
+        concat!(". ", report!())
     })
 }
 
@@ -501,7 +607,7 @@ pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> 
         page.write_str(
             "  It calls this result \"degraded\". START-HERE.txt says how to report it.\n",
         )?;
-    } else if found.picture == Picture::Failed {
+    } else if not_worked(tally, found).next().is_some() {
         page.write_str("  START-HERE.txt says how to report it.\n")?;
     }
     write!(
