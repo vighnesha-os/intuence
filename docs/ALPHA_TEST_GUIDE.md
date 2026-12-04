@@ -24,7 +24,7 @@ A **development snapshot, build 0**, of a new operating system: an early test ve
 - **A Mac, or a PC with 64-bit Linux or Windows 10 or 11,** with about 1 GB of free memory.
 - **[QEMU](https://www.qemu.org/download/) 9.0 or newer,** a free program that runs a computer inside yours, with its UEFI firmware. This version starts in QEMU only: in no other virtual machine program, and not on a computer itself.
 
-The alpha is tested with QEMU 11.1.3, and on Windows with 11.1.0. Another version may work. On Linux that can be one older than 9.0, if the computer lends QEMU its own processor. The start file says which version it found, and stops if that one is too old.
+The alpha is tested with QEMU 11.1.3, and on Windows with 11.1.0. Another version may work. On Linux that can be one older than 9.0, if the computer lends QEMU its own processor, through KVM. The start file says which version it found, and stops if that one is too old.
 
 Getting QEMU can take longer than the test. It can also ask for your administrator password. **The alpha itself never needs that:** start it as an ordinary user.
 
@@ -91,7 +91,7 @@ If something is missing, the start file says what it is and does not start the s
 
 **That is the whole test.** If it went as this page says, you need not report anything.
 
-**How long it takes:** half a minute to a minute on a Mac with an Apple M1 Max, the only computer on which it was measured. A slower one needs longer.
+**How long it takes:** half a minute to a minute on the Mac where it was measured, with an Apple M1 Max. A slower computer needs longer.
 
 The technical lines, the full record and the report form still say Origin OS, the project's first name.
 
@@ -104,11 +104,20 @@ In both cases close the window, copy `arnava-log.txt` to another folder, and [re
 
 ### Is a FAILED line normal?
 
-**One is.** On a Mac and on Windows, a normal start shows one X, in the row "Processors", and the last page has the line `FAILED: speculation controls`. On Linux it can show one or none.
+**One is, and with KVM on Linux there can be two.**
 
-Those controls keep one program from learning another's secrets by timing. QEMU's software processor, which every Mac and every Windows PC uses here, has none of them, so the check always fails there. The full record calls such a result "degraded".
+- **On a Mac and on Windows,** a normal start shows one X, in the row "Processors", and the last page has the line `FAILED: speculation controls`.
+- **On Linux,** look at the line "Processor:" in the terminal. With KVM, a normal start shows one X in the row "Disk and network", and the last page has the line `FAILED: remapped I/O APIC`. It can show a second X in the row "Processors", with the line `FAILED: speculation controls`. Without KVM it is as on a Mac.
 
-**Please report any other X,** also one in the row "Disk and network". The start file makes its own network inside QEMU, and your Wi-Fi or cable has no part in it. Only a start on another network setup, with a QEMU command of your own, shows the network check as failed, and that is expected for now.
+**The "speculation controls"** keep one program from learning another's secrets by timing. QEMU's software processor, which every Mac and every Windows PC uses here, has none of them, so the check always fails there.
+
+**The check "remapped I/O APIC"** looks whether a filter for signals from devices stops what it must stop. KVM, Linux's fast way to run virtual machines, does not filter one kind of them. That is a known limit of KVM, and no fault of your computer.
+
+With either, the full record calls the result "degraded".
+
+**Please report any other X,** also `FAILED: network card`. The start file makes its own network inside QEMU, and yours has no part in it. Only a start on another network setup, with a QEMU command of your own, shows that check as failed, and that is expected for now. Without KVM, so on every Mac and every Windows PC, please report `FAILED: remapped I/O APIC` too: there it should pass.
+
+If the first window says that your computer was probably busy or slow, you need not report that.
 
 ## Leave it, and remove it
 
@@ -152,9 +161,12 @@ The project has one maintainer. Each report is welcome, and no answer by a certa
 
 | Where | What |
 |---|---|
-| A Mac with an Apple M1 Max, QEMU 11.1.3 | An AI session tested the package with scripts. Unchanged, it came to the result described above each time. **It did not pass,** because its window was too small to read. The window has been changed since, and the new package has not been through that test yet |
-| Windows | An automatic test started the package on GitHub's Windows Server 2025 machine with QEMU 11.1.0, with and without the window. It ended with the result described above. **Windows 10 and 11 have not been tried** |
-| Linux | The start file is written. The package has not been started there yet |
+| A Mac with an Apple M1 Max, QEMU 11.1.3 | An AI session tested the package with scripts. Started as this page says, it came to the result described above each time. **It has not passed yet.** Four tests failed, none of them on such a start, and others wait for a person. The window was too small to read in the first package, and now opens larger |
+| GitHub's Mac, macOS 26, QEMU 11.1.3 | [An automatic test](https://github.com/vighnesha-os/origins/actions/runs/47297710429/job/144921260305) ended with the result described above |
+| Windows Server 2025, QEMU 11.1.0 | [An automatic test](https://github.com/vighnesha-os/origins/actions/runs/47297710429/job/144921260319) ended with the result described above. An earlier package was also started there with its window. **Windows 10 and 11 have not been tried** |
+| Ubuntu 24.04 | Two automatic tests ended with the result described above: [one with QEMU 11.1.3](https://github.com/vighnesha-os/origins/actions/runs/47297710429/job/144921260437), with KVM and with QEMU's software processor, and [one with Ubuntu's own QEMU 8.2.2](https://github.com/vighnesha-os/origins/actions/runs/47297710429/job/144921260482), with KVM. **On Linux its window has not been opened yet, and no other Linux has been tried** |
+
+**The automatic tests ran on GitHub's computers, not on a tester's.** Each made the package itself from the same source code, and started it with its start file and without its window. A start took 36 to 49 seconds. They are in one run, number 47297710429.
 
 **Not tried by a person yet:** any of it. That includes what macOS and Windows ask, the window, and this page from its first line to its last. The project's own test comes first, and nobody outside is asked before it has passed.
 
