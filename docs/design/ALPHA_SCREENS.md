@@ -63,6 +63,31 @@ Rows `5 Disk and network` and `6 Other parts` follow. A row appears when its fir
   Never use this version for real data.
 ```
 
+### When "remapped I/O APIC" failed (2026-12-04)
+
+On Linux with KVM this check fails at every start, so it needs a text too. It has two rows, whether it failed alone or with one other check:
+
+```
+  FAILED: remapped I/O APIC
+    The filter for one kind of device signal did not do all that it must.
+    With KVM, on Linux, that is expected. Without KVM, please report it.
+```
+
+If both checks that have a text failed, the long text of "speculation controls" does not fit under it, so that one has two rows here. The page then has 24 rows, and the rest of it stays as above:
+
+```
+  FAILED: remapped I/O APIC
+    The filter for one kind of device signal did not do all that it must.
+    With KVM, on Linux, that is expected. Without KVM, please report it.
+  FAILED: speculation controls
+    Programs are not fully protected here from learning each other's secrets
+    by timing. At least one guard is missing, or could not be confirmed.
+```
+
+- **What the check does:** it sends a timer's interrupts through the filter that the IOMMU has for interrupts (ADR-0007 I8), and looks whether the filter stops those that it must stop. KVM does not filter this one kind (ADR-0013's table).
+- **Why the text is so general:** the page does not know where it runs, and the check can also fail in other ways, for example if the interrupts never arrive.
+- **How a tester knows whether it was KVM:** the start file says so in the terminal. **(A)** That a tester looks there.
+
 ## What the kernel fills in. Every other word is fixed
 
 | On the page | From |
@@ -71,7 +96,7 @@ Rows `5 Disk and network` and `6 Other parts` follow. A row appears when its fir
 | `0.1.0-dev`, `0` | `origin_version::VERSION` and `BUILD` |
 | `79` and the counts | `Proof::ALL.len()`, and the tally: passed, failed and, if any, `, 6 did not run`. They add up to the total. If all passed: `79 checks: all passed.`, and no row about "degraded" |
 | Dots and X | Each `Tally::record`. Row 1 starts at `Backtrace`, 2 at `ApicTimer`, 3 at `Iommu`, 4 at `Preemption`, 5 at `Pcie`, 6 at `Vfs` |
-| Each failure | One row, with what is withheld in brackets, as the log has it: `FAILED: NVMe (no storage)`. From `Proof::name` and `Consequence::Withdraw`, in boot order, `speculation controls` last. Only that one has a text, which is left out when more than one other check failed |
+| Each failure | One row, with what is withheld in brackets, as the log has it: `FAILED: NVMe (no storage)`. From `Proof::name` and `Consequence::Withdraw`, in boot order, `speculation controls` last. Only that one and `remapped I/O APIC` have a text. Both are left out when more than two checks failed. `speculation controls` has its short text only if `remapped I/O APIC` failed too |
 | More than six failures | The sixth row is `And 4 more FAILED. The end of the full record names them all.` |
 
 | Line | What it says, and when |
@@ -112,7 +137,7 @@ The session that wrote these pages looked at three pictures of them as built, fr
 **What may still confuse a first-time tester, worst first (A).** None of it holds up the package:
 
 1. **The window may be taller than the screen.** It needs 800 rows of pixels and its frame, and a common laptop has 768. The progress and "To leave" are at the bottom. Try it on such a screen (QA's D7), or have QEMU fit its window.
-2. **Is one FAILED normal here?** Page 2 says that it is on QEMU's software processor, and a tester cannot know whether they have that one. For the tester's page, if the launcher is built as planned: "On a Mac and on Windows, a normal start shows one X, in the row Processors, and ends with 1 FAILED: speculation controls. On Linux it can show one or none. Please report any other X."
+2. **Is a FAILED normal here?** It depends on the processor that the start file chose, which the terminal shows. For the tester's page: "On a Mac and on Windows, a normal start shows one X, in the row Processors, and ends with 1 FAILED: speculation controls. On Linux, look at the line "Processor:" in the terminal. With KVM, a normal start shows one X in the row Disk and network, for remapped I/O APIC. It can show a second one in the row Processors, for speculation controls. Without KVM it is as on a Mac. Please report any other X." *(Changed on 2026-12-04. It said that Linux can show one or none, before the package had been started there. In CI run 47278680600, under KVM, 83 of 84 checks passed with QEMU 11.1.3 on an Intel processor, and 82 of 84 with Ubuntu's 8.2.2 on an AMD one. So the run does not show whether QEMU or the processor makes the difference for speculation controls.)*
 3. **The picture can pass for the desktop,** and then it is gone. For the tester's page: "A sunset over water fills the window for about 8 seconds. It is a test picture, and nothing in it can be clicked."
 4. **Nobody can see how much is left.** "Programs" takes most of the time and is one long row of dots. The tester's page gives QA's two times (question 5). In a later version, the row could also show how many checks are still to come.
 5. **"Isolation Worked" reads as one phrase,** because a single space separates them. One more column before every "Worked" fits, if the page is touched again.
@@ -129,6 +154,6 @@ The session that wrote these pages looked at three pictures of them as built, fr
 
 - **Show what is happening, and how much is done once a wait passes 10 seconds:** Nielsen, [heuristic 1](https://www.nngroup.com/articles/ten-usability-heuristics/) (1994, reviewed 2024) and [response times](https://www.nngroup.com/articles/response-times-3-important-limits/) (1993, updated 2014). The dots count checks, not time.
 - **No meaning by colour alone, no text that times out, strong contrast:** [WCAG 2.2](https://www.w3.org/TR/WCAG22/) (2024-12-12), criteria 1.4.1, 2.2.1 and 1.4.3. The console's text has 14.1 to 1, and 4.5 is the least. WCAG is for the web: it guides this, and no conformance is claimed.
-- **(A)** That newcomers read page 1, follow the dots, know "pings" and "SHA-256", are not alarmed by one `FAILED` in a normal start, and take the picture for what page 1 said it is.
+- **(A)** That newcomers read page 1, follow the dots, know "pings" and "SHA-256", are not alarmed by one or two `FAILED` in a normal start, and take the picture for what page 1 said it is.
 
 All read on 2026-12-03. No other system's screens were looked at.
