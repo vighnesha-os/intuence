@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# For the branch ci-control/t253 alone: a click in QEMU's GTK window on Ubuntu, with the package's machine as it
+# For the branch ci-control/t253 alone: a click in QEMU's two windows on Ubuntu, GTK's and SDL's, with the package's machine as it
 # was and with a tablet, and what makes that window larger. Only the firmware runs in it, on a screen that exists
 # in memory alone.
 set -uo pipefail
@@ -71,32 +71,23 @@ over() {
 }
 
 tablet=(-device virtio-tablet-pci,disable-legacy=on)
-with 'as it was' gtk
-click
-away
-keys ctrl+alt+g
-away
-over
-for display in gtk gtk,show-cursor=on; do
-  with 'with a tablet' "$display" "${tablet[@]}"
+for display in gtk sdl; do
+  with 'as it was' $display
+  click
+  away
+  keys ctrl+alt+g
+  away
+  over
+  with 'with a tablet' $display "${tablet[@]}"
   click
   away
   over
 done
-with 'the window, made larger' gtk "${tablet[@]}"
+with 'the window, made larger' sdl "${tablet[@]}"
 keys ctrl+alt+plus
-keys ctrl+alt+plus
-keys ctrl+alt+0
+keys ctrl+alt+minus
 keys ctrl+alt+f
 click
 keys ctrl+alt+f
-keys ctrl+alt+minus
-over
-with 'zoom-to-fit from the start' gtk,zoom-to-fit=on "${tablet[@]}"
-xdotool windowsize "$window" 1800 1100
-sleep 1.5
-look 'after a person made it larger'
-over
-with 'full screen from the start' gtk,full-screen=on,zoom-to-fit=on "${tablet[@]}"
 over
 exit 0

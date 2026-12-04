@@ -66,6 +66,11 @@ jobs:
       - name: Start the package as a tester would
         id: package
         run: bash .github/ci/package-test.sh
+      # Not in package.yml: `boot-alpha` reads the pages from the screen, here with KVM.
+      - name: Read the pages that the alpha draws with KVM
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: cargo --locked xtask boot-alpha
       # Not in package.yml. It runs after a red `package-test` too, if the package was made.
       - name: Start it again, and print the whole record
         if: ${{ !cancelled() && hashFiles('target/package/*.zip') != '' }}

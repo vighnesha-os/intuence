@@ -1,6 +1,7 @@
 // For the branch ci-control/t253 alone: what a click in QEMU's window on a Mac does with the pointer, and how
 // large that window is. It says what it sees in words, takes no picture, and nothing leaves the job.
 import Cocoa
+import IOKit.hidsystem
 
 let what = CommandLine.arguments.dropFirst().first ?? "look"
 
@@ -79,6 +80,35 @@ func look(_ when: String) {
     print("\(when): window \(frame().map(number) ?? "none"), '\(title)', full screen \(full.map { "\($0)" } ?? "?"); pointer \(Int(at.x)),\(Int(at.y)); in front: \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
 }
 
+/// How many points about the pointer differ between a picture with it and one without: 0 if it is hidden.
+func pointerSeen() -> String {
+    let folder = NSTemporaryDirectory()
+    var pictures: [NSBitmapImageRep] = []
+    for (name, more) in [("with", ["-C"]), ("without", [])] {
+        let file = folder + "pointer-\(name).png"
+        let run = Process()
+        run.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        run.arguments = ["-x"] + more + [file]
+        do { try run.run() } catch { return "no picture" }
+        run.waitUntilExit()
+        guard let data = FileManager.default.contents(atPath: file), let picture = NSBitmapImageRep(data: data)
+        else { return "no picture" }
+        pictures.append(picture)
+        try? FileManager.default.removeItem(atPath: file)
+    }
+    let scale = Double(pictures[0].pixelsWide) / Double(NSScreen.main!.frame.width)
+    let at = pointer()
+    var differ = 0
+    for dx in -20..<30 {
+        for dy in -20..<30 {
+            let x = Int((at.x + Double(dx)) * scale), y = Int((at.y + Double(dy)) * scale)
+            guard x >= 0, y >= 0, x < pictures[0].pixelsWide, y < pictures[0].pixelsHigh else { continue }
+            if pictures[0].colorAt(x: x, y: y) != pictures[1].colorAt(x: x, y: y) { differ += 1 }
+        }
+    }
+    return "\(differ) points of it are seen"
+}
+
 let screen = NSScreen.main!
 switch what {
 case "screen":
@@ -103,6 +133,25 @@ case "away":
         post(.mouseMoved, CGPoint(x: max(at.x - 10, 1), y: max(at.y - 7, 40)), -10, -7)
     }
     look("after a long movement to the upper left")
+case "pointer":
+    print("the pointer at \(Int(pointer().x)),\(Int(pointer().y)): \(pointerSeen())")
+case "hand":
+    // As a mouse reports it: how far, and not where to.
+    var system: io_connect_t = 0
+    let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOHIDSystem"))
+    let opened = IOServiceOpen(service, mach_task_self_, UInt32(kIOHIDParamConnectType), &system)
+    var said: kern_return_t = 0
+    let before = pointer()
+    for _ in 0..<60 {
+        var data = NXEventData()
+        data.mouseMove.dx = -10
+        data.mouseMove.dy = -7
+        said = IOHIDPostEvent(system, UInt32(NX_MOUSEMOVED), IOGPoint(x: -10, y: -7), &data,
+            UInt32(kNXEventDataVersion), 0, IOOptionBits(kIOHIDSetRelativeCursorPosition))
+        usleep(20_000)
+    }
+    print("moved by hand (opened \(opened), posted \(said)): from \(Int(before.x)),\(Int(before.y)) to \(Int(pointer().x)),\(Int(pointer().y))")
+    look("after it")
 case "release":
     key(5, [.maskControl, .maskAlternate])
     usleep(500_000)

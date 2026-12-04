@@ -1,6 +1,6 @@
 # For the branch ci-control/t253 alone: a click in QEMU's GTK window on Windows, with the package's machine as it
 # was and with a tablet, and what makes that window larger. Only the firmware runs in it. It takes no picture.
-Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -15,6 +15,7 @@ public static class Windows32 {
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr more);
     [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint what, UIntPtr more);
+    [DllImport("user32.dll")] public static extern bool DrawIconEx(IntPtr on, int x, int y, IntPtr icon, int wide, int high, uint step, IntPtr brush, uint how);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
@@ -22,6 +23,20 @@ public static class Windows32 {
 '@
 $qemu = 'C:\Program Files\qemu\qemu-system-x86_64.exe'
 
+# How many pixels the pointer's own picture changes on a white ground and on a black one: 0 if it is empty.
+function Drawn($cursor) {
+    $changed = 0
+    foreach ($ground in [System.Drawing.Color]::White, [System.Drawing.Color]::Black) {
+        $picture = New-Object System.Drawing.Bitmap 48, 48
+        $on = [System.Drawing.Graphics]::FromImage($picture)
+        $on.Clear($ground)
+        $place = $on.GetHdc()
+        [void][Windows32]::DrawIconEx($place, 0, 0, $cursor, 0, 0, 0, [IntPtr]::Zero, 3)
+        $on.ReleaseHdc($place)
+        foreach ($x in 0..47) { foreach ($y in 0..47) { if ($picture.GetPixel($x, $y).ToArgb() -ne $ground.ToArgb()) { $changed++ } } }
+    }
+    $changed
+}
 function Look($when) {
     $script:one.Refresh()
     $outer = New-Object Edges; $inner = New-Object Edges; $clip = New-Object Edges
@@ -32,7 +47,7 @@ function Look($when) {
     [void][Windows32]::GetClipCursor([ref]$clip)
     [void][Windows32]::GetCursorInfo([ref]$pointer)
     $front = [Windows32]::GetForegroundWindow() -eq $one.MainWindowHandle
-    "${when}: '$($one.MainWindowTitle)' from $($outer.Left),$($outer.Top) to $($outer.Right),$($outer.Bottom), inside $($inner.Right) by $($inner.Bottom), in front $front; pointer $($pointer.At.X),$($pointer.At.Y), shown $($pointer.Flags), held in $($clip.Left),$($clip.Top) to $($clip.Right),$($clip.Bottom)"
+    "${when}: '$($one.MainWindowTitle)' from $($outer.Left),$($outer.Top) to $($outer.Right),$($outer.Bottom), inside $($inner.Right) by $($inner.Bottom), in front $front; pointer $($pointer.At.X),$($pointer.At.Y), shown $($pointer.Flags), its picture $(Drawn $pointer.Cursor) pixels, held in $($clip.Left),$($clip.Top) to $($clip.Right),$($clip.Bottom)"
 }
 function Front {
     foreach ($how in 6, 9) { [void][Windows32]::ShowWindow($one.MainWindowHandle, $how); Start-Sleep -Milliseconds 500 }
@@ -73,18 +88,15 @@ Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyConti
 "screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
 $tablet = '-device virtio-tablet-pci,disable-legacy=on'
 With 'as it was' 'gtk' ''
-Click; Away; Keys 'G' 0x47; Away
+Click; Keys 'G' 0x47; Away
 Over
 foreach ($display in 'gtk', 'gtk,show-cursor=on') {
     With 'with a tablet' $display $tablet
-    Click; Away
+    Click
+    # A little further inside the window, where a person would look for the pointer.
+    foreach ($step in 1..10) { [Windows32]::mouse_event(1, 5, 5, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 }
+    Look 'a little further'
+    Away
     Over
 }
-With 'the window, made larger' 'gtk' $tablet
-Keys 'plus' 0xBB; Keys 'plus' 0xBB; Keys '0' 0x30; Keys 'F' 0x46; Click; Keys 'F' 0x46; Keys 'minus' 0xBD
-Over
-With 'zoom-to-fit from the start' 'gtk,zoom-to-fit=on' $tablet
-Over
-With 'full screen from the start' 'gtk,full-screen=on,zoom-to-fit=on' $tablet
-Over
 exit 0

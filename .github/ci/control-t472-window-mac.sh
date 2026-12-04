@@ -24,35 +24,30 @@ over() {
 }
 
 tablet=(-device virtio-tablet-pci,disable-legacy=on)
-with 'as it was' cocoa
-window click
-window away
-window release
-window away
-over
-for display in cocoa cocoa,show-cursor=on; do
-  with 'with a tablet' "$display" "${tablet[@]}"
+window pointer
+for machine in 'as it was' 'with a tablet' 'with a tablet, and its pointer shown'; do
+  case $machine in
+    'as it was') with "$machine" cocoa ;;
+    'with a tablet') with "$machine" cocoa "${tablet[@]}" ;;
+    *) with "$machine" cocoa,show-cursor=on "${tablet[@]}" ;;
+  esac
   window click
+  window pointer
+  window click
+  window pointer
+  window hand
   window away
+  window pointer
   window click
   window release
-  window away
+  window pointer
+  window hand
   over
 done
 with 'the window, made larger' cocoa "${tablet[@]}"
-window menus
 window fit
 window green
 window click
-window away
-over
-with 'the window, the green button first' cocoa "${tablet[@]}"
-window green
-window fit
-over
-with 'zoom-to-fit from the start' cocoa,zoom-to-fit=on "${tablet[@]}"
-window green
-over
-with 'full screen from the start' cocoa,full-screen=on,zoom-to-fit=on "${tablet[@]}"
+window pointer
 over
 exit 0
