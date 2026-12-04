@@ -41,6 +41,10 @@ How to start it
      minus key together in it, and it gets smaller.
      On a Mac you can make it larger: choose Zoom To Fit in its View menu, and
      then change its size.
+     A start takes half a minute to a minute on the Mac it was measured on, an
+     Apple M1 Max, and longer on a slower computer. Each check that passed is a
+     dot. One FAILED line at the end is normal with QEMU's software processor:
+     "speculation controls", which that processor does not have.
 
   sh start.sh --headless   without a window. It ends when it has finished.
   sh start.sh --software   on Linux: with QEMU's software processor even where
@@ -59,18 +63,22 @@ What it does on your computer
     from it, yours included, and it opens no port.
 
 How to remove it
-  Close its window and delete this folder. If you installed QEMU for this, it
-  stays until you remove it the way you installed it. Nothing else is left.
+  Close its window, and delete this folder and the ZIP file. If you installed
+  QEMU for this, it stays until you remove it the way you installed it. Nothing
+  else is left.
 
 If something goes wrong
-  The page can give way to small technical lines that fill the window. Then the
-  start could not go on, and it stays like that. Close the window (or press
-  Ctrl+C, if you started it without one) and start again: the next start is a
-  new try.
+  Before its last page, it is stuck if no new dot has come for 2 minutes, or if
+  small technical lines have filled the window in place of the page. It then
+  stays like that. Close the window (or press Ctrl+C, if you started it without
+  one) and start again: the next start is a new try.
   Please keep @LOG@ of the start that failed, and copy it to another
-  folder first, because later starts replace it. It says how far the start came.
-  It also says which processor the machine was given: with KVM, that is your
-  computer's.
+  folder first, because later starts replace it. It says how far the start came,
+  the date and time, and which processor the machine was given: with KVM, that
+  is your computer's.
+  You can report it on GitHub, with a free account there:
+    https://github.com/vighnesha-os/origins/issues
+  A report there is public. Please look through the file before you add it.
 
 How to check your copy
   MANIFEST.txt has the SHA-256 of every file here, and the start file checks
