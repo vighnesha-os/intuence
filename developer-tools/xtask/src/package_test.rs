@@ -299,11 +299,18 @@ impl Tester<'_> {
         let after = read_file(&self.folder.join(RUN_FOLDER).join("test-disk.img"))?;
         disk::check_writes(disk::Variant::Marked, &after, true)?;
         // What the person is told is what the kernel said.
-        let result = line(&log, BOOT_VERDICT)
-            .and_then(|l| l.strip_prefix(BOOT_VERDICT))
-            .ok_or("the log has no verdict")?
-            .replace(" proofs ", " checks ");
-        let told = format!(" started, checked itself and finished. Its result:\n  {result}\n");
+        let (result, expected) = (alpha::recorded(&log)?, alpha::result(&log, chosen.accel)?);
+        if result != expected {
+            return Err(format!(
+                "the kernel's result is {result:?}, and not {expected:?}"
+            ));
+        }
+        let verdict = line(&log, BOOT_VERDICT).ok_or("the log has no verdict")?;
+        let failed = verdict
+            .split_once("; failed: ")
+            .map_or(String::new(), |(_, names)| format!("  FAILED: {names}\n"));
+        let told =
+            format!(" started, checked itself and finished. Its result:\n  {result}\n{failed}");
         if !words.contains(&told) {
             return Err(format!("the start file did not say {told:?}"));
         }
@@ -827,6 +834,7 @@ mod tests {
                     "origin-kernel: boot verdict: ",
                     "origin-kernel: alpha: the picture is o",
                     "origin-kernel: alpha: the picture: wor",
+                    framekernel::alpha_page::RECORDED,
                     HALT_LINE.get(..38).unwrap(),
                 ]
             );
@@ -905,6 +913,7 @@ mod tests {
             name: "N".into(),
             version: "V".into(),
             limits: Vec::new(),
+            result: "r".into(),
             verdict: "v".into(),
             last_line: "l".into(),
             late: "t".into(),
@@ -916,7 +925,7 @@ mod tests {
             "say \"QEMU: $version. N was tested with ",
             "say \"Processor: this computer's own, through KVM.\"",
             "say \"Processor: QEMU's software processor, ",
-            "say \"\" \"N started, checked itself and finished. Its result:\" \"  $result\"",
+            "say \"\" \"N started, checked itself and finished. Its result:\" \"  ${result:-$verdict}\"",
             "\"\" \"Stopped.\"",
             "\"It is already running from this folder, ",
             SLOW,

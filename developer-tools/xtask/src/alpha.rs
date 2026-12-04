@@ -183,6 +183,7 @@ pub(crate) fn scenario(settings: &Settings) -> Scenario {
             ),
             format!(" ended; {}", crate::SCREEN_AGAIN),
             "origin-kernel: alpha: the picture: worked".into(),
+            alpha_page::RECORDED.into(),
         ],
     );
     Scenario {
@@ -255,10 +256,47 @@ fn check(done: &Completed, settings: &Settings) -> Result {
     check_picture(picture)?;
     let last = done.screen.as_ref().ok_or("no screen dump was taken")?;
     check_last(last, tally, known)?;
+    let shown = screen::page_rows(last)?;
     if is_unnamed(settings) {
-        asks_for_a_report(&screen::page_rows(last)?)?;
+        asks_for_a_report(&shown)?;
     }
-    Ok(())
+    same_result(&done.serial, &shown)
+}
+
+/// The record's line with the result has what stands in the last page's row: `shown`, read from the screen.
+fn same_result(serial: &str, shown: &[String]) -> Result {
+    let recorded = recorded(serial)?;
+    let mut rows = shown
+        .iter()
+        .filter_map(|row| row.strip_prefix("  RESULT: "));
+    match (rows.next(), rows.next()) {
+        (Some(row), None) if row == recorded => Ok(()),
+        row => Err(format!(
+            "the record's result is {recorded:?}, and the last page's {row:?}"
+        )),
+    }
+}
+
+/// The last page's result, as the record has it: in one line, before the last line of all.
+pub(crate) fn recorded(serial: &str) -> Result<&str> {
+    let mut lines = serial
+        .lines()
+        .filter_map(|line| line.strip_prefix(alpha_page::RECORDED));
+    match (lines.next(), lines.next()) {
+        (Some(result), None) => Ok(result),
+        (None, _) => Err("the record has no line with the last page's result".into()),
+        _ => Err("the record has more than one line with the last page's result".into()),
+    }
+}
+
+/// The result of the package's own start with `accel`, whose record is `serial`, where each failure there was is one
+/// of that machine's own.
+pub(crate) fn result(serial: &str, accel: Accel) -> Result<String> {
+    let tally = tally(serial)?;
+    let mut line = String::new();
+    alpha_page::write_recorded(&mut line, tally, WORKED, known(accel, tally))
+        .map_err(|e| format!("the result: {e}"))?;
+    recorded(&line).map(String::from)
 }
 
 /// `machine` whose hypervisor keeps its name to itself, as KVM and QEMU's software processor both can. Everything
@@ -424,15 +462,17 @@ fn shows_last(image: &screen::Image, serial: &str) -> Result {
     })
 }
 
-/// The last page of a boot whose checks came to `tally` on a machine that is `known` and has what `boot-test`'s
-/// has: a prepared disk, QEMU's own network, and a screen.
+/// What a whole boot comes to on a machine that has what `boot-test`'s has: a prepared disk, QEMU's own network, and
+/// a screen.
+const WORKED: Found = Found {
+    disk: Disk::Written,
+    network_card: true,
+    picture: Picture::Worked,
+};
+
+/// The last page of a boot whose checks came to `tally` on a machine that is `known` and has what [`WORKED`] says.
 fn check_last(image: &screen::Image, tally: Tally, known: Known) -> Result {
-    let found = Found {
-        disk: Disk::Written,
-        network_card: true,
-        picture: Picture::Worked,
-    };
-    let expected = rows(|page| alpha_page::write_last(page, tally, found, known))?;
+    let expected = rows(|page| alpha_page::write_last(page, tally, WORKED, known))?;
     same_rows(&screen::page_rows(image)?, &expected).map_err(|e| format!("the last page: {e}"))
 }
 
@@ -532,10 +572,11 @@ mod tests {
         let settings = Settings::default();
         let (alpha, kernel) = (scenario(&settings), boot_scenario(&settings));
         let n = kernel.markers.len();
-        assert_eq!(alpha.markers.len(), n + 3);
+        assert_eq!(alpha.markers.len(), n + 4);
         assert_eq!(alpha.markers[..n - 1], kernel.markers[..n - 1]);
         assert_eq!(alpha.markers.last(), kernel.markers.last());
         assert!(alpha.markers[n - 1].starts_with(STAYS));
+        assert_eq!(alpha.markers[n + 2], alpha_page::RECORDED);
         let looks = alpha
             .picture
             .expect("the alpha's screen is not the console's");
@@ -662,6 +703,46 @@ mod tests {
         assert!(asks_for_a_report(&unknown[4..]).is_err());
         let both = [unknown, vec!["  (expected here)".into()]].concat();
         assert!(asks_for_a_report(&both).is_err());
+    }
+
+    #[test]
+    fn the_record_must_have_the_last_pages_result() {
+        let serial = |failed: &str, results: &[&str]| {
+            let verdict = format!(
+                "origin-kernel: boot verdict: degraded: some of {} proofs passed; failed: {failed}\n",
+                Proof::ALL.len()
+            );
+            results.iter().fold(verdict, |log, result| {
+                log + alpha_page::RECORDED + result + "\n"
+            })
+        };
+        let (total, both) = (Proof::ALL.len(), "remapped I/O APIC, speculation controls");
+        let one = format!(
+            "{} of {total} checks passed. 1 FAILED, as expected here.",
+            total - 1
+        );
+        let two = format!(
+            "{} of {total} checks passed. 2 FAILED, as expected here.",
+            total - 2
+        );
+        let report = format!(
+            "{} of {total} checks passed. 1 FAILED. Please report it.",
+            total - 1
+        );
+        assert_eq!(
+            result(&serial("speculation controls", &[]), Accel::Tcg),
+            Ok(one.clone())
+        );
+        assert_eq!(result(&serial(both, &[]), Accel::Kvm), Ok(two.clone()));
+        // With the software processor the filter's check does not fail.
+        assert_ne!(result(&serial(both, &[]), Accel::Tcg), Ok(two));
+        let page = [String::new(), format!("  RESULT: {one}"), "  Disk".into()];
+        let log = |results: &[&str]| serial("speculation controls", results);
+        assert_eq!(same_result(&log(&[&one]), &page), Ok(()));
+        assert!(same_result(&log(&[&report]), &page).is_err());
+        assert!(same_result(&log(&[]), &page).is_err());
+        assert!(same_result(&log(&[&one, &one]), &page).is_err());
+        assert!(same_result(&log(&[&one]), &page[..1]).is_err());
     }
 
     #[test]

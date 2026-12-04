@@ -281,15 +281,14 @@ if [ $status != 0 ]; then
     exit 1
 fi
 if finished; then
-    result=$(LC_ALL=C sed -n 's/^@VERDICT@//p' @LOG@ | tr -d '\r' | sed 's/ proofs / checks /' |
-        tail -n 1)
-    say "" "@NAME@ started, checked itself and finished. Its result:" "  $result"
-    # Whether a failure is expected is the system's to say: it knows more of the machine than the names in
-    # the result.
-    case $window:$result in
-    yes:degraded*) say "  The last page said whether that is expected here, or asked you to report it." ;;
-    no:degraded*) say "  Whether that is expected here is on the last page, which only a start with a window shows." ;;
-    esac
+    said_after() { LC_ALL=C sed -n "s/^$1//p" @LOG@ | tr -d '\r' | tail -n 1; }
+    # The result is the last page's own sentence, which says whether a failure is expected. That is the system's
+    # to say and not this file's: it knows more of the machine than the names of the checks.
+    result=$(said_after '@RESULT@')
+    verdict=$(said_after '@VERDICT@' | sed 's/ proofs / checks /')
+    say "" "@NAME@ started, checked itself and finished. Its result:" "  ${result:-$verdict}"
+    failed=${verdict#*; failed: }
+    [ -z "$result" ] || [ "$failed" = "$verdict" ] || say "  FAILED: $failed"
     # The kernel's timer came late, and it went on.
     ! recorded '@LATE@' ||
         say "  Your computer was probably busy or slow, so some checks took longer. That is no fault."

@@ -122,6 +122,7 @@ pub(crate) fn build() -> Result<Package> {
             limits: framekernel::alpha_page::limits()
                 .map(String::from)
                 .collect(),
+            result: framekernel::alpha_page::RECORDED.into(),
             verdict: BOOT_VERDICT.into(),
             last_line: HALT_LINE.into(),
             late: LATE_TIMER.into(),

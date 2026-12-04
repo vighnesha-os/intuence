@@ -68,7 +68,9 @@ pub struct Texts {
     pub version: String,
     /// What it must not be trusted with, a sentence or two each.
     pub limits: Vec<String>,
-    /// How the line of the record begins that says what its checks came to.
+    /// How the line of the record begins that has the last page's result, in one sentence.
+    pub result: String,
+    /// How the line of the record begins that says what its checks came to, and names those that failed.
     pub verdict: String,
     /// The last line of the record of a start that finished.
     pub last_line: String,
@@ -117,6 +119,7 @@ fn fill(template: &str, texts: &Texts) -> String {
         ("@FLAGS@", flags),
         ("@LOG@", LOG.into()),
         ("@LOG_BEFORE@", LOG_BEFORE.into()),
+        ("@RESULT@", texts.result.clone()),
         ("@VERDICT@", texts.verdict.clone()),
         ("@LAST_LINE@", texts.last_line.clone()),
         ("@LATE@", texts.late.clone()),
@@ -142,6 +145,7 @@ fn fill(template: &str, texts: &Texts) -> String {
         ("@VARIABLES@", QEMUS_FIRMWARE[1].into()),
         ("@OWN_VARIABLES@", FIRMWARE_VARIABLES.into()),
         ("@TEST_DISK@", TEST_DISK.into()),
+        ("@RESULT_LENGTH@", texts.result.len().to_string()),
         ("@VERDICT_LENGTH@", texts.verdict.len().to_string()),
     ];
     values
@@ -288,6 +292,7 @@ mod tests {
             name: "The System".into(),
             version: "1.2.3, build 0".into(),
             limits: vec!["Never use it.".into(), "Do not.".into()],
+            result: "The result: ".into(),
             verdict: "kernel: result: ".into(),
             last_line: "kernel: the end".into(),
             late: "came late".into(),

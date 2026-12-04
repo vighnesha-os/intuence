@@ -571,10 +571,10 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
 
     // The operator's summary: everything above scrolls past on a real machine's screen.
     let _ = proofs.write_verdict(&mut com1);
-    // TASKS item 240, the alpha's build only: the picture a program draws, for a person to see. It
-    // changes nothing of the verdict. The last page says what became of it (TASKS item 255).
+    // The alpha's build only: the picture that a program draws, for a person to see (TASKS item 240),
+    // and the last page (TASKS item 255). They change nothing of the verdict.
     #[cfg(origin_alpha)]
-    crate::alpha::finished(proofs, crate::frame_proof::show(flow, &mut com1, proofs));
+    crate::alpha::finished(flow, &mut com1, proofs);
     let _ = report::write_halt(&mut com1);
     halt()
 }

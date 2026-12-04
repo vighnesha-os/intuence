@@ -176,18 +176,23 @@ echo @NAME@ was tested with QEMU @TESTED@. Yours is %version%.
 exit /b
 :finished
 "%system%\findstr.exe" /l /c:"@LAST_LINE@" @LOG@ >nul 2>nul || goto early
+rem The result is the last page's own sentence, which says whether a failure is expected. That is the
+rem system's to say and not this file's: it knows more of the machine than the names of the checks.
 set "result="
-for /f "delims=" %%r in ('^""%system%\findstr.exe" /b /l /c:"@VERDICT@" @LOG@^"') do set "result=%%r"
-set "result=%result:~@VERDICT_LENGTH@%"
-set "result=%result: proofs = checks %"
+for /f "delims=" %%r in ('^""%system%\findstr.exe" /b /l /c:"@RESULT@" @LOG@^"') do set "result=%%r"
+set "verdict="
+for /f "delims=" %%r in ('^""%system%\findstr.exe" /b /l /c:"@VERDICT@" @LOG@^"') do set "verdict=%%r"
+set "verdict=%verdict:~@VERDICT_LENGTH@%"
+set "verdict=%verdict: proofs = checks %"
 echo(
 echo @NAME@ started, checked itself and finished. Its result:
-echo   %result%
-rem Whether a failure is expected is the system's to say: it knows more of the machine than the names
-rem in the result.
-if not "%result:~0,8%"=="degraded" goto judged
-if "%window%"=="yes" echo   The last page said whether that is expected here, or asked you to report it.
-if "%window%"=="no" echo   Whether that is expected here is on the last page, which only a start with a window shows.
+if defined result goto its_own
+echo   %verdict%
+goto judged
+:its_own
+echo   %result:~@RESULT_LENGTH@%
+set "failed=%verdict:*; failed: =%"
+if not "%failed%"=="%verdict%" echo   FAILED: %failed%
 :judged
 rem The kernel's timer came late, and it went on.
 "%system%\findstr.exe" /l /c:"@LATE@" @LOG@ >nul 2>nul && echo   Your computer was probably busy or slow, so some checks took longer. That is no fault.

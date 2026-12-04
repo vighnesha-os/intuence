@@ -123,6 +123,7 @@ mod tests {
                 name: "The System".into(),
                 version: "1.2.3, build 0".into(),
                 limits: vec!["Never use it.".into()],
+                result: "The result: ".into(),
                 verdict: "result: ".into(),
                 last_line: "the end".into(),
                 late: "came late".into(),
