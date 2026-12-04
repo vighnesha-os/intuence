@@ -69,15 +69,15 @@ On Linux with KVM this check fails at every start, so it needs a text too. It ha
 
 ```
   FAILED: remapped I/O APIC
-    The filter for one kind of device signal did not do all that it must.
+    The filter for one kind of device signal did not show all that it must.
     With KVM, on Linux, that is expected. Without KVM, please report it.
 ```
 
 If both checks that have a text failed, the long text of "speculation controls" does not fit under it, so that one has two rows here. The page then has 24 rows, and the rest of it stays as above:
 
-```
+```text
   FAILED: remapped I/O APIC
-    The filter for one kind of device signal did not do all that it must.
+    The filter for one kind of device signal did not show all that it must.
     With KVM, on Linux, that is expected. Without KVM, please report it.
   FAILED: speculation controls
     Programs are not fully protected here from learning each other's secrets
@@ -86,6 +86,7 @@ If both checks that have a text failed, the long text of "speculation controls" 
 
 - **What the check does:** it sends a timer's interrupts through the filter that the IOMMU has for interrupts (ADR-0007 I8), and looks whether the filter stops those that it must stop. KVM does not filter this one kind (ADR-0013's table).
 - **Why the text is so general:** the page does not know where it runs, and the check can also fail in other ways, for example if the interrupts never arrive.
+- **Why "did not show", and not "did not do":** the check also fails if a signal sent before the block is taken more than 5 ms late. The filter then did its part, and only the proof is missing (TASKS 266).
 - **How a tester knows whether it was KVM:** the start file says so in the terminal. **(A)** That a tester looks there.
 
 ## What the kernel fills in. Every other word is fixed

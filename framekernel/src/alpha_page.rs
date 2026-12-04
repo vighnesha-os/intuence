@@ -277,7 +277,19 @@ At least one is missing here, or could not be confirmed, so programs are
 not fully protected from each other. QEMU's software processor has none
 of them: there, this check always fails. <name> went on.";
 
-/// The failed checks, in boot order with the speculation controls last, in [`FAILURES`] rows at most.
+/// The same where [`REMAPPED`] stands over it: the long text has no room there.
+const SPECULATION_SHORT: &str = "\
+Programs are not fully protected here from learning each other's secrets
+by timing. At least one guard is missing, or could not be confirmed.";
+
+/// What the one check is about that fails at every start under KVM (`irq::prove_remapped`; ADR-0013's table).
+/// It is true of every way the check can fail: the page does not know where it runs.
+const REMAPPED: &str = "\
+The filter for one kind of device signal did not show all that it must.
+With KVM, on Linux, that is expected. Without KVM, please report it.";
+
+/// The failed checks, in boot order with the speculation controls last, in [`FAILURES`] rows at most. Two of
+/// them have a text, which is left out when more than two checks failed.
 fn failures(page: &mut Page, tally: Tally) -> fmt::Result {
     let others = || {
         tally
@@ -288,6 +300,7 @@ fn failures(page: &mut Page, tally: Tally) -> fmt::Result {
         .failures()
         .filter(|&p| p == Proof::SpeculationControls);
     let count = tally.failures().count();
+    let remapped = tally.failures().any(|p| p == Proof::IoApicRemapped);
     // The last row names how many more there are, if they do not fit.
     let named = if count > FAILURES {
         FAILURES - 1
@@ -300,8 +313,15 @@ fn failures(page: &mut Page, tally: Tally) -> fmt::Result {
             write!(page, " ({what})")?;
         }
         page.write_str("\n")?;
-        if proof == Proof::SpeculationControls && others().count() <= 1 {
-            write_rows(page, "    ", "    ", SPECULATION)?;
+        let text = match proof {
+            _ if count > 2 => None,
+            Proof::IoApicRemapped => Some(REMAPPED),
+            Proof::SpeculationControls if remapped => Some(SPECULATION_SHORT),
+            Proof::SpeculationControls => Some(SPECULATION),
+            _ => None,
+        };
+        if let Some(text) = text {
+            write_rows(page, "    ", "    ", text)?;
         }
     }
     if named < count {
