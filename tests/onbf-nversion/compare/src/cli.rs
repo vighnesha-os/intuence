@@ -91,8 +91,9 @@ const WHOLLY_DECLARED: [&str; 1] = ["binding"];
 /// Each minimum here is about a quarter of what the sweep reached on 2026-11-28 (contract §5).
 const RESEALED_FAST: usize = 40;
 const RESEALED_FULL: usize = 20_000;
-/// The fuzz seeds, read from four directories: eight in each (TASKS item 144; VERDICT.md §7).
-const SEEDS: usize = 32;
+/// The fuzz seeds, read from four directories (TASKS item 144; VERDICT.md §7): eight in each, and
+/// four program images from the first side's packer (TASKS item 238).
+const SEEDS: usize = 36;
 
 struct Args {
     level: Level,
