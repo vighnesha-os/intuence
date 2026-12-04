@@ -19,3 +19,18 @@ Read for TASKS item 253 by lane B's session, each document's terms first (CLAUDE
 - **ZIP:** a file that stores its members as they are needs three records: one before each member, one for each in the central directory, and one at the end. The sizes and the CRC-32 stand in the first record too when they are known before it is written, so no record has to follow the data.
 - **The time fields** are MS-DOS's. Their range begins in 1980, so the package's fixed time is the first day of 1980.
 - **An execute bit is a convention.** The APPNOTE leaves the external attributes to the host system that "version made by" names. For UNIX, programs put the file's mode in the upper 16 bits. That is from general knowledge and not from the document, so a test unpacks the file with the system's own tool and reads the modes.
+
+## For P3: where a QEMU's firmware is, and what its window can do (2026-12-04)
+
+Read by lane B's session on the day it wrote the start file. Both are descriptions of an interface, published for the programs that start QEMU. Nothing was copied from them but the names that the interface has.
+
+| Document | Identity | What was read | Its terms |
+|---|---|---|---|
+| QEMU's `docs/interop/firmware.json`, the form of the lists that say where firmware is | The text of `master`, SHA-256 `a3f5a6a69ffc9ea673fae4832fadd2adf08d8efd98c63c5a8f0e45eee0b30381`, at qemu.googlesource.com. Release 11.1.3's says the same in other line breaks | All of the part on the lists' fields and on the order of the folders. It describes a form and has no program in it | GPL 2.0 or later |
+| QEMU's manual: "Invocation", `-display`, and "Disk Images", its part on FAT | The pages of `master` at www.qemu.org, and `qemu-system-x86_64 -help` of the installed 11.1.3 | The options of the Cocoa, GTK and SDL windows, and the part on a folder shown as a disk | GPL 2 |
+
+- **A list names one firmware:** its interface (`uefi`), the processor and the machines it is for, its features, and how it is loaded: a file of code and a file of variables to copy, each with its format.
+- **Three folders hold lists:** QEMU's own share folder, the computer's, and the person's. A file in a later one hides the file of the same name in an earlier one, and an empty file hides it with nothing in its place. The files are tried in the order of their names.
+- **Two features rule a firmware out here:** one with Secure Boot keys already in it refuses a loader that is not signed with them, and one that needs system management mode needs a machine that this one is not.
+- **QEMU refuses an option of `-display` that the window does not have,** so it is given only where that QEMU's own help lists it. `zoom-to-fit` makes the picture follow the window's size. Cocoa and GTK have it, off by default, and SDL does not.
+- **A folder shown as a disk** (`fat:`) is read only unless the option says otherwise. The manual warns against names outside ASCII in it, and against a change of the folder while the machine uses it. The package's two names are ASCII, and nothing writes there. With `readonly=on`, a SATA disk refuses it at the start ("Block node is read-only") and a virtio disk takes it. That was tried with 11.1.3 on the development Mac, and is not from a document.
