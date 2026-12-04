@@ -446,7 +446,9 @@ fn an_older_qemu_is_not_started_with_its_software_processor() {
         let ended = tester.starts(&["--headless"]);
         assert_eq!(ended.status, Some(0), "{}", ended.said);
         ended.said_all(&["own, through KVM.", "checked itself and finished"]);
-        assert_eq!(value(&tester.given(), "-accel", ""), "kvm");
+        let given = tester.given();
+        let machine = value(&given, "-machine", "");
+        assert!(machine.contains(",accel=kvm,"), "{machine}");
     });
 }
 
