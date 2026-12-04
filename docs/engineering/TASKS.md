@@ -1346,6 +1346,22 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What it must not change:** the figures that a check measures. A line is written before its clock starts.
     - **It does not hold up the alpha:** its start file always gives 512 MiB, and the testers' page says to close the window after 2 minutes without a new dot and to send the record.
 
+265. **A quick gate compiles the Kani proofs. Numbered by the coordinating session on 2026-12-04; lane C, after item 246's turns and on a word of its own.**
+    - **Why:** the quick gates do not compile the proof harnesses. A change that breaks one, or that brings a warning into a proof file, is seen only by CI's jobs for Kani, after the batch is pushed.
+    - **What to do:** one gate that compiles the harnesses of the four packages that have them, without running a proof, and refuses a compiler warning inside a proof file. It joins `cargo xtask check` and the list that a piece runs before its hand-over.
+    - **Tests:** a harness that no longer compiles fails the gate, and so does a warning in a proof file; a warning in other code is left to the gates that read it today.
+    - **It does not hold up the alpha.**
+
+266. **An APIC timer whose interrupts a hypervisor's host delivers late is late, not wrong (item 471). Numbered by the coordinating session on 2026-12-04; lane A, at once: the alpha's package does not start on GitHub's Mac without it.**
+    - **What was seen:** `package.yml` ran for the first time on 2026-12-04, on pull request 135 (head `15da0a75`, run 47278680600). Its macOS job failed twice, each time with `boot refused: APIC timer failed`:
+        - **Job 144858620000:** run 2 of 4 took 50 interrupts in 886,264 µs, with a median gap of 16,916 µs and a count's period of 999,895 ppm.
+        - **Job 144864700068:** runs 1 to 3 took them in 842, 829 and 980 ms, with periods of 999,546, 1,000,972 and 1,000,798 ppm, and the third's median gap was 17,043 µs.
+    - **What it means:** the timer counts at the right rate, and its interrupts come late. That the host delivers them late is the reading that fits. Nothing here proves it. `apic::judge_ticks` calls a median gap over 150 % of the period wrong at once, whatever the count says, and the APIC timer's proof stops the boot (ADR-0013's table). A tester's slow or busy computer can meet the same refusal.
+    - **The rule,** as item 471 has it in [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md). ADR-0013's note is written with the code, and the Founder session reads it before it lands.
+    - **Tests:** each clause with the bit that names a hypervisor set and with it clear; the two jobs' figures as data; and, as controls in a boot: late interrupts with the right rate pass and our own boot test fails on the words, the same with the bit taken away is refused, and a wrong rate, an undecided rate, interrupts too early and fewer than 50 in two seconds are each refused.
+    - **With it, for Linux:** "remapped I/O APIC" fails at every start under KVM, as ADR-0013's table says. The same run showed it: 83 of 84 checks passed with QEMU 11.1.3 (job 144864756230), and 82 of 84 with Ubuntu's 8.2.2, where "speculation controls" fails too (job 144864702778). No text told a tester so. The last page gets a text for it here. The package's test, its start files and the testers' page get theirs in items 253 and 257.
+    - **Not known yet:** whether later checks fail on that Mac too. No other check's bounds are loosened for it. If they do, the Founder session gets the list.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
