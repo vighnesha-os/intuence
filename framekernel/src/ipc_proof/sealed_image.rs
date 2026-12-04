@@ -872,6 +872,11 @@ pub(crate) fn prove_sealed_image(
     );
     if !ok {
         cit::withhold();
+        let withheld = cit::table().is_none_or(|table| table.executable(image.root()).is_none());
+        let _ = writeln!(
+            com1,
+            "origin-kernel: sealed image: no image is executable from now on: {withheld}"
+        );
     }
     ok
 }
