@@ -12,20 +12,22 @@ echo "--- this QEMU's windows, and its firmware for x86-64"
 ls "/c/Program Files/qemu/share" | grep -i edk2 || true
 
 windows() {
-  powershell -NoProfile -ExecutionPolicy Bypass -File "$here/control-t253-window.ps1"
+  powershell -NoProfile -ExecutionPolicy Bypass -File "$here/control-t253-window.ps1" "$@"
 }
 
-# How large each of QEMU's windows opens, on a small screen and on a larger one. The firmware alone
-# runs in it, and its picture is 1280 by 800 too.
+# How large each of QEMU's windows opens, on a small screen and on a larger one, and what the keys
+# do that START-HERE.txt names. The firmware alone runs in it, and its picture is 1280 by 800 too.
 for screen in "1024 768" "1920 1080"; do
   powershell -NoProfile -Command "Set-DisplayResolution -Width ${screen% *} -Height ${screen#* } -Force" || true
-  for display in gtk gtk,zoom-to-fit=on sdl; do
+  for display in gtk sdl; do
     echo "--- -display $display"
-    "$qemu" -machine q35 -m 256M -nodefaults -vga std -display "$display" \
+    "$qemu" -machine q35,i8042=off -m 256M -nodefaults -vga std -display "$display" \
       -drive "if=pflash,format=raw,readonly=on,file=C:/Program Files/qemu/share/edk2-x86_64-code.fd" \
       < /dev/null &
     sleep 10
     windows || true
+    windows press || true
+    windows press || true
     taskkill //F //IM qemu-system-x86_64.exe > /dev/null || true
     wait $! || true
   done
@@ -44,6 +46,7 @@ last=$(sed -n 's/.*findstr.exe" \/l \/c:"\([^"]*\)".*/\1/p' start.cmd | sed -n 1
 for second in $(seq 600); do
   kill -0 $start 2>/dev/null || break
   if [ "$second" = 20 ]; then windows || true; fi
+  if [ "$second" = 25 ]; then windows press || true; fi
   grep -qF "$last" arnava-log.txt 2>/dev/null && break
   sleep 1
 done
