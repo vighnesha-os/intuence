@@ -838,7 +838,7 @@ fn a_full_screen_whose_machine_ends_by_itself_is_told_of() {
 fn a_screen_that_cannot_be_filled_is_refused_before_anything_is_started() {
     let both =
         "\nPlease leave one out: --full-screen fills the screen, and --headless has no window.\n";
-    let other = "\nPlease start this without --full-screen, which has been tried only in QEMU's usual window on a Mac.\n";
+    let other = "\nPlease start this without --full-screen, which has been tried only in QEMU's own window on a Mac.\n";
     let none = "\nThis QEMU has no window of its own. ";
     in_each_shell("not-filled", |tester| {
         let before = tester.an_earlier_start();

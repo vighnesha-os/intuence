@@ -207,7 +207,7 @@ case $display in cocoa | sdl) pointer=,show-cursor=on ;; esac
 size=
 if [ $filled = yes ]; then
     [ $display = cocoa ] || stop \
-        "Please start this without --full-screen, which has been tried only in QEMU's usual window on a Mac."
+        "Please start this without --full-screen, which has been tried only in QEMU's own window on a Mac."
     size=,zoom-to-fit=on,full-screen=on
     [ -t 0 ] || stop "Please start this in Terminal: --full-screen waits until you press Enter there."
     # It hides this window, so how to leave comes first, with the time that a person needs to read it. Nothing of an
