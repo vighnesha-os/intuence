@@ -17,7 +17,7 @@ What you need
   * QEMU, a free program that runs a computer inside yours, with its UEFI
     firmware: https://www.qemu.org/download/
       macOS, with Homebrew (https://brew.sh):  brew install qemu
-      Ubuntu and Debian: the packages qemu-system-x86, qemu-system-gui and ovmf
+      Ubuntu: the packages qemu-system-x86, qemu-system-gui and ovmf
     @NAME@ was tested with QEMU @TESTED@. Another version may work, and
     the start file says which one it found.
 
