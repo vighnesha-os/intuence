@@ -39,6 +39,8 @@
 //!
 //! `boot-matrix` runs it.
 
+use alpha_package::emulator::Argument;
+use alpha_package::machine::{Processor, arguments};
 use framekernel::alpha_page::{self, Controls, Disk, Filter, Found, Host, Known, Page, Picture};
 use framekernel::bootproof::{Proof, Tally};
 use framekernel::raster::{
@@ -51,7 +53,7 @@ use crate::{
     check_screen, disk, run_scenario, screen, stack_overflow, toolchain, verdict_failed_beyond,
 };
 
-/// The text every line this build adds holds, and no other image may (F2).
+/// The text of every line about the picture, which this build alone has: no other image may hold it (F2).
 pub(crate) const MARKER: &[u8] = b"alpha: the picture";
 
 /// The flag's name, which only [`FILES`] may hold (F1).
@@ -297,6 +299,31 @@ pub(crate) fn result(serial: &str, accel: Accel) -> Result<String> {
     alpha_page::write_recorded(&mut line, tally, WORKED, known(accel, tally))
         .map_err(|e| format!("the result: {e}"))?;
     recorded(&line).map(String::from)
+}
+
+/// The package's own machine ([`Settings::of_the_package`]), as its start files start it, with what `settings` add to
+/// its processor or take away from it.
+pub(crate) fn machine(settings: &Settings) -> Result<Vec<Argument>> {
+    let mut machine = arguments(
+        origin_version::PUBLIC_NAME,
+        match settings.accel {
+            Accel::Tcg => Processor::Software,
+            Accel::Kvm => Processor::Kvm,
+        },
+    );
+    let option = machine.iter().position(|a| *a == Argument::from("-cpu"));
+    match option.and_then(|at| machine.get_mut(at + 1)) {
+        Some(Argument::Text(cpu)) if settings.cpu.split(',').next() == Some(cpu) => {
+            cpu.clone_from(&settings.cpu);
+        }
+        cpu => {
+            return Err(format!(
+                "the package's machine has the processor {cpu:?}, and the settings {:?}",
+                settings.cpu
+            ));
+        }
+    }
+    Ok(machine)
 }
 
 /// `machine` whose hypervisor keeps its name to itself, as KVM and QEMU's software processor both can. Everything
@@ -673,6 +700,10 @@ mod tests {
         }
     }
 
+    fn machine_of(settings: &Settings) -> Vec<Argument> {
+        super::machine(settings).unwrap()
+    }
+
     #[test]
     fn under_a_nameless_hypervisor_the_last_page_asks_for_a_report() {
         let kvm = Settings {
@@ -687,6 +718,20 @@ mod tests {
             assert!(!is_unnamed(&package));
             assert_eq!(unnamed(&package).cpu, cpu);
             assert!(is_unnamed(&unnamed(&package)));
+            // QEMU is given that processor, and with it the rest of the package's own machine.
+            let (plain, nameless) = (machine_of(&package), machine_of(&unnamed(&package)));
+            let differ: Vec<_> = plain
+                .iter()
+                .zip(&nameless)
+                .filter(|(a, b)| a != b)
+                .collect();
+            assert_eq!(differ, [(&package.cpu.as_str().into(), &cpu.into())]);
+            assert_eq!(plain.len(), nameless.len());
+            let another = Settings {
+                cpu: "qemu64,tcg-cpuid=off".into(),
+                ..package
+            };
+            assert!(super::machine(&another).is_err());
         }
         let whole = until(Proof::ALL.len());
         let found = Found {

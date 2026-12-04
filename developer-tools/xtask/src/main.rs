@@ -8609,13 +8609,7 @@ fn qemu_command(s: &Staged, settings: &Settings) -> Result<Command> {
     let mut c = Command::new(QEMU);
     let network_files = repo_root().join("framekernel").join("assets");
     let description = if settings.package {
-        let mut machine = alpha_package::machine::arguments(
-            origin_version::PUBLIC_NAME,
-            match settings.accel {
-                Accel::Tcg => alpha_package::machine::Processor::Software,
-                Accel::Kvm => alpha_package::machine::Processor::Kvm,
-            },
-        );
+        let mut machine = alpha::machine(settings)?;
         // As on the other machines: no window, and a clock whose date is known.
         machine.extend(["-display", "none", "-rtc"].map(Argument::from));
         machine.push(format!("base={RTC_BASE}").into());
