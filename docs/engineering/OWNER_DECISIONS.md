@@ -2237,7 +2237,7 @@ The coordinating session put items 431 to 435, with a recommendation each, and y
 | # | Question | Answer |
 |---|---|---|
 | 431, answered | Is the product's chosen name the one you picked on 2026-12-01, subject to a trademark lawyer's check, with ORIGINS dropped because of vivo's registered ORIGINOS marks? The name itself stays out of this repository (item 436). | **Accept** |
-| 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer") |
+| 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer"). *The repository's address moves earlier than the files, since item 470 (2026-12-04)* |
 | 433, answered | Is pull request 99, the ORIGINS run, closed unmerged, with its branch kept and its tool reused? | **Accept** |
 | 434, answered | Is `main` no longer frozen for the rename, so that batch 13 lands now, its pieces without the rename's run? | **Accept** |
 | 435, answered | Is the chosen name written in full with "OS", and alone, in title case, with capitals only where a field or path already uses them? Identifiers would be in lower case with a hyphen or an underscore, and format bytes decided in the rename's contract. | **Accept**. *Items 461 and 462 (2026-12-03) decide the formats' names, extensions and magics; the other bytes that carry the name stay with the contract* |
@@ -2695,3 +2695,110 @@ Both correct a text that was already accepted. Lane A found the first while it b
 - **Performance cost** (ADR-0018 V3): none, by construction. 464 changes a boot proof, and 465 changes words.
 - **Checked against:** `CLAUDE.md` 7.10 §14, §30, §52 and §72; ADR-0013 R3 and R6; ADR-0021 G1 and U2; ADR-0005 Amendment 12; items 440, 446 and 460. The check was made by the coordinating session, and the Founder session read the code on the batch's branch. No person has reviewed it.
 - **Where it is written:** this sheet; ADR-0021 G1 (c) and U2; ADR-0005 Amendment 12; row A05-Am12; and TASKS item 239's contract row. Item 464's paragraph goes into ADR-0013 with TASKS item 255.
+
+### The Sponsors page (item 466): your answer, 2026-12-04
+
+GitHub approved your Sponsors listing, and you showed the Founder session GitHub's page. That session and the CEO session then compared the public profile with `docs/ALPHA_PLAN.md`. Nothing it says about today was untrue, but two lines of its alpha list promised more than the alpha will have.
+
+| # | Question | Answer |
+|---|---|---|
+| 466, answered | Shall I make both GitHub changes: the Sponsorships setting and the two corrected lines? | **Yes, both** |
+
+- **The setting:** "Sponsorships" is on for the repository. GitHub's API says so. The button itself needs `.github/FUNDING.yml` on `main` too (TASKS item 234, pull request 128).
+- **The two lines, as the public page has them now:**
+  - "A diagnostic report, on screen and in a log, that shows system information and helps testers investigate failures." It said "A diagnostic console that exposes system information".
+  - "Storage and network checks that the kernel runs at every boot, with reproducible tests." It said "Storage and networking demonstrations with reproducible tests."
+- **Nothing else in the profile changed.** The alpha's screens and the tester's page keep the words "report" and "checks" (TASKS items 255 and 257).
+- **Still yours:** the key the alpha is signed with (item 268), and the word to publish it (item 455). They come to you with the finished package.
+- **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion") and §61; items 443, 455 and 460; `docs/ALPHA_PLAN.md`. The check was made by the coordinating session, which read your answer in the Founder session's record, and the setting and the two lines through GitHub's API. The Founder session made the changes. No person other than you has reviewed it.
+- **Where it is written:** this sheet, `docs/ALPHA_PLAN.md`, TASKS items 234 and 252, and the list of items without rows in `docs/requirements/README.md`.
+
+### A small file merged without the long wait (item 467): your words, 2026-12-04
+
+You said to the Founder session: "Merge PR #128, no need wait for docs PR". That pull request held one new file, `.github/FUNDING.yml`, which names your Sponsors profile. It is not Markdown, so item 430 did not cover it, and every check ran.
+
+| # | Question | Answer |
+|---|---|---|
+| 467 (1), answered | Is pull request 128 merged before its last checks have ended? | **Yes.** In your words: "Merge PR #128, no need wait for docs PR" |
+| 467 (2), answered | Does item 430's rule also cover a pull request whose only files are read by no build, test or workflow? | **Yes.** The Founder session read your words so, under item 440 |
+
+- **What was done:** the Founder session merged pull request 128 at `b4194518`, as `1a6635e4`. At that moment 26 of its 34 checks were green, 8 were still running, and none had failed. The 8 were four jobs of Kani's proofs, the coverage of the host tests, the boots on QEMU's software processor, and the boots on two real processors. `main`'s own run tests the same files.
+- **The rule from now on:** such a pull request merges once `cargo xtask check` has passed at its exact head, and the coordinating session has read its list of files. Code, workflows, lock files and everything that a gate or a build reads keep waiting for every check.
+- **One limit:** GitHub's own check, `merge rule` (TASKS item 229), counts Markdown and the requirements badge as documents and nothing else. Once branch protection asks for it, a file like this one waits for every job again. Such files are rare, so the check is not changed.
+- **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §79; items 430, 439, 440, 441 and 455. The check was made by the coordinating session, which read your words in the Founder session's record and the merge on GitHub. No person other than you has reviewed it.
+- **Where it is written:** this sheet, TASKS item 234, and the list of items without rows in `docs/requirements/README.md`.
+
+### Two exact answers for the call that starts a program (item 468): decided by the Founder session under item 440, 2026-12-04
+
+Lane C found both while it planned TASKS item 246, the calls `process_create` and `process_start` (ADR-0005 Amendment 13, item 447).
+
+| # | Question | Answer |
+|---|---|---|
+| 468 (1), answered | What does a start do with a thread pointer, when the kernel does not set that register for programs yet (K3)? | **0 means none. Any other valid address is refused as "not supported",** and nothing changes. Decided by the Founder session under item 440, which added that the process may be started again or closed |
+| 468 (2), answered | When does the creator of a process get its payment back (K4 (4))? | **When the child's account is gone.** The Founder session read the kernel's code and corrected the coordinating session's sentence: an object that the child made keeps the account while another process holds it |
+
+- **Why (1):** the request of K3 has a field for the thread pointer. No program of this version may have thread-local storage (ONBF erratum EX3), and setting the register is work at every switch between threads. To check a value and then not use it would be a false success.
+- **Why (2):** K4 said "when the child is reaped", and G5 says "when the process is destroyed". Paying back earlier would leave memory that nobody pays for.
+- **Nothing is built.** TASKS item 246 builds both, with K9's controls and a test of a creator that ends before its child.
+- **Performance cost** (ADR-0018 V3): none of its own. The calls' cost is row CL67.
+- **Checked against:** `CLAUDE.md` 7.10 §29, §31 and §42, and §1 ("Discover and report capabilities truthfully"); ADR-0005 K3, K4, K9 and G5; ONBF erratum EX3. The Founder session and the coordinating session made the check. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0005 Amendment 13, the notes after its table; rows A05-K3, A05-K4 and A05-K9.
+
+### The public site under Arnava OS, and three more tiers for sponsors (item 469): your words, 2026-12-04
+
+You gave both to the Founder session. The site, <https://vighnesha-os.github.io/origins/>, still said Origin OS, and its last two updates had failed.
+
+| # | Question | Answer |
+|---|---|---|
+| 469 (1), answered | Is the public site brought up to date, with a home page under the name Arnava OS? | **Yes.** In your words: "Update https://vighnesha-os.github.io/origins/ also", and, after you had seen a picture of the whole page, "Yes, publish it" |
+| 469 (2), answered | Does the Sponsors page get three more monthly tiers? | **Yes.** In your words: "I want you to add $5,000 and $10,000 and $12,000 also" |
+
+- **The site:** the Founder session wrote pull request 131 and merged it at `933494eb`, as `442bf578`. The site was published from that commit (run 47249167457). The page says what Arnava OS does today and does not do yet, that AI tools wrote almost all of it, and that no person has reviewed the code line by line. Its figures come from `PROGRESS.md` at each build.
+- **Why the updates had failed:** `docs/engineering/TASKS.md` had grown past 2 MiB, the site's limit for one file, with pull request 129. A file over the limit now gets a page that links to it on GitHub, and the site goes on. The coordinating session had looked at the tests on `main` after its two merges and not at this workflow. It now looks at every workflow after each merge.
+- **The list of files:** it gained 213 files, and it now holds every file that the tool's own `--candidates` names. That completes the catch-up of item 420. Item 419's rule for each records pull request goes on.
+- **Merged before the long tests:** "Public file index" had passed at the exact head, and the Founder session had run the repository's gates there on the Mac. "Test x86-64" had not started its jobs. Pull request 131 changed a Python tool, a workflow, an image and lists, and no Rust. `main`'s own run tests the same files. This was your word for one change, and no new rule: code keeps waiting for every check.
+- **The tiers:** $5,000, $10,000 and $12,000 a month, with the same words as the $10 tier, "This is a support-only tier", so a sponsor is promised nothing more. GitHub's API shows nine tiers on the public page, all of them monthly.
+- **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs in the operating system.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion") and §79; items 419, 420, 430, 432, 440, 449, 453, 466 and 467. The check was made by the coordinating session, which read your words in the Founder session's record, and the merge, the runs and the tiers on GitHub. No person other than you has reviewed it.
+- **Where it is written:** this sheet, TASKS item 234, `developer-tools/public-index/README.md`, and the list of items without rows in `docs/requirements/README.md`.
+
+### The repository's new address (item 470): your answer, 2026-12-04
+
+You asked the Founder session: "change repository name to arnava like it will effect from https://github.com/vighnesha-os/origins to https://github.com/vighnesha-os/arnava or https://github.com/vighnesha-os/os. Which one is good you think?" It recommended `arnava`, after the attorney's answer and before the alpha is announced, and asked you when.
+
+| # | Question | Answer |
+|---|---|---|
+| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"** |
+
+- **The address** becomes `vighnesha-os/arnava`, and not `vighnesha-os/os`. `os` says nothing about the project and is almost impossible to search for. Its one advantage, that it would survive a "no" on the name, was told to you.
+- **When:** once the attorney says that ARNAVA is fine, and before the developer alpha is announced. If the attorney says no, the name is looked at again and nothing is renamed.
+- **A step of its own,** before the files and identifiers are renamed. That changes the order of item 432 in this one point: the address no longer waits for the files. The rest of item 432 stands.
+- **Why not now:** GitHub forwards a repository's web and git addresses after a rename, and not the address of its site. So each move ends one address of the site for good, and one move is better than two.
+- **Nothing is renamed yet,** and nobody changes the address piecemeal. TASKS item 263 has the steps for the day.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 435, 440, 441, 449 and 469. The check was made by the coordinating session, which read your question and your answer in the Founder session's record. No person other than you has reviewed it.
+- **Where it is written:** this sheet, with a dated note in item 432's row; TASKS items 215 and 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.
+
+### An APIC timer whose interrupts come late (item 471): decided by the Founder session, 2026-12-04
+
+The Founder session decided it on your behalf (item 440), from the coordinating session's text and after reading the code, ADR-0013 and the logs.
+
+| # | Question | Answer |
+|---|---|---|
+| 471, answered | May a start go on under a hypervisor when the APIC timer's rate is right and only its interrupts come late? | **Yes, with the conditions below** |
+
+- **The rule, as accepted:** "Under a hypervisor, interrupts of the APIC timer that come late no longer stop the boot by themselves. If the timer's own count runs at the right rate, and all 50 interrupts came within the proof's two seconds, a late run is measured again, up to the four runs there are now. If the last one is late too, the kernel goes on and the record says so. A wrong rate, an undecided rate, interrupts too early, or fewer than 50 in two seconds still stop the boot. On a machine without a hypervisor nothing changes. Our own boot tests fail on the new words, so they let nothing pass that they refuse today; only the package's test accepts them."
+- **Why:** on GitHub's Mac the alpha's package refused to start, twice, with a timer that counted right to 0.1 % and whose 50 interrupts took 829 to 980 ms instead of 500 (TASKS item 266 has the figures). ADR-0013's R1(a) stops a boot because nothing can run without a tick. Here there is a tick, and it comes late. That the busy host causes it is the reading that fits, and nothing proves it.
+- **The Founder session's conditions:**
+    - "Under a hypervisor" means the processor's own hypervisor bit (CPUID leaf 1, ECX bit 31) and nothing else. One control takes it away with the same late interrupts, and the boot must be refused. Each other refusal has its control with the bit set.
+    - ADR-0013's note says, from reading the code, what relies on the tick coming on time. Later is acceptable. If a late tick makes anything wrong or unsafe, the question comes back.
+    - The check counts as passed and is never said to be more: its line says that the rate is right and the interrupts come late.
+    - A tester reads one plain line in the first window: the computer was busy or slow, so parts of the test took longer.
+    - No other check's bounds are loosened to make GitHub's Mac pass. If later checks fail there too, the Founder session gets the list, and that one job may be taken out with its reason written down.
+- **Its cost:** under a hypervisor, a real fault that delays interrupts and leaves the rate right would now start, with the words in the record, where before it stopped.
+- **The alternative:** leave the rule, and tell people with slow computers that the system cannot start there. The refusal would blame a timer that is right, and GitHub's Mac could never test the package.
+- **Performance cost** (ADR-0018 V3): at run time none, by construction: the rule is one more judgement of figures that the proof takes today. A start on a host that delivers late measures up to four runs, about 1 s each, where it stopped before.
+- **Checked against:** `CLAUDE.md` 7.10 §2 (P0), §18, §68 and §74; ADR-0013 R1(a), R7 and its table's row for the APIC timer; TASKS items 66 and 78. The check was made by the coordinating session and, on its own reading, by the Founder session. No person has reviewed it.
+- **Where it is written:** this sheet, TASKS item 266, and ADR-0013's row A13-R1 in `docs/requirements/adr-0013.md`. Its note in ADR-0013 comes with the code.

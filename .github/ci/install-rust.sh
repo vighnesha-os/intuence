@@ -41,8 +41,8 @@ for target in x86_64-unknown-none x86_64-unknown-uefi x86_64-unknown-linux-gnu; 
   fi
 done
 
-# Linux and macOS name their processor and count their processors with different tools. The
-# line for a Linux machine reads as it always has.
+# Each system names its processor and counts its processors with tools of its own. The line for a
+# Linux machine reads as it always has.
 system=$(uname -s)
 case $system in
   Linux)
@@ -52,6 +52,10 @@ case $system in
   Darwin)
     cpu=$(sysctl -n machdep.cpu.brand_string)
     processors=$(sysctl -n hw.ncpu)
+    ;;
+  MINGW64_NT-*)
+    cpu=$(powershell -NoProfile -Command '@(Get-CimInstance Win32_Processor)[0].Name' | tr -d '\r')
+    processors=$NUMBER_OF_PROCESSORS
     ;;
   *)
     echo "::error::install-rust.sh cannot describe a $system machine" >&2

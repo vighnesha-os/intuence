@@ -22,7 +22,7 @@
 //! (`docs/research/2026-11-29-aml-oracle.md`), and the comparison fails on any it does not list
 //! (Q6). Nothing here changes `origin-aml`.
 //!
-//! **xtask starts no third-party program** (Q7). CI's job `aml-oracle` downloads ACPICA's
+//! **xtask never runs `acpiexec`** (Q7). CI's job `aml-oracle` downloads ACPICA's
 //! release 20260930, checks it against the digest `ci.yml` pins, builds `acpiexec` and runs it on
 //! the blocks this module writes. Nothing of ACPICA is unpacked, built or run on a developer's
 //! machine, and nothing from it is committed or uploaded (Q2).
@@ -30,7 +30,7 @@
 //! **`compare`** reads `acpiexec`'s output beside each block, in the form the first control
 //! run's log showed (run 46317517473; Q5), and compares. It fails on a disagreement the ledger
 //! does not list, on a listed one whose results changed or which no longer occurs, and on output
-//! it cannot read (Q-B). Two limits follow from the rulings of 2026-11-30:
+//! it cannot read (Q-B). These limits follow:
 //!
 //! - **`acpiexec` runs with `-di` and `-dr`:** no `_STA` or `_INI` at initialization, and no
 //!   repair of a method's returned value (Q-A), as Origin's side does neither. So the comparison
@@ -43,6 +43,10 @@
 //!   not given to `acpiexec`: as a debugger, it stops there and refuses the rest of its batch.
 //!   ACPI 6.6 §19.6.9 makes `BreakPoint` a Noop outside a debugger, so these could be compared
 //!   once `acpiexec` can run without stopping at one.
+//! - **`acpiexec` refuses a batch of commands longer than 1,023 characters** (run 47008753271). Each
+//!   block here is one run of it. A block of QEMU's has too many names for one, so it has several
+//!   ([`qemu`]), each from the block as it loads, on both sides: no evaluation sees what one of
+//!   another run stored.
 //! - **An evaluation that reads `Timer` is left out** ([`TIMER`] names them): Origin's clock is
 //!   its host's count and `acpiexec`'s the time of day, so `Timer`'s value is never compared.
 //!   The list fails closed: a result that depends on `Timer` and is not listed differs from run
@@ -63,6 +67,9 @@
 //!
 //! Both are written with `origin-aml`'s test encoder (`encode.rs`, from ACPI 6.6 chapter 20
 //! alone), taken by `#[path]` as the kernel's boot proof takes it.
+//!
+//! **QEMU's own tables** are a third kind, read out of booted machines by `aml-oracle qemu` and
+//! written beside these in the same form ([`qemu`]; TASKS item 216).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -71,7 +78,7 @@ use std::path::Path;
 
 use origin_aml::{
     BridgeBus, BufferAccess, Config, DefinitionBlock, Host, HostError, IntegerWidth, Interpreter,
-    Limits, Node, RegionAccess, Report, TableKey, Value,
+    Limits, Node, RegionAccess, Report, TableKey, Trace, Value,
 };
 
 use crate::Result;
@@ -88,16 +95,20 @@ mod encode;
 #[path = "../../../firmware/acpi/aml/src/tests/semantics.rs"]
 mod semantics;
 
+// QEMU's own tables (TASKS item 216).
+mod qemu;
+
 use encode::B;
 
 /// The command's usage, for its errors.
-const USAGE: &str = "usage: cargo xtask aml-oracle write <new or empty directory> | compare \
-                     <directory>";
+const USAGE: &str = "usage: cargo xtask aml-oracle write <new or empty directory> | qemu \
+                     <directory> | compare <directory>";
 
 /// `cargo xtask aml-oracle …`.
 pub(crate) fn run(args: &[&str]) -> Result {
     match args {
         ["write", dir] => write(Path::new(dir)),
+        ["qemu", dir] => qemu::run(Path::new(dir)),
         ["compare", dir] => compare(Path::new(dir)),
         _ => Err(USAGE.into()),
     }
@@ -519,7 +530,8 @@ fn semantics_blocks() -> (Vec<Block>, Vec<String>) {
 
 // --- Origin's side ---------------------------------------------------------------------------
 
-/// What the host refused during a load or an evaluation, which leaves it out of the comparison.
+/// Why a load or an evaluation is left out of the comparison: what the host refused during it, for
+/// the first two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Touch {
     /// A region access, a buffer-protocol transaction or a bridge's bus number.
@@ -536,6 +548,9 @@ enum Touch {
     /// (the review of 2026-11-30, finding 3, and its ruling). It is still given to `acpiexec`, so
     /// that both run the same sequence; it is only not compared.
     Clock,
+    /// An evaluation [`TOO_LONG`] names: `acpiexec` made it, and its debugger cannot show the object.
+    /// Only `acpiexec`'s side gives this one.
+    Size,
 }
 
 impl Touch {
@@ -545,10 +560,11 @@ impl Touch {
             Self::Table => "table",
             Self::Breakpoint => "breakpoint",
             Self::Clock => "clock",
+            Self::Size => "size",
         }
     }
 
-    /// Every kind, for reading [`Touch::word`] back.
+    /// Every kind ORIGINS' results hold, for reading [`Touch::word`] back.
     const ALL: [Self; 4] = [Self::Region, Self::Table, Self::Breakpoint, Self::Clock];
 
     fn from_word(word: &str) -> Option<Self> {
@@ -566,6 +582,8 @@ struct OracleHost {
     regions: u64,
     tables: u64,
     breakpoints: u64,
+    /// Methods entered ([`qemu`] asks whether one was).
+    entered: u64,
 }
 
 impl OracleHost {
@@ -650,6 +668,16 @@ impl Host for OracleHost {
     }
 
     fn report(&mut self, _report: &Report<'_>) {}
+
+    fn tracing(&self) -> bool {
+        true
+    }
+
+    fn trace(&mut self, event: &Trace<'_>) {
+        if matches!(event, Trace::Enter(_)) {
+            self.entered = self.entered.saturating_add(1);
+        }
+    }
 
     fn table(
         &mut self,
@@ -871,28 +899,43 @@ fn namespace(i: &Interpreter<OracleHost>) -> std::result::Result<Vec<(String, u6
     Ok(out)
 }
 
-/// Origin's results on `table`: a fresh interpreter, its load, its namespace, then each of
-/// `names` evaluated with no arguments, in order.
-fn run_origin(table: &[u8], names: &[String]) -> std::result::Result<Results, String> {
-    let h = header(table)?;
-    let width = IntegerWidth::from_dsdt_revision(h.revision);
+/// A fresh interpreter at the first table's integer width, with `tables` loaded in order: a DSDT
+/// alone, or with its SSDTs (§5.2.11). The first table that does not load, or whose load touches
+/// the host, ends the loading.
+fn loaded(tables: &[&[u8]]) -> std::result::Result<(Interpreter<OracleHost>, Load), String> {
+    let first = header(tables.first().ok_or("no table")?)?;
     let config = Config {
         limits: Limits::SERVICE,
     };
+    let width = IntegerWidth::from_dsdt_revision(first.revision);
     let mut i = Interpreter::new(OracleHost::default(), config, width)
         .map_err(|e| format!("the interpreter: {e:?}"))?;
-    let before = i.host().counts();
-    let loaded = i.load(DefinitionBlock {
-        signature: h.signature,
-        oem_id: h.oem_id,
-        oem_table_id: h.oem_table_id,
-        aml: h.aml,
-    });
-    let load = match (i.host().touched_since(before), loaded) {
-        (Some(t), _) => Load::LeftOut(t),
-        (None, Ok(_)) => Load::Loaded,
-        (None, Err(_)) => Load::Failed,
-    };
+    let mut load = Load::Loaded;
+    for table in tables {
+        let h = header(table)?;
+        let before = i.host().counts();
+        let loaded = i.load(DefinitionBlock {
+            signature: h.signature,
+            oem_id: h.oem_id,
+            oem_table_id: h.oem_table_id,
+            aml: h.aml,
+        });
+        load = match (i.host().touched_since(before), loaded) {
+            (Some(t), _) => Load::LeftOut(t),
+            (None, Ok(_)) => Load::Loaded,
+            (None, Err(_)) => Load::Failed,
+        };
+        if load != Load::Loaded {
+            break;
+        }
+    }
+    Ok((i, load))
+}
+
+/// ORIGINS' results on the block `tables` make: a fresh interpreter, its load ([`loaded`]), its
+/// namespace, then each of `names` evaluated with no arguments, in order.
+fn run_origin(tables: &[&[u8]], names: &[String]) -> std::result::Result<Results, String> {
+    let (mut i, load) = loaded(tables)?;
     let names_made = namespace(&i)?;
     let mut evals = Vec::new();
     for path in names {
@@ -911,7 +954,7 @@ fn run_origin(table: &[u8], names: &[String]) -> std::result::Result<Results, St
         evals.push((path.clone(), eval));
     }
     Ok(Results {
-        width: width.bits(),
+        width: i.width().bits(),
         load,
         names: names_made,
         evals,
@@ -955,6 +998,60 @@ fn mark_timer(
     Ok(mine)
 }
 
+/// The longest batch of commands given to one run of `acpiexec`. It refused one of 4,009 characters
+/// as longer than its maximum of 1,023 (run 47008753271).
+const BATCH: usize = 1000;
+
+/// How long the batch is that has `acpiexec` list the namespace and evaluate `names`, as CI's step
+/// writes it: `namespace;evaluate NAME;evaluate NAME…`.
+fn batch_len<S: AsRef<str>>(names: &[S]) -> usize {
+    let evaluate = |n: &S| ";evaluate ".len() + n.as_ref().len();
+    "namespace".len() + names.iter().map(evaluate).sum::<usize>()
+}
+
+/// The text of a block's `.names` file: what each run of `acpiexec` evaluates, one name a line, and
+/// an empty line between two runs. No line at all when there is one run and no name in it (the
+/// review of 2026-11-30, finding 8).
+fn names_text(runs: &[Vec<&str>]) -> String {
+    let run = |names: &Vec<&str>| names.iter().map(|n| format!("{n}\n")).collect::<String>();
+    runs.iter().map(run).collect::<Vec<_>>().join("\n")
+}
+
+/// The runs a `.names` file gives: the inverse of [`names_text`].
+fn names_read(text: &str) -> Vec<Vec<String>> {
+    text.split("\n\n")
+        .map(|run| run.lines().map(str::to_string).collect())
+        .collect()
+}
+
+/// One block's files in `dir`: its first table as `stem.aml`, any further ones as `stem.ssdt1` and
+/// on, in load order, the names for each of `acpiexec`'s runs as `stem.names`, and ORIGINS' results
+/// as `stem.origin`. Refuses a run whose batch `acpiexec` would: it is never cut short.
+fn put(dir: &Path, stem: &str, tables: &[&[u8]], runs: &[Vec<&str>], results: &Results) -> Result {
+    if let Some(long) = runs.iter().map(|r| batch_len(r)).find(|l| *l > BATCH) {
+        return Err(format!(
+            "{stem}: a batch of {long} characters for acpiexec, which is given {BATCH} at most"
+        ));
+    }
+    let mut files = vec![
+        (format!("{stem}.names"), names_text(runs).into_bytes()),
+        (format!("{stem}.origin"), results.render().into_bytes()),
+    ];
+    for (k, table) in tables.iter().enumerate() {
+        let file = if k == 0 {
+            format!("{stem}.aml")
+        } else {
+            format!("{stem}.ssdt{k}")
+        };
+        files.push((file, table.to_vec()));
+    }
+    for (file, bytes) in files {
+        let path = dir.join(file);
+        fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
 /// `write <dir>`: each block as `NN-slug.aml`, its names as `NN-slug.names` (one path a line),
 /// and Origin's results as `NN-slug.origin`, into `dir`, which must be new or empty so that no
 /// stale block is run beside them.
@@ -975,23 +1072,11 @@ fn write(dir: &Path) -> Result {
     for (k, block) in blocks.iter().enumerate() {
         let stem = format!("{:02}-{}", k + 1, block.slug);
         let table = block.table();
-        let mut results = run_origin(&table, &block.names).map_err(|e| format!("{stem}: {e}"))?;
+        let mut results =
+            run_origin(&[&table], &block.names).map_err(|e| format!("{stem}: {e}"))?;
         timed +=
             mark_timer(&block.slug, &mut results, TIMER).map_err(|e| format!("{stem}: {e}"))?;
-        // One name a line; no line at all when there is none (the review of 2026-11-30,
-        // finding 8).
-        let mut names = results.acpiexec_names().join("\n");
-        if !names.is_empty() {
-            names.push('\n');
-        }
-        for (file, bytes) in [
-            (format!("{stem}.aml"), table),
-            (format!("{stem}.names"), names.into_bytes()),
-            (format!("{stem}.origin"), results.render().into_bytes()),
-        ] {
-            let path = dir.join(file);
-            fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-        }
+        put(dir, &stem, &[&table], &[results.acpiexec_names()], &results)?;
         let (r, t, b, c) = results.left_out();
         evals += results.evals.len();
         regions += r;
@@ -1092,7 +1177,9 @@ fn parse_origin(text: &str) -> std::result::Result<Results, String> {
 //   block's;
 // - each evaluation: `Evaluating PATH`, then either `Evaluation of PATH returned object …` and
 //   the object's dump, `Evaluation of PATH failed with status …`, or `No object was returned
-//   from evaluation of PATH`. Lines between them (ACPICA's error reports) are not read.
+//   from evaluation of PATH`. Lines between them (ACPICA's error reports) are not read, but for
+//   the two it prints before a failure with status `AE_BUFFER_OVERFLOW` when its debugger cannot
+//   show the object (see [`TOO_LONG`] and [`DEBUGGER_BUFFER`]).
 
 /// A type as `acpiexec`'s namespace shows it: Table 19.36's code, an alias, or the type's name
 /// where the parser has no code for it, so that it is shown in a disagreement and never guessed.
@@ -1153,18 +1240,22 @@ struct Acpiexec {
     load: Load,
     /// Each name the block made (owner other than 000), by path.
     names: BTreeMap<String, Kind>,
+    /// Each Package's number of elements, by path, where the namespace gives one.
+    elements: BTreeMap<String, usize>,
     /// Each listed name's evaluation, in the list's order, in the oracle's text.
     evals: Vec<(String, Eval)>,
 }
 
 /// One node line of `acpiexec`'s namespace: its depth, name segment, type name, address and
 /// owner id. The address is how `acpiexec` names the node a reference inside a Package refers to.
+/// A Package's line also gives how many elements it has, in hexadecimal: `Elements 80`.
 struct NodeLine<'a> {
     depth: usize,
     seg: &'a str,
     kind: &'a str,
     address: &'a str,
     owner: &'a str,
+    elements: Option<usize>,
 }
 
 fn node_line(line: &str) -> Option<NodeLine<'_>> {
@@ -1176,16 +1267,56 @@ fn node_line(line: &str) -> Option<NodeLine<'_>> {
     let owner = words
         .next()
         .filter(|o| o.len() == 3 && o.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    let elements = (kind == "Package" && words.next() == Some("Elements"))
+        .then(|| words.next())
+        .flatten()
+        .and_then(|n| usize::from_str_radix(n, 16).ok());
     Some(NodeLine {
         depth,
         seg,
         kind,
         address,
         owner,
+        elements,
     })
 }
 
-/// `acpiexec`'s output on a block given `names` to evaluate.
+/// What CI's step writes between the outputs of two runs of `acpiexec` on one block.
+const NEXT_RUN: &str = "\n=== acpiexec again\n";
+
+/// `acpiexec`'s output on a block, `runs` of it with the names each evaluated. Each run loads the
+/// block anew, so each must show the same namespace.
+fn parse_runs(text: &str, runs: &[Vec<String>]) -> std::result::Result<Acpiexec, String> {
+    let outputs: Vec<&str> = text.split(NEXT_RUN).collect();
+    if outputs.len() != runs.len() {
+        return Err(format!(
+            "it holds {} runs of acpiexec, and the names are for {}",
+            outputs.len(),
+            runs.len()
+        ));
+    }
+    let mut all: Option<Acpiexec> = None;
+    for (k, (output, names)) in outputs.iter().zip(runs).enumerate() {
+        let one = parse_acpiexec(output, names)
+            .map_err(|e| format!("run {} of {}: {e}", k + 1, runs.len()))?;
+        match &mut all {
+            None => all = Some(one),
+            Some(a) if a.names == one.names && a.elements == one.elements => {
+                a.evals.extend(one.evals);
+            }
+            Some(_) => return Err(format!("run {} shows another namespace", k + 1)),
+        }
+    }
+    all.ok_or_else(|| "no run of acpiexec".to_string())
+}
+
+/// How `acpiexec` reports an object that is longer than its debugger's buffer, as run 47013363543
+/// showed it: `(size 0x4000 needed 0x4418)`. The line just before it names the object:
+/// `ACPI Error: AE_BUFFER_OVERFLOW, while executing PATH from AML Debugger …`.
+const DEBUGGER_BUFFER: &str =
+    "ACPI Error: Possible buffer overflow within AML Debugger buffer (size ";
+
+/// `acpiexec`'s output on a block, one run of it given `names` to evaluate.
 fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec, String> {
     let lines: Vec<&str> = text.lines().map(|l| l.trim_end_matches('\r')).collect();
     let loaded = lines.iter().any(|l| {
@@ -1241,9 +1372,13 @@ fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec,
         ));
     }
     let mut made = BTreeMap::new();
+    let mut elements = BTreeMap::new();
     for (path, n) in &nodes {
         if n.owner == "000" {
             continue;
+        }
+        if let Some(count) = n.elements {
+            elements.insert(path.clone(), count);
         }
         let kind = match n.kind {
             "Alias" => Kind::Alias,
@@ -1269,6 +1404,10 @@ fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec,
         let returned = format!("Evaluation of {path} returned object ");
         let failed = format!("Evaluation of {path} failed with status ");
         let nothing = format!("No object was returned from evaluation of {path}");
+        let overflow =
+            format!("ACPI Error: AE_BUFFER_OVERFLOW, while executing {path} from AML Debugger ");
+        let mut named = false;
+        let mut too_long = false;
         let eval = loop {
             let line = lines
                 .get(at)
@@ -1277,8 +1416,16 @@ fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec,
             at += 1;
             if line.starts_with(&returned) {
                 break Eval::Value(dump(&lines, &mut at, 2, &paths)?);
-            } else if line.starts_with(&failed) {
-                break Eval::Failed;
+            } else if line.starts_with(&overflow) {
+                named = true;
+            } else if line.starts_with(DEBUGGER_BUFFER) {
+                too_long = named;
+            } else if let Some(status) = line.strip_prefix(&failed) {
+                break if too_long && status == "AE_BUFFER_OVERFLOW" {
+                    Eval::LeftOut(Touch::Size)
+                } else {
+                    Eval::Failed
+                };
             } else if line == nothing {
                 break Eval::Nothing;
             } else if line.starts_with("Evaluating ") {
@@ -1290,6 +1437,7 @@ fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec,
     Ok(Acpiexec {
         load: Load::Loaded,
         names: made,
+        elements,
         evals,
     })
 }
@@ -1645,6 +1793,27 @@ const LISTED: &[Listed] = &[
     },
 ];
 
+/// The evaluations whose object `acpiexec`'s debugger cannot show, by block slug and path: left out
+/// and counted. Its buffer holds 0x4000 bytes, and each of these needs 0x4418: QEMU's two tables of
+/// PCI interrupt routing, 128 packages each, and `_PRT`, which gives one of them. ACPICA's
+/// interpreter makes the object and reports nothing of it; only the comparison lacks a value to read.
+/// So the values of these three objects are not compared, and neither interpreter is wrong (the
+/// ledger's §5). Of the two Packages their number of elements is, which the namespace gives. It gives
+/// none for `_PRT`, a method.
+///
+/// The list is of QEMU 11.1.3's tables, and fails closed. An evaluation is left out only if it is
+/// named here, `acpiexec` printed its [`DEBUGGER_BUFFER`] lines for it, and ORIGINS gave a value.
+/// Any other that `acpiexec` cannot show is a disagreement, and `compare` fails on an entry that is
+/// not left out for this, so that the list cannot go stale.
+const TOO_LONG: &[(&str, &str)] = &[
+    ("qemu-two", "\\_SB_.PCI0.PRTA"),
+    ("qemu-two", "\\_SB_.PCI0.PRTP"),
+    ("qemu-two", "\\_SB_.PCI0._PRT"),
+    ("qemu-listed", "\\_SB_.PCI0.PRTA"),
+    ("qemu-listed", "\\_SB_.PCI0.PRTP"),
+    ("qemu-listed", "\\_SB_.PCI0._PRT"),
+];
+
 /// What one block's comparison counted.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Tally {
@@ -1660,6 +1829,7 @@ struct Tally {
     left_table: usize,
     left_breakpoint: usize,
     left_clock: usize,
+    left_size: usize,
 }
 
 impl Tally {
@@ -1675,6 +1845,12 @@ impl Tally {
         self.left_table += o.left_table;
         self.left_breakpoint += o.left_breakpoint;
         self.left_clock += o.left_clock;
+        self.left_size += o.left_size;
+    }
+
+    /// Every evaluation left out, whatever the reason.
+    const fn left(&self) -> usize {
+        self.left_region + self.left_table + self.left_breakpoint + self.left_clock + self.left_size
     }
 }
 
@@ -1688,11 +1864,13 @@ fn eval_text(e: &Eval) -> String {
 }
 
 /// The two interpreters' results on block `slug`, compared: its load, then if both loaded its
-/// namespace and each evaluation Origin's host refused nothing during.
+/// namespace and each evaluation Origin's host refused nothing during, but those of `too_long`
+/// whose object `acpiexec` could not show.
 fn compare_block(
     slug: &str,
     origin: &Results,
     acpi: &Acpiexec,
+    too_long: &[(&str, &str)],
 ) -> std::result::Result<(Vec<Disagreement>, Tally), String> {
     let mut out = Vec::new();
     let mut t = Tally {
@@ -1766,6 +1944,11 @@ fn compare_block(
             Eval::LeftOut(Touch::Region) => t.left_region += 1,
             Eval::LeftOut(Touch::Table) => t.left_table += 1,
             Eval::LeftOut(Touch::Clock) => t.left_clock += 1,
+            Eval::LeftOut(Touch::Size) => {
+                return Err(format!(
+                    "origin-aml's {path} is left out for acpiexec's reason"
+                ));
+            }
             Eval::LeftOut(Touch::Breakpoint) => {}
             Eval::Value(_) | Eval::Nothing | Eval::Failed => {
                 let theirs = acpi
@@ -1775,6 +1958,24 @@ fn compare_block(
                     .nth(nth)
                     .map(|(_, e)| e)
                     .ok_or_else(|| format!("acpiexec's output has no evaluation of {path}"))?;
+                if *theirs == Eval::LeftOut(Touch::Size)
+                    && too_long.contains(&(slug, path.as_str()))
+                    && let Eval::Value(value) = eval
+                {
+                    t.left_size += 1;
+                    let (o, a) = (elements(value), acpi.elements.get(path).copied());
+                    let is_package = acpi.names.get(path) == Some(&Kind::Code(4));
+                    if is_package && (o.is_none() || o != a) {
+                        let text = |n: Option<usize>| {
+                            n.map_or_else(
+                                || "no number of elements".into(),
+                                |n| format!("{n} elements"),
+                            )
+                        };
+                        differ(Aspect::Eval, path, text(o), text(a));
+                    }
+                    continue;
+                }
                 t.evals += 1;
                 if theirs == eval {
                     t.evals_agree += 1;
@@ -1785,6 +1986,25 @@ fn compare_block(
         }
     }
     Ok((out, t))
+}
+
+/// How many elements a Package has, from its value in the oracle's text ([`render_value`]): none for
+/// any other value.
+fn elements(value: &str) -> Option<usize> {
+    let inside = value.strip_prefix("pkg [")?.strip_suffix(']')?;
+    let (mut depth, mut quoted, mut commas) = (0_usize, false, 0);
+    for c in inside.chars() {
+        // A string's own quotes are escaped (`push_string`).
+        match c {
+            '"' => quoted = !quoted,
+            _ if quoted => {}
+            '[' => depth += 1,
+            ']' => depth = depth.checked_sub(1)?,
+            ',' if depth == 0 => commas += 1,
+            _ => {}
+        }
+    }
+    Some(if inside.is_empty() { 0 } else { commas + 1 })
 }
 
 /// Whether the entry `l` is the disagreement `d`, in all five of its parts.
@@ -1814,12 +2034,13 @@ fn stale<'a>(found: &[Disagreement], listed: &'a [Listed]) -> Vec<&'a Listed> {
 /// `compare <dir>`: each block `write` left in `dir`, with `acpiexec`'s output beside it as
 /// `NN-slug.acpiexec`, compared against the ledger's list.
 fn compare(dir: &Path) -> Result {
-    compare_with(dir, LISTED)
+    compare_with(dir, LISTED, TOO_LONG)
 }
 
-/// [`compare`] against `listed`. It fails on a disagreement `listed` does not hold, on a listed
-/// one that has changed or gone, and on output it cannot read.
-fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
+/// [`compare`] against `listed` and `too_long`. It fails on a disagreement `listed` does not hold, on
+/// a listed one that has changed or gone, on an entry of `too_long` that is not left out for that,
+/// and on output it cannot read.
+fn compare_with(dir: &Path, listed: &[Listed], too_long: &[(&str, &str)]) -> Result {
     let mut stems: Vec<String> = fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .filter_map(|e| e.ok())
@@ -1847,13 +2068,9 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
         }
         let outcome = (|| {
             let origin = parse_origin(&read(stem, "origin")?)?;
-            let names: Vec<String> = read(stem, "names")?
-                .lines()
-                .filter(|l| !l.is_empty())
-                .map(str::to_string)
-                .collect();
-            let acpi = parse_acpiexec(&read(stem, "acpiexec")?, &names)?;
-            compare_block(slug, &origin, &acpi)
+            let runs = names_read(&read(stem, "names")?);
+            let acpi = parse_runs(&read(stem, "acpiexec")?, &runs)?;
+            compare_block(slug, &origin, &acpi, too_long)
         })();
         match outcome {
             Ok((found, t)) => {
@@ -1868,7 +2085,7 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
                             t.names,
                             t.evals_agree,
                             t.evals,
-                            t.left_region + t.left_table + t.left_breakpoint + t.left_clock
+                            t.left()
                         )
                     }
                 );
@@ -1910,12 +2127,13 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
             l.acpiexec
         );
     }
-    let left = total.left_region + total.left_table + total.left_breakpoint + total.left_clock;
+    let left = total.left();
     println!(
         "xtask: aml-oracle: {} blocks, {} left out; loads agree in {}; names: {} compared, {} \
          agree; evaluations: {} compared, {} agree, {} differ ({} listed), and {left} left out \
          ({} as they touched a region, {} as they asked for a table, {} as they reached a \
-         BreakPoint, {} as they read the clock (Timer))",
+         BreakPoint, {} as they read the clock (Timer), {} as acpiexec's debugger cannot show the \
+         object)",
         total.blocks,
         total.blocks_left_out,
         total.loads_agree,
@@ -1930,7 +2148,8 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
         total.left_region,
         total.left_table,
         total.left_breakpoint,
-        total.left_clock
+        total.left_clock,
+        total.left_size
     );
     if left > total.evals {
         println!(
@@ -1952,6 +2171,15 @@ fn compare_with(dir: &Path, listed: &[Listed]) -> Result {
             }
         ));
     }
+    // Each entry names one evaluation of one block, and only an entry's is counted.
+    if total.left_size != too_long.len() {
+        return Err(format!(
+            "aml-oracle: {} evaluations are listed as longer than acpiexec's debugger can show, and \
+             {} were: {too_long:?}",
+            too_long.len(),
+            total.left_size
+        ));
+    }
     println!(
         "xtask: aml-oracle: every disagreement is one the ledger lists, with both results as ruled"
     );
@@ -1965,7 +2193,7 @@ mod tests {
 
     fn origin(width: IntegerWidth, body: Vec<B>, names: &[&str]) -> Results {
         let block = Block::new("test", width, body, names);
-        match run_origin(&block.table(), &block.names) {
+        match run_origin(&[&block.table()], &block.names) {
             Ok(r) => r,
             Err(e) => panic!("{e}"),
         }
@@ -2185,7 +2413,7 @@ mod tests {
     #[test]
     fn every_block_loads_and_each_of_its_names_is_in_its_namespace() {
         for block in own_blocks() {
-            let r = match run_origin(&block.table(), &block.names) {
+            let r = match run_origin(&[&block.table()], &block.names) {
                 Ok(r) => r,
                 Err(e) => panic!("{}: {e}", block.slug),
             };
@@ -2210,7 +2438,7 @@ mod tests {
     #[test]
     fn origin_s_results_read_back_as_they_were_written() {
         for block in own_blocks() {
-            let r = ok(run_origin(&block.table(), &block.names));
+            let r = ok(run_origin(&[&block.table()], &block.names));
             assert_eq!(ok(parse_origin(&r.render())), r, "{}", block.slug);
         }
         assert!(parse_origin("width 16\nload loaded\n").is_err());
@@ -2328,6 +2556,203 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
     }
 
     #[test]
+    fn a_batch_acpiexec_would_refuse_is_never_written() {
+        let names: Vec<String> = (0..62).map(|k| format!("\\N{k:03}")).collect();
+        let body = (0..62)
+            .map(|k| name(&format!("N{k:03}"), one()))
+            .collect::<Vec<_>>();
+        let dsdt = table(b"DSDT", 2, &body);
+        let results = ok(run_origin(&[&dsdt], &names));
+        let d = Dir::new("batch", "", "");
+        let mut given = results.acpiexec_names();
+        // 9 characters, and 15 for each name: 939. Four names more are 999, and the last one makes
+        // it 1,014.
+        assert_eq!(batch_len(&given), 939);
+        given.extend(["\\N000"; 4]);
+        assert_eq!(batch_len(&given), 999);
+        ok(put(&d.0, "01-x", &[&dsdt], &[given.clone()], &results));
+        given.push("\\N000");
+        let e = put(&d.0, "02-x", &[&dsdt], &[vec![], given], &results).expect_err("written");
+        assert_eq!(
+            e,
+            "02-x: a batch of 1014 characters for acpiexec, which is given 1000 at most"
+        );
+        assert!(!d.0.join("02-x.names").exists());
+    }
+
+    #[test]
+    fn a_names_file_gives_each_run_s_names() {
+        for (runs, text) in [
+            (vec![vec![]], ""),
+            (vec![vec!["\\A___", "\\B___"]], "\\A___\n\\B___\n"),
+            (
+                vec![vec!["\\A___", "\\B___"], vec!["\\C___"]],
+                "\\A___\n\\B___\n\n\\C___\n",
+            ),
+        ] {
+            assert_eq!(names_text(&runs), text);
+            assert_eq!(names_read(text), runs);
+        }
+    }
+
+    #[test]
+    fn the_line_between_two_runs_is_the_one_ci_writes() {
+        let ci = ok(fs::read_to_string(
+            crate::repo_root().join(".github/workflows/ci.yml"),
+        ));
+        let written = format!("printf '{}' >> \"$stem.acpiexec\"", NEXT_RUN.escape_debug());
+        assert_eq!(ci.matches(&written).count(), 1, "{written}");
+    }
+
+    /// [`SHOWN`], where `\\IX__`'s evaluation is the one the debugger cannot show, in the words of
+    /// run 47013363543's log.
+    fn shown_with_a_long_object() -> String {
+        let (before, rest) = SHOWN
+            .split_once("Evaluation of \\IX__ returned object ")
+            .expect("it is evaluated");
+        let (_, after) = rest.split_once("\n\n").expect("another follows");
+        format!(
+            "{before}ACPI Error: AE_BUFFER_OVERFLOW, while executing \\IX__ from AML Debugger \
+             (20260930/dbexec-196)\nACPI Error: Possible buffer overflow within AML Debugger buffer \
+             (size 0x4000 needed 0x4418) (20260930/dbexec-201)\nEvaluation of \\IX__ failed with \
+             status AE_BUFFER_OVERFLOW\n{after}"
+        )
+    }
+
+    #[test]
+    fn an_object_acpiexec_s_debugger_cannot_show_is_left_out_only_as_listed() {
+        let names = shown_names();
+        let long = shown_with_a_long_object();
+        let theirs = ok(parse_acpiexec(&long, &names));
+        assert_eq!(
+            theirs.evals[0],
+            ("\\IX__".into(), Eval::LeftOut(Touch::Size))
+        );
+        // Without its line about the debugger's buffer, or with another status, it has failed.
+        // So it has if the lines are of another object.
+        for other in [
+            long.replace("within AML Debugger buffer", "elsewhere"),
+            long.replace("status AE_BUFFER_OVERFLOW", "status AE_ERROR"),
+            long.replace("while executing \\IX__ from", "while executing \\IY__ from"),
+        ] {
+            assert_ne!(other, long);
+            let t = ok(parse_acpiexec(&other, &names));
+            assert_eq!(t.evals[0].1, Eval::Failed);
+        }
+        // The line is of the one evaluation: the next one's failure is a failure.
+        let failed = theirs.evals.iter().find(|(p, _)| p == "\\FX__");
+        assert_eq!(failed, Some(&("\\FX__".into(), Eval::Failed)));
+
+        let ours = |eval: Eval| Results {
+            width: 64,
+            load: Load::Loaded,
+            names: Vec::new(),
+            evals: vec![("\\IX__".into(), eval)],
+        };
+        let count = |origin: &Results, list: &[(&str, &str)]| {
+            let (found, t) = ok(compare_block("b", origin, &theirs, list));
+            let evals = found.iter().filter(|d| d.aspect == Aspect::Eval).count();
+            (t.left_size, t.evals, evals)
+        };
+        let value = ours(Eval::Value("pkg []".into()));
+        assert_eq!(count(&value, &[("b", "\\IX__")]), (1, 0, 0));
+        // Not listed, listed for another block or name, or with no value here: a disagreement.
+        assert_eq!(count(&value, &[]), (0, 1, 1));
+        assert_eq!(
+            count(&value, &[("c", "\\IX__"), ("b", "\\SX__")]),
+            (0, 1, 1)
+        );
+        assert_eq!(count(&ours(Eval::Failed), &[("b", "\\IX__")]), (0, 1, 1));
+        assert_eq!(count(&ours(Eval::Nothing), &[("b", "\\IX__")]), (0, 1, 1));
+
+        // A Package's number of elements is compared, and has to be shown.
+        let package = |shown: &str| {
+            let text = long.replace(
+                "IX__ Integer      0x0000000000001600 001 = 0000000000000005",
+                &format!("IX__ Package      0x0000000000001600 001 {shown}"),
+            );
+            assert_ne!(text, long);
+            let theirs = ok(parse_acpiexec(&text, &names));
+            let sixteen = format!(
+                "pkg [{}int 0xf]",
+                "pkg [int 0x1, str \"a, [\"], ".repeat(15)
+            );
+            let ours = ours(Eval::Value(sixteen));
+            let (found, t) = ok(compare_block("b", &ours, &theirs, &[("b", "\\IX__")]));
+            assert_eq!(t.left_size, 1);
+            found
+                .into_iter()
+                .filter(|d| d.aspect == Aspect::Eval)
+                .map(|d| (d.origin, d.acpiexec))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(package("Elements 10"), []);
+        assert_eq!(
+            package("Elements 11"),
+            [("16 elements".to_string(), "17 elements".to_string())]
+        );
+        assert_eq!(
+            package("(more)"),
+            [(
+                "16 elements".to_string(),
+                "no number of elements".to_string()
+            )]
+        );
+    }
+
+    #[test]
+    fn a_package_s_elements_are_counted_at_its_own_level() {
+        for (value, count) in [
+            ("pkg []", Some(0)),
+            ("pkg [int 0x1]", Some(1)),
+            ("pkg [pkg [int 0x1, int 0x2], buf [01 02], uninit]", Some(3)),
+            ("pkg [str \"a, b]\", str \"[\"]", Some(2)),
+            ("pkg [int 0x1]]", None),
+            ("int 0x1", None),
+            ("buf [01 02]", None),
+        ] {
+            assert_eq!(elements(value), count, "{value}");
+        }
+    }
+
+    #[test]
+    fn several_runs_of_acpiexec_are_read_as_one_result() {
+        let names = shown_names();
+        let (first, second) = (names.clone(), names[..1].to_vec());
+        let two = format!("{SHOWN}{NEXT_RUN}{SHOWN}");
+        let a = ok(parse_runs(&two, &[first.clone(), second.clone()]));
+        let one = ok(parse_acpiexec(SHOWN, &names));
+        assert_eq!(a.names, one.names);
+        assert_eq!(a.evals[..names.len()], one.evals);
+        assert_eq!(a.evals[names.len()..], one.evals[..1]);
+        assert_eq!(ok(parse_runs(SHOWN, &[names])), one);
+
+        let refused = |text: &str, runs: &[Vec<String>], with: &str| {
+            let e = parse_runs(text, runs).expect_err("it was read");
+            assert!(e.contains(with), "{e:?} does not say {with:?}");
+        };
+        let runs = [first, second];
+        refused(SHOWN, &runs, "1 runs of acpiexec, and the names are for 2");
+        refused(
+            &two,
+            &runs[..1],
+            "2 runs of acpiexec, and the names are for 1",
+        );
+        refused(
+            &format!("{SHOWN}{NEXT_RUN}exit status 255\n"),
+            &runs,
+            "run 2 of 2: no namespace listing",
+        );
+        let other = SHOWN.replace(" QX__ ", " QY__ ");
+        assert_ne!(other, SHOWN);
+        refused(
+            &format!("{SHOWN}{NEXT_RUN}{other}"),
+            &runs,
+            "run 2 shows another namespace",
+        );
+    }
+
+    #[test]
     fn output_in_another_form_is_refused_or_shown_and_never_guessed() {
         let names = shown_names();
         let refused = |text: String, names: &[String]| parse_acpiexec(&text, names).is_err();
@@ -2413,6 +2838,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 .iter()
                 .map(|(p, k)| ((*p).to_string(), k.clone()))
                 .collect(),
+            elements: BTreeMap::new(),
             evals: evals
                 .iter()
                 .map(|(p, e)| ((*p).to_string(), e.clone()))
@@ -2433,7 +2859,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 ("\\RX__", Eval::Value("int 0x0".into())),
             ],
         );
-        let (found, t) = ok(compare_block("b", &origin, &theirs));
+        let (found, t) = ok(compare_block("b", &origin, &theirs, &[]));
         assert!(found.is_empty(), "{found:?}");
         assert_eq!(
             t,
@@ -2468,7 +2894,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 ("\\C___", Eval::Value("int 0x0".into())),
             ],
         );
-        let (found, t) = ok(compare_block("b", &origin, &theirs));
+        let (found, t) = ok(compare_block("b", &origin, &theirs, &[]));
         let seen: Vec<(Aspect, &str, &str, &str)> = found
             .iter()
             .map(|d| {
@@ -2502,7 +2928,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
     fn a_load_that_differs_or_was_left_out_stops_the_block_s_comparison() {
         let theirs = acpi(&[("\\A___", Kind::Code(1))], &[]);
         let failed = ok(parse_origin("width 64\nload failed\neval \\A___ failed\n"));
-        let (found, t) = ok(compare_block("b", &failed, &theirs));
+        let (found, t) = ok(compare_block("b", &failed, &theirs, &[]));
         assert_eq!(found.len(), 1);
         assert_eq!(
             (
@@ -2514,14 +2940,14 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
         );
         assert_eq!((t.loads_agree, t.names, t.evals), (0, 0, 0));
         let left = ok(parse_origin("width 64\nload left-out region\n"));
-        let (found, t) = ok(compare_block("b", &left, &theirs));
+        let (found, t) = ok(compare_block("b", &left, &theirs, &[]));
         assert!(found.is_empty());
         assert_eq!(t.blocks_left_out, 1);
         // An evaluation Origin made and `acpiexec`'s output does not hold is refused.
         let more = ok(parse_origin(
             "width 64\nload loaded\nname \\A___ 1\neval \\A___ int 0x1\n",
         ));
-        assert!(compare_block("b", &more, &theirs).is_err());
+        assert!(compare_block("b", &more, &theirs, &[]).is_err());
     }
 
     #[test]
@@ -2604,12 +3030,23 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             .collect();
         assert_ne!(without_qx, SHOWN);
         let agree = Dir::new("agree", origin, &without_qx);
-        assert!(compare_with(&agree.0, &[]).is_ok());
+        assert!(compare_with(&agree.0, &[], &[]).is_ok());
+        // An object listed as too long for the debugger: left out if it is, and stale if not.
+        let long = shown_with_a_long_object()
+            .replace("Namespace node count: 10", "Namespace node count: 9")
+            .lines()
+            .filter(|l| !l.contains("QX__ Processor"))
+            .map(|l| format!("{l}\n"))
+            .collect::<String>();
+        let too_long = Dir::new("too-long", origin, &long);
+        assert!(compare_with(&too_long.0, &[], &[("shown", "\\IX__")]).is_ok());
+        assert!(compare_with(&too_long.0, &[], &[]).is_err());
+        assert!(compare_with(&agree.0, &[], &[("shown", "\\IX__")]).is_err());
         // The Processor is a name Origin does not list.
         let differ = Dir::new("differ", origin, SHOWN);
-        assert!(compare_with(&differ.0, &[]).is_err());
+        assert!(compare_with(&differ.0, &[], &[]).is_err());
         let unread = Dir::new("unread", origin, "(no output)");
-        assert!(compare_with(&unread.0, &[]).is_err());
+        assert!(compare_with(&unread.0, &[], &[]).is_err());
         // A listed finding the directory does not hold fails the comparison, as one gone stale.
         let listed = [Listed {
             finding: "F9",
@@ -2619,7 +3056,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             origin: "int 0x5",
             acpiexec: "int 0x6",
         }];
-        assert!(compare_with(&agree.0, &listed).is_err());
+        assert!(compare_with(&agree.0, &listed, &[]).is_err());
     }
 
     #[test]
@@ -2686,7 +3123,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             )
         };
         // The second evaluation differs: found, not hidden by the first.
-        let (found, t) = ok(compare_block("b", &origin, &theirs(Eval::Failed)));
+        let (found, t) = ok(compare_block("b", &origin, &theirs(Eval::Failed), &[]));
         assert_eq!(found.len(), 1);
         assert_eq!(
             (found[0].origin.as_str(), found[0].acpiexec.as_str()),
@@ -2698,6 +3135,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             "b",
             &origin,
             &theirs(Eval::Value("int 0x7".into())),
+            &[],
         ));
         assert!(found.is_empty());
         assert_eq!((t.evals, t.evals_agree), (2, 2));
@@ -2711,7 +3149,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             &[("\\F___", Kind::Code(8))],
             &[("\\F___", Eval::Value("int 0x7".into()))],
         );
-        let (found, t) = ok(compare_block("b", &skipped, &only));
+        let (found, t) = ok(compare_block("b", &skipped, &only, &[]));
         assert!(found.is_empty());
         assert_eq!((t.evals_agree, t.left_breakpoint), (1, 1));
     }
@@ -2725,7 +3163,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             &[("\\W___", Kind::Code(8))],
             &[("\\W___", Eval::Value("int 0x1ffffffff".into()))],
         );
-        let (found, _) = ok(compare_block("b", &origin, &theirs));
+        let (found, _) = ok(compare_block("b", &origin, &theirs, &[]));
         assert_eq!(found.len(), 1);
     }
 

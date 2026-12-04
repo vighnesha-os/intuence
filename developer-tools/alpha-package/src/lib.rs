@@ -3,6 +3,8 @@
 //!
 //! - [`emulator`]: a QEMU machine's arguments as data, shared by the boot tests' machines
 //!   (`xtask`) and the package's.
+//! - [`machine`]: the package's own machine.
+//! - [`launcher`]: the scripts that start it, and the text a person reads first.
 //! - [`zip`]: the ZIP file, with every time and order fixed, so that two hosts write the same
 //!   bytes.
 //! - [`manifest`]: the list of the package's files with their SHA-256, and the release they
@@ -17,6 +19,8 @@
 
 pub mod contents;
 pub mod emulator;
+pub mod launcher;
+pub mod machine;
 pub mod manifest;
 pub mod notices;
 pub mod zip;

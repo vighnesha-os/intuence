@@ -180,6 +180,10 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 457 | none | Six answers on how people use the system: disk sharing, no start without installing, installing without sight, WCAG 2.2 AA as the aim, three languages, and a trial on paper. Aims for rows that exist (§21, §23, §50, §51, §72), which the roadmap's notes to M8 and M9 name. |
 | 458 | none | The reference files that the records missed, and Asterinas's framework directory, compared by the CTO session alone: the owner's answer, and an exception to item 94 for this check. A rule of process, as item 451's. |
 | 459 | none | The corrected statement of authorship and the seventh comparison report, signed by the owner. A decision of publication, as item 453's. |
+| 466 | none | The repository's "Sponsorships" setting switched on, and two lines of the public Sponsors profile corrected to what the alpha will do: the owner's answer. A decision of publication, as item 453's. |
+| 467 | none | Pull request 128 merged before its last checks had ended, on the owner's word, and item 430's rule for a file that no build, test or workflow reads. A rule of process, as item 430's. |
+| 469 | none | The public site brought up to date under the name Arnava OS, and three more monthly tiers on the Sponsors page: the owner's words. A decision of publication, as item 453's. |
+| 470 | none | The repository's new address, once the attorney says that the name is fine: the owner's answer. A decision of naming, as item 435's. |
 
 ## Scope changes
 

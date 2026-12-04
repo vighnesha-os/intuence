@@ -297,6 +297,7 @@ dependencies = [
  "onbf-merkle",
  "onbf-nversion",
  "onbf-pack",
+ "origin-acpi-tables",
  "origin-aml",
  "origin-boot-info",
  "origin-crypto",

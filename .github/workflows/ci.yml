@@ -614,6 +614,10 @@ jobs:
   # acpiexec runs on every block, and `cargo xtask aml-oracle compare` reads its output, which was
   # learned from the first control run's log (run 46317517473), and fails on any disagreement the
   # ledger (docs/research/2026-11-29-aml-oracle.md) does not list, with both results as ruled.
+  #
+  # TASKS item 216: QEMU's own tables are blocks too. `cargo xtask aml-oracle qemu` boots two
+  # machines on the boot jobs' QEMU and reads the tables out of their memory. They stay on the
+  # runner, under target/: never committed, never uploaded.
   aml-oracle:
     name: the AML interpreter against ACPICA's acpiexec (TASKS item 162)
     needs: changes
@@ -632,6 +636,10 @@ jobs:
         run: bash .github/ci/install-rust.sh
       - name: Write the blocks, with origin-aml's results
         run: cargo --locked xtask aml-oracle write "$BLOCKS"
+      - name: Build QEMU
+        run: bash .github/ci/install-qemu.sh
+      - name: Write QEMU's own tables, with origin-aml's results
+        run: cargo --locked xtask aml-oracle qemu "$BLOCKS"
       - name: Download ACPICA 20260930 and check it against the pinned digest
         run: |
           curl --fail --silent --show-error --location --retry 3 \
@@ -659,16 +667,33 @@ jobs:
         # repairing a method's returned value. Origin's side does neither, so the comparison is of
         # the two interpreters alone (the coordinating session's question Q-A). Each output is
         # kept beside its block, on the runner only.
+        #
+        # A block's .names file has one name a line. An empty line starts another run of acpiexec,
+        # which refuses a batch of more than 1,023 characters; compare knows the runs by the line
+        # written between them.
         run: |
+          run() {
+            timeout 120 "$ACPIEXEC" -di -dr -b "$batch" "$aml" </dev/null >> "$stem.acpiexec" 2>&1 \
+              || echo "exit status $?" >> "$stem.acpiexec"
+          }
           for aml in "$BLOCKS"/*.aml; do
             stem="${aml%.aml}"
+            # A block is never compared without one of its tables. QEMU's machines have no SSDT.
+            if [ -e "$stem.ssdt1" ]; then
+              echo "::error::$stem has an SSDT, which this step gives acpiexec no way to load"
+              exit 1
+            fi
             batch="namespace"
             while IFS= read -r name; do
-              [ -n "$name" ] || continue
-              batch="$batch;evaluate $name"
+              if [ -n "$name" ]; then
+                batch="$batch;evaluate $name"
+              else
+                run
+                printf '\n=== acpiexec again\n' >> "$stem.acpiexec"
+                batch="namespace"
+              fi
             done < "$stem.names"
-            timeout 120 "$ACPIEXEC" -di -dr -b "$batch" "$aml" </dev/null > "$stem.acpiexec" 2>&1 \
-              || echo "exit status $?" >> "$stem.acpiexec"
+            run
           done
       - name: Compare, and fail on any disagreement the ledger does not list
         run: cargo --locked xtask aml-oracle compare "$BLOCKS"
@@ -678,7 +703,11 @@ jobs:
           for f in "$BLOCKS"/*.acpiexec; do
             [ -e "$f" ] || continue
             echo "::group::$(basename "$f")"
-            cat "$f"
+            # QEMU's namespaces are tens of thousands of lines, and compare names each difference.
+            case "$f" in
+              *-qemu-*) sed '/ACPI Namespace (from Namespace Root):/,/Namespace node count:/d' "$f" ;;
+              *) cat "$f" ;;
+            esac
             echo "::endgroup::"
           done
       - name: The job left the checkout as committed

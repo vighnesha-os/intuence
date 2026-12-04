@@ -42,6 +42,7 @@ mod merge_rule;
 mod mnemonics;
 mod nversion;
 mod package;
+mod package_test;
 mod panic_boot;
 mod panic_counts;
 mod per_cpu;
@@ -63,6 +64,7 @@ mod stack_depth;
 // The kernel's stack overflowed on purpose (TASKS item 163).
 mod stack_overflow;
 mod supply_chain;
+mod system;
 mod targetcfg;
 mod toolchain;
 mod turns;
@@ -78,7 +80,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use alpha_package::emulator::{Place, path_value};
+use alpha_package::emulator::{Argument, Place, path_value};
 use process_tree::Running;
 use settings::{Memory, Settings, Shape, Topology};
 
@@ -145,7 +147,8 @@ commands:
               leave one report, whole, as the last thing on the UART and on the screen; part
               of boot-matrix
   boot-alpha  Clippy over the developer alpha's kernel, its build, and four boots (TASKS items
-              240 and 255): the kernel boot, whose screen must show the alpha's first page with
+              240 and 255): the kernel boot on the machine the package's start file makes, not
+              on the settings' one, whose screen must show the alpha's first page with
               a dot for each check that has ended, after the verdict a program's picture for 8
               seconds, to the pixel, and then the last page with what the verdict says, all read
               from QEMU's own picture of the screen; the same kernel on a processor it refuses,
@@ -196,6 +199,11 @@ commands:
   package     build the package a tester starts in QEMU, from the commit that is checked out,
               into target/package, and print its SHA-256. It is not for publication, and
               nothing uploads it
+  package-test  build that package, unpack it with the system's own tool and start it by its
+              own start file, without a window: it must finish with the kernel's result, leave
+              its files as they were and open no network port here; a second start beside it,
+              a changed kernel and a signal must end as they should (TASKS item 253). With
+              ORIGIN_QEMU_ACCEL=kvm, once on this computer's processor and once on QEMU's
   run         boot under QEMU with the serial console on this terminal (Ctrl-A X quits)
   reproducible-gate only the gate on reproducible builds: the loader, each way it is built,
               and the kernel are built twice from nothing in two target directories; the
@@ -221,11 +229,14 @@ commands:
               sweeps rendered on both sides (tests/onbf-nversion/VERDICT.md). Fails on any
               disagreement known-disagreements does not list. check runs the fast form; CI's
               job onbf-nversion runs --full
-  aml-oracle write <dir> | compare <dir>
+  aml-oracle write <dir> | qemu <dir> | compare <dir>
               the AML interpreter's oracle (TASKS item 162). write: its definition blocks, the
               names each one evaluates and origin-aml's results on them, into <dir>, which must
-              be new or empty. CI's job aml-oracle runs ACPICA's acpiexec (release 20260930,
-              built on the runner only) on the same blocks; xtask starts no third-party program.
+              be new or empty. qemu: QEMU's own definition blocks beside them, in the same form,
+              read out of two booted machines' memory (TASKS item 216); <dir> must be under
+              target/, as the tables are never committed. CI's job aml-oracle runs ACPICA's
+              acpiexec (release 20260930, built on the runner only) on the same blocks; xtask
+              never runs acpiexec.
               compare: reads acpiexec's output beside each block and fails on any disagreement
               the ledger (docs/research/2026-11-29-aml-oracle.md) does not list
   kani [--harness <name> | --package <name> | --job <name>]
@@ -630,11 +641,20 @@ enum Capture {
     /// COM1 and the monitor multiplexed on stdio: the screen is dumped once the markers
     /// have appeared, and the scenario's check gets the picture.
     Com1AndScreen,
+    /// COM1 and the monitor multiplexed on stdio, for a command that reads the guest's memory
+    /// once the markers have appeared ([`MonitorReader`]); no screen is dumped.
+    Com1AndMonitor,
     /// The UART an SPCR table names on stdout, COM1 in a file for the check to read.
     SpcrUart,
     /// No UART: the monitor on stdio, the markers looked for in screen dumps.
     Screen,
 }
+
+/// What a command reads out of a guest through QEMU's monitor once a [`Capture::Com1AndMonitor`]
+/// scenario's markers have appeared: given the monitor, QEMU's output, and the serial output so far
+/// (TASKS item 216).
+type MonitorReader<'a> =
+    &'a mut dyn FnMut(&mut ChildStdin, &mpsc::Receiver<Vec<u8>>, &str) -> Result;
 
 /// What a scenario's boot left behind, for its check.
 struct Completed {
@@ -1801,6 +1821,9 @@ fn boot_scenario(settings: &Settings) -> Scenario {
     }
     if settings.shape.is_on() {
         rented_scenario(&mut scenario, settings.shape);
+    }
+    if settings.package {
+        package_test::machine_markers(&mut scenario);
     }
     if settings.machine_lacks("pit") {
         no_pit_markers(&mut scenario);
@@ -4080,6 +4103,7 @@ fn boot_failures() -> Vec<&'static str> {
         "origin-kernel: the processor has no x2APIC",
         "origin-kernel: APIC timer calibration failed",
         ": APIC timer is wrong",
+        LATE_TIMER,
         "is unusable",
         "(reserved) at rip",
         "origin-kernel: heap contents are wrong",
@@ -4264,9 +4288,24 @@ fn counts_hold(text: &str, markers: &[&str]) -> Result {
 ///   leave out hold ([`counts_hold`]), and fails on the count if not.
 fn verdict_so_far(judged: &str, text: &str, failures: &[&str], markers: &[&str]) -> Option<Result> {
     if let Some(m) = failures.iter().find(|m| judged.contains(**m)) {
-        return Some(Err(format!("the serial output contains {m:?}")));
+        return Some(Err(if *m == LATE_TIMER {
+            late_timer(judged)
+        } else {
+            format!("the serial output contains {m:?}")
+        }));
     }
     serial::contains_in_order(text, markers).then(|| counts_hold(text, markers))
+}
+
+/// What a boot with [`LATE_TIMER`]'s words has failed on, with its line.
+fn late_timer(judged: &str) -> String {
+    let line = judged
+        .lines()
+        .find(|line| line.contains(LATE_TIMER))
+        .unwrap_or("");
+    format!(
+        "the APIC timer's interrupts came late while its count was right. The kernel lets that pass under a hypervisor, and this boot does not (TASKS item 266): {line:?}"
+    )
 }
 
 /// Whether a scenario read from the screen may hold `markers`: not one whose count is read from
@@ -4282,6 +4321,15 @@ fn screen_can_hold(markers: &[&str]) -> Result {
     }
     Ok(())
 }
+
+/// The words of the APIC timer's proof where, under a hypervisor, its interrupts came late and its count was
+/// right, and where the kernel refused the boot before TASKS item 266: it now measures such a run again, and
+/// passes if the last one is late (ADR-0013's note of 2026-12-04). Our boots are held to what they were held
+/// to before, under QEMU's software processor and KVM alike. A late run that a stall explains was measured
+/// again before too, and has other words. `package-test` is the one that may let them pass: its start runs
+/// on computers that are not ours.
+const LATE_TIMER: &str = framekernel::apic::LATE_WORDS;
+
 /// How every clock proof ends a line that failed.
 const CLOCK_FAILED: &str = ": clock failed";
 
@@ -5391,6 +5439,7 @@ fn main() -> ExitCode {
         ["boot-panic"] => in_turn_with_settings("boot-panic", panic_boot::boot),
         ["boot-alpha"] => in_turn_with_settings("boot-alpha", alpha::boot),
         ["package"] => in_turn("package", package::run),
+        ["package-test"] => in_turn_with_settings("package-test", package_test::run),
         ["run"] => in_turn_with_settings("run", run),
         ["loom"] => in_turn("loom", loom::run),
         ["fuzz", rest @ ..] => in_turn("fuzz", || fuzz::run(rest)),
@@ -8639,7 +8688,22 @@ fn qemu_command(s: &Staged, settings: &Settings) -> Result<Command> {
     }
     let mut c = Command::new(QEMU);
     let network_files = repo_root().join("framekernel").join("assets");
-    for argument in emulator::description(settings, &machine) {
+    let description = if settings.package {
+        let mut machine = alpha_package::machine::arguments(
+            origin_version::PUBLIC_NAME,
+            match settings.accel {
+                Accel::Tcg => alpha_package::machine::Processor::Software,
+                Accel::Kvm => alpha_package::machine::Processor::Kvm,
+            },
+        );
+        // As on the other machines: no window, and a clock whose date is known.
+        machine.extend(["-display", "none", "-rtc"].map(Argument::from));
+        machine.push(format!("base={RTC_BASE}").into());
+        machine
+    } else {
+        emulator::description(settings, &machine)
+    };
+    for argument in description {
         c.arg(argument.resolve(|place| {
             utf8(match place {
                 Place::FirmwareCode => &s.firmware.code,
@@ -8864,6 +8928,19 @@ fn run_scenario(
     settings: &Settings,
     machine_line: Option<&str>,
 ) -> Result {
+    run_scenario_reading(scenario, kernel, settings, machine_line, None)
+}
+
+/// [`run_scenario`], with what a command reads through the monitor of a
+/// [`Capture::Com1AndMonitor`] scenario. A reading that fails fails the boot, whose evidence is
+/// kept like any other's.
+fn run_scenario_reading(
+    scenario: &Scenario,
+    kernel: &[u8],
+    settings: &Settings,
+    machine_line: Option<&str>,
+    reader: Option<MonitorReader<'_>>,
+) -> Result {
     let staged = stage(kernel, scenario.loader, settings)?;
     let timeout = settings.boot_timeout();
     let accel = settings.accel;
@@ -8886,7 +8963,7 @@ fn run_scenario(
         Capture::Com1 => {
             cmd.args(["-serial", "stdio", "-monitor", "none"]);
         }
-        Capture::Com1AndScreen => {
+        Capture::Com1AndScreen | Capture::Com1AndMonitor => {
             cmd.args(["-serial", "mon:stdio"]);
             if let Some(second) = &second {
                 cmd.args(second.args()?);
@@ -8905,7 +8982,10 @@ fn run_scenario(
             cmd.args(["-serial", "none", "-monitor", "stdio"]);
         }
     }
-    let monitored = matches!(scenario.capture, Capture::Com1AndScreen | Capture::Screen);
+    let monitored = matches!(
+        scenario.capture,
+        Capture::Com1AndScreen | Capture::Com1AndMonitor | Capture::Screen
+    );
     cmd.stdin(if monitored {
         Stdio::piped()
     } else {
@@ -9120,6 +9200,13 @@ fn run_scenario(
             .and_then(|base| base.map_or(Ok(()), |base| record_stack_base(scenario.label, base)))
             .map_err(|e| format!("the kernel stacks' region's base: {e}"));
     }
+    // What a command reads of the guest's memory (TASKS item 216).
+    if verdict.is_ok() && scenario.capture == Capture::Com1AndMonitor {
+        verdict = match (reader, stdin.as_mut()) {
+            (Some(read), Some(monitor)) => read(monitor, &rx, &text),
+            _ => Err("nothing reads this scenario's monitor".into()),
+        };
+    }
     // Under KVM, whether delivery's pulled phase saw a crossing, for `boot-matrix` to require
     // once in its run (TASKS item 221).
     if verdict.is_ok()
@@ -9308,7 +9395,9 @@ fn failed_boot_logs(
     settings: &Settings,
 ) -> Vec<(&'static str, String)> {
     let mut logs = vec![match capture {
-        Capture::Com1 | Capture::Com1AndScreen => ("serial.log", text.to_string()),
+        Capture::Com1 | Capture::Com1AndScreen | Capture::Com1AndMonitor => {
+            ("serial.log", text.to_string())
+        }
         Capture::SpcrUart => ("spcr-uart.log", text.to_string()),
         // `text` is empty: nothing reads stdout while the screen is watched.
         Capture::Screen => ("monitor.log", evidence::as_a_terminal_shows(unread)),
@@ -10562,6 +10651,62 @@ mod pit_routed_tests {
             verdict_so_far(&text, &text, &failures, &plain),
             Some(Ok(()))
         );
+    }
+
+    /// TASKS item 266: every boot of ours fails on both lines of a late run, in words of its own, whatever
+    /// its markers say, and on neither line of a run that was in time or that a stall made slow.
+    #[test]
+    fn every_boot_of_ours_fails_on_a_late_timer() {
+        use super::{Accel, LATE_TIMER, boot_failures, qemu_boot_failures};
+        use framekernel::apic::{LateLine, TickRun, TickVerdict};
+        let late = |passes| {
+            let line = LateLine {
+                run: TickRun {
+                    verdict: TickVerdict::Wrong,
+                    elapsed: 980_434_000,
+                    median_gap: 17_043_000,
+                    longest_gap: 50_668_000,
+                    late: true,
+                },
+                number: 4,
+                of: 4,
+                passes,
+                ticks: 50,
+                hz: 100,
+                tsc_hz: 1_000_000_000,
+                ppm: 1_000_798,
+            };
+            line.to_string()
+        };
+        let proof = "origin-kernel: APIC timer: 50 interrupts at 100 Hz in ";
+        let end = "origin-kernel: M1 entry complete; halting";
+        // The passing line holds the marker that the proof's line always had.
+        assert!(late(true).starts_with(proof) && !late(false).contains(proof));
+        let failures = boot_failures();
+        for accel in [Accel::Tcg, Accel::Kvm] {
+            for line in [late(true), late(false)] {
+                let text = format!("{line}\n{proof}501 ms (…)\n{end}\n");
+                let verdict = verdict_so_far(&accel.judged(&text), &text, &failures, &[proof, end]);
+                assert!(
+                    matches!(&verdict, Some(Err(e)) if e.contains("came late while its count was right") && e.contains(&line)),
+                    "{verdict:?}"
+                );
+                assert!(
+                    accel
+                        .screen_failures(&failures)
+                        .iter()
+                        .any(|f| line.contains(f))
+                );
+            }
+            let stalled = "origin-kernel: APIC timer: run 1 of 4 disturbed (50 ticks in 802 ms, longest gap 44 ms, period 1000000 ppm), measured again";
+            let text = format!("{stalled}\n{proof}501 ms (…)\n{end}\n");
+            assert_eq!(
+                verdict_so_far(&accel.judged(&text), &text, &failures, &[proof, end]),
+                Some(Ok(()))
+            );
+        }
+        // Every scenario's list starts from this one.
+        assert!(qemu_boot_failures().contains(&LATE_TIMER));
     }
 
     /// The review's R135-3: the count is read from a whole line, and the screen gives rows, so a

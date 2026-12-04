@@ -14,6 +14,21 @@ from urllib.error import HTTPError
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 
+WORDMARK = b"RIFF\x04\0\0\0WEBP"
+ICON = b"\x89PNG\r\n\x1a\n" + b"\0" * 8
+IMAGES = {"arnava-icon.png": "brand/icon.png", "arnava-wordmark.webp": "brand/wordmark.webp"}
+# The first table of PROGRESS.md, as `cargo xtask progress` writes it.
+PROGRESS = """# Progress
+
+| State | Requirements | Share |
+|---|--:|--:|
+| Done | 58 | 3.4% |
+| Built | 382 | 22.3% |
+| In progress | 279 | 16.2% |
+| Not started | 1,997 | 58.1% |
+| **Total** | **2,716** | **100.0%** |
+"""
+
 spec = importlib.util.spec_from_file_location("public_index", Path(__file__).with_name("build.py"))
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
@@ -51,9 +66,13 @@ class BuildTest(unittest.TestCase):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding="utf-8")
 
-    def commit(self, paths):
+    def commit(self, paths, images=IMAGES):
+        for path, raw in [("brand/icon.png", ICON), ("brand/wordmark.webp", WORDMARK)]:
+            if not (self.root / path).exists():
+                (self.root / path).parent.mkdir(exist_ok=True)
+                (self.root / path).write_bytes(raw)
         self.write(builder.MANIFEST, json.dumps({"repository": builder.REPOSITORY, "base_url": builder.BASE_URL,
-                   "google_site_verification": "test-verification", "files": paths}))
+                   "google_site_verification": "test-verification", "images": images, "files": paths}))
         self.run_git("add", ".")
         self.run_git("commit", "-qm", "Fixture")
 
@@ -82,21 +101,22 @@ class BuildTest(unittest.TestCase):
         seen = set()
         pending = [builder.BASE_URL]
         while pending:
-            url = pending.pop()
+            url = pending.pop().split("#")[0]
             if url in seen:
                 continue
             seen.add(url)
-            path = unquote(url.removeprefix(builder.BASE_URL)).split("#")[0]
+            path = unquote(url.removeprefix(builder.BASE_URL))
             local = self.output / (path + "index.html" if not path or path.endswith("/") else path)
             self.assertTrue(local.is_file(), url)
             if local.suffix == ".html":
                 parsed = Links()
                 parsed.feed(local.read_text())
                 self.assertNotIn("script", parsed.tags)
-                self.assertNotIn("img", parsed.tags)
+                # The wordmark, on the home page alone. A file's own text never becomes an image.
+                self.assertEqual(parsed.tags.count("img"), 1 if url == builder.BASE_URL else 0, url)
                 self.assertNotIn('name="robots" content="noindex"', local.read_text())
                 self.assertIn('rel="canonical" href="' + url + '"', local.read_text())
-                pending.extend(link for link in parsed.links if link.startswith(builder.BASE_URL) and not link.endswith("sitemap.xml"))
+                pending.extend(link for link in parsed.links if link.startswith(builder.BASE_URL) and not link.endswith(("sitemap.xml", "arnava-icon.png")))
         sitemap = ET.parse(self.output / "sitemap.xml")
         urls = {node.text for node in sitemap.findall(".//{*}loc")}
         self.assertEqual(urls, seen)
@@ -140,8 +160,67 @@ class BuildTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIsNotNone(builder.path_reason(path))
 
-    def test_binary_oversize_and_lfs_are_refused(self):
-        for content in ["binary\0bytes", "x" * (builder.MAX_BYTES + 1), "version https://git-lfs.github.com/spec/v1\n"]:
+    def test_a_file_that_grew_too_large_has_a_page_that_links_to_it(self):
+        self.write("README.md", "public")
+        self.write("docs/TASKS.md", "a line of the list\n" * (builder.MAX_BYTES // 19 + 1))
+        self.commit(["README.md", "docs/TASKS.md"])
+        self.assertGreater((self.root / "docs/TASKS.md").stat().st_size, builder.MAX_BYTES)
+        self.build()
+        revision = self.run_git("rev-parse", "HEAD").decode().strip()
+        shown = (self.output / "files/docs/TASKS.md.html").read_text()
+        self.assertIn("too large to show here", shown)
+        self.assertIn(f"https://raw.githubusercontent.com/{builder.REPOSITORY}/{revision}/docs/TASKS.md", shown)
+        self.assertNotIn("a line of the list", shown)
+        self.assertIn("public", (self.output / "files/README.md.html").read_text())
+
+    def test_the_home_page_gives_the_progress_figures_or_none(self):
+        self.write("PROGRESS.md", PROGRESS)
+        self.commit(["PROGRESS.md"])
+        self.build()
+        home = (self.output / "index.html").read_text()
+        for words in ["Done: 58 (3.4%)", "Built: 382 (22.3%)", "In progress: 279 (16.2%)", "Not started: 1,997 (58.1%)"]:
+            self.assertIn(words, home)
+        for changed in [None, "", PROGRESS.replace("| Built |", "| Made |"), PROGRESS.replace("22.3%", "<b>")]:
+            self.assertIsNone(builder.progress(changed))
+        self.assertNotIn('class="bar"', builder.home_page(None, 1, ""))
+
+    def test_the_pages_carry_the_name_arnava_os(self):
+        self.write("README.md", "public")
+        self.commit(["README.md"])
+        self.build()
+        home = (self.output / "index.html").read_text()
+        self.assertIn("<title>Arnava OS: ", home)
+        # The earlier names appear once each, in the sentence that says they are earlier names.
+        self.assertEqual((home.count("Origin OS"), home.count("ORIGINS")), (1, 1))
+        for path in ["files/README.md.html", "404.html"]:
+            shown = (self.output / path).read_text()
+            self.assertIn("\u00b7 Arnava OS</title>", shown)
+            self.assertNotIn("Origin OS", shown)
+
+    def test_only_the_two_listed_images_are_published_and_each_is_what_it_says(self):
+        self.write("README.md", "public")
+        self.commit(["README.md"])
+        self.build()
+        self.assertEqual((self.output / "arnava-wordmark.webp").read_bytes(), WORDMARK)
+        self.assertEqual((self.output / "arnava-icon.png").read_bytes(), ICON)
+        published = {p.relative_to(self.output).as_posix() for p in self.output.rglob("*") if p.is_file() and p.suffix != ".html"}
+        self.assertEqual(published, {"arnava-icon.png", "arnava-wordmark.webp", "sitemap.xml", ".nojekyll"})
+
+        self.output = Path(self.temp.name) / "refused"
+        (self.root / "brand/link.png").symlink_to("/etc/passwd")
+        (self.root / "brand/large.png").write_bytes(ICON + b"\0" * builder.MAX_IMAGE_BYTES)
+        self.write("brand/page.png", "<script>alert(1)</script>")
+        bad = [{}, None, {"arnava-icon.png": "brand/icon.png"}, {**IMAGES, "more.png": "brand/icon.png"}, {**IMAGES, "arnava-icon.png": 1}]
+        bad += [{**IMAGES, "arnava-icon.png": "brand/" + name} for name in ["link.png", "large.png", "page.png", "absent.png", "wordmark.webp"]]
+        for images in bad:
+            with self.subTest(images=images):
+                self.commit(["README.md"], images)
+                with self.assertRaises(ValueError):
+                    self.build()
+                self.assertFalse(self.output.exists())
+
+    def test_binary_and_lfs_are_refused(self):
+        for content in ["binary\0bytes", "version https://git-lfs.github.com/spec/v1\n"]:
             self.write("README.md", content)
             self.commit(["README.md"])
             with self.assertRaises(ValueError):

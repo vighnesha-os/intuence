@@ -4,6 +4,7 @@
 //! one thing beside it. The names are fixed here, because the launcher, the first page and the
 //! tests all say them.
 
+use crate::launcher::{self, Texts};
 use crate::manifest::{self, Identity};
 use crate::notices;
 use crate::zip::{self, Entry};
@@ -14,12 +15,22 @@ pub const BOOT_FOLDER: &str = "boot";
 pub const TEST_DISK: &str = "test-disk.img";
 /// The folder QEMU's own network serves files from.
 pub const NETWORK_FOLDER: &str = "net";
+/// The folder, made at the first start, for what the machine writes to.
+pub const RUN_FOLDER: &str = "run";
+/// The firmware's variables, in [`RUN_FOLDER`].
+pub const FIRMWARE_VARIABLES: &str = "firmware-variables.fd";
+/// The record of the last start: what the machine said on its serial port.
+pub const LOG: &str = "arnava-log.txt";
+/// The record of the start before that.
+pub const LOG_BEFORE: &str = "arnava-log-before.txt";
 
 /// What a build made, for [`write`].
 #[derive(Clone, Debug)]
 pub struct Parts {
     /// The release, and what it was built from.
     pub identity: Identity,
+    /// What the files for the person say.
+    pub texts: Texts,
     /// The boot partition's files, named from its root.
     pub boot: Vec<Entry>,
     /// The test disk's image.
@@ -39,22 +50,22 @@ pub fn name(product: &str, version: &str, commit: &str) -> String {
     format!("{product}-{version}-{commit}-not-for-publication")
 }
 
-/// The package's ZIP file, whose folder is `folder`.
-///
-/// # Errors
-///
-/// [`zip::Error`], for a file's name that some system would not unpack where another does.
-pub fn write(parts: &Parts, folder: &str) -> Result<Vec<u8>, zip::Error> {
-    let below = |folder: &str, entries: &[Entry]| {
-        entries
-            .iter()
-            .map(|entry| Entry {
-                name: format!("{folder}/{}", entry.name),
-                ..entry.clone()
-            })
-            .collect::<Vec<_>>()
-    };
-    let mut entries = below(BOOT_FOLDER, &parts.boot);
+/// `entries`, each in `folder`.
+fn below(folder: &str, entries: &[Entry]) -> Vec<Entry> {
+    entries
+        .iter()
+        .map(|entry| Entry {
+            name: format!("{folder}/{}", entry.name),
+            ..entry.clone()
+        })
+        .collect()
+}
+
+/// The package's files, named from its folder, the manifest first.
+#[must_use]
+pub fn files(parts: &Parts) -> Vec<Entry> {
+    let mut entries = launcher::write(&parts.texts);
+    entries.extend(below(BOOT_FOLDER, &parts.boot));
     entries.push(Entry {
         name: TEST_DISK.into(),
         bytes: parts.test_disk.clone(),
@@ -77,7 +88,16 @@ pub fn write(parts: &Parts, folder: &str) -> Result<Vec<u8>, zip::Error> {
             executable: false,
         },
     );
-    zip::write(&below(folder, &entries))
+    entries
+}
+
+/// The package's ZIP file, whose folder is `folder`.
+///
+/// # Errors
+///
+/// [`zip::Error`], for a file's name that some system would not unpack where another does.
+pub fn write(parts: &Parts, folder: &str) -> Result<Vec<u8>, zip::Error> {
+    zip::write(&below(folder, &files(parts)))
 }
 
 #[cfg(test)]
@@ -98,6 +118,14 @@ mod tests {
                 release: "The system 1.2.3, build 0".into(),
                 commit: "0123456789abcdef".into(),
                 compiler: "rustc 9".into(),
+            },
+            texts: Texts {
+                name: "The System".into(),
+                version: "1.2.3, build 0".into(),
+                limits: vec!["Never use it.".into()],
+                verdict: "result: ".into(),
+                last_line: "the end".into(),
+                late: "came late".into(),
             },
             boot: vec![file("EFI/BOOT/BOOTX64.EFI", b"loader")],
             test_disk: b"disk".into(),
@@ -137,6 +165,10 @@ mod tests {
             names(&zip),
             [
                 "p/MANIFEST.txt",
+                "p/START-HERE.txt",
+                "p/start.cmd",
+                "p/start.command",
+                "p/start.sh",
                 "p/boot/EFI/BOOT/BOOTX64.EFI",
                 "p/test-disk.img",
                 "p/net/initramfs.tar",
@@ -155,12 +187,13 @@ mod tests {
     #[test]
     fn a_changed_byte_in_any_part_changes_the_package() {
         let zip = write(&parts(), "p").unwrap();
-        let mut changed = [parts(), parts(), parts(), parts(), parts()];
+        let mut changed = [(); 6].map(|()| parts());
         changed[0].boot[0].bytes[0] ^= 1;
         changed[1].test_disk[0] ^= 1;
         changed[2].network[0].bytes[0] ^= 1;
         changed[3].licences[0].bytes[0] ^= 1;
         changed[4].identity.commit.push('0');
+        changed[5].texts.version.push('0');
         for parts in &changed {
             assert_ne!(write(parts, "p").unwrap(), zip);
         }

@@ -18,6 +18,17 @@ On `claude/b17-lane-a-t244`, not landed. Under QEMU's software processor only. O
 
 The entry is `### 244, with part 2 of 245.` in `docs/engineering/TASKS.md`.
 
+## The alpha starts where the host gives its timer's interrupts late (TASKS item 266; 2026-12-04)
+
+On `claude/b17-lane-a-t266`, not landed. Under QEMU's software processor only. One AI review, `docs/engineering/REVIEW_T266_2026-12-04.md`; no person has reviewed it.
+
+- **What was wrong:** on GitHub's macOS runner the kernel refused its boot, because its timer's interrupts came about every 17 ms instead of every 10. The timer's rate itself was right.
+- **What changed:** under a hypervisor, and only there, such a timer is measured four times and then passes, with a line that says so. Every boot of our own fails on that line.
+- **What was seen:** the package started four times there with it, on one day (control run 47283265847). A host about a quarter slower than the slowest run would still be refused.
+- **The alpha's last page** says what "remapped I/O APIC" is about, which fails at every start under KVM.
+
+The entry is `### 266.` in `docs/engineering/TASKS.md`.
+
 ## The alpha speaks in plain words (TASKS item 255; 2026-12-03)
 
 On `claude/b17-lane-a-t255`, not landed. Under QEMU's software processor only. Two AI reviews, `docs/engineering/REVIEW_T255_2026-12-03.md`; no person has reviewed it.
