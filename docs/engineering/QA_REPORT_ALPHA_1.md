@@ -54,7 +54,7 @@ Both say: "tested with QEMU 11.1.3. Another version may work". Ubuntu brings its
 - **A tester sees:** the dots stop. Page 1 still says how to leave, and that works.
 - **In the record:** the last line belongs to the check before, since a check writes its lines as it ends. The order of the checks is fixed, so a developer can find the one that hangs. The record alone does not say it.
 - **Steps:** a file built for it, in which the first check of the row "Other parts" never ends. The row does not appear either, because it comes with its first dot.
-- **For the kernel, later:** one line as each check begins. No number has been given for it.
+- **For the kernel, later:** one line as each check begins (TASKS item 264).
 
 ### 8. Small things
 
