@@ -29,7 +29,7 @@ jobs:
         run: python3 -m unittest discover -s developer-tools/public-index -p 'test_*.py' -v
       - name: Build reviewed public files only
         run: python3 developer-tools/public-index/build.py --output "$RUNNER_TEMP/public-file-site"
-      - name: Upload only generated HTML and sitemap
+      - name: Upload only the generated site
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
