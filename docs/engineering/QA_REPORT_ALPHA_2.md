@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **File** | `arnava-os-0.1.0-dev-15da0a7588d8-not-for-publication.zip`, 19,640,057 bytes. SHA-256 `007faccf17268c8bf5842678d68864fa42cf7926fadfda2884d7a74bc34c727c` |
-| **Result** | **No pass yet.** The test that failed the first package, the window's size (D7), has no valid measurement on this one: the Mac's screen was locked while the tests ran. No other test that was repeated failed |
+| **Result** | **No pass.** The test that failed the first package, the window's size (D7), **was not run on this one**: the Mac's screen was locked while the tests ran. Of the other tests that were repeated, only E5 failed, as before |
 | **Still failed, as before** | E2 (TASKS item 261), E5 and E11 (TASKS item 264), and D9 on a large screen. The kernel is the first package's, byte for byte. A start as the texts describe it makes none of these machines. E11 needs a check that hangs |
 | **Not run** | **Linux, Windows and VirtualBox.** The new `start.cmd` was read and never run. Windows runs on GitHub's server are another table, and are not Windows 11 |
 | Built from | `15da0a7588d8e4f351b5bfafe1c7b4df264c5a81`, with `cargo xtask package`, in two clean folders: the same file both times |
@@ -27,7 +27,7 @@ So the machine inside the window is the first report's machine.
 
 | # | Now |
 |---|---|
-| 1, the window (D7) | **Changed, and not yet measured.** See below |
+| 1, the window (D7) | **Changed, and not measured on this file.** See below |
 | 2, the double-click | **The texts are right.** `START-HERE.txt` gives the Terminal first. The double-click is second, with the reason why macOS may refuse it. With a download's mark on every file, `sh start.sh` came to its end in 33.8 s. `spctl` still rejects `start.command`. The words macOS shows are for a person |
 | 3, a start that cannot go on | **Repaired.** `START-HERE.txt` says what it looks like and what to do. The terminal says it too, after the window is closed. Seen with a processor without AVX2 and with 64 MiB of memory |
 | 4, no network card (E2) | As before: TASKS item 261 |
@@ -41,7 +41,7 @@ So the machine inside the window is the first report's machine.
 - **Measured:** 576 by 390 points, in all six starts with a window.
 - **That is not its size.** The Mac's display went off six minutes before the first of them, and its session was locked when I looked afterwards. macOS opens a window with a short movement that begins at nine tenths of its size, and on the locked screen it stayed there: the first size was 288 by 246, where the first report has 320 by 272.
 - **What to expect:** 640 by 432 points, with letters 8 points wide. The first report measured that with the same QEMU and the same `-display cocoa`. It is no measurement of this file.
-- **Open:** two starts with the screen on.
+- **2026-12-04: D7 was not run on this file, and will not be.** The screen was locked, and before it was open again the package was to be changed once more: its first runs on GitHub's Linux and Mac computers had failed. D7 is measured on the file that follows, which gets a report of its own.
 
 ## New, and small
 
@@ -85,7 +85,7 @@ Nothing here stopped a start. All four are in the texts.
 | C4 | **for a person** | |
 | D1 to D3 | **passed** | Both pages, letter by letter, in the pictures of three starts: no difference but the counts |
 | D4 to D6 | as before: passed | *(D5: lane D's own programs.)* Page 2 again has "Worked" for both |
-| D7 | **open** | Above |
+| D7 | **not run** | The screen was locked. Above |
 | D8 | **for a person** | |
 | D9 | as before: **failed** on a large screen | |
 | E1 | as before: passed | |
