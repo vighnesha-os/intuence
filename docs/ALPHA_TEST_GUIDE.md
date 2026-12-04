@@ -171,6 +171,6 @@ The project has one maintainer. Each report is welcome, and no answer by a certa
 
 **Not tried by a person yet:** a start on Windows or on Linux, and this page from its first line to its last. The project's own test comes first, and nobody outside is asked before it has passed.
 
-**The package will change before it can be downloaded,** because of what its owner met (owner item 472): the window will say beside the dots which X is normal, `start.command` goes, and a larger window will be easier to get. This page changes with it.
+**The package will change before it can be downloaded,** because of what its owner met (owner item 472): the window will say beside the dots which X is normal, `start.command` goes, a click will not take the mouse pointer away or the window will say how to get it back, and a larger window will be easier to get. This page changes with it.
 
 An AI session wrote this page. No person has reviewed it yet.
