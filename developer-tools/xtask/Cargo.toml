@@ -35,6 +35,8 @@ onbf-nversion = { path = "../../tests/onbf-nversion/compare" }
 # The AML interpreter's oracle (TASKS item 162): `origin-aml`'s host build, run in process on the
 # blocks the oracle writes, whose results CI compares with ACPICA's `acpiexec`.
 origin-aml.workspace = true
+# QEMU's own tables for that oracle (TASKS item 216), found and checked with the kernel's parser.
+origin-acpi-tables.workspace = true
 
 [lints]
 workspace = true
