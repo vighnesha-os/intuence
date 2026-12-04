@@ -7,7 +7,7 @@
 | **Not run** | **Linux, Windows and VirtualBox.** Windows runs on GitHub's server are another table, and are not Windows 11 |
 | Built from | `6d59c44cb34650acde8da7b7a5e0ea3b5ca151df`, with `cargo xtask package`, in two clean folders: the same file both times |
 | System | macOS 27.0.1 (26A434), Apple M1 Max, QEMU 11.1.3 from Homebrew, on mains power. QEMU emulates the processor on this Mac, so no time here says anything about a real one |
-| Who and when | TASKS item 258, part 2, on 2026-12-04: one AI session (lane D), by scripts, in 36 starts. It read the machine's screen through QEMU's monitor, and the records. **No person has tried the package, and no person has reviewed this report** |
+| Who and when | TASKS item 258, part 2, on 2026-12-04: one AI session (lane D), by scripts, in 37 starts. It read the machine's screen through QEMU's monitor, and the records. **No person has tried the package, and no person has reviewed this report** |
 | Not independent | The two example programs (TASKS item 256) are lane D's own. The Founder session's start covers them too |
 
 The tests are those of [`QA.md`](QA.md), and "the screens' page" is [`ALPHA_SCREENS.md`](../design/ALPHA_SCREENS.md). "Not run" is never a pass, and a changed file is tested again.
@@ -49,7 +49,14 @@ It says "Please keep arnava-log.txt" and no more, and has no link to the testers
 
 Both say: "tested with QEMU 11.1.3. Another version may work". Ubuntu brings its own version, which is most likely another one. Only 11.1.3 is on this Mac, so no other was tried.
 
-### 7. Small things
+### 7. When a check never ends, the record does not name it (E11)
+
+- **A tester sees:** the dots stop. Page 1 still says how to leave, and that works.
+- **In the record:** the last line belongs to the check before, since a check writes its lines as it ends. The order of the checks is fixed, so a developer can find the one that hangs. The record alone does not say it.
+- **Steps:** a file built for it, in which the first check of the row "Other parts" never ends. The row does not appear either, because it comes with its first dot.
+- **For the kernel, later:** one line as each check begins. No number has been given for it.
+
+### 8. Small things
 
 - **The record's first bytes are codes for a terminal,** 15 of them, from the firmware. `cat arnava-log.txt` clears the terminal's window first, and an editor shows signs like `[2J`.
 - **Before page 1,** for about half a second, the loader's lines stand over the firmware's picture. One says: "TEST trust store: this loader trusts a development key and must never ship". It is true, and the testers' page prepares for "some technical lines". Some will still ask.
@@ -123,7 +130,7 @@ Page 1 stands after 2.3 to 2.8 s.
 | C3 | **passed** | At most 34.5 s |
 | C4 | **for a person** | The machine's part is under a minute. The rest is reading |
 | D1 | **passed** | Page 1, letter by letter: no difference |
-| D2 | **passed** | The six rows come one after another, and no line of the log is seen. For the black window, see finding 7 |
+| D2 | **passed** | The six rows come one after another, and no line of the log is seen. For the black window, see finding 8 |
 | D3 | **passed** | Page 2, letter by letter: no difference but the counts |
 | D4 | **passed** | Each statement has its line in the record. 83 dots and one X make 84. "speculation controls" stands last on page 2 whatever the record's order, as the screens' page wants and `QA.md` does not |
 | D5 | **passed** | *(Lane D's own programs.)* Both results, whole and once, and "Worked" for both |
@@ -138,10 +145,10 @@ Page 1 stands after 2.3 to 2.8 s.
 | E5 | **failed** on its words | With 64 and with 96 MiB it stops and names the checks that failed, but not the memory. From 128 MiB on it starts as it should, and the start file gives 512 |
 | E6 | **passed** | One failure: an X, a row with "(no storage)", and counts that add up. Seven, both examples among them: five rows, "And 2 more FAILED.", and all seven at the end of the record |
 | E7 | **passed** | Both times the panic's lines take the screen, and the record has them. Finding 3 |
-| E8 | **passed** | Complete from the first line to the last, with the release in it. For its first bytes, see finding 7 |
+| E8 | **passed** | Complete from the first line to the last, with the release in it. For its first bytes, see finding 8 |
 | E9 | **passed** | None of the nine things of A3. Its network addresses are QEMU's own |
 | E10 | **for a person** | The field names match. The form was not opened. Finding 5 |
-| E11 | **not run** yet | A file with a check that never ends is built, and its start waits for the Mac to be free. The result follows in a commit of its own |
+| E11 | **failed** on the record | The dots stopped, and for 45 s nothing more came. Page 1 still said how to leave, and Ctrl+C ended it with nothing left. The record does not name the check that began last (finding 7), and the testers' page does not say after how long to give up: 2 minutes |
 | F1 | **for a person** | Asked to quit, QEMU puts up a question and runs on until it is answered, as page 2 says. Ended from outside: nothing is left |
 | F2 | **passed** | With Ctrl+C, and by closing the terminal: nothing runs on, and the record goes up to there. The window's own button is for a person |
 | F3 | **passed** | After five starts in a window: nothing of ours or of QEMU's outside the folder |
@@ -175,4 +182,4 @@ On a Mac with QEMU. The file can be made again from its commit with `cargo xtask
 - **For a changed machine,** a small program stood before QEMU in the PATH. It took one option away or changed it, and wrote down the command.
 - **For E6, E7 and E11,** the fault was planted in a scratch copy of the source and packaged there. Those files have numbers of their own and were given to nobody.
 - **The letters** were learnt from page 2 and the names of page 1's rows, and then read on every picture. A letter changed on purpose was found.
-- **Mistakes of the scripts:** the first fifth start in a window read the record of the start before it and ended too early, which was done again. E11 went wrong twice, once in building its file and once in watching it, and has no result yet.
+- **Mistakes of the scripts:** the first fifth start in a window read the record of the start before it and ended too early, and E11 went wrong twice, once in building its file and once in watching it. Each was done again, and only the later runs are in the table.
