@@ -402,12 +402,14 @@ fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt
     let ran = Proof::ALL.iter().filter(|&&p| tally.ran(p)).count();
     let failed = tally.failures().count();
     if failed == 0 && ran == total {
-        write!(out, "all {total} checks passed")?;
-        return out.write_str(if found.picture == Picture::Failed {
-            ", but the picture FAILED. Please report it."
+        return if found.picture == Picture::Failed {
+            write!(
+                out,
+                "all {total} checks passed, but the picture FAILED. Please report it."
+            )
         } else {
-            "."
-        });
+            write!(out, "all {total} checks passed.")
+        };
     }
     write!(out, "{} of {total} checks passed. ", ran - failed)?;
     if failed != 0 {
