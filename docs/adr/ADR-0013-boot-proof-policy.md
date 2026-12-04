@@ -1510,7 +1510,7 @@ The small machines still fail on either, both runs are reported, and TASKS item 
 
 ## Amendment 4 (Accepted, 2026-12-03): the network card's proof joins the verdict
 
-**Status: Accepted by the Founder session on 2026-12-03 under owner item 440 (decision sheet items 460 and 464). Built the same day by TASKS item 255, step P6.** Its two conditions at the end are TASKS items 253's and 257's, and are open.
+**Status: Accepted by the Founder session on 2026-12-03 under owner item 440 (decision sheet items 460 and 464). Built the same day by TASKS item 255, step P6.** Its two conditions at the end are TASKS items 253's and 257's. The first was met on 2026-12-04, and the second is open.
 
 **The network card's proof joins the verdict.** `virtionet::prove` was the one boot proof outside the verdict, because it returned nothing. It now returns one of three answers: worked, failed, or nothing to test. The verdict counts only "failed" as a failure. Its row is "network card", Report, after "NVMe" in boot order.
 
@@ -1546,7 +1546,7 @@ The transmit ring's result holds when every frame was sent and taken back and no
 **What went when it was built:** the paragraph "Not in the verdict yet" and R6's last sentence. The line about the virtio-net driver under "Migration consequences" is now a dated line that it was done.
 
 **Two conditions on the build,** by the Founder session:
-- The alpha's launcher cuts the guest off from the host and the internet. A real start with that launcher shows that all five results still hold (TASKS item 253).
+- The alpha's launcher cuts the guest off from the host and the internet. A real start with that launcher shows that all five results still hold (TASKS item 253). *Met on 2026-12-04 on the development Mac:* `cargo xtask package-test` starts the package by its own start file and asks for all five lines, which are in that item's entry.
 - The tester's page says in one sentence that a start on another network setup shows this check as failed, and that this is expected for now (TASKS item 257).
 
 **Performance cost (ADR-0018 V3).** None, by construction: the proof already runs at every boot, and only its result is now returned and counted. With item 464 a boot that has a virtio card takes at most 20 ms longer for each try, and one try is enough where the ring fills.

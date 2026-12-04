@@ -1275,6 +1275,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - the ZIP writer is ours, from the published format;
       - **the first package has no disk image to boot from.** It holds the folder with the loader and the kernel, and QEMU shows that folder to the machine as a disk, as every boot test does. A disk image needs FAT32 with long names, and their specification opens with an agreement that binds whoever uses it. Accepting one is the owner's act, and no session has (lane B stopped there on 2026-12-03). So the first package works with QEMU alone;
       - until the owner's word the file is named "not for publication".
+    - **Built so far:** the file and its start on macOS and Linux (steps P1 to P3), under "253." below, and the screens by item 255. **Open:** the start on Windows (P4), and the first run of its workflow.
 
 254. **`pin-project-lite` in Loom's lock updated to 0.2.19 or newer (found by TASKS item 212's first advisory run). Numbered by the coordinating session on 2026-12-03; the tools lane, from 2026-12-16.**
     - **Why:** 0.2.17 was yanked from crates.io on 2026-12-02 for a fault fixed in 0.2.19, which is 14 days old on 2026-12-16. Until then `deny.toml` ignores that one crate at that one version, and its entry ends on 2026-12-30: `cargo xtask deny --advisories` refuses it from the day after.
@@ -12486,7 +12487,7 @@ Its two notes were on the examples' README (how to leave the virtual machine, an
 | Performance constraints | None set. The image's growth is under "Cost" |
 | Acceptance | Both result lines at every boot that has randomness, on every machine `boot-test` boots; both rows pass; every control does as its row says; all gates. Met, except for `boot-matrix`, which is the landing's. |
 
-### 253. The alpha's package: its file, steps P1 and P2 (`docs/ALPHA_PLAN.md`; owner items 440, 455 and 456; CLAUDE.md §58, §60, §75)
+### 253. The alpha's package: its file and its start, steps P1 to P3 (`docs/ALPHA_PLAN.md`; owner items 440, 455 and 456; CLAUDE.md §58, §60, §75)
 
 Assigned by the coordinating session to lane B with TASKS item 255. Its contract is `t253-contract.md` in the coordination notes, accepted on 2026-12-03 with all six of its recommendations. The rulings that change it are below. Built on `claude/b16-lane-b-t253`, cut from TASKS item 222's tip `75ed8a94`, with `5227efc0` (batch 16, and TASKS items 229 and 222) merged in afterwards. The quick gates and the host tests after that merge are in the hand-over.
 
@@ -12496,12 +12497,12 @@ Assigned by the coordinating session to lane B with TASKS item 255. Its contract
 |---|---|---|
 | P1 | The boot machine's arguments as data | Built, below |
 | P2 | `cargo xtask package`: one ZIP file, the same bytes from every host | Built, below. The comparison of a Linux and a macOS build is P3's, in CI |
-| P3 | The start scripts for macOS and Linux, the package's machine, `package-test` and its controls | Not built |
+| P3 | The start files for macOS and Linux, the package's machine, `package-test` and its controls | Built, below. Its workflow has not run yet |
 | P4 | Windows | Not built |
-| P5 | TASKS item 255's screens, with the list of limits | Not built. It needs items 239, 242, 240 and 256 |
-| P6 | The network check in the boot's verdict | Accepted by the Founder session on 2026-12-03 as item 460. Not built |
+| P5 | TASKS item 255's screens, with the list of limits | Built, by TASKS item 255 |
+| P6 | The network check in the boot's verdict | Accepted by the Founder session on 2026-12-03 as item 460, and built by TASKS item 255 |
 
-**Nobody can start the package yet,** because it has no start script until P3. Nothing is published, and no job uploads it. Publishing is the owner's word alone.
+**It can be started on macOS and Linux** since P3 (2026-12-04), by whoever builds it. Nothing is published, and no job uploads it. Publishing is the owner's word alone.
 
 **Rulings that changed the contract** (2026-12-03):
 - **The boot partition is a folder of two files, and not a disk image.** UEFI 2.11 §13.3 leaves the size rules of FAT to a document whose use means accepting Microsoft's agreement. Nobody accepts it, and nothing past that agreement was read. QEMU presents the folder as a disk. So this version starts in QEMU only, and the FAT writer waits for M9 and the owner.
@@ -12535,13 +12536,87 @@ Assigned by the coordinating session to lane B with TASKS item 255. Its contract
 | The whole `cargo xtask check`, at `463775eb` with the records (08:49 to 09:09 UTC) | passed: 3,299 tests, none failed, 34 ignored |
 | `boot-test`, in the same turn | 11 of 11 scenarios |
 
-**Not verified here:**
+**Not verified with P1 and P2:**
 - That Linux builds the same bytes. CI's comparison comes with P3. The loader and the kernel are compared between the two hosts today, and they are the only compiled parts.
-- That a person can start it. There is no script yet.
+- That a person can start it. There was no start file yet.
 
-**Review.** No AI review. The coordinating session reads the diff. No person has reviewed it.
+**Review of P1 and P2.** No AI review. The coordinating session reads the diff. No person has reviewed it.
 
-**Performance cost** (ADR-0018 V3): none. Nothing that ships changed but one constant in `origin-version`, the name a tester will see, and nothing in an image reads it yet.
+**Performance cost of P1 and P2** (ADR-0018 V3): none. Nothing that ships changed but one constant in `origin-version`, the name a tester will see, and nothing in an image reads it yet.
+
+**P3: the start files, the package's machine, and `package-test`** (2026-12-04). Built on `claude/b17-lane-b-t253-p3`, cut from `land/batch-17` at `3a3c4025`, with that branch's `1485e8c4` merged in before the last gates: `cc860749`, `50532283`, `cd83fe54`, `ff20e4cb`, `7d405b88`, `5c3532f6`, the merge `b803c090`, `ba93138a` and `3f74fc28`.
+
+- **The package has the alpha's kernel** (item 255's), where P2 had the normal one. `alpha.rs` builds it for both `boot-alpha` and the package, so the flag still has one caller.
+- **The machine** (`alpha-package`'s `machine.rs`) is the boot tests' plain one, with these differences:
+  - The boot partition is the package's own folder, shown to the firmware as a disk that cannot be written to. **The firmware starts from it,** so no copy is made and nothing can change the package. QEMU refuses this for a SATA disk, so it is a virtio disk, the machine's 8th PCI function.
+  - No keyboard and mouse controller, so that a click in the window holds no pointer.
+  - No default devices, and none of the person's own QEMU configuration.
+  - QEMU's network passes nothing on (`restrict=on`), and no port of the computer is opened.
+  - It does without the option that pins the processors' shared caches, which older QEMUs lack.
+- **One description, used three times.** The start file is written from it. `boot-alpha`'s first boot is on it, with every marker and the screen's checks, so `boot-matrix` holds the kernel to the tester's machine. `package-test` starts it through the start file.
+- **`start.sh`** (and `start.command`, which a double-click on macOS opens) checks the package's files by `MANIFEST.txt`, finds QEMU and its firmware, makes its copies in `run/`, starts the machine and says how it ended. It refuses to run as root, from a folder that cannot be written to, twice at once, and with a missing or changed file.
+  - **The firmware** is found by the lists that come with QEMU, in the order QEMU's document gives. One that holds Secure Boot keys or needs system management mode is passed over.
+  - **KVM** is used only on a 64-bit Linux PC whose `/dev/kvm` the person can open and whose processor has the 21 features that the kernel refuses to start without. A test holds that list to the kernel's.
+  - **Another QEMU** than 11.1.3 is named beside the tested version, and the start goes on.
+- **A screen with fewer than 800 rows** (the HCI Architect's finding of 2026-12-04). QEMU's option `zoom-to-fit=on` makes the picture follow the window's size. The start file adds it only where that QEMU's own help lists it for the window it has (Cocoa and GTK in 11.1.3's documents; SDL has none), because a QEMU refuses an option that it does not know. `START-HERE.txt` tells the person to make the window smaller. **Not verified:** whether a window opens at a size that fits. That needs a person and such a screen, and QA has it on its list.
+- **`START-HERE.txt`** says what it is, its limits (the first page's own, from one file), what is needed, how to start it, what it does on the computer, and how to remove it. It names QEMU's download page, Homebrew and Ubuntu's packages, which the workflow installs, and no other source (the coordinating session's condition of 2026-12-04). These are the author's words, and the coordinating session's to change.
+- **`cargo xtask package-test`** builds the package, unpacks it with the system's own tool into a folder named "Für Tester, neu", and starts it by its start file. What must hold is in `package_test.rs`'s description. With QEMU 11.1.3 the record must be the one the boot tests ask of this kernel on this machine. With another QEMU it is held to the signature, the network's five results, the program's picture, the verdict and the last line, and the command says so.
+- **`.github/workflows/package.yml`:** Linux with CI's own QEMU, Linux with Ubuntu's QEMU and firmware, macOS with Homebrew's, and a last job that compares the three hashes. It has `contents: read`, no secret, no upload, no cache and a time limit on each job, and it is not among the jobs a merge needs. **It has not run yet:** its first push is the batch's pull request.
+
+**The five results of the network** (owner item 460, its first condition), from the record of a start by the package's own start file on the development Mac, with the guest cut off from the computer and the internet:
+
+```text
+origin-kernel: virtio-net: 52:54:00:aa:bb:cc, features_ok true, link_up true, DRIVER_OK true; ARP 10.0.2.2 -> 52:55:0a:00:02:02; DHCP lease 10.0.2.15 (1 retransmitted after a 500 ms timeout, the first DISCOVER dropped on purpose); receive thread on CPU 1 (APIC ID 1): slept 8, woken by the NIC's interrupt 8 (of 17 MSI-X interrupts, the last on CPU 1 (APIC ID 1)); consistent true
+origin-kernel: virtio-net TX: 25 frames through 4 descriptors (buffers allocated once), 25 completions reclaimed, 4 of 4 free at the end; the ring was full 1 times and senders slept 2 times, woken by the TX-completion interrupt 2 (of 22); 0 waits ran out; in 1 of at most 3 tries the wait for a full ring was shown; consistent true
+origin-kernel: virtio-net ping: 10.0.2.15 -> 10.0.2.2 (52:55:0a:00:02:02): 4 of 4 echo replies (identifier, sequence and data matched); round trip min/avg/max 47/134/346 us; consistent true
+origin-kernel: virtio-net TFTP: initramfs.tar from 10.0.2.2: 4608 bytes in 10 blocks (the last empty), identical to the embedded image; 1 retransmitted after a 500 ms timeout (the first read request is dropped on purpose); the receive ring's 8 buffers carried 17 frames (16 recycled); consistent true
+origin-kernel: virtio-net initramfs: the fetched image extracted into a fresh VFS: 4 entries; /etc/hostname true, implicit /boot dir true; consistent true
+```
+
+**The runs of P3** (2026-12-04, on the development Mac, QEMU 11.1.3's software processor, under `exclusive` and on AC power):
+
+| What | Result |
+|---|---|
+| The firmware's start from a read-only folder, tried first | It starts through a virtio disk. A SATA disk is refused: "Block node is read-only" |
+| `cargo xtask package-test`, at `ff20e4cb`, `7d405b88` and the last commit of code, `3f74fc28` | Passed. At `3f74fc28`: the start took 34.5 s, and no port was open at any of 30 looks. The package has 19,626,305 bytes and the SHA-256 `3533811da9ff0fc26fc3e436551a041e77177438937fa8979f2db3837b8a856e` |
+| `cargo xtask package` again, right after it, at `7d405b88` | The same file |
+| `cargo xtask boot-alpha`, whose first boot is on the package's machine | Passed in 150 s at `3f74fc28`. The boot on the package's machine took 32.5 s |
+| `alpha-package`'s host tests, and Clippy on it and on `xtask` | Passed at `3f74fc28`: 22 tests of the library, and 12 that run `start.sh` with the Mac's `sh`, `dash` and `bash` |
+| The whole `cargo xtask check` | Passed in 1181 s at `3f74fc28` |
+| `cargo xtask boot-test` | Passed, 11 of 11 scenarios, in 52 s at `3f74fc28` |
+
+**Controls.** Each is one fault, planted in a clone, and `package-test` must fail with its own words:
+
+| | The fault | Result |
+|---|---|---|
+| C253-1 | The machine forwards a port of the computer | Found at `3f74fc28`: "network ports are open on this computer", with the port |
+| C253-2 | The machine writes to the package's own test disk | Found at `3f74fc28`: "the NVMe test disk is unchanged after a boot whose write proofs say they wrote to it" |
+| C253-3 | The start file ends at the verdict and not at the last line | Found at `7d405b88`: the first missing line is the one that says that the console has the screen again |
+| C253-4 | A signal ends the start file and leaves QEMU running | Found at `3f74fc28`: "a signal ended it, and the start file left this running, which was then killed", with QEMU's command line |
+| C253-5 | QEMU's network has no file to give | Found at `3f74fc28`: the kernel's own line says that the network card's checks failed |
+| C253-6 | The start file leaves out which checks failed | Found at `3f74fc28`: "the start file did not say" the result with the failed check's name |
+| C253-7 | The start file ends by itself and leaves QEMU running | Found at `3f74fc28`: "it ended, and the start file left this running, which was then killed", with QEMU's command line |
+
+`package-test` has two more in every run: a kernel with one byte changed, which the start file refuses, and the same kernel with its number in the manifest, which the loader refuses.
+
+**What the first runs found in the author's own work,** all repaired before the last ones:
+- three host tests that were wrong about the texts, and one of them that took the network card's address for an open port;
+- `package-test` said that it had stopped processes of a start that had ended by itself (`7d405b88`);
+- the host tests of the start file took minutes, because the program in QEMU's place left a child behind (`5c3532f6`);
+- a QEMU that went on running for half an hour. The coordinating session found it on the Mac. The planted fault C253-4 had left it, and `package-test` had caught that fault without cleaning up. The command now looks after every start, ends what it finds and fails with its command line (`3f74fc28`);
+- a short gap in `start.sh`, found while reading for that one: a signal between QEMU's start and the line that sets the handler for it would have left QEMU running. It is closed, and a host test sends a signal at that moment (`3f74fc28`).
+
+**Not verified:**
+- **Linux, and everything the workflow does:** that it makes the same bytes, KVM with the processor's own features on this machine, Ubuntu's older QEMU and its firmware's lists, and each job. The workflow runs first in the batch's pull request, as ruled.
+- **A window on a person's screen:** that it opens, at a size that fits, and that a click in it captures nothing. Nothing here opened one. QA and a person do that (TASKS item 258). On GitHub's Windows machine, with `zoom-to-fit=on`, QEMU's GTK window opened at 640 by 480, where the picture has 1280 by 800 (P4's control run 47247078279, 2026-12-04). So with GTK on Linux too a person may have to enlarge the window first, and `START-HERE.txt` speaks of making it smaller alone. P4 settles that.
+- **A double-click on `start.command`** in the Finder, with the mark that macOS puts on a downloaded file. `START-HERE.txt` has the line to type instead.
+- **The computer's ports** were looked at once a second and not traced. A port open for less than that would not be seen.
+- **A start without a window whose start file is ended with `kill -9`** leaves its QEMU running, because no shell can act on that signal. With a window, the person still has the window to close.
+- **Windows** is step P4.
+
+**Review of P3.** No AI review. The coordinating session reads the diff. No person has reviewed it. The texts in `START-HERE.txt` and in the start file are the author's, and the coordinating session's to change.
+
+**Performance cost of P3** (ADR-0018 V3): none. Nothing that ships changed but which kernel is in the package. `boot-matrix` has no boot more: `boot-alpha`'s first one is on another machine than before.
 
 ### 239. U2: the display capability and the device object, and 242 with it: every processor stopped at every panic (ADR-0021 G1 to G3; ADR-0005 Amendment 12; owner items 446 and 450)
 
@@ -12687,7 +12762,7 @@ Built by lane A on `claude/b16-lane-a-t240` on 2026-12-03, on TASKS item 239's t
 - **A screen larger than 1920 by 1200** is not proven: the proof says so and passes, and the alpha says "not tested".
 - **The alpha's "worked" rests on the kernel's own reading of the display's memory,** on any machine but the one xtask boots. No camera looks at the panel.
 - **Owed with the first real machine: what the proof's reading costs.** It reads the whole display three times in every boot: two CRCs, around the launch without the display, and the comparison. QEMU's figures say nothing about a real machine, where that memory is uncached and slow to read. It has no budget today, and the proof may then have to read less.
-- **`cargo xtask package` (TASKS item 253) still builds the normal kernel.** The tester's package needs the alpha's. `alpha_config` has one caller, and a gate holds it to that. So item 253's next step takes the kernel from `alpha.rs`, and the gate on the marker must allow it there. That is lane B's.
+- **`cargo xtask package` (TASKS item 253) still built the normal kernel** when this was written. The tester's package needs the alpha's, and takes it from `alpha.rs` since item 253's step P3, so `alpha_config` still has one caller.
 - **QEMU's software processor only.** The KVM side is CI's, and nothing has run on hardware.
 
 | Field | |
@@ -12746,8 +12821,8 @@ Built by lane A on `claude/b17-lane-a-t255` on 2026-12-03, on TASKS item 240's t
 - **A screen above 1280 by 800 pixels or below 640 by 400** shows the log, as every other build does. QEMU's own size, which the launcher has, is 1280 by 800.
 - **A machine with an NVMe disk and no virtio network card fails "IOMMU proofs through NVMe",** as the controls without a card showed (C255-26 and C255-27). That proof asks for the network card's two interrupt entries as well as the disk's three. It was so before this task, the launcher's machine always has the card, and nothing was changed here. It is not what ADR-0013's R6 says of a machine with nothing to test.
 - **English only:** Telugu and Hindi need §51's text engine and fonts we may ship.
-- **The two conditions of item 460 are open:** a real start with the launcher that cuts the guest off shows that all five results hold (TASKS item 253), and the tester's page says that another network fails this check (TASKS item 257).
-- **The package still builds the normal kernel** until lane B's P4.
+- **Of item 460's two conditions one is open:** the tester's page says that another network fails this check (TASKS item 257). The other was met on 2026-12-04: a real start with the launcher that cuts the guest off showed that all five results hold (TASKS item 253, step P3).
+- **The package has this build's kernel** since item 253's step P3.
 - **QEMU's software processor only.** The KVM side is CI's, and nothing has run on hardware.
 
 | Field | |
