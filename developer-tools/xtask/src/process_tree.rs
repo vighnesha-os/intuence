@@ -199,6 +199,11 @@ pub(crate) fn descendants(processes: &[Process], root: u32) -> Vec<u32> {
     found
 }
 
+/// Every process beneath `root` now.
+pub(crate) fn beneath(root: u32) -> Result<Vec<u32>> {
+    Ok(descendants(&listing()?, root))
+}
+
 /// The system's processes now.
 fn listing() -> Result<Vec<Process>> {
     let output = Command::new("ps")
@@ -213,7 +218,7 @@ fn listing() -> Result<Vec<Process>> {
 
 /// Sends `signal` to each of `pids`. `kill` fails for one that has gone meanwhile, which is not
 /// an error here: [`stop`] judges by what is left.
-fn signal(signal: &str, pids: &[u32]) -> Result {
+pub(crate) fn signal(signal: &str, pids: &[u32]) -> Result {
     if pids.is_empty() {
         return Ok(());
     }

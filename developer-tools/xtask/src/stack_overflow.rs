@@ -163,14 +163,25 @@ pub(crate) fn build() -> Result<Vec<u8>> {
     )
 }
 
-/// Builds the kernel with `config`'s flag into `target`, packs it and signs it as `signed`. Fails
-/// unless the unsigned image holds `marker`, the text F2 looks for in every other image.
+/// [`build_unsigned_with`], and signs the image as `signed`.
 pub(crate) fn build_with(
     target: &Path,
     config: &[String],
     marker: &[u8],
     signed: &str,
 ) -> Result<Vec<u8>> {
+    let unsigned = build_unsigned_with(target, config, marker)?;
+    let (trusted, _) = crate::test_keys()?;
+    crate::sign_kernel(&unsigned, &trusted, signed)
+}
+
+/// Builds the kernel with `config`'s flag into `target` and packs it. Fails unless the unsigned
+/// image holds `marker`, the text F2 looks for in every other image.
+pub(crate) fn build_unsigned_with(
+    target: &Path,
+    config: &[String],
+    marker: &[u8],
+) -> Result<std::path::PathBuf> {
     let elf = crate::build_kernel_with(Some(target), config)?;
     let unsigned = crate::pack_kernel_to(&elf, &target.join("xtask").join(crate::KERNEL_IMAGE))?;
     if !bench::holds(&read_file(&unsigned)?, marker) {
@@ -180,8 +191,7 @@ pub(crate) fn build_with(
             String::from_utf8_lossy(marker)
         ));
     }
-    let (trusted, _) = crate::test_keys()?;
-    crate::sign_kernel(&unsigned, &trusted, signed)
+    Ok(unsigned)
 }
 
 /// The boot on a plain machine of `cpus` processors.

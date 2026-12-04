@@ -10,7 +10,8 @@
 //! picture" ([`MARKER`]), by F2 (`reproducible::gate`), which [`build`] shows can see it, and its flag's name,
 //! with the one function that gives it, by F1 (`bench::gate`).
 //!
-//! **The first boot** must say all that the kernel's boot says, in its order, with the picture's lines between
+//! **The first boot** is on the machine that the package's start script makes (TASKS item 253), and not on the
+//! boot tests' own. It must say all that the kernel's boot says, in its order, with the picture's lines between
 //! the verdict and the last one. QEMU is asked for what is on the screen four times, and the letters are read
 //! back from its pixels:
 //! - early, and after the programs that were lent the display have ended, the first page must be there, whole,
@@ -121,11 +122,14 @@ pub(crate) fn target() -> std::path::PathBuf {
     crate::target_dir().join("alpha")
 }
 
-/// `cargo xtask boot-alpha`: Clippy on the build, the build, and its boots on the machine the settings give.
+/// `cargo xtask boot-alpha`: Clippy on the build, the build, its first boot on the package's machine, and the
+/// others on the one the settings give.
 pub(crate) fn boot(base: &Settings) -> Result {
     stack_overflow::clippy_with(&target(), toolchain::alpha_config()?)?;
     let kernel = build()?;
-    run_scenario(&scenario(base), &kernel, base, None).map_err(|e| format!("boot-alpha: {e}"))?;
+    let package = base.of_the_package();
+    run_scenario(&scenario(&package), &kernel, &package, None)
+        .map_err(|e| format!("boot-alpha: {e}"))?;
     let old = Settings {
         cpu: format!("{},-avx2", base.cpu),
         ..base.clone()
@@ -138,19 +142,20 @@ pub(crate) fn boot(base: &Settings) -> Result {
     Ok(())
 }
 
-/// Builds, packs and signs the kernel with the flag, and returns the signed image. Fails unless
-/// the unsigned image holds [`MARKER`] (F2's control).
-pub(crate) fn build() -> Result<Vec<u8>> {
-    stack_overflow::build_with(
-        &target(),
-        &toolchain::alpha_config()?,
-        MARKER,
-        "KERNEL.alpha.ONBF",
-    )
+/// Builds and packs the kernel with the flag, and returns where the unsigned image is. Fails
+/// unless it holds [`MARKER`] (F2's control). The package signs it itself (`package`).
+pub(crate) fn build_unsigned() -> Result<std::path::PathBuf> {
+    stack_overflow::build_unsigned_with(&target(), &toolchain::alpha_config()?, MARKER)
+}
+
+/// [`build_unsigned`] and signs the image, which it returns.
+fn build() -> Result<Vec<u8>> {
+    let (trusted, _) = crate::test_keys()?;
+    crate::sign_kernel(&build_unsigned()?, &trusted, "KERNEL.alpha.ONBF")
 }
 
 /// The kernel's boot, with what this build adds between the verdict and the last line.
-fn scenario(settings: &Settings) -> Scenario {
+pub(crate) fn scenario(settings: &Settings) -> Scenario {
     let mut scenario = boot_scenario(settings);
     let halt = scenario.markers.iter().rposition(|m| m == HALT_LINE);
     let at = halt.unwrap_or(scenario.markers.len());
