@@ -13483,3 +13483,42 @@ Built by lane A on `claude/b17-lane-a-t266` on 2026-12-04, on `15da0a75` (batch 
 | Performance constraints | None set. Nothing on a path that runs after the boot's proofs changed |
 | Required tests | The host tests above, the controls, one kernel boot under load |
 | Acceptance | The rule's clauses each have a control that fails without it; our boots fail on its words; the gates pass |
+
+### 271. The issues tool reads GitHub back again before it calls a write lost (TASKS item 150; decision item 440)
+
+Built by lane C on `claude/b18-lane-c-t271` on 2026-12-05, from `main` at `136db4c2`, to the coordinating session's brief of that day. It lands in batch 18's second part. **No person has reviewed it**, and no AI reviewer other than its author has read it. No run against GitHub was made for it: the next real run is the Founder session's.
+
+**What went wrong.** The first run by hand created all 130 issues and went red on its read-back alone, which named the last two items written. `apply` had written them and the run read GitHub's list at once. A minute later the list showed both, each once. So the write was kept, and the list lagged behind it.
+
+**What changed** in `developer-tools/xtask/src/issues.rs`:
+- **Two readings.** After its last write, `--apply` waits one `PACE` (3 s) and reads GitHub's issues back. If a write is still missing, it waits one `PACE` more and reads again. Only a write that is missing from both readings fails the run, and the message now says "in 2 readings 3 s apart". `READINGS` holds the 2, and `read_back` does the readings.
+- **A run that wrote nothing** no longer reads GitHub back, and does not wait.
+- Nothing else changed. The plan, the writes, their pace and cap, the guard and the workflow are as they were.
+
+**What was shown,** on the development Mac with rustc 1.100.0, on 2026-12-05, against the tests' fake GitHub:
+- **The issues tests,** `cargo test -p xtask issues::` under the turn lock: 50 passed and none failed. Clippy found nothing.
+- **A list that lags for one reading is not called a loss** (`a_list_that_lags_for_one_reading_is_not_called_a_loss`). The fake leaves the two newest issues out of the first reading after the writes. The run reads again, finds them and passes, and the next run plans nothing.
+- **A list that lags for both readings fails the run** (`a_list_that_lags_for_every_reading_fails_the_run`), naming the two items, as the run on GitHub did. The next run, with the list caught up, writes nothing twice.
+- **A write that GitHub drops fails the run** after both readings, each after a pause of `PACE` (`a_write_github_did_not_keep_fails_the_run`, which had one reading before).
+- **The pace:** a run that writes 150 times pauses 149 times between its writes and once before it reads back, all of `PACE`.
+
+**Planted faults,** each written into `issues.rs` at `d4745064`, run once with the issues tests under the turn lock, and taken out again from the commit. Each was caught by every test named here:
+- **P1, an item left out of what is written:** `apply` counts its last change as written and never sends it. Ten tests failed, each with the run's own refusal "GitHub did not keep what was written for TASKS items …", among them `a_list_that_lags_for_one_reading_is_not_called_a_loss` and `a_second_run_plans_nothing`. The second reading does not hide a real loss.
+- **P2, one reading, as before this item:** `a_list_that_lags_for_one_reading_is_not_called_a_loss`, with `a_list_that_lags_for_every_reading_fails_the_run` and `a_write_github_did_not_keep_fails_the_run`.
+- **P3, no pause before a reading:** `a_list_that_lags_for_one_reading_is_not_called_a_loss`, `the_writes_are_paced_and_capped_and_the_next_run_finishes` and `a_write_github_did_not_keep_fails_the_run`.
+
+**Limits.**
+- **A list that lags for longer than both readings still fails the run,** about 6 s and the time of two readings. How long GitHub's list lags is not known: it was not measured, and on 2026-12-05 it was under a minute. A red run of that kind costs a run and nothing more, since the next run finds the issues and writes none of them twice, as the second test shows.
+- **The fake lags in one way only:** the two newest issues are missing from a listing. A list that shows an issue and then loses it again is not modelled.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 271 |
+| Objective | A list that lags behind a write is not called a lost write, and a lost write still fails the run |
+| Source ownership | `developer-tools/xtask/src/issues.rs` and its tests |
+| Architecture contract | TASKS item 150 and its rulings (Q1 to Q7); decision item 440 |
+| Relevant specifications | GitHub's REST documentation as TASKS item 150 read it on 2026-11-29. None new |
+| Security invariants | No new permission, token or write. The workflow file is unchanged, and the guard is too |
+| Performance constraints | At most 6 s more for a run that wrote something; none for one that wrote nothing |
+| Required tests | The issues tests and the planted faults above, and the whole `check` at the tip |
+| Acceptance | A list that lags for one reading passes; a list that lags for every reading fails and names the items; a write left out fails; the gates pass |
