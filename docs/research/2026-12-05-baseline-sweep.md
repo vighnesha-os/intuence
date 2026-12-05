@@ -35,7 +35,7 @@
 | W19 | QEMU | 11.1.3 (`.github/ci/install-qemu.sh`); the Windows job takes 11.1.0 | `https://download.qemu.org/` | The newest tarballs and their dates (`Last-Modified`) |
 | W20 | OVMF (the firmware QEMU carries) | what QEMU 11.1.3 bundles | QEMU's `roms/edk2` at each release tag, through GitLab's interface; `github.com/tianocore/edk2` releases | The submodule's commit at the tag, placed against EDK II's stable tags |
 | W21 | Intel SDM and the ISE reference | SDM -093 | `https://cdrdv2.intel.com/v1/dl/getContent/<id>` for 671436, 671110, 671447, 671098 and 671368 | A `HEAD` request only: the file name carries the order number and the revision |
-| W22 | AMD APM | as cited in the records | `POST https://docs.amd.com/api/khub/clustered-search` | Each volume's `Revision` and `Release_Date` (24592, 24593, 24594, 26568, 26569, 40332) |
+| W22 | AMD APM | as cited in the records | `POST https://docs.amd.com/api/khub/clustered-search` | Each volume's `Revision` and `Release_Date` (24592, 24593, 24594, 26568, 26569, 40332), and the IOMMU specification's (48882; its record's `isLatest` field says whether a revision is the newest) |
 | W23 | AMD product security | — | `https://www.amd.com/en/resources/product-security.html` | The bulletin table, read in the desktop app's browser (the site refuses a plain reader); bulletins that name Zen 5 or the kernel's concerns are read |
 | W24 | Intel product security | — | `https://www.intel.com/content/www/us/en/security-center/default.html` | As W23. Not read on 2026-12-05 |
 | W25 | Processor errata | — | Intel's specification updates per family; AMD's revision guides (docs.amd.com, as W22) | Revision and date of each document for a family in the declared scope. Not read on 2026-12-05 |
@@ -73,10 +73,20 @@ NIST: no final publication on the list changed. Their pages carry planning notes
 
 - **UEFI 2.11 and ACPI 6.6 (W1, W2).** The official page refused both readers (§1). The copies the project has, which the owner downloaded in person and which stay out of the repository, are UEFI 2.11 (title page 2024-11-21) and ACPI 6.6 (2025-05-13): the copies we have, not confirmed as the newest today. From now on a sweep checks a local copy first and asks the Founder for anything not here. Searches found no announcement of a UEFI 2.12 or an ACPI 6.7. The UEFI Forum published a white paper on post-quantum updates on 2026-04-29 that describes changes still to be finalized; it was seen as a search result only. The baseline is therefore unconfirmed today, not contradicted.
 - **PCI Express (W3).** pcisig.com refused the reader. The press reports PCIe 8.0 at draft 0.5 for members since May 2026, with a final release aimed at 2028. No newer final revision than 7.0 was found.
-- **TCG PC Client specifications, Intel's advisories, processor errata (W11, W24, W25).** Not read in this first sweep.
+- **TCG PC Client specifications, Intel's advisories, processor errata (W11, W24, W25).** Not read in this first sweep. One listing only: a docs hub search for §2.4 also returned AMD's revision guides for family 1Ah models 00h–0Fh (58251) and 10h–1Fh (58730), both at revision 1.30 of 2025-09-30. Their content was not read.
+- **The owner's word on the local copies (2026-12-05, through the Founder).** The owner says the copies of UEFI 2.11, ACPI 6.6, NVMe Base 2.4, NVM Command Set 1.3 and NVMe over PCIe Transport 1.4 in the specifications folder are the latest. That is the owner's statement, not a reading of the publishers' pages. A later sweep may confirm each on its publisher's own list page, reading the page only.
+
+### 2.4 Where the local copy of AMD's IOMMU specification came from
+
+Read on 2026-12-05 at about 07:10 UTC, for the Founder.
+
+- **The copy.** `48882_3.11_IOMMU_PUB.pdf` in the specifications folder is 7,705,637 bytes, SHA-256 `f7c375a15db5ed63de760356867211063d164a2ed59f2d38613daec95894ce22`. Its source is a Linux repository, per the owner: it is a vendor document that a Linux site hosts, not Linux source.
+- **AMD's own record.** AMD's docs hub (W22) lists the document as `48882pub`, revision 3.11 English, released 2026-04-08, file name `48882_3.11_IOMMU_PUB.pdf`, content size 7,705,637 bytes. Its `isLatest` field is true, so 3.11 is AMD's newest revision today.
+- **AMD's file, by headers only.** A `HEAD` request to the record's content address fetched no body. AMD's server answered 200 with an `ETag` equal to the copy's SHA-256 above, and `Last-Modified` of 2026-04-08 22:03:53 GMT. No agreement was shown or accepted.
+- **What that shows.** The local copy matches AMD's own file in size, name and date. AMD's server gives, as its tag for the file, the same SHA-256 as the copy. That is a match through AMD's own headers, not a hash the project computed over a file it took from AMD. A server's `ETag` is its own choice of tag; that this one is a SHA-256 is an inference from its form and from its equality with the copy's hash.
 
 ## 3. What stays open
 
 - Whether F7 asks anything of the kernel beyond ADR-0017's current measures: a research request, if Architects or the R&D lead want it answered.
 - Whether the pinned QEMU moves to 11.1.4 or, once released, 11.2 (F3, F4): Architects' call; the sweep reports only.
-- W1 and W2 at their official page: the owner could look in their own browser, if the Founder wants it confirmed.
+- W1 and W2 at their official page: the owner's word of 2026-12-05 (§2.3) replaces the request for new downloads. A later sweep may still read the publishers' list pages.
