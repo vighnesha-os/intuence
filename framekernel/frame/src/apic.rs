@@ -255,8 +255,8 @@ pub const fn rate(ticks: u64, nanos: u64) -> Option<u64> {
     }
 }
 
-/// The largest share of a PIT calibration window that its start, its end and the reading
-/// of the count-down may each be uncertain by: 1/500 (20 µs of a 10 ms window).
+/// The largest share of a calibration window that its start, its end and the reading of the
+/// count-down may each be uncertain by: 1/500 (20 µs of a 10 ms window, 100 µs of a 50 ms one).
 const CALIBRATION_MAX_SKEW_SHARE: u64 = 500;
 
 /// Readings of the counter being calibrated around one PIT one-shot, enough to tell
@@ -290,6 +290,16 @@ impl CalibrationWindow {
         end.saturating_sub(start)
     }
 
+    /// The widths of the window's three brackets, in counter ticks: its start, its end and its
+    /// reading of the APIC's count are each known to within these.
+    pub const fn widths(&self) -> [u64; 3] {
+        [
+            self.after_start.saturating_sub(self.before_start),
+            self.after_end.saturating_sub(self.before_end),
+            self.after_read.saturating_sub(self.after_end),
+        ]
+    }
+
     /// How much the window's start, end and APIC reading could together be off by, in
     /// counter ticks: the measure of how disturbed the window was.
     pub const fn skew(&self) -> u64 {
@@ -308,6 +318,222 @@ impl CalibrationWindow {
             && self.after_start.saturating_sub(self.before_start) <= limit
             && self.after_end.saturating_sub(self.before_end) <= limit
             && self.after_read.saturating_sub(self.after_end) <= limit
+    }
+}
+
+/// How long a calibration window is (TASKS item 267).
+///
+/// A short one is enough wherever an access to the reference costs a few microseconds. Where each
+/// access leaves a virtual machine and costs 14 µs or more, no short window can be clean: its end
+/// alone holds two accesses, against the 20 µs allowed. A long one allows five times as much for the
+/// same share of its length, so the rate it gives is known as closely as a short clean one's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowLength {
+    /// 10 ms.
+    Short,
+    /// 50 ms: close to the longest one-shot the PIT's 16 bits hold (54.9 ms).
+    Long,
+}
+
+/// A short window, in microseconds. A window's cost is counted in these.
+const SHORT_WINDOW_MICROS: u64 = 10_000;
+/// The short windows measured before each long one, while none is clean.
+const SHORT_WINDOWS_PER_LONG: u32 = 8;
+/// What a search may cost before it takes the least disturbed window, in short windows: 10.24 s.
+///
+/// A window is spoiled by a stall near its start or its end, so the budget is spent only while
+/// windows are spoiled: on a real machine the first is clean. Under QEMU's software processor the
+/// machines of 65 and 67 processors spoil about 98 % of their short windows (TASKS item 66,
+/// 2026-11-19: in 7 of 14 idle boots none of 32 was clean, and the least disturbed one was up to
+/// 2.9 % off, which the RTC second then refuted). The budget holds 632 short windows and 78 long
+/// ones. If a long one is no likelier to be clean there, all of them are spoiled about once in
+/// 10^6 boots.
+const CALIBRATION_BUDGET: u32 = 1024;
+
+impl WindowLength {
+    /// What a window of this length costs, in short windows.
+    const fn cost(self) -> u32 {
+        match self {
+            Self::Short => 1,
+            Self::Long => 5,
+        }
+    }
+
+    /// How long the window is, in microseconds.
+    pub const fn micros(self) -> u64 {
+        SHORT_WINDOW_MICROS * self.cost() as u64
+    }
+}
+
+/// The windows a search has measured, by length, and so which comes next: eight short ones, then a
+/// long one, and so on until the next one no longer fits [`CALIBRATION_BUDGET`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Schedule {
+    short: u32,
+    long: u32,
+}
+
+impl Schedule {
+    /// The next window's length, or `None` if the budget has no room for it.
+    const fn next(&self) -> Option<WindowLength> {
+        let length = if self.short < (self.long + 1) * SHORT_WINDOWS_PER_LONG {
+            WindowLength::Short
+        } else {
+            WindowLength::Long
+        };
+        let used = self.short * WindowLength::Short.cost() + self.long * WindowLength::Long.cost();
+        if used + length.cost() > CALIBRATION_BUDGET {
+            None
+        } else {
+            Some(length)
+        }
+    }
+
+    /// Counts a window of `length`.
+    const fn count(&mut self, length: WindowLength) {
+        match length {
+            WindowLength::Short => self.short += 1,
+            WindowLength::Long => self.long += 1,
+        }
+    }
+}
+
+/// One calibration window as it was measured.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Measured {
+    pub window: CalibrationWindow,
+    /// The APIC timer's ticks from its start to its reading.
+    pub apic_ticks: u64,
+    /// The window's length by the reference, in nanoseconds.
+    pub nanos: u64,
+    /// Whether the reference was seen before the window's end. If it was not, the window says
+    /// nothing: a stall as long as the window, or a bus with nothing on it that reads 0xFF.
+    pub seen: bool,
+}
+
+/// What a calibration found, and how closely it was seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Calibration {
+    /// The APIC timer's rate and the TSC's, in Hz.
+    pub apic_hz: u64,
+    pub tsc_hz: u64,
+    /// The windows that were measured and not clean.
+    pub disturbed: u32,
+    /// The window the rates come from, and its length.
+    length: WindowLength,
+    taken: CalibrationWindow,
+    /// The least width of each bracket over all the windows ([`CalibrationWindow::widths`]): what
+    /// an undisturbed start, end and reading cost on this host.
+    least: [u64; 3],
+    /// All the windows measured, and the TSC ticks from the first one's start to the last one's end.
+    measured: Schedule,
+    elapsed: u64,
+}
+
+/// Whether `a` is less disturbed than `b`, each for its length: a rate is off by a window's skew as a
+/// share of the window, so a long one may be five times as wide as a short one.
+fn less_disturbed(
+    a: (WindowLength, &CalibrationWindow),
+    b: (WindowLength, &CalibrationWindow),
+) -> bool {
+    u128::from(a.1.skew()) * u128::from(b.0.cost())
+        < u128::from(b.1.skew()) * u128::from(a.0.cost())
+}
+
+/// Measures windows with `measure` until one is clean ([`CalibrationWindow::clean`]) or the budget
+/// is spent ([`CALIBRATION_BUDGET`]), in the fixed order of [`Schedule`]. If none was clean, it takes
+/// the least disturbed for its length; the RTC second then decides whether that is good enough.
+///
+/// `None` if `measure` gave up on its reference, if it never saw the reference at all, or if the
+/// readings give no rate.
+pub fn calibrate(mut measure: impl FnMut(WindowLength) -> Option<Measured>) -> Option<Calibration> {
+    let mut measured = Schedule::default();
+    let mut disturbed = 0;
+    let mut least = [u64::MAX; 3];
+    let mut first_start = None;
+    let mut last_end = 0;
+    let mut best: Option<(WindowLength, Measured)> = None;
+    while let Some(length) = measured.next() {
+        let this = measure(length)?;
+        measured.count(length);
+        first_start.get_or_insert(this.window.before_start);
+        last_end = this.window.after_read;
+        if !this.seen {
+            continue;
+        }
+        for (least, width) in least.iter_mut().zip(this.window.widths()) {
+            *least = width.min(*least);
+        }
+        if this.window.clean() {
+            best = Some((length, this));
+            break;
+        }
+        disturbed += 1;
+        if best.is_none_or(|kept| less_disturbed((length, &this.window), (kept.0, &kept.1.window)))
+        {
+            best = Some((length, this));
+        }
+    }
+    let (length, taken) = best?;
+    Some(Calibration {
+        apic_hz: rate(taken.apic_ticks, taken.nanos)?,
+        tsc_hz: rate(taken.window.ticks(), taken.nanos)?,
+        disturbed,
+        length,
+        taken: taken.window,
+        least,
+        measured,
+        elapsed: last_end.saturating_sub(first_start?),
+    })
+}
+
+impl Calibration {
+    /// The line for the record (TASKS item 267), on every boot: the window the rates come from, how
+    /// closely its start, its end and its reading were seen, and what a clean one allows; the least
+    /// of each over all the windows, which is what an access costs on this host; and the windows of
+    /// each length with the time they took. It judges nothing. Every figure is capped, so that the
+    /// line stays under the console's 160 bytes. It names no failure and holds no address.
+    #[must_use]
+    pub const fn line(&self) -> CalibrationLine<'_> {
+        CalibrationLine(self)
+    }
+}
+
+/// [`Calibration::line`]'s line.
+#[derive(Debug)]
+pub struct CalibrationLine<'a>(&'a Calibration);
+
+/// The largest width printed in full, in microseconds: just under 1 ms.
+const LINE_MAX_WIDTH_US: u64 = 999;
+/// The longest search printed in full, in milliseconds: just under 100 s.
+const LINE_MAX_MS: u64 = 99_999;
+
+impl core::fmt::Display for CalibrationLine<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let c = self.0;
+        // Rounded up: a bracket is known to within what is printed.
+        let per = |ticks: u64, unit: u64| {
+            (u128::from(ticks) * u128::from(unit)).div_ceil(u128::from(c.tsc_hz.max(1)))
+        };
+        let capped =
+            |ticks, unit, cap| Capped(u64::try_from(per(ticks, unit)).unwrap_or(u64::MAX), cap);
+        let micros = |ticks| capped(ticks, 1_000_000, LINE_MAX_WIDTH_US);
+        let kind = if c.taken.clean() {
+            "clean"
+        } else {
+            "disturbed"
+        };
+        let [start, end, reading] = c.taken.widths().map(micros);
+        let [least_start, least_end, least_reading] = c.least.map(micros);
+        write!(
+            f,
+            "origin-kernel: calibration: {kind} {} ms window: start {start} us, end {end}, reading {reading} (limit {}); least {least_start}, {least_end}, {least_reading}; {} short, {} long in {} ms",
+            c.length.micros() / 1000,
+            c.length.micros() / CALIBRATION_MAX_SKEW_SHARE,
+            c.measured.short,
+            c.measured.long,
+            capped(c.elapsed, 1000, LINE_MAX_MS)
+        )
     }
 }
 
@@ -2636,6 +2862,425 @@ mod tests {
         assert_eq!(w.ticks(), 0);
         assert_eq!(w.skew(), 0);
         assert!(!w.clean());
+    }
+
+    /// `close_window`'s readings as one measured window, the rates 1 GHz and 62.5 MHz.
+    fn close_measured() -> Measured {
+        Measured {
+            window: close_window(),
+            apic_ticks: 625_000,
+            nanos: 10_000_000,
+            seen: true,
+        }
+    }
+
+    /// A window of `length` whose three brackets are each `width` wide, on a 1 GHz counter.
+    fn measured(length: WindowLength, width: u64) -> Measured {
+        let nanos = length.micros() * 1000;
+        let (before_start, middle) = (1_000_000, width / 2);
+        let before_end = before_start + nanos;
+        Measured {
+            window: CalibrationWindow {
+                before_start,
+                after_start: before_start + width,
+                before_end,
+                after_end: before_end + width,
+                after_read: before_end + 2 * width,
+            },
+            apic_ticks: (nanos + middle) / 16,
+            nanos,
+            seen: true,
+        }
+    }
+
+    /// The order of the windows: eight short ones, then a long one, until the budget has no room for
+    /// the next; a reference that is never seen costs the same windows and gives nothing.
+    #[test]
+    fn the_windows_come_in_a_fixed_order() {
+        use WindowLength::{Long, Short};
+        assert_eq!((Short.micros(), Long.micros()), (10_000, 50_000));
+        assert!(pit_count(Long.micros()).is_some(), "a one-shot holds it");
+        let mut lengths = Vec::new();
+        let found = calibrate(|length| {
+            lengths.push(length);
+            Some(Measured {
+                seen: false,
+                ..close_measured()
+            })
+        });
+        assert_eq!(found, None, "nothing was seen");
+        for (i, length) in lengths.iter().enumerate() {
+            assert_eq!(*length == Long, i % 9 == 8, "window {i}");
+        }
+        let long = lengths.iter().filter(|l| **l == Long).count();
+        assert_eq!((lengths.len() - long, long), (632, 78));
+        let micros: u64 = lengths.iter().map(|l| l.micros()).sum();
+        assert_eq!(micros, 10_220_000, "within 10.24 s");
+    }
+
+    #[test]
+    fn a_search_ends_at_its_first_clean_window() {
+        // At once, as on a real machine.
+        let mut calls = 0;
+        let found = calibrate(|length| {
+            calls += 1;
+            assert_eq!(length, WindowLength::Short);
+            Some(close_measured())
+        })
+        .unwrap();
+        assert_eq!((calls, found.disturbed), (1, 0));
+        assert_eq!(found.tsc_hz, 1_000_100_000);
+        assert_eq!(found.apic_hz, 62_500_000);
+        // After two spoiled ones, the rates are the clean one's, however late it comes.
+        let mut windows = [30_000, 25_000, 5_000].into_iter();
+        let found = calibrate(|length| Some(measured(length, windows.next().unwrap()))).unwrap();
+        assert_eq!(found.disturbed, 2);
+        assert_eq!(found.taken, measured(WindowLength::Short, 5_000).window);
+        // A window that saw nothing is neither clean nor counted as disturbed, whatever its readings.
+        let mut windows = [false, true].into_iter();
+        let found = calibrate(|_| {
+            Some(Measured {
+                seen: windows.next().unwrap(),
+                ..close_measured()
+            })
+        })
+        .unwrap();
+        assert_eq!((found.disturbed, found.measured.short), (0, 2));
+    }
+
+    #[test]
+    fn a_reference_that_stops_ends_the_search() {
+        let mut windows = [Some(measured(WindowLength::Short, 30_000)), None].into_iter();
+        assert_eq!(calibrate(|_| windows.next().unwrap()), None);
+    }
+
+    /// With no clean window, the one that is the least disturbed for its length is taken: a long one
+    /// may be five times as wide.
+    #[test]
+    fn the_least_disturbed_window_is_taken_for_its_length() {
+        let search = |short: u64, long: u64, best: (usize, u64)| {
+            let mut n = 0;
+            calibrate(|length| {
+                n += 1;
+                let width = match length {
+                    _ if n == best.0 => best.1,
+                    WindowLength::Short => short,
+                    WindowLength::Long => long,
+                };
+                Some(measured(length, width))
+            })
+            .unwrap()
+        };
+        // 60 us in 10 ms against 200 us in 50 ms: the long one, though it is wider.
+        let found = search(60_000, 200_000, (0, 0));
+        assert_eq!(found.length, WindowLength::Long);
+        assert_eq!(found.disturbed, 632 + 78);
+        assert!(!found.taken.clean());
+        assert_eq!(found.least, [60_000; 3]);
+        // 30 us against 200 us: the short one, and the first of them.
+        let found = search(30_000, 200_000, (0, 0));
+        assert_eq!(found.length, WindowLength::Short);
+        // One that is better than all others is found wherever it stands (number 18 is a long one).
+        let found = search(30_000, 200_000, (18, 110_000));
+        assert_eq!(found.length, WindowLength::Long);
+        assert_eq!(found.taken.widths(), [110_000; 3]);
+        let found = search(60_000, 200_000, (700, 21_000));
+        assert_eq!(found.length, WindowLength::Short);
+        assert_eq!(found.taken.widths(), [21_000; 3]);
+    }
+
+    #[test]
+    fn the_calibration_line_says_what_was_seen() {
+        let found = calibrate(|_| Some(close_measured())).unwrap();
+        assert_eq!(
+            found.line().to_string(),
+            "origin-kernel: calibration: clean 10 ms window: start 2 us, end 2, reading 1 (limit 20); least 2, 2, 1; 1 short, 0 long in 11 ms"
+        );
+        // What a KVM guest inside another virtual machine is expected to say.
+        let found = calibrate(|length| Some(measured(length, 43_000))).unwrap();
+        assert_eq!(
+            (found.measured.short, found.measured.long, found.disturbed),
+            (8, 1, 8)
+        );
+        assert!(
+            found.line().to_string().starts_with(
+                "origin-kernel: calibration: clean 50 ms window: start 43 us, end 43, reading 43 (limit 100); least 43, 43, 43; 8 short, 1 long in "
+            ),
+            "{}",
+            found.line()
+        );
+        // The widest line of a search that found none, every figure over its cap.
+        let found = Calibration {
+            apic_hz: u64::MAX,
+            tsc_hz: 1,
+            disturbed: u32::MAX,
+            length: WindowLength::Long,
+            taken: CalibrationWindow {
+                before_start: 0,
+                after_start: u64::MAX,
+                before_end: 0,
+                after_end: u64::MAX / 2,
+                after_read: u64::MAX,
+            },
+            least: [u64::MAX; 3],
+            measured: Schedule {
+                short: 632,
+                long: 78,
+            },
+            elapsed: u64::MAX,
+        };
+        let line = found.line().to_string();
+        assert!(
+            line.contains(
+                "disturbed 50 ms window: start 999+ us, end 999+, reading 999+ (limit 100)"
+            ),
+            "{line}"
+        );
+        assert!(line.len() < 160, "{}: {line}", line.len());
+    }
+
+    /// A host for [`calibrate`]: its accesses' costs in nanoseconds, and the stalls that spoil them.
+    struct Host {
+        /// A port access, and an access to one of the timer's registers.
+        port: u64,
+        register: u64,
+        /// The accesses that a stall spoils, in every thousand, and its length from and to.
+        stalls: usize,
+        stall: (u64, u64),
+        tsc_hz: u64,
+        apic_hz: u64,
+        now: u64,
+        rng: crate::testing::Rng,
+    }
+
+    impl Host {
+        /// Makes an access that takes `cost`, a quarter more or less, or longer if a stall spoils it.
+        /// Returns the instant it took effect: at its start, at its end or between them.
+        fn access(&mut self, cost: u64) -> u64 {
+            let mut cost = cost * 3 / 4 + self.rng.below(cost as usize / 2 + 1) as u64;
+            if self.rng.below(1000) < self.stalls {
+                let (from, to) = self.stall;
+                cost += from + self.rng.below((to - from) as usize) as u64;
+            }
+            let effect = match self.rng.below(4) {
+                0 => 0,
+                1 => cost,
+                _ => self.rng.below(cost as usize + 1) as u64,
+            };
+            self.now += cost;
+            self.now - cost + effect
+        }
+
+        fn tsc(&self) -> u64 {
+            ticks_at(self.tsc_hz, self.now)
+        }
+
+        /// One window, as `timer.rs` measures it against the PIT.
+        fn measure(&mut self, length: WindowLength) -> Measured {
+            let nanos = pit_nanos(pit_count(length.micros()).unwrap());
+            let before_start = self.tsc();
+            // The count starts at its last byte or at the gate: QEMU and real hardware differ.
+            let starts = [self.access(self.port), self.access(self.port)];
+            let end = starts[self.rng.below(2)] + nanos;
+            let apic_start = self.access(self.register);
+            let after_start = self.tsc();
+            let (mut before_end, mut seen) = (after_start, false);
+            // Only the polls near the end say anything, so the others are left out, up to one that reads
+            // low. Where stalls are frequent, one that began long before the end counts too.
+            let lead = if self.stalls > 10 { self.stall.1 } else { 0 };
+            let near = end.saturating_sub(4 * self.port + lead);
+            if near > self.now {
+                self.now = near + self.rng.below(self.port as usize) as u64;
+                (before_end, seen) = (self.tsc(), true);
+                self.now += self.port;
+            }
+            loop {
+                let before = self.tsc();
+                if self.access(self.port) >= end {
+                    break;
+                }
+                (before_end, seen) = (before, true);
+            }
+            let after_end = self.tsc();
+            let read = self.access(self.register);
+            let after_read = self.tsc();
+            // The timer is stopped, and the next window's count is programmed.
+            self.now += 2 * self.register + 5 * self.port;
+            Measured {
+                window: CalibrationWindow {
+                    before_start,
+                    after_start,
+                    before_end,
+                    after_end,
+                    after_read,
+                },
+                apic_ticks: ticks_at(self.apic_hz, read) - ticks_at(self.apic_hz, apic_start),
+                nanos,
+                seen,
+            }
+        }
+    }
+
+    /// The ticks of a counter at `hz` after `nanos` nanoseconds.
+    fn ticks_at(hz: u64, nanos: u64) -> u64 {
+        (u128::from(hz) * u128::from(nanos) / 1_000_000_000) as u64
+    }
+
+    /// QEMU's software processor with few processors, whose figures the other hosts start from.
+    fn software() -> Host {
+        Host {
+            port: 600,
+            register: 300,
+            stalls: 3,
+            stall: (20_000, 3_000_000),
+            tsc_hz: 1_000_000_000,
+            apic_hz: 62_500_000,
+            now: 0,
+            rng: crate::testing::Rng::new(1),
+        }
+    }
+
+    /// Many boots' calibrations on one host (TASKS item 267). Each must end with a clean window, and
+    /// with both rates as close as a clean window says, whichever length it has.
+    fn boots(seed: u64, mut host: Host) -> Vec<Calibration> {
+        let boot = |boot: usize| {
+            host.rng = crate::testing::Rng::new(seed.wrapping_add(boot as u64 * 0x9E37_79B9));
+            host.now = 1_000_000;
+            let found = calibrate(|length| Some(host.measure(length))).unwrap();
+            assert!(found.taken.clean(), "boot {boot}: {found:?}");
+            // In parts per million of the true rate. The APIC timer's count is the coarser one: two
+            // ticks of it in 10 ms are 130 ppm on the real machine, and 3 on the others.
+            let ppm = |measured: u64, real: u64| {
+                (i128::from(measured) - i128::from(real)) * 1_000_000 / i128::from(real)
+            };
+            let tick = 200_000_000 / i128::from(host.apic_hz) + 1;
+            // Each end is the middle of its bracket: half of two brackets.
+            let tsc = ppm(found.tsc_hz, host.tsc_hz);
+            assert!(
+                (-2_010..=2_010).contains(&tsc),
+                "boot {boot}: TSC {tsc} ppm"
+            );
+            // The timer starts after the reference, by a bracket at most, and is read after the
+            // reference's end, by two at most.
+            let apic = ppm(found.apic_hz, host.apic_hz);
+            assert!(
+                (-2_010 - tick..=4_020 + tick).contains(&apic),
+                "boot {boot}: APIC timer {apic} ppm"
+            );
+            let windows = found.measured.short + found.measured.long;
+            assert_eq!(windows, found.disturbed + 1, "boot {boot}");
+            found
+        };
+        (0..crate::testing::cases(2_000)).map(boot).collect()
+    }
+
+    /// The windows of each length that `found` took in all.
+    fn windows(found: &[Calibration]) -> [usize; 2] {
+        found.iter().fold([0; 2], |[short, long], c| {
+            [
+                short + c.measured.short as usize,
+                long + c.measured.long as usize,
+            ]
+        })
+    }
+
+    /// A real machine, where an access to the PIT takes about a microsecond and a system-management
+    /// interrupt comes now and then, and QEMU's software processor: the first window is clean in
+    /// nearly every boot, and a long one is never needed.
+    #[test]
+    fn a_quick_host_takes_its_first_clean_short_window() {
+        let real = Host {
+            port: 1_000,
+            register: 50,
+            stalls: 1,
+            stall: (50_000, 300_000),
+            tsc_hz: 4_700_000_000,
+            // A 25 MHz crystal, divided by 16.
+            apic_hz: 1_562_500,
+            ..software()
+        };
+        for (seed, host) in [(0x267_0001, real), (0x267_0002, software())] {
+            let found = boots(seed, host);
+            let [short, long] = windows(&found);
+            assert!(short < found.len() * 105 / 100, "{short}");
+            assert_eq!(long, 0);
+        }
+    }
+
+    /// QEMU's software processor with 65 processors on a small host. One access in fifty waits for
+    /// over 100 µs, so most of the time is spent waiting, and a window's end is nearly always in such
+    /// a wait. About one window in fifty is clean, as TASKS item 66 found, and a long one is no likelier
+    /// than a short one. The budget is for this host: every boot must find a clean window.
+    #[test]
+    fn a_crowded_host_finds_a_clean_window_within_the_budget() {
+        let crowded = Host {
+            stalls: 20,
+            stall: (110_000, 3_000_000),
+            ..software()
+        };
+        let found = boots(0x267_0003, crowded);
+        let long = found
+            .iter()
+            .filter(|c| c.length == WindowLength::Long)
+            .count();
+        for (clean, n) in [found.len() - long, long].into_iter().zip(windows(&found)) {
+            let share = clean * 1000 / n;
+            assert!((10..=30).contains(&share), "{share} in 1000 of {n} clean");
+        }
+    }
+
+    /// KVM inside another virtual machine, as on GitHub's computers: an access to the PIT takes about
+    /// 14 µs, or about 22 µs on Granite Rapids, and reading the timer's count 7 or 9. No short window
+    /// can be clean, since its end holds two accesses, and the first long one nearly always is. The
+    /// line's least widths are those accesses.
+    #[test]
+    fn a_host_with_slow_accesses_takes_its_first_long_window() {
+        for (seed, port, register, tsc_hz) in [
+            (0x267_0004, 14_000, 7_200, 2_445_000_000),
+            (0x267_0005, 22_000, 9_200, 2_700_000_000),
+        ] {
+            let found = boots(
+                seed,
+                Host {
+                    port,
+                    register,
+                    tsc_hz,
+                    ..software()
+                },
+            );
+            for c in &found {
+                assert_eq!(c.length, WindowLength::Long);
+                assert_eq!(c.measured.short, c.measured.long * 8);
+                // In nanoseconds, two accesses and one, each a quarter more or less.
+                let [_, end, reading] = c.least.map(|ticks| ticks * 1_000_000 / (tsc_hz / 1000));
+                assert!((port * 3 / 2 - 1..=port * 5 / 2).contains(&end), "{c:?}");
+                assert!(
+                    (register * 3 / 4 - 1..=register * 5 / 4).contains(&reading),
+                    "{c:?}"
+                );
+            }
+            let first = found.iter().filter(|c| c.measured.long == 1).count();
+            assert!(first >= found.len() * 97 / 100, "{first}");
+        }
+    }
+
+    /// Where not even a long window can be clean, the search spends its budget, and the window it takes
+    /// is the least disturbed for its length.
+    #[test]
+    fn a_host_too_slow_for_any_window_spends_the_budget() {
+        let mut host = Host {
+            port: 60_000,
+            register: 20_000,
+            ..software()
+        };
+        for boot in 0..crate::testing::cases(20) {
+            host.rng = crate::testing::Rng::new(0x267_0006 + boot as u64);
+            let found = calibrate(|length| Some(host.measure(length))).unwrap();
+            assert_eq!((found.measured.short, found.measured.long), (632, 78));
+            assert_eq!(found.disturbed, 632 + 78);
+            assert!(!found.taken.clean());
+            assert_eq!(found.length, WindowLength::Long, "boot {boot}");
+        }
     }
 
     /// Any readings at all: nothing overflows or panics, and a clean window is a window

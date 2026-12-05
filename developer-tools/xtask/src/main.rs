@@ -2755,6 +2755,10 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             "origin-kernel: page protection: SMAP: supervisor read of a user page at 0x7fffffffe000 faulted (#PF error 0x1)".into(),
             "origin-kernel: x2APIC enabled: APIC ID 0, ".into(),
             "origin-kernel: APIC timer calibrated against the PIT: ".into(),
+            // The window taken, how closely it was seen and what the search cost (TASKS item 267). It
+            // judges nothing: the RTC second does.
+            "origin-kernel: calibration: ".into(),
+            " ms window: start ".into(),
             "origin-kernel: APIC timer: 50 interrupts at 100 Hz in ".into(),
             // The wait for Transactions Pending, once the TSC is calibrated: none is pending.
             "origin-kernel: PCIe: bus mastering: 1 of 7 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ".into(),
