@@ -343,11 +343,11 @@ const SHORT_WINDOWS_PER_LONG: u32 = 8;
 ///
 /// A window is spoiled by a stall near its start or its end, so the budget is spent only while
 /// windows are spoiled: on a real machine the first is clean. Under QEMU's software processor the
-/// machines of 65 and 67 processors spoil about 98 % of their short windows (TASKS item 66,
-/// 2026-11-19: in 7 of 14 idle boots none of 32 was clean, and the least disturbed one was up to
-/// 2.9 % off, which the RTC second then refuted). The budget holds 632 short windows and 78 long
-/// ones. If a long one is no likelier to be clean there, all of them are spoiled about once in
-/// 10^6 boots.
+/// machines of 65 and 67 processors spoil 93 to 98 % of their short windows (TASKS items 66 and 267).
+/// With a budget of 32, none was clean in 7 of 14 boots, and the least disturbed one was up to 2.9 %
+/// off, which the RTC second then refuted. This one holds 632 short windows and 78 long ones. With 2 %
+/// of each clean, all of them are spoiled about once in 10^6 boots; a long one was twice as likely to
+/// be clean as a short one there (2026-12-05).
 const CALIBRATION_BUDGET: u32 = 1024;
 
 impl WindowLength {
@@ -3210,7 +3210,8 @@ mod tests {
     /// QEMU's software processor with 65 processors on a small host. One access in fifty waits for
     /// over 100 µs, so most of the time is spent waiting, and a window's end is nearly always in such
     /// a wait. About one window in fifty is clean, as TASKS item 66 found, and a long one is no likelier
-    /// than a short one. The budget is for this host: every boot must find a clean window.
+    /// than a short one, which is worse than what was measured (TASKS item 267). The budget is for this
+    /// host: every boot must find a clean window.
     #[test]
     fn a_crowded_host_finds_a_clean_window_within_the_budget() {
         let crowded = Host {
