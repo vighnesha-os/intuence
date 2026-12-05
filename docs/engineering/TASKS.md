@@ -13353,6 +13353,12 @@ The boot then passes every proof but the two that say so themselves: "applicatio
   - the late boot twice more with ten busy loops on the Mac's ten processors, in 52 s each;
   - the host tests of `apstart.rs`, 20 of 20.
 - **Every one passed.** Each late boot said the same: "4 of 9 processors gave no answer at their start-up, went on later and stopped by themselves, one found no start-up slot left, and the other 4 ran to the verdict". The four slots were at `0x10000`, `0x12000`, `0x14000` and `0x16000`.
+- **The long gates, at `9e1c3d18` on 2026-12-05,** the tree clean, each in a turn of its own:
+  - `boot-test`, 19 of 19, from 05:04 to 05:06 UTC;
+  - `check`, from 05:07 to 05:26: every step passed but its last, the comparison of the two ONBF parsers. 3,624 host tests passed and 34 are ignored; Loom's 96 models passed and its 148 controls were caught. The comparison found 4,075 disagreements, 540 of them listed, as on TASKS item 244's branch alone, and this task changes nothing that it reads. On 244's branch it agreed once 241, 182, 189 and 190 were beside it, so the whole `check` is the batch branch's;
+  - `boot-alpha`, its four boots, from 07:03 to 07:06;
+  - `boot-matrix`, 254 boots, from 07:09 to 07:58, the late boot among them in 39 s;
+  - Kani: `origin-frame`'s harness `frames::proofs::free_takes_back_only_what_was_handed_out_one_word` and its 3 controls, each caught, from 07:59 to 08:02.
 
 **The controls** C250-1 to C250-14 (ADR-0013's table): 14 planted faults, at `da746550`, from 04:47 to 04:56 UTC. Without a plant the export passed the late boot and a `kernel boot`. Each plant did what it must: the eleven boots each failed, at the line it was aimed at, and the three host plants each failed the slots' tests they were aimed at. The late boot's line counts the processors that stopped by themselves and does not name them, so in C250-5 and C250-12 the one that did not stop is known only as the one the plant reached.
 
