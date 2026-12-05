@@ -1821,6 +1821,7 @@ The console sent a line to the 16550 byte by byte, polling the transmit-holding 
     - commands: COMPLETION_WAIT (store, f), INVALIDATE_DEVTAB_ENTRY, INVALIDATE_IOMMU_PAGES (one page or the whole domain), INVALIDATE_INTERRUPT_TABLE, INVALIDATE_IOMMU_ALL;
     - events: code, DeviceID, domain, address and the I, PR, RW, PE, RZ and TR flags; event names.
 - **Specifications:** AMD I/O Virtualization Technology (IOMMU) Specification, 48882 Rev 3.11 (April 2026): §2.2.2, §2.2.3, §2.2.5, §2.4, §2.5, §3.2, §3.4 and §5. Read from a mirror of AMD's PDF, since confirmed byte-identical to AMD's own copy (SHA-256 in the research ledger). The specification's agreement forbids duplicating it, so the code cites sections and copies no text.
+- **Its agreement (owner item 474, 2026-12-05):** the owner decided to keep using the specification under its terms, with stricter rules: it is read only to design Arnava's support for AMD's IOMMU; nothing of it is quoted in the repository, however short, and its facts are written in the project's own words; the file stays in the owner's folder of specifications and is never given to anyone; and no feedback is sent to AMD. The event names in `amdvi.rs` are put in the project's own words as TASKS item 273.
 - **Test evidence (2026-11-08), 14 host tests:**
   - `ivrs` (6):
     - QEMU 11.1.3's exact table for the AMD boot (192 bytes as the kernel read them): one IOMMU at 0xfed80000 described by an IVHD 10h and an IVHD 11h, eight select entries and the I/O APIC as DeviceID 0x00a0;
