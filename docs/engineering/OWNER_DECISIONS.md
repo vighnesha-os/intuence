@@ -2237,7 +2237,7 @@ The coordinating session put items 431 to 435, with a recommendation each, and y
 | # | Question | Answer |
 |---|---|---|
 | 431, answered | Is the product's chosen name the one you picked on 2026-12-01, subject to a trademark lawyer's check, with ORIGINS dropped because of vivo's registered ORIGINOS marks? The name itself stays out of this repository (item 436). | **Accept** |
-| 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer"). *The repository's address moves earlier than the files, since item 470 (2026-12-04). The attorney reviewed the name, and you confirmed it to the attorney on 2026-12-05 (item 475): the files' rename comes after the alpha's next file and its QA* |
+| 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer"). *The repository's address moves earlier than the files, since item 470 (2026-12-04). On 2026-12-05 you reviewed and confirmed an application to register ARNAVA (item 475); the attorney's answer on the name has not come yet* |
 | 433, answered | Is pull request 99, the ORIGINS run, closed unmerged, with its branch kept and its tool reused? | **Accept** |
 | 434, answered | Is `main` no longer frozen for the rename, so that batch 13 lands now, its pieces without the rename's run? | **Accept** |
 | 435, answered | Is the chosen name written in full with "OS", and alone, in title case, with capitals only where a field or path already uses them? Identifiers would be in lower case with a hyphen or an underscore, and format bytes decided in the rename's contract. | **Accept**. *Items 461 and 462 (2026-12-03) decide the formats' names, extensions and magics; the other bytes that carry the name stay with the contract* |
@@ -2770,7 +2770,7 @@ You asked the Founder session: "change repository name to arnava like it will ef
 
 | # | Question | Answer |
 |---|---|---|
-| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"**. *The attorney reviewed the name, and you confirmed it to the attorney on 2026-12-05 (item 475). The rename waits for batch 18's second part and your go on the day* |
+| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"**. *On 2026-12-05 you gave the go, "Yes, then", for once batch 18's second part has merged. The attorney's answer on the name has not come yet, and whether the rename waits for it is put to you (item 475)* |
 
 - **The address** becomes `vighnesha-os/arnava`, and not `vighnesha-os/os`. `os` says nothing about the project and is almost impossible to search for. Its one advantage, that it would survive a "no" on the name, was told to you.
 - **When:** once the attorney says that ARNAVA is fine, and before the developer alpha is announced. If the attorney says no, the name is looked at again and nothing is renamed.
@@ -2871,20 +2871,22 @@ The Chief Researcher found that AMD's IOMMU specification, 48882 Rev 3.11, begin
 - **Checked against:** `CLAUDE.md` 7.10 §3, §4, §16, §17 and §79; items 91 to 97 and 440. The check was made by the coordinating session, which read the question and your answer in the Founder session's record. No person other than you has reviewed it.
 - **Where it is written:** this sheet; the entry on the IVRS and AMD-Vi encodings in `docs/engineering/SOURCE_PROVENANCE.md`; and the list of items without rows in `docs/requirements/README.md`.
 
-### The attorney's review of the name ARNAVA (item 475): your words, 2026-12-05
+### An application to register the name ARNAVA (item 475): your words, 2026-12-05
 
-You told the Founder session in person: "Arnava, Trademark is reviewed and asked for confirmation, I confirmed to attorney."
+You told the Founder session in person: "Arnava, Trademark is reviewed and asked for confirmation, I confirmed to attorney." A few minutes later you told the CEO session: "I was told, Arnava trademark availability will be checked and will be informed now I was asked to review and confirm Arnava trademark registration and made the payment also 4,700 INR"
 
 | # | Question | Answer |
 |---|---|---|
-| 475, answered | Has the attorney answered on the name, as items 432 and 470 wait for? | **Yes.** The attorney reviewed the mark ARNAVA and asked you to confirm it, and you confirmed it to the attorney |
+| 475, answered | Where does the name ARNAVA stand? | **You reviewed and confirmed an application to register it, and paid ₹4,700.** The attorney's report on whether the name is available has not come yet |
 
-- **What it is:** the attorney's answer that items 432 and 470 waited for. Your words say nothing more about the mark, and the records say nothing more either.
-- **What follows, in this order,** as the Founder session set it on the same day (item 440):
-    1. TASKS item 263: the repository becomes `vighnesha-os/arnava`, once batch 18's second part has merged and no run of CI that is needed is running. The rename on GitHub is your account's setting. You gave the go the same day: to "Rename the repository to vighnesha-os/arnava once batch 18's second part has merged?" you answered "Yes, then".
-    2. At once after it, the pull request for the live addresses, with a fresh search on the day. It changes a workflow, so it goes to the Founder session.
-    3. The alpha's next file is then made from that `main`, so that its package and its `START-HERE.txt` carry the new address. The order after it stays: QA's whole list, the testers' page, and your word to publish.
-    4. Item 432's rename of the files and identifiers comes after that file and its QA, at the start of the usage week that begins on 2026-12-09 at 16:00 UTC, at a quiet point between batches. Origin and ORIGINS are both old names, with item 424's exceptions and item 435's spellings. Its contract and the text of `CLAUDE.md` 7.11 go to the Founder session, which checks them and then puts both to you with its recommendation, as item 432 has it. Nothing runs before you accept them. TASKS item 215's tool is pointed at the new name only after that. Nothing is renamed piecemeal before then.
+- **What your words show:** you reviewed and confirmed an application to register the mark ARNAVA, and paid ₹4,700 in person. You were told that its availability will be checked and that you will be told the result.
+- **What they do not show:** that the attorney has reported on the name's availability, or that the application has been filed. There is no application number yet. The records do not call the mark cleared, filed or registered.
+- **A reading corrected before this entry merged:** the Founder session first took your first message for the attorney's review of the name. Your second message showed otherwise, and the Founder session corrected it the same day.
+- **Money:** ₹4,700, paid by you in person on 2026-12-05, for the application. Its class is not known yet. IP India's fee for an individual filing online is ₹4,500 a class, as the Founder session read it, so it is most likely one class; that is not shown. The applicant is not named here.
+- **What it changes,** as the Founder session set it on the same day (item 440):
+    1. **The repository's address (item 470, TASKS item 263):** you gave the go: to "Rename the repository to vighnesha-os/arnava once batch 18's second part has merged?" you answered "Yes, then". The Founder session has since asked you whether the rename waits for the attorney's result on availability, or goes ahead after that merge. TASKS item 263 is held until you answer.
+    2. **The files and identifiers (item 432):** unchanged. They wait for the attorney's answer and your word, and run no earlier than the usage week that begins on 2026-12-09 at 16:00 UTC, after the alpha's next file and its QA. Origin and ORIGINS are both old names, with item 424's exceptions and item 435's spellings. The contract and the text of `CLAUDE.md` 7.11 go to the Founder session, which checks them and then puts both to you with its recommendation, as item 432 has it. Nothing runs before you accept them, and TASKS item 215's tool is pointed at the new name only after that.
+    3. **The alpha's next file no longer waits for the rename.** If the repository has not moved when the file is ready, the file is made anyway: its addresses are GitHub's, which forward after a rename. Item 470 still puts the rename before the alpha is announced.
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
-- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 435, 440, 449 and 470. The check was made by the coordinating session, which read your words in the Founder session's record. No person other than you has reviewed it.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 435, 440, 449 and 470. The check was made by the coordinating session, which read your two messages in the Founder session's and the CEO session's records, and your answer to the rename's question in the Founder session's record. No person other than you has reviewed it.
 - **Where it is written:** this sheet, with dated notes in item 432's and item 470's rows; TASKS items 215 and 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.
