@@ -257,7 +257,7 @@ In the owner's full screen the page stayed small in the middle, with the file be
 
 **One way to leave, and not two.** The texts first had a second one: the mouse at the very top of the screen until the buttons come back, and then the red one. On GitHub's Mac a program's mouse brought Terminal's buttons back in that way, and not QEMU's, so it was taken out on 2026-12-05. Command and Tab, and then Control and C, worked there twice, by a program's keys. Both runs are in TASKS item 253's seventh part. No text sends a person to the red button now, and a test holds that.
 
-The words are the HCI Architect's, and nobody has tested them with people. Nobody has pressed Command and Tab there by hand in a test. That is QA's to look at.
+The words are the HCI Architect's, and nobody has tested them with people. Nobody has pressed Command and Tab there by hand in a test. That is a person's step, as the pointer is.
 
 ### What lane B had to know or measure, and the answers
 
