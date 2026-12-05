@@ -70,6 +70,12 @@ pub struct Texts {
     pub limits: Vec<String>,
     /// How the line of the record begins that has the last page's result, in one sentence.
     pub result: String,
+    /// That sentence, whole, where every check passed and nothing is to be reported.
+    pub passed: String,
+    /// How it ends where checks failed and each of them was expected to.
+    pub expected: String,
+    /// How the line of the record begins that names the parts that did not work, if there are any.
+    pub parts: String,
     /// How the line of the record begins that says what its checks came to, and names those that failed.
     pub verdict: String,
     /// The last line of the record of a start that finished.
@@ -120,6 +126,9 @@ fn fill(template: &str, texts: &Texts) -> String {
         ("@LOG@", LOG.into()),
         ("@LOG_BEFORE@", LOG_BEFORE.into()),
         ("@RESULT@", texts.result.clone()),
+        ("@PASSED@", texts.passed.clone()),
+        ("@EXPECTED@", texts.expected.clone()),
+        ("@PARTS@", texts.parts.clone()),
         ("@VERDICT@", texts.verdict.clone()),
         ("@LAST_LINE@", texts.last_line.clone()),
         ("@LATE@", texts.late.clone()),
@@ -146,6 +155,7 @@ fn fill(template: &str, texts: &Texts) -> String {
         ("@OWN_VARIABLES@", FIRMWARE_VARIABLES.into()),
         ("@TEST_DISK@", TEST_DISK.into()),
         ("@RESULT_LENGTH@", texts.result.len().to_string()),
+        ("@PARTS_LENGTH@", texts.parts.len().to_string()),
         ("@VERDICT_LENGTH@", texts.verdict.len().to_string()),
     ];
     values
@@ -293,6 +303,9 @@ mod tests {
             version: "1.2.3, build 0".into(),
             limits: vec!["Never use it.".into(), "Do not.".into()],
             result: "The result: ".into(),
+            passed: "All passed.".into(),
+            expected: "as expected.".into(),
+            parts: "The parts: ".into(),
             verdict: "kernel: result: ".into(),
             last_line: "kernel: the end".into(),
             late: "came late".into(),
@@ -387,7 +400,7 @@ set -- "$@" \
     -device virtio-blk-pci,drive=boot,disable-legacy=on,bootindex=0 \
     -vga std \
     -device virtio-tablet-pci,disable-legacy=on \
-    -display $display$pointer \
+    -display $display$pointer$size \
     -monitor none \
     -serial file:arnava-log.txt
 "#;
@@ -482,6 +495,51 @@ set machine=^
         // none: it is an empty line.
         let depth = lines.iter().filter(|line| line.ends_with(" (")).count();
         assert_eq!(depth, 1, "one block, around the start");
+    }
+
+    /// `start.cmd` has no way to fill a screen, and says so in one sentence before it looks at anything: alone, and with
+    /// `--headless` in either order. `cargo xtask package-test` runs it on Windows.
+    #[test]
+    fn the_windows_file_refuses_a_full_screen_at_its_options() {
+        let script = text("start.cmd").replace("\r\n", "\n");
+        let options = r#"
+set "window=yes"
+if "%~1"=="" goto known
+if "%~1"=="--headless" if "%~2"=="" set "window=no" & goto known
+if "%~1"=="--full-screen" goto no_full_screen
+if "%~1"=="--headless" if "%~2"=="--full-screen" goto no_full_screen
+echo Usage: start.cmd [--headless]
+echo   --headless  without a window, for a computer you reach from another one
+goto stopped
+:no_full_screen
+echo Please start this without --full-screen, which has been tried only on a Mac.
+goto stopped
+:known
+"#;
+        assert!(script.contains(options), "{script}");
+        assert!(!script.contains("full-screen=on"));
+    }
+
+    /// The end of a start, in both files: the late timer's line is behind the question whether the result is one of the
+    /// two good ones.
+    #[test]
+    fn a_late_timer_is_told_of_behind_the_result() {
+        let windows = text("start.cmd").replace("\r\n", "\n");
+        let order = [
+            "/c:\"The parts: \" arnava-log.txt",
+            "if defined parts echo   Did not work, or was not tested: %parts:~11%\n",
+            "if not defined result goto told\nif \"%result:*as expected.=%\"==\"\" goto late\nif not \"%result:~12%\"==\"All passed.\" goto told\n:late\n",
+            "/l /c:\"came late\" arnava-log.txt >nul 2>nul && echo   Your computer ",
+            "\n:told\necho The full record is in ",
+        ];
+        let mut rest = windows.as_str();
+        for part in order {
+            rest = rest.split_once(part).unwrap_or_else(|| panic!("{part}")).1;
+        }
+        let script = text("start.sh");
+        assert!(script.contains(
+            "    case $result in\n    'All passed.' | *'as expected.')\n        ! recorded 'came late' ||\n"
+        ));
     }
 
     #[test]

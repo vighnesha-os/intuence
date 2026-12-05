@@ -6,10 +6,13 @@
 
 #![cfg(unix)]
 
+use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::Duration;
 
 use alpha_package::contents::{self, Parts};
 use alpha_package::launcher::{PROCESSOR_NEEDS, TESTED, Texts};
@@ -18,6 +21,9 @@ use alpha_package::zip::Entry;
 
 const LAST_LINE: &str = "kernel: the end";
 const RESULT: &str = "kernel: RESULT: ";
+const PASSED: &str = "all 84 checks passed.";
+const EXPECTED: &str = "as expected here.";
+const PARTS: &str = "kernel: did not work: ";
 const VERDICT: &str = "kernel: verdict: ";
 const LATE: &str = "came late (";
 
@@ -204,6 +210,118 @@ impl Tester {
     fn file(&self, name: &str) -> Vec<u8> {
         fs::read(self.folder().join(name)).unwrap_or_default()
     }
+
+    /// Everything in the package's folder, by its name there, as an earlier start left it: its records, and what its
+    /// machine wrote. Nothing of it is what a start would put there.
+    fn an_earlier_start(&self) -> BTreeMap<PathBuf, Vec<u8>> {
+        for name in [
+            "arnava-log.txt",
+            "arnava-log-before.txt",
+            "run/test-disk.img",
+            "run/firmware-variables.fd",
+            "run/qemu-said.txt",
+        ] {
+            let bytes = format!("an earlier start's {name}");
+            write(&self.folder().join(name), bytes.as_bytes(), 0o644);
+        }
+        self.everything()
+    }
+
+    fn everything(&self) -> BTreeMap<PathBuf, Vec<u8>> {
+        let mut found = BTreeMap::new();
+        let mut folders = vec![self.folder()];
+        while let Some(folder) = folders.pop() {
+            for entry in fs::read_dir(&folder).expect("a folder") {
+                let path = entry.expect("an entry").path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else {
+                    found.insert(path.clone(), fs::read(&path).expect("a file"));
+                }
+            }
+        }
+        found
+    }
+}
+
+/// A start in a terminal of its own, as a person has one: what is typed there reaches the start as input or as a
+/// signal, and what it says is what the person sees. `script` makes the terminal, which macOS and Linux have.
+struct Terminal<'a> {
+    tester: &'a Tester,
+    script: Child,
+    said: PathBuf,
+}
+
+impl<'a> Terminal<'a> {
+    fn runs(tester: &'a Tester, start: &Command) -> Self {
+        let mut script = Command::new("/usr/bin/script");
+        script.env_clear();
+        for (name, value) in start.get_envs() {
+            script.env(name, value.expect("a value"));
+        }
+        let words = std::iter::once(start.get_program()).chain(start.get_args());
+        if cfg!(target_os = "macos") {
+            script.args(["-q", "/dev/null"]).args(words);
+        } else {
+            let quoted = words.map(|word| format!("'{}'", word.to_str().expect("UTF-8")));
+            // No shell between `script` and the start, which would get Ctrl+C too.
+            let line = format!("exec {}", quoted.collect::<Vec<_>>().join(" "));
+            script.args(["-q", "-e", "-c", &line, "/dev/null"]);
+        }
+        let said = tester.root.join("terminal");
+        let script = script
+            .current_dir("/")
+            .stdin(Stdio::piped())
+            .stdout(fs::File::create(&said).expect("a file"))
+            .spawn()
+            .expect("a terminal");
+        Self {
+            tester,
+            script,
+            said,
+        }
+    }
+
+    /// One that waits for Enter, with everything said that comes before it.
+    fn waits(tester: &'a Tester, options: &[&str]) -> Self {
+        let terminal = Self::runs(tester, &tester.command(options));
+        wait_for("the question", || {
+            terminal.said().ends_with("press Control+C.\n")
+        });
+        terminal
+    }
+
+    fn said(&self) -> String {
+        let said = fs::read(&self.said).unwrap_or_default();
+        String::from_utf8_lossy(&said).replace('\r', "")
+    }
+
+    fn types(&mut self, keys: &str) {
+        let input = self.script.stdin.as_mut().expect("its input");
+        input.write_all(keys.as_bytes()).expect("its input");
+    }
+
+    /// Sends `name` to the start itself, and not to what it started.
+    fn gets(&self, name: &str) {
+        let start = self.tester.file("run/process");
+        let start = String::from_utf8(start).expect("its number");
+        assert!(signal(&format!("-{name}"), start.trim()));
+    }
+
+    /// How it ended, which must be soon.
+    fn ends(mut self) -> Ended {
+        for _ in 0..300 {
+            if let Some(status) = self.script.try_wait().expect("its end") {
+                return Ended {
+                    status: status.code(),
+                    said: self.said(),
+                };
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let _ = self.script.kill();
+        panic!("it did not end within 30 s: {}", self.said());
+    }
 }
 
 /// The two files of [`Tester::is_a_linux_pc`].
@@ -250,6 +368,9 @@ fn parts() -> Parts {
             version: "1.2.3, build 0".into(),
             limits: vec!["Never use it for $(real) data.".into()],
             result: RESULT.into(),
+            passed: PASSED.into(),
+            expected: EXPECTED.into(),
+            parts: PARTS.into(),
             verdict: VERDICT.into(),
             last_line: LAST_LINE.into(),
             late: LATE.into(),
@@ -345,8 +466,7 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
 
 #[test]
 fn a_start_with_a_window_takes_the_one_qemu_has() {
-    let mac =
-        "To make it larger: in its View menu choose Zoom To Fit, then click its green button.";
+    let mac = "To see it fill your screen, close that window and start it again, with --full-screen after start.sh.\nIts green button does not make the page larger, and hides the buttons until the mouse is at the very top.\n";
     let gtk =
         "To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together.";
     let back = [
@@ -381,6 +501,411 @@ fn a_start_with_a_window_takes_the_one_qemu_has() {
     let words = ["no window of its own", "sh start.sh --headless"];
     tester.starts(&[]).refused(&words);
     assert_eq!(tester.given(), [""; 0]);
+}
+
+/// What QEMU is given for the machine in every start, a word on a line, behind the processor's own words and before
+/// the window's.
+const MACHINE: &str = "\
+-nodefaults
+-no-user-config
+-no-reboot
+-name
+The System
+-m
+512M
+-smp
+2
+-object
+memory-backend-ram,id=onuma0,size=256M
+-object
+memory-backend-ram,id=onuma1,size=256M
+-numa
+node,nodeid=0,memdev=onuma0
+-numa
+node,nodeid=1,memdev=onuma1
+-numa
+dist,src=0,dst=1,val=21
+-drive
+if=pflash,format=raw,readonly=on,file=@ROOT@/firmware/code,, 1.fd
+-drive
+if=pflash,format=raw,file=run/firmware-variables.fd
+-device
+intel-iommu,intremap=on,eim=on
+-drive
+if=none,id=nvme0,format=raw,file=run/test-disk.img
+-device
+nvme,serial=ORIGIN0001,drive=nvme0
+-netdev
+user,id=net0,restrict=on,tftp=net
+-device
+virtio-net-pci,netdev=net0,mac=52:54:00:aa:bb:cc,disable-legacy=on,iommu_platform=on
+-drive
+if=none,id=boot,format=raw,readonly=on,file=fat:boot
+-device
+virtio-blk-pci,drive=boot,disable-legacy=on,bootindex=0
+-vga
+std
+-device
+virtio-tablet-pci,disable-legacy=on
+";
+const SOFTWARE: &str = "-machine\nq35,i8042=off\n-cpu\nmax\n";
+const KVM: &str = "-machine\nq35,i8042=off,accel=kvm,kernel-irqchip=split\n-cpu\nhost\n";
+
+/// Every start, with every word that QEMU gets. `--full-screen` adds two settings to a Mac's window and changes no
+/// other start.
+#[test]
+fn each_start_gives_qemu_these_words_and_no_other() {
+    const FILLED: &str = "cocoa,show-cursor=on,zoom-to-fit=on,full-screen=on";
+    for (options, pc, displays, processor, window) in [
+        (&[][..], false, "cocoa", SOFTWARE, "cocoa,show-cursor=on"),
+        (
+            &["--software"],
+            false,
+            "cocoa",
+            SOFTWARE,
+            "cocoa,show-cursor=on",
+        ),
+        (&["--headless"], false, "cocoa", SOFTWARE, "none"),
+        (
+            &["--headless", "--software"],
+            false,
+            "cocoa",
+            SOFTWARE,
+            "none",
+        ),
+        (&["--full-screen"], false, "cocoa", SOFTWARE, FILLED),
+        (
+            &["--full-screen", "--software"],
+            false,
+            "cocoa",
+            SOFTWARE,
+            FILLED,
+        ),
+        (
+            &["--software", "--full-screen"],
+            false,
+            "cocoa",
+            SOFTWARE,
+            FILLED,
+        ),
+        (&[], true, "gtk", KVM, "gtk"),
+        (&["--software"], true, "gtk", SOFTWARE, "gtk"),
+        (&["--headless"], true, "gtk", KVM, "none"),
+        (&[], true, "sdl", KVM, "sdl,show-cursor=on"),
+    ] {
+        let tester = Tester::new("words", "/bin/sh");
+        tester.has_qemu(&FINISHES.replace("; exec sleep 60", ""), displays);
+        if pc {
+            tester.is_a_linux_pc().lends_its_processor();
+        }
+        let ended = if options.contains(&"--full-screen") {
+            let mut terminal = Terminal::waits(&tester, options);
+            terminal.types("\n");
+            terminal.ends()
+        } else {
+            tester.starts(options)
+        };
+        assert_eq!(ended.status, Some(0), "{options:?}: {}", ended.said);
+        let machine = MACHINE.replace("@ROOT@", tester.root.to_str().expect("UTF-8"));
+        let expected = format!(
+            "{processor}{machine}-display\n{window}\n-monitor\nnone\n-serial\nfile:arnava-log.txt\n"
+        );
+        let given = fs::read_to_string(tester.root.join("given")).expect("its words");
+        assert_eq!(given, expected, "{options:?} with {displays}");
+    }
+}
+
+/// What a start that fills the screen says before it does, as the last thing in the terminal while it waits.
+const LEAVE: &str = "
+In full screen, a Mac hides the window's buttons. Two ways to leave:
+  * Press Command+Tab to come back to this window, and then Control+C.
+  * Or move the mouse to the very top of the screen, and keep it there until the buttons come back.
+    Then click the red one. If asked to quit, say yes.
+Press Enter, and it fills your screen. To stop now, press Control+C.
+";
+const NOT_STARTED: &str = "\nStopped. The System was not started.\n";
+/// What the terminal says under its first line when a start had not finished, its window closed or its full screen
+/// stopped: who left a stuck one is asked to keep its record.
+const UNFINISHED: &str = "\
+Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small
+technical lines? Then please keep arnava-log.txt, which says how far it came, and try
+again: each start is a new one.
+";
+
+/// The screen hides Terminal's window, so a person has to have read how to leave. The lines come first, then the wait
+/// for Enter, and only then what is the machine's: until then nothing of an earlier start has changed.
+#[test]
+fn a_full_screen_waits_for_enter_before_anything_is_touched() {
+    in_each_shell("full-screen", |tester| {
+        let mut before = tester.an_earlier_start();
+        tester.has_qemu(&FINISHES.replace("; exec sleep 60", ""), "none\ncocoa");
+        let mut terminal = Terminal::waits(tester, &["--full-screen"]);
+        assert!(terminal.said().ends_with(LEAVE), "{}", terminal.said());
+        std::thread::sleep(Duration::from_secs(1));
+        assert_eq!(tester.given(), [""; 0], "QEMU was started without Enter");
+        // The start's own number is there for as long as the start is.
+        let mut now = tester.everything();
+        assert!(now.remove(&tester.folder().join("run/process")).is_some());
+        assert_eq!(now, before);
+
+        terminal.types("\n");
+        let ended = terminal.ends();
+        assert_eq!(ended.status, Some(0), "{}", ended.said);
+        assert_ne!(tester.given(), [""; 0]);
+        assert!(
+            ended
+                .said
+                .contains(&format!("{ITS_RESULT}The full record is in ")),
+            "{}",
+            ended.said
+        );
+        // The record of the earlier start is kept, as in any start.
+        assert_eq!(
+            before.remove(&tester.folder().join("arnava-log.txt")),
+            Some(tester.file("arnava-log-before.txt"))
+        );
+        // Nothing that is about a window with a title and a frame, and nothing twice.
+        for words in [
+            "its own window",
+            "close that window",
+            "pointer",
+            "green button",
+        ] {
+            assert!(!ended.said.contains(words), "{words}: {}", ended.said);
+        }
+        assert_eq!(ended.said.matches("Control+C").count(), 2, "{}", ended.said);
+    });
+}
+
+/// Control+C and Control+Backslash, a word and Enter, the end of the input, with or without a word before it, a window
+/// that closes and a program that ends it. Each leaves everything as it was.
+#[test]
+fn a_full_screen_that_is_stopped_before_enter_leaves_everything_as_it_was() {
+    in_each_shell("stopped-before", |tester| {
+        let before = tester.an_earlier_start();
+        for how in [
+            "\x03",
+            "\x1c",
+            "no\n",
+            "yes\n\n",
+            "\x04",
+            "yes\x04\x04",
+            "HUP",
+            "TERM",
+        ] {
+            let mut terminal = Terminal::waits(tester, &["--full-screen"]);
+            match how {
+                "HUP" | "TERM" => terminal.gets(how),
+                keys => terminal.types(keys),
+            }
+            let ended = terminal.ends();
+            assert_eq!(ended.status, Some(130), "{how:?}: {}", ended.said);
+            assert!(ended.said.ends_with(NOT_STARTED), "{how:?}: {}", ended.said);
+            assert_eq!(tester.given(), [""; 0], "{how:?}: QEMU was started");
+            assert_eq!(tester.everything(), before, "{how:?}");
+        }
+    });
+}
+
+/// Nobody can press Enter where the input is no terminal, whatever is in it. And where the output is none, nobody sees
+/// how to leave.
+#[test]
+fn a_full_screen_without_a_terminal_is_refused() {
+    const REFUSED: &str =
+        "\nPlease start this in Terminal: --full-screen waits until you press Enter there.\n";
+    in_each_shell("no-terminal", |tester| {
+        let before = tester.an_earlier_start();
+        let enter = tester.root.join("enter");
+        write(&enter, b"\n\n", 0o644);
+        for input in [
+            Stdio::null(),
+            fs::File::open(&enter).expect("a file").into(),
+        ] {
+            let output = tester.command(&["--full-screen"]).stdin(input).output();
+            let ended = Ended::new(&output.expect("a shell"));
+            ended.refused(&[REFUSED]);
+            assert!(!ended.said.contains("Press Enter,"), "{}", ended.said);
+            assert_eq!(tester.given(), [""; 0], "QEMU was started");
+            assert_eq!(tester.everything(), before);
+        }
+        let seen = tester.root.join("seen");
+        let start = tester.command(&["--full-screen"]);
+        let mut unseen = Command::new("/bin/sh");
+        unseen
+            .args(["-c", "exec \"$@\" >\"$0\""])
+            .arg(&seen)
+            .arg(start.get_program())
+            .args(start.get_args());
+        for (name, value) in start.get_envs() {
+            unseen.env(name, value.expect("a value"));
+        }
+        let mut terminal = Terminal::runs(tester, &unseen);
+        terminal.types("\n");
+        let status = terminal.ends().status;
+        let said = fs::read_to_string(&seen).expect("what it said");
+        Ended { status, said }.refused(&[REFUSED]);
+        assert_eq!(tester.given(), [""; 0], "QEMU was started");
+        assert_eq!(tester.everything(), before);
+    });
+}
+
+/// Once the screen is filled, Control+C in the terminal does what closing the window does: the machine ends, and its
+/// result is told of if it had finished, and what to do with its record if it had not. A window that closes and a
+/// program that ends the start do the same. So does Control+Backslash, which a shell keeps from what runs behind it.
+#[test]
+fn a_full_screen_that_is_stopped_ends_the_machine_and_tells_of_its_result() {
+    let pid = |tester: &Tester| tester.root.join("pid");
+    let record = "printf 'a: first\\r\\nkernel: verdict: degraded: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: RESULT: 8 of 9 checks passed. 1 FAILED, as expected here.\\r\\n' >arnava-log.txt";
+    let end = "printf 'kernel: the end\\r\\n' >>arnava-log.txt";
+    in_each_shell("stopped-after", |tester| {
+        let number = format!("echo $$ >'{}'", pid(tester).display());
+        // It has finished; it writes the last of its record only when it is asked to end, and takes a while; it is at
+        // its first checks.
+        let finished = format!("{record}; {end}; {number}; exec sleep 60");
+        let slow = format!(
+            "{record}; ends() {{ sleep 1; {end}; exit 0; }}; trap ends TERM; {number}; while :; do sleep 0.1; done"
+        );
+        let early = format!("{record}; {number}; exec sleep 60");
+        let stopped = format!("\nStopped.\n{UNFINISHED}");
+        for (machine, result) in [(&finished, true), (&slow, true), (&early, false)] {
+            for how in ["\x03", "\x03\x03", "\x1c", "HUP", "TERM"] {
+                tester.has_qemu(machine, "cocoa");
+                let _ = fs::remove_file(pid(tester));
+                let mut terminal = Terminal::waits(tester, &["--full-screen"]);
+                terminal.types("\n");
+                wait_for("the machine's start", || {
+                    fs::read_to_string(pid(tester)).is_ok_and(|pid| pid.ends_with('\n'))
+                });
+                match how {
+                    "HUP" | "TERM" => terminal.gets(how),
+                    keys => terminal.types(keys),
+                }
+                let ended = terminal.ends();
+                let machine = fs::read_to_string(pid(tester)).expect("its number");
+                let runs = signal("-0", machine.trim());
+                if runs {
+                    signal("-KILL", machine.trim());
+                }
+                assert!(
+                    !runs,
+                    "{how:?}: the machine is still running: {}",
+                    ended.said
+                );
+                assert!(!tester.folder().join("run/process").exists());
+                let told =
+                    format!("{ITS_RESULT}The full record is in arnava-log.txt, in this folder.\n");
+                if result {
+                    assert_eq!(ended.status, Some(0), "{how:?}: {}", ended.said);
+                    assert!(ended.said.ends_with(&told), "{how:?}: {}", ended.said);
+                } else {
+                    assert_eq!(ended.status, Some(130), "{how:?}: {}", ended.said);
+                    assert!(ended.said.ends_with(&stopped), "{how:?}: {}", ended.said);
+                    assert!(
+                        !ended.said.contains("checked itself"),
+                        "{how:?}: {}",
+                        ended.said
+                    );
+                }
+            }
+        }
+    });
+}
+
+/// Who presses Control+C once more, or Control+Backslash, while the result is read from the record, still gets it. They
+/// come from a `tail` of the test's own, which the start file uses there.
+#[test]
+fn a_second_control_c_does_not_take_the_result_away() {
+    in_each_shell("twice-stopped", |tester| {
+        let pid = tester.root.join("pid");
+        let sent = tester.root.join("sent");
+        let (pid_path, sent_path) = (pid.display(), sent.display());
+        write(
+            &tester.qemu().with_file_name("tail"),
+            format!("#!/bin/sh\n[ ! -f '{pid_path}' ] || {{ for how in INT QUIT; do kill -$how \"$(cat run/process)\"; done; echo sent >>'{sent_path}'; }}\nexec /usr/bin/tail \"$@\"\n").as_bytes(),
+            0o755,
+        );
+        tester.has_qemu(&format!("echo $$ >'{pid_path}'; {FINISHES}"), "none\ncocoa");
+        let mut terminal = Terminal::waits(tester, &["--full-screen"]);
+        terminal.types("\n");
+        wait_for("the record's end", || {
+            String::from_utf8_lossy(&tester.file("arnava-log.txt")).contains(LAST_LINE)
+        });
+        terminal.types("\x03");
+        let ended = terminal.ends();
+        assert!(sent.exists(), "no second one was sent");
+        assert_eq!(ended.status, Some(0), "{}", ended.said);
+        let told = format!("{ITS_RESULT}The full record is in arnava-log.txt, in this folder.\n");
+        assert!(ended.said.ends_with(&told), "{}", ended.said);
+    });
+}
+
+/// A machine that ends by itself is told of as in any start with a window.
+#[test]
+fn a_full_screen_whose_machine_ends_by_itself_is_told_of() {
+    in_each_shell("ends-itself", |tester| {
+        for (machine, status, words) in [
+            (
+                "echo 'no such thing' >&2; exit 1",
+                1,
+                "\nQEMU stopped with an error. It said:\nno such thing\n",
+            ),
+            (
+                "echo early >arnava-log.txt",
+                0,
+                &format!("\nIt ended before The System had finished.\n{UNFINISHED}"),
+            ),
+        ] {
+            tester.has_qemu(machine, "cocoa");
+            let mut terminal = Terminal::waits(tester, &["--full-screen"]);
+            terminal.types("\n");
+            let ended = terminal.ends();
+            assert_eq!(ended.status, Some(status), "{}", ended.said);
+            ended.said_all(&[words]);
+            assert!(!ended.said.contains("Stopped"), "{}", ended.said);
+        }
+    });
+}
+
+/// Where no screen can be filled, one sentence says so and nothing is started: without a window, in a window that is not
+/// the Mac's, and in either order. It is the window that counts and not the system: a Mac can have a QEMU with another.
+#[test]
+fn a_screen_that_cannot_be_filled_is_refused_before_anything_is_started() {
+    let both =
+        "\nPlease leave one out: --full-screen fills the screen, and --headless has no window.\n";
+    let other = "\nPlease start this without --full-screen, which has been tried only in QEMU's own window on a Mac.\n";
+    let none = "\nThis QEMU has no window of its own. ";
+    in_each_shell("not-filled", |tester| {
+        let before = tester.an_earlier_start();
+        for (options, displays, words) in [
+            (&["--full-screen", "--headless"][..], "cocoa", both),
+            (&["--headless", "--full-screen"], "cocoa", both),
+            (&["--headless", "--software", "--full-screen"], "gtk", both),
+            (&["--full-screen"], "gtk", other),
+            (&["--full-screen"], "sdl", other),
+            (&["--full-screen", "--software"], "none\ngtk\nsdl", other),
+            (&["--full-screen"], "none", none),
+        ] {
+            tester.has_qemu(FINISHES, displays);
+            let ended = tester.starts(options);
+            ended.refused(&[words]);
+            assert!(!ended.said.contains("Usage:"), "{}", ended.said);
+            assert!(!ended.said.contains("Press Enter"), "{}", ended.said);
+            // The options are looked at first: no other check has said anything.
+            assert_eq!(
+                words == both,
+                ended.said.starts_with(both),
+                "{}",
+                ended.said
+            );
+            assert_eq!(tester.given(), [""; 0], "{options:?}: QEMU was started");
+            assert_eq!(tester.everything(), before, "{options:?}");
+        }
+        // And before the package itself: a damaged one is not spoken of.
+        write(&tester.folder().join("LICENSE-MIT"), b"other", 0o644);
+        let ended = tester.starts(&["--headless", "--full-screen"]);
+        assert!(ended.said.starts_with(both), "{}", ended.said);
+        assert!(!ended.said.contains("damaged"), "{}", ended.said);
+    });
 }
 
 #[test]
@@ -548,11 +1073,96 @@ fn the_result_is_the_last_pages_own_sentence() {
     });
 }
 
-/// A start that finished, whose record has the kernel's words for a late timer, ends with one line
+/// What a start says of a timer that came late.
+const SAYS: &str =
+    "  Your computer was probably busy or slow, so some checks took longer. That is no fault.\n";
+
+/// The parts that did not work have a line under the checks that failed, and a late timer is called no fault only under
+/// the two results that say that nothing is wrong: never under one that asks for a report, never under one that is cut
+/// or mixed with another line, and never where the record has none.
+#[test]
+fn a_late_timer_is_no_excuse_for_what_is_to_be_reported() {
+    in_each_shell("parts", |tester| {
+        let one = "degraded: 83 of 84 proofs passed; failed: speculation controls";
+        let expected = "83 of 84 checks passed. 1 FAILED, as expected here.";
+        let report = "83 of 84 checks passed. 1 FAILED. Please report it.";
+        let failed = "  FAILED: speculation controls\n";
+        for (verdict, result, parts, says) in [
+            (one, expected, "", format!("  {expected}\n{failed}{SAYS}")),
+            (one, report, "", format!("  {report}\n{failed}")),
+            (
+                one,
+                report,
+                "disk, picture",
+                format!("  {report}\n{failed}  Did not work, or was not tested: disk, picture\n"),
+            ),
+            (
+                "84 of 84 proofs passed",
+                "all 84 checks passed.",
+                "",
+                format!("  all 84 checks passed.\n{SAYS}"),
+            ),
+            (
+                "84 of 84 proofs passed",
+                "all 84 checks passed, but a part was not tested. Please report it.",
+                "network",
+                "  all 84 checks passed, but a part was not tested. Please report it.\n  Did not work, or was not tested: network\n".into(),
+            ),
+            (
+                one,
+                "",
+                "",
+                "  degraded: 83 of 84 checks passed; failed: speculation controls\n".into(),
+            ),
+            ("84 of 84 proofs passed", "", "", "  84 of 84 checks passed\n".into()),
+            (
+                one,
+                "83 of 84 checks passed. 1 FAILED, as exp",
+                "",
+                format!("  83 of 84 checks passed. 1 FAILED, as exp\n{failed}"),
+            ),
+            (
+                one,
+                "83 of 84 checks passed.",
+                "",
+                format!("  83 of 84 checks passed.\n{failed}"),
+            ),
+            (
+                one,
+                "83 of 84 checks passed. 1 FAILED, as expected here. Processor 1 started",
+                "",
+                format!("  83 of 84 checks passed. 1 FAILED, as expected here. Processor 1 started\n{failed}"),
+            ),
+            (
+                "84 of 84 proofs passed",
+                "all 84 checks passed. all 84 checks passed.",
+                "",
+                "  all 84 checks passed. all 84 checks passed.\n".into(),
+            ),
+        ] {
+            let mut record = format!("kernel: 50 came late (1 s)\\r\\n{VERDICT}{verdict}\\r\\n");
+            for (begins, rest) in [(RESULT, result), (PARTS, parts)] {
+                if !rest.is_empty() {
+                    record += &format!("{begins}{rest}\\r\\n");
+                }
+            }
+            let finishes = format!("printf '{record}{LAST_LINE}\\r\\n' >arnava-log.txt");
+            tester.has_qemu(&finishes, "gtk");
+            for options in [&[][..], &["--headless"]] {
+                let ended = tester.starts(options);
+                assert_eq!(ended.status, Some(0), "{}", ended.said);
+                ended.said_all(&[&format!(
+                    " finished. Its result:\n{says}The full record is in "
+                )]);
+            }
+        }
+    });
+}
+
+/// A start that finished as expected, whose record has the kernel's words for a late timer, ends with one line
 /// about it, after the result. No other start does.
 #[test]
 fn a_busy_or_slow_computer_is_told_of() {
-    const SAYS: &str = "  Your computer was probably busy or slow, so some checks took longer. That is no fault.\n";
     in_each_shell("late", |tester| {
         let at_once = FINISHES.replace("; exec sleep 60", "");
         for (runs, line, says) in [
@@ -779,18 +1389,26 @@ fn a_signal_right_after_the_machine_s_start_leaves_nothing_running() {
                 "echo $$ >'{}'; kill -TERM $PPID; exec sleep 60",
                 pid.display()
             ),
-            "none",
+            "none\ncocoa",
         );
         tester.script_says("    machine=$!\n", "    machine=$!\n    sleep 1\n");
-        let ended = tester.starts(&["--headless"]);
-        let machine = fs::read_to_string(&pid).expect("its number");
-        let runs = signal("-0", machine.trim());
-        if runs {
-            signal("-KILL", machine.trim());
+        for filled in [false, true] {
+            let ended = if filled {
+                let mut terminal = Terminal::waits(tester, &["--full-screen"]);
+                terminal.types("\n");
+                terminal.ends()
+            } else {
+                tester.starts(&["--headless"])
+            };
+            let machine = fs::read_to_string(&pid).expect("its number");
+            let runs = signal("-0", machine.trim());
+            if runs {
+                signal("-KILL", machine.trim());
+            }
+            assert!(!runs, "{}: {}", tester.shell, ended.said);
+            assert_eq!(ended.status, Some(130), "{}", ended.said);
+            ended.said_all(&["\nStopped.\n"]);
         }
-        assert!(!runs, "{}: {}", tester.shell, ended.said);
-        assert_eq!(ended.status, Some(130), "{}", ended.said);
-        ended.said_all(&["Stopped."]);
     });
 }
 

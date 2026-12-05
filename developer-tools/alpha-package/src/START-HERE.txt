@@ -40,23 +40,33 @@ How to start it
      Command Prompt, drag the file into its window, click in that window and
      press Enter. Change no setting of Windows for it.
   3. A window opens. Its first page says what happens next, and how to leave.
-     To make it larger on a Mac, choose Zoom To Fit in its View menu, and then
-     click its green button. On Linux and Windows, press Ctrl, Alt and the plus
-     key together in it, or the minus key to make it smaller. With the QEMUs
-     named above it is about 1280 by 825 pixels inside, so a screen of 1366 by
-     768 needs it smaller.
+     To see it fill a Mac's screen, close the window and start it again as in
+     2, but type a space and --full-screen before you press Enter. In full
+     screen, a Mac hides the window's buttons. To leave, press Command and Tab
+     to come back to Terminal, and then Control and C. Or move the mouse to the
+     very top of the screen, and keep it there until the buttons come back.
+     Then click the red one, and say yes if you are asked whether to quit.
+     The window's green button does not make the page larger, and it hides the
+     buttons in the same way.
+     On Linux and Windows, press Ctrl, Alt and the plus key together in the
+     window to make it larger, or the minus key to make it smaller. With the
+     QEMUs named above it is about 1280 by 825 pixels inside, so a screen of
+     1366 by 768 needs it smaller.
      The other window, with the start file's own lines, must stay open: the
      result comes there too.
      A start takes half a minute to a minute on the Mac it was measured on, an
      Apple M1 Max, and longer on a slower computer. Each check that passed is a
      dot, and one that failed is an X. One X is normal, and on Linux, with KVM,
      there can be two. The first page says where, and the last page says which
-     and why. If the last page asks you to report a failure, please do.
+     and why. If the last page says "Please report it", please do.
 
-  sh start.sh --headless   without a window. It ends when it has finished.
-  sh start.sh --software   on Linux: with QEMU's software processor even where
-                           your computer's own could be used, through KVM.
-  start.cmd --headless     on Windows, without a window.
+  sh start.sh --full-screen  on a Mac, over the whole screen. It first says how
+                             to leave.
+  sh start.sh --headless     without a window. It ends when it has finished.
+  sh start.sh --software     on Linux: with QEMU's software processor even
+                             where your computer's own could be used, through
+                             KVM.
+  start.cmd --headless       on Windows, without a window.
   Without a window, the result in the terminal says whether a failure is
   expected, in the last page's own words.
 
@@ -79,8 +89,9 @@ How to remove it
 If something goes wrong
   Before its last page, it is stuck if no new dot has come for 2 minutes, or if
   small technical lines have filled the window in place of the page. It then
-  stays like that. Close the window (or press Ctrl+C, if you started it without
-  one) and start again: the next start is a new try.
+  stays like that. Close the window, or leave the full screen as in 3, or press
+  Ctrl+C if you started it without a window. Then start again: the next start is
+  a new try.
   Please keep @LOG@ of the start that failed, and copy it to another
   folder first, because later starts replace it. It says how far the start came,
   the date and time, and which processor the machine was given: with KVM, that

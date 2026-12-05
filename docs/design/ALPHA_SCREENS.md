@@ -10,9 +10,9 @@ TASKS item 259, part 1, for item 255. 2026-12-03, by an AI session, against batc
 
 | Case | When | What the pages say |
 |---|---|---|
-| **(a) QEMU's software processor** | The hypervisor's own CPUID leaf names it. The processor offers none of the controls, on every processor of the machine. "speculation controls" is the only check that failed, and every check ran | One X is expected |
-| **(b) KVM** | That leaf names KVM. Only these failed, and every check ran: "remapped I/O APIC", by the two steps that KVM always fails and no other; and "speculation controls", where something is not offered, and everything that the kernel sets there read back as set. It does not set every control that a processor offers (ADR-0017) | One X is expected, or two |
-| **(c) Anything else** | No hypervisor, another one, one more failure, a check that did not run, a control that the kernel set and that did not read back, or a picture that failed | The word "expected" stands nowhere on the last page, and the person is asked to report it |
+| **(a) QEMU's software processor** | The hypervisor's own CPUID leaf names it. The processor offers none of the controls, on every processor of the machine. "speculation controls" is the only check that failed, every check ran, and every part of the package's machine was there and worked (below) | One X is expected |
+| **(b) KVM** | That leaf names KVM. Only these failed, and every check ran: "remapped I/O APIC", by the two steps that KVM always fails and no other; and "speculation controls", where something is not offered, everything that the kernel sets there read back as set, and all processors are alike in it. It does not set every control that a processor offers (ADR-0017). If "remapped I/O APIC" failed alone, nothing is asked of those controls, since their own check passed. Every part of the package's machine was there and worked (below) | One X is expected, or two |
+| **(c) Anything else** | No hypervisor, another one, one more failure, a check that did not run, a control that the kernel set and that did not read back, two processors that differ in a failed "speculation controls", or a part of the package's machine that failed, was not found, was only read or was not tested | The word "expected" stands nowhere on the last page, and the person is asked to report it |
 
 The leaf chooses words and nothing else. The verdict, the counts and the record stay as they are, and a machine that names itself wrongly gets a wrong sentence and no better result.
 
@@ -138,6 +138,7 @@ The page is the same but for these rows, here with "speculation controls" as the
 - **Checks that did not run:** `RESULT: 70 of 84 checks passed. 2 FAILED, 12 did not run. Please report it.`
 - **All passed, in every case:** `RESULT: all 84 checks passed.` There is no failure, no row about "degraded" and no request to report.
 - **The picture failed.** It comes after the checks and is not one of them, and it fails nowhere without a fault. So no failure is expected beside it. If every check passed, the row is `RESULT: all 84 checks passed, but the picture FAILED. Please report it.`, and the one about the record is `START-HERE.txt says how to report it.` *(The building session's words, after the review. The Founder session has not read them.)*
+- **A part that was not tested.** A check passes on a machine that has nothing for it to test, and the picture needs a screen. The package's machine always has every part, so there it is a fault, and nothing is expected beside it. The parts are the disk, the network and the picture, which have rows of their own, and seven that have none: device protection (the IOMMU), a second processor, device interrupts, disk interrupts, the firmware's tables, the loader's random value, and the full record itself. TASKS item 253's sixth part lists every check that passes untested, and why each is one of these or not. With a failed check the result is as above, with "Please report it." If every check passed: `RESULT: all 84 checks passed, but a part was not tested. Please report it.`, and the same row about the record. The part's own row says which and why, as below. The seven have their names in the record and in the terminal alone, as the result asks for the report. *(The coordinating session's words, after QA's second and third readings on 2026-12-04. The seven names are the building session's.)*
 
 ## What the kernel fills in. Every other word is fixed
 
@@ -176,6 +177,8 @@ By the AI sessions that built the pages. The words are the ones above: the kerne
 - **A check that draws on the screen** (question 2): the console's checks draw into the hidden log. After a program had the display, the page is drawn whole again with the next check that ends.
 - **The last page comes after the picture,** and waits for the screen if a processor is late in giving it back.
 - **The last page's result is in the record too,** in the same sentence from the same function, on a line of its own before the record's last one: `origin-kernel: alpha: RESULT: 83 of 84 checks passed. 1 FAILED, as expected here.` The start files print it in the terminal at the end, with the names of the checks that failed under it, and judge nothing themselves. So a person whose window is closed, or who started without one, reads the same as on the page. The verdict in the record comes before the picture, and cannot say that the picture failed.
+- **The parts that did not work are in the record too,** on a line of their own under the result's, only if there is one: `origin-kernel: alpha: did not work, or was not tested: disk, second processor`. First come the rows Disk, Network and Picture that do not begin with "Worked", as `disk`, `network` and `picture`. After them come those without a row: `device protection`, `second processor`, `device interrupts`, `disk interrupts`, `firmware tables`, `random value from the loader` and `full record`. The start files print it under the failed checks: `Did not work, or was not tested: disk, second processor`.
+- **A late timer in the terminal.** `Your computer was probably busy or slow, so some checks took longer. That is no fault.` stands under the two results that say that nothing is wrong, and under no other: `all 84 checks passed.`, whole, and one that ends with `as expected here.` A result that asks for a report has nothing beside it that calms, and neither has one that is cut or mixed with another line.
 - **Picture, not tested:** "Not tested. It has no screen that this picture can be drawn on."
 - **When it cannot go on:** the whole log takes the page's place, at today's size, once the reason is on the serial port. One case leaves page 1: a report that fails in its turn on a processor that has no number yet.
 - **What the log says of drawing** (the times and sections of the console's checks) is of memory in this version, and not of a screen.
@@ -219,16 +222,42 @@ I looked for another mark for "not offered by this processor", and recommend non
 
 The accepted words had a row on both pages, `Mouse pointer gone? Press Control+Option+G (Mac) or Ctrl+Alt+G (PC).`, to go if the package's machine never takes the pointer. The Founder session ruled when that is shown: the pointer is free and visible on all three systems. It went on 2026-12-04, and nothing else changed.
 
-**What was seen,** in QEMU's own windows on GitHub's runners, with the firmware alone in them (run 47323334485). On each, the same clicks and movements came from a program:
+**What was seen,** in QEMU's own windows on GitHub's runners, with the firmware alone in them (runs 47323334485, 47325823565 and 47327712674). On each, the same clicks and movements came from a program:
 
 | System and window | The machine as it was | With the tablet that the package's machine has now |
 |---|---|---|
 | macOS 26, QEMU 11.1.3's own window | The second click took the pointer: it was hidden and stayed where it was. Control, Option and G gave it back | It left the window freely. It was hidden inside, and `show-cursor=on`, which the start file now gives, showed it there too |
 | Ubuntu, QEMU 8.2.2, GTK's window | The first click took it and hid it. Ctrl, Alt and G gave it back | Free and visible |
 | Windows Server, QEMU 11.1.0, GTK's window | The same | Free and visible |
+| Ubuntu, QEMU 8.2.2, SDL's window, which a start file takes where QEMU has no GTK | The first click took it and hid it. Ctrl, Alt and G gave it back in one run, and not in the one before | Free. Hidden inside, and visible with `show-cursor=on`, which the start files give SDL too |
 
 - **On a Mac the window's title still speaks of releasing the pointer** while it is inside, and so does SDL's, which a start file takes where QEMU has no GTK. So the start file says in its own window that the pointer can leave, whatever the title says, and names the keys for a QEMU that takes it all the same.
+- **Larger, and back.** GTK's window changes by a quarter with each Ctrl, Alt and plus or minus. On a Mac, Zoom To Fit and then the green button fill the screen, the pointer stays free and visible, and a second click on the green button leaves the full screen. The window is small then (640 by 432 on that runner's screen), and a drag at its corner sizes it. SDL's window did not change with those keys. Ctrl, Alt and F filled the screen with it, in one run at the first press and in the other only after the second, and no run showed it come back. So the start files name no way for SDL. *(Since item 473 a Mac's start file names another start in place of the View menu, below.)*
 - **No person's hand was in it.** That is the owner's step on the new file, and QA's D8.
+
+### A start that fills a Mac's screen (item 473)
+
+In the owner's full screen the page stayed small in the middle, with the file before and with this one. So a Mac has a start of its own for it, `sh start.sh --full-screen`, and no text names the View menu any more. The window stays the default.
+
+- **Before it fills the screen,** in the terminal, which it then hides. These are the last lines there while it waits for Enter, with no timer. Only an empty line is Enter:
+
+  - `In full screen, a Mac hides the window's buttons. Two ways to leave:`
+  - `  * Press Command+Tab to come back to this window, and then Control+C.`
+  - `  * Or move the mouse to the very top of the screen, and keep it there until the buttons come back.`
+  - `    Then click the red one. If asked to quit, say yes.`
+  - `Press Enter, and it fills your screen. To stop now, press Control+C.`
+
+- **Stopped before Enter:** `Stopped. Arnava OS was not started.` Every refusal ends in the same words.
+- **Control+C once the screen is filled:** the result, as after closing the window. If the system had not finished: `Stopped.`, and under it the three lines that follow a closed window, which ask whether something went wrong and for the record. `Stopped.` and `Stopped. Arnava OS was not started.` must stay different, because only the second one says that nothing was started.
+- **The normal start on a Mac,** in place of the View menu's line: `To see it fill your screen, close that window and start it again, with --full-screen after start.sh.` and `Its green button does not make the page larger, and hides the buttons until the mouse is at the very top.` Whoever presses the green button no longer sees the terminal, and has to know it before.
+- **Where no screen can be filled,** one sentence each, which says what to do:
+  - with `--headless`: `Please leave one out: --full-screen fills the screen, and --headless has no window.`
+  - in another window than the Mac's: `Please start this without --full-screen, which has been tried only in QEMU's own window on a Mac.`
+  - without a terminal: `Please start this in Terminal: --full-screen waits until you press Enter there.`
+  - on Windows: `Please start this without --full-screen, which has been tried only on a Mac.`
+- **`START-HERE.txt`** says the same in its point 3 and in its list of options.
+
+The words are the HCI Architect's, and nobody has tested them with people. The way by Command and Tab stands first, because nobody has left by the red button yet (the Founder session, 2026-12-04). Nobody has pressed Command and Tab there in a test either. Both are QA's to look at.
 
 ### What lane B had to know or measure, and the answers
 

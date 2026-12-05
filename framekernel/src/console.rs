@@ -2010,7 +2010,7 @@ fn prove_room(com1: &mut Console) -> bool {
 }
 
 /// Whether the console still sends to its UART.
-fn uart_is_on() -> bool {
+pub(crate) fn uart_is_on() -> bool {
     locked(core::hint::spin_loop, |sinks| {
         sinks.as_ref().is_some_and(|sinks| sinks.live_uarts() > 0)
     })
