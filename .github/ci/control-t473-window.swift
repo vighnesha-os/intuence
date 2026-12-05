@@ -5,6 +5,7 @@
 // disk for that moment, and is never kept, printed or uploaded. It runs on GitHub's runners alone, and never on a
 // person's Mac.
 import Cocoa
+import IOKit.hidsystem
 
 let what = CommandLine.arguments.dropFirst().first ?? ""
 let screen = NSScreen.main!
@@ -21,11 +22,27 @@ func fail(_ text: String) -> Never {
     exit(1)
 }
 
-func machine() -> NSRunningApplication? {
-    NSWorkspace.shared.runningApplications.first {
-        ($0.executableURL?.lastPathComponent ?? "").hasPrefix("qemu-system")
-    }
+/// A pause in which this program's own loop runs, if it has anything to do.
+func rest(_ seconds: Double) {
+    let end = Date(timeIntervalSinceNow: seconds)
+    RunLoop.main.run(until: end)
+    let left = end.timeIntervalSinceNow
+    if left > 0 { usleep(UInt32(left * 1_000_000)) }
 }
+
+/// The program `name` that has a window, by the system's list of windows. That list is made anew each time. The list of
+/// programs is not: the first run of this job looked while the start file still asked QEMU for its version, and then
+/// never saw the machine.
+func running(_ name: String) -> NSRunningApplication? {
+    let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+    for window in all where (window[kCGWindowOwnerName as String] as? String ?? "").hasPrefix(name) {
+        guard let number = window[kCGWindowOwnerPID as String] as? Int32, kill(number, 0) == 0 else { continue }
+        if let app = NSRunningApplication(processIdentifier: number) { return app }
+    }
+    return nil
+}
+
+func machine() -> NSRunningApplication? { running("qemu-system") }
 
 // What another program shows, as the system tells a program that helps a person use it.
 
@@ -112,6 +129,23 @@ func move(_ to: CGPoint) {
         let part = CGFloat(step) / CGFloat(steps)
         post(.mouseMoved, CGPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part))
     }
+}
+
+/// A mouse that is pushed up, as the mouse itself reports it: how far, and not where to. At the edge it goes on.
+func push(_ steps: Int) -> String {
+    var system: io_connect_t = 0
+    let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOHIDSystem"))
+    let opened = IOServiceOpen(service, mach_task_self_, UInt32(kIOHIDParamConnectType), &system)
+    var posted: kern_return_t = 0
+    for _ in 0..<steps {
+        var data = NXEventData()
+        data.mouseMove.dy = -8
+        posted = IOHIDPostEvent(system, UInt32(NX_MOUSEMOVED), IOGPoint(x: 0, y: -8), &data,
+            UInt32(kNXEventDataVersion), 0, IOOptionBits(kIOHIDSetRelativeCursorPosition))
+        usleep(15_000)
+    }
+    IOServiceClose(system)
+    return opened == 0 && posted == 0 ? "taken" : "refused (\(opened), \(posted))"
 }
 
 func click(_ at: CGPoint) {
@@ -247,7 +281,7 @@ case "settled":
         same = now == last ? same + 1 : 0
         last = now
         if same >= 15, now != "no window" { break }
-        usleep(200_000)
+        rest(0.2)
     }
     say(last)
 case "front":
@@ -261,36 +295,51 @@ case "enter":
     key(36, false)
 case "control-c":
     press(59, .maskControl, 8)
+case "full", "back":
+    // Terminal's own window in full screen, or out of it.
+    let wish: CFBoolean = what == "full" ? kCFBooleanTrue : kCFBooleanFalse
+    guard let app = running("Terminal"),
+        let window = windows(app).first(where: { what == "full" || value($0, "AXFullScreen") as? Bool == true })
+    else { fail("Terminal has no such window") }
+    let said = AXUIElementSetAttributeValue(window, "AXFullScreen" as CFString, wish)
+    rest(4)
+    say("\(said == .success ? "done" : "refused (\(said.rawValue))"): Terminal has \(seen(app) ?? "no window")")
 case "top":
-    // The mouse at the very top, held there until the red button is back.
-    guard let app = machine() else { fail("no QEMU runs") }
+    // The mouse at the very top, held there until the red button is back. For the machine it is clicked then.
+    let name = CommandLine.arguments.dropFirst(2).first ?? ""
+    guard let app = running(name) else { fail("\(name) does not run") }
     move(CGPoint(x: width / 2, y: height / 2))
-    var told = "it has no red button that can be read"
-    for look in 0..<80 {
-        move(CGPoint(x: width / 2 + CGFloat(look % 2), y: 0))
-        usleep(200_000)
-        guard let window = windows(app).first(where: { value($0, kAXCloseButtonAttribute) != nil }),
+    let taken = push(Int(height / 2 / 8) + 20)
+    say("the mouse was pushed up, which was \(taken), and is at \(Int(pointer().x)),\(Int(pointer().y))")
+    var places: [String] = []
+    for look in 0..<60 {
+        // By turns as a mouse reports it and as a program says where it is.
+        if look % 2 == 0 { _ = push(10) } else { move(CGPoint(x: width / 2 + CGFloat(look % 4), y: 0)) }
+        rest(0.2)
+        guard let window = windows(app).first(where: { value($0, "AXFullScreen") as? Bool == true }),
             let button = value(window, kAXCloseButtonAttribute), let at = frame(button as! AXUIElement)
         else { continue }
         let middle = CGPoint(x: at.midX, y: at.midY)
-        told = "its place is \(Int(middle.x)),\(Int(middle.y)), and there is \(under(middle))"
-        if look == 0 { say("at first: \(told)") }
-        guard under(middle) == kAXCloseButtonSubrole, look > 4 else { continue }
+        let place = "\(Int(middle.x)),\(Int(middle.y)) with \(under(middle)) there"
+        if places.last != place { places.append(place) }
+        guard middle.y > 0, under(middle) == kAXCloseButtonSubrole, look > 4 else { continue }
         // Along the top first, so that the buttons stay.
         move(CGPoint(x: middle.x, y: 0))
         move(middle)
-        usleep(500_000)
+        rest(0.5)
         guard under(middle) == kAXCloseButtonSubrole else { continue }
-        say("the buttons are back: \(told)")
-        click(middle)
-        say("the red button was clicked")
+        say("the buttons are back; the red one was at: \(places.joined(separator: "; "))")
+        if name.hasPrefix("qemu") {
+            click(middle)
+            say("the red button was clicked")
+        }
         exit(0)
     }
-    fail("the buttons did not come back: \(told)")
+    fail("the buttons did not come back; the red one was at: \(places.isEmpty ? "no place that can be read" : places.joined(separator: "; "))")
 case "question":
     // What the machine's program asks, in its own words, and a yes. It may ask nothing and end.
     for _ in 0..<50 {
-        guard let app = machine(), !app.isTerminated else {
+        guard let app = machine() else {
             say("it asked nothing, and ended")
             exit(0)
         }
@@ -305,7 +354,7 @@ case "question":
             say("'\(yes.0)' was clicked")
             exit(0)
         }
-        usleep(200_000)
+        rest(0.2)
     }
     let left = machine().map { windows($0).map { "\(text($0, kAXSubroleAttribute)) '\(text($0, kAXTitleAttribute))'" } } ?? []
     fail("it asked nothing that can be read, and did not end; its windows: \(left.joined(separator: ", "))")

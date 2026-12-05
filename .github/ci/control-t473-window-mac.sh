@@ -9,9 +9,9 @@
 #   3. With --full-screen: after the last page the mouse at the very top until the buttons are back, and the red one.
 #
 # What each line has to be stands in this script, beside what is looked at. "WRONG" makes the job red. "NOT SHOWN" does
-# not: a program's key or its mouse did nothing there, so that part says nothing about the start file, and the machine is
-# ended by Control and C in the start's own terminal. Each such line says what was tried. The last line has how many there
-# were of each.
+# not: a program's key or its mouse did nothing there, not between other programs either, so that part says nothing about
+# the start file, and the machine is ended by Control and C in the start's own terminal. Each such line says what was
+# tried. The last line has how many there were of each.
 #
 # It runs on GitHub's runners alone, and never on a person's Mac: it fills the screen, presses keys, moves the mouse and
 # takes one picture of the screen, which control-t473-window.swift reads and deletes at once.
@@ -44,9 +44,10 @@ within() { # seconds, and what has to become true
 }
 
 swiftc -o "$RUNNER_TEMP/window" "$GITHUB_WORKSPACE/.github/ci/control-t473-window.swift" || exit 1
-window() { "$RUNNER_TEMP/window" "$1" 2>&1; }
+window() { "$RUNNER_TEMP/window" "$@" 2>&1; }
 zip=$(ls "$GITHUB_WORKSPACE"/target/package/*.zip) || exit 1
-qemu_runs() { pgrep -f '^[^ ]*qemu-system-x86_64 ' >/dev/null; }
+# Its machine, and not the start file's questions to it before.
+qemu_runs() { pgrep -f '^[^ ]*qemu-system-x86_64 .*-nodefaults' >/dev/null; }
 qemu_gone() { ! qemu_runs; }
 
 # A start from a new folder. Its terminal is made by `script`, as in the start file's own tests, so the start's input
@@ -221,10 +222,25 @@ ended || {
 told
 shown
 
+# Whether a program's mouse at the very top brings the buttons back on this runner: in Terminal's own full screen. If it
+# does, what it does over a filled screen is the start's own matter.
+echo "--- the mouse: at the very top of Terminal's own full screen"
+mouse=no
+open -a Terminal
+within 20 in_front Terminal
+sleep 1
+echo "    into full screen, $(window full)"
+found=$(window top Terminal)
+echo "$found" | sed 's/^/    /'
+[[ $found != *'the buttons are back'* ]] || mouse=yes
+echo "    and back, $(window back)"
+[ $mouse = yes ] ||
+  not_shown "the mouse at the very top: not possible on this runner, where a program's did not bring Terminal's buttons back"
+
 echo "--- 3 of 3: sh start.sh --full-screen, and out by the red button"
 full red
 echo "    in front before the mouse moves: $(window front)"
-found=$(window top)
+found=$(window top qemu-system)
 echo "$found" | sed 's/^/    /'
 if [[ $found == *'the red button was clicked'* ]]; then
   asked=$(window question)
@@ -232,8 +248,10 @@ if [[ $found == *'the red button was clicked'* ]]; then
   expect 'after the red button' "$(tail -n 1 <<<"$asked")" "it asked nothing, and ended|'.*' was clicked"
   within 20 ended
   expect 'the red button' "$(ended && echo 'ended the start' || echo 'did not end it')" 'ended the start'
+elif [ $mouse = yes ]; then
+  expect 'the red button' "it did not come back, and Terminal's did" 'it came back'
 else
-  not_shown "the red button: a program's mouse at the very top did not bring it back, and this run cannot say whether a person's would"
+  not_shown "the red button: a program's mouse brought back neither it nor Terminal's, and this run cannot say whether a person's would"
 fi
 ended || {
   echo "    Control and C by the terminal itself"
