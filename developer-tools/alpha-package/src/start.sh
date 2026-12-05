@@ -264,7 +264,7 @@ unfinished() {
         "again: each start is a new one."
 }
 if [ $filled = yes ]; then
-    # How to leave was said before. Ctrl+C in this window is one of the ways, and does what closing the machine's does:
+    # How to leave was said before. Ctrl+C in this window is the way, and does what closing the machine's does:
     # the machine ends, and then comes its result, if it had one, or else what to do with the record. Ctrl+C reaches
     # QEMU too, or not, since a shell starts a program behind it without that signal. The same is true of Ctrl+\. So the
     # machine is asked to end here as well, and the record is whole only once it has.

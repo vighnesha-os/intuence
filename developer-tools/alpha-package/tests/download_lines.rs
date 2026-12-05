@@ -325,6 +325,17 @@ fn a_folder_is_compared_with_the_list_and_the_list_with_its_number() {
         for file in &files {
             assert!(said.contains(&format!("{}: OK", file.name)), "{said}");
         }
+        // A file added to the folder is on no list, and the line does not look at it. What it
+        // says is the same, and that says that nothing else was checked (TASKS item 269).
+        let mut more = files.clone();
+        more.push(Entry {
+            name: "READ-THIS-FIRST.txt".into(),
+            bytes: b"Something that is not the package's.\n".to_vec(),
+            executable: false,
+        });
+        let said = checks(person, &more);
+        assert!(said.trim_end().ends_with(FOLDER_RIGHT), "{said}");
+        assert!(!said.contains("READ-THIS-FIRST"), "{said}");
         let wrong = |what: &str, files: &[Entry]| {
             let said = checks(person, files);
             assert!(said.contains(FOLDER_WRONG), "{what}: {said}");
