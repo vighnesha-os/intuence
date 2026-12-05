@@ -79,6 +79,10 @@ pub enum SectionError {
     UnknownKind(u32),
     /// A known kind that §4.4 does not allow in this profile.
     KindNotAllowedInProfile(u32),
+    /// In an EXE, a kind whose bytes are not defined yet, or EXPORTS, which §4.4 does not give to
+    /// EXE: "not supported" (errata EX3). Unlike the refusals beside it, it says that the image
+    /// may be newer than this reader.
+    KindNotSupported(u32),
     /// `compression` is not 0 or 1.
     UnknownCompression(u8),
     /// A MAPPABLE, MERKLE or MANIFEST section is compressed (errata C9, C12).

@@ -121,6 +121,14 @@ impl Kind {
         }
     }
 
+    /// Whether an EXE may hold this kind today: the kinds whose bytes are defined (errata EX3).
+    const fn defined_for_exe(self) -> bool {
+        matches!(
+            self,
+            Self::Manifest | Self::Segment | Self::Relocs | Self::Merkle
+        )
+    }
+
     /// The profiles §4.4 allows this kind in, as a bit set; `None` for unknown kinds.
     const fn profiles(self) -> Option<u16> {
         Some(match self {
@@ -271,8 +279,16 @@ impl SectionEntry {
         // (errata C13, owner decision; §4.4 permits this, since skipping is only a MAY).
         match k.profiles() {
             None => return Err(SectionError::UnknownKind(kind)),
+            // Errata EX3 names EXPORTS among the kinds that are "not supported" in an EXE, though
+            // §4.4 does not give it to that profile at all.
+            Some(_) if profile == Profile::Exe && k == Kind::Exports => {
+                return Err(SectionError::KindNotSupported(kind));
+            }
             Some(allowed) if allowed & profile.bit() == 0 => {
                 return Err(SectionError::KindNotAllowedInProfile(kind));
+            }
+            Some(_) if profile == Profile::Exe && !k.defined_for_exe() => {
+                return Err(SectionError::KindNotSupported(kind));
             }
             Some(_) => {}
         }

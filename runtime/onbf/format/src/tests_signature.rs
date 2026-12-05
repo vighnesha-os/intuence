@@ -95,6 +95,22 @@ fn a_valid_block_parses_with_the_exact_statement_bytes() {
     assert_eq!(Suite::Oss1.mldsa_public_key_len(), 1952);
 }
 
+/// Errata EX2 and EX4: role 6, its context, and the suite of Origin's own keys.
+#[test]
+fn the_boot_program_role_parses_with_its_suite_and_context() {
+    let b = block(&[map(&entry(6, 2, 4627))]);
+    let parsed = SignatureBlock::parse(&b).unwrap();
+    let e = parsed.entries().next().unwrap();
+    assert_eq!((e.role, e.suite), (Role::BootProgram, Suite::Oss1R));
+    assert_eq!(e.statement.role, Role::BootProgram);
+    assert_eq!(e.role.context(), b"origin/onbf/1/origin-boot-program");
+    // No two roles share a context, so a signature made for one verifies for no other.
+    let contexts: std::collections::BTreeSet<_> = (1..=6)
+        .map(|r| Role::from_raw(r).unwrap().context())
+        .collect();
+    assert_eq!(contexts.len(), 6);
+}
+
 #[test]
 fn block_framing_is_strict() {
     let good = block(&[kernel_entry()]);
@@ -143,12 +159,20 @@ fn entry_rules_are_enforced() {
     };
     let field = |key| SignatureError::Field { entry: 0, key };
     assert_eq!(with(&|e| e[0].1 = uint(0)), field(1), "role 0");
-    assert_eq!(with(&|e| e[0].1 = uint(6)), field(1), "unknown role");
+    assert_eq!(with(&|e| e[0].1 = uint(7)), field(1), "unknown role");
     assert_eq!(with(&|e| e[1].1 = uint(3)), field(2), "unknown suite");
     assert_eq!(
         with(&|e| e[1].1 = uint(1)),
         SignatureError::RoleSuite { entry: 0 },
         "the kernel role with OSS-1"
+    );
+    assert_eq!(
+        with(&|e| {
+            e[0].1 = uint(6);
+            e[1].1 = uint(1);
+        }),
+        SignatureError::RoleSuite { entry: 0 },
+        "the boot-program role with OSS-1 (errata EX4)"
     );
     assert_eq!(
         with(&|e| e[2].1 = bytes(&[0; 31])),

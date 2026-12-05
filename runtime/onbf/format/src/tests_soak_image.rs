@@ -107,9 +107,17 @@ fn shapes() -> Vec<(Builder, ParseOptions)> {
     all.push((b, strict()));
 
     // 31 sections: the table ends exactly on a page, so there is no table padding.
-    let mut b = Builder::minimal(profile(Profile::Exe));
+    let mut b = Builder::minimal(profile(Profile::App));
     b.sections
         .extend((0..30).map(|i| Sec::plain(STRINGS, 1 + i * 3)));
+    all.push((b, strict()));
+
+    // A program: everything an EXE may hold today (errata EX3).
+    let mut b = Builder::kernel();
+    b.profile = profile(Profile::Exe);
+    b.sections.push(Sec::plain(RELOCS, 24));
+    b.sections
+        .push(Sec::segment(R | W | RELRO, 16, 4 * 4096, 4096, NO_MERKLE));
     all.push((b, strict()));
 
     for p in [1, 2, 3, 4, 5, 6, 7, 8] {
@@ -120,7 +128,7 @@ fn shapes() -> Vec<(Builder, ParseOptions)> {
 
 /// The 256-section image: built once and picked rarely, since it costs far more per case.
 fn widest_shape() -> (Builder, ParseOptions) {
-    let mut b = Builder::minimal(Profile::Exe as u16);
+    let mut b = Builder::minimal(Profile::App as u16);
     b.sections
         .extend((0..255).map(|i| Sec::plain(STRINGS, 1 + i % 9)));
     (b, strict())
@@ -329,6 +337,7 @@ fn section_error_name(e: SectionError) -> &'static str {
         S::MappableNotAllowed => "MappableNotAllowed",
         S::UnknownKind(_) => "UnknownKind",
         S::KindNotAllowedInProfile(_) => "KindNotAllowedInProfile",
+        S::KindNotSupported(_) => "KindNotSupported",
         S::UnknownCompression(_) => "UnknownCompression",
         S::CompressionNotAllowed => "CompressionNotAllowed",
         S::TooLarge => "TooLarge",
@@ -378,7 +387,7 @@ fn error_name(e: Error) -> &'static str {
 }
 
 /// Every refusal the container soak must reach.
-const IMAGE_REFUSALS: [&str; 48] = [
+const IMAGE_REFUSALS: [&str; 49] = [
     "Truncated",
     "BadMagic",
     "UnsupportedFormatMajor",
@@ -407,6 +416,7 @@ const IMAGE_REFUSALS: [&str; 48] = [
     "MappableNotAllowed",
     "UnknownKind",
     "KindNotAllowedInProfile",
+    "KindNotSupported",
     "UnknownCompression",
     "CompressionNotAllowed",
     "TooLarge",
@@ -447,6 +457,26 @@ fn assert_refusal_is_truthful(case: usize, bytes: &[u8], e: Error) {
             error: SectionError::MerkleSize { expected, found },
         } => {
             assert_ne!(expected, found, "case {case}: section {index}");
+        }
+        Error::Section {
+            index,
+            error: SectionError::KindNotSupported(kind),
+        } => {
+            assert_eq!(
+                bytes[12],
+                Profile::Exe as u8,
+                "case {case}: section {index}"
+            );
+            assert!(NOT_YET_IN_EXE.contains(&kind), "case {case}: {kind:#x}");
+        }
+        Error::Section {
+            index,
+            error: SectionError::KindNotAllowedInProfile(kind),
+        } => {
+            assert!(
+                bytes[12] != Profile::Exe as u8 || !NOT_YET_IN_EXE.contains(&kind),
+                "case {case}: section {index}: {kind:#x} is \"not supported\" in an EXE"
+            );
         }
         _ => {}
     }
@@ -503,14 +533,21 @@ fn reencode(image: &Image<'_>) -> Vec<u8> {
     out
 }
 
-/// The §4.4 table, from the specification rather than from the parser's bit sets.
+/// What errata EX3 calls "not supported" in an EXE: what §4.4 gives to it and has no bytes yet, and
+/// EXPORTS, which §4.4 does not give to it.
+const NOT_YET_IN_EXE: [u32; 7] = [
+    STRINGS, RESOURCES, IMPORTS, EXPORTS, TLS, UNWIND, DEBUG_LINK,
+];
+
+/// The §4.4 table with errata EX3, from the specification rather than from the parser's bit sets.
 fn kind_allowed_in(kind: u32, profile: Profile) -> bool {
     use Profile::*;
     match kind {
         MANIFEST | MERKLE => true,
-        STRINGS | RESOURCES => matches!(profile, Exe | App | Pkg | Drv),
-        SEGMENT | RELOCS | UNWIND | DEBUG_LINK => matches!(profile, Exe | Lib | Krn),
-        IMPORTS | TLS => matches!(profile, Exe | Lib),
+        STRINGS | RESOURCES => matches!(profile, App | Pkg | Drv),
+        SEGMENT | RELOCS => matches!(profile, Exe | Lib | Krn),
+        UNWIND | DEBUG_LINK => matches!(profile, Lib | Krn),
+        IMPORTS | TLS => profile == Lib,
         EXPORTS => matches!(profile, Lib | Krn),
         IMAGE_FS => matches!(profile, App | Drv),
         PAYLOAD => profile == Pkg,

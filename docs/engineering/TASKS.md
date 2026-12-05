@@ -13483,3 +13483,63 @@ Built by lane A on `claude/b17-lane-a-t266` on 2026-12-04, on `15da0a75` (batch 
 | Performance constraints | None set. Nothing on a path that runs after the boot's proofs changed |
 | Required tests | The host tests above, the controls, one kernel boot under load |
 | Acceptance | The rule's clauses each have a control that fails without it; our boots fail on its words; the gates pass |
+
+### 238. A1: the program profile's writer and the first parser's side (items 447, 448 and 452; ONBF errata EX2 to EX7)
+
+Built by lane C on `claude/b16-lane-c-t238` on 2026-12-03, from batch 15 (`a75a3397`) with the pull request of item 452's texts (`9de3fec3`), and merged with batch 15's final head (`28fcb97b`). The contract was ruled that day. **It lands in one batch with TASKS item 241,** the second parser's side. Until then the two parsers disagree on role 6 and on an EXE's manifest, and `cargo xtask check` on this branch alone fails in their comparison, as it must. **No person has reviewed it.**
+
+**What there is now.**
+- **The text** (`471df059`): parts 1 to 3 of the text shared with TASKS item 241, in ONBF §4.4, §6.1, §7.1, §7.2 and §7.5, its errata and the key registry.
+- **`onbf-format`** reads what an EXE holds today, and nothing more:
+  - the role `origin-boot-program` (6), in suite OSS-1R only;
+  - `ExeManifest`, keys 0 to 8, with its checks against the image, and `build_id` over every SEGMENT with the hash from the caller;
+  - refusals of their own for what the format names and does not define yet (keys 9 to 11, and the section kinds EX3 shuts out, EXPORTS with them), apart from "unknown", so that a loader can say that an image is newer than the system;
+  - `read_relocs`, which reads an EXE's RELOCS against the section table alone. It needs no memory for the image, so it has no limit by span.
+- **`onbf-verify`:** `verify_program_block`, beside `verify_krn_block`. **The role and the profile are the called function's own and are never taken from the file.** A trust store whose key for the role is of another suite is refused whole, before the block is read (EX4). **This changes the kernel's path in one case:** a store with a good kernel key and, beside it, a kernel-role key of the wrong length verified with the good one before, and is refused now. The loader's one compiled-in store is not such a store: its build holds each key's length.
+- **`onbf-pack`:** `exe`, which makes an EXE image and a table of its import slots from the linker's output, and `sign-program`.
+  - **The table is beside the image,** because an EXE has no section for imports yet (EX3). It names the `build_id` it belongs to and the fingerprint of the `origin.core` it was made against. The Loader Service's build takes it (TASKS item 247).
+  - **The executable segment is filled with zeros to a whole page.** F4 asks that its pages in the file hold nothing else, and C1 fixes where the next section starts, so the writer cannot move it. This costs at most 4,095 bytes a program. A segment that takes more memory than that is refused, by the writer and by its reader: the rest would be executable pages that no page of the file holds, which the table could never list.
+  - **What the kernel's writer and this one share** is in one module. A kernel's image did not change by a byte: `cargo xtask build` at `28fcb97b`, with the old packer, and at `9e641974`, with this one, each in a folder of its own and with the same compiler and flags, gave the same file of 2392432 bytes, SHA-256 `c9920acf3d0dbd8c5211b04e2e44aa8494f4ad5a7e3f063f5ec59198885a2e03`.
+- **The comparison's first side** renders an EXE's manifest, relocations, role and cross-checks, as VERDICT's version 2 says (`207fb32d`). The comparator's EXE inputs are TASKS item 241's. Two of the committed malicious inputs, which are not about EXE, now use another profile, since an EXE with their sections is refused for that first; and one made input is gone, an EXE with a section that EX3 shuts out. Their generators wrote all three changes, and the corpus's index.
+- **The fuzz targets** `onbf_image` and `onbf_image_built` write and read EXE images, with four new seeds each. The committed seeds did not change.
+
+**Tests.** At `9e641974`, with batch 15 merged in: `onbf-format` 69, `onbf-verify` 20, `onbf-pack` 143 in its library and 15 in its test programs, `origin-boot-uefi` 125, the first side 23, and the fuzz harness 108. All pass, and Clippy is clean.
+- **From a compiled program to the loader's check:** one test packs a program that `rustc` and the linker made, signs it, and runs `verify_program_block`'s path over it.
+- **Every refusal has an image of its own,** changed in one place, and the soaks say which refusals they reached. One of them never reached an address past the last one in its first run; it does now.
+- **The first run of the whole** (04:23 UTC) failed in five tests. Three were faults of the tests: an expected text without a line that the review's answer added, two layouts with their segments out of order, and the soak above. Two were committed inputs that their generators had to write again. No code changed for any of them.
+
+**Planted faults** (`9e641974`): 30, each in one or two places of `onbf-format`, `onbf-verify` or `onbf-pack`, each followed by the crate's own tests. **All 30 were caught.** They are: the padding left out, and left out with the writer's own check blind to it; the role and the profile taken from the file; a key taken for any role; the trust store's suite unchecked; role 6 in suite 1; each bound of the stack and of the span moved by one page, up and down; the "not supported" refusals of a key and of a section skipped; `build_id` unchecked; RELOCS into read-only memory, into the zero-filled tail, over a segment's end, and not greedy; a program signed in the kernel's role, and any image signed as a program; more executable memory than pages of the file, when packed and when read; the import slots unchecked; and the command's three refusals (one path for two files, a foreign file replaced, a number with a sign).
+
+**Review.** One independent AI reviewer read pieces 2 to 4 with the properties they must hold, and not the author's reasoning. It found nothing blocking. Its findings and the answers:
+1. **An executable segment with a zero-filled tail of a page or more was packed and accepted.** Fixed: refused by name, when an image is made and when it is read.
+2. **No test ran the two commands, or packed a program that the linker really made.** Fixed: a compiled program goes through `exe` and `sign-program` to the loader's own check.
+3. **`exe` could overwrite its own input, or a file that is not its table.** Fixed: two options that name one file are refused, however each is written, and so is an `--imports` file that is there and does not begin as this program's table does.
+4. **An EXE with EXPORTS was refused as "not allowed" where EX3 says "not supported".** Fixed in the parser. The verdict was a refusal either way.
+5. **`verify_program_block` reads the block and not the image's header.** Its documentation now says what its caller must check. The kernel's function is the same.
+6. **The trust store's check changes the kernel's path in one case.** It is said above.
+7. **The writer's last check left out `cet.shstk` and the import slots.** Fixed, with a test that reaches each of its refusals.
+8. **F4's rule is in the host tool alone.** TASKS item 245 moves it to `onbf-format`, as its contract was ruled.
+9. **Weak tests:** one compared a call with itself, one read no MERKLE section, two asked only for "an error", and two comments named the wrong erratum. Each is fixed.
+10. **`onbf-pack` took `+4096` as a number.** Fixed: digits only, for every command.
+11. **The rules of A21, A25, A27, A28 and A30 are not in `onbf-format` yet** (TASKS items 189 and 190). Both items should land before TASKS items 245 and 247, which read files from a disk. Not changed here.
+
+**No person has reviewed it.**
+
+**Limits.**
+- **Nothing loads an EXE.** The boot loader reads one with TASKS item 245, and the Loader Service starts one with TASKS item 247. Host tests and the fuzz targets are the only readers.
+- **Two readers of RELOCS on the first side:** the boot loader's `apply_relr`, which places a kernel, and `read_relocs`. The loader's was left as it is, since moving it would change the boot path.
+- **`cet.shstk` is written `true`,** as §6.1.3 has it for every native image. It says that the program can run with a shadow stack. Nothing enables one yet (ADR-0005 K8).
+- **No thread-local storage, no dependency but `origin.core`, one executable segment:** each is refused by name.
+- **The role's key is a test key only.** The loader's trust store has no key of the role until TASKS item 245.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 238 (A1 of the path to the first program) |
+| Objective | An EXE image can be written, signed, read and checked, and a wrong one is refused |
+| Source ownership | `runtime/onbf/format/`, `runtime/onbf/verify/`, `developer-tools/onbf-pack/`, `tests/onbf-nversion/first/`, `tests/fuzz/harness/` and its seeds, `boot/uefi/src/kernel.rs` (a renamed type and one message), ONBF's texts |
+| Architecture contract | ONBF §4.4, §5, §6.1, §6.1.2, §7 with errata C1, A24 and EX2 to EX7; ADR-0002 Amendment 8, F2 and F4 |
+| Specifications | The ELF gABI and the x86-64 psABI, as `onbf-pack` read them already; RFC 8949 §4.2.1 |
+| Required dependencies | TASKS item 241, in the same batch |
+| Security invariants | What a block is checked for comes from the called function; an EXE signed in the kernel's role and a KRN signed in the program's are each refused; every number in a manifest or a RELOCS section is bounded before it is used; no panic on any input |
+| Performance constraints | None on a running system: nothing reads an EXE at run time until TASKS item 245. The kernel's verification gains one comparison for each key the loader trusts, once a boot |
+| Acceptance | The tests and the planted faults above. Met at `9e641974`. The quick gates ran on this entry's commit, and `cargo xtask check` and `boot-test` run before the hand-over, which gives their results: `check` must fail in the two parsers' comparison alone, until TASKS item 241 is in the same tree |

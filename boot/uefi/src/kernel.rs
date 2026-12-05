@@ -6,7 +6,7 @@ use onbf_format::{
     Compression, Error as FormatError, Image, Integrity, Kind, KrnManifest, ManifestError,
     NO_MERKLE, ParseOptions, Profile, Section,
 };
-use onbf_verify::{KrnBlockError, TrustedKey, VerifyError, verify_krn_block};
+use onbf_verify::{BlockError, TrustedKey, VerifyError, verify_krn_block};
 use origin_crypto::{Sha256, Sha512};
 
 /// Why the loader refused a kernel image.
@@ -21,7 +21,7 @@ pub enum KernelError {
     /// The SHA-512 content digest does not match.
     ContentDigest,
     /// The signature block was refused (ADR-0002 B2 step 3).
-    Signature(KrnBlockError),
+    Signature(BlockError),
     /// The manifest section failed its SHA-256 check.
     ManifestDigest(FormatError),
     /// The manifest is invalid, or its entry point is not in executable code.
@@ -54,35 +54,39 @@ impl fmt::Display for KernelError {
             Self::NotKrn => f.write_str("not a KRN (Framekernel) image"),
             Self::ContentDigest => f.write_str("content digest (SHA-512) mismatch"),
             Self::Signature(e) => match e {
-                KrnBlockError::Malformed(e) => write!(f, "malformed signature block ({e:?})"),
-                KrnBlockError::EntryCount(n) => write!(
+                BlockError::StoreKey(at) => write!(
+                    f,
+                    "this loader's own trust store is wrong: key {at} does not fit its role's suite"
+                ),
+                BlockError::Malformed(e) => write!(f, "malformed signature block ({e:?})"),
+                BlockError::EntryCount(n) => write!(
                     f,
                     "the signature block holds {n} entries; a KRN image has exactly one"
                 ),
-                KrnBlockError::Role(role) => {
+                BlockError::Role(role) => {
                     write!(f, "the signature's role ({role:?}) is not origin-kernel")
                 }
-                KrnBlockError::ChainNotSupported => f.write_str(
+                BlockError::ChainNotSupported => f.write_str(
                     "the signature carries a certificate chain, which this loader cannot verify yet",
                 ),
-                KrnBlockError::UntrustedKey => {
+                BlockError::UntrustedKey => {
                     f.write_str("signed by a key this loader does not trust")
                 }
-                KrnBlockError::Entry(VerifyError::Digest) => f.write_str(
+                BlockError::Entry(VerifyError::Digest) => f.write_str(
                     "the signed statement does not name this image (its content digest differs)",
                 ),
-                KrnBlockError::Entry(VerifyError::Profile) => f.write_str(
+                BlockError::Entry(VerifyError::Profile) => f.write_str(
                     "the signed statement does not name this image (its profile is not KRN)",
                 ),
-                KrnBlockError::Entry(VerifyError::Ed25519(e)) => write!(
+                BlockError::Entry(VerifyError::Ed25519(e)) => write!(
                     f,
                     "the Ed25519 signature does not verify over the statement ({e:?}): the signature or the statement was altered"
                 ),
-                KrnBlockError::Entry(VerifyError::MlDsa(e)) => write!(
+                BlockError::Entry(VerifyError::MlDsa(e)) => write!(
                     f,
                     "the ML-DSA signature does not verify over the statement ({e:?}): the signature or the statement was altered"
                 ),
-                KrnBlockError::Entry(VerifyError::KeyId | VerifyError::KeyLength) => {
+                BlockError::Entry(VerifyError::KeyId | VerifyError::KeyLength) => {
                     f.write_str("a trust-store key does not fit this signature's suite")
                 }
             },

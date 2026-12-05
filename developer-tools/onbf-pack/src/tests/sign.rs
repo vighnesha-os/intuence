@@ -12,16 +12,18 @@ use std::rc::Rc;
 
 use onbf_format::signature::{Role, SignatureBlock};
 use onbf_format::{Image, ParseOptions};
-use onbf_verify::{KrnBlockError, PublicKey, TrustedKey, VerifyError, key_id, verify_krn_block};
+use onbf_verify::{
+    BlockError, PublicKey, TrustedKey, VerifyError, key_id, verify_krn_block, verify_program_block,
+};
 use origin_crypto::Sha512;
 
 use super::elf_writer::TestElf;
-use super::options;
+use super::{exe, options};
 use crate::krn;
 use crate::sign::testing::{attach_block, block_bytes, statement_bytes};
 use crate::sign::{
     HostKey, KEY_FILE_BYTES, NewKey, PublicKeys, Random, RandomError, SelfCheckError, SignError,
-    SignOptions, Signatures, Signer, new_key, new_test_key, sign_krn,
+    SignOptions, Signatures, Signer, new_key, new_test_key, sign_krn, sign_program,
 };
 
 const OPTIONS: SignOptions = SignOptions {
@@ -39,6 +41,17 @@ fn unhex(s: &str) -> Vec<u8> {
 fn reference_block() -> Vec<u8> {
     let text = include_str!("../../../../runtime/onbf/verify/tests/vectors/kernel-block.txt");
     unhex(text.lines().find_map(|l| l.strip_prefix("block ")).unwrap())
+}
+
+/// The same encoder's block for an EXE (profile 1) signed in the role `origin-boot-program` (6).
+fn reference_program_block() -> Vec<u8> {
+    let text =
+        include_str!("../../../../runtime/onbf/verify/tests/vectors/role-profile-blocks.txt");
+    unhex(
+        text.lines()
+            .find_map(|l| l.strip_prefix("block 6 1 "))
+            .unwrap(),
+    )
 }
 
 fn unsigned_image() -> Vec<u8> {
@@ -78,16 +91,28 @@ impl Signer for Stub {
 }
 
 /// The statement and block encoders produce, byte for byte, what the independent Python
-/// encoder wrote for the same fields.
+/// encoder wrote for the same fields: for a kernel, whose signed bytes no other profile's signing
+/// may change, and for a program.
 #[test]
 fn the_encoders_match_the_reference_encoder() {
-    let reference = reference_block();
-    let parsed = SignatureBlock::parse(&reference).unwrap();
+    matches_the_reference(Role::Kernel, &reference_block());
+    matches_the_reference(Role::BootProgram, &reference_program_block());
+}
+
+fn matches_the_reference(role: Role, reference: &[u8]) {
+    let parsed = SignatureBlock::parse(reference).unwrap();
     let entry = parsed.entries().next().unwrap();
+    assert_eq!(entry.role, role);
     let digest: [u8; 64] = entry.statement.content_digest.try_into().unwrap();
     let time = entry.statement.claimed_signing_time;
     assert_eq!(
-        statement_bytes(&digest, entry.statement.id, entry.statement.version, time),
+        statement_bytes(
+            role,
+            &digest,
+            entry.statement.id,
+            entry.statement.version,
+            time
+        ),
         entry.statement.bytes,
     );
     let id: [u8; 32] = entry.key_id.try_into().unwrap();
@@ -97,6 +122,7 @@ fn the_encoders_match_the_reference_encoder() {
     };
     assert_eq!(
         block_bytes(
+            role,
             &id,
             &digest,
             entry.statement.id,
@@ -145,7 +171,7 @@ fn attaching_a_block_gives_a_canonical_signed_image() {
 fn the_self_check_refuses_a_signature_that_does_not_verify() {
     let result = sign_krn(&unsigned_image(), &Stub::new(64, 4627), &OPTIONS);
     match result {
-        Err(SignError::SelfCheck(SelfCheckError::Block(KrnBlockError::Entry(
+        Err(SignError::SelfCheck(SelfCheckError::Block(BlockError::Entry(
             VerifyError::Ed25519(_),
         )))) => {}
         other => panic!("{other:?}"),
@@ -204,8 +230,12 @@ impl Drop for TempDir {
 }
 
 fn store(keys: &PublicKeys) -> [TrustedKey<'_>; 1] {
+    store_for(Role::Kernel, keys)
+}
+
+fn store_for(role: Role, keys: &PublicKeys) -> [TrustedKey<'_>; 1] {
     [TrustedKey {
-        role: Role::Kernel,
+        role,
         key: PublicKey {
             ed25519: &keys.ed25519,
             mldsa: &keys.mldsa87,
@@ -303,9 +333,112 @@ fn host_key_signatures_verify_end_to_end() {
     let parsed = Image::parse(&other_signed, ParseOptions::default()).unwrap();
     assert_eq!(
         verify_krn_block(parsed.signature_block().unwrap(), &store, &digest),
-        Err(KrnBlockError::UntrustedKey)
+        Err(BlockError::UntrustedKey)
     );
     assert_ne!(other.public.ed25519, keys.ed25519);
+}
+
+/// A program is signed in its own role and profile, and no other function takes it for a kernel,
+/// nor a kernel for a program, whatever the trust store says of the key.
+#[test]
+fn a_program_is_signed_in_its_own_role() {
+    let (_, signer) = fresh(3);
+    let keys = signer.public_keys().clone();
+    let id = keys.key_id();
+    let program = exe::unsigned();
+    let kernel = unsigned_image();
+    let signed = sign_program(&program, &signer, "origin-first", &OPTIONS).unwrap();
+    exe::check_signed(&signed);
+    assert_eq!(
+        signed[48..112],
+        program[48..112],
+        "the digest is the image's"
+    );
+
+    let parsed = Image::parse(&signed, ParseOptions::default()).unwrap();
+    let block = parsed.signature_block().unwrap();
+    let digest = parsed.header().content_digest;
+    let program_store = store_for(Role::BootProgram, &keys);
+    let kernel_store = store_for(Role::Kernel, &keys);
+    assert_eq!(verify_program_block(block, &program_store, &digest), Ok(id));
+    // The statement says what `sign_program` promises.
+    let blocks = SignatureBlock::parse(block).unwrap();
+    let entry = blocks.entries().next().unwrap();
+    assert_eq!(entry.statement.id, "origin-first");
+    assert_eq!(entry.statement.version, origin_version::VERSION);
+    assert_eq!(
+        entry.statement.claimed_signing_time,
+        OPTIONS.claimed_signing_time
+    );
+    // The same key, trusted for either role: the kernel's check refuses the program's block, and
+    // the program's check the kernel's.
+    let as_kernel = sign_krn(&kernel, &signer, &OPTIONS).unwrap();
+    let parsed = Image::parse(&as_kernel, ParseOptions::default()).unwrap();
+    let kernel_block = parsed.signature_block().unwrap();
+    let kernel_digest = parsed.header().content_digest;
+    for store in [&program_store, &kernel_store] {
+        assert_eq!(
+            verify_krn_block(block, store, &digest),
+            Err(BlockError::Role(Role::BootProgram))
+        );
+        assert_eq!(
+            verify_program_block(kernel_block, store, &kernel_digest),
+            Err(BlockError::Role(Role::Kernel))
+        );
+    }
+    // In its own role, a key that is trusted only in the other one is not trusted.
+    assert_eq!(
+        verify_program_block(block, &kernel_store, &digest),
+        Err(BlockError::UntrustedKey)
+    );
+    assert_eq!(
+        verify_krn_block(kernel_block, &program_store, &kernel_digest),
+        Err(BlockError::UntrustedKey)
+    );
+    assert_eq!(
+        verify_krn_block(kernel_block, &kernel_store, &kernel_digest),
+        Ok(id)
+    );
+
+    // Neither signs the other's image.
+    assert_eq!(
+        sign_krn(&program, &signer, &OPTIONS),
+        Err(SignError::Input(krn::VerifyError::NotKrn))
+    );
+    assert_eq!(
+        sign_program(&kernel, &signer, "origin-first", &OPTIONS),
+        Err(SignError::Input(krn::VerifyError::NotExe))
+    );
+    assert_eq!(
+        sign_program(&signed, &signer, "origin-first", &OPTIONS),
+        Err(SignError::AlreadySigned)
+    );
+}
+
+#[test]
+fn a_programs_id_is_printable_ascii() {
+    let program = exe::unsigned();
+    let (_, signer) = fresh(4);
+    for id in ["", "caf\u{e9}", "a\nb", "a\u{7f}"] {
+        assert_eq!(
+            sign_program(&program, &signer, id, &OPTIONS),
+            Err(SignError::Id),
+            "{id:?}"
+        );
+    }
+    for id in [" ", "~", "ORIGINS first program"] {
+        exe::check_signed(&sign_program(&program, &signer, id, &OPTIONS).unwrap());
+    }
+}
+
+#[test]
+fn a_programs_signature_is_checked_before_it_is_returned() {
+    assert!(matches!(
+        sign_program(&exe::unsigned(), &Stub::new(64, 4627), "x", &OPTIONS),
+        Err(SignError::SelfCheck(SelfCheckError::Block(
+            BlockError::Entry(VerifyError::Ed25519(_))
+        )))
+    ));
 }
 
 /// A seed gives the same keys every time, and a different seed different ones. The boot

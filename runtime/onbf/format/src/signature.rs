@@ -40,6 +40,8 @@ pub enum Role {
     Kernel = 4,
     /// Origin's release signing key.
     Release = 5,
+    /// Origin's key for a program the boot loader verifies (errata EX2).
+    BootProgram = 6,
 }
 
 impl Role {
@@ -51,6 +53,7 @@ impl Role {
             3 => Self::DriverAttest,
             4 => Self::Kernel,
             5 => Self::Release,
+            6 => Self::BootProgram,
             _ => return None,
         })
     }
@@ -64,14 +67,15 @@ impl Role {
             Self::DriverAttest => b"origin/onbf/1/origin-driver-attest",
             Self::Kernel => b"origin/onbf/1/origin-kernel",
             Self::Release => b"origin/onbf/1/origin-release",
+            Self::BootProgram => b"origin/onbf/1/origin-boot-program",
         }
     }
 
-    /// The suite this role must use (§7.2): Origin's kernel and release keys use OSS-1R,
-    /// everyone else OSS-1.
+    /// The suite this role must use (§7.2; errata EX4): Origin's kernel, boot-program and
+    /// release keys use OSS-1R, everyone else OSS-1.
     pub const fn suite(self) -> Suite {
         match self {
-            Self::Kernel | Self::Release => Suite::Oss1R,
+            Self::Kernel | Self::Release | Self::BootProgram => Suite::Oss1R,
             Self::Publisher | Self::Notary | Self::DriverAttest => Suite::Oss1,
         }
     }
