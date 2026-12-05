@@ -138,7 +138,7 @@ const UNSAFE_FILES: &[(&str, &str)] = &[
     ),
     (
         "framekernel/frame/src/smp.rs",
-        "application-processor start-up: the real-mode trampoline, its data page, the AP entry",
+        "application-processor start-up: the real-mode trampoline, its slots' pages, the AP entry",
     ),
     (
         "framekernel/frame/src/stack.rs",
