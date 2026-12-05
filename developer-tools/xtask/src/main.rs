@@ -2710,7 +2710,7 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             // The first program's image (ADR-0002 Amendment 8), which nothing starts yet, and what
             // it cost (cost ledger row CL68).
             first_program::VERIFIED.into(),
-            "origin-boot: program: ".into(),
+            first_program::COST.into(),
             // The loader's own random-number generator (ADR-0016 R10): the self-test passed
             // and an instruction passed its start-up test.
             "origin-boot: random: known-answer test passed; ".into(),
@@ -3506,11 +3506,17 @@ fn check_kernel_boot(done: &Completed, settings: &Settings) -> Result {
 
 /// [`check_kernel_boot`] without the screen.
 fn check_kernel_log(done: &Completed, settings: &Settings) -> Result {
+    check_kernel_lines(done, settings)?;
+    first_program::check_listed(&done.serial, &done.serial)
+}
+
+/// [`check_kernel_log`] but for what the loader and the kernel say of the first program, for a
+/// medium that does not hold it (the package's, `package_test`).
+fn check_kernel_lines(done: &Completed, settings: &Settings) -> Result {
     console_lines_intact(&done.serial, machine(settings).cpus() as usize)?;
     long_lines_whole(&done.serial)?;
     unwaited_lines_whole(&done.serial)?;
-    check_memory(&done.serial, settings)?;
-    first_program::check_listed(&done.serial, &done.serial)
+    check_memory(&done.serial, settings)
 }
 
 /// The rented board's machine (`boot-rented`, TASKS item 83): the kernel boot's checks but the
