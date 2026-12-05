@@ -293,6 +293,9 @@ mod measured_stack;
 mod memory_object;
 #[cfg(target_os = "none")]
 mod migration_proof;
+// TASKS item 250: only in the late processors' build.
+#[cfg(origin_late_ap)]
+mod late_ap;
 // TASKS items 239 and 242: only in the panic-boot build.
 #[cfg(origin_panic_boot)]
 mod panic_boot;

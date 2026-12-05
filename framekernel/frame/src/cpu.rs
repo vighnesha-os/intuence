@@ -693,7 +693,7 @@ pub fn fpu_formats_alike(cpus: &[CpuIndex]) -> usize {
 /// before its handshake has passed, so one refused for any reason never says alike.
 ///
 /// Not the whole answer to whether it takes part in moves: an AP whose answer came after the
-/// boot processor stopped waiting is parked with its record standing, and nothing writes it
+/// boot processor stopped waiting stays offline with its record standing, and nothing writes it
 /// again. So the question is asked through the processors online,
 /// `smp::Online::takes_part_in_moves` (the review of TASKS item 94, R94-3).
 pub(crate) fn fpu_alike(index: CpuIndex) -> bool {
@@ -2584,7 +2584,7 @@ pub fn check_pat(me: ThisCpu<'_>) -> u64 {
 }
 
 /// How many of `cpus` passed [`check_pat`]. Only the processors asked about count: an AP
-/// that checked its PAT but never came online (it was parked, `smp::park`) is not counted.
+/// that checked its PAT but never came online (it refused, or was given up on) is not counted.
 /// An AP marks its index before its start-up handshake, which orders the mark before the
 /// boot processor sees it online.
 pub fn pat_ready(cpus: &[CpuIndex]) -> usize {

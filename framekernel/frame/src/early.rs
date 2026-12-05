@@ -36,15 +36,16 @@ use core::slice;
 
 use origin_boot_info::{
     BootInfo, CitArrayError, CitRoot, CitRootError, KernelSegment, MAX_CIT_ROOTS, MemoryRegion,
-    Pages, RegionKind, SEGMENT_EXECUTE, SEGMENT_WRITE,
+    Pages, SEGMENT_EXECUTE, SEGMENT_WRITE,
 };
 use origin_paging::layout::{self, Placement};
 use origin_paging::{Access, AddressSpace, PAGE, Table, TablePool};
 
+use crate::apstart::{self, MAX_SLOTS, StartSlots};
 use crate::boot::{self, InvalidBootInfo, MemorySummary};
 use crate::frames::{self, FrameAllocator};
 use crate::once::SetOnce;
-use crate::smp::{Online, TRAMPOLINE};
+use crate::smp::Online;
 use crate::{cpu, memory, phys, tlb, vm};
 
 /// The fewest frames reserved, next to the frame bitmap, for the kernel's page tables.
@@ -107,6 +108,8 @@ pub struct BootData {
     boot_seed: Option<u64>,
     /// The images the loader verified, or why its list of them is refused whole.
     verified: Result<VerifiedImages, CitArrayError>,
+    /// The low pages that the other processors start from (TASKS item 250).
+    start_slots: StartSlots,
 }
 
 impl BootData {
@@ -135,6 +138,12 @@ impl BootData {
     /// two arrays. Whether the loader named one at all is `info().boot_seed != 0`.
     pub(crate) const fn boot_seed(&self) -> Option<u64> {
         self.boot_seed
+    }
+
+    /// The low pages that the other processors start from. Kept for good: never handed out, and
+    /// nothing else lies there.
+    pub(crate) const fn start_slots(&self) -> &StartSlots {
+        &self.start_slots
     }
 
     /// The images the loader verified, in its order, each as the kernel may read it or with the
@@ -231,8 +240,13 @@ impl Entry {
             phys::to_phys(self.boot_info.addr() as u64),
             regions,
         );
-        let verified =
-            read_verified_images(&info, phys::to_phys(self.boot_info.addr() as u64), regions);
+        let start_slots = apstart::find_slots(regions);
+        let verified = read_verified_images(
+            &info,
+            phys::to_phys(self.boot_info.addr() as u64),
+            regions,
+            &start_slots,
+        );
         // `Entry` is made once, so this is the first and only `set`.
         let _ = BOOT_DATA.set(BootData {
             info,
@@ -241,6 +255,7 @@ impl Entry {
             summary,
             boot_seed,
             verified,
+            start_slots,
         });
         let data = BOOT_DATA.get().ok_or(InvalidBootInfo::Null)?;
         Ok(Early {
@@ -267,6 +282,7 @@ fn read_verified_images(
     info: &BootInfo,
     info_addr: u64,
     regions: &[MemoryRegion],
+    start_slots: &StartSlots,
 ) -> Result<VerifiedImages, CitArrayError> {
     let mut images = [None; MAX_CIT_ROOTS];
     let Some(at) = origin_boot_info::cit_root_array(info, info_addr, regions)? else {
@@ -281,12 +297,14 @@ fn read_verified_images(
     let roots = unsafe { slice::from_raw_parts(first, count.min(MAX_CIT_ROOTS)) };
     // What is not the loader's to give: what this kernel runs on, and the frames the other
     // processors start from, which it writes. Of the loader's page tables the root alone is known.
-    let mut taken = [(TRAMPOLINE, 2); 9];
-    for (slot, own) in taken
+    let own = origin_boot_info::own_memory(info, info_addr);
+    // Ranges of no pages fill the places that are left.
+    let mut taken = [(0, 0); 8 + MAX_SLOTS];
+    for (slot, pages) in taken
         .iter_mut()
-        .zip(origin_boot_info::own_memory(info, info_addr))
+        .zip(own.into_iter().chain(start_slots.ranges()))
     {
-        *slot = own;
+        *slot = pages;
     }
     let refused = origin_boot_info::check_cit_roots(roots, regions, &taken);
     for ((slot, entry), refused) in images.iter_mut().zip(roots).zip(refused) {
@@ -439,29 +457,27 @@ impl Early {
             return false;
         };
         let pages = bitmap_pages + table_frames;
-        let usable = RegionKind::Usable as u32;
-        let Some(home) = regions
-            .iter()
-            .find(|r| r.kind == usable && r.base != 0 && r.pages >= pages)
-        else {
+        let slots = self.data.start_slots();
+        let Some(home) = slots.clear_of_them(regions, pages) else {
             let _ = writeln!(
                 com1,
                 "origin-kernel: no usable region can hold the {pages}-page frame bitmap and table pool"
             );
             return false;
         };
-        let bitmap_ptr = ptr::with_exposed_provenance_mut::<u64>(phys::to_virt(home.base) as usize);
-        // SAFETY: `home` is a `Usable` region from the validated boot info, so nothing else
+        let bitmap_ptr = ptr::with_exposed_provenance_mut::<u64>(phys::to_virt(home) as usize);
+        // SAFETY: `home` lies in a `Usable` region from the validated boot info, so nothing else
         // owns it; the loader's direct map is in force, so its direct-map address is writable
-        // (this step runs once, before the kernel's own tables exist); it holds at least
-        // `pages` pages, which cover the bitmap's `words` words and the pool after it.
+        // (this step runs once, before the kernel's own tables exist); the region goes on from it
+        // for at least `pages` pages, none of them in a start-up slot, which cover the bitmap's
+        // `words` words and the pool after it.
         unsafe { bitmap_ptr.write_bytes(0, (pages * frames::FRAME / 8) as usize) };
         // SAFETY: as above; the words were just zeroed, and the bitmap frames are reserved
         // below, so the allocator never hands them out. The slice lives for the rest of the
         // kernel's run, and nothing else refers to these frames.
         let bitmap = unsafe { slice::from_raw_parts_mut(bitmap_ptr, words as usize) };
-        let pool_base = home.base + bitmap_pages * frames::FRAME;
-        // SAFETY: the pool's `table_frames` frames follow the bitmap inside `home`, were
+        let pool_base = home + bitmap_pages * frames::FRAME;
+        // SAFETY: the pool's `table_frames` frames follow the bitmap inside that region, were
         // zeroed above and are reserved below, so only the pool uses them. `Table` is 4 KiB of
         // `AtomicU64`, valid for any bits and aligned (the frames are 4 KiB aligned); accesses
         // through the shared slice are atomic, so the processor's own accessed/dirty updates
@@ -472,9 +488,16 @@ impl Early {
                 table_frames as usize,
             )
         };
-        // The AP trampoline's code and data frames (M3) are never handed out.
-        let trampoline = (crate::smp::TRAMPOLINE, 2);
-        let frames = match FrameAllocator::new(bitmap, regions, &[(home.base, pages), trampoline]) {
+        // The frames the other processors start from are never handed out (TASKS item 250).
+        let mut reserved = [(home, pages); 1 + MAX_SLOTS];
+        for (slot, pages) in reserved
+            .iter_mut()
+            .skip(1)
+            .zip(slots.ranges().chain(core::iter::repeat((0, 0))))
+        {
+            *slot = pages;
+        }
+        let frames = match FrameAllocator::new(bitmap, regions, &reserved) {
             Ok(a) => a,
             Err(e) => {
                 let _ = writeln!(com1, "origin-kernel: frame allocator: {e:?}");
@@ -487,7 +510,7 @@ impl Early {
             frames.free_frames(),
             (frames.free_frames() * frames::FRAME) >> 20,
             bitmap_pages,
-            home.base
+            home
         );
         debug_assert_eq!(PAGE, frames::FRAME);
         self.memory = Some(BootMemory {

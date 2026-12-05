@@ -454,6 +454,10 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         // The kernel's root, out of which every process is paid for (ADR-0005 G5; task S4-3):
         // sized once, from the frames free now, before the first process exists.
         size_root(&mut com1);
+        // TASKS item 250, the late processors' build only: the last of them goes on now. This boot then
+        // goes through its proofs to its verdict.
+        #[cfg(origin_late_ap)]
+        crate::late_ap::run(&mut com1, &online, tsc_hz);
         // M3, second step: preemptive kernel threads on every online processor. Its proofs
         // run to the end and are judged together (ADR-0013 R4): the proofs after a failure
         // use only the kernel's fixed programs, and the operator sees every result.
@@ -572,6 +576,9 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     let screen = console::prove_sections(flow, &mut com1);
     proofs.record(Proof::ConsoleSections, screen);
 
+    // What became of the processors that gave no answer at their start-up, if there were any (ADR-0008
+    // C7's correction; TASKS item 250).
+    smp::report_given_up(&mut com1);
     // The operator's summary: everything above scrolls past on a real machine's screen.
     let _ = proofs.write_verdict(&mut com1);
     // The alpha's build only: the picture that a program draws, for a person to see (TASKS item 240),
