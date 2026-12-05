@@ -14,15 +14,18 @@
 //! until the last start-up is over, and CPU 7, all set up, at its answer. CPUs 4 to 6 come online, and for
 //! CPU 8 no slot is left. It is judged on its lines in order ([`markers`]), on no other start-up having failed, and on its verdict:
 //! every proof passed but that all the enabled processors are online, and the speculation controls, which no
-//! boot under QEMU passes ([`check_text`]). Under `-no-reboot` a processor that faults with no IDT ends QEMU,
+//! boot under QEMU passes ([`check_text`]). Under KVM the verdict may also name the proofs failed by lines
+//! that every boot under KVM lets pass ([`crate::kvm_forgiven_proof`]), where this boot printed such a line,
+//! and nothing else: under TCG none. Under `-no-reboot` a processor that faults with no IDT ends QEMU,
 //! and with it the boot. `boot-matrix` runs it.
 
 use std::time::Instant;
 
 use crate::settings::{Settings, Topology};
 use crate::{
-    BOOT_VERDICT, Capture, Completed, HALT_LINE, Loader, Result, Scenario, qemu_boot_failures,
-    run_scenario, stack_overflow, toolchain, verdict_failed_beyond,
+    Accel, BOOT_VERDICT, Capture, Completed, HALT_LINE, Loader, Result, Scenario,
+    kvm_forgiven_proof, qemu_boot_failures, run_scenario, stack_overflow, toolchain,
+    verdict_failed_beyond,
 };
 
 /// The text every line of this build holds and no other image may (F2).
@@ -182,17 +185,19 @@ fn markers() -> Vec<String> {
 }
 
 /// The whole boot, as [`check_text`] judges it, and QEMU had not ended by itself.
-fn check(done: &Completed, _: &Settings) -> Result {
+fn check(done: &Completed, settings: &Settings) -> Result {
     if done.exited {
         return Err(
             "QEMU exited by itself: under -no-reboot that is the machine resetting, as it does when a processor faults with no IDT".into(),
         );
     }
-    check_text(&done.serial)
+    check_text(&done.serial, settings.accel)
 }
 
-/// No start-up failed but the five that must, and every proof passed but those that cannot here.
-fn check_text(serial: &str) -> Result {
+/// No start-up failed but the five that must, and every proof passed but those that cannot here:
+/// [`MAY_FAIL`], and under KVM those that [`kvm_forgiven_proof`] names for a line of this boot. The
+/// boot's own failure lines were judged before, as every boot's are, with KVM's lines let pass.
+fn check_text(serial: &str, accel: Accel) -> Result {
     let failed = serial.lines().filter(|l| l.contains(START_FAILED)).count();
     let must = LATE.len() + 1;
     if failed != must {
@@ -200,7 +205,18 @@ fn check_text(serial: &str) -> Result {
             "{failed} start-ups failed, where {must} must: the late processors', and that of the one no start-up slot is left for"
         ));
     }
-    let others = verdict_failed_beyond(serial, MAY_FAIL)?;
+    let forgiven: Vec<&str> = match accel {
+        Accel::Tcg => Vec::new(),
+        Accel::Kvm => serial
+            .lines()
+            .filter_map(kvm_forgiven_proof)
+            .map(|proof| proof.name())
+            .collect(),
+    };
+    let others: Vec<&str> = verdict_failed_beyond(serial, MAY_FAIL)?
+        .into_iter()
+        .filter(|proof| !forgiven.contains(proof))
+        .collect();
     if !others.is_empty() {
         return Err(format!(
             "the late processors cost more than themselves: {} failed too",
@@ -226,7 +242,7 @@ mod tests {
 
     #[test]
     fn the_boot_passes_with_the_late_processors_alone() {
-        assert_eq!(check_text(&log()), Ok(()));
+        assert_eq!(check_text(&log(), Accel::Tcg), Ok(()));
     }
 
     #[test]
@@ -236,13 +252,13 @@ mod tests {
             log()
         );
         assert!(
-            check_text(&more)
+            check_text(&more, Accel::Tcg)
                 .unwrap_err()
                 .contains("6 start-ups failed")
         );
         let fewer = log().replacen(START_FAILED, "", 1);
         assert!(
-            check_text(&fewer)
+            check_text(&fewer, Accel::Tcg)
                 .unwrap_err()
                 .contains("4 start-ups failed")
         );
@@ -251,7 +267,64 @@ mod tests {
     #[test]
     fn a_proof_that_fails_beside_the_processors_fails_the_boot() {
         let log = log().replace("(fewer processors)", "(fewer processors), TLB (nothing)");
-        assert!(check_text(&log).unwrap_err().contains("TLB failed too"));
-        assert!(check_text("").is_err());
+        assert!(
+            check_text(&log, Accel::Tcg)
+                .unwrap_err()
+                .contains("TLB failed too")
+        );
+        assert!(check_text("", Accel::Tcg).is_err());
+    }
+
+    /// As the kernel printed it under KVM on a runner (Actions run 47539180097): the PIT's
+    /// interrupts came through an entry made not present, as KVM's split I/O APIC lets them.
+    const KVM_NOT_PRESENT: &str = "origin-kernel: I/O APIC: IRTE 7 not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+
+    /// [`log`] as a boot under KVM ends it: KVM's line, and its proof among those failed.
+    fn kvm_log() -> String {
+        format!("{KVM_NOT_PRESENT}\n{}", log()).replace(
+            "speculation controls\n",
+            "speculation controls, remapped I/O APIC\n",
+        )
+    }
+
+    #[test]
+    fn under_kvm_the_proofs_of_kvms_own_lines_may_fail_too() {
+        assert_eq!(check_text(&kvm_log(), Accel::Kvm), Ok(()));
+        assert_eq!(check_text(&log(), Accel::Kvm), Ok(()));
+    }
+
+    /// The control: what KVM's lines do not account for still fails the boot under KVM, and
+    /// under TCG nothing more may fail than before.
+    #[test]
+    fn under_kvm_a_failure_beyond_kvms_lines_fails_the_boot() {
+        let planted =
+            kvm_log().replace("remapped I/O APIC\n", "remapped I/O APIC, TLB (nothing)\n");
+        assert!(
+            check_text(&planted, Accel::Kvm)
+                .unwrap_err()
+                .contains("TLB failed too")
+        );
+        // A fault was recorded: not KVM's line, so the proof it failed is not let pass.
+        let faulted = kvm_log().replace("fault recorded: none", "fault recorded: source ID 0x0010");
+        assert!(
+            check_text(&faulted, Accel::Kvm)
+                .unwrap_err()
+                .contains("remapped I/O APIC failed too")
+        );
+        // KVM's line lets its own proof pass, not another.
+        let other = kvm_log().replace(
+            "remapped I/O APIC\n",
+            "remapped I/O APIC, TSC consistency\n",
+        );
+        assert!(
+            check_text(&other, Accel::Kvm)
+                .unwrap_err()
+                .contains("TSC consistency failed too")
+        );
+        assert!(
+            check_text(&kvm_log(), Accel::Tcg)
+                .unwrap_err()
+                .contains("remapped I/O APIC failed too")
+        );
     }
 }

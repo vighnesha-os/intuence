@@ -2073,7 +2073,23 @@ fn host_is_intel() -> bool {
 /// True for a line reporting a failure under KVM that says nothing about the kernel. Every
 /// other failure fails the boot.
 fn kvm_forgives(line: &str) -> bool {
-    is_pin_limit(line) || is_small_tsc_step(line) || is_uneven_fair_share(line)
+    kvm_forgiven_proof(line).is_some()
+}
+
+/// For a line [`kvm_forgives`] lets pass, the proof it fails in the boot's verdict; for every
+/// other line, none. One list for both: a check that reads the verdict (`boot-late-ap`, TASKS
+/// item 250) lets those proofs fail under KVM for these lines, and for nothing else.
+fn kvm_forgiven_proof(line: &str) -> Option<framekernel::bootproof::Proof> {
+    use framekernel::bootproof::Proof;
+    if is_pin_limit(line) {
+        Some(Proof::IoApicRemapped)
+    } else if is_small_tsc_step(line) {
+        Some(Proof::TscConsistency)
+    } else if is_uneven_fair_share(line) {
+        Some(Proof::Fairness)
+    } else {
+        None
+    }
 }
 
 /// The failure messages of the lines [`kvm_forgives`] lets pass.
