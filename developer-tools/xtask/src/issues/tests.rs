@@ -950,7 +950,9 @@ fn a_workflow_that_could_write_beyond_its_rules_is_refused() {
 
 /// GitHub's issues and labels in memory, answering only the calls `live_with` makes for
 /// [`REPOSITORY`], and refusing any other path. It can fail the write numbered `fail_at` (from 1),
-/// drop the labels it is asked to add, and report `main` at another commit.
+/// drop the labels it is asked to add, report `main` at another commit, and leave the two newest
+/// issues out of its next `lagging` listings made after a write, as GitHub's list did on
+/// 2026-12-05 (TASKS item 271).
 #[derive(Debug, Default)]
 struct FakeGithub {
     issues: Vec<Json>,
@@ -961,6 +963,9 @@ struct FakeGithub {
     fail_at: Option<usize>,
     drop_labels: bool,
     main: Option<String>,
+    lagging: usize,
+    /// The listings of issues made after the first write.
+    readings: usize,
 }
 
 impl FakeGithub {
@@ -1028,7 +1033,7 @@ impl Api for FakeGithub {
                     .split('&')
                     .find_map(|kv| kv.strip_prefix("state="))
                     .unwrap_or("open");
-                let listed: Vec<Json> = self
+                let mut listed: Vec<Json> = self
                     .issues
                     .iter()
                     .filter(|i| {
@@ -1036,6 +1041,13 @@ impl Api for FakeGithub {
                     })
                     .cloned()
                     .collect();
+                if self.writes > 0 {
+                    self.readings += 1;
+                    if self.lagging > 0 {
+                        self.lagging -= 1;
+                        listed.truncate(listed.len().saturating_sub(2));
+                    }
+                }
                 Ok(Self::page_of(&listed, query))
             }
             "labels" => {
@@ -1298,8 +1310,66 @@ fn a_write_github_did_not_keep_fails_the_run() {
     issue.retain(|(k, _)| k != "labels");
     issue.push(("labels".into(), Json::Array(vec![])));
     github.drop_labels = true;
+    (github.readings, github.pauses) = (0, Vec::new());
     let refused = run(&mut github, BACKLOG_TEXT).unwrap_err();
-    assert!(refused.contains("did not keep"), "{refused}");
+    assert!(
+        refused
+            .contains("did not keep what was written for TASKS items 1, in 2 readings 3 s apart"),
+        "{refused}"
+    );
+    // The run's own first listing, then two read-backs, each after a pause, before it called the
+    // write lost.
+    assert_eq!(github.readings, 1 + READINGS);
+    assert_eq!(github.pauses, [PACE; READINGS]);
+}
+
+/// The items of the two newest issues, as their markers name them.
+fn newest_two(github: &FakeGithub) -> Vec<u32> {
+    github.issues[github.issues.len() - 2..]
+        .iter()
+        .filter_map(|i| i.get("body").and_then(Json::as_str).and_then(marker_item))
+        .collect()
+}
+
+/// TASKS item 271: GitHub's list left out the last two issues written, for one reading. The run
+/// reads again after [`PACE`], finds them, and passes; the next run plans nothing.
+#[test]
+fn a_list_that_lags_for_one_reading_is_not_called_a_loss() {
+    let mut github = FakeGithub::with_labels(&["task"]);
+    github.lagging = 1;
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (5, 5));
+    assert_eq!((github.lagging, github.readings), (0, 2));
+    // Four pauses between the five writes, and one before each of the two readings.
+    assert_eq!(github.pauses, [PACE; 6]);
+    let (pauses, readings) = (github.pauses.len(), github.readings);
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (0, 0));
+    // A run that wrote nothing reads nothing back, and does not wait.
+    assert_eq!(
+        (github.pauses.len(), github.readings),
+        (pauses, readings + 1)
+    );
+}
+
+/// TASKS item 271: a list that still lacks the writes after every reading fails the run, naming
+/// the two items. GitHub kept them, so the next run, with the list caught up, writes nothing
+/// twice: what the lag costs is a red run.
+#[test]
+fn a_list_that_lags_for_every_reading_fails_the_run() {
+    let mut github = FakeGithub::with_labels(&["task"]);
+    github.lagging = READINGS;
+    let refused = run(&mut github, BACKLOG_TEXT).unwrap_err();
+    let items: Vec<String> = newest_two(&github).iter().map(u32::to_string).collect();
+    assert_eq!(items.len(), 2);
+    assert!(
+        refused.contains(&format!(
+            "GitHub did not keep what was written for TASKS items {}, in 2 readings 3 s apart",
+            items.join(", ")
+        )),
+        "{refused}"
+    );
+    assert_eq!((github.lagging, github.readings), (0, READINGS));
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (0, 0));
+    assert_eq!(github.issues.len(), 5);
 }
 
 #[test]
@@ -1311,7 +1381,8 @@ fn the_writes_are_paced_and_capped_and_the_next_run_finishes() {
     text.push_str("\n## Closed items\n\n| Item | Closed | Where |\n|---|---|---|\n");
     let mut github = FakeGithub::with_labels(&["task"]);
     assert_eq!(run(&mut github, &text).unwrap(), (250, CAP));
-    assert_eq!(github.pauses.len(), CAP - 1);
+    // One pause between two writes, and one before GitHub is read back (TASKS item 271).
+    assert_eq!(github.pauses.len(), CAP);
     assert!(github.pauses.iter().all(|p| *p == PACE));
     assert_eq!(run(&mut github, &text).unwrap(), (100, 100));
     assert_eq!(run(&mut github, &text).unwrap(), (0, 0));
