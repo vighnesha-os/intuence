@@ -18,6 +18,17 @@ On `claude/b17-lane-a-t244`, not landed. Under QEMU's software processor only. O
 
 The entry is `### 244, with part 2 of 245.` in `docs/engineering/TASKS.md`.
 
+## A boot under KVM no longer waits ten seconds for its timer (TASKS item 267; 2026-12-05)
+
+On `claude/b18-lane-a-t267`, not landed. Under QEMU's software processor only: no boot under real KVM has shown it yet. One AI review, `docs/engineering/REVIEW_T267_2026-12-05.md`; no person has reviewed it.
+
+- **What was wrong:** the kernel measures its timer in windows of 10 ms until one is clean. On GitHub's computers under KVM one access to the reference timer takes so long that no such window can be. Every boot tried 1,024 of them, about 10 s, and then took the best.
+- **What changed:** after eight short windows comes one of 50 ms, and so on. What counts as clean has not changed, and no check is weaker for it.
+- **What was seen:** with the slow access planted on the development Mac, the search took 131 ms in place of about 10.4 s. The machines of 65 and 67 processors needed no more windows than before, in three boots each.
+- **The record** says on a line of its own which window was taken, how closely it was seen, and what the search cost.
+
+The entry is `### 267.` in `docs/engineering/TASKS.md`.
+
 ## The alpha starts where the host gives its timer's interrupts late (TASKS item 266; 2026-12-04)
 
 On `claude/b17-lane-a-t266`, not landed. Under QEMU's software processor only. One AI review, `docs/engineering/REVIEW_T266_2026-12-04.md`; no person has reviewed it.
