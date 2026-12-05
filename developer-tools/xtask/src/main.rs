@@ -2656,6 +2656,18 @@ fn balancing_verdict(cpus: u32) -> String {
     )
 }
 
+/// The start of the calibration's line (TASKS item 267). On QEMU's software processor with few
+/// processors the window must be a clean one, so that a search that no longer finds one is noticed: the
+/// boot itself goes on with the least disturbed. A crowded machine may have none once in a great many
+/// boots, and what real KVM finds is not required here.
+const fn calibration_marker(accel: Accel, cpus: u32) -> &'static str {
+    if matches!(accel, Accel::Tcg) && cpus <= 8 {
+        "origin-kernel: calibration: clean "
+    } else {
+        "origin-kernel: calibration: "
+    }
+}
+
 fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
     use origin_version::{BUILD, PRODUCT, VERSION};
     let cpus = machine.cpus();
@@ -2755,9 +2767,9 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             "origin-kernel: page protection: SMAP: supervisor read of a user page at 0x7fffffffe000 faulted (#PF error 0x1)".into(),
             "origin-kernel: x2APIC enabled: APIC ID 0, ".into(),
             "origin-kernel: APIC timer calibrated against the PIT: ".into(),
-            // The window taken, how closely it was seen and what the search cost (TASKS item 267). It
-            // judges nothing: the RTC second does.
-            "origin-kernel: calibration: ".into(),
+            // The window taken, how closely it was seen and what that search cost (TASKS item 267). The
+            // kernel judges nothing by it: the RTC second does.
+            calibration_marker(settings.accel, cpus).into(),
             " ms window: start ".into(),
             "origin-kernel: APIC timer: 50 interrupts at 100 Hz in ".into(),
             // The wait for Transactions Pending, once the TSC is calibrated: none is pending.
