@@ -147,10 +147,11 @@ commands:
               kernel panics while other processors go on (TASKS items 239 and 242): each must
               leave one report, whole, as the last thing on the UART and on the screen; part
               of boot-matrix
-  boot-late-ap  Clippy over the kernel built for it, that build, and one boot of seven
-              processors, of which three give no answer at their start-up, take no INIT and go on
-              later (TASKS item 250): each must stop by itself, and the other four must run to
-              the verdict with every other proof passed; part of boot-matrix
+  boot-late-ap  Clippy over the kernel built for it, that build, and one boot of nine
+              processors, of which four give no answer at their start-up, take no INIT and go on
+              later (TASKS item 250): each must stop by itself, one finds no start-up slot left,
+              and the other four must run to the verdict with every other proof passed; part of
+              boot-matrix
   boot-alpha  Clippy over the developer alpha's kernel, its build, and four boots (TASKS items
               240 and 255): the kernel boot on the machine the package's start file makes, not
               on the settings' one, whose screen must show the alpha's first page with

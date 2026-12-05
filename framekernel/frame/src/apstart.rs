@@ -32,17 +32,22 @@ pub const MAX_SLOTS: usize = 4;
 /// firmware's.
 const LOW_END: u64 = 0xA_0000;
 
+/// Where the slots begin if they can: 64 KiB. Some firmware is said to write below it, from its
+/// system-management code too, although its memory map calls those pages free, and a retired slot must
+/// stay whole. Nobody has seen it here. Pages below are taken only for slots that find no place above.
+const PREFERRED: u64 = 0x1_0000;
+
 /// The start-up slots of this boot, by the address of each one's code page; its data page follows
 /// it. Found once, from the memory map, and never handed out for anything else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StartSlots {
-    /// The code pages, lowest first, then zeros.
+    /// The code pages in the order they are used, then zeros.
     code: [u64; MAX_SLOTS],
     count: usize,
 }
 
 impl StartSlots {
-    /// The slots' code pages, lowest first.
+    /// The slots' code pages, in the order they are used.
     pub fn code_pages(&self) -> &[u64] {
         self.code.get(..self.count).unwrap_or(&[])
     }
@@ -54,7 +59,10 @@ impl StartSlots {
 
     /// The first address after the last slot, or 0 without one.
     fn end(&self) -> u64 {
-        self.code_pages().last().map_or(0, |&code| code + 2 * PAGE)
+        self.code_pages()
+            .iter()
+            .max()
+            .map_or(0, |&code| code + 2 * PAGE)
     }
 
     /// Where `pages` usable pages lie together, clear of every slot and of page 0: in the first
@@ -71,8 +79,9 @@ impl StartSlots {
     }
 }
 
-/// Finds up to [`MAX_SLOTS`] pairs of pages that are usable RAM and end below 640 KiB, lowest
-/// first. Page 0 is never one, so that no slot's address is null.
+/// Finds up to [`MAX_SLOTS`] pairs of pages that are usable RAM and end below 640 KiB: the lowest from
+/// 64 KiB up, and then, if there are fewer, the lowest below it. Page 0 is never one, so that no slot's
+/// address is null.
 pub fn find_slots(regions: &[MemoryRegion]) -> StartSlots {
     let usable = |page: u64| {
         regions.iter().any(|r| {
@@ -85,17 +94,19 @@ pub fn find_slots(regions: &[MemoryRegion]) -> StartSlots {
         code: [0; MAX_SLOTS],
         count: 0,
     };
-    let mut page = PAGE;
-    while page + 2 * PAGE <= LOW_END {
-        let Some(slot) = found.code.get_mut(found.count) else {
-            break;
-        };
-        if usable(page) && usable(page + PAGE) {
-            *slot = page;
-            found.count += 1;
+    for (from, to) in [(PREFERRED, LOW_END), (PAGE, PREFERRED)] {
+        let mut page = from;
+        while page + 2 * PAGE <= to {
+            let Some(slot) = found.code.get_mut(found.count) else {
+                return found;
+            };
+            if usable(page) && usable(page + PAGE) {
+                *slot = page;
+                found.count += 1;
+                page += PAGE;
+            }
             page += PAGE;
         }
-        page += PAGE;
     }
     found
 }
@@ -303,12 +314,24 @@ mod tests {
     }
 
     #[test]
-    fn the_slots_are_the_lowest_pairs_of_usable_pages_after_page_0() {
+    fn the_slots_are_the_lowest_pairs_of_usable_pages_from_64_kib_up() {
         let slots = find_slots(&[region(0, 0xA0, USABLE), region(0x10_0000, 64, USABLE)]);
-        assert_eq!(slots.code_pages(), [0x1000, 0x3000, 0x5000, 0x7000]);
-        assert_eq!(slots.end(), 0x9000);
+        assert_eq!(slots.code_pages(), [0x1_0000, 0x1_2000, 0x1_4000, 0x1_6000]);
+        assert_eq!(slots.end(), 0x1_8000);
         let ranges: Vec<_> = slots.ranges().collect();
-        assert_eq!(ranges, [(0x1000, 2), (0x3000, 2), (0x5000, 2), (0x7000, 2)]);
+        assert_eq!(
+            ranges,
+            [(0x1_0000, 2), (0x1_2000, 2), (0x1_4000, 2), (0x1_6000, 2)]
+        );
+    }
+
+    #[test]
+    fn pages_below_64_kib_are_taken_only_for_what_finds_no_place_above() {
+        // Two pairs above, and more than enough below: the lowest of those, but never page 0.
+        let slots = find_slots(&[region(0, 16, USABLE), region(0x1_2000, 5, USABLE)]);
+        assert_eq!(slots.code_pages(), [0x1_2000, 0x1_4000, 0x1000, 0x3000]);
+        // What lies after them all is after the highest, not after the last.
+        assert_eq!(slots.end(), 0x1_6000);
     }
 
     #[test]
@@ -361,18 +384,18 @@ mod tests {
         // One region below 640 KiB that goes on above it: both the slots and the pages lie in it.
         let long = [region(0x1000, 1000, USABLE)];
         let slots = find_slots(&long);
-        assert_eq!(slots.end(), 0x9000);
-        assert_eq!(slots.clear_of_them(&long, 992), Some(0x9000));
-        assert_eq!(slots.clear_of_them(&long, 993), None);
+        assert_eq!(slots.end(), 0x1_8000);
+        assert_eq!(slots.clear_of_them(&long, 977), Some(0x1_8000));
+        assert_eq!(slots.clear_of_them(&long, 978), None);
         // The first region that still has the pages once the slots are taken out of it.
         let regions = [
             region(0, 1, USABLE),
-            region(0x1000, 30, USABLE),
+            region(0x1_0000, 30, USABLE),
             region(0x10_0000, 25, LOADER),
             region(0x20_0000, 25, USABLE),
         ];
         let slots = find_slots(&regions);
-        assert_eq!(slots.clear_of_them(&regions, 22), Some(0x9000));
+        assert_eq!(slots.clear_of_them(&regions, 22), Some(0x1_8000));
         assert_eq!(slots.clear_of_them(&regions, 23), Some(0x20_0000));
         assert_eq!(slots.clear_of_them(&regions, 26), None);
         // A region that wraps, or ends before the last slot, has no room.
@@ -415,7 +438,8 @@ mod tests {
                 }
             }
             if slots.code_pages().len() < MAX_SLOTS {
-                let another = (1..0x9F).any(|p| free[p] && free[p + 1]);
+                // A pair lies on one side of 64 KiB, so 0xF and 0x10 are none.
+                let another = (1..0x9F).any(|p| p != 0xF && free[p] && free[p + 1]);
                 assert!(!another, "a pair was left out: {slots:?} of {regions:?}");
             }
         }

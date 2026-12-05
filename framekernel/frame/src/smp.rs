@@ -163,7 +163,7 @@ global_asm!(
     "rdmsr",
     "orl $0x900, %eax",
     "wrmsr",
-    // CR0: clear CD and NW (INIT sets them), set PG and WP.
+    // CR0: clear CD and NW (a reset sets them, and INIT leaves them as they were), set PG and WP.
     "movl %cr0, %eax",
     "andl $0x9FFFFFFF, %eax",
     "orl $0x80010000, %eax",
@@ -219,6 +219,10 @@ static GIVEN_UP: [GivenUp; MAX_SLOTS] = [const {
 
 /// This processor, CPU `index`, was given up on and runs all the same: it says so, and stops here for
 /// good, with interrupts disabled. It touches nothing that anyone else has.
+///
+/// One that comes here before `cpu::init_ap` has no IDT. An NMI or a machine check that the platform sends
+/// to every processor would shut it down, and with it most machines, as it would one that is still in the
+/// trampoline. The kernel sends NMIs to online processors alone.
 fn stop_late(slot: usize, index: usize) -> ! {
     if let Some(given_up) = GIVEN_UP.get(slot) {
         given_up.stopped.store(index as u64, Ordering::Release);
@@ -236,7 +240,7 @@ pub fn report_given_up(com1: &mut dyn Write) {
             if stopped {
                 "came late, and stopped by itself"
             } else {
-                "has said nothing since: it took the INIT, or it is still where it was"
+                "has not said that it stopped: it took the INIT, or it is still where it was"
             }
         );
     }
@@ -502,7 +506,9 @@ pub fn start(
             return online;
         }
     };
-    start_up.report(com1);
+    if !start_up.report(com1) {
+        return online;
+    }
     // The park drill, on the first AP: what INIT does to a processor that runs. Nothing below rests
     // on it. An AP that did not stop is told to, is given up on and left out; the others start.
     let mut left_out = None;
@@ -516,6 +522,7 @@ pub fn start(
     // ADR-0008 Amendment 1, D8: one at a time; the total is printed.
     let started_at = rdtsc();
     let mut no_memory = 0;
+    let mut no_slot = 0;
     // The APs that came online with another FPU format, to name (ADR-0020 S6), and how many
     // of them the heap had no room to name.
     let mut differing = Vec::new();
@@ -561,9 +568,10 @@ pub fn start(
                 );
             }
             Err(NotStarted::NoSlot) => {
+                no_slot += 1;
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: CPU {index} (APIC ID {apic_id}): no start-up slot is left, since each has a processor that gave no answer: never sent INIT, stays in firmware: AP start-up failed"
+                    "origin-kernel: CPU {index} (APIC ID {apic_id}): no start-up slot is left, since each has a processor that was given up on: never sent INIT, stays in firmware: AP start-up failed"
                 );
             }
             Err(NotStarted::Failed(why)) => {
@@ -575,15 +583,16 @@ pub fn start(
         }
     }
     let start_micros = rdtsc().wrapping_sub(started_at) / (tsc_hz / 1_000_000).max(1);
-    online.complete = online.count == map.started()
-        && count >= map.started()
-        && map.covers_enabled()
-        && sizing.again == 0;
     // The lower half belongs to user space (ADR-0004 H1), and to the start-up tables alone.
     let clear = !start_up
         .pages
         .iter()
         .any(|&code| vm::is_mapped(code) || vm::is_mapped(code + PAGE));
+    online.complete = online.count == map.started()
+        && count >= map.started()
+        && map.covers_enabled()
+        && sizing.again == 0
+        && clear;
     let _ = writeln!(
         com1,
         "origin-kernel: SMP: {} of {} enabled processors online; the kernel's own tables map none of the start-up pages: {clear}{}",
@@ -591,10 +600,10 @@ pub fn start(
         map.enabled(),
         if clear { "" } else { ": AP start-up failed" }
     );
-    let tried = to_start.saturating_sub(1 + usize::from(left_out.is_some()));
+    let tried = to_start.saturating_sub(1 + usize::from(left_out.is_some()) + no_slot);
     let _ = writeln!(
         com1,
-        "origin-kernel: SMP: application processors started one at a time (ADR-0008 C7, Amendment 1 D8): {tried} in {} ms, {} us each on average; {no_memory} never sent INIT for want of memory; start-up slots: {} retired, each with a processor that gave no answer",
+        "origin-kernel: SMP: application processors started one at a time (ADR-0008 C7, Amendment 1 D8): {tried} in {} ms, {} us each on average; {no_memory} never sent INIT for want of memory; start-up slots: {} retired, each with a processor that was given up on",
         start_micros / 1000,
         start_micros.checked_div(tried as u64).unwrap_or(0),
         start_up.slots.retired(),
@@ -800,7 +809,7 @@ enum NotStarted {
     /// The memory for its stacks or its generator could not be had: it was never sent INIT,
     /// and stays in firmware (ADR-0008 Amendment 1, D3).
     Memory(&'static str),
-    /// Every start-up slot has a processor that gave no answer: this one was never sent INIT, and
+    /// Every start-up slot has a processor that was given up on: this one was never sent INIT, and
     /// stays in firmware (TASKS item 250).
     NoSlot,
     /// It was started and did not join, so it was sent INIT, or a check before that failed.
@@ -882,9 +891,10 @@ impl StartUp {
         }
     }
 
-    /// Says which low pages the other processors start from, and that the tables they start on hold
-    /// to W^X. The slots and these tables are frames that nothing else ever gets.
-    fn report(&self, com1: &mut dyn Write) {
+    /// Says which low pages the other processors start from, and whether the tables they start on hold
+    /// to W^X. Returns the latter: without it no other processor is started. The slots and these tables
+    /// are frames that nothing else ever gets.
+    fn report(&self, com1: &mut dyn Write) -> bool {
         let _ = write!(
             com1,
             "origin-kernel: SMP: {} start-up slots, each a page of code and one of data below 640 KiB, at",
@@ -909,9 +919,10 @@ impl StartUp {
         } else {
             writeln!(
                 com1,
-                "origin-kernel: page protection violated: the tables other processors start on are not what they must be"
+                "origin-kernel: page protection violated: the tables other processors start on are not what they must be: none is started: AP start-up failed"
             )
         };
+        self.space.sound
     }
 }
 
@@ -921,8 +932,9 @@ impl StartUp {
 ///
 /// `page` is a page of a start-up slot that [`Slots::next`] names or has not named yet, and no
 /// processor that is still in that slot reads what is written: every AP started from it before has
-/// answered or refused, after it had read its stack, entry and argument. One that did neither has its
-/// slot for good, and nothing is written there again.
+/// answered, refused or counted in the drill, after it had read its stack, entry and argument. One that
+/// did none of it has its slot for good, and nothing is written there again but what it waits for itself
+/// (`late`, in a build of its own).
 unsafe fn poke<T>(page: u64, offset: u64, value: T) {
     let p = ptr::with_exposed_provenance_mut::<T>(crate::phys::to_virt(page + offset) as usize);
     // SAFETY: the slots' pages are usable RAM that the boot set aside for this alone
@@ -1160,11 +1172,15 @@ fn start_one(
     );
     #[cfg(origin_late_ap)]
     late::hold(index, code);
+    // The drill's processor may have come late to its end and said so, and is started for real here.
+    if let Some(given_up) = GIVEN_UP.get(slot) {
+        given_up.stopped.store(0, Ordering::Release);
+    }
 
     let t0 = rdtsc();
     // SAFETY: the slot is ready for this AP (just now, and in `prepare`), so it runs the trampoline into
-    // `ap_entry` with `start`; every AP started from it before has answered or refused, so it has left
-    // the slot (`Slots`).
+    // `ap_entry` with `start`; every AP started from it before has answered, refused or run the drill, so
+    // it has left the slot (`Slots`).
     unsafe {
         wake(lapic, apic_id, code, tsc_hz, || {
             start.handshake.outcome().is_some()
@@ -1203,7 +1219,7 @@ fn start_one(
             _ => "no x2APIC; sent INIT",
         },
         Outcome::Refused(Refusal::NotMine) | Outcome::Answered(_) => {
-            "a different processor answered; sent INIT"
+            "a different processor answered: given up on, with its start-up slot, and sent INIT"
         }
         Outcome::Refused(Refusal::NoRecord) => {
             "no TLB shootdown record for its CPU index; sent INIT"
@@ -1354,16 +1370,19 @@ fn drill_and_report(
     }
 }
 
-/// The late processors' boot (`--cfg origin_late_ap`; TASKS item 250): CPUs 1 to 3 give no answer in
-/// time, the INIT sent to each is lost, and each goes on later. CPU 1 is late in the park drill's loop.
-/// CPU 2 is held in real mode, before it has read its data, until two more processors have come online,
-/// and CPU 3 there until [`release_last`]. No image that is not this boot's has any of it.
+/// The late processors' boot (`--cfg origin_late_ap`; TASKS item 250): CPUs 1 to 3 and CPU 7 give no
+/// answer in time, the INIT sent to each is lost, and each goes on later. CPU 1 is late in the park drill's
+/// loop. CPU 2 is held in real mode, before it has read its data, until two more processors have come
+/// online, and CPU 3 there until [`release_last`]. CPU 7 has set itself up and is late with its answer
+/// alone. No image that is not this boot's has any of it.
 #[cfg(origin_late_ap)]
 pub mod late {
     use super::*;
 
-    /// The last CPU index that is late.
+    /// The last CPU index that is late before it has anything of the kernel's.
     const LAST: usize = 3;
+    /// The CPU index that is late with its answer.
+    const AT_ITS_ANSWER: usize = 7;
     /// The code pages in which CPU 2 and CPU 3 are held; 0 before and after.
     static HOLDS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
     /// How many processors have come online.
@@ -1382,7 +1401,14 @@ pub mod late {
 
     /// Whether the INIT that would stop CPU `index` is lost.
     pub(super) fn loses_init(index: CpuIndex) -> bool {
-        index.get() <= LAST
+        index.get() <= LAST || index.get() == AT_ITS_ANSWER
+    }
+
+    /// Holds CPU 7 just before its answer until it has been given up on, and lets any other through.
+    pub(super) fn before_the_answer(start: &ApStart) {
+        while start.index.get() == AT_ITS_ANSWER && start.handshake.outcome().is_none() {
+            core::hint::spin_loop();
+        }
     }
 
     /// A processor came online. After the second, CPU 2 goes on.
@@ -1511,6 +1537,8 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     // processor refused for any reason records nothing, and never takes part in moves. The
     // answer below orders the record before the boot processor sees it online.
     cpu::record_cpu_state(me, fit == FpuFit::Alike);
+    #[cfg(origin_late_ap)]
+    late::before_the_answer(start);
     // Join only if this answer settles the start-up. If the boot processor stopped waiting
     // first, CPU `index` stays offline: this processor says that it stopped, and does nothing more.
     if !start.handshake.answer(id) {
