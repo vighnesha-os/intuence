@@ -13,8 +13,9 @@
 //! row and the start-up slots are used to the last: CPU 1 in the park drill's loop, CPU 2 in real mode until
 //! two others are online, CPU 3 there until every other processor runs threads. CPUs 4 to 6 come online. It
 //! is judged on its lines in order ([`markers`]), on no other start-up having failed, and on its verdict:
-//! every proof passed but the one that all the enabled processors are online ([`check_text`]). Under
-//! `-no-reboot` a processor that faults with no IDT ends QEMU, and with it the boot. `boot-matrix` runs it.
+//! every proof passed but that all the enabled processors are online, and the speculation controls, which no
+//! boot under QEMU passes ([`check_text`]). Under `-no-reboot` a processor that faults with no IDT ends QEMU,
+//! and with it the boot. `boot-matrix` runs it.
 
 use std::time::Instant;
 
@@ -69,8 +70,9 @@ const LATE: u32 = 3;
 /// What ends the line of a start-up that failed.
 const START_FAILED: &str = ": AP start-up failed";
 
-/// The one proof that does not pass: the late processors are not online.
-const PROCESSORS: &str = "application processors";
+/// The proofs that do not pass: the late processors are not online, and the speculation controls fail
+/// under QEMU on every machine (decision item 154).
+const MAY_FAIL: &[&str] = &["application processors", "speculation controls"];
 
 /// Where this build goes, apart from every other build.
 pub(crate) fn target() -> std::path::PathBuf {
@@ -178,7 +180,7 @@ fn check(done: &Completed, _: &Settings) -> Result {
     check_text(&done.serial)
 }
 
-/// No start-up failed but the three that must, and every proof passed but the one they fail.
+/// No start-up failed but the three that must, and every proof passed but those that cannot here.
 fn check_text(serial: &str) -> Result {
     let failed = serial.lines().filter(|l| l.contains(START_FAILED)).count();
     if failed != LATE as usize {
@@ -186,7 +188,7 @@ fn check_text(serial: &str) -> Result {
             "{failed} start-ups failed, where {LATE} processors are late and no other may fail"
         ));
     }
-    let others = verdict_failed_beyond(serial, &[PROCESSORS])?;
+    let others = verdict_failed_beyond(serial, MAY_FAIL)?;
     if !others.is_empty() {
         return Err(format!(
             "the late processors cost more than themselves: {} failed too",
@@ -207,7 +209,7 @@ mod tests {
             log += &format!("origin-kernel: CPU {i} (APIC ID {i}): no answer{START_FAILED}\n");
         }
         log + BOOT_VERDICT
-            + "degraded: 99 of 100 proofs passed; failed: application processors (fewer processors)\n"
+            + "degraded: 98 of 100 proofs passed; failed: application processors (fewer processors), speculation controls\n"
     }
 
     #[test]
