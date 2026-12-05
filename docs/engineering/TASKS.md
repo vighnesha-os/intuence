@@ -1557,6 +1557,7 @@ One row for each backlog item whose work is finished, added by whoever lands the
 | 240 | completed | PR 126 |
 | 242 | completed | PR 126 |
 | 249 | completed | PR 126 |
+| 250 | completed | batch 18, part 2 |
 | 251 | completed | PR 126 |
 | 252 | completed | PRs 122 and 123 |
 | 256 | completed | PR 126 |

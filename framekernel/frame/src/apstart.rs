@@ -32,9 +32,9 @@ pub const MAX_SLOTS: usize = 4;
 /// firmware's.
 const LOW_END: u64 = 0xA_0000;
 
-/// Where the slots begin if they can: 64 KiB. Some firmware is said to write below it, from its
-/// system-management code too, although its memory map calls those pages free, and a retired slot must
-/// stay whole. Nobody has seen it here. Pages below are taken only for slots that find no place above.
+/// Where the slots begin if they can: 64 KiB. Pages below it are taken only for slots that find no
+/// place above, as a precaution only: no vendor or UEFI document read for this says that firmware
+/// uses them, and nothing here has shown it. A retired slot must stay whole.
 const PREFERRED: u64 = 0x1_0000;
 
 /// The start-up slots of this boot, by the address of each one's code page; its data page follows
