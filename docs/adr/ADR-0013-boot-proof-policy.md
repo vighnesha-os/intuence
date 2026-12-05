@@ -1423,6 +1423,27 @@ The gates at the same tip passed at their first run: all 48 kick lines placed ev
 
 **What they do not show.** The order of two touches, an unmap and a new map at the same address is the host model's (`sealedpage.rs`), in every order; a boot has the orders it happened to have. On one processor the unmap always comes after the comparison. All of them ran on QEMU's software processor.
 
+**The controls of TASKS item 250 (a processor that a lost INIT leaves running; ADR-0008 C7).** They ran at `da746550` on 2026-12-05, 04:47 to 04:56 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power), one export for all of them. "Late" is `cargo xtask boot-late-ap`, the boot of nine processors; "kernel" is `boot-test`'s `kernel boot`, on 2 processors. Without a plant the export passed both. Each plant is an edit to an export, never to the tree, and each compiled and passed Clippy in both forms of the kernel before it was judged. A boot ends at the first line that fails.
+
+| # | Planted | Boot | Must fail at | Result |
+|---|---|---|---|---|
+| C250-1 | The slot of a processor that gave no answer is used again (`smp.rs`) | Late | Two processors on one stack: the machine resets, or a late one is not where it must be | **Failed:** QEMU ended at a reset. The log stops at CPU 3's "given up on", before CPU 4's start-up is reported |
+| C250-2 | The start-up pages go once the last processor has started, as before this item (`smp.rs`, `vm.rs`) | Late | CPU 3 goes on later and faults with no interrupt table: the machine resets | **Failed:** QEMU ended at a reset after the last start-up, while the boot's proofs ran. The log stops at the kernel bound's line |
+| C250-3 | A late processor looks neither first nor at what its answer says (`smp.rs`) | Late | The late processors' line | **Failed:** "1 of them had stopped by themselves while CPU 3 was still held, and 1 have now …; the first three have set up nothing: false" |
+| C250-4 | It does not look first, and stops at its answer (`smp.rs`) | Late | "the first three have set up nothing" | **Failed:** "the first three have set up nothing: false", though all 4 stopped |
+| C250-5 | The drill's loop is never told (`smp.rs`) | Late | CPU 1 never says that it stopped | **Failed:** 3 of the 4 stopped by themselves |
+| C250-6 | A code page stays writable in the direct map (`vm.rs`) | Kernel | "page protection violated" | **Failed:** "page protection violated: the tables other processors start on are not what they must be: none is started" |
+| C250-7 | A data page is mapped to be executed (`vm.rs`) | Kernel | "page protection violated", and no other processor is started | **Failed:** the same line, "none is started" |
+| C250-8 | The kernel's own tables keep a code page in the lower half (`vm.rs`) | Kernel | "map none of the start-up pages: false", and the machine is not complete | **Failed:** "the kernel's own tables map none of the start-up pages: false: AP start-up failed" |
+| C250-9 | The INIT is not lost: the four take it (`smp.rs`) | Late | Nobody comes late. It shows that the boot needs the INIT left out | **Failed:** "0 of them had stopped by themselves … and 0 have now", with 6 processors online |
+| C250-10 | A slot is found for every processor, the last one again and again (`apstart.rs`) | Late | CPU 8 comes online, where no slot is left for it | **Failed:** "CPU 8 (APIC ID 8) online", 5 processors online, and 3 of the 4 late ones stopped |
+| C250-11 | The slots never run out (`apstart.rs`) | Host tests | The slots' tests | **Failed:** 3 of 20: a slot of a processor that gave no answer is never used again, no processor is started without a slot, and an answer of another processor retires the slot |
+| C250-12 | A processor given up on at its answer joins all the same, and the first look stays (`smp.rs`). The review asked for it (R250-1) | Late | CPU 7 must stop by itself | **Failed:** 3 of the 4 stopped by themselves |
+| C250-13 | What is kept clear of the slots begins where its region does (`apstart.rs`) | Host tests | The test of the pages after the slots | **Failed:** 1 of 20, that test |
+| C250-14 | The slots begin below 64 KiB (`apstart.rs`) | Host tests | The tests of which pages they are | **Failed:** 3 of 20: the lowest pairs from 64 KiB up, pages below 64 KiB taken only for what finds no place above, and the pages after the slots |
+
+**What they do not show.** The late boot's line counts the processors that stopped and does not name them, so in C250-5 and C250-12 the one missing is known only as the one the plant reached. In C250-1 and C250-2 the reset is all that is seen: the log does not say which processor faulted. All of them ran on QEMU's software processor, where no SMI comes over an INIT.
+
 ## Alternatives
 
 | Alternative | For | Against |

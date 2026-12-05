@@ -13344,11 +13344,32 @@ Built by lane A on `claude/b18-lane-a-t250` on 2026-12-04 and 2026-12-05, on TAS
 
 The boot then passes every proof but the two that say so themselves: "application processors", since five are missing, and "speculation controls", which fails in every boot under QEMU (decision item 154).
 
-**State on 2026-12-05, 02:43 UTC.** The code is written, reviewed by one AI reviewer, and answered.
-- **Run so far:** at `25a53b2c`, a form of the late boot with seven processors (three of them late) passed, as did a `kernel boot`. Twelve planted faults did what they must there. At the last code, `243eff1e`, the host tests of `apstart.rs` (20 of 20) and Clippy in both forms of the kernel passed, and all 14 planted faults compile and pass Clippy.
-- **Not run yet:** any boot of the last code, so the late boot of nine processors too; its 14 planted faults, C250-1 to C250-14; the comparison of the switch, tick, wake-up and system-call paths with the base; the long gates. The Mac is kept for the test of the alpha's package until then. This paragraph makes way for their results.
+**What was run,** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), each run in a turn of its own. The last code of the kernel is `243eff1e`; `da746550` adds a comment to it and changes one line of xtask's text.
+- **Before the review's answers,** at `25a53b2c`: a form of the late boot with seven processors, three of them late, passed, as did a `kernel boot`, and twelve planted faults did what they must.
+- **At `243eff1e`:** the host tests of `apstart.rs`, 20 of 20, and Clippy in both forms of the kernel. All 14 planted faults compile and pass Clippy.
+- **At `da746550`, on 2026-12-05 from 04:41 to 04:58 UTC,** the tree clean:
+  - a `kernel boot` on 1, 2 and 4 processors;
+  - the late boot of nine processors three times, in 64 s (with its build), 42 s and 40 s;
+  - the late boot twice more with ten busy loops on the Mac's ten processors, in 52 s each;
+  - the host tests of `apstart.rs`, 20 of 20.
+- **Every one passed.** Each late boot said the same: "4 of 9 processors gave no answer at their start-up, went on later and stopped by themselves, one found no start-up slot left, and the other 4 ran to the verdict". The four slots were at `0x10000`, `0x12000`, `0x14000` and `0x16000`.
 
-**Performance cost:** at boot alone (ADR-0008's note): a copy of the trampoline for each slot, one change of CR3 and one invalidation for each processor, and no new wait.
+**The controls** C250-1 to C250-14 (ADR-0013's table): 14 planted faults, at `da746550`, from 04:47 to 04:56 UTC. Without a plant the export passed the late boot and a `kernel boot`. Each plant did what it must: the eleven boots each failed, at the line it was aimed at, and the three host plants each failed the slots' tests they were aimed at. The late boot's line counts the processors that stopped by themselves and does not name them, so in C250-5 and C250-12 the one that did not stop is known only as the one the plant reached.
+
+**The paths that must not change.** The kernels of the base (`0b0819c2`) and of `da746550`, both built in one tree, were compared instruction by instruction, with addresses and `%rip` displacements masked.
+- **Identical:**
+  - the scheduler's switch (`RunQueue::switch`, `resume`), its tick, yield, block, sleep, reschedule, exit, wake-up and reap;
+  - the system-call entry and the system calls' own function;
+  - the common entry of every exception and `dispatch`;
+  - the stubs of the timer, rescheduling, shootdown, yield, block, sleep and exit;
+  - the copy between user and kernel memory, and the idle loop.
+- **Of the 2,458 functions in both, 2,419 are the same.** The 39 others are of three kinds:
+  - the start-up code that this task changed, in `smp.rs`, `early.rs` and `vm.rs`, and the boot's own function where it reports it;
+  - `origin_paging`'s `sizes_below`, the same work with other registers. It is a generic that `vm.rs` instantiates, and `origin_paging` itself is unchanged;
+  - code that reads `KERNEL_SPACE`, whose type gained the start-up tables. Each tests its tag with `cmpl $0x2` where it had `cmpq $0x0`, and some put their blocks in another order.
+- **What of that can run after the boot:** a kernel stack's growth and its unmap, `translate`, `is_mapped`, `map_mmio` and the firmware readers. Each changed by that test and the order of its blocks, and each makes the same calls as before.
+
+**Performance cost:** at boot alone (ADR-0008's note): a copy of the trampoline for each slot, one change of CR3 and one invalidation for each processor, and no new wait. After the boot, the comparison above: the same instructions on every path that runs often, and one test of a tag changed where the kernel's tables are read.
 
 **Limits.**
 - **No SMI over a real INIT has been seen.** QEMU has none at that moment, so the late boot leaves the INIT out. On a first physical machine the words "given up on" are the thing to look for.
