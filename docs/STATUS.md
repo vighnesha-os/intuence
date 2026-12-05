@@ -7,6 +7,17 @@
 | Reproduce | Heavy runs wait for their turn on the machine; `cargo xtask exclusive -- <command>` takes one for anything else. `cargo xtask check`, `cargo xtask boot-test` (Intel VT-d; `ORIGIN_QEMU_IOMMU=amd` for AMD-Vi), and `cargo xtask boot-matrix` (both IOMMUs at 1, 2 and 4 CPUs, then `boot-x2apic`: processors at APIC IDs 256 and 412 of 150 possible, on a CPU model with leaf 1Fh and on one without, then `boot-bridge`: both IOMMUs with the NIC behind a PCIe root port, then `boot-console`: the console on machines with no 16550 at `0x3F8`; `ORIGIN_QEMU_SMP=1`…`8` for other counts with `boot-test`) |
 | Rule | "Done" below means built, tested and committed, with a boot proof where it runs in the kernel. **Everything runs under QEMU 11.1.3 + OVMF: on its software CPU (TCG) and, in CI, on real AMD EPYC and Intel Xeon processors through KVM, with the devices and firmware still QEMU's. Nothing is qualified on physical hardware yet (CLAUDE.md §74).** On a physical machine only the loader has run: on rented bench servers, outside the declared scope, from 2026-11-20 to 2026-11-22 (the records are under `docs/hardware/records/`). Bench rentals have stopped since (decision item 354). |
 
+## A boot under KVM no longer waits ten seconds for its timer (TASKS item 267; 2026-12-05)
+
+On `claude/b18-lane-a-t267`, not landed. Under QEMU's software processor only: no boot under real KVM has shown it yet. One AI review, `docs/engineering/REVIEW_T267_2026-12-05.md`; no person has reviewed it.
+
+- **What was wrong:** the kernel measures its timer in windows of 10 ms until one is clean. On GitHub's computers under KVM one access to the reference timer takes so long that no such window can be. Every boot tried 1,024 of them, about 10 s, and then took the best.
+- **What changed:** after eight short windows comes one of 50 ms, and so on. What counts as clean has not changed, and no check is weaker for it.
+- **What was seen:** with the slow access planted on the development Mac, the search took 131 ms in place of about 10.4 s. The machines of 65 and 67 processors needed no more windows than before, in three boots each.
+- **The record** says on a line of its own which window was taken, how closely it was seen, and what the search cost.
+
+The entry is `### 267.` in `docs/engineering/TASKS.md`.
+
 ## The alpha starts where the host gives its timer's interrupts late (TASKS item 266; 2026-12-04)
 
 On `claude/b17-lane-a-t266`, not landed. Under QEMU's software processor only. One AI review, `docs/engineering/REVIEW_T266_2026-12-04.md`; no person has reviewed it.

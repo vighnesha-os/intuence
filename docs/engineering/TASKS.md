@@ -13090,3 +13090,58 @@ Built by lane A on `claude/b17-lane-a-t266` on 2026-12-04, on `15da0a75` (batch 
 | Performance constraints | None set. Nothing on a path that runs after the boot's proofs changed |
 | Required tests | The host tests above, the controls, one kernel boot under load |
 | Acceptance | The rule's clauses each have a control that fails without it; our boots fail on its words; the gates pass |
+
+### 267. A start under KVM spends ten seconds on the timer's calibration (ADR-0013; CLAUDE.md §24, §68, §72)
+
+Built by lane A on `claude/b18-lane-a-t267` on 2026-12-05, on `main` at `59f9224d`. The contract and its ruling are `t267-contract.md` in the coordination notes. One AI reviewer independent of the author read the change (`REVIEW_T267_2026-12-05.md`); its answers had no second reading. **No person has reviewed it.** It is for TASKS item 225's list. **It closes TASKS item 113 too,** by commits `84f1c794` to `49f239e6`: what was measured before and after is below.
+
+**What went wrong.** The kernel measures its timer and its clock against the PIT (or the ACPI PM timer) in windows of 10 ms, until one is clean: its start, its end and its reading each known within 1/500 of it, which is 20 µs. Under KVM on GitHub's computers no window ever was, so every boot measured all 1,024 and then took the least disturbed.
+- **How often,** from this repository's own CI logs (25 jobs under KVM): 908 boots discarded all 1,024 windows. The machine without a PIT did so too, against the ACPI PM timer, in 20 of its 22 boots. That is at least 10 s of each boot.
+- **Why.** The end of a window holds two accesses to the PIT. An access takes about 14 µs there, and about 22 µs on the Granite Rapids computers. Both are worked out from how wide the RTC's edge is in the same logs (eight accesses), not measured. Two of them are longer than the 20 µs that a clean end allows. The windows were not disturbed: they were too short for what an access costs.
+- **What it did to the clock.** The TSC's rate, taken from the least disturbed window, was 343 to 2,500 ppm too low, always to one side, by the RTC's second (median 914 on AMD, 1,334 on Granite Rapids). That is inside the RTC second's 1 %.
+
+**What it does.** The windows come in a fixed order: eight of 10 ms, then one of 50 ms, and so on, until one is clean or the 10.24 s are used (632 short ones and 78 long ones). **What is clean has not changed:** 1/500 of the window, so 100 µs in a long one. A clean window's rates are as close at either length: the TSC's within 2,000 ppm, the APIC timer's from 2,000 ppm low to 4,000 ppm high. If none is clean, the least disturbed for its length is taken, and the RTC second, the timer's count and the ticks judge as before, with their limits unchanged. ADR-0013's note has the rule and its reasons.
+
+**How it is built.**
+- **The search is pure and tested on the host** (`framekernel/frame/src/apic.rs`): `calibrate` takes the schedule's next length, has it measured, and keeps the first clean window or the least disturbed. `framekernel/frame/src/timer.rs` only measures, against the PIT or the PM timer.
+- **The record says what was seen,** on a line of its own in every boot: the window taken with its length, its three widths and what a clean one allows, the least widths of all windows, and how many of each length in what time.
+- **`cargo xtask` requires the line** where it requires the calibration's older line, and on QEMU's software processor with up to eight processors it requires a clean window. So a return of this fault fails `boot-test`.
+
+**What was measured.** Everything is on QEMU 11.1.3's software processor, on the development Mac on AC power, on 2026-12-05. Each figure is from a boot whose own line says `kernel boot`, and every boot passed.
+
+| Code | Machine | Windows discarded, three boots | Time of the search |
+|---|---|---|---|
+| `main` (`59f9224d`), 00:21 to 00:31 UTC | 65 processors | 39, 76, 27 | Not printed |
+| | 67 of 150, sparse | 16, 52, 23 | Not printed |
+| `84f1c794`, 00:59 to 01:08 UTC | 65 processors | 20, 5, 2 | 319, 66, 31 ms |
+| | 67 of 150, sparse | 1, 2, 18 | 21, 31, 313 ms |
+
+- **Are long windows any likelier to be clean where many processors share the Mac?** They are. A diagnostic build, never committed, went through the whole schedule in six boots (00:34 to 00:47 UTC): 246 of 3,792 short windows were clean (6.5 %), and 66 of 468 long ones (14.1 %). On the 65-processor machine 120 of 1,896 and 31 of 234, on the other 126 of 1,896 and 35 of 234.
+- **Not explained:** by the six boots of `main`, about one short window in forty is clean there, and by the diagnostic boots one in fifteen. It may be chance, or the Mac's state. Older records of the same machines have 0 to 66 windows discarded.
+- **What a slow access costs now,** with a wait of 22 µs planted at each access to the PIT on a machine of 2 processors: 8 windows discarded and 131 ms (C267-1). `main` discards 1,024 (C267-7), and the same search without its long windows took 10,398 ms (C267-2).
+- **Under real KVM nothing has run.** That its first long window is clean, after about 0.13 s, is a hypothesis until the batch's own CI has shown it. The line will say it, or say which width was too wide.
+
+**What the large machines pay.** The same 10.24 s hold 710 windows in place of 1,024. If one window in fifty is clean at either length, as TASKS item 66 found on the Mac, all of them are spoiled about once in 1.7 million boots, where it was once in 10⁹. If one in a hundred is, it is once in about 1,250 boots, where it was once in 29,000. Such a boot goes on with the least disturbed window, and the RTC second judges it.
+
+**Performance cost:** none on a path that runs after the boot's proofs. A boot whose first window is clean does what it did. CL20's text has the new schedule.
+
+**What was run** besides the controls: `apic.rs`'s host tests at `49f239e6`, 48 of 48, its four model tests among them. The long gates' results come with the next commit of this entry.
+
+**Controls** C267-1 to C267-23: ADR-0013's table.
+
+**Limits.**
+- **A host whose access takes more than about 45 µs has no clean long window either.** It spends its 10.24 s and goes on, as before. Nobody has seen one, and by the ruling the search never ends early.
+- **The search against a PIT that is not there is in no line.** It sees nothing in its 710 windows, where it had 1,024, and the line is about the search that gave the rates.
+- **The host model's rates of stalls are assumed,** but for the crowded host's, which is set to item 66's one clean window in fifty.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 267, and TASKS item 113 with it |
+| Objective | A boot under KVM does not lose ten seconds to its calibration, and no window worse than before is taken for clean |
+| Source ownership | `framekernel/frame/src/apic.rs` (`CalibrationWindow`, `WindowLength`, `Schedule`, `calibrate`, `Calibration` and its line); `framekernel/frame/src/timer.rs`'s calibration; `calibration_marker` in `developer-tools/xtask/src/main.rs` |
+| Architecture contract | ADR-0013's "Timing proofs that judge the kernel" with its note of 2026-12-05; ADR-0003 K5; the ruling in `t267-contract.md` |
+| Relevant specifications | None new. The PIT, the ACPI PM timer and CPUID 15h are read as before |
+| Security invariants | No new `unsafe`. No check's bounds changed |
+| Performance constraints | The budget in time is the old one, 10.24 s |
+| Required tests | The host tests with a model of four kinds of host, the controls, both large machines before and after |
+| Acceptance | A host with slow accesses takes its first long window; the large machines are no worse; each clause of the rule has a control that fails without it; the gates pass; real KVM is the batch's own CI |
