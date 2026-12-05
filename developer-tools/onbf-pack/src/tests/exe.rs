@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 
 use onbf_format::signature::Role;
 use onbf_format::{
-    ExeManifest, Flags, Image, Kind, MAX_IMAGE_SPAN, ParseOptions, Profile, read_relocs,
+    ExeManifest, ExecutableError, Flags, Image, Kind, MAX_IMAGE_SPAN, ParseOptions, Profile,
+    read_relocs,
 };
 use origin_crypto::Sha256;
 
@@ -380,10 +381,10 @@ fn the_text_takes_no_more_memory_than_its_pages_of_the_file() {
     tail.mem_size += PAGE;
     assert_eq!(
         verify(&written(&[tail], &[], |_| {})),
-        Err(VerifyError::ExecutableMemory {
+        Err(VerifyError::Executable(ExecutableError::Memory {
             memory: 0x2000,
             pages: 0x1000
-        })
+        }))
     );
 }
 
@@ -455,7 +456,7 @@ fn without_the_padding_the_executable_pages_are_shared() {
         content
     };
     let data = |rva| segment(DATA, rva, vec![0; 64]);
-    let shared = Err(VerifyError::ExecutablePages);
+    let shared = Err(VerifyError::Executable(ExecutableError::Shared));
 
     // RELOCS behind the text.
     let image = |code| {
@@ -493,7 +494,7 @@ fn verify_refuses_what_the_packer_does_not_write() {
     let two = [code(), segment(CODE, 0x3000, text(4096)), data()];
     assert_eq!(
         verify(&written(&two, &[], |_| {})),
-        Err(VerifyError::ExecutableSegments(2))
+        Err(VerifyError::Executable(ExecutableError::Segments(2)))
     );
     assert!(matches!(
         verify(&written(&[data()], &[], |_| {})),

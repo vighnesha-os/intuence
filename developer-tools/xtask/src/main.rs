@@ -25,6 +25,7 @@ mod documents;
 mod emulator;
 mod evidence;
 mod expected_warning;
+mod first_program;
 mod fuzz;
 mod host_tools;
 mod image;
@@ -194,7 +195,7 @@ commands:
               measurement's (part of check)
   stack-depth how deep the loader's stack goes before ExitBootServices, under QEMU (TASKS
               item 127): the 128 KiB UEFI promises painted at entry and scanned after each of
-              six phases, in a measurement build of the normal and the bench loader into
+              seven phases, in a measurement build of the normal and the bench loader into
               target/stack-measure (never signed, never rented), three scenarios three boots
               each, and the longest chain of the loader's own frames its disassembly allows.
               On demand: not part of check or boot-matrix
@@ -575,6 +576,15 @@ impl Loader {
             | Self::MeasureBench => "developer-mode",
             Self::Verifying => "test-trust-store",
         }
+    }
+
+    /// Whether this build reads the first program's image (ADR-0002 Amendment 8). No bench build
+    /// does.
+    fn reads_a_program(self) -> bool {
+        matches!(
+            self,
+            Self::Developer | Self::Verifying | Self::MeasureNormal
+        )
     }
 }
 
@@ -1826,7 +1836,7 @@ fn boot_scenario(settings: &Settings) -> Scenario {
     }
     match (settings.cpu_lacks("rdseed"), settings.cpu_lacks("rdrand")) {
         (true, false) => rdrand_only_markers(&mut scenario),
-        (true, true) => no_generator_markers(&mut scenario),
+        (true, true) => no_generator_markers(&mut scenario, &machine, settings),
         _ => {}
     }
     cpu_identity_marker(&mut scenario, settings);
@@ -1865,7 +1875,7 @@ fn rdrand_only_markers(scenario: &mut Scenario) {
 /// placed at fixed addresses, every request is refused, no process is launched and no mapping
 /// placed at a random address, the network asks for no lease, and the boot still reaches its
 /// verdict, which names the generator (ADR-0016 R8).
-fn no_generator_markers(scenario: &mut Scenario) {
+fn no_generator_markers(scenario: &mut Scenario, machine: &Machine, settings: &Settings) {
     scenario.markers = vec![
         "origin-boot: UEFI 2.".into(),
         "origin-boot: random: known-answer test passed; RDSEED absent, RDRAND absent; no generator: the kernel is placed at a fixed address and is handed no seed".into(),
@@ -1883,8 +1893,12 @@ fn no_generator_markers(scenario: &mut Scenario) {
         "origin-kernel: kernel bound: the root holds ".into(),
         " KiB kept for the kernel's own use; a second sizing is refused and changes nothing: true".into(),
         "origin-kernel: start: randomness is withheld, so no process is launched and no mapping is placed at a random address: the process-start, Rust-program, origin.core, entry-flags, service-directory and memory-object proofs did not run".into(),
-        "origin-kernel: kernel stacks: the region's base is 2 MiB-aligned with the whole region in PML4 slots 384-447: true; the loader handed over no random value: true, and the region is at its fixed base: true".into(),
     ];
+    // Nothing of the sealed images' proof is placed at random.
+    scenario
+        .markers
+        .extend(sealed_image_markers(machine.cpus(), settings.accel));
+    scenario.markers.push("origin-kernel: kernel stacks: the region's base is 2 MiB-aligned with the whole region in PML4 slots 384-447: true; the loader handed over no random value: true, and the region is at its fixed base: true".into());
     // The bound's proof refuses a launch before any place is drawn, so it runs here too; only
     // the run of the program to its end is left out (ADR-0005 G5).
     scenario.markers.extend(kernel_bound_markers(false));
@@ -2681,6 +2695,10 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             "origin-boot: TEST trust store: this loader trusts a development key and must never ship".into(),
             "origin-boot: kernel signature verified: origin-kernel, Ed25519 and ML-DSA-87 both good, key ID ".into(),
             "origin-boot: kernel verified: ".into(),
+            // The first program's image (ADR-0002 Amendment 8), which nothing starts yet, and what
+            // it cost (cost ledger row CL68).
+            first_program::VERIFIED.into(),
+            "origin-boot: program: ".into(),
             // The loader's own random-number generator (ADR-0016 R10): the self-test passed
             // and an instruction passed its start-up test.
             "origin-boot: random: known-answer test passed; ".into(),
@@ -2849,8 +2867,12 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             "origin-kernel: nospec: both forms keep an index and an address in range: yes; in use: ".into(),
             " ns masked and ".into(),
             "origin-kernel: reclaimed ".into(),
+            // The Code Integrity Table: the loader's image is in it, and `check_kernel_log` holds
+            // both sides' lines against the image.
+            first_program::LISTED.into(),
+            first_program::ONE_LISTED.into(),
             // A boot step out of turn, or run twice, does nothing (ADR-0011 N6).
-            "origin-kernel: boot steps: out of turn refused true; a second run refused true".into(),
+            BOOT_STEPS_LINE.into(),
         ]
         .into_iter()
         // CPU topology from CPUID (leaf 1Fh, 0Bh): each processor, the layout, the MADT.
@@ -2989,6 +3011,8 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
         .chain(directory_markers())
         .chain(memory_markers())
         .chain(events_ports_markers())
+        // "sealed image" (Withdraw; ADR-0005 K5, K6; TASKS items 244 and 245, part 2).
+        .chain(sealed_image_markers(cpus, settings.accel))
         .chain(stack_markers(machine))
         .chain([
             "origin-kernel: scheduler: exited threads' stacks reaped on their own CPUs: heap ".into(),
@@ -3469,7 +3493,8 @@ fn check_kernel_log(done: &Completed, settings: &Settings) -> Result {
     console_lines_intact(&done.serial, machine(settings).cpus() as usize)?;
     long_lines_whole(&done.serial)?;
     unwaited_lines_whole(&done.serial)?;
-    check_memory(&done.serial, settings)
+    check_memory(&done.serial, settings)?;
+    first_program::check_listed(&done.serial, &done.serial)
 }
 
 /// The rented board's machine (`boot-rented`, TASKS item 83): the kernel boot's checks but the
@@ -3481,6 +3506,9 @@ fn check_rented_boot(done: &Completed, settings: &Settings) -> Result {
     long_lines_whole(&done.serial)?;
     unwaited_lines_whole(&done.serial)?;
     check_memory(&done.serial, settings)?;
+    // The loader's lines are on COM1, and the kernel's on the SPCR's UART.
+    let com1 = serial::clean(done.com1.as_deref().unwrap_or("").as_bytes());
+    first_program::check_listed(&com1, &done.serial)?;
     check_spcr_console(done, settings)?;
     check_firmware_console(done, settings)
 }
@@ -3660,6 +3688,9 @@ fn rented_shaping_markers(settings: &Settings) -> Vec<String> {
 
 /// The loader's last line, after which only the kernel prints.
 const HANDOVER_LINE: &str = "origin-boot: exiting boot services; entering the Framekernel";
+/// The kernel's line once its boot steps have run, each once.
+const BOOT_STEPS_LINE: &str =
+    "origin-kernel: boot steps: out of turn refused true; a second run refused true";
 
 /// The kernel's line when it cannot read the SPCR the loader read: the RSDP's copy is in RAM it
 /// owns (`boot-rented`'s machine with the kernel's reading refused; TASKS item 84).
@@ -4123,6 +4154,7 @@ fn boot_failures() -> Vec<&'static str> {
         ": memory failed",
         ": display failed",
         ": first frame failed",
+        ": sealed image failed",
         "origin-kernel: alpha: the picture: failed",
         ": events and ports failed",
         ": user clock failed",
@@ -5061,6 +5093,54 @@ fn memory_markers() -> Vec<String> {
         " us (QEMU, no budget); the thread then faulted at the page: true; the object stays mapped in its creator's space: true".into(),
         "origin-kernel: memory: every process, object and mapping of the proof is gone: heap ".into(),
     ]
+}
+
+/// The proof of sealed images (ADR-0005 K5 and K6; TASKS items 244 and 245, part 2;
+/// `ipc_proof::prove_sealed_image`), on a medium with a program the loader verifies: each part's facts,
+/// and the kernel's own line for each page that was not what its hash says.
+fn sealed_image_markers(cpus: u32, accel: Accel) -> Vec<String> {
+    let damaged = |page| {
+        [
+            format!("origin-kernel: code integrity: page {page} of the image with root "),
+            " is not what its hash says: it is not mapped, and each thread that touches it ends"
+                .into(),
+        ]
+    };
+    let mut markers = vec![
+        "origin-kernel: sealed image: a map of its ".into(),
+        " pages entered none and compared none: true; a program then touched page ".into(),
+        ", which was compared and entered alone, to be read and neither written nor executed: true".into(),
+        "origin-kernel: sealed image: it was refused a change of the mapping to be written: true; its unmap of all ".into(),
+        " pages, with that one in, left none in: true".into(),
+        "origin-kernel: sealed image: what it sent of the first ".into(),
+        " pages, from this mapping and from a second, is the image: true; they were entered in both to be read alone: true; each was compared once: true; it is charged no memory for them: true".into(),
+        "origin-kernel: sealed image: it called a ret in page ".into(),
+        ", and that page alone was entered, executable and not writable: true; it took execute away, from that page and from those it touched afterwards: true; execute was not given back, and its next call there ended it: true".into(),
+        " ns once it is in, each with the proof's own loop, over ".into(),
+        "origin-kernel: sealed image: through handles with every right it was not mapped writable, here or in another process, nor executable but for the ".into(),
+        " listed pages, nor was an image that is not listed, nor ordinary memory; a handle without execute did not give it, and the image's own handle was neither duplicated nor sent: true; its listed pages, mapped into another process, ran there: true".into(),
+        "origin-kernel: sealed image: of pages mapped to be read, a write of one that was not in ended its thread: true; so did a write of one that was: true; and a call into one: true".into(),
+    ];
+    // The third program touches the first one's page again, with no line. The fourth's is the one with the
+    // code it calls, and its number is the image's.
+    markers.extend([1, 0].into_iter().flat_map(damaged));
+    markers.extend([
+        "origin-kernel: sealed image: with the list of hashes moved by one, under the listed root, a read of a page ended its thread with an integrity fault: true; so did a message from one: true; a request in one: true; and a call into one mapped executable: true; none was entered, and each was compared once, whoever touched it afterwards: true".into(),
+        "origin-kernel: sealed image: 8 pages were each unmapped as soon as the comparison of them had begun: nothing was left in, and a program that came too late faulted, 8 times; ".into(),
+        // That the unmap comes while a page is hashed needs the program on another processor, and the kernel
+        // cannot promise it: its verdict does not rest on it. It is required here of one page of the eight,
+        // under QEMU's software processor, which takes long to hash one. Under KVM the line says which.
+        if cpus > 1 && accel == Accel::Tcg {
+            "the unmap was first at least once: true, ".into()
+        } else {
+            "the unmap was first at least once: ".into()
+        },
+        " times; each was compared: true".into(),
+        "origin-kernel: sealed image: two threads had its first page read without pause while it was mapped and unmapped, every other time once both had read it and otherwise at once: 64 of 64 times nothing was entered once it was unmapped; their calls were refused then: true; both ended when they were told: true".into(),
+        "origin-kernel: sealed image: of the ".into(),
+        " comparisons that a touch had made in this boot, 0 were with interrupts off; none was through the table's own image: true; every process and object of the proof is gone: heap ".into(),
+    ]);
+    markers
 }
 
 /// The display proof (ADR-0021 G1 to G3; ADR-0005 Amendment 12; TASKS item 239;
@@ -8504,12 +8584,16 @@ fn find_on_path(name: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Builds the `loader` variant and lays out a fresh ESP, holding `kernel` as the KRN image,
-/// and a fresh NVRAM copy for one boot on the machine `settings` describe.
+/// Builds the `loader` variant and lays out a fresh ESP, holding `kernel` as the KRN image and the
+/// first program's image, and a fresh NVRAM copy for one boot on the machine `settings` describe.
 fn stage(kernel: &[u8], loader: Loader, settings: &Settings) -> Result<Staged> {
     let work = target_dir().join("xtask");
     let esp = work.join("esp");
     lay_out_boot_partition(&esp, kernel, loader, settings)?;
+    // Here and not in the package's boot partition (`first_program` says why).
+    if loader.reads_a_program() {
+        first_program::put(&esp.join("EFI").join("ORIGIN"))?;
+    }
     let firmware = find_firmware(settings)?;
     // A fresh NVRAM copy for every boot, so no run inherits variables from an earlier one.
     let vars = work.join("ovmf-vars.fd");
@@ -8642,7 +8726,11 @@ fn qemu_command(s: &Staged, settings: &Settings) -> Result<Command> {
 
 /// Every boot `boot-test` runs on the machine `settings` describe, with the kernel image each
 /// one boots.
-fn boot_test_scenarios(unsigned: &Path, settings: &Settings) -> Result<Vec<(Scenario, Vec<u8>)>> {
+fn boot_test_scenarios(
+    unsigned: &Path,
+    settings: &Settings,
+    programs: bool,
+) -> Result<Vec<(Scenario, Vec<u8>)>> {
     let krn = read_file(unsigned)?;
     let (trusted, untrusted) = test_keys()?;
     let signed = sign_kernel(unsigned, &trusted, "KERNEL.signed.ONBF")?;
@@ -8650,7 +8738,7 @@ fn boot_test_scenarios(unsigned: &Path, settings: &Settings) -> Result<Vec<(Scen
     let (statement_digest, ed25519, mldsa) = signature_fields(&signed)?;
     use Loader::{Developer, Verifying};
     let refuse = refusal_scenario;
-    Ok(vec![
+    let mut scenarios = vec![
         // The real boot: developer mode off, a signed kernel, every kernel proof.
         (boot_scenario(settings), signed.clone()),
         // Developer mode still boots an unsigned kernel, and still verifies what it can.
@@ -8674,7 +8762,7 @@ fn boot_test_scenarios(unsigned: &Path, settings: &Settings) -> Result<Vec<(Scen
                 "unsigned image: a signature by an origin-kernel key is required outside developer mode",
                 &[],
             ),
-            krn,
+            krn.clone(),
         ),
         (
             refuse(
@@ -8732,7 +8820,12 @@ fn boot_test_scenarios(unsigned: &Path, settings: &Settings) -> Result<Vec<(Scen
             ),
             substituted(&signed)?,
         ),
-    ])
+    ];
+    // The first program's image: what the loader does not take, and a boot without it.
+    if programs {
+        scenarios.extend(first_program::scenarios(&krn, &signed)?);
+    }
+    Ok(scenarios)
 }
 
 /// `boot-test` on the machine `settings` describe: every scenario, or those its filter names.
@@ -8741,7 +8834,9 @@ fn boot_test_scenarios(unsigned: &Path, settings: &Settings) -> Result<Vec<(Scen
 /// evidence names (TASKS item 165).
 fn boot_test(settings: &Settings, machine_line: Option<&str>) -> Result {
     let krn_path = pack_kernel(&build_kernel()?)?;
-    let scenarios = boot_test_scenarios(&krn_path, settings)?;
+    // The boots of a program file that is wrong are `boot-test`'s own (TASKS item 245): they ask
+    // nothing of the machine, so `boot-matrix` does not repeat them on each of its own.
+    let scenarios = boot_test_scenarios(&krn_path, settings, machine_line.is_none())?;
     let chosen = select_scenarios(&scenarios, &settings.only)?;
     for (scenario, kernel) in &chosen {
         run_scenario(scenario, kernel, settings, machine_line)?;

@@ -13,7 +13,8 @@ use std::rc::Rc;
 use onbf_format::signature::{Role, SignatureBlock};
 use onbf_format::{Image, ParseOptions};
 use onbf_verify::{
-    BlockError, PublicKey, TrustedKey, VerifyError, key_id, verify_krn_block, verify_program_block,
+    BlockError, PublicKey, TrustedKey, VerifyError, key_id, verify_entry, verify_krn_block,
+    verify_program_block,
 };
 use origin_crypto::Sha512;
 
@@ -24,11 +25,16 @@ use crate::sign::testing::{attach_block, block_bytes, statement_bytes};
 use crate::sign::{
     HostKey, KEY_FILE_BYTES, NewKey, PublicKeys, Random, RandomError, SelfCheckError, SignError,
     SignOptions, Signatures, Signer, new_key, new_test_key, sign_krn, sign_program,
+    sign_to_be_refused,
 };
 
 const OPTIONS: SignOptions = SignOptions {
     claimed_signing_time: 1_794_000_000,
 };
+
+/// The public texts of the two TEST-ONLY keys of `boot/uefi/trust`.
+const KERNEL_TEST_KEY: &str = "TEST-ONLY origin-kernel key 1: the test trust store holds it";
+const PROGRAM_TEST_KEY: &str = "TEST-ONLY origin-boot-program key 1: the test trust store holds it";
 
 fn unhex(s: &str) -> Vec<u8> {
     (0..s.len())
@@ -87,6 +93,18 @@ impl Signer for Stub {
     }
     fn sign(&self, _statement: &[u8], _context: &[u8]) -> Result<Signatures, SignError> {
         Ok(self.signatures.clone())
+    }
+}
+
+/// A signer that must not be asked to sign.
+struct NeverAsked(PublicKeys);
+
+impl Signer for NeverAsked {
+    fn public_keys(&self) -> &PublicKeys {
+        &self.0
+    }
+    fn sign(&self, _statement: &[u8], _context: &[u8]) -> Result<Signatures, SignError> {
+        panic!("this key was asked to sign");
     }
 }
 
@@ -457,18 +475,23 @@ fn test_keys_come_from_their_seed_only() {
     assert!(first.is_test_key);
     assert_eq!(&first.key_file.as_bytes()[..8], b"ONBFTKEY");
 
-    let label = "TEST-ONLY origin-kernel key 1: the test trust store holds it";
-    let trusted = new_test_key(label);
     let committed = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../boot/uefi/trust");
-    let read = |name: &str| fs::read(committed.join(name)).unwrap();
-    assert_eq!(
-        trusted.public.ed25519.as_slice(),
-        read("TEST-ONLY-origin-kernel.ed25519")
-    );
-    assert_eq!(
-        trusted.public.mldsa87,
-        read("TEST-ONLY-origin-kernel.mldsa87")
-    );
+    let read = |name: String| fs::read(committed.join(name)).unwrap();
+    for (label, name) in [
+        (KERNEL_TEST_KEY, "TEST-ONLY-origin-kernel"),
+        (PROGRAM_TEST_KEY, "TEST-ONLY-origin-boot-program"),
+    ] {
+        let public = new_test_key(label).public;
+        assert_eq!(
+            public.ed25519.as_slice(),
+            read(format!("{name}.ed25519")),
+            "{name}"
+        );
+        assert_eq!(public.mldsa87, read(format!("{name}.mldsa87")), "{name}");
+    }
+
+    let label = KERNEL_TEST_KEY;
+    let trusted = new_test_key(label);
 
     let from_file =
         HostKey::from_key_file(trusted.key_file.as_bytes(), Box::new(Counter(5))).unwrap();
@@ -486,6 +509,81 @@ fn test_keys_come_from_their_seed_only() {
         ),
         Ok(trusted.public.key_id())
     );
+}
+
+/// An image that a loader must refuse is signed by the two TEST-ONLY keys and by no other, another
+/// test key among them; and it is refused for its role, with signatures that are good.
+#[test]
+fn only_the_two_test_keys_sign_an_image_to_be_refused() {
+    let program = exe::unsigned();
+    let kernel = unsigned_image();
+    let kernel_key = HostKey::from_test_seed(KERNEL_TEST_KEY, Box::new(Counter(7)));
+    let program_key = HostKey::from_test_seed(PROGRAM_TEST_KEY, Box::new(Counter(8)));
+    let trusted = |role, key: &HostKey| (role, key.public_keys().clone());
+    let store = [
+        trusted(Role::Kernel, &kernel_key),
+        trusted(Role::BootProgram, &program_key),
+    ];
+    let store: Vec<TrustedKey<'_>> = store
+        .iter()
+        .map(|(role, keys)| store_for(*role, keys)[0])
+        .collect();
+
+    // Each image, in the other's role, by the key that is trusted in that role.
+    for (image, role, key) in [
+        (&program, Role::Kernel, &kernel_key),
+        (&kernel, Role::BootProgram, &program_key),
+    ] {
+        let signed = sign_to_be_refused(image, key, role, &OPTIONS).unwrap();
+        let parsed = Image::parse(&signed, ParseOptions::default()).unwrap();
+        assert_eq!(
+            parsed.header().content_digest[..],
+            image[48..112],
+            "the digest is the image's"
+        );
+        let profile = parsed.header().profile;
+        let block = parsed.signature_block().unwrap();
+        let digest = parsed.header().content_digest;
+        // Both signatures are good, in this role and over this profile.
+        let entries = SignatureBlock::parse(block).unwrap();
+        let entry = entries.entries().next().unwrap();
+        assert_eq!(entry.role, role);
+        let trusted = store.iter().find(|trusted| trusted.role == role).unwrap();
+        assert_eq!(
+            verify_entry(entry, &trusted.key, &digest, profile as u64),
+            Ok(())
+        );
+        // What the loader checks this image with names the role, and the other function the
+        // profile.
+        let of_the_image = Err(BlockError::Role(role));
+        let of_the_role = Err(BlockError::Entry(VerifyError::Profile));
+        let (as_kernel, as_program) = match role {
+            Role::Kernel => (of_the_role, of_the_image),
+            _ => (of_the_image, of_the_role),
+        };
+        assert_eq!(verify_krn_block(block, &store, &digest), as_kernel);
+        assert_eq!(verify_program_block(block, &store, &digest), as_program);
+        assert_eq!(
+            sign_to_be_refused(&signed, key, role, &OPTIONS),
+            Err(SignError::AlreadySigned)
+        );
+    }
+
+    // Any other key is refused before anything is signed: a key of a person's, another test key,
+    // and one that is a TEST-ONLY key in one half only.
+    let (_, person) = fresh(9);
+    let other = HostKey::from_test_seed("another label", Box::new(Counter(10)));
+    let mut half = kernel_key.public_keys().clone();
+    half.mldsa87 = program_key.public_keys().mldsa87.clone();
+    let half = NeverAsked(half);
+    for signer in [&person as &dyn Signer, &other, &half] {
+        for role in [Role::Kernel, Role::BootProgram] {
+            assert_eq!(
+                sign_to_be_refused(&program, signer, role, &OPTIONS),
+                Err(SignError::NotTestKey)
+            );
+        }
+    }
 }
 
 /// The library's half of the key file's refusals: bytes that are not a key file, or a damaged

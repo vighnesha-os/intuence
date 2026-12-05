@@ -46,6 +46,7 @@
 )]
 
 mod error;
+mod execute;
 mod header;
 mod image;
 mod manifest;
@@ -56,6 +57,7 @@ mod section;
 pub mod signature;
 
 pub use error::{Error, SectionError};
+pub use execute::{ExecutableError, executable_pages};
 pub use header::{
     ARCH_X86_64, ENTRY_SIZE, FORMAT_MAJOR, HEADER_SIZE, Header, MAGIC, MAX_SECTIONS,
     MAX_SIGNATURE_BLOCK, Profile,

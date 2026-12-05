@@ -6,7 +6,7 @@
 //! compare reasons, so these tests are what holds the two apart.
 
 use crate::testing::{Reached, Rng, cases};
-use crate::tests::{Builder, R, RELRO, Sec, W, sha256, sha512, strict};
+use crate::tests::{Builder, R, RELRO, Sec, W, X, dev, sha256, sha512, strict};
 use crate::tests_ocbor::{
     array, bytes, cbor_false, cbor_true, krn_entries, map, remove, set, sub, text, top, uint,
 };
@@ -293,6 +293,68 @@ fn a_program_reads_and_checks_against_its_image() {
         };
         assert_eq!(outcome, want, "section {at}");
     }
+}
+
+/// ADR-0002 Amendment 8, F4: the pages of the file that may be mapped executable hold one SEGMENT
+/// and nothing else. Every image here parses: the rule is the boot loader's, and not the format's.
+#[test]
+fn the_executable_pages_are_one_segments_alone() {
+    let pages = |sections: Vec<Sec>, signature: Option<Vec<u8>>| {
+        let mut b = Builder::kernel();
+        b.profile = Profile::Exe as u16;
+        b.sections.truncate(1); // the manifest, in the file's second page
+        b.sections.extend(sections);
+        b.signature = signature;
+        let img = b.build();
+        executable_pages(&Image::parse(&img, dev()).expect("the image parses"))
+    };
+    let code = |len, at, mem| Sec::segment(R | X, len, at, mem, NO_MERKLE);
+    let data = |at| Sec::segment(R | W, 100, at, 0x1000, NO_MERKLE);
+    let signed = || Some(vec![0x5A; 64]);
+    let shared = Err(ExecutableError::Shared);
+
+    // A whole page of code: alone, before the signature, and before a section that is not mapped.
+    let whole = || code(4096, 0, 0x1000);
+    assert_eq!(pages(vec![whole()], None), Ok((0x2000, 0x1000)));
+    assert_eq!(pages(vec![whole()], signed()), Ok((0x2000, 0x1000)));
+    let relocs = || Sec::plain(RELOCS, 8);
+    let behind = vec![data(0x1000), whole_at(0x2000), relocs()];
+    assert_eq!(pages(behind, signed()), Ok((0x3000, 0x1000)));
+    // Part of a page, where the next section is a segment, which starts on a page of its own.
+    let part = vec![code(64, 0, 0x1000), data(0x1000)];
+    assert_eq!(pages(part, signed()), Ok((0x2000, 0x1000)));
+    // Two pages, with the hash blocks of their own tree behind them.
+    let long = Sec::segment(R | X, 8192, 0, 0x2000, 2);
+    let tree = vec![long, Sec::merkle(1)];
+    assert_eq!(pages(tree, signed()), Ok((0x2000, 0x2000)));
+
+    // Part of a page, where the next thing is the signature block, a section that is not mapped,
+    // the segment's own hash blocks, or the file's end.
+    assert_eq!(pages(vec![code(64, 0, 0x1000)], signed()), shared);
+    let short = vec![data(0x1000), code(64, 0x2000, 0x1000), relocs()];
+    assert_eq!(pages(short, signed()), shared);
+    let long = Sec::segment(R | X, 5000, 0, 0x2000, 2);
+    assert_eq!(pages(vec![long, Sec::merkle(1)], signed()), shared);
+    assert_eq!(pages(vec![code(64, 0, 0x1000)], None), shared);
+    // Code with no byte in the file.
+    assert_eq!(pages(vec![code(0, 0, 0x1000)], signed()), shared);
+
+    // None, and two.
+    let none = Err(ExecutableError::Segments(0));
+    assert_eq!(pages(vec![data(0)], signed()), none);
+    let two = vec![whole(), whole_at(0x1000)];
+    assert_eq!(pages(two, signed()), Err(ExecutableError::Segments(2)));
+    // More memory than the file has pages for.
+    let more = Err(ExecutableError::Memory {
+        memory: 0x2000,
+        pages: 0x1000,
+    });
+    assert_eq!(pages(vec![code(4096, 0, 0x2000)], signed()), more);
+}
+
+/// A whole page of code at `mem_offset`.
+fn whole_at(mem_offset: u64) -> Sec {
+    Sec::segment(R | X, 4096, mem_offset, 0x1000, NO_MERKLE)
 }
 
 #[test]

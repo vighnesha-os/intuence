@@ -9,9 +9,9 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | State | Requirements | Share |
 |---|--:|--:|
 | Done | 58 | 3.4% |
-| Built | 383 | 22.3% |
-| In progress | 282 | 16.4% |
-| Not started | 993 | 57.9% |
+| Built | 389 | 22.7% |
+| In progress | 284 | 16.5% |
+| Not started | 985 | 57.4% |
 | **Total** | **1,716** | **100.0%** |
 
 ## What the states mean
@@ -28,10 +28,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Environment | Requirements |
 |---|--:|
 | The development host | 239 |
-| An emulator (QEMU) | 161 |
+| An emulator (QEMU) | 169 |
 | A virtual machine on a real processor | 283 |
 | Physical hardware | 0 |
-| No evidence yet | 1,033 |
+| No evidence yet | 1,025 |
 
 ## By milestone
 
@@ -45,7 +45,7 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M3. SMP and scheduler | partial | 108 | 0.9% | 45.4% | 30.6% | 23.1% |
 | M4. Processes and IPC | partial | 140 | 0.7% | 69.3% | 17.1% | 12.9% |
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
-| M6. Native runtime | partial | 141 | 0.0% | 9.9% | 28.4% | 61.7% |
+| M6. Native runtime | partial | 141 | 0.0% | 14.2% | 29.8% | 56.0% |
 | M7. Native packaging | not started | 80 | 2.5% | 3.7% | 13.8% | 80.0% |
 | M8. Native graphics | not started | 95 | 0.0% | 5.3% | 2.1% | 92.6% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
@@ -86,7 +86,7 @@ Each specification, standard and protocol the project relies on, with the requir
 
 | Specification | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| Unified Extensible Firmware Interface (UEFI) 2.11 | 50 | 0.0% | 48.0% | 0.0% | 52.0% |
+| Unified Extensible Firmware Interface (UEFI) 2.11 | 50 | 0.0% | 58.0% | 0.0% | 42.0% |
 | Advanced Configuration and Power Interface (ACPI) 6.6 | 20 | 0.0% | 30.0% | 10.0% | 60.0% |
 | Rust language, compiler and Cargo 1.100.0 stable, edition 2024 | 88 | 17.0% | 40.9% | 9.1% | 33.0% |
 | Intel 64 and IA-32 Architectures Software Developer's Manual current (version 093 read) | 79 | 1.3% | 77.2% | 13.9% | 7.6% |
@@ -300,10 +300,10 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
 | ADR-0001: Origin Native Binary Format (ONBF) | 24 | 0.0% | 4.2% | 25.0% | 70.8% |
-| ADR-0002: Boot path from UEFI to the Framekernel (M1) | 20 | 0.0% | 65.0% | 0.0% | 35.0% |
+| ADR-0002: Boot path from UEFI to the Framekernel (M1) | 20 | 0.0% | 90.0% | 0.0% | 10.0% |
 | ADR-0003: Framekernel memory, interrupts, SMP start-up, first scheduler and first user mode (M2, M3, M4 groundwork) | 7 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0004: Virtual address-space layout, higher-half kernel and KASLR | 11 | 0.0% | 81.8% | 18.2% | 0.0% |
-| ADR-0005: Process ABI, capability handles and IPC | 88 | 0.0% | 65.9% | 8.0% | 26.1% |
+| ADR-0005: Process ABI, capability handles and IPC | 88 | 0.0% | 67.1% | 10.2% | 22.7% |
 | ADR-0006: OriginFS v0, the native filesystem on-disk format | 7 | 0.0% | 0.0% | 71.4% | 28.6% |
 | ADR-0007: DMA isolation and interrupt remapping with the IOMMU (Intel VT-d and AMD-Vi) | 28 | 0.0% | 96.4% | 0.0% | 3.6% |
 | ADR-0008: Dense CPU indexes for per-CPU state; APIC IDs only as addresses | 14 | 7.1% | 92.9% | 0.0% | 0.0% |
@@ -356,11 +356,11 @@ Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: 
 | A02-Am5: a bench build's minimal-program mode | built |
 | A02-Am6: a bench build's bisection mode | built |
 | A02-Am7: the boot info and the kernel stack allocated as loader data | built |
-| A02-F1: The file and where it is | not started |
-| A02-F2: The role | not started |
-| A02-F3: What a failed verification does | not started |
-| A02-F4: The boot information, version 0.9 | not started |
-| A02-F5: The CIT is never extended at run time | not started |
+| A02-F1: The file and where it is | built |
+| A02-F2: The role | built |
+| A02-F3: What a failed verification does | built |
+| A02-F4: The boot information, version 0.9 | built |
+| A02-F5: The CIT is never extended at run time | built |
 | S19-01: Implement a real x86-64 UEFI bootloader. | built |
 | S19-02: Required: Kernel image loading. | built |
 | S19-03: Required: Boot-image validation. | built |
@@ -1722,7 +1722,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M3. SMP and scheduler | 108 | 1 | 49 | 33 | 25 |
 | M4. Processes and IPC | 140 | 1 | 97 | 24 | 18 |
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
-| M6. Native runtime | 141 | 0 | 14 | 40 | 87 |
+| M6. Native runtime | 141 | 0 | 20 | 42 | 79 |
 | M7. Native packaging | 80 | 2 | 3 | 11 | 64 |
 | M8. Native graphics | 95 | 0 | 5 | 2 | 88 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
@@ -1751,7 +1751,7 @@ The milestone, feature-area and specification tables, with the number of require
 
 | Specification | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| Unified Extensible Firmware Interface (UEFI) 2.11 | 50 | 0 | 24 | 0 | 26 |
+| Unified Extensible Firmware Interface (UEFI) 2.11 | 50 | 0 | 29 | 0 | 21 |
 | Advanced Configuration and Power Interface (ACPI) 6.6 | 20 | 0 | 6 | 2 | 12 |
 | Rust language, compiler and Cargo 1.100.0 stable, edition 2024 | 88 | 15 | 36 | 8 | 29 |
 | Intel 64 and IA-32 Architectures Software Developer's Manual current (version 093 read) | 79 | 1 | 61 | 11 | 6 |
