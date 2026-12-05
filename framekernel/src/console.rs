@@ -650,6 +650,9 @@ impl Sinks {
         let more = self
             .backlog
             .paint(&screen, &CURSOR, &mut counted, SECTION_PIXELS);
+        // The screen is write-combining (R&D item 2): this section's pixels are visible before
+        // the next writer's, on any processor, and the fence's cost is in the section's time.
+        crate::cpu::store_fence();
         note_section(crate::cpu::rdtsc().wrapping_sub(start), counted.written);
         more
     }
@@ -780,6 +783,8 @@ fn note_section(cycles: u64, pixels: u64) {
 fn draw(bytes: &[u8]) {
     if let Some((screen, mut memory)) = screen() {
         screen.write(&CURSOR, &mut memory, bytes);
+        // A write-combined report must reach the screen before a halt (R&D item 2).
+        crate::cpu::store_fence();
     }
 }
 
@@ -962,6 +967,7 @@ pub(crate) fn stop_for_report(claim: Claim<'_>) -> (Option<Stopped>, bool) {
         // This processor failed inside the console, or one that did not stop has the lock, as in
         // `send_urgent`: the screen is painted without it, and so is the report.
         screen.clear(&CURSOR, &mut memory);
+        crate::cpu::store_fence();
     }
     (stopped, taken)
 }

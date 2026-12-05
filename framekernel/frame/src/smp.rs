@@ -1127,6 +1127,10 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     let me = cpu::this_cpu(flow.here());
     // SAFETY: CPL 0; the kernel has no user mappings. Every processor enforces SMEP and SMAP.
     let (smep, smap) = unsafe { cpu::enable_smep_smap(me) };
+    // SAFETY: CPL 0, interrupts still disabled on this AP; it has not touched the framebuffer,
+    // the only mapping that selects PAT entry 1, and the global-page toggle on the next line
+    // drops every translation cached before the PAT changed (SDM Vol 3A §14.12.4; R&D item 2).
+    unsafe { cpu::program_pat_wc() };
     // SAFETY: CPL 0; the kernel's tables mark only the kernel half global.
     let _ = unsafe { crate::tlb::enable_global_pages(me) };
     cpu::check_pat(me);

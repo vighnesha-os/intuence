@@ -440,8 +440,14 @@ impl Early {
     /// Maps the firmware's framebuffer into `kernel` at the address the loader used, so the
     /// console keeps drawing through the switch (ADR-0010). Returns whether it could.
     pub fn map_framebuffer(&self, kernel: &mut KernelTables) -> bool {
-        layout::framebuffer_mapping(&self.data.info.framebuffer)
-            .is_some_and(|m| layout::map_framebuffer(&mut kernel.space, &mut kernel.tables, &m))
+        layout::framebuffer_mapping(&self.data.info.framebuffer).is_some_and(|m| {
+            layout::map_framebuffer_as(
+                &mut kernel.space,
+                &mut kernel.tables,
+                &m,
+                origin_paging::Cache::WriteCombining,
+            )
+        })
     }
 
     /// Loads `kernel` and proves its protections on the processor. Returns whether the kernel
@@ -461,6 +467,11 @@ impl Early {
         let info = &self.data.info;
         let segments = self.data.segments;
         cpu::disable_interrupts();
+        // SAFETY: CPL 0, interrupts disabled (just now). The loader's tables, in use until the
+        // CR3 load below, select PAT entries 0 and 3 only; the kernel's tables select entry 1
+        // for the framebuffer alone, and the global-page toggle below drops every translation
+        // cached before it (SDM Vol 3A §14.12.4; R&D item 2).
+        unsafe { cpu::program_pat_wc() };
         // SAFETY: the boot processor, CPL 0, interrupts disabled (just now); NX is supported
         // (`build_kernel_tables`, the only way to a `KernelTables`, checked it). `layout::build`
         // mapped the kernel image segments, the stack this code runs on, the boot info and

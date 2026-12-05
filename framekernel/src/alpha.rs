@@ -260,10 +260,13 @@ fn draw(page: &Page) {
             continue;
         }
         if !screen.put(&mut memory, (column, row), byte, SECTION, &mut go_on) {
+            crate::cpu::store_fence();
             return;
         }
         shown.store(byte, Ordering::Relaxed);
     }
+    // What was write-combined reaches the screen now (R&D item 2).
+    crate::cpu::store_fence();
 }
 
 /// Copies the log to the screen in place of the page, once in a boot, and has every later line drawn there.
@@ -283,6 +286,7 @@ pub(crate) fn reveal() {
             LOG.get(pixel)
                 .map_or(0, |word| word.load(Ordering::Relaxed))
         });
+        crate::cpu::store_fence();
     }
 }
 

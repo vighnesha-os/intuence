@@ -5073,7 +5073,7 @@ fn display_markers(elsewhere: bool) -> Vec<String> {
         "origin-kernel: display: process ".into(),
         back(" closed its handle"),
         format!(
-            "origin-kernel: display: lent as {} pages, read and write; display_info told its holder 1280 by 800 pixels, 5120 bytes a line, blue first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: true; its mapping is uncached and no page of it can be executed: true; what it wrote is in each of those words, after a line the kernel printed meanwhile: true; it was charged no memory: true",
+            "origin-kernel: display: lent as {} pages, read and write; display_info told its holder 1280 by 800 pixels, 5120 bytes a line, blue first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: true; its mapping is write-combining and no page of it can be executed: true; what it wrote is in each of those words, after a line the kernel printed meanwhile: true; it was charged no memory: true",
             1280 * 800 * 4 / 4096,
             1280 * 800
         ),

@@ -109,6 +109,7 @@ mod tests {
             user,
             global: false,
             uncached: false,
+            write_combining: false,
         })
     }
 
