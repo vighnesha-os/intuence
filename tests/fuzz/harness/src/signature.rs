@@ -117,10 +117,14 @@ fn entry(
                 bytes(&mut out, &id);
             }
             4 => {
-                // The chain of Origin Key Certificates: maps, at most four (§7.3, Appendix A).
-                // The parser only skips a certificate's contents, so they are mostly valid
-                // OCBOR-1 bytes, and now and then an arbitrary item.
-                let n = u.int_in_range(0..=2)?;
+                // The chain of certificates (§7.3) is empty in every block the parser takes (errata
+                // A28), so it is mostly that. Now and then it holds maps, mostly valid OCBOR-1
+                // bytes, or an arbitrary item.
+                let n = if u.ratio(31, 32)? {
+                    0
+                } else {
+                    u.int_in_range(1..=2)?
+                };
                 head(&mut out, 4, n);
                 for _ in 0..n {
                     head(&mut out, 5, 1);
@@ -164,12 +168,13 @@ fn statement(
     uint(out, 0);
     uint(out, if u.ratio(63, 64)? { 1 } else { u.arbitrary()? });
     uint(out, 1);
+    // Another profile, or no profile at all (errata A30).
     uint(
         out,
         if u.ratio(15, 16)? {
             profile
         } else {
-            u.arbitrary()?
+            other_profile(u)?
         },
     );
     uint(out, 2);
@@ -259,6 +264,17 @@ pub fn exercise(block: &[u8], content_digest: &[u8; 64], profile: u64) {
                 64,
                 "ONBF §7.1: an accepted statement's digest is 64 bytes"
             );
+            let after_id = e.key_id.as_ptr() as usize - block.as_ptr() as usize + e.key_id.len();
+            assert_eq!(
+                block.get(after_id..after_id + 2),
+                Some(&[0x04, 0x80][..]),
+                "ONBF errata A28: an accepted entry's chain (key 4) is not the empty array"
+            );
+            assert!(
+                (1..=8).contains(&e.statement.profile),
+                "ONBF errata A30: an accepted statement names profile {}",
+                e.statement.profile
+            );
             for trusted in STORE {
                 let _ = verify_entry(e, &trusted.key, content_digest, profile);
             }
@@ -340,6 +356,16 @@ pub(crate) fn suite1(
 /// statements carry, so that `verify_entry` gets past its digest check on them.
 pub const RAW_DIGEST: [u8; 64] = [0x5A; 64];
 
+/// One of §1's eight profiles in seven draws of eight, so that blocks for every profile get past
+/// the parser, and any number in the eighth, which errata A30 almost always refuses.
+fn other_profile(u: &mut Unstructured<'_>) -> Result<u64> {
+    if u.ratio(7, 8)? {
+        u.int_in_range(1..=8)
+    } else {
+        u.arbitrary()
+    }
+}
+
 /// The `signature` target: `data` as a whole block, against [`RAW_DIGEST`] and the KRN profile.
 pub fn raw(data: &[u8]) {
     exercise(data, &RAW_DIGEST, 6);
@@ -354,7 +380,7 @@ pub fn written(data: &[u8]) -> Option<([u8; 64], u64, Vec<u8>)> {
     let profile = if u.ratio(7, 8).ok()? {
         6
     } else {
-        u.arbitrary().ok()?
+        other_profile(&mut u).ok()?
     };
     let b = block(&mut u, &digest, profile).ok()?;
     Some((digest, profile, b))

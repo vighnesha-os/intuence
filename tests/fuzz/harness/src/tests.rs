@@ -95,6 +95,23 @@ fn written_exe_images_read() {
     );
 }
 
+/// The images that `onbf-format`'s malicious corpus is made of, each breaking one rule of the
+/// container, run through the targets' judge: what the parser wrongly took, the judge reports.
+#[test]
+fn the_malicious_corpus_is_judged() {
+    let dir = crate::nversion_built_dir()
+        .parent()
+        .expect("the corpus is a directory above")
+        .join("malicious");
+    let mut read = 0;
+    for file in std::fs::read_dir(&dir).expect("the malicious corpus can be listed") {
+        let path = file.expect("a file of it").path();
+        crate::onbf::exercise(&std::fs::read(&path).expect("a case can be read"));
+        read += 1;
+    }
+    assert!(read >= 110, "only {read} cases in {}", dir.display());
+}
+
 #[test]
 fn sealing_restores_what_a_flipped_byte_broke() {
     let mut checked = 0;

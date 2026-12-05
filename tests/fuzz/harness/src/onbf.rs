@@ -482,6 +482,8 @@ fn judge(image: &Image<'_>, bytes: &[u8], options: ParseOptions) {
         "ONBF §4.1: an accepted image holds its padded table"
     );
     let mut manifests = 0;
+    let mut segments = 0;
+    let mut once = std::collections::BTreeSet::new();
     let mut floor = 0u64;
     for i in 0..count {
         let s = image
@@ -517,9 +519,28 @@ fn judge(image: &Image<'_>, bytes: &[u8], options: ParseOptions) {
             !e.flags.has(Flags::WRITE | Flags::EXECUTE),
             "ONBF §4.3: section {i} of an accepted image is writable and executable"
         );
+        assert!(
+            !e.flags.has(Flags::MAPPABLE) || matches!(e.kind(), Kind::Segment | Kind::ImageFs),
+            "ONBF errata A21: section {i} of an accepted image is MAPPABLE and of kind {:#x}",
+            e.kind
+        );
+        assert!(
+            e.stored_size > 0 || e.content_size == 0,
+            "ONBF errata A27: section {i} of an accepted image holds content and stores none"
+        );
+        let repeats = matches!(
+            e.kind(),
+            Kind::Segment | Kind::Merkle | Kind::Payload | Kind::Firmware | Kind::Dwarf
+        );
+        assert!(
+            repeats || once.insert(e.kind),
+            "ONBF §4.4 and errata A25: section {i} of an accepted image is a second of kind {:#x}",
+            e.kind
+        );
         match e.kind() {
             Kind::Manifest => manifests += 1,
             Kind::Segment => {
+                segments += 1;
                 assert!(
                     e.mem_offset >= floor
                         && e.mem_offset.is_multiple_of(PAGE64)
@@ -539,6 +560,15 @@ fn judge(image: &Image<'_>, bytes: &[u8], options: ParseOptions) {
     assert_eq!(
         manifests, 1,
         "ONBF §4.4: an accepted image has exactly one MANIFEST"
+    );
+    let allowed = match image.header().profile {
+        Profile::Exe | Profile::Lib => 1..=16,
+        Profile::Krn => 1..=256,
+        _ => 0..=0,
+    };
+    assert!(
+        allowed.contains(&segments),
+        "ONBF §6.1 and errata A11: an accepted image has {segments} SEGMENT sections"
     );
     let h = image.header();
     match image.signature_block() {

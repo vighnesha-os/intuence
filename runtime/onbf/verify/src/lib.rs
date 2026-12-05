@@ -17,8 +17,8 @@
 //! stands for: `origin-kernel` and KRN (§7.5), or `origin-boot-program` and EXE (errata EX2).
 //! **The caller decides what it verifies by the function it calls.** Neither the role nor the
 //! profile is an argument, and neither is ever taken from the file. Certificate chains
-//! (§7.3–§7.4) are not implemented yet: an entry that carries one is refused, never verified
-//! without it (errata V1, Proposed).
+//! (§7.3–§7.4) are not implemented yet: a block with an entry that carries one is refused, never
+//! verified without it (errata V1, A28).
 //!
 //! Contract, as for the other freestanding libraries: `no_std`, no allocation, no `unsafe`,
 //! no panics.
@@ -168,8 +168,8 @@ pub enum BlockError {
     EntryCount(usize),
     /// The entry's role is not the one this image needs (§7.5).
     Role(Role),
-    /// The entry carries a certificate chain. OKC validation does not exist yet, so the
-    /// chain cannot be honoured and the entry is refused (errata V1).
+    /// An entry carries a certificate chain. OKC validation does not exist yet, so the chain
+    /// cannot be honoured, and the parser refuses the block (errata V1, A28).
     ChainNotSupported,
     /// No key in the trust store has this entry's key ID and the role this image needs.
     UntrustedKey,
@@ -235,16 +235,17 @@ fn verify_block(
     if let Some(at) = misfit {
         return Err(BlockError::StoreKey(at));
     }
-    let parsed = SignatureBlock::parse(block).map_err(BlockError::Malformed)?;
+    let parsed = SignatureBlock::parse(block).map_err(|error| match error {
+        // The parser's refusal, kept apart from a malformed block: it says "not supported".
+        SignatureError::ChainNotSupported { .. } => BlockError::ChainNotSupported,
+        other => BlockError::Malformed(other),
+    })?;
     let count = parsed.entries().count();
     let (Some(entry), 1) = (parsed.entries().next(), count) else {
         return Err(BlockError::EntryCount(count));
     };
     if entry.role != role {
         return Err(BlockError::Role(entry.role));
-    }
-    if entry.chain_len != 0 {
-        return Err(BlockError::ChainNotSupported);
     }
     let found = store
         .iter()

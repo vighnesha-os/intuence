@@ -11,7 +11,7 @@
 //! A failure is reproduced by its seed and case number; `ORIGIN_MUTATION_SCALE` scales the
 //! case counts.
 
-use onbf_format::signature::{Role, SignatureBlock};
+use onbf_format::signature::{Role, SignatureBlock, SignatureError};
 use origin_crypto::Sha256;
 
 use super::tests::{Fixture, fixture};
@@ -358,8 +358,8 @@ const KRN_VERDICTS: [&str; 8] = [
 ];
 
 /// `verify_krn_block` judged against the policy written out from its documentation, over
-/// blocks and trust stores a mutator changes: a parsed block must hold one entry, in the
-/// kernel role, with no chain, by a key the store holds for that role; and whatever then
+/// blocks and trust stores a mutator changes: a block must parse, with no chain in any entry, and
+/// hold one entry, in the kernel role, by a key the store holds for that role; and whatever then
 /// verifies must be exactly what the fixture signed.
 #[test]
 fn the_krn_policy_holds_over_mutated_blocks_and_stores() {
@@ -381,6 +381,7 @@ fn the_krn_policy_holds_over_mutated_blocks_and_stores() {
         let mut store_role = Role::Kernel;
         let mut store_ed = f.ed;
         let mut store_empty = false;
+        let mut carries_chain = false;
         match rng.below(10) {
             0 => {}
             1 | 2 => mutate(&mut block, &mut rng),
@@ -405,6 +406,7 @@ fn the_krn_policy_holds_over_mutated_blocks_and_stores() {
                     [rng.byte(); 32]
                 };
                 let certs = rng.below(3);
+                carries_chain = certs > 0;
                 let role = rng.pick(&[1, 2, 3, 4, 5, 6]);
                 let other = super::tests::hand_entry(role, &id, certs, &f.digest);
                 block = if rng.chance(50) {
@@ -426,12 +428,14 @@ fn the_krn_policy_holds_over_mutated_blocks_and_stores() {
 
         // The policy, written out independently of the function's structure.
         let expected: Result<(), BlockError> = match SignatureBlock::parse(&block) {
+            // A chain anywhere in the block is "not supported", and no part of "malformed".
+            Err(SignatureError::ChainNotSupported { .. }) => Err(BlockError::ChainNotSupported),
             Err(e) => Err(BlockError::Malformed(e)),
             Ok(p) => {
                 let n = p.entries().count();
                 let first = p.entries().next();
                 match first {
-                    Some(e) if n == 1 && e.role == Role::Kernel && e.chain_len == 0 => {
+                    Some(e) if n == 1 && e.role == Role::Kernel => {
                         let holds = store.iter().any(|t| {
                             t.role == Role::Kernel
                                 && model_key_id(t.key.ed25519, t.key.mldsa) == e.key_id
@@ -446,8 +450,7 @@ fn the_krn_policy_holds_over_mutated_blocks_and_stores() {
                             Err(BlockError::UntrustedKey)
                         }
                     }
-                    Some(e) if n == 1 && e.role != Role::Kernel => Err(BlockError::Role(e.role)),
-                    Some(_) if n == 1 => Err(BlockError::ChainNotSupported),
+                    Some(e) if n == 1 => Err(BlockError::Role(e.role)),
                     _ => Err(BlockError::EntryCount(n)),
                 }
             }
@@ -456,6 +459,11 @@ fn the_krn_policy_holds_over_mutated_blocks_and_stores() {
             verdict.map(|_| ()),
             expected,
             "case {case}: the verdict differs from the policy"
+        );
+        // Errata V1 and A28: a hand-made chain is refused as one, whatever else the block holds.
+        assert!(
+            !carries_chain || verdict == Err(BlockError::ChainNotSupported),
+            "case {case}: a chain gave {verdict:?}"
         );
         match verdict {
             Ok(id) => {
