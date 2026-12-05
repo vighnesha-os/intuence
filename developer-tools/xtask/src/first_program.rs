@@ -22,6 +22,7 @@ use onbf_pack::exe::{self, ExeOptions, Stack};
 use onbf_pack::sign::{sign_program, sign_to_be_refused};
 use onbf_pack::{HostKey, SignOptions, Signer as _};
 
+use crate::settings::Settings;
 use crate::{OsRandom, Result, Scenario, TEST_SIGNING_TIME, read_file, repo_root, ring3};
 
 /// The file's name in `\EFI\ORIGIN`.
@@ -45,6 +46,9 @@ pub(crate) const LISTED: &str = "origin-kernel: code integrity: image 0: root ";
 /// The kernel's last line on its table, with the one image and with none.
 pub(crate) const ONE_LISTED: &str = "origin-kernel: code integrity: 1 in the table, in ";
 pub(crate) const NONE_LISTED: &str = "origin-kernel: code integrity: 0 in the table, in ";
+/// The kernel's line where the sealed images' proof has no program to map
+/// (`ipc_proof::prove_sealed_image`).
+pub(crate) const NO_IMAGE: &str = "origin-kernel: sealed image: the boot loader verified no program, so there is no image to map, and nothing to prove";
 /// The starts of the lines that only a boot with a program says: a boot without one fails at each.
 pub(crate) const WITH_A_PROGRAM: [&str; 2] = [VERIFIED, "origin-kernel: code integrity: image "];
 
@@ -311,11 +315,13 @@ pub(crate) fn check_listed(loader: &str, kernel: &str) -> Result {
     Ok(())
 }
 
-/// `scenario`, a boot test's, for a medium that holds no program file: the package's, which leaves
-/// it out (this module's head says why). The loader must say that the file is absent and the kernel
-/// that its table is empty, in the places where a boot test's medium has them say what they listed;
-/// and the boot fails where either says it listed one.
-pub(crate) fn left_out(scenario: &mut Scenario) {
+/// `scenario`, a boot test's on the machine `settings` describe, for a medium that holds no program
+/// file: the package's, which leaves it out (this module's head says why). The loader must say that
+/// the file is absent and the kernel that its table is empty, in the places where a boot test's
+/// medium has them say what they listed, and the sealed images' proof that it has nothing to prove,
+/// where it proves its facts of the program's image; and the boot fails where the loader or the
+/// kernel says it listed one.
+pub(crate) fn left_out(scenario: &mut Scenario, settings: &Settings) {
     crate::swap_markers(
         scenario,
         &[VERIFIED.into(), COST.into()],
@@ -325,6 +331,11 @@ pub(crate) fn left_out(scenario: &mut Scenario) {
         scenario,
         &[LISTED.into(), ONE_LISTED.into()],
         vec![NONE_LISTED.into()],
+    );
+    crate::swap_markers(
+        scenario,
+        &crate::sealed_image_markers(crate::machine(settings).cpus(), settings.accel),
+        vec![NO_IMAGE.into()],
     );
     scenario.failures.extend(WITH_A_PROGRAM);
 }

@@ -741,7 +741,7 @@ impl Start {
 fn scenario(machine: &Settings, version: &str) -> Scenario {
     let mut scenario = alpha::scenario(machine);
     // The package holds no program file, where every boot test's medium has one (`first_program`).
-    first_program::left_out(&mut scenario);
+    first_program::left_out(&mut scenario, machine);
     // The machine has this computer's clock, which `right_time` reads.
     swap_marker(
         &mut scenario,
@@ -997,8 +997,9 @@ mod tests {
     }
 
     /// The package holds no program file (`first_program` says why): a start asks for the loader's
-    /// line that it is absent and the kernel's empty table, and fails where either says that it
-    /// listed one. `boot-alpha` boots from a medium that has the program, and asks for it still.
+    /// line that it is absent, the kernel's empty table and the sealed images' proof with nothing to
+    /// prove, and fails where the loader or the kernel says that it listed one. `boot-alpha` boots
+    /// from a medium that has the program, and asks for it still.
     #[test]
     fn the_package_s_start_asks_for_no_program() {
         let asks = |markers: &[String], line: &str| markers.iter().any(|m| m.starts_with(line));
@@ -1020,6 +1021,8 @@ mod tests {
                     first_program::COST,
                     first_program::LISTED,
                     first_program::ONE_LISTED,
+                    "origin-kernel: sealed image: a map of its ",
+                    "origin-kernel: code integrity: page ",
                 ] {
                     assert!(!asks(&start.markers, line), "{version}: {line:?}");
                     assert!(asks(&boot, line), "{line:?}");
@@ -1035,6 +1038,9 @@ mod tests {
             assert!(at(&absent) < at(crate::HANDOVER_LINE));
             assert!(at(crate::HANDOVER_LINE) < at(first_program::NONE_LISTED));
             assert!(at(first_program::NONE_LISTED) < at(crate::BOOT_STEPS_LINE));
+            assert!(start.iter().any(|m| m == first_program::NO_IMAGE));
+            let sealed = |m: &&String| m.starts_with("origin-kernel: sealed image: ");
+            assert_eq!(start.iter().filter(sealed).count(), 1);
         }
     }
 
