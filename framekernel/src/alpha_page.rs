@@ -170,6 +170,12 @@ fn part(proof: Proof) -> usize {
         .unwrap_or(0)
 }
 
+/// How to leave a Mac's full screen, below "close this window" on both pages. A Mac hides the window's buttons
+/// there, and the kernel cannot know whether QEMU's window fills the screen: the start files give QEMU nothing that
+/// says so. So the row stands on every page, and speaks only of that case (TASKS item 269).
+const FULL_SCREEN: &str =
+    "  In a Mac's full screen: press Command+Tab, then Control+C in the terminal.";
+
 /// Where a row's marks begin, and the column that the note beside them has.
 const MARKS: usize = 23;
 const NOTE: usize = 41;
@@ -196,6 +202,7 @@ pub fn write_first(page: &mut Page, tally: Tally, known: Known) -> fmt::Result {
 
   The full record is in {LOG_FILE}, in the folder you unpacked.
   To leave at any time, close this window.
+{FULL_SCREEN}
 
   Running {} checks. A dot means passed. An X means FAILED: see the result.",
         Proof::ALL.len()
@@ -613,6 +620,7 @@ pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> 
     write!(
         page,
         "  To leave, close this window. If you are asked whether to quit, say yes.
+{FULL_SCREEN}
   NEVER use this version for real data.
 "
     )

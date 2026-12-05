@@ -36,6 +36,7 @@ Drawn before the first check, and left there until the last has ended. So it can
 
   The full record is in arnava-log.txt, in the folder you unpacked.
   To leave at any time, close this window.
+  In a Mac's full screen: press Command+Tab, then Control+C in the terminal.
 
   Running 84 checks. A dot means passed. An X means FAILED: see the result.
   1 Memory             .....
@@ -84,12 +85,13 @@ Drawn before the first check, and left there until the last has ended. So it can
   The full record is in arnava-log.txt, in the folder you unpacked.
   It calls this result "degraded", because not every check passed.
   To leave, close this window. If you are asked whether to quit, say yes.
+  In a Mac's full screen: press Command+Tab, then Control+C in the terminal.
   NEVER use this version for real data.
 ```
 
 ### In case (b), with both failures
 
-This is the longest page: 23 rows. With one failure, only that one's rows stand there, and the first line says `83 of 84` and `1 FAILED`.
+This is one of the longest pages: 24 rows, as many as a last page can have. With one failure, only that one's rows stand there, and the first line says `83 of 84` and `1 FAILED`.
 
 ```text
   Arnava OS 0.1.0-dev, build 0                        A development snapshot
@@ -114,6 +116,7 @@ This is the longest page: 23 rows. With one failure, only that one's rows stand 
   The full record is in arnava-log.txt, in the folder you unpacked.
   It calls this result "degraded", because not every check passed.
   To leave, close this window. If you are asked whether to quit, say yes.
+  In a Mac's full screen: press Command+Tab, then Control+C in the terminal.
   NEVER use this version for real data.
 ```
 
@@ -259,11 +262,22 @@ In the owner's full screen the page stayed small in the middle, with the file be
 
 The words are the HCI Architect's, and nobody has tested them with people. Nobody has pressed Command and Tab there by hand in a test. That is a person's step, as the pointer is.
 
+### The system's pages in a filled screen (TASKS item 269)
+
+Both pages said only "close this window", where a Mac hides the window's buttons (QA's fourth report, point 2). The kernel cannot know whether QEMU's window fills the screen: the start files give QEMU nothing that says so, and the machine is the same in both starts. So one row stands below the line for a window on both pages, and speaks only of the case that it names:
+
+`  In a Mac's full screen: press Command+Tab, then Control+C in the terminal.`
+
+- **In a window,** and on Linux and Windows, it names a case that is not there. "Mac's" keeps it off GTK's full screen, where Command+Tab would be wrong.
+- **The keys are written as the terminal writes them** before Enter, so a person sees them a second time. The words are the HCI Architect's (2026-12-05).
+- **Rows:** the first page has 24 now. A last page has 24 at most: the one under KVM above, and one with six rows of failures beside six results that each take one row. The tests hold every page to 24.
+- **Not shown:** Command+Tab pressed by a person. The row says nothing of a normal start after the green button, and no text or record claims it as a way back from there.
+
 ### What lane B had to know or measure, and the answers
 
 1. **Is the first processor's record there before row 3 begins?** Yes: the boot processor records what it offers while it loads its tables, before the first check ends. Only the very first drawing, with no mark on it, can come before that.
 2. **Does `irq::prove_remapped` say that only KVM's two steps failed?** It does now, to these pages alone: every other step held, the interrupts came through both times that they had to be stopped, no fault was recorded, and they came back (`Filter::of`). Its verdict and its lines in the log stay as they were.
-3. **The long page had 24 rows,** and has 23 without the pointer's.
+3. **The long page had 24 rows,** and has 23 without the pointer's. It has 24 again since TASKS item 269, with the row for a Mac's full screen.
 
 **(A)** That people read a note beside the row they look at; that "expected" calms them and hides nothing; that they read "+" between keys as "together", and "PC" as Linux and Windows.
 

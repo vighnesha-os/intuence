@@ -880,11 +880,33 @@ fn every_page_of_every_boot_fits() {
         for tally in [Tally::new(), worst, all_but(&[])] {
             let page = first_on(tally, known);
             assert!(!page.lost());
-            assert_eq!(page.rows(), 23);
+            assert_eq!(page.rows(), 24);
         }
     }
-    for found in not_whole().into_iter().chain([WORKED]) {
-        let mut tallies = vec![worst, all_but(&[]), Tally::new()];
+    // The longest list of failed checks beside six results that did not fail, each of which takes one row whatever it
+    // says, here with the longest texts, on a machine without any of the parts that only the record names. That page
+    // has as many rows as any can (TASKS item 269): six of results, six of failures, and the report's line.
+    let rows = [
+        Proof::RustProgram,
+        Proof::IsolationExample,
+        Proof::MessagesExample,
+        Proof::Nvme,
+        Proof::NetworkCard,
+    ];
+    let rest: Vec<Proof> = Proof::ALL
+        .iter()
+        .copied()
+        .filter(|proof| !rows.contains(proof))
+        .collect();
+    let nothing = Found {
+        disk: Disk::ReadOnly,
+        network_card: false,
+        picture: Picture::NotTested,
+        others: NO_OTHERS,
+    };
+    assert_eq!(last(all_but(&rest), nothing).rows(), 24);
+    for found in not_whole().into_iter().chain([WORKED, nothing]) {
+        let mut tallies = vec![worst, all_but(&[]), Tally::new(), all_but(&rest)];
         // Two digits in each of the three counts.
         let mut half = Tally::new();
         for &proof in &Proof::ALL[..Proof::ALL.len() / 2] {
@@ -905,6 +927,34 @@ fn every_page_of_every_boot_fits() {
                 let [shown, recorded] = results(tally, found, known);
                 assert_eq!(shown, recorded);
                 assert_ne!(is_good(&shown), shown.ends_with(REPORT), "{shown}");
+            }
+        }
+    }
+}
+
+/// A Mac hides the window's buttons in full screen, and the kernel cannot know that its screen is filled. So both pages
+/// name the way out that works there, right below the one for a window, on every machine and whatever the boot came to
+/// (TASKS item 269).
+#[test]
+fn both_pages_name_the_way_out_of_a_mac_s_full_screen() {
+    let row = "  In a Mac's full screen: press Command+Tab, then Control+C in the terminal.";
+    for known in [Known::NOTHING, SOFTWARE, KVM] {
+        for tally in [Tally::new(), all_but(Proof::ALL), all_but(&[])] {
+            let first = text(&first_on(tally, known));
+            let below = format!("  To leave at any time, close this window.\n{row}\n\n  Running ");
+            assert!(first.contains(&below), "{first}");
+        }
+        for found in not_whole().into_iter().chain([WORKED]) {
+            for tally in [
+                all_but(Proof::ALL),
+                all_but(&[]),
+                all_but(&[Proof::SpeculationControls]),
+            ] {
+                let last = text(&last_on(tally, found, known));
+                let below = format!(
+                    "  To leave, close this window. If you are asked whether to quit, say yes.\n{row}\n  NEVER "
+                );
+                assert!(last.contains(&below), "{last}");
             }
         }
     }
