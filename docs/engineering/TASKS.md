@@ -13483,3 +13483,63 @@ Built by lane A on `claude/b17-lane-a-t266` on 2026-12-04, on `15da0a75` (batch 
 | Performance constraints | None set. Nothing on a path that runs after the boot's proofs changed |
 | Required tests | The host tests above, the controls, one kernel boot under load |
 | Acceptance | The rule's clauses each have a control that fails without it; our boots fail on its words; the gates pass |
+
+### 269. Three changes of words for the alpha's next file (QA's fourth report; the Founder session under owner item 440; CLAUDE.md §51, §72)
+
+Built by lane B on `claude/b18-lane-b-t269` on 2026-12-05, on `136db4c2` (`main` after pull request 138). The Founder session decided the three under item 440 on 2026-12-05 at 03:45 UTC, after QA's fourth report (`docs/engineering/QA_REPORT_ALPHA_4.md`, on lane D's branch, pull request 139), "What a stranger would stumble over", points 2, 5 and 7. Pull request 138's file is not to be published. The next file comes with TASKS item 267, and this lands with it in batch 18's second part. The HCI Architect's session read the words of points 1 and 2. **No person has reviewed it.** The other stumbling points (Control+C in the normal window's terminal, the loader's refusal prompt) stay in item 253's entry.
+
+**Point 1: the system's pages in a filled screen (QA's point 2).**
+- **What was wrong.** Both pages said only "close this window", and a Mac hides the window's buttons in full screen. The terminal names the way out before Enter, and then it is hidden.
+- **The kernel cannot know which it is.** The full-screen start differs from the normal one only in `-display cocoa,…,zoom-to-fit=on,full-screen=on`, which is the host's window. The machine has the same screen of 1280 by 800 and the same devices. The kernel reads nothing that a start file could set: at `136db4c2`, no fw_cfg, SMBIOS or command line in `framekernel` or `boot`. A new channel, such as QEMU's fw_cfg, would be new device code reading what the host gives. The coordinating session ruled it out, and ruled one text that is true in both.
+- **The row,** below the line for a window on both pages (`FULL_SCREEN` in `framekernel/src/alpha_page.rs`), 76 of 80 columns:
+
+  `  In a Mac's full screen: press Command+Tab, then Control+C in the terminal.`
+
+  In a window, and on Linux and Windows, it names a case that is not there. "Mac's" keeps it off GTK's full screen, where Command+Tab would be wrong. The keys are written as the terminal writes them before Enter. The words are the HCI Architect's: the first draft, "Command and Tab to the terminal, then Control and C", had no verb.
+- **Rows.** The first page has 24 now, at every count of checks. A last page has 24 at most, and the tests hold every page to that. The page's parts: the title, the result and the sentence after it take five rows with the empty ones between them; the six results take one row each, since the longest text is 66 characters behind a name of 13; the failures take six rows at most, as a list of six or as two failures with their texts; then come the empty rows, the record's line, at most one line on reporting, the line for a window, the new row and "NEVER". That is 24. The test of every page's rows now has the longest one: every check failed but the five of the results, with the read-only disk's text, no network card, no screen for the picture and none of the other parts. It has exactly 24. Before the row was added, a probe over the tests' own boots found 23 at most.
+- **Each file:** `first.txt` 24 rows; `first-kvm.txt` holds only the three rows of progress that differ, and did not change; `last.txt` 22; `last-kvm.txt` 24; `last-report.txt` is the 9 rows of a failure that is not expected, without the lines on leaving, and did not change. There is no `remapped.txt` at `136db4c2`, though item 266's table names one: what "remapped I/O APIC" is about is in `last-kvm.txt` and in `alpha_page.rs`.
+- **The normal kernel is main's, byte for byte.** `cargo xtask build` gave `KERNEL.ONBF` of 2,548,440 bytes with SHA-256 `3204d0fad9263a3a58162e20e686d9292af0198baaebab7179ca769ad2e54b7c` from a `git archive` export of `136db4c2` and at `d7bcaad6`, the same number as at `24071ccd` (item 253's seventh part). Only the alpha's kernel draws these pages.
+- **Not shown.** Command+Tab pressed by a person, and the row on a real screen: it has not been drawn in a window here, since boots wait for the coordinating session's word. *A hypothesis, not shown:* after the green button in a normal start, the same keys may leave too, since Control+C in that terminal ends the machine (QA's point 4). Nobody has seen it, and no text or record claims the row as a way back from there. The normal start's request not to click the green button stays.
+
+**Point 3: the line for a folder (QA's point 7).**
+- **What was wrong.** It called a folder with an added file "the published folder". It compares `MANIFEST.txt` with its published number, and then the files that the list names, and no other.
+- **What it says now:** "The published files are all here and unchanged, so you can start it. Nothing else in the folder was checked." `START-HERE.txt` says that the line and the start file compare the files that `MANIFEST.txt` names, and that neither of them checks a file that was added to the folder.
+- **No refusal and no count** (lane B's ruling, which the coordinating session kept). Either would also say "Do NOT start it" of a good folder: one that was started once, with its record and `run/`, or one in which a Mac's Finder left a `.DS_Store`.
+- **The live test** runs the line in each shell against a folder with a file added: it says the same words, and names no added file.
+
+**Point 2: "APIC timer is wrong" (QA's point 5).** Waits for lane A's answer on what TASKS item 267's kernel does when no window of 10 ms is clean in 10.24 s. Nothing of it is built.
+
+**The comment in `start.sh`** on Control+C in a filled screen calls it "the way", and no longer "one of the ways": the texts name no other since item 473 (lane D's third point on 473). No word that is said changed.
+
+**What was run,** on the development Mac (rustc 1.100.0, AC power), in turns of `cargo xtask exclusive`:
+- 04:20 UTC, at `136db4c2` with a probe test added and taken out again: the last page's rows over the tests' boots, 23 at most.
+- 04:36 to 04:37 UTC: `cargo xtask build` in an export of `136db4c2`.
+- 04:37 to 04:39 UTC, at `d7bcaad6`, the tree clean: `framekernel`'s 32 tests of `alpha_page`, and `alpha-package`'s 32, 4 and 25 tests, none failed; `cargo xtask limits-gate`; Clippy on both crates with `-D warnings`; `cargo xtask build`, and the comparison above; the controls below, after which the tree was as before.
+
+**Controls**, each planted on `d7bcaad6`'s tree and taken out again:
+
+| Control | Planted | Found by |
+|---|---|---|
+| C269-1 | The last page without the row | `both_pages_name_the_way_out_of_a_mac_s_full_screen`, `every_page_of_every_boot_fits` (the longest page has 23), the two documents' tests and `a_failure_that_is_not_expected_is_to_be_reported`: 5 failed |
+| C269-2 | The first page's row above the line for a window | `both_pages_name_the_way_out_of_a_mac_s_full_screen` and `the_first_page_is_the_documents`: 2 failed |
+| C269-3 | The first draft's words, before the HCI Architect's reading | `both_pages_name_the_way_out_of_a_mac_s_full_screen`, the three documents' tests and `a_failure_that_is_not_expected_is_to_be_reported`: 5 failed |
+| C269-4 | One more empty row on every last page | `every_page_of_every_boot_fits`, the two documents' tests and `a_failure_that_is_not_expected_is_to_be_reported`: 4 failed |
+| C269-5 | The folder line's words as they were | `download::tests::nothing_calls_an_added_file_checked`: 1 failed |
+| C269-6 | `START-HERE.txt`'s two sentences as they were | `download::tests::nothing_calls_an_added_file_checked`: 1 failed |
+
+**Not run, and not shown.**
+- No boot: not `boot-alpha` and not `package-test`. The pages were compared as text, and not seen in a window.
+- Not on Linux or Windows, and not on GitHub.
+- No person has read the pages or the folder line in use.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 269 |
+| Objective | The alpha's next file says the way out of a Mac's full screen on its pages, and calls no added file checked |
+| Source ownership | `framekernel/src/alpha_page.rs`, `alpha_page/{first,last,last-kvm}.txt` and the page tests; `docs/design/ALPHA_SCREENS.md`; `developer-tools/alpha-package/src/{download.rs,START-HERE.txt,start.sh}` and `tests/download_lines.rs` |
+| Architecture contract | The coordinating session's rulings of 2026-12-05; the Founder session's decision under owner item 440; `docs/design/ALPHA_SCREENS.md` |
+| Relevant specifications | None new |
+| Security invariants | No new `unsafe`, no new channel from the host to the kernel, and the normal kernel's image unchanged |
+| Performance constraints | None |
+| Required tests | A planted fault for each change, found by its test; no test fills a screen |
+| Acceptance | Every line of the texts for the person stays true; the controls are found; the normal kernel is main's, byte for byte; the gates pass |
