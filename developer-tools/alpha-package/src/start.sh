@@ -219,10 +219,8 @@ if [ $filled = yes ]; then
         exit 130
     }
     trap not_started HUP INT QUIT TERM
-    say "" "In full screen, a Mac hides the window's buttons. Two ways to leave:" \
-        "  * Press Command+Tab to come back to this window, and then Control+C." \
-        "  * Or move the mouse to the very top of the screen, and keep it there until the buttons come back." \
-        "    Then click the red one. If asked to quit, say yes." \
+    say "" "In full screen, a Mac hides the window's buttons." \
+        "To leave, press Command+Tab to come back to this window, and then Control+C." \
         "Press Enter, and it fills your screen. To stop now, press Control+C."
     # An input that ends without Enter is no Enter, and neither is a "no", or a line typed before the question.
     read -r answer && [ -z "$answer" ] || not_started
@@ -298,7 +296,7 @@ elif [ $window = yes ]; then
     case $display in
     cocoa)
         say "To see it fill your screen, close that window and start it again, with --full-screen after start.sh." \
-            "Its green button does not make the page larger, and hides the buttons until the mouse is at the very top."
+            "Please do not click its green button: it does not make the page larger, and it hides the window's buttons."
         ;;
     gtk) say "To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together." ;;
     esac

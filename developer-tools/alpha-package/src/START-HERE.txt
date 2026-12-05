@@ -43,11 +43,9 @@ How to start it
      To see it fill a Mac's screen, close the window and start it again as in
      2, but type a space and --full-screen before you press Enter. In full
      screen, a Mac hides the window's buttons. To leave, press Command and Tab
-     to come back to Terminal, and then Control and C. Or move the mouse to the
-     very top of the screen, and keep it there until the buttons come back.
-     Then click the red one, and say yes if you are asked whether to quit.
-     The window's green button does not make the page larger, and it hides the
-     buttons in the same way.
+     to come back to Terminal, and then Control and C. Please do not click the
+     window's green button: it does not make the page larger, and it hides the
+     buttons.
      On Linux and Windows, press Ctrl, Alt and the plus key together in the
      window to make it larger, or the minus key to make it smaller. With the
      QEMUs named above it is about 1280 by 825 pixels inside, so a screen of

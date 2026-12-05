@@ -466,7 +466,7 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
 
 #[test]
 fn a_start_with_a_window_takes_the_one_qemu_has() {
-    let mac = "To see it fill your screen, close that window and start it again, with --full-screen after start.sh.\nIts green button does not make the page larger, and hides the buttons until the mouse is at the very top.\n";
+    let mac = "To see it fill your screen, close that window and start it again, with --full-screen after start.sh.\nPlease do not click its green button: it does not make the page larger, and it hides the window's buttons.\n";
     let gtk =
         "To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together.";
     let back = [
@@ -617,10 +617,8 @@ fn each_start_gives_qemu_these_words_and_no_other() {
 
 /// What a start that fills the screen says before it does, as the last thing in the terminal while it waits.
 const LEAVE: &str = "
-In full screen, a Mac hides the window's buttons. Two ways to leave:
-  * Press Command+Tab to come back to this window, and then Control+C.
-  * Or move the mouse to the very top of the screen, and keep it there until the buttons come back.
-    Then click the red one. If asked to quit, say yes.
+In full screen, a Mac hides the window's buttons.
+To leave, press Command+Tab to come back to this window, and then Control+C.
 Press Enter, and it fills your screen. To stop now, press Control+C.
 ";
 const NOT_STARTED: &str = "\nStopped. The System was not started.\n";

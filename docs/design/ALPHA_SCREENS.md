@@ -232,7 +232,7 @@ The accepted words had a row on both pages, `Mouse pointer gone? Press Control+O
 | Ubuntu, QEMU 8.2.2, SDL's window, which a start file takes where QEMU has no GTK | The first click took it and hid it. Ctrl, Alt and G gave it back in one run, and not in the one before | Free. Hidden inside, and visible with `show-cursor=on`, which the start files give SDL too |
 
 - **On a Mac the window's title still speaks of releasing the pointer** while it is inside, and so does SDL's, which a start file takes where QEMU has no GTK. So the start file says in its own window that the pointer can leave, whatever the title says, and names the keys for a QEMU that takes it all the same.
-- **Larger, and back.** GTK's window changes by a quarter with each Ctrl, Alt and plus or minus. On a Mac, Zoom To Fit and then the green button fill the screen, the pointer stays free and visible, and a second click on the green button leaves the full screen. The window is small then (640 by 432 on that runner's screen), and a drag at its corner sizes it. SDL's window did not change with those keys. Ctrl, Alt and F filled the screen with it, in one run at the first press and in the other only after the second, and no run showed it come back. So the start files name no way for SDL. *(Since item 473 a Mac's start file names another start in place of the View menu, below.)*
+- **Larger, and back.** GTK's window changes by a quarter with each Ctrl, Alt and plus or minus. On a Mac, Zoom To Fit and then the green button fill the screen, the pointer stays free and visible, and a second press of the green button leaves the full screen. In that run (47327712674) a program pressed it through macOS's accessibility interface, as a screen reader does, with the pointer in the middle of the screen. No mouse was on it, and nobody looked whether it could be seen. So it does not say that the buttons come back for a mouse. Two later runs tried that, and they did not (item 473, below). The window is small then (640 by 432 on that runner's screen), and a drag at its corner sizes it. SDL's window did not change with those keys. Ctrl, Alt and F filled the screen with it, in one run at the first press and in the other only after the second, and no run showed it come back. So the start files name no way for SDL. *(Since item 473 a Mac's start file names another start in place of the View menu, below.)*
 - **No person's hand was in it.** That is the owner's step on the new file, and QA's D8.
 
 ### A start that fills a Mac's screen (item 473)
@@ -241,15 +241,13 @@ In the owner's full screen the page stayed small in the middle, with the file be
 
 - **Before it fills the screen,** in the terminal, which it then hides. These are the last lines there while it waits for Enter, with no timer. Only an empty line is Enter:
 
-  - `In full screen, a Mac hides the window's buttons. Two ways to leave:`
-  - `  * Press Command+Tab to come back to this window, and then Control+C.`
-  - `  * Or move the mouse to the very top of the screen, and keep it there until the buttons come back.`
-  - `    Then click the red one. If asked to quit, say yes.`
+  - `In full screen, a Mac hides the window's buttons.`
+  - `To leave, press Command+Tab to come back to this window, and then Control+C.`
   - `Press Enter, and it fills your screen. To stop now, press Control+C.`
 
 - **Stopped before Enter:** `Stopped. Arnava OS was not started.` Every refusal ends in the same words.
 - **Control+C once the screen is filled:** the result, as after closing the window. If the system had not finished: `Stopped.`, and under it the three lines that follow a closed window, which ask whether something went wrong and for the record. `Stopped.` and `Stopped. Arnava OS was not started.` must stay different, because only the second one says that nothing was started.
-- **The normal start on a Mac,** in place of the View menu's line: `To see it fill your screen, close that window and start it again, with --full-screen after start.sh.` and `Its green button does not make the page larger, and hides the buttons until the mouse is at the very top.` Whoever presses the green button no longer sees the terminal, and has to know it before.
+- **The normal start on a Mac,** in place of the View menu's line: `To see it fill your screen, close that window and start it again, with --full-screen after start.sh.` and `Please do not click its green button: it does not make the page larger, and it hides the window's buttons.` Whoever presses the green button no longer sees the terminal, and has to know it before. The line is a request alone and names no way back, since nobody has shown one from there (the Founder session, 2026-12-05). The HCI Architect would give one as soon as it has been seen to work: Command and Tab back to the terminal, and then Control and C.
 - **Where no screen can be filled,** one sentence each, which says what to do:
   - with `--headless`: `Please leave one out: --full-screen fills the screen, and --headless has no window.`
   - in another window than the Mac's: `Please start this without --full-screen, which has been tried only in QEMU's own window on a Mac.`
@@ -257,7 +255,9 @@ In the owner's full screen the page stayed small in the middle, with the file be
   - on Windows: `Please start this without --full-screen, which has been tried only on a Mac.`
 - **`START-HERE.txt`** says the same in its point 3 and in its list of options.
 
-The words are the HCI Architect's, and nobody has tested them with people. The way by Command and Tab stands first, because nobody has left by the red button yet (the Founder session, 2026-12-04). Nobody has pressed Command and Tab there in a test either. Both are QA's to look at.
+**One way to leave, and not two.** The texts first had a second one: the mouse at the very top of the screen until the buttons come back, and then the red one. On GitHub's Mac a program's mouse brought Terminal's buttons back in that way, and not QEMU's, so it was taken out on 2026-12-05. Command and Tab, and then Control and C, worked there twice, by a program's keys. Both runs are in TASKS item 253's seventh part. No text sends a person to the red button now, and a test holds that.
+
+The words are the HCI Architect's, and nobody has tested them with people. Nobody has pressed Command and Tab there by hand in a test. That is a person's step, as the pointer is.
 
 ### What lane B had to know or measure, and the answers
 
