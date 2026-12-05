@@ -347,9 +347,9 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
             Proof::FpuFormat,
             cpu::fpu_formats_alike(online.cpus()) == online.cpus().len(),
         );
-        // ADR-0017: what each processor reported and set as it started, and the two forms
-        // of the lookup every index and address from ring 3 goes through.
-        let controls = prove_speculation(&mut com1, online.cpus());
+        let controls = prove_speculation(&mut com1, online.cpus()); // ADR-0017, and the clamps below
+        #[cfg(origin_alpha)]
+        crate::alpha::started(online.cpus());
         proofs.record(Proof::SpeculationControls, controls);
         let clamps = prove_nospec(&mut com1);
         record_or_stop(&mut com1, &mut proofs, Proof::Nospec, clamps);
@@ -571,10 +571,10 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
 
     // The operator's summary: everything above scrolls past on a real machine's screen.
     let _ = proofs.write_verdict(&mut com1);
-    // TASKS item 240, the alpha's build only: the picture a program draws, for a person to see. It
-    // changes nothing of the verdict. The last page says what became of it (TASKS item 255).
+    // The alpha's build only: the picture that a program draws, for a person to see (TASKS item 240),
+    // and the last page (TASKS item 255). They change nothing of the verdict.
     #[cfg(origin_alpha)]
-    crate::alpha::finished(proofs, crate::frame_proof::show(flow, &mut com1, proofs));
+    crate::alpha::finished(flow, &mut com1, proofs, info.acpi_rsdp);
     let _ = report::write_halt(&mut com1);
     halt()
 }

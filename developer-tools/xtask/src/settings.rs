@@ -194,7 +194,8 @@ pub(crate) struct Settings {
     /// The firmware tables shaped as rental B's board has them ([`SHAPE`], `boot-rented`).
     pub(crate) shape: Shape,
     /// The package's machine (`alpha_package::machine`), which sets everything above but the
-    /// accelerator itself ([`Settings::of_the_package`]).
+    /// accelerator itself and what `cpu` has beside its processor's name
+    /// ([`Settings::of_the_package`], `alpha::machine`).
     pub(crate) package: bool,
     /// QEMU's log of interrupts and resets ([`DEBUG`]).
     pub(crate) debug: bool,

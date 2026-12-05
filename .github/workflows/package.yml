@@ -26,6 +26,7 @@ on:
       - developer-tools/alpha-package/**
       - developer-tools/xtask/src/alpha.rs
       - developer-tools/xtask/src/package.rs
+      - developer-tools/xtask/src/package_lines.rs
       - developer-tools/xtask/src/package_test.rs
       - developer-tools/xtask/src/system.rs
       - developer-tools/xtask/src/system/**
@@ -49,6 +50,7 @@ on:
       - developer-tools/alpha-package/**
       - developer-tools/xtask/src/alpha.rs
       - developer-tools/xtask/src/package.rs
+      - developer-tools/xtask/src/package_lines.rs
       - developer-tools/xtask/src/package_test.rs
       - developer-tools/xtask/src/system.rs
       - developer-tools/xtask/src/system/**
@@ -202,7 +204,11 @@ jobs:
           esac
           printf '%s\n' "Linux: $LINUX" "Ubuntu: $UBUNTU" "macOS: $MACOS" "Windows: $windows" |
             tee -a "$GITHUB_STEP_SUMMARY"
-          if [ -z "$LINUX" ] || [ "$LINUX" != "$UBUNTU" ] || [ "$LINUX" != "$MACOS" ]; then
+          if [ -z "$LINUX" ] || [ -z "$UBUNTU" ] || [ -z "$MACOS" ]; then
+            echo "::error::a job gave no number, so the packages cannot be compared: look at that job" >&2
+            exit 1
+          fi
+          if [ "$LINUX" != "$UBUNTU" ] || [ "$LINUX" != "$MACOS" ]; then
             echo "::error::the hosts made different packages" >&2
             exit 1
           fi

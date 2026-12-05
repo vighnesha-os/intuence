@@ -16,9 +16,11 @@ mod windows;
 
 #[cfg(unix)]
 pub(crate) use unix::{
-    commands, connect, end, executable, open_ports, opened, processes, signal, typed, unpack,
+    commands, connect, end, executable, open_ports, opened, pasted, processes, signal, typed,
+    unpack,
 };
 #[cfg(windows)]
 pub(crate) use windows::{
-    commands, connect, end, executable, open_ports, opened, processes, signal, typed, unpack,
+    commands, connect, end, executable, open_ports, opened, pasted, processes, signal, typed,
+    unpack,
 };

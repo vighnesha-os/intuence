@@ -1,4 +1,4 @@
-//! TASKS items 240 and 255: `cargo xtask boot-alpha`, the developer alpha's kernel, in four boots.
+//! TASKS items 240 and 255: `cargo xtask boot-alpha`, the developer alpha's kernel, in five boots.
 //!
 //! The build is the kernel with one more flag, `--cfg origin_alpha` ([`CFG`]), given by
 //! `toolchain::alpha_config` alone, into `target/alpha` ([`target`]). It does all that the normal one does,
@@ -17,7 +17,8 @@
 //! - early, and after the programs that were lent the display have ended, the first page must be there, whole,
 //!   with a dot or an X for each check that had ended by then, as the boot's verdict says they ended
 //!   ([`check_first`]). The line at which the screen is looked at says how many that is at least, since the
-//!   checks end in the order of their table;
+//!   checks end in the order of their table. Beside the rows in which a check fails on this machine without a
+//!   fault, and beside no other, stands the note that says so ([`known`]);
 //! - while the picture stays, every pixel is compared with the frame this command draws itself, with the same
 //!   crate as the kernel and the program ([`check_picture`]). At the size the frame's CRC is published for,
 //!   which is QEMU's own, the CRC is asked of QEMU's picture too: a frame that had changed in that crate would
@@ -26,7 +27,11 @@
 //!
 //! The pages' text is `framekernel::alpha_page`'s on both sides, and its own tests hold it to the document.
 //!
-//! **The second boot** is the same kernel on a processor without AVX2, which it must refuse: the screen must
+//! **The second boot** is the same on a machine whose hypervisor does not say who it is ([`unnamed`]). Its check of
+//! the speculation controls fails as before, and no failure may be called expected: the last page must ask for a
+//! report.
+//!
+//! **The third boot** is the same kernel on a processor without AVX2, which it must refuse: the screen must
 //! then show the log, as any other build's does.
 //!
 //! **Two more boots** are of a kernel with the panic boot's flag too ([`crate::panic_boot::boot_alpha`]): the first
@@ -34,7 +39,11 @@
 //!
 //! `boot-matrix` runs it.
 
-use framekernel::alpha_page::{self, Disk, Found, Page, Picture};
+use alpha_package::emulator::Argument;
+use alpha_package::machine::{Processor, arguments};
+use framekernel::alpha_page::{
+    self, Controls, Disk, Filter, Found, Host, Known, Others, Page, Picture,
+};
 use framekernel::bootproof::{Proof, Tally};
 use framekernel::raster::{
     FIRST_FRAME_CRC, FIRST_FRAME_HEIGHT, FIRST_FRAME_WIDTH, Surface, first_frame,
@@ -42,11 +51,11 @@ use framekernel::raster::{
 
 use crate::settings::Settings;
 use crate::{
-    Completed, HALT_LINE, Look, Looks, Result, Scenario, boot_scenario, check_kernel_log,
+    Accel, Completed, HALT_LINE, Look, Looks, Result, Scenario, boot_scenario, check_kernel_log,
     check_screen, disk, run_scenario, screen, stack_overflow, toolchain, verdict_failed_beyond,
 };
 
-/// The text every line this build adds holds, and no other image may (F2).
+/// The text of every line about the picture, which this build alone has: no other image may hold it (F2).
 pub(crate) const MARKER: &[u8] = b"alpha: the picture";
 
 /// The flag's name, which only [`FILES`] may hold (F1).
@@ -69,6 +78,10 @@ pub(crate) const FILES: &[(&str, &str)] = &[
     (
         "framekernel/src/console.rs",
         "what the console draws on, and two ends",
+    ),
+    (
+        "framekernel/src/irq.rs",
+        "what the filter of the I/O APIC's interrupts did",
     ),
     ("framekernel/src/last_report.rs", "a report that fails"),
     (
@@ -130,6 +143,12 @@ pub(crate) fn boot(base: &Settings) -> Result {
     let package = base.of_the_package();
     run_scenario(&scenario(&package), &kernel, &package, None)
         .map_err(|e| format!("boot-alpha: {e}"))?;
+    let nameless = unnamed(&package);
+    let another = Scenario {
+        label: "the alpha's kernel under a hypervisor that does not say who it is",
+        ..scenario(&nameless)
+    };
+    run_scenario(&another, &kernel, &nameless, None).map_err(|e| format!("boot-alpha: {e}"))?;
     let old = Settings {
         cpu: format!("{},-avx2", base.cpu),
         ..base.clone()
@@ -137,7 +156,7 @@ pub(crate) fn boot(base: &Settings) -> Result {
     run_scenario(&refused(base), &kernel, &old, None).map_err(|e| format!("boot-alpha: {e}"))?;
     crate::panic_boot::boot_alpha(base).map_err(|e| format!("boot-alpha: {e}"))?;
     println!(
-        "xtask: boot-alpha passed: the first page was on the screen with the checks that had ended; after the verdict a program's picture stayed for 8 s, with every pixel of the frame; then the last page said what the verdict says; and a processor the kernel refuses, a panic and a report that failed in its turn left the log on the screen"
+        "xtask: boot-alpha passed: the first page was on the screen with the checks that had ended; after the verdict a program's picture stayed for 8 s, with every pixel of the frame; then the last page said what the verdict says, and asked for a report under a hypervisor that does not say who it is; and a processor the kernel refuses, a panic and a report that failed in its turn left the log on the screen"
     );
     Ok(())
 }
@@ -168,6 +187,7 @@ pub(crate) fn scenario(settings: &Settings) -> Scenario {
             ),
             format!(" ended; {}", crate::SCREEN_AGAIN),
             "origin-kernel: alpha: the picture: worked".into(),
+            alpha_page::RECORDED.into(),
         ],
     );
     Scenario {
@@ -227,12 +247,145 @@ fn check(done: &Completed, settings: &Settings) -> Result {
     let [(_, early_accepts), (_, late_accepts), _] = DURING;
     early_accepts(early).map_err(|e| format!("the first page, early: {e}"))?;
     late_accepts(late).map_err(|e| format!("the first page, later: {e}"))?;
-    let early = check_first(early, tally).map_err(|e| format!("the first page, early: {e}"))?;
-    let late = check_first(late, tally).map_err(|e| format!("the first page, later: {e}"))?;
+    let known = if is_unnamed(settings) {
+        Known::NOTHING
+    } else {
+        known(settings.accel, tally)
+    };
+    let first = |page, when| {
+        check_first(page, tally, known).map_err(|e| format!("the first page, {when}: {e}"))
+    };
+    let (early, late) = (first(early, "early")?, first(late, "later")?);
     println!("xtask: the first page had {early} checks early, and {late} later");
     check_picture(picture)?;
     let last = done.screen.as_ref().ok_or("no screen dump was taken")?;
-    shows_last(last, &done.serial)
+    check_last(last, tally, known)?;
+    let shown = screen::page_rows(last)?;
+    if is_unnamed(settings) {
+        asks_for_a_report(&shown)?;
+    }
+    same_result(&done.serial, &shown)
+}
+
+/// The record's line with the result has what stands in the last page's row: `shown`, read from the screen. Of the
+/// parts that did not work the record has no line, since [`check_last`] has found each of them on that page to have
+/// worked.
+fn same_result(serial: &str, shown: &[String]) -> Result {
+    let recorded = recorded(serial)?;
+    let parts = |line: &&str| line.starts_with(alpha_page::RECORDED_PARTS);
+    if let Some(line) = serial.lines().find(parts) {
+        return Err(format!(
+            "the last page names no part that did not work, and the record says {line:?}"
+        ));
+    }
+    let mut rows = shown
+        .iter()
+        .filter_map(|row| row.strip_prefix("  RESULT: "));
+    match (rows.next(), rows.next()) {
+        (Some(row), None) if row == recorded => Ok(()),
+        row => Err(format!(
+            "the record's result is {recorded:?}, and the last page's {row:?}"
+        )),
+    }
+}
+
+/// The last page's result, as the record has it: in one line, before the last line of all.
+pub(crate) fn recorded(serial: &str) -> Result<&str> {
+    let mut lines = serial
+        .lines()
+        .filter_map(|line| line.strip_prefix(alpha_page::RECORDED));
+    match (lines.next(), lines.next()) {
+        (Some(result), None) => Ok(result),
+        (None, _) => Err("the record has no line with the last page's result".into()),
+        _ => Err("the record has more than one line with the last page's result".into()),
+    }
+}
+
+/// The result of the package's own start with `accel`, whose record is `serial` and whose disk, network card and
+/// picture came to what is `found`, where each failure there was is one of that machine's own.
+pub(crate) fn result(serial: &str, accel: Accel, found: Found) -> Result<String> {
+    let tally = tally(serial)?;
+    let mut line = String::new();
+    alpha_page::write_recorded(&mut line, tally, found, known(accel, tally))
+        .map_err(|e| format!("the result: {e}"))?;
+    recorded(&line).map(String::from)
+}
+
+/// The package's own machine ([`Settings::of_the_package`]), as its start files start it, with what `settings` add to
+/// its processor or take away from it.
+pub(crate) fn machine(settings: &Settings) -> Result<Vec<Argument>> {
+    let mut machine = arguments(
+        origin_version::PUBLIC_NAME,
+        match settings.accel {
+            Accel::Tcg => Processor::Software,
+            Accel::Kvm => Processor::Kvm,
+        },
+    );
+    let option = machine.iter().position(|a| *a == Argument::from("-cpu"));
+    match option.and_then(|at| machine.get_mut(at + 1)) {
+        Some(Argument::Text(cpu)) if settings.cpu.split(',').next() == Some(cpu) => {
+            cpu.clone_from(&settings.cpu);
+        }
+        cpu => {
+            return Err(format!(
+                "the package's machine has the processor {cpu:?}, and the settings {:?}",
+                settings.cpu
+            ));
+        }
+    }
+    Ok(machine)
+}
+
+/// `machine` whose hypervisor keeps its name to itself, as KVM and QEMU's software processor both can. Everything
+/// else is the same.
+fn unnamed(machine: &Settings) -> Settings {
+    let keeps = match machine.accel {
+        Accel::Tcg => "tcg-cpuid",
+        Accel::Kvm => "kvm",
+    };
+    Settings {
+        cpu: format!("{},{keeps}=off", machine.cpu),
+        ..machine.clone()
+    }
+}
+
+/// Whether `settings` are an [`unnamed`] machine's.
+fn is_unnamed(settings: &Settings) -> bool {
+    settings.cpu_lacks("tcg-cpuid") || settings.cpu_lacks("kvm")
+}
+
+/// Fails unless the last page, `rows`, asks for a report and calls nothing expected. The other tests ask the
+/// kernel's own rule what the page must say. This one does not.
+fn asks_for_a_report(rows: &[String]) -> Result {
+    if let Some(row) = rows.iter().find(|row| row.contains("expected")) {
+        return Err(format!("the last page calls a failure expected: {row:?}"));
+    }
+    let asks = |row: &String| row.starts_with("  RESULT: ") && row.ends_with(alpha_page::REPORT);
+    if !rows.iter().any(asks) {
+        return Err("the last page does not ask for a report".into());
+    }
+    Ok(())
+}
+
+/// What the kernel must know of the machine that `accel` gives it, whose checks came to `tally`: where
+/// [`check_kernel_log`] has accepted the log, each failure there was is one of that machine's own.
+pub(crate) fn known(accel: Accel, tally: Tally) -> Known {
+    match accel {
+        Accel::Tcg => Known {
+            host: Host::Software,
+            controls: Controls::None,
+            filter: Filter::Otherwise,
+        },
+        Accel::Kvm => Known {
+            host: Host::Kvm,
+            controls: if tally.passed(Proof::SpeculationControls) {
+                Controls::All
+            } else {
+                Controls::Some
+            },
+            filter: Filter::AsUnderKvm,
+        },
+    }
 }
 
 /// What a whole boot's checks came to, by its verdict.
@@ -252,7 +405,7 @@ fn tally(serial: &str) -> Result<Tally> {
 }
 
 /// The rows of the page that `write` writes, as [`screen::page_rows`] gives them.
-fn rows(write: impl FnOnce(&mut Page) -> std::fmt::Result) -> Result<Vec<String>> {
+pub(crate) fn rows(write: impl FnOnce(&mut Page) -> std::fmt::Result) -> Result<Vec<String>> {
     let mut page = Page::new();
     write(&mut page).map_err(|e| format!("the page: {e}"))?;
     let rows = page.cells().iter().take(page.rows());
@@ -273,42 +426,56 @@ fn same_rows(shown: &[String], expected: &[String]) -> Result {
     })
 }
 
-/// The marks of the first page that is on the screen, one for each check that has ended: whether it passed.
-/// Fails unless the whole page is what the kernel writes for exactly those checks, the first of their table, so
-/// a page that is half drawn, or lacks a mark between two others, is none.
-fn marks(image: &screen::Image) -> Result<Vec<bool>> {
+/// The marks of the first page that is on the screen, one for each check that has ended: whether it passed. Fails
+/// unless the whole page is what the kernel writes for exactly those checks, the first of their table, on a machine
+/// that is `known`, so a page that is half drawn, or lacks a mark between two others, is none.
+fn marks(shown: &[String], known: Known) -> Result<Vec<bool>> {
     /// Where a row's marks begin.
     const MARKS: usize = 23;
-    let fixed = rows(|page| alpha_page::write_first(page, Tally::new()))?;
-    let shown = screen::page_rows(image)?;
-    same_rows(shown.get(..fixed.len()).unwrap_or(&shown), &fixed)?;
-    let of_rows = shown.iter().skip(fixed.len()).map(|row| row.get(MARKS..));
+    let empty = rows(|page| alpha_page::write_first(page, Tally::new(), known))?;
+    let first = empty.iter().position(|row| row == "  1 Memory");
+    let first = first.ok_or("the first page has no row for its first check")?;
+    let of_rows = shown.iter().skip(first).map(|row| row.get(MARKS..));
     let marks: Vec<bool> = of_rows
-        .flat_map(|marks| marks.unwrap_or_default().chars())
+        .flat_map(|row| row.unwrap_or_default().split(' ').next())
+        .flat_map(str::chars)
         .map(|mark| mark == '.')
         .collect();
     let mut tally = Tally::new();
     for (&proof, &passed) in Proof::ALL.iter().zip(&marks) {
         tally.record(proof, passed);
     }
-    same_rows(&shown, &rows(|page| alpha_page::write_first(page, tally))?)?;
+    same_rows(
+        shown,
+        &rows(|page| alpha_page::write_first(page, tally, known))?,
+    )?;
     Ok(marks)
 }
 
-/// Whether the first page is on the screen with the marks of `ENDED` checks at least. What the marks say is for
-/// [`check_first`], once the verdict is known.
+/// Whether the first page is on the screen with the marks of `ENDED` checks at least, as one of the machines has it
+/// that there are. Which machine it is and what the marks say is for [`check_first`], once the verdict is known.
 fn shows_first<const ENDED: usize>(image: &screen::Image) -> Result {
-    let marks = marks(image)?.len();
-    if marks < ENDED {
-        return Err(format!("{marks} checks, and {ENDED} had ended"));
+    let shown = screen::page_rows(image)?;
+    let mut offers = Tally::new();
+    offers.record(Proof::SpeculationControls, true);
+    let machines = [
+        known(Accel::Tcg, Tally::new()),
+        known(Accel::Kvm, Tally::new()),
+        known(Accel::Kvm, offers),
+    ];
+    let [software, kvm, kvm_with_all] = machines.map(|known| marks(&shown, known));
+    let others = kvm.or(kvm_with_all).or(marks(&shown, Known::NOTHING));
+    let marks = software.or_else(|e| others.map_err(|_| e))?;
+    if marks.len() < ENDED {
+        return Err(format!("{} checks, and {ENDED} had ended", marks.len()));
     }
     Ok(())
 }
 
-/// The first page of a boot whose checks came to `tally` in the end: how many of them it had, each with the
-/// mark of what it came to.
-fn check_first(image: &screen::Image, tally: Tally) -> Result<usize> {
-    let marks = marks(image)?;
+/// The first page of a boot whose checks came to `tally` in the end, on a machine that is `known`: how many of them
+/// it had, each with the mark of what it came to.
+fn check_first(image: &screen::Image, tally: Tally, known: Known) -> Result<usize> {
+    let marks = marks(&screen::page_rows(image)?, known)?;
     for (&proof, &passed) in Proof::ALL.iter().zip(&marks) {
         if passed != tally.passed(proof) {
             return Err(format!(
@@ -321,16 +488,29 @@ fn check_first(image: &screen::Image, tally: Tally) -> Result<usize> {
     Ok(marks.len())
 }
 
-/// The last page, for the boot's verdict on the machine `boot-test` boots: a prepared disk, QEMU's own network,
-/// and a screen.
+/// The last page, for the boot's verdict, as one of the machines has it that there are: which one it is, is for
+/// [`check_last`].
 fn shows_last(image: &screen::Image, serial: &str) -> Result {
-    let found = Found {
-        disk: Disk::Written,
-        network_card: true,
-        picture: Picture::Worked,
-    };
     let tally = tally(serial)?;
-    let expected = rows(|page| alpha_page::write_last(page, tally, found))?;
+    check_last(image, tally, known(Accel::Tcg, tally)).or_else(|e| {
+        check_last(image, tally, known(Accel::Kvm, tally))
+            .or(check_last(image, tally, Known::NOTHING))
+            .map_err(|_| e)
+    })
+}
+
+/// What a whole boot comes to on a machine that has what `boot-test`'s has: a prepared disk, QEMU's own network, and
+/// a screen.
+pub(crate) const WORKED: Found = Found {
+    disk: Disk::Written,
+    network_card: true,
+    picture: Picture::Worked,
+    others: Others::ALL,
+};
+
+/// The last page of a boot whose checks came to `tally` on a machine that is `known` and has what [`WORKED`] says.
+fn check_last(image: &screen::Image, tally: Tally, known: Known) -> Result {
+    let expected = rows(|page| alpha_page::write_last(page, tally, WORKED, known))?;
     same_rows(&screen::page_rows(image)?, &expected).map_err(|e| format!("the last page: {e}"))
 }
 
@@ -430,10 +610,11 @@ mod tests {
         let settings = Settings::default();
         let (alpha, kernel) = (scenario(&settings), boot_scenario(&settings));
         let n = kernel.markers.len();
-        assert_eq!(alpha.markers.len(), n + 3);
+        assert_eq!(alpha.markers.len(), n + 4);
         assert_eq!(alpha.markers[..n - 1], kernel.markers[..n - 1]);
         assert_eq!(alpha.markers.last(), kernel.markers.last());
         assert!(alpha.markers[n - 1].starts_with(STAYS));
+        assert_eq!(alpha.markers[n + 2], alpha_page::RECORDED);
         let looks = alpha
             .picture
             .expect("the alpha's screen is not the console's");
@@ -495,18 +676,137 @@ mod tests {
     #[test]
     fn the_first_page_is_read_back_with_the_checks_it_had() {
         let whole = until(Proof::ALL.len());
+        let software = known(Accel::Tcg, whole);
         for ended in [0, 1, 20, 60, Proof::ALL.len()] {
-            let image = image(&page(|p| alpha_page::write_first(p, until(ended))));
-            assert_eq!(check_first(&image, whole), Ok(ended));
+            let image = image(&page(|p| {
+                alpha_page::write_first(p, until(ended), software)
+            }));
+            assert_eq!(check_first(&image, whole, software), Ok(ended));
             assert_eq!(shows_first::<20>(&image).is_ok(), ended >= 20, "{ended}");
         }
+    }
+
+    /// A note that is missing, or beside another row, is another machine's page: each machine there is has its own.
+    #[test]
+    fn the_first_page_has_the_notes_of_its_machine() {
+        let whole = until(Proof::ALL.len());
+        let mut all = Tally::new();
+        for &proof in Proof::ALL {
+            all.record(proof, true);
+        }
+        let machines = [
+            known(Accel::Tcg, whole),
+            known(Accel::Kvm, whole),
+            known(Accel::Kvm, all),
+            Known::NOTHING,
+        ];
+        for (at, shown) in machines.into_iter().enumerate() {
+            let image = image(&page(|p| alpha_page::write_first(p, until(40), shown)));
+            for (other, known) in machines.into_iter().enumerate() {
+                let judged = check_first(&image, whole, known);
+                assert_eq!(judged.is_ok(), at == other, "{at}, {other}: {judged:?}");
+            }
+            // While the boot goes on, any machine's will do.
+            assert_eq!(shows_first::<40>(&image), Ok(()));
+        }
+    }
+
+    fn machine_of(settings: &Settings) -> Vec<Argument> {
+        super::machine(settings).unwrap()
+    }
+
+    #[test]
+    fn under_a_nameless_hypervisor_the_last_page_asks_for_a_report() {
+        let kvm = Settings {
+            accel: Accel::Kvm,
+            ..Settings::default()
+        };
+        for (machine, cpu) in [
+            (Settings::default(), "max,tcg-cpuid=off"),
+            (kvm, "host,kvm=off"),
+        ] {
+            let package = machine.of_the_package();
+            assert!(!is_unnamed(&package));
+            assert_eq!(unnamed(&package).cpu, cpu);
+            assert!(is_unnamed(&unnamed(&package)));
+            // QEMU is given that processor, and with it the rest of the package's own machine.
+            let (plain, nameless) = (machine_of(&package), machine_of(&unnamed(&package)));
+            let differ: Vec<_> = plain
+                .iter()
+                .zip(&nameless)
+                .filter(|(a, b)| a != b)
+                .collect();
+            assert_eq!(differ, [(&package.cpu.as_str().into(), &cpu.into())]);
+            assert_eq!(plain.len(), nameless.len());
+            let another = Settings {
+                cpu: "qemu64,tcg-cpuid=off".into(),
+                ..package
+            };
+            assert!(super::machine(&another).is_err());
+        }
+        let whole = until(Proof::ALL.len());
+        let on = |known| rows(|p| alpha_page::write_last(p, whole, WORKED, known)).unwrap();
+        let (unknown, software) = (on(Known::NOTHING), on(known(Accel::Tcg, whole)));
+        assert_eq!(asks_for_a_report(&unknown), Ok(()));
+        let problem = asks_for_a_report(&software).unwrap_err();
+        assert!(problem.contains("expected here"), "{problem}");
+        // Neither word is enough: a page that asks for nothing, and one that also calls the failure expected.
+        assert!(asks_for_a_report(&unknown[4..]).is_err());
+        let both = [unknown, vec!["  (expected here)".into()]].concat();
+        assert!(asks_for_a_report(&both).is_err());
+    }
+
+    #[test]
+    fn the_record_must_have_the_last_pages_result() {
+        let serial = |failed: &str, results: &[&str]| {
+            let verdict = format!(
+                "origin-kernel: boot verdict: degraded: some of {} proofs passed; failed: {failed}\n",
+                Proof::ALL.len()
+            );
+            results.iter().fold(verdict, |log, result| {
+                log + alpha_page::RECORDED + result + "\n"
+            })
+        };
+        let (total, both) = (Proof::ALL.len(), "remapped I/O APIC, speculation controls");
+        let one = format!(
+            "{} of {total} checks passed. 1 FAILED, as expected here.",
+            total - 1
+        );
+        let two = format!(
+            "{} of {total} checks passed. 2 FAILED, as expected here.",
+            total - 2
+        );
+        let report = format!(
+            "{} of {total} checks passed. 1 FAILED. Please report it.",
+            total - 1
+        );
+        assert_eq!(
+            result(&serial("speculation controls", &[]), Accel::Tcg, WORKED),
+            Ok(one.clone())
+        );
+        assert_eq!(
+            result(&serial(both, &[]), Accel::Kvm, WORKED),
+            Ok(two.clone())
+        );
+        // With the software processor the filter's check does not fail.
+        assert_ne!(result(&serial(both, &[]), Accel::Tcg, WORKED), Ok(two));
+        let page = [String::new(), format!("  RESULT: {one}"), "  Disk".into()];
+        let log = |results: &[&str]| serial("speculation controls", results);
+        assert_eq!(same_result(&log(&[&one]), &page), Ok(()));
+        assert!(same_result(&log(&[&report]), &page).is_err());
+        assert!(same_result(&log(&[]), &page).is_err());
+        assert!(same_result(&log(&[&one, &one]), &page).is_err());
+        let with_parts = log(&[&one]) + alpha_page::RECORDED_PARTS + "disk\n";
+        assert!(same_result(&with_parts, &page).is_err());
+        assert!(same_result(&log(&[&one]), &page[..1]).is_err());
     }
 
     #[test]
     fn a_first_page_that_is_not_the_boots_fails() {
         let whole = until(Proof::ALL.len());
-        let judged = |pixels: &[u32]| check_first(&image(pixels), whole);
-        let good = page(|p| alpha_page::write_first(p, until(40)));
+        let software = known(Accel::Tcg, whole);
+        let judged = |pixels: &[u32]| check_first(&image(pixels), whole, software);
+        let good = page(|p| alpha_page::write_first(p, until(40), software));
         assert_eq!(judged(&good), Ok(40));
         // One pixel of a letter, one beside the page's letters, and the console's bar.
         for at in [40 * 1280 + 60, 799 * 1280 + 1279] {
@@ -520,7 +820,7 @@ mod tests {
             for &proof in &Proof::ALL[..40] {
                 tally.record(proof, !failed.contains(&proof));
             }
-            page(|p| alpha_page::write_first(p, tally))
+            page(|p| alpha_page::write_first(p, tally, software))
         };
         for failed in [&[Proof::Heap, Proof::SpeculationControls][..], &[]] {
             let problem = judged(&of(failed)).unwrap_err();
@@ -536,17 +836,20 @@ mod tests {
             for &proof in Proof::ALL[..40].iter().filter(|&&p| p != missing) {
                 tally.record(proof, proof != Proof::SpeculationControls);
             }
-            let short = page(|p| alpha_page::write_first(p, tally));
+            let short = page(|p| alpha_page::write_first(p, tally, software));
             assert!(judged(&short).is_err(), "{missing:?}");
         }
-        // A page that is drawn as far as a row's name, or the first of its marks.
+        // A page that is drawn as far as a row's name, or the first of its marks: the row "Programs", of which
+        // two checks and more had ended.
         let ground = good[good.len() - 1];
+        let shown = rows(|p| alpha_page::write_first(p, until(40), software)).unwrap();
+        let row = shown
+            .iter()
+            .position(|row| row.starts_with("  4 "))
+            .unwrap();
+        assert!(shown[row].ends_with(".."), "{}", shown[row]);
         for cells in [4, 22, 24] {
             let mut pixels = good.clone();
-            let row = rows(|p| alpha_page::write_first(p, until(40)))
-                .unwrap()
-                .len()
-                - 1;
             for (at, pixel) in pixels.iter_mut().enumerate().skip(row * 32 * 1280) {
                 if at % 1280 >= cells * 16 {
                     *pixel = ground;
@@ -555,12 +858,8 @@ mod tests {
             assert!(shows_first::<40>(&image(&pixels)).is_err(), "{cells}");
         }
         // The last page, a page without its first limit, and the console's own text.
-        let found = Found {
-            disk: Disk::Written,
-            network_card: true,
-            picture: Picture::Worked,
-        };
-        assert!(judged(&page(|p| alpha_page::write_last(p, whole, found))).is_err());
+        let last = page(|p| alpha_page::write_last(p, whole, WORKED, software));
+        assert!(judged(&last).is_err());
         assert!(judged(&vec![0x000B_111A; good.len()]).is_err());
     }
 
@@ -572,34 +871,53 @@ mod tests {
                 Proof::ALL.len()
             )
         };
-        let shown = |tally, found| image(&page(|p| alpha_page::write_last(p, tally, found)));
-        let found = Found {
-            disk: Disk::Written,
-            network_card: true,
-            picture: Picture::Worked,
-        };
+        let shown_on =
+            |tally, found, known| image(&page(|p| alpha_page::write_last(p, tally, found, known)));
+        let software = known(Accel::Tcg, until(Proof::ALL.len()));
+        let shown = |tally, found| shown_on(tally, found, software);
         let whole = until(Proof::ALL.len());
-        let image = shown(whole, found);
+        let image = shown(whole, WORKED);
         assert_eq!(shows_last(&image, &verdict("speculation controls")), Ok(()));
         // Another verdict, one that names no check, and none at all.
         assert!(shows_last(&image, &verdict("speculation controls, NVMe (no storage)")).is_err());
         assert!(shows_last(&image, &verdict("gremlins")).is_err());
         assert!(shows_last(&image, "").is_err());
-        // Another page for the same verdict: the row is named.
+        // Another page for the same verdict: the row is named. Without its disk nothing is expected.
         let no_disk = Found {
             disk: Disk::None,
-            ..found
+            ..WORKED
         };
         let problem = shows_last(&shown(whole, no_disk), &verdict("speculation controls"));
         let problem = problem.unwrap_err();
-        assert!(
-            problem.contains("on the screen: Some(\"  Disk      Not tested."),
-            "{problem}"
+        let total = Proof::ALL.len();
+        for (page, result) in [
+            ("on the screen: ", "1 FAILED. Please report it."),
+            ("expected:      ", "1 FAILED, as expected here."),
+        ] {
+            let passed = total - 1;
+            let row = format!("{page}Some(\"  RESULT: {passed} of {total} checks passed. {result}");
+            assert!(problem.contains(&row), "{problem}");
+        }
+        // Another machine's page, and one that does not know the machine: each names the failure in its own words.
+        let kvm = known(Accel::Kvm, whole);
+        let (on_kvm, unknown) = (
+            shown_on(whole, WORKED, kvm),
+            shown_on(whole, WORKED, Known::NOTHING),
         );
-        assert!(
-            problem.contains("expected:      Some(\"  Disk      Worked."),
-            "{problem}"
-        );
+        assert_eq!(check_last(&image, whole, software), Ok(()));
+        assert_eq!(check_last(&on_kvm, whole, kvm), Ok(()));
+        for (page, machine) in [
+            (&image, kvm),
+            (&on_kvm, software),
+            (&unknown, software),
+            (&unknown, kvm),
+        ] {
+            assert!(check_last(page, whole, machine).is_err());
+        }
+        let verdict = verdict("speculation controls");
+        for page in [&image, &on_kvm, &unknown] {
+            assert_eq!(shows_last(page, &verdict), Ok(()));
+        }
     }
 
     #[test]

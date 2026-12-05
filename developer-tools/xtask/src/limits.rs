@@ -12,7 +12,7 @@
 //! missing that should be there.
 //!
 //! It also holds the pages' words to the document that decides them ([`SCREENS`]): the kernel's tests compare
-//! what the kernel writes with [`PAGES`], and the gate compares those files with the document's three blocks. So
+//! what the kernel writes with [`PAGES`], and the gate compares those files with the document's blocks of text. So
 //! a change to the document alone fails in `check`, the one job that runs then (TASKS item 229).
 
 use framekernel::alpha_page::LIMITS;
@@ -27,10 +27,12 @@ const FILE: &str = "framekernel/src/alpha_limits.txt";
 const SCREENS: &str = "docs/design/ALPHA_SCREENS.md";
 
 /// The files the kernel's tests read the pages from, in the document's order.
-const PAGES: [&str; 3] = [
+const PAGES: [&str; 5] = [
     "framekernel/src/alpha_page/first.txt",
+    "framekernel/src/alpha_page/first-kvm.txt",
     "framekernel/src/alpha_page/last.txt",
-    "framekernel/src/alpha_page/remapped.txt",
+    "framekernel/src/alpha_page/last-kvm.txt",
+    "framekernel/src/alpha_page/last-report.txt",
 ];
 
 /// The pages `document` shows: what stands in its blocks of text.
@@ -240,19 +242,22 @@ mod tests {
 
     #[test]
     fn a_page_that_is_not_the_documents_fails() {
-        let document = "Words.\n```text\nOne.\n```\nMore.\n```text\nTwo.\n```\n```\nNot this.\n```\n```text\nThree.\n```\n";
-        let files = ["One.\n", "Two.\n", "Three.\n"];
-        assert_eq!(pages(document), files);
-        assert_eq!(other_pages(document, files), None);
-        let changed = other_pages(document, ["One.\n", "Two!\n", "Three.\n"]);
-        assert!(changed.is_some_and(|why| why.contains("last.txt")));
-        // A block more, or one that has no end, is not three blocks.
-        for document in [
-            format!("{document}```text\nFour.\n```\n"),
-            document[..document.len() - 4].into(),
-        ] {
+        let files = ["One.\n", "Two.\n", "Three.\n", "Four.\n", "Five.\n"];
+        let block = |page: &str| format!("Words.\n```text\n{page}```\n");
+        let document = files.map(block).concat() + "```\nNot this.\n```\n";
+        assert_eq!(pages(&document), files);
+        assert_eq!(other_pages(&document, files), None);
+        for (at, path) in PAGES.iter().enumerate() {
+            let mut changed = files;
+            changed[at] = "Six.\n";
+            let why = other_pages(&document, changed).unwrap();
+            assert!(why.starts_with(path), "{why}");
+        }
+        // A block more, or one that has no end, is another number of blocks.
+        let last = document.rfind("Five.").unwrap();
+        for document in [document.clone() + &block("Six.\n"), document[..last].into()] {
             let count = other_pages(&document, files);
-            assert!(count.is_some_and(|why| why.contains("not 3")));
+            assert!(count.is_some_and(|why| why.contains("not 5")));
         }
     }
 }

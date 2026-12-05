@@ -41,6 +41,7 @@ mod merge_rule;
 mod mnemonics;
 mod nversion;
 mod package;
+mod package_lines;
 mod package_test;
 mod panic_boot;
 mod panic_counts;
@@ -145,14 +146,16 @@ commands:
               kernel panics while other processors go on (TASKS items 239 and 242): each must
               leave one report, whole, as the last thing on the UART and on the screen; part
               of boot-matrix
-  boot-alpha  Clippy over the developer alpha's kernel, its build, and four boots (TASKS items
+  boot-alpha  Clippy over the developer alpha's kernel, its build, and five boots (TASKS items
               240 and 255): the kernel boot on the machine the package's start file makes, not
               on the settings' one, whose screen must show the alpha's first page with
               a dot for each check that has ended, after the verdict a program's picture for 8
               seconds, to the pixel, and then the last page with what the verdict says, all read
-              from QEMU's own picture of the screen; the same kernel on a processor it refuses,
-              which must leave the log there; and two of boot-panic's cases in a kernel with both
-              flags, whose report must take the page's place; part of boot-matrix
+              from QEMU's own picture of the screen; the same on a processor that says it is a
+              hypervisor's and not whose, where no failure may be called expected; the same kernel
+              on a processor it refuses, which must leave the log there; and two of boot-panic's
+              cases in a kernel with both flags, whose report must take the page's place; part of
+              boot-matrix
   boot-x2apic boot-test on a sparse topology: the boot processor at APIC ID 0 and processors
               at APIC IDs 256 and 412, above what 8-bit APIC IDs reach (the MADT lists
               150 possible processors); twice, on a CPU model with CPUID leaf 1Fh and on
@@ -2132,11 +2135,12 @@ fn is_uneven_fair_share(line: &str) -> bool {
     }
 }
 
-/// The two lines of [`kvm_pin_markers`], exactly as KVM leaves them: no fault was recorded and
-/// the interrupts came back.
+/// The two lines of [`kvm_pin_markers`], exactly as KVM leaves them: the interrupts came through
+/// where they had to be stopped, no fault was recorded, and they came back.
 fn is_pin_limit(line: &str) -> bool {
     line.starts_with("origin-kernel: I/O APIC: IRTE ")
         && (line.contains(" not present: ") || line.contains(" checking source ID "))
+        && number_before(line, " interrupts arrived in ").is_some_and(|came| came > 0)
         && line.contains("; fault recorded: none; IRTE restored, ")
         && line.ends_with(" again: true; consistent false: I/O APIC failed")
 }
@@ -8605,13 +8609,7 @@ fn qemu_command(s: &Staged, settings: &Settings) -> Result<Command> {
     let mut c = Command::new(QEMU);
     let network_files = repo_root().join("framekernel").join("assets");
     let description = if settings.package {
-        let mut machine = alpha_package::machine::arguments(
-            origin_version::PUBLIC_NAME,
-            match settings.accel {
-                Accel::Tcg => alpha_package::machine::Processor::Software,
-                Accel::Kvm => alpha_package::machine::Processor::Kvm,
-            },
-        );
+        let mut machine = alpha::machine(settings)?;
         // As on the other machines: no window, and a clock whose date is known.
         machine.extend(["-display", "none", "-rtc"].map(Argument::from));
         machine.push(format!("base={RTC_BASE}").into());
@@ -11588,6 +11586,9 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
             KVM_WRONG_SOURCE.replace("again: true", "again: false"),
             // A fault was recorded, so QEMU did act on the entry: not this limit.
             KVM_NOT_PRESENT.replace("fault recorded: none", "fault recorded: source ID 0x0010"),
+            // None came through, so the entry held, and the fault was lost: not this limit either.
+            KVM_NOT_PRESENT.replace(": 10 interrupts", ": 0 interrupts"),
+            KVM_WRONG_SOURCE.replace(": 10 interrupts", ": 0 interrupts"),
             // Every other I/O APIC proof.
             "origin-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE 5 released: false; 0 fault(s) recorded after: I/O APIC failed".to_string(),
             "origin-kernel: I/O APIC: remapped: 0 PIT interrupts arrived on CPU 1 (APIC ID 1) through IRTE 5 in 200 ms, 0 on other CPUs; fault recorded: none; consistent false: I/O APIC failed".to_string(),

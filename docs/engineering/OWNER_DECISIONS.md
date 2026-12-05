@@ -2824,3 +2824,29 @@ You tried the alpha's package on your Mac on 2026-12-04, as the first person to 
 - **Performance cost** (ADR-0018 V3): none for the kernel of any other build. The alpha's start gains texts and perhaps one device that the kernel has no driver for, and its time is measured again with the new package.
 - **Checked against:** `CLAUDE.md` 7.10 §1 (truthful claims, and "Report verified completion"), §23 and §53; ADR-0013, whose verdict does not change, and ADR-0017; items 440, 455 and 456. The check was made by the Founder session and the coordinating session. No person has reviewed it.
 - **Where it is written:** this sheet; TASKS items 253, 255, 257 and 259; and the list of items without rows in `docs/requirements/README.md`.
+
+### A start that fills a Mac's screen (item 473): decided by the Founder session, 2026-12-04
+
+You started the next file on your Mac on 2026-12-04, with item 472's five changes in it. The Founder session decided this on your behalf the same day (item 440), from what you saw and answered.
+
+| # | Question | Answer |
+|---|---|---|
+| 473, answered | Does the alpha's package get a start of its own that fills a Mac's screen? | **Yes: `sh start.sh --full-screen`.** The window stays the default |
+
+- **What was met:** in full screen, on a screen of 3840 by 2160 that looks like 1920 by 1080, the page stayed small in the middle, about a third of the width. The same had happened with the file before. Whether Zoom To Fit was chosen first is not known. A step in a menu that one person ended without twice will be missed by strangers too. You also wrote: "After clicked on green button screen is large or full not able to see 3 buttons like red, green, yellow to close or minimize or maximize." A Mac hides them in full screen. Terminal's come back when the mouse is at the very top, and QEMU's did not where a program tried it (below).
+- **What was measured,** by the Founder session on your Mac with QEMU 11.1.3, in points: the window as it is 640 by 432, with `zoom-to-fit=on` alone 320 by 232, and with `zoom-to-fit=on,full-screen=on` 1728 by 1080. It also tried Control and C in the start's terminal while the screen was full: the machine ended at once, and no result was printed.
+- **What you answered:** you started the same file with those two settings, and were asked whether the page filled the screen and whether you could get out easily. You said: "Yes, both". You left by another way than the red button.
+- **What is in it:**
+    1. The option, on a Mac alone. `--software` goes with it.
+    2. Everywhere else it is refused in one sentence, before anything is started: with `--headless`, in a window of QEMU's that is not the Mac's, without a terminal, and on Windows. Nobody has seen a way for those.
+    3. It first says how to leave, and then waits for Enter, with no timer. Reading the lines takes longer than any wait that would not annoy whoever knows them. Control and C there changes nothing and starts nothing, and so does an input that ends, or a word before Enter.
+    4. One way to leave is named: Command and Tab, and then Control and C in the terminal. A second one was named at first, behind it, because nobody had tried it: the mouse at the very top of the screen, and then the red button. It was tried, and taken out on 2026-12-05 because of what that run showed (below).
+    5. Control and C in the terminal, once the screen is filled, does what closing the window does: the machine ends, and the result is printed if it had finished. If it had not, it says what to look for and which record to keep.
+    6. The normal start on a Mac names this start in place of the View menu, and asks not to click the green button, which does not make the page larger and hides the window's buttons.
+- **What two runs showed on 2026-12-05,** on one of GitHub's Macs each, with QEMU 11.1.3 and a program's keys and mouse. In both, Command and Tab and then Control and C ended the start from a filled screen, with its result (47453628959 and 47454813950). In both, the mouse at the very top of the screen did not bring QEMU's buttons back. The second run had tried the same mouse on Terminal's own full screen before, and Terminal's came back. Why QEMU's stayed away is not known.
+- **The second way out, taken out:** the Founder session decided it on your behalf on 2026-12-05 (item 440), from the second run. The normal start's line became a request then: it had told how the buttons come back.
+- **Not shown:** Command and Tab pressed by a person in a test, whether a person's mouse brings the buttons back, what QEMU asks at the red button, and a way back after the green button in the normal start. Nothing was said of the mouse pointer.
+- **Its cost:** one option more to explain. **The alternative** was to say the two steps in the menu more clearly, in a window that a person reads only after the page is small.
+- **Performance cost** (ADR-0018 V3): none by construction. No code of the system changes.
+- **Checked against:** `CLAUDE.md` 7.10 §1 (truthful claims) and §51; items 440, 456 and 472. The check was made by the Founder session and the coordinating session. No person has reviewed it.
+- **Where it is written:** this sheet; TASKS item 253, the seventh part; `docs/design/ALPHA_SCREENS.md`; and the list of items without rows in `docs/requirements/README.md`.

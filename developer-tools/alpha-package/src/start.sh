@@ -12,18 +12,24 @@ stop() {
 
 window=yes
 software=no
+filled=no
 for option in "$@"; do
     case $option in
     --headless) window=no ;;
     --software) software=yes ;;
+    --full-screen) filled=yes ;;
     *)
-        say "Usage: sh start.sh [--headless] [--software]" \
-            "  --headless  without a window, for a computer you reach from another one" \
-            "  --software  always with QEMU's software processor"
+        say "Usage: sh start.sh [--full-screen | --headless] [--software]" \
+            "  --full-screen  on a Mac, over the whole screen; it first says how to leave" \
+            "  --headless     without a window, for a computer you reach from another one" \
+            "  --software     always with QEMU's software processor"
         stop "It does not know the option \"$option\"."
         ;;
     esac
 done
+if [ $filled = yes ] && [ $window = no ]; then
+    stop "Please leave one out: --full-screen fills the screen, and --headless has no window."
+fi
 
 if [ "$(id -u)" = 0 ]; then
     stop "Please start this as an ordinary user, without sudo. It needs no administrator rights."
@@ -194,6 +200,32 @@ if [ $window = yes ]; then
         "This QEMU has no window of its own. On Ubuntu, the package qemu-system-gui adds it." \
         "Without a window: sh start.sh --headless"
 fi
+# The system draws no mouse pointer, and these two would hide the person's own while it is over the window.
+pointer=
+case $display in cocoa | sdl) pointer=,show-cursor=on ;; esac
+# A Mac's window that fills the screen from the start. Nobody has seen GTK's or SDL's do so and come back.
+size=
+if [ $filled = yes ]; then
+    [ $display = cocoa ] || stop \
+        "Please start this without --full-screen, which has been tried only in QEMU's own window on a Mac."
+    size=,zoom-to-fit=on,full-screen=on
+    # Its lines have to be seen too.
+    [ -t 0 ] && [ -t 1 ] ||
+        stop "Please start this in Terminal: --full-screen waits until you press Enter there."
+    # It hides this window, so how to leave comes first, with the time that a person needs to read it. Nothing of an
+    # earlier start has been touched yet.
+    not_started() {
+        say "" "Stopped. @NAME@ was not started."
+        exit 130
+    }
+    trap not_started HUP INT QUIT TERM
+    say "" "In full screen, a Mac hides the window's buttons." \
+        "To leave, press Command+Tab to come back to this window, and then Control+C." \
+        "Press Enter, and it fills your screen. To stop now, press Control+C."
+    # An input that ends without Enter is no Enter, and neither is a "no", or a line typed before the question.
+    read -r answer && [ -z "$answer" ] || not_started
+    trap 'exit 130' HUP INT QUIT TERM
+fi
 
 rm -f run/test-disk.img run/firmware-variables.fd
 cp test-disk.img run/test-disk.img && cp "$variables" run/firmware-variables.fd &&
@@ -212,7 +244,7 @@ else
 fi
 set -- "$@" \
 @MACHINE@
-    -display $display \
+    -display $display$pointer$size \
     -monitor none \
     -serial file:@LOG@
 
@@ -224,15 +256,55 @@ else
 fi
 recorded() { LC_ALL=C grep -q -F "$1" @LOG@ 2>/dev/null; }
 finished() { recorded '@LAST_LINE@'; }
-if [ $window = yes ]; then
+# For whoever left a start that had not finished: whether something went wrong, and what to keep then.
+unfinished() {
+    say "" "$1" \
+        "Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small" \
+        "technical lines? Then please keep @LOG@, which says how far it came, and try" \
+        "again: each start is a new one."
+}
+if [ $filled = yes ]; then
+    # How to leave was said before. Ctrl+C in this window is one of the ways, and does what closing the machine's does:
+    # the machine ends, and then comes its result, if it had one, or else what to do with the record. Ctrl+C reaches
+    # QEMU too, or not, since a shell starts a program behind it without that signal. The same is true of Ctrl+\. So the
+    # machine is asked to end here as well, and the record is whole only once it has.
+    stopping=
+    trap 'stopping=yes' HUP INT QUIT TERM
+    "$qemu" "$@" 2>run/qemu-said.txt &
+    machine=$!
+    trap 'stopping=yes; kill $machine 2>/dev/null' HUP INT QUIT TERM
+    [ -z "$stopping" ] || kill $machine 2>/dev/null
+    while :; do
+        wait $machine
+        status=$?
+        kill -0 $machine 2>/dev/null || break
+    done
+    # A second Ctrl+C does not take the result away.
+    trap '' HUP INT QUIT TERM
+    if [ -n "$stopping" ]; then
+        finished || {
+            unfinished "Stopped."
+            exit 130
+        }
+        status=0
+    fi
+elif [ $window = yes ]; then
     say "It is running in its own window. To leave, close that window."
-    # It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on it would open
-    # so small that nobody can read it, so the way to another size is the person's. SDL's window has
-    # none that we have seen work.
+    # It opens with the machine's screen of 1280 by 800 as it is. With zoom-to-fit=on alone it would open so
+    # small that nobody can read it. On a Mac another start fills the screen. In GTK's window another size is
+    # the person's to choose. SDL's has no way that we have seen work.
     case $display in
-    cocoa) say "Would you like it larger? Choose Zoom To Fit in its View menu, then change its size." ;;
-    gtk) say "Is it larger than your screen? Press Ctrl, Alt and the minus key together." ;;
+    cocoa)
+        say "To see it fill your screen, close that window and start it again, with --full-screen after start.sh." \
+            "Please do not click its green button: it does not make the page larger, and it hides the window's buttons."
+        ;;
+    gtk) say "To make it larger or smaller: press Ctrl, Alt and the plus or the minus key together." ;;
     esac
+    # The machine's tablet keeps QEMU from taking the pointer. A Mac's title and SDL's speak of releasing it all the
+    # same, and the keys are for a QEMU that does take it.
+    keys="Ctrl, Alt and G"
+    [ $display != cocoa ] || keys="Control, Option and G"
+    say "Your mouse pointer can leave the window, whatever its title says. If not, press $keys together."
     "$qemu" "$@" 2>run/qemu-said.txt
     status=$?
 else
@@ -273,30 +345,26 @@ if [ $status != 0 ]; then
     exit 1
 fi
 if finished; then
-    result=$(LC_ALL=C sed -n 's/^@VERDICT@//p' @LOG@ | tr -d '\r' | sed 's/ proofs / checks /' |
-        tail -n 1)
-    say "" "@NAME@ started, checked itself and finished. Its result:" "  $result"
-    # The checks that a machine of this kind is known to fail, and no other beside them.
-    case $processor:$result in
-    software:*"failed: speculation controls")
-        say "  That check always fails on QEMU's software processor, which has no such controls."
-        ;;
-    kvm:*"failed: remapped I/O APIC")
-        say "  With KVM that check always fails, a limit of KVM and no fault of your computer: no need to report it."
-        ;;
-    kvm:*"failed: speculation controls, remapped I/O APIC")
-        say '  Both are known with KVM: "remapped I/O APIC" always fails there, and whether "speculation controls"' \
-            "  passes depends on your processor and on QEMU. No need to report them."
+    said_after() { LC_ALL=C sed -n "s/^$1//p" @LOG@ | tr -d '\r' | tail -n 1; }
+    # The result is the last page's own sentence, which says whether a failure is expected. That is the system's
+    # to say and not this file's: it knows more of the machine than the names of the checks.
+    result=$(said_after '@RESULT@')
+    verdict=$(said_after '@VERDICT@' | sed 's/ proofs / checks /')
+    say "" "@NAME@ started, checked itself and finished. Its result:" "  ${result:-$verdict}"
+    failed=${verdict#*; failed: }
+    [ -z "$result" ] || [ "$failed" = "$verdict" ] || say "  FAILED: $failed"
+    parts=$(said_after '@PARTS@')
+    [ -z "$parts" ] || say "  Did not work, or was not tested: $parts"
+    # The kernel's timer came late, and it went on. That alone is no fault, and it is said only where the result says
+    # that nothing else is one: not under a result that asks for a report, and not under one that is not whole.
+    case $result in
+    '@PASSED@' | *'@EXPECTED@')
+        ! recorded '@LATE@' ||
+            say "  Your computer was probably busy or slow, so some checks took longer. That is no fault."
         ;;
     esac
-    # The kernel's timer came late, and it went on.
-    ! recorded '@LATE@' ||
-        say "  Your computer was probably busy or slow, so some checks took longer. That is no fault."
     say "The full record is in @LOG@, in this folder."
     exit 0
 fi
-say "" "It ended before @NAME@ had finished." \
-    "Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small" \
-    "technical lines? Then please keep @LOG@, which says how far it came, and try" \
-    "again: each start is a new one."
+unfinished "It ended before @NAME@ had finished."
 [ $window = yes ] || exit 1

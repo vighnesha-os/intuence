@@ -630,5 +630,23 @@ pub(crate) fn prove_remapped(
         after.len(),
         if tidy { "" } else { ": I/O APIC failed" }
     );
+    // The boot tests know KVM by the same signs, from the lines above (`is_pin_limit`).
+    #[cfg(origin_alpha)]
+    crate::alpha::filter(
+        entry_ok && irte_ok && agree && delivered && tidy,
+        [a, b].map(|probe| crate::alpha_page::Stopped {
+            told: probe.written,
+            arrived: probe.arrived,
+            recorded: probe.fault.is_some() || probe.lost,
+            back: probe.restored && probe.resumed,
+        }),
+    );
     entry_ok && irte_ok && agree && delivered && a_ok && b_ok && tidy
+}
+
+/// Whether the two checks of the I/O APIC had something to test: a pin for the timer chip's interrupts, and a chip that
+/// counts. Without them both pass.
+#[cfg(origin_alpha)]
+pub(crate) fn had_a_pin_to_route() -> bool {
+    cpu::without_interrupts(|| PIT_PIN.lock().is_some()) && PIT_COUNTING.load(Ordering::Relaxed)
 }

@@ -1,0 +1,23 @@
+  Arnava OS 0.1.0-dev, build 0                        A development snapshot
+
+  RESULT: 82 of 84 checks passed. 2 FAILED, as expected here.
+
+  Arnava OS has started, checked itself and finished. This page stays here.
+  Programs   Worked. Programs that broke a memory rule on purpose were ended.
+  Isolation  Worked. One example program could not change another's memory.
+  Messages   Worked. Two example programs talked, and every answer was right.
+  Disk       Worked. Test data was written to a virtual disk and read back.
+  Network    Worked. It got a small file, from QEMU and not the internet.
+  Picture    Worked. A test program drew the picture you saw.
+
+  FAILED: remapped I/O APIC (expected here)
+    With KVM, QEMU's filter for one kind of device signal lets through what
+    it should stop. So this check always fails with KVM.
+  FAILED: speculation controls (expected here)
+    At least one guard that keeps a program from learning another's secrets
+    by timing is missing here, so programs are not fully protected.
+
+  The full record is in arnava-log.txt, in the folder you unpacked.
+  It calls this result "degraded", because not every check passed.
+  To leave, close this window. If you are asked whether to quit, say yes.
+  NEVER use this version for real data.

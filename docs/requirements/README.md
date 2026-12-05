@@ -185,6 +185,7 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 469 | none | The public site brought up to date under the name Arnava OS, and three more monthly tiers on the Sponsors page: the owner's words. A decision of publication, as item 453's. |
 | 470 | none | The repository's new address, once the attorney says that the name is fine: the owner's answer. A decision of naming, as item 435's. |
 | 472 | none | What the alpha's package changes before it is published: the Founder session's answer. Texts and files of a development snapshot, and no requirement of the matrix changes. |
+| 473 | none | A start of the alpha's package that fills a Mac's screen: the Founder session's answer. An option of a start file of a development snapshot, as item 472's. |
 
 ## Scope changes
 
