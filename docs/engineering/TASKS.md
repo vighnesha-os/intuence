@@ -13125,7 +13125,20 @@ Built by lane A on `claude/b18-lane-a-t267` on 2026-12-05, on `main` at `59f9224
 
 **Performance cost:** none on a path that runs after the boot's proofs. A boot whose first window is clean does what it did. CL20's text has the new schedule.
 
-**What was run** besides the controls: `apic.rs`'s host tests at `49f239e6`, 48 of 48, its four model tests among them. The long gates' results come with the next commit of this entry.
+**What was run** besides the controls: `apic.rs`'s host tests at `49f239e6`, 48 of 48, its four model tests among them.
+
+**The gates,** on 2026-12-05 (UTC), on the development Mac, on AC power, the tree clean at `0264c8bb`, each in a turn of its own. The last code is `49f239e6`.
+- `boot-test`: 11 of 11 scenarios (01:50 to 01:51).
+- `check`: whole (01:51 to 02:10). 3,524 tests passed, none failed, and 34 are ignored. The two ONBF parsers agreed.
+- `boot-alpha`: four boots (02:10 to 02:13).
+- One Kani harness of `origin-frame`, `frames::proofs::free_takes_back_only_what_was_handed_out_one_word`, with its 2 controls caught (02:13 to 02:14).
+- `boot-matrix`: passed (03:33 to 04:19). Each of its 61 boots that print the calibration line found a clean window: 35 after one window, 19 after two, and the slowest after 60 short and 7 long ones, in 1,042 ms.
+
+**A start held back from its first moment.** QA's fourth report (`QA_REPORT_ALPHA_4.md`) found the case on `main`'s kernel, in the alpha's package: QEMU stopped for 15 ms and let go for 5 ms, again and again, from its first moment. All 1,024 windows were thrown away, the rate kept was 2.1 to 2.3 times too high in four starts of five, and those four refused ("APIC timer is wrong").
+- **Why every window was spoiled there.** A window begins as soon as the one before it ends, which is just after QEMU is let go. So its end falls at the same point of the cycle each time, and a 10 ms one ends inside the next stop.
+- **Two `kernel boot`s of this branch, held back the same way** (`0264c8bb`, 04:21 UTC, by a script that sends QEMU SIGSTOP and SIGCONT). The script's sleeps run over, so a cycle came to about 24.6 ms. In both boots the eight short windows were spoiled and the first long one was clean, after 249 and 248 ms. The APIC timer came to 62,496 and 62,501 kHz, where 62,500 is right.
+- **After that,** the timer's interrupts came late with the rate right (a median gap of 22.5 and 22.6 ms), and `boot-test` stopped there, since its own boots refuse those words (TASKS item 266). The package allows them. How the rest of a held-back start goes is for QA, on the file that holds this item.
+- **Not covered:** a cycle at which the ends of both lengths fall inside a stop. An exact cycle of 20 ms would be one: a 50 ms window then ends 10 ms into a cycle, as a 10 ms one does. Then no window is clean, as before this item, and the least disturbed is taken.
 
 **Controls** C267-1 to C267-23: ADR-0013's table.
 
