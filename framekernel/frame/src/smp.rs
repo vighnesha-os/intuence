@@ -221,8 +221,8 @@ static GIVEN_UP: [GivenUp; MAX_SLOTS] = [const {
 /// good, with interrupts disabled. It touches nothing that anyone else has.
 ///
 /// One that comes here before `cpu::init_ap` has no IDT. An NMI or a machine check that the platform sends
-/// to every processor would shut it down, and with it most machines, as it would one that is still in the
-/// trampoline. The kernel sends NMIs to online processors alone.
+/// to every processor would shut it down, as it would one that is still in the trampoline: ADR-0008 C7's
+/// note says what that does to the machine. The kernel sends NMIs to online processors alone.
 fn stop_late(slot: usize, index: usize) -> ! {
     if let Some(given_up) = GIVEN_UP.get(slot) {
         given_up.stopped.store(index as u64, Ordering::Release);

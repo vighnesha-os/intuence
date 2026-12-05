@@ -78,8 +78,9 @@ ADR-0003 K6 starts APs one at a time through one trampoline data page (stack, en
 - **Not shown:**
   - an SMI over a real INIT. QEMU has none at that moment, so the boot leaves the INIT out;
   - an AP that is late in the trampoline's 32-bit code, or that refuses and whose INIT is lost.
-- **A limit that stays.** A late AP that stops before it has set itself up has no interrupt table. An NMI or a machine check that the platform sends to every processor would shut it down, and most machines reset then. The same holds for an AP still in the trampoline. The kernel itself sends NMIs only to processors that are online.
+- **Not covered: a late AP without an interrupt table.** CPUs 1 to 3 of the late boot stop before they have one, as an AP still in the trampoline has none. Interrupts are off there, and the kernel sends NMIs only to processors that are online. So only an NMI or a machine check that the platform itself sends could reach it. **A late processor that faults before it has its table shuts down; under QEMU the machine then resets (control C250-2), a rented Zen 4 board reset after each of six triple faults (`docs/research/2026-11-22-rental-g-findings.md`), and what a machine in scope does is not known.** By AMD's documents it depends on two bits that the firmware sets (`docs/research/2026-11-21-rental-e-findings.md`). For Intel nothing was read.
 - **Performance cost:** at boot alone, and no new wait: a copy of the trampoline for each slot, one change of CR3 for each AP, and one invalidation. 12 frames are kept for good, eight of slots and four of page tables. Nothing on a path that runs after the boot.
+- **Review:** one AI reviewer independent of the author read the code (`docs/engineering/REVIEW_T250_2026-12-05.md`). The answers to it, and this note, have had no reading by another reviewer. **No person has reviewed the code or this note.**
 
 ## Consequences
 

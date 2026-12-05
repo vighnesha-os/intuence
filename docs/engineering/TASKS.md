@@ -13312,3 +13312,59 @@ So nearly all of a first touch is the hashing. The kernel hashes with ordinary i
 | Security invariants | `THREAT_MODEL_ADDRESS_SPACES.md`, T45 to T49; `THREAT_MODEL_SYSCALLS.md`, E13 and Z9 |
 | Performance constraints | CL66: no bound yet. The switch, tick, wake-up and system-call entry paths are the same instruction for instruction |
 | Acceptance | The proof passes in the kernel boot, every control fails what it must, the gates pass. All of it holds under QEMU's software processor. The KVM side is accepted when CI's jobs on real processors pass |
+
+### 250. A processor that a lost INIT leaves running does no harm (ADR-0008 C7 and its correction; CLAUDE.md §24, §58, §72)
+
+Built by lane A on `claude/b18-lane-a-t250` on 2026-12-04 and 2026-12-05, on TASKS item 244's tip (`0b0819c2`). The contract and its ruling are `t250-contract.md` in the coordination notes. One AI reviewer independent of the author read the change (`REVIEW_T250_2026-12-05.md`); its answers had no second reading. **No person has reviewed it.** It is for TASKS item 225's list.
+
+**What was wrong.** The kernel starts the other processors one at a time, from one page of start-up data that it wrote again for each. One that gave no answer in 200 ms was sent INIT and taken as stopped. Neither vendor's manual says that an INIT which comes while a processor is in system-management mode (SMM) is kept, so it must be taken as lost (ADR-0008 C7's correction). Such a processor goes on when it leaves SMM. It could then take the next one's stack and start-up record, or run on after its pages were unmapped, with no interrupt table. Nobody has seen it: the kernel has started other processors under QEMU alone.
+
+**What it does now.** Nothing rests on the INIT any more, though it is still sent.
+- **No page, stack, table or record that a late processor may still use is given to another.** The start-up pages come in up to four slots, each a page of code and a page of data. A processor runs the code of its own slot and finds its data beside it. One that gave no answer keeps its slot for good, and the next one starts from another. If no slot is left, the remaining processors are not started, and each is named.
+- **The pages never go away under it.** They are mapped in page tables of their own, which stay for as long as the machine runs. The kernel's own tables have none of them, not even while processors start.
+- **It stops by itself.** It looks at its start-up record first, and again when it answers. If it was given up on, it says so in a record of its slot and halts. The park drill's loop ends when it is told.
+- **A start-up page is never writable and executable,** at any address: its code is read-only in the direct map before it can run anywhere (decision item 120's third statement, TASKS item 21).
+- **The slots are found in the firmware's memory map,** the lowest pairs from 64 KiB up and then below. Before, a machine whose firmware kept one of the two fixed pages started no second processor at all.
+
+**Asked for by the ruling:**
+- **A kernel top-level entry that is added later** would be missing in the start-up tables, and none ever is (ADR-0004 H2). The boot proof "kernel half fixed at boot" compares all 256 entries of both tables.
+- **The frames are counted.** The boot prints the slots' addresses and that 8 frames of slots and 4 of page tables are kept for good.
+- **The build flag `origin_late_ap` is held out of every shipped image** by the gates that hold the panic boots' flags (F1, the files that may name it, and F2, the text in an image).
+
+**How it is shown: `cargo xtask boot-late-ap`,** which `boot-matrix` runs too. It is one boot of nine processors, where the contract had three of four. One boot shows four failures in a row and the end of the slots, which no boot of four processors can, and takes a third of the time. No INIT is sent to the late ones.
+
+| CPU | Made late | Then |
+|---|---|---|
+| 1 | In the park drill's loop | It is told that the drill is over, and stops |
+| 2 | In real mode, before it has read its data, until two more are online | Its first look stops it |
+| 3 | There too, until long after the last start-up | The same, from pages that nothing else used since |
+| 4, 5, 6 | No | They come online |
+| 7 | Set up, and held just before its answer | Its answer does not settle its start-up, and it stops |
+| 8 | No | It finds no slot left, is named and stays in firmware |
+
+The boot then passes every proof but the two that say so themselves: "application processors", since five are missing, and "speculation controls", which fails in every boot under QEMU (decision item 154).
+
+**State on 2026-12-05, 02:43 UTC.** The code is written, reviewed by one AI reviewer, and answered.
+- **Run so far:** at `25a53b2c`, a form of the late boot with seven processors (three of them late) passed, as did a `kernel boot`. Twelve planted faults did what they must there. At the last code, `243eff1e`, the host tests of `apstart.rs` (20 of 20) and Clippy in both forms of the kernel passed, and all 14 planted faults compile and pass Clippy.
+- **Not run yet:** any boot of the last code, so the late boot of nine processors too; its 14 planted faults, C250-1 to C250-14; the comparison of the switch, tick, wake-up and system-call paths with the base; the long gates. The Mac is kept for the test of the alpha's package until then. This paragraph makes way for their results.
+
+**Performance cost:** at boot alone (ADR-0008's note): a copy of the trampoline for each slot, one change of CR3 and one invalidation for each processor, and no new wait.
+
+**Limits.**
+- **No SMI over a real INIT has been seen.** QEMU has none at that moment, so the late boot leaves the INIT out. On a first physical machine the words "given up on" are the thing to look for.
+- **Not shown:** a processor that is late in the trampoline's 32-bit code, one that refuses its start-up and whose INIT is lost, and the rare order of the review's R250-5.
+- **A late processor that stops before it has set itself up has no interrupt table,** nor has one still in the trampoline. If it faults there, it shuts down. Under QEMU the machine then resets (C250-2), a rented Zen 4 board reset after each of six triple faults, and what a machine in scope does is not known (ADR-0008's note, with the sources). Its interrupts are off and the kernel sends it no NMI, so only an NMI or a machine check that the platform itself sends could do it.
+- **Processors still start one at a time** (ADR-0008 D8), and none is tried a second time.
+- **QEMU's software processor only.** The KVM side is the batch's own CI.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 250 |
+| Objective | A processor that missed its start-up and goes on later, whatever INIT did to it, uses nothing that another has, joins nothing and stops by itself |
+| Source ownership | `framekernel/frame/src/{smp,apstart}.rs`; the start-up tables in its `vm.rs` and the pages set aside in its `early.rs`; `framekernel/src/late_ap.rs`; `developer-tools/xtask/src/late_ap.rs` |
+| Architecture contract | ADR-0008 C7, its correction and its note of 2026-12-05; ADR-0003 K6; ADR-0004 H1 and H2; the ruling in `t250-contract.md` |
+| Relevant specifications | Those of ADR-0008 C7's correction; the start-up sequence as before |
+| Security invariants | W^X for the start-up pages at every address; nothing in the kernel's own lower half; a late processor takes no lock that another waits for, and no part in shootdowns or a panic's stop |
+| Performance constraints | No new wait at boot, and nothing on a path that runs after it |
+| Required tests | Host tests of the slots; the late processors' boot; the controls |
+| Acceptance | The late ones stop by themselves and every other processor runs the whole boot; each control fails what it must; the gates pass; real KVM is the batch's own CI |
