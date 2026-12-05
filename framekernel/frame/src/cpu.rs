@@ -2575,12 +2575,49 @@ pub fn check_pat(me: ThisCpu<'_>) -> u64 {
     // reading it has no side effect.
     let pat = unsafe { rdmsr(IA32_PAT) };
     if pat & 0xFF == 0x06
+        && (pat >> 8) & 0xFF == PAT_ENTRY1_WC
         && (pat >> 24) & 0xFF == 0x00
         && let Some(ready) = PAT_READY.this(me)
     {
         ready.store(true, Ordering::Relaxed);
     }
     pat
+}
+
+/// PAT entry 1's memory type for `paging::Cache::WriteCombining`: write-combining, 01h
+/// (Intel SDM Vol. 3A, the PAT's memory-type encodings). R&D item 2, branch
+/// `rnd/wc-framebuffer`: an experiment that is never merged. Firmware leaves entry 1
+/// write-through (04h), and before this branch no kernel mapping selected it.
+const PAT_ENTRY1_WC: u64 = 0x01;
+
+/// Sets this processor's PAT entry 1 to write-combining and keeps the other seven, then
+/// writes back and invalidates its caches, so that no line cached through entry 1's earlier
+/// type (write-through, which may be filled speculatively) outlives the change. [`check_pat`]
+/// then also requires entry 1 to be write-combining.
+///
+/// # Safety
+///
+/// CPL 0, interrupts disabled, and no mapping this processor has used since its last TLB
+/// flush selects entry 1, or the caller flushes the TLB before using one.
+pub unsafe fn program_pat_wc() {
+    // SAFETY: CPL 0 (the caller's contract); IA32_PAT exists on every x86-64 processor.
+    let pat = unsafe { rdmsr(IA32_PAT) };
+    let wc = (pat & !0xFF00) | (PAT_ENTRY1_WC << 8);
+    // SAFETY: CPL 0. Entry 1 is selected by no mapping in use (the caller's contract), so
+    // changing its type changes no access in flight.
+    unsafe { wrmsr(IA32_PAT, wc) };
+    // SAFETY: CPL 0. WBINVD writes back and drops every cached line, among them any that a
+    // speculative fill through entry 1's old type (write-through) may have left; it changes no
+    // register and no memory's contents.
+    unsafe { core::arch::asm!("wbinvd", options(nostack)) };
+}
+
+/// Makes this processor's earlier write-combining stores globally visible before any store
+/// after it (SFENCE). A writer through a write-combining mapping calls it before it lets
+/// another writer at the same memory, and before it hands the memory over.
+pub fn store_fence() {
+    // SAFETY: SFENCE only orders stores; every x86-64 processor has it (SSE).
+    unsafe { core::arch::asm!("sfence", options(nostack)) };
 }
 
 /// How many of `cpus` passed [`check_pat`]. Only the processors asked about count: an AP

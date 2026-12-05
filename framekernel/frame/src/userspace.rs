@@ -591,7 +591,8 @@ impl State {
     }
 
     /// As [`map_run`](Self::map_run), `count` pages of device memory from `phys`: user, read and
-    /// write, never executable, uncached.
+    /// write, never executable, write-combining (the framebuffer, the only device object; R&D
+    /// item 2).
     fn map_device_run(
         &mut self,
         virt: u64,
@@ -604,7 +605,7 @@ impl State {
             access: Access::ReadWrite,
             user: true,
             global: false,
-            cache: Cache::Uncached,
+            cache: Cache::WriteCombining,
         };
         let mut failed = None;
         for offset in (0..count).map(|k| k * PAGE) {

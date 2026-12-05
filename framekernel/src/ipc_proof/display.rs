@@ -262,13 +262,13 @@ fn shows(memory: &DisplayMemory, value: u32) -> bool {
 }
 
 /// Whether `process` has the whole display at [`AT`], every page of it for a program, to read and write
-/// and never to execute, and uncached.
+/// and never to execute, and write-combining (R&D item 2; uncached on `main`).
 fn mapped_as_it_must_be(process: &Process, memory: &DisplayMemory) -> bool {
     process.memory().is_some_and(|space| {
         (0..memory.pages()).all(|k| {
             space
                 .translate(AT + k * PAGE)
-                .is_some_and(|t| t.user && t.writable && !t.executable && t.uncached)
+                .is_some_and(|t| t.user && t.writable && !t.executable && t.write_combining)
         })
     })
 }
@@ -456,7 +456,7 @@ fn first(
     let held = lent && still && script && mapped && all_of_it && uncharged;
     let _ = writeln!(
         com1,
-        "origin-kernel: display: lent as {pages} pages, read and write; display_info told its holder {} by {} pixels, {} bytes a line, {} first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: {script}; its mapping is uncached and no page of it can be executed: {mapped}; what it wrote is in each of those words, after a line the kernel printed meanwhile: {all_of_it}; it was charged no memory: {uncharged}{}",
+        "origin-kernel: display: lent as {pages} pages, read and write; display_info told its holder {} by {} pixels, {} bytes a line, {} first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: {script}; its mapping is write-combining and no page of it can be executed: {mapped}; what it wrote is in each of those words, after a line the kernel printed meanwhile: {all_of_it}; it was charged no memory: {uncharged}{}",
         memory.width(),
         memory.height(),
         memory.stride(),

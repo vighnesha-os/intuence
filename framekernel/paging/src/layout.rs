@@ -23,7 +23,7 @@ use origin_boot_info::{
     SEGMENT_WRITE,
 };
 
-use crate::{Access, AddressSpace, Attributes, LARGE_PAGE, MapError, PAGE, TableMemory};
+use crate::{Access, AddressSpace, Attributes, Cache, LARGE_PAGE, MapError, PAGE, TableMemory};
 
 /// First user address (page 0 stays unmapped).
 pub const USER_START: u64 = 0x1000;
@@ -457,13 +457,28 @@ pub fn map_framebuffer(
     mem: &mut impl TableMemory,
     framebuffer: &FramebufferMapping,
 ) -> bool {
+    map_framebuffer_as(space, mem, framebuffer, Cache::Uncached)
+}
+
+/// As [`map_framebuffer`], with the memory type `cache` (R&D item 2: the kernel's own tables
+/// map it write-combining; the loader's stay uncached, under the firmware's PAT).
+pub fn map_framebuffer_as(
+    space: &mut AddressSpace,
+    mem: &mut impl TableMemory,
+    framebuffer: &FramebufferMapping,
+    cache: Cache,
+) -> bool {
+    let attributes = Attributes {
+        cache,
+        ..Attributes::mmio()
+    };
     space
         .map_range(
             mem,
             framebuffer.virt,
             framebuffer.phys,
             framebuffer.bytes,
-            Attributes::mmio(),
+            attributes,
         )
         .is_ok()
 }

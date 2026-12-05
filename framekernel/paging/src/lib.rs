@@ -81,6 +81,9 @@ pub enum Cache {
     WriteBack,
     /// PAT entry 3 (PCD and PWT): uncached, for device registers (MMIO).
     Uncached,
+    /// PAT entry 1 (PWT alone), which the kernel programs write-combining: for the
+    /// framebuffer only (R&D item 2, branch `rnd/wc-framebuffer`; never merged).
+    WriteCombining,
 }
 
 /// A leaf mapping's attributes.
@@ -137,6 +140,7 @@ impl Attributes {
         let cache = match self.cache {
             Cache::WriteBack => 0,
             Cache::Uncached => PCD | PWT,
+            Cache::WriteCombining => PWT,
         };
         PRESENT | access | user | global | cache
     }
@@ -168,6 +172,8 @@ pub struct Translation {
     pub global: bool,
     /// PCD and PWT both set (PAT entry 3, uncached, with the kernel's PAT).
     pub uncached: bool,
+    /// PWT set and PCD clear (PAT entry 1, write-combining once R&D item 2's PAT is written).
+    pub write_combining: bool,
 }
 
 /// Present leaves of an address space, by half and by the global bit.
@@ -828,6 +834,7 @@ impl AddressSpace {
             user: value & USER != 0,
             global: value & GLOBAL != 0,
             uncached: value & (PCD | PWT) == PCD | PWT,
+            write_combining: value & (PCD | PWT) == PWT,
         })
     }
 
