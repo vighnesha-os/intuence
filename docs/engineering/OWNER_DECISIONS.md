@@ -2873,16 +2873,16 @@ The Chief Researcher found that AMD's IOMMU specification, 48882 Rev 3.11, begin
 
 ### An application to register the name ARNAVA (item 475): your words, 2026-12-05
 
-You told the Founder session in person: "Arnava, Trademark is reviewed and asked for confirmation, I confirmed to attorney." A few minutes later you told the CEO session: "I was told, Arnava trademark availability will be checked and will be informed now I was asked to review and confirm Arnava trademark registration and made the payment also 4,700 INR"
+You told the Founder session in person: "Arnava, Trademark is reviewed and asked for confirmation, I confirmed to attorney." A few minutes later you told the CEO session: "I was told, Arnava trademark availability will be checked and will be informed now I was asked to review and confirm Arnava trademark registration and made the payment also 4,700 INR" Then, to the CEO session again: "It was class 42, not class 9"
 
 | # | Question | Answer |
 |---|---|---|
-| 475, answered | Where does the name ARNAVA stand? | **You reviewed and confirmed an application to register it, and paid ₹4,700.** The attorney's report on whether the name is available has not come yet |
+| 475, answered | Where does the name ARNAVA stand? | **You reviewed and confirmed an application to register it in class 42, and paid ₹4,700.** The attorney's report on whether the name is available has not come yet |
 
-- **What your words show:** you reviewed and confirmed an application to register the mark ARNAVA, and paid ₹4,700 in person. You were told that its availability will be checked and that you will be told the result.
+- **What your words show:** you reviewed and confirmed an application to register the mark ARNAVA in class 42, and paid ₹4,700 in person. You were told that its availability will be checked and that you will be told the result. Class 42 covers services, such as designing and developing software. Class 9, which covers software as goods, is not in the application.
 - **What they do not show:** that the attorney has reported on the name's availability, or that the application has been filed. There is no application number yet. The records do not call the mark cleared, filed or registered.
 - **A reading corrected before this entry merged:** the Founder session first took your first message for the attorney's review of the name. Your second message showed otherwise, and the Founder session corrected it the same day.
-- **Money:** ₹4,700, paid by you in person on 2026-12-05, for the application. Its class is not known yet. IP India's fee for an individual filing online is ₹4,500 a class, as the Founder session read it, so it is most likely one class; that is not shown. The applicant is not named here.
+- **Money:** ₹4,700 for an application to register ARNAVA in class 42, paid by you in person on 2026-12-05. The applicant is not named here.
 - **What it changes,** as the Founder session set it on the same day (item 440):
     1. **The repository's address (item 470, TASKS item 263):** you gave the go: to "Rename the repository to vighnesha-os/arnava once batch 18's second part has merged?" you answered "Yes, then". The Founder session has since asked you whether the rename waits for the attorney's result on availability, or goes ahead after that merge. TASKS item 263 is held until you answer.
     2. **The files and identifiers (item 432):** unchanged. They wait for the attorney's answer and your word, and run no earlier than the usage week that begins on 2026-12-09 at 16:00 UTC, after the alpha's next file and its QA. Origin and ORIGINS are both old names, with item 424's exceptions and item 435's spellings. The contract and the text of `CLAUDE.md` 7.11 go to the Founder session, which checks them and then puts both to you with its recommendation, as item 432 has it. Nothing runs before you accept them, and TASKS item 215's tool is pointed at the new name only after that.
