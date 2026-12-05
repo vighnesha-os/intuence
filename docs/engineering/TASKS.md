@@ -12667,3 +12667,66 @@ Built by lane A on `claude/b17-lane-a-t255` on 2026-12-03, on TASKS item 240's t
 | Security invariants | No new `unsafe`. While a process has the display, no page is drawn on it. A report goes to the serial port first, and the copy of the log to the screen takes no lock and allocates nothing |
 | Performance constraints | None set |
 | Acceptance | `boot-alpha` reads both pages back, every control does what it must, the gates pass, and every other build's kernel is what it was but for the network card's lines. All of it under QEMU's software processor. The KVM side is accepted when CI's jobs on real processors pass |
+
+### 241. The second parser's side of role 6 and the program profile (ONBF errata EX2 to EX7; owner items 447, 448 and 452; with TASKS item 238)
+
+Built by lane D on `claude/b16-lane-d-t241` on 2026-12-04, on batch 17's head `3a3c4025`, from `tests/onbf-nversion/VERDICT.md` version 2 and `READINGS.md` A33 to A36 as ruled at `207fb32d`. The records are on `claude/b18-lane-d-t241`, one commit on the code's tip `5058efc8`. In TASKS item 164's clean room: nothing of TASKS item 238, the first parser's half, reached this session but the comparison's output and the paths of a merge. An independent AI review read `a7772b9a` and `2092f8fb`, and its points are in `51f5e111`. **No person has reviewed it.**
+
+**The contract and its rulings,** in the coordination notes (`t241-contract.md`, accepted 2026-12-03): Q1, Q2 and Q5 are owner item 452 (errata EX4 to EX6); EX7 records reading A36; U2 and U3 no longer cover an EXE (Q3); a parser refuses neither of Q6's cases; the specification's text is ruled at `471df059`.
+
+**What changed in `onbf-second`** (`a7772b9a`, `51f5e111`):
+- **An EXE holds MANIFEST, SEGMENT, RELOCS and MERKLE alone** (EX3). The six kinds whose bytes are not defined, and EXPORTS, are refused as "not supported".
+- **Its manifest holds keys 0 to 8** (EX3, EX6). Keys 9, 10 and 11 are refused as "not supported", and keys 0 to 5 are checked by the code that checks a kernel's.
+- **`build_id` and `entry` are checked against its SEGMENTs** (EX5), and no SEGMENT may end past `image_span` (X4).
+- **A signature entry may have role 6, with suite 2** (EX2, EX4).
+- **61 host tests,** against 51 at TASKS item 191, one at least for each rule.
+
+**What changed in the comparison** (`2092f8fb` to `5058efc8`):
+- **`compare/src/program.rs`, new:** 24 EXE images and 64 manifests, one for each rule that EX3 to EX7 give an EXE, each with the verdict it is for, which a test checks. The sweeps flip and cut them as they do the others, and sign every image in role 6, in role 6 with the wrong suite or statement, and in role 7.
+- **Relocations:** VERDICT.md §3.3 no longer excuses an EXE's, so 14 images break each rule of theirs once, with both bounds of the bitmap and of a slot's place. Three of these forms were missing for a KRN too (`be0cbaf1`).
+- **`exe` and `a1-exe-build-id`** held sections that an EXE may not have any more, so a LIB holds them now.
+- **The fuzz seeds are counted,** 36 with TASKS item 238's four program images, so that one that goes missing fails the run (`bacda48d`).
+- **`known-disagreements` loses D164-5 and D164-8 to D164-12** (`3d659846`), which TASKS items 182, 189 and 190 settle in the first parser. A cause that the list names and that does not occur fails the run, and so does one that occurs and is not named.
+- **The minimums** are about a quarter of what the trial merge reached on 2026-12-04 (`5058efc8`).
+- 15 host tests of the comparison.
+
+**The review's points,** all taken: EXPORTS in an EXE is "not supported", as EX3 says; new probes of `toolchain` and `cet` in an EXE's and a KRN's manifest (an unknown or extension key in `toolchain`, a commit of 39 or 41 digits, an empty `llvm`, a digest of 31 bytes); an EXE with a SEGMENT its parent's tree covers, with a right and a wrong build ID; comments that said too much, and two wrong section numbers of VERDICT.md. It found no wrong verdict.
+
+**The trial merges** (the contract's step 4). Each is a scratch worktree, never pushed. git merged the branches by hash; this session read only the command's output, the paths of a conflict (there was none) and the comparison's output.
+
+| Trial | Fast | Full |
+|---|---|---|
+| With TASKS item 238 alone (`3759114a`), 2026-12-04 | 369,220 inputs in 17.9 s: agreed, 724 disagreements, all listed | 3,622,110 inputs in 293.2 s: agreed, 105,897, all listed |
+| And TASKS items 182, 189 and 190 (`58dcb8b2`), 2026-12-04 | 373,984 inputs in 17.8 s: agreed, 133, all listed | 3,831,020 inputs in 296.1 s: agreed, 17,262, all listed |
+| **The final run:** `5058efc8` with both and `main` at `136db4c2`, tree `5ccf1a1c` (head `d9ae6781`), 2026-12-05 | 373,984 inputs in 18.2 s: agreed, 133, all listed | 3,831,020 inputs in 295.9 s, at 304 MiB resident: agreed, 17,262, all listed |
+
+The final run was one turn under `cargo xtask exclusive` on the development Mac, on mains power, on 2026-12-05 from 04:24:43Z to 04:36:49Z. `onbf-second`'s 61 host tests and the comparison's 15 passed. Both forms agreed: every disagreement was under D164-1 (13,603 at the full level), D164-2 (2,461) or D164-3 (1,198), none of the six removed causes occurred, and every minimum was met. `--self`, the second side against itself, agreed with no disagreement: 373,984 inputs in 8.3 s, and 3,831,020 in 360.9 s. `main`'s head changed the five images that the build makes, so a few counts differ from the trial of 2026-12-04, while the totals are the same.
+
+- **D164-1, D164-2 and D164-3 stay,** for the first side's items. At the fast level none of them covers a program image. At the full level D164-2 covers one, `corpus/made/exe-0001.onbf`, among its 2,461: TASKS item 180's rule, for an EXE.
+- **What TASKS item 164 listed as not compared is still not compared:** U1, and U2 and U3 for every profile but an EXE.
+
+**Controls,** run by `controls.py` in turn E on 2026-12-04, on an export of `3d659846`, never committed. The export as it was passed. Each of 36 plants, one at a time, made exactly the tests named for it fail, and no other: the kinds of section an EXE may not hold, EXPORTS among them; role 6 refused, role 7 taken, and role 6 with suite 1; the reserved keys, key 12, and the extension keys of `stack`, `toolchain` and `cet`; each bound of the sizes, `image_span`, `reserve` and `commit`; `major` and `minor` past a u16; EX7's probes (`ibt`, an unknown processor feature, a commit of 39 or 41 digits, `llvm`'s and `rustc`'s text, a digest of another length); EX5's `build_id`; X1, X2 and X4; the rendered `stack` and `abi`; and U2 and U3 put back over an EXE. `5058efc8` changes only the minimums, so they stand for it.
+
+**Records.**
+- **`VERDICT.md` version 2 and `READINGS.md` A33 to A36,** ruled at `207fb32d` before the code.
+- **`SOURCE_PROVENANCE.md`:** the rows of `onbf-second` and `onbf-nversion` name this item, its specification and its tests.
+- **Requirements rows:** none changes. H-14, the `.ose` row, is TASKS item 238's.
+
+**Gates,** on the records' commit: the quick gates, all 27 with rc 0, on the records' commit. No `boot-test`: no kernel, loader or boot code changed.
+
+**The clean room** of TASKS item 164 held: no file of `tests/onbf-nversion/first`, `runtime/onbf`, `security/crypto`, the loader or the kernel was opened.
+
+**Limits.**
+- **No signature is verified in this comparison** (B7), so it shows nothing of ML-DSA's context in role 6. TASKS item 238's tests have to.
+- **The contents of the kinds that EX3 refuses in an EXE** have no byte layout, and stay out of scope.
+- **This lands with TASKS items 238, 182, 189 and 190, and only with them.** On this branch alone the comparison fails: 32 fuzz seeds where 36 are counted, and six causes listed that do not occur.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 241 |
+| Objective | `onbf-second` accepts and refuses an EXE image, and a signature in role 6, exactly as errata EX2 to EX7 say, and the comparison reaches every rule |
+| Source ownership | `tests/onbf-nversion/second`, `tests/onbf-nversion/compare`, `known-disagreements`, `VERDICT.md`, `READINGS.md` |
+| Architecture contract | ADR-0001; ONBF §13 item 6; errata EX2 to EX7 (owner items 447, 448 and 452); TASKS item 164's clean room. No ABI or format change of its own |
+| Security invariants | Host-only test equipment, `#![forbid(unsafe_code)]`, ONBF §12's parser lints |
+| Performance constraints | The fast form inside `check`; the full form in CI's job |
+| Acceptance | The comparison agrees on a merge with TASKS items 238, 182, 189 and 190, with every disagreement listed and every listed cause seen; every control fails its own tests; the gates pass. Met, in the scope above |
