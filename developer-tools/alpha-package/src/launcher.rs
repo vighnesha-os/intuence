@@ -520,6 +520,20 @@ goto stopped
         assert!(!script.contains("full-screen=on"));
     }
 
+    /// A Mac hides the window's buttons in full screen. A control run pushed a mouse to the very top of the screen, which
+    /// brought Terminal's back and not QEMU's (TASKS item 253, the seventh part). So no file of the person's may name the
+    /// red one, or the top of a screen.
+    #[test]
+    fn no_text_sends_a_person_to_look_for_the_red_button() {
+        for file in write(&texts()) {
+            let text = String::from_utf8(file.bytes).unwrap().to_lowercase();
+            let words: Vec<_> = text.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+            for word in ["red", "top"] {
+                assert!(!words.contains(&word), "{}: {word}", file.name);
+            }
+        }
+    }
+
     /// The end of a start, in both files: the late timer's line is behind the question whether the result is one of the
     /// two good ones.
     #[test]

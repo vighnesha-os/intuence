@@ -13098,7 +13098,7 @@ C253-27 to C253-75 ran at `c1a0d41a`. Those that the next change touches ran aga
 
 **Performance cost** (ADR-0018 V3): None for the normal kernel, whose image is the same file. The alpha's build reads two CPUID leaves once, reads each processor's record of its controls once more, and writes one more line into the record, or two. At its end it reads four of the firmware's tables once more. That was not measured by itself.
 
-**The seventh part: a start that fills a Mac's screen** (owner item 473; 2026-12-04). Built on `claude/b18-lane-b-t473`, cut from `land/batch-18` at `a1410941`: `91fc8440`, `7b1565b3` and `196a34a7`, then `b430a0ca` after lane D's reading, and the records. The contract is `t473-contract.md` in the coordination notes. It is in the start files and their texts alone. No code of the system, no page of it and no rule of "expected" changed.
+**The seventh part: a start that fills a Mac's screen** (owner item 473; 2026-12-04). Built on `claude/b18-lane-b-t473`, cut from `land/batch-18` at `a1410941`: `91fc8440`, `7b1565b3` and `196a34a7`, then `b430a0ca` after lane D's reading, and the records. It was merged into `land/batch-18` at `afdb8fa1`. The second way to leave was taken out after that (2026-12-05, below). The contract is `t473-contract.md` in the coordination notes. It is in the start files and their texts alone. No code of the system, no page of it and no rule of "expected" changed.
 
 **Why, and what was measured.** In the owner's full screen the page stayed small in the middle, with this file as with the one before. The Founder session measured QEMU 11.1.3's window on that Mac, in points: 640 by 432 as it is, 320 by 232 with `zoom-to-fit=on` alone, and 1728 by 1080 with `zoom-to-fit=on,full-screen=on`. The owner then started the same file with those two settings, and answered "Yes, both" to whether the page filled the screen and whether they could get out easily.
 
@@ -13109,7 +13109,7 @@ C253-27 to C253-75 ran at `c1a0d41a`. Those that the next change touches ran aga
 - **Stopped once the screen is filled:** Control+C in the terminal does what closing the window does. The machine is asked to end, the start file waits until it has, and reads the record only then. If the system had finished, its result follows, with status 0. If not, the start says "Stopped.", and then the three lines that follow a closed window: what a person should look for, and which record to keep. Its status is 130. The contract had "Stopped." alone. A person who left a stuck start so was told nothing then, and two more starts replace its record. Lane D found that, and the coordinating session changed the contract. Control+Backslash, a closed Terminal window and a program do the same as Control+C. A second one does not take the result away. What decides is the record, and not how QEMU ended. Before, no result came that way; the Founder session had tried it.
 - **Why QEMU runs behind the shell in this start alone:** a shell acts on a signal only when the program in front of it has ended, so a signal to the start alone could not end the machine. Control+C goes to everything that runs in the terminal, and a shell starts a program behind it with that signal turned off, and Control+Backslash's too. QEMU turns the first on again: 11.1.3 without a window, started so, ended within a tenth of a second with status 0 for INT, for TERM, for both in either order and for HUP.
 - **What is not said in this start:** that it runs in a window, and the line about the pointer, which is about a window's title.
-- **The normal start on a Mac** names this start in place of the View menu, and says that the green button does not make the page larger and hides the buttons. `START-HERE.txt` says the same, and both ways to leave.
+- **The normal start on a Mac** names this start in place of the View menu, and asks not to click the green button, which does not make the page larger and hides the window's buttons. `START-HERE.txt` says the same, and the way to leave.
 - **Since when QEMU has the settings:** `zoom-to-fit` for a Mac's window since 8.2, and `full-screen` as long as the structure it stands in, which is since 2.12. That is from QEMU's published reference of its management interface, `DisplayCocoa` and `DisplayOptions` (<https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html>, read on 2026-12-04). On a Mac a QEMU before 9.0 is refused already, for its processor. So nothing is built for a QEMU that does not know one of them.
 
 | What | Result |
@@ -13165,23 +13165,56 @@ C253-27 to C253-75 ran at `c1a0d41a`. Those that the next change touches ran aga
 
 All 40 ran at `b430a0ca`. Two were not found at first. C253-154, at `91fc8440`: both signals of the test came before the machine had ended. `7b1565b3` has a test in which the second one comes while the result is read. C253-167, at `b430a0ca`: the signal was only left out of the last of the traps, where the one before still held, so nothing was wrong. It is now given back to the shell there, and was found.
 
+**Two runs on GitHub's Mac, and the second way to leave taken out** (2026-12-05). Until then the texts named two ways: Command and Tab and then Control and C, and behind it the mouse at the very top of the screen until the window's buttons come back, and then the red one. Nobody had tried the second. A program with its own keys and mouse started the package's file there, on the runner's desktop of 1024 by 768 points, with QEMU 11.1.3. The runs are on the branch `ci-control/t253`, which never reaches `main`, and change nothing of the package of `afdb8fa1`.
+
+| What | Run 47453628959, at `67500204` | Run 47454813950, at `1cedb6e4` |
+|---|---|---|
+| The normal start's window | Not found, by the script's own mistake | 1280 by 832 points, larger than the screen |
+| `--full-screen`: the window once it has settled, and at the last page | 1024 by 640, in full screen | The same |
+| The page in a picture of the screen | 1024 by 640, as large as that screen has room for, with its letters from 3 to 96 % of its width | The same |
+| Command and Tab, and then Control and C, pressed at the last page | Terminal came to the front, and the start ended: status 0, its result, the record named, nothing left running | The same |
+| The same mouse at the very top of Terminal's own full screen | Not tried | Terminal's buttons came back |
+| The mouse at the very top over the filled screen | QEMU's did not come back, so the red button was not reached | The same |
+| Control and C from there, by the terminal itself | Status 0, with the result | The same |
+
+- **So no file names the second way any more,** nor the question whether to quit, which came with it. `no_text_sends_a_person_to_look_for_the_red_button` reads all three files for the person and refuses the words "red" and "top". It does not know every other way to say it. The system's two pages name no button.
+- **The normal start's line on the green button** told how the buttons come back, too. It is a request now, not to click that button.
+- **An earlier run left a full screen by the green button** (47327712674, for item 472), and does not stand against this. A program pressed it through macOS's accessibility interface, with the pointer in the middle of the screen. QEMU's window had the whole screen there, 1024 by 768, after Zoom To Fit.
+- **What the runs do not show:** why QEMU's buttons stayed away, and whether a person's mouse brings them back. They were on one kind of Mac, with one QEMU, on a screen whose shape leaves room above QEMU's window and none above Terminal's. What QEMU asks at the red button is not known either.
+
+| What | Result |
+|---|---|
+| Host tests with this change: `alpha-package`, `xtask` | 31, 4 and 25, then 836 passed, and none failed (2 of `xtask`'s are ignored, as before) |
+| `cargo xtask package-test` with it, with QEMU 11.1.3's software processor on the development Mac | Passed in 62 s |
+
+| Control | The planted fault | Found by |
+|---|---|---|
+| C253-169 | The second way to leave is in the terminal again | `no_text_sends_a_person_to_look_for_the_red_button` and 1 other |
+| C253-170 | `START-HERE.txt` has the second way again, over two lines | `no_text_sends_a_person_to_look_for_the_red_button` |
+| C253-171 | `START-HERE.txt` names the red button without its place | `no_text_sends_a_person_to_look_for_the_red_button` |
+| C253-172 | The normal start says that the buttons come back at the top | `a_start_with_a_window_takes_the_one_qemu_has` and 1 other |
+| C253-173 | The normal start speaks of the green button, and does not ask not to click it | `a_start_with_a_window_takes_the_one_qemu_has` |
+| C253-174 | Nothing says how to leave before the screen is filled | `a_full_screen_waits_for_enter_before_anything_is_touched` |
+
+These ran on the files of this change, one at a time, in the same clone, with eight of the 40 above: C253-137 to 142, whose lines before Enter the change touches, and C253-158 and 159, whose line of the normal start it changes. Those eight were found again. The other 32 did not run again.
+
 **Not verified:**
-- **The full screen itself, by a test.** No test starts one: it would take the screen of whoever runs it. The Founder session starts it once on the owner's Mac and measures it, and QA comes after that. The tests have a small program in QEMU's place, in a terminal of their own.
-- **Control+C with QEMU's own window on a Mac, as the start file does it now.** The Founder session tried it when QEMU still ran in front of the shell. Behind it, QEMU was tried without a window alone.
-- **The two ways to leave, by a person in a test.** Nobody has used the red button in full screen, or been asked there whether to quit. Nobody has pressed Command and Tab there, on which the first way rests. The owner left by a way that they did not name. Nothing is said of the pointer in a full screen, since nobody has looked.
-- **Enter that was pressed before the question.** A terminal keeps what is typed while the start file checks the package, about a second. Who presses Enter twice at the start has answered the question before reading it. So does an empty line at the end of a block that is pasted, and the testers' page has to end such a block with `--full-screen`. `START-HERE.txt` has both ways to leave too.
+- **The full screen itself, by a test of the repository's.** None starts one: it would take the screen of whoever runs it. The two runs above did. The Founder session starts it once on the owner's Mac and measures it, and QA comes after that. The tests have a small program in QEMU's place, in a terminal of their own.
+- **Control+C with QEMU's own window on a Mac, by a person.** The Founder session tried it when QEMU still ran in front of the shell. As the start file does it now, a program did it, in the two runs above.
+- **The way to leave, by a person in a test.** Nobody has pressed Command and Tab there by hand, on which it rests. The owner left by a way that they did not name. Nothing is said of the pointer in a full screen, since nobody has looked.
+- **A way back after the green button in the normal start.** Nobody has pressed Command and Tab there, so the start file names none. Control and C in that terminal ends the machine and prints no result (below).
+- **Enter that was pressed before the question.** A terminal keeps what is typed while the start file checks the package, about a second. Who presses Enter twice at the start has answered the question before reading it. So does an empty line at the end of a block that is pasted, and the testers' page has to end such a block with `--full-screen`. `START-HERE.txt` has the way to leave too.
 - **A QEMU that does not end when it is asked to.** The start file waits for it, as without a window. Another Control+C asks again, and the window's own ways are there.
 - **A QEMU older than 11.1.3 on a Mac.** That the settings are there is from the reference above, and no older version was started with them.
-- **`start.cmd`'s refusal on Windows.** `cargo xtask package-test` runs it there in all three forms, and CI's Windows job has not yet run at this head. A host test reads its lines.
-- **The new tests on Linux.** They use `script`, which every Linux of CI's has, with options that differ from the Mac's. They ran on the Mac alone.
+- **The last change on Windows and Linux.** At `afdb8fa1`, CI's Windows job ran `start.cmd`'s refusal in all three forms (run 47451375144), and `start_script`'s 25 tests passed on Linux (run 47451375064, its job `cargo xtask check`). The change of 2026-12-05 has run on the Mac alone.
 
 **Left for a later file** (the coordinating session, 2026-12-04):
-- **Nothing on the filled screen says how to leave it.** The system's first page and its last say "close this window", and a Mac hides the button there. Those are the kernel's words.
+- **Nothing on the filled screen says how to leave it.** The system's first page and its last say "close this window", and a Mac hides the button there. Since the second way is out, what the pages say has no way there that anybody has seen work. The terminal says the right one before the screen is filled. Those are the kernel's words.
 - **A second start while the first waits for Enter** is told to close the first one's window, and there is none yet.
 - **Control+C in a start without a window** says "Stopped." alone, and does not ask for the record of a stuck one. Control+Backslash there ends the start file and not the machine, by lane D's reading of the file; it was not tried.
 - **Control+C in the terminal of the normal window** ends the machine and says nothing, not even a result that it had. The Founder session tried that with `a1410941`'s start, in a screen that the two settings had filled, and this part does not change the normal start.
 
-**Review.** Lane D's AI session read `a1410941..a5b6b010` on 2026-12-04, and ran the start file with a small program in QEMU's place, with two shells. Its question was whether a person can be caught in the full screen, lose a record or be told something untrue. It found no way to be caught, and no record that the start file itself loses. It asked for three repairs: the request to keep the record after Control+C, the full screen in `START-HERE.txt` where something goes wrong, and a "no" that filled the screen. Of its five small points, Control+Backslash, the output and "There are two ways to leave", which the owner's own way had made untrue, are repaired too, and the two others stand above. All are in `b430a0ca`. It then read `a5b6b010..b430a0ca`, ran the new start file in the same way, and found nothing new in those lines. It did not repeat the planted faults, and it started no QEMU. Every sentence that this part added for a person is the HCI Architect's, with that one change. Nobody has tested them with people. The Founder session decided that the start waits for Enter, and which way to leave stands first. No person has reviewed it.
+**Review.** Lane D's AI session read `a1410941..a5b6b010` on 2026-12-04, and ran the start file with a small program in QEMU's place, with two shells. Its question was whether a person can be caught in the full screen, lose a record or be told something untrue. It found no way to be caught, and no record that the start file itself loses. It asked for three repairs: the request to keep the record after Control+C, the full screen in `START-HERE.txt` where something goes wrong, and a "no" that filled the screen. Of its five small points, Control+Backslash, the output and "There are two ways to leave", which the owner's own way had made untrue, are repaired too, and the two others stand above. All are in `b430a0ca`. It then read `a5b6b010..b430a0ca`, ran the new start file in the same way, and found nothing new in those lines. It did not repeat the planted faults, and it started no QEMU. Every sentence that this part added for a person is the HCI Architect's, with that one change. Nobody has tested them with people. The Founder session decided that the start waits for Enter, and which way to leave stands first. No person has reviewed it. The change of 2026-12-05 had been read by no other session when it was committed, but for its words, which are the HCI Architect's.
 
 **Performance cost** (ADR-0018 V3): none by construction. No code of the system changed, and a start without the option does the same as before.
 
