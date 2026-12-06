@@ -14275,3 +14275,30 @@ Built by lane A on `claude/b19-lane-a-t276` on 2026-12-06, from `land/batch-19` 
 | Performance constraints | Nothing on a path that an online processor runs after its start-up |
 | Required tests | Host tests of the two tables' encodings and of reading the records; the late boot's NMI proof and, under TCG, its machine checks; the controls |
 | Acceptance | Each late processor records vector 2 and nothing else, and the machine runs to the late boot's verdict; under TCG each then records vector 18 after its machine check and the machine goes on; each control fails what it must; the gates pass |
+
+### 280. The separately built boots work as the first command in a fresh target folder (CLAUDE.md §72; TASKS item 276's follow-up)
+
+Numbered by the coordinating session on 2026-12-06, from lane A's note in TASKS item 276's hand-over, and built by lane A on `claude/b20-lane-a-t280`, cut from `main` at `9c2bf0aa`. **No person has reviewed it.**
+
+**The fault.** `stack_overflow::build_unsigned_with` builds the kernel with one more flag into a target folder of its own (for example `target/late-ap`) and packs the image under it. Each of its callers then signs that image with `sign_kernel`, which writes the signed image into `xtask/` in the repository's target folder, as its documentation says, and does not make that folder. A normal build packs into that folder first and so makes it; these builds do not. So `cargo xtask boot-late-ap` as the first command in a fresh target folder failed before its boot. Lane A's first control run for TASKS item 276 hit it, and every gate run had other commands before it. By the code, `boot-stack-overflow`, `boot-panic`, `boot-alpha` and `package` go the same way, through the same function. Only `boot-late-ap` was run.
+
+**The change** (`developer-tools/xtask/src/stack_overflow.rs`, `2f02b796`). After it packs, `build_unsigned_with` makes that folder, so it exists before any caller signs. `sign_kernel` is unchanged.
+
+**What was run,** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), each run inside `cargo xtask exclusive` and under a time limit that stops its process group:
+- **Before the commit:** `cargo fmt --check`; Clippy on xtask, with no warnings; xtask's `stack_overflow` tests, 7 passed.
+- **The control,** at `main` (`9c2bf0aa`), at 22:20 UTC on 2026-12-06. In a fresh export, with `CARGO_TARGET_DIR` naming a folder that did not exist, `cargo xtask boot-late-ap` was the first command. It failed before its boot: "`<the folder>/xtask/KERNEL.late-ap.ONBF`: No such file or directory (os error 2)". Afterwards the folder held `late-ap/xtask/` and no `xtask/`.
+- **With the change,** at `2f02b796`, from 22:20 to 22:22 UTC, run the same way. The image was signed into `<the folder>/xtask/`, and the boot passed: "boot-late-ap passed: 4 of 9 processors gave no answer at their start-up, went on later, stopped by themselves and each took an NMI and a machine check there, one found no start-up slot left, and the other 4 ran to the verdict, in 73 s".
+- **The gates,** at `2f02b796` in the worktree, from 22:22 to 22:23 UTC: the 29 quick gates, all passed; xtask's host tests, 872 passed and 2 ignored.
+
+**Limits.**
+- No gate holds this. A later builder that packs somewhere else and signs could bring the fault back, and only a run in a fresh target folder would show it.
+- Of the five commands, only `boot-late-ap` was run in a fresh target folder.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 280 |
+| Objective | `cargo xtask boot-late-ap`, as the first command in a fresh target folder, gets past the signed image to its boot |
+| Source ownership | `developer-tools/xtask/src/stack_overflow.rs` (`build_unsigned_with`) |
+| Architecture contract | The coordinating session's contract of 2026-12-06: xtask makes the folder before it writes the signed image |
+| Required tests | A run in a fresh target folder inside `exclusive`, with a control at `main`; the 29 quick gates |
+| Acceptance | The control fails at the signed image and the fixed run passes; the gates pass |
