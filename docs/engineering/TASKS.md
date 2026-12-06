@@ -14179,3 +14179,65 @@ At `a60937b4`, the coordinating session's checks of the same day, as host tests 
 | Performance constraints | None set. No path that runs after the boot's proofs changed |
 | Required tests | The host tests above, the controls, the gates |
 | Acceptance | Every clause has a control that fails without it; our boots fail on the words; the gates pass; CI at the batch head shows the macOS package job green or "not measured: wait timing" |
+
+### 276. A processor given up on takes an NMI or a machine check and stays halted (ADR-0008 C7's note; CLAUDE.md §24, §58, §72)
+
+Built by lane A on `claude/b19-lane-a-t276` on 2026-12-06, from `land/batch-19` at `0fa3f188`. The contract is `t276-contract.md` in the coordination notes, and lane A's design, with its two departures, is `t276-design-lane-a.md` beside it. The coordinating session commissions one AI reviewer independent of the author; none had read it at the hand-over. **No person has reviewed it.** It is for TASKS item 225's list.
+
+**What was wrong.** TASKS item 250 left a processor that was given up on at its start-up, and went on later, with no interrupt table until `cpu::init_ap` gave it one: CPUs 1 to 3 of the late boot stop before then. Their interrupts are off, but that holds back neither an NMI nor a machine check, which found no gate, and the processor shut down (ADR-0008's note, "Not covered: a late AP without an interrupt table"). Under QEMU the whole machine then resets. Before the trampoline set CR4.MCE, a machine check shut it down even with a gate.
+
+**What it does now.**
+- **Held tables.** One static in the kernel's image, in the kernel half, holds an IDT whose only gates are NMI's (vector 2) and #MC's (vector 18), and a GDT of three entries for them: null, the kernel's code and its data, each marked accessed so that the processor never writes it. Nothing is added to the lower half (ADR-0004 H1), and the slots' data pages are as they were.
+- **The trampoline loads them** in its 64-bit stage, as soon as it has its stack, and sets CR4.MCE. Each copy is given their address in an immediate of its code page, as it is given its page's, before the code page goes read-only.
+- **`stop_late` loads them again** on a processor that has its own tables already (it stops after `cpu::init_ap`), so a processor that stops by itself is on them in every case.
+- **Each gate** records its vector, one bit in a mask, in the record of the processor's slot (`GIVEN_UP`), found by the APIC ID CPUID gives, and halts it with interrupts off. It never returns, so a second NMI stays pending and is never delivered. A second machine check, while MCIP is still set, shuts the processor down as before.
+- **The report** of each processor given up on ends "it took NMI (vector 2) and stayed halted" when it took one.
+
+**How it is shown: `cargo xtask boot-late-ap`,** the late boot of TASKS item 250, with one proof and one step more, and no boot more. Once the four late processors have stopped by themselves, the boot processor sends each an NMI and waits up to 10 s for each record to hold vector 2 and nothing else. They are CPU 1 (the drill), CPUs 2 and 3 (the trampoline's tables) and CPU 7 (`stop_late`'s reload). The line is "late processor boot (TASKS item 276): the boot processor sent an NMI to each of the 4 processors that stopped by themselves; 4 took it on the held tables and recorded vector 2 and nothing else", and anything else ends it with "late processor boot failed". The machine going on is the late boot's own check, which fails if QEMU ends by itself. Only the late processors' build sends that NMI: every other build sends NMIs only to processors that are online.
+- **Then, under TCG, xtask raises a machine check on each of the four** through QEMU's monitor (`mce`: bank 0, an uncorrected error, valid and enabled, with RIPV and MCIP), one at a time, once the boot has reached its verdict. Before the first and after each, it reads the records out of the halted machine's memory: the kernel's physical base, from its boot line, plus the records' RVA in the ELF that booted, as TASKS item 216's reader does. The processors checked so far must hold vectors 2 and 18 (0x40004), and the others vector 2 alone (0x4); then the machine must still be running, which the scenario's check already requires. The line is "QEMU's monitor raised a machine check on each of the 4 processors that stopped by themselves, one at a time; each then recorded vector 18 beside vector 2 on the held tables, and the others nothing more".
+- **Under KVM no machine check is raised,** and the boot says "no machine check is raised under KVM: not run". That step is not claimed for KVM.
+
+**What was run,** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), each run inside `cargo xtask exclusive` and under a time limit that stops its process group.
+- **Host tests:** `origin-frame`'s descriptors, the two new ones among them (the held GDT is the kernel's, marked accessed; the held IDT has two gates, type 0Eh, DPL 0, present, selector 08h, IST 0 and their offsets, and nothing else); xtask's late-boot tests, 10 of 10, four of them new (the records read out of the monitor's answer, with the line editor's echo; each machine check adds vector 18 to its processor alone; a record missing, or an answer short or out of order, is refused; the echo's escape sequences dropped).
+- **The working tree that became `a06ea49f`,** 17:45 to 17:48 UTC: the late boot passed in 66 s, with the line above and "it took NMI (vector 2) and stayed halted" for CPUs 1, 2, 3 and 7, and its verdict "degraded: 83 of 85 proofs passed; failed: application processors (fewer processors), speculation controls", the two that fail in every late boot; `boot-test` passed, 19 of 19.
+- **At `d6f245d6`,** 18:09 to 18:11 UTC, in a fresh export: the late boot passed in its control round, machine checks and all.
+- **The gates** ran at the commit that adds this entry; their results are in the commit after it.
+
+**The controls** (ADR-0013's table), each in a fresh export through `cargo xtask boot-late-ap`; C276-1 and C276-2 at `a06ea49f`, 17:51 to 17:53 UTC, and all four at `d6f245d6`, 18:09 to 18:15 UTC, after the export without a plant passed. Each plant compiled and passed Clippy in both forms of the kernel.
+- **C276-1,** no LIDT in the trampoline: the log stops after the line of TASKS item 250, and QEMU ended by itself (status 0, the machine resetting under `-no-reboot`).
+- **C276-2,** the NMI gate recording vector 3: "0 took it on the held tables and recorded vector 2 and nothing else; late processor boot failed".
+- **C276-3,** the #MC gate recording vector 3: "CPU 1's record holds the vectors 0xc after machine checks on CPUs [1], where it must hold 0x40004".
+- **C276-4,** the trampoline leaving CR4.MCE clear: QEMU answered the first machine check, on CPU 1, with "CPU 1: MCE capability is not enabled, raising triple fault", and ended.
+- A first run of the controls failed for none of its plants' reasons: in a fresh target folder, `boot-late-ap` signs its image into `xtask/` under it, which nothing had made yet. The script made the folder and ran them again.
+
+**Machine checks, first as an experiment** (a plant in xtask alone, never committed, at `a06ea49f`, 17:57 to 17:59 UTC): before, each record held 0x4; after a machine check on CPU 1, then CPU 7, then CPU 2, each of them held 0x40004 and the others had not changed. A second machine check on CPU 2 made QEMU answer "CPU 2: Previous MCE still in progress, raising triple fault", and the machine ended (status 0). Two earlier tries showed nothing: one wrote to COM1, not having changed the console over to the monitor, and one read `UART_GIVEN_UP_AFTER`, the first symbol whose name holds `GIVEN_UP`. The second machine check is not a lasting check, since it ends the machine.
+
+**The paths that must not change.** Nothing runs on an online processor after its start-up that did not before. `stop_late` is reached only by a processor that was given up on.
+
+**Performance cost (ADR-0018 V3):** none, by construction (ADR-0008's note): one write of the held tables a boot, and a MOVABS, an LGDT, an LIDT and a CR4 write each time a processor starts.
+
+**Departures from the contract and from lane A's design, put to the coordinating session:**
+- **The machine-check step was built without asking first.** The design said a step at a log line would need a hook in xtask and that lane A would ask before building it. The hook was there already (TASKS item 216's monitor reader), so the step is xtask's alone, under TCG, with its host tests and two controls.
+- **The IDT is not read-only.** A gate's offset is split into fields, so the table cannot be a constant. It is written once, in `prepare`, before any processor starts, and never again, as the kernel's own IDT is.
+- **Windows that stay open:** the three instructions of the 64-bit stage before its LIDT; the 16- and 32-bit stages; and every processor between `cpu::init_ap` and a stop, which has the kernel's IDT and its handlers, unchanged.
+- **No boot more in `boot-matrix`.** The proof is in the late boot that `boot-matrix` already runs.
+
+**Limits.**
+- **No hardware has shown any of it.** QEMU alone shows that a processor whose local APIC has not been enabled since its INIT takes an NMI; the SDM speaks of an APIC that software disabled (§13.4.7.2).
+- **Any other exception on the held tables** finds no gate, and the processor shuts down.
+- **A second machine check** still shuts the processor down (SDM §18.3.1.2; APM §9.3.1.2 and §9.5.2).
+- **Under KVM no machine check is raised;** the NMI's proof runs there as under TCG.
+- **QEMU's monitor is the only source of the machine checks,** and its model is all that shows them.
+- **Follow-up, not done here:** `cargo xtask boot-late-ap` as the first command in a fresh target folder fails before it boots, since the folder its signed image goes into is not made (the first control run above). Every gate run here had other commands before it.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 276 |
+| Objective | A processor given up on at its start-up that receives an NMI or a machine check is left halted and reported, not shut down, from the trampoline's 64-bit stage on and at every stop by itself |
+| Source ownership | `framekernel/frame/src/{smp,descriptors,cpu}.rs`; `framekernel/src/late_ap.rs` and its call in `kernel.rs`; `developer-tools/xtask/src/late_ap.rs` |
+| Architecture contract | ADR-0008 C7, its correction, its note of 2026-12-05 and the narrowed item of 2026-12-06; ADR-0004 H1; `t276-contract.md` |
+| Relevant specifications | Intel SDM 325384-093 §3.4.5.1, §3.5.2, §7.7.2, §7.14.1, §7.14.2, §7.15, §13.4.7.2, §18.3.1.2; AMD APM Vol. 2 r3.46 §3.1.3, Table 2-6, §4.6.6, §4.7.2, §4.7.3, §8.2.3, §8.2.18, §8.9.3, §9.3.1.2, §9.5.2 |
+| Security invariants | Nothing in the kernel's lower half; the slots' layout unchanged; W^X for the start-up pages at every address; the held gates never return |
+| Performance constraints | Nothing on a path that an online processor runs after its start-up |
+| Required tests | Host tests of the two tables' encodings and of reading the records; the late boot's NMI proof and, under TCG, its machine checks; the controls |
+| Acceptance | Each late processor records vector 2 and nothing else, and the machine runs to the late boot's verdict; under TCG each then records vector 18 after its machine check and the machine goes on; each control fails what it must; the gates pass |

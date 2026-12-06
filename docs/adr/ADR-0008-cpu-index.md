@@ -79,6 +79,28 @@ ADR-0003 K6 starts APs one at a time through one trampoline data page (stack, en
   - an SMI over a real INIT. QEMU has none at that moment, so the boot leaves the INIT out;
   - an AP that is late in the trampoline's 32-bit code, or that refuses and whose INIT is lost.
 - **Not covered: a late AP without an interrupt table.** CPUs 1 to 3 of the late boot stop before they have one, as an AP still in the trampoline has none. Interrupts are off there, and the kernel sends NMIs only to processors that are online. So only an NMI or a machine check that the platform itself sends could reach it. **A late processor that faults before it has its table shuts down; under QEMU the machine then resets (control C250-2), a rented Zen 4 board reset after each of six triple faults (`docs/research/2026-11-22-rental-g-findings.md`), and what a machine in scope does is not known.** By AMD's documents it depends on two bits that the firmware sets (`docs/research/2026-11-21-rental-e-findings.md`). For Intel nothing was read.
+- **Narrowed (2026-12-06; TASKS item 276): a late AP that takes an NMI or a machine check stays halted, in most of the places where it can take one.**
+  - **What is covered.** From its trampoline's 64-bit stage until `cpu::init_ap`, and again once it has stopped by itself after that, a processor runs on held tables. They are an IDT in the kernel's image, with a gate for NMI and one for #MC and nothing else, and a GDT for those gates, all in the kernel half (ADR-0004 H1 holds).
+    - The trampoline loads them as soon as it has its stack, and sets CR4.MCE. LGDT and LIDT load a base that high only in 64-bit mode (Intel SDM 325384-093 §3.5.2; AMD APM Vol. 2 r3.46 Table 2-6), so they cannot be loaded earlier.
+    - A processor that already has its own tables loads the held ones again as it stops (`stop_late`).
+    - Each gate records its vector in the processor's record and halts it, interrupts off, on the stack it is on.
+    - Each copy of the trampoline is given the held tables' address as it is given its page's, before its code page goes read-only. The slots' data pages are as they were.
+  - **A second NMI waits.** The gates never return, so no IRET ends the first NMI, and the processor holds every later one until an IRET (SDM §7.7.2; APM §8.2.3). It stays pending and is never delivered.
+  - **A second machine check still shuts the processor down.** A machine check sets IA32_MCG_STATUS.MCIP, and one that comes while MCIP is set shuts the processor down (SDM §18.3.1.2; APM §9.3.1.2 and §9.5.2). The gate does not clear it. Under QEMU, a second one raised on a processor that had taken its first made QEMU say that it raised a triple fault, and the machine ended (an experiment of 2026-12-06, not a lasting check: TASKS item 276's entry).
+  - **Still not covered:**
+    - the trampoline's 16- and 32-bit stages, and its 64-bit stage up to the LIDT;
+    - before the trampoline sets CR4.MCE, a machine check shuts the processor down, since INIT clears CR4 (SDM §7.15, Interrupt 18);
+    - any other exception on the held tables: it finds no gate, and the processor shuts down, as the item above says;
+    - a processor between `cpu::init_ap` and its stop, which has the kernel's own IDT. Those handlers are unchanged.
+  - **Only the late processors' build sends an NMI to a processor that stopped.** In every other build the kernel still sends NMIs only to processors that are online.
+  - **Shown** by `cargo xtask boot-late-ap`, under QEMU's software processor.
+    - Once the four late processors have stopped, the boot processor sends each of them an NMI. Each records vector 2 and nothing else, and the boot runs to its verdict.
+    - Then QEMU's monitor raises a machine check on each in turn. After each, that processor's record holds vector 18 beside vector 2, the others hold nothing more, and the machine goes on.
+    - Under KVM no machine check is raised, and the boot says so.
+    - Controls (ADR-0013): C276-1, no LIDT in the trampoline, ends QEMU at the first NMI; C276-2, the NMI gate recording vector 3, fails the kernel's proof; C276-3, the #MC gate recording vector 3, fails the reading of CPU 1's record; C276-4, the trampoline leaving CR4.MCE clear, ends QEMU at the first machine check.
+  - **No hardware has shown any of it.** QEMU's behaviour is all that shows whether a processor whose local APIC has not been enabled since its INIT takes an NMI. The SDM speaks of an APIC that software disabled (§13.4.7.2).
+  - **Performance cost (ADR-0018 V3).** None, by construction: no path that an online processor runs after its start-up changes. At boot it is one write of the held tables, and a MOVABS, an LGDT, an LIDT and a CR4 write each time a processor starts.
+  - **Review:** none yet. The coordinating session commissions one AI reviewer independent of the author, as the contract asks. **No person has reviewed the code or this note.**
 - **Performance cost:** at boot alone, and no new wait: a copy of the trampoline for each slot, one change of CR3 for each AP, and one invalidation. 12 frames are kept for good, eight of slots and four of page tables. Nothing on a path that runs after the boot.
 - **Review:** one AI reviewer independent of the author read the code (`docs/engineering/REVIEW_T250_2026-12-05.md`). The answers to it, and this note, have had no reading by another reviewer. **No person has reviewed the code or this note.**
 
