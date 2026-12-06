@@ -926,7 +926,8 @@ fn every_page_of_every_boot_fits() {
         for tally in [Tally::new(), worst, all_but(&[])] {
             let page = first_on(tally, known);
             assert!(!page.lost());
-            assert_eq!(page.rows(), 23);
+            // 24 of 25 since TASKS item 278's row under the legend.
+            assert_eq!(page.rows(), 24);
         }
     }
     for found in not_whole().into_iter().chain([WORKED]) {

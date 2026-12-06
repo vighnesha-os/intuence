@@ -14042,12 +14042,13 @@ In each failed boot every run was judged `Repeat`: late, with its processor shor
 - **No hot path changed.** The switch, tick, wake-up and system-call paths are as they were. Only the proof's ending and the verdict's reporting changed. The flag is written by two boot proofs and read by one.
 
 **What a tester reads** (amendment A). These are the exact words, sent to the coordinating session for the Founder session:
-- **The first page** marks such a check `?`, where a check that passed has a dot and one that failed an X.
+- **The first page** marks such a check `?`, where a check that passed has a dot and one that failed an X. A row under the legend says `A ? means not measured: see the result.` The legend's row stays word for word: with the `?` in it, it would run past 80 columns.
 - **The last page's result:** `RESULT: 83 of 85 checks passed. 1 FAILED, 1 not measured. Please report it.` A result too long for its row goes on in the next one.
 - **Under it, with the failures:** `NOT MEASURED: wait timing`. When no more than two checks failed or were not measured, two rows follow: `The computer had too much else to do at the time to measure this check.` and `It is not counted as passed. A start on an idle computer may measure it.`
 - **The record and the terminal.** The record has `origin-kernel: alpha: not measured: wait timing` under its result. The start files print `NOT MEASURED: wait timing`, with the same two rows, under the result.
 - **A result with a check not measured asks for a report,** and nothing calming stands beside it. The word "busy" is left out: it is one of the words that `package-test` keeps away from a result that asks for a report, and TASKS item 266's line about a late timer uses it.
-- **The testers' guide** (`docs/ALPHA_TEST_GUIDE.md`) does not explain the `?` yet. Its words are the Founder session's to choose.
+- **The testers' guide** (`docs/ALPHA_TEST_GUIDE.md`), step 3: `A question mark is a check that could not be measured, because the computer had too much else to do at the time. It is not counted as passed, and the last page asks you to report it.`
+- **The Founder session accepted these words on 2026-12-06** (amendment A, item 478), the legend's row and the guide's sentence included. It chose both, from the building session's proposals: a tester must never see a mark that the page does not explain. That change to the first page is one row of text. So `boot-matrix` and `boot-late-ap` were not run again for it, by the Founder session's word.
 
 **What was run** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0) on 2026-12-06, at the code's commit `c72a5142`:
 - The host tests of `framekernel` (729 passed, 1 ignored), `alpha-package` (62) and `xtask` (847 passed, 2 ignored), none failed.

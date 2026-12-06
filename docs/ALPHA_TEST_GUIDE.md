@@ -85,7 +85,7 @@ If something is missing, the start file says what it is and does not start the s
 2. **A second window opens.** After some technical lines, it shows the first page: what this is, and how to leave.
    - **On a Mac** you can make it larger: choose Zoom To Fit in its View menu, and then change its size.
    - **On Linux and Windows,** with the QEMU named above, it is about 1280 by 825 pixels. If your screen is smaller, click in the window and press Ctrl, Alt and the minus key together: each time it gets smaller. The lines at the bottom, with the dots, must be in sight.
-3. **Six rows of dots grow under the text.** Each dot is a check that passed. An X is one that failed. The window can go black for a moment while a check uses the screen.
+3. **Six rows of dots grow under the text.** Each dot is a check that passed. An X is one that failed. A question mark is a check that could not be measured, because the computer had too much else to do at the time. It is not counted as passed, and the last page asks you to report it. The window can go black for a moment while a check uses the screen.
 4. **A sunset over water fills the window for about 8 seconds.** It is a test picture, and nothing in it can be clicked.
 5. **The last page is the result, and it stays.** Read it, then close the window. The first window then shows the result once more.
 

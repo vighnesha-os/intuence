@@ -266,7 +266,8 @@ pub fn write_first(page: &mut Page, tally: Tally, known: Known) -> fmt::Result {
   The full record is in {LOG_FILE}, in the folder you unpacked.
   To leave at any time, close this window.
 
-  Running {} checks. A dot means passed. An X means FAILED: see the result.",
+  Running {} checks. A dot means passed. An X means FAILED: see the result.
+  A {UNMEASURED_MARK} means not measured: see the result.",
         Proof::ALL.len()
     )?;
     for (at, &(_, name)) in PARTS.iter().enumerate() {
