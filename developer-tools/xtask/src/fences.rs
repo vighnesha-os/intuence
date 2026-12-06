@@ -1,9 +1,10 @@
-//! `cargo xtask check`'s gate on the kernel's writes to the framebuffer (TASKS item 274, W4, and
-//! its second review, R274-R2-3 and R274-R2-4; ADR-0021 Amendment 1, the fence rule). The kernel
-//! maps the framebuffer write-combining, so what it wrote can wait in its processor's
-//! write-combining buffers, unordered with what comes after (Intel SDM 325384-093 Vol. 3A §14.3.1;
-//! AMD APM Vol. 2 §7.5.2). Every write is fenced (SFENCE, `cpu::store_fence()`) before the console's
-//! lock is released, before a hand-over and before a halt.
+//! `cargo xtask check`'s gate on the kernel's writes to the framebuffer (TASKS item 274, W4, its
+//! second review, R274-R2-3 and R274-R2-4, and its third, R274-R3-1 to R274-R3-4; ADR-0021
+//! Amendment 1, the fence rule). The kernel maps the framebuffer write-combining, so what it wrote
+//! can wait in its processor's write-combining buffers, unordered with what comes after (Intel SDM
+//! 325384-093 Vol. 3A §14.3.1; AMD APM Vol. 2 §7.5.2). Every write is fenced (SFENCE,
+//! `cpu::store_fence()`) before the console's lock is released, before a hand-over and before a
+//! halt.
 //!
 //! The rule holds by the types, and the gate holds the code to the types:
 //! - The framebuffer's memory has one owner, `origin-frame`'s `display.rs` ([`OWNER`]): the
@@ -26,17 +27,25 @@
 //! 2. None is renamed by `use … as` or stands behind a `type` alias, in any file.
 //! 3. No `macro_rules!` body names one, and no `static` or `const` does but [`STATICS`]'s, each
 //!    private to its file.
-//! 4. No `include!` or `#[path]` reaches outside `framekernel/` but [`OUTSIDE`]'s, each with its
-//!    reason.
-//! 5. The drop of `Drawing` is the fence and nothing else: no `#[cfg]`, no macro around it, no way
-//!    past it.
-//! 6. In [`OWNER`], only `Drawing`'s own methods write, no function hands out a region, and no
-//!    region field is public. Only `lend` owns a drawing: every other `Drawing` there is behind
-//!    `&mut`, in its own definition or in an `impl` header; its constructor `over` is private and
-//!    called only in `lend`; and no method of `Drawing` returns `Self`.
+//! 4. No `include!` or `#[path]`, nor a `path` in a `#[cfg_attr(…)]`, reaches outside
+//!    `framekernel/` but [`OUTSIDE`]'s, each with its reason.
+//! 5. The drop of `Drawing` is the fence and nothing else: `fn drop(&mut self) {
+//!    crate::cpu::store_fence(); }`, with no attribute on it or on its `impl` (no `#[cfg]`), no
+//!    macro around it, no way past it.
+//! 6. In [`OWNER`], only `Drawing`'s own methods write, and only as `self.region.write…(`: a write
+//!    in any other call form fails, and an `impl` is `Drawing`'s by its self type, not by a mention
+//!    in its header. `MmioRegion` appears only in its `use`, the private `region` fields and
+//!    `lend`'s parameter, so no return, argument, `impl`, callback or alias hands a region out. The
+//!    region is only read, lent (`lend(self.region, …)`) or written; a `region` of a function's
+//!    own goes only into a field; and the regions `vm.rs` makes go straight into a `region` field.
+//!    Only `lend` owns a drawing: its body makes the one `Drawing { … }` literal and lends it by
+//!    `&mut`, and nothing else; there is no `Self { … }` literal; every other `Drawing` there is
+//!    behind a reference, its definition or an `impl`'s self type; and no method of `Drawing`
+//!    takes `self` or `Self` by value or returns `Self`.
 //! 7. Each of [`HALTS`] fences at the top level of a halt's block, before the halt; each of
-//!    [`ENDS`] ends with a fence. A fence counts only as a statement of its own, of a path and the
-//!    call: not under a `#[cfg]`, nor in `debug_assert!` or any other macro.
+//!    [`ENDS`] ends with a fence. A fence counts only as a statement of its own, of the frame's
+//!    path (`cpu::`, `crate::cpu::` or `origin_frame::cpu::`) and the call: not under a `#[cfg]`,
+//!    nor in `debug_assert!` or any other macro.
 //! 8. No function in [`FILES`] makes a drawing and halts: the halt would run no drop.
 //! 9. Nothing in [`FILES`] names `mem::forget`, `ManuallyDrop`, `MaybeUninit`, or a `leak` or
 //!    `into_raw` call, any of which would keep a drop from running: the rule of 6 already leaves
@@ -47,6 +56,10 @@
 //!     `transmute`, `transmute_copy`, `copy_nonoverlapping` or raw `.read()`, which could copy one
 //!     out from behind its `&mut` to outlive the fence. `vm.rs`, which reads bytes of its own,
 //!     has none.
+//! 11. Every fence is the frame's own: `store_fence` is only called, as `cpu::store_fence()`, but
+//!     where `cpu.rs` defines it, once and as SFENCE; no module but the frame's is `cpu`, nothing
+//!     is renamed `cpu`, and no `use` brings a `cpu` from outside the frame. So no function of that
+//!     name, import or rename can stand in for the fence in a drop, a halt or an end.
 //!
 //! It reads tokens (`lex`), so a name in a comment or a string does not count. What it cannot see:
 //! - the display's holder, a program, which the kernel cannot hold to a rule: the take-back's fence
@@ -234,7 +247,7 @@ pub(crate) fn gate() -> Result {
     problems.extend(found);
     if problems.is_empty() {
         println!(
-            "xtask: fence gate: of {files} files ({pulled} pulled in from outside framekernel/), only the {} that may name the framebuffer's memory, which {drawings} functions draw on through a drawing whose drop fences; and the {} halts after a report fence first (TASKS item 274, W4, R274-R2-3 and R274-R2-4)",
+            "xtask: fence gate: of {files} files ({pulled} pulled in from outside framekernel/), only the {} that may name the framebuffer's memory, which {drawings} functions draw on through a drawing whose drop fences; and the {} halts after a report fence first (TASKS item 274, W4, R274-R2-3, R274-R2-4 and R274-R3)",
             FILES.len(),
             HALTS.len() + ENDS.len()
         );
@@ -375,6 +388,8 @@ pub(crate) fn check(sources: &[(String, String)]) -> (Vec<String>, usize) {
                 ));
             }
         }
+        // 11. Every fence is the frame's own.
+        problems.extend(the_frames_fence(rel, src, &tokens));
         let tests = test_ranges(&tokens);
         let functions = functions(&tokens, src, &tests);
         if rel == OWNER {
@@ -538,79 +553,165 @@ pub(crate) fn check(sources: &[(String, String)]) -> (Vec<String>, usize) {
 fn owner(rel: &str, src: &str, tokens: &[Token<'_>]) -> Vec<String> {
     let mut problems = Vec::new();
     let line = |i: usize| lex::line_of(src, tokens[i].start);
-    // The blocks of `impl … Drawing …` (not `Drop`), where the region may be written.
-    let mut own = Vec::new();
-    let mut drops = Vec::new();
-    let mut headers = Vec::new();
-    for i in (0..tokens.len()).filter(|&i| tokens[i].is_ident("impl")) {
-        let Some(open) = (i..tokens.len()).find(|&j| tokens[j].is_punct('{')) else {
-            continue;
-        };
-        let Some(close) = lex::closing(tokens, open) else {
-            continue;
-        };
-        let header = &tokens[i..open];
-        if !header.iter().any(|t| t.is_ident("Drawing")) {
-            continue;
-        }
-        headers.push((i, open));
-        if header.iter().any(|t| t.is_ident("Drop")) {
-            drops.push((open, close));
-        } else {
-            own.push((open, close));
-        }
-    }
-    // 5. The drop is the fence and nothing else.
+    let impls = impls(tokens);
+    // Whether token `i` is in a method of `Drawing`'s own `impl`, by its self type (R274-R3-1).
+    let own = |i: usize| {
+        innermost(&impls, i).is_some_and(|m| m.drawing.is_some() && m.of_trait.is_none())
+    };
+    let lend: Vec<_> = functions(tokens, src, &[])
+        .into_iter()
+        .filter(|f| f.0 == "lend")
+        .map(|f| f.2)
+        .collect();
+    // `lend`'s parameter list.
+    let lend_params = (1..tokens.len())
+        .find(|&i| tokens[i].is_ident("lend") && tokens[i - 1].is_ident("fn"))
+        .and_then(|i| (i..tokens.len()).find(|&j| tokens[j].is_punct('(')));
+    // 5. The drop is the fence and nothing else, with no attribute (R274-R3-3).
+    let drops: Vec<_> = impls
+        .iter()
+        .filter(|m| m.drawing.is_some() && m.of_trait == Some("Drop"))
+        .collect();
     if drops.len() != 1 {
         problems.push(format!(
             "{rel}: {} `impl Drop for Drawing` where there must be one, whose drop is the fence",
             drops.len()
         ));
     }
-    for &(open, close) in &drops {
-        let body = (open..close)
-            .find(|&j| tokens[j].is_ident("drop"))
-            .and_then(|f| {
-                let b = (f..close).find(|&j| tokens[j].is_punct('{'))?;
-                Some((b, lex::closing(tokens, b)?))
-            });
-        let fences = body.is_some_and(|(b, e)| {
-            e > b + 1
-                && fence_statement(tokens, b, e - 1)
-                && statement_start(tokens, b, e - 1) == b + 1
+    for m in &drops {
+        if m.at > 0 && tokens[m.at - 1].is_punct(']') {
+            problems.push(format!(
+                "{rel}:{}: an attribute on `impl Drop for Drawing`: under a `#[cfg]`, one build would have no drop, and so no fence",
+                line(m.at)
+            ));
+        }
+        let body = m.open + 8;
+        let fences = shape(
+            tokens.get(m.open + 1..=body).unwrap_or_default(),
+            &["fn", "drop", "(", "&", "mut", "self", ")", "{"],
+        ) && lex::closing(tokens, body).is_some_and(|e| {
+            e + 1 == m.close
+                && e > body + 1
+                && fence_statement(tokens, body, e - 1)
+                && statement_start(tokens, body, e - 1) == body + 1
         });
         if !fences {
             problems.push(format!(
-                "{rel}:{}: the drop of `Drawing` must be the fence and nothing else: `crate::cpu::store_fence();`, not under `#[cfg]`, in a macro or after a way out",
-                line(open)
+                "{rel}:{}: the drop of `Drawing` must be the fence and nothing else: `fn drop(&mut self) {{ crate::cpu::store_fence(); }}`, with no attribute, no macro and no way out",
+                line(m.open)
             ));
         }
     }
-    // 6. Only the drawing writes; no region leaves, and none is public.
+    // 6. Only the drawing writes, and the region goes nowhere else (R274-R3-1).
     for i in 1..tokens.len() {
         let t = &tokens[i];
-        let write = t.kind == Kind::Ident
-            && t.text.starts_with("write")
-            && tokens[i - 1].is_punct('.')
-            && tokens.get(i + 1).is_some_and(|n| n.is_punct('('));
-        if write && !own.iter().any(|&(a, b)| a < i && i < b) {
-            problems.push(format!(
-                "{rel}:{}: `{}` outside `Drawing`'s own methods: only a drawing writes the framebuffer, so its drop fences what it wrote",
-                line(i),
-                t.text
-            ));
-        }
-        if t.is_ident("fn") && !own.iter().any(|&(a, b)| a < i && i < b) {
-            let end = (i..tokens.len())
-                .find(|&j| tokens[j].is_punct('{') || tokens[j].is_punct(';'))
-                .unwrap_or(tokens.len());
-            let arrow = (i..end).find(|&j| {
-                tokens[j].is_punct('-') && tokens.get(j + 1).is_some_and(|n| n.is_punct('>'))
-            });
-            if arrow.is_some_and(|a| tokens[a..end].iter().any(|t| t.is_ident("MmioRegion"))) {
+        let called =
+            tokens.get(i + 1).is_some_and(|n| n.is_punct('(')) && !tokens[i - 1].is_ident("fn");
+        // A write, in any call form: only `self.region.write…(` in `Drawing`'s own methods.
+        if t.kind == Kind::Ident && t.text.starts_with("write") && called {
+            let on_region = i >= 4
+                && tokens[i - 1].is_punct('.')
+                && tokens[i - 2].is_ident("region")
+                && tokens[i - 3].is_punct('.')
+                && tokens[i - 4].is_ident("self");
+            if !(on_region && own(i)) {
                 problems.push(format!(
-                    "{rel}:{}: a function here hands out an `MmioRegion`: the framebuffer's region stays inside its owner",
+                    "{rel}:{}: `{}` other than as `self.region.{}(…)` in `Drawing`'s own methods: only a drawing writes the framebuffer, so its drop fences what it wrote",
+                    line(i),
+                    t.text,
+                    t.text
+                ));
+            }
+        }
+        // `MmioRegion`: only in its `use`, the `region` fields and `lend`'s parameter.
+        if t.is_ident("MmioRegion") {
+            let next = tokens.get(i + 1);
+            let imported = in_use(tokens, i) && !next.is_some_and(|n| n.is_ident("as"));
+            let declared = i >= 2
+                && tokens[i - 1].is_punct(':')
+                && tokens[i - 2].is_ident("region")
+                && next.is_some_and(|n| n.is_punct(',') || n.is_punct('}') || n.is_punct(')'));
+            let around = enclosing(tokens, i);
+            let field = declared && around.is_some_and(|o| struct_body(tokens, o));
+            let param = declared && around.is_some() && around == lend_params;
+            if !(imported || field || param) {
+                problems.push(format!(
+                    "{rel}:{}: names `MmioRegion` outside its `use`, the `region` fields and `lend`'s parameter: in a return, an argument, an `impl`, a callback or a value, it would hand the framebuffer's region out unfenced",
                     line(i)
+                ));
+            }
+        }
+        if t.is_ident("region") && tokens[i - 1].is_punct('.') {
+            // The region field: read, lent, or written (the write rule above).
+            let on_self = i >= 2 && tokens[i - 2].is_ident("self");
+            let method = tokens.get(i + 1).is_some_and(|n| n.is_punct('.'))
+                && tokens.get(i + 2).is_some_and(|m| {
+                    m.kind == Kind::Ident
+                        && (m.text.starts_with("read")
+                            || m.text.starts_with("write")
+                            || m.text == "len")
+                })
+                && tokens.get(i + 3).is_some_and(|n| n.is_punct('('));
+            let lent = i >= 4
+                && tokens[i - 3].is_punct('(')
+                && tokens[i - 4].is_ident("lend")
+                && tokens.get(i + 1).is_some_and(|n| n.is_punct(','));
+            if !(on_self && (method || lent)) {
+                problems.push(format!(
+                    "{rel}:{}: the framebuffer's region used other than to be read, lent (`lend(self.region, …)`) or written in `Drawing`'s own methods: a copy of it could write unfenced",
+                    line(i)
+                ));
+            }
+        } else if t.is_ident("region") {
+            // A `region` of its own: declared (`region:`), a closure's parameter (`|region|`), or
+            // a field of a literal (`Drawing { region, … }`).
+            let next = tokens.get(i + 1);
+            let declared = next.is_some_and(|n| n.is_punct(':'))
+                && !tokens.get(i + 2).is_some_and(|n| n.is_punct(':'));
+            let closure = tokens[i - 1].is_punct('|') && next.is_some_and(|n| n.is_punct('|'));
+            let shorthand = (tokens[i - 1].is_punct('{') || tokens[i - 1].is_punct(','))
+                && next.is_some_and(|n| n.is_punct('}') || n.is_punct(','))
+                && enclosing(tokens, i).is_some_and(|o| {
+                    tokens[o].is_punct('{')
+                        && o > 0
+                        && tokens[o - 1].kind == Kind::Ident
+                        && tokens[o - 1]
+                            .text
+                            .starts_with(|c: char| c.is_ascii_uppercase())
+                });
+            if !(declared || closure || shorthand) {
+                problems.push(format!(
+                    "{rel}:{}: `region` used other than as a field, a parameter or a field of a literal: the framebuffer's region goes only into its owner's fields and a drawing",
+                    line(i)
+                ));
+            }
+        }
+        // The regions `vm.rs` makes go straight into a field.
+        if (t.is_ident("display_region") || t.is_ident("framebuffer_region")) && called {
+            let mut from = i;
+            while from >= 3
+                && tokens[from - 1].is_punct(':')
+                && tokens[from - 2].is_punct(':')
+                && tokens[from - 3].kind == Kind::Ident
+            {
+                from -= 3;
+            }
+            let field =
+                from >= 2 && tokens[from - 1].is_punct(':') && tokens[from - 2].is_ident("region");
+            let after = lex::closing(tokens, i + 1).map_or(tokens.len(), |c| c + 1);
+            let into = (field
+                && tokens
+                    .get(after)
+                    .is_some_and(|n| n.is_punct(',') || n.is_punct('}')))
+                || shape(
+                    tokens.get(after..after + 6).unwrap_or_default(),
+                    &[".", "map", "(", "|", "region", "|"],
+                );
+            if !into {
+                problems.push(format!(
+                    "{rel}:{}: the region `{}` makes goes other than straight into its owner's `region` field",
+                    line(i),
+                    t.text
                 ));
             }
         }
@@ -629,26 +730,25 @@ fn owner(rel: &str, src: &str, tokens: &[Token<'_>]) -> Vec<String> {
             }
         }
     }
-    problems.extend(only_lend_owns(rel, src, tokens, &own, &headers));
+    problems.extend(only_lend_owns(rel, src, tokens, &impls, &lend));
     problems
 }
 
 /// The rest of 6: only `lend` owns a drawing, so no code can forget one or keep its drop from
-/// running, by any name or through any generic function: none has one to give.
+/// running, by any name or through any generic function: none has one to give (R274-R3-2).
 fn only_lend_owns(
     rel: &str,
     src: &str,
     tokens: &[Token<'_>],
-    own: &[(usize, usize)],
-    headers: &[(usize, usize)],
+    impls: &[Impl<'_>],
+    lend: &[(usize, usize)],
 ) -> Vec<String> {
     let mut problems = Vec::new();
     let line = |i: usize| lex::line_of(src, tokens[i].start);
-    let within = |ranges: &[(usize, usize)], i: usize| ranges.iter().any(|&(a, b)| a < i && i < b);
-    let lend: Vec<_> = functions(tokens, src, &[])
+    let within = |i: usize| lend.iter().any(|&(a, b)| a < i && i < b);
+    let bodies: Vec<usize> = functions(tokens, src, &[])
         .into_iter()
-        .filter(|f| f.0 == "lend")
-        .map(|f| f.2)
+        .map(|f| f.2.0)
         .collect();
     if lend.len() != 1 {
         problems.push(format!(
@@ -656,63 +756,91 @@ fn only_lend_owns(
             lend.len()
         ));
     }
+    // `lend` makes the drawing and lends it by `&mut`, and does nothing else with it.
+    for &(open, close) in lend {
+        let body: Vec<_> = (open + 1..close)
+            .filter(|&j| !(tokens[j].is_punct(',') && tokens[j + 1].is_punct('}')))
+            .map(|j| tokens[j])
+            .collect();
+        let made = [
+            "let",
+            "mut",
+            "drawing",
+            "=",
+            "Drawing",
+            "{",
+            "region",
+            ",",
+            "held",
+            ":",
+            "PhantomData",
+            "}",
+            ";",
+            "draw",
+            "(",
+            "&",
+            "mut",
+            "drawing",
+            ")",
+        ];
+        if !shape(&body, &made) {
+            problems.push(format!(
+                "{rel}:{}: `lend`'s body must be `let mut drawing = Drawing {{ region, held: PhantomData }}; draw(&mut drawing)`: it owns the drawing, lends it by `&mut`, and drops it",
+                line(open)
+            ));
+        }
+    }
     for i in 1..tokens.len() {
         let t = &tokens[i];
-        if t.is_ident("Drawing") {
-            let made = within(&lend, i)
-                && tokens.get(i + 1).is_some_and(|n| n.is_punct(':'))
-                && tokens.get(i + 3).is_some_and(|n| n.is_ident("over"));
-            let allowed = tokens[i - 1].is_ident("mut")
-                || tokens[i - 1].is_ident("struct")
-                || within(headers, i)
-                || made;
-            if !allowed {
+        let self_type = impls.iter().any(|m| m.drawing == Some(i));
+        if t.is_ident("Drawing") && !self_type && !tokens[i - 1].is_ident("struct") {
+            let literal = tokens.get(i + 1).is_some_and(|n| n.is_punct('{'));
+            if literal && !within(i) {
+                problems.push(format!(
+                    "{rel}:{}: a `Drawing {{ … }}` literal outside `lend`: only `lend` makes a drawing, and lends it by `&mut`",
+                    line(i)
+                ));
+            } else if !literal && !by_ref(tokens, i) {
                 problems.push(format!(
                     "{rel}:{}: a `Drawing` by value outside `lend`: only `lend` owns a drawing, and lends it by `&mut`, so nothing can forget it or keep its drop from running",
                     line(i)
                 ));
             }
         }
-        if t.is_ident("over") && tokens[i - 1].is_punct(':') && !within(&lend, i) {
+        // `Self {` that does not open a function's body: `-> Self {` and `-> &mut Self {` do.
+        if t.is_ident("Self")
+            && tokens.get(i + 1).is_some_and(|n| n.is_punct('{'))
+            && !bodies.contains(&(i + 1))
+        {
             problems.push(format!(
-                "{rel}:{}: `over` called outside `lend`: only `lend` makes a drawing",
+                "{rel}:{}: a `Self {{ … }}` literal: in the owner a drawing is made only in `lend`, as `Drawing {{ … }}`, and every other value by its type's name",
                 line(i)
             ));
         }
-        if t.is_ident("fn") && within(own, i) {
+        if t.is_ident("fn") && innermost(impls, i).is_some_and(|m| m.drawing.is_some()) {
             let name = tokens.get(i + 1).map_or("", |n| n.text);
-            let mut public = false;
-            let mut j = i;
-            while j > 0 {
-                j -= 1;
-                let q = &tokens[j];
-                if q.is_ident("pub") {
-                    public = true;
-                } else if !(q.is_ident("const")
-                    || q.is_ident("crate")
-                    || q.is_ident("super")
-                    || q.is_ident("in")
-                    || q.is_punct('(')
-                    || q.is_punct(')'))
-                {
-                    break;
-                }
-            }
             let end = (i..tokens.len())
                 .find(|&j| tokens[j].is_punct('{') || tokens[j].is_punct(';'))
                 .unwrap_or(tokens.len());
-            let returns_one = tokens[i..end]
-                .windows(2)
-                .any(|w| w[0].is_punct('-') && w[1].is_punct('>'))
-                && tokens[i..end]
-                    .iter()
-                    .any(|q| q.is_ident("Self") || q.is_ident("Drawing"));
-            if name == "over" && public {
+            let params = (i..end).find(|&j| tokens[j].is_punct('('));
+            let params_end = params.and_then(|p| lex::closing(tokens, p)).unwrap_or(end);
+            let takes = params.is_some_and(|p| {
+                let first = if tokens[p + 1].is_ident("mut") {
+                    p + 2
+                } else {
+                    p + 1
+                };
+                tokens[first].is_ident("self")
+                    || (p + 1..params_end).any(|j| tokens[j].is_ident("Self") && !by_ref(tokens, j))
+            });
+            let returns = (params_end..end).any(|j| tokens[j].is_ident("Self"));
+            if takes {
                 problems.push(format!(
-                    "{rel}:{}: `over` is public: only `lend` makes a drawing",
+                    "{rel}:{}: `{name}` takes a drawing by value: only `lend` owns one",
                     line(i)
                 ));
-            } else if name != "over" && returns_one {
+            }
+            if returns {
                 problems.push(format!(
                     "{rel}:{}: `{name}` returns a drawing: only `lend` owns one",
                     line(i)
@@ -721,6 +849,185 @@ fn only_lend_owns(
         }
     }
     problems
+}
+
+/// An `impl` item (not an `impl Trait` type): where its keyword is, where its block opens and
+/// closes, the trait it implements (the last name of the trait's path), and, if its self type is
+/// `Drawing`, where that `Drawing` is. A self type is `Drawing` only as a path that ends in it,
+/// with or without its lifetime: not `&Drawing`, nor `Drawing` in a trait's arguments or a `where`
+/// (R274-R3-1).
+struct Impl<'a> {
+    at: usize,
+    open: usize,
+    close: usize,
+    of_trait: Option<&'a str>,
+    drawing: Option<usize>,
+}
+
+/// The `impl` items of `tokens`.
+fn impls<'a>(tokens: &[Token<'a>]) -> Vec<Impl<'a>> {
+    let mut out = Vec::new();
+    for at in (0..tokens.len()).filter(|&i| tokens[i].is_ident("impl")) {
+        // An item's `impl` begins an item; an `impl Trait` type follows a `:`, `(`, `,` or `->`.
+        let item = at == 0
+            || ["}", ";", "{", "]"].iter().any(|m| is(&tokens[at - 1], m))
+            || tokens[at - 1].is_ident("unsafe");
+        if !item {
+            continue;
+        }
+        let mut from = at + 1;
+        if tokens.get(from).is_some_and(|t| t.is_punct('<')) {
+            from = past_angles(tokens, from);
+        }
+        // Its block: the first `{` outside every bracket.
+        let mut depth = 0i32;
+        let mut open = None;
+        for (k, t) in tokens.iter().enumerate().skip(from) {
+            if depth == 0 && t.is_punct('{') {
+                open = Some(k);
+                break;
+            }
+            depth += lex::bracket(t).unwrap_or(0);
+            if depth < 0 {
+                break;
+            }
+        }
+        let Some(open) = open else {
+            continue;
+        };
+        let Some(close) = lex::closing(tokens, open) else {
+            continue;
+        };
+        // Its header up to any `where`, split at a `for` that is not `for<'a>`, outside `<…>`.
+        let mut angle = 0i32;
+        let mut end = open;
+        let mut split = None;
+        for k in from..open {
+            let t = &tokens[k];
+            if t.is_punct('<') {
+                angle += 1;
+            } else if t.is_punct('>') && !tokens[k - 1].is_punct('-') {
+                angle -= 1;
+            } else if angle == 0 && t.is_ident("where") {
+                end = k;
+                break;
+            } else if angle == 0
+                && t.is_ident("for")
+                && split.is_none()
+                && !tokens.get(k + 1).is_some_and(|n| n.is_punct('<'))
+            {
+                split = Some(k);
+            }
+        }
+        let (of_trait, self_from) = match split {
+            Some(f) => (head(&tokens[from..f]).last().map(|t| t.text), f + 1),
+            None => (None, from),
+        };
+        let path = head(&tokens[self_from..end.max(self_from)]);
+        let drawing = (path.last().is_some_and(|t| t.is_ident("Drawing"))
+            && path
+                .iter()
+                .all(|t| t.kind == Kind::Ident || t.is_punct(':')))
+        .then(|| self_from + path.len() - 1);
+        out.push(Impl {
+            at,
+            open,
+            close,
+            of_trait,
+            drawing,
+        });
+    }
+    out
+}
+
+/// The `impl` item that token `i` lies innermost in, if any.
+fn innermost<'b, 'a>(impls: &'b [Impl<'a>], i: usize) -> Option<&'b Impl<'a>> {
+    impls
+        .iter()
+        .filter(|m| m.open < i && i < m.close)
+        .max_by_key(|m| m.open)
+}
+
+/// The tokens of a type or a trait up to its first `<`: its path.
+fn head<'b, 'a>(tokens: &'b [Token<'a>]) -> &'b [Token<'a>] {
+    let end = tokens
+        .iter()
+        .position(|t| t.is_punct('<'))
+        .unwrap_or(tokens.len());
+    &tokens[..end]
+}
+
+/// The index after the `>` that closes the `<` at `open` (the `>` of a `->` is not one).
+fn past_angles(tokens: &[Token<'_>], open: usize) -> usize {
+    let mut angle = 0i32;
+    for k in open..tokens.len() {
+        if tokens[k].is_punct('<') {
+            angle += 1;
+        } else if tokens[k].is_punct('>') && !(k > 0 && tokens[k - 1].is_punct('-')) {
+            angle -= 1;
+            if angle == 0 {
+                return k + 1;
+            }
+        }
+    }
+    tokens.len()
+}
+
+/// The bracket open around token `i`, the nearest.
+fn enclosing(tokens: &[Token<'_>], i: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for j in (0..i).rev() {
+        match lex::bracket(&tokens[j]) {
+            Some(-1) => depth += 1,
+            Some(_) if depth == 0 => return Some(j),
+            Some(_) => depth -= 1,
+            None => {}
+        }
+    }
+    None
+}
+
+/// Whether the `{` at `open` opens a `struct`'s fields.
+fn struct_body(tokens: &[Token<'_>], open: usize) -> bool {
+    tokens[open].is_punct('{')
+        && tokens[..open]
+            .iter()
+            .rev()
+            .find(|t| {
+                t.is_ident("struct")
+                    || t.is_ident("fn")
+                    || t.is_ident("impl")
+                    || t.is_ident("enum")
+                    || ["{", "}", ";", "="].iter().any(|m| is(t, m))
+            })
+            .is_some_and(|t| t.is_ident("struct"))
+}
+
+/// Whether the type at token `i` is behind a reference: `&`, `&mut`, `&'a` or `&'a mut` before it.
+fn by_ref(tokens: &[Token<'_>], i: usize) -> bool {
+    let mut j = i;
+    if j > 0 && tokens[j - 1].is_ident("mut") {
+        j -= 1;
+    }
+    if j > 1 && tokens[j - 1].kind == Kind::Ident && tokens[j - 2].is_punct('\'') {
+        j -= 2;
+    }
+    j > 0 && tokens[j - 1].is_punct('&')
+}
+
+/// Whether token `t` is `word`: an identifier if `word` starts with a letter or `_`, else one
+/// punctuation character.
+fn is(t: &Token<'_>, word: &str) -> bool {
+    if word.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+        t.is_ident(word)
+    } else {
+        t.kind == Kind::Punct && t.text == word
+    }
+}
+
+/// Whether `tokens` are exactly `words`, by [`is`].
+fn shape(tokens: &[Token<'_>], words: &[&str]) -> bool {
+    tokens.len() == words.len() && tokens.iter().zip(words).all(|(t, w)| is(t, w))
 }
 
 /// The guarded name that `t` is, if it is one: an identifier (raw or not) in [`GUARDED`].
@@ -802,18 +1109,17 @@ fn public(tokens: &[Token<'_>], i: usize) -> bool {
             .is_some_and(|j| j > 0 && tokens[j - 1].is_ident("pub"))
 }
 
-/// What `src` pulls in by `#[path = "…"]` or `include!`: the path as written, or the environment
+/// What `src` pulls in by `#[path = "…"]` (also inside `#[cfg_attr(…)]`) or `include!`: the path as written, or the environment
 /// variable an `include!` reads its directory from, and where (in bytes). An `include!` that names
 /// neither has an empty target, which nothing allows.
 fn reaches(src: &str) -> Vec<(String, usize)> {
     let tokens = lex::tokens(src);
     let mut out = Vec::new();
     for (i, t) in tokens.iter().enumerate() {
+        // `#[path = "…"]`, or `path = "…"` inside `#[cfg_attr(…)]` (R274-R3-4).
         let path_attr = t.is_ident("path")
-            && i >= 2
-            && tokens[i - 1].is_punct('[')
-            && tokens[i - 2].is_punct('#')
-            && tokens.get(i + 1).is_some_and(|n| n.is_punct('='));
+            && tokens.get(i + 1).is_some_and(|n| n.is_punct('='))
+            && in_attribute(&tokens, i);
         if path_attr
             && let Some(lit) = tokens
                 .get(i + 2)
@@ -847,6 +1153,24 @@ fn reaches(src: &str) -> Vec<(String, usize)> {
         out.push((target, t.start));
     }
     out
+}
+
+/// Whether token `i` lies in an attribute, `#[…]` or `#![…]`, at any depth of its parentheses.
+fn in_attribute(tokens: &[Token<'_>], i: usize) -> bool {
+    let mut at = i;
+    while let Some(open) = enclosing(tokens, at) {
+        if tokens[open].is_punct('(') {
+            at = open;
+            continue;
+        }
+        return tokens[open].is_punct('[')
+            && open >= 1
+            && (tokens[open - 1].is_punct('#')
+                || (tokens[open - 1].is_punct('!')
+                    && open >= 2
+                    && tokens[open - 2].is_punct('#')));
+    }
+    false
 }
 
 /// Whether [`OUTSIDE`] allows `rel` to pull in `target`.
@@ -942,39 +1266,32 @@ fn statement_start(tokens: &[Token<'_>], open: usize, at: usize) -> usize {
 }
 
 /// Whether the statement that ends at the `;` at `semi`, in the block opened at `open`, is a fence
-/// of its own: a path (`crate::cpu::`) and `store_fence();`, at the block's top level, with nothing
-/// before it, no `#[cfg]` and no macro.
+/// of its own: the frame's `store_fence();` by its path (`cpu::`, `crate::cpu::` or
+/// `origin_frame::cpu::`, rule 11), at the block's top level, with nothing before it, no `#[cfg]`
+/// and no macro (R274-R3-3).
 fn fence_statement(tokens: &[Token<'_>], open: usize, semi: usize) -> bool {
-    if !tokens[semi].is_punct(';') || semi < open + 4 {
+    if !tokens[semi].is_punct(';') || semi < open + 7 {
         return false;
     }
-    let start = statement_start(tokens, open, semi);
-    let call = &tokens[semi - 3..semi];
-    let named = call[0].is_ident("store_fence") && call[1].is_punct('(') && call[2].is_punct(')');
-    let path = tokens[start..semi - 3].chunks(3).all(
-        |c| matches!(c, [n, a, b] if n.kind == Kind::Ident && a.is_punct(':') && b.is_punct(':')),
-    );
-    named && start <= semi - 3 && (semi - 3 - start).is_multiple_of(3) && path
+    let statement = &tokens[statement_start(tokens, open, semi)..semi];
+    let call = [":", ":", "store_fence", "(", ")"];
+    [
+        &["cpu"][..],
+        &["crate", ":", ":", "cpu"],
+        &["origin_frame", ":", ":", "cpu"],
+    ]
+    .iter()
+    .any(|path| {
+        let form: Vec<&str> = path.iter().chain(&call).copied().collect();
+        shape(statement, &form)
+    })
 }
 
 /// Whether the halt called at `at` has a fence of its own before it, at the top level of the block
 /// it is in: [`fence_statement`].
 fn fenced_before(tokens: &[Token<'_>], at: usize) -> bool {
     // The block the halt is in: the nearest bracket open around it, which must be a brace.
-    let mut depth = 0i32;
-    let mut open = None;
-    for j in (0..at).rev() {
-        match lex::bracket(&tokens[j]) {
-            Some(-1) => depth += 1,
-            Some(_) if depth == 0 => {
-                open = Some(j);
-                break;
-            }
-            Some(_) => depth -= 1,
-            None => {}
-        }
-    }
-    let Some(open) = open.filter(|&o| tokens[o].is_punct('{')) else {
+    let Some(open) = enclosing(tokens, at).filter(|&o| tokens[o].is_punct('{')) else {
         return false;
     };
     let start = statement_start(tokens, open, at);
@@ -985,6 +1302,97 @@ fn fenced_before(tokens: &[Token<'_>], at: usize) -> bool {
     })
 }
 
+/// The frame's `cpu.rs`, which defines the one fence, and its root, which declares `cpu`.
+const CPU: &str = "framekernel/frame/src/cpu.rs";
+const FRAME_ROOT: &str = "framekernel/frame/src/lib.rs";
+
+/// Rule 11, in each file read: every fence is the frame's own (R274-R3-3). `store_fence` is only
+/// called, after `cpu::`, but where `cpu.rs` defines it once, as SFENCE; no module but the frame's
+/// is `cpu`, nothing is renamed `cpu`, and no `use` brings a `cpu` from outside the frame. So no
+/// function of that name, import or rename can stand in for the fence, in a drop, a halt or an end.
+fn the_frames_fence(rel: &str, src: &str, tokens: &[Token<'_>]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let line = |i: usize| lex::line_of(src, tokens[i].start);
+    let named =
+        |t: &Token<'_>, w: &str| matches!(t.kind, Kind::Ident | Kind::RawIdent) && t.text == w;
+    let mut defined = 0;
+    for i in 0..tokens.len() {
+        let t = &tokens[i];
+        if named(t, "store_fence") {
+            let call = i >= 3
+                && tokens[i - 1].is_punct(':')
+                && tokens[i - 2].is_punct(':')
+                && named(&tokens[i - 3], "cpu")
+                && tokens.get(i + 1).is_some_and(|n| n.is_punct('('));
+            let own = rel == CPU && i > 0 && tokens[i - 1].is_ident("fn") && sfence(tokens, i);
+            defined += usize::from(own);
+            if !(call || own) {
+                problems.push(format!(
+                    "{rel}:{}: `store_fence` other than the frame's own, called as `cpu::store_fence()`: a function, an import or a rename of that name could fence nothing",
+                    line(i)
+                ));
+            }
+        }
+        if named(t, "cpu")
+            && i > 0
+            && ((tokens[i - 1].is_ident("mod") && rel != FRAME_ROOT)
+                || tokens[i - 1].is_ident("as"))
+        {
+            problems.push(format!(
+                "{rel}:{}: a `cpu` other than the frame's module: `cpu::store_fence()` would call another",
+                line(i)
+            ));
+        }
+        if t.is_ident("use") && !tokens.get(i + 1).is_some_and(|n| n.is_punct('<')) {
+            let used = statement(tokens, i);
+            let first = used.iter().skip(1).find(|q| q.kind != Kind::Punct);
+            let frames = first.is_some_and(|q| {
+                ["crate", "self", "super", "origin_frame"]
+                    .iter()
+                    .any(|w| q.is_ident(w))
+            });
+            if !frames && used.iter().any(|q| named(q, "cpu")) {
+                problems.push(format!(
+                    "{rel}:{}: a `use` brings a `cpu` from outside the frame: `cpu::store_fence()` would call another",
+                    line(i)
+                ));
+            }
+        }
+    }
+    if defined > 1 {
+        problems.push(format!(
+            "{rel}: {defined} `fn store_fence` where there must be one: under a `#[cfg]`, one build could have another"
+        ));
+    }
+    problems
+}
+
+/// Whether the `fn store_fence` whose name is at `name` is the fence: no attribute on it, and its
+/// body only `unsafe { asm!("sfence", …) };`.
+fn sfence(tokens: &[Token<'_>], name: usize) -> bool {
+    let mut j = name - 1;
+    if j > 0 && tokens[j - 1].is_ident("pub") {
+        j -= 1;
+    }
+    let bare = j == 0 || !tokens[j - 1].is_punct(']');
+    let Some(open) = (name..tokens.len()).find(|&k| tokens[k].is_punct('{')) else {
+        return false;
+    };
+    let asm = shape(
+        tokens.get(open + 1..open + 6).unwrap_or_default(),
+        &["unsafe", "{", "asm", "!", "("],
+    )
+    .then(|| tokens.get(open + 6))
+    .flatten()
+    .is_some_and(|t| matches!(t.kind, Kind::Str { .. }) && t.text == "sfence");
+    let block = lex::closing(tokens, open + 2);
+    bare && asm
+        && block.is_some_and(|b| {
+            tokens.get(b + 1).is_some_and(|t| t.is_punct(';'))
+                && lex::closing(tokens, open) == Some(b + 2)
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -993,12 +1401,25 @@ mod tests {
         (rel.to_string(), src.to_string())
     }
 
-    const OWNER_TEXT: &str = "pub struct FramebufferMemory {\n    region: MmioRegion,\n}\nimpl FramebufferMemory {\n    pub fn of(fb: &Framebuffer) -> Option<Self> {\n        crate::vm::framebuffer_region(fb).map(|region| Self { region })\n    }\n    pub fn drawing_while<'h, H: ?Sized, R>(&self, held: &'h mut H, draw: impl FnOnce(&mut Drawing<'h>) -> R) -> R {\n        lend(self.region, held, draw)\n    }\n}\nfn lend<'h, H: ?Sized, R>(region: MmioRegion, held: &'h mut H, draw: impl FnOnce(&mut Drawing<'h>) -> R) -> R {\n    let mut drawing = Drawing::over(region, held);\n    draw(&mut drawing)\n}\npub struct Drawing<'a> {\n    region: MmioRegion,\n    held: PhantomData<&'a mut ()>,\n}\nimpl<'a> Drawing<'a> {\n    const fn over<H: ?Sized>(region: MmioRegion, _held: &'a mut H) -> Self {\n        Self { region, held: PhantomData }\n    }\n    pub fn write32(&mut self, offset: usize, value: u32) {\n        self.region.write32(offset, value);\n    }\n}\nimpl Drop for Drawing<'_> {\n    fn drop(&mut self) {\n        crate::cpu::store_fence();\n    }\n}\n";
+    const OWNER_TEXT: &str = "use crate::mmio::MmioRegion;\npub struct DisplayMemory {\n    region: MmioRegion,\n}\npub fn take(found: Lendable) -> DisplayMemory {\n    DisplayMemory {\n        region: crate::vm::display_region(&found),\n    }\n}\nimpl DisplayMemory {\n    pub fn drawing_while<'h, H: ?Sized, R>(&self, held: &'h mut H, draw: impl FnOnce(&mut Drawing<'h>) -> R) -> R {\n        lend(self.region, held, draw)\n    }\n    pub fn read(&self, word: usize) -> u32 {\n        self.region.read32(word * 4)\n    }\n}\npub struct FramebufferMemory {\n    region: MmioRegion,\n}\nimpl FramebufferMemory {\n    pub fn of(fb: &Framebuffer) -> Option<Self> {\n        crate::vm::framebuffer_region(fb).map(|region| FramebufferMemory { region })\n    }\n    pub fn drawing_while<'h, H: ?Sized, R>(&self, held: &'h mut H, draw: impl FnOnce(&mut Drawing<'h>) -> R) -> R {\n        lend(self.region, held, draw)\n    }\n}\nfn lend<'h, H: ?Sized, R>(region: MmioRegion, _held: &'h mut H, draw: impl FnOnce(&mut Drawing<'h>) -> R) -> R {\n    let mut drawing = Drawing { region, held: PhantomData };\n    draw(&mut drawing)\n}\npub struct Drawing<'a> {\n    region: MmioRegion,\n    held: PhantomData<&'a mut ()>,\n}\nimpl Drawing<'_> {\n    pub fn write32(&mut self, offset: usize, value: u32) {\n        self.region.write32(offset, value);\n    }\n    pub fn clear(&mut self, first: usize, count: usize) {\n        for word in (first..self.region.len() / 4).take(count) {\n            self.region.write32(word * 4, 0);\n        }\n    }\n}\nimpl Drop for Drawing<'_> {\n    fn drop(&mut self) {\n        crate::cpu::store_fence();\n    }\n}\n";
 
     /// A tree that passes: the owner, the files that draw, and every listed halt fenced.
     fn tree() -> Vec<(String, String)> {
         let mut out = vec![
             file(OWNER, OWNER_TEXT),
+            file(
+                CPU,
+                "pub fn store_fence() {\n    unsafe { asm!(\"sfence\", options(nostack)) };\n}\n",
+            ),
+            file(FRAME_ROOT, "pub mod cpu;\npub mod display;\n"),
+            file(
+                "framekernel/src/lib.rs",
+                "pub(crate) use origin_frame::{cpu, vm};\n",
+            ),
+            file(
+                "framekernel/frame/src/stop.rs",
+                "use crate::cpu::{self, CpuIndex};\n",
+            ),
             file(
                 "framekernel/frame/src/vm.rs",
                 "pub(crate) fn framebuffer_region(fb: &Framebuffer) -> Option<MmioRegion> {\n    None\n}\n",
@@ -1043,6 +1464,17 @@ mod tests {
         assert!(out[at].1.contains(old), "{old}");
         out[at].1 = out[at].1.replace(old, new);
         out
+    }
+
+    /// One of the problems `sources` has contains `with`: for a shape that more than one check
+    /// refuses, each test names the message of the check it is about, so it fails if that check is
+    /// taken out.
+    fn refused(sources: &[(String, String)], with: &str) {
+        let (problems, _) = check(sources);
+        assert!(
+            problems.iter().any(|p| p.contains(with)),
+            "{with}: {problems:?}"
+        );
     }
 
     fn fails(sources: &[(String, String)], with: &str) {
@@ -1170,9 +1602,17 @@ mod tests {
             "include!(\"../../elsewhere/shade.rs\");\n",
             "include!(concat!(env!(\"OTHER\"), \"/shade.rs\"));\n",
             "include!(shade!());\n",
+            "#[cfg_attr(all(), path = \"../../elsewhere/shade.rs\")]\nmod shade;\n",
+            "#[cfg_attr(test, allow(unused), cfg_attr(all(), path = \"../../elsewhere/shade.rs\"))]\nmod shade;\n",
         ] {
             fails(&with("framekernel/src/console.rs", text), "not in OUTSIDE");
         }
+        // `path =` outside an attribute is not one.
+        let assigned = with(
+            "framekernel/src/console.rs",
+            "fn shade(mut path: &str) {\n    path = \"../../elsewhere/shade.rs\";\n}\n",
+        );
+        assert_eq!(check(&assigned).0, Vec::<String>::new());
         let listed = with(
             "framekernel/src/program.rs",
             "include!(concat!(env!(\"ORIGIN_CARRIED_PROGRAMS\"), \"/first_frame.rs\"));\n",
@@ -1190,8 +1630,9 @@ mod tests {
         }
     }
 
-    /// C274-1's shape on the host: the drop without its fence; and R274-R2-4's fence that runs only
-    /// in some builds (`#[cfg]`, `debug_assert!`) or only sometimes.
+    /// C274-1's shape on the host: the drop without its fence; R274-R2-4's fence that runs only
+    /// in some builds (`#[cfg]`, `debug_assert!`) or only sometimes; and R274-R3-3's attribute on
+    /// the drop's `impl` or on the drop, and a fence that is not the frame's.
     #[test]
     fn a_drop_that_is_not_the_fence_fails() {
         let fence = "        crate::cpu::store_fence();\n";
@@ -1201,35 +1642,122 @@ mod tests {
             "        debug_assert!({\n            crate::cpu::store_fence();\n            true\n        });\n",
             "        if busy() {\n            crate::cpu::store_fence();\n        }\n",
             "        if busy() {\n            return;\n        }\n        crate::cpu::store_fence();\n",
+            "        crate::cpu::store_fence();\n        note();\n",
         ] {
             fails(&replaced(OWNER, fence, new), "the drop of `Drawing`");
         }
+        let drop = "impl Drop for Drawing<'_> {\n    fn drop(&mut self) {\n        crate::cpu::store_fence();\n    }\n}\n";
+        fails(&replaced(OWNER, drop, ""), "0 `impl Drop for Drawing`");
+        // R274-R3-3: one build with no drop at all.
         fails(
-            &replaced(
-                OWNER,
-                "impl Drop for Drawing<'_> {\n    fn drop(&mut self) {\n        crate::cpu::store_fence();\n    }\n}\n",
-                "",
-            ),
-            "0 `impl Drop for Drawing`",
+            &replaced(OWNER, drop, &format!("#[cfg(debug_assertions)]\n{drop}")),
+            "an attribute on `impl Drop for Drawing`",
+        );
+        let head = "impl Drop for Drawing<'_> {\n    fn drop";
+        for new in [
+            "impl Drop for Drawing<'_> {\n    #![cfg(debug_assertions)]\n    fn drop",
+            "impl Drop for Drawing<'_> {\n    #[inline(never)]\n    fn drop",
+        ] {
+            fails(&replaced(OWNER, head, new), "the drop of `Drawing`");
+        }
+        // R274-R3-3: a fence by another path, a function of the fence's name that fences nothing.
+        let local = replaced(OWNER, fence, "        store_fence();\n");
+        refused(&local, "the drop of `Drawing`");
+        refused(&local, "`store_fence` other than the frame's own");
+        refused(
+            &replaced(OWNER, fence, "        crate::shade::store_fence();\n"),
+            "the drop of `Drawing`",
         );
     }
 
-    /// R274-R2-3's raw sink write: in the owner, only the drawing writes, and no region leaves it.
+    /// R274-R2-3's raw sink write, and R274-R3-1's: a write in any call form, an `impl` that is
+    /// `Drawing`'s only by a mention in its header, and `MmioRegion` or the region handed out by a
+    /// return, an argument, a `From` or `Into`, a callback, a copy or a rename.
     #[test]
     fn a_write_or_a_region_outside_the_drawing_fails() {
         let at = "impl FramebufferMemory {\n";
+        let write = "`write32` other than as `self.region.write32(…)`";
+        let named = "names `MmioRegion` outside";
+        let used = "the framebuffer's region used other than";
+        fails(
+            &replaced(
+                OWNER,
+                at,
+                &format!(
+                    "{at}    pub fn poke(&self) {{\n        self.region.write32(0, 0);\n    }}\n"
+                ),
+            ),
+            write,
+        );
         for (add, with_) in [
             (
                 "    pub fn write32(&self, offset: usize, value: u32) {\n        self.region.write32(offset, value);\n    }\n",
-                "outside `Drawing`'s own methods",
+                write,
+            ),
+            (
+                "    pub fn poke(&self) {\n        MmioRegion::write32(&self.region, 0, 0);\n    }\n",
+                write,
             ),
             (
                 "    pub fn region(&self) -> MmioRegion {\n        self.region\n    }\n",
-                "hands out an `MmioRegion`",
+                named,
+            ),
+            ("    pub fn put(&self, r: MmioRegion) {}\n", named),
+            (
+                "    pub fn with<R>(&self, f: impl FnOnce(MmioRegion) -> R) -> R {\n        f(self.region)\n    }\n",
+                named,
+            ),
+            (
+                "    pub fn with<R>(&self, f: impl FnOnce(MmioRegion) -> R) -> R {\n        f(self.region)\n    }\n",
+                used,
+            ),
+            (
+                "    pub fn copy(&self) {\n        let r = self.region;\n    }\n",
+                used,
             ),
         ] {
-            fails(&replaced(OWNER, at, &format!("{at}{add}")), with_);
+            refused(&replaced(OWNER, at, &format!("{at}{add}")), with_);
         }
+        for (add, with_) in [
+            (
+                "impl FramebufferMemory where for<'d> Drawing<'d>: Sized {\n    pub fn poke(&self) {\n        self.region.write32(0, 0);\n    }\n}\n",
+                write,
+            ),
+            (
+                "impl From<FramebufferMemory> for MmioRegion {\n    fn from(m: FramebufferMemory) -> Self {\n        m.region\n    }\n}\n",
+                named,
+            ),
+            (
+                "impl Into<MmioRegion> for FramebufferMemory {\n    fn into(self) -> MmioRegion {\n        self.region\n    }\n}\n",
+                named,
+            ),
+            ("use crate::mmio::MmioRegion as Pixels;\n", named),
+            ("type Pixels = MmioRegion;\n", named),
+            (
+                "fn shade(found: Lendable) {\n    crate::vm::display_region(&found).write32(0, 0);\n}\n",
+                "the region `display_region` makes",
+            ),
+        ] {
+            refused(&with(OWNER, add), with_);
+        }
+        // `Drawing`'s own method, writing other than through `self.region`.
+        refused(
+            &replaced(
+                OWNER,
+                "        self.region.write32(offset, value);\n",
+                "        MmioRegion::write32(&self.region, offset, value);\n",
+            ),
+            write,
+        );
+        // A region of its own, passed on.
+        fails(
+            &replaced(
+                OWNER,
+                ".map(|region| FramebufferMemory { region })",
+                ".map(|region| FramebufferMemory { region: spare(region) })",
+            ),
+            "`region` used other than",
+        );
         fails(
             &replaced(
                 OWNER,
@@ -1264,6 +1792,23 @@ mod tests {
                 "halts with no fence before it",
             );
         }
+        // R274-R3-3: a fence by another path, which another `store_fence` could answer.
+        refused(
+            &replaced(
+                "framekernel/src/kernel.rs",
+                fence,
+                "    crate::shade::store_fence();\n    crate::cpu::halt()\n",
+            ),
+            "halts with no fence before it",
+        );
+        refused(
+            &replaced(
+                "framekernel/src/console.rs",
+                "    say();\n    crate::cpu::store_fence();\n}\n",
+                "    say();\n    store_fence();\n}\n",
+            ),
+            "does not end with a fence",
+        );
         fails(
             &replaced(
                 "framekernel/src/console.rs",
@@ -1316,7 +1861,8 @@ mod tests {
 
     /// Only `lend` owns a drawing (the Founder session's third condition): a generic function that
     /// forgets what it is given, outside the files, has no drawing to forget unless the owner hands
-    /// one out by value, and the gate refuses every way the owner could.
+    /// one out by value, and the gate refuses every way the owner could, R274-R3-2's literals and
+    /// by-value `self` and `Self` among them.
     #[test]
     fn a_drawing_owned_outside_lend_fails() {
         let generic = "pub fn gone<T>(t: T) {\n    core::mem::forget(t);\n}\n";
@@ -1324,35 +1870,80 @@ mod tests {
             check(&with("framekernel/src/util.rs", generic)).0,
             Vec::<String>::new()
         );
-        let handed = r"    pub fn drawing_while<'h, H: ?Sized, R>(&self, held: &'h mut H, draw: impl FnOnce(&mut Drawing<'h>) -> R) -> R {\n        lend(self.region, held, draw)\n    }\n}\nfn lend";
+        let handed = "    pub fn drawing_while<'h, H: ?Sized, R>(&self, held: &'h mut H, draw: impl FnOnce(&mut Drawing<'h>) -> R) -> R {\n        lend(self.region, held, draw)\n    }\n}\nfn lend";
         for (new, with) in [
             (
-                "    pub fn drawing_while<'a, H: ?Sized>(&self, held: &'a mut H) -> Drawing<'a> {\n        Drawing::over(self.region, held)\n    }\n}\nfn lend",
-                "outside `lend`",
+                "    pub fn drawing_while<'a, H: ?Sized>(&self, held: &'a mut H) -> Drawing<'a> {\n        Drawing { region: self.region, held: PhantomData }\n    }\n}\nfn lend",
+                "a `Drawing { … }` literal outside `lend`",
             ),
             (
-                "    pub fn kept<'h>(&self, held: &'h mut u8) -> Option<Drawing<'h>> {\n        None\n    }\n}\nfn lend",
+                "    pub fn drawing_while<'a, H: ?Sized>(&self, held: &'a mut H) -> Drawing<'a> {\n        Drawing { region: self.region, held: PhantomData }\n    }\n}\nfn lend",
                 "a `Drawing` by value outside `lend`",
             ),
         ] {
-            let mut sources = replaced(OWNER, &handed.replace(r"\n", "\n"), new);
+            let mut sources = replaced(OWNER, handed, new);
             sources.push(file("framekernel/src/util.rs", generic));
-            let (problems, _) = check(&sources);
-            assert!(!problems.is_empty(), "{new}");
-            assert!(problems.iter().all(|p| p.contains("lend")), "{problems:?}");
-            assert!(problems.iter().any(|p| p.contains(with)), "{problems:?}");
+            refused(&sources, with);
         }
         fails(
-            &replaced(OWNER, "    const fn over", "    pub const fn over"),
-            "`over` is public",
+            &replaced(
+                OWNER,
+                handed,
+                "    pub fn kept<'h>(&self, held: &'h mut u8) -> Option<Drawing<'h>> {\n        None\n    }\n}\nfn lend",
+            ),
+            "a `Drawing` by value outside `lend`",
+        );
+        // R274-R3-2: a `Self { … }` literal anywhere in the owner.
+        fails(
+            &replaced(OWNER, "FramebufferMemory { region })", "Self { region })"),
+            "a `Self { … }` literal",
+        );
+        // R274-R3-2: a method of `Drawing` that takes `self` or `Self` by value, or returns `Self`.
+        let at = "    pub fn write32(&mut self";
+        refused(
+            &replaced(
+                OWNER,
+                at,
+                &format!(
+                    "    pub fn each(&mut self, f: impl FnOnce(Self)) {{\n        f(Self {{ region: self.region, held: PhantomData }})\n    }}\n{at}"
+                ),
+            ),
+            "`each` takes a drawing by value",
+        );
+        for (add, with_) in [
+            (
+                "    pub fn done(self) {}\n",
+                "`done` takes a drawing by value",
+            ),
+            (
+                "    pub fn done(mut self) {}\n",
+                "`done` takes a drawing by value",
+            ),
+            (
+                "    pub fn swap(&mut self, other: Self) {}\n",
+                "`swap` takes a drawing by value",
+            ),
+            (
+                "    pub fn again(&mut self) -> &mut Self {\n        self\n    }\n",
+                "`again` returns a drawing",
+            ),
+        ] {
+            fails(&replaced(OWNER, at, &format!("{add}{at}")), with_);
+        }
+        refused(
+            &with(
+                OWNER,
+                "impl From<Drawing<'_>> for u8 {\n    fn from(_: Drawing<'_>) -> u8 {\n        0\n    }\n}\n",
+            ),
+            "a `Drawing` by value outside `lend`",
         );
         fails(
             &replaced(
                 OWNER,
-                "    pub fn write32",
-                "    pub fn again(&mut self) -> Self {\n        Self { region: self.region, held: PhantomData }\n    }\n    pub fn write32",
+                "    draw(&mut drawing)\n",
+                "    draw(&mut drawing);\n    crate::util::gone(drawing)\n",
             ),
-            "`again` returns a drawing",
+            "`lend`'s body must be",
         );
         fails(
             &with(
@@ -1361,7 +1952,67 @@ mod tests {
             ),
             "a `Drawing` by value outside `lend`",
         );
-        fails(&with(OWNER, "fn lend() {}\n"), "2 `fn lend`");
+        refused(&with(OWNER, "fn lend() {}\n"), "2 `fn lend`");
+    }
+
+    /// R274-R3-3, rule 11: every fence is the frame's own. A function of the fence's name
+    /// elsewhere, an import or a rename of one, another module `cpu`, or a `cpu` from outside the
+    /// frame fails, though the drop, the halts and the ends would read as fenced.
+    #[test]
+    fn a_fence_other_than_the_frames_fails() {
+        let own = "`store_fence` other than the frame's own";
+        let module = "a `cpu` other than the frame's module";
+        // The drop calls `cpu::store_fence()`, and a module of the owner's answers it.
+        let shadowed = {
+            let mut out = replaced(
+                OWNER,
+                "        crate::cpu::store_fence();\n",
+                "        cpu::store_fence();\n",
+            );
+            out[0]
+                .1
+                .push_str("mod cpu {\n    pub fn store_fence() {}\n}\n");
+            out
+        };
+        refused(&shadowed, module);
+        refused(&shadowed, own);
+        for (rel, add, with_) in [
+            ("framekernel/src/console.rs", "fn store_fence() {}\n", own),
+            (
+                "framekernel/src/console.rs",
+                "use crate::tlb::flush as store_fence;\n",
+                own,
+            ),
+            ("framekernel/src/console.rs", "make!(store_fence);\n", own),
+            ("framekernel/src/console.rs", "fn r#store_fence() {}\n", own),
+            (
+                "framekernel/src/console.rs",
+                "use crate::tlb as cpu;\n",
+                module,
+            ),
+            ("framekernel/frame/src/stop.rs", "mod r#cpu {}\n", module),
+            (
+                "framekernel/src/console.rs",
+                "use origin_rendering::cpu;\n",
+                "brings a `cpu` from outside the frame",
+            ),
+            (
+                CPU,
+                "#[cfg(debug_assertions)]\npub fn store_fence() {\n    unsafe { asm!(\"sfence\", options(nostack)) };\n}\n",
+                own,
+            ),
+            (CPU, "fn store_fence() {}\n", own),
+        ] {
+            fails(&with(rel, add), with_);
+        }
+        fails(
+            &with(
+                CPU,
+                "pub fn store_fence() {\n    unsafe { asm!(\"sfence\", options(nostack)) };\n}\n",
+            ),
+            "2 `fn store_fence`",
+        );
+        fails(&replaced(CPU, "\"sfence\"", "\"nop\""), own);
     }
 
     /// No copy of a drawing (the coordinating session's ruling on the lent guard): nothing gives

@@ -35,9 +35,9 @@ use crate::once::SetOnce;
 use crate::reserved::Lending;
 
 /// Physical ranges of device registers that have been handed out, at most one owner each. A
-/// claim outside `map_mmio` is the framework's own (the IOMMU's registers, ECAM): no driver
-/// can get at them through `map_mmio`, because a mapping that overlaps an earlier claim is
-/// refused.
+/// claim outside `map_mmio` is the framework's own (the IOMMU's registers, ECAM, and the
+/// framebuffer's pages, which [`install`] claims first): no driver can get at them through
+/// `map_mmio`, because a mapping that overlaps an earlier claim is refused.
 struct Claims {
     ranges: [(u64, u64); 64],
     count: usize,
@@ -147,7 +147,8 @@ pub fn kernel_half_unchanged() -> bool {
 }
 
 /// Keeps the live address space, and the firmware's memory map that [`map_mmio`] holds every
-/// mapping against (`init_paging` calls this right after loading CR3).
+/// mapping against, and claims the framebuffer's pages (`framebuffer_pages`) before anything else
+/// can (`init_paging` calls this right after loading CR3).
 ///
 /// # Safety
 ///
@@ -167,15 +168,34 @@ pub unsafe fn install(
     }
     // As above: set once, before anything can split a page.
     let _ = DIRECT_MAP_AT_BOOT.set(direct_map_sizes(&space, &tables));
+    let mut claims = Claims::new();
+    if let Some((first, end)) = framebuffer_pages() {
+        // The first claim of an empty table: it cannot be full.
+        let _ = claims.add(first, end);
+    }
     crate::cpu::without_interrupts(|| {
         *KERNEL_SPACE.lock() = Some(KernelSpace {
             space,
             tables,
             memory_map,
-            claims: Claims::new(),
+            claims,
             start_up: None,
         });
     })
+}
+
+/// The physical pages of the firmware's framebuffer, `[first, end)`: those `layout::map_framebuffer`
+/// maps, write-combining, for the console and the display's loan. [`install`] claims them before
+/// [`map_mmio`] can map anything, so [`map_mmio`] refuses a range over them, whatever names it (an
+/// SPCR's UART address, or a BAR that lies): a second mapping of those pages would be uncached,
+/// and written outside any drawing, which fences (ADR-0021 Amendment 1; TASKS item 274,
+/// R274-R3-5). The kernel's own mappings of them do not go through [`map_mmio`]
+/// ([`framebuffer_region`], [`display_region`], and the holder's loan), so they are not refused.
+/// `None` if the boot data names no framebuffer the kernel could map.
+fn framebuffer_pages() -> Option<(u64, u64)> {
+    let boot = crate::early::boot_data()?;
+    let mapping = origin_paging::layout::framebuffer_mapping(&boot.info().framebuffer)?;
+    Some((mapping.phys, mapping.phys.checked_add(mapping.bytes)?))
 }
 
 /// Physical address of the live PML4.
@@ -504,7 +524,8 @@ impl From<MapError> for MmioError {
 /// mapping there would corrupt memory, and an [`MmioRegion`] must only ever be device memory.
 /// So is a range that overlaps one already handed out: registers have one owner, so the
 /// IOMMU's and ECAM's registers, claimed at boot before any driver binds, cannot be reached by a
-/// driver asking for them (a device's BAR is the driver's input and can lie). On any failure no
+/// driver asking for them (a device's BAR is the driver's input and can lie); nor can the
+/// framebuffer's pages, which `install` claims before anything. On any failure no
 /// leaf remains and the window does not advance, so the next mapping starts clean.
 pub fn map_mmio(phys: PhysAddr, len: u64) -> Result<MmioRegion, MmioError> {
     if len == 0 || len > isize::MAX as u64 {

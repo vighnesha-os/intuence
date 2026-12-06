@@ -152,7 +152,7 @@ impl FramebufferMemory {
     /// The framebuffer `fb` describes, through the kernel's mapping of it, or `None` if `fb` does
     /// not describe that mapping or names RAM (`vm::framebuffer_region`).
     pub fn of(fb: &origin_boot_info::Framebuffer, regions: &[MemoryRegion]) -> Option<Self> {
-        crate::vm::framebuffer_region(fb, regions).map(|region| Self { region })
+        crate::vm::framebuffer_region(fb, regions).map(|region| FramebufferMemory { region })
     }
 
     /// Runs `draw` with the console's writes to it, and fences them when `draw` returns. `held` is
@@ -168,17 +168,22 @@ impl FramebufferMemory {
 }
 
 /// Makes the drawing over `region`, lends it to `draw`, and drops it, which fences, when `draw`
-/// returns. The drawing is owned here alone: `draw` has it only by `&mut`, and no function of this
-/// file gives one out by value, so no code elsewhere can forget it, put it in a `ManuallyDrop`,
-/// leak it in a box, or hand it to a generic function that does (the Founder session's third
-/// condition of 2026-12-06). With no `Default` and no other constructor, a `&mut` to it cannot be
-/// emptied either: `mem::replace` and `mem::take` need a drawing to put in its place.
+/// returns. The drawing lives for `'h`, the borrow of what its writer holds, so it ends before
+/// the writer lets go of that. It is owned here alone, and made only here: `draw` has it only by
+/// `&mut`, and no function of this file gives one out by value, so no code elsewhere can forget
+/// it, put it in a `ManuallyDrop`, leak it in a box, or hand it to a generic function that does
+/// (the Founder session's third condition of 2026-12-06). With no `Default` and no other
+/// constructor, a `&mut` to it cannot be emptied either: `mem::replace` and `mem::take` need a
+/// drawing to put in its place.
 fn lend<'h, H: ?Sized, R>(
     region: MmioRegion,
-    held: &'h mut H,
+    _held: &'h mut H,
     draw: impl FnOnce(&mut Drawing<'h>) -> R,
 ) -> R {
-    let mut drawing = Drawing::over(region, held);
+    let mut drawing = Drawing {
+        region,
+        held: PhantomData,
+    };
     draw(&mut drawing)
 }
 
@@ -197,15 +202,7 @@ pub struct Drawing<'a> {
     held: PhantomData<&'a mut ()>,
 }
 
-impl<'a> Drawing<'a> {
-    /// Writes through `region` while `_held` is borrowed.
-    const fn over<H: ?Sized>(region: MmioRegion, _held: &'a mut H) -> Self {
-        Self {
-            region,
-            held: PhantomData,
-        }
-    }
-
+impl Drawing<'_> {
     /// Writes the 32-bit word at byte `offset` (nothing past the end, or misaligned).
     pub fn write32(&mut self, offset: usize, value: u32) {
         self.region.write32(offset, value);
