@@ -14307,6 +14307,15 @@ Six host tests. What it cannot see: a register number made by arithmetic or read
 
 **What was run before the gates,** on the development Mac (rustc 1.100.0), inside `cargo xtask exclusive` and under a time limit: `cargo fmt --check`; Clippy on `origin-frame`, the kernel and xtask, no warnings; xtask's `icr` tests, 6 of 6; the gate, passed; `origin-frame`'s host tests, 473 passed and 1 ignored.
 
+**The gates,** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), each step inside `cargo xtask exclusive` and under a time limit that stops its process group:
+- **At `36980950`** (the records' first form), in one turn of the lock from 19:58 to 20:49 UTC, the tree clean:
+  - the 29 quick gates: all passed but the cost gate, which refused CL70, whose "What the cost buys" named ADR-0008's note and no decision; xtask's host tests, 877 passed and 1 failed, the cost gate's own test of the checkout, for the same reason;
+  - `cargo xtask icr-gate`: passed, 222 files;
+  - `cargo xtask build`; the kernel's host tests, 729 passed and 1 ignored, and its doc tests, 3; `origin-frame`'s host tests, 473 passed and 1 ignored;
+  - `boot-matrix`, from 19:59 to 20:49: passed, every boot with every IPI path in it (start-ups, shootdowns, kicks, balancing, the stop's NMIs, the late processors' NMIs and machine checks). Its verdicts: 46 boots "degraded: 84 of 85 proofs passed; failed: speculation controls", the failure of every boot under QEMU's software processor, and the scenarios' own expected failures beside it. The 65-processor boot forgave scheduler fairness by name, as ADR-0013 allows on an oversubscribed machine (65 guest processors on 10 host threads).
+- **At `cea7d7df`** (CL70 names ADR-0008 C7 and §24), from 20:49 to 20:50 UTC: the 29 quick gates, all passed; `icr-gate`, passed; xtask's host tests, 878 passed and 2 ignored. No boot again: the change is in the ledger alone.
+- **`package-test`** was not run: no boot marker and nothing `check_kernel_log` reads changed.
+
 **Performance cost (ADR-0018 V3):** unmeasured, owed (cost ledger row CL70). Each IPI gains an MFENCE and an LFENCE, which wait for this processor's earlier stores; a path that sends no IPI runs nothing more. CI's shootdown and kick trends at the batch head will measure it; QEMU's software processor's figures do not count.
 
 **Limits.**
