@@ -13,6 +13,8 @@
 //! the type: nothing here says what hardware does.
 #![forbid(unsafe_code)]
 
+use core::fmt;
+
 use crate::cpuident::Maker;
 
 /// A memory type, as the MTRRs and the PAT encode it (SDM §14.12.2, Table 14-10).
@@ -67,6 +69,100 @@ impl MemType {
             Self::Wb => "write-back",
             Self::UcMinus => "uncached (UC-)",
         }
+    }
+
+    /// Its encoding in a PAT entry or an MTRR (SDM §14.12.2, Table 14-10).
+    #[must_use]
+    pub const fn code(self) -> u64 {
+        match self {
+            Self::Uc => 0,
+            Self::Wc => 1,
+            Self::Wt => 4,
+            Self::Wp => 5,
+            Self::Wb => 6,
+            Self::UcMinus => 7,
+        }
+    }
+}
+
+/// The PAT entries the kernel's page tables select, each with the type it must hold
+/// (`origin_paging::Cache`; ADR-0021 Amendment 1, the PAT rule): entry 0 write-back, entry 1
+/// write-combining and entry 3 uncached. Entries 0 and 3 are the architectural reset values
+/// (SDM §14.12.4, Table 14-12), which the kernel keeps; entry 1 is the kernel's.
+pub const KERNEL_ENTRIES: [(u32, MemType); 3] =
+    [(0, MemType::Wb), (1, MemType::Wc), (3, MemType::Uc)];
+
+/// The byte PAT entry `entry` (0 to 7) of `pat` holds (SDM §14.12.2: entry `n` is bits `8n` to
+/// `8n + 7`, its type in the low three and the rest reserved).
+#[must_use]
+pub const fn pat_code(pat: u64, entry: u32) -> u64 {
+    (pat >> (8 * (entry & 7))) & 0xFF
+}
+
+/// Whether `pat` holds each of [`KERNEL_ENTRIES`]' types, byte for byte. `cpu::check_pat` and
+/// an AP's start-up hold every processor to it.
+#[must_use]
+pub const fn holds_the_kernel_types(pat: u64) -> bool {
+    let mut i = 0;
+    while i < KERNEL_ENTRIES.len() {
+        let (entry, needs) = KERNEL_ENTRIES[i];
+        if pat_code(pat, entry) != needs.code() {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The words of an AP's refusal for its PAT, on the serial port (`smp`'s start-up report; TASKS
+/// item 274, R274-R2-6): `read` is the PAT the AP read after its trampoline's write, `kernels`
+/// the kernel's PAT, the word its trampoline is given. If the AP read the kernel's word and that
+/// word lacks one of [`KERNEL_ENTRIES`]' types, the fault is the word's, so the words name each
+/// entry that lacks its type and the type it holds. Otherwise they give both values (the Founder
+/// session's ruling of 2026-12-06 on C274-2's line).
+#[derive(Clone, Copy, Debug)]
+pub struct PatRefusal {
+    /// The PAT the AP read after its trampoline's write.
+    pub read: u64,
+    /// The kernel's PAT.
+    pub kernels: u64,
+}
+
+impl fmt::Display for PatRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { read, kernels } = *self;
+        if read != kernels || holds_the_kernel_types(kernels) {
+            return write!(
+                f,
+                "its PAT is {read:#018x} after its trampoline wrote the kernel's, {kernels:#018x}"
+            );
+        }
+        write!(
+            f,
+            "its PAT is {read:#018x}, which its trampoline wrote as the kernel's, and the kernel's \
+             PAT itself lacks a type the kernel's tables select:"
+        )?;
+        let mut separator = " ";
+        for (entry, needs) in KERNEL_ENTRIES {
+            let code = pat_code(read, entry);
+            if code != needs.code() {
+                match MemType::from_pat(code) {
+                    Some(held) => write!(
+                        f,
+                        "{separator}entry {entry} is {} ({code:02x}h), not {}",
+                        held.name(),
+                        needs.name()
+                    )?,
+                    None => write!(
+                        f,
+                        "{separator}entry {entry} holds the reserved encoding {code:02x}h, not {}",
+                        needs.name()
+                    )?,
+                }
+                separator = ", ";
+            }
+        }
+        Ok(())
     }
 }
 
@@ -258,6 +354,73 @@ impl Mtrrs {
 mod tests {
     use super::MemType::{Uc, UcMinus, Wb, Wc, Wp, Wt};
     use super::*;
+
+    /// Each type's encoding is the one `from_pat` reads back, and the kernel's types are checked
+    /// byte for byte, as `cpu::check_pat` checked them before they moved here: entry 0 06h,
+    /// entry 1 01h and entry 3 00h, the other entries free.
+    #[test]
+    fn the_kernel_types_byte_for_byte() {
+        for t in [Uc, UcMinus, Wb, Wc, Wp, Wt] {
+            assert_eq!(MemType::from_pat(t.code()), Some(t));
+        }
+        let by_hand = |pat: u64| {
+            pat & 0xFF == 0x06 && (pat >> 8) & 0xFF == 0x01 && (pat >> 24) & 0xFF == 0x00
+        };
+        for pat in [
+            0x0007_0406_0007_0106_u64, // QEMU's firmware PAT, entry 1 write-combining
+            0x0007_0406_0007_0406,     // the power-up PAT: entry 1 write-through
+            0x0007_0406_0007_0006,     // entry 1 uncached
+            0x0007_0406_0107_0106,     // entry 3 write-combining
+            0x0007_0406_0007_0107,     // entry 0 UC-
+            0x0007_0406_0807_0106,     // entry 3 with a reserved bit
+            0xFFFF_FFFF_00FF_0106,     // the other entries anything
+            0,
+        ] {
+            assert_eq!(holds_the_kernel_types(pat), by_hand(pat), "{pat:#x}");
+        }
+        assert_eq!(pat_code(0x0807_0605_0403_0201, 7), 0x08);
+    }
+
+    /// An AP refused for its PAT: when it read the kernel's own word and that word lacks a type,
+    /// the line names each such entry and what it holds (C274-2's form); when it read another
+    /// value, the line gives both (C274-5's form).
+    #[test]
+    fn a_pat_refusal_names_the_word_or_both_values() {
+        let words = |read, kernels| alloc::format!("{}", PatRefusal { read, kernels });
+        // C274-2: the kernel's word is the power-up PAT, entry 1 write-through.
+        assert_eq!(
+            words(0x0007_0406_0007_0406, 0x0007_0406_0007_0406),
+            "its PAT is 0x0007040600070406, which its trampoline wrote as the kernel's, and the \
+             kernel's PAT itself lacks a type the kernel's tables select: entry 1 is write-through \
+             (04h), not write-combining"
+        );
+        // C274-5: the AP read entry 1 uncached; the kernel's word is right.
+        assert_eq!(
+            words(0x0007_0406_0007_0006, 0x0007_0406_0007_0106),
+            "its PAT is 0x0007040600070006 after its trampoline wrote the kernel's, \
+             0x0007040600070106"
+        );
+        // Two entries wrong, one of them with a reserved encoding, each named in order.
+        assert_eq!(
+            words(0x0007_0406_0207_0105, 0x0007_0406_0207_0105),
+            "its PAT is 0x0007040602070105, which its trampoline wrote as the kernel's, and the \
+             kernel's PAT itself lacks a type the kernel's tables select: entry 0 is \
+             write-protected (05h), not write-back, entry 3 holds the reserved encoding 02h, not \
+             uncached"
+        );
+        // Values that differ keep both, even when the kernel's word lacks a type too.
+        assert_eq!(
+            words(0x0007_0406_0007_0106, 0x0007_0406_0007_0406),
+            "its PAT is 0x0007040600070106 after its trampoline wrote the kernel's, \
+             0x0007040600070406"
+        );
+        // The same value with the kernel's types: no reason in the word, so both values.
+        assert_eq!(
+            words(0x0007_0406_0007_0106, 0x0007_0406_0007_0106),
+            "its PAT is 0x0007040600070106 after its trampoline wrote the kernel's, \
+             0x0007040600070106"
+        );
+    }
 
     /// SDM 325384-093 Vol. 3A §14.5.2.2, Table 14-7: one case per row, (MTRR, PAT) to effective,
     /// the PAT types in the table's order.

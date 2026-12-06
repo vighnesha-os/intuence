@@ -2585,10 +2585,11 @@ pub fn check_pat(me: ThisCpu<'_>) -> u64 {
     pat
 }
 
-/// Whether `pat` has entry 0 write-back, entry 1 write-combining and entry 3 uncached.
+/// Whether `pat` has entry 0 write-back, entry 1 write-combining and entry 3 uncached
+/// (`memtype::KERNEL_ENTRIES`, where an AP's refusal line reads them too).
 #[must_use]
 pub const fn pat_holds_the_kernel_types(pat: u64) -> bool {
-    pat & 0xFF == 0x06 && (pat >> 8) & 0xFF == PAT_WC && (pat >> 24) & 0xFF == 0x00
+    crate::memtype::holds_the_kernel_types(pat)
 }
 
 /// PAT entry 1's memory type, for `paging::Cache::WriteCombining`: write-combining, 01h (SDM

@@ -597,10 +597,15 @@ pub fn start(
             }
             Err(NotStarted::PatNotKernels(pat)) => {
                 online.pat_refused += 1;
+                // Names the kernel's word when it is the word that lacks a type, so an AP that
+                // read what it was given does not look refused for nothing (C274-2).
+                let refusal = crate::memtype::PatRefusal {
+                    read: pat,
+                    kernels: cpu::kernel_pat(),
+                };
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: CPU {index} (APIC ID {apic_id}): its PAT is {pat:#018x} after its trampoline wrote the kernel's, {:#018x}; sent INIT: AP start-up failed",
-                    cpu::kernel_pat()
+                    "origin-kernel: CPU {index} (APIC ID {apic_id}): {refusal}; sent INIT: AP start-up failed",
                 );
             }
             Err(NotStarted::NoFpuRoom(needs)) => {
