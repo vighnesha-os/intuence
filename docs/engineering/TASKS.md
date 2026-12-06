@@ -14201,7 +14201,11 @@ Built by lane A on `claude/b19-lane-a-t276` on 2026-12-06, from `land/batch-19` 
 - **Host tests:** `origin-frame`'s descriptors, the two new ones among them (the held GDT is the kernel's, marked accessed; the held IDT has two gates, type 0Eh, DPL 0, present, selector 08h, IST 0 and their offsets, and nothing else); xtask's late-boot tests, 10 of 10, four of them new (the records read out of the monitor's answer, with the line editor's echo; each machine check adds vector 18 to its processor alone; a record missing, or an answer short or out of order, is refused; the echo's escape sequences dropped).
 - **The working tree that became `a06ea49f`,** 17:45 to 17:48 UTC: the late boot passed in 66 s, with the line above and "it took NMI (vector 2) and stayed halted" for CPUs 1, 2, 3 and 7, and its verdict "degraded: 83 of 85 proofs passed; failed: application processors (fewer processors), speculation controls", the two that fail in every late boot; `boot-test` passed, 19 of 19.
 - **At `d6f245d6`,** 18:09 to 18:11 UTC, in a fresh export: the late boot passed in its control round, machine checks and all.
-- **The gates** ran at the commit that adds this entry; their results are in the commit after it.
+- **The gates, at `47adeb48`** (this entry's first form), in one turn of the lock from 18:17 to 19:07 UTC, the tree clean:
+  - the 29 quick gates, the fence gate among them: all passed;
+  - `cargo xtask build`; the kernel's host tests, 729 passed and 1 ignored, and its doc tests, 3; `origin-frame`'s host tests, 470 passed and 1 ignored;
+  - `boot-matrix`, from 18:18 to 19:07: passed, its late boot among the rest in 40 s, with the NMI's line and the machine checks' line above.
+- **`package-test`** was not run: `boot_scenario_markers` is unchanged, and the late boot's markers are its own.
 
 **The controls** (ADR-0013's table), each in a fresh export through `cargo xtask boot-late-ap`; C276-1 and C276-2 at `a06ea49f`, 17:51 to 17:53 UTC, and all four at `d6f245d6`, 18:09 to 18:15 UTC, after the export without a plant passed. Each plant compiled and passed Clippy in both forms of the kernel.
 - **C276-1,** no LIDT in the trampoline: the log stops after the line of TASKS item 250, and QEMU ended by itself (status 0, the machine resetting under `-no-reboot`).
