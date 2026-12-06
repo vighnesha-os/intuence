@@ -14283,7 +14283,7 @@ Built by lane A on `claude/b20-lane-a-t281` on 2026-12-06, from `land/batch-19` 
 **What was wrong.** Every IPI the kernel sends is a WRMSR to the x2APIC's interrupt command register (ICR, MSR 830H). In x2APIC mode that WRMSR is not serializing, on either maker's processors, and may complete before the stores in front of it are globally visible, so an IPI could reach its destination before what it announces. The kernel wrote the ICR with a bare WRMSR from four places in `timer.rs`, after at most a `fence(SeqCst)`, which on the kernel's target is a locked OR on the stack, an instruction neither manual names for this. The shootdown's `asked` mark is stored after its fence, right before its IPI. Found by TASKS item 276's first review.
 
 **Step 1: the manuals,** read in memory on 2026-12-06, cited by section and paraphrased in the research ledger `docs/research/2026-12-06-x2apic-icr-ordering.md`:
-- **Intel SDM 325384-093 Vol. 3A §13.12.3:** a WRMSR to an APIC register in x2APIC mode may complete before earlier stores are globally visible; software puts a serializing instruction, or MFENCE then LFENCE, before it. The xAPIC's memory-mapped interface is uncached and serializing.
+- **Intel SDM 325384-093 Vol. 3A §13.12.3:** a WRMSR to an APIC register in x2APIC mode may complete before earlier stores are globally visible; software puts a serializing instruction, or MFENCE then LFENCE, before it. A note in the same section (p. 13-42) says that reads and writes of the xAPIC's memory-mapped interface, which software maps uncached, serialize.
 - **AMD APM Vol. 2 r3.46 §16.11.2, and §7.6.4's note:** the same relaxation; software puts a serializing instruction, such as MFENCE, before the WRMSR.
 - **So both allow it,** and the task builds the fence. The kernel has no xAPIC path: it sends IPIs only in x2APIC mode.
 
@@ -14298,12 +14298,14 @@ Built by lane A on `claude/b20-lane-a-t281` on 2026-12-06, from `land/batch-19` 
 1. `X2APIC_ICR` is defined once, in `timer.rs`, as 830H;
 2. `X2Apic::send_ipi` holds one `asm!` block, whose templates are `"mfence"`, `"lfence"`, `"wrmsr"` and nothing more, with ECX the ICR's constant and neither `nomem` nor `readonly`;
 3. the constant is named nowhere else;
-4. no other integer literal in the kernel's crates is 830H, in any base or with any suffix.
-Six host tests. What it cannot see: a register number made by arithmetic or read from memory.
+4. no other integer literal in the kernel's crates is 830H, in any base or with any suffix;
+5. no string argument of an `asm!`, `global_asm!` or `naked_asm!` holds a number whose value is 830H, read as the assembler reads it (`0x830`, `$0x830`, `830h`, `2096`, binary or octal either way). Added after the review (its finding 1, below).
+Eight host tests (six before the review). What it cannot see: a register number made by arithmetic, in Rust or in assembly text, or read from memory.
 
 **The controls** (ADR-0013's table), at `f84feb21` in a scratch copy, 19:54 to 19:55 UTC; each plant compiled and passed Clippy, and the copy without a plant passed the gate (222 files) and xtask's six `icr` tests:
 - **C281-1,** `send_ipi`'s LFENCE removed: the gate failed at `timer.rs:191`, "it is ["mfence", "wrmsr"]".
 - **C281-2,** `park`'s INIT written by a bare `cpu::wrmsr(0x830, …)`: the gate failed at `smp.rs:1419`, "`0x830` is the ICR's MSR number (830H): only `X2Apic::send_ipi` may write the ICR".
+- **C281-3** (after the review): a `global_asm!` of its own at the end of `timer.rs`, never called, that runs `movl $0x830, %ecx` and WRMSR. At `6720adbd`, 22:08 to 22:09 UTC, in a fresh export, after the export without a plant passed the gate and its eight host tests: the gate failed at `timer.rs:378`, "the assembly `movl $0x830, %ecx` holds 830H, the ICR's MSR number". The plant compiled and passed Clippy on the frame, the kernel and xtask.
 
 **What was run before the gates,** on the development Mac (rustc 1.100.0), inside `cargo xtask exclusive` and under a time limit: `cargo fmt --check`; Clippy on `origin-frame`, the kernel and xtask, no warnings; xtask's `icr` tests, 6 of 6; the gate, passed; `origin-frame`'s host tests, 473 passed and 1 ignored.
 
@@ -14319,18 +14321,30 @@ Six host tests. What it cannot see: a register number made by arithmetic or read
 **Performance cost (ADR-0018 V3):** unmeasured, owed (cost ledger row CL70). Each IPI gains an MFENCE and an LFENCE, which wait for this processor's earlier stores; a path that sends no IPI runs nothing more. CI's shootdown and kick trends at the batch head will measure it; QEMU's software processor's figures do not count.
 
 **Limits.**
-- **No run can show the reordering** the fences prevent: QEMU's software processor completes stores in order, and under KVM the write may go to the hypervisor's APIC virtualization, which these manuals do not describe. No physical machine has run it.
+- **No run can show the reordering** the fences prevent: no reordering is expected under QEMU's software processor, and none was observed; under KVM the write may be handled by the hypervisor, and what KVM does with it is not in these manuals, though both describe the hardware's APIC virtualization (SDM Vol. 3C, chapter 32; APM Vol. 2 r3.46 §15.29, AVIC, and §15.29.10, x2AVIC). No physical machine has run it.
 - **The gate reads source,** not the built kernel; the disassembly above was read once, by hand.
 - **AMD's manual names MFENCE as an example of a serializing instruction** for this; the sequence's MFENCE is taken to satisfy it, as the manual's own example.
+- **The VT-d driver's `flush`** (`iommu.rs`) orders its CLFLUSHes before later stores with `fence(SeqCst)`, a locked read-modify-write in the kernel. That holds on Intel's processors, where VT-d is, and on AMD's that have CLFLUSHOPT, as every AMD processor in scope does (the review's finding 2, below). If VT-d is ever claimed on another maker's processor, or code like it is used outside the VT-d driver, it needs an explicit MFENCE first.
+
+**Review 1.** One AI reviewer of the coordinating session's, independent of the author, read the branch at `d62aedfd` against `0b53ad25` on 2026-12-06 and found nothing blocking (`t281-review-1.md` in the coordinating session's notes, with its rulings). **No person has reviewed it.** Its findings, and the answers, at `6720adbd`:
+1. **The gate could not see 830H inside assembly text** (`movl $0x830, %ecx` then WRMSR in any `asm!` or `global_asm!`). It reads those strings now (point 5 above), with two host tests and control C281-3.
+2. **Three comments named an MFENCE that is a locked OR in the kernel:** `iommu.rs`'s `flush`, `origin-sync`'s `balance.rs` and `tlb.rs`'s fence before the answer. Corrected. For `iommu.rs` both manuals' CLFLUSH entries were read on the day, in memory (SDM 325383-093 Vol. 2A; APM Vol. 3, 24594 r3.39; the research ledger's I3 and A2, with their hashes). AMD's orders CLFLUSH with locked operations only on processors with CLFLUSHOPT, so lane A stopped and asked; the coordinating session ruled a comment only, which names that condition and the case outside the scope (the limit above).
+3. **`NmiSender::send` made an `X2Apic` by hand,** whose documented promise (`enable` has run) is more than `NmiSender::here` checks (the mode bit). The smaller fix: a private `unsafe fn in_x2apic_mode`, whose contract is the mode alone and the handle used only to send IPIs, called with a SAFETY comment.
+4. **The gate's documentation promised "nothing else of its own"** in `send_ipi`, which it did not check. It now says what it checks: no `wrmsr` outside the block.
+5. **Records:**
+   - the manuals do describe APIC virtualization, and what is unknown is KVM's own handling;
+   - "QEMU's software processor completes stores in order" is replaced by "no reordering is expected there, and none was observed";
+   - CL70's comparison is an expectation, not a measurement;
+   - the xAPIC's memory-mapped interface stays "serializing", because that is §13.12.3's own word, in its note on p. 13-42, read again on the day. The gate's documentation, ADR-0008's note and this entry now cite that note.
 
 | Field | |
 |---|---|
 | Task ID | TASKS item 281 |
 | Objective | No IPI is sent before the sender's earlier stores are globally visible, on Intel's and AMD's processors, and a gate keeps it so |
-| Source ownership | `framekernel/frame/src/timer.rs` (`X2Apic::send_ipi` and its callers), a comment in `framekernel/frame/src/smp.rs`; `developer-tools/xtask/src/icr.rs` and its place in `main.rs` |
+| Source ownership | `framekernel/frame/src/timer.rs` (`X2Apic::send_ipi` and its callers), a comment in `framekernel/frame/src/smp.rs`; after the review, comments in `framekernel/frame/src/iommu.rs`, `framekernel/frame/src/tlb.rs` and `framekernel/frame/sync/src/balance.rs`; `developer-tools/xtask/src/icr.rs` and its place in `main.rs` |
 | Architecture contract | ADR-0008's note of 2026-12-06 and C7; `t281-contract.md` with additions A to C; TASKS item 224 (`shootdown.rs` unchanged) |
-| Relevant specifications | Intel SDM 325384-093 Vol. 3A §13.12.3; AMD APM Vol. 2 r3.46 §7.6.4, §16.11.2 |
+| Relevant specifications | Intel SDM 325384-093 Vol. 3A §13.12.3; AMD APM Vol. 2 r3.46 §7.6.4, §16.11.2; after the review, SDM 325383-093 Vol. 2A's and APM Vol. 3 24594 r3.39's CLFLUSH entries |
 | Security invariants | Every IPI's request, word or page is visible to its destination before the IPI; one writer of the ICR |
 | Performance constraints | Nothing added on a path that sends no IPI; CL70 to measure the rest |
-| Required tests | The gate and its host tests; controls C281-1 and C281-2; the quick gates, the compile turn and `boot-matrix` |
+| Required tests | The gate and its host tests; controls C281-1 to C281-3; the quick gates, the compile turn and `boot-matrix` |
 | Acceptance | `send_ipi` is the ICR's only writer and fences before it; the gate passes and each control fails it; the gates and boots pass |
