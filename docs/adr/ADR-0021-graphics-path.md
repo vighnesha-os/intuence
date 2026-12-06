@@ -6,7 +6,7 @@
 | Decides | Who holds the display; how a program in ring 3 reaches it; the pixel formats; whether the first program that draws is the compositor's first form; and where the renderer's code lives |
 | Leaves | The compositor's design, its clients' interface (ADR-0011 T3) and its threat model (exit test M8-3), to M8; GPU acceleration, to M11; HDR and colour management (§52, "where supported") |
 | Requires | CLAUDE.md §1 ("Deny by default"; no client reads memory another left behind), §7, §18, §48, §50 to §52, §58; ADR-0005 C7 and its Amendment 12 (the device object); ADR-0011 N1 and T3; ADR-0013; ADR-0018 V3 |
-| Performance cost | Measured: an uncached framebuffer write, 105 to 245 ns a pixel under KVM on an AMD EPYC 7763 (`console.rs`); see "Cost" and ledger row CL65 |
+| Performance cost | Measured: an uncached framebuffer write, 105 to 245 ns a pixel under KVM on an AMD EPYC 7763 (`console.rs`); see "Cost" and ledger row CL65; write-combining since Amendment 1 (CL65), whose figures are owed to TASKS item 274's CI run |
 | Code | None changed. Its build tasks: TASKS item 237 (U1, the renderer moved); U2 and U3 numbered after acceptance |
 | Evidence | `docs/engineering/PATH_TO_FIRST_PROGRAM_AND_PIXELS_2026-12-01.md`, part (b); `framekernel/src/raster.rs`; `framekernel/src/console.rs`; `framekernel/paging/src/layout.rs`'s `framebuffer_mapping`; `framekernel/src/memory_object.rs` |
 
@@ -24,7 +24,7 @@ The kernel keeps the framebuffer, as its console does. A process that holds a **
 - **(b) Taken back without the holder's help.** A panic draws on the screen whoever holds it, as the console draws today. The kernel can end a holder's mapping at any time (`UserSpace::unmap`, with its shootdown), and does so when the holder exits, closes its handle, or is ended; a hung holder therefore does not keep the screen. On the way back, the console clears the screen, takes it and says so on both outputs.
 - **(c) One holder, by the kernel.** The mapping is read-write and never executable. The display handle carries `map` and no other right: it can be neither duplicated nor sent. The kernel lends the display to one process at a time, and only the handle of the present loan can map it. A handle to a loan that has ended stays until it is closed, and maps nothing. "One holder at a time" is a kernel invariant. (Corrected on 2026-12-03 by owner item 465: the text said that the kernel refuses a second display handle while one exists. One that is dead can.)
 - **(d) Exactly the framebuffer reported.** The object covers the framebuffer the firmware reported and the loader checked, as `framebuffer_mapping` covers it: the visible bytes (stride times height times four) rounded out to whole pages at both ends. The bytes of those pages outside the visible bytes are lent only if they lie inside the framebuffer memory the firmware reported; then they are the display's own memory, cleared by (a), and the holder may see them. If the boot information cannot show that, the kernel refuses to lend a framebuffer whose base is not page-aligned or whose visible bytes are not a whole number of pages ("not supported"). U2 states which of the two the boot information allows.
-- **(e) Cost.** See "Cost".
+- **(e) Cost.** See "Cost". (Amendment 1: the framebuffer is mapped write-combining, by PAT entry 1.)
 
 ### G2. A program reaches the display only through `origin.core`, with a capability granted at its start
 
@@ -56,7 +56,7 @@ This ADR and ADR-0005 Amendment 12 are the owner's: they set a capability and an
 
 ## Cost
 
-Measured (ADR-0018 V3): an uncached framebuffer write cost 105 to 245 ns a pixel under KVM on an AMD EPYC 7763 (`console.rs`'s figures; one console line of about 40,960 pixels took 4.3 to 4.6 ms). At that rate a full 1280-by-800 frame (1,024,000 pixels) takes about 0.11 to 0.25 s: enough for the first pixels, not for interaction. Write-combining is the later change, made only with a measurement on the same processor. The clear at each hand-over (G1 (a)) costs one such frame. Nothing here touches the switch or system-call paths.
+Measured (ADR-0018 V3): an uncached framebuffer write cost 105 to 245 ns a pixel under KVM on an AMD EPYC 7763 (`console.rs`'s figures; one console line of about 40,960 pixels took 4.3 to 4.6 ms). (Amendment 1 maps the framebuffer write-combining; its figures replace these, and the sentence on write-combining below is done.) At that rate a full 1280-by-800 frame (1,024,000 pixels) takes about 0.11 to 0.25 s: enough for the first pixels, not for interaction. Write-combining is the later change, made only with a measurement on the same processor. The clear at each hand-over (G1 (a)) costs one such frame. Nothing here touches the switch or system-call paths.
 
 ## Threats
 
@@ -72,3 +72,34 @@ The holder of the display sees and draws the whole screen: it could capture what
 ## Migration consequences
 
 The kernel's rasterizer proof depends on the new crate. The image and dependency gates gain one permitted library. The start record will carry the display capability as one of the limits a creator sets, with ADR-0005's other limits (ABI, the owner's).
+
+## Amendment 1 (Proposed, 2026-12-06, by TASKS item 274 under owner item 476, which the Founder session answered under item 440): the framebuffer mapped write-combining
+
+**Performance cost** (ADR-0018 V3): Unmeasured, owed: TASKS item 274's own CI run gives the write-combining figures, `virt`, GitHub's runner, each with its processor, when the batch is pushed (ledger rows CL65, CL14 and CL8). The uncached figures it replaces were measured: 105 to 245 ns a pixel under KVM on an AMD EPYC 7763. The new costs are each in the ledger: one PAT write with its flushes on each processor at its start, and an SFENCE per console section (CL14), per clear (CL65) and per shootdown answered (CL8). The switch, tick, wake-up and system-call paths are the same instruction for instruction.
+
+**What changes.** The firmware's framebuffer is mapped write-combining (WC) in place of uncached (UC): the kernel's console mapping, and the display holder's mapping of the device object (G1, G1 (e)). The loader's own mapping, which the kernel starts on, stays UC. Only the memory type changes. The mapping's rights do not: read-write for the holder alone, never executable, and nothing beyond the loan. ADR-0021 is the one place the WC type is decided.
+
+**The PAT rule, for every processor (the contract's W2).**
+- PAT entry 1 is WC (01h) on every processor. Entries 0 and 3 keep write-back and uncached, the types the kernel's other mappings select. `paging::Cache` selects only entries 0, 1 and 3.
+- The other five entries stay as the firmware left them, which at power-on are the architectural values. The kernel selects none of them, and it changes no entry it does not use, as it already did not for entries 0 and 3: a firmware that changed those makes `check_pat` fail rather than the kernel reprogram them.
+- The boot processor writes the PAT before it loads the kernel's tables. Each other processor writes the same value, the boot processor's, before it leaves its start-up tables for the kernel's. So every processor's PAT is identical before it uses the kernel's tables (AMD APM Vol. 2 r3.46, §7.8.6). The trampoline and its slots do not change.
+- After the write, each processor drops every TLB entry, global ones and every PCID's included, and the paging-structure caches, by a change of CR4.PGE (or a CR3 reload where there are no global pages). Then it writes back and drops every cache line (WBINVD). This is the sequence of Intel SDM 325384-093 Vol. 3A §14.12.4, with its cache flush, which a change from a cacheable type (entry 1 is write-through at power-on) to an uncacheable one needs (also APM §7.8.7, Table 7-12, note b). An INIT does not change the PAT (SDM §14.12.4), so each start writes it again.
+- `cpu::check_pat` requires entries 0, 1 and 3 so, and the value the boot processor wrote, on every processor. The PCIe proof fails if any processor's PAT is not so, and so does the display proof.
+- A later user of WC, such as a GPU aperture, cites this rule. It does not make that user a graphics question.
+
+**The fence rule, G1's WC rule (W1, W3 and W4).** A WC write can wait in its processor's write-combining buffers, which are not caches and are not snooped (SDM §14.3.1). They are emptied by an SFENCE, among other events (APM §7.5.2). The kernel relies on an explicit SFENCE alone:
+- Each of the kernel's writers of the framebuffer executes SFENCE after its last write, and before every way out after a write: before it releases the console's lock, before the display is handed over, and before a halt.
+- **G1 (a):** the clear before a hand-over is fenced once, after the whole clear and before the handle is given. So the next holder never reads what was there before.
+- **G1 (b):** at a take-back, each processor that answers the shootdown executes SFENCE before it acknowledges. So the former holder's last writes reach the screen before the console draws, and a former holder cannot draw over the kernel's next line. The fence is in every shootdown's answer, not only the display's, since that is simpler. Its cost is in CL8. Nothing else in the shootdown's handler changes.
+- `cargo xtask fence-gate`, a part of `cargo xtask check`, lists the kernel's writers and holds each to this rule (ADR-0013, the controls of TASKS item 274).
+- What the holder does with its own writes is the holder's. The kernel's fences bound when they reach the screen.
+
+**The MTRRs, reported, not relied on (W5).** The effective type is the MTRRs' type combined with the PAT's (SDM §14.5.2.2, Table 14-7; APM §7.8.5, Table 7-11). With the PAT's WC it is WC whatever the MTRRs say, on both vendors. At boot the kernel reads the MTRRs that cover the framebuffer, works out the firmware's type with the overlap rules (SDM §14.11.4.1; APM §7.7), and prints it and the effective type (`memtype.rs`, host-tested against every row of both tables). Under a hypervisor the MTRRs are the hypervisor's, so nothing is claimed for hardware from that line.
+
+**What never becomes WC.** No other device object, and no MMIO range (ADR-0005 Amendment 12's note of 2026-12-06). Write merging and speculative reads are unsafe on registers.
+
+**G1 (e) and "Cost", as amended.** Measured (ADR-0018 V3), `virt`, GitHub's runner, TASKS item 274's own CI run: not run yet; it gives them, each with its processor, when the batch is pushed. QEMU's software processor does not model WC, so its figures are not used for it. These replace the uncached figures, 105 to 245 ns a pixel under KVM on an AMD EPYC 7763. Not claimed: any figure on hardware, a Zen 5 or a second Intel model unless CI drew one, and a p99, since a job has too few boots.
+
+**Evidence.** TASKS item 274's entry; `framekernel/frame/src/cpu.rs` (`program_boot_pat`, `program_ap_pat`, `check_pat`, `store_fence`, `read_mtrrs`); `framekernel/frame/src/memtype.rs`; `framekernel/paging/src/lib.rs` (`Cache::WriteCombining`); `framekernel/frame/src/tlb.rs`; `developer-tools/xtask/src/fences.rs`; the R&D Lead's report, `docs/research/2026-12-05-rnd-wc-framebuffer.md`, where it is on `main`.
+
+**Migration.** None for programs: the holder's mapping keeps its rights. A holder whose writes must be on the screen at a given moment fences them itself. The kernel's take-back fences them in any case.
