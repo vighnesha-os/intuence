@@ -81,9 +81,9 @@ struct BspStacks {
 
 /// The operand of `lgdt` and `lidt`: a 16-bit limit followed by a 64-bit base.
 #[repr(C, packed)]
-struct TablePointer {
-    limit: u16,
-    base: u64,
+pub(crate) struct TablePointer {
+    pub(crate) limit: u16,
+    pub(crate) base: u64,
 }
 
 /// One processor's GDT and TSS, on a page of their own. The IDT is shared, and the interrupt

@@ -51,7 +51,7 @@
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
-use core::arch::global_asm;
+use core::arch::{asm, global_asm};
 use core::fmt::Write;
 use core::ptr;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
@@ -59,9 +59,10 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
 use origin_paging::PAGE;
 
 use crate::acpi::{self, Processor};
-use crate::apstart::{Handshake, MAX_SLOTS, Outcome, Refusal, Slots, StartSlots};
+use crate::apstart::{Handshake, MAX_SLOTS, Outcome, Refusal, Slots, StartSlots, patch_site};
 use crate::cpu::{self, CpuIndex, CpuTables, rdtsc};
 use crate::cpumap::CpuMap;
+use crate::descriptors as d;
 use crate::features::{ApLacks, FpuFit, FpuFormat, ap_lacks, fpu_fit};
 use crate::percpu::{PerCpu, Sizing};
 use crate::stack::GuardedStack;
@@ -72,7 +73,11 @@ use crate::vm;
 
 /// Each AP's kernel stack.
 const AP_STACK_BYTES: usize = 64 * 1024;
-/// The park drill's stack: the trampoline's call is all that uses it.
+/// The park drill's stack. The trampoline's call into `ap_drill` uses it, then, on a processor given up
+/// on, `stop_late` and up to two gate frames on the held tables, an NMI's and a machine check's, each
+/// with `held_took` (TASKS item 276). The most of it that can be in use is 128 bytes: in the late
+/// build of 2026-12-06, `ap_drill`, with `stop_late` inlined, and `held_took` each push RBP alone and
+/// call nothing, and each gate frame is five words, aligned to 16 bytes.
 const DRILL_STACK_BYTES: usize = 4096;
 
 /// ICR command for INIT, level assert (Intel SDM Vol. 3A, "Interrupt Command Register":
@@ -106,9 +111,20 @@ const PAT: u64 = 0x58;
 #[cfg(origin_late_ap)]
 const HELD: u64 = 0xFF0;
 
+/// CR4.MCE, which the trampoline sets once the held tables give #MC a gate.
+const CR4_MCE: u64 = 1 << 6;
+
+/// The opcode the trampoline's first patch site follows: `movl $page, %ebx` in 16-bit code, the
+/// operand-size prefix and B8+3. The trampoline is assembled from it, and `prepare` checks it.
+const PAGE_OPCODE: [u8; 2] = [0x66, 0xBB];
+/// The opcode its second patch site follows (TASKS item 276): `movabsq $held, %rax`, REX.W and B8+0.
+const HELD_OPCODE: [u8; 2] = [0x48, 0xB8];
+
 // The trampoline, copied into each slot's code page. Nothing in it depends on where it runs but the
 // four bytes at `origin_ap_trampoline_page`, which the boot processor sets in each copy to the address
-// of its page: EBX holds it throughout, and the slot's data page follows. So it has no relocations.
+// of its page: EBX holds it throughout, and the slot's data page follows. So it has no relocations. The
+// eight bytes at `origin_ap_trampoline_held` are set in each copy too, to the address of the held
+// tables' operands (`HELD_TABLES`), which are the same for every slot.
 global_asm!(
     ".pushsection .text.origin_ap_trampoline, \"ax\", @progbits",
     ".balign 16",
@@ -116,6 +132,8 @@ global_asm!(
     ".hidden origin_ap_trampoline_start",
     ".globl origin_ap_trampoline_page",
     ".hidden origin_ap_trampoline_page",
+    ".globl origin_ap_trampoline_held",
+    ".hidden origin_ap_trampoline_held",
     ".globl origin_ap_trampoline_32",
     ".hidden origin_ap_trampoline_32",
     ".globl origin_ap_trampoline_64",
@@ -127,7 +145,7 @@ global_asm!(
     "cli",
     "cld",
     // movl $page, %ebx
-    ".byte 0x66, 0xBB",
+    ".byte {page_opcode_0}, {page_opcode_1}",
     "origin_ap_trampoline_page:",
     ".long 0",
     // DS covers the data page.
@@ -198,6 +216,24 @@ global_asm!(
     // The upper half of RBX is undefined after the switch to 64-bit mode: this clears it.
     "movl %ebx, %ebx",
     "movq 0x1030(%rbx), %rsp",
+    // The held tables (TASKS item 276), on the stack just loaded: from here until `cpu::init_ap` gives
+    // this processor its own, an NMI or a machine check goes to a gate that records it and halts, where
+    // it would otherwise shut the processor down. They are in the kernel half, and only an LGDT or LIDT
+    // run in 64-bit mode loads a base that high (Intel SDM Vol. 3A §3.5.2; AMD APM Vol. 2 Table 2-6), so
+    // this is the first place they can be loaded. `prepare` writes the address of `HELD_TABLES.gdtr`
+    // into each copy at `origin_ap_trampoline_held`: movabsq $held, %rax. CS keeps 0x18, the slot GDT's
+    // selector, past the held GDT's limit, until `cpu::init_ap`: no harm, since a gate's delivery loads
+    // CS from the gate and nothing on these tables reloads it (`d::held_gdt`).
+    ".byte {held_opcode_0}, {held_opcode_1}",
+    "origin_ap_trampoline_held:",
+    ".quad 0",
+    "lgdt (%rax)",
+    "lidt {idtr}(%rax)",
+    // CR4.MCE, now that #MC has a gate: a machine check raises #MC, instead of shutting the processor
+    // down (SDM Vol. 3A §7.15, Interrupt 18; APM Vol. 2 §3.1.3). An INIT clears CR4.
+    "movq %cr4, %rax",
+    "orq ${mce}, %rax",
+    "movq %rax, %cr4",
     "movq 0x1040(%rbx), %rdi",
     "movq 0x1038(%rbx), %rax",
     "xorl %ebp, %ebp",
@@ -208,25 +244,170 @@ global_asm!(
     "jmp 1b",
     "origin_ap_trampoline_end:",
     ".popsection",
+    page_opcode_0 = const PAGE_OPCODE[0],
+    page_opcode_1 = const PAGE_OPCODE[1],
+    held_opcode_0 = const HELD_OPCODE[0],
+    held_opcode_1 = const HELD_OPCODE[1],
+    idtr = const IDTR_AFTER_GDTR,
+    mce = const CR4_MCE,
     options(att_syntax),
 );
 
 unsafe extern "C" {
     static origin_ap_trampoline_start: u8;
     static origin_ap_trampoline_page: u8;
+    static origin_ap_trampoline_held: u8;
     static origin_ap_trampoline_32: u8;
     static origin_ap_trampoline_64: u8;
     static origin_ap_trampoline_end: u8;
+    static origin_held_nmi: u8;
+    static origin_held_machine_check: u8;
+}
+
+/// The tables a processor runs on from its trampoline's 64-bit stage until `cpu::init_ap` gives it its
+/// own, and again once it has stopped by itself after that (TASKS item 276; ADR-0008 C7's note): an IDT
+/// whose only gates are NMI's and #MC's, which go to [`held_took`], and the GDT those gates need. They
+/// are in the kernel's image, in the kernel half, which the start-up tables map as the kernel's own do;
+/// nothing of a slot is needed to reach them, and nothing is added to the lower half (ADR-0004 H1).
+#[repr(C, align(16))]
+struct Held {
+    idt: [[u64; 2]; d::HELD_IDT_ENTRIES],
+    gdt: [u64; 3],
+    /// The operand of `lgdt`, which the trampoline is given the address of.
+    gdtr: cpu::TablePointer,
+    /// The operand of `lidt`, [`IDTR_AFTER_GDTR`] bytes after it.
+    idtr: cpu::TablePointer,
+}
+
+/// Where the operand of `lidt` is in [`Held`], from that of `lgdt`.
+const IDTR_AFTER_GDTR: usize = size_of::<cpu::TablePointer>();
+const _: () = assert!(
+    core::mem::offset_of!(Held, idtr) == core::mem::offset_of!(Held, gdtr) + IDTR_AFTER_GDTR
+);
+
+/// The held tables. Written once a boot, by [`write_held`], before any processor that loads them is
+/// started, and never again; read only after that, by the processors (`lgdt`, `lidt`, and every NMI or
+/// #MC they take). They are writable kernel data, not a read-only page: a gate's offset is split into
+/// fields, so the IDT is not a constant. Nothing but `write_held` names them mutably, and nothing but
+/// `prepare` calls it (xtask's `the_held_tables_are_written_once_in_one_place`). The processor writes
+/// none of it: the GDT's two descriptors are marked accessed already, and an IDT is only read.
+static mut HELD_TABLES: Held = Held {
+    idt: [[0; 2]; d::HELD_IDT_ENTRIES],
+    gdt: [0; 3],
+    gdtr: cpu::TablePointer { limit: 0, base: 0 },
+    idtr: cpu::TablePointer { limit: 0, base: 0 },
+};
+
+/// Writes the held tables, and returns the address of their operands, which each copy of the trampoline
+/// is given. Called by `prepare` alone, which runs once a boot (`STARTED`), on the boot processor, before
+/// any processor is started.
+fn write_held() -> u64 {
+    let nmi = (&raw const origin_held_nmi).addr() as u64;
+    let machine_check = (&raw const origin_held_machine_check).addr() as u64;
+    let held = Held {
+        idt: d::held_idt(nmi, machine_check),
+        gdt: d::held_gdt(),
+        gdtr: cpu::TablePointer {
+            limit: (size_of::<[u64; 3]>() - 1) as u16,
+            base: held_at(core::mem::offset_of!(Held, gdt)),
+        },
+        idtr: cpu::TablePointer {
+            limit: (size_of::<[[u64; 2]; d::HELD_IDT_ENTRIES]>() - 1) as u16,
+            base: held_at(core::mem::offset_of!(Held, idt)),
+        },
+    };
+    // SAFETY: the caller's contract: once, on the boot processor, before any processor that loads these
+    // tables is started, so nothing reads them yet; the static is valid and aligned for `Held`.
+    unsafe { (&raw mut HELD_TABLES).write(held) };
+    held_at(core::mem::offset_of!(Held, gdtr))
+}
+
+/// The address of the byte `offset` bytes into [`HELD_TABLES`].
+fn held_at(offset: usize) -> u64 {
+    (&raw const HELD_TABLES).addr() as u64 + offset as u64
+}
+
+/// Loads the held tables on a processor that has its own (`cpu::init_ap` ran), before it stops for good.
+/// Its CS (0x08) and its data selectors (0x10) name the same descriptors in the held GDT as in its own;
+/// its task register keeps the TSS it caches, which the held gates do not use (IST 0); and CR4.MCE is
+/// set already (`cpu::init_ap`).
+fn load_held() {
+    // SAFETY: CPL 0, interrupts disabled. Both operands describe tables `write_held` wrote before this
+    // processor was started, in the kernel's image for good, and never written again; every present gate
+    // points at a stub in the selector the held GDT gives the kernel's code, which this processor's CS
+    // already holds. `lgdt` and `lidt` only read their operands.
+    unsafe {
+        asm!(
+            "lgdt [{gdtr}]",
+            "lidt [{idtr}]",
+            gdtr = in(reg) held_at(core::mem::offset_of!(Held, gdtr)),
+            idtr = in(reg) held_at(core::mem::offset_of!(Held, idtr)),
+            options(readonly, nostack),
+        );
+    }
+}
+
+// The held IDT's two gates. Each passes its vector to `held_took`, which never returns: the frame the
+// processor pushed is never popped, so no IRET ends this NMI and NMIs stay blocked (Intel SDM Vol. 3A
+// §7.7.2; AMD APM Vol. 2 §8.2.3). The processor aligned RSP to 16 bytes before it pushed the five words of
+// the frame (SDM §7.14.2; APM §8.9.3), so RSP is as a call would leave it.
+global_asm!(
+    ".pushsection .text.origin_held, \"ax\", @progbits",
+    ".balign 16",
+    ".globl origin_held_nmi",
+    ".hidden origin_held_nmi",
+    "origin_held_nmi:",
+    // DF clear, as a function of the System V ABI expects it on entry.
+    "cld",
+    "movl ${nmi}, %edi",
+    "jmp {took}",
+    "int3",
+    ".balign 16",
+    ".globl origin_held_machine_check",
+    ".hidden origin_held_machine_check",
+    "origin_held_machine_check:",
+    "cld",
+    "movl ${machine_check}, %edi",
+    "jmp {took}",
+    "int3",
+    ".popsection",
+    nmi = const d::NMI_VECTOR,
+    machine_check = const d::MACHINE_CHECK_VECTOR,
+    took = sym held_took,
+    options(att_syntax),
+);
+
+/// A processor on the held tables took an NMI or a machine check, `vector`: it records the vector in its
+/// record, if the boot processor has given up on it, and halts for good, with interrupts disabled. It
+/// reads its APIC ID by CPUID, since it may have no CPU-local area and its local APIC may not be in
+/// x2APIC mode. It leaves IA32_MCG_STATUS.MCIP as a machine check set it, so a second machine check still
+/// shuts it down (SDM Vol. 3B §18.3.1.2; APM Vol. 2 §9.3.1.2): ADR-0008 C7's note.
+extern "sysv64" fn held_took(vector: u64) -> ! {
+    let apic_id = cpu::cpuid_apic_id();
+    let mine = GIVEN_UP.iter().find(|g| {
+        let who = g.who.load(Ordering::Acquire);
+        who != 0 && who as u32 == apic_id
+    });
+    if let Some(given_up) = mine {
+        given_up
+            .took
+            .fetch_or(1 << (vector & 63), Ordering::Release);
+    }
+    cpu::halt()
 }
 
 /// What is known of a processor that was given up on at its start-up. It has one start-up slot for
-/// good, so there is one of these for each slot.
+/// good, so there is one of these for each slot. Laid out as C's: xtask reads the three words of each
+/// by their places, out of the halted machine's memory (TASKS item 276).
+#[repr(C)]
 struct GivenUp {
     /// Its CPU index in the upper half and its APIC ID in the lower; 0 while the slot is not retired,
     /// which is no AP, since the boot processor has index 0.
     who: AtomicU64,
     /// The CPU index of the processor that said it stopped by itself; 0 if none has.
     stopped: AtomicU64,
+    /// The vectors it took on the held tables, one bit each ([`held_took`]).
+    took: AtomicU64,
 }
 
 /// The processors given up on, by the slot each has.
@@ -234,16 +415,30 @@ static GIVEN_UP: [GivenUp; MAX_SLOTS] = [const {
     GivenUp {
         who: AtomicU64::new(0),
         stopped: AtomicU64::new(0),
+        took: AtomicU64::new(0),
     }
 }; MAX_SLOTS];
+
+/// Which tables a processor that stops by itself has loaded when it comes to stop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tables {
+    /// The held ones its trampoline loaded: `cpu::init_ap` has not run.
+    Held,
+    /// Its own: it loads the held ones again before it stops.
+    Own,
+}
 
 /// This processor, CPU `index`, was given up on and runs all the same: it says so, and stops here for
 /// good, with interrupts disabled. It touches nothing that anyone else has.
 ///
-/// One that comes here before `cpu::init_ap` has no IDT. An NMI or a machine check that the platform sends
-/// to every processor would shut it down, as it would one that is still in the trampoline: ADR-0008 C7's
-/// note says what that does to the machine. The kernel sends NMIs to online processors alone.
-fn stop_late(slot: usize, index: usize) -> ! {
+/// It stops on the held tables, which it has from its trampoline or loads here (`tables`): an NMI or a
+/// machine check is recorded ([`held_took`]) and leaves it halted, where it would have shut it down
+/// (TASKS item 276). ADR-0008 C7's note says what is still not covered: the trampoline's 16- and 32-bit
+/// stages, and a second machine check.
+fn stop_late(slot: usize, index: usize, tables: Tables) -> ! {
+    if tables == Tables::Own {
+        load_held();
+    }
     if let Some(given_up) = GIVEN_UP.get(slot) {
         given_up.stopped.store(index as u64, Ordering::Release);
     }
@@ -253,8 +448,8 @@ fn stop_late(slot: usize, index: usize) -> ! {
 /// Says of each processor that was given up on at its start-up what is known of it by now. Prints
 /// nothing if there is none.
 pub fn report_given_up(com1: &mut dyn Write) {
-    for (index, apic_id, stopped) in given_up() {
-        let _ = writeln!(
+    for (index, apic_id, stopped, took) in given_up() {
+        let _ = write!(
             com1,
             "origin-kernel: CPU {index} (APIC ID {apic_id}), given up on at its start-up, {}",
             if stopped {
@@ -263,16 +458,31 @@ pub fn report_given_up(com1: &mut dyn Write) {
                 "has not said that it stopped: it took the INIT, or it is still where it was"
             }
         );
+        let vectors = (0..64_u8).filter(|v| took & (1 << v) != 0);
+        for (i, vector) in vectors.enumerate() {
+            let _ = write!(
+                com1,
+                "{} {} (vector {vector})",
+                if i == 0 { "; it took" } else { " and" },
+                d::exception_name(vector)
+            );
+        }
+        let _ = writeln!(
+            com1,
+            "{}",
+            if took != 0 { " and stayed halted" } else { "" }
+        );
     }
 }
 
-/// The processors given up on at their start-up: the CPU index, the APIC ID, and whether it has said
-/// that it stopped by itself.
-pub fn given_up() -> impl Iterator<Item = (u64, u32, bool)> {
+/// The processors given up on at their start-up: the CPU index, the APIC ID, whether it has said that it
+/// stopped by itself, and the vectors it took on the held tables, one bit each.
+pub fn given_up() -> impl Iterator<Item = (u64, u32, bool, u64)> {
     GIVEN_UP.iter().filter_map(|g| {
         let who = g.who.load(Ordering::Acquire);
         let stopped = g.stopped.load(Ordering::Acquire);
-        (who != 0).then_some((who >> 32, who as u32, stopped == who >> 32))
+        let took = g.took.load(Ordering::Acquire);
+        (who != 0).then_some((who >> 32, who as u32, stopped == who >> 32, took))
     })
 }
 
@@ -1025,6 +1235,26 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
     if len > PAGE {
         return Err("trampoline too large");
     }
+    // SAFETY: the trampoline's `len` bytes, from its first label, in the kernel's executable image:
+    // mapped readable, never written, and at most a page.
+    let trampoline = unsafe {
+        core::slice::from_raw_parts(
+            ptr::with_exposed_provenance::<u8>(start as usize),
+            len as usize,
+        )
+    };
+    // Both patch sites, found by their labels and checked alike: each is the immediate right after
+    // its opcode, inside the trampoline, and still zero (`apstart::patch_site`).
+    let site = |label: *const u8, opcode: &[u8], width: usize| {
+        let at = usize::try_from(offset(label)).ok()?;
+        patch_site(trampoline, at, opcode, width)
+    };
+    let Some(page_site) = site(&raw const origin_ap_trampoline_page, &PAGE_OPCODE, 4) else {
+        return Err("the trampoline's page address is not where its label says");
+    };
+    let Some(held_site) = site(&raw const origin_ap_trampoline_held, &HELD_OPCODE, 8) else {
+        return Err("the held tables' address in the trampoline is not where its label says");
+    };
     let to_32 = offset(&raw const origin_ap_trampoline_32);
     let to_64 = offset(&raw const origin_ap_trampoline_64);
     // Written before any AP starts (`early`); an AP would otherwise write a PAT of zeros, every entry
@@ -1033,6 +1263,11 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
     if pat == 0 {
         return Err("the boot processor has not written the kernel's PAT");
     }
+    // The held tables (TASKS item 276), written here once a boot and never again, before any processor
+    // that loads them is started. Each start-up's `hand_over` comes after this and before its first IPI,
+    // and its fence orders these stores before that IPI as it orders the data page's. Whether that
+    // fence is enough before a WRMSR to the x2APIC's ICR is TASKS item 281's question, for every IPI.
+    let held = write_held();
     for &code in pages {
         for page in [code, code + PAGE] {
             let p = ptr::with_exposed_provenance_mut::<u8>(crate::phys::to_virt(page) as usize);
@@ -1051,10 +1286,14 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
             );
         }
         // Where this copy runs. The four bytes are not aligned, so they are written one at a time.
-        let at = offset(&raw const origin_ap_trampoline_page);
-        for (i, byte) in (code as u32).to_le_bytes().into_iter().enumerate() {
+        for (at, byte) in page_site.clone().zip((code as u32).to_le_bytes()) {
             // SAFETY: nothing was started from this slot yet.
-            unsafe { poke(code, at + i as u64, byte) };
+            unsafe { poke(code, at as u64, byte) };
+        }
+        // Where the held tables' operands are, the same for every slot, in eight unaligned bytes.
+        for (at, byte) in held_site.clone().zip(held.to_le_bytes()) {
+            // SAFETY: nothing was started from this slot yet.
+            unsafe { poke(code, at as u64, byte) };
         }
     }
     // From here on nothing can write a code page.
@@ -1325,7 +1564,7 @@ extern "sysv64" fn ap_drill(who: u64) -> ! {
         DRILL_COUNT.fetch_add(1, Ordering::Relaxed);
         core::hint::spin_loop();
     }
-    stop_late(who as u32 as usize, (who >> 32) as usize)
+    stop_late(who as u32 as usize, (who >> 32) as usize, Tables::Held)
 }
 
 /// What the park drill saw: the count when INIT was sent, and how far it moved in the
@@ -1493,6 +1732,30 @@ pub mod late {
         release(1)
     }
 
+    /// The ICR's command for an NMI to one processor: delivery mode NMI (100b), level assert, no
+    /// shorthand (Intel SDM Vol. 3A, "Interrupt Command Register").
+    const NMI: u32 = 0x4400;
+
+    /// Sends an NMI to each processor that was given up on and has said that it stopped, on the held
+    /// tables (TASKS item 276). Returns how many were sent one: none if this processor's local APIC is
+    /// not in x2APIC mode.
+    pub fn nmi_the_stopped(flow: Pinned<'_>) -> usize {
+        let Some(lapic) = X2Apic::here(cpu::this_cpu(flow.here())) else {
+            return 0;
+        };
+        let mut sent = 0;
+        for (_, apic_id, stopped, _) in given_up() {
+            if stopped {
+                // SAFETY: a processor that was given up on and said that it stopped: it said so on the
+                // held tables (`stop_late`), whose NMI gate records the vector and halts it again. It
+                // runs nothing of the kernel's, so the NMI interrupts nothing.
+                unsafe { lapic.send_ipi(apic_id, NMI) };
+                sent += 1;
+            }
+        }
+        sent
+    }
+
     fn release(hold: usize) -> bool {
         let code = HOLDS.get(hold).map_or(0, |h| h.swap(0, Ordering::Relaxed));
         if code != 0 {
@@ -1505,12 +1768,13 @@ pub mod late {
 }
 
 /// Ends the start-up of a processor that may not come online: it refuses, with `why`, and halts. If the
-/// boot processor had given up on it by then, it says that it stopped.
-fn refuse(start: &ApStart, why: Refusal) -> ! {
+/// boot processor had given up on it by then, it says that it stopped, on the held tables (`tables` says
+/// whether it has them still).
+fn refuse(start: &ApStart, why: Refusal, tables: Tables) -> ! {
     if start.handshake.refuse(why) {
         cpu::halt();
     }
-    stop_late(start.slot, start.index.get())
+    stop_late(start.slot, start.index.get(), tables)
 }
 
 /// Where each AP enters Rust, on its own stack, from the trampoline.
@@ -1524,7 +1788,7 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     // Settled before it has said a word: the boot processor gave up on it, and the INIT it sent was
     // lost. It takes nothing of what it was given for its run, and stops.
     if start.handshake.outcome().is_some() {
-        stop_late(start.slot, start.index.get());
+        stop_late(start.slot, start.index.get(), Tables::Held);
     }
     // Its record in the TLB shootdown, before any other per-processor lookup: without one it
     // would never be asked to flush, and an address space could be freed under it. Every table
@@ -1532,7 +1796,7 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     // and the boot processor counts it and names it (review findings F6 and N2 of
     // 2026-11-14). `has_record` is a length check: it cannot panic where a lookup would.
     if !crate::tlb::has_record(start.index) {
-        refuse(start, Refusal::NoRecord);
+        refuse(start, Refusal::NoRecord, Tables::Held);
     }
     // SAFETY: once per AP (each gets its own `start`), CPL 0, interrupts disabled (the
     // trampoline ran `cli`), after `cpu::init` on the boot processor; the tables are this
@@ -1549,7 +1813,7 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     // so the index in its CPU-local area would be one already running threads, not the one it
     // was given: it refuses as `NotMine`, and the boot processor counts it and names it.
     let Some(flow) = cpu::flow() else {
-        refuse(start, Refusal::NotMine);
+        refuse(start, Refusal::NotMine, Tables::Own);
     };
     let me = cpu::this_cpu(flow.here());
     // SAFETY: CPL 0; the kernel has no user mappings. Every processor enforces SMEP and SMAP.
@@ -1587,10 +1851,10 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     if lacks != 0 {
         // Release: the format above is read with `lacks`.
         start.lacks.store(lacks, Ordering::Release);
-        refuse(start, Refusal::NoX2Apic);
+        refuse(start, Refusal::NoX2Apic, Tables::Own);
     }
     if !cpu::x2apic_supported() {
-        refuse(start, Refusal::NoX2Apic);
+        refuse(start, Refusal::NoX2Apic, Tables::Own);
     }
     #[cfg(origin_panic_boot)]
     crate::stop::deaf::fails_as_it_starts(me.index().get(), false);
@@ -1605,7 +1869,7 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     if !mine {
         // Not the processor this index was given to: refuse, and do nothing more (no
         // timer, no scheduler; interrupts stay disabled).
-        refuse(start, Refusal::NotMine);
+        refuse(start, Refusal::NotMine, Tables::Own);
     }
     // This processor's topology, read on itself: its leaves are its own (CLAUDE.md §24, §27).
     record_topology(me);
@@ -1618,7 +1882,7 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     // Join only if this answer settles the start-up. If the boot processor stopped waiting
     // first, CPU `index` stays offline: this processor says that it stopped, and does nothing more.
     if !start.handshake.answer(id) {
-        stop_late(start.slot, start.index.get());
+        stop_late(start.slot, start.index.get(), Tables::Own);
     }
     #[cfg(origin_panic_boot)]
     crate::stop::deaf::fails_as_it_starts(me.index().get(), true);
