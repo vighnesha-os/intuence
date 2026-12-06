@@ -627,20 +627,28 @@ impl Early {
             return;
         };
         let range = mtrrs.range(m.phys, m.bytes);
-        let (both, table) = match (range, pat) {
-            (RangeType::One(t), Some(p)) => (
-                effective(mtrrs.maker, t, p),
-                match mtrrs.maker {
-                    crate::cpuident::Maker::Amd => " (AMD APM Table 7-11)",
-                    _ => " (Intel SDM Table 14-7)",
-                },
-            ),
-            _ => (None, ""),
+        let RangeType::One(t) = range else {
+            // A range of more than one type, or of one the manuals leave undefined: no effective
+            // type is claimed. The kernel maps the framebuffer with 2 MiB pages where it can, and a
+            // large page over more than one MTRR type is undefined (SDM §14.11.9).
+            let _ = writeln!(
+                com1,
+                "origin-kernel: framebuffer memory type: the firmware's MTRRs make its {pages} pages {}; no effective type is claimed for them",
+                range.name(),
+            );
+            return;
+        };
+        let both = pat.and_then(|p| effective(mtrrs.maker, t, p));
+        // The table of the maker whose rules were applied; none for another maker's processor.
+        let table = match mtrrs.maker {
+            crate::cpuident::Maker::Amd => " (AMD APM Table 7-11)",
+            crate::cpuident::Maker::Intel => " (Intel SDM Table 14-7)",
+            crate::cpuident::Maker::Other => "",
         };
         let _ = writeln!(
             com1,
             "origin-kernel: framebuffer memory type: the firmware's MTRRs make its {pages} pages {}; with PAT entry 1 {pat_name} they are {}{table}",
-            range.name(),
+            t.name(),
             both.map_or("of no type the vendors' tables give", Effective::name),
         );
     }

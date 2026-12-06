@@ -627,7 +627,7 @@ mod tests {
         let first = space.translate(&mem, mapping.first_pixel).unwrap();
         assert_eq!(first.phys, 0x8000_0000);
         assert!(first.writable && !first.executable && first.global && first.uncached);
-        assert!(!first.write_combining);
+        assert_eq!(space.pat_entry(&mem, mapping.first_pixel), Some(3));
         // The kernel's own tables: the same rights and pages, write-combining.
         let (mut kernel, _) = build(&mut mem, &at(), &regions(), &segments()).unwrap();
         assert!(map_framebuffer_as(
@@ -638,7 +638,8 @@ mod tests {
         ));
         let wc = kernel.translate(&mem, mapping.first_pixel).unwrap();
         assert!(wc.writable && !wc.executable && wc.global && !wc.user);
-        assert!(wc.write_combining && !wc.uncached && wc.size == LARGE_PAGE);
+        assert!(!wc.uncached && wc.size == LARGE_PAGE);
+        assert_eq!(kernel.pat_entry(&mem, mapping.first_pixel), Some(1));
         assert_eq!(first.size, LARGE_PAGE);
         let last = space
             .translate(&mem, mapping.first_pixel + 800 * 5120 - 4)

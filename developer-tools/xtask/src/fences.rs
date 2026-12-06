@@ -5,34 +5,40 @@
 //! `cpu::store_fence()` (SFENCE), before it releases the console's lock, before a hand-over and
 //! before a halt.
 //!
-//! The gate lists the writers, as the unsafe gate lists files. A writer is a function of one of
-//! [`FILES`] that gets the framebuffer (one of [`SOURCES`]) and draws on it (one of [`DRAWS`]).
-//! Every writer must be listed in [`WRITERS`], and every listed function must still be a writer.
-//! Each must call `store_fence()` after its last draw, and between each draw and every `return` or
-//! `?` that follows it: so every way out after a draw passes a fence.
+//! The gate lists the writers, as the unsafe gate lists files, and the list is closed: it reads
+//! every file of `framekernel/` but those of integration tests, and test code nowhere. A writer is a
+//! function that gets the framebuffer (one of [`SOURCES`], called bare or by a path such as
+//! `display::memory()`, or one of [`STATICS`]) and draws on it (one of [`DRAWS`]). Every writer must
+//! be in one of [`FILES`] and listed in [`WRITERS`], and every listed function must still be a
+//! writer. Each must call `store_fence()` after its last draw, and between each draw and every
+//! `return` or `?` that follows it: so every way out after a draw passes a fence. A fence counts for
+//! a way out only if no block that holds it, and holds neither the draw nor the way out, is entered
+//! only sometimes: an `if` or `else` arm, a `match`, a loop's body (which may run no time) or a
+//! closure's.
 //!
 //! It reads tokens (`lex`), so a name in a comment or a string does not count. What it cannot see:
-//! - the order at run time: a fence textually after a draw inside a loop is taken as covering it,
-//!   and a `continue` back to a draw is not a way out;
-//! - a draw through another name, or a framebuffer got another way than [`SOURCES`];
-//! - the display's holder, a program, which the kernel cannot hold to a rule: the shootdown that
-//!   takes the display back fences on every processor that answers it (W1, in `tlb.rs`);
-//! - code outside [`FILES`], and a function nested inside another (it counts as part of the outer).
+//! - the order at run time beyond that: a fence after a draw in one pass of a loop is taken as
+//!   covering it, and a `continue` back to a draw is not a way out;
+//! - a draw through another name, or a framebuffer got another way than [`SOURCES`] and [`STATICS`];
+//! - the display's holder, a program, which the kernel cannot hold to a rule: the take-back's fence
+//!   on every processor covers it (W1, `tlb::fence_everywhere`);
+//! - a closure's body without braces, or a condition (`a && { … }`), which it takes as always run;
+//! - a function nested inside another, which counts as part of the outer.
 
 use crate::lex::{self, Kind, Token};
 use crate::per_cpu::{in_ranges, test_ranges};
 use crate::{Result, repo_root};
 
-/// The files that draw on the framebuffer.
+/// The files that may draw on the framebuffer. A writer anywhere else fails the gate.
 pub(crate) const FILES: &[&str] = &[
     "framekernel/src/alpha.rs",
     "framekernel/src/console.rs",
     "framekernel/src/display.rs",
 ];
 
-/// How a function gets the framebuffer to draw on: a bare call of one of these (`screen()`, the
-/// console's; `drawn_on(`, the alpha's surface; `memory()`, the display's own mapping), or `.get()`
-/// on one of [`STATICS`].
+/// How a function gets the framebuffer to draw on: a call of one of these, bare or by a path
+/// (`screen()`, the console's; `drawn_on(`, the alpha's surface; `memory()` or `display::memory()`,
+/// the display's own mapping), but not a method call; or `.get()` on one of [`STATICS`].
 const SOURCES: &[&str] = &["screen", "drawn_on", "memory"];
 
 /// The statics that hold the framebuffer: the console's, and the alpha's page.
@@ -86,16 +92,31 @@ pub(crate) const WRITERS: &[(&str, &str, &str)] = &[
 /// Runs the gate on the checkout.
 pub(crate) fn gate() -> Result {
     let root = repo_root();
+    let mut paths = Vec::new();
+    kernel_files(&root.join("framekernel"), &mut paths)?;
+    paths.sort();
     let mut sources = Vec::new();
-    for rel in FILES {
-        let text =
-            std::fs::read_to_string(root.join(rel)).map_err(|e| format!("reading {rel}: {e}"))?;
-        sources.push(((*rel).to_string(), text));
+    for path in paths {
+        let rel = path
+            .strip_prefix(&root)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("reading {rel}: {e}"))?;
+        sources.push((rel, text));
     }
+    for rel in FILES {
+        if !sources.iter().any(|(r, _)| r == rel) {
+            return Err(format!(
+                "the fence gate: {rel} is in FILES and is not in the checkout"
+            ));
+        }
+    }
+    let files = sources.len();
     let (problems, writers) = check(&sources);
     if problems.is_empty() {
         println!(
-            "xtask: fence gate: {writers} functions draw on the framebuffer, each listed, and each fences after its last draw and before every way out after a draw (TASKS item 274, W4)"
+            "xtask: fence gate: of {files} files of the kernel, {writers} functions draw on the framebuffer, each in a file that may and listed, and each fences after its last draw and before every way out after a draw (TASKS item 274, W4)"
         );
         return Ok(());
     }
@@ -103,6 +124,27 @@ pub(crate) fn gate() -> Result {
         "the fence gate (TASKS item 274, W4; developer-tools/xtask/src/fences.rs):\n  {}",
         problems.join("\n  ")
     ))
+}
+
+/// Every `.rs` file under `dir`, but those under a directory named `tests` (integration tests).
+fn kernel_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) -> Result {
+    let entries = std::fs::read_dir(dir).map_err(|e| format!("reading {}: {e}", dir.display()))?;
+    for entry in entries {
+        let path = entry
+            .map_err(|e| format!("reading {}: {e}", dir.display()))?
+            .path();
+        if path.is_dir() {
+            if path
+                .file_name()
+                .is_some_and(|n| n != "tests" && n != "target")
+            {
+                kernel_files(&path, out)?;
+            }
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+    Ok(())
 }
 
 /// Every problem in `sources` (repository-relative path, text), and how many writers there are.
@@ -119,6 +161,13 @@ pub(crate) fn check(sources: &[(String, String)]) -> (Vec<String>, usize) {
                 continue;
             }
             writers += 1;
+            if !FILES.contains(&rel.as_str()) {
+                problems.push(format!(
+                    "{rel}:{line}: `{name}` draws on the framebuffer (line {}) outside the files that may: draw in one of FILES, in a listed writer that fences",
+                    lex::line_of(src, tokens[draws[0]].start)
+                ));
+                continue;
+            }
             let Some(at) = WRITERS
                 .iter()
                 .position(|&(file, function, _)| file == rel && function == name)
@@ -135,7 +184,10 @@ pub(crate) fn check(sources: &[(String, String)]) -> (Vec<String>, usize) {
                 let Some(&draw) = draws.iter().rev().find(|&&d| d < exit) else {
                     continue;
                 };
-                if !fences.iter().any(|&f| draw < f && f < exit) {
+                if !fences
+                    .iter()
+                    .any(|&f| draw < f && f < exit && on_the_way(&tokens, body.0, draw, f, exit))
+                {
                     let how = if exit == body.1 {
                         "the end of the function".to_string()
                     } else {
@@ -203,9 +255,7 @@ fn gets_the_framebuffer(tokens: &[Token<'_>], (open, close): (usize, usize)) -> 
     (open + 1..close).any(|i| {
         let t = &tokens[i];
         let called = tokens.get(i + 1).is_some_and(|n| n.is_punct('('));
-        let bare = !tokens[i - 1].is_punct('.')
-            && !tokens[i - 1].is_punct(':')
-            && !tokens[i - 1].is_ident("fn");
+        let bare = !tokens[i - 1].is_punct('.') && !tokens[i - 1].is_ident("fn");
         let source = called && bare && SOURCES.iter().any(|s| t.is_ident(s));
         let held = STATICS.iter().any(|s| t.is_ident(s))
             && tokens.get(i + 1).is_some_and(|n| n.is_punct('.'))
@@ -240,6 +290,69 @@ fn fences(tokens: &[Token<'_>], (open, close): (usize, usize)) -> Vec<usize> {
             tokens[i].is_ident("store_fence") && tokens.get(i + 1).is_some_and(|n| n.is_punct('('))
         })
         .collect()
+}
+
+/// Whether the fence at `fence` lies on every way from the draw at `draw` to the way out at `exit`, as
+/// far as blocks tell: no block in the body opened at `open` holds the fence and neither the draw nor
+/// the way out, and is entered only sometimes ([`sometimes`]).
+fn on_the_way(tokens: &[Token<'_>], open: usize, draw: usize, fence: usize, exit: usize) -> bool {
+    let mut depth = 0;
+    for i in (open + 1..fence).rev() {
+        if tokens[i].is_punct('}') {
+            depth += 1;
+        } else if tokens[i].is_punct('{') {
+            if depth > 0 {
+                depth -= 1;
+                continue;
+            }
+            // A block that holds the fence. If it holds the draw, so does every block around it.
+            if i < draw {
+                return true;
+            }
+            let holds_exit = lex::closing(tokens, i).is_none_or(|close| exit < close);
+            if !holds_exit && sometimes(tokens, open, i) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Whether the block opened at `brace` is entered only sometimes: what comes before it in its
+/// statement or expression, back to a `;`, `,`, brace or open bracket, names `if`, `else`,
+/// `match`, `while`, `for` or `loop`, or ends a closure's parameters or a `match` arm (`|`, `=>`).
+fn sometimes(tokens: &[Token<'_>], open: usize, brace: usize) -> bool {
+    let mut depth = 0i32;
+    for i in (open + 1..brace).rev() {
+        let t = &tokens[i];
+        if t.is_punct(')') || t.is_punct(']') {
+            depth += 1;
+            continue;
+        }
+        if t.is_punct('(') || t.is_punct('[') {
+            if depth == 0 {
+                return false;
+            }
+            depth -= 1;
+            continue;
+        }
+        if depth > 0 {
+            continue;
+        }
+        if t.is_punct(';') || t.is_punct(',') || t.is_punct('{') || t.is_punct('}') {
+            return false;
+        }
+        let arm = t.is_punct('>') && i > 0 && tokens[i - 1].is_punct('=');
+        if arm
+            || t.is_punct('|')
+            || ["if", "else", "match", "while", "for", "loop"]
+                .iter()
+                .any(|k| t.is_ident(k))
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// The ways out of the body `[open, close]`: each `return` and `?`, and its closing brace.
@@ -355,6 +468,70 @@ mod tests {
     }
 
     /// The checkout itself passes: what `cargo xtask check` runs.
+    /// R274-4 of the review: a fence in one arm of an `if`, or in a loop's body after the draw, is not on
+    /// every way out; one in a plain block, or in the same arm or closure as the draw, is.
+    #[test]
+    fn a_fence_entered_only_sometimes_does_not_count() {
+        let start = "fn paint_section() {\n    let Some((s, m)) = screen() else { return; };\n    s.paint(&m);\n";
+        for (shape, passes) in [
+            ("    if busy() { crate::cpu::store_fence(); }\n}\n", false),
+            (
+                "    if busy() { note(); } else { crate::cpu::store_fence(); }\n}\n",
+                false,
+            ),
+            (
+                "    for _ in 0..n() { crate::cpu::store_fence(); }\n}\n",
+                false,
+            ),
+            (
+                "    match n() { 0 => crate::cpu::store_fence(), _ => {} }\n}\n",
+                false,
+            ),
+            ("    run(|| { crate::cpu::store_fence(); });\n}\n", false),
+            ("    { crate::cpu::store_fence(); }\n}\n", true),
+            (
+                "    if busy() { crate::cpu::store_fence(); return; }\n    crate::cpu::store_fence();\n}\n",
+                true,
+            ),
+        ] {
+            let body = format!("{start}{shape}");
+            let (problems, _) = check(&with("framekernel/src/console.rs", "paint_section", &body));
+            assert_eq!(problems.is_empty(), passes, "{shape}: {problems:?}");
+        }
+        let inside = "fn paint_section() {\n    run(|| {\n        let Some((s, m)) = screen() else { return; };\n        s.paint(&m);\n        if busy() { note(); }\n        crate::cpu::store_fence();\n    });\n}\n";
+        let (problems, _) = check(&with("framekernel/src/console.rs", "paint_section", inside));
+        assert_eq!(problems, Vec::<String>::new());
+    }
+
+    /// The list is closed: a writer in a file that is not one of FILES fails, whether it gets the
+    /// framebuffer bare or by a path; one that only reads it does not.
+    #[test]
+    fn a_writer_outside_the_files_fails() {
+        for source in [
+            "display::memory()",
+            "super::screen()",
+            "crate::display::memory()",
+        ] {
+            let mut sources = listed();
+            sources.push(file(
+                "framekernel/src/elsewhere.rs",
+                &format!("fn shade() {{\n    let m = {source}.unwrap();\n    m.clear(0, 4);\n    crate::cpu::store_fence();\n}}\n"),
+            ));
+            let (problems, _) = check(&sources);
+            assert_eq!(problems.len(), 1, "{source}: {problems:?}");
+            assert!(
+                problems[0].contains("outside the files that may"),
+                "{problems:?}"
+            );
+        }
+        let mut sources = listed();
+        sources.push(file(
+            "framekernel/src/frame_proof.rs",
+            "fn compare() -> bool {\n    display::memory().is_ok_and(|m| m.read(0) == Some(0))\n}\n",
+        ));
+        assert_eq!(check(&sources).0, Vec::<String>::new());
+    }
+
     #[test]
     fn the_checkout_passes() {
         gate().unwrap();

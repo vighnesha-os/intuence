@@ -13,7 +13,7 @@
 //!    than are enabled (QEMU lists every possible one), so its list is read onto the heap.
 //! 2. The APs start from **start-up slots** (`crate::apstart`): pairs of pages below 640 KiB that the
 //!    boot set aside, a page with a copy of the trampoline and a page with its data (a 32/64-bit GDT,
-//!    CR3, two far pointers, the stack, the entry and its argument). The start-up IPI names the code
+//!    CR3, two far pointers, the kernel's PAT, the stack, the entry and its argument). The start-up IPI names the code
 //!    page, the copy has its own address in it, and its data lies beside it. The GDT descriptors
 //!    are pre-marked accessed, so loading them never writes.
 //! 3. The slots are mapped in **page tables of their own** (`vm::make_start_up_space`): the kernel half,
@@ -99,6 +99,9 @@ const ARG: u64 = 0x40;
 const TO_32: u64 = 0x48;
 /// A far pointer to its 64-bit part.
 const TO_64: u64 = 0x50;
+/// The kernel's PAT, as the boot processor wrote it (`cpu::kernel_pat`): the trampoline writes it
+/// before it turns paging on (ADR-0021 Amendment 1, the PAT rule).
+const PAT: u64 = 0x58;
 /// In the late processors' boot: the byte that holds a processor in the trampoline.
 #[cfg(origin_late_ap)]
 const HELD: u64 = 0xFF0;
@@ -163,6 +166,16 @@ global_asm!(
     "rdmsr",
     "orl $0x900, %eax",
     "wrmsr",
+    // IA32_PAT: the kernel's, before paging is on, so this processor never translates an address
+    // under another PAT (ADR-0021 Amendment 1, the PAT rule). No TLB flush is needed: paging has been
+    // off since INIT, which invalidated the TLBs (Intel SDM Vol. 3A, "Initialization Overview").
+    // WBINVD then drops any line cached under the old PAT (AMD APM Vol. 2 r3.46, Table 7-12,
+    // note b).
+    "movl $0x277, %ecx",
+    "movl 0x1058(%ebx), %eax",
+    "movl 0x105C(%ebx), %edx",
+    "wrmsr",
+    "wbinvd",
     // CR0: clear CD and NW (a reset sets them, and INIT leaves them as they were), set PG and WP.
     "movl %cr0, %eax",
     "andl $0x9FFFFFFF, %eax",
@@ -969,6 +982,12 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
     }
     let to_32 = offset(&raw const origin_ap_trampoline_32);
     let to_64 = offset(&raw const origin_ap_trampoline_64);
+    // Written before any AP starts (`early`); an AP would otherwise write a PAT of zeros, every entry
+    // uncached.
+    let pat = cpu::kernel_pat();
+    if pat == 0 {
+        return Err("the boot processor has not written the kernel's PAT");
+    }
     for &code in pages {
         for page in [code, code + PAGE] {
             let p = ptr::with_exposed_provenance_mut::<u8>(crate::phys::to_virt(page) as usize);
@@ -1017,6 +1036,7 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
                 (CR3, space.root),
                 (TO_32, far(to_32, 0x08)),
                 (TO_64, far(to_64, 0x18)),
+                (PAT, pat),
             ]);
         for (offset, value) in words {
             // SAFETY: as above.
@@ -1448,11 +1468,6 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     // SAFETY: the boot processor leaked `start` for this AP (`start_one`), so it is valid
     // for ever and shared only through its handshake and the tables pointer.
     let start = unsafe { &*start };
-    // SAFETY: an AP, CPL 0, interrupts disabled since the trampoline, on the start-up tables, before
-    // it loads the kernel's (just below) and before it has touched the framebuffer: every
-    // processor's PAT is the boot processor's before it uses the kernel's tables (ADR-0021
-    // Amendment 1; AMD APM §7.8.6).
-    unsafe { cpu::program_ap_pat() };
     // SAFETY: just from the trampoline, on the stack made for this AP in the kernel half; it needs
     // nothing of its slot from here on.
     unsafe { vm::leave_start_up_space() };

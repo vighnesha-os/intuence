@@ -642,7 +642,7 @@ pub(crate) fn init(
     if ready != cpus.len() {
         let _ = writeln!(
             com1,
-            "origin-kernel: PCIe: the kernel's PAT, entry 3 uncached among its entries, is on only {ready} of {} processors (IA32_PAT {pat:#x}): PCIe failed",
+            "origin-kernel: PCIe: the kernel's PAT, entries 0, 1 and 3 write-back, write-combining and uncached, is on only {ready} of {} processors (IA32_PAT {pat:#x}): PCIe failed",
             cpus.len()
         );
         return false;
@@ -738,7 +738,7 @@ pub(crate) fn init(
     };
     let _ = write!(
         com1,
-        "origin-kernel: PCIe: {n} functions on {} buses; every BAR sized with decoding off and restored: {restored}; the kernel's PAT, entry 3 uncached among its entries, on {ready} processors (IA32_PAT {pat:#x})",
+        "origin-kernel: PCIe: {n} functions on {} buses; every BAR sized with decoding off and restored: {restored}; the kernel's PAT, entries 0, 1 and 3 write-back, write-combining and uncached, on {ready} processors (IA32_PAT {pat:#x})",
         buses.len(),
     );
     if restored {

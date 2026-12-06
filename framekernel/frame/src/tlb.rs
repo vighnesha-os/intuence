@@ -95,10 +95,13 @@ impl TlbHardware for Hardware {
             Request::NonGlobal => cpu::flush_tlb_non_global(),
             Request::Everything => cpu::flush_tlb_all(),
         }
-        // W1 of TASKS item 274 (ADR-0021 Amendment 1): before this processor answers, its
-        // write-combined stores reach memory. The display's holder may have been writing the
-        // framebuffer here when the request to take it back came; once every processor that held
-        // its space has answered, none of the holder's pixels can land over the console's.
+        // W1 of TASKS item 274 (ADR-0021 Amendment 1, the fence rule): before this processor
+        // answers, its write-combined stores reach memory. The display's take-back asks every
+        // online processor ([`fence_everywhere`]), so once each has answered, none of the holder's
+        // pixels can land over the console's, from a processor in its space or from one that has
+        // left it. The kernel relies on this SFENCE, not on the drains a processor that left the
+        // space went through on its way out (an interrupt, a locked instruction, the switch's
+        // MFENCE), though each of those empties the buffers too (SDM §14.3.1; APM §7.5.2).
         cpu::store_fence();
     }
 
@@ -272,6 +275,18 @@ pub fn interrupts_taken(cpu: CpuIndex) -> u64 {
 pub(crate) fn shootdown_space(root: u64, request: Request) -> Result<Completed, Stalled> {
     let asked_at = rdtsc();
     let outcome = SHOOTDOWN.shoot(&Hardware, request, Scope::Space(root));
+    note(&outcome, asked_at);
+    outcome
+}
+
+/// Asks every online processor, whatever space it has loaded, to drop its non-global translations
+/// and answer; each executes SFENCE before it answers ([`Hardware::invalidate`]), and so does this
+/// one. For the display's take-back (ADR-0021 Amendment 1, the fence rule, G1 (b)): a processor
+/// that ran the holder during the loan may have left its space since, and its write-combined stores
+/// must reach the screen before the console draws. A stall is returned, as for a space.
+pub(crate) fn fence_everywhere() -> Result<Completed, Stalled> {
+    let asked_at = rdtsc();
+    let outcome = SHOOTDOWN.shoot(&Hardware, Request::NonGlobal, Scope::Kernel);
     note(&outcome, asked_at);
     outcome
 }

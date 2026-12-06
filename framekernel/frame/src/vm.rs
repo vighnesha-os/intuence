@@ -726,7 +726,8 @@ pub fn framebuffer_region(
     }
     let bytes = usize::try_from(fb.visible_bytes()).ok()?;
     // SAFETY: `first_pixel` is where `layout::map_framebuffer` (and the loader, for the tables
-    // in force now) maps the framebuffer, uncached, for its visible bytes; it is not RAM
+    // in force now) maps the framebuffer for its visible bytes, write-combining in the kernel's
+    // tables and uncached in the loader's (ADR-0021 Amendment 1); it is not RAM
     // (checked above), so 32-bit volatile pixel writes through the region touch only video
     // memory. A forged `fb` can only produce an address inside the reserved framebuffer
     // window (checked by `framebuffer_mapping`), where nothing else is mapped.
@@ -740,7 +741,8 @@ pub fn framebuffer_region(
 pub(crate) fn display_region(found: &origin_paging::layout::Lendable) -> MmioRegion {
     // SAFETY: `found` comes from `layout::lendable`, so it lies in the framebuffer window, where
     // `layout::map_framebuffer` (and the loader, for the tables in force before the kernel's)
-    // maps exactly these whole pages, uncached, and nothing else is mapped; its only caller,
+    // maps exactly these whole pages, write-combining in the kernel's tables and uncached in the
+    // loader's (ADR-0021 Amendment 1), and nothing else is mapped; its only caller,
     // `display::take`, gives it the framebuffer of the boot data the framework read, and has
     // checked that the loader put it there and that none of it is RAM. So volatile accesses
     // through the region touch only the display's memory, for as long as the kernel runs.

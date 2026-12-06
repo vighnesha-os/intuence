@@ -2608,7 +2608,8 @@ pub fn kernel_pat() -> u64 {
 
 /// Writes the kernel's PAT on the boot processor: the PAT it holds, with entry 1 write-combining
 /// and the other seven as they are, so every mapping that selects another entry keeps its type.
-/// Records it for the APs ([`program_ap_pat`]).
+/// Records it for the APs, each of which writes it in its trampoline before it turns paging on
+/// (`smp`'s start-up slots).
 ///
 /// # Safety
 ///
@@ -2626,45 +2627,23 @@ pub unsafe fn program_boot_pat() {
     PAT_TICKS_BOOT.store(rdtsc().wrapping_sub(start), Ordering::Relaxed);
 }
 
-/// Writes the boot processor's PAT ([`program_boot_pat`]) on this AP, so every processor's PAT
-/// is the same before it uses the kernel's tables (AMD APM Vol. 2 r3.46 §7.8.6). If the boot
-/// processor has written none (it always has, before any AP starts), the AP keeps its own, and
-/// [`check_pat`] fails on it.
-///
-/// # Safety
-///
-/// An AP, CPL 0, interrupts disabled, on the start-up tables, before it loads the kernel's tables
-/// and before it has touched the framebuffer, the only memory whose mapping selects PAT entry 1.
-pub unsafe fn program_ap_pat() {
-    let kernel = KERNEL_PAT.load(Ordering::Relaxed);
-    if kernel != 0 {
-        let start = rdtsc();
-        // SAFETY: the caller's contract, which is `write_pat`'s.
-        unsafe { write_pat(kernel) };
-        PAT_TICKS_AP.fetch_max(rdtsc().wrapping_sub(start), Ordering::Relaxed);
-    }
-}
-
-/// The time-stamp counter's ticks the boot processor's PAT write took with its flushes, and the
-/// longest an AP's took (ADR-0018 V3; ledger row CL65). Zero for one not written.
+/// The time-stamp counter's ticks the boot processor's PAT write took with its flushes (ADR-0018
+/// V3; ledger row CL65). Zero until it is written. An AP's write, in its trampoline, is not timed.
 static PAT_TICKS_BOOT: AtomicU64 = AtomicU64::new(0);
-static PAT_TICKS_AP: AtomicU64 = AtomicU64::new(0);
 
-/// What the PAT's writes cost, in the time-stamp counter's ticks: the boot processor's, and the
-/// longest of the APs' (zero if none has written it). Only for the boot log.
-pub fn pat_write_ticks() -> (u64, u64) {
-    (
-        PAT_TICKS_BOOT.load(Ordering::Relaxed),
-        PAT_TICKS_AP.load(Ordering::Relaxed),
-    )
+/// What the boot processor's PAT write cost, in the time-stamp counter's ticks. Only for the boot
+/// log.
+pub fn pat_write_ticks() -> u64 {
+    PAT_TICKS_BOOT.load(Ordering::Relaxed)
 }
 
 /// Writes `pat` into this processor's IA32_PAT, then drops what was cached under the old one:
 /// every TLB entry of every PCID, global ones included, and the paging-structure caches (a change
-/// of CR4.PGE does that), then every cache line (WBINVD), after the TLB flush. That is the example
-/// sequence of Intel SDM §14.12.4 with its cache flush, which the change of entry 1 from
-/// write-through, a cacheable type, to write-combining needs: a line filled through it, even
-/// speculatively, must not outlive the change (§14.12.4; AMD APM §7.8.7, Table 7-12, note b).
+/// of CR4.PGE does that), then every cache line (WBINVD), after the TLB flush. That follows the
+/// example sequence of Intel SDM §14.12.4 and the cache flush of AMD APM §7.8.7, Table 7-12,
+/// note b, for entry 1's change from write-through, a cacheable type, to write-combining: a line
+/// filled through it, even speculatively, does not outlive the change. §14.12.4 makes the cache
+/// flush unnecessary on a processor that snoops its own caches; the kernel flushes in any case.
 ///
 /// # Safety
 ///

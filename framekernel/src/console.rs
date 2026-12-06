@@ -40,10 +40,11 @@
 //! interrupts off is still one section of one UART (TASKS item 84's review, T84-2), and a writer
 //! that can wait goes on only when its line is on both.
 //!
-//! The framebuffer's time is uncached writes: under KVM on a real AMD EPYC 7763 one console
-//! line, about 40,960 pixels, took 4.3 to 4.6 ms and up to 10 ms. A section writes at most
-//! [`SECTION_PIXELS`] pixels; at the cost measured there (105 to 245 ns a pixel), that is about
-//! 27 to 63 us.
+//! The framebuffer's time is its writes, to write-combining memory since TASKS item 274 (ADR-0021
+//! Amendment 1), with one SFENCE a section. Their write-combining figures are not measured yet
+//! (ledger rows CL14 and CL65). Uncached, under KVM on a real AMD EPYC 7763, one console line, about
+//! 40,960 pixels, took 4.3 to 4.6 ms and up to 10 ms. A section writes at most [`SECTION_PIXELS`]
+//! pixels; at the uncached cost measured there (105 to 245 ns a pixel), that is about 27 to 63 us.
 //!
 //! What a caller may do between sections depends on where it runs (see [`Flow`]): with
 //! interrupts on they are simply back on between sections; the boot flow, which runs with them
@@ -283,7 +284,7 @@ const _: () = assert!(
 /// so only writers that cannot wait, and only on the screen, can ever lose a line.
 const BACKLOG_BYTES: usize = 8 * 1024;
 /// The most pixels the console writes in one stretch with interrupts off: 256 pixels, 1 KiB of
-/// uncached memory. See the module documentation for what that costs.
+/// the framebuffer. See the module documentation for what that costs.
 const SECTION_PIXELS: u32 = 256;
 
 /// What a line's writer can do while its line waits for the screen.

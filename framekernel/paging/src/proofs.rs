@@ -280,7 +280,6 @@ fn spec_walk(
                 user: e & 4 != 0,
                 global: e & (1 << 8) != 0,
                 uncached: e & 0x18 == 0x18,
-                write_combining: e & (0x18 | if level == 0 { 1 << 7 } else { 1 << 12 }) == 0x08,
             });
         }
         table = e & 0x000F_FFFF_FFFF_F000;

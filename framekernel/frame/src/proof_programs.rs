@@ -32,7 +32,8 @@ global_asm!(
     // reported, in order. The pseudo-steps: -1 ends the script, -2 copies a u32, -3 reports
     // a u32, -4 faults, -5 copies a u64 (a handle). For the display proof: -10 reports what the a1
     // u32s from a0 hold between them (their OR), -11 writes the u32 a2 to each of the a1 u32s from
-    // a0, -12 does that again and again, counting each time in the u64 at a3, and never ends, and
+    // a0 and then executes SFENCE, so its writes have reached the display, which is write-combining,
+    // before its next step (ADR-0021 Amendment 1, the fence rule), -12 does that again and again, counting each time in the u64 at a3, and never ends, and
     // -13 jumps to a0. For the proof of sealed images: -14 calls a0, where there must be a `ret`.
     // (-6 to -8 are the carried Rust interpreter's own.)
     .globl ipc_script_start
@@ -148,6 +149,7 @@ ipc_script_start:
     mov rcx, qword ptr [rbx + 24]
     mov eax, dword ptr [rbx + 32]
     rep stosd
+    sfence
     jmp .Lscript_step
 .Lscript_draw:
     mov rdi, qword ptr [rbx + 16]

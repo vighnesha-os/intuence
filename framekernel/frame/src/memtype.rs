@@ -161,7 +161,8 @@ pub struct Mtrrs {
 pub enum RangeType {
     /// Every page has this type.
     One(MemType),
-    /// Its pages have different types (SDM §14.11.9: a large page over them is undefined).
+    /// Its pages have different types: no effective type is claimed for it (SDM §14.11.9: a large
+    /// page over them is undefined).
     Mixed,
     /// A page's type is one the manuals leave undefined: an overlap of variable ranges that
     /// §14.11.4.1 does not decide, a reserved encoding, or more variable ranges than were read.
@@ -174,7 +175,7 @@ impl RangeType {
     pub const fn name(self) -> &'static str {
         match self {
             Self::One(t) => t.name(),
-            Self::Mixed => "of more than one type",
+            Self::Mixed => "mixed, of more than one type",
             Self::Undefined => "of a type the manuals leave undefined",
         }
     }
@@ -228,20 +229,22 @@ impl Mtrrs {
         }
     }
 
-    /// The MTRR type of the `bytes` from `base`, page by page.
+    /// The MTRR type of the `bytes` from `base`, page by page, up to the end of the address space
+    /// at most.
     #[must_use]
     pub fn range(&self, base: u64, bytes: u64) -> RangeType {
         let end = base.saturating_add(bytes);
         let mut seen = None;
         let mut mixed = false;
-        let mut page = base & !0xFFF;
-        while page < end {
-            let Some(t) = self.page(page) else {
+        let mut page = Some(base & !0xFFF);
+        while let Some(at) = page.filter(|&at| at < end) {
+            let Some(t) = self.page(at) else {
                 return RangeType::Undefined;
             };
             mixed |= seen.is_some_and(|s| s != t);
             seen.get_or_insert(t);
-            page += 0x1000;
+            // The last page of the address space has none after it (review finding R274-10).
+            page = at.checked_add(0x1000);
         }
         match seen {
             Some(t) if !mixed => RangeType::One(t),
@@ -349,6 +352,16 @@ mod tests {
             phys_bits: 46,
             maker: Maker::Intel,
         }
+    }
+
+    /// R274-10 of the review: a range in the last pages of the address space ends there, with no
+    /// overflow (host tests run with overflow checks, as the kernel does).
+    #[test]
+    fn a_range_at_the_top_of_the_address_space_ends_there() {
+        let m = mtrrs(6, &[]);
+        assert_eq!(m.range(u64::MAX - 0xFFF, 0x1000), RangeType::One(Wb));
+        assert_eq!(m.range(u64::MAX - 0x2FFF, 0x10_0000), RangeType::One(Wb));
+        assert_eq!(m.range(u64::MAX, 1), RangeType::One(Wb));
     }
 
     /// A variable range of `size` bytes (a power of two) at `base`, of type `t`.

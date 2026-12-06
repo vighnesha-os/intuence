@@ -402,6 +402,26 @@ impl From<Stalled> for ChangeError {
     }
 }
 
+/// The kind of a device object that a space maps, which decides its memory type
+/// ([`DeviceKind::cache`]). The display's memory is the only one there is (ADR-0021 G1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DeviceKind {
+    /// The firmware's framebuffer, lent ([`crate::display::DisplayMemory`]).
+    Display,
+}
+
+impl DeviceKind {
+    /// The memory type of its mapping: write-combining for the display's memory alone (ADR-0021
+    /// Amendment 1), and uncached, the type device memory has, for any kind added later unless
+    /// that kind's own decision says otherwise (ADR-0005 Amendment 12's note of 2026-12-06).
+    /// Write merging and speculative reads are not safe on registers.
+    const fn cache(self) -> Cache {
+        match self {
+            Self::Display => Cache::WriteCombining,
+        }
+    }
+}
+
 /// How far the display's memory has come on its way out of a space ([`UserSpace::take_display`]).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Taking {
@@ -409,6 +429,10 @@ pub struct Taking {
     next: u64,
     /// The processor that did not answer the last flush, and what it must answer past.
     stalled: Option<Stalled>,
+    /// The last flush was the fence on every processor ([`crate::tlb::fence_everywhere`]), which a
+    /// processor answers whatever space it has: one that did not answer it is asked again once it has
+    /// answered something since, whether or not it is in this space.
+    fencing: bool,
 }
 
 impl Taking {
@@ -591,13 +615,14 @@ impl State {
     }
 
     /// As [`map_run`](Self::map_run), `count` pages of device memory from `phys`: user, read and
-    /// write, never executable, write-combining (the framebuffer, the only device object; R&D
-    /// item 2).
+    /// write, never executable, and of the memory type `kind` gives: uncached unless it is the
+    /// display's (ADR-0021 Amendment 1; ADR-0005 Amendment 12's note of 2026-12-06).
     fn map_device_run(
         &mut self,
         virt: u64,
         phys: u64,
         count: u64,
+        kind: DeviceKind,
     ) -> Result<(), (usize, MapError)> {
         let at = self.position(virt);
         let before = self.mapped.len();
@@ -605,7 +630,7 @@ impl State {
             access: Access::ReadWrite,
             user: true,
             global: false,
-            cache: Cache::WriteCombining,
+            cache: kind.cache(),
         };
         let mut failed = None;
         for offset in (0..count).map(|k| k * PAGE) {
@@ -1265,7 +1290,8 @@ impl UserSpace {
     }
 
     /// Maps the whole of the display's memory at `base`, user, read and write, never executable
-    /// and uncached: every page of it, or none (ADR-0021 G1; ADR-0005 Amendment 12). It is the
+    /// and write-combining ([`DeviceKind::Display`]; ADR-0021 Amendment 1): every page of it, or
+    /// none (ADR-0021 G1; ADR-0005 Amendment 12). It is the
     /// one way a space gets device memory, and `memory` is the one value that names any: the
     /// framework makes it, once, from the framebuffer it checked ([`crate::display::take`]).
     /// [`unmap`](Self::unmap) takes it away as any run, and frees nothing. The kernel takes it away
@@ -1301,7 +1327,9 @@ impl UserSpace {
         while done < memory.pages() {
             let round = (memory.pages() - done).min(CHUNK as u64);
             let (virt, phys) = (base + done * PAGE, memory.phys().raw() + done * PAGE);
-            if let Err((mapped, e)) = self.with_state(|s| s.map_device_run(virt, phys, round)) {
+            let mapped =
+                self.with_state(|s| s.map_device_run(virt, phys, round, DeviceKind::Display));
+            if let Err((mapped, e)) = mapped {
                 // Only with corrupt tables, as in `map_shared_run`.
                 let _ = self.unmap_range(base, virt + mapped as u64 * PAGE);
                 return Err(e.into());
@@ -1398,7 +1426,8 @@ impl UserSpace {
     /// This is one step of it, and `taking` says how far the steps before it came. Any flow can make the
     /// next one, once the step before has returned. After [`Taken::Gone`] no processor can reach the
     /// display through this space, whoever unmapped it: an earlier change of this space that a processor
-    /// did not answer is made good first.
+    /// did not answer is made good first. And every online processor has executed SFENCE since, so
+    /// none of the holder's write-combined stores is still on its way to the screen.
     ///
     /// A step never waits for the space's turn to change, and holds it in one section with interrupts
     /// off: it takes [`CHUNK`] pages out, or makes the one flush at the end, as long as a shootdown always
@@ -1408,7 +1437,7 @@ impl UserSpace {
     pub fn take_display(&self, memory: &DisplayMemory, taking: &mut Taking) -> Taken {
         if let Some(stalled) = taking.stalled
             && !crate::tlb::answered(stalled)
-            && crate::tlb::holds(stalled.cpu, self.root)
+            && (taking.fencing || crate::tlb::holds(stalled.cpu, self.root))
         {
             return Taken::NotNow;
         }
@@ -1426,10 +1455,19 @@ impl UserSpace {
                 taking.next = end;
                 return Taken::Some;
             }
-            match self.confirm() {
-                Ok(()) => Taken::Gone,
+            if let Err(stalled) = self.confirm() {
+                taking.stalled = Some(stalled);
+                taking.fencing = false;
+                return Taken::NotNow;
+            }
+            // The fence rule's take-back (ADR-0021 Amendment 1, G1 (b)): every online processor,
+            // not only those in this space now, executes SFENCE before it answers. One that ran the
+            // holder during the loan and has left the space since may hold its last pixels.
+            match crate::tlb::fence_everywhere() {
+                Ok(_) => Taken::Gone,
                 Err(stalled) => {
                     taking.stalled = Some(stalled);
+                    taking.fencing = true;
                     Taken::NotNow
                 }
             }
@@ -1645,6 +1683,12 @@ impl UserSpace {
     /// How this space's tables translate the user address `virt`.
     pub fn translate(&self, virt: u64) -> Option<Translation> {
         self.with_state(|s| s.space.translate(&s.tables, virt))
+    }
+
+    /// The PAT entry the leaf mapping the user address `virt` selects
+    /// (`origin_paging::AddressSpace::pat_entry`). For the boot proofs: entry 1 is write-combining.
+    pub fn pat_entry(&self, virt: u64) -> Option<u8> {
+        self.with_state(|s| s.space.pat_entry(&s.tables, virt))
     }
 
     /// Whether this space is the one loaded on the calling processor (its CR3 holds this root).

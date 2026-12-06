@@ -3,8 +3,8 @@
 //!
 //! The console has the firmware's framebuffer. [`lend_display`] takes it from the console, clears every byte
 //! of it and gives a process a handle with the `map` right and no other: to a memory object that is
-//! the display's own pages (`MemoryObject::display`), mapped read and write, uncached, never
-//! executable, into that process's own space and once at a time (`crate::mapping::Kind`).
+//! the display's own pages (`MemoryObject::display`), mapped read and write, write-combining
+//! (ADR-0021 Amendment 1), never executable, into that process's own space and once at a time (`crate::mapping::Kind`).
 //!
 //! **One holder, decided in two words.** [`LENDING`] says who has the screen, and [`OPEN`] which loan
 //! may be mapped. Each loan has a number of its own, never used again in a boot, so a handle or a
@@ -33,8 +33,10 @@
 //! **Who may be lent it:** whoever names [`lend_display`], which the gate on listed names keeps to the boot
 //! proof until the compositor's threat model names a holder (ADR-0021 G2 and G4).
 //!
-//! **What it costs.** Clearing the screen at a hand-over is one uncached write for each four bytes of
-//! it: at the figures of ADR-0021's "Cost", 0.1 to 0.25 s for 1280 by 800. It runs with interrupts as
+//! **What it costs.** Clearing the screen at a hand-over is one write for each four bytes of it, to
+//! write-combining memory, and one SFENCE after them all. Its write-combining figures are not measured
+//! yet (ledger row CL65); uncached, at the figures of ADR-0021's "Cost", it took 0.1 to 0.25 s for
+//! 1280 by 800. It runs with interrupts as
 //! the caller has them, [`PIECE`] words at a time, so it holds nothing up but its caller. The
 //! console's own start of the screen goes through its queue, a section at a time.
 #![forbid(unsafe_code)]
@@ -223,14 +225,19 @@ pub(crate) fn lend_display(process: &ObjectRef<Process>, out: &Console) -> Resul
         LENDING.give_up();
         return Err(NotLent::Drawing);
     }
-    for first in (0..memory.words()).step_by(PIECE) {
-        memory.clear(first, PIECE);
-        out.pause();
-    }
     // The fence rule (ADR-0021 Amendment 1): the whole clear reaches the screen before the holder
     // is given the mapping, so it reads nothing anyone left behind. One fence for the clear, not
-    // one a piece (W3).
-    crate::cpu::store_fence();
+    // one a piece (W3), on the processor whose write-combining buffers hold it: the lender stays on
+    // its processor from the clear's first word to the fence, though it may be switched out
+    // between pieces.
+    {
+        let _here = crate::sched::pin();
+        for first in (0..memory.words()).step_by(PIECE) {
+            memory.clear(first, PIECE);
+            out.pause();
+        }
+        crate::cpu::store_fence();
+    }
     if !LENDING.lent() {
         // A report that ends the kernel took the screen: this processor is being stopped.
         return Err(NotLent::Refused(Refused::Kept));
