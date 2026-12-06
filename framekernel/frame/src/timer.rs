@@ -33,6 +33,8 @@ use crate::apic::{
 };
 use crate::clock;
 
+use core::arch::asm;
+
 use crate::cpu::{self, rdmsr, rdtsc, wrmsr};
 use crate::cpuident::Signature;
 use crate::port::{inb, outb};
@@ -174,6 +176,14 @@ impl<'a> X2Apic<'a> {
     /// Sends an interprocessor interrupt: writes `command` (delivery mode, level, vector:
     /// ICR bits 0–19) with `destination` (an x2APIC ID) to the ICR.
     ///
+    /// Every IPI the kernel sends is written here and nowhere else (TASKS item 281; `cargo xtask
+    /// icr-gate` holds the code to it). A WRMSR to an x2APIC register is not serializing: it may
+    /// complete before earlier stores are globally visible (Intel SDM Vol. 3A §13.12.3; AMD APM
+    /// Vol. 2 §16.11.2), so the destination could take the interrupt before it can see what this
+    /// processor wrote for it. MFENCE then LFENCE before the WRMSR keep it behind them: Intel names
+    /// that sequence, and AMD a serializing instruction such as MFENCE, which it begins with. One
+    /// sequence on both makers' processors.
+    ///
     /// # Safety
     ///
     /// The IPI's effect on the destination must be one the caller intends and has prepared
@@ -181,8 +191,20 @@ impl<'a> X2Apic<'a> {
     pub unsafe fn send_ipi(&self, destination: u32, command: u32) {
         let value = (u64::from(destination) << 32) | u64::from(command & 0xF_FFFF);
         // SAFETY: x2APIC mode is on (type invariant), so the ICR exists; the caller vouches
-        // for the IPI's effect.
-        unsafe { wrmsr(X2APIC_ICR, value) };
+        // for the IPI's effect. MFENCE and LFENCE only order this processor's memory accesses and
+        // instructions. The block does not say `nomem`, so the compiler keeps every memory access
+        // written before it in front of it as well.
+        unsafe {
+            asm!(
+                "mfence",
+                "lfence",
+                "wrmsr",
+                in("ecx") X2APIC_ICR,
+                in("eax") value as u32,
+                in("edx") (value >> 32) as u32,
+                options(nostack),
+            );
+        }
     }
 
     /// This processor's thermal LVT entry (x2APIC MSR 833H), if it has one. Read through the MSR
@@ -240,12 +262,13 @@ pub(crate) static X2APIC_READY: crate::percpu::PerCpu<core::sync::atomic::Atomic
 /// only reschedules).
 pub fn send_reschedule_ipi(me: crate::cpu::ThisCpu<'_>, apic_id: u32) {
     if let Some(lapic) = X2Apic::here(me) {
-        let value = (u64::from(apic_id) << 32)
-            | u64::from(ICR_ASSERT | u32::from(crate::cpu::RESCHEDULE_VECTOR));
-        // SAFETY: x2APIC mode is on (`here`), so the ICR exists; a fixed IPI with the
-        // reschedule vector only reschedules its destination.
-        unsafe { crate::cpu::wrmsr(X2APIC_ICR, value) };
-        let _ = lapic;
+        // SAFETY: a fixed IPI with the reschedule vector only reschedules its destination.
+        unsafe {
+            lapic.send_ipi(
+                apic_id,
+                ICR_ASSERT | u32::from(crate::cpu::RESCHEDULE_VECTOR),
+            )
+        };
     }
 }
 
@@ -312,16 +335,16 @@ pub fn balance_tick(me: crate::cpu::ThisCpu<'_>) {
 
 /// The ICR's low half for an NMI, to a destination and without a shorthand: Intel's table of
 /// valid ICR combinations marks the Self shorthand with NMI delivery invalid (ADR-0013 F1).
-const ICR_NMI: u64 = 0x4400;
+const ICR_NMI: u32 = 0x4400;
 
 /// Sends this processor an NMI (x2APIC ICR, NMI delivery, addressed to its own APIC ID).
 /// Nothing happens if its APIC is not in x2APIC mode. Safe: the NMI handler only records it.
 pub fn send_nmi_to_self(me: crate::cpu::ThisCpu<'_>) {
     if let Some(lapic) = X2Apic::here(me) {
-        let own = lapic.read(ApicRead::Id);
-        // SAFETY: x2APIC mode is on (`here`), so the ICR exists; an NMI to this
-        // processor runs the kernel's NMI handler, which only counts it.
-        unsafe { crate::cpu::wrmsr(X2APIC_ICR, (own << 32) | ICR_NMI) };
+        // The x2APIC ID register holds the whole 32-bit ID.
+        let own = lapic.read(ApicRead::Id) as u32;
+        // SAFETY: an NMI to this processor runs the kernel's NMI handler, which only counts it.
+        unsafe { lapic.send_ipi(own, ICR_NMI) };
     }
 }
 
@@ -358,10 +381,13 @@ impl<'a> NmiSender<'a> {
     /// Sends the processor with x2APIC ID `apic_id` an NMI. Safe: an online processor's NMI handler
     /// only counts it or, in a stop, halts there, and one in wait-for-SIPI takes none.
     pub(crate) fn send(&self, apic_id: u32) {
-        // SAFETY: x2APIC mode is on (`here`), so the ICR exists. An NMI may arrive at any
-        // instruction: its gate has a stack of its own, and its handler takes no lock and reads
-        // nothing the interrupted code may be in the middle of changing.
-        unsafe { crate::cpu::wrmsr(X2APIC_ICR, (u64::from(apic_id) << 32) | ICR_NMI) };
+        // `here` read the mode from its register, so this processor's APIC is in x2APIC mode, which
+        // is what holding the handle says; it lives in this sender's witness, as the sender does.
+        let lapic = X2Apic::<'a>(PhantomData);
+        // SAFETY: an NMI may arrive at any instruction: its gate has a stack of its own, and its
+        // handler takes no lock and reads nothing the interrupted code may be in the middle of
+        // changing. `send_ipi` reads nothing of this processor's CPU-local area either.
+        unsafe { lapic.send_ipi(apic_id, ICR_NMI) };
     }
 }
 
