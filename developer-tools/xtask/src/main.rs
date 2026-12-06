@@ -10862,6 +10862,61 @@ mod pit_routed_tests {
         }
     }
 
+    /// TASKS item 278, the coordinating session's check: every kernel boot that `boot-matrix` and the scenario
+    /// commands make, on every machine and under either processor, and the console and disk boots, hold a check not
+    /// measured as a failure, whether the log is read or the screen.
+    #[test]
+    fn every_scenario_of_ours_holds_a_check_not_measured_as_a_failure() {
+        use super::{Accel, NOT_MEASURED, Settings};
+        let wait = "origin-kernel: wait queues: timed waits: ticks lost 7 and 2, boot flow away 0 per mille, run 8 of 8 (after a stalled run): wait timing not measured";
+        let kvm = Settings {
+            accel: Accel::Kvm,
+            ..Settings::default()
+        };
+        for base in [&Settings::default(), &kvm] {
+            let runs = [
+                super::matrix_runs(base, &[1, 2, 3, 4, 65]),
+                super::sparse_runs(base),
+                super::many_runs(base),
+                super::x2apic_runs(base),
+                super::bridge_runs(base),
+                super::reserved_runs(base),
+                super::legacy_free_runs(base),
+                super::acpi_runs(base),
+                super::random_runs(base),
+                super::identity_runs(base),
+                super::listed_runs(base),
+                super::domain_runs(base),
+            ];
+            let mut scenarios: Vec<super::Scenario> = runs
+                .into_iter()
+                .flatten()
+                .map(|run| super::boot_scenario(&run.settings))
+                .collect();
+            // Developer mode's boot is not among them: its last marker is the kernel's first line, so it ends
+            // there, before any proof, and its failures are the loader's alone.
+            scenarios.extend(super::console_scenarios());
+            scenarios.push(super::unmarked_disk_scenario(base));
+            scenarios.push(super::small_partition_scenario(base));
+            assert!(scenarios.len() > 20, "{}", scenarios.len());
+            for scenario in &scenarios {
+                assert!(
+                    scenario.failures.contains(&NOT_MEASURED),
+                    "{}",
+                    scenario.label
+                );
+                assert!(
+                    base.accel
+                        .screen_failures(&scenario.failures)
+                        .iter()
+                        .any(|f| wait.contains(f)),
+                    "{}",
+                    scenario.label
+                );
+            }
+        }
+    }
+
     /// The review's R135-3: the count is read from a whole line, and the screen gives rows, so a
     /// scenario read from the screen that held the counted marker is refused before it boots.
     /// None of the console's scenarios holds it.

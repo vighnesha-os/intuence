@@ -1333,6 +1333,14 @@ mod tests {
             refused.contains("no other sign of a slow host"),
             "{refused}"
         );
+        // The calibration's disturbed windows are no sign (the coordinating session's check): a record with them
+        // alone before eight runs measured again is a failure, as the kernel's flag is not set by them either.
+        let calibration = "origin-kernel: APIC timer calibrated against the PIT: 1000 kHz (divide by 16), TSC 3000 MHz (1024 disturbed windows discarded)\norigin-kernel: calibration: disturbed 50 ms window: start 43 us, end 120, reading 43 (limit 100); least 43, 120, 43; 632 short, 78 long in 10240 ms";
+        assert!(!slow_host_shown(calibration));
+        assert!(
+            unmeasured(&format!("{calibration}\n{log}"))
+                .is_err_and(|e| e.contains("no other sign of a slow host"))
+        );
         let sign = "origin-kernel: scheduler: window of 523 ms, run 1, 0 s of 30 spent: CPU 0's 15th switch at 612 ms, longest gap 40 ms: stalled, run again";
         for signed in [format!("{sign}\n{log}"), format!("{LATE_TIMER}\n{log}")] {
             assert_eq!(unmeasured(&signed), Ok(Some("wait timing")));

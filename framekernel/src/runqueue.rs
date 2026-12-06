@@ -1801,7 +1801,8 @@ mod tests {
         let (attempts, last) = timed_runs([stalled; 10]);
         assert_eq!((attempts, last), (BUDGET, RoundTrips::Repeat));
         // With the hypervisor bit and a sign of a slow host it is not measured, and so not passed; with either
-        // missing it fails.
+        // missing it fails. A boot whose only disturbance was the calibration's windows has no sign: the flag is set
+        // by the APIC timer's proof and the preemption window alone (`timer::saw_slow_host`), so it fails.
         for (hosted, slow_host, outcome) in [
             (true, true, TimedOutcome::NotMeasured),
             (true, false, TimedOutcome::Failed),
