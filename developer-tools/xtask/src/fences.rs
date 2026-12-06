@@ -1197,7 +1197,7 @@ mod tests {
         let fence = "        crate::cpu::store_fence();\n";
         for new in [
             "        note();\n",
-            "        #[cfg(origin_alpha)]\n        crate::cpu::store_fence();\n",
+            "        #[cfg(debug_assertions)]\n        crate::cpu::store_fence();\n",
             "        debug_assert!({\n            crate::cpu::store_fence();\n            true\n        });\n",
             "        if busy() {\n            crate::cpu::store_fence();\n        }\n",
             "        if busy() {\n            return;\n        }\n        crate::cpu::store_fence();\n",
@@ -1255,7 +1255,7 @@ mod tests {
         let fence = "    crate::cpu::store_fence();\n    word.stopped();\n    crate::cpu::halt()\n";
         for new in [
             "    word.stopped();\n    crate::cpu::halt()\n",
-            "    #[cfg(origin_alpha)]\n    crate::cpu::store_fence();\n    crate::cpu::halt()\n",
+            "    #[cfg(debug_assertions)]\n    crate::cpu::store_fence();\n    crate::cpu::halt()\n",
             "    if busy() {\n        crate::cpu::store_fence();\n    }\n    crate::cpu::halt()\n",
             "    crate::cpu::halt();\n    crate::cpu::store_fence();\n",
         ] {
