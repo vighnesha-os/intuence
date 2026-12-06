@@ -21,14 +21,20 @@
 //!
 //! **TASKS item 276** adds an NMI to each of the four once they have stopped: each took it on the held
 //! tables, which its trampoline loaded or it loaded again as it stopped, and recorded vector 2 and
-//! nothing else. Without those tables the first NMI would end QEMU, as above.
+//! nothing else. Without those tables the first NMI would end QEMU, as above. Then, under TCG, QEMU's
+//! monitor raises a machine check on each of the four in turn, once the boot has reached its verdict, and
+//! each must record vector 18 beside vector 2 while the others record nothing more
+//! ([`machine_checks`]). Under KVM no machine check is raised, and the boot says so.
 
-use std::time::Instant;
+use std::io::Write as _;
+use std::process::ChildStdin;
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
 
 use crate::settings::{Settings, Topology};
 use crate::{
     Accel, BOOT_VERDICT, Capture, Completed, HALT_LINE, Loader, Result, Scenario,
-    kvm_forgiven_proof, qemu_boot_failures, run_scenario, stack_overflow, toolchain,
+    kvm_forgiven_proof, qemu_boot_failures, run_scenario_reading, stack_overflow, toolchain,
     verdict_failed_beyond,
 };
 
@@ -87,6 +93,25 @@ const START_FAILED: &str = ": AP start-up failed";
 /// under QEMU on every machine (decision item 154).
 const MAY_FAIL: &[&str] = &["application processors", "speculation controls"];
 
+/// The late processors' records in the kernel's image (`origin_frame::smp::GIVEN_UP`), by a part of
+/// the symbol's name that no other symbol has.
+const RECORDS: &str = "3smp8GIVEN_UP";
+
+/// The words of those records: a slot's three (who, stopped and took) for each late processor.
+const RECORD_WORDS: usize = 3 * LATE.len();
+
+/// The vectors a late processor's record holds: NMI's alone once the kernel's proof is over, and
+/// #MC's beside it once the monitor has raised a machine check on it.
+const NMI_ALONE: u64 = 1 << 2;
+const NMI_AND_MACHINE_CHECK: u64 = 1 << 2 | 1 << 18;
+
+/// The machine check QEMU's monitor raises after `mce {cpu}`: bank 0, IA32_MCi_STATUS with its error
+/// valid, uncorrected and enabled (bits 63, 61 and 60), and IA32_MCG_STATUS with RIPV and MCIP.
+const MACHINE_CHECK: &str = "0 0xb000000000000000 0x5 0 0";
+
+/// How long the monitor has to answer a command.
+const MONITOR_WAIT: Duration = Duration::from_secs(10);
+
 /// Where this build goes, apart from every other build.
 pub(crate) fn target() -> std::path::PathBuf {
     crate::target_dir().join("late-ap")
@@ -103,13 +128,174 @@ pub(crate) fn boot(base: &Settings) -> Result {
         topology: Topology::Plain(CPUS),
         ..base.clone()
     };
-    run_scenario(&scenario(), &kernel, &settings, Some(&said))
-        .map_err(|e| format!("boot-late-ap: {e}"))?;
+    let accel = settings.accel;
+    let mut reader = |monitor: &mut ChildStdin, rx: &Receiver<Vec<u8>>, serial: &str| match accel {
+        Accel::Tcg => machine_checks(monitor, rx, serial),
+        Accel::Kvm => {
+            println!(
+                "xtask: boot-late-ap (TASKS item 276): no machine check is raised under KVM: not run"
+            );
+            Ok(())
+        }
+    };
+    run_scenario_reading(
+        &scenario(),
+        &kernel,
+        &settings,
+        Some(&said),
+        Some(&mut reader),
+    )
+    .map_err(|e| format!("boot-late-ap: {e}"))?;
+    let took = match accel {
+        Accel::Tcg => "an NMI and a machine check",
+        Accel::Kvm => "an NMI",
+    };
     println!(
-        "xtask: boot-late-ap passed: {} of {CPUS} processors gave no answer at their start-up, went on later, stopped by themselves and each took an NMI there, one found no start-up slot left, and the other {ONLINE} ran to the verdict, in {} s",
+        "xtask: boot-late-ap passed: {} of {CPUS} processors gave no answer at their start-up, went on later, stopped by themselves and each took {took} there, one found no start-up slot left, and the other {ONLINE} ran to the verdict, in {} s",
         LATE.len(),
         started.elapsed().as_secs()
     );
+    Ok(())
+}
+
+/// TASKS item 276, once the boot has reached its verdict: through QEMU's monitor ([`MACHINE_CHECK`]), a
+/// machine check on each late processor in turn. Before the first, and after each, the records are read
+/// out of the halted machine's memory: the kernel's physical base, from its boot line, plus the
+/// records' RVA in the ELF of the kernel that booted. After each, the processors checked so far must hold
+/// NMI's vector and #MC's, and the others NMI's alone ([`judge`]). The machine must go on, which the
+/// scenario's check requires of QEMU afterwards.
+fn machine_checks(monitor: &mut ChildStdin, rx: &Receiver<Vec<u8>>, serial: &str) -> Result {
+    let path = target()
+        .join(crate::KERNEL_TARGET)
+        .join("release")
+        .join(crate::KERNEL_PACKAGE);
+    let elf = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let rva = crate::elf_symbol(&elf, RECORDS)
+        .ok_or("the late kernel's ELF has no symbol for the late processors' records")?;
+    let base = crate::kernel_physical_base(serial)
+        .ok_or("the kernel's boot line gives no physical base")?;
+    let at = base
+        .checked_add(rva)
+        .ok_or("the records' physical address overflows")?;
+    // Ctrl-A, then C: the console changes over from COM1 to the monitor, which answers with its banner
+    // and one prompt. No new line follows, which would leave a second prompt for the next answer.
+    ask(monitor, rx, "\x01c")?;
+    let read = format!("xp /{RECORD_WORDS}gx {at:#x}\n");
+    judge(&records(&ask(monitor, rx, &read)?, at)?, &[])?;
+    let mut checked = Vec::new();
+    for cpu in LATE {
+        let answer = ask(monitor, rx, &format!("mce {cpu} {MACHINE_CHECK}\n"))?;
+        checked.push(cpu);
+        judge(&records(&ask(monitor, rx, &read)?, at)?, &checked)
+            .map_err(|e| format!("{e} (the monitor answered `mce {cpu}` with {answer:?})"))?;
+    }
+    println!(
+        "xtask: boot-late-ap (TASKS item 276): QEMU's monitor raised a machine check on each of the {} processors that stopped by themselves, one at a time; each then recorded vector 18 beside vector 2 on the held tables, and the others nothing more",
+        LATE.len()
+    );
+    Ok(())
+}
+
+/// Writes `input` to the monitor and returns its answer, without the line editor's escape sequences,
+/// once a prompt follows a new line, or fails after [`MONITOR_WAIT`]. Each command, with its new line,
+/// is answered by one prompt: the line editor's echo of what is typed holds none.
+fn ask(monitor: &mut ChildStdin, rx: &Receiver<Vec<u8>>, input: &str) -> Result<String> {
+    let command = input.trim();
+    monitor
+        .write_all(input.as_bytes())
+        .and_then(|()| monitor.flush())
+        .map_err(|e| format!("cannot write `{command}` to the monitor: {e}"))?;
+    let deadline = Instant::now() + MONITOR_WAIT;
+    let mut out = Vec::new();
+    loop {
+        let text = plain(&String::from_utf8_lossy(&out));
+        if let Some(line) = text.find('\n')
+            && text[line..].trim_end().ends_with("(qemu)")
+        {
+            return Ok(text);
+        }
+        let chunk = rx
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .map_err(|_| format!("the monitor did not answer `{command}`: {text:?}"))?;
+        out.extend_from_slice(&chunk);
+    }
+}
+
+/// `text` without its escape sequences (ESC, `[`, parameters, a letter).
+fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            if chars.next() == Some('[') {
+                for c in chars.by_ref() {
+                    if c.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The records in an answer to `xp /{RECORD_WORDS}gx {at}`: its lines `{address}: 0x… 0x…` in order,
+/// starting at `at`, as (CPU index, vectors taken) for each slot with a processor in it.
+fn records(answer: &str, at: u64) -> Result<Vec<(u32, u64)>> {
+    let mut words = Vec::new();
+    for line in answer.lines() {
+        let Some((address, rest)) = line.trim().split_once(": ") else {
+            continue;
+        };
+        let Ok(address) = u64::from_str_radix(address, 16) else {
+            continue;
+        };
+        if address != at + 8 * words.len() as u64 {
+            return Err(format!(
+                "the monitor's answer is out of order at {address:#x}: {answer:?}"
+            ));
+        }
+        for word in rest.split_whitespace() {
+            let digits = word.strip_prefix("0x").unwrap_or(word);
+            words.push(
+                u64::from_str_radix(digits, 16)
+                    .map_err(|e| format!("`{word}` in the monitor's answer: {e}"))?,
+            );
+        }
+    }
+    if words.len() != RECORD_WORDS {
+        return Err(format!(
+            "the monitor gave {} words of the records, where there are {RECORD_WORDS}: {answer:?}",
+            words.len()
+        ));
+    }
+    Ok(words
+        .chunks(3)
+        .filter(|slot| slot[0] != 0)
+        .map(|slot| ((slot[0] >> 32) as u32, slot[2]))
+        .collect())
+}
+
+/// Whether each late processor's record holds what it must once the processors in `checked` have each
+/// had a machine check: NMI's vector and #MC's for those, NMI's alone for the others.
+fn judge(records: &[(u32, u64)], checked: &[u32]) -> Result {
+    for cpu in LATE {
+        let Some(&(_, took)) = records.iter().find(|(who, _)| *who == cpu) else {
+            return Err(format!("CPU {cpu} has no record among {records:x?}"));
+        };
+        let want = if checked.contains(&cpu) {
+            NMI_AND_MACHINE_CHECK
+        } else {
+            NMI_ALONE
+        };
+        if took != want {
+            return Err(format!(
+                "CPU {cpu}'s record holds the vectors {took:#x} after machine checks on CPUs {checked:?}, where it must hold {want:#x}"
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -137,7 +323,8 @@ fn scenario() -> Scenario {
         failures,
         check: Some(check),
         stderr: vec![],
-        capture: Capture::Com1,
+        // The monitor, for the machine checks (TASKS item 276).
+        capture: Capture::Com1AndMonitor,
         qemu_args: None,
         quiet: None,
         picture: None,
@@ -245,6 +432,81 @@ mod tests {
         }
         log + BOOT_VERDICT
             + "degraded: 98 of 100 proofs passed; failed: application processors (fewer processors), speculation controls\n"
+    }
+
+    /// Where the records were in a boot of 2026-12-06.
+    const AT: u64 = 0x1d94_5270;
+
+    /// The monitor's answer to `xp` with the records holding `took`, after the line editor's echo, as
+    /// it came in that boot.
+    fn answer(took: [u64; 4]) -> String {
+        let words = [
+            0x1_0000_0001,
+            1,
+            took[0],
+            0x2_0000_0002,
+            2,
+            took[1],
+            0x3_0000_0003,
+            3,
+            took[2],
+            0x7_0000_0007,
+            7,
+            took[3],
+        ];
+        let mut text =
+            String::from("x\u{1b}[K\u{1b}[Dxp\u{1b}[K\u{1b}[D\u{1b}[Dxp /12gx 0x1d945270\r\n");
+        for (i, pair) in words.chunks(2).enumerate() {
+            text += &format!(
+                "{:x}: {:#018x} {:#018x}\r\n",
+                AT + 16 * i as u64,
+                pair[0],
+                pair[1]
+            );
+        }
+        text + "(qemu) "
+    }
+
+    const BOTH: u64 = NMI_AND_MACHINE_CHECK;
+    const NMI: u64 = NMI_ALONE;
+
+    #[test]
+    fn the_records_are_read_out_of_the_monitors_answer() {
+        let records = records(&plain(&answer([NMI; 4])), AT);
+        assert_eq!(records, Ok(vec![(1, NMI), (2, NMI), (3, NMI), (7, NMI)]));
+        assert_eq!(judge(&records.unwrap(), &[]), Ok(()));
+    }
+
+    #[test]
+    fn each_machine_check_adds_vector_18_to_its_processor_alone() {
+        let read = |took| records(&plain(&answer(took)), AT).unwrap();
+        assert_eq!(judge(&read([BOTH, NMI, NMI, BOTH]), &[1, 7]), Ok(()));
+        // The processor checked recorded nothing more.
+        assert!(judge(&read([NMI, NMI, NMI, BOTH]), &[1, 7]).is_err());
+        // One not checked recorded a machine check too.
+        assert!(judge(&read([BOTH, BOTH, NMI, BOTH]), &[1, 7]).is_err());
+        // Another vector in place of 18.
+        assert!(judge(&read([NMI | 1 << 3, NMI, NMI, NMI]), &[1]).is_err());
+        // Before any, NMI's alone.
+        assert!(judge(&read([BOTH, NMI, NMI, NMI]), &[]).is_err());
+    }
+
+    #[test]
+    fn a_record_missing_or_an_answer_short_or_out_of_order_is_refused() {
+        let answer = plain(&answer([NMI; 4]));
+        let short: String = answer.lines().take(6).map(|l| format!("{l}\n")).collect();
+        assert!(records(&short, AT).is_err());
+        assert!(records(&answer, AT + 8).is_err());
+        let records = records(&answer, AT).unwrap();
+        assert!(judge(&records[..3], &[]).is_err());
+    }
+
+    #[test]
+    fn the_line_editors_escapes_are_dropped() {
+        assert_eq!(
+            plain("m\u{1b}[K\u{1b}[Dmc\u{1b}[K\r\n(qemu) "),
+            "mmc\r\n(qemu) "
+        );
     }
 
     #[test]
