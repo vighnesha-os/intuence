@@ -7,7 +7,8 @@
 //!   (ADR-0017 Amendment 3, decision item 482, condition F): under any hypervisor, as CPUID leaf 1 ECX bit 31
 //!   says, a host that does not pass it on leaves its guest without it, and where it is all that is missing the
 //!   failure is expected there. With no hypervisor it never is: the processor's own firmware or microcode lacks
-//!   it, and the page's text names that remedy, or on AMD's family 19H says that no update adds it;
+//!   it, and the page's text names that remedy, or on AMD's family 19H says that it is never reported, even
+//!   after an update;
 //! - **"remapped I/O APIC",** under KVM, which lets the interrupts of one kind past the filter and records
 //!   nothing (ADR-0013's table).
 //!

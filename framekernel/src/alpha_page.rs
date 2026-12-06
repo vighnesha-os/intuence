@@ -414,12 +414,13 @@ At least one is missing here or unconfirmed, so programs are not fully
 protected. An update of the computer's firmware or microcode may add it.";
 
 /// The same, on AMD's family 19H with every guard but VERW_CLEAR and no hypervisor: AMD says that family never
-/// reports it, so no update adds it, and the family is outside the declared scope (ADR-0017 Amendment 3, condition
-/// G; the review of TASKS item 272, its sixth finding).
+/// reports it, even after an update, so whether its VERW clears anything cannot be confirmed, and the family is
+/// outside the declared scope (ADR-0017 Amendment 3, condition G; the review of TASKS item 272, its sixth
+/// finding).
 const SPECULATION_19H: &str = "\
 These guards keep one program from learning another's secrets by timing.
-One is missing, and this family of processor never reports it, so no
-update can add it. This system is not made for this family.";
+One cannot be confirmed: this family of processor never reports it, even
+after an update. This system is not made for this family.";
 
 /// The same, and why it fails on QEMU's software processor.
 const SPECULATION_SOFTWARE: &str = "\
