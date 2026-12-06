@@ -8,21 +8,27 @@
 //!
 //! What it checks, in every Rust file under `framekernel/`, test code included:
 //! 1. `timer.rs` defines `const X2APIC_ICR: u32 = 0x830;`, once.
-//! 2. `send_ipi`'s body holds one assembly block, and nothing else of its own: its templates are
-//!    `"mfence"`, `"lfence"` and `"wrmsr"`, in that order and nothing more; ECX is `X2APIC_ICR`;
-//!    and its options say neither `nomem` nor `readonly`, so the compiler keeps the memory accesses
-//!    in front of it there.
+//! 2. `send_ipi`'s body holds one assembly block, and calls `wrmsr` nowhere outside it: the
+//!    block's templates are `"mfence"`, `"lfence"` and `"wrmsr"`, in that order and nothing more;
+//!    ECX is `X2APIC_ICR`; and its options say neither `nomem` nor `readonly`, so the compiler
+//!    keeps the memory accesses in front of it there.
 //! 3. `X2APIC_ICR` is named nowhere but its definition and that block, in any file.
 //! 4. No other integer literal has the value 830H, however it is written (hexadecimal, decimal,
 //!    octal or binary, with underscores or a suffix), so no other code names the register by
 //!    number.
+//! 5. No string argument of an `asm!`, `global_asm!` or `naked_asm!` holds a number whose value
+//!    is 830H, read as the assembler reads it (`0x830`, `$0x830`, `830h`, `2096`, and binary or
+//!    octal written either way), so no assembly loads the register's number into ECX itself.
 //!
-//! It reads tokens (`lex`), so a name in a comment or a string does not count. What it cannot see:
-//! - a register number made by arithmetic (`0x800 + 0x30`) or read from memory;
+//! It reads tokens (`lex`), so a name in a comment, or a string that is not assembly, does not
+//! count. What it cannot see:
+//! - a register number made by arithmetic (`0x800 + 0x30`, in Rust or in the assembly's text), read
+//!   from memory, or passed into assembly as an operand from a value it cannot read;
 //! - the x2APIC's SELF IPI register (83FH), which the kernel does not use, and whose interrupt
 //!   stays on the processor that wrote what it announces;
 //! - the xAPIC's memory-mapped ICR, which the kernel never uses: it sends IPIs only in x2APIC mode,
-//!   and the SDM gives the uncached MMIO interface serializing semantics (§13.12.3);
+//!   and a note in §13.12.3 (p. 13-42) says that reads and writes of the xAPIC's memory-mapped
+//!   interface, which software maps uncached, serialize;
 //! - code outside `framekernel/`: the loader sends no IPI, and programs cannot run WRMSR.
 
 use crate::lex::{self, Kind, Token};
@@ -40,6 +46,8 @@ const ICR_MSR: u128 = 0x830;
 const TEMPLATES: [&str; 3] = ["mfence", "lfence", "wrmsr"];
 /// Options that would let the compiler move memory accesses past the block.
 const NO_MEMORY: [&str; 2] = ["nomem", "readonly"];
+/// The macros whose string arguments are assembly.
+const ASSEMBLY: [&str; 3] = ["asm", "global_asm", "naked_asm"];
 
 /// Runs the gate on the checkout.
 pub(crate) fn gate() -> Result {
@@ -96,6 +104,61 @@ fn value(text: &str) -> Option<u128> {
         return None;
     }
     u128::from_str_radix(number, radix).ok()
+}
+
+/// The value of one word of assembly that begins with a digit, as the assembler reads it: `0x`
+/// or an `h` after it for hexadecimal, `0b` or a `b` after it for binary, an `o` or `q` after it
+/// or a leading `0` for octal, and decimal otherwise. `None` where it is not a number in that
+/// base, such as `2f`, a reference to the label `2` ahead.
+fn number(word: &str) -> Option<u128> {
+    let lower = word.to_ascii_lowercase();
+    let (radix, digits) = if let Some(rest) = lower.strip_prefix("0x") {
+        (16, rest)
+    } else if let Some(rest) = lower.strip_suffix('h') {
+        (16, rest)
+    } else if let Some(rest) = lower.strip_prefix("0b") {
+        (2, rest)
+    } else if let Some(rest) = lower.strip_suffix('b') {
+        (2, rest)
+    } else if let Some(rest) = lower.strip_suffix(['o', 'q']) {
+        (8, rest)
+    } else if let Some(rest) = lower.strip_prefix('0').filter(|rest| !rest.is_empty()) {
+        (8, rest)
+    } else {
+        (10, lower.as_str())
+    };
+    if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+        return None;
+    }
+    u128::from_str_radix(digits, radix).ok()
+}
+
+/// The values of the numbers in a piece of assembly text: every word, between characters that
+/// are not letters or digits, that begins with a digit and is a number ([`number`]).
+fn immediates(assembly: &str) -> Vec<u128> {
+    assembly
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| word.starts_with(|c: char| c.is_ascii_digit()))
+        .filter_map(number)
+        .collect()
+}
+
+/// The indices of the string tokens that are arguments of an assembly macro ([`ASSEMBLY`]).
+fn assembly_strings(tokens: &[Token<'_>]) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (i, token) in tokens.iter().enumerate() {
+        let called = ASSEMBLY.iter().any(|name| token.is_ident(name))
+            && tokens.get(i + 1).is_some_and(|t| t.is_punct('!'))
+            && tokens
+                .get(i + 2)
+                .is_some_and(|t| lex::bracket(t) == Some(1));
+        if !called {
+            continue;
+        }
+        let end = lex::closing(tokens, i + 2).unwrap_or(tokens.len());
+        out.extend((i + 3..end).filter(|&j| matches!(tokens[j].kind, Kind::Str { .. })));
+    }
+    out
 }
 
 /// The arguments of the macro call whose opening bracket is at `open`, split at its top-level
@@ -265,6 +328,22 @@ fn check(sources: &[(String, String)]) -> Vec<String> {
                 ));
             }
         }
+        for i in assembly_strings(&tokens) {
+            let token = &tokens[i];
+            let assembly = match token.kind {
+                Kind::Str { raw: false } => {
+                    lex::unescape(token.text).unwrap_or_else(|| token.text.to_string())
+                }
+                _ => token.text.to_string(),
+            };
+            if immediates(&assembly).contains(&ICR_MSR) {
+                problems.push(format!(
+                    "{rel}:{}: the assembly `{}` holds 830H, the ICR's MSR number: only `X2Apic::send_ipi` may write the ICR, through `{ICR}`",
+                    line(i),
+                    assembly.trim()
+                ));
+            }
+        }
     }
     if defined != 1 {
         problems.push(format!(
@@ -412,6 +491,57 @@ const OTHER: &str = "X2APIC_ICR 0x830";
             1,
         );
         assert_eq!(run(&twice, "").len(), 1);
+    }
+
+    #[test]
+    fn the_register_in_assembly_text_fails() {
+        for other in [
+            r#"core::arch::global_asm!("movl $0x830, %ecx", "wrmsr");"#,
+            r#"fn f() { unsafe { asm!("mov ecx, 0x830", "wrmsr") } }"#,
+            r#"fn f() { unsafe { asm!("mov ecx, 830h", "wrmsr") } }"#,
+            r#"fn f() { unsafe { asm!("mov ecx, 0830H") } }"#,
+            r#"fn f() { unsafe { asm!("mov ecx, 2096") } }"#,
+            r#"fn f() { unsafe { asm!("movl $0X830, %ecx") } }"#,
+            r#"fn f() { unsafe { asm!("mov ecx, 04060") } }"#,
+            r#"fn f() { unsafe { asm!("mov ecx, 4060o") } }"#,
+            r#"fn f() { unsafe { asm!("mov ecx, 0b100000110000") } }"#,
+            r#"fn f() { unsafe { asm!("mov ecx, 100000110000b") } }"#,
+            r#"fn f() { unsafe { asm!("nop
+mov ecx,
+0x830") } }"#,
+            r#"fn f() { unsafe { asm!(r"mov ecx, 0x830") } }"#,
+            r#"extern "C" fn f() { core::arch::naked_asm!("mov ecx, 0x830; wrmsr") }"#,
+        ] {
+            let problems = run(GOOD, other);
+            assert!(
+                problems.len() == 1
+                    && problems[0].starts_with("framekernel/src/sched.rs:1: the assembly"),
+                "{other}: {problems:?}"
+            );
+        }
+        // Other numbers and label references in assembly, and 830H in a string that is not
+        // assembly, pass.
+        assert_eq!(
+            run(
+                GOOD,
+                r#"global_asm!("1: movl $0x831, %ecx", "jmp 1b", "jz 2f", "movq 0x1038(%rbx), %rax", "shl rax, 0x8"); const S: &str = "0x830";"#
+            ),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn assembly_numbers_are_read_as_the_assembler_reads_them() {
+        assert_eq!(immediates("movl $0x830, %ecx"), [0x830]);
+        assert_eq!(immediates("mov ecx, 830h"), [0x830]);
+        assert_eq!(immediates("movq 0x1038(%rbx), %rax"), [0x1038]);
+        assert_eq!(immediates("jmp 1b"), [1]);
+        assert_eq!(immediates("jz 2f"), Vec::<u128>::new());
+        assert_eq!(immediates("mov r8, xmm0"), Vec::<u128>::new());
+        assert_eq!(number("0b"), None);
+        assert_eq!(number("0"), Some(0));
+        assert_eq!(number("0830"), None);
+        assert_eq!(number("17q"), Some(0o17));
     }
 
     #[test]

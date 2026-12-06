@@ -146,6 +146,20 @@ impl<'a> X2Apic<'a> {
         Self(PhantomData)
     }
 
+    /// The handle for a processor whose local APIC is in x2APIC mode, whether or not
+    /// [`X2Apic::enable`] ran here: for [`NmiSender`], which reads the mode from its register,
+    /// since its context cannot read the mode's ready flag (TASKS item 281, the review's third
+    /// finding).
+    ///
+    /// # Safety
+    ///
+    /// CPL 0, and this processor's local APIC is in x2APIC mode, so its register MSRs exist. The
+    /// handle is used only to send IPIs ([`X2Apic::send_ipi`]), which need the mode and nothing
+    /// that `enable` adds, and only while its holder cannot leave this processor.
+    unsafe fn in_x2apic_mode() -> Self {
+        Self(PhantomData)
+    }
+
     pub fn read(&self, reg: ApicRead) -> u64 {
         let msr = match reg {
             ApicRead::Id => X2APIC_ID,
@@ -381,9 +395,9 @@ impl<'a> NmiSender<'a> {
     /// Sends the processor with x2APIC ID `apic_id` an NMI. Safe: an online processor's NMI handler
     /// only counts it or, in a stop, halts there, and one in wait-for-SIPI takes none.
     pub(crate) fn send(&self, apic_id: u32) {
-        // `here` read the mode from its register, so this processor's APIC is in x2APIC mode, which
-        // is what holding the handle says; it lives in this sender's witness, as the sender does.
-        let lapic = X2Apic::<'a>(PhantomData);
+        // SAFETY: `here` read IA32_APIC_BASE and found this processor's APIC in x2APIC mode, and
+        // the handle sends one IPI and is dropped, within this sender's witness, as the sender is.
+        let lapic = unsafe { X2Apic::<'a>::in_x2apic_mode() };
         // SAFETY: an NMI may arrive at any instruction: its gate has a stack of its own, and its
         // handler takes no lock and reads nothing the interrupted code may be in the middle of
         // changing. `send_ipi` reads nothing of this processor's CPU-local area either.
