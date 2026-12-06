@@ -227,17 +227,17 @@ pub(crate) fn lend_display(process: &ObjectRef<Process>, out: &Console) -> Resul
     }
     // The fence rule (ADR-0021 Amendment 1): the whole clear reaches the screen before the holder
     // is given the mapping, so it reads nothing anyone left behind. One fence for the clear, not
-    // one a piece (W3), on the processor whose write-combining buffers hold it: the lender stays on
-    // its processor from the clear's first word to the fence, though it may be switched out
-    // between pieces.
-    {
-        let _here = crate::sched::pin();
+    // one a piece (W3), when the closure returns, on the processor whose write-combining buffers
+    // hold it: the drawing borrows the pin, so the lender stays on its processor from the clear's
+    // first word to the fence, though it may be switched out between pieces.
+    let mut here = crate::sched::pin();
+    memory.drawing_while(&mut here, |drawing| {
         for first in (0..memory.words()).step_by(PIECE) {
-            memory.clear(first, PIECE);
+            drawing.clear(first, PIECE);
             out.pause();
         }
-        crate::cpu::store_fence();
-    }
+    });
+    drop(here);
     if !LENDING.lent() {
         // A report that ends the kernel took the screen: this processor is being stopped.
         return Err(NotLent::Refused(Refused::Kept));

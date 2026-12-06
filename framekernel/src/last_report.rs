@@ -49,6 +49,8 @@ pub(crate) fn begin() {
             // Unless it was the copy itself that failed.
             #[cfg(origin_alpha)]
             crate::alpha::reveal();
+            // The fence rule (ADR-0021 Amendment 1), as before every halt after a report.
+            crate::cpu::store_fence();
             crate::cpu::halt()
         }
     };

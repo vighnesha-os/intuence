@@ -306,8 +306,9 @@ commands:
               quick)
   settle-gate only the gate on boot proofs that compare the machine's counts: each
               settles first (TASKS item 67; part of check; quick)
-  fence-gate  only the gate on the framebuffer's writers: each listed, and each fences
-              after its last draw and before every way out (TASKS item 274; part of check; quick)
+  fence-gate  only the gate on the framebuffer's writes: its memory named only in its own
+              files, each write through a drawing whose drop fences, and every halt after a
+              report fenced (TASKS item 274; part of check; quick)
   percpu-gate only the gate on per-processor state (ADR-0008 Amendment 1, D1 and D5):
               every PerCpu table sized by its crate's size_per_cpu, and no MAX_CPUS or
               static array sized by a processor count (part of check; quick)

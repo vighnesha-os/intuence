@@ -345,6 +345,8 @@ mod machine {
                 }
             }
         }
+        // As in [`taken`]: every halt of a stop fences first (ADR-0021 Amendment 1, the fence rule).
+        cpu::store_fence();
         cpu::halt()
     }
 

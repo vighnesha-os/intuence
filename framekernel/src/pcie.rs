@@ -628,16 +628,28 @@ fn platform_ranges(rsdp: u64) -> Result<Vec<(u64, u64)>, &'static str> {
 /// unsized, since sizing would briefly move registers the running IOMMU depends on. A function
 /// that does not restore its command register or BARs after sizing is dropped alone, with its
 /// decoding off. Returns whether the listing succeeded; [`quiesce`] must have run. `flow` is the
-/// boot flow's witness, under which its PAT is checked (ADR-0020 S3; TASKS item 93).
+/// boot flow's witness, under which its PAT is checked (ADR-0020 S3; TASKS item 93). `cpus` are
+/// the processors online, each of which must hold the kernel's PAT, and `pat_refused` the number of
+/// APs refused at start-up because theirs was not the kernel's after their trampoline wrote it: any such AP
+/// fails this proof too, so its failure names the PAT, and a boot never passes as a smaller
+/// machine (ADR-0021 Amendment 1, the PAT rule; review finding R274-R2-6; owner item 479).
 pub(crate) fn init(
     flow: origin_frame::trap::Pinned<'_>,
     com1: &mut Console,
     q: &mut Quiesce,
     cpus: &[CpuIndex],
+    pat_refused: usize,
     regions: &[MemoryRegion],
     reserved: &[(u64, u64)],
 ) -> bool {
     let pat = crate::cpu::check_pat(crate::cpu::this_cpu(flow.here()));
+    if pat_refused != 0 {
+        let _ = writeln!(
+            com1,
+            "origin-kernel: PCIe: {pat_refused} application processors were refused at start-up because their PAT was not the kernel's after their trampoline wrote it, each named above with the PAT it read: PCIe failed"
+        );
+        return false;
+    }
     let ready = crate::cpu::pat_ready(cpus);
     if ready != cpus.len() {
         let _ = writeln!(

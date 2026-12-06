@@ -713,7 +713,7 @@ pub fn firmware_bytes(addr: PhysAddr, len: u64) -> Result<&'static [u8], MapErro
 /// the kernel's own tables keep at the same address (`layout::map_framebuffer`), or `None` if
 /// `fb` does not describe it. A forged description can only name addresses in the framebuffer
 /// window, never kernel memory, and the memory map must say it is not RAM.
-pub fn framebuffer_region(
+pub(crate) fn framebuffer_region(
     fb: &origin_boot_info::Framebuffer,
     regions: &[MemoryRegion],
 ) -> Option<MmioRegion> {
