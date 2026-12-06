@@ -14053,10 +14053,25 @@ In each failed boot every run was judged `Repeat`: late, with its processor shor
 - The host tests of `framekernel` (729 passed, 1 ignored), `alpha-package` (62) and `xtask` (847 passed, 2 ignored), none failed.
 - The 28 quick gates passed.
 
+At the records' commit `50a580be`, 02:27 to 03:40 UTC, one turn inside `cargo xtask exclusive`, all passed:
+- The kernel's build, its host tests (729 passed, 1 ignored) and doc tests (3).
+- `cargo xtask check` (3712 tests passed, 34 ignored), and the host tests of `alpha-package` (62) and `origin-version` (9).
+- `cargo xtask package`, `boot-test` (19 of 19 scenarios), `boot-matrix`, `boot-late-ap` and `package-test`.
+- No boot of the four said "not measured", and none failed wait timing. In `boot-test`, `boot-matrix` and `boot-late-ap` every timed wait passed at its first run; no APIC timer run was disturbed, no window stalled, and none was late under a hypervisor. `package-test` keeps the record of its last start alone, the one on one processor, and that record shows the same. This turn shows that the new code changes nothing on a quiet host. It does not exercise the new path: the controls below do.
+
+At `a60937b4`, the coordinating session's checks of the same day, as host tests (`xtask`: 849 passed, 2 ignored; `framekernel`: 729 passed, 1 ignored; `xtask`'s Clippy clean). Every reader of the verdict and of the `RESULT` line has a test with the new list:
+- **`BOOT_VERDICT`'s reading** (`verdict_so_far` and `not_measured` in `main.rs`): `every_boot_of_ours_fails_where_the_waits_were_not_measured`.
+- **`boot-matrix`'s expectations:** `every_scenario_of_ours_holds_a_check_not_measured_as_a_failure`. Every kernel boot that `boot-matrix` and the scenario commands make, under the software processor and KVM, and the console and disk boots, hold the words among their failures, on the log and on the screen. Developer mode's boot is left out: its last marker is the kernel's first line, so it ends before any proof. Its first run, with that boot still in, failed on it, which shows the test fails on a list that lacks the words.
+- **`late_ap::check_text`:** `a_check_not_measured_fails_the_late_boot_on_its_words`. The new list is read apart, and the late boot still fails on the words.
+- **`package-test`:** `a_check_not_measured_is_told_of_and_needs_a_sign_of_a_slow_host`. It now also shows that the calibration's `disturbed … window` lines alone are no sign: such a record is refused, as the kernel's flag is not set by them either.
+- **`alpha_page::is_good` and the page:** `a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report` (`framekernel/src/alpha_page/tests.rs`).
+- **The record and the start files:** `the_verdict_names_the_checks_not_measured_apart` (`alpha.rs`), `the_checks_not_measured_are_named_with_their_rows` (`launcher.rs`) and `the_checks_not_measured_are_named_under_the_result` (`tests/start_script.rs`).
+- **The verdict itself:** `a_proof_not_measured_is_listed_apart_and_never_passed` (`bootproof.rs`).
+
 **Controls,** at `c72a5142`, 02:16 to 02:22 UTC. Each plant built, and passed the kernel target's Clippy as `cargo xtask check` runs it, with no warning but the expected one (ADR-0017 Z10). C278-1, C278-2 and C278-4 are in ADR-0013's table; C278-3 is the host test `the_budget_never_becomes_a_pass`:
 - **C278-1, real lateness:** the 50 ms wait sleeps 40 ms too long, with its ticks kept. It fails at once, in `boot-test` and in `package-test`.
 - **C278-2, a kernel that loses ticks by itself:** interrupts held off for 50 ms after the short wait, on a quiet host. It fails in both, after 8 runs. The boot showed no sign of a slow host, so the kernel itself called it failed.
-- **C278-3, the budget never becomes a pass:** 8 `Repeat` runs under each combination of the hypervisor's bit and the sign. With both, "not measured", and never passed. Without either, failed.
+- **C278-3, the budget never becomes a pass:** 8 `Repeat` runs under each combination of the hypervisor's bit and the sign. With both, "not measured", and never passed. Without either, failed. At `a60937b4` it gained a record whose only disturbance is the calibration's `disturbed … window` lines: `package-test` refuses it, as there is no sign.
 - **C278-4, the tester's path:** C278-2, with the APIC timer's first run taken as disturbed, so the boot shows the sign. `boot-test` fails on the words. `package-test` passes, says "not measured" in its last line and its step summary, and found the words above in the start file's terminal.
 
 **Limits.**
