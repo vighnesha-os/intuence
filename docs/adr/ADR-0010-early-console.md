@@ -75,7 +75,7 @@ No framebuffer (no GOP, Blt-only, an unusable or unmapped one) leaves the UART a
 
 ## Trade-offs
 
-The ABI grows by one structure, and a loader built for 0.3 is incompatible, which the manifest's boot-info version already makes a build-time matter. Uncached mapping costs bandwidth on real panels; write-combining would need a PAT entry the kernel does not program yet. Text wraps rather than scrolls, so the newest line is above the bar, not at the bottom of the screen.
+The ABI grows by one structure, and a loader built for 0.3 is incompatible, which the manifest's boot-info version already makes a build-time matter. Uncached mapping costs bandwidth on real panels; write-combining would need a PAT entry the kernel does not program yet. (Since TASKS item 274, 2026-12-06, the kernel programs PAT entry 1 write-combining on every processor and maps the framebuffer so: ADR-0021 Amendment 1.) Text wraps rather than scrolls, so the newest line is above the bar, not at the bottom of the screen.
 
 ## Migration consequences
 
@@ -123,7 +123,7 @@ The framebuffer mapping is kernel-only, writable and never executable, in the ke
 |---|---|---|
 | Keep E3's order: draw each line in sections, then send it | No change to E3 | The UART waits behind the pixels and everything between the sections, which is what this work must avoid; the UART is the record of last resort |
 | Draw a whole line with interrupts on, one drawer at a time, nobody waiting | No resumable drawing | A drawer preempted while holding the role can block every other writer: the boot flow, which only runs when nothing else is ready, would hold it while threads wait for it |
-| A write-combining mapping for the framebuffer | Much cheaper pixels on real hardware | No bound: a large display still takes as long as it takes; touches paging; independent of this and worth doing later |
+| A write-combining mapping for the framebuffer | Much cheaper pixels on real hardware | No bound: a large display still takes as long as it takes; touches paging; independent of this and worth doing later (done by TASKS item 274: ADR-0021 Amendment 1) |
 | Send the UART through the same backlog | One queue | A line is no longer on the wire when `flush` returns, so a crash can lose it |
 | Spend fewer pixels on a line (a thinner bar) | Less to do | No bound either, and it changes what E3 and the screen check specify |
 
