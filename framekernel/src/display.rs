@@ -227,6 +227,10 @@ pub(crate) fn lend_display(process: &ObjectRef<Process>, out: &Console) -> Resul
         memory.clear(first, PIECE);
         out.pause();
     }
+    // The fence rule (ADR-0021 Amendment 1): the whole clear reaches the screen before the holder
+    // is given the mapping, so it reads nothing anyone left behind. One fence for the clear, not
+    // one a piece (W3).
+    crate::cpu::store_fence();
     if !LENDING.lent() {
         // A report that ends the kernel took the screen: this processor is being stopped.
         return Err(NotLent::Refused(Refused::Kept));

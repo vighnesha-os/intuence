@@ -460,8 +460,8 @@ pub fn map_framebuffer(
     map_framebuffer_as(space, mem, framebuffer, Cache::Uncached)
 }
 
-/// As [`map_framebuffer`], with the memory type `cache` (R&D item 2: the kernel's own tables
-/// map it write-combining; the loader's stay uncached, under the firmware's PAT).
+/// As [`map_framebuffer`], with the memory type `cache`: the kernel's own tables map it
+/// write-combining, and the loader's uncached, under the firmware's PAT (ADR-0021 Amendment 1).
 pub fn map_framebuffer_as(
     space: &mut AddressSpace,
     mem: &mut impl TableMemory,
@@ -627,6 +627,18 @@ mod tests {
         let first = space.translate(&mem, mapping.first_pixel).unwrap();
         assert_eq!(first.phys, 0x8000_0000);
         assert!(first.writable && !first.executable && first.global && first.uncached);
+        assert!(!first.write_combining);
+        // The kernel's own tables: the same rights and pages, write-combining.
+        let (mut kernel, _) = build(&mut mem, &at(), &regions(), &segments()).unwrap();
+        assert!(map_framebuffer_as(
+            &mut kernel,
+            &mut mem,
+            &mapping,
+            Cache::WriteCombining
+        ));
+        let wc = kernel.translate(&mem, mapping.first_pixel).unwrap();
+        assert!(wc.writable && !wc.executable && wc.global && !wc.user);
+        assert!(wc.write_combining && !wc.uncached && wc.size == LARGE_PAGE);
         assert_eq!(first.size, LARGE_PAGE);
         let last = space
             .translate(&mem, mapping.first_pixel + 800 * 5120 - 4)

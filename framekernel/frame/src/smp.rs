@@ -1448,6 +1448,11 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     // SAFETY: the boot processor leaked `start` for this AP (`start_one`), so it is valid
     // for ever and shared only through its handshake and the tables pointer.
     let start = unsafe { &*start };
+    // SAFETY: an AP, CPL 0, interrupts disabled since the trampoline, on the start-up tables, before
+    // it loads the kernel's (just below) and before it has touched the framebuffer: every
+    // processor's PAT is the boot processor's before it uses the kernel's tables (ADR-0021
+    // Amendment 1; AMD APM §7.8.6).
+    unsafe { cpu::program_ap_pat() };
     // SAFETY: just from the trampoline, on the stack made for this AP in the kernel half; it needs
     // nothing of its slot from here on.
     unsafe { vm::leave_start_up_space() };
@@ -1484,10 +1489,6 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     let me = cpu::this_cpu(flow.here());
     // SAFETY: CPL 0; the kernel has no user mappings. Every processor enforces SMEP and SMAP.
     let (smep, smap) = unsafe { cpu::enable_smep_smap(me) };
-    // SAFETY: CPL 0, interrupts still disabled on this AP; it has not touched the framebuffer,
-    // the only mapping that selects PAT entry 1, and the global-page toggle on the next line
-    // drops every translation cached before the PAT changed (SDM Vol 3A §14.12.4; R&D item 2).
-    unsafe { cpu::program_pat_wc() };
     // SAFETY: CPL 0; the kernel's tables mark only the kernel half global.
     let _ = unsafe { crate::tlb::enable_global_pages(me) };
     cpu::check_pat(me);

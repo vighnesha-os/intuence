@@ -415,8 +415,9 @@ mod tests {
                     && t.user == p.user
                     && t.executable == p.fetch
                     && t.global == p.global
-                    && (p.pat == 0 || p.pat == 3)
+                    && (p.pat == 0 || p.pat == 1 || p.pat == 3)
                     && t.uncached == (p.pat == 3)
+                    && t.write_combining == (p.pat == 1)
             }
             _ => false,
         }
@@ -429,6 +430,8 @@ mod tests {
             global: rng.chance(50),
             cache: if rng.chance(20) {
                 Cache::Uncached
+            } else if rng.chance(10) {
+                Cache::WriteCombining
             } else {
                 Cache::WriteBack
             },
@@ -703,6 +706,7 @@ mod tests {
                                 "{t:?} {p:?}"
                             );
                             assert_eq!(t.uncached, p.pat & 3 == 3, "{t:?} {p:?}");
+                            assert_eq!(t.write_combining, p.pat == 1, "{t:?} {p:?}");
                             if (t.writable, t.user, t.executable) != (p.write, p.user, p.fetch) {
                                 parted.narrowed += 1;
                             }

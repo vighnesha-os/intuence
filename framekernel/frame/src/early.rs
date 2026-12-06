@@ -601,6 +601,50 @@ impl Early {
         })
     }
 
+    /// Says what memory type the kernel's mapping of the framebuffer has: the firmware's MTRR
+    /// type over its pages, and what that becomes with PAT entry 1 by the processor maker's table
+    /// (TASKS item 274, W5). Under a hypervisor the MTRRs are the hypervisor's: the line claims
+    /// nothing for hardware.
+    fn say_framebuffer_type(&self, com1: &mut dyn Write) {
+        use crate::memtype::{Effective, MemType, RangeType, effective};
+        let mapped = layout::framebuffer_mapping(&self.data.info.framebuffer)
+            .filter(|m| vm::is_mapped(m.virt));
+        let Some(m) = mapped else {
+            let _ = writeln!(
+                com1,
+                "origin-kernel: framebuffer memory type: the kernel's tables map no framebuffer"
+            );
+            return;
+        };
+        let pages = m.bytes / 4096;
+        let pat = MemType::from_pat((cpu::kernel_pat() >> 8) & 0xFF);
+        let pat_name = pat.map_or("of a reserved type", MemType::name);
+        let Some(mtrrs) = cpu::read_mtrrs() else {
+            let _ = writeln!(
+                com1,
+                "origin-kernel: framebuffer memory type: the processor has no MTRRs (CPUID leaf 1), so its {pages} pages are what PAT entry 1 makes them, {pat_name}"
+            );
+            return;
+        };
+        let range = mtrrs.range(m.phys, m.bytes);
+        let (both, table) = match (range, pat) {
+            (RangeType::One(t), Some(p)) => (
+                effective(mtrrs.maker, t, p),
+                match mtrrs.maker {
+                    crate::cpuident::Maker::Amd => " (AMD APM Table 7-11)",
+                    _ => " (Intel SDM Table 14-7)",
+                },
+            ),
+            _ => (None, ""),
+        };
+        let _ = writeln!(
+            com1,
+            "origin-kernel: framebuffer memory type: the firmware's MTRRs make its {pages} pages {}; with PAT entry 1 {pat_name} they are {}{table}",
+            range.name(),
+            both.map_or("of no type the vendors' tables give", Effective::name),
+        );
+    }
+
     /// Loads `kernel` and proves its protections on the processor. Returns whether the kernel
     /// now runs on its own tables, proven. `flow` is the boot flow's witness (ADR-0020 S3;
     /// TASKS item 93).
@@ -618,11 +662,10 @@ impl Early {
         let info = &self.data.info;
         let segments = self.data.segments;
         cpu::disable_interrupts();
-        // SAFETY: CPL 0, interrupts disabled (just now). The loader's tables, in use until the
-        // CR3 load below, select PAT entries 0 and 3 only; the kernel's tables select entry 1
-        // for the framebuffer alone, and the global-page toggle below drops every translation
-        // cached before it (SDM Vol 3A §14.12.4; R&D item 2).
-        unsafe { cpu::program_pat_wc() };
+        // SAFETY: the boot processor, CPL 0, interrupts disabled (just now), before any AP
+        // starts. The loader's tables, in use until the CR3 load below, select PAT entries 0 and
+        // 3 only; the kernel's select entry 1 for the framebuffer alone (ADR-0021 Amendment 1).
+        unsafe { cpu::program_boot_pat() };
         // SAFETY: the boot processor, CPL 0, interrupts disabled (just now); NX is supported
         // (`build_kernel_tables`, the only way to a `KernelTables`, checked it). `layout::build`
         // mapped the kernel image segments, the stack this code runs on, the boot info and
@@ -648,6 +691,7 @@ impl Early {
             stats.small_pages,
             stats.large_pages
         );
+        self.say_framebuffer_type(com1);
         // ADR-0004: nothing of the kernel is left in the lower half, and its physical pages
         // have no second mapping in the direct map.
         let identity = vm::is_mapped(info.kernel_base);

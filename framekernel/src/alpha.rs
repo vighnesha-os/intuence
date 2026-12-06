@@ -243,6 +243,7 @@ fn draw(page: &Page) {
     let loans = crate::display::loans() + 1;
     if WHOLE_AT.load(Ordering::Relaxed) != loans {
         if !screen.blank(&mut memory, SECTION, &mut go_on) {
+            crate::cpu::store_fence();
             return;
         }
         for cell in &CELLS {
@@ -265,7 +266,8 @@ fn draw(page: &Page) {
         }
         shown.store(byte, Ordering::Relaxed);
     }
-    // What was write-combined reaches the screen now (R&D item 2).
+    // The fence rule (ADR-0021 Amendment 1): what was drawn reaches the screen before the boot
+    // flow lets anything else draw.
     crate::cpu::store_fence();
 }
 

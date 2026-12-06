@@ -25,6 +25,7 @@ mod documents;
 mod emulator;
 mod evidence;
 mod expected_warning;
+mod fences;
 mod first_program;
 mod fuzz;
 mod host_tools;
@@ -305,6 +306,8 @@ commands:
               quick)
   settle-gate only the gate on boot proofs that compare the machine's counts: each
               settles first (TASKS item 67; part of check; quick)
+  fence-gate  only the gate on the framebuffer's writers: each listed, and each fences
+              after its last draw and before every way out (TASKS item 274; part of check; quick)
   percpu-gate only the gate on per-processor state (ADR-0008 Amendment 1, D1 and D5):
               every PerCpu table sized by its crate's size_per_cpu, and no MAX_CPUS or
               static array sized by a processor count (part of check; quick)
@@ -2773,6 +2776,11 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             "origin-kernel: backtrace: 4 frames from a known call chain, all in the kernel image true".into(),
             "origin-kernel: frame allocator: ".into(),
             "origin-kernel: page tables loaded: ".into(),
+            // TASKS item 274, W5: the MTRR type QEMU's firmware gives the framebuffer, and what it
+            // is with PAT entry 1 write-combining. Both vendors' tables make that write-combining
+            // whatever the MTRRs say; the MTRR type itself is not fixed here.
+            "origin-kernel: framebuffer memory type: the firmware's MTRRs make its 1000 pages ".into(),
+            "; with PAT entry 1 write-combining they are write-combining (".into(),
             "origin-kernel: higher half: kernel image identity address mapped false, direct-map alias mapped false".into(),
             "origin-kernel: page protection: write to kernel code at ".into(),
             "faulted (#PF error 0x3)".into(),
@@ -5212,6 +5220,8 @@ fn display_markers(elsewhere: bool) -> Vec<String> {
         ),
         " us with the console's line: true; its next write faulted: true".into(),
         "origin-kernel: display: every process and object of the proof is gone: heap ".into(),
+        // The PAT rule (TASKS item 274, W2): on every processor, not on the boot processor alone.
+        "origin-kernel: display: PAT entry 1 is write-combining, entries 0 and 3 write-back and uncached, and the PAT the boot processor wrote, on every processor: true (".into(),
     ]
 }
 
@@ -5417,6 +5427,7 @@ fn main() -> ExitCode {
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),
+        ["fence-gate"] => fences::gate(),
         ["document-gate"] => documents::gate(),
         ["cfg-lint"] => linux_cfg_lint(),
         ["interface-gate"] => interfaces::gate(),
@@ -7317,6 +7328,7 @@ fn check() -> Result {
     per_cpu::gate()?;
     // Every boot proof that compares the machine's counts settles it first (TASKS item 67).
     settle::gate()?;
+    fences::gate()?;
     interfaces::gate()?;
     // The host tools are libraries first: xtask starts none of them, and they reach nothing of
     // the host (ADR-0011 Amendment 4, T1).

@@ -73,16 +73,18 @@ pub enum Access {
     ReadExecute,
 }
 
-/// How a mapping is cached, as a PAT entry. The kernel programs the PAT so entry 0 is
-/// write-back and entry 3 uncached (the architectural reset values) on every processor.
+/// How a mapping is cached, as a PAT entry. On every processor the kernel's PAT has entry 0
+/// write-back and entry 3 uncached (the architectural reset values, which it keeps) and entry 1
+/// write-combining, which it writes (ADR-0021 Amendment 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cache {
     /// PAT entry 0: write-back, for RAM.
     WriteBack,
     /// PAT entry 3 (PCD and PWT): uncached, for device registers (MMIO).
     Uncached,
-    /// PAT entry 1 (PWT alone), which the kernel programs write-combining: for the
-    /// framebuffer only (R&D item 2, branch `rnd/wc-framebuffer`; never merged).
+    /// PAT entry 1 (PWT alone): write-combining, for the framebuffer alone (ADR-0021
+    /// Amendment 1). Never for device registers: merged writes and speculative reads are not
+    /// safe there (ADR-0005 Amendment 12).
     WriteCombining,
 }
 
@@ -172,7 +174,8 @@ pub struct Translation {
     pub global: bool,
     /// PCD and PWT both set (PAT entry 3, uncached, with the kernel's PAT).
     pub uncached: bool,
-    /// PWT set and PCD clear (PAT entry 1, write-combining once R&D item 2's PAT is written).
+    /// PAT entry 1 selected: PWT set, PCD clear and the leaf's PAT bit clear (bit 7 of a 4 KiB
+    /// leaf, bit 12 of a larger one). Write-combining, with the kernel's PAT.
     pub write_combining: bool,
 }
 
@@ -819,13 +822,15 @@ impl AddressSpace {
     ///
     /// On tables built otherwise it can differ from the processor. It reports the leaf's
     /// rights where a link narrows them. It does not check reserved bits, a PML4E's PS among
-    /// them, which it follows as a link. It does not read the PAT bit, and reports PCD and PWT
-    /// only as both set or not. It gives `None` where the walk reaches a table the memory does
+    /// them, which it follows as a link. It reports `uncached` as PCD and PWT both set, whatever
+    /// the PAT bit (entries 3 and 7 are both uncached), and reads the PAT bit only for
+    /// `write_combining`, to tell entry 1 from entry 5. It gives `None` where the walk reaches a table the memory does
     /// not hold, where the processor would read that memory.
     pub fn translate(&self, mem: &impl TableMemory, virt: u64) -> Option<Translation> {
         let (entry, level) = self.leaf(mem, virt)?;
         let value = entry.load(Ordering::Relaxed);
         let size = PAGE << (9 * level);
+        let pat = if level == 0 { PAT_SMALL } else { PAT_LARGE };
         Some(Translation {
             phys: (value & ADDRESS & !(size - 1)) | (virt & (size - 1)),
             size,
@@ -834,7 +839,7 @@ impl AddressSpace {
             user: value & USER != 0,
             global: value & GLOBAL != 0,
             uncached: value & (PCD | PWT) == PCD | PWT,
-            write_combining: value & (PCD | PWT) == PWT,
+            write_combining: value & (PCD | PWT | pat) == PWT,
         })
     }
 
@@ -1064,6 +1069,56 @@ mod tests {
         space
             .map(&mut mem, region + (15 << 20), 0x6000, rw)
             .unwrap();
+    }
+
+    /// `Cache::WriteCombining` sets PWT alone and so selects PAT entry 1, on a 4 KiB leaf (PAT bit
+    /// 7) and on a 2 MiB leaf (PAT bit 12), and keeps it when split; the PAT bit set beside PWT
+    /// (entry 5) is not write-combining (Intel SDM 325384-093 Vol. 3A §14.12.3, Table 14-11).
+    #[test]
+    fn write_combining_selects_pat_entry_1_on_small_and_large_leaves() {
+        let tables = arena(16);
+        let mut mem = TablePool::new(&tables, ARENA_BASE);
+        let mut space = AddressSpace::new(&mut mem).unwrap();
+        let high = 0xFFFF_E000_0000_0000;
+        let wc = Attributes {
+            cache: Cache::WriteCombining,
+            ..Attributes::mmio()
+        };
+        space.map_large(&mut mem, high, 0xB000_0000, wc).unwrap();
+        space
+            .map(&mut mem, high + 2 * LARGE_PAGE, 0xFEBF_0000, wc)
+            .unwrap();
+        for (v, pat) in [(high, PAT_LARGE), (high + 2 * LARGE_PAGE, PAT_SMALL)] {
+            let (entry, _) = space.leaf(&mem, v).unwrap();
+            let value = entry.load(Ordering::Relaxed);
+            assert_eq!(value & (PWT | PCD | pat), PWT, "{value:#x}");
+            let t = space.translate(&mem, v).unwrap();
+            assert!(
+                t.write_combining && !t.uncached && t.writable && !t.executable,
+                "{t:?}"
+            );
+            // The same leaf with its PAT bit set selects entry 5, which is not write-combining.
+            entry.store(value | pat, Ordering::Relaxed);
+            assert!(!space.translate(&mem, v).unwrap().write_combining);
+            entry.store(value, Ordering::Relaxed);
+        }
+        space.split_large(&mut mem, high).unwrap();
+        for i in [0, 1, 511] {
+            let t = space.translate(&mem, high + i * PAGE).unwrap();
+            assert!(
+                t.write_combining && !t.uncached && t.size == PAGE,
+                "piece {i}: {t:?}"
+            );
+        }
+        // The other two memory types are not write-combining.
+        for (k, a) in [Attributes::mmio(), Attributes::kernel_global(Access::Read)]
+            .into_iter()
+            .enumerate()
+        {
+            let v = high + (4 + k as u64) * LARGE_PAGE;
+            space.map(&mut mem, v, 0x1000, a).unwrap();
+            assert!(!space.translate(&mem, v).unwrap().write_combining);
+        }
     }
 
     #[test]

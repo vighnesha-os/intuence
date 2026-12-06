@@ -95,6 +95,11 @@ impl TlbHardware for Hardware {
             Request::NonGlobal => cpu::flush_tlb_non_global(),
             Request::Everything => cpu::flush_tlb_all(),
         }
+        // W1 of TASKS item 274 (ADR-0021 Amendment 1): before this processor answers, its
+        // write-combined stores reach memory. The display's holder may have been writing the
+        // framebuffer here when the request to take it back came; once every processor that held
+        // its space has answered, none of the holder's pixels can land over the console's.
+        cpu::store_fence();
     }
 
     fn send_ipi(&self, target: usize) {

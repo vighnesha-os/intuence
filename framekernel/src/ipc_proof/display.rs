@@ -262,7 +262,7 @@ fn shows(memory: &DisplayMemory, value: u32) -> bool {
 }
 
 /// Whether `process` has the whole display at [`AT`], every page of it for a program, to read and write
-/// and never to execute, and write-combining (R&D item 2; uncached on `main`).
+/// and never to execute, and write-combining (ADR-0021 Amendment 1).
 fn mapped_as_it_must_be(process: &Process, memory: &DisplayMemory) -> bool {
     process.memory().is_some_and(|space| {
         (0..memory.pages()).all(|k| {
@@ -794,7 +794,19 @@ pub(crate) fn prove_display(
         "origin-kernel: display: every process and object of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         verdict(back)
     );
-    let ok = ok && back;
+    // The PAT rule (ADR-0021 Amendment 1): the mapping's PAT entry is write-combining on every
+    // processor the holder can run on, and every processor's PAT is the boot processor's.
+    let pat_ready = crate::cpu::pat_ready(cpus);
+    let pat = pat_ready == cpus.len();
+    // What the PAT's writes cost (ledger row CL65): they judge nothing.
+    let (boot_ticks, ap_ticks) = crate::cpu::pat_write_ticks();
+    let _ = writeln!(
+        com1,
+        "origin-kernel: display: PAT entry 1 is write-combining, entries 0 and 3 write-back and uncached, and the PAT the boot processor wrote, on every processor: {pat} ({pat_ready} of {}); its write with the flushes took {boot_ticks} TSC ticks on the boot processor and at most {ap_ticks} on another{}",
+        cpus.len(),
+        verdict(pat)
+    );
+    let ok = ok && back && pat;
     if !ok {
         display::withhold();
     }

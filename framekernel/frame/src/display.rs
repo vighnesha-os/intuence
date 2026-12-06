@@ -114,13 +114,12 @@ impl DisplayMemory {
     }
 
     /// Clears `count` 32-bit words from word `first`, as far as there are any, through the
-    /// kernel's own mapping. Each is one uncached write, so the caller says how many at a time.
+    /// kernel's own mapping, which is write-combining: the caller fences once after the whole
+    /// clear (`cpu::store_fence`; ADR-0021 Amendment 1, W3), and says how many words at a time.
     pub fn clear(&self, first: usize, count: usize) {
         for word in (first..self.words()).take(count) {
             self.region.write32(word * 4, 0);
         }
-        // The mapping is write-combining (R&D item 2): the zeros are visible before what follows.
-        crate::cpu::store_fence();
     }
 
     /// The 32-bit word `word`, through the kernel's own mapping; `None` past the end.

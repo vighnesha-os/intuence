@@ -650,8 +650,8 @@ impl Sinks {
         let more = self
             .backlog
             .paint(&screen, &CURSOR, &mut counted, SECTION_PIXELS);
-        // The screen is write-combining (R&D item 2): this section's pixels are visible before
-        // the next writer's, on any processor, and the fence's cost is in the section's time.
+        // The fence rule (ADR-0021 Amendment 1): this section's pixels reach the screen before the
+        // console's lock is released, and the fence's cost is in the section's time (CL14).
         crate::cpu::store_fence();
         note_section(crate::cpu::rdtsc().wrapping_sub(start), counted.written);
         more
@@ -783,7 +783,7 @@ fn note_section(cycles: u64, pixels: u64) {
 fn draw(bytes: &[u8]) {
     if let Some((screen, mut memory)) = screen() {
         screen.write(&CURSOR, &mut memory, bytes);
-        // A write-combined report must reach the screen before a halt (R&D item 2).
+        // The fence rule: an urgent report reaches the screen before a halt.
         crate::cpu::store_fence();
     }
 }
@@ -967,6 +967,7 @@ pub(crate) fn stop_for_report(claim: Claim<'_>) -> (Option<Stopped>, bool) {
         // This processor failed inside the console, or one that did not stop has the lock, as in
         // `send_urgent`: the screen is painted without it, and so is the report.
         screen.clear(&CURSOR, &mut memory);
+        // The fence rule: the report that ends the kernel draws on a screen already clear.
         crate::cpu::store_fence();
     }
     (stopped, taken)
@@ -1081,6 +1082,9 @@ pub(crate) fn attach_framebuffer(out: &mut Console, info: &BootInfo, regions: &[
             #[cfg(origin_alpha)]
             let (screen, mut memory) = drawn_on((screen, memory));
             screen.clear(&CURSOR, &mut memory);
+            // The fence rule, though the loader's mapping is still the uncached one here: every
+            // writer is held to it alike (`cargo xtask fence-gate`).
+            crate::cpu::store_fence();
             // The same pages as what the kernel may lend, if they can be (ADR-0021 G1 (d), G3).
             crate::display::found();
             crumb!(b"8\r\n");
