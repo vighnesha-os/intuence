@@ -112,6 +112,15 @@ const MACHINE_CHECK: &str = "0 0xb000000000000000 0x5 0 0";
 /// How long the monitor has to answer a command.
 const MONITOR_WAIT: Duration = Duration::from_secs(10);
 
+/// How long the records are read again until they are as they must be: the kernel's own
+/// `WAIT_SECONDS`, which it gives each processor to record its NMI. The monitor may answer `mce`
+/// before the processor has taken the machine check and recorded it (the first review of TASKS item
+/// 276, its first finding).
+const SETTLE: Duration = Duration::from_secs(10);
+
+/// Between two reads of the records.
+const REREAD: Duration = Duration::from_millis(100);
+
 /// Where this build goes, apart from every other build.
 pub(crate) fn target() -> std::path::PathBuf {
     crate::target_dir().join("late-ap")
@@ -162,8 +171,10 @@ pub(crate) fn boot(base: &Settings) -> Result {
 /// machine check on each late processor in turn. Before the first, and after each, the records are read
 /// out of the halted machine's memory: the kernel's physical base, from its boot line, plus the
 /// records' RVA in the ELF of the kernel that booted. After each, the processors checked so far must hold
-/// NMI's vector and #MC's, and the others NMI's alone ([`judge`]). The machine must go on, which the
-/// scenario's check requires of QEMU afterwards.
+/// NMI's vector and #MC's, and the others NMI's alone ([`judge`]), read again until they are or for
+/// [`SETTLE`] ([`settled`]). The machine must go on: each read after a machine check is answered,
+/// the last one too, which a machine that ended would not answer. The scenario's own check that QEMU
+/// did not end is made before this runs, so it does not see it.
 fn machine_checks(monitor: &mut ChildStdin, rx: &Receiver<Vec<u8>>, serial: &str) -> Result {
     let path = target()
         .join(crate::KERNEL_TARGET)
@@ -181,14 +192,12 @@ fn machine_checks(monitor: &mut ChildStdin, rx: &Receiver<Vec<u8>>, serial: &str
     // and one prompt. No new line follows, which would leave a second prompt for the next answer.
     ask(monitor, rx, "\x01c")?;
     let read = format!("xp /{RECORD_WORDS}gx {at:#x}\n");
-    judge(&records(&ask(monitor, rx, &read)?, at)?, &[])?;
+    settled(|| ask(monitor, rx, &read), at, &[], SETTLE)?;
     let mut checked = Vec::new();
     for cpu in LATE {
         let answer = ask(monitor, rx, &format!("mce {cpu} {MACHINE_CHECK}\n"))?;
         checked.push(cpu);
-        ask(monitor, rx, &read)
-            .and_then(|text| records(&text, at))
-            .and_then(|records| judge(&records, &checked))
+        settled(|| ask(monitor, rx, &read), at, &checked, SETTLE)
             .map_err(|e| format!("{e} (the monitor answered `mce {cpu}` with {answer:?})"))?;
     }
     println!(
@@ -196,6 +205,31 @@ fn machine_checks(monitor: &mut ChildStdin, rx: &Receiver<Vec<u8>>, serial: &str
         LATE.len()
     );
     Ok(())
+}
+
+/// Reads the records with `read` until [`judge`] passes them with `checked`, again every [`REREAD`],
+/// for at most `wait`. A read the monitor does not answer fails at once: QEMU has ended, or its monitor
+/// has stopped. Otherwise it fails with the last read's fault and the last read itself.
+fn settled(
+    mut read: impl FnMut() -> Result<String>,
+    at: u64,
+    checked: &[u32],
+    wait: Duration,
+) -> Result {
+    let deadline = Instant::now() + wait;
+    for reads in 1_u32.. {
+        let text = read()?;
+        match records(&text, at).and_then(|records| judge(&records, checked)) {
+            Ok(()) => return Ok(()),
+            Err(e) if Instant::now() >= deadline => {
+                return Err(format!(
+                    "{e}, at the last of {reads} reads in {wait:?}, which was {text:?}"
+                ));
+            }
+            Err(_) => std::thread::sleep(REREAD),
+        }
+    }
+    Err("the records were read more times than can be counted".to_owned())
 }
 
 /// Writes `input` to the monitor and returns its answer, without the line editor's escape sequences,
@@ -501,6 +535,50 @@ mod tests {
         assert!(records(&answer, AT + 8).is_err());
         let records = records(&answer, AT).unwrap();
         assert!(judge(&records[..3], &[]).is_err());
+    }
+
+    #[test]
+    fn records_not_yet_written_are_read_again_until_the_deadline() {
+        // The first read comes before the processor has recorded its machine check, the second after.
+        let mut answers = vec![
+            plain(&answer([BOTH, NMI, NMI, NMI])),
+            plain(&answer([NMI; 4])),
+        ];
+        let mut reads = 0;
+        let read = || {
+            reads += 1;
+            answers.pop().ok_or_else(|| "no more answers".to_owned())
+        };
+        assert_eq!(settled(read, AT, &[1], Duration::from_secs(5)), Ok(()));
+        assert_eq!(reads, 2);
+        // Never written: it fails once the deadline has passed, with the last read.
+        let stale = plain(&answer([NMI; 4]));
+        let begin = Instant::now();
+        let fault =
+            settled(|| Ok(stale.clone()), AT, &[1], Duration::from_millis(300)).unwrap_err();
+        assert!(begin.elapsed() >= Duration::from_millis(300));
+        assert!(
+            fault.contains("must hold 0x40004") && fault.contains("which was"),
+            "{fault}"
+        );
+        // A monitor that does not answer fails at once, whatever the deadline.
+        let begin = Instant::now();
+        let fault = settled(
+            || Err("no answer".to_owned()),
+            AT,
+            &[1],
+            Duration::from_secs(60),
+        );
+        assert_eq!(fault, Err("no answer".to_owned()));
+        assert!(begin.elapsed() < Duration::from_secs(5));
+    }
+
+    /// [`SETTLE`] is the kernel's own wait for each processor's NMI.
+    #[test]
+    fn the_wait_after_a_machine_check_is_the_kernels() {
+        let kernel = include_str!("../../../framekernel/src/late_ap.rs");
+        let line = format!("const WAIT_SECONDS: u64 = {};", SETTLE.as_secs());
+        assert_eq!(kernel.matches(&line).count(), 1, "{line}");
     }
 
     #[test]

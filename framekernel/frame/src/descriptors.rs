@@ -107,6 +107,10 @@ pub const HELD_IDT_ENTRIES: usize = MACHINE_CHECK_VECTOR as usize + 1;
 /// marked accessed: a processor sets that bit when it loads a selector whose descriptor lacks it
 /// (Intel SDM Vol. 3A §3.4.5.1; AMD APM Vol. 2 §4.7.2 and §4.7.3), so with it set the processor never
 /// writes the table.
+///
+/// From the trampoline, CS still holds 0x18, the 64-bit code selector of the slot's own GDT, past this
+/// table's limit (0x17), until `cpu::init_ap` reloads it. That does no harm: a gate's delivery loads
+/// CS from the gate (0x08), and nothing on these tables returns with IRET or reloads CS.
 pub const fn held_gdt() -> [u64; 3] {
     [
         0,

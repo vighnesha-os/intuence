@@ -73,7 +73,11 @@ use crate::vm;
 
 /// Each AP's kernel stack.
 const AP_STACK_BYTES: usize = 64 * 1024;
-/// The park drill's stack: the trampoline's call is all that uses it.
+/// The park drill's stack. The trampoline's call into `ap_drill` uses it, then, on a processor given up
+/// on, `stop_late` and up to two gate frames on the held tables, an NMI's and a machine check's, each
+/// with `held_took` (TASKS item 276). The most of it that can be in use is 128 bytes: in the late
+/// build of 2026-12-06, `ap_drill`, with `stop_late` inlined, and `held_took` each push RBP alone and
+/// call nothing, and each gate frame is five words, aligned to 16 bytes.
 const DRILL_STACK_BYTES: usize = 4096;
 
 /// ICR command for INIT, level assert (Intel SDM Vol. 3A, "Interrupt Command Register":
@@ -217,7 +221,9 @@ global_asm!(
     // it would otherwise shut the processor down. They are in the kernel half, and only an LGDT or LIDT
     // run in 64-bit mode loads a base that high (Intel SDM Vol. 3A §3.5.2; AMD APM Vol. 2 Table 2-6), so
     // this is the first place they can be loaded. `prepare` writes the address of `HELD_TABLES.gdtr`
-    // into each copy at `origin_ap_trampoline_held`: movabsq $held, %rax.
+    // into each copy at `origin_ap_trampoline_held`: movabsq $held, %rax. CS keeps 0x18, the slot GDT's
+    // selector, past the held GDT's limit, until `cpu::init_ap`: no harm, since a gate's delivery loads
+    // CS from the gate and nothing on these tables reloads it (`d::held_gdt`).
     ".byte {held_opcode_0}, {held_opcode_1}",
     "origin_ap_trampoline_held:",
     ".quad 0",
@@ -351,6 +357,8 @@ global_asm!(
     ".globl origin_held_nmi",
     ".hidden origin_held_nmi",
     "origin_held_nmi:",
+    // DF clear, as a function of the System V ABI expects it on entry.
+    "cld",
     "movl ${nmi}, %edi",
     "jmp {took}",
     "int3",
@@ -358,6 +366,7 @@ global_asm!(
     ".globl origin_held_machine_check",
     ".hidden origin_held_machine_check",
     "origin_held_machine_check:",
+    "cld",
     "movl ${machine_check}, %edi",
     "jmp {took}",
     "int3",
@@ -388,7 +397,9 @@ extern "sysv64" fn held_took(vector: u64) -> ! {
 }
 
 /// What is known of a processor that was given up on at its start-up. It has one start-up slot for
-/// good, so there is one of these for each slot.
+/// good, so there is one of these for each slot. Laid out as C's: xtask reads the three words of each
+/// by their places, out of the halted machine's memory (TASKS item 276).
+#[repr(C)]
 struct GivenUp {
     /// Its CPU index in the upper half and its APIC ID in the lower; 0 while the slot is not retired,
     /// which is no AP, since the boot processor has index 0.
@@ -1209,16 +1220,6 @@ fn hand_over(code: u64, stack_top: u64, entry: u64, arg: u64) {
         unsafe { poke(code + PAGE, offset, value) };
     }
     fence(Ordering::SeqCst);
-    // The INIT and start-up IPIs that follow are WRMSRs to the x2APIC's ICR, which are not serializing:
-    // one may complete before earlier stores are globally visible. AMD keeps it behind them with an
-    // MFENCE (APM Vol. 2 §16.11.2); Intel asks for MFENCE then LFENCE, or a serializing instruction
-    // (SDM Vol. 3A §13.12.3). The fence above is not that: on the kernel's target, which has no SSE2 for
-    // the compiler, it is a locked OR on the stack, which neither manual names. With MFENCE and LFENCE,
-    // these words, and all the boot processor wrote before them (`prepare`'s held tables among it, TASKS
-    // item 276), are visible before the processor that reads them is sent its first IPI.
-    // SAFETY: MFENCE and LFENCE only order this processor's memory accesses and instructions: they read
-    // and write no register and no memory. Every x86-64 processor has both.
-    unsafe { asm!("mfence", "lfence", options(nostack)) };
 }
 
 /// Puts the trampoline into every slot's code page, makes the tables they run on, and writes into each
@@ -1264,7 +1265,8 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
     }
     // The held tables (TASKS item 276), written here once a boot and never again, before any processor
     // that loads them is started. Each start-up's `hand_over` comes after this and before its first IPI,
-    // and its MFENCE and LFENCE make these stores visible before that IPI, as they do the data page's.
+    // and its fence orders these stores before that IPI as it orders the data page's. Whether that
+    // fence is enough before a WRMSR to the x2APIC's ICR is TASKS item 281's question, for every IPI.
     let held = write_held();
     for &code in pages {
         for page in [code, code + PAGE] {
