@@ -410,8 +410,8 @@ const FAILURES: usize = 6;
 /// fail.
 const SPECULATION: &str = "\
 These guards keep one program from learning another's secrets by timing.
-At least one is missing here, or could not be confirmed, so programs are
-not fully protected from each other.";
+At least one is missing here or unconfirmed, so programs are not fully
+protected. An update of the computer's firmware or microcode may add it.";
 
 /// The same, and why it fails on QEMU's software processor.
 const SPECULATION_SOFTWARE: &str = "\

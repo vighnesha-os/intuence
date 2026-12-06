@@ -127,13 +127,14 @@ The page is the same but for these rows, here with "speculation controls" as the
 
   FAILED: speculation controls
     These guards keep one program from learning another's secrets by timing.
-    At least one is missing here, or could not be confirmed, so programs are
-    not fully protected from each other.
+    At least one is missing here or unconfirmed, so programs are not fully
+    protected. An update of the computer's firmware or microcode may add it.
 
   The full record is in arnava-log.txt, in the folder you unpacked.
   It calls this result "degraded". START-HERE.txt says how to report it.
 ```
 
+- **The last row of that text names the remedy** (decision item 482, condition F, 2026-12-06): with no hypervisor, a processor of AMD's that does not report VERW_CLEAR fails "speculation controls" against the Transient Scheduler Attacks, and only its firmware or microcode can add it (ADR-0017 Amendment 3). Under KVM, whose host may not pass it on, the failure is expected and the text is the KVM one above.
 - **"remapped I/O APIC" has one row here:** `The filter for one kind of device signal did not show all that it must.`
 - **More than two failures:** no check has a text, and the list is as it is today, with six rows at most.
 - **Checks that did not run:** `RESULT: 70 of 84 checks passed. 2 FAILED, 12 did not run. Please report it.`

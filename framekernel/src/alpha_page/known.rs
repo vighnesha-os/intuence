@@ -3,7 +3,10 @@
 //!
 //! Two checks fail on machines that the alpha is made for, and always in the same way:
 //! - **"speculation controls",** on QEMU's software processor, which offers none of them, and under KVM where not
-//!   all of them are offered;
+//!   all of them are offered. That includes VERW_CLEAR, against the Transient Scheduler Attacks on AMD's processors
+//!   (ADR-0017 Amendment 3, decision item 482, condition F): under KVM, a host that does not pass it on leaves its
+//!   guest without it, and the failure is expected there. With no hypervisor it never is: the processor's own
+//!   firmware or microcode lacks it, and the page's text names that remedy;
 //! - **"remapped I/O APIC",** under KVM, which lets the interrupts of one kind past the filter and records
 //!   nothing (ADR-0013's table).
 //!
@@ -586,5 +589,40 @@ mod tests {
             assert!(!notes(known(host, Filter::NotAsked), &[]));
             assert!(!notes(known(host, Filter::AsUnderKvm), &whole));
         }
+    }
+
+    /// AMD's family 1AH, open to every variant of TSA, with VERW_CLEAR or without, and the controls that a KVM
+    /// guest on such a host is given.
+    fn tsa(verw_clear: bool) -> impl FnOnce(&mut Reported) {
+        move |reported| {
+            reported.leaf1[0] = 0x00B4_0F00;
+            // IBPB, IBRS, STIBP, StibpAlwaysOn, IBPB_RET.
+            reported.ext8_ebx = bits(&[12, 14, 15, 17, 30]);
+            // LFenceAlwaysSerializing, AutomaticIBRS, and VERW_CLEAR if asked.
+            reported.ext21[0] = bits(&[2, 8]) | if verw_clear { 1 << 5 } else { 0 };
+        }
+    }
+
+    #[test]
+    fn tsa_without_verw_clear_is_expected_only_under_a_hypervisor() {
+        const AMD: &[u8; 12] = b"AuthenticAMD";
+        let with = plan(AMD, tsa(true));
+        assert!(with.complete(), "{with}");
+        assert_eq!(Controls::of(Some((with, true))), Controls::All);
+        let without = plan(AMD, tsa(false));
+        assert!(
+            without.lacks(origin_frame::speculation::Lack::VerwClear),
+            "{without}"
+        );
+        let controls = Controls::of(Some((without, true)));
+        assert_eq!(controls, Controls::Some);
+        let known = |host| Known {
+            host,
+            controls,
+            filter: Filter::NotAsked,
+        };
+        assert!(known(Host::Kvm).expects(Proof::SpeculationControls));
+        assert!(!known(Host::Nobody).expects(Proof::SpeculationControls));
+        assert!(!known(Host::Other).expects(Proof::SpeculationControls));
     }
 }

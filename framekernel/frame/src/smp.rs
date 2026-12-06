@@ -238,10 +238,17 @@ global_asm!(
     "movq 0x1038(%rbx), %rax",
     "xorl %ebp, %ebp",
     "callq *%rax",
+    // ADR-0017 Amendment 3 (decision item 482, condition G): VERW before each HLT, whatever the
+    // kernel's word says, since this copied page cannot reach that word RIP-relative, and a
+    // processor parks here once. Its selector is the held GDT's data entry, from this page's own
+    // bytes; the kernel's GDT has the same entry there.
     "1:",
     "cli",
+    "verw origin_ap_trampoline_selector(%rip)",
     "hlt",
     "jmp 1b",
+    "origin_ap_trampoline_selector:",
+    ".word {kernel_data}",
     "origin_ap_trampoline_end:",
     ".popsection",
     page_opcode_0 = const PAGE_OPCODE[0],
@@ -250,6 +257,7 @@ global_asm!(
     held_opcode_1 = const HELD_OPCODE[1],
     idtr = const IDTR_AFTER_GDTR,
     mce = const CR4_MCE,
+    kernel_data = const crate::descriptors::KERNEL_DATA,
     options(att_syntax),
 );
 

@@ -1264,9 +1264,22 @@ pub fn bsp_debug_stack() -> (u64, u64) {
 /// Disables interrupts and halts this processor forever.
 pub fn halt() -> ! {
     loop {
-        // SAFETY: the kernel runs at CPL 0. `cli; hlt` touches no memory and needs no stack.
-        // An NMI or SMI can still resume the processor, so it halts again.
-        unsafe { asm!("cli", "hlt", options(nomem, nostack)) };
+        // SAFETY: the kernel runs at CPL 0. It reads two statics and needs no stack. An NMI or
+        // SMI can still resume the processor, so it halts again. ADR-0017 Amendment 3: VERW
+        // before the HLT where the word says so; it writes ZF, so no `preserves_flags`.
+        unsafe {
+            asm!(
+                "cli",
+                "cmp byte ptr [rip + {tsa}], 0",
+                "je 2f",
+                "verw word ptr [rip + {selector}]",
+                "2:",
+                "hlt",
+                tsa = sym TSA_VERW,
+                selector = sym VERW_SELECTOR,
+                options(nostack),
+            );
+        }
     }
 }
 
@@ -1303,8 +1316,24 @@ pub fn thread_block(ticks: u64) {
 /// The idle context of a processor.
 pub fn idle() {
     if tables_ready() {
-        // SAFETY: CPL 0; every vector that can arrive has a gate (`tables_ready`).
-        unsafe { asm!("sti", "hlt", options(nostack)) };
+        // SAFETY: CPL 0; every vector that can arrive has a gate (`tables_ready`). ADR-0017
+        // Amendment 3: VERW where the word says so, with interrupts off and before the STI,
+        // whose shadow covers the HLT alone: an interrupt between VERW and HLT would be taken
+        // before the HLT, and its wake-up lost (condition D).
+        unsafe {
+            asm!(
+                "cli",
+                "cmp byte ptr [rip + {tsa}], 0",
+                "je 2f",
+                "verw word ptr [rip + {selector}]",
+                "2:",
+                "sti",
+                "hlt",
+                tsa = sym TSA_VERW,
+                selector = sym VERW_SELECTOR,
+                options(nostack),
+            );
+        }
     }
 }
 
@@ -1312,7 +1341,21 @@ pub fn idle() {
 pub fn idle_disabling() {
     if tables_ready() {
         // SAFETY: as for `idle`; CLI after the halt.
-        unsafe { asm!("sti", "hlt", "cli", options(nostack)) };
+        unsafe {
+            asm!(
+                "cli",
+                "cmp byte ptr [rip + {tsa}], 0",
+                "je 2f",
+                "verw word ptr [rip + {selector}]",
+                "2:",
+                "sti",
+                "hlt",
+                "cli",
+                tsa = sym TSA_VERW,
+                selector = sym VERW_SELECTOR,
+                options(nostack),
+            );
+        }
     }
 }
 
@@ -1944,10 +1987,15 @@ fn init_speculation(me: ThisCpu<'_>) {
         held &= unsafe { rdmsr(DE_CFG) } & DE_CFG_LFENCE != 0;
     }
     let cpu = me.index().get();
-    if cpu == CpuIndex::BOOT.get() {
+    let boot = cpu == CpuIndex::BOOT.get();
+    if boot {
         // The maker and family are the machine's: the boot processor chooses for all.
         crate::nospec::set_form(plan.form);
     }
+    // Amendment 3: this processor reads its own store in program order before it reaches ring
+    // 3 or idles, so no ordering with the others is needed: a processor that needs VERW sees 1.
+    let word = TSA_VERW.load(Ordering::Relaxed);
+    TSA_VERW.store(plan.tsa.word(boot, word), Ordering::Relaxed);
     speculation::record(cpu, plan, held);
 }
 
@@ -2459,6 +2507,18 @@ fn is_msr_probe(rip: u64) -> bool {
     rip == (read_msr as *const ()).addr() as u64
         || rip == (write_msr as *const ()).addr() as u64 + WRMSR_AT
 }
+
+/// Whether to execute VERW at each return to ring 3, at the end of each NMI and machine check, and
+/// before each HLT (ADR-0017 Amendment 3, decision item 482): 1 executes, 0 skips. One word for
+/// the whole machine, read RIP-relative, and never through GS: an NMI or a machine check can land
+/// between the exit's SWAPGS and its IRETQ, or before an entry's SWAPGS, and its own exit then
+/// runs with the program's GS base (condition E). It starts at 1. The boot processor's plan,
+/// made before any other processor starts and before anything reaches ring 3, may set it to 0;
+/// every other processor's plan only sets it to 1 ([`crate::speculation::Tsa::word`]).
+static TSA_VERW: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(1);
+/// The selector VERW reads: the kernel's data segment. Its memory form is what clears the
+/// structures TSA uses; which selector it checks makes no difference to that.
+static VERW_SELECTOR: u16 = KERNEL_DATA;
 
 /// Whether SMAP is enabled (so user accesses need `stac`/`clac`).
 static SMAP_ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
@@ -3267,6 +3327,20 @@ extern "sysv64" fn exception_saved() {
         "mov rsp, rax",
         "pop r15", "pop r14", "pop r13", "pop r12", "pop r11", "pop r10", "pop r9", "pop r8",
         "pop rbp", "pop rdi", "pop rsi", "pop rdx", "pop rcx", "pop rbx", "pop rax",
+        // ADR-0017 Amendment 3 (decision item 482, condition E): VERW right before the IRETQ,
+        // with only SWAPGS between them, on a return to ring 3 and at the end of an NMI
+        // (vector 2) or a machine check (vector 18), where the word says so. Every test comes
+        // first, since VERW writes ZF, and reads the vector at RSP before `add rsp, 16`: nothing
+        // is read below RSP. The saved CS is 24 bytes up until then.
+        "cmp byte ptr [rip + {tsa}], 0",
+        "je 5f",
+        "test byte ptr [rsp + 24], 3",
+        "jnz 6f",
+        "cmp qword ptr [rsp], 2",
+        "je 7f",
+        "cmp qword ptr [rsp], 18",
+        "je 7f",
+        "5:",
         "add rsp, 16",
         "test byte ptr [rsp + 8], 3",
         "jz 4f",
@@ -3274,8 +3348,21 @@ extern "sysv64" fn exception_saved() {
         "4:",
         "iretq",
         "int3",
+        "6:",
+        "add rsp, 16",
+        "verw word ptr [rip + {selector}]",
+        "swapgs",
+        "iretq",
+        "int3",
+        "7:",
+        "add rsp, 16",
+        "verw word ptr [rip + {selector}]",
+        "iretq",
+        "int3",
         smap = sym SMAP_ON,
         dispatch = sym dispatch,
+        tsa = sym TSA_VERW,
+        selector = sym VERW_SELECTOR,
     );
 }
 

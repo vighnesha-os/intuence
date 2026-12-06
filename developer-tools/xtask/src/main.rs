@@ -70,6 +70,7 @@ mod supply_chain;
 mod system;
 mod targetcfg;
 mod toolchain;
+mod tsa;
 mod turns;
 mod unsafety;
 
@@ -309,6 +310,10 @@ commands:
   fence-gate  only the gate on the framebuffer's writes: its memory named only in its own
               files, each write through a drawing whose drop fences, and every halt after a
               report fenced (TASKS item 274; part of check; quick)
+  tsa-gate    only the gate on VERW against TSA (ADR-0017 Amendment 3): one return to
+              ring 3 with VERW right before each IRETQ that needs it, a VERW before every
+              HLT, and every STI of an idle right before its HLT (TASKS item 272; part of
+              check; quick)
   percpu-gate only the gate on per-processor state (ADR-0008 Amendment 1, D1 and D5):
               every PerCpu table sized by its crate's size_per_cpu, and no MAX_CPUS or
               static array sized by a processor count (part of check; quick)
@@ -5492,6 +5497,7 @@ fn main() -> ExitCode {
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),
         ["fence-gate"] => fences::gate(),
+        ["tsa-gate"] => tsa::gate(),
         ["document-gate"] => documents::gate(),
         ["cfg-lint"] => linux_cfg_lint(),
         ["interface-gate"] => interfaces::gate(),
@@ -7393,6 +7399,9 @@ fn check() -> Result {
     // Every boot proof that compares the machine's counts settles it first (TASKS item 67).
     settle::gate()?;
     fences::gate()?;
+    // VERW against TSA where ADR-0017 Amendment 3 puts it, in the sequences it allows (TASKS
+    // item 272).
+    tsa::gate()?;
     interfaces::gate()?;
     // The host tools are libraries first: xtask starts none of them, and they reach nothing of
     // the host (ADR-0011 Amendment 4, T1).

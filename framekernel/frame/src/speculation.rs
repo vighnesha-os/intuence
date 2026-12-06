@@ -12,6 +12,8 @@
 //! - Each processor's plan, and whether its registers read back as planned, is kept per
 //!   processor ([`record`], [`recorded`]): the cores of one machine may differ.
 //! - [`Ledger`] counts changes of process on a processor, for the IBPB of Z3.
+//! - [`Tsa`] is what a processor of AMD's reports of the Transient Scheduler Attacks, and whether
+//!   the kernel executes VERW for them (ADR-0017 Amendment 3, decision item 482).
 //!
 //! `cpu.rs` reads the registers and writes them. The kernel never refuses to boot on what it
 //! finds here (Z1): it prints it.
@@ -38,6 +40,16 @@ pub const STIBP: u64 = 1 << 1;
 pub const RRSBA_DIS_S: u64 = 1 << 6;
 /// `IA32_SPEC_CTRL` bit 10: branch history from ring 3 does not pick ring 0's targets.
 pub const BHI_DIS_S: u64 = 1 << 10;
+
+/// CPUID Fn8000_0021_ECX[1], TSA_SQ_NO: not affected by TSA-SQ (AMD's *Technical Guidance for
+/// Mitigating Transient Scheduler Attacks*, Rev. 3.0, §6).
+const TSA_SQ_NO: u32 = 1 << 1;
+/// Fn8000_0021_ECX[2], TSA_L1_NO: not affected by TSA-L1 (the same, §6).
+const TSA_L1_NO: u32 = 1 << 2;
+/// Fn8000_0021_ECX[7], TSA_FILL_NO: not affected by TSA-FILL (the same, §6).
+const TSA_FILL_NO: u32 = 1 << 7;
+/// Fn8000_0021_EAX[5], VERW_CLEAR: VERW clears what TSA uses (the same, §6).
+const VERW_CLEAR: u32 = 1 << 5;
 
 /// `IA32_ARCH_CAPABILITIES` bit 1: enhanced IBRS.
 const IBRS_ALL: u64 = 1 << 1;
@@ -123,11 +135,14 @@ pub enum Lack {
     SiblingIsolation,
     /// An LFENCE that is not known to be a barrier.
     Lfence,
+    /// Open to a variant of TSA, and no VERW_CLEAR: VERW may clear nothing (ADR-0017
+    /// Amendment 3).
+    VerwClear,
 }
 
 impl Lack {
     /// Every lack, in the order the boot line names them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Isolation,
         Self::BhiControl,
         Self::RrsbaControl,
@@ -135,6 +150,7 @@ impl Lack {
         Self::IbpbReturns,
         Self::SiblingIsolation,
         Self::Lfence,
+        Self::VerwClear,
     ];
 
     const fn mask(self) -> u64 {
@@ -152,6 +168,96 @@ impl Lack {
             Self::IbpbReturns => "an IBPB that clears return predictions",
             Self::SiblingIsolation => "branch isolation between sibling threads",
             Self::Lfence => "an LFENCE known to be a barrier",
+            Self::VerwClear => "VERW_CLEAR, against TSA",
+        }
+    }
+}
+
+/// What a processor reports of the Transient Scheduler Attacks (ADR-0017 Amendment 3), from the
+/// bits of AMD's guidance (Rev. 3.0, §6) and the two rules by family it gives there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tsa {
+    /// The variants it is open to: [`Tsa::SQ`], [`Tsa::L1`], [`Tsa::FILL`].
+    open: u8,
+    /// Whether it reports VERW_CLEAR.
+    verw_clear: bool,
+}
+
+impl Tsa {
+    /// TSA-SQ, through the store queue.
+    pub const SQ: u8 = 1;
+    /// TSA-L1, through the L1 data cache's microtag.
+    pub const L1: u8 = 2;
+    /// TSA-FILL, through an L1 entry whose fill is pending.
+    pub const FILL: u8 = 4;
+
+    /// From what `reported` says. Only AMD's processors of family 19H and above are open to any
+    /// variant: the guidance is AMD's, and says that older families are not affected though
+    /// they set none of the bits. Family 19H is not affected by TSA-FILL though it does not set
+    /// TSA_FILL_NO. Every other processor is open to none, whatever its leaf holds.
+    #[must_use]
+    pub fn of(reported: &Reported) -> Self {
+        let family = reported.family();
+        if reported.maker() != Maker::Amd || family < 0x19 {
+            return Self {
+                open: 0,
+                verw_clear: false,
+            };
+        }
+        let ecx = reported.ext21[2];
+        let mut open = 0;
+        if ecx & TSA_SQ_NO == 0 {
+            open |= Self::SQ;
+        }
+        if ecx & TSA_L1_NO == 0 {
+            open |= Self::L1;
+        }
+        if family != 0x19 && ecx & TSA_FILL_NO == 0 {
+            open |= Self::FILL;
+        }
+        Self {
+            open,
+            verw_clear: reported.ext21[0] & VERW_CLEAR != 0,
+        }
+    }
+
+    /// The variants it is open to.
+    #[must_use]
+    pub const fn open(self) -> u8 {
+        self.open
+    }
+
+    /// Whether it reports VERW_CLEAR.
+    #[must_use]
+    pub const fn verw_clear(self) -> bool {
+        self.verw_clear
+    }
+
+    /// Whether the kernel executes VERW on this processor: wherever it is open to a variant,
+    /// VERW_CLEAR or not (item 482, question 2).
+    #[must_use]
+    pub const fn verw(self) -> bool {
+        self.open != 0
+    }
+
+    /// Whether it is protected: open to nothing, or VERW clears what it is open to. Never true
+    /// where it has not said that VERW can.
+    #[must_use]
+    pub const fn mitigated(self) -> bool {
+        self.open == 0 || self.verw_clear
+    }
+
+    /// What the system-wide word becomes after processor `boot` or another decides with this
+    /// plan, from `word` (1: execute VERW, 0: skip). Only the boot processor, which decides
+    /// before any other starts, may set it to skip; any other only sets it to execute.
+    #[must_use]
+    pub const fn word(self, boot: bool, word: u8) -> u8 {
+        if self.verw() {
+            1
+        } else if boot {
+            0
+        } else {
+            word
         }
     }
 }
@@ -170,6 +276,8 @@ pub struct Plan {
     pub lfence: Lfence,
     /// The form of `nospec` for this processor (Z9), from the CPU identification table.
     pub form: Form,
+    /// What it reports of TSA, and whether the kernel executes VERW (Amendment 3).
+    pub tsa: Tsa,
     lacks: u64,
 }
 
@@ -254,6 +362,10 @@ impl Plan {
         if matches!(lfence, Lfence::Unknown) {
             lacks |= Lack::Lfence.mask();
         }
+        let tsa = Tsa::of(reported);
+        if !tsa.mitigated() {
+            lacks |= Lack::VerwClear.mask();
+        }
 
         Self {
             spec_ctrl: if register { Some(value) } else { None },
@@ -261,6 +373,7 @@ impl Plan {
             ibpb,
             lfence,
             form: cpuident::identify(reported.signature()).form(),
+            tsa,
             lacks,
         }
     }
@@ -300,6 +413,8 @@ impl Plan {
             | lfence << 19
             | form << 21
             | (self.lacks & 0xFF) << 24
+            | (self.tsa.open as u64 & 7) << 32
+            | (self.tsa.verw_clear as u64) << 35
     }
 
     const fn from_bits(bits: u64) -> Self {
@@ -320,6 +435,10 @@ impl Plan {
                 Form::Mask
             } else {
                 Form::Fence
+            },
+            tsa: Tsa {
+                open: ((bits >> 32) & 7) as u8,
+                verw_clear: bits & (1 << 35) != 0,
             },
             lacks: (bits >> 24) & 0xFF,
         }
@@ -370,7 +489,26 @@ impl fmt::Display for Plan {
         if !any {
             f.write_str("nothing")?;
         }
-        Ok(())
+        // Amendment 3: what it is open to of TSA, and what the kernel does about it. Where VERW
+        // cannot be shown to work, it says so and names the remedy (item 482, condition F).
+        let tsa = self.tsa;
+        f.write_str("; TSA: open to")?;
+        let variants = [(Tsa::SQ, " SQ"), (Tsa::L1, " L1"), (Tsa::FILL, " FILL")];
+        for (_, name) in variants.iter().filter(|(v, _)| tsa.open & v != 0) {
+            f.write_str(name)?;
+        }
+        if !tsa.verw() {
+            f.write_str(" nothing")?;
+        }
+        f.write_str(match (tsa.verw(), tsa.verw_clear) {
+            (false, false) => "",
+            (false, true) => ", VERW_CLEAR reported",
+            (true, true) => ", VERW_CLEAR reported: VERW at each return to ring 3 and before idle",
+            (true, false) => {
+                ", VERW_CLEAR not reported: NOT mitigated, VERW executed all the same; the remedy \
+                 is the machine's firmware or AMD's microcode, or under a hypervisor its host"
+            }
+        })
     }
 }
 
@@ -594,18 +732,34 @@ mod tests {
 
     #[test]
     fn amd_s_published_values_give_automatic_ibrs_stibp_and_the_mask() {
-        for reported in [amd_model_51h(), amd_model_02h()] {
+        // Neither reference documents VERW_CLEAR, nor TSA_FILL_NO, which came after both
+        // (AMD's TSA guidance, Rev. 3.0): by the bits alone, both are open to TSA and lack it.
+        let remedy = ", VERW_CLEAR not reported: NOT mitigated, VERW executed all the same; the \
+                      remedy is the machine's firmware or AMD's microcode, or under a hypervisor its \
+                      host";
+        for (reported, open) in [(amd_model_51h(), " FILL"), (amd_model_02h(), " SQ L1 FILL")] {
             let plan = Plan::decide(&reported);
             assert_eq!(plan.spec_ctrl, Some(STIBP));
             assert!(plan.automatic_ibrs && plan.ibpb);
             assert_eq!(plan.lfence, Lfence::Barrier);
             assert_eq!(plan.form, Form::Mask);
-            assert!(plan.complete(), "{plan}");
+            assert!(plan.lacks(Lack::VerwClear) && plan.tsa.verw(), "{plan}");
             assert_eq!(
                 plan.to_string(),
-                "on: automatic IBRS, STIBP, IBPB at each change of process; lookups: mask; \
-                 not offered: nothing"
+                alloc::format!(
+                    "on: automatic IBRS, STIBP, IBPB at each change of process; lookups: mask; \
+                     not offered: VERW_CLEAR, against TSA; TSA: open to{open}{remedy}"
+                )
             );
+            // With VERW_CLEAR, nothing is lacking.
+            let mut cleared = reported;
+            cleared.ext21[0] |= VERW_CLEAR;
+            let plan = Plan::decide(&cleared);
+            assert!(plan.complete(), "{plan}");
+            assert!(plan.to_string().ends_with(&alloc::format!(
+                "not offered: nothing; TSA: open to{open}, VERW_CLEAR reported: VERW at each \
+                 return to ring 3 and before idle"
+            )));
         }
     }
 
@@ -627,7 +781,7 @@ mod tests {
         assert_eq!(
             plan.to_string(),
             "on: enhanced IBRS, IBPB at each change of process; lookups: mask; \
-             not offered: BHI_DIS_S, RRSBA_DIS_S"
+             not offered: BHI_DIS_S, RRSBA_DIS_S; TSA: open to nothing"
         );
     }
 
@@ -669,7 +823,7 @@ mod tests {
         assert_eq!(
             plan.to_string(),
             "on: nothing; lookups: mask; not offered: enhanced or automatic IBRS, IBPB, \
-             branch isolation between sibling threads"
+             branch isolation between sibling threads; TSA: open to nothing"
         );
         // A maker no document read speaks for: the fence, and an LFENCE nobody vouches for.
         bare.leaf0 = [0; 4];
@@ -811,5 +965,81 @@ mod tests {
             (TEST_MACHINE, TEST_MACHINE)
         );
         TEST_MACHINE
+    }
+
+    /// AMD's processor of `family` with Fn8000_0021's `ecx` and `eax`, and nothing else.
+    fn amd_tsa(family: u32, ecx: u32, eax: u32) -> Reported {
+        Reported {
+            leaf0: AMD,
+            leaf1: [signature(family, 0x02), 0],
+            ext21: [eax, 0, ecx, 0],
+            ..Reported::default()
+        }
+    }
+
+    #[test]
+    fn tsa_follows_amd_s_bits_and_its_two_rules_by_family() {
+        let all = Tsa::SQ | Tsa::L1 | Tsa::FILL;
+        // Family 1AH: each bit that is clear leaves its variant open.
+        for (ecx, open) in [
+            (0, all),
+            (TSA_SQ_NO, Tsa::L1 | Tsa::FILL),
+            (TSA_L1_NO, Tsa::SQ | Tsa::FILL),
+            (TSA_FILL_NO, Tsa::SQ | Tsa::L1),
+            (TSA_SQ_NO | TSA_L1_NO | TSA_FILL_NO, 0),
+        ] {
+            for eax in [0, VERW_CLEAR] {
+                let plan = Plan::decide(&amd_tsa(0x1A, ecx, eax));
+                assert_eq!(plan.tsa.open(), open);
+                assert_eq!(plan.tsa.verw(), open != 0);
+                assert_eq!(plan.tsa.mitigated(), open == 0 || eax != 0);
+                assert_eq!(plan.lacks(Lack::VerwClear), open != 0 && eax == 0);
+            }
+        }
+        // Family 19H is not open to TSA-FILL, whatever TSA_FILL_NO says, and never reports
+        // VERW_CLEAR: VERW all the same, and never called mitigated.
+        let plan = Plan::decide(&amd_tsa(0x19, 0, 0));
+        assert_eq!(plan.tsa.open(), Tsa::SQ | Tsa::L1);
+        assert!(plan.tsa.verw() && !plan.tsa.mitigated() && plan.lacks(Lack::VerwClear));
+        // Older families are not affected though they set no bit; nor is any other maker.
+        for reported in [
+            amd_tsa(0x17, 0, 0),
+            amd_tsa(0x18, 0, 0),
+            intel(6, 0, 0),
+            intel(18, 0, 0),
+        ] {
+            let plan = Plan::decide(&reported);
+            assert_eq!(plan.tsa.open(), 0);
+            assert!(!plan.tsa.verw() && plan.tsa.mitigated() && !plan.lacks(Lack::VerwClear));
+        }
+        let mut other = amd_tsa(0x1A, 0, 0);
+        other.leaf0 = [0; 4];
+        assert_eq!(Plan::decide(&other).tsa.open(), 0);
+    }
+
+    #[test]
+    fn only_the_boot_processor_lets_the_word_skip_verw() {
+        let open = Plan::decide(&amd_tsa(0x1A, 0, VERW_CLEAR)).tsa;
+        let closed = Plan::decide(&amd_tsa(0x1A, TSA_SQ_NO | TSA_L1_NO | TSA_FILL_NO, 0)).tsa;
+        for word in [0, 1] {
+            assert_eq!(open.word(true, word), 1);
+            assert_eq!(open.word(false, word), 1);
+            assert_eq!(closed.word(true, word), 0);
+            // Another processor that needs nothing leaves the word as it found it.
+            assert_eq!(closed.word(false, word), word);
+        }
+    }
+
+    #[test]
+    fn tsa_survives_its_record() {
+        for (ecx, eax) in [
+            (0, 0),
+            (0, VERW_CLEAR),
+            (TSA_SQ_NO, 0),
+            (TSA_FILL_NO, VERW_CLEAR),
+        ] {
+            let plan = Plan::decide(&amd_tsa(0x1A, ecx, eax));
+            assert_eq!(Plan::from_bits(plan.to_bits()), plan);
+        }
     }
 }
