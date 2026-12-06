@@ -245,6 +245,27 @@ mod tests {
         assert_eq!(check_text(&log(), Accel::Tcg), Ok(()));
     }
 
+    /// TASKS item 278: a verdict that lists a check not measured is read apart, so this check names nothing failed
+    /// for it, and the boot fails on the words all the same, as every boot of ours does.
+    #[test]
+    fn a_check_not_measured_fails_the_late_boot_on_its_words() {
+        let log = log().replace(
+            "98 of 100 proofs passed; failed: ",
+            "97 of 100 proofs passed; not measured: wait timing; failed: ",
+        );
+        assert_eq!(check_text(&log, Accel::Tcg), Ok(()));
+        let failures = scenario().failures;
+        assert!(failures.contains(&crate::NOT_MEASURED));
+        let wait = "origin-kernel: wait queues: timed waits: ticks lost 7 and 2, boot flow away 0 per mille, run 8 of 8 (after a stalled run): wait timing not measured";
+        for text in [format!("{wait}\n{log}"), log.clone()] {
+            let judged = crate::verdict_so_far(&text, &text, &failures, &[BOOT_VERDICT]);
+            assert!(
+                matches!(&judged, Some(Err(e)) if e.contains("TASKS item 278")),
+                "{judged:?}"
+            );
+        }
+    }
+
     #[test]
     fn another_start_up_that_fails_fails_the_boot() {
         let more = format!(
