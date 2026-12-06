@@ -186,7 +186,9 @@ fn machine_checks(monitor: &mut ChildStdin, rx: &Receiver<Vec<u8>>, serial: &str
     for cpu in LATE {
         let answer = ask(monitor, rx, &format!("mce {cpu} {MACHINE_CHECK}\n"))?;
         checked.push(cpu);
-        judge(&records(&ask(monitor, rx, &read)?, at)?, &checked)
+        ask(monitor, rx, &read)
+            .and_then(|text| records(&text, at))
+            .and_then(|records| judge(&records, &checked))
             .map_err(|e| format!("{e} (the monitor answered `mce {cpu}` with {answer:?})"))?;
     }
     println!(
