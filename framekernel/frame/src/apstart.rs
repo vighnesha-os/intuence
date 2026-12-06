@@ -281,6 +281,26 @@ impl Default for Handshake {
     }
 }
 
+/// Where a patch site of the trampoline lies, in `code`, the trampoline's bytes: the immediate of
+/// `width` bytes at `at`, which the boot processor fills in each copy (the page's address, and the
+/// held tables' since TASKS item 276). `None` unless the immediate lies wholly in `code`, the
+/// `opcode` bytes of the instruction it ends come right before it, and it holds zeros, as the
+/// trampoline leaves it. So a label that is not at the immediate it names, or a trampoline cut
+/// short, stops the start-up instead of writing into another instruction. `smp::prepare` checks
+/// both sites with it, alike.
+#[must_use]
+pub fn patch_site(
+    code: &[u8],
+    at: usize,
+    opcode: &[u8],
+    width: usize,
+) -> Option<core::ops::Range<usize>> {
+    let end = at.checked_add(width)?;
+    let immediate = code.get(at..end)?;
+    let before = code.get(at.checked_sub(opcode.len())?..at)?;
+    (before == opcode && immediate.iter().all(|&byte| byte == 0)).then_some(at..end)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -673,5 +693,38 @@ mod tests {
             answered > 0 && abandoned > 0,
             "the race never went one way: {answered} answered, {abandoned} abandoned"
         );
+    }
+
+    /// A trampoline's bytes with its two patch sites as `smp.rs` has them: `movl $page, %ebx`
+    /// (66 BB, four bytes) and `movabsq $held, %rax` (48 B8, eight bytes), between other code.
+    const CODE: [u8; 20] = [
+        0xFA, 0x66, 0xBB, 0, 0, 0, 0, 0x89, 0xD8, 0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xF4,
+    ];
+
+    #[test]
+    fn each_patch_site_is_found_after_its_opcode() {
+        assert_eq!(patch_site(&CODE, 3, &[0x66, 0xBB], 4), Some(3..7));
+        assert_eq!(patch_site(&CODE, 11, &[0x48, 0xB8], 8), Some(11..19));
+    }
+
+    #[test]
+    fn a_site_not_right_after_its_opcode_is_refused() {
+        // A byte early or late, the other site's opcode, or a site at the very start.
+        assert_eq!(patch_site(&CODE, 2, &[0x66, 0xBB], 4), None);
+        assert_eq!(patch_site(&CODE, 4, &[0x66, 0xBB], 4), None);
+        assert_eq!(patch_site(&CODE, 3, &[0x48, 0xB8], 4), None);
+        assert_eq!(patch_site(&CODE, 1, &[0x66, 0xBB], 4), None);
+        assert_eq!(patch_site(&CODE, 0, &[0x66, 0xBB], 4), None);
+    }
+
+    #[test]
+    fn a_site_past_the_trampolines_end_or_already_written_is_refused() {
+        // The held site in a trampoline cut one byte short of its immediate's end.
+        assert_eq!(patch_site(&CODE[..18], 11, &[0x48, 0xB8], 8), None);
+        assert_eq!(patch_site(&CODE, usize::MAX, &[0x48, 0xB8], 8), None);
+        // A copy whose immediate is filled already.
+        let mut written = CODE;
+        written[5] = 0x01;
+        assert_eq!(patch_site(&written, 3, &[0x66, 0xBB], 4), None);
     }
 }

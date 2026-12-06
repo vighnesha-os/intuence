@@ -619,4 +619,86 @@ mod tests {
                 .contains("remapped I/O APIC failed too")
         );
     }
+
+    /// The held tables of TASKS item 276 are written once a boot, in one place, and never again (the
+    /// coordinating session's second condition). In `smp.rs`'s code, comments aside, `HELD_TABLES` is
+    /// its private `static mut`, named `&raw mut` in `write_held` alone and `&raw const` in `held_at`
+    /// alone; `held_at`, which gives addresses into them, is called only by `write_held` and
+    /// `load_held`; `write_held` only by `prepare`; and `prepare` only by `start`, which runs once a
+    /// boot (`STARTED`). A change to any of these fails here until it is looked at.
+    #[test]
+    fn the_held_tables_are_written_once_in_one_place() {
+        let source = include_str!("../../../framekernel/frame/src/smp.rs");
+        let tokens = crate::lex::tokens(source);
+        // Each function by name, with the tokens of its body; a declaration without one ends at `;`.
+        let mut bodies = Vec::new();
+        for (i, pair) in tokens.windows(2).enumerate() {
+            if pair[0].is_ident("fn") && pair[1].kind == crate::lex::Kind::Ident {
+                let open = tokens[i..]
+                    .iter()
+                    .position(|t| t.is_punct('{') || t.is_punct(';'))
+                    .map(|at| i + at)
+                    .filter(|&at| tokens[at].is_punct('{'));
+                if let Some(open) = open {
+                    let close = crate::lex::closing(&tokens, open).expect("a body that ends");
+                    bodies.push((pair[1].text, open..close));
+                }
+            }
+        }
+        let within = |at: usize| {
+            bodies
+                .iter()
+                .filter(|(_, body)| body.contains(&at))
+                .min_by_key(|(_, body)| body.len())
+                .map(|&(name, _)| name)
+        };
+        let named = |name: &str| {
+            let mut out = Vec::new();
+            for (i, _) in tokens.iter().enumerate().filter(|(_, t)| t.is_ident(name)) {
+                let before: Vec<&str> = tokens[i.saturating_sub(3)..i]
+                    .iter()
+                    .map(|t| t.text)
+                    .collect();
+                out.push((before.join(" "), within(i)));
+            }
+            out
+        };
+        assert_eq!(
+            named("HELD_TABLES"),
+            [
+                ("; static mut".to_owned(), None),
+                ("& raw mut".to_owned(), Some("write_held")),
+                ("& raw const".to_owned(), Some("held_at")),
+            ]
+        );
+        // The calls of a function: each place it is named but its definition, a method or another
+        // module's function of the same name.
+        let callers = |name: &str| {
+            let mut out: Vec<_> = named(name)
+                .into_iter()
+                .filter(|(before, _)| {
+                    !before.ends_with("fn") && !before.ends_with(':') && !before.ends_with('.')
+                })
+                .map(|(_, caller)| caller)
+                .collect();
+            out.dedup();
+            out
+        };
+        assert_eq!(callers("held_at"), [Some("write_held"), Some("load_held")]);
+        assert_eq!(callers("write_held"), [Some("prepare")]);
+        assert_eq!(
+            named("write_held").len(),
+            2,
+            "its definition and its one call"
+        );
+        assert_eq!(callers("prepare"), [Some("start")]);
+        assert_eq!(
+            named("prepare")
+                .iter()
+                .filter(|(before, _)| !before.ends_with(':'))
+                .count(),
+            2,
+            "its definition and its one call"
+        );
+    }
 }

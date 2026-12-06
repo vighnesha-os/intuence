@@ -59,7 +59,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
 use origin_paging::PAGE;
 
 use crate::acpi::{self, Processor};
-use crate::apstart::{Handshake, MAX_SLOTS, Outcome, Refusal, Slots, StartSlots};
+use crate::apstart::{Handshake, MAX_SLOTS, Outcome, Refusal, Slots, StartSlots, patch_site};
 use crate::cpu::{self, CpuIndex, CpuTables, rdtsc};
 use crate::cpumap::CpuMap;
 use crate::descriptors as d;
@@ -110,6 +110,12 @@ const HELD: u64 = 0xFF0;
 /// CR4.MCE, which the trampoline sets once the held tables give #MC a gate.
 const CR4_MCE: u64 = 1 << 6;
 
+/// The opcode the trampoline's first patch site follows: `movl $page, %ebx` in 16-bit code, the
+/// operand-size prefix and B8+3. The trampoline is assembled from it, and `prepare` checks it.
+const PAGE_OPCODE: [u8; 2] = [0x66, 0xBB];
+/// The opcode its second patch site follows (TASKS item 276): `movabsq $held, %rax`, REX.W and B8+0.
+const HELD_OPCODE: [u8; 2] = [0x48, 0xB8];
+
 // The trampoline, copied into each slot's code page. Nothing in it depends on where it runs but the
 // four bytes at `origin_ap_trampoline_page`, which the boot processor sets in each copy to the address
 // of its page: EBX holds it throughout, and the slot's data page follows. So it has no relocations. The
@@ -135,7 +141,7 @@ global_asm!(
     "cli",
     "cld",
     // movl $page, %ebx
-    ".byte 0x66, 0xBB",
+    ".byte {page_opcode_0}, {page_opcode_1}",
     "origin_ap_trampoline_page:",
     ".long 0",
     // DS covers the data page.
@@ -212,7 +218,7 @@ global_asm!(
     // run in 64-bit mode loads a base that high (Intel SDM Vol. 3A §3.5.2; AMD APM Vol. 2 Table 2-6), so
     // this is the first place they can be loaded. `prepare` writes the address of `HELD_TABLES.gdtr`
     // into each copy at `origin_ap_trampoline_held`: movabsq $held, %rax.
-    ".byte 0x48, 0xB8",
+    ".byte {held_opcode_0}, {held_opcode_1}",
     "origin_ap_trampoline_held:",
     ".quad 0",
     "lgdt (%rax)",
@@ -232,6 +238,10 @@ global_asm!(
     "jmp 1b",
     "origin_ap_trampoline_end:",
     ".popsection",
+    page_opcode_0 = const PAGE_OPCODE[0],
+    page_opcode_1 = const PAGE_OPCODE[1],
+    held_opcode_0 = const HELD_OPCODE[0],
+    held_opcode_1 = const HELD_OPCODE[1],
     idtr = const IDTR_AFTER_GDTR,
     mce = const CR4_MCE,
     options(att_syntax),
@@ -269,8 +279,12 @@ const _: () = assert!(
     core::mem::offset_of!(Held, idtr) == core::mem::offset_of!(Held, gdtr) + IDTR_AFTER_GDTR
 );
 
-/// The held tables. Written once, by [`write_held`], before any processor that loads them is started;
-/// read only after that, by the processors (`lgdt`, `lidt`, and every NMI or #MC they take).
+/// The held tables. Written once a boot, by [`write_held`], before any processor that loads them is
+/// started, and never again; read only after that, by the processors (`lgdt`, `lidt`, and every NMI or
+/// #MC they take). They are writable kernel data, not a read-only page: a gate's offset is split into
+/// fields, so the IDT is not a constant. Nothing but `write_held` names them mutably, and nothing but
+/// `prepare` calls it (xtask's `the_held_tables_are_written_once_in_one_place`). The processor writes
+/// none of it: the GDT's two descriptors are marked accessed already, and an IDT is only read.
 static mut HELD_TABLES: Held = Held {
     idt: [[0; 2]; d::HELD_IDT_ENTRIES],
     gdt: [0; 3],
@@ -1195,6 +1209,16 @@ fn hand_over(code: u64, stack_top: u64, entry: u64, arg: u64) {
         unsafe { poke(code + PAGE, offset, value) };
     }
     fence(Ordering::SeqCst);
+    // The INIT and start-up IPIs that follow are WRMSRs to the x2APIC's ICR, which are not serializing:
+    // one may complete before earlier stores are globally visible. AMD keeps it behind them with an
+    // MFENCE (APM Vol. 2 §16.11.2); Intel asks for MFENCE then LFENCE, or a serializing instruction
+    // (SDM Vol. 3A §13.12.3). The fence above is not that: on the kernel's target, which has no SSE2 for
+    // the compiler, it is a locked OR on the stack, which neither manual names. With MFENCE and LFENCE,
+    // these words, and all the boot processor wrote before them (`prepare`'s held tables among it, TASKS
+    // item 276), are visible before the processor that reads them is sent its first IPI.
+    // SAFETY: MFENCE and LFENCE only order this processor's memory accesses and instructions: they read
+    // and write no register and no memory. Every x86-64 processor has both.
+    unsafe { asm!("mfence", "lfence", options(nostack)) };
 }
 
 /// Puts the trampoline into every slot's code page, makes the tables they run on, and writes into each
@@ -1210,6 +1234,26 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
     if len > PAGE {
         return Err("trampoline too large");
     }
+    // SAFETY: the trampoline's `len` bytes, from its first label, in the kernel's executable image:
+    // mapped readable, never written, and at most a page.
+    let trampoline = unsafe {
+        core::slice::from_raw_parts(
+            ptr::with_exposed_provenance::<u8>(start as usize),
+            len as usize,
+        )
+    };
+    // Both patch sites, found by their labels and checked alike: each is the immediate right after
+    // its opcode, inside the trampoline, and still zero (`apstart::patch_site`).
+    let site = |label: *const u8, opcode: &[u8], width: usize| {
+        let at = usize::try_from(offset(label)).ok()?;
+        patch_site(trampoline, at, opcode, width)
+    };
+    let Some(page_site) = site(&raw const origin_ap_trampoline_page, &PAGE_OPCODE, 4) else {
+        return Err("the trampoline's page address is not where its label says");
+    };
+    let Some(held_site) = site(&raw const origin_ap_trampoline_held, &HELD_OPCODE, 8) else {
+        return Err("the held tables' address in the trampoline is not where its label says");
+    };
     let to_32 = offset(&raw const origin_ap_trampoline_32);
     let to_64 = offset(&raw const origin_ap_trampoline_64);
     // Written before any AP starts (`early`); an AP would otherwise write a PAT of zeros, every entry
@@ -1218,7 +1262,9 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
     if pat == 0 {
         return Err("the boot processor has not written the kernel's PAT");
     }
-    // The held tables, before any processor can load them (TASKS item 276).
+    // The held tables (TASKS item 276), written here once a boot and never again, before any processor
+    // that loads them is started. Each start-up's `hand_over` comes after this and before its first IPI,
+    // and its MFENCE and LFENCE make these stores visible before that IPI, as they do the data page's.
     let held = write_held();
     for &code in pages {
         for page in [code, code + PAGE] {
@@ -1238,16 +1284,14 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
             );
         }
         // Where this copy runs. The four bytes are not aligned, so they are written one at a time.
-        let at = offset(&raw const origin_ap_trampoline_page);
-        for (i, byte) in (code as u32).to_le_bytes().into_iter().enumerate() {
+        for (at, byte) in page_site.clone().zip((code as u32).to_le_bytes()) {
             // SAFETY: nothing was started from this slot yet.
-            unsafe { poke(code, at + i as u64, byte) };
+            unsafe { poke(code, at as u64, byte) };
         }
         // Where the held tables' operands are, the same for every slot, in eight unaligned bytes.
-        let at = offset(&raw const origin_ap_trampoline_held);
-        for (i, byte) in held.to_le_bytes().into_iter().enumerate() {
+        for (at, byte) in held_site.clone().zip(held.to_le_bytes()) {
             // SAFETY: nothing was started from this slot yet.
-            unsafe { poke(code, at + i as u64, byte) };
+            unsafe { poke(code, at as u64, byte) };
         }
     }
     // From here on nothing can write a code page.
