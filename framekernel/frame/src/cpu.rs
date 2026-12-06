@@ -1992,10 +1992,17 @@ fn init_speculation(me: ThisCpu<'_>) {
         // The maker and family are the machine's: the boot processor chooses for all.
         crate::nospec::set_form(plan.form);
     }
-    // Amendment 3: this processor reads its own store in program order before it reaches ring
-    // 3 or idles, so no ordering with the others is needed: a processor that needs VERW sees 1.
-    let word = TSA_VERW.load(Ordering::Relaxed);
-    TSA_VERW.store(plan.tsa.word(boot, word), Ordering::Relaxed);
+    // Amendment 3: the boot processor stores the word before any other processor starts; any
+    // other only sets it to execute, with an atomic OR, so no update is lost (`Tsa::update`).
+    // Each processor reads its own update in program order before it reaches ring 3 or idles,
+    // so no ordering with the others is needed: a processor that needs VERW sees 1.
+    match plan.tsa.update(boot) {
+        speculation::Word::Store(value) => TSA_VERW.store(value, Ordering::Relaxed),
+        speculation::Word::SetExecute => {
+            TSA_VERW.fetch_or(1, Ordering::Relaxed);
+        }
+        speculation::Word::Leave => {}
+    }
     speculation::record(cpu, plan, held);
 }
 

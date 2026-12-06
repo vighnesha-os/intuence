@@ -181,6 +181,21 @@ pub struct Tsa {
     open: u8,
     /// Whether it reports VERW_CLEAR.
     verw_clear: bool,
+    /// Whether it is AMD's family 19H, which AMD says never reports VERW_CLEAR, so that no update
+    /// of firmware or microcode changes what it reports (the review of TASKS item 272, its sixth
+    /// finding).
+    never: bool,
+}
+
+/// What a processor does to the system-wide word ([`Tsa::update`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Word {
+    /// Store this value: the boot processor alone, before any other processor starts.
+    Store(u8),
+    /// Set it to execute (1) with an atomic OR, so that no other processor's update is lost.
+    SetExecute,
+    /// Store nothing.
+    Leave,
 }
 
 impl Tsa {
@@ -202,6 +217,7 @@ impl Tsa {
             return Self {
                 open: 0,
                 verw_clear: false,
+                never: false,
             };
         }
         let ecx = reported.ext21[2];
@@ -218,6 +234,7 @@ impl Tsa {
         Self {
             open,
             verw_clear: reported.ext21[0] & VERW_CLEAR != 0,
+            never: family == 0x19,
         }
     }
 
@@ -247,17 +264,27 @@ impl Tsa {
         self.open == 0 || self.verw_clear
     }
 
-    /// What the system-wide word becomes after processor `boot` or another decides with this
-    /// plan, from `word` (1: execute VERW, 0: skip). Only the boot processor, which decides
-    /// before any other starts, may set it to skip; any other only sets it to execute.
+    /// Whether no update of firmware or microcode can make it report VERW_CLEAR: AMD's family
+    /// 19H, where it is open to a variant.
     #[must_use]
-    pub const fn word(self, boot: bool, word: u8) -> u8 {
-        if self.verw() {
-            1
-        } else if boot {
-            0
+    pub const fn never(self) -> bool {
+        self.never
+    }
+
+    /// What processor `boot` or another does to the system-wide word (1: execute VERW, 0: skip)
+    /// once it has decided with this plan. The boot processor decides before any other processor
+    /// starts and stores the word, skip included. Any other only sets it to execute, with an
+    /// atomic OR, where it needs VERW, and otherwise stores nothing, so no processor's update can
+    /// be lost to another's (the review of TASKS item 272, its third finding). A later path that
+    /// decides again, such as a resume, must keep this rule.
+    #[must_use]
+    pub const fn update(self, boot: bool) -> Word {
+        if boot {
+            Word::Store(if self.verw() { 1 } else { 0 })
+        } else if self.verw() {
+            Word::SetExecute
         } else {
-            word
+            Word::Leave
         }
     }
 }
@@ -384,6 +411,12 @@ impl Plan {
         self.lacks & lack.mask() != 0
     }
 
+    /// Whether `lack` is the only thing the processor lacks.
+    #[must_use]
+    pub const fn lacks_only(&self, lack: Lack) -> bool {
+        self.lacks == lack.mask()
+    }
+
     /// Whether the processor offers everything ADR-0017 needs.
     #[must_use]
     pub const fn complete(&self) -> bool {
@@ -415,6 +448,7 @@ impl Plan {
             | (self.lacks & 0xFF) << 24
             | (self.tsa.open as u64 & 7) << 32
             | (self.tsa.verw_clear as u64) << 35
+            | (self.tsa.never as u64) << 36
     }
 
     const fn from_bits(bits: u64) -> Self {
@@ -439,6 +473,7 @@ impl Plan {
             tsa: Tsa {
                 open: ((bits >> 32) & 7) as u8,
                 verw_clear: bits & (1 << 35) != 0,
+                never: bits & (1 << 36) != 0,
             },
             lacks: (bits >> 24) & 0xFF,
         }
@@ -503,7 +538,15 @@ impl fmt::Display for Plan {
         f.write_str(match (tsa.verw(), tsa.verw_clear) {
             (false, false) => "",
             (false, true) => ", VERW_CLEAR reported",
-            (true, true) => ", VERW_CLEAR reported: VERW at each return to ring 3 and before idle",
+            (true, true) => {
+                ", VERW_CLEAR reported: VERW at each return to ring 3, at each exit of an NMI or a \
+                 machine check, and before idle"
+            }
+            (true, false) if tsa.never => {
+                ", VERW_CLEAR not reported: NOT mitigated, VERW executed all the same; family 19H \
+                 never reports it, so no update changes this, and the family is outside the \
+                 declared scope"
+            }
             (true, false) => {
                 ", VERW_CLEAR not reported: NOT mitigated, VERW executed all the same; the remedy \
                  is the machine's firmware or AMD's microcode, or under a hypervisor its host"
@@ -737,6 +780,13 @@ mod tests {
         let remedy = ", VERW_CLEAR not reported: NOT mitigated, VERW executed all the same; the \
                       remedy is the machine's firmware or AMD's microcode, or under a hypervisor its \
                       host";
+        // Family 19H has its own words: no update makes it report the bit.
+        let zen3 = Plan::decide(&amd_tsa(0x19, 0, 0));
+        assert!(zen3.tsa.never() && zen3.lacks(Lack::VerwClear), "{zen3}");
+        assert!(zen3.to_string().ends_with(
+            ", VERW_CLEAR not reported: NOT mitigated, VERW executed all the same; family 19H never \
+             reports it, so no update changes this, and the family is outside the declared scope"
+        ), "{zen3}");
         for (reported, open) in [(amd_model_51h(), " FILL"), (amd_model_02h(), " SQ L1 FILL")] {
             let plan = Plan::decide(&reported);
             assert_eq!(plan.spec_ctrl, Some(STIBP));
@@ -758,7 +808,7 @@ mod tests {
             assert!(plan.complete(), "{plan}");
             assert!(plan.to_string().ends_with(&alloc::format!(
                 "not offered: nothing; TSA: open to{open}, VERW_CLEAR reported: VERW at each \
-                 return to ring 3 and before idle"
+                 return to ring 3, at each exit of an NMI or a machine check, and before idle"
             )));
         }
     }
@@ -1021,12 +1071,46 @@ mod tests {
     fn only_the_boot_processor_lets_the_word_skip_verw() {
         let open = Plan::decide(&amd_tsa(0x1A, 0, VERW_CLEAR)).tsa;
         let closed = Plan::decide(&amd_tsa(0x1A, TSA_SQ_NO | TSA_L1_NO | TSA_FILL_NO, 0)).tsa;
-        for word in [0, 1] {
-            assert_eq!(open.word(true, word), 1);
-            assert_eq!(open.word(false, word), 1);
-            assert_eq!(closed.word(true, word), 0);
-            // Another processor that needs nothing leaves the word as it found it.
-            assert_eq!(closed.word(false, word), word);
+        assert_eq!(open.update(true), Word::Store(1));
+        assert_eq!(open.update(false), Word::SetExecute);
+        assert_eq!(closed.update(true), Word::Store(0));
+        // Another processor that needs nothing stores nothing.
+        assert_eq!(closed.update(false), Word::Leave);
+    }
+
+    /// The word as the processors leave it: the boot processor's update first, then the others'
+    /// in `order`, each applied as `cpu::apply` applies it.
+    fn word_after(boot: Tsa, others: &[Tsa]) -> u8 {
+        let apply = |word: u8, update| match update {
+            Word::Store(value) => value,
+            Word::SetExecute => word | 1,
+            Word::Leave => word,
+        };
+        let first = apply(1, boot.update(true));
+        others
+            .iter()
+            .fold(first, |word, tsa| apply(word, tsa.update(false)))
+    }
+
+    #[test]
+    fn once_any_processor_needs_verw_the_word_stays_execute() {
+        let open = Plan::decide(&amd_tsa(0x1A, 0, VERW_CLEAR)).tsa;
+        let closed = Plan::decide(&amd_tsa(0x1A, TSA_SQ_NO | TSA_L1_NO | TSA_FILL_NO, 0)).tsa;
+        // Every order of up to three other processors, after either boot processor.
+        for boot in [open, closed] {
+            for count in 0..=3usize {
+                for mask in 0..(1u32 << count) {
+                    let others: alloc::vec::Vec<Tsa> = (0..count)
+                        .map(|i| if mask & (1 << i) != 0 { open } else { closed })
+                        .collect();
+                    let needs = boot.verw() || others.iter().any(|t| t.verw());
+                    assert_eq!(
+                        word_after(boot, &others),
+                        u8::from(needs),
+                        "{boot:?} {others:?}"
+                    );
+                }
+            }
         }
     }
 
@@ -1038,8 +1122,10 @@ mod tests {
             (TSA_SQ_NO, 0),
             (TSA_FILL_NO, VERW_CLEAR),
         ] {
-            let plan = Plan::decide(&amd_tsa(0x1A, ecx, eax));
-            assert_eq!(Plan::from_bits(plan.to_bits()), plan);
+            for family in [0x19, 0x1A] {
+                let plan = Plan::decide(&amd_tsa(family, ecx, eax));
+                assert_eq!(Plan::from_bits(plan.to_bits()), plan);
+            }
         }
     }
 }

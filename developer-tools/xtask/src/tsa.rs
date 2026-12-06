@@ -3,14 +3,20 @@
 //! 272). Part of `cargo xtask check`.
 //!
 //! It reads every Rust file under `framekernel/`, test code included, with xtask's lexer, and
-//! takes the template strings of every `asm!`, `naked_asm!` and `global_asm!` in order, one
-//! instruction or label each (a string with `;` or a line break counts as several). It holds:
+//! takes the template strings of every `asm!`, `naked_asm!` and `global_asm!`, whatever its
+//! delimiter, in order. It reads them as the assembler does, as `asmflags` and `mnemonics` do: it
+//! decodes each string's escapes first, splits it at line breaks and `;`, takes each label apart
+//! from the instruction after it, and lowercases the instructions. An argument it cannot read
+//! (`concat!`, a macro's fragment, an escape it does not know) is refused, never put aside (the
+//! review of TASKS item 272, its first finding). It holds:
 //!
 //! 1. **One return to ring 3.** IRETQ appears in one block only, `cpu.rs`'s trap exit, and that
 //!    block ends with [`EXIT`] exactly: the word's test, the ring's and the vector's before the
 //!    `add rsp, 16`, and in each path that executes VERW nothing between it and the IRETQ but
-//!    SWAPGS (condition E). No SYSRET, SYSEXIT, other IRET, MONITOR or MWAIT exists: when one is
-//!    built, this gate must hold it too (condition G).
+//!    SWAPGS (condition E). None of [`FORBIDDEN`] exists, the other ways out to ring 3 (SYSRET,
+//!    SYSEXIT, the other IRETs, the far returns, FRED's ERETU and ERETS, the VM entries) and into
+//!    a wait (MONITOR, MWAIT, MONITORX, MWAITX, TPAUSE, UMWAIT): when one is built, this gate
+//!    must hold it too (condition G; the review's second finding).
 //! 2. **A VERW before every HLT,** in one of [`HALTS`]: interrupts off, the word's test, the VERW,
 //!    and an STI, if any, right before its HLT (condition D); or the start-up page's park loop,
 //!    whose VERW runs whatever the word says (condition G).
@@ -75,9 +81,27 @@ const HALTS: [&[&str]; 3] = [
     &["cli", TEST, "je 2f", VERW, "2:", "sti", "hlt"],
     &["cli", VERW_PARK, "hlt"],
 ];
-/// Instructions that would be another way out to ring 3, or another way to idle.
-const FORBIDDEN: [&str; 9] = [
-    "sysret", "sysretq", "sysretl", "sysexit", "sysexitq", "iret", "iretd", "monitor", "mwait",
+/// The kernel's one far return: after `lgdt`, `cpu::init` reloads CS with the kernel's own code
+/// selector and returns to the next instruction, so it never leaves ring 0. It must stay in `CPU`,
+/// stay this sequence, and push `code = in(reg) u64::from(KERNEL_CODE)`: a far return that pushed a
+/// selector of ring 3 would be a way out to it.
+const RELOAD: [&str; 6] = [
+    "push {code}",
+    "lea {tmp}, [rip + 2f]",
+    "push {tmp}",
+    "retfq",
+    "int3",
+    "2:",
+];
+/// What the far return's selector must be bound to, without spaces.
+const RELOAD_CODE: &str = "code=in(reg)u64::from(KERNEL_CODE)";
+/// Instructions that would be another way out to ring 3, or another way to idle. The guidance's
+/// list of idle instructions names HLT, MWAIT and an I/O C-state; MONITORX and MWAITX (AMD's),
+/// and TPAUSE and UMWAIT (Intel's), wait as well.
+const FORBIDDEN: [&str; 28] = [
+    "sysret", "sysretq", "sysretl", "sysexit", "sysexitq", "sysexitl", "iret", "iretd", "iretl",
+    "iretw", "retf", "retfq", "retfw", "lret", "lretq", "lretl", "lretw", "eretu", "erets",
+    "monitor", "mwait", "monitorx", "mwaitx", "tpause", "umwait", "vmrun", "vmlaunch", "vmresume",
 ];
 
 pub(crate) fn gate() -> Result {
@@ -140,54 +164,133 @@ fn arguments(tokens: &[Token<'_>], open: usize, close: usize) -> Vec<(usize, usi
     out
 }
 
-/// Every assembly block of one file.
-fn blocks(rel: &str, source: &str) -> Vec<Block> {
+/// A template's tokens without the outer attributes before it (`#[cfg(...)] "text"`). The gate reads
+/// such a template as though every configuration were on at once: a forbidden instruction or a halt
+/// under any configuration is seen, and a line that only some configurations have, placed inside a
+/// sequence, breaks that sequence.
+fn without_attributes<'a, 'b>(part: &'b [Token<'a>]) -> &'b [Token<'a>] {
+    let mut rest = part;
+    while let [hash, open, ..] = rest
+        && hash.is_punct('#')
+        && open.is_punct('[')
+        && let Some(close) = lex::closing(rest, 1)
+    {
+        rest = &rest[close + 1..];
+    }
+    rest
+}
+
+/// Whether `text`, before a colon, is a label: a name or a number, nothing else.
+fn is_label(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$'))
+}
+
+/// A template's text, its escapes decoded, as statements: split at line breaks and `;`, each
+/// label apart from what follows it, spaces made single, and lowercased, as the assembler reads
+/// mnemonics in any case.
+fn statements(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for piece in text.split(['\n', ';']) {
+        let mut rest = piece.trim();
+        while let Some((label, after)) = rest.split_once(':')
+            && is_label(label.trim())
+            && !after.starts_with(':')
+        {
+            out.push(format!("{}:", label.trim().to_lowercase()));
+            rest = after.trim();
+        }
+        let line = rest.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !line.is_empty() {
+            out.push(line.to_lowercase());
+        }
+    }
+    out
+}
+
+/// Every assembly block of one file, and what the gate could not read of them.
+fn blocks(rel: &str, source: &str) -> (Vec<Block>, Vec<String>) {
     let tokens = lex::tokens(source);
     let mut out = Vec::new();
+    let mut problems = Vec::new();
     for (i, window) in tokens.windows(3).enumerate() {
-        let [name, bang, paren] = window else {
+        let [name, bang, open_token] = window else {
             continue;
         };
         let named = ["asm", "naked_asm", "global_asm"]
             .iter()
             .any(|n| name.is_ident(n));
-        if !named || !bang.is_punct('!') || !paren.is_punct('(') {
+        if !named || !bang.is_punct('!') || lex::bracket(open_token) != Some(1) {
             continue;
         }
+        let line = lex::line_of(source, name.start);
         let open = i + 2;
         let Some(close) = lex::closing(&tokens, open) else {
+            problems.push(format!(
+                "{rel}:{line}: `{}!` is never closed: the gate cannot read it",
+                name.text
+            ));
             continue;
         };
         let mut lines = Vec::new();
         let mut rest = Vec::new();
+        let mut templates = true;
         for (from, to) in arguments(&tokens, open, close) {
             let part = &tokens[from..to];
-            if let [one] = part
-                && matches!(one.kind, Kind::Str { .. })
-            {
-                for piece in one.text.split(['\n', ';']) {
-                    let piece = piece.split_whitespace().collect::<Vec<_>>().join(" ");
-                    if !piece.is_empty() {
-                        lines.push(piece);
+            let shown = part
+                .iter()
+                .map(|t| t.text.to_string())
+                .collect::<Vec<_>>()
+                .join(" ");
+            match without_attributes(part) {
+                [one] if templates && matches!(one.kind, Kind::Str { .. }) => {
+                    let text = match one.kind {
+                        Kind::Str { raw: true } => Some(one.text.to_string()),
+                        _ => lex::unescape(one.text),
+                    };
+                    match text {
+                        Some(text) => lines.extend(statements(&text)),
+                        None => problems.push(format!(
+                            "{rel}:{line}: a template with an escape the gate cannot read: \"{}\"",
+                            one.text
+                        )),
                     }
                 }
-            } else {
-                rest.push(
-                    part.iter()
-                        .map(|t| t.text.to_string())
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                );
+                _ => {
+                    templates = false;
+                    // `name = in(reg) value`: the name is not what the operand is.
+                    let head = match part {
+                        [first, equals, head, ..]
+                            if matches!(first.kind, Kind::Ident | Kind::RawIdent)
+                                && equals.is_punct('=') =>
+                        {
+                            Some(head)
+                        }
+                        [head, ..] => Some(head),
+                        [] => None,
+                    };
+                    let operand = head.is_some_and(|h| {
+                        h.kind == Kind::Ident && crate::asmflags::OPERAND_HEADS.contains(&h.text)
+                    });
+                    if !operand {
+                        problems.push(format!(
+                            "{rel}:{line}: an argument the gate cannot read, `{shown}`: a template must be a plain string literal, and `concat!` or a macro's fragment is refused"
+                        ));
+                    }
+                    rest.push(shown);
+                }
             }
         }
         out.push(Block {
             rel: rel.to_string(),
-            line: lex::line_of(source, name.start),
+            line,
             lines,
             rest: rest.join(", "),
         });
     }
-    out
+    (out, problems)
 }
 
 /// The mnemonic of an instruction, or `None` for a label or a directive.
@@ -209,13 +312,20 @@ fn check(sources: &[(String, String)]) -> Vec<String> {
     let mut problems = Vec::new();
     let mut exits = 0;
     let mut parks = 0;
+    let mut reloads = 0;
     for (rel, source) in sources {
-        for block in blocks(rel, source) {
+        let (found, unread) = blocks(rel, source);
+        problems.extend(unread);
+        for block in found {
             let at = format!("{}:{}", block.rel, block.line);
-            for line in &block.lines {
+            for (i, line) in block.lines.iter().enumerate() {
                 if let Some(m) = mnemonic(line)
                     && FORBIDDEN.contains(&m)
                 {
+                    if is_reload(&block, i) {
+                        reloads += 1;
+                        continue;
+                    }
                     problems.push(format!(
                         "{at}: `{line}`: another way out to ring 3 or into idle; ADR-0017 Amendment 3 must hold it, and this gate with it, before it is built"
                     ));
@@ -259,12 +369,34 @@ fn check(sources: &[(String, String)]) -> Vec<String> {
             "{CPU}: the trap exit must be the one block with IRETQ, ending as ADR-0017 Amendment 3 allows; {exits} such blocks were found"
         ));
     }
+    if reloads > 1 {
+        problems.push(format!(
+            "{CPU}: the far return that reloads CS may be there once; {reloads} were found"
+        ));
+    }
     if parks != 1 {
         problems.push(format!(
             "{SMP}: the park loop must halt once, after its own VERW; {parks} such halts were found"
         ));
     }
     problems
+}
+
+/// Whether line `i` of `block` is the far return of `cpu::init`'s CS reload (`RELOAD`).
+fn is_reload(block: &Block, i: usize) -> bool {
+    let at = RELOAD.iter().position(|l| *l == "retfq").unwrap_or(0);
+    let Some(from) = i.checked_sub(at) else {
+        return false;
+    };
+    block.rel == CPU
+        && block
+            .lines
+            .get(from..from + RELOAD.len())
+            .is_some_and(|lines| lines.iter().zip(RELOAD).all(|(line, want)| line == want))
+        && block
+            .rest
+            .split(", ")
+            .any(|a| a.split_whitespace().collect::<String>() == RELOAD_CODE)
 }
 
 /// Rule 1, for one block.
@@ -397,6 +529,127 @@ global_asm!(
             problems.iter().any(|p| p.contains(part)),
             "wanted {part:?} in {problems:#?}"
         );
+    }
+
+    #[test]
+    fn assembly_written_another_way_is_read_as_the_assembler_reads_it() {
+        // The review's four forms: an escape that hides a line break, a label before the HLT,
+        // capitals, and another delimiter.
+        for (other, part) in [
+            (
+                r#"fn f() { unsafe { asm!("sti\n hlt") } }"#,
+                "a HLT must follow",
+            ),
+            (
+                r#"fn f() { unsafe { asm!("1: hlt") } }"#,
+                "a HLT must follow",
+            ),
+            (r#"fn f() { unsafe { asm!("HLT") } }"#, "a HLT must follow"),
+            (
+                r#"fn f() { unsafe { asm!{"iretq"} } }"#,
+                "an IRETQ must be in",
+            ),
+            (
+                r#"fn f() { unsafe { asm!["Sti", "x: Hlt"] } }"#,
+                "a HLT must follow",
+            ),
+        ] {
+            fails(EXIT_GOOD, PARK_GOOD, other, part);
+        }
+        assert_eq!(
+            statements("1: 2:hlt ; mov rax, qword ptr fs:[0]\n {x:e}: nop"),
+            ["1:", "2:", "hlt", "mov rax, qword ptr fs:[0]", "{x:e}: nop"]
+        );
+    }
+
+    #[test]
+    fn a_template_under_a_configuration_is_read_under_every_one() {
+        // A HLT that only one configuration assembles is still a HLT.
+        fails(
+            EXIT_GOOD,
+            PARK_GOOD,
+            r#"fn f() { unsafe { asm!("nop", #[cfg(x)] "hlt") } }"#,
+            "a HLT must follow",
+        );
+        // The trampoline's form: lines behind `#[cfg]` among plain ones, operands after them.
+        let other = r#"global_asm!("cli", #[cfg(a)] "2:", #[cfg(a)] #[cfg(b)] "pause", "nop", x = const 1);"#;
+        assert_eq!(run(EXIT_GOOD, PARK_GOOD, other), Vec::<String>::new());
+        let (found, unread) = blocks("x.rs", other);
+        assert!(unread.is_empty(), "{unread:#?}");
+        assert_eq!(found[0].lines, ["cli", "2:", "pause", "nop"]);
+    }
+
+    #[test]
+    fn only_the_kernels_own_far_return_is_allowed() {
+        let reload = |code: &str| {
+            format!(
+                r#"fn init() {{ unsafe {{ asm!("lgdt [{{gdt}}]", "push {{code}}", "lea {{tmp}}, [rip + 2f]", "push {{tmp}}", "retfq", "int3", "2:", "mov ds, {{data:x}}", gdt = in(reg) &raw const gdt_ptr, code = in(reg) u64::from({code}), data = in(reg) u64::from(KERNEL_DATA), tmp = out(reg) _) }} }}"#
+            )
+        };
+        let good = format!("{EXIT_GOOD}{}", reload("KERNEL_CODE"));
+        assert_eq!(run(&good, PARK_GOOD, ""), Vec::<String>::new());
+        // A selector of ring 3, the same block outside cpu.rs, a second one, or another sequence.
+        fails(
+            &format!("{EXIT_GOOD}{}", reload("USER_CODE")),
+            PARK_GOOD,
+            "",
+            "another way out to ring 3",
+        );
+        fails(
+            EXIT_GOOD,
+            PARK_GOOD,
+            &reload("KERNEL_CODE"),
+            "another way out to ring 3",
+        );
+        fails(
+            &format!("{good}{}", reload("KERNEL_CODE")),
+            PARK_GOOD,
+            "",
+            "may be there once",
+        );
+        fails(
+            &format!(
+                "{EXIT_GOOD}{}",
+                reload("KERNEL_CODE").replace(r#""push {tmp}", "#, "")
+            ),
+            PARK_GOOD,
+            "",
+            "another way out to ring 3",
+        );
+    }
+
+    #[test]
+    fn a_template_the_gate_cannot_read_is_refused() {
+        for other in [
+            r#"fn f() { unsafe { asm!(concat!("h", "lt")) } }"#,
+            r#"macro_rules! m { ($t:expr) => { unsafe { core::arch::asm!($t) } } }"#,
+            r#"fn f() { unsafe { asm!("nop", "\q") } }"#,
+        ] {
+            let problems = run(EXIT_GOOD, PARK_GOOD, other);
+            assert!(
+                problems.iter().any(|p| p.contains("the gate cannot read")),
+                "{other}: {problems:#?}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_other_way_out_or_into_a_wait_is_refused() {
+        for name in [
+            "retf", "lret", "lretq", "lretl", "iretl", "iretw", "eretu", "erets", "monitorx",
+            "mwaitx", "tpause", "umwait", "vmrun", "vmlaunch", "vmresume", "sysretq", "mwait",
+        ] {
+            let other = format!(
+                "fn f() {{ unsafe {{ asm!(\"{}\") }} }}",
+                name.to_uppercase()
+            );
+            fails(
+                EXIT_GOOD,
+                PARK_GOOD,
+                &other,
+                "another way out to ring 3 or into idle",
+            );
+        }
     }
 
     #[test]

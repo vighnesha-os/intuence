@@ -3,10 +3,11 @@
 //!
 //! Two checks fail on machines that the alpha is made for, and always in the same way:
 //! - **"speculation controls",** on QEMU's software processor, which offers none of them, and under KVM where not
-//!   all of them are offered. That includes VERW_CLEAR, against the Transient Scheduler Attacks on AMD's processors
-//!   (ADR-0017 Amendment 3, decision item 482, condition F): under KVM, a host that does not pass it on leaves its
-//!   guest without it, and the failure is expected there. With no hypervisor it never is: the processor's own
-//!   firmware or microcode lacks it, and the page's text names that remedy;
+//!   all of them are offered. VERW_CLEAR, against the Transient Scheduler Attacks on AMD's processors, is apart
+//!   (ADR-0017 Amendment 3, decision item 482, condition F): under any hypervisor, as CPUID leaf 1 ECX bit 31
+//!   says, a host that does not pass it on leaves its guest without it, and where it is all that is missing the
+//!   failure is expected there. With no hypervisor it never is: the processor's own firmware or microcode lacks
+//!   it, and the page's text names that remedy, or on AMD's family 19H says that no update adds it;
 //! - **"remapped I/O APIC",** under KVM, which lets the interrupts of one kind past the filter and records
 //!   nothing (ADR-0013's table).
 //!
@@ -23,7 +24,7 @@
 //! through, and nothing is recorded. Under KVM the pages would call that failure expected.
 #![forbid(unsafe_code)]
 
-use origin_frame::speculation::Plan;
+use origin_frame::speculation::{Lack, Plan};
 
 use crate::bootproof::{Proof, Tally};
 
@@ -79,6 +80,10 @@ pub enum Controls {
     Some,
     /// None is offered.
     None,
+    /// All of them but VERW_CLEAR, which an update of firmware or microcode may add (ADR-0017 Amendment 3).
+    AllButVerwClear,
+    /// All of them but VERW_CLEAR, on AMD's family 19H, which never reports it whatever the update.
+    AllButVerwClearNever,
     /// One that is offered did not take what the kernel set, a processor left no record, or two of them differ:
     /// never expected.
     Wrong,
@@ -91,6 +96,13 @@ impl Controls {
         match record {
             None | Some((_, false)) => Self::Wrong,
             Some((plan, true)) if plan.complete() => Self::All,
+            Some((plan, true)) if plan.lacks_only(Lack::VerwClear) => {
+                if plan.tsa.never() {
+                    Self::AllButVerwClearNever
+                } else {
+                    Self::AllButVerwClear
+                }
+            }
             // The plan names the register wherever a processor offers any bit of it.
             Some((plan, true))
                 if plan.spec_ctrl.is_none() && !plan.automatic_ibrs && !plan.ibpb =>
@@ -198,7 +210,12 @@ impl Known {
         match proof {
             Proof::SpeculationControls => matches!(
                 (self.host, self.controls),
-                (Host::Software | Host::Kvm, Controls::None) | (Host::Kvm, Controls::Some)
+                (Host::Software | Host::Kvm, Controls::None)
+                    | (Host::Kvm, Controls::Some)
+                    | (
+                        Host::Software | Host::Kvm | Host::Other,
+                        Controls::AllButVerwClear | Controls::AllButVerwClearNever
+                    )
             ),
             Proof::IoApicRemapped => {
                 matches!((self.host, self.filter), (Host::Kvm, Filter::AsUnderKvm))
@@ -253,10 +270,12 @@ mod tests {
     use super::*;
 
     const HOSTS: [Host; 4] = [Host::Nobody, Host::Kvm, Host::Software, Host::Other];
-    const CONTROLS: [Controls; 4] = [
+    const CONTROLS: [Controls; 6] = [
         Controls::All,
         Controls::Some,
         Controls::None,
+        Controls::AllButVerwClear,
+        Controls::AllButVerwClearNever,
         Controls::Wrong,
     ];
     const FILTERS: [Filter; 3] = [Filter::NotAsked, Filter::AsUnderKvm, Filter::Otherwise];
@@ -451,11 +470,17 @@ mod tests {
             }
         }
         let mut written = Vec::new();
-        for (host, controls) in [
+        let mut speculation = vec![
             (Host::Kvm, Controls::Some),
             (Host::Kvm, Controls::None),
             (Host::Software, Controls::None),
-        ] {
+        ];
+        for host in [Host::Software, Host::Kvm, Host::Other] {
+            for controls in [Controls::AllButVerwClear, Controls::AllButVerwClearNever] {
+                speculation.push((host, controls));
+            }
+        }
+        for (host, controls) in speculation {
             for filter in FILTERS {
                 written.push((host, controls, filter, Proof::SpeculationControls));
             }
@@ -610,19 +635,31 @@ mod tests {
         assert!(with.complete(), "{with}");
         assert_eq!(Controls::of(Some((with, true))), Controls::All);
         let without = plan(AMD, tsa(false));
-        assert!(
-            without.lacks(origin_frame::speculation::Lack::VerwClear),
-            "{without}"
-        );
+        assert!(without.lacks_only(Lack::VerwClear), "{without}");
         let controls = Controls::of(Some((without, true)));
-        assert_eq!(controls, Controls::Some);
-        let known = |host| Known {
-            host,
-            controls,
-            filter: Filter::NotAsked,
-        };
-        assert!(known(Host::Kvm).expects(Proof::SpeculationControls));
-        assert!(!known(Host::Nobody).expects(Proof::SpeculationControls));
-        assert!(!known(Host::Other).expects(Proof::SpeculationControls));
+        assert_eq!(controls, Controls::AllButVerwClear);
+        // Family 19H, which never reports the bit, is told apart.
+        let zen3 = plan(AMD, |reported| {
+            tsa(false)(reported);
+            // Base family 0FH and extended family 0AH: family 19H.
+            reported.leaf1[0] = 0x00A0_0F00;
+        });
+        assert!(zen3.lacks_only(Lack::VerwClear), "{zen3}");
+        assert_eq!(
+            Controls::of(Some((zen3, true))),
+            Controls::AllButVerwClearNever
+        );
+        // Under any hypervisor, as the bit says, and never without one (condition F).
+        for controls in [Controls::AllButVerwClear, Controls::AllButVerwClearNever] {
+            let known = |host| Known {
+                host,
+                controls,
+                filter: Filter::NotAsked,
+            };
+            for host in [Host::Kvm, Host::Software, Host::Other] {
+                assert!(known(host).expects(Proof::SpeculationControls), "{host:?}");
+            }
+            assert!(!known(Host::Nobody).expects(Proof::SpeculationControls));
+        }
     }
 }
