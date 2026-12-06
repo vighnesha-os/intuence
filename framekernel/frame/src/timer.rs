@@ -23,7 +23,7 @@
 
 use core::fmt::Write;
 use core::marker::PhantomData;
-use core::sync::atomic::{AtomicU8, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use crate::acpi;
 use crate::apic::{
@@ -557,6 +557,23 @@ const SOURCES: [&str; 3] = ["the PIT", "the ACPI PM timer", "CPUID 15h"];
 /// The index into [`SOURCES`] of what the calibration ran against.
 static CALIBRATED_AGAINST: AtomicU8 = AtomicU8::new(0);
 
+/// Whether this boot has shown, by a measure of its own, that its host was slow (TASKS item 278): a run of the
+/// APIC timer's proof measured again (disturbed, or [`apic::LATE_WORDS`]) or passed late, here, or a scheduler
+/// window that stalled and was run again (`sched::prove` in the kernel). Both come before the timed-wait proof,
+/// which may end "not measured" only after such a sign. The sign itself passes and fails nothing.
+static SLOW_HOST: AtomicBool = AtomicBool::new(false);
+
+/// Records a sign that the host was slow ([`SLOW_HOST`]).
+pub fn saw_slow_host() {
+    SLOW_HOST.store(true, Ordering::Release);
+}
+
+/// Whether this boot has recorded a sign that its host was slow ([`SLOW_HOST`]).
+#[must_use]
+pub fn slow_host_seen() -> bool {
+    SLOW_HOST.load(Ordering::Acquire)
+}
+
 /// What the APIC timer and the TSC were calibrated against, for the clock's report.
 pub fn calibration_source() -> &'static str {
     SOURCES
@@ -744,6 +761,14 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
         // What the count reads showed, on every run and before its verdict's line: it judges
         // nothing, and says why a run's period was or was not decided (TASKS item 78).
         let _ = writeln!(com1, "{}", timed.figures.line(attempts, tsc_hz));
+        // A run measured again, or one that passed late, is a sign that the host was slow, which the
+        // timed-wait proof reads (TASKS item 278).
+        if matches!(
+            after,
+            AfterRun::Again | AfterRun::AgainLate | AfterRun::PassLate
+        ) {
+            saw_slow_host();
+        }
         if !matches!(after, AfterRun::Again | AfterRun::AgainLate) {
             // A short run lasted until its limit, not until its last interrupt.
             let lasted = if (timed.taken as u64) < PROOF_TICKS {

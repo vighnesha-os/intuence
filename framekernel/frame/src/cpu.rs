@@ -81,9 +81,9 @@ struct BspStacks {
 
 /// The operand of `lgdt` and `lidt`: a 16-bit limit followed by a 64-bit base.
 #[repr(C, packed)]
-struct TablePointer {
-    limit: u16,
-    base: u64,
+pub(crate) struct TablePointer {
+    pub(crate) limit: u16,
+    pub(crate) base: u64,
 }
 
 /// One processor's GDT and TSS, on a page of their own. The IDT is shared, and the interrupt
@@ -2564,23 +2564,175 @@ pub(crate) static PAT_READY: PerCpu<core::sync::atomic::AtomicBool> = PerCpu::ne
     || core::sync::atomic::AtomicBool::new(false),
 );
 
-/// Checks that this processor's PAT has entry 0 write-back (06h) and entry 3 uncached
-/// (00h), the memory types `paging::Cache` selects (Intel SDM Vol. 3A §11.12.2,
-/// Table 11-10), and marks this processor's CPU index if so. These are the architectural
-/// reset values; a firmware that changed them would make uncached mappings cacheable, so the
-/// kernel then refuses to map device registers rather than reprogramming caches it cannot
-/// see. Returns the PAT. `me` is the index its flow read (ADR-0020 S3; TASKS item 93).
+/// Checks that this processor's PAT holds the types `paging::Cache` selects, entry 0
+/// write-back (06h), entry 1 write-combining (01h) and entry 3 uncached (00h) (Intel SDM
+/// 325384-093 Vol. 3A §14.12.2, Table 14-10), and is the value the boot processor wrote
+/// ([`program_boot_pat`]), and marks this processor's CPU index if so. Entries 0 and 3 are the
+/// architectural reset values, which the kernel keeps: a firmware that changed them would make
+/// uncached mappings cacheable, so the kernel then refuses to map device registers rather than
+/// reprogramming caches it cannot see. Returns the PAT. `me` is the index its flow read
+/// (ADR-0020 S3; TASKS item 93).
 pub fn check_pat(me: ThisCpu<'_>) -> u64 {
     // SAFETY: CPL 0; IA32_PAT exists on every x86-64 processor (CPUID 1 EDX bit 16) and
     // reading it has no side effect.
     let pat = unsafe { rdmsr(IA32_PAT) };
-    if pat & 0xFF == 0x06
-        && (pat >> 24) & 0xFF == 0x00
+    if pat_holds_the_kernel_types(pat)
+        && pat == KERNEL_PAT.load(Ordering::Relaxed)
         && let Some(ready) = PAT_READY.this(me)
     {
         ready.store(true, Ordering::Relaxed);
     }
     pat
+}
+
+/// Whether `pat` has entry 0 write-back, entry 1 write-combining and entry 3 uncached
+/// (`memtype::KERNEL_ENTRIES`, where an AP's refusal line reads them too).
+#[must_use]
+pub const fn pat_holds_the_kernel_types(pat: u64) -> bool {
+    crate::memtype::holds_the_kernel_types(pat)
+}
+
+/// PAT entry 1's memory type, for `paging::Cache::WriteCombining`: write-combining, 01h (SDM
+/// §14.12.2, Table 14-10). At power-up it is write-through, 04h (§14.12.4, Table 14-12), and an
+/// INIT leaves it as it was.
+const PAT_WC: u64 = 0x01;
+
+/// The PAT every processor holds once the kernel has written it (ADR-0021 Amendment 1, the PAT
+/// rule): the boot processor's, with entry 1 write-combining. Zero until the boot processor writes
+/// it, which is before any AP starts (`early::Early::load_kernel_tables`).
+static KERNEL_PAT: AtomicU64 = AtomicU64::new(0);
+
+/// The PAT the kernel writes, or zero before the boot processor has.
+pub fn kernel_pat() -> u64 {
+    KERNEL_PAT.load(Ordering::Relaxed)
+}
+
+/// Writes the kernel's PAT on the boot processor: the PAT it holds, with entry 1 write-combining
+/// and the other seven as they are, so every mapping that selects another entry keeps its type.
+/// Records it for the APs, each of which writes it in its trampoline before it turns paging on
+/// (`smp`'s start-up slots).
+///
+/// # Safety
+///
+/// The boot processor, CPL 0, interrupts disabled, before any AP starts and before it loads
+/// tables that select PAT entry 1 (the loader's select entries 0 and 3 only).
+pub unsafe fn program_boot_pat() {
+    // SAFETY: CPL 0 (the caller's contract); IA32_PAT exists on every x86-64 processor.
+    let pat = unsafe { rdmsr(IA32_PAT) };
+    let kernel = (pat & !0xFF00) | (PAT_WC << 8);
+    // Relaxed: every AP starts after this, through the start-up handshake's fences.
+    KERNEL_PAT.store(kernel, Ordering::Relaxed);
+    let start = rdtsc();
+    // SAFETY: the caller's contract, which is `write_pat`'s.
+    unsafe { write_pat(kernel) };
+    PAT_TICKS_BOOT.store(rdtsc().wrapping_sub(start), Ordering::Relaxed);
+}
+
+/// The time-stamp counter's ticks the boot processor's PAT write took with its flushes (ADR-0018
+/// V3; ledger row CL65). Zero until it is written. An AP's write, in its trampoline, is not timed.
+static PAT_TICKS_BOOT: AtomicU64 = AtomicU64::new(0);
+
+/// What the boot processor's PAT write cost, in the time-stamp counter's ticks. Only for the boot
+/// log.
+pub fn pat_write_ticks() -> u64 {
+    PAT_TICKS_BOOT.load(Ordering::Relaxed)
+}
+
+/// Writes `pat` into this processor's IA32_PAT, then drops what was cached under the old one:
+/// every TLB entry of every PCID, global ones included, and the paging-structure caches (a change
+/// of CR4.PGE does that), then every cache line (WBINVD), after the TLB flush. That follows the
+/// example sequence of Intel SDM §14.12.4 and the cache flush of AMD APM §7.8.7, Table 7-12,
+/// note b, for entry 1's change from write-through, a cacheable type, to write-combining: a line
+/// filled through it, even speculatively, does not outlive the change. §14.12.4 makes the cache
+/// flush unnecessary on a processor that snoops its own caches; the kernel flushes in any case.
+///
+/// # Safety
+///
+/// CPL 0, interrupts disabled; `pat` holds defined encodings only (a reserved one raises #GP);
+/// no access through a mapping that selects an entry `pat` changes is in flight on this processor.
+unsafe fn write_pat(pat: u64) {
+    // SAFETY: CPL 0 (the caller's contract), and `pat` is the boot processor's PAT as it read it,
+    // with entry 1 changed to a defined type, so every entry holds a defined encoding.
+    unsafe { wrmsr(IA32_PAT, pat) };
+    if cpuid(1)[3] & (1 << 13) != 0 {
+        // SAFETY: CPL 0. CR4 is written twice, each time changing only PGE, and ends as it began;
+        // each change invalidates every TLB entry of every PCID and the paging-structure caches
+        // (SDM §5.10.4.1). Interrupts are off (the caller's contract). The flags are not
+        // preserved: `xor` writes them.
+        unsafe {
+            asm!(
+                "mov {cr4}, cr4",
+                "mov {tmp}, {cr4}",
+                "xor {tmp}, {pge}",
+                "mov cr4, {tmp}",
+                "mov cr4, {cr4}",
+                pge = in(reg) CR4_PGE,
+                cr4 = out(reg) _,
+                tmp = out(reg) _,
+                options(nostack),
+            );
+        }
+    } else {
+        // No global pages, so no global entries: a CR3 reload drops the rest.
+        flush_tlb_non_global();
+    }
+    // SAFETY: CPL 0. WBINVD writes back and drops every cached line; it changes no register
+    // and no memory's contents.
+    unsafe { asm!("wbinvd", options(nostack)) };
+}
+
+/// Makes this processor's earlier write-combining stores globally visible before any store
+/// after it (SFENCE; SDM §14.3.1, AMD APM §7.5.2). Every writer to the framebuffer calls it
+/// before it releases the console's lock, before a hand-over and before a halt (ADR-0021
+/// Amendment 1, the fence rule; `cargo xtask fence-gate` lists them).
+pub fn store_fence() {
+    // SAFETY: SFENCE only orders stores; every x86-64 processor has it (SSE). It changes no
+    // flag, but `preserves_flags` is left out: it promises nothing that is needed.
+    unsafe { asm!("sfence", options(nostack)) };
+}
+
+/// This processor's MTRRs (SDM §14.11.1 and §14.11.2; APM §7.7), or `None` if CPUID says it has
+/// none (leaf 1 EDX bit 12). Only for the boot log: under a hypervisor they are the hypervisor's.
+pub fn read_mtrrs() -> Option<crate::memtype::Mtrrs> {
+    use crate::memtype::{CAP_FIX, MAX_VARIABLE, Mtrrs};
+    if cpuid(1)[3] & (1 << 12) == 0 {
+        return None;
+    }
+    // SAFETY: CPL 0; CPUID says the MTRRs exist, so MTRRcap does; reading it has no side effect.
+    let cap = unsafe { rdmsr(0xFE) };
+    // SAFETY: as for MTRRcap.
+    let def_type = unsafe { rdmsr(0x2FF) };
+    let mut fixed = [0; 11];
+    if cap & CAP_FIX != 0 {
+        let msrs = [0x250, 0x258, 0x259].into_iter().chain(0x268..=0x26F);
+        for (slot, msr) in fixed.iter_mut().zip(msrs) {
+            // SAFETY: CPL 0; MTRRcap's FIX bit says the eleven fixed-range MSRs exist.
+            *slot = unsafe { rdmsr(msr) };
+        }
+    }
+    let count = ((cap & 0xFF) as usize).min(MAX_VARIABLE);
+    let mut variable = [(0, 0); MAX_VARIABLE];
+    for (n, pair) in (0u32..).zip(variable.iter_mut().take(count)) {
+        // SAFETY: CPL 0; `n` is below MTRRcap's VCNT, so IA32_MTRR_PHYSBASEn exists.
+        let base = unsafe { rdmsr(0x200 + 2 * n) };
+        // SAFETY: as for the base: IA32_MTRR_PHYSMASKn exists with it.
+        let mask = unsafe { rdmsr(0x201 + 2 * n) };
+        *pair = (base, mask);
+    }
+    let phys_bits = if cpuid(0x8000_0000)[0] >= 0x8000_0008 {
+        cpuid(0x8000_0008)[0] & 0xFF
+    } else {
+        36
+    };
+    Some(Mtrrs {
+        cap,
+        def_type,
+        fixed,
+        variable,
+        count,
+        phys_bits,
+        maker: crate::cpuident::Maker::of(cpuid(0)),
+    })
 }
 
 /// How many of `cpus` passed [`check_pat`]. Only the processors asked about count: an AP

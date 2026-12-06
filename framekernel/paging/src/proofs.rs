@@ -539,8 +539,10 @@ fn any_attributes() -> Attributes {
         global: kani::any(),
         cache: if kani::any() {
             Cache::WriteBack
-        } else {
+        } else if kani::any() {
             Cache::Uncached
+        } else {
+            Cache::WriteCombining
         },
     }
 }

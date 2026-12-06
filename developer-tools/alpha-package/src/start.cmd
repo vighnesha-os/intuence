@@ -202,6 +202,13 @@ if not "%failed%"=="%verdict%" echo   FAILED: %failed%
 set "parts="
 for /f "delims=" %%r in ('^""%system%\findstr.exe" /b /l /c:"@PARTS@" @LOG@^"') do set "parts=%%r"
 if defined parts echo   Did not work, or was not tested: %parts:~@PARTS_LENGTH@%
+rem The checks that could not be measured, which are not counted as passed (TASKS item 278).
+set "unmeasured="
+for /f "delims=" %%r in ('^""%system%\findstr.exe" /b /l /c:"@UNMEASURED@" @LOG@^"') do set "unmeasured=%%r"
+if not defined unmeasured goto measured
+echo   NOT MEASURED: %unmeasured:~@UNMEASURED_LENGTH@%
+@CMD_UNMEASURED@
+:measured
 rem The kernel's timer came late, and it went on. That alone is no fault, and it is said only where the
 rem result says that nothing else is one: not under a result that asks for a report, and not under one
 rem that is not whole. What ends as below has nothing left once all up to there is taken away.

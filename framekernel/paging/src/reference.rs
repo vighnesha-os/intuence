@@ -405,9 +405,9 @@ mod tests {
     }
 
     /// `translate` and the processor agree on this walk.
-    fn same(t: Option<Translation>, w: Result<Page, Miss>) -> bool {
+    fn same(t: Option<Translation>, pat: Option<u8>, w: Result<Page, Miss>) -> bool {
         match (t, w) {
-            (None, Err(Miss::NonCanonical | Miss::NotPresent(_))) => true,
+            (None, Err(Miss::NonCanonical | Miss::NotPresent(_))) => pat.is_none(),
             (Some(t), Ok(p)) => {
                 t.phys == p.byte
                     && t.size == p.bytes
@@ -415,8 +415,9 @@ mod tests {
                     && t.user == p.user
                     && t.executable == p.fetch
                     && t.global == p.global
-                    && (p.pat == 0 || p.pat == 3)
+                    && (p.pat == 0 || p.pat == 1 || p.pat == 3)
                     && t.uncached == (p.pat == 3)
+                    && pat == Some(p.pat)
             }
             _ => false,
         }
@@ -429,6 +430,8 @@ mod tests {
             global: rng.chance(50),
             cache: if rng.chance(20) {
                 Cache::Uncached
+            } else if rng.chance(10) {
+                Cache::WriteCombining
             } else {
                 Cache::WriteBack
             },
@@ -541,12 +544,16 @@ mod tests {
             for space in [&kernel, &process] {
                 for &v in &probes {
                     let t = space.translate(&mem, v);
+                    let pat = space.pat_entry(&mem, v);
                     if let Some(t) = t {
                         leaves[(t.size.trailing_zeros() / 9 - 1) as usize] += 1;
                     }
                     for cpu in ORIGIN {
                         let w = walk(cpu, reader(&mem), space.root(), v);
-                        assert!(same(t, w), "{cpu:?} at {v:#x}: translate {t:?}, walk {w:?}");
+                        assert!(
+                            same(t, pat, w),
+                            "{cpu:?} at {v:#x}: translate {t:?}, PAT entry {pat:?}, walk {w:?}"
+                        );
                         checked += 1;
                     }
                 }
@@ -677,9 +684,10 @@ mod tests {
                     _ => rng.next() & 0x0000_7FFF_FFFF_FFFF,
                 };
                 let t = space.translate(&mem, v);
+                let pat = space.pat_entry(&mem, v);
                 for cpu in cpus {
                     let w = walk(cpu, reader(&mem), space.root(), v);
-                    if same(t, w) {
+                    if same(t, pat, w) {
                         agreed += 1;
                         continue;
                     }
@@ -703,6 +711,7 @@ mod tests {
                                 "{t:?} {p:?}"
                             );
                             assert_eq!(t.uncached, p.pat & 3 == 3, "{t:?} {p:?}");
+                            assert_eq!(pat, Some(p.pat), "{t:?} {p:?}");
                             if (t.writable, t.user, t.executable) != (p.write, p.user, p.fetch) {
                                 parted.narrowed += 1;
                             }

@@ -447,6 +447,12 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 |---|---|
 | A01-N7 | A shown name cannot hide its extension (ADR-0001 Amendment 1) |
 
+**One more row placed here (TASKS item 274, 2026-12-06).** ADR-0021 Amendment 1, the framebuffer mapped write-combining, accepted as item 476 on item 479's terms. Placed by lane A beside ADR-0021's rows, for the coordinating session to confirm; in no exit test, and it changes none.
+
+| Rows | Subject |
+|---|---|
+| A21-Am1 | The framebuffer mapped write-combining (ADR-0021 Amendment 1) |
+
 **An aim for the controls' tests (owner item 457, 2026-12-03).** WCAG 2.2 at level AA, read for software with W3C's WCAG2ICT. It changes no exit test, and no conformance is claimed before it is tested.
 
 ## M9. Installable operating system

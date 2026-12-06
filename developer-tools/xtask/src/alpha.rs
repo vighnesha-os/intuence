@@ -51,8 +51,9 @@ use framekernel::raster::{
 
 use crate::settings::Settings;
 use crate::{
-    Accel, Completed, HALT_LINE, Look, Looks, Result, Scenario, boot_scenario, check_kernel_log,
-    check_screen, disk, run_scenario, screen, stack_overflow, toolchain, verdict_failed_beyond,
+    Accel, BOOT_VERDICT, Completed, HALT_LINE, Look, Looks, NOT_MEASURED, Result, Scenario,
+    boot_scenario, check_kernel_log, check_screen, disk, run_scenario, screen, stack_overflow,
+    toolchain, verdict_failed_beyond,
 };
 
 /// The text of every line about the picture, which this build alone has: no other image may hold it (F2).
@@ -388,20 +389,40 @@ pub(crate) fn known(accel: Accel, tally: Tally) -> Known {
     }
 }
 
-/// What a whole boot's checks came to, by its verdict.
+/// What a whole boot's checks came to, by its verdict: those it names as failed, those it names as not measured
+/// (TASKS item 278), and the rest passed.
 fn tally(serial: &str) -> Result<Tally> {
     let failed = verdict_failed_beyond(serial, &[])?;
+    let unmeasured = verdict_unmeasured(serial);
     if let Some(name) = failed
         .iter()
+        .chain(&unmeasured)
         .find(|name| Proof::ALL.iter().all(|proof| proof.name() != **name))
     {
         return Err(format!("the verdict names {name:?}, which is no check"));
     }
     let mut tally = Tally::new();
     for &proof in Proof::ALL {
-        tally.record(proof, !failed.contains(&proof.name()));
+        if unmeasured.contains(&proof.name()) {
+            tally.record_unmeasured(proof);
+        } else {
+            tally.record(proof, !failed.contains(&proof.name()));
+        }
     }
     Ok(tally)
+}
+
+/// The checks that the verdict in `serial` names as not measured (TASKS item 278): its list after
+/// "not measured: ", which ends where the failed ones begin.
+fn verdict_unmeasured(serial: &str) -> Vec<&str> {
+    let list = format!("; {NOT_MEASURED}: ");
+    serial
+        .lines()
+        .find(|line| line.starts_with(BOOT_VERDICT))
+        .and_then(|verdict| verdict.split_once(list.as_str()))
+        .map(|(_, rest)| rest.split("; ").next().unwrap_or(rest))
+        .map(|names| names.split(", ").collect())
+        .unwrap_or_default()
 }
 
 /// The rows of the page that `write` writes, as [`screen::page_rows`] gives them.
@@ -426,24 +447,29 @@ fn same_rows(shown: &[String], expected: &[String]) -> Result {
     })
 }
 
-/// The marks of the first page that is on the screen, one for each check that has ended: whether it passed. Fails
-/// unless the whole page is what the kernel writes for exactly those checks, the first of their table, on a machine
-/// that is `known`, so a page that is half drawn, or lacks a mark between two others, is none.
-fn marks(shown: &[String], known: Known) -> Result<Vec<bool>> {
+/// The marks of the first page that is on the screen, one for each check that has ended: a dot, an X, or the mark of one
+/// that was not measured (TASKS item 278). Fails unless the whole page is what the kernel writes for exactly those
+/// checks, the first of their table, on a machine that is `known`, so a page that is half drawn, or lacks a mark
+/// between two others, is none.
+fn marks(shown: &[String], known: Known) -> Result<Vec<char>> {
     /// Where a row's marks begin.
     const MARKS: usize = 23;
     let empty = rows(|page| alpha_page::write_first(page, Tally::new(), known))?;
     let first = empty.iter().position(|row| row == "  1 Memory");
     let first = first.ok_or("the first page has no row for its first check")?;
     let of_rows = shown.iter().skip(first).map(|row| row.get(MARKS..));
-    let marks: Vec<bool> = of_rows
+    let marks: Vec<char> = of_rows
         .flat_map(|row| row.unwrap_or_default().split(' ').next())
         .flat_map(str::chars)
-        .map(|mark| mark == '.')
         .collect();
     let mut tally = Tally::new();
-    for (&proof, &passed) in Proof::ALL.iter().zip(&marks) {
-        tally.record(proof, passed);
+    for (&proof, &mark) in Proof::ALL.iter().zip(&marks) {
+        // A check not measured has a mark of its own (TASKS item 278).
+        if alpha_page::UNMEASURED_MARK.starts_with(mark) {
+            tally.record_unmeasured(proof);
+        } else {
+            tally.record(proof, mark == '.');
+        }
     }
     same_rows(
         shown,
@@ -476,12 +502,23 @@ fn shows_first<const ENDED: usize>(image: &screen::Image) -> Result {
 /// it had, each with the mark of what it came to.
 fn check_first(image: &screen::Image, tally: Tally, known: Known) -> Result<usize> {
     let marks = marks(&screen::page_rows(image)?, known)?;
-    for (&proof, &passed) in Proof::ALL.iter().zip(&marks) {
-        if passed != tally.passed(proof) {
+    for (&proof, &mark) in Proof::ALL.iter().zip(&marks) {
+        let said = match mark {
+            '.' => "passed",
+            _ if alpha_page::UNMEASURED_MARK.starts_with(mark) => "was not measured",
+            _ => "failed",
+        };
+        let verdict = if tally.passed(proof) {
+            "passed"
+        } else if tally.unmeasured(proof) {
+            "was not measured"
+        } else {
+            "failed"
+        };
+        if said != verdict {
             return Err(format!(
-                "the page says that the check of {} {}, and the verdict says the opposite",
-                proof.name(),
-                if passed { "passed" } else { "failed" }
+                "the page says that the check of {} {said}, and the verdict that it {verdict}",
+                proof.name()
             ));
         }
     }
@@ -554,6 +591,41 @@ fn check_picture(image: &screen::Image) -> Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// TASKS item 278: the verdict's list of checks not measured, read apart from the failed ones.
+    #[test]
+    fn the_verdict_names_the_checks_not_measured_apart() {
+        let serial = |verdict: &str| format!("before\n{BOOT_VERDICT}{verdict}\nafter\n");
+        let total = Proof::ALL.len();
+        let both = serial(&format!(
+            "degraded: {} of {total} proofs passed; not measured: wait timing; failed: speculation controls",
+            total - 2
+        ));
+        assert_eq!(verdict_unmeasured(&both), ["wait timing"]);
+        assert_eq!(
+            verdict_failed_beyond(&both, &[]).unwrap(),
+            ["speculation controls"]
+        );
+        let read = tally(&both).unwrap();
+        assert!(read.unmeasured(Proof::WaitTiming) && !read.passed(Proof::WaitTiming));
+        assert!(!read.passed(Proof::SpeculationControls));
+        assert!(!read.unmeasured(Proof::SpeculationControls));
+        let passed = Proof::ALL
+            .iter()
+            .filter(|&&proof| read.passed(proof))
+            .count();
+        assert_eq!(passed, total - 2);
+        let alone = serial(&format!(
+            "degraded: {} of {total} proofs passed; not measured: wait timing",
+            total - 1
+        ));
+        assert_eq!(verdict_unmeasured(&alone), ["wait timing"]);
+        assert!(verdict_failed_beyond(&alone, &[]).unwrap().is_empty());
+        let none = serial("degraded: 84 of 85 proofs passed; failed: speculation controls");
+        assert!(verdict_unmeasured(&none).is_empty());
+        let wrong = serial("degraded: 84 of 85 proofs passed; not measured: no such check");
+        assert!(tally(&wrong).is_err());
+    }
 
     /// A screen dump of `width` by `height` pixels, each of `colour`.
     fn dump(width: u32, height: u32, mut colour: impl FnMut(u32, u32) -> u32) -> screen::Image {
@@ -824,10 +896,7 @@ mod tests {
         };
         for failed in [&[Proof::Heap, Proof::SpeculationControls][..], &[]] {
             let problem = judged(&of(failed)).unwrap_err();
-            assert!(
-                problem.contains("the verdict says the opposite"),
-                "{problem}"
-            );
+            assert!(problem.contains(", and the verdict that it "), "{problem}");
         }
         // A mark left out: of a check whose row goes on, the row is short; of one that failed, the marks after
         // it say the wrong thing.

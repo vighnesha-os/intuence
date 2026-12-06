@@ -295,6 +295,50 @@ pub const fn judge_timed_waits(
     }
 }
 
+/// Whether the timed-wait proof stops after a run judged `verdict` ([`judge_timed_waits`]), its `attempts`th of
+/// at most `budget`: at a run whose waits were not `correct`, at any run that is not [`RoundTrips::Repeat`], and
+/// at the last run the budget allows.
+pub const fn timed_run_ends(
+    verdict: RoundTrips,
+    correct: bool,
+    attempts: u32,
+    budget: u32,
+) -> bool {
+    !correct || !matches!(verdict, RoundTrips::Repeat) || attempts >= budget
+}
+
+/// What the timed-wait proof's timing half came to (TASKS item 278).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimedOutcome {
+    /// Its last run was in bounds.
+    Passed,
+    /// Its last run failed; or it was measured again until its budget was spent, where nothing but the waits
+    /// themselves said that the host was slow.
+    Failed,
+    /// It was measured again until its budget was spent, under a hypervisor, in a boot that had shown by
+    /// another measure that its host was slow: it says nothing either way, and is never counted as passed.
+    NotMeasured,
+}
+
+/// What the timed-wait proof's timing half came to, from its last run's judgement `last` ([`judge_timed_waits`]):
+/// whether that run was the last the budget allowed (`spent`), whether a hypervisor runs this processor
+/// (`hosted`, CPUID.01H:ECX\[31\], the gate of TASKS item 266) and whether the boot showed before this proof, by
+/// a measure that is not the waits' own, that its host was slow (`slow_host`). It loosens no bound: a run is
+/// judged as before, and only one that was [`RoundTrips::Repeat`] when the budget ran out, with both of the
+/// others, is not measured rather than failed.
+pub const fn timed_outcome(
+    last: RoundTrips,
+    spent: bool,
+    hosted: bool,
+    slow_host: bool,
+) -> TimedOutcome {
+    match last {
+        RoundTrips::Pass => TimedOutcome::Passed,
+        RoundTrips::Repeat if spent && hosted && slow_host => TimedOutcome::NotMeasured,
+        RoundTrips::Repeat | RoundTrips::Fail => TimedOutcome::Failed,
+    }
+}
+
 /// The context switches the preemption proof's rounds clause (ADR-0013) needs within today's
 /// bound: 15, five rounds of a processor's three contexts, the clause since before TASKS item 66.
 pub const PREEMPTION_ROUNDS: u64 = 15;
@@ -1706,6 +1750,88 @@ mod tests {
             judge_timed_waits(wait(49, 0), long, 1000, HZ),
             RoundTrips::Fail
         );
+    }
+
+    /// The timed-wait proof's budget (`wait::TIMED_ATTEMPTS`, unchanged by TASKS item 278).
+    const BUDGET: u32 = 8;
+
+    /// The timed-wait proof's loop (`wait::prove_timed`) over the judgements `runs`, all of correct waits: how
+    /// many runs it made, and what the last was judged.
+    fn timed_runs(runs: impl IntoIterator<Item = RoundTrips>) -> (u32, RoundTrips) {
+        let mut attempts = 0;
+        for verdict in runs {
+            attempts += 1;
+            if timed_run_ends(verdict, true, attempts, BUDGET) {
+                return (attempts, verdict);
+            }
+        }
+        panic!("the runs ended before the proof did");
+    }
+
+    #[test]
+    fn the_timed_outcome_over_every_combination() {
+        // TASKS item 278's host test: {Pass, Fail, Repeat to the end} × {hypervisor bit} × {host sign}.
+        for hosted in [false, true] {
+            for slow_host in [false, true] {
+                let at = |last| timed_outcome(last, true, hosted, slow_host);
+                assert_eq!(at(RoundTrips::Pass), TimedOutcome::Passed);
+                assert_eq!(at(RoundTrips::Fail), TimedOutcome::Failed);
+                let expected = if hosted && slow_host {
+                    TimedOutcome::NotMeasured
+                } else {
+                    TimedOutcome::Failed
+                };
+                assert_eq!(at(RoundTrips::Repeat), expected, "{hosted} {slow_host}");
+                // A repeat that did not spend the budget ended the proof only through waits that were not
+                // correct: it fails.
+                assert_eq!(
+                    timed_outcome(RoundTrips::Repeat, false, hosted, slow_host),
+                    TimedOutcome::Failed
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_budget_never_becomes_a_pass() {
+        // C278-3: eight runs, each late on a processor that lost its ticks (45dd43ff's 128 ms wait, 7 ticks
+        // lost), are measured to the end of the budget, and the last is still a repeat.
+        let stalled = judge_timed_waits(wait(128, 5), wait(18, 1), 0, HZ);
+        assert_eq!(stalled, RoundTrips::Repeat);
+        let (attempts, last) = timed_runs([stalled; 10]);
+        assert_eq!((attempts, last), (BUDGET, RoundTrips::Repeat));
+        // With the hypervisor bit and a sign of a slow host it is not measured, and so not passed; with either
+        // missing it fails. A boot whose only disturbance was the calibration's windows has no sign: the flag is set
+        // by the APIC timer's proof and the preemption window alone (`timer::saw_slow_host`), so it fails.
+        for (hosted, slow_host, outcome) in [
+            (true, true, TimedOutcome::NotMeasured),
+            (true, false, TimedOutcome::Failed),
+            (false, true, TimedOutcome::Failed),
+            (false, false, TimedOutcome::Failed),
+        ] {
+            assert_eq!(timed_outcome(last, true, hosted, slow_host), outcome);
+            assert_ne!(
+                timed_outcome(last, true, hosted, slow_host),
+                TimedOutcome::Passed
+            );
+        }
+        // C278-1 on the host: a run that is late with its processor's ticks there ends the proof at once, a
+        // failure under a hypervisor on a slow host too.
+        let overslept = judge_timed_waits(wait(122, 11), wait(18, 1), 0, HZ);
+        let (attempts, last) = timed_runs([stalled, stalled, overslept, stalled]);
+        assert_eq!((attempts, last), (3, RoundTrips::Fail));
+        assert_eq!(timed_outcome(last, false, true, true), TimedOutcome::Failed);
+        // A run in bounds after stalled ones passes, as before.
+        let fine = judge_timed_waits(wait(59, 5), wait(18, 1), 0, HZ);
+        assert_eq!(timed_runs([stalled, fine]), (2, RoundTrips::Pass));
+        // Waits that were not correct end the proof at their run, a repeat or not.
+        assert!(timed_run_ends(RoundTrips::Repeat, false, 1, BUDGET));
+        assert!(!timed_run_ends(
+            RoundTrips::Repeat,
+            true,
+            BUDGET - 1,
+            BUDGET
+        ));
     }
 
     #[test]

@@ -25,6 +25,7 @@ mod documents;
 mod emulator;
 mod evidence;
 mod expected_warning;
+mod fences;
 mod first_program;
 mod fuzz;
 mod host_tools;
@@ -305,6 +306,9 @@ commands:
               quick)
   settle-gate only the gate on boot proofs that compare the machine's counts: each
               settles first (TASKS item 67; part of check; quick)
+  fence-gate  only the gate on the framebuffer's writes: its memory named only in its own
+              files, each write through a drawing whose drop fences, and every halt after a
+              report fenced (TASKS item 274; part of check; quick)
   percpu-gate only the gate on per-processor state (ADR-0008 Amendment 1, D1 and D5):
               every PerCpu table sized by its crate's size_per_cpu, and no MAX_CPUS or
               static array sized by a processor count (part of check; quick)
@@ -2789,6 +2793,11 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             "origin-kernel: backtrace: 4 frames from a known call chain, all in the kernel image true".into(),
             "origin-kernel: frame allocator: ".into(),
             "origin-kernel: page tables loaded: ".into(),
+            // TASKS item 274, W5: the MTRR type QEMU's firmware gives the framebuffer, and what it
+            // is with PAT entry 1 write-combining. Both vendors' tables make that write-combining
+            // whatever the MTRRs say; the MTRR type itself is not fixed here.
+            "origin-kernel: framebuffer memory type: the firmware's MTRRs make its 1000 pages ".into(),
+            "; with PAT entry 1 write-combining they are write-combining (".into(),
             "origin-kernel: higher half: kernel image identity address mapped false, direct-map alias mapped false".into(),
             "origin-kernel: page protection: write to kernel code at ".into(),
             "faulted (#PF error 0x3)".into(),
@@ -4161,6 +4170,7 @@ fn boot_failures() -> Vec<&'static str> {
         "origin-kernel: APIC timer calibration failed",
         ": APIC timer is wrong",
         LATE_TIMER,
+        NOT_MEASURED,
         "is unusable",
         "(reserved) at rip",
         "origin-kernel: heap contents are wrong",
@@ -4347,6 +4357,8 @@ fn verdict_so_far(judged: &str, text: &str, failures: &[&str], markers: &[&str])
     if let Some(m) = failures.iter().find(|m| judged.contains(**m)) {
         return Some(Err(if *m == LATE_TIMER {
             late_timer(judged)
+        } else if *m == NOT_MEASURED {
+            not_measured(judged)
         } else {
             format!("the serial output contains {m:?}")
         }));
@@ -4362,6 +4374,17 @@ fn late_timer(judged: &str) -> String {
         .unwrap_or("");
     format!(
         "the APIC timer's interrupts came late while its count was right. The kernel lets that pass under a hypervisor, and this boot does not (TASKS item 266): {line:?}"
+    )
+}
+
+/// What a boot with [`NOT_MEASURED`]'s words has failed on, with its line.
+fn not_measured(judged: &str) -> String {
+    let line = judged
+        .lines()
+        .find(|line| line.contains(NOT_MEASURED))
+        .unwrap_or("");
+    format!(
+        "a proof could not be measured. The kernel says so under a hypervisor on a slow host, and our boots must measure it (TASKS item 278): {line:?}"
     )
 }
 
@@ -4386,6 +4409,39 @@ fn screen_can_hold(markers: &[&str]) -> Result {
 /// again before too, and has other words. `package-test` is the one that may let them pass: its start runs
 /// on computers that are not ours.
 const LATE_TIMER: &str = framekernel::apic::LATE_WORDS;
+
+/// The words of a proof that could not be measured (TASKS item 278): only the timed waits, under a hypervisor, after
+/// a sign of a slow host that is not their own ([`slow_host_shown`]). Our boots must measure it, under QEMU's
+/// software processor and KVM alike: it fails every one of them. `package-test` alone lets it pass, and only where its
+/// record has such a sign too.
+const NOT_MEASURED: &str = framekernel::bootproof::NOT_MEASURED;
+
+/// How the APIC timer's proof begins and ends the line of a run it measures again, disturbed (`timer::init`).
+const APIC_DISTURBED: [&str; 3] = [
+    "origin-kernel: APIC timer: run ",
+    " disturbed (",
+    "), measured again",
+];
+
+/// How the preemption proof begins and ends the line of a window that stalled and is run again (`sched::say_window`).
+const WINDOW_STALLED: [&str; 2] = [
+    "origin-kernel: scheduler: window of ",
+    ": stalled, run again",
+];
+
+/// Whether `log` shows, by a measure that is not the timed waits' own, that its host was slow: the signs after which
+/// the kernel may say that they were [`NOT_MEASURED`] (`timer::saw_slow_host`, TASKS item 278). An APIC-timer run
+/// that was late ([`LATE_TIMER`]) or disturbed, and measured again; or a scheduler window that stalled and was run
+/// again.
+fn slow_host_shown(log: &str) -> bool {
+    let [run, disturbed, again] = APIC_DISTURBED;
+    let [window, stalled] = WINDOW_STALLED;
+    log.lines().any(|line| {
+        line.contains(LATE_TIMER)
+            || (line.starts_with(run) && line.contains(disturbed) && line.ends_with(again))
+            || (line.starts_with(window) && line.ends_with(stalled))
+    })
+}
 
 /// How every clock proof ends a line that failed.
 const CLOCK_FAILED: &str = ": clock failed";
@@ -5206,7 +5262,7 @@ fn display_markers(elsewhere: bool) -> Vec<String> {
         "origin-kernel: display: process ".into(),
         back(" closed its handle"),
         format!(
-            "origin-kernel: display: lent as {} pages, read and write; display_info told its holder 1280 by 800 pixels, 5120 bytes a line, blue first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: true; its mapping is uncached and no page of it can be executed: true; what it wrote is in each of those words, after a line the kernel printed meanwhile: true; it was charged no memory: true",
+            "origin-kernel: display: lent as {} pages, read and write; display_info told its holder 1280 by 800 pixels, 5120 bytes a line, blue first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: true; its mapping is write-combining and no page of it can be executed: true; what it wrote is in each of those words, after a line the kernel printed meanwhile: true; it was charged no memory: true",
             1280 * 800 * 4 / 4096,
             1280 * 800
         ),
@@ -5228,6 +5284,8 @@ fn display_markers(elsewhere: bool) -> Vec<String> {
         ),
         " us with the console's line: true; its next write faulted: true".into(),
         "origin-kernel: display: every process and object of the proof is gone: heap ".into(),
+        // The PAT rule (TASKS item 274, W2): on every processor, not on the boot processor alone.
+        "origin-kernel: display: PAT entry 1 is write-combining, entries 0 and 3 write-back and uncached, and the PAT the boot processor wrote, on every processor: true (".into(),
     ]
 }
 
@@ -5433,6 +5491,7 @@ fn main() -> ExitCode {
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),
+        ["fence-gate"] => fences::gate(),
         ["document-gate"] => documents::gate(),
         ["cfg-lint"] => linux_cfg_lint(),
         ["interface-gate"] => interfaces::gate(),
@@ -7333,6 +7392,7 @@ fn check() -> Result {
     per_cpu::gate()?;
     // Every boot proof that compares the machine's counts settles it first (TASKS item 67).
     settle::gate()?;
+    fences::gate()?;
     interfaces::gate()?;
     // The host tools are libraries first: xtask starts none of them, and they reach nothing of
     // the host (ADR-0011 Amendment 4, T1).
@@ -10763,6 +10823,111 @@ mod pit_routed_tests {
         }
         // Every scenario's list starts from this one.
         assert!(qemu_boot_failures().contains(&LATE_TIMER));
+    }
+
+    /// TASKS item 278: timed waits that could not be measured fail every boot of ours, under either processor, on
+    /// their line and on the verdict's; and the signs of a slow host are the kernel's own lines, and no other.
+    #[test]
+    fn every_boot_of_ours_fails_where_the_waits_were_not_measured() {
+        use super::{Accel, NOT_MEASURED, boot_failures, qemu_boot_failures, slow_host_shown};
+        let wait = "origin-kernel: wait queues: timed waits: ticks lost 7 and 2, boot flow away 0 per mille, run 8 of 8 (after a stalled run): wait timing not measured";
+        let verdict = "origin-kernel: boot verdict: degraded: 83 of 85 proofs passed; not measured: wait timing; failed: speculation controls";
+        let marker = "origin-kernel: boot verdict: ";
+        let failures = boot_failures();
+        for accel in [Accel::Tcg, Accel::Kvm] {
+            for line in [wait, verdict] {
+                let text = format!("{line}\n{marker}\n");
+                let judged = verdict_so_far(&accel.judged(&text), &text, &failures, &[marker]);
+                assert!(
+                    matches!(&judged, Some(Err(e)) if e.contains("TASKS item 278") && e.contains(line)),
+                    "{judged:?}"
+                );
+            }
+            assert!(
+                accel
+                    .screen_failures(&failures)
+                    .iter()
+                    .any(|f| wait.contains(f))
+            );
+        }
+        assert!(qemu_boot_failures().contains(&NOT_MEASURED));
+        // The signs: an APIC-timer run measured again, late or disturbed, or one that passed late; a scheduler
+        // window run again.
+        let late = "origin-kernel: APIC timer: run 4 of 4 late under a hypervisor (50 ticks in 980 ms, median gap 17043 us, longest 50 ms, period 1000798 ppm), measured again";
+        let disturbed = "origin-kernel: APIC timer: run 1 of 4 disturbed (50 ticks in 802 ms, longest gap 44 ms, period 1000000 ppm), measured again";
+        let stalled = "origin-kernel: scheduler: window of 523 ms, run 1, 0 s of 30 spent: CPU 0's 15th switch at 612 ms, longest gap 40 ms: stalled, run again";
+        for sign in [late, disturbed, stalled] {
+            assert!(
+                slow_host_shown(&format!("{wait}\n{sign}\n{verdict}\n")),
+                "{sign}"
+            );
+        }
+        // Not a sign: the waits' own line, a window whose budget ran out, a calibration's window, a timer in time.
+        for line in [
+            wait,
+            verdict,
+            "origin-kernel: scheduler: window of 523 ms, run 8, 31 s of 30 spent: CPU 0's 15th switch at 612 ms, longest gap 40 ms: stalled in every run, its budget spent: scheduler failed",
+            "origin-kernel: scheduler: window of 523 ms, run 1, 0 s of 30 spent: CPU 0's 15th switch at 612 ms, longest gap 40 ms: stalled, not run again: scheduler failed",
+            "origin-kernel: calibration: disturbed 10 ms window: start 3 us, end 2, reading 1 (limit 50); least 1, 1, 1; 632 short, 78 long in 900 ms",
+            "origin-kernel: APIC timer: 50 interrupts at 100 Hz in 501 ms (initial count 62500, period 1000000 ppm)",
+        ] {
+            assert!(!slow_host_shown(line), "{line}");
+        }
+    }
+
+    /// TASKS item 278, the coordinating session's check: every kernel boot that `boot-matrix` and the scenario
+    /// commands make, on every machine and under either processor, and the console and disk boots, hold a check not
+    /// measured as a failure, whether the log is read or the screen.
+    #[test]
+    fn every_scenario_of_ours_holds_a_check_not_measured_as_a_failure() {
+        use super::{Accel, NOT_MEASURED, Settings};
+        let wait = "origin-kernel: wait queues: timed waits: ticks lost 7 and 2, boot flow away 0 per mille, run 8 of 8 (after a stalled run): wait timing not measured";
+        let kvm = Settings {
+            accel: Accel::Kvm,
+            ..Settings::default()
+        };
+        for base in [&Settings::default(), &kvm] {
+            let runs = [
+                super::matrix_runs(base, &[1, 2, 3, 4, 65]),
+                super::sparse_runs(base),
+                super::many_runs(base),
+                super::x2apic_runs(base),
+                super::bridge_runs(base),
+                super::reserved_runs(base),
+                super::legacy_free_runs(base),
+                super::acpi_runs(base),
+                super::random_runs(base),
+                super::identity_runs(base),
+                super::listed_runs(base),
+                super::domain_runs(base),
+            ];
+            let mut scenarios: Vec<super::Scenario> = runs
+                .into_iter()
+                .flatten()
+                .map(|run| super::boot_scenario(&run.settings))
+                .collect();
+            // Developer mode's boot is not among them: its last marker is the kernel's first line, so it ends
+            // there, before any proof, and its failures are the loader's alone.
+            scenarios.extend(super::console_scenarios());
+            scenarios.push(super::unmarked_disk_scenario(base));
+            scenarios.push(super::small_partition_scenario(base));
+            assert!(scenarios.len() > 20, "{}", scenarios.len());
+            for scenario in &scenarios {
+                assert!(
+                    scenario.failures.contains(&NOT_MEASURED),
+                    "{}",
+                    scenario.label
+                );
+                assert!(
+                    base.accel
+                        .screen_failures(&scenario.failures)
+                        .iter()
+                        .any(|f| wait.contains(f)),
+                    "{}",
+                    scenario.label
+                );
+            }
+        }
     }
 
     /// The review's R135-3: the count is read from a whole line, and the screen gives rows, so a

@@ -15,6 +15,7 @@
   To leave at any time, close this window.
 
   Running 84 checks. A dot means passed. An X means FAILED: see the result.
+  A ? means not measured: see the result.
   1 Memory             .....
   2 Clocks             ......
   3 Processors         ....X..........   One X is expected in this row.
