@@ -1,6 +1,6 @@
 # Origin OS progress
 
-**3.4% of 1,716 requirements are done.** Done is the only state that counts as complete.
+**3.4% of 1,717 requirements are done.** Done is the only state that counts as complete.
 
 A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of an accepted ADR.
 
@@ -9,10 +9,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | State | Requirements | Share |
 |---|--:|--:|
 | Done | 58 | 3.4% |
-| Built | 389 | 22.7% |
+| Built | 390 | 22.7% |
 | In progress | 284 | 16.5% |
 | Not started | 985 | 57.4% |
-| **Total** | **1,716** | **100.0%** |
+| **Total** | **1,717** | **100.0%** |
 
 ## What the states mean
 
@@ -28,7 +28,7 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Environment | Requirements |
 |---|--:|
 | The development host | 239 |
-| An emulator (QEMU) | 169 |
+| An emulator (QEMU) | 170 |
 | A virtual machine on a real processor | 283 |
 | Physical hardware | 0 |
 | No evidence yet | 1,025 |
@@ -47,7 +47,7 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
 | M6. Native runtime | partial | 141 | 0.0% | 14.2% | 29.8% | 56.0% |
 | M7. Native packaging | not started | 80 | 2.5% | 3.7% | 13.8% | 80.0% |
-| M8. Native graphics | not started | 95 | 0.0% | 5.3% | 2.1% | 92.6% |
+| M8. Native graphics | not started | 96 | 0.0% | 6.2% | 2.1% | 91.7% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
 | M10. Connectivity and laptop support | partial | 131 | 0.8% | 0.0% | 8.4% | 90.8% |
 | M11. Graphics acceleration and compute | not started | 28 | 0.0% | 0.0% | 0.0% | 100.0% |
@@ -319,7 +319,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
 | ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 58.3% | 29.2% |
-| ADR-0021: The graphics path to the first pixels | 6 | 0.0% | 83.3% | 0.0% | 16.7% |
+| ADR-0021: The graphics path to the first pixels | 7 | 0.0% | 85.7% | 0.0% | 14.3% |
 
 </details>
 
@@ -1724,7 +1724,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
 | M6. Native runtime | 141 | 0 | 20 | 42 | 79 |
 | M7. Native packaging | 80 | 2 | 3 | 11 | 64 |
-| M8. Native graphics | 95 | 0 | 5 | 2 | 88 |
+| M8. Native graphics | 96 | 0 | 6 | 2 | 88 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
 | M10. Connectivity and laptop support | 131 | 1 | 0 | 11 | 119 |
 | M11. Graphics acceleration and compute | 28 | 0 | 0 | 0 | 28 |
