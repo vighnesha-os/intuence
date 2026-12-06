@@ -18,6 +18,10 @@
 //! that every boot under KVM lets pass ([`crate::kvm_forgiven_proof`]), where this boot printed such a line,
 //! and nothing else: under TCG none. Under `-no-reboot` a processor that faults with no IDT ends QEMU,
 //! and with it the boot. `boot-matrix` runs it.
+//!
+//! **TASKS item 276** adds an NMI to each of the four once they have stopped: each took it on the held
+//! tables, which its trampoline loaded or it loaded again as it stopped, and recorded vector 2 and
+//! nothing else. Without those tables the first NMI would end QEMU, as above.
 
 use std::time::Instant;
 
@@ -102,7 +106,7 @@ pub(crate) fn boot(base: &Settings) -> Result {
     run_scenario(&scenario(), &kernel, &settings, Some(&said))
         .map_err(|e| format!("boot-late-ap: {e}"))?;
     println!(
-        "xtask: boot-late-ap passed: {} of {CPUS} processors gave no answer at their start-up, went on later and stopped by themselves, one found no start-up slot left, and the other {ONLINE} ran to the verdict, in {} s",
+        "xtask: boot-late-ap passed: {} of {CPUS} processors gave no answer at their start-up, went on later, stopped by themselves and each took an NMI there, one found no start-up slot left, and the other {ONLINE} ran to the verdict, in {} s",
         LATE.len(),
         started.elapsed().as_secs()
     );
@@ -174,9 +178,12 @@ fn markers() -> Vec<String> {
             late - 1
         ),
     ]);
+    markers.push(format!(
+        "origin-kernel: late processor boot (TASKS item 276): the boot processor sent an NMI to each of the {late} processors that stopped by themselves; {late} took it on the held tables and recorded vector 2 and nothing else"
+    ));
     markers.extend(LATE.map(|index| {
         format!(
-            "{}, given up on at its start-up, came late, and stopped by itself",
+            "{}, given up on at its start-up, came late, and stopped by itself; it took NMI (vector 2) and stayed halted",
             cpu(index)
         )
     }));
