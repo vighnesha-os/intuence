@@ -59,8 +59,8 @@ const NO_DISPLAY: u64 = 0x4E4F_4E45;
 /// its own frame and the display, and a space may have 32 page tables in all.
 const MOST_PAGES: u64 = 2250;
 
-/// Seconds the program may take to draw and copy a frame: some millions of uncached writes, on an emulated
-/// processor that shares its host.
+/// Seconds the program may take to draw and copy a frame: some millions of writes to the framebuffer, on an
+/// emulated processor that shares its host.
 const PATIENCE: u64 = 60;
 
 /// What the launcher holds: its end of each program's BOOTSTRAP.

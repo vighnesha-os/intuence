@@ -9,8 +9,8 @@
 //! 2. looks for the display, and ends with [`NO_DISPLAY`] if it was not lent it;
 //! 3. asks what the screen is (`display_info`), and ends with [`UNKNOWN_SCREEN`] if it is not one it can draw
 //!    on: a program never guesses at a format it does not know (ADR-0021 G3);
-//! 4. draws the frame into a memory object of its own. Blending reads what it draws on, and the display is
-//!    uncached: reading it is slow. Nobody sees a frame that is half drawn, either;
+//! 4. draws the frame into a memory object of its own. Blending reads what it draws on, and the display's
+//!    memory is not cached (write-combining: ADR-0021 Amendment 1), so reading it is slow. Nobody sees a frame that is half drawn, either;
 //! 5. maps the display, and copies the frame to it line by line, in the display's order of the colours;
 //! 6. says on BOOTSTRAP how long each took, and waits until its launcher answers;
 //! 7. ends with [`DRAWN`]. It unmaps nothing: the kernel takes the display back from a process that ends.
@@ -147,6 +147,7 @@ fn draw(display: Handle, own: Handle, launcher: Handle) -> Result<(), u64> {
     for (line, y) in frame.chunks_exact(width).zip(0..) {
         shown.write(y * screen.line, line, screen.swapped);
     }
+    shown.fence();
     let copied = clock()?.saturating_sub(began);
 
     let said = u128::from(drawn) | u128::from(copied) << 64;

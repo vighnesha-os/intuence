@@ -511,7 +511,15 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
                         .filter(|r| r.verdict.is_ok())
                         .filter_map(|r| r.range.as_ref()),
                 ));
-                pcie::init(flow, &mut com1, q, online.cpus(), regions, &reserved)
+                pcie::init(
+                    flow,
+                    &mut com1,
+                    q,
+                    online.cpus(),
+                    online.refused_for_pat(),
+                    regions,
+                    &reserved,
+                )
             }
         {
             proofs.record(Proof::Pcie, true);
@@ -2371,6 +2379,9 @@ fn panic(info: &PanicInfo) -> ! {
         report_panic(info);
         #[cfg(origin_alpha)]
         crate::alpha::reveal();
+        // The fence rule (ADR-0021 Amendment 1): a panic runs no drop, so a drawing it broke into
+        // never fenced; its writes, and the report's, reach the screen before the halt.
+        crate::cpu::store_fence();
         halt()
     })
 }

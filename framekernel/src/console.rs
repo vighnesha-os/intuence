@@ -40,10 +40,11 @@
 //! interrupts off is still one section of one UART (TASKS item 84's review, T84-2), and a writer
 //! that can wait goes on only when its line is on both.
 //!
-//! The framebuffer's time is uncached writes: under KVM on a real AMD EPYC 7763 one console
-//! line, about 40,960 pixels, took 4.3 to 4.6 ms and up to 10 ms. A section writes at most
-//! [`SECTION_PIXELS`] pixels; at the cost measured there (105 to 245 ns a pixel), that is about
-//! 27 to 63 us.
+//! The framebuffer's time is its writes, to write-combining memory since TASKS item 274 (ADR-0021
+//! Amendment 1), with one SFENCE a section. Their write-combining figures are not measured yet
+//! (ledger rows CL14 and CL65). Uncached, under KVM on a real AMD EPYC 7763, one console line, about
+//! 40,960 pixels, took 4.3 to 4.6 ms and up to 10 ms. A section writes at most [`SECTION_PIXELS`]
+//! pixels; at the uncached cost measured there (105 to 245 ns a pixel), that is about 27 to 63 us.
 //!
 //! What a caller may do between sections depends on where it runs (see [`Flow`]): with
 //! interrupts on they are simply back on between sections; the boot flow, which runs with them
@@ -83,6 +84,7 @@ use crate::serial::{
 use crate::spcr::{self, Access, Spcr, UartAddress};
 use origin_boot_info::{BootInfo, EarlyUart, Framebuffer, MemoryRegion, overlaps_ram};
 use origin_frame::addr::PhysAddr;
+use origin_frame::display::{Drawing, FramebufferMemory};
 use origin_frame::mmio::MmioRegion;
 use origin_frame::once::SetOnce;
 use origin_frame::port::PortRange;
@@ -188,39 +190,43 @@ impl UartRegisters for KernelUart {
     }
 }
 
-/// The framebuffer as a pixel sink: 32-bit volatile writes through its typed region.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct FramebufferMemory {
-    region: MmioRegion,
-}
+/// What a [`Drawing`] borrows (`FramebufferMemory::drawing_while`), so that it ends, and fences,
+/// before that is let go: the console's lock's, a field of [`Sinks`], for a section; or a writer's
+/// own, for a stretch without the lock (ADR-0021 Amendment 1, the fence rule).
+#[derive(Debug)]
+pub(crate) struct Held;
 
-/// What the console draws on: the screen, or in the alpha's build the log that its pages hide
+/// What the console draws on, in the alpha's build: the screen, or the log that its pages hide
 /// ([`crate::alpha`]).
 #[cfg(origin_alpha)]
-use crate::alpha::{Surface, drawn_on};
-#[cfg(not(origin_alpha))]
-use FramebufferMemory as Surface;
+use crate::alpha::drawn_on;
 
-/// What the console draws on now, in place of the screen: the screen.
+/// Runs `draw` on what the console draws on now, in place of the screen: the screen, through a
+/// drawing that borrows `held` and is fenced when `draw` returns.
 #[cfg(not(origin_alpha))]
-fn drawn_on(screen: (Screen, FramebufferMemory)) -> (Screen, Surface) {
-    screen
+fn drawn_on<H: ?Sized, R>(
+    (screen, memory): (Screen, FramebufferMemory),
+    held: &mut H,
+    draw: impl FnOnce(&Screen, &mut Drawing<'_>) -> R,
+) -> R {
+    memory.drawing_while(held, |drawing| draw(&screen, drawing))
 }
 
-impl PixelSink for FramebufferMemory {
+/// The framebuffer as a pixel sink: 32-bit volatile writes through the drawing's region.
+impl PixelSink for Drawing<'_> {
     fn write32(&mut self, offset: usize, value: u32) {
-        self.region.write32(offset, value);
+        Drawing::write32(self, offset, value);
     }
 }
 
-/// [`FramebufferMemory`], counting what really gets written, so that the proof of
+/// What the console draws on, counting what really gets written, so that the proof of
 /// [`SECTION_PIXELS`] does not take the budget's word for it.
-struct Counted {
-    memory: Surface,
+struct Counted<'s, S> {
+    memory: &'s mut S,
     written: u64,
 }
 
-impl PixelSink for Counted {
+impl<S: PixelSink> PixelSink for Counted<'_, S> {
     fn write32(&mut self, offset: usize, value: u32) {
         self.written += 1;
         self.memory.write32(offset, value);
@@ -237,11 +243,11 @@ static SCREEN: SetOnce<(Screen, FramebufferMemory)> = SetOnce::new();
 pub(crate) static LENDING: Lending = Lending::new();
 
 /// The screen, unless it is unset, was withdrawn or is not the console's now.
-fn screen() -> Option<(Screen, Surface)> {
+fn screen() -> Option<(Screen, FramebufferMemory)> {
     if !LENDING.state().console_draws() {
         return None;
     }
-    SCREEN.get().copied().map(drawn_on)
+    SCREEN.get().copied()
 }
 /// Where the next glyph goes, kept outside every lock for urgent reports (see the module
 /// documentation).
@@ -283,7 +289,7 @@ const _: () = assert!(
 /// so only writers that cannot wait, and only on the screen, can ever lose a line.
 const BACKLOG_BYTES: usize = 8 * 1024;
 /// The most pixels the console writes in one stretch with interrupts off: 256 pixels, 1 KiB of
-/// uncached memory. See the module documentation for what that costs.
+/// the framebuffer. See the module documentation for what that costs.
 const SECTION_PIXELS: u32 = 256;
 
 /// What a line's writer can do while its line waits for the screen.
@@ -371,6 +377,8 @@ struct Sinks {
     com1_from_loader: bool,
     /// What the screen has not shown yet.
     backlog: Backlog<BACKLOG_BYTES>,
+    /// What a section's drawing borrows: so it ends, and fences, before the lock is let go.
+    held: Held,
     /// Where the screen has shown that the UART stopped, once it has got that far: no writer
     /// goes on before it has, so the machine's owner is told even if nothing is printed again.
     /// 0 until the UART stops.
@@ -400,6 +408,7 @@ impl Sinks {
             loader_notice: 0,
             com1_from_loader: false,
             backlog: Backlog::new(),
+            held: Held,
             stop_notice: 0,
             mid_line: false,
         }
@@ -641,16 +650,21 @@ impl Sinks {
     /// Paints one section of the backlog: at most [`SECTION_PIXELS`] pixels, the most the
     /// console writes in one stretch with interrupts off. Returns whether more is waiting.
     fn paint_section(&mut self) -> bool {
-        let Some((screen, memory)) = screen() else {
+        let Some(found) = screen() else {
             self.backlog.clear();
             return false;
         };
-        let mut counted = Counted { memory, written: 0 };
         let start = crate::cpu::rdtsc();
-        let more = self
-            .backlog
-            .paint(&screen, &CURSOR, &mut counted, SECTION_PIXELS);
-        note_section(crate::cpu::rdtsc().wrapping_sub(start), counted.written);
+        // The fence rule (ADR-0021 Amendment 1): the drawing borrows the lock's `held`, and is
+        // fenced when the closure returns, so this section's pixels reach the screen before the
+        // console's lock is released, and the fence's cost is in the section's time (CL14).
+        let backlog = &mut self.backlog;
+        let (more, written) = drawn_on(found, &mut self.held, |screen, memory| {
+            let mut counted = Counted { memory, written: 0 };
+            let more = backlog.paint(screen, &CURSOR, &mut counted, SECTION_PIXELS);
+            (more, counted.written)
+        });
+        note_section(crate::cpu::rdtsc().wrapping_sub(start), written);
         more
     }
 }
@@ -695,6 +709,7 @@ pub(crate) fn init(uart: Uart16550<KernelUart>, firmware_line: LineSettings) {
             loader_notice: 0,
             com1_from_loader: false,
             backlog: Backlog::new(),
+            held: Held,
             stop_notice: 0,
             mid_line: false,
         });
@@ -778,8 +793,11 @@ fn note_section(cycles: u64, pixels: u64) {
 /// Draws `bytes` on the framebuffer at once, if there is one, without the lock: only for an
 /// urgent report that could not get it.
 fn draw(bytes: &[u8]) {
-    if let Some((screen, mut memory)) = screen() {
-        screen.write(&CURSOR, &mut memory, bytes);
+    if let Some(found) = screen() {
+        // The fence rule: the drawing is fenced when the closure returns, before any halt after it.
+        drawn_on(found, &mut Held, |screen, drawing| {
+            screen.write(&CURSOR, drawing, bytes);
+        });
     }
 }
 
@@ -957,11 +975,15 @@ pub(crate) fn stop_for_report(claim: Claim<'_>) -> (Option<Stopped>, bool) {
     let taken = LENDING.seize().is_some_and(State::away);
     if taken
         && urgent_section(Sinks::restart_screen).is_none()
-        && let Some((screen, mut memory)) = SCREEN.get().copied().map(drawn_on)
+        && let Some(found) = SCREEN.get().copied()
     {
         // This processor failed inside the console, or one that did not stop has the lock, as in
-        // `send_urgent`: the screen is painted without it, and so is the report.
-        screen.clear(&CURSOR, &mut memory);
+        // `send_urgent`: the screen is painted without it, and so is the report. The drawing is
+        // fenced when the closure returns, so the report that ends the kernel draws on a screen
+        // already clear.
+        drawn_on(found, &mut Held, |screen, drawing| {
+            screen.clear(&CURSOR, drawing)
+        });
     }
     (stopped, taken)
 }
@@ -1044,8 +1066,8 @@ fn screen_for(
     if overlaps_ram(regions, framebuffer.base, framebuffer.visible_bytes()) {
         return Err(Unusable::OverlapsRam);
     }
-    let region = crate::vm::framebuffer_region(framebuffer, regions).ok_or(Unusable::Misplaced)?;
-    Ok((screen, FramebufferMemory { region }))
+    let memory = FramebufferMemory::of(framebuffer, regions).ok_or(Unusable::Misplaced)?;
+    Ok((screen, memory))
 }
 
 /// Starts drawing on the firmware's framebuffer, if the loader passed a usable one. Called
@@ -1063,18 +1085,15 @@ pub(crate) fn attach_framebuffer(out: &mut Console, info: &BootInfo, regions: &[
         return;
     }
     match screen_for(&framebuffer, regions) {
-        // Bound as before the alpha's build was made, so that every other build has the same instructions.
-        #[cfg_attr(
-            origin_alpha,
-            expect(unused_mut, reason = "the alpha's build draws on another memory")
-        )]
-        Ok((screen, mut memory)) => {
+        Ok((screen, memory)) => {
             let _ = SCREEN.set((screen, memory));
             #[cfg(origin_alpha)]
             crate::alpha::begin(screen, memory);
-            #[cfg(origin_alpha)]
-            let (screen, mut memory) = drawn_on((screen, memory));
-            screen.clear(&CURSOR, &mut memory);
+            // The fence rule, though the loader's mapping is still the uncached one here: the clear
+            // is fenced when the closure returns, as every drawing is.
+            drawn_on((screen, memory), &mut Held, |screen, drawing| {
+                screen.clear(&CURSOR, drawing);
+            });
             // The same pages as what the kernel may lend, if they can be (ADR-0021 G1 (d), G3).
             crate::display::found();
             crumb!(b"8\r\n");
@@ -1830,6 +1849,9 @@ pub(crate) fn report_exception(r: &origin_frame::trap::ExceptionReport<'_>) {
     }
     #[cfg(origin_alpha)]
     crate::alpha::reveal();
+    // The fence rule (ADR-0021 Amendment 1): the framework's `dispatch` halts after this report, and
+    // a drawing that the exception broke into ran no drop, so its writes are fenced here.
+    crate::cpu::store_fence();
 }
 
 /// Lines each processor prints in the proof.

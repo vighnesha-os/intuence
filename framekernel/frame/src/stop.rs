@@ -292,6 +292,8 @@ mod machine {
         if let Some(word) = WORDS.this(me) {
             word.online();
             if CLAIMED.load(Ordering::SeqCst) != NOBODY {
+                // As in [`taken`]: every halt of a stop fences first.
+                cpu::store_fence();
                 word.stopped();
                 cpu::halt();
             }
@@ -343,6 +345,8 @@ mod machine {
                 }
             }
         }
+        // As in [`taken`]: every halt of a stop fences first (ADR-0021 Amendment 1, the fence rule).
+        cpu::store_fence();
         cpu::halt()
     }
 
@@ -363,6 +367,8 @@ mod machine {
             word.leave();
             // An NMI taken inside changed nothing, and the claim was made before it was sent.
             if super::ends(CLAIMED.load(Ordering::SeqCst), me.index().get()) {
+                // The stop's halt, put off to the section's end: as in [`taken`].
+                cpu::store_fence();
                 word.stopped();
                 cpu::halt();
             }
@@ -425,6 +431,10 @@ mod machine {
         let by = taken_by(frame);
         let word = by.and_then(|index| WORDS.get(index));
         if super::stops(claimed, by, word.is_some_and(Word::in_section)) {
+            // The fence rule (ADR-0021 Amendment 1): this processor's write-combined stores, a
+            // display holder's among them, reach the screen before it says it stopped and the last
+            // report draws. An SFENCE, not the NMI's own delivery, is what the kernel relies on.
+            cpu::store_fence();
             if let Some(word) = word {
                 word.stopped();
             }

@@ -410,6 +410,8 @@ ADR-0020 S16 lends a waiting thread's weight and class to the owner of a lock it
 
 **Note, 2026-12-03 (owner item 454).** The start record gains the role `DISPLAY = 6`, "the display, lent to this process". Its entry's type is `memory_object` and its one right is `map`. A program that was not lent the display has no such entry. Only the boot proof lends it, as above.
 
+**Note, 2026-12-06 (owner item 476; TASKS item 274).** The display's device object is mapped write-combining, through PAT entry 1 (ADR-0021 Amendment 1), in place of "uncached (write-combining later, as a measured change)" above. Every other device object, when one exists, is mapped uncached: a device object's mapping takes its memory type from its kind (`userspace::DeviceKind`), and only the display's kind is write-combining. No MMIO range is ever write-combining: write merging and speculative reads are unsafe on device registers. The cost is ADR-0021 Amendment 1's, ledger row CL65.
+
 ## Amendment 13 (Accepted, 2026-12-03, by the Founder session under item 440, as owner item 447): the calls a user-mode loader needs, for the first signed program
 
 **Context.**

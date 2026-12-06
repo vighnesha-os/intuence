@@ -14,7 +14,8 @@
 //!   are read from its start as from its end, since each read goes over the bus.
 //! - **The display, and all of it:** what the first holder writes to every word is what the kernel
 //!   reads through its own mapping of the display. Its account is charged nothing. Every page of its
-//!   mapping is for a program, to read and write and never to execute, and uncached.
+//!   mapping is for a program, to read and write and never to execute, and write-combining (PAT
+//!   entry 1; ADR-0021 Amendment 1).
 //! - **Nobody else draws:** the kernel prints a line while the holder has the screen. It is on the UART,
 //!   and what the holder drew is still on all of the screen.
 //! - **One holder:** while it has the display, another process is refused it, and a process that
@@ -125,8 +126,8 @@ const WORD: u64 = 21;
 /// What that word is.
 const OWN_WORD: u32 = 0x00C0_FFEE;
 
-/// How long a program may take to draw or read the whole screen: some millions of uncached
-/// accesses, on an emulated processor that shares its host.
+/// How long a program may take to draw or read the whole screen: some millions of accesses to the
+/// framebuffer, whose reads are not cached, on an emulated processor that shares its host.
 const PATIENCE: u64 = 60;
 
 const PSEUDO_OR32: u64 = -10i64 as u64;
@@ -262,13 +263,14 @@ fn shows(memory: &DisplayMemory, value: u32) -> bool {
 }
 
 /// Whether `process` has the whole display at [`AT`], every page of it for a program, to read and write
-/// and never to execute, and uncached.
+/// and never to execute, and write-combining (ADR-0021 Amendment 1).
 fn mapped_as_it_must_be(process: &Process, memory: &DisplayMemory) -> bool {
     process.memory().is_some_and(|space| {
         (0..memory.pages()).all(|k| {
             space
                 .translate(AT + k * PAGE)
-                .is_some_and(|t| t.user && t.writable && !t.executable && t.uncached)
+                .is_some_and(|t| t.user && t.writable && !t.executable)
+                && space.pat_entry(AT + k * PAGE) == Some(1)
         })
     })
 }
@@ -456,7 +458,7 @@ fn first(
     let held = lent && still && script && mapped && all_of_it && uncharged;
     let _ = writeln!(
         com1,
-        "origin-kernel: display: lent as {pages} pages, read and write; display_info told its holder {} by {} pixels, {} bytes a line, {} first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: {script}; its mapping is uncached and no page of it can be executed: {mapped}; what it wrote is in each of those words, after a line the kernel printed meanwhile: {all_of_it}; it was charged no memory: {uncharged}{}",
+        "origin-kernel: display: lent as {pages} pages, read and write; display_info told its holder {} by {} pixels, {} bytes a line, {} first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: {script}; its mapping is write-combining and no page of it can be executed: {mapped}; what it wrote is in each of those words, after a line the kernel printed meanwhile: {all_of_it}; it was charged no memory: {uncharged}{}",
         memory.width(),
         memory.height(),
         memory.stride(),
@@ -794,7 +796,21 @@ pub(crate) fn prove_display(
         "origin-kernel: display: every process and object of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         verdict(back)
     );
-    let ok = ok && back;
+    // The PAT rule (ADR-0021 Amendment 1): the mapping's PAT entry is write-combining on every
+    // processor the holder can run on, and every processor's PAT is the boot processor's. Each AP
+    // marks itself in `ap_entry`; the boot processor's mark is the one PCIe's `check_pat` made,
+    // which runs before this proof in every boot (review finding R274-8).
+    let pat_ready = crate::cpu::pat_ready(cpus);
+    let pat = pat_ready == cpus.len();
+    // What the PAT's writes cost (ledger row CL65): they judge nothing.
+    let boot_ticks = crate::cpu::pat_write_ticks();
+    let _ = writeln!(
+        com1,
+        "origin-kernel: display: PAT entry 1 is write-combining, entries 0 and 3 write-back and uncached, and the PAT the boot processor wrote, on every processor: {pat} ({pat_ready} of {}); its write with the flushes took {boot_ticks} TSC ticks on the boot processor{}",
+        cpus.len(),
+        verdict(pat)
+    );
+    let ok = ok && back && pat;
     if !ok {
         display::withhold();
     }

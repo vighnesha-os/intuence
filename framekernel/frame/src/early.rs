@@ -591,8 +591,66 @@ impl Early {
     /// Maps the firmware's framebuffer into `kernel` at the address the loader used, so the
     /// console keeps drawing through the switch (ADR-0010). Returns whether it could.
     pub fn map_framebuffer(&self, kernel: &mut KernelTables) -> bool {
-        layout::framebuffer_mapping(&self.data.info.framebuffer)
-            .is_some_and(|m| layout::map_framebuffer(&mut kernel.space, &mut kernel.tables, &m))
+        layout::framebuffer_mapping(&self.data.info.framebuffer).is_some_and(|m| {
+            layout::map_framebuffer_as(
+                &mut kernel.space,
+                &mut kernel.tables,
+                &m,
+                origin_paging::Cache::WriteCombining,
+            )
+        })
+    }
+
+    /// Says what memory type the kernel's mapping of the framebuffer has: the firmware's MTRR
+    /// type over its pages, and what that becomes with PAT entry 1 by the processor maker's table
+    /// (TASKS item 274, W5). Under a hypervisor the MTRRs are the hypervisor's: the line claims
+    /// nothing for hardware.
+    fn say_framebuffer_type(&self, com1: &mut dyn Write) {
+        use crate::memtype::{Effective, MemType, RangeType, effective};
+        let mapped = layout::framebuffer_mapping(&self.data.info.framebuffer)
+            .filter(|m| vm::is_mapped(m.virt));
+        let Some(m) = mapped else {
+            let _ = writeln!(
+                com1,
+                "origin-kernel: framebuffer memory type: the kernel's tables map no framebuffer"
+            );
+            return;
+        };
+        let pages = m.bytes / 4096;
+        let pat = MemType::from_pat((cpu::kernel_pat() >> 8) & 0xFF);
+        let pat_name = pat.map_or("of a reserved type", MemType::name);
+        let Some(mtrrs) = cpu::read_mtrrs() else {
+            let _ = writeln!(
+                com1,
+                "origin-kernel: framebuffer memory type: the processor has no MTRRs (CPUID leaf 1), so its {pages} pages are what PAT entry 1 makes them, {pat_name}"
+            );
+            return;
+        };
+        let range = mtrrs.range(m.phys, m.bytes);
+        let RangeType::One(t) = range else {
+            // A range of more than one type, or of one the manuals leave undefined: no effective
+            // type is claimed. The kernel maps the framebuffer with 2 MiB pages where it can, and a
+            // large page over more than one MTRR type is undefined (SDM §14.11.9).
+            let _ = writeln!(
+                com1,
+                "origin-kernel: framebuffer memory type: the firmware's MTRRs make its {pages} pages {}; no effective type is claimed for them",
+                range.name(),
+            );
+            return;
+        };
+        let both = pat.and_then(|p| effective(mtrrs.maker, t, p));
+        // The table of the maker whose rules were applied; none for another maker's processor.
+        let table = match mtrrs.maker {
+            crate::cpuident::Maker::Amd => " (AMD APM Table 7-11)",
+            crate::cpuident::Maker::Intel => " (Intel SDM Table 14-7)",
+            crate::cpuident::Maker::Other => "",
+        };
+        let _ = writeln!(
+            com1,
+            "origin-kernel: framebuffer memory type: the firmware's MTRRs make its {pages} pages {}; with PAT entry 1 {pat_name} they are {}{table}",
+            t.name(),
+            both.map_or("of no type the vendors' tables give", Effective::name),
+        );
     }
 
     /// Loads `kernel` and proves its protections on the processor. Returns whether the kernel
@@ -612,6 +670,10 @@ impl Early {
         let info = &self.data.info;
         let segments = self.data.segments;
         cpu::disable_interrupts();
+        // SAFETY: the boot processor, CPL 0, interrupts disabled (just now), before any AP
+        // starts. The loader's tables, in use until the CR3 load below, select PAT entries 0 and
+        // 3 only; the kernel's select entry 1 for the framebuffer alone (ADR-0021 Amendment 1).
+        unsafe { cpu::program_boot_pat() };
         // SAFETY: the boot processor, CPL 0, interrupts disabled (just now); NX is supported
         // (`build_kernel_tables`, the only way to a `KernelTables`, checked it). `layout::build`
         // mapped the kernel image segments, the stack this code runs on, the boot info and
@@ -637,6 +699,7 @@ impl Early {
             stats.small_pages,
             stats.large_pages
         );
+        self.say_framebuffer_type(com1);
         // ADR-0004: nothing of the kernel is left in the lower half, and its physical pages
         // have no second mapping in the direct map.
         let identity = vm::is_mapped(info.kernel_base);

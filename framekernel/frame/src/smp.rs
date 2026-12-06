@@ -13,7 +13,7 @@
 //!    than are enabled (QEMU lists every possible one), so its list is read onto the heap.
 //! 2. The APs start from **start-up slots** (`crate::apstart`): pairs of pages below 640 KiB that the
 //!    boot set aside, a page with a copy of the trampoline and a page with its data (a 32/64-bit GDT,
-//!    CR3, two far pointers, the stack, the entry and its argument). The start-up IPI names the code
+//!    CR3, two far pointers, the kernel's PAT, the stack, the entry and its argument). The start-up IPI names the code
 //!    page, the copy has its own address in it, and its data lies beside it. The GDT descriptors
 //!    are pre-marked accessed, so loading them never writes.
 //! 3. The slots are mapped in **page tables of their own** (`vm::make_start_up_space`): the kernel half,
@@ -99,6 +99,9 @@ const ARG: u64 = 0x40;
 const TO_32: u64 = 0x48;
 /// A far pointer to its 64-bit part.
 const TO_64: u64 = 0x50;
+/// The kernel's PAT, as the boot processor wrote it (`cpu::kernel_pat`): the trampoline writes it
+/// before it turns paging on (ADR-0021 Amendment 1, the PAT rule).
+const PAT: u64 = 0x58;
 /// In the late processors' boot: the byte that holds a processor in the trampoline.
 #[cfg(origin_late_ap)]
 const HELD: u64 = 0xFF0;
@@ -163,6 +166,23 @@ global_asm!(
     "rdmsr",
     "orl $0x900, %eax",
     "wrmsr",
+    // IA32_PAT: the kernel's, before paging is on, so this processor never translates an address
+    // under another PAT (ADR-0021 Amendment 1, the PAT rule). The rule this code keeps: this write
+    // comes before CR0.PG is set for the first time since the INIT. Then no TLB flush is needed,
+    // for a reason on each vendor. On Intel, the INIT invalidated the TLBs (SDM Vol. 3A,
+    // "Initialization Overview"). On AMD, an INIT leaves them as they were and clears CR4 (APM
+    // Vol. 2 r3.46, §14.1.3, Table 14-1), and three instructions on the way into paging invalidate
+    // them (APM §5.5.2 and §5.5.3, "Implicit Invalidations"): the CR4 write above sets CR4.PAE, a
+    // change, so the whole TLB, global entries included; the CR3 load above, the entries that are
+    // not global; and setting CR0.PG below, the whole TLB again. Paging is off until that last one,
+    // so no entry made under the firmware's PAT is used, and none survives it. Moving this write
+    // after the CR0 write below, or keeping paging on across it, would break both reasons. WBINVD
+    // then drops any line cached under the old PAT (APM Table 7-12, note b).
+    "movl $0x277, %ecx",
+    "movl 0x1058(%ebx), %eax",
+    "movl 0x105C(%ebx), %edx",
+    "wrmsr",
+    "wbinvd",
     // CR0: clear CD and NW (a reset sets them, and INIT leaves them as they were), set PG and WP.
     "movl %cr0, %eax",
     "andl $0x9FFFFFFF, %eax",
@@ -273,13 +293,16 @@ struct ApStart {
     main: fn(Pinned<'static>, &X2Apic) -> !,
     /// What the AP found it lacks, set before it refuses (`Refusal` has room only for its
     /// x2APIC), so the boot processor can name it: 0, [`LACKS_SMEP_SMAP`],
-    /// [`LACKS_BASELINE`] or [`LACKS_FPU_ROOM`].
+    /// [`LACKS_BASELINE`], [`LACKS_FPU_ROOM`] or [`LACKS_PAT`].
     lacks: AtomicU64,
     /// Its FPU format, XCR0 and enabled size (ADR-0020 S6), written before its answer or its
     /// refusal and read by the boot processor after, so it can name an AP whose format
     /// differs or does not fit.
     fpu_xcr0: AtomicU64,
     fpu_size: AtomicU64,
+    /// Its PAT as it read it after its trampoline wrote the kernel's, written before its refusal
+    /// and read by the boot processor after, so it can name an AP refused for it ([`LACKS_PAT`]).
+    pat: AtomicU64,
 }
 
 /// An AP's [`ApStart::lacks`]: no SMEP or no SMAP, which ADR-0003 requires on every CPU.
@@ -290,6 +313,11 @@ const LACKS_BASELINE: u64 = 2;
 /// An AP's [`ApStart::lacks`]: its enabled XSAVE state is larger than every thread's FPU area,
 /// the boot processor's (ADR-0020 S6; TASKS item 94).
 const LACKS_FPU_ROOM: u64 = 3;
+/// An AP's [`ApStart::lacks`]: its PAT, after its trampoline wrote the kernel's, is not the
+/// kernel's, so its entry 1 would differ from every other processor's (ADR-0021 Amendment 1, the
+/// PAT rule; AMD APM Vol. 2 r3.46, §7.8.6). A platform that drops the write, such as a hypervisor,
+/// is the case it is for (review finding R274-R2-6).
+const LACKS_PAT: u64 = 4;
 
 /// The processors online, by CPU index, the boot processor first.
 ///
@@ -304,6 +332,9 @@ pub struct Online {
     /// Every processor the MADT marks enabled is online: none can still be running
     /// firmware code.
     complete: bool,
+    /// The APs refused because their PAT was not the kernel's after their trampoline wrote it
+    /// ([`LACKS_PAT`]). Each is named on the serial port with the PAT it read.
+    pat_refused: usize,
 }
 
 impl Online {
@@ -312,7 +343,18 @@ impl Online {
             cpus: alloc::vec![CpuIndex::BOOT],
             count: 1,
             complete: false,
+            pat_refused: 0,
         }
+    }
+
+    /// How many APs were refused because their PAT was not the kernel's (ADR-0021 Amendment 1,
+    /// the PAT rule). Settled before [`start`] returns: an AP given up on before it refused never
+    /// comes online and is not counted. Any at all fails the PCIe proof, which checks the PAT on
+    /// every processor, so the failed proof names the PAT and the boot never passes as a smaller
+    /// machine (review finding R274-R2-6; owner item 479). Only this refusal is counted: the
+    /// others are as they were.
+    pub const fn refused_for_pat(&self) -> usize {
+        self.pat_refused
     }
 
     fn add(&mut self, index: CpuIndex) {
@@ -551,6 +593,19 @@ pub fn start(
                 let _ = writeln!(
                     com1,
                     "origin-kernel: CPU {index} (APIC ID {apic_id}) online after {micros} us: own GDT, TSS and IDT, x2APIC",
+                );
+            }
+            Err(NotStarted::PatNotKernels(pat)) => {
+                online.pat_refused += 1;
+                // Names the kernel's word when it is the word that lacks a type, so an AP that
+                // read what it was given does not look refused for nothing (C274-2).
+                let refusal = crate::memtype::PatRefusal {
+                    read: pat,
+                    kernels: cpu::kernel_pat(),
+                };
+                let _ = writeln!(
+                    com1,
+                    "origin-kernel: CPU {index} (APIC ID {apic_id}): {refusal}; sent INIT: AP start-up failed",
                 );
             }
             Err(NotStarted::NoFpuRoom(needs)) => {
@@ -817,6 +872,9 @@ enum NotStarted {
     /// It refused because its enabled XSAVE state, this many bytes, is larger than every
     /// thread's FPU area, and was sent INIT (ADR-0020 S6; TASKS item 94).
     NoFpuRoom(u32),
+    /// It refused because its PAT, this value after its trampoline wrote the kernel's, is not the
+    /// kernel's, and was sent INIT (ADR-0021 Amendment 1, the PAT rule; review finding R274-R2-6).
+    PatNotKernels(u64),
 }
 
 /// RSDP → XSDT → MADT → the processors it lists → their CPU indexes, the boot processor
@@ -969,6 +1027,12 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
     }
     let to_32 = offset(&raw const origin_ap_trampoline_32);
     let to_64 = offset(&raw const origin_ap_trampoline_64);
+    // Written before any AP starts (`early`); an AP would otherwise write a PAT of zeros, every entry
+    // uncached.
+    let pat = cpu::kernel_pat();
+    if pat == 0 {
+        return Err("the boot processor has not written the kernel's PAT");
+    }
     for &code in pages {
         for page in [code, code + PAGE] {
             let p = ptr::with_exposed_provenance_mut::<u8>(crate::phys::to_virt(page) as usize);
@@ -1017,6 +1081,7 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
                 (CR3, space.root),
                 (TO_32, far(to_32, 0x08)),
                 (TO_64, far(to_64, 0x18)),
+                (PAT, pat),
             ]);
         for (offset, value) in words {
             // SAFETY: as above.
@@ -1146,6 +1211,7 @@ fn start_one(
         lacks: AtomicU64::new(0),
         fpu_xcr0: AtomicU64::new(0),
         fpu_size: AtomicU64::new(0),
+        pat: AtomicU64::new(0),
     })
     .ok_or(NotStarted::Memory("no memory for its start-up record"))?;
     // Its random-number generator's stack and seed area (ADR-0016): made here, by the
@@ -1216,6 +1282,10 @@ fn start_one(
             LACKS_SMEP_SMAP => "no SMEP or no SMAP; sent INIT",
             LACKS_BASELINE => "below the x86-64-v3 baseline; sent INIT",
             LACKS_FPU_ROOM => return Err(NotStarted::NoFpuRoom(format.enabled_size)),
+            // Acquire on `lacks`: its PAT was stored before.
+            LACKS_PAT => {
+                return Err(NotStarted::PatNotKernels(start.pat.load(Ordering::Relaxed)));
+            }
             _ => "no x2APIC; sent INIT",
         },
         Outcome::Refused(Refusal::NotMine) | Outcome::Answered(_) => {
@@ -1486,7 +1556,12 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     let (smep, smap) = unsafe { cpu::enable_smep_smap(me) };
     // SAFETY: CPL 0; the kernel's tables mark only the kernel half global.
     let _ = unsafe { crate::tlb::enable_global_pages(me) };
-    cpu::check_pat(me);
+    // Its PAT, as its trampoline wrote it. One that is not the kernel's stops this AP below,
+    // before it is online: no processor draws with entry 1 other than write-combining.
+    let pat = cpu::check_pat(me);
+    let pat_ok = cpu::pat_holds_the_kernel_types(pat) && pat == cpu::kernel_pat();
+    // Read by the boot processor after a refusal, published by `lacks`' release below.
+    start.pat.store(pat, Ordering::Relaxed);
     let cpuid = cpu::gather_cpuid();
     // SAFETY: CPL 0, this AP, once, before any SIMD runs on it.
     let format = unsafe { cpu::enable_simd(&cpuid) };
@@ -1506,6 +1581,7 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
         Some(ApLacks::SmepSmap) => LACKS_SMEP_SMAP,
         Some(ApLacks::Baseline) => LACKS_BASELINE,
         Some(ApLacks::FpuRoom) => LACKS_FPU_ROOM,
+        None if !pat_ok => LACKS_PAT,
         None => 0,
     };
     if lacks != 0 {

@@ -34,6 +34,7 @@
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 
 use origin_frame::cpu::{self, CpuIndex};
+use origin_frame::display::{Drawing, FramebufferMemory};
 use origin_frame::once::SetOnce;
 use origin_frame::random::StackValue;
 use origin_frame::speculation;
@@ -43,7 +44,7 @@ use crate::alpha_page::{
     self, COLUMNS, Controls, Disk, Filter, Found, Host, Known, Others, Page, ROWS, Stopped,
 };
 use crate::bootproof::Tally;
-use crate::console::{self, Console, FramebufferMemory, LENDING};
+use crate::console::{self, Console, Held, LENDING};
 use crate::fbconsole::{PixelSink, Screen};
 use crate::virtionet::Network;
 use crate::{acpi, firmware};
@@ -86,18 +87,18 @@ static FILTER: SetOnce<Filter> = SetOnce::new();
 const SECTION: u32 = 256;
 
 /// What the console draws on.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Surface {
-    /// The screen itself.
-    Screen(FramebufferMemory),
+#[derive(Debug)]
+pub(crate) enum Surface<'d, 'a> {
+    /// The screen itself, through a drawing that is fenced when it ends.
+    Screen(&'d mut Drawing<'a>),
     /// [`LOG`].
     Log,
 }
 
-impl PixelSink for Surface {
+impl PixelSink for Surface<'_, '_> {
     fn write32(&mut self, offset: usize, value: u32) {
         match self {
-            Self::Screen(memory) => memory.write32(offset, value),
+            Self::Screen(drawing) => drawing.write32(offset, value),
             Self::Log => {
                 if let Some(word) = LOG.get(offset / 4) {
                     word.store(value, Ordering::Relaxed);
@@ -121,12 +122,17 @@ pub(crate) fn begin(screen: Screen, memory: FramebufferMemory) {
     }
 }
 
-/// What the console draws on now, in place of the screen.
-pub(crate) fn drawn_on((screen, memory): (Screen, FramebufferMemory)) -> (Screen, Surface) {
+/// Runs `draw` on what the console draws on now, in place of the screen: the screen through a
+/// drawing that borrows `held` and is fenced when `draw` returns, or the log.
+pub(crate) fn drawn_on<H: ?Sized, R>(
+    (screen, memory): (Screen, FramebufferMemory),
+    held: &mut H,
+    draw: impl FnOnce(&Screen, &mut Surface<'_, '_>) -> R,
+) -> R {
     if SHOWS.load(Ordering::Acquire) == PAGES {
-        (screen.packed(), Surface::Log)
+        draw(&screen.packed(), &mut Surface::Log)
     } else {
-        (screen, Surface::Screen(memory))
+        memory.drawing_while(held, |drawing| draw(&screen, &mut Surface::Screen(drawing)))
     }
 }
 
@@ -229,7 +235,7 @@ fn ours() -> bool {
 /// Draws what `page` has and the screen does not. The boot flow takes the interrupts that wait between two
 /// sections, as between two sections of a line of the console's.
 fn draw(page: &Page) {
-    let Some(&(screen, mut memory)) = PAGE.get() else {
+    let Some(&(screen, memory)) = PAGE.get() else {
         return;
     };
     let console = Console::boot_flow();
@@ -241,29 +247,33 @@ fn draw(page: &Page) {
         return;
     }
     let loans = crate::display::loans() + 1;
-    if WHOLE_AT.load(Ordering::Relaxed) != loans {
-        if !screen.blank(&mut memory, SECTION, &mut go_on) {
-            return;
+    // The fence rule (ADR-0021 Amendment 1): what was drawn is fenced when the closure returns, on
+    // every way out of it, before the boot flow lets anything else draw.
+    memory.drawing_while(&mut Held, |drawing| {
+        if WHOLE_AT.load(Ordering::Relaxed) != loans {
+            if !screen.blank(drawing, SECTION, &mut go_on) {
+                return;
+            }
+            for cell in &CELLS {
+                cell.store(b' ', Ordering::Relaxed);
+            }
+            WHOLE_AT.store(loans, Ordering::Relaxed);
         }
-        for cell in &CELLS {
-            cell.store(b' ', Ordering::Relaxed);
+        let cells = (0..).zip(page.cells()).flat_map(|(row, cells)| {
+            (0..)
+                .zip(cells)
+                .map(move |(column, &byte)| (column, row, byte))
+        });
+        for (shown, (column, row, byte)) in CELLS.iter().zip(cells) {
+            if shown.load(Ordering::Relaxed) == byte {
+                continue;
+            }
+            if !screen.put(drawing, (column, row), byte, SECTION, &mut go_on) {
+                return;
+            }
+            shown.store(byte, Ordering::Relaxed);
         }
-        WHOLE_AT.store(loans, Ordering::Relaxed);
-    }
-    let cells = (0..).zip(page.cells()).flat_map(|(row, cells)| {
-        (0..)
-            .zip(cells)
-            .map(move |(column, &byte)| (column, row, byte))
     });
-    for (shown, (column, row, byte)) in CELLS.iter().zip(cells) {
-        if shown.load(Ordering::Relaxed) == byte {
-            continue;
-        }
-        if !screen.put(&mut memory, (column, row), byte, SECTION, &mut go_on) {
-            return;
-        }
-        shown.store(byte, Ordering::Relaxed);
-    }
 }
 
 /// Copies the log to the screen in place of the page, once in a boot, and has every later line drawn there.
@@ -278,10 +288,13 @@ pub(crate) fn reveal() {
     {
         return;
     }
-    if let Some(&(screen, mut memory)) = PAGE.get() {
-        screen.copy(&mut memory, |pixel| {
-            LOG.get(pixel)
-                .map_or(0, |word| word.load(Ordering::Relaxed))
+    if let Some(&(screen, memory)) = PAGE.get() {
+        // The copy is fenced when the closure returns (ADR-0021 Amendment 1, the fence rule).
+        memory.drawing_while(&mut Held, |drawing| {
+            screen.copy(drawing, |pixel| {
+                LOG.get(pixel)
+                    .map_or(0, |word| word.load(Ordering::Relaxed))
+            });
         });
     }
 }
