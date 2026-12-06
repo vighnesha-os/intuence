@@ -2237,7 +2237,7 @@ The coordinating session put items 431 to 435, with a recommendation each, and y
 | # | Question | Answer |
 |---|---|---|
 | 431, answered | Is the product's chosen name the one you picked on 2026-12-01, subject to a trademark lawyer's check, with ORIGINS dropped because of vivo's registered ORIGINOS marks? The name itself stays out of this repository (item 436). | **Accept** |
-| 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer"). *The repository's address moves earlier than the files, since item 470 (2026-12-04)* |
+| 432, answered | Does the rename run once, after the lawyer's answer and your word, and not now? It would use TASKS item 215's tool, re-pointed so that both "Origin" and "ORIGINS" are old names, with item 424's exceptions carried over: history, quotations, and other bodies' names such as the Developer Certificate of Origin. Its CLAUDE.md revision and its contract each come to you first. | **Accept** ("After the lawyer"). *The repository's address moves earlier than the files, since item 470 (2026-12-04). On 2026-12-05 you reviewed and confirmed an application to register ARNAVA (item 475); the attorney's answer on the name has not come yet* |
 | 433, answered | Is pull request 99, the ORIGINS run, closed unmerged, with its branch kept and its tool reused? | **Accept** |
 | 434, answered | Is `main` no longer frozen for the rename, so that batch 13 lands now, its pieces without the rename's run? | **Accept** |
 | 435, answered | Is the chosen name written in full with "OS", and alone, in title case, with capitals only where a field or path already uses them? Identifiers would be in lower case with a hyphen or an underscore, and format bytes decided in the rename's contract. | **Accept**. *Items 461 and 462 (2026-12-03) decide the formats' names, extensions and magics; the other bytes that carry the name stay with the contract* |
@@ -2770,7 +2770,7 @@ You asked the Founder session: "change repository name to arnava like it will ef
 
 | # | Question | Answer |
 |---|---|---|
-| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"** |
+| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"**. *On 2026-12-05 you gave the go, "Yes, then", for once batch 18's second part has merged. The attorney's answer on the name has not come yet, and whether the rename waits for it is put to you (item 475)* |
 
 - **The address** becomes `vighnesha-os/arnava`, and not `vighnesha-os/os`. `os` says nothing about the project and is almost impossible to search for. Its one advantage, that it would survive a "no" on the name, was told to you.
 - **When:** once the attorney says that ARNAVA is fine, and before the developer alpha is announced. If the attorney says no, the name is looked at again and nothing is renamed.
@@ -2850,3 +2850,43 @@ You started the next file on your Mac on 2026-12-04, with item 472's five change
 - **Performance cost** (ADR-0018 V3): none by construction. No code of the system changes.
 - **Checked against:** `CLAUDE.md` 7.10 §1 (truthful claims) and §51; items 440, 456 and 472. The check was made by the Founder session and the coordinating session. No person has reviewed it.
 - **Where it is written:** this sheet; TASKS item 253, the seventh part; `docs/design/ALPHA_SCREENS.md`; and the list of items without rows in `docs/requirements/README.md`.
+
+### AMD's IOMMU specification and its agreement (item 474): your answer, 2026-12-05
+
+The Chief Researcher found that AMD's IOMMU specification, 48882 Rev 3.11, begins with an agreement between AMD and whoever receives the file, and summarised its terms in plain words. The Founder session read the agreement's two pages itself, found that the summary matched, recommended keeping the document with stricter rules, and asked you.
+
+| # | Question | Answer |
+|---|---|---|
+| 474, answered | Keep using AMD's IOMMU specification under its terms? | **"Yes, keep using it"** |
+
+- **The rules every session follows:**
+    1. The specification is read to plan and design Arnava's support for AMD's IOMMU, and for nothing else.
+    2. Nothing of it is copied into the repository, and nothing of it is quoted, however short. Its facts are written in the project's own words and structure. This is stricter than the project's usual limit on quotations.
+    3. The file stays in the owner's folder of specifications, which the repository ignores, and it is never given to anyone.
+    4. No feedback is sent to AMD.
+- **What the agreement covers,** as two AI sessions read it, which is not legal advice: reading for design is allowed; copying the document, sharing it and removing its notices are not; publishing code written from it under the project's licence is not addressed.
+- **Two questions you may put to the attorney:** publishing code written from the specification under MIT OR Apache-2.0, and the agreement's clause on export. Whether to ask them, and any cost, are yours.
+- **Done at once:** three passages in the repository that quoted the specification were put in the project's own words (pull request 270, merged on 2026-12-05). The event names in `amdvi.rs` come next, as a task of their own (TASKS item 273). The report you signed on the IOMMU comparison is not changed.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of reading.
+- **Checked against:** `CLAUDE.md` 7.10 §3, §4, §16, §17 and §79; items 91 to 97 and 440. The check was made by the coordinating session, which read the question and your answer in the Founder session's record. No person other than you has reviewed it.
+- **Where it is written:** this sheet; the entry on the IVRS and AMD-Vi encodings in `docs/engineering/SOURCE_PROVENANCE.md`; and the list of items without rows in `docs/requirements/README.md`.
+
+### An application to register the name ARNAVA (item 475): your words, 2026-12-05
+
+You told the Founder session in person: "Arnava, Trademark is reviewed and asked for confirmation, I confirmed to attorney." A few minutes later you told the CEO session: "I was told, Arnava trademark availability will be checked and will be informed now I was asked to review and confirm Arnava trademark registration and made the payment also 4,700 INR" Then, to the CEO session again: "It was class 42, not class 9" About an hour later you told the Founder session: "attorney checking under class 9 also"
+
+| # | Question | Answer |
+|---|---|---|
+| 475, answered | Where does the name ARNAVA stand? | **You reviewed and confirmed an application to register it in class 42, and paid ₹4,700.** The attorney is checking whether the name is available in class 9 as well as class 42. The report has not come yet |
+
+- **What your words show:** you reviewed and confirmed an application to register the mark ARNAVA in class 42, and paid ₹4,700 in person. You were told that its availability will be checked and that you will be told the result. The application's list of services, as you pasted it to the Founder session the same day, names research and scientific services only. These are: advice on scientific and technological research; computer and software research, including research and development of software; research in physics, astronomy, chemistry, energy and building; laboratory analysis and scientific reports; and scientific and technological design. It does not name an operating system, the design of software, programming, or software as a service. Whether the list covers Arnava's own software is for the attorney to say. Class 9, which covers software as goods, is not in the application. Your last message shows that the attorney's check of availability covers class 9 as well.
+- **What they do not show:** that the attorney has reported on the name's availability in either class, that the application has been filed, or any application in class 9. There is no application number yet. The records do not call the mark cleared, filed or registered.
+- **A reading corrected before this entry merged:** the Founder session first took your first message for the attorney's review of the name. Your second message showed otherwise, and the Founder session corrected it the same day.
+- **Money:** ₹4,700 for an application to register ARNAVA in class 42, paid by you in person on 2026-12-05. The applicant is not named here.
+- **What it changes,** as the Founder session set it on the same day (item 440):
+    1. **The repository's address (item 470, TASKS item 263):** you gave the go: to "Rename the repository to vighnesha-os/arnava once batch 18's second part has merged?" you answered "Yes, then". The Founder session has since asked you whether the rename waits for the attorney's result on availability, or goes ahead after that merge. TASKS item 263 is held until you answer.
+    2. **The files and identifiers (item 432):** unchanged. They wait for the attorney's answer and your word, and run no earlier than the usage week that begins on 2026-12-09 at 16:00 UTC, after the alpha's next file and its QA. Origin and ORIGINS are both old names, with item 424's exceptions and item 435's spellings. The contract and the text of `CLAUDE.md` 7.11 go to the Founder session, which checks them and then puts both to you with its recommendation, as item 432 has it. Nothing runs before you accept them, and TASKS item 215's tool is pointed at the new name only after that.
+    3. **The alpha's next file no longer waits for the rename.** If the repository has not moved when the file is ready, the file is made anyway: its addresses are GitHub's, which forward after a rename. Item 470 still puts the rename before the alpha is announced.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 435, 440, 449 and 470. The check was made by the coordinating session, which read your four messages and the list of services you pasted in the Founder session's and the CEO session's records, and your answer to the rename's question in the Founder session's record. No person other than you has reviewed it.
+- **Where it is written:** this sheet, with dated notes in item 432's and item 470's rows; TASKS items 215 and 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.

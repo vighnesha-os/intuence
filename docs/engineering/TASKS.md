@@ -1123,6 +1123,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **First:** a contract. It lists every kind of occurrence with its count, the script's rules and allowlist, and the order of the pull requests.
     - **2026-12-01, owner items 431 to 434:** the name changes again after a trademark search. The run for ORIGINS was pull request 99, which passed its gates on the Mac and was closed unmerged (433). The rename runs once, after a trademark lawyer's check and the owner's word (432), with this item's tool re-pointed. Batch 13 lands before it, without the run (434). The tool's commits are kept on `claude/b13-lane-c-t215`.
     - **2026-12-04, item 470:** the repository's address is renamed before this run and apart from it (item 263).
+    - **2026-12-05, item 475:** the owner reviewed and confirmed an application to register ARNAVA; the attorney's answer on the name has not come yet. This run still waits for that answer and the owner's word (item 432), after the alpha's next file and its QA, and no earlier than the usage week that begins on 2026-12-09 at 16:00 UTC. Its contract and the text of `CLAUDE.md` 7.11 go to the Founder session, which checks them and then puts both to the owner with its recommendation, as item 432 has it. Nothing runs before the owner accepts them, and the tool is pointed at the new name only after that.
     - **2026-12-03, items 461 and 462:** the formats get Arnava's own names and extensions, in the same run. The contract adds:
       - **the names:** item 461's table, with ANBF for ONBF, and the public lists read again on the day;
       - **every signed or hashed string that carries the old letters,** by its place in the specification. The header's magic is inside the content digest (ONBF §4.5). Besides the three magics of item 462, there are the Merkle root's label `ONBF-MERKLE-1` (§4.6) and the signature's context string `origin/onbf/1/<role>` (§7.1), so every root, digest and signature changes;
@@ -1359,6 +1360,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **When it merges:** with the owner's word to publish the alpha, and not before. Nobody should meet a form for something that they cannot download.
 
 263. **The repository becomes `vighnesha-os/arnava` (owner item 470). Numbered by the coordinating session on 2026-12-04; waits for the attorney's answer and the owner's go on the day.**
+    - **2026-12-05, item 475:** the owner gave the go: to "Rename the repository to vighnesha-os/arnava once batch 18's second part has merged?" the owner answered "Yes, then". The attorney's answer on the name has not come yet: the owner reviewed and confirmed an application to register ARNAVA. The Founder session has asked the owner whether the rename waits for the attorney's result on availability, and this task is held until the owner answers. The alpha's next file no longer waits for it.
     - **Before:** no batch is in the middle of a merge, no run of CI that is needed is running, and each pull request that is open is noted. GitHub keeps issues, pull requests, stars and settings.
     - **The rename on GitHub** is an account setting. It needs the owner's go on that day, after the attorney's answer.
     - **At once after it, one pull request for the live addresses.** On `main` at `442bf578` they are in ten files: the four under `.github/ISSUE_TEMPLATE/`, `.github/workflows/public-index.yml`, `README.md`, `SECURITY.md`, and in `developer-tools/public-index/` `README.md`, `build.py` and `files.json`. Search again on the day, because the alpha's package and the testers' page may add more. The site is not published until `public-index.yml`'s test of the repository's name changes. The pull request changes a workflow, so it goes to the Founder session.
@@ -1416,7 +1418,7 @@ Every design decision was finalised on 2026-11-07, under the owner's instruction
 | # | Decision | Blocks |
 |---|---|---|
 | — | The owner cannot buy machines for now. The steps that need the owner (sign-ups and small rentals) are in `docs/research/2026-11-09-testing-without-buying-hardware.md`; ADR-0009's choices (#2, then #5 once its serial option is confirmed, H5) stand for when that changes | The first physical boot (§74) |
-| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange | The first public release (§76); the rename (item 432); the repository's new address (item 470) |
+| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange. **2026-12-05 (item 475):** the owner reviewed and confirmed an application to register ARNAVA in class 42 and paid for it; the attorney's report on the name's availability has not come yet. The owner gave the go for the repository's rename for once batch 18's second part has merged, and is asked whether it waits for that report | The first public release (§76); the rename (item 432); the repository's new address (item 470, TASKS item 263) |
 | 78 | An organisation that can hold an EV certificate and pass Microsoft's annual audit | The Microsoft-signed first stage (ADR-0002 Amendment 1) |
 | 106 | Read revision 7.4's wording, and say whether the records pull request may merge | CLAUDE.md 7.4, ADR-0014, ADR-0015 and items 71–123 reaching `main` |
 | 122 | Confirm ADR-0009's text, which was delegated and not reviewed, and ADR-0007's two additions marked "for the owner's review" | Their acceptance being the owner's own (§18) |
@@ -14083,3 +14085,82 @@ Built by lane A on `claude/b19-lane-a-t274` on 2026-12-05 and 2026-12-06, from `
 - A framebuffer over more than one MTRR type with 2 MiB pages is undefined (SDM §14.11.9); the kernel reports it as mixed and decides nothing more (Amendment 1). TASKS item 279 tracks it, until the first machine in scope.
 - The `virt` figures are owed, from the CI run at batch 19's head (owner item 479).
 - The R&D Lead's report, `docs/research/2026-12-05-rnd-wc-framebuffer.md`, is not on this branch.
+
+### 278. Wait timing on a slow host ends "not measured", never a pass (ADR-0013; owner items 477 and 478; CLAUDE.md §68, §72)
+
+Built by the keeper (the landing session) on `claude/b19-keeper-t278` on 2026-12-06, cut from `land/batch-19` at `357531cb`, `main` after pull request 271. It is batch 19's first piece, and no tester receives the alpha's next file before it lands. The contract is `t278-contract.md` in the coordination notes: the Founder session approved it under item 440 as owner item 478, with the keeper as owner and with amendments A to C. Owner item 477, the waiver for pull request 271, is in the coordinating session's records. It builds on TASKS item 266 and loosens no bound. No reviewer independent of the author has read it. **No person has reviewed it.**
+
+**What went wrong.** GitHub's arm64 macOS host of `package.yml` failed "wait timing" in 3 of its last 4 runs before this piece, all with the same image (20261111.635) and the same QEMU. Plain `main` fails there the same way. Windows and both Linux hosts passed at the same heads.
+- **`main` at `136db4c2`, run 47474111909, macOS job.** Attempt 1 (2026-12-05, 03:35Z) failed with `ticks lost 9 and 1, run 8 of 8 (after a stalled run): wait timing failed`; the 50 ms wait took 143 ms. Attempt 3 (2026-12-06, 00:11Z, which the Founder session asked for) failed with `ticks lost 8 and 2, run 8 of 8`; the wait took 137 ms. Both printed all four APIC-timer runs late under a hypervisor.
+- **Attempt 2 (2026-12-05, 03:49Z) passed, and hid attempt 1's failure:** the run has looked green since. That is why a rerun's green is never taken as evidence (amendment C).
+- **`45dd43ff`, package run 47585288533.** The macOS job failed. The boot ran on one processor; in all 8 runs the 50 ms wait was late and its processor lost ticks, the last at 128 ms with 7 lost. The same boot printed all four APIC-timer runs late under a hypervisor, and a scheduler window "stalled, run again".
+- **`50aa44c5`, package run 47539180081,** and **`9a1034d9`** (the R&D session's `main` with WC), **package run 47499127360.**
+- **`main` at `357531cb`, package run 47594895730** (2026-12-06, 01:51Z), after pull request 271's merge. The macOS job failed in the same form: four APIC-timer runs late under a hypervisor, then `ticks lost 7 and 2, run 8 of 8`. The other hosts passed, and Linux and Ubuntu gave the same hash.
+
+In each failed boot every run was judged `Repeat`: late, with its processor short of the ticks that make it so (`runqueue::judge_timed_waits`). When the budget of 8 ran out, the eighth `Repeat` was reported as failed. Such a run measures the host, not the kernel.
+
+**What it does.** When every run up to the budget is `Repeat`, the check ends "not measured", which is neither a pass nor a failure, only if both of these hold. Otherwise it fails, as before:
+- the processor's own bit says that a hypervisor runs it (CPUID leaf 1, ECX bit 31), the same gate as TASKS item 266's; and
+- the same boot showed earlier, by a measure that is not the waits' own, that its host was slow: an APIC-timer run measured again ("disturbed", or late under a hypervisor) or one that passed late, or a preemption window "stalled, run again".
+
+`judge_timed_waits`, its bounds, the measure of a disturbance and the budget of 8 are unchanged. An early run, and a late one whose processor kept its ticks, still fail at once. Whether each wait timed out as it must is judged on every run.
+
+**How it is built.**
+- **The rule is pure and tested on the host** (`framekernel/src/runqueue.rs`). `timed_run_ends` says when the loop stops, and `timed_outcome` what it came to. `the_timed_outcome_over_every_combination` goes through {Pass, Fail, Repeat} × {the hypervisor's bit} × {a sign of a slow host}, and a `Repeat` that ended before the budget did.
+- **The sign of a slow host** is one flag in `origin-frame` (`timer::saw_slow_host` and `slow_host_seen`). The APIC timer's proof sets it where it measures a run again or passes one late, and the preemption window where it runs a stalled window again. Both come before the waits in every boot.
+- **The line ends `: wait timing not measured`** (`wait.rs`). The verdict lists the check apart, as in `degraded: 83 of 85 proofs passed; not measured: wait timing; failed: speculation controls` (`bootproof.rs`, `Tally::record_unmeasured`). It is never counted as passed, and it makes the boot degraded.
+- **Our own boots are as strict as they were.** The words `not measured` are a failure in `cargo xtask`'s list (`boot_failures`), so `boot-test`, `boot-matrix`, `boot-late-ap` and every other boot that it judges by that list fail on them, with a message of their own. `package-test` alone takes them out of its list, and only where the same log shows one of the signs above. Without one it fails.
+- **Amendment B.** `package-test` ends with `xtask: package-test: not measured: wait timing, in N of its starts, where the computer was too slow to measure it (TASKS item 278)`, and writes the same line into `$GITHUB_STEP_SUMMARY`.
+- **No hot path changed.** The switch, tick, wake-up and system-call paths are as they were. Only the proof's ending and the verdict's reporting changed. The flag is written by two boot proofs and read by one.
+
+**What a tester reads** (amendment A). These are the exact words, sent to the coordinating session for the Founder session:
+- **The first page** marks such a check `?`, where a check that passed has a dot and one that failed an X. A row under the legend says `A ? means not measured: see the result.` The legend's row stays word for word: with the `?` in it, it would run past 80 columns.
+- **The last page's result:** `RESULT: 83 of 85 checks passed. 1 FAILED, 1 not measured. Please report it.` A result too long for its row goes on in the next one.
+- **Under it, with the failures:** `NOT MEASURED: wait timing`. When no more than two checks failed or were not measured, two rows follow: `The computer had too much else to do at the time to measure this check.` and `It is not counted as passed. A start on an idle computer may measure it.`
+- **The record and the terminal.** The record has `origin-kernel: alpha: not measured: wait timing` under its result. The start files print `NOT MEASURED: wait timing`, with the same two rows, under the result.
+- **A result with a check not measured asks for a report,** and nothing calming stands beside it. The word "busy" is left out: it is one of the words that `package-test` keeps away from a result that asks for a report, and TASKS item 266's line about a late timer uses it.
+- **The testers' guide** (`docs/ALPHA_TEST_GUIDE.md`), step 3: `A question mark is a check that could not be measured, because the computer had too much else to do at the time. It is not counted as passed, and the last page asks you to report it.`
+- **The Founder session accepted these words on 2026-12-06** (amendment A, item 478), the legend's row and the guide's sentence included. It chose both, from the building session's proposals: a tester must never see a mark that the page does not explain. That change to the first page is one row of text. So `boot-matrix` and `boot-late-ap` were not run again for it, by the Founder session's word.
+
+**What was run** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0) on 2026-12-06, at the code's commit `c72a5142`:
+- The host tests of `framekernel` (729 passed, 1 ignored), `alpha-package` (62) and `xtask` (847 passed, 2 ignored), none failed.
+- The 28 quick gates passed.
+
+At the records' commit `50a580be`, 02:27 to 03:40 UTC, one turn inside `cargo xtask exclusive`, all passed:
+- The kernel's build, its host tests (729 passed, 1 ignored) and doc tests (3).
+- `cargo xtask check` (3712 tests passed, 34 ignored), and the host tests of `alpha-package` (62) and `origin-version` (9).
+- `cargo xtask package`, `boot-test` (19 of 19 scenarios), `boot-matrix`, `boot-late-ap` and `package-test`.
+- No boot of the four said "not measured", and none failed wait timing. In `boot-test`, `boot-matrix` and `boot-late-ap` every timed wait passed at its first run; no APIC timer run was disturbed, no window stalled, and none was late under a hypervisor. `package-test` keeps the record of its last start alone, the one on one processor, and that record shows the same. This turn shows that the new code changes nothing on a quiet host. It does not exercise the new path: the controls below do.
+
+At `a60937b4`, the coordinating session's checks of the same day, as host tests (`xtask`: 849 passed, 2 ignored; `framekernel`: 729 passed, 1 ignored; `xtask`'s Clippy clean). Every reader of the verdict and of the `RESULT` line has a test with the new list:
+- **`BOOT_VERDICT`'s reading** (`verdict_so_far` and `not_measured` in `main.rs`): `every_boot_of_ours_fails_where_the_waits_were_not_measured`.
+- **`boot-matrix`'s expectations:** `every_scenario_of_ours_holds_a_check_not_measured_as_a_failure`. Every kernel boot that `boot-matrix` and the scenario commands make, under the software processor and KVM, and the console and disk boots, hold the words among their failures, on the log and on the screen. Developer mode's boot is left out: its last marker is the kernel's first line, so it ends before any proof. Its first run, with that boot still in, failed on it, which shows the test fails on a list that lacks the words.
+- **`late_ap::check_text`:** `a_check_not_measured_fails_the_late_boot_on_its_words`. The new list is read apart, and the late boot still fails on the words.
+- **`package-test`:** `a_check_not_measured_is_told_of_and_needs_a_sign_of_a_slow_host`. It now also shows that the calibration's `disturbed … window` lines alone are no sign: such a record is refused, as the kernel's flag is not set by them either.
+- **`alpha_page::is_good` and the page:** `a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report` (`framekernel/src/alpha_page/tests.rs`).
+- **The record and the start files:** `the_verdict_names_the_checks_not_measured_apart` (`alpha.rs`), `the_checks_not_measured_are_named_with_their_rows` (`launcher.rs`) and `the_checks_not_measured_are_named_under_the_result` (`tests/start_script.rs`).
+- **The verdict itself:** `a_proof_not_measured_is_listed_apart_and_never_passed` (`bootproof.rs`).
+
+**Controls,** at `c72a5142`, 02:16 to 02:22 UTC. Each plant built, and passed the kernel target's Clippy as `cargo xtask check` runs it, with no warning but the expected one (ADR-0017 Z10). C278-1, C278-2 and C278-4 are in ADR-0013's table; C278-3 is the host test `the_budget_never_becomes_a_pass`:
+- **C278-1, real lateness:** the 50 ms wait sleeps 40 ms too long, with its ticks kept. It fails at once, in `boot-test` and in `package-test`.
+- **C278-2, a kernel that loses ticks by itself:** interrupts held off for 50 ms after the short wait, on a quiet host. It fails in both, after 8 runs. The boot showed no sign of a slow host, so the kernel itself called it failed.
+- **C278-3, the budget never becomes a pass:** 8 `Repeat` runs under each combination of the hypervisor's bit and the sign. With both, "not measured", and never passed. Without either, failed. At `a60937b4` it gained a record whose only disturbance is the calibration's `disturbed … window` lines: `package-test` refuses it, as there is no sign.
+- **C278-4, the tester's path:** C278-2, with the APIC timer's first run taken as disturbed, so the boot shows the sign. `boot-test` fails on the words. `package-test` passes, says "not measured" in its last line and its step summary, and found the words above in the start file's terminal.
+
+**Limits.**
+- **It covers the timed waits alone.** Any other timing check that fails on such a host still fails.
+- **The sign is the boot's, not the moment's.** A host slow in its first seconds and quiet later, with a kernel that loses ticks in the waits by itself, ends "not measured" rather than failed. That happens on the tester's path only, never in our gating boots, as C278-4 shows.
+- **A tester whose check was not measured learns nothing of it.** A start on an idle computer may measure it.
+- **Nothing changes without the hypervisor's bit,** and nothing has run on a machine without it. Nothing has run under KVM or on GitHub's macOS host yet either: that is the batch head's CI.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 278 |
+| Objective | A timed-wait check that its host never let be measured ends "not measured" on the tester's path, and never passes |
+| Source ownership | `framekernel/src/{runqueue,wait,bootproof,sched,alpha_page}.rs`, `alpha_page/{known,tests}.rs`; `framekernel/frame/src/timer.rs`; `developer-tools/xtask/src/{main,alpha,package,package_test}.rs`; `developer-tools/alpha-package/src/{launcher.rs,start.sh,start.cmd}` and its tests |
+| Architecture contract | ADR-0013's table, its note on TASKS item 66's timing proofs and TASKS item 266's rule; owner items 477 and 478; `t278-contract.md` |
+| Relevant specifications | CPUID leaf 1, ECX bit 31, as `cpuident.rs` already cites it. None new |
+| Security invariants | No new `unsafe`. No bound loosened. A check not measured is never counted as passed, and our gating boots fail on its words |
+| Performance constraints | None set. No path that runs after the boot's proofs changed |
+| Required tests | The host tests above, the controls, the gates |
+| Acceptance | Every clause has a control that fails without it; our boots fail on the words; the gates pass; CI at the batch head shows the macOS package job green or "not measured: wait timing" |

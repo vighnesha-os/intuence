@@ -186,6 +186,8 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 470 | none | The repository's new address, once the attorney says that the name is fine: the owner's answer. A decision of naming, as item 435's. |
 | 472 | none | What the alpha's package changes before it is published: the Founder session's answer. Texts and files of a development snapshot, and no requirement of the matrix changes. |
 | 473 | none | A start of the alpha's package that fills a Mac's screen: the Founder session's answer. An option of a start file of a development snapshot, as item 472's. |
+| 474 | none | AMD's IOMMU specification kept under its agreement, with stricter rules for reading and quoting it: the owner's answer. A rule of process, as item 458's. |
+| 475 | none | The owner's application to register the name ARNAVA in class 42, reviewed, confirmed and paid, with the attorney's report on availability still to come, and the owner's go for the repository's rename: the owner's words. A decision of naming, as item 470's. |
 
 ## Scope changes
 

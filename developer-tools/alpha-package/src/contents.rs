@@ -130,6 +130,8 @@ mod tests {
                 verdict: "result: ".into(),
                 last_line: "the end".into(),
                 late: "came late".into(),
+                unmeasured: "not measured: ".into(),
+                unmeasured_text: vec!["It was not measured.".into()],
             },
             boot: vec![file("EFI/BOOT/BOOTX64.EFI", b"loader")],
             test_disk: b"disk".into(),
