@@ -26,6 +26,12 @@ const EXPECTED: &str = "as expected here.";
 const PARTS: &str = "kernel: did not work: ";
 const VERDICT: &str = "kernel: verdict: ";
 const LATE: &str = "came late (";
+const UNMEASURED: &str = "kernel: not measured: ";
+/// The rows under the checks not measured: one with what a shell or `cmd.exe` would read otherwise.
+const UNMEASURED_ROWS: [&str; 2] = [
+    "It could not be measured.",
+    "It's 100% not passed: $(no) & <none>.",
+];
 
 /// What the program in QEMU's place does when it is told to start a machine.
 const FINISHES: &str = "printf 'a: first\\r\\nkernel: verdict: degraded: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: RESULT: 8 of 9 checks passed. 1 FAILED, as expected here.\\r\\nkernel: the end\\r\\n' >arnava-log.txt; exec sleep 60";
@@ -374,6 +380,8 @@ fn parts() -> Parts {
             verdict: VERDICT.into(),
             last_line: LAST_LINE.into(),
             late: LATE.into(),
+            unmeasured: UNMEASURED.into(),
+            unmeasured_text: UNMEASURED_ROWS.map(String::from).to_vec(),
         },
         boot: vec![file("EFI/BOOT/BOOTX64.EFI", b"loader")],
         test_disk: b"disk".into(),
@@ -1153,6 +1161,40 @@ fn a_late_timer_is_no_excuse_for_what_is_to_be_reported() {
                     " finished. Its result:\n{says}The full record is in "
                 )]);
             }
+        }
+    });
+}
+
+/// The checks that could not be measured are named after the parts that did not work, with the rows under them as they
+/// are, and a late timer is not called a busy or slow computer under them: their result asks for a report (TASKS item
+/// 278).
+#[test]
+fn the_checks_not_measured_are_named_under_the_result() {
+    in_each_shell("unmeasured", |tester| {
+        let verdict = "degraded: 82 of 84 proofs passed; not measured: wait timing; failed: speculation controls";
+        let result = "82 of 84 checks passed. 1 FAILED, 1 not measured. Please report it.";
+        let rows: String = UNMEASURED_ROWS
+            .iter()
+            .map(|row| format!("    {row}\n"))
+            .collect();
+        for (parts, said_parts) in [
+            ("", String::new()),
+            ("disk", "  Did not work, or was not tested: disk\n".into()),
+        ] {
+            let mut record = format!(
+                "kernel: 50 came late (1 s)\\r\\n{VERDICT}{verdict}\\r\\n{RESULT}{result}\\r\\n"
+            );
+            if !parts.is_empty() {
+                record += &format!("{PARTS}{parts}\\r\\n");
+            }
+            record += &format!("{UNMEASURED}wait timing\\r\\n");
+            let finishes = format!("printf '{record}{LAST_LINE}\\r\\n' >arnava-log.txt");
+            tester.has_qemu(&finishes, "gtk");
+            let ended = tester.starts(&["--headless"]);
+            assert_eq!(ended.status, Some(0), "{}", ended.said);
+            ended.said_all(&[&format!(
+                " finished. Its result:\n  {result}\n  FAILED: speculation controls\n{said_parts}  NOT MEASURED: wait timing\n{rows}The full record is in "
+            )]);
         }
     });
 }

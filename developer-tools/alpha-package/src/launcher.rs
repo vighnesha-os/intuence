@@ -82,6 +82,10 @@ pub struct Texts {
     pub last_line: String,
     /// What the record says of a timer whose interrupts came late, which a slow or busy computer does.
     pub late: String,
+    /// How the line of the record begins that names the checks that could not be measured, if there are any.
+    pub unmeasured: String,
+    /// What is said under them, a row each.
+    pub unmeasured_text: Vec<String>,
 }
 
 /// The package's files for the person: what to read, and what to start.
@@ -114,6 +118,17 @@ fn fill(template: &str, texts: &Texts) -> String {
         "{} {}: a development snapshot, not for publication",
         texts.name, texts.version
     );
+    // The rows under the checks that could not be measured, behind the margin of a row under a check's name.
+    let unmeasured_rows: String = texts
+        .unmeasured_text
+        .iter()
+        .map(|row| format!("    {row}\n"))
+        .collect();
+    let unmeasured_say = unmeasured_rows
+        .lines()
+        .map(quoted)
+        .collect::<Vec<_>>()
+        .join(" ");
     let values = [
         ("@RULE@", "=".repeat(heading.len())),
         ("@NAME@", texts.name.clone()),
@@ -132,6 +147,10 @@ fn fill(template: &str, texts: &Texts) -> String {
         ("@VERDICT@", texts.verdict.clone()),
         ("@LAST_LINE@", texts.last_line.clone()),
         ("@LATE@", texts.late.clone()),
+        ("@UNMEASURED@", texts.unmeasured.clone()),
+        ("@UNMEASURED_SAY@", unmeasured_say),
+        ("@CMD_UNMEASURED@", batch_echo(&unmeasured_rows)),
+        ("@UNMEASURED_LENGTH@", texts.unmeasured.len().to_string()),
         ("@KVM@", processor(Processor::Kvm)),
         ("@SOFTWARE@", processor(Processor::Software)),
         (
@@ -309,6 +328,8 @@ mod tests {
             verdict: "kernel: result: ".into(),
             last_line: "kernel: the end".into(),
             late: "came late".into(),
+            unmeasured: "kernel: not measured: ".into(),
+            unmeasured_text: vec!["It was not measured.".into(), "Try it's 100% again.".into()],
         }
     }
 
@@ -554,6 +575,33 @@ goto stopped
         assert!(script.contains(
             "    case $result in\n    'All passed.' | *'as expected.')\n        ! recorded 'came late' ||\n"
         ));
+    }
+
+    /// The checks that could not be measured, in both files: named after the parts that did not work, with the rows
+    /// under them, each as it is (TASKS item 278).
+    #[test]
+    fn the_checks_not_measured_are_named_with_their_rows() {
+        let windows = text("start.cmd").replace("\r\n", "\n");
+        let order = [
+            "if defined parts echo   Did not work, or was not tested: %parts:~11%\n",
+            "/c:\"kernel: not measured: \" arnava-log.txt",
+            "if not defined unmeasured goto measured\necho   NOT MEASURED: %unmeasured:~22%\necho(    It was not measured.\necho(    Try it's 100%% again.\n:measured\n",
+            "if not defined result goto told\n",
+        ];
+        let mut rest = windows.as_str();
+        for part in order {
+            rest = rest.split_once(part).unwrap_or_else(|| panic!("{part}")).1;
+        }
+        let script = text("start.sh");
+        let order = [
+            "say \"  Did not work, or was not tested: $parts\"\n",
+            "    unmeasured=$(said_after 'kernel: not measured: ')\n    [ -z \"$unmeasured\" ] || say \"  NOT MEASURED: $unmeasured\" '    It was not measured.' '    Try it'\\''s 100% again.'\n",
+            "    case $result in\n",
+        ];
+        let mut rest = script.as_str();
+        for part in order {
+            rest = rest.split_once(part).unwrap_or_else(|| panic!("{part}")).1;
+        }
     }
 
     #[test]

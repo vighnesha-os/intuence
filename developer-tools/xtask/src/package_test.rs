@@ -28,7 +28,9 @@
 //! **It shows no window.** A person does that, and the package's own look at the screen is
 //! `boot-alpha`'s.
 
+use std::cell::RefCell;
 use std::fs::{self, File, OpenOptions};
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{ExitStatus, Stdio};
 use std::thread;
@@ -37,16 +39,19 @@ use std::time::{Duration, Instant};
 use alpha_package::contents::{LOG, LOG_BEFORE, RUN_FOLDER};
 use alpha_package::launcher::{TESTED, X2APIC_SINCE};
 use alpha_package::manifest;
-use framekernel::alpha_page::{self, Disk, Found, Others, RECORDED_PARTS};
+use framekernel::alpha_page::{
+    self, Disk, Found, Others, RECORDED_PARTS, RECORDED_UNMEASURED, UNMEASURED_TEXT,
+};
 
 use crate::package::{self, Package};
 use crate::process_tree::{self, Running};
 use crate::settings::Settings;
 use crate::{
-    Accel, BOOT_VERDICT, Completed, HALT_LINE, IOAPIC_FAILED, LATE_TIMER, RTC_BASE_MARKER, Result,
-    Scenario, alpha, check_kernel_lines, disk, first_program, is_pin_limit, package_lines,
-    read_file, serial, serial_line, stack_window_lines, swap_marker, system, target_dir, turns,
-    verdict_failed_beyond, verdict_so_far,
+    Accel, BOOT_VERDICT, Completed, HALT_LINE, IOAPIC_FAILED, LATE_TIMER, NOT_MEASURED,
+    RTC_BASE_MARKER, Result, Scenario, alpha, check_kernel_lines, disk, first_program,
+    is_pin_limit, package_lines, read_file, serial, serial_line, slow_host_shown,
+    stack_window_lines, swap_marker, system, target_dir, turns, verdict_failed_beyond,
+    verdict_so_far,
 };
 
 /// Where the package is unpacked: a name with what a careless script stumbles over.
@@ -113,6 +118,7 @@ pub(crate) fn run(settings: &Settings) -> Result {
         said: work.join("said.txt"),
         package: &package,
         settings,
+        unmeasured: RefCell::new(Vec::new()),
     };
     tester.unchanged(&[])?;
     package_lines::run(&package, &work).map_err(|e| format!("package-test: {e}"))?;
@@ -126,6 +132,8 @@ struct Tester<'a> {
     said: PathBuf,
     package: &'a Package,
     settings: &'a Settings,
+    /// The checks that could not be measured, by each start that had any (TASKS item 278).
+    unmeasured: RefCell<Vec<String>>,
 }
 
 impl Tester<'_> {
@@ -160,6 +168,21 @@ impl Tester<'_> {
             "xtask: package-test passed: the package was unpacked and started by its own start file, with QEMU {}; it finished with the kernel's result; no network port was open on this computer; its files are as they were; a second start beside the first was refused; without its test disk, its IOMMU and its second processor it asked for a report; and a changed kernel was refused twice, by the start file and by the loader",
             first.version
         );
+        // Last, and on the job's own page: a check that a start could not measure is never quietly passed
+        // (TASKS item 278, the Founder session's amendment B).
+        let unmeasured = self.unmeasured.borrow();
+        if let Some(said) = unmeasured_line(&unmeasured) {
+            step_summary(&said);
+            println!("{said}");
+        }
+        Ok(())
+    }
+
+    /// Notes the checks that the start whose record is `log` could not measure, if it had any ([`unmeasured`]).
+    fn note_unmeasured(&self, log: &str) -> Result {
+        if let Some(names) = unmeasured(log)? {
+            self.unmeasured.borrow_mut().push(names.into());
+        }
         Ok(())
     }
 
@@ -306,6 +329,7 @@ impl Tester<'_> {
         if !failed.is_empty() {
             return Err(format!("these checks failed: {}", failed.join(", ")));
         }
+        self.note_unmeasured(&log)?;
         if chosen.version == TESTED {
             let done = Completed {
                 serial: log.clone(),
@@ -432,6 +456,7 @@ impl Tester<'_> {
             if !failed.is_empty() {
                 return Err(format!("these checks failed: {}", failed.join(", ")));
             }
+            self.note_unmeasured(&log)?;
             let parts = line(&log, RECORDED_PARTS).and_then(|l| l.strip_prefix(RECORDED_PARTS));
             if parts != Some(MISSING) {
                 return Err(format!("the parts that did not work are {parts:?}"));
@@ -752,9 +777,64 @@ fn scenario(machine: &Settings, version: &str) -> Scenario {
         scenario.markers.retain(|marker| needed(marker));
     }
     // A tester's computer may be busy or slow (TASKS item 266). Where the boot tests run, no timer
-    // may come late.
-    scenario.failures.retain(|failure| *failure != LATE_TIMER);
+    // may come late. Nor may a check go unmeasured there (TASKS item 278); here it may, where the
+    // record shows a slow host by another sign as well ([`unmeasured`]).
     scenario
+        .failures
+        .retain(|failure| *failure != LATE_TIMER && *failure != NOT_MEASURED);
+    scenario
+}
+
+/// The names of the checks that could not be measured in the record `log`, if there are any (TASKS item 278). They may
+/// be only where the record shows by another sign that the host was slow ([`slow_host_shown`]), as the kernel requires.
+fn unmeasured(log: &str) -> Result<Option<&str>> {
+    let Some(said) = log.lines().find(|line| line.contains(NOT_MEASURED)) else {
+        return Ok(None);
+    };
+    if !slow_host_shown(log) {
+        return Err(format!(
+            "a check was {NOT_MEASURED}, and the record shows no other sign of a slow host: {said:?}"
+        ));
+    }
+    line(log, RECORDED_UNMEASURED)
+        .and_then(|l| l.strip_prefix(RECORDED_UNMEASURED))
+        .map(Some)
+        .ok_or_else(|| {
+            format!("the record has no line that names the checks {NOT_MEASURED}: {said:?}")
+        })
+}
+
+/// The line that says which checks the starts could not measure, `by_start` a start's names each: none if no start
+/// had one. It has [`NOT_MEASURED`]'s words, a colon and the names, as the kernel's verdict has them.
+fn unmeasured_line(by_start: &[String]) -> Option<String> {
+    let mut names: Vec<&str> = by_start
+        .iter()
+        .flat_map(|names| names.split(", "))
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    (!names.is_empty()).then(|| {
+        format!(
+            "xtask: package-test: {NOT_MEASURED}: {}, in {} of its starts, where the computer was too slow to measure it (TASKS item 278)",
+            names.join(", "),
+            by_start.len()
+        )
+    })
+}
+
+/// Adds `line` to the page that GitHub shows of the job that runs this, if there is one.
+fn step_summary(line: &str) {
+    let Ok(path) = std::env::var("GITHUB_STEP_SUMMARY") else {
+        return;
+    };
+    let added = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&path)
+        .and_then(|mut file| writeln!(file, "### package-test\n\n{line}\n"));
+    if let Err(e) = added {
+        println!("xtask: package-test: the job's summary, {path}: {e}");
+    }
 }
 
 /// What the start file took, by its own words.
@@ -827,6 +907,14 @@ fn told(log: &str) -> Result<String> {
     }
     if let Some(parts) = line(log, RECORDED_PARTS).and_then(|l| l.strip_prefix(RECORDED_PARTS)) {
         told += &format!("  Did not work, or was not tested: {parts}\n");
+    }
+    if let Some(names) =
+        line(log, RECORDED_UNMEASURED).and_then(|l| l.strip_prefix(RECORDED_UNMEASURED))
+    {
+        told += &format!("  NOT MEASURED: {names}\n");
+        for row in UNMEASURED_TEXT.lines() {
+            told += &format!("    {row}\n");
+        }
     }
     if log.contains(LATE_TIMER) && alpha_page::is_good(result) {
         told += SLOW;
@@ -976,8 +1064,11 @@ mod tests {
             for version in [TESTED, "8.2.2"] {
                 let mut start = scenario(&machine, version).failures;
                 assert!(!start.contains(&LATE_TIMER));
+                // Nor are the words of a check not measured, which `unmeasured` judges (TASKS item 278).
+                assert!(!start.contains(&NOT_MEASURED));
                 start.retain(|f| !first_program::WITH_A_PROGRAM.contains(f));
                 start.push(LATE_TIMER);
+                start.push(NOT_MEASURED);
                 start.sort_unstable();
                 boot.sort_unstable();
                 assert_eq!(start, boot);
@@ -1152,6 +1243,8 @@ mod tests {
             verdict: "v".into(),
             last_line: "l".into(),
             late: "t".into(),
+            unmeasured: "u".into(),
+            unmeasured_text: vec!["w".into()],
         };
         let files = alpha_package::launcher::write(&texts);
         let script = files.iter().find(|f| f.name == "start.sh").unwrap();
@@ -1210,6 +1303,54 @@ mod tests {
         let log = format!("{BOOT_VERDICT}84 of 84 proofs passed\n{RECORDED}{all}\n{LATE_TIMER}");
         assert_eq!(told(&log), Ok(format!("{begins}  {all}\n{SLOW}{ends}")));
         assert!(told(BOOT_VERDICT).is_err() && told(&format!("{RECORDED}x")).is_err());
+    }
+
+    /// TASKS item 278: a check not measured is named under the result with the kernel's rows, and is let through only
+    /// where the record shows a slow host by another sign; the last line and the job's page name it.
+    #[test]
+    fn a_check_not_measured_is_told_of_and_needs_a_sign_of_a_slow_host() {
+        use framekernel::alpha_page::RECORDED;
+        let result = "82 of 84 checks passed. 1 FAILED, 1 not measured. Please report it.";
+        let wait = "origin-kernel: wait queues: timed waits: ticks lost 7 and 2, boot flow away 0 per mille, run 8 of 8 (after a stalled run): wait timing not measured";
+        let log = format!(
+            "{wait}\n{BOOT_VERDICT}degraded: 82 of 84 proofs passed; not measured: wait timing; failed: speculation controls\n{RECORDED}{result}\n{RECORDED_UNMEASURED}wait timing\n"
+        );
+        let rows: String = UNMEASURED_TEXT
+            .lines()
+            .map(|row| format!("    {row}\n"))
+            .collect();
+        assert_eq!(
+            told(&log),
+            Ok(format!(
+                " started, checked itself and finished. Its result:\n  {result}\n  FAILED: speculation controls\n  NOT MEASURED: wait timing\n{rows}The full record is in "
+            ))
+        );
+        // No word in it calls the result one that needs no report.
+        assert!(calming(UNMEASURED_TEXT).is_empty());
+        // Without another sign of a slow host, it is a failure; with one, the names.
+        let refused = unmeasured(&log).unwrap_err();
+        assert!(
+            refused.contains("no other sign of a slow host"),
+            "{refused}"
+        );
+        let sign = "origin-kernel: scheduler: window of 523 ms, run 1, 0 s of 30 spent: CPU 0's 15th switch at 612 ms, longest gap 40 ms: stalled, run again";
+        for signed in [format!("{sign}\n{log}"), format!("{LATE_TIMER}\n{log}")] {
+            assert_eq!(unmeasured(&signed), Ok(Some("wait timing")));
+        }
+        // A record that says it without the line of the names is refused too.
+        let unnamed = format!("{sign}\n{wait}\n");
+        assert!(unmeasured(&unnamed).is_err());
+        assert_eq!(
+            unmeasured(&format!("{sign}\n{RECORDED}all 84 checks passed.\n")),
+            Ok(None)
+        );
+        // The last line, and the job's page, name them once each, and say how many starts had them.
+        let said = unmeasured_line(&["wait timing".into(), "wait timing".into()]).unwrap();
+        assert!(
+            said.contains("not measured: wait timing, in 2 of its starts"),
+            "{said}"
+        );
+        assert_eq!(unmeasured_line(&[]), None);
     }
 
     /// No start whose result is no good one says that nothing is wrong, on neither screen. Of everything that the start
@@ -1380,6 +1521,8 @@ mod tests {
             verdict: "v".into(),
             last_line: "l".into(),
             late: LATE_TIMER.into(),
+            unmeasured: "u".into(),
+            unmeasured_text: vec!["w".into()],
         };
         for name in ["start.sh", "start.cmd"] {
             let files = alpha_package::launcher::write(&texts);

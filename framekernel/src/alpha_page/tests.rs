@@ -78,6 +78,14 @@ fn last(tally: Tally, found: Found) -> Page {
     last_on(tally, found, Known::NOTHING)
 }
 
+/// `tally` with the timed waits not measured, as a boot records it, where they did not fail (TASKS item 278).
+fn unmeasured(mut tally: Tally) -> Tally {
+    if tally.passed(Proof::WaitTiming) {
+        tally.record_unmeasured(Proof::WaitTiming);
+    }
+    tally
+}
+
 /// A boot whose every check passed, but for `failed`.
 fn all_but(failed: &[Proof]) -> Tally {
     let mut tally = Tally::new();
@@ -453,15 +461,28 @@ fn a_part_that_did_not_work_is_to_be_reported() {
 /// page has them: those whose row does not begin with that they did. After them it names those that have no row.
 fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
     let page = text(&last_on(tally, found, known));
-    let mut shown = page
-        .lines()
-        .filter_map(|row| row.strip_prefix("  RESULT: "));
+    let rows: Vec<&str> = page.lines().collect();
+    let at = rows
+        .iter()
+        .position(|row| row.starts_with("  RESULT: "))
+        .unwrap();
+    // A result too long for one row goes on in the rows under it, behind the same margin (TASKS item 278).
+    let mut shown = rows[at].strip_prefix("  RESULT: ").unwrap().to_string();
+    for row in &rows[at + 1..] {
+        match row.strip_prefix("          ") {
+            Some(more) if !more.is_empty() && !more.starts_with(' ') => {
+                shown.push(' ');
+                shown.push_str(more);
+            }
+            _ => break,
+        }
+    }
+    assert_eq!(page.matches("  RESULT: ").count(), 1);
     let mut record = String::new();
     write_recorded(&mut record, tally, found, known).unwrap();
-    let mut lines = record.strip_suffix('\n').unwrap().split('\n');
+    let mut lines = record.strip_suffix('\n').unwrap().split('\n').peekable();
     let recorded = lines.next().unwrap().strip_prefix(RECORDED).unwrap();
-    let results = [shown.next().unwrap(), recorded].map(String::from);
-    assert_eq!(shown.next(), None);
+    let results = [shown.as_str(), recorded].map(String::from);
     let parts = ["Disk", "Network", "Picture"].map(|name| {
         let mut rows = page.lines().filter(|row| {
             row.strip_prefix("  ")
@@ -478,10 +499,23 @@ fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
         .map(|(_, name)| name.to_string());
     let parts: Vec<String> = parts.into_iter().flatten().chain(others).collect();
     let said = lines
-        .next()
+        .next_if(|line| line.starts_with(RECORDED_PARTS))
         .map(|line| line.strip_prefix(RECORDED_PARTS).unwrap());
     assert_eq!(said.unwrap_or(""), parts.join(", "), "{page}");
     assert_eq!(said.is_some(), !parts.is_empty());
+    // The checks that could not be measured, named as the last page names them (TASKS item 278).
+    let unmeasured: Vec<&str> = tally.unmeasured_ones().map(Proof::name).collect();
+    let named = lines
+        .next()
+        .map(|line| line.strip_prefix(RECORDED_UNMEASURED).unwrap());
+    assert_eq!(named.unwrap_or(""), unmeasured.join(", "), "{record}");
+    assert_eq!(named.is_some(), !unmeasured.is_empty());
+    let row = format!("  NOT MEASURED: {}", unmeasured.join(", "));
+    assert_eq!(
+        page.lines().any(|line| line == row),
+        !unmeasured.is_empty(),
+        "{page}"
+    );
     assert_eq!(lines.next(), None, "{record}");
     results
 }
@@ -909,6 +943,13 @@ fn every_page_of_every_boot_fits() {
             tallies.push(all_but(&[proof, Proof::SpeculationControls]));
             tallies.push(all_but(&[proof, Proof::IoApicRemapped]));
         }
+        // Each of them again with the timed waits not measured, where they ran (TASKS item 278).
+        let unmeasured: Vec<Tally> = tallies
+            .iter()
+            .filter(|tally| tally.ran(Proof::WaitTiming))
+            .map(|&tally| unmeasured(tally))
+            .collect();
+        tallies.extend(unmeasured);
         for tally in tallies {
             for known in every {
                 let page = last_on(tally, found, known);
@@ -951,4 +992,61 @@ fn the_name_is_written_once() {
     // Not in this module's own text: the pages take it from the one constant.
     let source = include_str!("../alpha_page.rs");
     assert!(!source.contains(PUBLIC_NAME));
+}
+
+#[test]
+fn a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report() {
+    // TASKS item 278: the package's machine under QEMU's software processor, its timed waits not measured.
+    let tally = unmeasured(all_but(&[Proof::SpeculationControls]));
+    let total = Proof::ALL.len();
+    let first = first_on(tally, SOFTWARE);
+    let marks: usize = progress(&first)
+        .iter()
+        .map(|row| row.matches(UNMEASURED_MARK).count())
+        .sum();
+    assert_eq!(marks, 1, "{}", text(&first));
+    assert!(progress(&first)[3].contains(UNMEASURED_MARK));
+    let [shown, recorded] = results(tally, WORKED, SOFTWARE);
+    assert_eq!(
+        shown,
+        format!(
+            "{} of {total} checks passed. 1 FAILED, 1 not measured. Please report it.",
+            total - 2
+        )
+    );
+    assert_eq!(shown, recorded);
+    assert!(!is_good(&shown));
+    let page = text(&last_on(tally, WORKED, SOFTWARE));
+    assert!(
+        page.contains(&format!(
+            "\n  NOT MEASURED: wait timing\n    {}\n",
+            UNMEASURED_TEXT.replace('\n', "\n    ")
+        )),
+        "{page}"
+    );
+    // Nothing is called expected while a check could not be measured.
+    assert!(!page.contains("expected"), "{page}");
+    let mut record = String::new();
+    write_recorded(&mut record, tally, WORKED, SOFTWARE).unwrap();
+    assert!(
+        record.ends_with(&format!("\n{RECORDED_UNMEASURED}wait timing\n")),
+        "{record}"
+    );
+    // A result too long for its row goes on in the next, and the record has it whole.
+    let mut long = Tally::new();
+    for &proof in Proof::ALL.iter().take(Proof::WaitTiming as usize + 3) {
+        long.record(
+            proof,
+            proof != Proof::Tlb && proof != Proof::SpeculationControls,
+        );
+    }
+    let long = unmeasured(long);
+    let [shown, recorded] = results(long, WORKED, SOFTWARE);
+    assert_eq!(shown, recorded);
+    assert!(
+        shown.ends_with(" not measured, 44 did not run. Please report it."),
+        "{shown}"
+    );
+    let page = last_on(long, WORKED, SOFTWARE);
+    assert!(!page.lost(), "{}", text(&page));
 }

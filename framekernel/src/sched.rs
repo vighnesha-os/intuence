@@ -3539,6 +3539,11 @@ pub(crate) fn prove(
         // coordinating session's ruling of 2026-11-20).
         let elapsed = rdtsc().wrapping_sub(budget_start);
         let again = window_again(verdict.0, correct, attempts, elapsed, tsc_hz);
+        // "Stalled, run again": a sign that the host was slow, which the timed-wait proof reads
+        // (TASKS item 278).
+        if again && correct && verdict.0 == WindowVerdict::Stalled {
+            timer::saw_slow_host();
+        }
         say_window(
             com1,
             &run,

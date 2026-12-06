@@ -116,6 +116,11 @@ pub(crate) fn texts() -> Texts {
         verdict: BOOT_VERDICT.into(),
         last_line: HALT_LINE.into(),
         late: LATE_TIMER.into(),
+        unmeasured: framekernel::alpha_page::RECORDED_UNMEASURED.into(),
+        unmeasured_text: framekernel::alpha_page::UNMEASURED_TEXT
+            .lines()
+            .map(String::from)
+            .collect(),
     }
 }
 
