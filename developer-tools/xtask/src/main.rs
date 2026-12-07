@@ -538,6 +538,9 @@ const FREESTANDING_LIBS: &[&str] = &[
     "origin-paging",
     // The 2D renderer of the kernel's rasterizer proof and of the UI (ADR-0021 G5; TASKS item 237).
     "origin-rendering",
+    // The US keyboard layout above the kernel (ADR-0022 I3; TASKS item 289, K1): the kernel's
+    // decoder tests type through it, and programs will link it.
+    "origin-keys",
     "origin-abi",
     "origin-syscalls",
     "origin-directory",

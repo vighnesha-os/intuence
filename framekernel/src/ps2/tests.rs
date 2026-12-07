@@ -5,10 +5,11 @@ extern crate std;
 use std::string::String;
 use std::vec::Vec;
 
-/// Every key the decoder knows, written a second time and the other way round, usage first, with the
-/// bytes of its make code: one byte, or `E0` and one, or Pause's three. A key with a second code (Print
-/// Screen under Alt, Pause under Control) has a row for each. The decoder's own tables run from codes
-/// to keys and from keys to usages, so a usage or a code changed on either side fails here.
+/// Every key the decoder knows, written a second time and the other way round, usage first, with
+/// the bytes of its make code: one byte, or `E0` and one, or Pause's three. A key with a second
+/// code (Print Screen under Alt, Pause under Control) has a row for each. The decoder's own tables
+/// run from codes to keys and from keys to usages, so a usage or a code changed on either side
+/// fails here.
 const BY_USAGE: &[(u16, &[u8])] = &[
     (0x04, &[0x1E]),
     (0x05, &[0x30]),
@@ -143,7 +144,10 @@ fn every_key_and_no_other_gives_its_usage() {
             for (i, &b) in bytes.iter().enumerate() {
                 let event = d.feed(b);
                 if i + 1 < bytes.len() {
-                    assert_eq!(event, None, "{bytes:02x?}: only the last byte gives the event");
+                    assert_eq!(
+                        event, None,
+                        "{bytes:02x?}: only the last byte gives the event"
+                    );
                 } else {
                     let e = event.unwrap_or_else(|| panic!("{bytes:02x?} gives no event"));
                     assert_eq!((e.key.usage(), e.pressed), (usage, pressed), "{bytes:02x?}");
@@ -181,11 +185,20 @@ fn pause_is_one_key_and_none_of_its_bytes_is_another() {
     let mut d = Decoder::new();
     let found = events(
         &mut d,
-        &[0x1E, 0xE1, 0x1D, 0x45, 0xE1, 0x9D, 0xC5, 0x9E, 0xE0, 0x46, 0xE0, 0xC6],
+        &[
+            0x1E, 0xE1, 0x1D, 0x45, 0xE1, 0x9D, 0xC5, 0x9E, 0xE0, 0x46, 0xE0, 0xC6,
+        ],
     );
     assert_eq!(
         usages(&found),
-        [a, (pause, true), (pause, false), a_up, (pause, true), (pause, false)]
+        [
+            a,
+            (pause, true),
+            (pause, false),
+            a_up,
+            (pause, true),
+            (pause, false)
+        ]
     );
     assert_eq!(d.unknown(), 0);
     // A make and a break mixed, or another key's bytes, after `E1` are not Pause, and nothing else.
@@ -198,7 +211,11 @@ fn pause_is_one_key_and_none_of_its_bytes_is_another() {
         let mut d = Decoder::new();
         assert_eq!(events(&mut d, &broken), [], "{broken:02x?}");
         assert_eq!(d.unknown(), 1, "{broken:02x?}");
-        assert_eq!(usages(&events(&mut d, &[0x1E])), [a], "{broken:02x?}: ready again");
+        assert_eq!(
+            usages(&events(&mut d, &[0x1E])),
+            [a],
+            "{broken:02x?}: ready again"
+        );
     }
 }
 
@@ -281,14 +298,20 @@ fn any_scancode_stream_decodes_consistently() {
                     assert!(d.at_rest(), "case {case}");
                     assert_eq!(e.pressed, b & 0x80 == 0, "case {case}");
                     let u = e.key.usage();
-                    assert!((0x04..=0x65).contains(&u) || (0xE0..=0xE7).contains(&u), "{u:#x}");
+                    assert!(
+                        (0x04..=0x65).contains(&u) || (0xE0..=0xE7).contains(&u),
+                        "{u:#x}"
+                    );
                 }
                 None => assert!(counted <= 1, "case {case}"),
             }
         }
     }
     // The seed alone gives thirteen events; most mutated streams keep several of them.
-    assert!(found > cases.saturating_mul(4), "{found} events from {cases} streams");
+    assert!(
+        found > cases.saturating_mul(4),
+        "{found} events from {cases} streams"
+    );
 }
 
 #[test]
@@ -304,8 +327,8 @@ fn the_count_saturates() {
 }
 
 /// Bytes through the decoder and the US layout above the kernel (`origin-keys`), as a program would
-/// type them: the layout's own tests are in its crate, and these are its tests from before it moved,
-/// kept from end to end.
+/// type them: the layout's own tests are in its crate, and these are its tests from before it
+/// moved, kept from end to end.
 fn typed(bytes: &[u8]) -> String {
     let mut d = Decoder::new();
     let mut modifiers = 0u8;

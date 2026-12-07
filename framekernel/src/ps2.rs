@@ -4,8 +4,9 @@
 //! on the HID keyboard and keypad page (page 0x07), which is what a program receives (ADR-0022 I3).
 //! Characters are not made here: the US layout is the library `origin-keys`, above the kernel.
 //!
-//! Pure and table-driven, and tested on the host; the kernel's i8042 driver feeds bytes in. The tables are authored here from two documents, read on 2026-12-07 and stated in
-//! the project's own words:
+//! Pure and table-driven, and tested on the host; the kernel's i8042 driver feeds bytes in. The
+//! tables are authored here from two documents, read on 2026-12-07 and stated in the project's own
+//! words:
 //!
 //! - each key's set-1 make code, from the scan code table of Microsoft's "Keyboard Input Overview"
 //!   (Win32 documentation, page dated 2025-07-14, CC BY 4.0);
@@ -18,14 +19,14 @@
 //!
 //! **Bounded, and nothing guessed** (ADR-0022 I5, KB11). The decoder holds at most the two bytes
 //! after an `E1`. A byte or sequence that names no key here gives no event, is counted
-//! ([`Decoder::unknown`]) and leaves the decoder ready for the next key. A prefix byte where a key's
-//! byte was due ends the broken sequence, which is counted, and starts its own.
+//! ([`Decoder::unknown`]) and leaves the decoder ready for the next key. A prefix byte where a
+//! key's byte was due ends the broken sequence, which is counted, and starts its own.
 //!
 //! **What is not here** (not supported, so counted as unknown): F13 to F24, the keypad's `=`, the
-//! Power key, the keys of Brazilian and Japanese keyboards, and the bytes some keyboards send around
-//! the grey keys under Num Lock or Shift, which the documents read name nowhere. The key beside Enter
-//! on a non-US keyboard sends the same code as the US backslash, so it decodes as that key, and the
-//! layout above the kernel tells the two apart.
+//! Power key, the keys of Brazilian and Japanese keyboards, and the bytes some keyboards send
+//! around the grey keys under Num Lock or Shift, which the documents read name nowhere. The key
+//! beside Enter on a non-US keyboard sends the same code as the US backslash, so it decodes as that
+//! key, and the layout above the kernel tells the two apart.
 //!
 //! **Nothing typed is printed** (KB9): no `Debug` or `Display` on a key, an event or the decoder's
 //! state outside the host tests.
@@ -36,7 +37,13 @@ pub const PAGE: u16 = 0x07;
 /// A physical key, named by what it is on a US keyboard.
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(test, derive(Debug))]
-#[cfg_attr(not(test), allow(missing_debug_implementations, reason = "KB9: a key is what a person typed"))]
+#[cfg_attr(
+    not(test),
+    allow(
+        missing_debug_implementations,
+        reason = "KB9: a key is what a person typed"
+    )
+)]
 #[non_exhaustive]
 pub enum Key {
     // Letters.
@@ -273,7 +280,13 @@ impl Key {
 /// A decoded key event.
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(test, derive(Debug))]
-#[cfg_attr(not(test), allow(missing_debug_implementations, reason = "KB9: an event is what a person typed"))]
+#[cfg_attr(
+    not(test),
+    allow(
+        missing_debug_implementations,
+        reason = "KB9: an event is what a person typed"
+    )
+)]
 pub struct Event {
     pub key: Key,
     /// True on a make code (key down), false on a break code (key up).

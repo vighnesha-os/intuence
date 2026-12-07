@@ -83,7 +83,8 @@
 //!   shared with the loader);
 //! - [`pci`]: the MCFG, ECAM addressing, configuration headers, enumeration and BAR
 //!   sizing over an abstract configuration space;
-//! - [`ps2`]: PS/2 set-1 scancode decoding and the US keyboard layout;
+//! - [`ps2`]: PS/2 set-1 scancode decoding into keyboard-page usages (the US layout is
+//!   `origin-keys`, above the kernel; ADR-0022 I3);
 //! - [`quota`]: count quotas a process's creator sets (ADR-0005 P11);
 //! - [`raster`]: a 2D software rasterizer (fills, blits, alpha blend) for the UI;
 //! - [`runqueue`]: the per-CPU round-robin run queue (scheduler policy);

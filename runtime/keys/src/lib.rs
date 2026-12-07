@@ -121,9 +121,12 @@ mod tests {
 
     #[test]
     fn digits_and_symbols_follow_shift_not_caps_lock() {
-        let row: Vec<u16> = (0x1E..=0x27).chain(0x2D..=0x31).chain(0x33..=0x38).collect();
-        assert_eq!(typed(&row, 0, false), "1234567890-=[]\;'`,./");
-        assert_eq!(typed(&row, 0, true), "1234567890-=[]\;'`,./");
+        let row: Vec<u16> = (0x1E..=0x27)
+            .chain(0x2D..=0x31)
+            .chain(0x33..=0x38)
+            .collect();
+        assert_eq!(typed(&row, 0, false), "1234567890-=[]\\;'`,./");
+        assert_eq!(typed(&row, 0, true), "1234567890-=[]\\;'`,./");
         assert_eq!(typed(&row, LEFT_SHIFT, false), "!@#$%^&*()_+{}|:\"~<>?");
         assert_eq!(typed(&row, RIGHT_SHIFT, true), "!@#$%^&*()_+{}|:\"~<>?");
     }
@@ -131,13 +134,22 @@ mod tests {
     #[test]
     fn whitespace_and_the_keypads_enter_and_slash() {
         for modifiers in [0, LEFT_SHIFT] {
-            assert_eq!(typed(&[0x28, 0x2B, 0x2C, 0x58, 0x54], modifiers, false), "\n\t \n/");
+            assert_eq!(
+                typed(&[0x28, 0x2B, 0x2C, 0x58, 0x54], modifiers, false),
+                "\n\t \n/"
+            );
         }
     }
 
     #[test]
     fn control_or_alt_types_nothing() {
-        for modifiers in [LEFT_CTRL, RIGHT_CTRL, LEFT_ALT, RIGHT_ALT, LEFT_CTRL | LEFT_SHIFT] {
+        for modifiers in [
+            LEFT_CTRL,
+            RIGHT_CTRL,
+            LEFT_ALT,
+            RIGHT_ALT,
+            LEFT_CTRL | LEFT_SHIFT,
+        ] {
             for usage in 0..=0xFF {
                 assert_eq!(to_char(usage, modifiers, false), None, "{usage:#x}");
             }
