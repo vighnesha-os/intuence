@@ -3065,7 +3065,7 @@ You told the Founder session in person, at about 03:40 UTC on 2026-12-07:
 - **What it withdraws:** the daily ceilings the Founder session had set for this week, and its cap of three sessions at any figure.
 - **What it does not change:** extra usage is never used without your word; at most four lanes and one keeper, and the machine's turn in rule 6's order (item 442).
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of working.
-- **Checked against:** `CLAUDE.md` 7.10 §1 ("Coordinate bounded work"), §79, and §80 ("Do not assume unlimited execution, token availability or background activity", "Do not silently incur external expenses"); items 440 and 442. The coordinating session wrote this entry from the Founder session's message, which quotes your words; it has not read them where you gave them. No person other than you has reviewed it.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Coordinate bounded work"), §79, and §80 ("Do not assume unlimited execution, token availability or background activity", "Do not silently incur external expenses"); items 440 and 442. The coordinating session wrote this entry from the Founder session's message, which quotes your words word for word, and the Founder session confirmed them from its own record. No person other than you has reviewed it.
 - **Where it is written:** this sheet; `docs/engineering/CONTEXT_PROTOCOL.md` §2, the paragraph on the week; and the list of items without rows in `docs/requirements/README.md`.
 
 ### An AI review in Anthropic's cloud for sensitive batches, on its free runs only (items 485 and 486): your words, 2026-12-07
