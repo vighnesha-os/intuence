@@ -511,7 +511,7 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 75 of 76 proofs passed; 9 did not run; failed: random-number generator (no randomness)\n"
+            "origin-kernel: boot verdict: degraded: 76 of 77 proofs passed; 9 did not run; failed: random-number generator (no randomness)\n"
         );
     }
 
