@@ -50,7 +50,8 @@ pub mod wait;
 
 #[cfg(all(test, loom))]
 mod models;
-// The real run queue, the other half of the no-lost-wake-up protocol. It is plain integers and
+// The real run queue, the other half of the no-lost-wake-up protocol. It is plain integers, but
+// for a process's CPU sums (`CpuSums`, `core` atomics that no model touches; TASKS item 103), and
 // lives in the Framekernel library; compiled in here, the wait-queue model runs that file.
 #[cfg(all(test, loom))]
 #[allow(dead_code, unreachable_pub)]

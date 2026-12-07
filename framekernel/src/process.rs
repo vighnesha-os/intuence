@@ -67,7 +67,7 @@ use crate::quota::{
     Costs, Count, Element, ObjectCounts, Payment, Purse, eight_a_page, footprint, growing,
 };
 pub(crate) use crate::quota::{Limits, MemoryLimits, ObjectLimits};
-use crate::runqueue::{AboveCeiling, Charge, Class, QueueError};
+use crate::runqueue::{AboveCeiling, Charge, Class, CpuSums, QueueError};
 use crate::sealed::Damaged;
 use origin_abi::{Error, Handle, signals};
 use origin_frame::objref::ObjectRef;
@@ -549,9 +549,9 @@ pub(crate) struct Process {
     /// Its threads' run time and scaled run time, summed at their switch-outs (ADR-0020 S14; TASKS
     /// item 103): [`Process::charge_cpu`]. Nothing reads them yet: their reader is ADR-0011's
     /// accounting interface, under S14's rights, and until then their check is the run queue's
-    /// host test of the sums (the coordinating session's ruling on TASKS item 103's Q3).
-    cpu_run: AtomicU64,
-    cpu_scaled: AtomicU64,
+    /// host tests, which add through the same [`CpuSums`] (the coordinating session's ruling on
+    /// TASKS item 103's Q3, and the review's R-F3).
+    cpu: CpuSums,
 }
 
 impl Process {
@@ -638,8 +638,7 @@ impl Process {
             }),
             ending: SpinLock::new(None),
             blocked: AtomicU64::new(0),
-            cpu_run: AtomicU64::new(0),
-            cpu_scaled: AtomicU64::new(0),
+            cpu: CpuSums::new(),
             waiting: AtomicU32::new(0),
         })
     }
@@ -878,23 +877,12 @@ impl Process {
     }
 
     /// Adds what a switch away from one of its threads charged that thread
-    /// ([`crate::runqueue::Account::charge`]; ADR-0020 S14), on the switch's path, under the
-    /// thread's record lock and no other.
-    ///
-    /// **Relaxed:** each sum is a counter read alone, and nothing else is published through it, so
-    /// no reader needs to see anything written before an addition. **Saturating:** a sum at its
-    /// largest stays there rather than wrap (`u64` TSC ticks are centuries of time even summed
-    /// over a machine's processors); the update is a compare-and-swap, retried only while another
-    /// processor adds at the same moment.
+    /// ([`crate::runqueue::Account::charge`]; ADR-0020 S14), on the switch's path: under the
+    /// switching processor's queue lock and the thread's record lock, and at an exit under that
+    /// processor's threads table lock as well. [`CpuSums::add`] says how, and where the sums
+    /// saturate: about 124 days of 768 processors at 2.25 GHz, never a wrap.
     pub(crate) fn charge_cpu(&self, charge: Charge) {
-        for (sum, add) in [
-            (&self.cpu_run, charge.run),
-            (&self.cpu_scaled, charge.scaled),
-        ] {
-            let _ = sum.try_update(Ordering::Relaxed, Ordering::Relaxed, |was| {
-                Some(was.saturating_add(add))
-            });
-        }
+        self.cpu.add(charge);
     }
 
     /// Starts a thread of this process on processor `cpu`, at the user address `rip` with

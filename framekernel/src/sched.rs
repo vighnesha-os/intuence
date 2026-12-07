@@ -903,10 +903,10 @@ fn reap_zombies(pinned: Pinned<'_>) -> usize {
 /// CPU accounting (ADR-0020 S14; TASKS item 103): the event's one reading of this processor's TSC
 /// is the queue's clock ([`RunQueue::begin`]), so every time the queue keeps is a difference of
 /// this processor's own readings (N10). After a switch, the context switched out is charged the
-/// stretch the queue closed, under the record lock its FPU save takes all the same, and its
-/// process sums the charge; the one switched in settles what it owed in [`follow_thread`]. An
-/// exiting thread is charged inside its exit's step ([`on_exit`]), where its record is still its
-/// own.
+/// stretch the queue closed, under the queue's lock and the record lock its FPU save takes all
+/// the same, and its process sums the charge; the one switched in settles what it owed in
+/// [`follow_thread`]. An exiting thread is charged inside its exit's step ([`on_exit`]), where its
+/// record is still its own, under this processor's threads table lock as well.
 fn with_queue(
     interrupted: u64,
     switch: &Switch,
@@ -997,9 +997,11 @@ pub(crate) fn on_block(interrupted: u64, ticks: u64, switch: &Switch) -> u64 {
 }
 
 /// A device interrupt whose driver may have woken a waiter, or `RESCHEDULE_VECTOR` (another
-/// processor made a thread here ready). The interrupted context is charged nothing: this
+/// processor made a thread here ready). The interrupted context is charged no pass: this
 /// switches only if a thread that was woken should run now
-/// ([`RunQueue::preempt_for_wake`]), and otherwise resumes what the interrupt interrupted.
+/// ([`RunQueue::preempt_for_wake`]), and otherwise resumes what the interrupt interrupted. A
+/// switch it makes charges the interrupted context its stretch, as an involuntary one (ADR-0020
+/// S14).
 pub(crate) fn on_reschedule(interrupted: u64, switch: &Switch) -> u64 {
     // `preempt_for_wake`, and what balancing does at this upcall (TASKS item 98).
     with_queue(interrupted, switch, Leave::Involuntary, |q, here| {
@@ -1737,19 +1739,22 @@ pub(crate) fn weight_on(thread: ThreadRef, cpu: CpuIndex) -> Option<u32> {
     })
 }
 
-/// The accounts of the threads `threads` names, all of them on processor `cpu`'s run queue, read
-/// in one hold of that queue's lock (ADR-0020 S14; TASKS item 103): each its record's account and
-/// what it owes from its slot. Every switch on `cpu` is made under that lock, so the accounts are
-/// of one moment. `None` if the queue does not hold every one of them. For the CPU accounting
+/// The accounts of the threads `threads` names, all of them on processor `cpu`'s run queue, and
+/// that processor's times, read in one hold of that queue's lock (ADR-0020 S14; TASKS item 103):
+/// each its record's account and what it owes from its slot. Every switch on `cpu` is made under
+/// that lock, so the accounts and the times are of one moment: a stretch a switch closed is in the
+/// processor's busy time and in its thread's run, or in neither. `None` if the queue does not
+/// hold every one of them, or before `cpu`'s first scheduling event. For the CPU accounting
 /// proof; read only, no scheduler path calls it. The record lock is taken under the queue's, the
 /// order a switch takes them in.
 pub(crate) fn accounts_on<const N: usize>(
     cpu: CpuIndex,
     threads: [ThreadRef; N],
-) -> Option<[Account; N]> {
+) -> Option<([Account; N], Times)> {
     let queue = QUEUES.get(cpu.get())?;
     without_interrupts(|| {
         let queue = queue.lock();
+        let times = queue.times()?;
         let mut accounts = [Account::ZERO; N];
         for (thread, account) in threads.iter().zip(accounts.iter_mut()) {
             let record = threads::record(thread.record)?;
@@ -1764,7 +1769,7 @@ pub(crate) fn accounts_on<const N: usize>(
             *account = record.state().lock().account;
             account.settle(queue.owed(slot));
         }
-        Some(accounts)
+        Some((accounts, times))
     })
 }
 
@@ -3860,11 +3865,18 @@ pub(crate) fn prove(
         crate::classes_proof::prove(com1, online, tsc_hz),
     );
     // CPU accounting (ADR-0020 S14; TASKS item 103), after every proof that moves threads, so that
-    // its processor holds only its own threads.
-    proofs.record(
-        Proof::CpuAccounting,
-        crate::accounting_proof::prove(com1, online, tsc_hz),
-    );
+    // its processor holds only its own threads. Not measured where a host took more of its
+    // threads' time than their own measure can be judged beside, in each of its windows (the
+    // review's R-F1; TASKS item 278): neither a pass nor a failure.
+    match crate::accounting_proof::prove(com1, online, tsc_hz) {
+        crate::accounting_proof::Outcome::NotMeasured => {
+            proofs.record_unmeasured(Proof::CpuAccounting);
+        }
+        outcome => proofs.record(
+            Proof::CpuAccounting,
+            outcome == crate::accounting_proof::Outcome::Passed,
+        ),
+    }
     // The display lent to programs in ring 3 (ADR-0021; TASKS item 239), after every proof above:
     // what the screen shows is gone when it is lent. Its processes are the kernel's own and its
     // mappings at fixed addresses, so it needs no generator.

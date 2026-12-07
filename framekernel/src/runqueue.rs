@@ -45,8 +45,9 @@
 //! same critical section.
 //!
 //! An interrupt or IPI that may have woken a thread goes through
-//! [`RunQueue::preempt_for_wake`]: it charges nothing, and switches only if a thread woken
-//! since the last choice should run now.
+//! [`RunQueue::preempt_for_wake`]: it charges no pass, and switches only if a thread woken
+//! since the last choice should run now. A switch it makes is accounted as any other is (ADR-0020
+//! S14): the context it takes the processor from is charged its stretch.
 //!
 //! A thread moves between two processors' queues (ADR-0020 S6; TASKS item 96) by
 //! [`RunQueue::depart`] from its source and [`RunQueue::arrive`] at its destination, under both
@@ -77,9 +78,12 @@
 //! running context switched in goes to the processor's busy or idle time and is kept for its
 //! thread's record ([`RunQueue::last_stretch`]); the kernel charges it to the record
 //! ([`Account::charge`]). A ready thread's wait starts at the clock when it becomes ready, or
-//! when a switch leaves it ready, and closes when it switches in. A thread made ready by another
-//! processor (a wake-up, a spawn, an arrival) is left unstamped, and this processor stamps it at
-//! its next event or own stamp ([`RunQueue::stamp_here`]). A move closes the source's part at
+//! when a switch leaves it ready, and closes when it switches in. A thread made ready outside this
+//! processor's scheduling events (a wake-up, a spawn, an arrival) is left unstamped, and this
+//! processor stamps it at its next event. A wake-up made by this processor itself is stamped at
+//! once ([`RunQueue::stamp_here`]); a spawn or a move it makes onto its own queue is not, and waits
+//! for that next event as one made elsewhere does, so up to a tick of that wait is not counted. A
+//! move closes the source's part at
 //! the source's clock and carries it ([`Departed`]), and the destination opens its own part: the
 //! parts a thread owes its record wait in its slot until it switches in ([`RunQueue::take_owed`]).
 
@@ -612,15 +616,15 @@ pub enum Leave {
 /// ([`Account::settle`]). Times are in TSC ticks, each part measured by the one processor it was
 /// spent on, so a sum may hold parts of several processors' clocks but no difference of two.
 ///
-/// Every addition saturates: a counter at its largest stays there rather than wrap (`u64` TSC
-/// ticks last centuries at any clock rate the kernel meets), and a reader then sees the largest
-/// value, never a small one.
+/// Every addition saturates: a counter at its largest stays there rather than wrap (one thread's
+/// `u64` TSC ticks last centuries at any clock rate the kernel meets), and a reader then sees the
+/// largest value, never a small one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Account {
     /// Time it ran.
     pub run: u64,
-    /// Time it ran, each stretch scaled by its processor's capacity over [`FULL_CAPACITY`]: work
-    /// on a hybrid part.
+    /// Time it ran, each stretch scaled by its processor's capacity over [`FULL_CAPACITY`], the
+    /// capacity that processor noted last before the stretch closed: work on a hybrid part.
     pub scaled: u64,
     /// Time it was ready and not running.
     pub waited: u64,
@@ -633,11 +637,59 @@ pub struct Account {
 }
 
 /// What one switch-out added to a thread's account: the part its process adds to its sums
-/// (ADR-0020 S14).
+/// (ADR-0020 S14; [`CpuSums`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Charge {
     pub run: u64,
     pub scaled: u64,
+}
+
+/// A process's sums of what its threads were charged (ADR-0020 S14; TASKS item 103): each
+/// [`Charge`] a switch-out of one of its threads returned, its exit's included. The kernel adds
+/// them on the switch's path (`Process::charge_cpu`), under the switching processor's queue lock
+/// and the thread's record lock, and at an exit under that processor's threads table lock as well;
+/// the host tests add through this same code. Nothing reads them yet: their reader is ADR-0011's
+/// accounting interface, under S14's rights.
+///
+/// **Relaxed:** each sum is a counter read alone, and nothing else is published through it, so no
+/// reader needs to see anything written before an addition. **Saturating:** a sum at its largest
+/// stays there rather than wrap. Summed over a machine's processors it is not centuries away: at
+/// 768 processors of 2.25 GHz, all running one process's threads, it reaches `u64`'s largest after
+/// about 124 days. Each addition is a compare-and-swap loop on a word that every processor running
+/// the process's threads writes, retried only while another adds at the same moment: two loops a
+/// switch-out, under the queue's lock, an unmeasured cost the cost ledger's row CL55 names (B25's
+/// loop times one compare-and-swap that nothing contends).
+#[derive(Debug, Default)]
+pub struct CpuSums {
+    run: core::sync::atomic::AtomicU64,
+    scaled: core::sync::atomic::AtomicU64,
+}
+
+impl CpuSums {
+    /// Nothing summed.
+    pub const fn new() -> Self {
+        Self {
+            run: core::sync::atomic::AtomicU64::new(0),
+            scaled: core::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    /// Adds what one switch-out charged a thread of the process.
+    pub fn add(&self, charge: Charge) {
+        use core::sync::atomic::Ordering::Relaxed;
+        for (sum, add) in [(&self.run, charge.run), (&self.scaled, charge.scaled)] {
+            let _ = sum.try_update(Relaxed, Relaxed, |was| Some(was.saturating_add(add)));
+        }
+    }
+
+    /// The sums, as they stand: read by the host tests only, until the accounting interface.
+    pub fn read(&self) -> Charge {
+        use core::sync::atomic::Ordering::Relaxed;
+        Charge {
+            run: self.run.load(Relaxed),
+            scaled: self.scaled.load(Relaxed),
+        }
+    }
 }
 
 /// A thread's waits and moves not yet in its account (ADR-0020 S14): parts closed while it was in
@@ -659,8 +711,10 @@ impl Account {
         moves: 0,
     };
 
-    /// Charges a stretch of `ran` TSC ticks, run on a processor of `capacity`, at a switch away
-    /// from the thread made as `leave` says. Returns what it added, for the process's sums.
+    /// Charges a stretch of `ran` TSC ticks at a switch away from the thread made as `leave` says,
+    /// scaled by `capacity`: the capacity its processor noted last before the stretch closed, so a
+    /// stretch across a change of capacity is scaled wholly by the newer one. Returns what it
+    /// added, for the process's sums ([`CpuSums`]).
     #[inline]
     pub fn charge(&mut self, ran: u64, capacity: u16, leave: Leave) -> Charge {
         let charge = Charge {
@@ -1487,7 +1541,8 @@ impl<R: Copy> RunQueue<R> {
     }
 
     /// An interrupt or IPI that may have woken a thread arrived while the context whose
-    /// frame is at `interrupted` ran. That context is charged nothing. If a thread woken
+    /// frame is at `interrupted` ran. That context is charged no pass (its CPU time is charged at a
+    /// switch away from it, as at any other: ADR-0020 S14). If a thread woken
     /// since the last choice should run now, it runs: of the woken threads its class lets in,
     /// the one with the lowest pass. On the idle flow every woken thread is let in. Over a
     /// running thread (ADR-0020 S12): a Background one never, it waits for the tick; a Normal one
@@ -1496,8 +1551,8 @@ impl<R: Copy> RunQueue<R> {
     /// over a running Interactive thread. A ready context that was not woken is not considered:
     /// it waits for the next tick. Otherwise `interrupted` is returned and nothing here changes.
     pub fn preempt_for_wake(&mut self, interrupted: u64) -> u64 {
-        // The running context ran, and a switch away from it here charges it nothing
-        // ([`RunQueue::judge`]).
+        // The running context ran, and a switch away from it here charges it no pass
+        // ([`RunQueue::judge`]); its stretch is charged as at any switch (ADR-0020 S14).
         self.bal.ran |= bit(self.current);
         let woken = core::mem::replace(&mut self.woken, [false; CAPACITY]);
         let pass = |slot: usize| self.pass.get(slot).copied().unwrap_or(u64::MAX);
@@ -4653,10 +4708,11 @@ mod tests {
         /// The kernel's switch (`sched::with_queue`), on the host: an event of the queue's
         /// processor at its TSC `now`, its step `step`, and the record charges: the context
         /// switched out is charged the stretch the queue closed, as `leave` says, and its process
-        /// sums the charge; the one switched in settles what it owed.
+        /// sums the charge, through the kernel's own [`CpuSums`]; the one switched in settles what
+        /// it owed.
         struct Kernel {
             accounts: [Account; CAPACITY],
-            sums: Charge,
+            sums: CpuSums,
             capacity: u16,
         }
 
@@ -4664,7 +4720,7 @@ mod tests {
             fn new() -> Self {
                 Self {
                     accounts: [Account::default(); CAPACITY],
-                    sums: Charge::default(),
+                    sums: CpuSums::new(),
                     capacity: FULL_CAPACITY,
                 }
             }
@@ -4686,8 +4742,7 @@ mod tests {
                 }
                 if old != 0 {
                     let charge = self.accounts[old].charge(q.last_stretch(), self.capacity, leave);
-                    self.sums.run = self.sums.run.saturating_add(charge.run);
-                    self.sums.scaled = self.sums.scaled.saturating_add(charge.scaled);
+                    self.sums.add(charge);
                 }
                 if new != 0 {
                     let owed = q.take_owed(new);
@@ -4924,15 +4979,14 @@ mod tests {
             q.exit(0x3000).unwrap();
             let charge =
                 kernel.accounts[leaving].charge(q.last_stretch(), FULL_CAPACITY, Leave::Voluntary);
-            kernel.sums.run += charge.run;
-            kernel.sums.scaled += charge.scaled;
+            kernel.sums.add(charge);
             exited = core::mem::replace(&mut kernel.accounts[leaving], exited);
             q.finish();
             assert!(q.times().unwrap().whole());
             assert!(other.times().unwrap().whole());
             let threads = kernel.accounts.iter().chain([&exited]);
             let (run, scaled) = threads.fold((0, 0), |(r, s), a| (r + a.run, s + a.scaled));
-            assert_eq!(kernel.sums, Charge { run, scaled });
+            assert_eq!(kernel.sums.read(), Charge { run, scaled });
             assert_eq!(q.times().unwrap().busy, run, "busy is its threads' run");
             assert!(scaled < run, "below full capacity, work is less than time");
         }
@@ -5002,6 +5056,77 @@ mod tests {
             account.run = u64::MAX;
             account.charge(5, 0, Leave::Voluntary);
             assert_eq!((account.run, account.scaled), (u64::MAX, 1_500));
+        }
+
+        /// A process's sums (`Process::charge_cpu`, which is [`CpuSums::add`]) add each charge's
+        /// run and scaled time to their own sum, and stay at `u64`'s largest rather than wrap
+        /// (the review of TASKS item 103, R-F3 and R-F4 (a)).
+        #[test]
+        fn a_process_sums_each_charge_and_saturates() {
+            let sums = CpuSums::new();
+            assert_eq!(sums.read(), Charge::default());
+            sums.add(Charge {
+                run: 1_000,
+                scaled: 500,
+            });
+            sums.add(Charge { run: 7, scaled: 7 });
+            assert_eq!(
+                sums.read(),
+                Charge {
+                    run: 1_007,
+                    scaled: 507
+                }
+            );
+            sums.add(Charge {
+                run: u64::MAX - 1_007,
+                scaled: 0,
+            });
+            sums.add(Charge {
+                run: 3,
+                scaled: u64::MAX,
+            });
+            assert_eq!(
+                sums.read(),
+                Charge {
+                    run: u64::MAX,
+                    scaled: u64::MAX
+                },
+                "both saturate"
+            );
+            sums.add(Charge { run: 1, scaled: 1 });
+            assert_eq!(sums.read().run, u64::MAX, "and stay there");
+        }
+
+        /// Several processors' switch-outs add to one process's sums at once, and none is lost:
+        /// the compare-and-swap is retried while another adds (R-F3).
+        #[cfg(all(test, not(loom)))]
+        #[test]
+        fn a_process_sums_charges_added_on_several_processors_at_once() {
+            extern crate std;
+            const ADDERS: u64 = 4;
+            const EACH: u64 = 20_000;
+            let sums = CpuSums::new();
+            std::thread::scope(|scope| {
+                for adder in 1..=ADDERS {
+                    let sums = &sums;
+                    scope.spawn(move || {
+                        for _ in 0..EACH {
+                            sums.add(Charge {
+                                run: adder,
+                                scaled: 2 * adder,
+                            });
+                        }
+                    });
+                }
+            });
+            let run = EACH * (1..=ADDERS).sum::<u64>();
+            assert_eq!(
+                sums.read(),
+                Charge {
+                    run,
+                    scaled: 2 * run
+                }
+            );
         }
     }
 }

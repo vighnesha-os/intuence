@@ -5414,25 +5414,43 @@ fn sealed_image_markers(cpus: u32, accel: Accel) -> Vec<String> {
 
 /// The CPU accounting proof (ADR-0020 S14; TASKS item 103; `accounting_proof::prove`) on a
 /// machine of `cpus` processors: each check's outcome, required true on every machine. Its
-/// processor's number, the times, the threads' own measures and B25's figure are left free: the
-/// times are measured, and B25 is a trend that judges nothing (CL55). Moves need two processors
-/// taking part, and a machine of one says so. A failure also ends its line ": scheduler failed".
+/// processor's number, the times, the threads' own measures, the window they were judged in and
+/// B25's figure are left free: the times are measured, a second window is the proof's own
+/// response to a slow host (the review of TASKS item 103, R-F1), and B25 is a trend that judges
+/// nothing (CL55). Moves need two processors taking part, and the busy-time clause a processor
+/// apart from the boot flow's (R-F3): a machine of one says so of both. A failure also ends its
+/// line ": scheduler failed", and an own measure that could not be judged in either window says
+/// "not measured", which fails every boot of ours (TASKS item 278).
 fn accounting_markers(cpus: u32) -> Vec<String> {
-    let moves = if cpus >= 2 {
-        "moved 4 times, counted 4".to_string()
+    let (moves, busy) = if cpus >= 2 {
+        (
+            "moved 4 times, counted 4".to_string(),
+            " ms, at most a twentieth of its run), its processor's busy time in that window their runs within a tick true (".to_string(),
+        )
     } else {
-        "moves need two processors taking part (1): not run".to_string()
+        (
+            "moves need two processors taking part (1): not run".to_string(),
+            " ms, at most a twentieth of its run), its processor's busy time against their runs needs a processor apart from the boot flow's: not run, both preempted true; a thread that yielded 20 times gave the processor up ".to_string(),
+        )
     };
-    vec![
+    let preempted = (cpus >= 2).then(|| {
+        " ms), both preempted true; a thread that yielded 20 times gave the processor up ".into()
+    });
+    [
         "origin-kernel: scheduler: CPU accounting: two equal threads on CPU ".into(),
         " for 1 s: each one's wait the other's run within 1% and a tick true (ran ".into(),
         " ms), each one's run its own measure within 10% true (".into(),
-        " ms), both preempted true; a thread that yielded 20 times gave the processor up ".into(),
+        busy,
+    ]
+    .into_iter()
+    .chain(preempted)
+    .chain([
         format!(
             " times; {moves}; every processor's busy, idle and running stretch its clock since its start on {cpus} of {cpus}; accounting at a switch "
         ),
         " ns (B25's 20 ns, a trend, judging nothing); ended true".into(),
-    ]
+    ])
+    .collect()
 }
 
 /// The display proof (ADR-0021 G1 to G3; ADR-0005 Amendment 12; TASKS item 239;
