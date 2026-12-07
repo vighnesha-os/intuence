@@ -5265,9 +5265,9 @@ fn sealed_image_markers(cpus: u32, accel: Accel) -> Vec<String> {
 
 /// The CPU accounting proof (ADR-0020 S14; TASKS item 103; `accounting_proof::prove`) on a
 /// machine of `cpus` processors: each check's outcome, required true on every machine. Its
-/// processor's number, the times and B25's figure are left free: the times are measured, and B25
-/// is a trend that judges nothing (CL55). Moves need two processors taking part, and a machine of
-/// one says so. A failure also ends its line ": scheduler failed".
+/// processor's number, the times, the threads' own measures and B25's figure are left free: the
+/// times are measured, and B25 is a trend that judges nothing (CL55). Moves need two processors
+/// taking part, and a machine of one says so. A failure also ends its line ": scheduler failed".
 fn accounting_markers(cpus: u32) -> Vec<String> {
     let moves = if cpus >= 2 {
         "moved 4 times, counted 4".to_string()
@@ -5277,6 +5277,7 @@ fn accounting_markers(cpus: u32) -> Vec<String> {
     vec![
         "origin-kernel: scheduler: CPU accounting: two equal threads on CPU ".into(),
         " for 1 s: each one's wait the other's run within 1% and a tick true (ran ".into(),
+        " ms), each one's run its own measure within 10% true (".into(),
         " ms), both preempted true; a thread that yielded 20 times gave the processor up ".into(),
         format!(
             " times; {moves}; every processor's busy, idle and running stretch its clock since its start on {cpus} of {cpus}; accounting at a switch "

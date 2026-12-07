@@ -11,6 +11,9 @@
 //!    one's ready-wait comes to the other's run time within 1% of their runs and one tick. Both
 //!    sides are stretches of `T`'s own TSC, so a slow host stretches both alike: a descheduled
 //!    virtual processor's time is charged to the thread it ran and to the other's wait at once.
+//!    And each one's run time comes to its own measure within 10% (ADR-0020 S23's row): the sum
+//!    of the steps between its successive TSC readings that are shorter than a quarter of a tick,
+//!    each a stretch it ran through, all on `T`, where it is pinned.
 //! 3. **Switches are counted by their kind.** Both threads were preempted (involuntary switches);
 //!    a third that yields [`YIELDS`] times beside them gave the processor up by its own act at
 //!    least that many times.
@@ -60,6 +63,12 @@ const MOVER: u64 = 3;
 static STOP: AtomicBool = AtomicBool::new(false);
 static ENDED: AtomicU64 = AtomicU64::new(0);
 static YIELDED: AtomicU64 = AtomicU64::new(0);
+/// Check 2's threads' own measures of their run time, by `which`: [`spinner`] writes them.
+static OWN: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+/// The longest step between two of a spinner's TSC readings that its own measure counts as run:
+/// a quarter of a tick, set before the threads start. A longer step is a stretch another context
+/// ran, at least the rest of a tick.
+static STEP: AtomicU64 = AtomicU64::new(0);
 /// Each thread's name, which it writes when it starts.
 static NAMES: SpinLock<[Option<ThreadRef>; 4]> = SpinLock::new([None; 4]);
 
@@ -86,10 +95,26 @@ fn end() -> ! {
     })
 }
 
-/// A thread that never yields until the proof is over.
+/// A thread that never yields until the proof is over. Check 2's two (`which` [`FIRST`] and
+/// [`SECOND`]) measure their own run time as they go, in their pinned processor's TSC: the mover's
+/// would subtract readings of two processors (N10), so it measures nothing.
 extern "sysv64" fn spinner(which: u64) -> ! {
     named(which);
+    let own = usize::try_from(which).ok().and_then(|which| OWN.get(which));
+    let step = STEP.load(Ordering::Acquire);
+    let mut last = rdtsc();
+    // Saturating: a sum of steps of one processor's TSC over one proof, which cannot come near it.
+    let mut ran: u64 = 0;
     while !STOP.load(Ordering::Acquire) {
+        if let Some(own) = own {
+            let now = rdtsc();
+            let since = now.saturating_sub(last);
+            if since < step {
+                ran = ran.saturating_add(since);
+                own.store(ran, Ordering::Relaxed);
+            }
+            last = now;
+        }
         core::hint::spin_loop();
     }
     end()
@@ -115,6 +140,11 @@ fn wait_for_name(which: u64, tsc_hz: u64) -> Option<ThreadRef> {
 fn near(wait: u64, run: u64, runs: u64, tsc_hz: u64) -> bool {
     let slack = (runs / 100).saturating_add(tsc_hz / crate::timer::HZ);
     wait.abs_diff(run) <= slack
+}
+
+/// Whether `own` comes to `run` within a tenth of `run`.
+fn within_a_tenth(own: u64, run: u64) -> bool {
+    own.abs_diff(run) <= run / 10
 }
 
 /// Milliseconds of `ticks` at `tsc_hz`.
@@ -194,6 +224,8 @@ fn stop(threads: u64, tsc_hz: u64) -> bool {
 /// What checks 2 to 4 found on `t`.
 struct Found {
     pair: Option<[Account; 2]>,
+    /// Check 2's threads' own measures, read just after their accounts.
+    own: [u64; 2],
     yielded: Option<Account>,
     moved: Option<(u64, u64)>,
     spawned: u64,
@@ -202,11 +234,16 @@ struct Found {
 fn on(t: CpuIndex, two: bool, online: &Online, tsc_hz: u64) -> Found {
     let mut found = Found {
         pair: None,
+        own: [0; 2],
         yielded: None,
         moved: None,
         spawned: 0,
     };
     YIELDED.store(0, Ordering::Release);
+    for own in &OWN {
+        own.store(0, Ordering::Relaxed);
+    }
+    STEP.store(tsc_hz / crate::timer::HZ / 4, Ordering::Release);
     cpu::without_interrupts(|| *NAMES.lock() = [None; 4]);
     for which in [FIRST, SECOND] {
         if sched::spawn(t, spinner, which).is_ok() {
@@ -219,6 +256,7 @@ fn on(t: CpuIndex, two: bool, online: &Online, tsc_hz: u64) -> Found {
     };
     sched::yield_until(|| false, tsc_hz, SECONDS);
     found.pair = sched::accounts_on(t, [first, second]);
+    found.own = OWN.each_ref().map(|own| own.load(Ordering::Relaxed));
     if sched::spawn(t, yielder, YIELDER).is_ok() {
         found.spawned += 1;
         if let Some(yielder) = wait_for_name(YIELDER, tsc_hz) {
@@ -269,11 +307,20 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         && b.run > 0
         && near(a.waited, b.run, runs, tsc_hz)
         && near(b.waited, a.run, runs, tsc_hz);
+    let measured = found.pair.is_some()
+        && within_a_tenth(found.own[0], a.run)
+        && within_a_tenth(found.own[1], b.run);
     let preempted = a.involuntary > 0 && b.involuntary > 0;
     let voluntary = found.yielded.map_or(0, |account| account.voluntary);
     let (made, counted) = found.moved.unwrap_or((0, 0));
     let moved_ok = !two || (found.moved.is_some() && made == MOVES && counted == made);
-    let ok = whole == cpus.len() && shared && preempted && voluntary >= YIELDS && moved_ok && ended;
+    let ok = whole == cpus.len()
+        && shared
+        && measured
+        && preempted
+        && voluntary >= YIELDS
+        && moved_ok
+        && ended;
     let mut moved_words = alloc::string::String::new();
     if two {
         let _ = write!(moved_words, "moved {made} times, counted {counted}");
@@ -286,12 +333,14 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
     }
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: CPU accounting: two equal threads on CPU {} for {SECONDS} s: each one's wait the other's run within 1% and a tick {shared} (ran {} and {} ms, waited {} and {} ms), both preempted {preempted}; a thread that yielded {YIELDS} times gave the processor up {voluntary} times; {moved_words}; every processor's busy, idle and running stretch its clock since its start on {whole} of {}; accounting at a switch {cost} ns (B25's 20 ns, a trend, judging nothing); ended {ended}{}",
+        "origin-kernel: scheduler: CPU accounting: two equal threads on CPU {} for {SECONDS} s: each one's wait the other's run within 1% and a tick {shared} (ran {} and {} ms, waited {} and {} ms), each one's run its own measure within 10% {measured} ({} and {} ms), both preempted {preempted}; a thread that yielded {YIELDS} times gave the processor up {voluntary} times; {moved_words}; every processor's busy, idle and running stretch its clock since its start on {whole} of {}; accounting at a switch {cost} ns (B25's 20 ns, a trend, judging nothing); ended {ended}{}",
         t.get(),
         millis(a.run, tsc_hz),
         millis(b.run, tsc_hz),
         millis(a.waited, tsc_hz),
         millis(b.waited, tsc_hz),
+        millis(found.own[0], tsc_hz),
+        millis(found.own[1], tsc_hz),
         cpus.len(),
         if ok { "" } else { ": scheduler failed" }
     );
