@@ -3,10 +3,12 @@
 //! stopped, so that the host tests the decisions, and so that the boot test's own tests read the very line the kernel
 //! writes.
 //!
-//! - **R1.** The exchange goes on only while every DHCP OFFER and ACK the client takes as its own is QEMU's plan
-//!   ([`is_plan`]): the address 10.0.2.15, the mask 255.255.255.0, and 10.0.2.2 as both the server and the router.
-//!   Until the first OFFER has been checked, the card sends only the DISCOVER and its retransmissions, and the proof
-//!   parses only Ethernet, IPv4, UDP and DHCP. Every later unicast goes to 10.0.2.2 only.
+//! - **R1.** The exchange goes on only while every DHCP OFFER the client takes as its own is QEMU's plan
+//!   ([`is_plan`]): the address 10.0.2.15, the mask 255.255.255.0, the server 10.0.2.2, and the router 10.0.2.2 or
+//!   none, as `dhcp::parse` reads it. QEMU's `restrict=on` network sends no router. The ACK must then give the
+//!   OFFER's address, mask and server, with the router 10.0.2.2 or none ([`ack_matches`]). Until the first OFFER has
+//!   been checked, the card sends only the DISCOVER and its retransmissions, and the proof parses only Ethernet, IPv4,
+//!   UDP and DHCP. Every later unicast goes to 10.0.2.2 only.
 //! - **R2.** When a reply differs, or no OFFER comes in time, nothing more is sent and the card is stopped
 //!   ([`Stop`]). A reply that differs means that the receive path worked and the network is another, so the proof
 //!   was not checked: never passed, never failed. No OFFER at all cannot be told from a broken receive path, so it
@@ -31,13 +33,29 @@ pub const MASK: Ipv4 = Ipv4([255, 255, 255, 0]);
 /// QEMU's user-network gateway: its router, its DHCP server and its TFTP server.
 pub const GATEWAY: Ipv4 = Ipv4([10, 0, 2, 2]);
 
-/// Whether the lease a DHCP OFFER or ACK gives is QEMU's plan (R1): [`GUEST`] with [`MASK`], and [`GATEWAY`] as both
-/// the server identifier (option 54) and the first router (option 3). A reply that leaves any of them out is not.
+/// Whether the lease a DHCP OFFER or ACK gives is QEMU's plan (R1): [`GUEST`] with [`MASK`], [`GATEWAY`] as the
+/// server identifier (option 54), and the router (option 3) either [`GATEWAY`] or none. A reply that leaves out the
+/// mask or the server is not, and neither is one whose router is any other address.
+///
+/// The router is `Lease::router` as `dhcp::parse` leaves it (dhcp.rs:212; the Chief Security Architect's ruling on
+/// question 5): an option shorter than 4 bytes reads as none (it is skipped, so an earlier router stays); a list
+/// gives its first address; and a repeated option replaces the earlier one. The proof sends to [`GATEWAY`] alone,
+/// never to the router read here, so these cases are harmless (R4).
 pub fn is_plan(lease: &Lease) -> bool {
     lease.address == GUEST
         && lease.subnet_mask == Some(MASK)
         && lease.server == Some(GATEWAY)
-        && lease.router == Some(GATEWAY)
+        && lease.router.is_none_or(|router| router == GATEWAY)
+}
+
+/// Whether the lease an ACK gives matches the `offer` the client took (R1): the ACK is itself QEMU's plan, and its
+/// address, mask and server are the OFFER's. The ACK's router, as `dhcp::parse` reads it, is [`GATEWAY`] or none,
+/// whatever the OFFER's was.
+pub fn ack_matches(offer: &Lease, ack: &Lease) -> bool {
+    is_plan(ack)
+        && ack.address == offer.address
+        && ack.subnet_mask == offer.subnet_mask
+        && ack.server == offer.server
 }
 
 /// Whether the Ethernet frame whose header starts `header` is addressed to the card's own `mac` or to broadcast
@@ -253,6 +271,11 @@ mod tests {
             dns: alloc::vec![Ipv4([10, 0, 2, 3])],
             ..plan()
         }));
+        // QEMU's `restrict=on` network names no router.
+        assert!(is_plan(&Lease {
+            router: None,
+            ..plan()
+        }));
         let differing: [(&str, Lease); 9] = [
             (
                 "another address",
@@ -283,16 +306,16 @@ mod tests {
                 },
             ),
             (
-                "no router",
+                "another router on QEMU's network",
                 Lease {
-                    router: None,
+                    router: Some(Ipv4([10, 0, 2, 1])),
                     ..plan()
                 },
             ),
             (
-                "another router",
+                "a router on another network",
                 Lease {
-                    router: Some(Ipv4([10, 0, 2, 3])),
+                    router: Some(Ipv4([192, 0, 2, 2])),
                     ..plan()
                 },
             ),
@@ -356,7 +379,95 @@ mod tests {
         );
         assert!(!is_plan(&dhcp::parse(&elsewhere).unwrap().lease));
         let no_router = reply(2, xid, GUEST, &[(1, &mask), (54, &gateway)]);
-        assert!(!is_plan(&dhcp::parse(&no_router).unwrap().lease));
+        assert!(is_plan(&dhcp::parse(&no_router).unwrap().lease));
+    }
+
+    #[test]
+    fn the_router_is_the_one_the_parser_reads() {
+        let xid = 0x1234_5678;
+        let (mask, gateway) = (MASK.0, GATEWAY.0);
+        let elsewhere = Ipv4([192, 0, 2, 2]).0;
+        let router_of = |router: &[(u8, &[u8])]| {
+            let mut options = alloc::vec![(1, &mask[..]), (54, &gateway[..])];
+            options.extend_from_slice(router);
+            dhcp::parse(&reply(2, xid, GUEST, &options)).unwrap().lease
+        };
+        // An option under 4 bytes is not read: no router.
+        let short = router_of(&[(3, &gateway[..3])]);
+        assert_eq!(short.router, None);
+        assert!(is_plan(&short));
+        // A list gives its first address.
+        let ours_first: Vec<u8> = gateway.iter().chain(&elsewhere).copied().collect();
+        assert!(is_plan(&router_of(&[(3, &ours_first)])));
+        let theirs_first: Vec<u8> = elsewhere.iter().chain(&gateway).copied().collect();
+        assert!(!is_plan(&router_of(&[(3, &theirs_first)])));
+        // A later option replaces an earlier one.
+        assert!(!is_plan(&router_of(&[(3, &gateway), (3, &elsewhere)])));
+        assert!(is_plan(&router_of(&[(3, &elsewhere), (3, &gateway)])));
+    }
+
+    /// The lease the client binds when it takes `offer` and then `ack`, as `virtionet` does.
+    fn bound_by(xid: u32, offer: &[u8], ack: &[u8]) -> Lease {
+        let mut client = dhcp::Client::new(CARD.0);
+        client.start(xid);
+        assert!(matches!(client.on_receive(offer), dhcp::Action::Send(_)));
+        match client.on_receive(ack) {
+            dhcp::Action::Bound(lease) => lease,
+            other => panic!("the client did not bind: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_ack_is_held_to_the_offer_the_client_took() {
+        let xid = 0x1234_5678;
+        let (mask, gateway) = (MASK.0, GATEWAY.0);
+        // As QEMU's `restrict=on` network sends it: no router.
+        let offer = reply(2, xid, GUEST, &[(1, &mask), (54, &gateway)]);
+        let offered = dhcp::parse(&offer).unwrap().lease;
+        assert!(is_plan(&offered));
+        let ack = |options: &[(u8, &[u8])]| bound_by(xid, &offer, &reply(5, xid, GUEST, options));
+        assert!(ack_matches(&offered, &ack(&[(1, &mask), (54, &gateway)])));
+        assert!(ack_matches(
+            &offered,
+            &ack(&[(1, &mask), (3, &gateway), (54, &gateway)])
+        ));
+        // An ACK that adds another router, which the client itself would bind.
+        for router in [Ipv4([10, 0, 2, 1]), Ipv4([192, 0, 2, 2])] {
+            let added = ack(&[(1, &mask), (3, &router.0), (54, &gateway)]);
+            assert_eq!(added.router, Some(router));
+            assert!(!ack_matches(&offered, &added), "{router:?}");
+        }
+        let wide = [255, 255, 0, 0];
+        assert!(!ack_matches(&offered, &ack(&[(1, &wide), (54, &gateway)])));
+        // An OFFER with the router, and an ACK without it.
+        assert!(ack_matches(
+            &plan(),
+            &Lease {
+                router: None,
+                ..plan()
+            }
+        ));
+        // The address, the mask and the server are the OFFER's, field by field.
+        for differing in [
+            Lease {
+                address: Ipv4([10, 0, 2, 16]),
+                ..plan()
+            },
+            Lease {
+                subnet_mask: None,
+                ..plan()
+            },
+            Lease {
+                server: Some(Ipv4([10, 0, 2, 3])),
+                ..plan()
+            },
+            Lease {
+                server: None,
+                ..plan()
+            },
+        ] {
+            assert!(!ack_matches(&plan(), &differing), "{differing:?}");
+        }
     }
 
     #[test]

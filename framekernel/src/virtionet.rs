@@ -1360,10 +1360,10 @@ impl Exchange {
 /// only by a retransmission or a step forward, whatever else arrives.
 ///
 /// Until an OFFER has been taken, the card sends only the DISCOVER and its retransmissions, and
-/// only DHCP is parsed (`dhcp::message_in_frame`). Every OFFER and ACK the client takes as its
-/// own must be QEMU's plan before anything else is sent (TASKS item 288, R1); one that is not
-/// stops the exchange, as does an OFFER that never comes (R2). R1 is not a security boundary: a
-/// peer that answers as QEMU's network would passes it (R4).
+/// only DHCP is parsed (`dhcp::message_in_frame`). Every OFFER the client takes as its own must
+/// be QEMU's plan, and the ACK must match that OFFER, before anything else is sent (TASKS item
+/// 288, R1); a reply that does not stops the exchange, as does an OFFER that never comes (R2).
+/// R1 is not a security boundary: a peer that answers as QEMU's network would passes it (R4).
 fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Exchange {
     use crate::dhcp::{self, Action};
 
@@ -1381,9 +1381,11 @@ fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Exchange {
         return Exchange::Failed;
     };
     // The message sent last (the DISCOVER, then the REQUEST), and the count it goes into:
-    // retransmitted when no reply comes within an attempt. `offered` while it is the REQUEST.
+    // retransmitted when no reply comes within an attempt. `offered` holds the OFFER's lease
+    // while the last message is the REQUEST.
     let mut last = client.start(xid);
-    let (mut counted, mut offered) = (&DHCP_DISCOVERS, false);
+    let mut counted = &DHCP_DISCOVERS;
+    let mut offered: Option<dhcp::Lease> = None;
     transmit_dhcp(our_mac, &last, DHCP_INJECT_LOST_DISCOVER, counted);
     let attempt = || crate::time::monotonic_nanos().saturating_add(DHCP_ATTEMPT_NS);
     let (mut deadline, mut misses) = (attempt(), 0);
@@ -1393,7 +1395,7 @@ fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Exchange {
             if misses >= DHCP_ATTEMPTS {
                 timed_out(waiting::DHCP, 0);
                 // Waiting for an OFFER is R2's case; waiting for the ACK is not.
-                return if offered {
+                return if offered.is_some() {
                     Exchange::Failed
                 } else {
                     Exchange::Stopped(Stopped::NoOffer)
@@ -1409,17 +1411,26 @@ fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Exchange {
         };
         match client.on_receive(message) {
             Action::Send(request) => {
-                // The OFFER the client took: QEMU's plan, or nothing more is sent.
-                if !dhcp::parse(message).is_some_and(|offer| qemunet::is_plan(&offer.lease)) {
+                // The OFFER the client took: QEMU's plan, its router 10.0.2.2 or none as
+                // `dhcp::parse` reads it, or nothing more is sent.
+                let Some(offer) = dhcp::parse(message)
+                    .map(|offer| offer.lease)
+                    .filter(qemunet::is_plan)
+                else {
                     return Exchange::Stopped(Stopped::NotQemus);
-                }
-                (counted, offered) = (&DHCP_REQUESTS, true);
+                };
+                (counted, offered) = (&DHCP_REQUESTS, Some(offer));
                 transmit_dhcp(our_mac, &request, false, counted);
                 last = request;
                 (deadline, misses) = (attempt(), 0);
             }
             Action::Bound(lease) => {
-                return if qemunet::is_plan(&lease) {
+                // The ACK: QEMU's plan, its router 10.0.2.2 or none, with the OFFER's address, mask
+                // and server.
+                let matched = offered
+                    .as_ref()
+                    .is_some_and(|offer| qemunet::ack_matches(offer, &lease));
+                return if matched {
                     Exchange::Bound(lease.address)
                 } else {
                     Exchange::Stopped(Stopped::NotQemus)
@@ -1430,7 +1441,7 @@ fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Exchange {
                     timed_out(waiting::DHCP_REFUSED, 0);
                     return Exchange::Failed;
                 };
-                (counted, offered) = (&DHCP_DISCOVERS, false);
+                (counted, offered) = (&DHCP_DISCOVERS, None);
                 transmit_dhcp(our_mac, &discover, false, counted);
                 last = discover;
                 (deadline, misses) = (attempt(), 0);
