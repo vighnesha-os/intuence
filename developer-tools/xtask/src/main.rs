@@ -71,6 +71,7 @@ mod supply_chain;
 mod system;
 mod targetcfg;
 mod toolchain;
+mod tsa;
 mod turns;
 mod unsafety;
 
@@ -312,6 +313,10 @@ commands:
               report fenced (TASKS item 274; part of check; quick)
   icr-gate    only the gate on the x2APIC's ICR: written by `X2Apic::send_ipi` alone, after
               MFENCE and LFENCE in one block, and named nowhere else (TASKS item 281; part of
+              check; quick)
+  tsa-gate    only the gate on VERW against TSA (ADR-0017 Amendment 3): one return to
+              ring 3 with VERW right before each IRETQ that needs it, a VERW before every
+              HLT, and every STI of an idle right before its HLT (TASKS item 272; part of
               check; quick)
   percpu-gate only the gate on per-processor state (ADR-0008 Amendment 1, D1 and D5):
               every PerCpu table sized by its crate's size_per_cpu, and no MAX_CPUS or
@@ -5497,6 +5502,7 @@ fn main() -> ExitCode {
         ["settle-gate"] => settle::gate(),
         ["fence-gate"] => fences::gate(),
         ["icr-gate"] => icr::gate(),
+        ["tsa-gate"] => tsa::gate(),
         ["document-gate"] => documents::gate(),
         ["cfg-lint"] => linux_cfg_lint(),
         ["interface-gate"] => interfaces::gate(),
@@ -7401,6 +7407,9 @@ fn check() -> Result {
     // Every IPI is written to the x2APIC's ICR by `X2Apic::send_ipi` alone, after MFENCE and LFENCE
     // (TASKS item 281).
     icr::gate()?;
+    // VERW against TSA where ADR-0017 Amendment 3 puts it, in the sequences it allows (TASKS
+    // item 272).
+    tsa::gate()?;
     interfaces::gate()?;
     // The host tools are libraries first: xtask starts none of them, and they reach nothing of
     // the host (ADR-0011 Amendment 4, T1).
