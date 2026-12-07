@@ -184,6 +184,10 @@ pub(crate) struct Settings {
     pub(crate) nvme_pairs: u32,
     /// The NIC behind a PCIe root port ([`BRIDGE`], `boot-bridge`).
     pub(crate) bridge: bool,
+    /// QEMU's user network moved to 192.0.2.0/24 (RFC 5737), a network that is not QEMU's own as
+    /// the network card's proof holds it (TASKS item 288, R5 (a); `boot-other-network`). Only that
+    /// command sets it: no variable does.
+    pub(crate) other_network: bool,
     /// Firmware-reserved memory planted before the loader starts ([`RESERVED`],
     /// `boot-reserved`).
     pub(crate) reserved: bool,
@@ -223,6 +227,7 @@ impl Default for Settings {
             machine: String::new(),
             nvme_pairs: QEMU_NVME_PAIRS,
             bridge: false,
+            other_network: false,
             reserved: false,
             acpi: false,
             memory: Memory::default(),
@@ -277,6 +282,7 @@ impl Settings {
                 Some(v) => at_least(NVME_PAIRS, v, 2, "I/O queue pairs")?,
             },
             bridge: switch(BRIDGE, set(BRIDGE))?,
+            other_network: false,
             reserved: switch(RESERVED, set(RESERVED))?,
             acpi: switch(ACPI, set(ACPI))?,
             memory: match set(MEMORY) {

@@ -30,8 +30,9 @@ pub const WRONG: &str =
     "Do NOT start it. This is not the published file, or it did not arrive whole.";
 /// What they say if the file is right and cannot be unpacked.
 pub const NOT_UNPACKED: &str = "This is the published file, but it could not be unpacked.";
-/// What the line for a folder says where every file is the published one.
-pub const FOLDER_RIGHT: &str = "This is the published folder. You can start it.";
+/// What the line for a folder says where every file that the list names is the published one. It
+/// looks at no other file, so it does not call the folder the published one (TASKS item 269).
+pub const FOLDER_RIGHT: &str = "The published files are all here and unchanged, so you can start it. Nothing else in the folder was checked.";
 /// What it says of any other folder.
 pub const FOLDER_WRONG: &str =
     "Do NOT start it. A file in this folder is missing, damaged or not the published one.";
@@ -122,7 +123,10 @@ impl Published {
     }
 
     /// The line for the folder itself, which a browser may have unpacked: it compares the list with
-    /// its published number, and then every file with the list. Windows' browsers keep the ZIP file.
+    /// its published number, and then each file that the list names with it. A file added to the
+    /// folder is not on the list, and the line says that nothing else was checked. Refusing such a
+    /// folder would refuse every folder that was started once, with its record and `run/`, and any
+    /// in which a Mac's Finder left a `.DS_Store`. Windows' browsers keep the ZIP file.
     #[must_use]
     pub fn check_folder(&self, system: System) -> Option<String> {
         let list = manifest::NAME;
@@ -222,6 +226,26 @@ mod tests {
             }
         }
         assert_eq!(published.check_folder(System::Windows), None);
+    }
+
+    /// The line for a folder compares the files that the list names, and no other (TASKS item 269,
+    /// QA's fourth report, point 7). Neither what it says nor what `START-HERE.txt` says of it may
+    /// call a file checked that was added to the folder.
+    #[test]
+    fn nothing_calls_an_added_file_checked() {
+        assert!(!FOLDER_RIGHT.contains("published folder"), "{FOLDER_RIGHT}");
+        assert!(
+            FOLDER_RIGHT.ends_with(" Nothing else in the folder was checked."),
+            "{FOLDER_RIGHT}"
+        );
+        let start_here = include_str!("START-HERE.txt");
+        let start_here = start_here.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(!start_here.contains("every other file"));
+        assert!(start_here.contains(
+            "and each file that MANIFEST.txt names with it. The start file compares those files \
+             with MANIFEST.txt too, at each start. Neither of them checks a file that was added to \
+             the folder."
+        ));
     }
 
     #[test]
