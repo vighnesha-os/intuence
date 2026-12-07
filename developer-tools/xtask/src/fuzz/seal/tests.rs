@@ -224,7 +224,10 @@ fn a_seal_that_fails_leaves_nothing_to_upload() {
     missing.path = dir.join("no-such-recipient.pem");
     assert!(seal(&openssl(), &missing, &input, &sealed, &hidden).is_err());
     assert!(!sealed.exists(), "a failed seal left a file to upload");
-    assert!(!staged(&sealed).unwrap().exists(), "a failed seal left a file");
+    assert!(
+        !staged(&sealed).unwrap().exists(),
+        "a failed seal left a file"
+    );
     // The words OpenSSL said went to the hidden log.
     assert!(!fs::read(&hidden).unwrap().is_empty());
 }
@@ -270,13 +273,13 @@ fn only_the_ruled_structure_counts_as_sealed() {
         check_sealed(
             &made(
                 "oaep-sha1.p7m",
-            &[
-                "-aes-256-gcm",
-                "-recip",
-                c,
-                "-keyopt",
-                "rsa_padding_mode:oaep"
-            ]
+                &[
+                    "-aes-256-gcm",
+                    "-recip",
+                    c,
+                    "-keyopt",
+                    "rsa_padding_mode:oaep"
+                ]
             ),
             &id
         )
@@ -669,7 +672,10 @@ fn a_seal_to_another_certificate_is_refused_and_removed() {
             .contains("pinned certificate")
     );
     assert!(!sealed.exists(), "a refused seal left a file to upload");
-    assert!(!staged(&sealed).unwrap().exists(), "a refused seal left a file");
+    assert!(
+        !staged(&sealed).unwrap().exists(),
+        "a refused seal left a file"
+    );
 }
 
 #[test]
@@ -740,7 +746,11 @@ fn openssl_writes_beside_the_uploaded_folder_and_the_file_moves_in_once_checked(
     let sealed = uploaded.join("x.p7m");
     seal(&noting, &recipient, &input, &sealed, &hidden).unwrap();
     let noted = fs::read_to_string(&noted).unwrap();
-    let out = noted.lines().skip_while(|a| *a != "-out").nth(1).map(PathBuf::from);
+    let out = noted
+        .lines()
+        .skip_while(|a| *a != "-out")
+        .nth(1)
+        .map(PathBuf::from);
     assert_eq!(out, Some(dir.join(STAGING).join("x.p7m")), "{noted}");
     assert_eq!(
         fs::read_to_string(&listed).unwrap(),

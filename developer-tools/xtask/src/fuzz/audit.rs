@@ -79,7 +79,10 @@ pub(crate) fn audit(output: &Path, work: &Path, made: &Path) -> Result {
     }
     for word in PANIC_WORDS {
         if contains(&log, word.as_bytes()) {
-            seen.push(format!("the words of a Rust panic or assertion `{}`", word.trim()));
+            seen.push(format!(
+                "the words of a Rust panic or assertion `{}`",
+                word.trim()
+            ));
         }
     }
     let mut searched = 0;
@@ -122,7 +125,10 @@ fn kept_inputs(work: &Path, made: &Path) -> Vec<Kept> {
             .collect()
     };
     let mut kept = Vec::new();
-    for (owner, folder) in folders(work, "artifacts").into_iter().chain(folders(made, "")) {
+    for (owner, folder) in folders(work, "artifacts")
+        .into_iter()
+        .chain(folders(made, ""))
+    {
         for file in fs::read_dir(folder).into_iter().flatten().flatten() {
             let name = file.file_name().to_string_lossy().into_owned();
             let ours =
@@ -162,7 +168,10 @@ pub(super) fn forms(name: &str, bytes: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
     );
     let mut all: Vec<(&'static str, String)> = vec![
         ("hex", bytes.iter().map(|b| format!("{b:02x}")).collect()),
-        ("upper-case hex", bytes.iter().map(|b| format!("{b:02X}")).collect()),
+        (
+            "upper-case hex",
+            bytes.iter().map(|b| format!("{b:02X}")).collect(),
+        ),
         ("libFuzzer's 0x list", libfuzzer_list(bytes)),
         ("libFuzzer's ASCII line", libfuzzer_ascii(bytes)),
         ("Base64", base64.clone()),
@@ -280,10 +289,19 @@ mod tests {
         let log = work.join("job-output.txt");
         for word in LIBFUZZER_WORDS {
             fs::write(&log, format!("before\n{word} 123\nafter\n")).unwrap();
-            assert!(audit(&log, &work, &work.join("made")).unwrap_err().contains(word), "{word}");
+            assert!(
+                audit(&log, &work, &work.join("made"))
+                    .unwrap_err()
+                    .contains(word),
+                "{word}"
+            );
         }
         // R6: libFuzzer prints its process number between `==` and `ERROR`.
-        fs::write(&log, "before\n==4242== ERROR: libFuzzer: deadly signal\nafter\n").unwrap();
+        fs::write(
+            &log,
+            "before\n==4242== ERROR: libFuzzer: deadly signal\nafter\n",
+        )
+        .unwrap();
         assert!(
             audit(&log, &work, &work.join("made"))
                 .unwrap_err()
@@ -297,10 +315,19 @@ mod tests {
         let log = work.join("job-output.txt");
         for word in PANIC_WORDS {
             fs::write(&log, format!("before\n{word}x 123\nafter\n")).unwrap();
-            assert!(audit(&log, &work, &work.join("made")).unwrap_err().contains(word.trim()), "{word:?}");
+            assert!(
+                audit(&log, &work, &work.join("made"))
+                    .unwrap_err()
+                    .contains(word.trim()),
+                "{word:?}"
+            );
         }
         // A test's line that only names a panic is not one.
-        fs::write(&log, "test tests::a_harness_should_panic - should panic ... ok\n").unwrap();
+        fs::write(
+            &log,
+            "test tests::a_harness_should_panic - should panic ... ok\n",
+        )
+        .unwrap();
         assert_eq!(audit(&log, &work, &work.join("made")), Ok(()));
     }
 
@@ -311,10 +338,19 @@ mod tests {
         let made = work.join("made");
         fs::create_dir_all(made.join("spcr")).unwrap();
         let form = b"a smaller form tmin made";
-        fs::write(made.join("spcr").join("minimized-from-4444444444444444444444444444444444444444"), form).unwrap();
+        fs::write(
+            made.join("spcr")
+                .join("minimized-from-4444444444444444444444444444444444444444"),
+            form,
+        )
+        .unwrap();
         let log = work.join("job-output.txt");
         fs::write(&log, [&b"before\n"[..], form, b"\nafter\n"].concat()).unwrap();
-        assert!(audit(&log, &work, &made).unwrap_err().contains("spcr's input"));
+        assert!(
+            audit(&log, &work, &made)
+                .unwrap_err()
+                .contains("spcr's input")
+        );
         fs::write(&log, "4444444444444444444444444444444444444444\n").unwrap();
         assert!(audit(&log, &work, &made).unwrap_err().contains("SHA-1"));
     }
@@ -325,7 +361,11 @@ mod tests {
         fs::remove_dir_all(work.join(CONTROL)).unwrap();
         let log = work.join("job-output.txt");
         fs::write(&log, b"clean\n").unwrap();
-        assert!(audit(&log, &work, &work.join("made")).unwrap_err().contains("kept no input"));
+        assert!(
+            audit(&log, &work, &work.join("made"))
+                .unwrap_err()
+                .contains("kept no input")
+        );
     }
 
     #[test]
@@ -334,7 +374,8 @@ mod tests {
         // when the smoke control stopped on it, as captured from a local run on 2026-12-07
         // (`smoke_finds -runs=10 -seed=1 <a folder holding only this input>`).
         let input = b"ORGN\x00\x01\x7f\xff\\\"zz\r\n\t' ~";
-        let printed_list = "0x4f,0x52,0x47,0x4e,0x0,0x1,0x7f,0xff,0x5c,0x22,0x7a,0x7a,0xd,0xa,0x9,0x27,0x20,0x7e,";
+        let printed_list =
+            "0x4f,0x52,0x47,0x4e,0x0,0x1,0x7f,0xff,0x5c,0x22,0x7a,0x7a,0xd,0xa,0x9,0x27,0x20,0x7e,";
         let printed_ascii = r#"ORGN\000\001\177\377\\\"zz\015\012\011' ~"#;
         let forms = forms("crash-0123456789abcdef0123456789abcdef01234567.1", input);
         let get = |name: &str| {
@@ -344,7 +385,10 @@ mod tests {
                 .map(|(_, t)| String::from_utf8(t.clone()).unwrap())
         };
         assert_eq!(get("libFuzzer's 0x list").as_deref(), Some(printed_list));
-        assert_eq!(get("libFuzzer's ASCII line").as_deref(), Some(printed_ascii));
+        assert_eq!(
+            get("libFuzzer's ASCII line").as_deref(),
+            Some(printed_ascii)
+        );
         // Rust's `escape_ascii`, by the escapes its documentation lists.
         assert_eq!(
             get("Rust's escape_ascii").as_deref(),

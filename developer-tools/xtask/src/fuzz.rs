@@ -307,12 +307,7 @@ pub(crate) fn run(args: &[&str]) -> Result {
     )?;
     // The harness's tests, their own output kept by the test runner: a test that expects a panic
     // prints none of it, and the audit fails on any panic that does reach the job's output (R4).
-    run_step(offline(cargo()).args([
-        "test",
-        "--locked",
-        "--manifest-path",
-        HARNESS_MANIFEST,
-    ]))?;
+    run_step(offline(cargo()).args(["test", "--locked", "--manifest-path", HARNESS_MANIFEST]))?;
     match (request, sealing) {
         (Request::Run { target, seconds }, Some(sealing)) => {
             match &sealing.recipient {
@@ -1417,8 +1412,14 @@ mod tests {
         let smallest = smallest_made(&made_in, &before, &input);
         assert_eq!(smallest, beside.join("minimized-from-second"));
         assert_eq!(fs::read(&smallest).unwrap(), [4u8; 10]);
-        assert_eq!(fs::read(beside.join("minimized-from-first")).unwrap(), [6u8; 3]);
-        assert_eq!(fs::read(beside.join("minimized-from-first.1")).unwrap(), [3u8; 20]);
+        assert_eq!(
+            fs::read(beside.join("minimized-from-first")).unwrap(),
+            [6u8; 3]
+        );
+        assert_eq!(
+            fs::read(beside.join("minimized-from-first.1")).unwrap(),
+            [3u8; 20]
+        );
         assert!(!made_in.join("minimized-from-first").exists());
         assert!(!made_in.join("minimized-from-second").exists());
         assert!(made_in.join("minimized-from-older").is_file());
@@ -1447,7 +1448,13 @@ mod tests {
         };
         let left = || fs::read_dir(&sealed_dir).map_or(0, |d| d.count());
         // No recipient: uploaded nowhere.
-        let line = sealed_line("1: a crash", &input, &sealed_dir, "aml-1.p7m", &sealing(None));
+        let line = sealed_line(
+            "1: a crash",
+            &input,
+            &sealed_dir,
+            "aml-1.p7m",
+            &sealing(None),
+        );
         assert!(
             line.contains("not uploaded") && !shows_input(&line),
             "{line}"
@@ -1483,7 +1490,12 @@ mod tests {
         assert_eq!(left(), 1);
         let sealed = fs::read(sealed_dir.join("aml-2.p7m")).unwrap();
         assert!(!sealed.windows(bytes.len()).any(|w| w == bytes.as_slice()));
-        let opened = seal::tests::open(&sealed_dir.join("aml-2.p7m"), key, cert, &dir.join("opened"));
+        let opened = seal::tests::open(
+            &sealed_dir.join("aml-2.p7m"),
+            key,
+            cert,
+            &dir.join("opened"),
+        );
         assert_eq!(opened.as_deref(), Ok(bytes.as_slice()));
     }
 
@@ -1533,9 +1545,8 @@ mod tests {
         for (line, start) in lines.iter().zip(expected) {
             assert!(line.starts_with(start), "{line}");
         }
-        let opened = |name: &str| {
-            seal::tests::open(&sealed_dir.join(name), key, cert, &dir.join("opened"))
-        };
+        let opened =
+            |name: &str| seal::tests::open(&sealed_dir.join(name), key, cert, &dir.join("opened"));
         assert_eq!(opened("aml-1.p7m"), Ok(fs::read(&inputs[0]).unwrap()));
         assert_eq!(opened("aml-2.p7m"), Ok(fs::read(&inputs[1]).unwrap()));
         assert_eq!(opened("aml-1-smallest.p7m"), Ok(b"ORGN".to_vec()));
@@ -1553,12 +1564,16 @@ mod tests {
         }
         fs::write(work.join(SEALED).join("t290-keep-test-1.p7m"), b"stale").unwrap();
         fs::write(work.join("artifacts").join("crash-old"), b"old").unwrap();
-        let found = work.join("found").join("timeout-5555555555555555555555555555555555555555");
+        let found = work
+            .join("found")
+            .join("timeout-5555555555555555555555555555555555555555");
         fs::write(&found, b"found").unwrap();
         let kept = kept_as_target_s(target, std::slice::from_ref(&found)).unwrap();
         assert_eq!(
             kept,
-            [work.join("artifacts").join("timeout-5555555555555555555555555555555555555555")]
+            [work
+                .join("artifacts")
+                .join("timeout-5555555555555555555555555555555555555555")]
         );
         assert_eq!(fs::read(&kept[0]).unwrap(), b"found");
         assert_eq!(fs::read_dir(work.join(SEALED)).unwrap().count(), 0);
@@ -1587,7 +1602,11 @@ mod tests {
         for pin in [None, Some(wrong.as_str())] {
             assert!(sealing_for(&root, pin, "sealing-order-test", find).is_err());
         }
-        assert_eq!(looked.get(), 1, "OpenSSL was looked for before the pin was checked");
+        assert_eq!(
+            looked.get(),
+            1,
+            "OpenSSL was looked for before the pin was checked"
+        );
     }
 
     #[test]
@@ -1597,10 +1616,18 @@ mod tests {
         let mut slow = Command::new("/bin/sh");
         slow.args(["-c", "sleep 60 & sleep 60; wait"]);
         assert!(!bounded(&mut slow, "a slow child", Duration::from_secs(1)));
-        assert!(start.elapsed() < Duration::from_secs(30), "{:?}", start.elapsed());
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "{:?}",
+            start.elapsed()
+        );
         let mut quick = Command::new("/bin/sh");
         quick.args(["-c", "exit 0"]);
-        assert!(bounded(&mut quick, "a quick child", Duration::from_secs(30)));
+        assert!(bounded(
+            &mut quick,
+            "a quick child",
+            Duration::from_secs(30)
+        ));
     }
 
     #[test]
@@ -1766,7 +1793,9 @@ mod tests {
             .collect();
         uses.sort_unstable();
         if uses != FUZZ_JOB_USES {
-            problems.push(format!("the job uses {uses:?}, not exactly {FUZZ_JOB_USES:?}"));
+            problems.push(format!(
+                "the job uses {uses:?}, not exactly {FUZZ_JOB_USES:?}"
+            ));
         }
         let uploads: Vec<&str> = steps
             .iter()
@@ -1774,7 +1803,9 @@ mod tests {
             .map(String::as_str)
             .collect();
         if uploads != [FUZZ_JOB_UPLOAD] {
-            problems.push(format!("its uploads are {uploads:?}, not the sealed folder's alone"));
+            problems.push(format!(
+                "its uploads are {uploads:?}, not the sealed folder's alone"
+            ));
         }
         let runs: Vec<String> = steps.iter().filter_map(|s| command(s)).collect();
         if runs != FUZZ_JOB_RUNS {
@@ -1834,7 +1865,12 @@ mod tests {
             problems.push(format!("its permissions are {:?}", block("permissions:")));
         }
         let text = lines.join("\n");
-        for refused in ["pull_request_target", "workflow_run", "write-all", "read-all"] {
+        for refused in [
+            "pull_request_target",
+            "workflow_run",
+            "write-all",
+            "read-all",
+        ] {
             if text.contains(refused) {
                 problems.push(format!("`{refused}` in the workflow"));
             }
@@ -1961,7 +1997,10 @@ mod tests {
         ];
         for (n, planted) in planted.iter().enumerate() {
             assert_ne!(planted, &ci, "plant {n} did not change the file");
-            assert!(!fuzz_job_problems(planted).is_empty(), "plant {n} was not seen");
+            assert!(
+                !fuzz_job_problems(planted).is_empty(),
+                "plant {n} was not seen"
+            );
         }
     }
 
@@ -1975,14 +2014,23 @@ mod tests {
             ci.replace("\n  fuzz:\n", "\n  fuzz:\n    permissions: write-all\n"),
             // Another trigger, a wider permission at the top or in a job, and a checkout that
             // keeps its credentials.
-            ci.replace("    branches: [main]\n", "    branches: [main]\n  workflow_run:\n"),
-            ci.replace("permissions:\n  contents: read\n", "permissions:\n  contents: write\n"),
+            ci.replace(
+                "    branches: [main]\n",
+                "    branches: [main]\n  workflow_run:\n",
+            ),
+            ci.replace(
+                "permissions:\n  contents: read\n",
+                "permissions:\n  contents: write\n",
+            ),
             ci.replace("      actions: read\n", "      actions: write\n"),
             ci.replacen("          persist-credentials: false\n", "", 1),
         ];
         for (n, planted) in planted.iter().enumerate() {
             assert_ne!(planted, &ci, "plant {n} did not change the file");
-            assert!(!frame_problems(planted).is_empty(), "plant {n} was not seen");
+            assert!(
+                !frame_problems(planted).is_empty(),
+                "plant {n} was not seen"
+            );
         }
     }
 }
