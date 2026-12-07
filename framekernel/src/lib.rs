@@ -61,6 +61,8 @@
 //! - [`ioapic`]: I/O APIC redirection-table encoding;
 //! - [`ivrs`]: the ACPI IVRS table (AMD IOMMUs, their device entries, memory definitions);
 //! - [`json`]: a depth-limited JSON parser (config, manifests, SDK data);
+//! - [`keyboard`]: the keyboard's queue, loans, records of keys down and the secure attention
+//!   key's mark, which the interrupt and `keyboard_read` will share (ADR-0022);
 //! - [`klog`]: a bounded kernel log ring (level + inline message, drop-oldest);
 //! - [`linequeue`]: the bounded text queue behind each of the console's two sinks;
 //! - [`net`]: Ethernet/IPv4/ICMP/ARP headers and the Internet checksum;
@@ -154,6 +156,7 @@ pub mod hpet;
 pub mod initramfs;
 pub mod ioapic;
 pub mod json;
+pub mod keyboard;
 pub mod klog;
 pub mod lending;
 pub mod linequeue;
