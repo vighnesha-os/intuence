@@ -11,9 +11,10 @@ A **development snapshot, build 0**, of a new operating system: an early test ve
 **What you must know first:**
 
 - **Use it only in a virtual machine.** It has never fully started elsewhere.
+- **Start it only with its start file, and do not change QEMU's command,** for example to connect the machine to your own network. Its network is QEMU's own private one, and nothing outside QEMU takes part in it. The system's network check runs inside its kernel, so with another command it would talk to a real network from there.
 - **Never use it for real data.**
 - **AI tools wrote almost all of it. No person has reviewed the code line by line.** The [statement of authorship](AUTHORSHIP.md) says more.
-- **Its signature uses a test key that anyone can use.** To check your copy, compare the file's SHA-256 with the published one.
+- **It trusts a test key that anyone can sign with.** The key's secret part is public, in the project's repository, so anyone could make a file that this build accepts. That is why it is a development snapshot and not a release: a release waits for Arnava's own keys. To check your copy, compare the file's SHA-256 with the published one.
 
 **What it does:** it starts its own kernel on two processors, runs small test programs, and shows that a program which breaks a memory rule is ended while the rest goes on. It writes to a small test disk of its own and fetches one small file over a network inside QEMU.
 
@@ -115,7 +116,7 @@ In both cases close the window, copy `arnava-log.txt` to another folder, and [re
 
 With either, the full record calls the result "degraded".
 
-**Please report any other X,** also `FAILED: network card`. The start file makes its own network inside QEMU, and yours has no part in it. Only a start on another network setup, with a QEMU command of your own, shows that check as failed, and that is expected for now. Without KVM, so on every Mac and every Windows PC, please report `FAILED: remapped I/O APIC` too: there it should pass.
+**Please report any other X,** also `FAILED: network card`. The start file makes its own network inside QEMU, and yours has no part in it. Only a start on another network setup, with a QEMU command of your own, shows that check as failed, and that is expected for now. This page asks you not to start it that way. Without KVM, so on every Mac and every Windows PC, please report `FAILED: remapped I/O APIC` too: there it should pass.
 
 If the first window says that your computer was probably busy or slow, you need not report that.
 
