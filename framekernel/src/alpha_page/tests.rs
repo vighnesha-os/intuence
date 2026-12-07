@@ -1169,10 +1169,16 @@ fn a_full_last_page_gives_up_the_row_above_the_record_first() {
         }
     );
     let drawn = text(&drawn);
-    let rows: String = UNMEASURED_TEXT.lines().map(|row| format!("    {row}\n")).collect();
+    let rows: String = UNMEASURED_TEXT
+        .lines()
+        .map(|row| format!("    {row}\n"))
+        .collect();
     let block = format!("  NOT MEASURED: wait timing\n{rows}  The full record is in ");
     assert!(drawn.contains(&block), "{drawn}");
-    assert!(drawn.contains("  FAILED: speculation controls\n    These guards"), "{drawn}");
+    assert!(
+        drawn.contains("  FAILED: speculation controls\n    These guards"),
+        "{drawn}"
+    );
     assert_eq!(text(&whole).replace(&format!("{rows}\n"), &rows), drawn);
 }
 
@@ -1203,8 +1209,14 @@ fn then_the_rows_under_not_measured() {
     );
     let drawn = text(&drawn);
     assert!(drawn.contains("not measured, 3 did not run.\n"), "{drawn}");
-    assert!(drawn.contains("  NOT MEASURED: wait timing\n  The full record is in "), "{drawn}");
-    assert!(drawn.contains("  FAILED: speculation controls\n    These guards"), "{drawn}");
+    assert!(
+        drawn.contains("  NOT MEASURED: wait timing\n  The full record is in "),
+        "{drawn}"
+    );
+    assert!(
+        drawn.contains("  FAILED: speculation controls\n    These guards"),
+        "{drawn}"
+    );
 }
 
 /// Steps 3 and 4, in fewer rows than a page has, since no boot's page reaches them in 24: the texts under failures
@@ -1239,7 +1251,9 @@ fn then_the_texts_of_the_expected_failures_and_then_of_the_others() {
     );
     let drawn = text(&drawn);
     assert!(
-        drawn.contains("  FAILED: remapped I/O APIC\n  FAILED: speculation controls\n  The full record is in "),
+        drawn.contains(
+            "  FAILED: remapped I/O APIC\n  FAILED: speculation controls\n  The full record is in "
+        ),
         "{drawn}"
     );
 }
@@ -1267,7 +1281,10 @@ fn then_the_names_and_nothing_else() {
     assert_eq!(give.names, 3);
     let count = tally.failures().count();
     let drawn = text(&drawn);
-    let more = format!("  And {} more FAILED. The end of the full record names them all.\n", count - 3);
+    let more = format!(
+        "  And {} more FAILED. The end of the full record names them all.\n",
+        count - 3
+    );
     assert!(drawn.contains(&more), "{drawn}");
     assert_eq!(drawn.matches("  FAILED: ").count(), 3, "{drawn}");
     // Nothing more can give way at last: what is left is the result, the six rows, the record's row, the row on
@@ -1276,17 +1293,22 @@ fn then_the_names_and_nothing_else() {
     assert_eq!(give.names, 0);
     let least = text(&least);
     assert!(!least.contains("  FAILED: "), "{least}");
-    let all = format!("  And {count} more FAILED. The end of the full record names them all.\n  The full record is in ");
+    let all = format!(
+        "  And {count} more FAILED. The end of the full record names them all.\n  The full record is in "
+    );
     assert!(least.contains(&all), "{least}");
     let whole = text(&whole);
-    for row in whole.lines().filter(|row| !row.starts_with("  FAILED: ") && !row.starts_with("  And ")) {
+    for row in whole
+        .lines()
+        .filter(|row| !row.starts_with("  FAILED: ") && !row.starts_with("  And "))
+    {
         assert!(least.contains(row), "{row:?}: {least}");
     }
 }
 
 /// Every last page of the boots that the fit test draws, on every machine that [`Known`] can name: one that fits as it
-/// is stays exactly as it is, and one that does not gives way and fits. Today only step 1 is ever needed (TASKS item
-/// 269).
+/// is stays exactly as it is, and one that does not gives way and fits. Over these boots only step 1 is ever needed
+/// (TASKS item 269).
 #[test]
 fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
     let hosts = [Host::Nobody, Host::Kvm, Host::Software, Host::Other];
@@ -1323,7 +1345,12 @@ fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
         .copied()
         .filter(|proof| !rows.contains(proof))
         .collect();
-    let mut tallies = vec![all_but(Proof::ALL), all_but(&[]), Tally::new(), all_but(&rest)];
+    let mut tallies = vec![
+        all_but(Proof::ALL),
+        all_but(&[]),
+        Tally::new(),
+        all_but(&rest),
+    ];
     let mut half = Tally::new();
     for &proof in &Proof::ALL[..Proof::ALL.len() / 2] {
         half.record(proof, (proof as usize).is_multiple_of(2));
@@ -1333,7 +1360,11 @@ fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
         tallies.push(all_but(&[proof]));
         tallies.push(all_but(&[proof, Proof::SpeculationControls]));
         tallies.push(all_but(&[proof, Proof::IoApicRemapped]));
-        tallies.push(all_but(&[proof, Proof::SpeculationControls, Proof::IoApicRemapped]));
+        tallies.push(all_but(&[
+            proof,
+            Proof::SpeculationControls,
+            Proof::IoApicRemapped,
+        ]));
     }
     let unmeasured_too: Vec<Tally> = tallies
         .iter()
@@ -1364,7 +1395,11 @@ fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
                     for &found in founds {
                         for &tally in tallies {
                             let (whole, drawn, give) = as_drawn(tally, found, known, LAST_ROWS);
-                            assert!(!drawn.lost() && drawn.rows() <= LAST_ROWS, "{}", text(&drawn));
+                            assert!(
+                                !drawn.lost() && drawn.rows() <= LAST_ROWS,
+                                "{}",
+                                text(&drawn)
+                            );
                             if !whole.lost() && whole.rows() <= LAST_ROWS {
                                 assert_eq!(give, GiveWay::NOTHING);
                                 assert_eq!(drawn, whole);
@@ -1381,9 +1416,7 @@ fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
             .collect();
         each.into_iter().map(|one| one.join().unwrap()).collect()
     });
-    let [fit, gave] = counts
-        .iter()
-        .fold([0, 0], |[a, b], [c, d]| [a + c, b + d]);
+    let [fit, gave] = counts.iter().fold([0, 0], |[a, b], [c, d]| [a + c, b + d]);
     println!("{fit} pages fit as they are, and {gave} gave way");
     assert_eq!(fit + gave, 1_639_440);
     assert_eq!(gave, 7_128);

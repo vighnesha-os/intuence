@@ -264,8 +264,9 @@ unfinished() {
         ended="It ended before @NAME@ had finished."
         if [ "$1" = "$ended" ]; then say ""; else say "" "$1"; fi
         say "$ended Its record, @LOG@, says \"@TIMER_WORDS@\"." \
-            "That can happen when your computer is busy or slow. Close other programs and try again: each start" \
-            "is a new one. If it happens again, please keep @LOG@ and report it. START-HERE.txt says how."
+            "That can happen when your computer is slow or has too much else to do." \
+            "Close other programs and try again: each start is a new one." \
+            "If it happens again, please keep @LOG@ and report it. START-HERE.txt says how."
         return
     fi
     say "" "$1" \

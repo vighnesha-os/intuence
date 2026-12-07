@@ -1380,18 +1380,41 @@ mod tests {
     /// No start whose result is no good one says that nothing is wrong, on neither screen. Of everything that the start
     /// files can print, one sentence says so (the other line with such a word prints nothing: it asks for the end of a
     /// good result), and they say that one behind the result alone, where it is one of the two good ones (`a_late_timer_is_told_of_behind_the_result` in `alpha-package`). The last page says "expected" only
-    /// where its result is one.
+    /// where its result is one. The refused timer's lines (TASKS item 269) are the only others, each one whole line
+    /// matched exactly (owner item 499): in each file, its condition, and the row that quotes the kernel.
     #[test]
     fn nobody_who_is_asked_to_report_hears_that_nothing_is_wrong() {
         let texts = package::texts();
         let files = alpha_package::launcher::write(&texts);
         let (passed, expected) = (&texts.passed, &texts.expected);
-        for (name, remark, asks) in [
-            ("start.sh", "#", format!("'{passed}' | *'{expected}')")),
+        let (system, wrong) = (&texts.name, &texts.timer_wrong);
+        let words = wrong.trim_start_matches(": ");
+        for (name, remark, asks, refused) in [
+            (
+                "start.sh",
+                "#",
+                format!("'{passed}' | *'{expected}')"),
+                [
+                    // A condition that prints nothing.
+                    format!("if recorded '{wrong}'; then"),
+                    // A quote of the kernel's failure word.
+                    format!("say \"$ended Its record, {LOG}, says \\\"{words}\\\".\" \\"),
+                ],
+            ),
             (
                 "start.cmd",
                 "rem ",
                 format!("if \"%result:*{expected}=%\"==\"\" goto late"),
+                [
+                    // A condition that prints nothing.
+                    format!(
+                        "\"%system%\\findstr.exe\" /l /c:\"{wrong}\" {LOG} >nul 2>nul && goto timer_wrong"
+                    ),
+                    // A quote of the kernel's failure word.
+                    format!(
+                        "echo It ended before {system} had finished. Its record, {LOG}, says \"{words}\"."
+                    ),
+                ],
             ),
         ] {
             let file = files.iter().find(|file| file.name == name).unwrap();
@@ -1399,6 +1422,17 @@ mod tests {
             let printed: Vec<&str> = text
                 .lines()
                 .filter(|line| !line.trim_start().starts_with(remark))
+                .collect();
+            // Each of them is in the file once, as it is, and no other line goes with it.
+            for line in &refused {
+                let found = printed
+                    .iter()
+                    .filter(|printed| printed.trim() == line.as_str());
+                assert_eq!(found.count(), 1, "{name}: {line}");
+            }
+            let printed: Vec<&str> = printed
+                .into_iter()
+                .filter(|printed| !refused.iter().any(|line| printed.trim() == line.as_str()))
                 .collect();
             let printed = printed.join("\n");
             let calm = calming(&printed);

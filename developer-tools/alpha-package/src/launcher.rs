@@ -619,8 +619,9 @@ goto stopped
     #[test]
     fn a_refused_timer_has_rows_of_its_own_in_both_files() {
         let rows = "It ended before The System had finished. Its record, arnava-log.txt, says \"the timer is wrong\".\n\
-            That can happen when your computer is busy or slow. Close other programs and try again: each start\n\
-            is a new one. If it happens again, please keep arnava-log.txt and report it. START-HERE.txt says how.";
+            That can happen when your computer is slow or has too much else to do.\n\
+            Close other programs and try again: each start is a new one.\n\
+            If it happens again, please keep arnava-log.txt and report it. START-HERE.txt says how.";
         let windows = text("start.cmd").replace("\r\n", "\n");
         let order = [
             "\n:early\n\"%system%\\findstr.exe\" /l /c:\": the timer is wrong\" arnava-log.txt >nul 2>nul && goto timer_wrong\necho(\necho It ended before The System had finished.\necho Did it end by itself",
@@ -638,10 +639,11 @@ goto stopped
         let order = [
             "unfinished() {\n    if recorded ': the timer is wrong'; then\n",
             &format!(
-                "        say \"{}\" \\\n            \"{}\" \\\n            \"{}\"\n        return\n    fi\n",
+                "        say \"{}\" \\\n            \"{}\" \\\n            \"{}\" \\\n            \"{}\"\n        return\n    fi\n",
                 said[0].replace("It ended before The System had finished.", "$ended"),
                 said[1],
-                said[2]
+                said[2],
+                said[3]
             ),
         ];
         let mut rest = script.as_str();

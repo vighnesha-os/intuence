@@ -39,8 +39,9 @@ const REFUSED: [&str; 2] = [
 /// What the terminal says of a start that the system's refused timer ended, in place of [`UNFINISHED`] (TASKS item 269).
 const REFUSED_ROWS: &str = "\
 It ended before The System had finished. Its record, arnava-log.txt, says \"APIC timer is wrong\".
-That can happen when your computer is busy or slow. Close other programs and try again: each start
-is a new one. If it happens again, please keep arnava-log.txt and report it. START-HERE.txt says how.
+That can happen when your computer is slow or has too much else to do.
+Close other programs and try again: each start is a new one.
+If it happens again, please keep arnava-log.txt and report it. START-HERE.txt says how.
 ";
 /// The rows under the checks not measured: one with what a shell or `cmd.exe` would read otherwise.
 const UNMEASURED_ROWS: [&str; 2] = [
@@ -1245,7 +1246,7 @@ fn a_busy_or_slow_computer_is_told_of() {
     });
 }
 
-/// A start that the system's refused timer ended says so, and what a busy or slow computer has to do with it, in place
+/// A start that the system's refused timer ended says so, and that a slow computer can be the reason, in place
 /// of the rows for any start that ended early; in a window, without one and in a full screen that was stopped. A record
 /// without the words, or with them cut, has those rows as before (TASKS item 269).
 #[test]
@@ -1278,7 +1279,7 @@ fn a_refused_timer_is_told_of_in_place_of_the_rows_for_a_start_that_ended_early(
                     ended.said
                 );
                 assert_eq!(
-                    ended.said.contains("busy or slow"),
+                    ended.said.contains("slow or has too much else to do"),
                     refused,
                     "{}",
                     ended.said

@@ -234,8 +234,9 @@ rem The system refused its timer, which a busy or slow computer can make it do (
 :timer_wrong
 echo(
 echo It ended before @NAME@ had finished. Its record, @LOG@, says "@TIMER_WORDS@".
-echo That can happen when your computer is busy or slow. Close other programs and try again: each start
-echo is a new one. If it happens again, please keep @LOG@ and report it. START-HERE.txt says how.
+echo That can happen when your computer is slow or has too much else to do.
+echo Close other programs and try again: each start is a new one.
+echo If it happens again, please keep @LOG@ and report it. START-HERE.txt says how.
 if "%window%"=="yes" set "status=0"
 exit /b
 
