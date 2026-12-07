@@ -8062,5 +8062,5 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`).
 - **Firmware and data:** none.
 - **Test evidence:** the issues tests and the planted faults P1 to P8, in TASKS item 283's entry; item 271's in its own.
-- **Review:** one independent AI review, commissioned by the coordinating session. No person has reviewed it.
+- **Review:** one independent AI review, commissioned by the coordinating session (`t283-review-1.md`): no important defect; its rulings R1 to R4 are made in the commit after `2abeda57`, which was not reviewed again. No person has reviewed it.
 - **Known limits:** in TASKS items 271 and 283's entries.
