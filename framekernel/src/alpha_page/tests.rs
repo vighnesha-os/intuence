@@ -86,6 +86,15 @@ fn unmeasured(mut tally: Tally) -> Tally {
     tally
 }
 
+/// `tally` with the network card's check not checked, as a boot on a network that is not QEMU's own records it, where
+/// it did not fail (TASKS item 288).
+fn unchecked(mut tally: Tally) -> Tally {
+    if tally.passed(Proof::NetworkCard) {
+        tally.record_unchecked(Proof::NetworkCard);
+    }
+    tally
+}
+
 /// A boot whose every check passed, but for `failed`.
 fn all_but(failed: &[Proof]) -> Tally {
     let mut tally = Tally::new();
@@ -324,16 +333,35 @@ fn a_failure_that_is_not_expected_is_to_be_reported() {
         };
         assert_eq!(rest(&page), rest(&shown(LAST)));
     }
-    // One failure more, and the one that would be expected is not called that either.
+    // One failure more: the one that is expected keeps its mark, the other has none, and the result asks for a report
+    // (TASKS item 282).
     for known in [SOFTWARE, KVM] {
         for &beside in Proof::ALL {
             if known.expects(beside) {
                 continue;
             }
             let tally = all_but(&[Proof::SpeculationControls, beside]);
+            let [shown, _] = results(tally, WORKED, known);
             let page = text(&last_on(tally, WORKED, known));
-            assert!(!page.contains("expected"), "{page}");
-            assert!(page.contains(". 2 FAILED. Please report it.\n"), "{page}");
+            if not_worked(tally, WORKED).next().is_some() {
+                // The disk or the network did not work, which takes every mark away (TASKS item 253).
+                assert!(!page.contains("expected"), "{page}");
+                assert!(shown.ends_with(". 2 FAILED. Please report it."), "{shown}");
+                continue;
+            }
+            assert!(
+                shown.ends_with(". 2 FAILED (1 of them expected here). Please report it."),
+                "{shown}"
+            );
+            let marked: Vec<&str> = page
+                .lines()
+                .filter(|row| row.starts_with("  FAILED: ") && row.contains("expected"))
+                .collect();
+            assert_eq!(
+                marked,
+                ["  FAILED: speculation controls (expected here)"],
+                "{page}"
+            );
         }
     }
 }
@@ -555,6 +583,14 @@ fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
     assert_eq!(
         page.lines().any(|line| line == row),
         !unmeasured.is_empty(),
+        "{page}"
+    );
+    // And those that could not check what they are for, in a row of their own (TASKS item 288).
+    let unchecked: Vec<&str> = tally.unchecked_ones().map(Proof::name).collect();
+    let row = format!("  NOT CHECKED: {}", unchecked.join(", "));
+    assert_eq!(
+        page.lines().any(|line| line == row),
+        !unchecked.is_empty(),
         "{page}"
     );
     assert_eq!(lines.next(), None, "{record}");
@@ -964,7 +1000,7 @@ fn every_page_of_every_boot_fits() {
     let worst = all_but(Proof::ALL);
     let every = [Known::NOTHING, SOFTWARE, KVM];
     for known in every {
-        for tally in [Tally::new(), worst, all_but(&[])] {
+        for tally in [Tally::new(), worst, all_but(&[]), unchecked(all_but(&[]))] {
             let page = first_on(tally, known);
             assert!(!page.lost());
             // 24 of 25 since TASKS item 278's row under the legend, and still with TASKS item 269's row for a Mac's full
@@ -1015,6 +1051,13 @@ fn every_page_of_every_boot_fits() {
             .map(|&tally| unmeasured(tally))
             .collect();
         tallies.extend(unmeasured);
+        // And all of them on a network that is not QEMU's own, where the network card's check passed (TASKS item 288).
+        let unchecked: Vec<Tally> = tallies
+            .iter()
+            .filter(|tally| tally.passed(Proof::NetworkCard))
+            .map(|&tally| unchecked(tally))
+            .collect();
+        tallies.extend(unchecked);
         for tally in tallies {
             for known in every {
                 let page = last_on(tally, found, known);
@@ -1099,17 +1142,19 @@ fn a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report() {
         .sum();
     assert_eq!(marks, 1, "{}", text(&first));
     assert!(progress(&first)[3].contains(UNMEASURED_MARK));
+    // The failure that QEMU's software processor expects keeps its mark beside it (TASKS item 282).
     let [shown, recorded] = results(tally, WORKED, SOFTWARE);
     assert_eq!(
         shown,
         format!(
-            "{} of {total} checks passed. 1 FAILED, 1 not measured. Please report it.",
+            "{} of {total} checks passed. 1 FAILED (expected here), 1 not measured. Please report it.",
             total - 2
         )
     );
     assert_eq!(shown, recorded);
     assert!(!is_good(&shown));
-    let page = text(&last_on(tally, WORKED, SOFTWARE));
+    // Where nothing is expected the result takes one row, and the rows under NOT MEASURED stand on the page.
+    let page = text(&last_on(tally, WORKED, Known::NOTHING));
     assert!(
         page.contains(&format!(
             "\n  NOT MEASURED: wait timing\n    {}\n",
@@ -1117,8 +1162,17 @@ fn a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report() {
         )),
         "{page}"
     );
-    // Nothing is called expected while a check could not be measured.
     assert!(!page.contains("expected"), "{page}");
+    // With the mark the result takes two, and those rows give way (TASKS item 269's step 2); the terminal has them.
+    let page = text(&last_on(tally, WORKED, SOFTWARE));
+    assert!(
+        page.contains("\n  FAILED: speculation controls (expected here)\n"),
+        "{page}"
+    );
+    assert!(
+        page.contains("\n  NOT MEASURED: wait timing\n  The full record is in "),
+        "{page}"
+    );
     let mut record = String::new();
     write_recorded(&mut record, tally, WORKED, SOFTWARE).unwrap();
     assert!(
@@ -1144,6 +1198,158 @@ fn a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report() {
     assert!(!page.lost(), "{}", text(&page));
 }
 
+/// A check that could not check what it is for (TASKS item 288, in the HCI Architect's words): a ? on the first page,
+/// counted apart and never as passed, named in a row of its own with no text under it, never marked as expected, and
+/// the result asks for a report on every machine. Only the network card's check can come to it, on a network that is
+/// not QEMU's own, and then the package's whole machine was not there, so every mark goes.
+#[test]
+fn a_check_not_checked_is_never_passed_and_asks_for_a_report() {
+    let total = Proof::ALL.len();
+    // The package's machine under QEMU's software processor, its network card on a network that is not QEMU's own.
+    let tally = unchecked(all_but(&[Proof::SpeculationControls]));
+    assert!(tally.ran(Proof::NetworkCard) && !tally.passed(Proof::NetworkCard));
+    let first = first_on(tally, SOFTWARE);
+    let rows = progress(&first);
+    let marks: Vec<&str> = rows
+        .iter()
+        .map(|row| row.get(MARKS..).unwrap_or("").split(' ').next().unwrap())
+        .collect();
+    let unclear: usize = marks
+        .iter()
+        .map(|row| row.matches(UNMEASURED_MARK).count())
+        .sum();
+    assert_eq!(unclear, 1, "{}", text(&first));
+    // Row 5 has it: neither a dot nor an X, and its other checks passed.
+    let of_row_5 = Proof::ALL.iter().filter(|&&proof| part(proof) == 4).count();
+    assert_eq!(
+        marks[4].matches(UNMEASURED_MARK).count(),
+        1,
+        "{}",
+        text(&first)
+    );
+    assert_eq!(
+        marks[4].matches('.').count(),
+        of_row_5 - 1,
+        "{}",
+        text(&first)
+    );
+    assert!(!marks[4].contains('X'), "{}", text(&first));
+    let page = text(&first);
+    for row in [
+        "  click does anything yet. Its network check runs only on QEMU's own network.",
+        "  A ? means not measured or not checked: see the result.",
+    ] {
+        assert!(page.lines().any(|line| line == row), "{row:?}: {page}");
+    }
+    // The result: counted apart, after "not measured" and before "did not run".
+    let [shown, recorded] = results(tally, WORKED, SOFTWARE);
+    assert_eq!(
+        shown,
+        format!(
+            "{} of {total} checks passed. 1 FAILED, 1 not checked. Please report it.",
+            total - 2
+        )
+    );
+    assert_eq!(shown, recorded);
+    assert!(!is_good(&shown));
+    let [alone, _] = results(unchecked(all_but(&[])), WORKED, SOFTWARE);
+    assert_eq!(
+        alone,
+        format!(
+            "{} of {total} checks passed. 1 not checked. Please report it.",
+            total - 1
+        )
+    );
+    let with_unmeasured = unchecked(unmeasured(all_but(&[Proof::SpeculationControls])));
+    let [shown, _] = results(with_unmeasured, WORKED, SOFTWARE);
+    assert_eq!(
+        shown,
+        format!(
+            "{} of {total} checks passed. 1 FAILED, 1 not measured, 1 not checked. Please report it.",
+            total - 3
+        )
+    );
+    let last_one = Proof::ALL[total - 1];
+    assert_ne!(last_one, Proof::NetworkCard);
+    let mut short = Tally::new();
+    for &proof in &Proof::ALL[..total - 1] {
+        short.record(proof, true);
+    }
+    short.record_unchecked(Proof::NetworkCard);
+    let [shown, _] = results(short, WORKED, SOFTWARE);
+    assert_eq!(
+        shown,
+        format!(
+            "{} of {total} checks passed. 1 not checked, 1 did not run. Please report it.",
+            total - 2
+        )
+    );
+    // The last page: the row Network says why, and the list names it in one row with no text under it.
+    let page = text(&last_on(tally, WORKED, SOFTWARE));
+    assert!(
+        page.contains(
+            "\n  Network    Not checked. Not QEMU's own network, so it sent nothing more.\n"
+        ),
+        "{page}"
+    );
+    let rows: Vec<&str> = page.lines().collect();
+    let at = rows
+        .iter()
+        .position(|&row| row == "  NOT CHECKED: network card")
+        .unwrap();
+    assert!(!rows[at + 1].starts_with("    "), "{page}");
+    assert!(
+        page.contains(
+            "  It calls this result \"degraded\". START-HERE.txt says how to report it.\n"
+        ),
+        "{page}"
+    );
+    // No machine calls anything expected beside it, and every result asks for a report.
+    for known in [Known::NOTHING, SOFTWARE, KVM, KVM_ELSEWHERE] {
+        let failures: [&[Proof]; 3] = [
+            &[],
+            &[Proof::SpeculationControls],
+            &[Proof::SpeculationControls, Proof::IoApicRemapped],
+        ];
+        for failed in failures {
+            let tally = unchecked(all_but(failed));
+            let [shown, recorded] = results(tally, WORKED, known);
+            assert_eq!(shown, recorded);
+            assert!(!is_good(&shown), "{shown}");
+            assert!(
+                shown.starts_with(&format!(
+                    "{} of {total} checks passed. ",
+                    total - failed.len() - 1
+                )),
+                "{shown}"
+            );
+            assert!(
+                shown.ends_with(" 1 not checked. Please report it."),
+                "{shown}"
+            );
+            let page = text(&last_on(tally, WORKED, known));
+            assert!(!page.contains("expected"), "{page}");
+            // Nor on the first page: its note goes from every row once the ? has come, and the X stays (owner
+            // item 513).
+            let first = first_on(tally, known);
+            assert!(!text(&first).contains("expected"), "{}", text(&first));
+            let xs: usize = progress(&first)
+                .iter()
+                .map(|row| row[MARKS..].split(' ').next().unwrap().matches('X').count())
+                .sum();
+            assert_eq!(xs, failed.len(), "{}", text(&first));
+        }
+    }
+    // Before the network card's check has ended, the notes stand as they did.
+    let mut before = Tally::new();
+    for &proof in Proof::ALL {
+        if proof != Proof::NetworkCard {
+            before.record(proof, proof != Proof::SpeculationControls);
+        }
+    }
+    assert!(text(&first_on(before, SOFTWARE)).contains("One X is expected in this row."));
+}
+
 /// A last page as it would be with nothing given way, and as [`write_last`] draws it: with what gave way.
 fn as_drawn(tally: Tally, found: Found, known: Known, rows: usize) -> (Page, Page, GiveWay) {
     let mut whole = Page::new();
@@ -1153,12 +1359,12 @@ fn as_drawn(tally: Tally, found: Found, known: Known, rows: usize) -> (Page, Pag
     (whole, drawn, give)
 }
 
-/// Step 1 (TASKS item 269): the tester's likeliest page that would not fit, on QEMU's software processor with
-/// "speculation controls" failed and "wait timing" not measured, loses only the empty row above the record's.
+/// Step 1 (TASKS item 269): a page one row too long, with "speculation controls" failed where nothing is expected of
+/// it and "wait timing" not measured, loses only the empty row above the record's.
 #[test]
 fn a_full_last_page_gives_up_the_row_above_the_record_first() {
     let tally = unmeasured(all_but(&[Proof::SpeculationControls]));
-    let (whole, drawn, give) = as_drawn(tally, WORKED, SOFTWARE, LAST_ROWS);
+    let (whole, drawn, give) = as_drawn(tally, WORKED, Known::NOTHING, LAST_ROWS);
     assert_eq!(whole.rows(), 25, "{}", text(&whole));
     assert_eq!(drawn.rows(), 24, "{}", text(&drawn));
     assert_eq!(
@@ -1217,10 +1423,38 @@ fn then_the_rows_under_not_measured() {
         drawn.contains("  FAILED: speculation controls\n    These guards"),
         "{drawn}"
     );
+    // The tester's likeliest page that does not fit, on QEMU's software processor, since TASKS item 282: its result
+    // takes two rows, and "speculation controls" keeps its mark and its text.
+    let likeliest = unmeasured(all_but(&[Proof::SpeculationControls]));
+    let (whole, drawn, give) = as_drawn(likeliest, WORKED, SOFTWARE, LAST_ROWS);
+    assert_eq!(whole.rows(), 26, "{}", text(&whole));
+    assert_eq!(drawn.rows(), 23, "{}", text(&drawn));
+    assert_eq!(
+        give,
+        GiveWay {
+            gap: true,
+            unmeasured_text: true,
+            ..GiveWay::NOTHING
+        }
+    );
+    let drawn = text(&drawn);
+    assert!(
+        drawn.contains("1 FAILED (expected here), 1 not measured.\n"),
+        "{drawn}"
+    );
+    let rows: String = SPECULATION_SOFTWARE
+        .lines()
+        .map(|row| format!("    {row}\n"))
+        .collect();
+    let block = format!(
+        "  FAILED: speculation controls (expected here)\n{rows}  NOT MEASURED: wait timing\n  The full record is in "
+    );
+    assert!(drawn.contains(&block), "{drawn}");
 }
 
-/// Steps 3 and 4, in fewer rows than a page has, since no boot's page reaches them in 24: the texts under failures
-/// marked "(expected here)" go before those under the others, and the marks stay.
+/// Steps 3 and 4: the texts under failures marked "(expected here)" go before those under the others, and the marks
+/// stay. Step 4 in fewer rows than a page has, since no boot's page reaches it in 24. Step 3 is reached in 24 since
+/// TASKS item 282, by KVM's filter expected beside "speculation controls" not expected.
 #[test]
 fn then_the_texts_of_the_expected_failures_and_then_of_the_others() {
     let both = all_but(&[Proof::SpeculationControls, Proof::IoApicRemapped]);
@@ -1237,6 +1471,20 @@ fn then_the_texts_of_the_expected_failures_and_then_of_the_others() {
     let drawn = text(&drawn);
     assert!(
         drawn.contains("  FAILED: remapped I/O APIC (expected here)\n  FAILED: speculation controls (expected here)\n  The full record is in "),
+        "{drawn}"
+    );
+    // KVM whose processors offer every control: the filter's failure is expected, and the result takes two rows.
+    let offers_all = Known {
+        controls: Controls::All,
+        ..KVM
+    };
+    let (whole, drawn, give) = as_drawn(both, WORKED, offers_all, LAST_ROWS);
+    assert_eq!(whole.rows(), 26, "{}", text(&whole));
+    assert_eq!(drawn.rows(), 23, "{}", text(&drawn));
+    assert_eq!(give, third);
+    let drawn = text(&drawn);
+    assert!(
+        drawn.contains("  FAILED: remapped I/O APIC (expected here)\n  FAILED: speculation controls\n    These guards"),
         "{drawn}"
     );
     let (whole, drawn, give) = as_drawn(both, WORKED, Known::NOTHING, 22);
@@ -1307,8 +1555,8 @@ fn then_the_names_and_nothing_else() {
 }
 
 /// Every last page of the boots that the fit test draws, on every machine that [`Known`] can name: one that fits as it
-/// is stays exactly as it is, and one that does not gives way and fits. Over these boots only step 1 is ever needed
-/// (TASKS item 269).
+/// is stays exactly as it is, and one that does not gives way and fits (TASKS item 269). Counted again with TASKS
+/// item 282's results in two rows and item 288's checks not checked: how many pages each step of giving way takes.
 #[test]
 fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
     let hosts = [Host::Nobody, Host::Kvm, Host::Software, Host::Other];
@@ -1373,6 +1621,13 @@ fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
         .collect();
     tallies.extend(unmeasured_too);
     tallies.push(unmeasured(all_but(&rest)));
+    // Each of them again on a network that is not QEMU's own, where the network card's check passed (TASKS item 288).
+    let unchecked_too: Vec<Tally> = tallies
+        .iter()
+        .filter(|tally| tally.passed(Proof::NetworkCard))
+        .map(|&tally| unchecked(tally))
+        .collect();
+    tallies.extend(unchecked_too);
     let nothing = Found {
         disk: Disk::ReadOnly,
         network_card: false,
@@ -1380,18 +1635,32 @@ fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
         others: NO_OTHERS,
     };
     let founds: Vec<Found> = not_whole().into_iter().chain([WORKED, nothing]).collect();
+    // Nothing given way, and each step with all those before it. A page that folds names is counted last.
     let step_1 = GiveWay {
         gap: true,
         ..GiveWay::NOTHING
     };
-    // Each machine on a thread of its own: there are about 1.6 million pages, each drawn twice.
-    let counts: Vec<[usize; 2]> = std::thread::scope(|scope| {
+    let step_2 = GiveWay {
+        unmeasured_text: true,
+        ..step_1
+    };
+    let step_3 = GiveWay {
+        expected_texts: true,
+        ..step_2
+    };
+    let step_4 = GiveWay {
+        other_texts: true,
+        ..step_3
+    };
+    let steps = [GiveWay::NOTHING, step_1, step_2, step_3, step_4];
+    // Each machine on a thread of its own: there are some millions of pages, each drawn twice.
+    let counts: Vec<[usize; 6]> = std::thread::scope(|scope| {
         let each: Vec<_> = knowns
             .iter()
             .map(|&known| {
                 let (tallies, founds) = (&tallies, &founds);
                 scope.spawn(move || {
-                    let mut counts = [0; 2];
+                    let mut counts = [0; 6];
                     for &found in founds {
                         for &tally in tallies {
                             let (whole, drawn, give) = as_drawn(tally, found, known, LAST_ROWS);
@@ -1403,11 +1672,11 @@ fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
                             if !whole.lost() && whole.rows() <= LAST_ROWS {
                                 assert_eq!(give, GiveWay::NOTHING);
                                 assert_eq!(drawn, whole);
-                                counts[0] += 1;
                             } else {
-                                assert_eq!(give, step_1, "{}", text(&whole));
-                                counts[1] += 1;
+                                assert_ne!(give, GiveWay::NOTHING, "{}", text(&whole));
                             }
+                            let step = steps.iter().position(|&step| step == give);
+                            counts[step.unwrap_or(steps.len())] += 1;
                         }
                     }
                     counts
@@ -1416,8 +1685,136 @@ fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
             .collect();
         each.into_iter().map(|one| one.join().unwrap()).collect()
     });
-    let [fit, gave] = counts.iter().fold([0, 0], |[a, b], [c, d]| [a + c, b + d]);
-    println!("{fit} pages fit as they are, and {gave} gave way");
-    assert_eq!(fit + gave, 1_639_440);
-    assert_eq!(gave, 7_128);
+    let counts = counts.iter().fold([0; 6], |mut sum, each| {
+        for (sum, each) in sum.iter_mut().zip(each) {
+            *sum += each;
+        }
+        sum
+    });
+    let pages: usize = counts.iter().sum();
+    println!(
+        "{pages} pages: {counts:?} fit as they are, gave way at steps 1 to 4, and folded names"
+    );
+    assert_eq!(pages, knowns.len() * founds.len() * tallies.len());
+    assert_eq!(pages, 3_247_992);
+    // Step 3's are the eight of KVM's filter expected beside "speculation controls" not expected: the boot's two
+    // failures, in four of the tallies, on KVM whose processors offer every control or a wrong mix of them.
+    assert_eq!(counts, [3_221_713, 21_501, 4_770, 8, 0, 0]);
+}
+
+/// The result follows each failure that this machine expects (TASKS item 282, in the HCI Architect's words): the four
+/// forms of before unchanged, a mark in brackets where the result asks for a report, and no mark at all where one of
+/// TASKS item 253's four conditions holds.
+#[test]
+fn the_result_marks_each_failure_that_is_expected_here() {
+    use Proof::{IoApicRemapped, SpeculationControls};
+    let total = Proof::ALL.len();
+    let passed = |n: usize| format!("{} of {total} checks passed. ", total - n);
+    let cases = [
+        (
+            all_but(&[]),
+            SOFTWARE,
+            format!("all {total} checks passed."),
+        ),
+        (
+            unmeasured(all_but(&[])),
+            SOFTWARE,
+            format!("{}1 not measured. Please report it.", passed(1)),
+        ),
+        (
+            all_but(&[SpeculationControls]),
+            SOFTWARE,
+            format!("{}1 FAILED, as expected here.", passed(1)),
+        ),
+        (
+            all_but(&[SpeculationControls, IoApicRemapped]),
+            KVM,
+            format!("{}2 FAILED, as expected here.", passed(2)),
+        ),
+        (
+            unmeasured(all_but(&[SpeculationControls])),
+            SOFTWARE,
+            format!(
+                "{}1 FAILED (expected here), 1 not measured. Please report it.",
+                passed(2)
+            ),
+        ),
+        (
+            unmeasured(all_but(&[SpeculationControls, IoApicRemapped])),
+            KVM,
+            format!(
+                "{}2 FAILED (expected here), 1 not measured. Please report it.",
+                passed(3)
+            ),
+        ),
+        (
+            all_but(&[SpeculationControls, IoApicRemapped]),
+            SOFTWARE,
+            format!(
+                "{}2 FAILED (1 of them expected here). Please report it.",
+                passed(2)
+            ),
+        ),
+        (
+            unmeasured(all_but(&[SpeculationControls, IoApicRemapped])),
+            SOFTWARE,
+            format!(
+                "{}2 FAILED (1 of them expected here), 1 not measured. Please report it.",
+                passed(3)
+            ),
+        ),
+        (
+            all_but(&[IoApicRemapped]),
+            SOFTWARE,
+            format!("{}1 FAILED. Please report it.", passed(1)),
+        ),
+        (
+            unmeasured(all_but(&[IoApicRemapped])),
+            SOFTWARE,
+            format!("{}1 FAILED, 1 not measured. Please report it.", passed(2)),
+        ),
+    ];
+    for (tally, known, result) in cases {
+        let [shown, recorded] = results(tally, WORKED, known);
+        assert_eq!(shown, result);
+        assert_eq!(recorded, result);
+        assert_eq!(is_good(&shown), !shown.ends_with(REPORT), "{shown}");
+        // No new form ends as a good one does, which the start files and `is_good` read.
+        assert!(
+            is_good(&shown) || !shown.ends_with("expected here."),
+            "{shown}"
+        );
+        let page = text(&last_on(tally, WORKED, known));
+        // Each failure that this machine expects keeps its mark and its machine's text; no other has either.
+        for proof in tally.failures() {
+            let expected = known.expects(proof);
+            let row = format!("  FAILED: {} (expected here)\n", proof.name());
+            assert_eq!(page.contains(&row), expected, "{page}");
+            if expected && tally.failures().count() + tally.unmeasured_ones().count() <= 2 {
+                let text = explanation(proof, Some(known.host), known.controls).unwrap();
+                let first = text.lines().next().unwrap();
+                assert!(page.contains(&format!("{row}    {first}\n")), "{page}");
+            }
+        }
+        // A result that asks for a report keeps the row that says how.
+        assert_eq!(
+            page.contains("START-HERE.txt says how to report it."),
+            shown.ends_with(REPORT),
+            "{page}"
+        );
+    }
+    // TASKS item 253's conditions take every mark away: a part that did not work, or a check that did not run.
+    let mixed = unmeasured(all_but(&[SpeculationControls, IoApicRemapped]));
+    let mut unrun = Tally::new();
+    for &proof in Proof::ALL.iter().filter(|&&proof| proof != IoApicRemapped) {
+        unrun.record(proof, proof != SpeculationControls);
+    }
+    for (tally, found) in not_whole()
+        .into_iter()
+        .map(|found| (mixed, found))
+        .chain([(unmeasured(unrun), WORKED)])
+    {
+        let page = text(&last_on(tally, found, SOFTWARE));
+        assert!(!page.contains("expected"), "{page}");
+    }
 }

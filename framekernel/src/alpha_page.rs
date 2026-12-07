@@ -14,7 +14,7 @@ use core::fmt::{self, Write};
 
 use origin_version::{BUILD, PUBLIC_NAME, VERSION};
 
-use crate::bootproof::{Consequence, NOT_MEASURED, Proof, Tally};
+use crate::bootproof::{Consequence, NOT_CHECKED, NOT_MEASURED, Proof, Tally};
 
 mod known;
 pub use known::{Controls, Filter, Host, Known, Stopped};
@@ -241,18 +241,19 @@ const FULL_SCREEN: &str =
     "  In a Mac's full screen: press Command+Tab, then Control+C in the terminal.";
 
 /// The mark of `proof`, which ran: a dot if it passed, [`UNMEASURED_MARK`] if it could not be measured (TASKS item
-/// 278), and an X if it failed.
+/// 278) or could not check what it is for (TASKS item 288), and an X if it failed.
 fn mark(tally: Tally, proof: Proof) -> &'static str {
     if tally.passed(proof) {
         "."
-    } else if tally.unmeasured(proof) {
+    } else if tally.unmeasured(proof) || tally.unchecked(proof) {
         UNMEASURED_MARK
     } else {
         "X"
     }
 }
 
-/// The first page's mark of a check that could not be measured: neither a dot nor an X.
+/// The first page's mark of a check that could not be measured, or could not check what it is for: neither a dot nor
+/// an X. The page has no row for the legend of another mark (the HCI Architect's words for TASKS item 288).
 pub const UNMEASURED_MARK: &str = "?";
 
 /// Where a row's marks begin, and the column that the note beside them has.
@@ -261,7 +262,7 @@ const NOTE: usize = 41;
 
 /// The first page, as it is once `tally` holds what it holds: the limits, a dot or an X for each check that has
 /// ended, and a note beside each row in which `known` says that one fails here without a fault, as long as no
-/// other has failed there.
+/// other has failed there and no check has ended not checked (owner item 513).
 ///
 /// # Errors
 ///
@@ -275,17 +276,20 @@ pub fn write_first(page: &mut Page, tally: Tally, known: Known) -> fmt::Result {
     writeln!(
         page,
         "
-  It will start, check itself, show the result and stop. Nothing you type
-  or click does anything yet. How long it takes depends on your computer.
+  It will start, check itself, show the result and stop. Nothing you type or
+  click does anything yet. Its network check runs only on QEMU's own network.
   Before the result, a test program draws a picture for about {PICTURE_SECONDS} seconds.
   The full record is in {LOG_FILE}, in the folder you unpacked.
   To leave at any time, close this window.
 {FULL_SCREEN}
 
   Running {} checks. A dot means passed. An X means FAILED: see the result.
-  A {UNMEASURED_MARK} means not measured: see the result.",
+  A {UNMEASURED_MARK} means not measured or not checked: see the result.",
         Proof::ALL.len()
     )?;
+    // Once a check has ended not checked, the note goes from every row and the X stays: the start was not on the
+    // machine that the note speaks of (owner item 513).
+    let unchecked = tally.unchecked_ones().next().is_some();
     for (at, &(_, name)) in PARTS.iter().enumerate() {
         write!(page, "  {} {name:<width$}", at + 1, width = MARKS - 4)?;
         let of_row = || {
@@ -297,7 +301,7 @@ pub fn write_first(page: &mut Page, tally: Tally, known: Known) -> fmt::Result {
         for proof in of_row().filter(|&proof| tally.ran(proof)) {
             page.write_str(mark(tally, proof))?;
         }
-        if known.expects_in(of_row(), tally) {
+        if !unchecked && known.expects_in(of_row(), tally) {
             let gap = NOTE.saturating_sub(page.column);
             write!(page, "{:gap$}One X is expected in this row.", "")?;
         }
@@ -405,6 +409,9 @@ impl Others {
 }
 
 const NOT_RUN: &str = "Not run, because an earlier check failed.";
+/// The row Network where its check ran on a network that is not QEMU's own (TASKS item 288, the HCI Architect's
+/// words): the kernel sent nothing after the first DHCP offer, and the check was not counted as passed.
+const NOT_QEMUS_NETWORK: &str = "Not checked. Not QEMU's own network, so it sent nothing more.";
 const WENT_ON_WITHOUT: &str = "FAILED. <name> went on without it.";
 const SHOWED_WRONG: &str = "FAILED. It did not show what it should. <name> went on.";
 
@@ -474,8 +481,9 @@ const LAST_ROWS: usize = ROWS - 1;
 /// How many of `tally`'s failed checks the failure list names, with `give` as far as it goes.
 fn named(tally: Tally, give: GiveWay) -> usize {
     let count = tally.failures().count();
-    // The row of those not measured, if there are any.
-    let unmeasured_row = usize::from(tally.unmeasured_ones().next().is_some());
+    // The rows of those not measured and of those not checked, if there are any.
+    let unmeasured_row = usize::from(tally.unmeasured_ones().next().is_some())
+        + usize::from(tally.unchecked_ones().next().is_some());
     // The last row of the failed names how many more there are, if they do not fit.
     let named = if count + unmeasured_row > FAILURES {
         FAILURES - 1 - unmeasured_row
@@ -554,14 +562,15 @@ fn explanation(
 }
 
 /// The failed checks, in boot order with the speculation controls last, then those that could not be measured
-/// (TASKS item 278) in a row of their own, in [`FAILURES`] rows at most. Two failed checks have a text
+/// (TASKS item 278) in a row of their own, and those that could not check what they are for (TASKS item 288) in
+/// another, with no text under it: the row of what worked says why. In [`FAILURES`] rows at most. Two failed checks have a text
 /// ([`explanation`]), and so does a check not measured ([`UNMEASURED_TEXT`]); each is left out when more than two
 /// checks failed or could not be measured, and where `give` says it gives way.
 fn failures(
     page: &mut Page,
     tally: Tally,
-    expected_by: Option<Host>,
-    controls: Controls,
+    found: Found,
+    known: Known,
     give: GiveWay,
 ) -> fmt::Result {
     let others = || {
@@ -576,24 +585,25 @@ fn failures(
     let unmeasured = tally.unmeasured_ones().count();
     let texts = count + unmeasured <= 2;
     let named = named(tally, give);
-    // Every failure is expected here, or none is.
-    let gives_way = if expected_by.is_some() {
-        give.expected_texts
-    } else {
-        give.other_texts
-    };
     for proof in others().chain(speculation).take(named) {
+        // Each failure that this machine expects keeps its mark and its machine's text (TASKS item 282).
+        let by = expected_here(proof, tally, found, known);
         write!(page, "  FAILED: {}", proof.name())?;
         if let Consequence::Withdraw(what) = proof.consequence() {
             write!(page, " ({what})")?;
         }
-        if expected_by.is_some() {
+        if by.is_some() {
             page.write_str(" (expected here)")?;
         }
         page.write_str("\n")?;
+        let gives_way = if by.is_some() {
+            give.expected_texts
+        } else {
+            give.other_texts
+        };
         if texts
             && !gives_way
-            && let Some(text) = explanation(proof, expected_by, controls)
+            && let Some(text) = explanation(proof, by, known.controls)
         {
             write_rows(page, "    ", "    ", text)?;
         }
@@ -617,6 +627,14 @@ fn failures(
         if texts && !give.unmeasured_text {
             write_rows(page, "    ", "    ", UNMEASURED_TEXT)?;
         }
+    }
+    let mut before = "  NOT CHECKED: ";
+    for proof in tally.unchecked_ones() {
+        write!(page, "{before}{}", proof.name())?;
+        before = ", ";
+    }
+    if before != "  NOT CHECKED: " {
+        page.write_str("\n")?;
     }
     Ok(())
 }
@@ -716,24 +734,45 @@ fn not_worked(tally: Tally, found: Found) -> impl Iterator<Item = &'static str> 
     .filter_map(|(name, worked)| (!worked).then_some(name))
 }
 
+/// The machine by which a failure may be called expected here, unless something takes every mark away (TASKS items 253
+/// and 282): a part that did not work, among them those of the package's whole machine, or a check that did not run.
+/// A fact that was never collected leaves `known` expecting nothing. Another failure, or a check that could not be
+/// measured, takes no mark away. A check that could not check what it is for does: only the network card's can, on a
+/// network that is not QEMU's own, and then the package's whole machine was not there (TASKS item 288).
+fn marked_by(tally: Tally, found: Found, known: Known) -> Option<Host> {
+    let whole = not_worked(tally, found).next().is_none()
+        && tally.unchecked_ones().next().is_none()
+        && Proof::ALL.iter().all(|&proof| tally.ran(proof));
+    whole.then_some(known.host)
+}
+
+/// The machine by which `proof`, which failed, is expected here, if it is (TASKS item 282).
+fn expected_here(proof: Proof, tally: Tally, found: Found, known: Known) -> Option<Host> {
+    marked_by(tally, found, known).filter(|_| known.expects(proof))
+}
+
 /// The machine by which every failure there was is expected, if one explains them all and everything else worked:
-/// a check that could not be measured did not (TASKS item 278).
+/// a check that could not be measured did not (TASKS item 278), nor one that could not check what it is for (TASKS item
+/// 288). Only then is the result a good one.
 fn expected_by(tally: Tally, found: Found, known: Known) -> Option<Host> {
-    let worked =
-        not_worked(tally, found).next().is_none() && tally.unmeasured_ones().next().is_none();
+    let worked = not_worked(tally, found).next().is_none()
+        && tally.unmeasured_ones().next().is_none()
+        && tally.unchecked_ones().next().is_none();
     (worked && known.explains(tally)).then_some(known.host)
 }
 
 /// The result in one sentence: how many checks passed, and what a person is to think of the others, or of the parts
 /// that did not work where every check passed.
 ///
-/// A check that could not be measured is counted apart, never as passed, and asks for a report (TASKS item 278).
+/// A check that could not be measured is counted apart, never as passed, and asks for a report (TASKS item 278). So is
+/// one that could not check what it is for, after those, and before those that did not run (TASKS item 288).
 fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt::Result {
     let total = Proof::ALL.len();
     let ran = Proof::ALL.iter().filter(|&&p| tally.ran(p)).count();
     let failed = tally.failures().count();
     let unmeasured = tally.unmeasured_ones().count();
-    if failed == 0 && unmeasured == 0 && ran == total {
+    let unchecked = tally.unchecked_ones().count();
+    if failed == 0 && unmeasured == 0 && unchecked == 0 && ran == total {
         write!(out, "all {total} checks ")?;
         return out.write_str(if found.picture == Picture::Failed {
             concat!("passed, but the picture FAILED. ", report!())
@@ -746,21 +785,36 @@ fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt
     write!(
         out,
         "{} of {total} checks passed. ",
-        ran - failed - unmeasured
+        ran - failed - unmeasured - unchecked
     )?;
+    let good = expected_by(tally, found, known).is_some();
+    // The failures that this machine expects, named in brackets where the result asks for a report (TASKS item 282).
+    let expected = tally
+        .failures()
+        .filter(|&proof| expected_here(proof, tally, found, known).is_some())
+        .count();
     let mut comma = "";
     if failed != 0 {
         write!(out, "{failed} FAILED")?;
+        if !good && expected == failed {
+            out.write_str(" (expected here)")?;
+        } else if !good && expected != 0 {
+            write!(out, " ({expected} of them expected here)")?;
+        }
         comma = ", ";
     }
     if unmeasured != 0 {
         write!(out, "{comma}{unmeasured} {NOT_MEASURED}")?;
         comma = ", ";
     }
+    if unchecked != 0 {
+        write!(out, "{comma}{unchecked} {NOT_CHECKED}")?;
+        comma = ", ";
+    }
     if ran != total {
         write!(out, "{comma}{} did not run", total - ran)?;
     }
-    out.write_str(if expected_by(tally, found, known).is_some() {
+    out.write_str(if good {
         ", as expected here."
     } else {
         concat!(". ", report!())
@@ -854,7 +908,11 @@ fn write_last_as(
         SHOWED_WRONG,
     );
     let disk = answer(tally, Proof::Nvme, disk, WENT_ON_WITHOUT);
-    let network = answer(tally, Proof::NetworkCard, network, WENT_ON_WITHOUT);
+    let network = if tally.unchecked(Proof::NetworkCard) {
+        NOT_QEMUS_NETWORK
+    } else {
+        answer(tally, Proof::NetworkCard, network, WENT_ON_WITHOUT)
+    };
     for (name, text) in [
         ("  Programs   ", programs),
         ("  Isolation  ", isolation),
@@ -865,10 +923,12 @@ fn write_last_as(
     ] {
         write_rows(page, name, "             ", text)?;
     }
-    let list = tally.failures().next().is_some() || tally.unmeasured_ones().next().is_some();
+    let list = tally.failures().next().is_some()
+        || tally.unmeasured_ones().next().is_some()
+        || tally.unchecked_ones().next().is_some();
     if list {
         page.write_str("\n")?;
-        failures(page, tally, expected_by, known.controls, give)?;
+        failures(page, tally, found, known, give)?;
     }
     if !(list && give.gap) {
         page.write_str("\n")?;

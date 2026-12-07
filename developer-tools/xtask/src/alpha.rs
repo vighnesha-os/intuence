@@ -479,7 +479,8 @@ fn marks(shown: &[String], known: Known) -> Result<Vec<char>> {
         .collect();
     let mut tally = Tally::new();
     for (&proof, &mark) in Proof::ALL.iter().zip(&marks) {
-        // A check not measured has a mark of its own (TASKS item 278).
+        // A check not measured has a mark of its own (TASKS item 278), and one not checked the same (TASKS item 288):
+        // the first page is drawn alike for both.
         if alpha_page::UNMEASURED_MARK.starts_with(mark) {
             tally.record_unmeasured(proof);
         } else {
@@ -520,13 +521,13 @@ fn check_first(image: &screen::Image, tally: Tally, known: Known) -> Result<usiz
     for (&proof, &mark) in Proof::ALL.iter().zip(&marks) {
         let said = match mark {
             '.' => "passed",
-            _ if alpha_page::UNMEASURED_MARK.starts_with(mark) => "was not measured",
+            _ if alpha_page::UNMEASURED_MARK.starts_with(mark) => "was not measured or not checked",
             _ => "failed",
         };
         let verdict = if tally.passed(proof) {
             "passed"
-        } else if tally.unmeasured(proof) {
-            "was not measured"
+        } else if tally.unmeasured(proof) || tally.unchecked(proof) {
+            "was not measured or not checked"
         } else {
             "failed"
         };
@@ -661,6 +662,7 @@ mod tests {
         assert!(read.unchecked(Proof::NetworkCard) && !read.passed(Proof::NetworkCard));
         assert!(!read.unmeasured(Proof::NetworkCard));
         assert!(read.unmeasured(Proof::WaitTiming) && !read.unchecked(Proof::WaitTiming));
+        assert!(!read.passed(Proof::SpeculationControls));
         let passed = Proof::ALL
             .iter()
             .filter(|&&proof| read.passed(proof))
@@ -673,6 +675,7 @@ mod tests {
         assert_eq!(verdict_unchecked(&alone), ["network card"]);
         assert!(verdict_unmeasured(&alone).is_empty());
         assert!(verdict_failed_beyond(&alone, &[]).unwrap().is_empty());
+        assert!(!tally(&alone).unwrap().passed(Proof::NetworkCard));
         let none = serial("degraded: 84 of 85 proofs passed; not measured: wait timing");
         assert!(verdict_unchecked(&none).is_empty());
         let wrong = serial("degraded: 84 of 85 proofs passed; not checked: no such check");

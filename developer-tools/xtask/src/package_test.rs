@@ -1381,8 +1381,9 @@ mod tests {
 
     /// No start whose result is no good one says that nothing is wrong, on neither screen. Of everything that the start
     /// files can print, one sentence says so (the other line with such a word prints nothing: it asks for the end of a
-    /// good result), and they say that one behind the result alone, where it is one of the two good ones (`a_late_timer_is_told_of_behind_the_result` in `alpha-package`). The last page says "expected" only
-    /// where its result is one. The refused timer's lines (TASKS item 269) are the only others, each one whole line
+    /// good result), and they say that one behind the result alone, where it is one of the two good ones (`a_late_timer_is_told_of_behind_the_result` in `alpha-package`). The last page says "expected" in prose only
+    /// where its result is one, and elsewhere only as a failed check's mark where the result asks for a report (owner
+    /// item 500). The refused timer's lines (TASKS item 269) are the only others, each one whole line
     /// matched exactly (owner item 499): in each file, its condition, and the row that quotes the kernel.
     #[test]
     fn nobody_who_is_asked_to_report_hears_that_nothing_is_wrong() {
@@ -1485,12 +1486,22 @@ mod tests {
             boots.push(vec![proof]);
             boots.push(vec![proof, Proof::SpeculationControls]);
         }
-        let (mut asked, mut calm) = (0, 0);
+        // Each of them again on a network that is not QEMU's own, where the network card's check did not fail (TASKS
+        // item 288).
+        let mut tallies = Vec::new();
         for failed in boots {
             let mut tally = Tally::new();
             for &proof in Proof::ALL {
                 tally.record(proof, !failed.contains(&proof));
             }
+            tallies.push(tally);
+            if tally.passed(Proof::NetworkCard) {
+                tally.record_unchecked(Proof::NetworkCard);
+                tallies.push(tally);
+            }
+        }
+        let (mut asked, mut calm) = (0, 0);
+        for tally in tallies {
             for accel in [Accel::Tcg, Accel::Kvm] {
                 let known = alpha::known(accel, tally);
                 for found in parts {
@@ -1501,23 +1512,87 @@ mod tests {
                         .fold(page.unwrap().join("\n"), |page, proof| {
                             page.replace(proof.name(), "")
                         });
-                    let result = page.lines().find_map(|l| l.strip_prefix("  RESULT: "));
-                    if alpha_page::is_good(result.unwrap()) {
+                    // A result too long for one row goes on in the next, and may break "Please report it." in two.
+                    let result = result_of(&page);
+                    if alpha_page::is_good(&result) {
                         calm += 1;
                     } else {
                         asked += 1;
-                        assert!(page.contains(alpha_page::REPORT), "{page}");
-                        assert_eq!(calming(&page), [""; 0], "{page}");
+                        // Owner item 500: "expected here" only as a failure's mark (TASKS item 282).
+                        assert_eq!(calming(&unmarked(&page)), [""; 0], "{page}");
+                        assert!(result.ends_with(alpha_page::REPORT), "{page}");
                     }
                 }
             }
         }
         // On each of the two machines: no failure, and "speculation controls" alone (twice in the list). Under KVM
-        // the filter's check too, alone and beside it.
-        assert_eq!(
-            (asked, calm),
-            (2 * parts.len() * (1 + 2 * Proof::ALL.len()) - 8, 8)
-        );
+        // the filter's check too, alone and beside it. None of them on a network that is not QEMU's own: of the boots'
+        // tallies, all but the two in which the network card's check failed have that one too.
+        let tallies = 2 * (1 + 2 * Proof::ALL.len()) - 2;
+        assert_eq!((asked, calm), (2 * parts.len() * tallies - 8, 8));
+    }
+
+    /// The rows of `page` that hold its result: the row "  RESULT: …", and those that go on behind the same margin.
+    fn result_rows(rows: &[&str]) -> std::ops::RangeInclusive<usize> {
+        let at = rows
+            .iter()
+            .position(|row| row.starts_with("  RESULT: "))
+            .unwrap();
+        let mut end = at;
+        while rows
+            .get(end + 1)
+            .is_some_and(|row| row.starts_with("          "))
+        {
+            end += 1;
+        }
+        at..=end
+    }
+
+    /// The result of `page` as one line, without "RESULT:", however many rows it takes there.
+    fn result_of(page: &str) -> String {
+        let rows: Vec<&str> = page.lines().collect();
+        let result: Vec<&str> = rows[result_rows(&rows)]
+            .iter()
+            .map(|row| row.trim())
+            .collect();
+        result.join(" ").trim_start_matches("RESULT: ").to_string()
+    }
+
+    /// `page` without the marks that owner item 500 allows (TASKS item 282): "(expected here)" and "(N of them expected
+    /// here)", in the rows of a result that ends "Please report it." and on a failed check's row. A mark anywhere else,
+    /// or in any other form, stays, and is heard.
+    fn unmarked(page: &str) -> String {
+        let rows: Vec<&str> = page.lines().collect();
+        let at = result_rows(&rows);
+        let reports = result_of(page).ends_with(alpha_page::REPORT);
+        let rows: Vec<String> = rows
+            .iter()
+            .enumerate()
+            .map(|(n, &row)| {
+                if reports && (at.contains(&n) || row.starts_with("  FAILED: ")) {
+                    without_marks(row)
+                } else {
+                    row.to_string()
+                }
+            })
+            .collect();
+        rows.join("\n")
+    }
+
+    /// `row` without its marks of either form; a bracket with anything but a count before "of them" is no mark.
+    fn without_marks(row: &str) -> String {
+        const SOME: &str = " of them expected here)";
+        let mut row = row.replace(" (expected here)", "");
+        while let Some(end) = row.find(SOME) {
+            let start = row[..end].rfind(" (").unwrap();
+            let count = &row[start + 2..end];
+            assert!(
+                !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()),
+                "{row}"
+            );
+            row.replace_range(start..end + SOME.len(), "");
+        }
+        row
     }
 
     /// The package test hears it too, wherever in the start file's words it stands.

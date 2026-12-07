@@ -32,15 +32,15 @@ Drawn before the first check, and left there until the last has ended. So it can
   * Its signature uses a test key that anyone can use. To check your copy,
     compare the file's SHA-256 with the published one.
 
-  It will start, check itself, show the result and stop. Nothing you type
-  or click does anything yet. How long it takes depends on your computer.
+  It will start, check itself, show the result and stop. Nothing you type or
+  click does anything yet. Its network check runs only on QEMU's own network.
   Before the result, a test program draws a picture for about 8 seconds.
   The full record is in arnava-log.txt, in the folder you unpacked.
   To leave at any time, close this window.
   In a Mac's full screen: press Command+Tab, then Control+C in the terminal.
 
   Running 84 checks. A dot means passed. An X means FAILED: see the result.
-  A ? means not measured: see the result.
+  A ? means not measured or not checked: see the result.
   1 Memory             .....
   2 Clocks             ......
   3 Processors         ....X..........   One X is expected in this row.
@@ -60,7 +60,7 @@ Drawn before the first check, and left there until the last has ended. So it can
 ```
 
 - **In case (c)** there is no note. If page 1 had one and something else fails as well, the last page is that of case (c).
-- **The note promises one X and no more.** It goes once another check of its row has failed, and once the check that it means has passed, so it never stands beside an X that it does not mean.
+- **The note promises one X and no more.** It goes once another check of its row has failed, once the check that it means has passed, and once any check has ended not checked. So it never stands beside an X that it does not mean, and never promises what the last page will not say.
 
 ## The last page: the result, which stays until the window is closed
 
@@ -148,11 +148,11 @@ The page is the same but for these rows, here with "speculation controls" as the
 - **The picture failed.** It comes after the checks and is not one of them, and it fails nowhere without a fault. So no failure is expected beside it. If every check passed, the row is `RESULT: all 84 checks passed, but the picture FAILED. Please report it.`, and the one about the record is `START-HERE.txt says how to report it.` *(The building session's words, after the review. The Founder session has not read them.)*
 - **A part that was not tested.** A check passes on a machine that has nothing for it to test, and the picture needs a screen. The package's machine always has every part, so there it is a fault, and nothing is expected beside it. The parts are the disk, the network and the picture, which have rows of their own, and seven that have none: device protection (the IOMMU), a second processor, device interrupts, disk interrupts, the firmware's tables, the loader's random value, and the full record itself. TASKS item 253's sixth part lists every check that passes untested, and why each is one of these or not. With a failed check the result is as above, with "Please report it." If every check passed: `RESULT: all 84 checks passed, but a part was not tested. Please report it.`, and the same row about the record. The part's own row says which and why, as below. The seven have their names in the record and in the terminal alone, as the result asks for the report. *(The coordinating session's words, after QA's second and third readings on 2026-12-04. The seven names are the building session's.)*
 
-### Accepted, not built yet: an expected failure beside another one (TASKS item 282)
+### An expected failure beside another one (TASKS item 282)
 
-*The HCI Architect's words, which the Founder session accepted under item 440 on 2026-12-07. Lane B builds them after TASKS item 269. Until then the pages are as above.*
+*The HCI Architect's words, which the Founder session accepted under item 440 on 2026-12-07. Lane B built them the same day, after TASKS item 269 (`marked_by` and `expected_here` in `framekernel/src/alpha_page.rs`).*
 
-Today one switch decides both the mark "(expected here)" on the rows and ", as expected here." in the result, and anything else that is wrong turns it off. Take a slow Mac: "speculation controls" fails, as it always does on QEMU's software processor, and "wait timing" is not measured. The first page has said "One X is expected in this row", but the last page says nothing of it and asks for a report.
+Before, one switch decided both the mark "(expected here)" on the rows and ", as expected here." in the result, and anything else that was wrong turned it off. Take a slow Mac: "speculation controls" fails, as it always does on QEMU's software processor, and "wait timing" is not measured. The first page had said "One X is expected in this row", but the last page said nothing of it and asked for a report.
 
 - **The rule.** A failed check keeps "(expected here)", on its row and in the result, whenever this machine expects it. Another failure, or a check not measured, no longer takes the mark away. Four things still take every mark away, as in case (c): the package's whole machine was not there, a part did not work, a check did not run, or a fact was never collected. Every result in which anything else is wrong still ends "Please report it."
 - **The result.** Only a part in brackets is added after the count. Every other word stays as it is. With 85 checks:
@@ -174,10 +174,11 @@ Today one switch decides both the mark "(expected here)" on the rows and ", as e
 - **No new result ends with `expected here.`** The start files and `is_good` take a result that ends with `as expected here.` as one that needs no report. `was expected here.` ends with the same letters.
 - **The four new results are longer than their row:** up to 103 columns with `  RESULT: ` before them. So each goes on in the next row, and the page must still fit in its 24 rows.
 - **Not changed:** "did not run", and the words for a failed picture or a part that was not tested, stand without "expected", as above. So does AMD's family 1AH or 19H with no hypervisor: nothing is expected there, and the result asks for a report, since the project wants to hear of a start on a real computer.
+- **Where "expected here" may stand** (owner item 500): only as "(expected here)" or "(N of them expected here)", in the result or on a failure's row, and only in a result that ends "Please report it." The calming-words test (`nobody_who_is_asked_to_report_hears_that_nothing_is_wrong`) takes out those two forms there and nowhere else, so the word anywhere else on a page that asks for a report still fails it.
 
-### Accepted, not built yet: a network that is not QEMU's own, and pages that fit their 24 rows (TASKS items 288, 269 and 282)
+### A network that is not QEMU's own, and pages that fit their 24 rows (TASKS items 288, 269 and 282)
 
-*The HCI Architect's words, which the Founder session accepted under item 440 on 2026-12-07, the legend's change included. Lane B builds them with TASKS item 282, and counts every variant of both pages again. Until then the pages are as above.*
+*The HCI Architect's words, which the Founder session accepted under item 440 on 2026-12-07, the legend's change included. Lane B built the pages' part with TASKS item 282 the same day, on lane A's tally (TASKS item 288's "not checked"), held the first page to its 24 rows with the new sentence and legend, and counted every variant of the last page again. What finds such a network and records the check as not checked is TASKS item 288's, in the same batch.*
 
 TASKS item 288 holds the network card's check to QEMU's own network. On any other network the kernel stops after the first DHCP offer, sends nothing more, and does not count the check as passed. Two things follow for the pages: each must say so, and each is already full.
 
@@ -199,18 +200,11 @@ TASKS item 288 holds the network card's check to QEMU's own network. On any othe
 - **The row Network:** `Not checked. Not QEMU's own network, so it sent nothing more.` "Nothing more" is true: the DISCOVER went out before the check, and nothing after it.
 - **The failure list:** `  NOT CHECKED: network card`, one row with no text under it, because the row Network above says why.
 - **No "(expected here)" beside it.** A network that is not QEMU's means that the package's whole machine was not there, which takes every mark away, as in case (c). The result asks for a report in any case.
+- **No note on the first page either.** Once a check has ended not checked, "One X is expected in this row." goes from every row when the ? appears. The last page will call nothing expected, so the first page does not promise it. The X stays, and the ? and its legend send the person to the result.
 
-**When the last page would pass 24 rows.** About 7,000 of some 1.6 million variants reach 25 rows with TASKS item 269's row, and TASKS item 282's results in two rows add more. These give way, first to last, and only as far as the page needs:
+**When the last page would pass 24 rows,** it gives way as TASKS item 269's section below says (owner item 497). The likeliest page that does not fit, on QEMU's software processor, has "speculation controls" expected and "wait timing" not measured. With TASKS item 282's result in two rows it has 26 rows, after step 1 it has 25, and after step 2 it has 23. So the person still reads why "speculation controls" was expected. The row NOT CHECKED never gives way: it is one row, and it names what the result counts.
 
-1. The empty row between the failure list and "The full record is in...". Without it, that row reads a little as part of the list, so it goes only where a row is needed.
-2. The two rows under NOT MEASURED. The terminal prints them anyway.
-3. The text under a failure marked "(expected here)". The mark, which stays, says what the text would.
-4. The text under a failure that is not expected.
-5. The names, which fold into "And N more FAILED".
-
-These never give way: the result, the six rows of what worked, the marks, the row about the record, the row that says how to report, the rows on leaving, and "NEVER use this version for real data." A page that fits today stays exactly as it is. The likeliest page that does not fit, on QEMU's software processor, has "speculation controls" expected and "wait timing" not measured. With TASKS item 282's result in two rows it has 26 rows, after step 1 it has 25, and after step 2 it has 23. So the person still reads why "speculation controls" was expected.
-
-**(A)** That a person who meets a full page misses nothing they need: what gave way is in the terminal or the record. **(A)** That "not checked" and "not measured" read as two different things that both ask for a report.
+**(A)** That a person who meets a full page misses nothing they need: what gave way is in the terminal or the record. **(A)** That "not checked" and "not measured" read as two different things that both ask for a report. **(A)** That a person who sees the note go as the ? appears waits for the result, and does not take the X for a new fault.
 
 ## What the kernel fills in. Every other word is fixed
 
@@ -251,7 +245,7 @@ By the AI sessions that built the pages. The words are the ones above: the kerne
 - **The last page's result is in the record too,** in the same sentence from the same function, on a line of its own before the record's last one: `origin-kernel: alpha: RESULT: 83 of 84 checks passed. 1 FAILED, as expected here.` The start files print it in the terminal at the end, with the names of the checks that failed under it, and judge nothing themselves. So a person whose window is closed, or who started without one, reads the same as on the page. The verdict in the record comes before the picture, and cannot say that the picture failed.
 - **The parts that did not work are in the record too,** on a line of their own under the result's, only if there is one: `origin-kernel: alpha: did not work, or was not tested: disk, second processor`. First come the rows Disk, Network and Picture that do not begin with "Worked", as `disk`, `network` and `picture`. After them come those without a row: `device protection`, `second processor`, `device interrupts`, `disk interrupts`, `firmware tables`, `random value from the loader` and `full record`. The start files print it under the failed checks: `Did not work, or was not tested: disk, second processor`.
 - **A late timer in the terminal.** `Your computer was probably busy or slow, so some checks took longer. That is no fault.` stands under the two results that say that nothing is wrong, and under no other: `all 84 checks passed.`, whole, and one that ends with `as expected here.` A result that asks for a report has nothing beside it that calms, and neither has one that is cut or mixed with another line.
-- **A check not measured** *(TASKS item 278, 2026-12-06, under owner item 478's amendment A: the building session's words, which the Founder session accepted the same day)*. Only "wait timing" can be one, and only where a hypervisor runs the processor and the start showed earlier that its computer was slow. Its mark on the first page is `?`, and the row under the legend says what it means: `A ? means not measured: see the result.` The Founder session chose that row: the legend's own row has no room for it within 80 columns, so it stays word for word. The result counts it apart and asks for a report: `RESULT: 83 of 85 checks passed. 1 FAILED, 1 not measured. Please report it.` A result longer than its row goes on in the next one. Under it, with the failures, stands `NOT MEASURED: wait timing`. When no more than two checks failed or were not measured, two rows follow it: `The computer had too much else to do at the time to measure this check.` and `It is not counted as passed. A start on an idle computer may measure it.` The record has `origin-kernel: alpha: not measured: wait timing` under its result, and the start files print the same row and its two rows under theirs. Nothing calming stands beside it, so the word "busy" is not used.
+- **A check not measured** *(TASKS item 278, 2026-12-06, under owner item 478's amendment A: the building session's words, which the Founder session accepted the same day)*. Only "wait timing" can be one, and only where a hypervisor runs the processor and the start showed earlier that its computer was slow. Its mark on the first page is `?`, and the row under the legend says what it means: `A ? means not measured: see the result.` (since TASKS item 288, `A ? means not measured or not checked: see the result.`, above). The Founder session chose that row: the legend's own row has no room for it within 80 columns, so it stays word for word. The result counts it apart and asks for a report: `RESULT: 83 of 85 checks passed. 1 FAILED, 1 not measured. Please report it.` A result longer than its row goes on in the next one. Under it, with the failures, stands `NOT MEASURED: wait timing`. When no more than two checks failed or were not measured, two rows follow it: `The computer had too much else to do at the time to measure this check.` and `It is not counted as passed. A start on an idle computer may measure it.` The record has `origin-kernel: alpha: not measured: wait timing` under its result, and the start files print the same row and its two rows under theirs. Nothing calming stands beside it, so the word "busy" is not used.
 - **The row on a Mac's full screen** is on both pages, because a Mac hides the window's buttons there and "close this window" cannot be done as it stands. It speaks only of a Mac, where Command and Tab are right. (A): that a person finds it in time, and that the two keys work when a person presses them; only a program has pressed them (CI).
 - **Picture, not tested:** "Not tested. It has no screen that this picture can be drawn on."
 - **When it cannot go on:** the whole log takes the page's place, at today's size, once the reason is on the serial port. One case leaves page 1: a report that fails in its turn on a processor that has no number yet.
@@ -354,9 +348,11 @@ Both pages said only "close this window", where a Mac hides the window's buttons
 
 These never give way: the result, the six rows of what worked, the marks, the row about the record, the row that says how to report, the rows on leaving, and "NEVER use this version for real data."
 
-- **A page that fits stays exactly as it is.** A test draws each of the 1,639,440 variants as it would be with nothing given way and as the kernel draws it, and finds the two the same wherever the first fits.
-- **Today step 1 is enough for every one of those variants.** The likeliest page that does not fit has 25 rows, and loses only the empty row above the record's line, so the person still reads both texts on it.
-- **Step 2 is reached by a result in two rows** beside a failure and a check not measured, such as three checks that did not run: a test has that page, with 26 rows. Steps 3 to 5 are reached only in tests that give a page fewer rows. TASKS item 282's results in two rows will reach step 2 more often, and it counts every variant again.
+- **A page that fits stays exactly as it is.** A test draws each variant as it would be with nothing given way and as the kernel draws it, and finds the two the same wherever the first fits.
+- **With TASKS item 269 alone, step 1 was enough** for every one of the 1,639,440 variants that the tests then drew: 7,128 had 25 rows and lost only the empty row above the record's line.
+- **Counted again with TASKS items 282 and 288** (2026-12-07): 3,247,992 variants, those of before and each again with the network card's check not checked where it passed. 3,221,713 fit as they are, 21,501 give way at step 1, 4,770 at step 2 and 8 at step 3. None reaches step 4 or 5, which only tests that give a page fewer rows reach.
+- **Step 2** is reached by a result in two rows beside a failure and a check not measured, as on the likeliest page above. The person still reads the failure's text; the terminal has the rows under NOT MEASURED.
+- **Step 3's eight** are one page: KVM whose processors offer every control, or a wrong mix of them, with the filter's check failed as expected beside "speculation controls" not expected. Its result takes two rows: `2 FAILED (1 of them expected here). Please report it.` The filter's two rows of text give way, and its mark stays. The text under "speculation controls", which is to be reported, stays.
 
 ### What lane B had to know or measure, and the answers
 
