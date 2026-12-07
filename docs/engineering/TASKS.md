@@ -14461,11 +14461,11 @@ Numbered by the coordinating session on 2026-12-07 and cleared under the Chief S
 
 The two sequence targets read frames as records: a two-byte length, then the frame, and a length of zero for a timeout.
 
-**The checks.** Each run is judged by rules written in the harness from the RFCs and the modules' documentation, not imported: N1 to N6 (Ethernet, IPv4, ICMP, UDP, ARP; nothing panics), D1 to D5 (DHCP's frame, parse, states, messages sent and lease), T1 to T3 (TFTP's parse, download and data). Each rule has a host test that a wrong answer fails it.
+**The checks.** Each run is judged by rules written in the harness from the RFCs and the modules' documentation, not imported: N1 to N6 (Ethernet, IPv4, ICMP, UDP, ARP; nothing panics), D1 to D5 (DHCP's frame, parse, states, messages sent and lease), T1 to T3 (TFTP's parse, download and data). Each of N2 to N6, D1 to D5 and T1 to T3 has a host test that a wrong answer fails it; N1, nothing panics, is what libFuzzer itself checks. D3's addresses are RFC 1122 §3.2.1.3's, written in the harness's own form. No target reaches T2's clauses for a complete or a failed download, since the proof hands such a download no further packet.
 
 **Checksums (S2).** An input's first byte is a mode. With its bit 0 set, the harness writes the right IPv4, ICMP and UDP checksums into the frame first, with its own RFC 1071 sum, so a mutation past a checksum still reaches the code behind it. A UDP checksum of zero is left zero, so both of `Udp::parse`'s paths stay reachable. The kernel is built as it always is: there is no `cfg(fuzzing)` in it, and no check is skipped.
 
-**Seeds (S5).** 31 files, written by `tests/fuzz/harness/examples/seeds_network.rs` from QEMU's user-network addresses (10.0.2.0/24), the MAC address xtask gives the virtual card (52:54:00:aa:bb:cc) and RFC 7042's documentation MAC for the gateway. None is a capture. The seeds' check holds them to the example's output, and host tests check that each seed runs clean and reaches its target's last step.
+**Seeds (S5).** 31 files, written by `tests/fuzz/harness/examples/seeds_network.rs` from QEMU's user-network addresses (10.0.2.0/24), the MAC address xtask gives the virtual card (52:54:00:aa:bb:cc), and RFC 7042's documentation MACs for the gateway (00:00:5e:00:53:01) and for another client (00:00:5e:00:53:02). None is a capture. The seeds' check holds them to the example's output, and host tests check that each seed runs clean and reaches its target's last step.
 
 **Lists.** xtask's `fuzz.rs` (24 targets) and CI's fuzz matrix in `.github/workflows/ci.yml` list the seven after `pci`, in the same order. Lane D read `.github/workflows/ci.yml`'s fuzz job: each target runs `cargo xtask fuzz <target> --seconds 180` in a job of its own, after the harness's tests and the control `smoke_finds`.
 
@@ -14496,16 +14496,191 @@ The two sequence targets read frames as records: a two-byte length, then the fra
 | P285-7 | `tftp_download` | `Download::on_packet`, block 2 taken: its data's bytes 4 to 8 are the magic word | 20 s |
 
 - **P285-6's first form was not found.** Written as `lease_secs == Some(MAGIC)`, it ran the whole 180 s, 7,153,201 executions, and was not found. The likely cause is that the compiler makes that comparison one 8-byte compare holding the `Option`'s tag, which the fuzzer's comparison tracing cannot find in the input. This was not checked in the assembly. The second form, `lease_secs.unwrap_or(0) == MAGIC`, compares the lease time itself, at the same place. It was found in 16 s. Both runs' logs are kept in the scratch folder.
-- **The lint fix** (`1b7e2b0f`). Clippy on the harness refused two lines of `137c57a2`: an octal-looking byte string and a `chunks_exact(4)`. Both were rewritten to the same bytes and the same addresses. At `1b7e2b0f`, from 06:30 to 06:31 UTC: the harness's Clippy (`--all-targets -D warnings`) passed, its 132 tests passed (gate 28's command), and the fuzz workspace's formatting passed. The target runs above were at `137c57a2`, whose fuzzing code is the same, since only a seed builder and a test's check changed.
+
+**The plants' diffs** (the review's R4), against the kernel at `137c57a2`, which this item does not change. Each was applied alone, in the scratch copy only:
+
+**P285-1** (`net_echo`):
+
+```diff
+--- a/framekernel/src/net.rs
++++ b/framekernel/src/net.rs
+@@ -240,6 +240,9 @@
+         if header[1] != 0 || checksum(buf) != 0 {
+             return None;
+         }
++        if buf.len() >= 12 && u32::from_be_bytes([buf[8], buf[9], buf[10], buf[11]]) == 0x5432_3835 {
++            panic!("planted (P285-1)");
++        }
+         Some(Self {
+             kind,
+             identifier: u16::from_be_bytes([header[4], header[5]]),
+```
+
+**P285-2** (`net_udp`):
+
+```diff
+--- a/framekernel/src/net.rs
++++ b/framekernel/src/net.rs
+@@ -398,6 +398,9 @@
+         if stored != 0 && udp_checksum(src, dst, datagram) != 0 {
+             return None;
+         }
++        if length >= 12 && u32::from_be_bytes([buf[8], buf[9], buf[10], buf[11]]) == 0x5432_3835 {
++            panic!("planted (P285-2)");
++        }
+         Some(Self {
+             src_port: u16::from_be_bytes([header[0], header[1]]),
+             dst_port: u16::from_be_bytes([header[2], header[3]]),
+```
+
+**P285-3** (`net_arp`):
+
+```diff
+--- a/framekernel/src/net.rs
++++ b/framekernel/src/net.rs
+@@ -310,6 +310,9 @@
+         if htype != 1 || ptype != ethertype::IPV4 || b[4] != 6 || b[5] != 4 {
+             return None;
+         }
++        if u32::from_be_bytes([b[14], b[15], b[16], b[17]]) == 0x5432_3835 {
++            panic!("planted (P285-3)");
++        }
+         let mac = |at: usize| {
+             let mut m = [0u8; 6];
+             m.copy_from_slice(&b[at..at + 6]);
+```
+
+**P285-4** (`dhcp_frame`):
+
+```diff
+--- a/framekernel/src/dhcp.rs
++++ b/framekernel/src/dhcp.rs
+@@ -182,6 +182,9 @@
+     }
+     let xid = be32(msg, OFF_XID)?;
+     let your_address = ipv4(msg, OFF_YIADDR)?;
++    if xid == 0x5432_3835 {
++        panic!("planted (P285-4)");
++    }
+ 
+     let mut lease = Lease {
+         address: your_address,
+```
+
+**P285-5** (`tftp_packet`):
+
+```diff
+--- a/framekernel/src/tftp.rs
++++ b/framekernel/src/tftp.rs
+@@ -78,6 +78,12 @@
+         opcode::DATA => {
+             let block = u16::from_be_bytes([*buf.get(2)?, *buf.get(3)?]);
+             let data = buf.get(4..)?;
++            if data.len() <= BLOCK
++                && data.len() >= 4
++                && u32::from_be_bytes([data[0], data[1], data[2], data[3]]) == 0x5432_3835
++            {
++                panic!("planted (P285-5)");
++            }
+             (data.len() <= BLOCK).then_some(Packet::Data { block, data })
+         }
+         opcode::ERROR => {
+```
+
+**P285-6, first form** (`dhcp_client`), not found in 180 s:
+
+```diff
+--- a/framekernel/src/dhcp.rs
++++ b/framekernel/src/dhcp.rs
+@@ -368,6 +368,9 @@
+                 {
+                     return Action::Ignore;
+                 }
++                if reply.lease.lease_secs == Some(0x5432_3835) {
++                    panic!("planted (P285-6)");
++                }
+                 let xid = *xid;
+                 let packet = request(xid, self.mac, offered, server);
+                 self.state = State::Requesting {
+```
+
+**P285-6** (`dhcp_client`), the second form, found in 16 s:
+
+```diff
+--- a/framekernel/src/dhcp.rs
++++ b/framekernel/src/dhcp.rs
+@@ -368,6 +368,9 @@
+                 {
+                     return Action::Ignore;
+                 }
++                if reply.lease.lease_secs.unwrap_or(0) == 0x5432_3835 {
++                    panic!("planted (P285-6)");
++                }
+                 let xid = *xid;
+                 let packet = request(xid, self.mac, offered, server);
+                 self.state = State::Requesting {
+```
+
+**P285-7** (`tftp_download`):
+
+```diff
+--- a/framekernel/src/tftp.rs
++++ b/framekernel/src/tftp.rs
+@@ -158,6 +158,12 @@
+                     .is_some_and(|n| n <= self.limit);
+                 if !fits {
+                     return self.fail(Failure::TooLarge);
++                }
++                if self.next == 2
++                    && data.len() >= 8
++                    && u32::from_be_bytes([data[4], data[5], data[6], data[7]]) == 0x5432_3835
++                {
++                    panic!("planted (P285-7)");
+                 }
+                 self.data.extend_from_slice(data);
+                 let last = data.len() < BLOCK;
+```
+
+- **The lint fix** (`1b7e2b0f`). Clippy on the harness refused two lines of `137c57a2`. One was an octal-looking byte string in a TFTP seed builder. The other was a `chunks_exact(4)` in `check_fields`' DNS check, which `dhcp_frame` and `dhcp_client` run on every message `parse` accepts. Both were rewritten to give the same bytes and the same addresses: the DNS check still takes every whole four bytes of every option 6, in order. At `1b7e2b0f`, from 06:30 to 06:31 UTC: the harness's Clippy (`--all-targets -D warnings`) passed, its 132 tests passed (gate 28's command), and the fuzz workspace's formatting passed. The target runs above were at `137c57a2`, before the lint fix. The DNS check's new form was first fuzzed in the runs after the review, below.
+
+**The review.** One AI session, independent of lane D, reviewed the branch at `f6caeb14` and found no important defect. The coordinating session's rulings R1 to R8 followed. Lane D's fixes are in `5e30755e` (the harness and the seeds) and the records commit after it:
+- **R1:** the other client's MAC in `dhcp_client`'s `seed-01` was xtask's MAC with its last bit flipped, which is not a documentation address. It is now RFC 7042's 00:00:5e:00:53:02, and the example wrote the seeds again. Only that seed changed.
+- **R2:** host tests that a wrong answer fails N2, N4, D3, D4 (two) and D5 (two). D3 to D5's checks became functions the tests call (`judge`, `check_restart`, `check_lease` and `check_unbound`). What the targets check did not change.
+- **R3:** matrix row S72-05 names `virtionet.rs`'s glue between the ring and the parsers as not fuzzed, and lists the targets in xtask's list.
+- **R4:** the plants' diffs, above.
+- **R5:** D3's address rule (`usable`) is written again from RFC 1122 §3.2.1.3, in the harness's own form. The runs below hold it to the kernel's on every OFFER and ACK they reach.
+- **R6:** this entry's account of the lint fix; `tftp.rs`'s module doc, on the clauses of T2 no target reaches; and the stale wording of the seeds check, xtask's `fuzz.rs` and the harness's `Cargo.toml`.
+- **R7:** the test helper `bound` picks its transaction ID as the target does, so its index stays in range.
+- **R8,** the other ways a finding's input could reach a CI log (an assertion's text, the `Debug` of `Action::Send` and `Lease`, and libFuzzer's own Base64), goes to TASKS item 290's FZ1. Nothing changes here.
+
+**What was run after the review,** at `5e30755e`, from 08:21 to 08:44 UTC on 2026-12-07, inside `exclusive`:
+- the harness's Clippy (`--all-targets -D warnings`) passed;
+- its 139 tests passed (gate 28's command);
+- the fuzz workspace's type check as cargo-fuzz builds it (`--cfg fuzzing`) passed;
+- xtask's 10 `fuzz::` tests passed.
+
+Each target then ran as CI runs it, `cargo xtask fuzz <target> --seconds 180`, after the harness's tests and the control `smoke_finds`, which found its crash every time. **No target found anything.**
+
+| Target | Executions in 180 s | Coverage at the end (`cov`, `ft`) | Corpus at the end |
+|---|---|---|---|
+| `net_echo` | 13,677,454 | 122, 151 | 38 inputs |
+| `net_udp` | 12,806,660 | 131, 196 | 47 inputs |
+| `net_arp` | 13,707,119 | 110, 130 | 39 inputs |
+| `dhcp_frame` | 11,541,504 | 432, 931 | 287 inputs |
+| `dhcp_client` | 7,212,919 | 619, 2,964 | 748 inputs |
+| `tftp_packet` | 13,485,631 | 87, 97 | 18 inputs |
+| `tftp_download` | 7,084,790 | 241, 1,203 | 310 inputs |
+
+The planted faults were not run again after the review. The coordinating session's gates for the fixes did not ask for them.
 
 **Limits.**
 - Fuzzing finds bugs and proves nothing (S73-12). A target that found nothing says only that the inputs it reached did not fail.
-- Not fuzzed (S7): `tcp.rs`, `dns.rs`, `json.rs`, `deflate.rs`, virtio-net's ring-to-parser glue and the descriptors.
+- Not fuzzed (S7): `tcp.rs`, `dns.rs`, `json.rs`, `deflate.rs`, `virtionet.rs`'s glue between the ring and the parsers, and the descriptors.
 - `dhcp_client` follows `main`'s order today: the ARP wait comes before DHCP. TASKS item 288 moves ARP after the DHCP OFFER's check. If it lands, one place in `dhcp::client` must move with it.
-- `xtask fuzz` prints a finding's minimized input in hex, and CI keeps it as an artifact for 14 days. On a public repository that is a CI log S4 forbids before a fix. CI's own runs, with other random seeds, could find what these runs did not.
-- `developer-tools/public-index/files.json` is a reviewed allowlist, and the new files are not added to it.
-- The Chief Security Architect's findings register (SF-2, DS2, G1) is not in the repository. This entry gives its data, and the register is not written here.
-- The matrix's fuzzing row is S72-05, and its limitations name the network targets. S73-12 is not changed.
+- `xtask fuzz` prints a finding's minimized input in hex, and CI keeps it as an artifact for 14 days. On a public repository that would be a CI log S4 forbids before a fix. The Chief Security Architect ruled on 2026-12-07 that S4's trigger, a build given to anyone, has not happened, so the branch may be pushed; TASKS item 290 keeps CI's findings private, and no build is given to anyone before it lands. CI's own runs, with other random seeds, could find what these runs did not.
+- `developer-tools/public-index/files.json` is a reviewed allowlist, and the new files are not added to it. The coordinating session proposes them in a records pull request (owner item 419), without the seeds.
+- The Chief Security Architect's findings register, `SECURITY_FINDINGS.md`, came to `main` with pull request 290, after this branch's base. The Chief Security Architect moves SF-2; this entry gives the data, and lane D does not write the register.
+- The matrix's fuzzing row is S72-05. Its limitations name the network targets, and since the review (R3), `virtionet.rs`'s glue and the targets in xtask's list. S73-12 is not changed.
 
 | Field | |
 |---|---|
