@@ -1086,7 +1086,7 @@ fn a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report() {
     let [shown, recorded] = results(long, WORKED, SOFTWARE);
     assert_eq!(shown, recorded);
     assert!(
-        shown.ends_with(" not measured, 44 did not run. Please report it."),
+        shown.ends_with(" not measured, 45 did not run. Please report it."),
         "{shown}"
     );
     let page = last_on(long, WORKED, SOFTWARE);

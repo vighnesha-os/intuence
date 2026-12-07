@@ -67,7 +67,7 @@ use crate::quota::{
     Costs, Count, Element, ObjectCounts, Payment, Purse, eight_a_page, footprint, growing,
 };
 pub(crate) use crate::quota::{Limits, MemoryLimits, ObjectLimits};
-use crate::runqueue::{AboveCeiling, Class, QueueError};
+use crate::runqueue::{AboveCeiling, Charge, Class, QueueError};
 use crate::sealed::Damaged;
 use origin_abi::{Error, Handle, signals};
 use origin_frame::objref::ObjectRef;
@@ -546,6 +546,12 @@ pub(crate) struct Process {
     blocked: AtomicU64,
     /// Its threads currently in `wait_one`, for the boot proofs' ordering.
     pub(crate) waiting: AtomicU32,
+    /// Its threads' run time and scaled run time, summed at their switch-outs (ADR-0020 S14; TASKS
+    /// item 103): [`Process::charge_cpu`]. Nothing reads them yet: their reader is ADR-0011's
+    /// accounting interface, under S14's rights, and until then their check is the run queue's
+    /// host test of the sums (the coordinating session's ruling on TASKS item 103's Q3).
+    cpu_run: AtomicU64,
+    cpu_scaled: AtomicU64,
 }
 
 impl Process {
@@ -632,6 +638,8 @@ impl Process {
             }),
             ending: SpinLock::new(None),
             blocked: AtomicU64::new(0),
+            cpu_run: AtomicU64::new(0),
+            cpu_scaled: AtomicU64::new(0),
             waiting: AtomicU32::new(0),
         })
     }
@@ -867,6 +875,26 @@ impl Process {
     /// How often this process's threads blocked in `wait_one`.
     pub(crate) fn blocked(&self) -> u64 {
         self.blocked.load(Ordering::Relaxed)
+    }
+
+    /// Adds what a switch away from one of its threads charged that thread
+    /// ([`crate::runqueue::Account::charge`]; ADR-0020 S14), on the switch's path, under the
+    /// thread's record lock and no other.
+    ///
+    /// **Relaxed:** each sum is a counter read alone, and nothing else is published through it, so
+    /// no reader needs to see anything written before an addition. **Saturating:** a sum at its
+    /// largest stays there rather than wrap (`u64` TSC ticks are centuries of time even summed
+    /// over a machine's processors); the update is a compare-and-swap, retried only while another
+    /// processor adds at the same moment.
+    pub(crate) fn charge_cpu(&self, charge: Charge) {
+        for (sum, add) in [
+            (&self.cpu_run, charge.run),
+            (&self.cpu_scaled, charge.scaled),
+        ] {
+            let _ = sum.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |was| {
+                Some(was.saturating_add(add))
+            });
+        }
     }
 
     /// Starts a thread of this process on processor `cpu`, at the user address `rip` with

@@ -621,9 +621,9 @@ mod tests {
         ));
         assert_eq!(verdict_unmeasured(&alone), ["wait timing"]);
         assert!(verdict_failed_beyond(&alone, &[]).unwrap().is_empty());
-        let none = serial("degraded: 84 of 85 proofs passed; failed: speculation controls");
+        let none = serial("degraded: 85 of 86 proofs passed; failed: speculation controls");
         assert!(verdict_unmeasured(&none).is_empty());
-        let wrong = serial("degraded: 84 of 85 proofs passed; not measured: no such check");
+        let wrong = serial("degraded: 85 of 86 proofs passed; not measured: no such check");
         assert!(tally(&wrong).is_err());
     }
 

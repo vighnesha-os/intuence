@@ -51,7 +51,7 @@ use origin_frame::sync::threads::{Block, Empty, Record, take_from_any};
 
 use crate::cpu::{CpuIndex, ThisCpu, without_interrupts};
 use crate::process::UserContext;
-use crate::runqueue::CAPACITY;
+use crate::runqueue::{Account, CAPACITY};
 
 /// Records in each processor's block.
 pub(crate) const PER_CPU: usize = 32;
@@ -85,6 +85,12 @@ pub(crate) struct State {
     /// Its count as ending, from the moment it counted itself ([`crate::sched::end_with`]) until
     /// its exit consumes it (TASKS item 79).
     pub(crate) ending: Option<Mark<'static>>,
+    /// What it has been charged (ADR-0020 S14; TASKS item 103): at each switch away from it and
+    /// each switch to it, under this lock, which the switch takes for its FPU area all the same
+    /// (`sched::with_queue`, `sched::follow_thread`), and at its exit inside the exit's step.
+    /// Emptied by its spawn and by its reap. Only the kernel reads it (S14's rights wait for
+    /// ADR-0011's accounting interface).
+    pub(crate) account: Account,
 }
 
 impl Empty for State {
@@ -93,6 +99,7 @@ impl Empty for State {
         fpu: None,
         user: None,
         ending: None,
+        account: Account::ZERO,
     };
 }
 

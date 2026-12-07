@@ -142,6 +142,9 @@ proofs! {
     // Classes and levels (ADR-0020 S12, S13; TASKS item 102): B23's case by its structure, a
     // Background thread's share, a move, and a class above the ceiling refused.
     Classes "scheduling classes" => Report;
+    // CPU accounting (ADR-0020 S14; TASKS item 103): every processor's stretches charged once, a
+    // thread's wait the other's run, switches by their kind, moves counted; B25 as a trend.
+    CpuAccounting "CPU accounting" => Report;
     // The display, lent to programs in ring 3 (ADR-0021 G1 to G3; TASKS item 239): after the proofs
     // above, whose lines the screen loses when it is lent.
     Display "display" => Withdraw("the display is never lent");
@@ -413,7 +416,7 @@ mod tests {
 
     #[test]
     fn the_table_has_one_row_per_proof_in_order() {
-        assert_eq!(Proof::ALL.len(), 85);
+        assert_eq!(Proof::ALL.len(), 86);
         for (i, &proof) in Proof::ALL.iter().enumerate() {
             assert_eq!(proof as usize, i, "{proof:?} is out of order");
             assert!(!proof.name().is_empty(), "{proof:?} has no name");
@@ -571,7 +574,7 @@ mod tests {
     fn the_verdict_of_a_clean_boot_is_exact() {
         assert_eq!(
             verdict(passed_all()),
-            "origin-kernel: boot verdict: 85 of 85 proofs passed\n"
+            "origin-kernel: boot verdict: 86 of 86 proofs passed\n"
         );
     }
 
@@ -583,7 +586,7 @@ mod tests {
         tally.record(Proof::Nvme, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 82 of 85 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
+            "origin-kernel: boot verdict: degraded: 83 of 86 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
         );
     }
 
@@ -594,7 +597,7 @@ mod tests {
         tally.record(Proof::PageTables, true);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 83 did not run\n"
+            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 84 did not run\n"
         );
     }
 
@@ -605,7 +608,7 @@ mod tests {
         tally.record(Proof::Raster, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 84 of 85 proofs passed; failed: rasterizer\n"
+            "origin-kernel: boot verdict: degraded: 85 of 86 proofs passed; failed: rasterizer\n"
         );
     }
 
@@ -627,20 +630,20 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 84 of 85 proofs passed; not measured: wait timing\n"
+            "origin-kernel: boot verdict: degraded: 85 of 86 proofs passed; not measured: wait timing\n"
         );
         tally.record(Proof::SpeculationControls, false);
         tally.record(Proof::IoApicRemapped, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 82 of 85 proofs passed; not measured: wait timing; failed: speculation controls, remapped I/O APIC\n"
+            "origin-kernel: boot verdict: degraded: 83 of 86 proofs passed; not measured: wait timing; failed: speculation controls, remapped I/O APIC\n"
         );
         // A failure recorded for it stays one, and it is counted once.
         tally.record(Proof::WaitTiming, false);
         assert!(!tally.unmeasured(Proof::WaitTiming));
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 82 of 85 proofs passed; failed: speculation controls, wait timing, remapped I/O APIC\n"
+            "origin-kernel: boot verdict: degraded: 83 of 86 proofs passed; failed: speculation controls, wait timing, remapped I/O APIC\n"
         );
     }
 
