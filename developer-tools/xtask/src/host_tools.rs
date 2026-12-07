@@ -231,7 +231,7 @@ const FUZZ_WORDS: &[&str] = &["run", "tmin", "cmin"];
 /// stale allowance, refused too.
 pub(crate) const FUZZ_RUNS: &[(&str, &str, &str)] = &[
     ("src/fuzz.rs", "libfuzzer", ITEM_365_FUZZ),
-    ("src/fuzz.rs", "minimize", ITEM_365_FUZZ),
+    ("src/fuzz.rs", "tmin_command", ITEM_365_FUZZ),
 ];
 
 /// Whether `function` of `file` is a place [`FUZZ_RUNS`] lists.

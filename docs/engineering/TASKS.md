@@ -15320,6 +15320,15 @@ Numbered by the coordinating session on 2026-12-07, on the Chief Security Archit
 - **Turn 8b** (16:29 to 16:31 UTC, at `858b3310`). Each step ran under a time limit that stops its whole process group, and a failed Clippy stopped the step before any run.
   - **D5:** the plant stood in the control's own target, `tests/fuzz/targets/mldsa65_finds.rs`, where an input of 16 bytes or more never ends. The harness's host tests never build that file. Clippy passed on xtask and on the fuzz workspace with it. The control stopped on libFuzzer's timeout, and the run failed: "FINDING in mldsa65's harness: its control mldsa65_finds stopped … on a timeout, not on a crash", "a timeout, 3311 bytes, sealed as mldsa65-1.p7m". `tmin` found no smaller form. The sealed file opened with the throwaway key to the timeout's input. The audit passed: 19 inputs kept, 205 forms, none in the output (R5).
   - xtask's host tests: 942 passed, 2 ignored. `verify.sh`: PASS 22, FAIL 0, INFO 6; its record is the commit `a2c91bd8`.
+- **Turn 10** (17:31 UTC, at `9b9d0736`, the re-read's fixes before their first compile; it waited 37 minutes for the machine): the tests did not compile. One test bound `copy` twice, a path and then the file's text. Fixed in `cd699f51`.
+- **Turn 11** (18:13 to 18:21 UTC, at `cd699f51`, the re-read's fixes with their records). Every step ran under a time limit that stops its whole process group, and a failed gate stopped the turn.
+  - The `fuzz::` tests: 47 passed. Clippy on xtask, alone and with all targets, and on the fuzz workspace: clean.
+  - Controls C290-1 to C290-48 each passed Clippy and failed the tests named in the table below. The turn checked C290-35 to C290-48 against their rows itself.
+  - **D1, D2,** as committed: the audit passed, with 10 inputs kept and 106 forms searched for `spcr`, and 9 and 95 for `mldsa65`. In D2, `mldsa65_finds`'s crash was replayed on the control and on the target, each with the run's limits and under its bound, and showed the plant's message.
+  - **D3,** the redirect taken away: the audit failed on libFuzzer's own words, on a panic's words, and on libFuzzer's name for a file.
+  - **D4,** a planted finding sealed to a throwaway certificate pinned for the run: sealed as found (87 bytes) and in its smallest form (16 bytes). Each seal opened equal to its input, the checked copy hashed to the pin, nothing was left in `sealing/`, and the audit passed.
+  - **D5,** `mldsa65_finds` stopped on a timeout: "a timeout, 3311 bytes, sealed as mldsa65-1.p7m", reported as a finding of the harness. `tmin` found no smaller form. The seal opened equal to the input, and the audit passed.
+  - xtask's host tests: 943 passed and 3 failed, all of them `host-tools-gate`'s. Its list of the functions that may start a fuzz target (`FUZZ_RUNS`, decision item 365) still named `minimize`, where `tmin`'s command no longer is. The next commit names `tmin_command` in its place; what item 365 allows is unchanged.
 
 | Control | Planted | Tests that failed |
 |---|---|---|

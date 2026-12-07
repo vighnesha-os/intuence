@@ -150,7 +150,7 @@ fn a_fuzz_target_is_started_only_where_item_365_allows() {
     // The pair, in a function FUZZ_RUNS lists: allowed (a second function of that name, as the
     // gate knows functions by name).
     assert_eq!(
-        planted_in_fuzz(r#"fn minimize() { cargo().args(["fuzz", "cmin", "--fuzz-dir"]); }"#),
+        planted_in_fuzz(r#"fn tmin_command() { cargo().args(["fuzz", "cmin", "--fuzz-dir"]); }"#),
         []
     );
     // Each subcommand, in main.rs or in an unlisted function of fuzz.rs: refused, once.
@@ -183,13 +183,16 @@ fn a_stale_fuzz_allowance_is_found() {
     let (sources, consts, _) = real();
     let fuzz = text_of_file(&sources, "src/fuzz.rs");
     assert!(stale_fuzz_runs("src/fuzz.rs", fuzz, &consts).is_empty());
-    // With `minimize` giving cargo-fuzz no subcommand that starts a target, its entry is stale.
+    // With `tmin_command` giving cargo-fuzz no subcommand that starts a target, its entry is stale.
     let gone = fuzz.replace(
         r#"["fuzz", "tmin", "--fuzz-dir"]"#,
         r#"["fuzz", "--version"]"#,
     );
     assert_ne!(gone, fuzz, "the planted text must change fuzz.rs");
-    assert_eq!(stale_fuzz_runs("src/fuzz.rs", &gone, &consts), ["minimize"]);
+    assert_eq!(
+        stale_fuzz_runs("src/fuzz.rs", &gone, &consts),
+        ["tmin_command"]
+    );
 }
 
 #[test]
