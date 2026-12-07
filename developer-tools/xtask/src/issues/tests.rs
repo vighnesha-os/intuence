@@ -952,7 +952,10 @@ fn a_workflow_that_could_write_beyond_its_rules_is_refused() {
 /// [`REPOSITORY`], and refusing any other path. It can fail the write numbered `fail_at` (from 1),
 /// drop the labels it is asked to add, report `main` at another commit, and leave the two newest
 /// issues out of its next `lagging` listings made after a write, as GitHub's list did on
-/// 2026-12-05 (TASKS item 271).
+/// 2026-12-05 (TASKS item 271), and on 2026-12-06 and 2026-12-07 (TASKS item 283). A listing made
+/// after a write in an earlier run counts too. One issue read by its number is never left out:
+/// it answers 410 for a number in `gone`, and with `endless`, a pull request for any number it
+/// does not hold. With `no_numbers`, the answer to a create holds no number.
 #[derive(Debug, Default)]
 struct FakeGithub {
     issues: Vec<Json>,
@@ -966,6 +969,11 @@ struct FakeGithub {
     lagging: usize,
     /// The listings of issues made after the first write.
     readings: usize,
+    /// The issue numbers read one by one, in order.
+    finds: Vec<u64>,
+    gone: BTreeSet<u64>,
+    endless: bool,
+    no_numbers: bool,
 }
 
 impl FakeGithub {
@@ -1066,6 +1074,29 @@ impl Api for FakeGithub {
         }
     }
 
+    fn find(&mut self, path: &str) -> Result<Lookup> {
+        let number: u64 = path
+            .strip_prefix(&format!("repos/{REPOSITORY}/issues/"))
+            .and_then(|n| n.parse().ok())
+            .ok_or_else(|| format!("the fake finds only issues of {REPOSITORY}, not {path}"))?;
+        self.finds.push(number);
+        if self.gone.contains(&number) {
+            return Ok(Lookup::Gone);
+        }
+        if let Some(issue) = self.issue_mut(number) {
+            return Ok(Lookup::Found(Json::Object(issue.clone()).to_text()));
+        }
+        if self.endless {
+            let pull = with(
+                issue_json(number, "a-person", "a change", "open", &[]),
+                "pull_request",
+                Json::Object(vec![]),
+            );
+            return Ok(Lookup::Found(pull.to_text()));
+        }
+        Ok(Lookup::NotFound)
+    }
+
     fn send(&mut self, method: &str, path: &str, body: &str) -> Result<String> {
         self.writes += 1;
         if self.fail_at == Some(self.writes) {
@@ -1112,6 +1143,9 @@ impl Api for FakeGithub {
                 );
                 let issue = with(issue, "title", field("title").ok_or("no title")?);
                 self.issues.push(issue);
+                if self.no_numbers {
+                    return Ok("{}".into());
+                }
                 Ok(format!("{{\"number\":{number}}}"))
             }
             ("PATCH", [number]) => {
@@ -1310,17 +1344,20 @@ fn a_write_github_did_not_keep_fails_the_run() {
     issue.retain(|(k, _)| k != "labels");
     issue.push(("labels".into(), Json::Array(vec![])));
     github.drop_labels = true;
-    (github.readings, github.pauses) = (0, Vec::new());
+    (github.readings, github.pauses, github.finds) = (0, Vec::new(), Vec::new());
     let refused = run(&mut github, BACKLOG_TEXT).unwrap_err();
     assert!(
-        refused
-            .contains("did not keep what was written for TASKS items 1, in 2 readings 3 s apart"),
+        refused.contains(&format!(
+            "did not keep what was written for TASKS items 1, in {READINGS} readings 3 s apart, each with a direct read"
+        )),
         "{refused}"
     );
-    // The run's own first listing, then two read-backs, each after a pause, before it called the
-    // write lost.
+    // The run's own first listing, then three read-backs, each after a pause, before it called the
+    // write lost. Each read-back read the issue directly too, and that reading lacked the label
+    // as well: a direct read settles nothing for the list (TASKS item 283).
     assert_eq!(github.readings, 1 + READINGS);
     assert_eq!(github.pauses, [PACE; READINGS]);
+    assert_eq!(github.finds, [6, 1, 1, 1]);
 }
 
 /// The items of the two newest issues, as their markers name them.
@@ -1331,16 +1368,19 @@ fn newest_two(github: &FakeGithub) -> Vec<u32> {
         .collect()
 }
 
-/// TASKS item 271: GitHub's list left out the last two issues written, for one reading. The run
-/// reads again after [`PACE`], finds them, and passes; the next run plans nothing.
+/// TASKS items 271 and 283: GitHub's list left out the last two issues written, for one reading.
+/// The run reads them directly, finds them as written, and passes in that one reading; the next
+/// run plans nothing.
 #[test]
 fn a_list_that_lags_for_one_reading_is_not_called_a_loss() {
     let mut github = FakeGithub::with_labels(&["task"]);
     github.lagging = 1;
     assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (5, 5));
-    assert_eq!((github.lagging, github.readings), (0, 2));
-    // Four pauses between the five writes, and one before each of the two readings.
-    assert_eq!(github.pauses, [PACE; 6]);
+    assert_eq!((github.lagging, github.readings), (0, 1));
+    // Four pauses between the five writes, and one before the reading.
+    assert_eq!(github.pauses, [PACE; 5]);
+    // Before the plan, number 1 does not exist; in the reading, the two the list left out.
+    assert_eq!(github.finds, [1, 4, 5]);
     let (pauses, readings) = (github.pauses.len(), github.readings);
     assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (0, 0));
     // A run that wrote nothing reads nothing back, and does not wait.
@@ -1350,26 +1390,129 @@ fn a_list_that_lags_for_one_reading_is_not_called_a_loss() {
     );
 }
 
-/// TASKS item 271: a list that still lacks the writes after every reading fails the run, naming
-/// the two items. GitHub kept them, so the next run, with the list caught up, writes nothing
-/// twice: what the lag costs is a red run.
+/// TASKS item 283's control: the list leaves out the last two issues written in every reading
+/// this run makes, as main's runs of 2026-12-06 and 2026-12-07 met it. The direct reads find both
+/// as written, so the run passes, and the next run, whose own listing still lags, makes no second
+/// issue: it finds both past the end of the list before it plans.
 #[test]
-fn a_list_that_lags_for_every_reading_fails_the_run() {
+fn a_list_that_lags_for_every_reading_fails_nothing_and_doubles_nothing() {
     let mut github = FakeGithub::with_labels(&["task"]);
+    github.lagging = READINGS + 1;
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (5, 5));
+    assert_eq!(newest_two(&github).len(), 2);
+    assert_eq!(github.readings, 1);
+    assert_eq!(github.finds, [1, 4, 5]);
+    github.finds.clear();
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (0, 0));
+    assert_eq!(github.finds, [4, 5, 6]);
+    // Five issues, each for another item.
+    let items: Vec<u32> = github
+        .issues
+        .iter()
+        .filter_map(|i| i.get("body").and_then(Json::as_str).and_then(marker_item))
+        .collect();
+    let distinct: BTreeSet<u32> = items.iter().copied().collect();
+    assert_eq!((items.len(), distinct.len()), (5, 5));
+}
+
+/// TASKS item 283: the listing a run plans against leaves out the last two issues the run before
+/// it made. Read one by one past the end of the list, they join the plan, and nothing is made a
+/// second time.
+#[test]
+fn a_listing_that_lags_behind_the_last_run_makes_no_second_issue() {
+    let mut github = FakeGithub::with_labels(&["task"]);
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (5, 5));
+    github.lagging = 1;
+    github.finds.clear();
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (0, 0));
+    assert_eq!(
+        (github.lagging, github.finds.as_slice()),
+        (0, [4, 5, 6].as_slice())
+    );
+    assert_eq!(github.issues.len(), 5);
+}
+
+/// TASKS item 283: a deleted issue past the end of the list is passed over, and the search goes
+/// on to the first number never made.
+#[test]
+fn the_search_past_the_list_passes_over_a_deleted_issue() {
+    let mut github = FakeGithub::with_labels(&["task"]);
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (5, 5));
+    // Issue 5 is made again as 7, after two that were deleted.
+    let last = github.issues.pop().unwrap();
+    github
+        .issues
+        .push(with(last, "number", Json::Number("7".into())));
+    github.gone = BTreeSet::from([5, 6]);
+    github.lagging = 1;
+    github.finds.clear();
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (0, 0));
+    assert_eq!(github.finds, [4, 5, 6, 7, 8]);
+    assert_eq!(github.issues.len(), 5);
+}
+
+/// TASKS item 283: if every number the search may read exists, the list lags too far behind to
+/// plan against, and the run refuses before it writes.
+#[test]
+fn a_list_too_far_behind_is_refused_before_any_write() {
+    let mut github = FakeGithub::with_labels(&["task"]);
+    github.endless = true;
+    let refused = run(&mut github, BACKLOG_TEXT).unwrap_err();
+    assert!(
+        refused.contains(&format!(
+            "up to #0, and the {PROBES} numbers after it all exist"
+        )),
+        "{refused}"
+    );
+    assert_eq!(github.writes, 0);
+    assert_eq!(github.finds.len() as u64, PROBES);
+}
+
+/// TASKS items 271 and 283: a create whose answer gave no number can be read back only through
+/// the list. If the list leaves it out in every reading, the run fails, naming the items, and the
+/// next run, with the list caught up, writes nothing twice.
+#[test]
+fn a_create_without_a_number_rests_on_the_list() {
+    let mut github = FakeGithub::with_labels(&["task"]);
+    github.no_numbers = true;
     github.lagging = READINGS;
     let refused = run(&mut github, BACKLOG_TEXT).unwrap_err();
     let items: Vec<String> = newest_two(&github).iter().map(u32::to_string).collect();
     assert_eq!(items.len(), 2);
     assert!(
         refused.contains(&format!(
-            "GitHub did not keep what was written for TASKS items {}, in 2 readings 3 s apart",
+            "GitHub did not keep what was written for TASKS items {}, in {READINGS} readings 3 s apart",
             items.join(", ")
         )),
         "{refused}"
     );
     assert_eq!((github.lagging, github.readings), (0, READINGS));
+    assert_eq!(github.finds, [1]);
     assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (0, 0));
     assert_eq!(github.issues.len(), 5);
+}
+
+/// What a failed `gh api` GET says GitHub answered, read from its last words: `gh` printed "gh:
+/// Not Found (HTTP 404)" for an issue number never made, on 2026-12-07 (TASKS item 283).
+#[test]
+fn a_missing_issue_is_read_from_the_end_of_gh_s_words() {
+    let error = gh_stand_in(
+        "echo '{\"message\":\"Not Found\",\"status\":\"404\"}'; echo 'gh: Not Found (HTTP 404)' >&2; exit 1",
+        None,
+    )
+    .expect_err("a 404 is a failed gh");
+    assert_eq!(lookup_failure(&error), Some(Lookup::NotFound));
+    assert_eq!(
+        lookup_failure("gh api x failed (exit status: 1): gh: Gone (HTTP 410)\n"),
+        Some(Lookup::Gone)
+    );
+    for other in [
+        "gh api x failed (exit status: 1): gh: Forbidden (HTTP 403)",
+        "gh api x failed (exit status: 1): HTTP 404 and then more",
+        "cannot start gh: no such file",
+    ] {
+        assert_eq!(lookup_failure(other), None, "{other}");
+    }
 }
 
 #[test]
@@ -1467,4 +1610,19 @@ fn a_gh_read_to_its_end_gives_its_answer() {
         gh_stand_in("echo 'HTTP 404' >&2; exit 1", None),
         Err("gh api things failed (exit status: 1): HTTP 404".to_string())
     );
+}
+
+/// An issue read by its number stands only if the answer is for that number: an issue moved to
+/// another repository answers with its new number there (TASKS item 283).
+#[test]
+fn a_direct_read_stands_only_for_its_own_number() {
+    let issue = issue_json(8, BOT, &marker(1), "open", &[]).to_text();
+    assert_eq!(
+        one_issue(&issue, 8)
+            .unwrap()
+            .and_then(|i| i.get("number").and_then(Json::as_u64)),
+        Some(8)
+    );
+    assert_eq!(one_issue(&issue, 9).unwrap(), None);
+    assert!(one_issue("{\"number\":", 8).is_err());
 }

@@ -50,6 +50,12 @@
 //!   second run against what the first wrote plans nothing, and `--apply` checks that it does:
 //!   it reads GitHub back up to [`READINGS`] times, [`PACE`] apart, and fails if a write it made is
 //!   still missing from the last reading (TASKS item 271: GitHub's list can lag behind a write).
+//!   A write the list still leaves out is read again directly, by its issue's number, which is
+//!   not the list and does not lag ([`read_back`]; TASKS item 283).
+//! - **Never twice.** No run creates an issue for an item while one of this tool's issues for it
+//!   exists, open, or closed other than as a duplicate. GitHub's list can leave out an issue made
+//!   seconds before, so each live run first reads directly the numbers past the highest the list
+//!   shows, up to the first that does not exist ([`read_past_the_list`]; TASKS item 283).
 //! - **One run at a time, the newest.** The workflow runs one at a time, and `--apply` writes
 //!   only while its commit is still `main`'s tip, so an older run can never undo a newer one.
 //! - **Paced:** one write every [`PACE`], at most [`CAP`] a run, stopping at the first error. The
@@ -106,7 +112,20 @@ pub(crate) const CAP: usize = 150;
 /// the first run by hand created all 130 issues, and its one reading, made at once, missed the last
 /// two; GitHub's list showed both a minute later, each once. A write that is missing from every
 /// reading still fails the run.
-pub(crate) const READINGS: usize = 2;
+///
+/// TASKS item 283 made it three. Main's runs of 2026-12-06 and 2026-12-07 read GitHub's list back
+/// 1.4 to 1.6 s after their last write, once, and each went red on the issues just created: one
+/// of them had been made 4.6 s before the reading. Each reading now also reads directly, by number,
+/// every issue the list still leaves out, so the list's lag alone no longer fails a run. The
+/// readings are for an issue whose number GitHub's answer did not give: three readings
+/// [`PACE`] apart reach 9 s after the last write.
+pub(crate) const READINGS: usize = 3;
+
+/// How many issue numbers past the highest GitHub's list shows a live run reads one by one, before
+/// it plans, looking for issues the list leaves out (TASKS item 283). It stops at the first number
+/// that does not exist. If every one of them exists, the list lags too far behind to plan against,
+/// and the run refuses before it writes.
+pub(crate) const PROBES: u64 = 30;
 
 /// The most pages of 100 read from a listing before the run refuses: 10,000 entries.
 pub(crate) const PAGES: usize = 100;
@@ -995,69 +1014,76 @@ pub(crate) fn read_issues(page: &str, listing: &mut Listing) -> Result<usize> {
         .as_array()
         .ok_or("GitHub's list of issues is not an array")?;
     for entry in entries {
-        let number = entry
-            .get("number")
-            .and_then(Json::as_u64)
-            .ok_or("an entry in GitHub's list without a number")?;
-        if !listing.seen.insert(number) {
-            continue;
-        }
-        if matches!(entry.get("pull_request"), Some(Json::Object(_))) {
-            listing.pull_requests += 1;
-            continue;
-        }
-        let body = match entry.get("body") {
-            Some(Json::String(body)) => body.as_str(),
-            _ => "",
-        };
-        let author = entry
-            .get("user")
-            .and_then(|u| u.get("login"))
-            .and_then(Json::as_str)
-            .unwrap_or("");
-        let title = entry
-            .get("title")
-            .and_then(Json::as_str)
-            .ok_or_else(|| format!("issue {number} in GitHub's list without a title"))?;
-        let Some(item) = marker_item(body) else {
-            if author == BOT && title.starts_with("TASKS ") {
-                listing.unmarked.push(number);
-            }
-            continue;
-        };
-        if author != BOT {
-            listing.people_with_marker += 1;
-            continue;
-        }
-        let open = match entry.get("state").and_then(Json::as_str) {
-            Some("open") => true,
-            Some("closed") => false,
-            _ => return Err(format!("issue {number} in GitHub's list with no state")),
-        };
-        if !open && entry.get("state_reason").and_then(Json::as_str) == Some("duplicate") {
-            listing.duplicates += 1;
-            continue;
-        }
-        let labels = entry
-            .get("labels")
-            .and_then(Json::as_array)
-            .unwrap_or(&[])
-            .iter()
-            .filter_map(|l| match l {
-                Json::String(name) => Some(name.clone()),
-                _ => l.get("name").and_then(Json::as_str).map(str::to_string),
-            })
-            .collect();
-        listing.ours.push(Existing {
-            number,
-            item,
-            title: title.to_string(),
-            body: body.to_string(),
-            open,
-            labels,
-        });
+        read_entry(entry, listing)?;
     }
     Ok(entries.len())
+}
+
+/// Reads one issue into `listing`, as an entry of GitHub's list or as the answer to
+/// `GET /repos/{repository}/issues/{number}` gives it, by [`read_issues`]' rules.
+fn read_entry(entry: &Json, listing: &mut Listing) -> Result {
+    let number = entry
+        .get("number")
+        .and_then(Json::as_u64)
+        .ok_or("an entry in GitHub's list without a number")?;
+    if !listing.seen.insert(number) {
+        return Ok(());
+    }
+    if matches!(entry.get("pull_request"), Some(Json::Object(_))) {
+        listing.pull_requests += 1;
+        return Ok(());
+    }
+    let body = match entry.get("body") {
+        Some(Json::String(body)) => body.as_str(),
+        _ => "",
+    };
+    let author = entry
+        .get("user")
+        .and_then(|u| u.get("login"))
+        .and_then(Json::as_str)
+        .unwrap_or("");
+    let title = entry
+        .get("title")
+        .and_then(Json::as_str)
+        .ok_or_else(|| format!("issue {number} in GitHub's list without a title"))?;
+    let Some(item) = marker_item(body) else {
+        if author == BOT && title.starts_with("TASKS ") {
+            listing.unmarked.push(number);
+        }
+        return Ok(());
+    };
+    if author != BOT {
+        listing.people_with_marker += 1;
+        return Ok(());
+    }
+    let open = match entry.get("state").and_then(Json::as_str) {
+        Some("open") => true,
+        Some("closed") => false,
+        _ => return Err(format!("issue {number} in GitHub's list with no state")),
+    };
+    if !open && entry.get("state_reason").and_then(Json::as_str) == Some("duplicate") {
+        listing.duplicates += 1;
+        return Ok(());
+    }
+    let labels = entry
+        .get("labels")
+        .and_then(Json::as_array)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|l| match l {
+            Json::String(name) => Some(name.clone()),
+            _ => l.get("name").and_then(Json::as_str).map(str::to_string),
+        })
+        .collect();
+    listing.ours.push(Existing {
+        number,
+        item,
+        title: title.to_string(),
+        body: body.to_string(),
+        open,
+        labels,
+    });
+    Ok(())
 }
 
 /// The names on one page of `GET /repos/{repository}/labels`.
@@ -1336,11 +1362,25 @@ pub(crate) fn summary(changes: &[Change]) -> String {
 
 // ------------------------------------------------------------------ GitHub's API
 
+/// What `GET /repos/{repository}/issues/{number}` finds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Lookup {
+    /// The issue or pull request, as JSON.
+    Found(String),
+    /// No issue has the number yet: GitHub answers 404.
+    NotFound,
+    /// The issue was deleted: GitHub answers 410.
+    Gone,
+}
+
 /// GitHub's REST API, as the live modes reach it: through `gh api` in CI ([`Gh`]), and through a
 /// fake in the host tests.
 pub(crate) trait Api {
     /// `GET` a path under `https://api.github.com/`, and its JSON.
     fn get(&mut self, path: &str) -> Result<String>;
+    /// `GET` one issue, `repos/{repository}/issues/{number}`. Unlike the list, it shows an issue as
+    /// soon as it is made (TASKS item 283).
+    fn find(&mut self, path: &str) -> Result<Lookup>;
     /// `method` with a JSON body, and the JSON answered.
     fn send(&mut self, method: &str, path: &str, body: &str) -> Result<String>;
     /// Waits between two writes.
@@ -1363,6 +1403,43 @@ fn read_pages(
     Err(format!(
         "`{path}` lists more than {} entries: more than this tool reads",
         PAGES * PER_PAGE
+    ))
+}
+
+/// Issue `number` as [`Api::find`] found it, or `None` if the answer is for another number, as
+/// for an issue moved to another repository.
+fn one_issue(text: &str, number: u64) -> Result<Option<Json>> {
+    let entry = Json::parse(text).map_err(|e| format!("GitHub's issue {number}: {e}"))?;
+    Ok((entry.get("number").and_then(Json::as_u64) == Some(number)).then_some(entry))
+}
+
+/// The issues GitHub's list left out (TASKS item 283). The list can lag behind an issue made
+/// seconds before, and an issue it leaves out would be made again. Issue numbers are given in
+/// order, and pull requests share them, so this reads directly each number past the highest the
+/// list shows, and stops at the first that does not exist. A deleted one is passed over. What it
+/// finds joins `listing`, by [`read_issues`]' rules, and it returns their numbers. If the first
+/// [`PROBES`] numbers all exist, it refuses.
+pub(crate) fn read_past_the_list(
+    api: &mut dyn Api,
+    repository: &str,
+    listing: &mut Listing,
+) -> Result<Vec<u64>> {
+    let highest = listing.seen.last().copied().unwrap_or(0);
+    let mut found = Vec::new();
+    for number in highest + 1..=highest + PROBES {
+        match api.find(&format!("repos/{repository}/issues/{number}"))? {
+            Lookup::NotFound => return Ok(found),
+            Lookup::Gone => {}
+            Lookup::Found(text) => {
+                if let Some(entry) = one_issue(&text, number)? {
+                    read_entry(&entry, listing)?;
+                    found.push(number);
+                }
+            }
+        }
+    }
+    Err(format!(
+        "issues: GitHub's list shows issues up to #{highest}, and the {PROBES} numbers after it all exist: the list lags too far behind to plan against, and nothing was sent"
     ))
 }
 
@@ -1404,13 +1481,14 @@ pub(crate) fn missing_labels(changes: &[Change], labels: &BTreeSet<String>) -> V
 }
 
 /// Makes the changes, [`PACE`] apart, at most [`CAP`] of them, stopping at the first error. It
-/// returns the items it wrote to.
+/// returns the items it wrote to, each with the number of the issue written, if GitHub's answer to
+/// a create gave one.
 pub(crate) fn apply(
     api: &mut dyn Api,
     repository: &str,
     changes: &[Change],
-) -> Result<BTreeSet<u32>> {
-    let mut written = BTreeSet::new();
+) -> Result<BTreeMap<u32, Option<u64>>> {
+    let mut written = BTreeMap::new();
     let runs = changes.len().min(CAP);
     for (made, change) in changes.iter().take(CAP).enumerate() {
         if made > 0 {
@@ -1446,7 +1524,12 @@ pub(crate) fn apply(
                 println!("xtask: issues: labelled #{number} (TASKS item {item})");
             }
         }
-        written.insert(change.item());
+        let issue = match change {
+            Change::Create(_) => number,
+            Change::Edit(edit) => Some(edit.number),
+            Change::Label { number, .. } => Some(*number),
+        };
+        written.insert(change.item(), issue);
     }
     Ok(written)
 }
@@ -1473,28 +1556,67 @@ pub(crate) struct Report {
     pub(crate) written: BTreeSet<u32>,
 }
 
+/// The items of `written` that a plan of `desired` against `ours` would write again.
+fn unkept_in(
+    desired: &[Desired],
+    ours: &[Existing],
+    written: &BTreeMap<u32, Option<u64>>,
+) -> Result<BTreeSet<u32>> {
+    Ok(plan(desired, ours)
+        .map_err(refused)?
+        .iter()
+        .map(Change::item)
+        .filter(|item| written.contains_key(item))
+        .collect())
+}
+
 /// The items of `written` that GitHub does not show as written: after a pause of [`PACE`], it reads
 /// GitHub's issues and plans `desired` against them, up to [`READINGS`] times, and stops at the
-/// first reading that shows every write. What it returns is the last reading's (TASKS item 271).
+/// first reading that shows every write (TASKS item 271). In each reading, an issue written that
+/// the list still leaves out or shows unchanged is read again directly, by its number, and that
+/// reading stands in for the list's (TASKS item 283). What it returns is the last reading's.
 fn read_back(
     api: &mut dyn Api,
     repository: &str,
     desired: &[Desired],
-    written: &BTreeSet<u32>,
+    written: &BTreeMap<u32, Option<u64>>,
 ) -> Result<BTreeSet<u32>> {
-    let mut unkept = written.clone();
+    let mut unkept: BTreeSet<u32> = written.keys().copied().collect();
     for _ in 0..READINGS {
         if unkept.is_empty() {
             break;
         }
         api.pause(PACE);
-        let (after, _) = read_live(api, repository)?;
-        let again = plan(desired, &after.ours).map_err(refused)?;
-        unkept = again
+        let (mut after, _) = read_live(api, repository)?;
+        unkept = unkept_in(desired, &after.ours, written)?;
+        let numbers: BTreeSet<u64> = unkept
             .iter()
-            .map(Change::item)
-            .filter(|item| written.contains(item))
+            .filter_map(|item| written.get(item).copied().flatten())
             .collect();
+        for &number in &numbers {
+            let mut direct = Listing::default();
+            if let Lookup::Found(text) = api.find(&format!("repos/{repository}/issues/{number}"))?
+                && let Some(entry) = one_issue(&text, number)?
+            {
+                read_entry(&entry, &mut direct)?;
+            }
+            after.ours.retain(|issue| issue.number != number);
+            after.ours.extend(direct.ours);
+        }
+        if numbers.is_empty() {
+            continue;
+        }
+        unkept = unkept_in(desired, &after.ours, written)?;
+        let shown: Vec<String> = numbers.iter().map(|n| format!("#{n}")).collect();
+        println!(
+            "xtask: issues: GitHub's list did not show what was written to {}; read directly, {}",
+            shown.join(", "),
+            if unkept.is_empty() {
+                "each holds it"
+            } else {
+                "not every one holds it"
+            }
+        );
     }
     Ok(unkept)
 }
@@ -1510,7 +1632,15 @@ pub(crate) fn live_with(
     head: Option<&str>,
 ) -> Result<Report> {
     let desired = desired(text).map_err(refused)?;
-    let (listing, labels) = read_live(api, repository)?;
+    let (mut listing, labels) = read_live(api, repository)?;
+    let past = read_past_the_list(api, repository, &mut listing)?;
+    if !past.is_empty() {
+        let shown: Vec<String> = past.iter().map(|n| format!("#{n}")).collect();
+        println!(
+            "xtask: issues: GitHub's list left out {}; read directly, they join the plan",
+            shown.join(", ")
+        );
+    }
     if !listing.unmarked.is_empty() {
         let numbers: Vec<String> = listing.unmarked.iter().map(|n| format!("#{n}")).collect();
         return Err(format!(
@@ -1558,7 +1688,7 @@ pub(crate) fn live_with(
     if !unkept.is_empty() {
         let items: Vec<String> = unkept.iter().map(u32::to_string).collect();
         return Err(format!(
-            "issues: GitHub did not keep what was written for TASKS items {}, in {READINGS} readings {} s apart: the next run would write them again",
+            "issues: GitHub did not keep what was written for TASKS items {}, in {READINGS} readings {} s apart, each with a direct read of the issues the list left out: the next run would write them again",
             items.join(", "),
             PACE.as_secs()
         ));
@@ -1566,7 +1696,7 @@ pub(crate) fn live_with(
     Ok(Report {
         changes,
         line,
-        written,
+        written: written.into_keys().collect(),
     })
 }
 
@@ -1634,9 +1764,30 @@ fn run_gh(command: &mut Command, shown: &str, input: Option<&str>) -> Result<Str
     String::from_utf8(output.stdout).map_err(|_| "gh answered with text that is not UTF-8".into())
 }
 
+/// What a failed `gh api` GET says GitHub answered, from the end of its error: `gh` ends its
+/// words with the status, "gh: Not Found (HTTP 404)" (seen with gh 2.103.3 on 2026-12-07). `None`
+/// for any other failure, which stays an error.
+pub(crate) fn lookup_failure(error: &str) -> Option<Lookup> {
+    let error = error.trim_end();
+    if error.ends_with("(HTTP 404)") {
+        Some(Lookup::NotFound)
+    } else if error.ends_with("(HTTP 410)") {
+        Some(Lookup::Gone)
+    } else {
+        None
+    }
+}
+
 impl Api for Gh {
     fn get(&mut self, path: &str) -> Result<String> {
         Self::run(&gh_arguments(None, path), None)
+    }
+
+    fn find(&mut self, path: &str) -> Result<Lookup> {
+        match self.get(path) {
+            Ok(text) => Ok(Lookup::Found(text)),
+            Err(error) => lookup_failure(&error).ok_or(error),
+        }
     }
 
     fn send(&mut self, method: &str, path: &str, body: &str) -> Result<String> {
