@@ -193,7 +193,7 @@ fn step_cost(tsc_hz: u64) -> u64 {
         let queue = core::hint::black_box(&mut queue);
         queue.begin(rdtsc());
         let charge = account.charge(queue.last_stretch(), queue.capacity(), Leave::Involuntary);
-        let _ = sum.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |was| {
+        let _ = sum.try_update(Ordering::Relaxed, Ordering::Relaxed, |was| {
             Some(was.saturating_add(charge.run))
         });
         account.settle(queue.take_owed(1));

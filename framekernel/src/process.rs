@@ -891,7 +891,7 @@ impl Process {
             (&self.cpu_run, charge.run),
             (&self.cpu_scaled, charge.scaled),
         ] {
-            let _ = sum.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |was| {
+            let _ = sum.try_update(Ordering::Relaxed, Ordering::Relaxed, |was| {
                 Some(was.saturating_add(add))
             });
         }
