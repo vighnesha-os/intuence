@@ -2770,7 +2770,7 @@ You asked the Founder session: "change repository name to arnava like it will ef
 
 | # | Question | Answer |
 |---|---|---|
-| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"**. *On 2026-12-05 you gave the go, "Yes, then", for once batch 18's second part has merged. The attorney's answer on the name has not come yet, and whether the rename waits for it is put to you (item 475)* |
+| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"**. *On 2026-12-05 you gave the go, "Yes, then", for once batch 18's second part has merged. The attorney's answer on the name has not come yet, and whether the rename waits for it is put to you (item 475). On 2026-12-07 you answered that it waits for that result (item 483)* |
 
 - **The address** becomes `vighnesha-os/arnava`, and not `vighnesha-os/os`. `os` says nothing about the project and is almost impossible to search for. Its one advantage, that it would survive a "no" on the name, was told to you.
 - **When:** once the attorney says that ARNAVA is fine, and before the developer alpha is announced. If the attorney says no, the name is looked at again and nothing is renamed.
@@ -3029,3 +3029,169 @@ AMD published on 2026-11-10 that Zen 5 processors are affected by Transient Sche
 - **Performance cost** (ADR-0018 V3): CL71, unmeasured and owed.
 - **Checked against:** `CLAUDE.md` 7.10 §2 (P0), §3, §17, §24 and §58; ADR-0009 Amendment 1, ADR-0013, ADR-0017; items 110, 440 and 474's rule on quoting AMD's documents. The check was made by the coordinating session and the Founder session. No person has reviewed it.
 - **Where it is written:** this sheet; ADR-0017 Amendment 3 and its row A17-Am3 in `docs/requirements/adr-0017.md`; the cost row CL71; the Chief Researcher's ledger `docs/research/2026-12-05-amd-sb-3055-tsa.md`; TASKS item 272, which comes with the code.
+
+### The repository's rename waits for the attorney's result (item 483): your answer, 2026-12-07
+
+The Founder session asked you in person, at about 02:23 UTC on 2026-12-07: "Should the repository rename wait for the trademark attorney's result?"
+
+| # | Question | Answer |
+|---|---|---|
+| 483, answered | Should the repository rename wait for the trademark attorney's result? | **"Yes, wait"** |
+
+- **What it settles:** TASKS item 263 was held until you said whether the rename waits for the attorney's result on the name's availability (item 475). It now waits for that result. On the day it still needs your go, since the rename is a setting of your account. If the attorney says no, the name is looked at again and nothing is renamed (item 470).
+- **What it does not change:** item 432, the files and identifiers, still waits for the attorney's answer and your word, and runs no earlier than the usage week that begins on 2026-12-09 at 16:00 UTC. The rename still comes before the developer alpha is announced. No session renames anything.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 440, 470 and 475. The coordinating session wrote this entry from the Founder session's report of your question and your answer, quoted word for word in it, and the Founder session confirmed both from its own record. No person other than you has reviewed it.
+- **Where it is written:** this sheet, with a dated note in item 470's row; TASKS item 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.
+
+### No task is stopped in the middle by the usage limit (item 484): your words, 2026-12-07
+
+You told the Founder session in person, at about 03:40 UTC on 2026-12-07:
+
+> "No need to save usage, use wisely, what I meant is no task or session shouldn't be interrupted in middle due to usage, that is why I asked for usage limits, if we can use 100% usage in 3 days in a week of weekly limit that is fine. but task should not go out 100% usage limit to be stopped in middle"
+
+| # | What | Answer |
+|---|---|---|
+| 484, answered | How should the sessions use each week's usage? | **Your words above.** The Founder session made them a rule the same day, under item 440 |
+
+- **What it means:** pace does not matter, and the whole weekly limit may be used early. The one rule is that no task or session is stopped in the middle by the limit.
+- **The rule** (the Founder session, under item 440): before each step, a session reads the weekly and the 5-hour figures.
+  - **Below 80%:** a new task may start.
+  - **From 80% to 88%:** no new task starts. A task in flight goes on only if it can finish; otherwise it stops at a clean point.
+  - **At 88% or more:** no new step starts. Steps in flight finish, and each session stops at a clean point.
+  - **In the 5-hour window,** the same figures mean a pause until that window resets, not a stop.
+  - **Above 80%,** at most three sessions run at once. With six running, the weekly figure once moved about 5 points in half an hour (2026-12-03), so the room above 88% has to cover every step in flight.
+  - **A clean point before every long run:** a local commit, or the hand-over file written, before any build, boot matrix or wait for CI.
+- **What it withdraws:** the daily ceilings the Founder session had set for this week, and its cap of three sessions at any figure.
+- **What it does not change:** extra usage is never used without your word; at most four lanes and one keeper, and the machine's turn in rule 6's order (item 442).
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of working.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Coordinate bounded work"), §79, and §80 ("Do not assume unlimited execution, token availability or background activity", "Do not silently incur external expenses"); items 440 and 442. The coordinating session wrote this entry from the Founder session's message, which quotes your words word for word, and the Founder session confirmed them from its own record. No person other than you has reviewed it.
+- **Where it is written:** this sheet; `docs/engineering/CONTEXT_PROTOCOL.md` §2, the paragraph on the week; and the list of items without rows in `docs/requirements/README.md`.
+
+### An AI review in Anthropic's cloud for sensitive batches, on its free runs only (items 485 and 486): your words, 2026-12-07
+
+You told the Founder session in person on 2026-12-07, first:
+
+> "there is ultrareview option check that instead of Human review i prefer this, But check how many times we can use this in a month, what do you think?"
+
+To its question "Record ultrareview as the review for sensitive batches, with a person still signing §3's check?" you answered "Yes, record it". You then said "Use 3 free runs, every month that would be good." The Founder session told you that the free runs are given once and never renewed, and asked whether, from January, three runs a month might be paid from your usage credits. You answered "Free runs only".
+
+| # | Question | Answer |
+|---|---|---|
+| 485, answered | Record ultrareview as the review for sensitive batches, with a person still signing §3's check? | **"Yes, record it"** |
+| 486, answered | May ultrareview's runs be paid from your usage credits once the free ones are used? | **"Free runs only"** |
+
+- **What ultrareview is,** from Anthropic's documentation, which the Founder session read on 2026-12-07: a review of a pull request by several AI agents in Anthropic's cloud. Only you can start one, by typing `/code-review ultra <PR number>`; no session can. The free runs are three, given once and never renewed. A change may hold at most 500 files and 8,000 changed lines. Nothing is posted to the pull request, and `--post` is not used.
+- **No paid runs (item 486).** Usage credits are never spent on it. Changing that is your decision again, in person.
+- **Which batches are sensitive:** those that touch a file allowed `unsafe`, any assembly, the system-call, IPC or capability paths, cryptography, the loader and the boot's chain of trust, speculation hardening, or the IOMMU and DMA. The coordinating session's merge request says so.
+- **Which ones the free runs look at:** item 487, below, decides this. One run goes on the root of trust and two are kept in reserve. That replaces the Founder session's first plan: PR 282 first, then `security/crypto` alone, then a third. Once the runs are used, sensitive batches have their own tasks' AI reviews alone, and their records say so.
+- **The merge does not wait for it.** If you are there when the merge request comes, the run comes before the merge word; otherwise it runs on the merged pull request. Each finding is checked first, then becomes a TASKS item with its severity, an owner and a regression check.
+- **How it is recorded:** "AI review (ultrareview), started by the owner, <date>, <n> findings", in the task's review record and in `SOURCE_PROVENANCE.md`. It is never called a human review, and `CLAUDE.md` §1's "say so when no person has" stands.
+- **What it does not change:** a person still signs `CLAUDE.md` §3's similarity check before the first driver written from notes on Linux is published (decision item 121). Every task keeps its own independent AI review.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of review.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Review sensitive boundaries independently"; "Reserve the owner's decisions": external spending), §3, §80 ("Do not silently incur external expenses"); items 121, 440 and 484. The coordinating session wrote this entry from the Founder session's messages, which quote your words; it has not read them where you gave them. No person other than you has reviewed it.
+- **Where it is written:** this sheet; `docs/engineering/CONTEXT_PROTOCOL.md` §3, point 6; and the list of items without rows in `docs/requirements/README.md`.
+
+### One ultrareview run on the root of trust, two kept, and the rest read by the project's own sessions (item 487): your words, 2026-12-07
+
+You told the Founder session in person on 2026-12-07:
+
+> "Then review entire code base and designs, documentation and entire repository under 1 ultrareview, keep two for safe side. what do you think?"
+
+The Founder session told you that one run reads at most 500 files and 8,000 changed lines, and `main` holds about 535,000 lines, so no single run can read the whole repository. It asked: "Use the one ultrareview on the signature-checking code, and our sessions for the rest?" You answered "Yes, both".
+
+| # | Question | Answer |
+|---|---|---|
+| 487, answered | Use the one ultrareview on the signature-checking code, and our sessions for the rest? | **"Yes, both"** |
+
+- **The one run: the root of trust.** It covers three parts, 32 files and 7,830 lines:
+  - `security/crypto/src`, 28 files;
+  - the ONBF verifier's source, `runtime/onbf/verify/src`, 3 files;
+  - the loader's `boot/uefi/src/trust.rs`.
+
+  The Founder session made draft PR 287 to carry them. It is never merged, and it carries `[skip ci]`. Its base is `main` at `2643bb5a` without those files; its head is `main`'s tree. You start the run, and the Founder session checks each finding before it becomes a TASKS item.
+- **Two runs kept** in reserve. They are used as items 485 and 486 say, on the free runs only.
+- **The rest of the repository** is read by the project's own AI sessions in TASKS item 287:
+  - its code in five areas, at one pinned commit;
+  - its designs and documents against the code.
+
+  Each finding is checked by a second reader before it gets a number. The coordinating session wrote that task's contract, the Founder session approves it, and the Founder session starts its sessions on 2026-12-09 or later. Its records say that AI sessions did the review and that no person reviewed it.
+- **What it changes:** items 485 and 486's plan for the free runs, as their entry above now says. Nothing else in them.
+- **The run, 2026-12-07:** AI review (ultrareview), started by the owner, 2026-12-07, 1 finding (nit). The Founder session confirmed the finding and gave it no task of its own. The files are ONBF crates, so under TASKS item 287's condition C1 the finding's text is kept outside the repository until every clean-room task has ended. The Founder session closed draft PR 287 and kept both review branches. Two free runs remain.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of review.
+- **Checked against:**
+  - `CLAUDE.md` 7.10 §1 ("Review sensitive boundaries independently"; "say so when no person has"), §3 and §80;
+  - items 440, 484, 485 and 486.
+
+  The coordinating session wrote this entry from the Founder session's messages, which quote your words; it has not read them where you gave them. No person other than you has reviewed it.
+- **Where it is written:** this sheet; TASKS item 287; and the list of items without rows in `docs/requirements/README.md`.
+
+### What comes after the alpha (items 488 to 495): decided by the Founder session under item 440, 2026-12-07
+
+The Founder session ruled on the CTO session's page `docs/AFTER_THE_ALPHA.md` (TASKS item 260) as R260-1 to R260-8, numbered here as items 488 to 495. Each is "decided by the Founder session under item 440" (part 1: ADR acceptance and changes inside approved scope), except item 493's legal part, which item 440 part 4(b) keeps with you. You were told at the end of that turn, and you may overturn any of them.
+
+| # | Question | Answer |
+|---|---|---|
+| 488, answered | Is the page the plan after the alpha? | **Yes,** with the changes in items 489 to 492. Its order stands: typed input, then text and simple controls, then an installer onto a virtual disk. Its sizes stay "estimate, not a promise". The page lands at the CTO session's blob `b0409f16`, after those changes |
+| 489, answered | Who decides its three interfaces (key input and its right; text; storage and the right to format)? | You, **or the Founder session under item 440.** Each comes as an ADR or an amendment, through the coordinating session, numbered; you are told and may overturn it |
+| 490, answered | Must typed input first build the SDK's diagnostics interface, as TASKS item 270's page says? | **No.** Nothing accepted says so. The key-input interface is a kernel interface reached through `origin.core` with a capability given at a program's start, as ADR-0021 G2 does for the display, so it does not overtake Diagnostics, which ADR-0011 N14 step 4 makes the first service domain (S4-5). If the key-input ADR makes input a service, S4-5 is built first, and S4-5 comes before the storage interface if that is a service. TASKS item 270's bullet is replaced by a link to the page and that sentence when 270 lands |
+| 491, answered | What must the key-input ADR say? | PS/2 first, on QEMU's q35 machine. A key event carries the USB HID Usage Tables' keyboard-page usage ID, never a PS/2 scan code, with the layout applied above the driver. The ADR also says how the secure attention key is kept from every program, and the threats of the capability. virtio-input and a physical machine's keyboard are not now |
+| 492, answered | One ADR for text and the first controls, with Arabic at M8? | **Yes.** Arabic and bidirectional text are designed in from the start (UAX #9, Arabic joining and shaping), even though they are built with M8. The font covers Arabic or the ADR names the one that will. Unicode's data and test files are recorded with their licence and revision. The checks by a person who reads Hindi and one who reads Telugu are a person's sign-off, which you arrange (item 440 part 4(c)) |
+| 493, answered in part | What format is the system partition? | **Technical part, decided:** FAT16 from ECMA-107, short names only, for an installation medium and for task 6's first version on QEMU's virtual disk. Task 6's first test is whether QEMU's firmware starts from such a GPT disk; if not, task 6 stops and reports. Physical machines are decided later. **Legal part, yours:** whether to accept the agreement that opens Microsoft's "EFI FAT32 File System Specification" 1.03, after an attorney has read it. It is on your list in `TASKS.md`, "Waiting on the owner" |
+| 494, answered | Are the page's tasks 6 and 7 accepted? | **Yes, as written.** Task 7 is always called an installer onto a virtual disk under QEMU, never "the installer" (CLAUDE.md §21) |
+| 495, answered | What starts now? | **The key-input ADR draft, and only that.** It is ADR-0022; the coordinating session assigned it to the HCI Architect session. The Chief Security Architect session rules on its threats before it goes to the Founder session. The text ADR and the storage ADR follow, in that order; none of the page's seven tasks starts before its ADR is decided |
+
+- **What no session does (item 493):** download, copy or read past the agreement of Microsoft's FAT32 specification, or accept the SD Association's terms, until your word.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are decisions of plan and scope; each ADR they call for states its own cost.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §16, §21, §48, §51, §52 and §58; ADR-0011 N14 and Amendment 2; ADR-0021 G2; items 440, 457 and 484. The coordinating session wrote this entry from the Founder session's ruling file of 2026-12-07. No person has reviewed it.
+- **Where it is written:** this sheet; TASKS items 260 and 270 and the owner's list in `docs/engineering/TASKS.md`; `docs/AFTER_THE_ALPHA.md`; and the list of items without rows in `docs/requirements/README.md`.
+
+### "Not checked" for a network that is not QEMU's own, the tester's pages, and the roadmap's typed input and the words a start file may hold (items 496 to 500): decided by the Founder session under item 440, 2026-12-07
+
+The Founder session decided these under item 440 (part 1: ADR acceptance and changes inside approved scope). You were told at the end of its turn, and you may overturn any of them.
+
+| # | Question | Answer |
+|---|---|---|
+| 496, answered | Is ADR-0013 Amendment 5 accepted: a network card's proof that receives an OFFER or ACK that is not QEMU's own network's answers "not checked", never passed and never failed, while no OFFER in time stays failed? | **Yes, as the coordinating session proposed it, with three conditions.** N1: every boot of the default scenario (CI, `boot-test`, `boot-matrix`, `package-test`) must pass the proof, so "not checked" fails there, and a control plants a misread of the offered address in that scenario; only TASKS item 288's boot on 192.0.2.0/24 expects it. N2: the line names no address, mask, router or MAC that the peer sent. N3: on the tester's path it is named, never passed, and the result ends "Please report it." Also accepted: before the OFFER's check, the card sends only the DISCOVER and parses only DHCP |
+| 497, answered | How do the tester's pages hold TASKS items 269, 282 and 288 in their 24 rows? | **The HCI Architect session's reading, whole.** On a last page past 24 rows, five things give way in order: the empty row before "The full record is in…", the rows under NOT MEASURED, the text under an expected failure, the text under another failure, and the names. The result, the marks, "Please report it" and "NEVER use this version for real data" never give way. The first page's "How long it takes depends on your computer." becomes "Its network check runs only on QEMU's own network." "Not checked" has words of its own, and its legend row becomes "A ? means not measured or not checked: see the result." A network that is not QEMU's own takes every "(expected here)" away, under TASKS item 253's rule |
+| 498, answered | Does TASKS item 270's roadmap say that typed input first builds the SDK's diagnostics interface? | **No.** Section 3 item 3 keeps its three headings, links `docs/AFTER_THE_ALPHA.md`, and takes item 490's sentence in place of that line; TASKS item 260's note there is corrected in the same commit. It lands with TASKS item 270, after the records pull request that brings the page |
+| 499, answered | May TASKS item 269's start files hold "wrong" in its refused timer's lines, which the no-calming-words test of 2026-12-04 refuses? | **Yes, in three lines only:** the quote of the kernel's failure line and the two condition lines in `start.sh` and `start.cmd`, each matched as a whole line by its exact text, with a comment saying why. A control puts the same word on another line, and the test must fail. Row 2 is reworded with no word of the list, with no exception |
+| 500, answered | May TASKS item 282's results hold "expected here", which the same test refuses in a result that is no good one? | **Yes, in two exact mark forms only:** "(expected here)" and "(N of them expected here)", in a result or failure line of a result that ends "Please report it." Nowhere else, and never in prose. The test checks both the form and that ending, and a control puts the mark in a result without that ending, which must fail. 282's words stay |
+
+- **Why items 499 and 500 keep the rule of 2026-12-04:** it exists so that nobody asked to report hears that nothing is wrong. A quoted failure word, a condition that prints nothing, and a mark on one failure inside a result that asks for a report tell nobody that. Every other use of a word of the list still fails.
+- **Performance cost** (ADR-0018 V3): item 496's is a few comparisons once a boot (cost row CL72); items 497 to 500 have none, by construction.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Discover and report capabilities truthfully"; "Protect diagnostic data"), §52, §58, §61 and §72; ADR-0013 R3 and Amendment 4; items 278's rule (477, 478), 440, 472, 488 to 495; the Chief Security Architect's ruling R1 to R6. The coordinating session wrote this entry from the Founder session's messages of 2026-12-07. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0013 Amendment 5 and its row A13-Am5 in `docs/requirements/adr-0013.md`; TASKS items 269, 282 and 288; `developer-tools/xtask/src/package_test.rs`'s test, when lane B builds items 499 and 500; `docs/design/ALPHA_SCREENS.md`; and the list of items without rows in `docs/requirements/README.md`.
+
+### Typed input from the keyboard, ADR-0022 (items 501 to 510): items 501 to 509 decided by the Founder session under item 440, and item 510 by you, 2026-12-07
+
+The Founder session decided items 501 to 509 under item 440 (part 1: ABI decisions and ADR acceptance). You were told at the end of its turn, and you may overturn any of them. Item 510 is a reading of a licence, close to item 440 part 4(b), so it was yours, and you answered it yourself the same day. The draft was written by the HCI Architect session and read by the coordinating session (P1 to P11) and the Chief Security Architect (KB1 to KB13 and three changes, confirmed at `be4ec5a4`).
+
+| # | Question | Answer |
+|---|---|---|
+| 501, answered | Is typed input a kernel interface, reached through `origin.core` from a kernel object, with a right given at a program's start (ADR-0022 I1)? | **Yes.** It is not a service, so it does not overtake Diagnostics in ADR-0011 N14's order (item 490) |
+| 502, answered | One holder at a time, and the keyboard follows the display until the compositor exists (I2)? | **Yes.** One keyboard object for each loan; the keys are taken back when the display's loan closes |
+| 503, answered | The event, version 1: 16 bytes, the HID usage page and usage, the time in microseconds, for the holder alone (I3)? | **Yes** |
+| 504, answered | Repeats as one kind of event: from the keyboard for PS/2, from the kernel for USB at M10 (I5)? | **Yes** |
+| 505, answered | Is the secure attention key Control, Alt and Delete: a way out until the compositor, not a trusted path, with no first-party prompt for a secret before then (I4)? | **Yes.** The program escaped from is not lent the keyboard or the display again in that boot. How to send the chord on each host, a Mac keyboard included, is owed with K3 before any page mentions it (KB7) |
+| 506, answered | One queue of 64 events, repeats dropped first, and an invariant that keeps room for every release (I7)? | **Yes** |
+| 507, answered | At a loan's end, are the events still queued for it dropped or kept for the old holder (I2)? | **Dropped.** The old handle's read answers `loan_ended`. The HCI Architect, the coordinating session and the Chief Security Architect all recommended it |
+| 508, answered | ADR-0005 Amendment 14: object type `keyboard` 8, start role `keyboard` 8, status `loan_ended` -15, `KEYBOARD_RIGHTS` = read and wait, and one step of `user-abi`? | **Yes.** Each is the next free value; they are checked again on every branch when K3 lands them |
+| 509, answered | Does the controller translate, so that scan code set 1 arrives (I5)? | **Yes**, with the Pause fix (K1) |
+| 510, answered by you | Is the USB-IF *HID Usage Tables* 1.7's notice read as allowing the code to hold the usage numbers it needs ("use as reasonably necessary to implement"), with no copy of the Tables in the repository? | **Yes.** Your own answer, given in person to the Founder session on 2026-12-07: "Yes, use them". The question you were shown: "May our code use USB-IF's published key numbers under their 'use to implement' licence?" You were told that nothing is accepted or signed either way, that the code holds only the usage numbers it needs, and that the repository keeps no copy of the Tables. TASKS item 289's K1 no longer waits on it |
+
+- **Performance cost** (ADR-0018 V3): ADR-0022's, owed: budget B27 (100 µs at p99 from the interrupt to the holder's read, a hypothesis) and ledger row CL73.
+- **Checked against:** `CLAUDE.md` 7.10 §1 (roles 14, 19, 61 and 65; "Deny by default"), §10, §42, §48, §52, §58; ADR-0005 and its Amendments 7, 12 and 13; ADR-0011 N14; ADR-0021; items 440 and 488 to 495. The coordinating session wrote this entry from the Founder session's messages of 2026-12-07, and item 510's answer from your own words in the Founder session's transcript. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0022; ADR-0005 Amendment 14; the rows A22-I1 to A22-I7 and A05-Am14; `docs/ROADMAP.md`'s M8; TASKS item 289 in `docs/engineering/TASKS.md`; `docs/engineering/PERFORMANCE_BUDGETS.md` (B27, CL73).
+
+### The router in "not checked"'s check (item 511): decided by the Founder session under item 440, 2026-12-07
+
+Under `restrict=on`, the setting the tester's start line uses, QEMU's network offers no router. TASKS item 288's check, as ADR-0013 Amendment 5 first wrote it, required the router 10.0.2.2. So every tester's boot would have read "not checked", and N1 would have failed `package-test`. Lane A found this with QEMU's own packet dump. The Chief Security Architect changed its condition R1, and the Founder session accepted the change.
+
+| # | Question | Answer |
+|---|---|---|
+| 511, answered | Does the check accept a router of 10.0.2.2 or none, with the ACK held to the OFFER the same way? | **Yes.** The router read from the OFFER and the ACK is 10.0.2.2 or none, as `dhcp::parse` reads it. Any other router ends the exchange. The address, mask and server identifier stay exact, and the ACK's must equal the OFFER's. R4 holds: the check is no boundary, and every unicast still goes only to 10.0.2.2. Amendment 5's sentence is corrected to match, and this correction lands before TASKS item 288's code |
+
+- **Performance cost** (ADR-0018 V3): none, by construction. It is one comparison more in CL72's check, once a boot.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Discover and report capabilities truthfully"), §58; ADR-0013 Amendment 5 (item 496) and its conditions N1 to N3; the Chief Security Architect's conditions R1 to R6; RFC 2132 §3.5, the router option. The coordinating session wrote this entry from the Chief Security Architect's ruling and the Founder session's message of 2026-12-07. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0013 Amendment 5; the row A13-Am5; TASKS item 288; `docs/engineering/SECURITY_FINDINGS.md` (SF-1).

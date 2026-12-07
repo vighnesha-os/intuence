@@ -27,6 +27,22 @@ const PARTS: &str = "kernel: did not work: ";
 const VERDICT: &str = "kernel: verdict: ";
 const LATE: &str = "came late (";
 const UNMEASURED: &str = "kernel: not measured: ";
+/// The end of the system's line that refuses its timer, as the package has it.
+const TIMER_WRONG: &str = ": APIC timer is wrong";
+/// Two lines in which the system refused its timer, each from a real record: QA's start, held back from QEMU's first
+/// moment (`QA_REPORT_ALPHA_4.md`), and GitHub's macOS runner (job 144864700068, 2026-12-04). Each is 147 bytes, under
+/// the 160 at which the system's console splits a line (TASKS item 269).
+const REFUSED: [&str; 2] = [
+    "origin-kernel: 50 ticks in 785928 us, not 50 in 500000 (median gap 18820 us, longest 21928 us, period 1502945 ppm, run 1 of 4): APIC timer is wrong",
+    "origin-kernel: 50 ticks in 980434 us, not 50 in 500000 (median gap 17043 us, longest 50668 us, period 1000798 ppm, run 3 of 4): APIC timer is wrong",
+];
+/// What the terminal says of a start that the system's refused timer ended, in place of [`UNFINISHED`] (TASKS item 269).
+const REFUSED_ROWS: &str = "\
+It ended before The System had finished. Its record, arnava-log.txt, says \"APIC timer is wrong\".
+That can happen when your computer is slow or has too much else to do.
+Close other programs and try again: each start is a new one.
+If it happens again, please keep arnava-log.txt and report it. START-HERE.txt says how.
+";
 /// The rows under the checks not measured: one with what a shell or `cmd.exe` would read otherwise.
 const UNMEASURED_ROWS: [&str; 2] = [
     "It could not be measured.",
@@ -380,6 +396,7 @@ fn parts() -> Parts {
             verdict: VERDICT.into(),
             last_line: LAST_LINE.into(),
             late: LATE.into(),
+            timer_wrong: TIMER_WRONG.into(),
             unmeasured: UNMEASURED.into(),
             unmeasured_text: UNMEASURED_ROWS.map(String::from).to_vec(),
         },
@@ -860,6 +877,14 @@ fn a_full_screen_whose_machine_ends_by_itself_is_told_of() {
                 0,
                 &format!("\nIt ended before The System had finished.\n{UNFINISHED}"),
             ),
+            (
+                &format!(
+                    "printf 'a: first\\r\\n{}\\r\\n' >arnava-log.txt",
+                    REFUSED[0]
+                ),
+                0,
+                &format!("\n{REFUSED_ROWS}"),
+            ),
         ] {
             tester.has_qemu(machine, "cocoa");
             let mut terminal = Terminal::waits(tester, &["--full-screen"]);
@@ -1218,6 +1243,71 @@ fn a_busy_or_slow_computer_is_told_of() {
             assert_eq!(ended.said.contains(&after), says, "{}", ended.said);
             assert_eq!(ended.said.contains("probably"), says, "{}", ended.said);
         }
+    });
+}
+
+/// A start that the system's refused timer ended says so, and that a slow computer can be the reason, in place
+/// of the rows for any start that ended early; in a window, without one and in a full screen that was stopped. A record
+/// without the words, or with them cut, has those rows as before (TASKS item 269).
+#[test]
+fn a_refused_timer_is_told_of_in_place_of_the_rows_for_a_start_that_ended_early() {
+    let record = |line: &str| format!("printf 'a: first\\r\\n{line}\\r\\n' >arnava-log.txt");
+    let cut = REFUSED[0].trim_end_matches(" wrong");
+    let other = "origin-kernel: APIC timer: run 1: 64 reads";
+    in_each_shell("refused", |tester| {
+        for (line, refused) in [
+            (REFUSED[0], true),
+            (REFUSED[1], true),
+            (cut, false),
+            (other, false),
+        ] {
+            for options in [&[][..], &["--headless"]] {
+                tester.has_qemu(&record(line), "gtk");
+                let ended = tester.starts(options);
+                let status = if options.is_empty() { 0 } else { 1 };
+                assert_eq!(ended.status, Some(status), "{}", ended.said);
+                let rows = if refused {
+                    format!("\n{REFUSED_ROWS}")
+                } else {
+                    format!("\nIt ended before The System had finished.\n{UNFINISHED}")
+                };
+                assert!(ended.said.ends_with(&rows), "{line}: {}", ended.said);
+                assert_eq!(
+                    ended.said.contains("Did it end"),
+                    !refused,
+                    "{}",
+                    ended.said
+                );
+                assert_eq!(
+                    ended.said.contains("slow or has too much else to do"),
+                    refused,
+                    "{}",
+                    ended.said
+                );
+                assert!(!ended.said.contains("probably"), "{}", ended.said);
+            }
+        }
+        // Stopped in a full screen, after the system had refused its timer.
+        let pid = tester.root.join("pid");
+        let _ = fs::remove_file(&pid);
+        let number = format!("echo $$ >'{}'", pid.display());
+        tester.has_qemu(
+            &format!("{}; {number}; exec sleep 60", record(REFUSED[1])),
+            "cocoa",
+        );
+        let mut terminal = Terminal::waits(tester, &["--full-screen"]);
+        terminal.types("\n");
+        wait_for("the machine's start", || {
+            fs::read_to_string(&pid).is_ok_and(|pid| pid.ends_with('\n'))
+        });
+        terminal.types("\x03");
+        let ended = terminal.ends();
+        assert_eq!(ended.status, Some(130), "{}", ended.said);
+        assert!(
+            ended.said.ends_with(&format!("\nStopped.\n{REFUSED_ROWS}")),
+            "{}",
+            ended.said
+        );
     });
 }
 

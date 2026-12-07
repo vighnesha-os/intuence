@@ -7,16 +7,22 @@ Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGI
 
 ## 1. Who does what (item 438)
 
-| Session | Its duty |
-|---|---|
-| The owner, a person | Everything item 440 keeps with them: spending, legal acts, a person's sign-off, what is said in their name, account settings, decisions they made in person, and acts that cannot be undone |
-| Founder | Decides for the owner within item 440's limits, the word for a merge to `main` among them (item 441). Its decisions are recorded as its own, never as the owner's |
-| CEO | Funding, the market, the name, and what is said outside |
-| CTO | The technical picture, risk and estimates. It says when a record reads stronger than its evidence, and holds the brief for an outside human reviewer |
-| Coordinating (Architects) | Gives out owner-item and TASKS numbers, rules on contracts, clears pieces, and asks for merges |
-| Keeper, one for each batch | The only session that merges into a batch branch (`land/*`) and pushes it |
-| Lanes and task sessions | One piece at a time, from its contract to its hand-over |
+| Session | Its duty | Its roles in CLAUDE.md §1 (TASKS item 284) |
+|---|---|---|
+| The owner, a person | Everything item 440 keeps with them: spending, legal acts, a person's sign-off, what is said in their name, account settings, decisions they made in person, and acts that cannot be undone | None of the 67, which §1 gives to Claude. It holds the decisions §1 reserves to the owner |
+| Founder | Decides for the owner within item 440's limits, the word for a merge to `main` among them (item 441). Its decisions are recorded as its own, never as the owner's | None of the 67. It decides what §1 reserves to the owner, within item 440's limits |
+| CEO | Funding, the market, the name, and what is said outside | None: its duties are outside §1's roles |
+| CTO | The technical picture, risk and estimates. It says when a record reads stronger than its evidence, and holds the brief for an outside human reviewer | None named in its records |
+| Coordinating (Architects) | Gives out owner-item and TASKS numbers, rules on contracts, clears pieces, and asks for merges | 1, 2, 3, 19, 23, 28 and 51: the roles §1's first sentence names, but for 16, among them five of the six that §1 routes decisions through |
+| Chief Security Architect | Rulings on every contract that touches a security boundary, in both editions, before it is cleared; the system threat model and the security findings register (§58). Documents only. Started by the Founder session on 2026-12-07 | 16 |
+| Keeper, one for each batch | The only session that merges into a batch branch (`land/*`) and pushes it | None named in its records |
+| Lanes and task sessions | One piece at a time, from its contract to its hand-over | Those of the piece in flight. Lane D also holds QA, which item 456 added; its row comes with the directive's next revision |
+| R&D Lead | Prototypes and measurements for the Founder session, on branches of its own that are never merged. It never reads another system's source | None named in its records |
+| Chief Researcher | Reads specifications and vendors' documents, and keeps the research ledger and the standards baseline's weekly sweep. It writes no ORIGINS code (§3) | 27, under role 67's rules |
+| HCI Architect | How people and Arnava work together: the screens' words and the interaction paper, in documents only (item 456; TASKS item 259) | 20, as the Founder session reads it (2026-12-07). Item 456 made it a role of its own, whose row comes with the directive's next revision. For the draft of ADR-0022 (owner item 495), also 14 and 61 |
 
+- **The lanes' pieces in flight** (2026-12-07): lane A has TASKS item 103, roles 5 and 53; lane B item 269, role 48; lane C item 283, roles 25 and 45; lane D item 258, roles 24 and 32, with QA. No contract names its roles yet, so these are the coordinating session's reading of each piece's subject, and they change with the pieces.
+- **Roles no session holds** (2026-12-07): 4, 6 to 13, 15, 17, 18, 21, 22, 26, 29 to 31, 33 to 44, 46, 47, 49, 50, 52, 54 to 60, and 62 to 67.
 - **Anyone may ask anyone.** Only the role that owns a decision or a record makes it or writes it.
 - **Decisions are asked from one place.** A lane asks the coordinating session, which puts them to the Founder session as a numbered list.
 - **A report of someone's word is not that word.** Whoever acts on it first reads it where it was given.
@@ -35,7 +41,15 @@ Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGI
 9. **The repository is the record.**
 10. **Be truthful, and stop when unsure.**
 
-**The week** runs from one usage reset to the next. At 80% of the weekly limit, only work in flight continues. At about 95%, no work starts, unless the owner says otherwise for that week.
+**The week** runs from one usage reset to the next (item 484). Pace does not matter, and the whole weekly limit may be used early. The one rule is that no task or session is stopped in the middle by the limit. Before each step, a session reads the weekly figure and the 5-hour figure:
+
+- **Below 80%:** a new task may start.
+- **From 80% to 88%:** no new task starts. A task in flight goes on only if it can finish; otherwise it stops at a clean point.
+- **At 88% or more:** no new step starts. Steps in flight finish, and each session stops at a clean point.
+- **In the 5-hour window,** the same figures mean a pause until that window resets, not a stop.
+- **Above 80%,** at most three sessions run at once, so that the room left covers every step in flight.
+- **Before every build, boot matrix or wait for CI,** a session makes a clean point: a local commit, or its hand-over file written. An unexpected stop then loses nothing.
+- **Extra usage** is never used without the owner's word.
 
 ## 3. From a task to `main`
 
@@ -44,6 +58,7 @@ Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGI
 3. **After a piece is cleared,** its branch gets no more commits, and is kept until the piece is on `main`.
 4. **The merge request** is made once for a pull request, when every check is green at its exact head. Item 430 has a shorter rule for a pull request of documents only.
 5. **A request names every changed file under `.github/`, and any change to the merge rule's own code, and says that the asking session read it.** GitHub takes a pull request's workflow files from the pull request itself, so a change there can change the check that judges it, and no gate here stops that (TASKS item 229).
+6. **A sensitive batch is named so in its merge request:** one that touches a file allowed `unsafe`, any assembly, the system-call, IPC or capability paths, cryptography, the loader and the boot's chain of trust, speculation hardening, or the IOMMU and DMA. The Founder session chooses which of them the owner's free runs of ultrareview, the AI review in Anthropic's cloud, look at; the merge does not wait for one. Its record reads "AI review (ultrareview), started by the owner, <date>, <n> findings", and it is never called a human review (items 485 and 486).
 
 ## 4. What is written where
 
