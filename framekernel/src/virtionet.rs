@@ -1507,9 +1507,15 @@ extern "sysv64" fn net_thread(_: u64) -> ! {
 
 /// R2's stop (TASKS item 288): resets the card and reads the reset back, then masks both of its
 /// MSI-X entries, before the rings it was given are taken out of [`TX`] and [`SETUP`], so that
-/// nothing can send through them again. Their DMA pages are kept, as every one of this driver's
-/// is. Bus mastering stays on, and the card in its IOMMU domain: the reset card does no DMA, and
-/// the bus-mastering proof after the drivers holds bus mastering on for every attached function.
+/// nothing can send through them again. Bus mastering stays on (the coordinating session's ruling
+/// on question 3): the bus-mastering proof after the drivers holds it on for every attached
+/// function. What holds after the stop depends on the card's DMA path (`dma::DeviceDma`):
+/// - translated: the card stays confined by its IOMMU domain, which reaches only the pages mapped
+///   for it, and the reset card does no DMA;
+/// - `DeviceDma::Direct`, only on a platform with no IOMMU at all: nothing confines the card. What
+///   holds is the reset, as a reset virtio card does no DMA, and pages that are never freed:
+///   `DeviceDma::page` keeps each page for ever (dma.rs:61-64), and a frame has no `Drop`. That
+///   rests on QEMU being trusted (AC1); the system model names the missing domain (SF-9, T6).
 fn stop_card(common: MmioRegion, why: Stopped) -> Stop {
     common.write8(reg::DEVICE_STATUS, 0);
     let reset = reset_completed(common);

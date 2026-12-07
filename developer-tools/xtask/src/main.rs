@@ -2028,9 +2028,9 @@ const NETWORK_LAST: &str = "origin-kernel: virtio-net initramfs: ";
 /// The markers of `boot-other-network`'s machine (TASKS item 288, R5 (a)): QEMU's user network at 192.0.2.0/24. The
 /// card's proof prints R2's line in place of all its lines after the bring-up: the reply was not QEMU's plan, only
 /// DISCOVERs went out and no REQUEST, and the card stopped with its status read back 0 and both of its MSI-X entries
-/// masked. The verdict names "not checked", and nothing else ([`check_other_network`]). The markers come from the
-/// kernel's own line (`qemunet::Stop`), and only the count of DISCOVERs is left out, which a retransmission more
-/// changes.
+/// masked. The verdict names the network card, and it alone, as not checked ([`other_network_verdict`]); what else it
+/// may name is the failure list's to judge, as on every machine. The markers come from the kernel's own line
+/// (`qemunet::Stop`), and only the count of DISCOVERs is left out, which a retransmission more changes.
 fn other_network_markers(scenario: &mut Scenario) {
     use framekernel::qemunet::{NOT_QEMUS, Stop, Stopped};
     let line = Stop {
@@ -2071,10 +2071,11 @@ fn other_network_markers(scenario: &mut Scenario) {
         .iter()
         .position(|m| m.starts_with(" of ") && m.ends_with(" proofs passed"))
     {
-        // After "origin-kernel: boot verdict: ", the rest of the line; [`check_other_network`] holds the whole line.
+        // The count stays as it is, and the list of checks not checked follows it.
         Some(i) => {
-            scenario.markers[i] =
-                OTHER_NETWORK_VERDICT["origin-kernel: boot verdict: ".len()..].into();
+            scenario
+                .markers
+                .insert(i + 1, OTHER_NETWORK_UNCHECKED.into());
         }
         None => scenario
             .markers
@@ -2084,21 +2085,35 @@ fn other_network_markers(scenario: &mut Scenario) {
     scenario.check = Some(check_other_network);
 }
 
-/// The verdict of `boot-other-network`'s machine, whole: every proof passed but the network card's, which was not
-/// checked.
-const OTHER_NETWORK_VERDICT: &str =
-    "origin-kernel: boot verdict: degraded: 84 of 85 proofs passed; not checked: network card";
+/// The verdict's list of checks not checked on `boot-other-network`'s machine: the network card's alone.
+const OTHER_NETWORK_UNCHECKED: &str = "; not checked: network card";
 
-/// [`check_kernel_boot`], and the verdict of `boot-other-network`'s machine is [`OTHER_NETWORK_VERDICT`], whole.
+/// [`check_kernel_boot`], and [`other_network_verdict`].
 fn check_other_network(done: &Completed, settings: &Settings) -> Result {
     check_kernel_boot(done, settings)?;
-    let verdict = done
-        .serial
+    other_network_verdict(&done.serial)
+}
+
+/// The verdict in `serial` names the network card as not checked, and no other check, and does not name it as failed or
+/// not measured: what `boot-other-network`'s machine must show (TASKS item 288, R5 (a)). Whatever else it names is the
+/// failure list's to judge, as on every machine: under QEMU's software processor, "speculation controls" failed.
+fn other_network_verdict(serial: &str) -> Result {
+    let verdict = serial
         .lines()
-        .find(|line| line.starts_with("origin-kernel: boot verdict: "));
-    if verdict != Some(OTHER_NETWORK_VERDICT) {
+        .find(|line| line.starts_with(BOOT_VERDICT))
+        .ok_or("no verdict on QEMU's network at 192.0.2.0/24")?;
+    let list = |words: &str| {
+        verdict
+            .split_once(format!("; {words}: ").as_str())
+            .map(|(_, rest)| rest.split("; ").next().unwrap_or(rest))
+    };
+    let failed = verdict_failed_beyond(serial, &[])?;
+    let measured =
+        list(NOT_MEASURED).is_none_or(|names| !names.split(", ").any(|n| n == "network card"));
+    if list(NOT_CHECKED) != Some("network card") || failed.contains(&"network card") || !measured {
         return Err(format!(
-            "the verdict on QEMU's network at 192.0.2.0/24 must be {OTHER_NETWORK_VERDICT:?}, not {verdict:?}"
+            "the verdict on QEMU's network at 192.0.2.0/24 must name the network card, and it alone, as {NOT_CHECKED} \
+             ({OTHER_NETWORK_UNCHECKED:?}), and not as failed or {NOT_MEASURED}: {verdict:?}"
         ));
     }
     Ok(())
@@ -11182,7 +11197,7 @@ mod pit_routed_tests {
     /// verdict that names it alone ([`super::check_other_network`]).
     #[test]
     fn every_scenario_of_ours_holds_a_network_not_checked_as_a_failure() {
-        use super::{Accel, NOT_CHECKED, OTHER_NETWORK_VERDICT, Settings};
+        use super::{Accel, NOT_CHECKED, OTHER_NETWORK_UNCHECKED, Settings};
         let card = not_qemus_line(2);
         let kvm = Settings {
             accel: Accel::Kvm,
@@ -11202,9 +11217,11 @@ mod pit_routed_tests {
                 assert_eq!((held, on_screen), (!other, !other), "{}", scenario.label);
                 if *other {
                     assert!(scenario.check.is_some(), "{}", scenario.label);
-                    let verdict = &OTHER_NETWORK_VERDICT["origin-kernel: boot verdict: ".len()..];
                     assert!(
-                        scenario.markers.iter().any(|m| m == verdict),
+                        scenario
+                            .markers
+                            .iter()
+                            .any(|m| m == OTHER_NETWORK_UNCHECKED),
                         "{}",
                         scenario.label
                     );
@@ -11278,6 +11295,35 @@ mod pit_routed_tests {
         assert!(markers.iter().any(|m| m.starts_with(
             "origin-kernel: virtio-net: bus mastering on after the device got its DMA path"
         )));
+    }
+
+    /// TASKS item 288, R5 (a): `boot-other-network`'s verdict names the network card as not checked, and no other
+    /// check; what else it names is the failure list's, so the verdict under QEMU's software processor, with
+    /// "speculation controls" failed, passes here. A card failed, or not measured, or another check not checked, fails.
+    #[test]
+    fn the_other_network_s_verdict_names_the_card_alone_as_not_checked() {
+        use super::other_network_verdict;
+        let log =
+            |verdict: &str| format!("before\norigin-kernel: boot verdict: {verdict}\nafter\n");
+        for good in [
+            "degraded: 84 of 85 proofs passed; not checked: network card",
+            "degraded: 83 of 85 proofs passed; not checked: network card; failed: speculation controls",
+            "degraded: 82 of 85 proofs passed; not measured: wait timing; not checked: network card; failed: speculation controls",
+        ] {
+            assert_eq!(other_network_verdict(&log(good)), Ok(()), "{good}");
+        }
+        for bad in [
+            "85 of 85 proofs passed",
+            "degraded: 84 of 85 proofs passed; failed: network card",
+            "degraded: 83 of 85 proofs passed; not checked: network card; failed: network card",
+            "degraded: 84 of 85 proofs passed; not measured: network card",
+            "degraded: 83 of 85 proofs passed; not checked: network card, wait timing",
+            "degraded: 84 of 85 proofs passed; not checked: wait timing",
+        ] {
+            let e = other_network_verdict(&log(bad)).unwrap_err();
+            assert!(e.contains("192.0.2.0/24") && e.contains(bad), "{e}");
+        }
+        assert!(other_network_verdict("no verdict\n").is_err());
     }
 
     /// The review's R135-3: the count is read from a whole line, and the screen gives rows, so a
