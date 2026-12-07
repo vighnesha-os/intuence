@@ -243,7 +243,12 @@ fn check_fields(msg: &[u8], r: &Reply, opts: &[(u8, &[u8])]) {
     check_field(l.server, &values(opts, 54, |n| n == 4), ip4, "server");
     let dns: Vec<_> = values(opts, 6, |_| true)
         .iter()
-        .flat_map(|v| v.chunks_exact(4).filter_map(ip4))
+        .flat_map(|v| {
+            v.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|a| framekernel::net::Ipv4(*a))
+        })
         .collect();
     assert_eq!(
         l.dns, dns,

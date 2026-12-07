@@ -248,7 +248,7 @@ pub fn packet_seeds() -> Vec<Vec<u8>> {
         data_packet(10, &crate::fixed_bytes(2, 100)),
         data_packet(11, &[]),
         error_packet(1, b"File not found"),
-        [&[0, 6][..], b"blksize\0512\0"].concat(),
+        [&[0, 6][..], b"blksize\x00512\x00"].concat(),
         vec![0, 4, 0, 1],
     ]
 }
