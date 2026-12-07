@@ -44,16 +44,16 @@ use alpha_package::machine::{Processor, arguments};
 use framekernel::alpha_page::{
     self, Controls, Disk, Filter, Found, Host, Known, Others, Page, Picture,
 };
-use framekernel::bootproof::{NOT_CHECKED, Proof, Tally};
+use framekernel::bootproof::{Proof, Tally};
 use framekernel::raster::{
     FIRST_FRAME_CRC, FIRST_FRAME_HEIGHT, FIRST_FRAME_WIDTH, Surface, first_frame,
 };
 
 use crate::settings::Settings;
 use crate::{
-    Accel, BOOT_VERDICT, Completed, HALT_LINE, Look, Looks, NOT_MEASURED, Result, Scenario,
-    boot_scenario, check_kernel_log, check_screen, disk, run_scenario, screen, stack_overflow,
-    toolchain, verdict_failed_beyond,
+    Accel, BOOT_VERDICT, Completed, HALT_LINE, Look, Looks, NOT_CHECKED, NOT_MEASURED, Result,
+    Scenario, boot_scenario, check_kernel_log, check_screen, disk, run_scenario, screen,
+    stack_overflow, toolchain, verdict_failed_beyond,
 };
 
 /// The text of every line about the picture, which this build alone has: no other image may hold it (F2).
@@ -390,11 +390,11 @@ pub(crate) fn known(accel: Accel, tally: Tally) -> Known {
 }
 
 /// What a whole boot's checks came to, by its verdict: those it names as failed, those it names as not measured
-/// (TASKS item 278), those it names as not checked (TASKS item 288), and the rest passed.
+/// (TASKS item 278) or as not checked (TASKS item 288), and the rest passed.
 fn tally(serial: &str) -> Result<Tally> {
     let failed = verdict_failed_beyond(serial, &[])?;
-    let unmeasured = verdict_listed(serial, NOT_MEASURED);
-    let unchecked = verdict_listed(serial, NOT_CHECKED);
+    let unmeasured = verdict_unmeasured(serial);
+    let unchecked = verdict_unchecked(serial);
     if let Some(name) = failed
         .iter()
         .chain(&unmeasured)
@@ -416,9 +416,20 @@ fn tally(serial: &str) -> Result<Tally> {
     Ok(tally)
 }
 
-/// The checks that the verdict in `serial` names as not measured (TASKS item 278), or as not checked (TASKS item 288),
-/// by `words`: its list after "not measured: " or "not checked: ", which ends where the next list begins.
-fn verdict_listed<'a>(serial: &'a str, words: &str) -> Vec<&'a str> {
+/// The checks that the verdict in `serial` names as not measured (TASKS item 278): its list after
+/// "not measured: ", which ends at the next list.
+fn verdict_unmeasured(serial: &str) -> Vec<&str> {
+    verdict_list(serial, NOT_MEASURED)
+}
+
+/// The checks that the verdict in `serial` names as not checked (TASKS item 288): its list after
+/// "not checked: ", which ends at the next list.
+fn verdict_unchecked(serial: &str) -> Vec<&str> {
+    verdict_list(serial, NOT_CHECKED)
+}
+
+/// The verdict's list after "; `words`: ", up to the next "; ".
+fn verdict_list<'a>(serial: &'a str, words: &str) -> Vec<&'a str> {
     let list = format!("; {words}: ");
     serial
         .lines()
@@ -606,7 +617,7 @@ mod tests {
             "degraded: {} of {total} proofs passed; not measured: wait timing; failed: speculation controls",
             total - 2
         ));
-        assert_eq!(verdict_listed(&both, NOT_MEASURED), ["wait timing"]);
+        assert_eq!(verdict_unmeasured(&both), ["wait timing"]);
         assert_eq!(
             verdict_failed_beyond(&both, &[]).unwrap(),
             ["speculation controls"]
@@ -624,16 +635,15 @@ mod tests {
             "degraded: {} of {total} proofs passed; not measured: wait timing",
             total - 1
         ));
-        assert_eq!(verdict_listed(&alone, NOT_MEASURED), ["wait timing"]);
+        assert_eq!(verdict_unmeasured(&alone), ["wait timing"]);
         assert!(verdict_failed_beyond(&alone, &[]).unwrap().is_empty());
         let none = serial("degraded: 84 of 85 proofs passed; failed: speculation controls");
-        assert!(verdict_listed(&none, NOT_MEASURED).is_empty());
+        assert!(verdict_unmeasured(&none).is_empty());
         let wrong = serial("degraded: 84 of 85 proofs passed; not measured: no such check");
         assert!(tally(&wrong).is_err());
     }
 
-    /// TASKS item 288: the verdict's list of checks not checked, between those not measured and those failed, read
-    /// apart from both and never as passed.
+    /// TASKS item 288: the verdict's list of checks not checked, read apart from those not measured and those failed.
     #[test]
     fn the_verdict_names_the_checks_not_checked_apart() {
         let serial = |verdict: &str| format!("before\n{BOOT_VERDICT}{verdict}\nafter\n");
@@ -642,15 +652,16 @@ mod tests {
             "degraded: {} of {total} proofs passed; not measured: wait timing; not checked: network card; failed: speculation controls",
             total - 3
         ));
-        assert_eq!(verdict_listed(&all, NOT_MEASURED), ["wait timing"]);
-        assert_eq!(verdict_listed(&all, NOT_CHECKED), ["network card"]);
+        assert_eq!(verdict_unmeasured(&all), ["wait timing"]);
+        assert_eq!(verdict_unchecked(&all), ["network card"]);
         assert_eq!(
             verdict_failed_beyond(&all, &[]).unwrap(),
             ["speculation controls"]
         );
         let read = tally(&all).unwrap();
         assert!(read.unchecked(Proof::NetworkCard) && !read.passed(Proof::NetworkCard));
-        assert!(read.unmeasured(Proof::WaitTiming));
+        assert!(!read.unmeasured(Proof::NetworkCard));
+        assert!(read.unmeasured(Proof::WaitTiming) && !read.unchecked(Proof::WaitTiming));
         assert!(!read.passed(Proof::SpeculationControls));
         let passed = Proof::ALL
             .iter()
@@ -661,9 +672,12 @@ mod tests {
             "degraded: {} of {total} proofs passed; not checked: network card",
             total - 1
         ));
-        assert_eq!(verdict_listed(&alone, NOT_CHECKED), ["network card"]);
-        assert!(verdict_listed(&alone, NOT_MEASURED).is_empty());
+        assert_eq!(verdict_unchecked(&alone), ["network card"]);
+        assert!(verdict_unmeasured(&alone).is_empty());
+        assert!(verdict_failed_beyond(&alone, &[]).unwrap().is_empty());
         assert!(!tally(&alone).unwrap().passed(Proof::NetworkCard));
+        let none = serial("degraded: 84 of 85 proofs passed; not measured: wait timing");
+        assert!(verdict_unchecked(&none).is_empty());
         let wrong = serial("degraded: 84 of 85 proofs passed; not checked: no such check");
         assert!(tally(&wrong).is_err());
     }

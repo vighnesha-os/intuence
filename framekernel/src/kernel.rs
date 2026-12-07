@@ -538,7 +538,13 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
             let network = virtionet::prove(flow, &mut com1, online.cpus(), tsc_hz);
             #[cfg(origin_alpha)]
             crate::alpha::network(network);
-            proofs.record(Proof::NetworkCard, network.passed());
+            // A card on another network than QEMU's own is not checked: neither passed nor
+            // failed (TASKS item 288; ADR-0013 Amendment 5).
+            if network == virtionet::Network::NotChecked {
+                proofs.record_unchecked(Proof::NetworkCard);
+            } else {
+                proofs.record(Proof::NetworkCard, network.passed());
+            }
             // The IOMMU's own proofs, through the bound NVMe controller: translated DMA, a
             // blocked and recorded DMA, remapped and blocked interrupts.
             let devices = storage::prove_iommu(flow, &mut com1, online.cpus(), tsc_hz);

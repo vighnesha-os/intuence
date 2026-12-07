@@ -1066,6 +1066,8 @@ mod tests {
                 assert!(!start.contains(&LATE_TIMER));
                 // Nor are the words of a check not measured, which `unmeasured` judges (TASKS item 278).
                 assert!(!start.contains(&NOT_MEASURED));
+                // A network not checked stays a failure here too (TASKS item 288, owner item 496's N1).
+                assert!(start.contains(&crate::NOT_CHECKED));
                 start.retain(|f| !first_program::WITH_A_PROGRAM.contains(f));
                 start.push(LATE_TIMER);
                 start.push(NOT_MEASURED);
