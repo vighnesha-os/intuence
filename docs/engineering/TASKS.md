@@ -1100,6 +1100,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - no audit recorded in ORIGINS' name until a person performs one (item 422 (4));
       - cargo-audit is not added (item 422 (1)).
     - **First:** a contract. It settles the version, which audit sets are imported and why each is trusted, how many of the 40 crates they cover, how the Loom workspace's lock is given to the tool (as for item 212), and the negative controls: a crate with no audit, and an exemption removed.
+    - **State:** the contract was ruled on 2026-12-07, with owner item 514 on the reviewers' names. Its code is built by lane C on `claude/lane-c-t214`, and its entry is under "Task contracts". The first stores with imports, and the evidence from CI, wait for the control branch.
 
 213. **Whether the kick case's verdict sees the phase (TASKS item 207's controls C207-1 and C207-2; ADR-0013). Numbered by the coordinating session on 2026-11-30; lane A, batch 13.**
     - **Why:**
@@ -15232,3 +15233,96 @@ Built by lane B on `claude/b21-lane-b-t273` on 2026-12-07, cut from `main` at `b
 | Performance constraints | None |
 | Required tests | The name tests; the test that refuses each old name, with its control; the AMD IOMMU boot that checks the marker; `package-test`; the 31 quick gates |
 | Acceptance | No old name printed or quoted; the control found; the AMD IOMMU boot, `package-test` and the gates pass |
+
+### 214. cargo-vet on CI, in imports-only mode (owner items 422 and 514; CLAUDE.md §4, §5 and §60; row S60-04)
+
+Assigned by the coordinating session to lane C under its contract (`t214-contract.md` in the coordination notes). Ruled on 2026-12-07 (`t214-ruling.md`): Q1 to Q13, with R1 to R5. Q14, the reviewers' names, is owner item 514, decided by the Founder session under item 440, with Q14-1 to Q14-7. Built on `claude/lane-c-t214`, on `main` at `2d356288`, 2026-12-07 and 12-08.
+
+**What was built.**
+- **`.github/ci/install-cargo-vet.sh`:** cargo-vet 0.10.3 from crates.io. Its crate is checked against a pinned SHA-256 before it is unpacked, and the tool is built from the lock it carries. It is installed on CI alone (item 422 (2)).
+- **`developer-tools/xtask/src/supply_chain/vet.rs`,** beside item 212's cargo-deny in `supply_chain.rs`:
+  - `cargo xtask vet` checks each of the three lock files against its own store, `supply-chain/repository/`, `supply-chain/fuzz/` and `supply-chain/loom/`, with `--locked --frozen`. So no audit is fetched and no network is reached. Then it runs the controls. It refuses outside GitHub Actions.
+  - `cargo xtask vet --propose` regenerates each store in a copy from the imports as they stand that day, notes each exemption, checks the copy as a pull request would, and reports the difference. It never writes the tree.
+  - `cargo xtask vet-gate`, in `check`, needs no cargo-vet. It is below.
+- **`supply_chain/vet/identifiers.rs`:** the one list of where a third party's name, e-mail address or crates.io account may stand (Q14-6), and the rule that reads it. Both `vet-gate` and the keeper's scan before a push use them.
+- **The stores:** for each of the three workspaces, `config.toml`, an `audits.toml` with no audit, and an `imports.lock`. Each crate is held to `safe-to-run`, since none ships. The fuzzers' and Loom's stores import the five sets ruled in Q3. The repository's has no third-party crate and imports none.
+- **`supply-chain/NOTICE.md`** (R1): each set, its address and its licence, Bytecode Alliance's LLVM exception among them. It also says where the reviewers' fields may stand and how a person named there may ask to be removed (Q14-3, Q14-4).
+- **`supply-chain/IDENTIFIER_EXCEPTIONS`:** four lines, each with the path pattern `supply-chain/*/imports.lock` and one key: `who`, `user-id`, `user-login` or `user-name`.
+- **`ci.yml`:** the job `audits`, named "audits (cargo-vet)". Its path rule is `supply-chain`'s: skipped for a change of documents only (R3). It is in `merge_rule.rs` and in `merge-rule`'s `needs:`.
+- **`advisories.yml`:** the job `audit-proposals`, named "audits proposed (cargo-vet)". It runs on the schedule and by hand, never on a pull request. It only reports: a difference does not fail it (Q10).
+
+**How a run is judged.** The judge reads cargo-vet's JSON report, never its exit code. cargo-vet 0.10.3 exits with 255 both when a crate is not vetted and on an error, and writes both to standard output, so anything but one JSON value is an error.
+- **A success** lists the crates vetted fully, partially and with exemptions. Together they must name every third-party package of the lock that is built.
+- **A failure** names each package and the criteria it lacks.
+
+These formats were read from cargo-vet's source at its tag `v0.10.3`. That is a host tool's file format, not operating-system code, so CLAUDE.md §3 does not apply. Nothing of it is copied.
+
+**The controls.** Each plants one fault in a copy, never in the tree, and is caught only when the report names what it expects. A control not caught fails the job.
+
+| Control | Fault | Expected |
+|---|---|---|
+| KV0 | none: the real check of all three stores | passes |
+| KV1 | `libfuzzer-sys`'s exemption taken out of the fuzzers' store | a failure naming `libfuzzer-sys` 0.4.13 |
+| KV2 | `loom`'s exemption taken out of Loom's store | a failure naming `loom` 0.7.2 |
+| KV3 | `smallvec` 0.6.13 added to `developer-tools/onbf-sign` in the repository's copy, relocked as item 212's K4 is | a failure naming `smallvec` 0.6.13 |
+| KV4 | the imported audits of `matchers` taken out of Loom's `imports.lock` | a failure naming `matchers` 0.2.0 |
+| KV5 | the `zcash` import taken out of the fuzzers' `config.toml` | an error: `imports.lock` no longer matches the imports |
+
+KV3 is not a Git crate, as the contract first proposed (Q12, ruled 2026-12-07 14:17Z). cargo-vet 0.10.3 counts a crate as third-party only if it comes from crates.io or its policy says so, so a Git dependency is never vetted. Git sources stay refused by `deny.toml` (`unknown-git = "deny"`, `allow-git = []`) and by item 212's own K3.
+
+**The gate.** `vet-gate` holds:
+- the version and digest in the installer and the provenance;
+- one store for each lock file, and no file in `supply-chain/` but the stores', the notice and the list;
+- each store's imports, by name and address, since `--locked` compares names alone;
+- no audit, wildcard audit or trust entry in any `audits.toml`;
+- each exemption at `safe-to-run`, with Q5's note, for a package in its lock;
+- in each `imports.lock`, only the tables and fields Q14-7 allows;
+- `NOTICE.md`'s rows naming exactly the imported sets (R1);
+- the reviewers' fields only where `IDENTIFIER_EXCEPTIONS` allows them, judged over each listed file whole; an e-mail address anywhere else in `supply-chain/` is refused (Q14-6);
+- no path that list matches on the site's list, `developer-tools/public-index/files.json` (R5);
+- both jobs' texts, and the texts that KV3 and KV5 plant.
+
+It has 14 planted changes of its own, each named. The identifier list has controls a to h, with a2 and g2 (Q14-6's agreed form).
+
+**What the job counts become (R3).** `main`'s CI run 47856958718, at `2d356288`, ran 43 jobs, so a full run now runs 44. A run for documents alone shows `audits` among its skipped jobs, as it shows `supply-chain`. The ruling's figures, 36 and 37, were older than batch 21.
+
+**The rename (R2).** The fuzzers' store names `origin-fuzz` and `origin-fuzz-harness` in its policies. The contract of the later rename (TASKS item 215's successor) must list `supply-chain/` among the files it renames, beside `deny.toml`. A policy for a crate not in the graph is refused by cargo-vet, so a miss shows.
+
+**Evidence on the development Mac,** which has no cargo-vet:
+- **Turn 1c, at `4651983c`'s tree** (2026-12-08, 18:53 to 18:54 UTC, under `exclusive`, every step bounded):
+  - `xtask`'s 941 tests pass, 32 of them this module's;
+  - Clippy is clean on the binary and on all targets;
+  - `vet-gate`, `deny-gate`, `merge-rule-gate` and `provenance-gate` pass;
+  - `cargo xtask vet` refuses outside GitHub Actions and starts nothing.
+- **Three fixes before it,** from earlier tries of the same turn:
+  - one of item 212's tests planted a line at the end of `advisories.yml`, where `audit-proposals` now stands; it now plants it inside the cargo-deny job;
+  - two of Clippy's findings.
+
+**Still to come, in this order:**
+1. The control branch, pushed once by the coordinating session with the Founder session's word. The `--propose` run is dispatched on it.
+2. Its artifact, downloaded with the owner's own word (R4), into an empty folder of its own, and read in full.
+3. The first stores with imports, read by the coordinating session before they are committed (Q14-7).
+4. `audits` on the control branch with those stores, KV0 to KV5 among it.
+5. Then the records gain cargo-vet's own counts, the runs' ids, each control's verdict, a line in the provenance for each set with the date of its import, the LLVM exception's text in `NOTICE.md`, and row S60-04's next state.
+
+**Limits.**
+- **`audits` fails until the first stores land,** since every crate is still unvetted. This branch cannot land before them.
+- **cargo-vet 0.10.3 is not the newest tag.** `v0.10.4` is on GitHub alone, with no crates.io checksum to pin (Q1).
+- **`--no-minimize-exemptions` is passed but unread** in 0.10.3, and `check` never prunes exemptions. `checkout-unchanged.sh` holds the stores as committed.
+- **If `--frozen` cannot work** on the first run, the job uses `--locked` alone, as Q4 allows. That would be recorded here, with the run.
+- **cargo-vet's own dependencies were not read crate by crate.** They are pinned through the one digest.
+- **No audit is in ORIGINS' name** (item 422 (4)). A person's audit is a later decision, and each would remove an exemption.
+- **A daily run that fails opens no issue.** GitHub stops a schedule after 60 days without activity in a public repository.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 214 |
+| Objective | cargo-vet on CI over every lock file, with imported audits only and every uncovered crate a listed exemption |
+| Source ownership | `developer-tools/xtask/src/supply_chain/vet.rs`, `vet/identifiers.rs`, `vet/tests.rs`; `supply-chain/`; `.github/ci/install-cargo-vet.sh`; the `audits` job in `ci.yml` and `audit-proposals` in `advisories.yml`; one line each in `supply_chain.rs`, `main.rs`, `merge_rule.rs` and `issues.rs` |
+| Architecture contract | `t214-contract.md`, as ruled on 2026-12-07; owner items 422 and 514 |
+| Specifications | cargo-vet 0.10.3's formats, from its source at its tag and its book |
+| Required dependencies | TASKS item 212, whose module and workspaces it uses |
+| Security invariants | Nothing fetched on a pull request; no audit in ORIGINS' name; no third party's name outside the listed fields of `imports.lock`; cargo-vet never on the development Mac |
+| Performance constraints | None: CI jobs only, and nothing that ships changes (ADR-0018 V3) |
+| Required tests | The module's host tests; `vet-gate` and its plants; KV0 to KV5 on CI; the 31 quick gates; `cargo xtask check` |
+| Acceptance | The host tests and gates pass; on the control branch, KV0 passes and KV1 to KV5 are each caught |
