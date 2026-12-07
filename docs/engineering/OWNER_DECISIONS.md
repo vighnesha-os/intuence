@@ -3032,7 +3032,7 @@ AMD published on 2026-11-10 that Zen 5 processors are affected by Transient Sche
 
 ### The repository's rename waits for the attorney's result (item 483): your answer, 2026-12-07
 
-The Founder session asked you in person, a little after 02:20 UTC on 2026-12-07: "Should the repository rename wait for the trademark attorney's result?"
+The Founder session asked you in person, at about 02:23 UTC on 2026-12-07: "Should the repository rename wait for the trademark attorney's result?"
 
 | # | Question | Answer |
 |---|---|---|
@@ -3041,5 +3041,5 @@ The Founder session asked you in person, a little after 02:20 UTC on 2026-12-07:
 - **What it settles:** TASKS item 263 was held until you said whether the rename waits for the attorney's result on the name's availability (item 475). It now waits for that result. On the day it still needs your go, since the rename is a setting of your account. If the attorney says no, the name is looked at again and nothing is renamed (item 470).
 - **What it does not change:** item 432, the files and identifiers, still waits for the attorney's answer and your word, and runs no earlier than the usage week that begins on 2026-12-09 at 16:00 UTC. The rename still comes before the developer alpha is announced. No session renames anything.
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
-- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 440, 470 and 475. The coordinating session wrote this entry from the Founder session's report of your question and your answer, quoted word for word in it; it did not read the Founder session's record for this item. No person other than you has reviewed it.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 440, 470 and 475. The coordinating session wrote this entry from the Founder session's report of your question and your answer, quoted word for word in it, and the Founder session confirmed both from its own record. No person other than you has reviewed it.
 - **Where it is written:** this sheet, with a dated note in item 470's row; TASKS item 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.

@@ -1230,7 +1230,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 243. **The quick gates as one command, `cargo xtask quick-gates`. Numbered by the coordinating session on 2026-12-03; lane B, after TASKS item 222.**
     - **Why:** a piece reached the keeper after 11 of the 22 gates, with a crate whose tests `check` did not run. The list lives in a script outside the repository.
-    - **Gate 28, approved by the Founder session on 2026-12-05:** the fuzz harness's host tests (`cargo test --locked --manifest-path tests/fuzz/harness/Cargo.toml`). TASKS item 245 raised the boot information's version, which the generators write into images, from 0.8 to 0.9, and the corpus and the seeds were not written again. Every fuzz job of PR 271 failed, and `cargo xtask check` does not run the harness's tests. Since then `fence` (TASKS item 274) is the 29th. Recorded by the coordinating session on 2026-12-07.
+    - **Gate 28, approved by the Founder session on 2026-12-05:** the fuzz harness's host tests (`cargo test --locked --manifest-path tests/fuzz/harness/Cargo.toml`). TASKS item 245 raised the boot information's version, which the generators write into images, from 0.8 to 0.9, and the corpus and the seeds were not written again. Every fuzz job of PR 271 failed, and `cargo xtask check` does not run the harness's tests. Since then `fence` (TASKS item 274) is the 29th, `icr` (TASKS item 281) the 30th and `tsa` (TASKS item 272) the 31st. Recorded by the coordinating session on 2026-12-07.
     - **A line for the list's checks, with gate 28:** when a version that a generator writes into images changes, the same commit writes again, in this order, the malicious corpus, the seeds and the written inputs (`cargo run --locked --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds -- tests/fuzz/seeds`), and the corpus's index (`write_corpus_index`), as the header of `tests/onbf-nversion/first/src/tests.rs` gives them. No `xtask` command runs the seeds (TASKS item 277).
 
 244. **A2: sealed memory objects, each page checked when it is first filled (ADR-0005 K5 and K6; CL66). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 240; it lands after items 238 and 241.**
@@ -1600,10 +1600,13 @@ One row for each backlog item whose work is finished, added by whoever lands the
 | 256 | completed | PR 126 |
 | 266 | completed | PR 135 |
 | 267 | completed | batch 18, part 2 |
+| 272 | completed | PR 282 |
 | 274 | completed | PR 274, and its CI figures in the records pull request after batch 19 |
 | 276 | completed | PR 274 |
 | 277 | completed | the records pull request after batch 19 |
 | 278 | completed | PR 274 |
+| 280 | completed | PR 282 |
+| 281 | completed | PR 282 |
 
 ## Task contracts (CLAUDE.md §78; decision item 122)
 
