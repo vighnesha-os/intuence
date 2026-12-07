@@ -20,7 +20,8 @@ Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGI
 | Chief Researcher | Reads specifications and vendors' documents, and keeps the research ledger and the standards baseline's weekly sweep. It writes no ORIGINS code (§3) | 27, under role 67's rules |
 | HCI Architect | How people and Arnava work together: the screens' words and the interaction paper, in documents only (item 456; TASKS item 259) | 20, as the Founder session reads it (2026-12-07). Item 456 made it a role of its own, whose row comes with the directive's next revision |
 
-- **Roles no session holds** (2026-12-07): every role of §1 not named in the table, unless a lane's piece in flight needs it: 4 to 15, 17, 18, 21, 22, 24 to 26, 29 to 50, and 52 to 67. No lane is working that day: lane A holds after TASKS item 272, and the other lanes are stopped for the week's usage.
+- **The lanes' pieces in flight** (2026-12-07): lane A has TASKS item 103, roles 5 and 53; lane B item 269, role 48; lane C item 283, roles 25 and 45; lane D item 258, roles 24 and 32, with QA. No contract names its roles yet, so these are the coordinating session's reading of each piece's subject, and they change with the pieces.
+- **Roles no session holds** (2026-12-07): 4, 6 to 15, 17, 18, 21, 22, 26, 29 to 31, 33 to 44, 46, 47, 49, 50, 52, and 54 to 67.
 - **Anyone may ask anyone.** Only the role that owns a decision or a record makes it or writes it.
 - **Decisions are asked from one place.** A lane asks the coordinating session, which puts them to the Founder session as a numbered list.
 - **A report of someone's word is not that word.** Whoever acts on it first reads it where it was given.
@@ -39,7 +40,15 @@ Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGI
 9. **The repository is the record.**
 10. **Be truthful, and stop when unsure.**
 
-**The week** runs from one usage reset to the next. At 80% of the weekly limit, only work in flight continues. At about 95%, no work starts, unless the owner says otherwise for that week.
+**The week** runs from one usage reset to the next (item 484). Pace does not matter, and the whole weekly limit may be used early. The one rule is that no task or session is stopped in the middle by the limit. Before each step, a session reads the weekly figure and the 5-hour figure:
+
+- **Below 80%:** a new task may start.
+- **From 80% to 88%:** no new task starts. A task in flight goes on only if it can finish; otherwise it stops at a clean point.
+- **At 88% or more:** no new step starts. Steps in flight finish, and each session stops at a clean point.
+- **In the 5-hour window,** the same figures mean a pause until that window resets, not a stop.
+- **Above 80%,** at most three sessions run at once, so that the room left covers every step in flight.
+- **Before every build, boot matrix or wait for CI,** a session makes a clean point: a local commit, or its hand-over file written. An unexpected stop then loses nothing.
+- **Extra usage** is never used without the owner's word.
 
 ## 3. From a task to `main`
 

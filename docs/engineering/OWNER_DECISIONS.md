@@ -3043,3 +3043,27 @@ The Founder session asked you in person, at about 02:23 UTC on 2026-12-07: "Shou
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 440, 470 and 475. The coordinating session wrote this entry from the Founder session's report of your question and your answer, quoted word for word in it, and the Founder session confirmed both from its own record. No person other than you has reviewed it.
 - **Where it is written:** this sheet, with a dated note in item 470's row; TASKS item 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.
+
+### No task is stopped in the middle by the usage limit (item 484): your words, 2026-12-07
+
+You told the Founder session in person, at about 03:40 UTC on 2026-12-07:
+
+> "No need to save usage, use wisely, what I meant is no task or session shouldn't be interrupted in middle due to usage, that is why I asked for usage limits, if we can use 100% usage in 3 days in a week of weekly limit that is fine. but task should not go out 100% usage limit to be stopped in middle"
+
+| # | What | Answer |
+|---|---|---|
+| 484, given | How the sessions use each week's usage | **Your words above.** The Founder session made them a rule the same day, under item 440 |
+
+- **What it means:** pace does not matter, and the whole weekly limit may be used early. The one rule is that no task or session is stopped in the middle by the limit.
+- **The rule** (the Founder session, under item 440): before each step, a session reads the weekly and the 5-hour figures.
+  - **Below 80%:** a new task may start.
+  - **From 80% to 88%:** no new task starts. A task in flight goes on only if it can finish; otherwise it stops at a clean point.
+  - **At 88% or more:** no new step starts. Steps in flight finish, and each session stops at a clean point.
+  - **In the 5-hour window,** the same figures mean a pause until that window resets, not a stop.
+  - **Above 80%,** at most three sessions run at once. With six running, the weekly figure once moved about 5 points in half an hour (2026-12-03), so the room above 88% has to cover every step in flight.
+  - **A clean point before every long run:** a local commit, or the hand-over file written, before any build, boot matrix or wait for CI.
+- **What it withdraws:** the daily ceilings the Founder session had set for this week, and its cap of three sessions at any figure.
+- **What it does not change:** extra usage is never used without your word; at most four lanes and one keeper, and the machine's turn in rule 6's order (item 442).
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of working.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Coordinate bounded work"), §79, and §80 ("Do not assume unlimited execution, token availability or background activity", "Do not silently incur external expenses"); items 440 and 442. The coordinating session wrote this entry from the Founder session's message, which quotes your words; it has not read them where you gave them. No person other than you has reviewed it.
+- **Where it is written:** this sheet; `docs/engineering/CONTEXT_PROTOCOL.md` §2, the paragraph on the week; and the list of items without rows in `docs/requirements/README.md`.
