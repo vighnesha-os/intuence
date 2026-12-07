@@ -29,6 +29,7 @@ mod fences;
 mod first_program;
 mod fuzz;
 mod host_tools;
+mod icr;
 mod image;
 mod image_inputs;
 mod interfaces;
@@ -310,6 +311,9 @@ commands:
   fence-gate  only the gate on the framebuffer's writes: its memory named only in its own
               files, each write through a drawing whose drop fences, and every halt after a
               report fenced (TASKS item 274; part of check; quick)
+  icr-gate    only the gate on the x2APIC's ICR: written by `X2Apic::send_ipi` alone, after
+              MFENCE and LFENCE in one block, and named nowhere else (TASKS item 281; part of
+              check; quick)
   tsa-gate    only the gate on VERW against TSA (ADR-0017 Amendment 3): one return to
               ring 3 with VERW right before each IRETQ that needs it, a VERW before every
               HLT, and every STI of an idle right before its HLT (TASKS item 272; part of
@@ -5497,6 +5501,7 @@ fn main() -> ExitCode {
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),
         ["fence-gate"] => fences::gate(),
+        ["icr-gate"] => icr::gate(),
         ["tsa-gate"] => tsa::gate(),
         ["document-gate"] => documents::gate(),
         ["cfg-lint"] => linux_cfg_lint(),
@@ -7399,6 +7404,9 @@ fn check() -> Result {
     // Every boot proof that compares the machine's counts settles it first (TASKS item 67).
     settle::gate()?;
     fences::gate()?;
+    // Every IPI is written to the x2APIC's ICR by `X2Apic::send_ipi` alone, after MFENCE and LFENCE
+    // (TASKS item 281).
+    icr::gate()?;
     // VERW against TSA where ADR-0017 Amendment 3 puts it, in the sequences it allows (TASKS
     // item 272).
     tsa::gate()?;

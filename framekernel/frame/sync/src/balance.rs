@@ -49,8 +49,9 @@
 //! comes second reads after it, and what the other side stored before the first fence is then
 //! visible to it: at least one side sees the other. The hints do not weaken this: each side sets
 //! its own hint before its fence too, if the bit was clear, and a bit that was set already is
-//! there to be read. On x86-64 the fence is one `mfence`, on the idle flow's way to its halt and
-//! on a crowded processor's way to a kick, never on a switch.
+//! there to be read. In the kernel the fence is one locked OR into the stack, not an `mfence`
+//! (the release kernel's disassembly, TASKS item 281), on the idle flow's way to its halt and on a
+//! crowded processor's way to a kick, never on a switch.
 //!
 //! The Loom models ("balance" in `models.rs`) check it in the memory model Rust's atomics follow,
 //! with fresh hints and with stale ones, and with a control for each of the two fences and one

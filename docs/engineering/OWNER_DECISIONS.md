@@ -2890,3 +2890,142 @@ You told the Founder session in person: "Arnava, Trademark is reviewed and asked
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 435, 440, 449 and 470. The check was made by the coordinating session, which read your four messages and the list of services you pasted in the Founder session's and the CEO session's records, and your answer to the rename's question in the Founder session's record. No person other than you has reviewed it.
 - **Where it is written:** this sheet, with dated notes in item 432's and item 470's rows; TASKS items 215 and 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.
+
+### The framebuffer mapped write-combining (item 476): decided by the Founder session, 2026-12-05
+
+The R&D Lead tried, on a branch of its own, mapping the framebuffer write-combining where it had been uncached. The Founder session decided on your behalf (item 440) that it goes into production, and the coordinating session put the question for the ADR changes it needs.
+
+| # | Question | Answer |
+|---|---|---|
+| 476, answered | Map the framebuffer write-combining in production, with the changes to ADR-0021, ADR-0005 Amendment 12, ADR-0013 and the cost rows CL14 and CL65? | **"yes, with W1 to W7"**: the Founder session's seven conditions. A text that goes beyond them comes back as a new question (items 479 and 480) |
+
+- **The evidence it rested on,** all `virt`, GitHub's runners, never hardware: on AMD guests (Zen 3 and Zen 4) a console line fell from about 5 ms to 0.2 ms, and a hand-over's clear or a frame from about 100 ms to under 1 ms; whole boots fell from 43 s to 38 s; on the Intel guest nothing changed, because nothing was slow there; every proof passed in six KVM jobs and one TCG job. QEMU's software processor does not model memory types, so it shows nothing about write-combining either way. One correction went with it: the R&D branch's package run on GitHub's Mac (47499127360) failed on "wait timing", the busy-host case that became TASKS item 278, not a fault of write-combining.
+- **The seven conditions (W1 to W7):**
+    1. An explicit SFENCE where a processor that held the framebuffer gives it back, rather than relying on a reading of the SDM about draining write-combining buffers.
+    2. Each application processor writes its PAT before it loads the kernel's tables, and `check_pat` keeps requiring entry 1 to be write-combining on every processor.
+    3. One fence after a whole clear, not one after each piece.
+    4. Every writer fences before it releases the console's lock, before a hand-over and before a halt, held by a gate or a proof; a plant without the fence, and one without the PAT entry, must fail, and the plants must compile.
+    5. The firmware's MTRR type for the framebuffer's range is read, the effective type worked out from the vendors' tables and printed, and nothing claimed for hardware.
+    6. ADR-0021's cost and G1, ADR-0005 Amendment 12, the PAT rule, ADR-0013's text and control, and CL65 change together, each figure labelled "virt, GitHub's runner" with its processor.
+    7. An independent AI review of the PAT, paging and fence code, recorded as such: no person has reviewed it.
+- **Rulings that came with it,** agreed by the Founder session the same day: the PAT rule lives in ADR-0021 Amendment 1, worded for every processor (entry 1 is write-combining, entries 0 and 3 keep their types, `check_pat` enforces it), so that a later user such as a GPU aperture can cite it; ADR-0005 Amendment 12 gets a dated note rather than a new amendment; CL14 changes with CL65; and the R&D Lead's two reports go to `docs/research/` with their CI run numbers and no local paths.
+- **Built** by TASKS item 274, in batch 19 (pull request 274, merged 2026-12-06), after three rounds of independent AI review.
+- **Performance cost** (ADR-0018 V3): ADR-0021 Amendment 1's. Its write-combining figures are owed from batch 19's CI run (item 479, term 5).
+- **Checked against:** `CLAUDE.md` 7.10 §14, §52, §53 and §72; ADR-0021, ADR-0005 Amendment 12 and ADR-0013; items 440 and 446. The check was made by the coordinating session and the Founder session. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0021 Amendment 1 and its row A21-Am1 in `docs/requirements/adr-0021.md`; ADR-0005 Amendment 12's note of 2026-12-06; ADR-0013; TASKS item 274; the cost rows CL14 and CL65.
+
+### A host finding on GitHub's Mac waived for one merge (item 477): decided by the Founder session, 2026-12-06
+
+Batch 18's second part (pull request 271) was ready, and its package test failed on GitHub's Mac on "wait timing" alone. The Founder session decided on your behalf (item 440).
+
+| # | Question | Answer |
+|---|---|---|
+| 477, answered | May pull request 271 merge while the package's test on GitHub's Mac fails "wait timing"? | **Yes, as a known host finding (TASKS item 278), under five conditions.** The merge word came separately, after the Founder session read the runs at the exact head |
+
+- **What was seen:** the same check failed the same way in three of the last four macOS package runs, on one runner image and one QEMU: all four APIC-timer runs late under a hypervisor, a scheduler run "stalled, run again", then lost ticks in wait timing's last run. Windows and both Linux package jobs were green. A rerun of `main`'s own macOS job (run 47474111909, `136db4c2`) then failed the same way, so the failure comes from GitHub's arm64 Mac host and is on `main`'s code too.
+- **The conditions:**
+    1. The waiver covers only the macOS job's "wait timing", in the form seen. Any other macOS failure blocks the merge, and Windows and both Linux package jobs must be green at the same head.
+    2. The x86-64 run at the head is fully green (it was: run 47585288529, 36 jobs).
+    3. The merge request says that the package's own macOS hash is not shown at that head, and that evidence across hosts for macOS rests on `images-on-macos` until TASKS item 278 lands.
+    4. TASKS item 278 goes first in batch 19, and no tester receives the alpha's next file before it lands. Its contract comes to the Founder session before any code, tells a slow host from real lost ticks, keeps a control where real lost ticks fail, and never passes wait timing because the host was slow.
+    5. TASKS item 278 has an owner other than lane A, which stays on TASKS item 274. The Founder session named the keeper.
+- **Done:** pull request 271 merged at `357531cb` on 2026-12-06, at the head the word named, with a comment carrying condition 3's points before the merge.
+- **Its cost:** one merge with a red job, named. **The alternative** was to hold the batch until TASKS item 278 was built on it, with the alpha's next file and batch 19 waiting.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of merging.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion"), §72, §74 and §76; items 430 and 440. The check was made by the coordinating session and the Founder session. No person has reviewed it.
+- **Where it is written:** this sheet; TASKS item 278; pull request 271's comment; and the list of items without rows in `docs/requirements/README.md`.
+
+### "Not measured", never a pass (item 478): decided by the Founder session, 2026-12-06
+
+The coordinating session put TASKS item 278's contract, revision 2, and later two points of the tester's words. The Founder session decided both on your behalf (item 440).
+
+| # | Question | Answer |
+|---|---|---|
+| 478, answered | May the keeper build TASKS item 278 by its contract, revision 2? And may the first page's legend explain the `?` mark, and step 3 of the testers' guide say what it means? | **Yes, with amendments A to C; and yes to both points** |
+
+- **What the contract holds:** "could not measure" is possible only where the processor reports a hypervisor (CPUID leaf 1, ECX bit 31, TASKS item 266's gate) and the boot shows its own sign of a slow host; anywhere else a run disturbed to the end fails, as before. No bound of wait timing is loosened. The gating boots still require a pass, and only the package's test accepts the words. Controls show real lateness and interrupts held off on a quiet host still failing.
+- **The amendments:**
+    - **A. The tester's words** do not say "not a failure of Arnava", which nobody can know of a check that was not measured. They say that the check could not be measured because the computer was too busy at the time, that it is not counted as passed, and that running the alpha again on an idle computer may measure it.
+    - **B. Visibility:** the package's test prints "not measured: wait timing" in its job's summary; every batch merge request names each host that gave it; and the same host at three batch heads in a row comes back to the Founder session.
+    - **C.** TASKS item 278's entry says that `main`'s second attempt passed and hid the first, and that a rerun's green is never evidence.
+- **The two points:** the first page's legend gains the row "A ? means not measured: see the result." (the Founder session's first choice, one longer row, was to be used only if it fit the screen's width); and step 3 of `docs/ALPHA_TEST_GUIDE.md` says what a question mark means, in the keeper's sentence.
+- **Built** by TASKS item 278, in batch 19 (pull request 274, merged 2026-12-06). No host gave "not measured" at batch 19's head.
+- **Performance cost** (ADR-0018 V3): none on any path the kernel runs after its proofs. A boot on a slow host keeps measuring as it did, and its verdict names the check.
+- **Checked against:** `CLAUDE.md` 7.10 §1 (truthful claims), §68, §72 and §76; ADR-0013; items 440, 471 and 472. The check was made by the coordinating session and the Founder session. No person has reviewed it.
+- **Where it is written:** this sheet; TASKS item 278; `docs/design/ALPHA_SCREENS.md`; `docs/ALPHA_TEST_GUIDE.md`; and the list of items without rows in `docs/requirements/README.md`.
+
+### ADR-0021 Amendment 1's texts accepted (item 479): decided by the Founder session, 2026-12-06
+
+Lane A brought the revised texts of ADR-0021 Amendment 1 for TASKS item 274, which went beyond item 476's seven conditions in places. By item 476's own rule they came back as a question, and the Founder session decided it on your behalf (item 440).
+
+| # | Question | Answer |
+|---|---|---|
+| 479, answered | Do TASKS item 274's revised texts land as ADR-0021 Amendment 1? | **Yes, under item 476, on six terms** |
+
+- **The six terms:**
+    1. **The PAT value in each start-up slot's data page,** written by the trampoline before paging, is accepted on its merits, though it crosses the stop line set at the slots' layout: it is the review's own smallest fix, and the only route that keeps AMD's rule that every processor's PAT is the same (APM Vol. 2 §7.8.6) as written. The slots' number, places and pages are unchanged, and so is ADR-0004 H1.
+    2. **An independent AI review** of the change, by a subagent that wrote none of it, before it lands: the trampoline's write and the slot's word (a late processor on a retired slot included), the take-back's request and fence on every online processor, and the fence gate.
+    3. **`boot-late-ap` passes** with the PAT value, and `check_pat` covers every processor that comes online late.
+    4. **PAT entries 2 and 4 to 7** stay as the firmware left them, for the recorded reason: every processor takes the boot processor's whole value, so they stay identical.
+    5. **The figures:** the amendment lands Accepted with its figures marked "owed". The write-combining figures from the batch head's CI run come in a records pull request under item 430 after the merge, citing the run's id. That run is 47693779102; the figures are still owed.
+    6. **A large page over mixed MTRR types** (Intel SDM Vol. 3A §14.11.9) gets a tracked entry, not only a sentence: TASKS item 279.
+- **Later rulings on the same piece,** under this item, the same day: on AMD, the reason the TLBs hold nothing stale is the instructions that flush them on a processor's way into paging, beside Intel's INIT; a processor whose PAT is not the kernel's after its write is stopped before it comes online and named in the PAT proof's failure, never shown only as fewer processors; only refusals for the PAT count there, and every other refusal keeps TASKS item 250's handling; the fence gate refuses `mem::forget` of the drawing guard; and the refused processor's line names the missing entry when the boot processor's own value lacks it.
+- **Built** by TASKS item 274, in batch 19 (pull request 274, merged 2026-12-06).
+- **Performance cost** (ADR-0018 V3): ADR-0021 Amendment 1's; figures owed (term 5).
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Review sensitive boundaries independently"), §14, §24 and §72; ADR-0004 H1, ADR-0008 C7, ADR-0021; items 440 and 476. The check was made by the coordinating session and the Founder session. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0021 Amendment 1 and its row A21-Am1; ADR-0008 C7's note; TASKS items 274 and 279; `docs/hardware/FIRST_BOOT_CHECKLIST.md`.
+
+### The framebuffer's pages claimed against a second mapping (item 480): decided by the Founder session, 2026-12-06
+
+TASKS item 274's third review found that the kernel now claims the framebuffer's pages, so `map_mmio` refuses any range over them. The coordinating session asked whether a dated note in ADR-0021 should say so, since it binds a later display driver. The Founder session decided it on your behalf (item 440).
+
+| # | Question | Answer |
+|---|---|---|
+| 480, answered | Does ADR-0021 gain a dated note after Amendment 1, leaving its accepted words as they are, on the claim of the framebuffer's pages? | **Yes, with one change of wording** |
+
+- **What the note says:** the kernel claims the framebuffer's pages when it installs its address space, so `map_mmio` refuses any range over them. A second, uncached mapping would give write-combining pages two memory types. Intel does not support that and says the result can be undefined (SDM Vol. 3A §14.12.4); AMD's manual forbids only mixing cacheable and uncacheable types on one page, and counts both write-combining and uncached as uncacheable (APM Vol. 2 §7.8.7). On both, writes through a second mapping would fall outside any drawing, so no fence would bound them. A display driver that maps a range over those pages needs the rule changed first, by a decision of its own.
+- **How it was settled:** the Founder session's first text left the manual's section to be filled from the review. The review cited none for this case, so the coordinating session read both manuals that day, in memory, and found the vendors differ; the note states both. The Founder session's one change: it is Intel that declines to support the practice, not its manual.
+- **Why it rode with the code:** the claim exists only once TASKS item 274's code is in. On `main` alone the note would describe something `main` did not do. It landed in batch 19 (pull request 274, merged 2026-12-06).
+- **Performance cost** (ADR-0018 V3): none, by construction. The claim is made once, at boot.
+- **Checked against:** `CLAUDE.md` 7.10 §1 (truthful claims), §52 and §55; ADR-0021 Amendment 1; items 440 and 476. Both manuals were read on 2026-12-06 and are paraphrased, not quoted. The check was made by the coordinating session and the Founder session. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0021's note of 2026-12-06 after Amendment 1, and its row A21-Am1; TASKS item 274.
+
+### An IPI sent only after the stores it announces (item 481): decided by the Founder session, 2026-12-06
+
+TASKS item 276's independent AI review noticed that the kernel writes the x2APIC's interrupt command register with a bare WRMSR. The coordinating session numbered it TASKS item 281 and asked when it should be done. The Founder session decided on your behalf (item 440).
+
+| # | Question | Answer |
+|---|---|---|
+| 481, answered | May TASKS item 281 go to lane A right after TASKS item 276's review round, before TASKS item 272? | **Yes, with three additions** |
+
+- **Why first:** a possible silent gap in ordering on the TLB shootdown's path weighs more than a gap the boot's verdict already reports, and the alpha's own virtual machines are where it would bite. Step 1 was a read: had the manuals not allowed the reordering, the task would have ended with a ledger entry and no code. Both manuals allow it.
+- **The additions:**
+    1. A gate holds that nothing but `send_ipi` writes the x2APIC's interrupt command register (MSR 830H), with a second planted control: a bare write to it elsewhere, which the gate must catch.
+    2. One sequence on both vendors, MFENCE then LFENCE before the write, unless AMD's manual plainly asks for something else; the fence stays even where AMD needs none, and the cost row CL70 goes in.
+    3. Any path through the older, memory-mapped interface is read as well. The kernel has none.
+- **Built** on lane A's branch and cleared by the coordinating session on 2026-12-06, after one independent AI review; it lands in batch 20 and was not on `main` when this entry was written.
+- **Performance cost** (ADR-0018 V3): CL70, an MFENCE and an LFENCE before each IPI, unmeasured and owed. It comes with the code.
+- **Checked against:** `CLAUDE.md` 7.10 §2 (P0), §24 and §58; ADR-0008 C7; the research ledger's entry on the APIC timer's period (Intel SDM Vol. 3A §13.12.3; AMD APM Vol. 2 §16.11.2); item 440. The check was made by the coordinating session and the Founder session. No person has reviewed it.
+- **Where it is written:** this sheet; TASKS item 281 and ADR-0008's note of 2026-12-06, which come with the code; and the list of items without rows in `docs/requirements/README.md`.
+
+### Transient Scheduler Attacks on AMD's processors (item 482): decided by the Founder session, 2026-12-06
+
+AMD published on 2026-11-10 that Zen 5 processors are affected by Transient Scheduler Attacks, with an update of its guidance for operating systems. Lane A wrote ADR-0017 Amendment 3 from the Chief Researcher's ledger and the guidance's local copy, and the coordinating session put it. The Founder session decided it on your behalf (item 440).
+
+| # | Question | Answer |
+|---|---|---|
+| 482, answered | Accept ADR-0017 Amendment 3 as lane A wrote it, with the recommended answer to each of its three questions? | **Yes, with the coordinating session's three changes and conditions D to G** |
+
+- **What it decides:** the kernel reads AMD's four bits for the attacks from the CPUID leaf it already keeps and prints one line for each processor. Where an AMD processor of family 19h or later needs it, a VERW at ring 0 runs before every return to ring 3, at the end of every NMI and machine check, and before every halt. Without the bit that says VERW clears the processor's buffers, VERW still runs, but the boot says the attacks are not mitigated and the speculation proof fails. It never says "protected".
+- **The three questions:** accept points 1 to 9 (yes); run VERW even without that bit and fail the proof (yes, as written: family 19h never sets the bit, even with its microcode updated); VERW before the return from an NMI or a machine check, which AMD does not ask for (yes).
+- **The coordinating session's changes:** a quoted phrase put in plain words; the cost row numbered CL71; and two rules for the build (VERW changes a flag, so its assembly never says it keeps the flags, item 110; and the exit reads its decision with no second instruction slipping in).
+- **Conditions D to G:**
+    - **D.** STI's interrupt shadow covers only the next instruction, so the VERW comes before the STI, with interrupts off until the halt: `cli; verw; sti; hlt`; `halt()` becomes `cli; verw; hlt`; the gate holds each STI next to its HLT, with a control.
+    - **E.** At the exit only SWAPGS may stand between the VERW and the IRETQ; nothing is read below the stack pointer; the decision is a per-processor or a single system-wide word, the build's choice recorded; the gate lists the instructions exactly.
+    - **F.** The alpha's page treats the failure as expected only under a hypervisor whose host does not pass the bit, never without one, and names the remedy there. The check, the count and the verdict do not change.
+    - **G.** Family 19h is outside the declared scope (ADR-0009 Amendment 1), bench only, and named so in the threat model; any later way back to ring 3 is held to the gate when it is built; the start-up page's park loop takes its VERW with a selector of the GDT it holds.
+- **What the Founder session checked:** the local copy of AMD's guidance, read in memory, agrees with the text on the bits and their places, on VERW clearing only at ring 0, on the places it is needed, on family 19h never setting the bit, and on VERW as the only mitigation. The speculation proof already fails as "expected here" under KVM, so this adds no red job in CI.
+- **Status:** the amendment's text lands with this sheet's entry. The code is TASKS item 272, lane A's, in its review round and not on `main` when this entry was written.
+- **Performance cost** (ADR-0018 V3): CL71, unmeasured and owed.
+- **Checked against:** `CLAUDE.md` 7.10 §2 (P0), §3, §17, §24 and §58; ADR-0009 Amendment 1, ADR-0013, ADR-0017; items 110, 440 and 474's rule on quoting AMD's documents. The check was made by the coordinating session and the Founder session. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0017 Amendment 3 and its row A17-Am3 in `docs/requirements/adr-0017.md`; the cost row CL71; the Chief Researcher's ledger `docs/research/2026-12-05-amd-sb-3055-tsa.md`; TASKS item 272, which comes with the code.

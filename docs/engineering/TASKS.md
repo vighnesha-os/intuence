@@ -1410,6 +1410,16 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **The question.** The kernel maps the framebuffer with 2 MiB pages where it can. Intel SDM 325384-093 Vol. 3A §14.11.9 leaves the memory type undefined for a large page whose range the MTRRs give more than one type. What the kernel should do on such a machine is not decided.
     - **What triggers it.** On the first machine in scope, the boot prints "framebuffer memory type: the firmware's MTRRs make its N pages mixed, of more than one type; no effective type is claimed for them". `docs/hardware/FIRST_BOOT_CHECKLIST.md` lists that line among what the first boot must capture. Under QEMU the MTRRs are the hypervisor's: every boot so far has said "uncached", and no virtual machine settles this.
     - **Until then** the kernel reports the range and decides nothing more (ADR-0021 Amendment 1, "The MTRRs, reported, not relied on").
+282. **The tester's result line asks for a report only of a failure not expected on that computer (owner item 472; `docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-06, from the Founder session's note with batch 19's merge word; the HCI Architect, after batch 20.**
+    - **The finding.** The line says "1 FAILED. Please report it." even when the only failure is the speculation controls, which the detail line already marks "expected here" (`alpha_page.rs`, about line 531 at `9c2bf0aa`). A tester on a Mac is asked to report what the project expects.
+    - **What changes.** Only the advice after the count: a failure that every check marks "expected here" is not one the tester is asked to report, and the line says it was expected on this computer. Any other failure still asks for a report.
+    - **What stays.** Item 472's check, count and verdict. A "not measured" (TASKS item 278) is never counted as passed and keeps its own words. The words are HCI's draft, read by the coordinating session and then the Founder session before any code; none says a failure "is not a failure of Arnava".
+    - **Tests and gates.** Host tests of the line with no failure, only expected failures, one of each, only unexpected ones, and each with and without "not measured"; the quick gates; `package-test`, since the tester's markers change.
+283. **The tool that opens issues from the backlog never opens one twice (CLAUDE.md §45, §79). Numbered by the coordinating session on 2026-12-06 and approved by the Founder session the same day; lane C, after its queue, with one independent AI review.**
+    - **The finding.** On `main` at `9c2bf0aa`, run 47705612698 opened one issue each for TASKS items 274, 276, 278 and 279, then failed: GitHub "did not keep what was written" for item 279, and the next run "would write them again". The listing the tool reads showed that issue later. The likely cause is that GitHub's list lagged an issue created about 1.6 seconds before; that is the Founder session's reading of the live listing, not yet a test.
+    - **What changes.** Before failing, the tool reads back again a bounded number of times, a few seconds apart. A write that still seems unkept is checked by reading the issue just created by its number, not only through the list. The tool never creates an issue for an item while an issue of its own with that item's marker exists, open, or closed other than as a duplicate.
+    - **Control.** A planted listing that lags once: the run neither fails nor creates a second issue. Compiled and Clippy-clean, as a host test.
+    - **Until it lands.** On `main`'s next run, if a second issue for item 279 appears, the coordinating session closes the newer one as a duplicate, by the Founder session's ruling, and reports its number.
 
 ## Waiting on the owner
 
@@ -14275,6 +14285,80 @@ Built by lane A on `claude/b19-lane-a-t276` on 2026-12-06, from `land/batch-19` 
 | Performance constraints | Nothing on a path that an online processor runs after its start-up |
 | Required tests | Host tests of the two tables' encodings and of reading the records; the late boot's NMI proof and, under TCG, its machine checks; the controls |
 | Acceptance | Each late processor records vector 2 and nothing else, and the machine runs to the late boot's verdict; under TCG each then records vector 18 after its machine check and the machine goes on; each control fails what it must; the gates pass |
+
+### 281. An IPI is sent only after the stores it announces are visible (ADR-0008's note of 2026-12-06; owner item 481; CLAUDE.md §24, §58, §72)
+
+Built by lane A on `claude/b20-lane-a-t281` on 2026-12-06, from `land/batch-19` at `0b53ad25`, which holds TASKS item 276. The contract is `t281-contract.md` in the coordination notes, approved by the Founder session for the owner (item 481, under item 440) with its additions A to C. The coordinating session commissions one AI reviewer independent of the author; none had read it at the hand-over. **No person has reviewed it.** It opens batch 20.
+
+**What was wrong.** Every IPI the kernel sends is a WRMSR to the x2APIC's interrupt command register (ICR, MSR 830H). In x2APIC mode that WRMSR is not serializing, on either maker's processors, and may complete before the stores in front of it are globally visible, so an IPI could reach its destination before what it announces. The kernel wrote the ICR with a bare WRMSR from four places in `timer.rs`, after at most a `fence(SeqCst)`, which on the kernel's target is a locked OR on the stack, an instruction neither manual names for this. The shootdown's `asked` mark is stored after its fence, right before its IPI. Found by TASKS item 276's first review.
+
+**Step 1: the manuals,** read in memory on 2026-12-06, cited by section and paraphrased in the research ledger `docs/research/2026-12-06-x2apic-icr-ordering.md`:
+- **Intel SDM 325384-093 Vol. 3A §13.12.3:** a WRMSR to an APIC register in x2APIC mode may complete before earlier stores are globally visible; software puts a serializing instruction, or MFENCE then LFENCE, before it. A note in the same section (p. 13-42) says that reads and writes of the xAPIC's memory-mapped interface, which software maps uncached, serialize.
+- **AMD APM Vol. 2 r3.46 §16.11.2, and §7.6.4's note:** the same relaxation; software puts a serializing instruction, such as MFENCE, before the WRMSR.
+- **So both allow it,** and the task builds the fence. The kernel has no xAPIC path: it sends IPIs only in x2APIC mode.
+
+**What it does now.**
+- **One writer.** `X2Apic::send_ipi` runs MFENCE, LFENCE and the WRMSR in one `asm!` block without `nomem`, so neither the processor nor the compiler moves an earlier store past the write. `send_reschedule_ipi` (the kick and the balancing interrupt), `send_nmi_to_self` and `NmiSender::send` (the stop's NMIs) wrote the ICR themselves; they call `send_ipi` now. The start-up IPIs, the shootdowns, the late processors' NMIs, the self-interrupt and the thermal vector used it already.
+- **One sequence on both makers' processors** (the contract's addition B): Intel's, which begins with AMD's MFENCE. On AMD the LFENCE is the only part spent for Intel's sake.
+- **C7's start-up.** `hand_over`'s fence stays; the data page's words, the held tables of TASKS item 276 and the late build's hold byte of TASKS item 250 are now visible before the INIT by `send_ipi`'s own fences. `smp.rs`'s `prepare` says so in its comment.
+- **`shootdown.rs` is unchanged** (TASKS item 224): its IPIs go through `send_ipi`.
+- **Read in the release kernel** that `cargo xtask build` made at `f84feb21`, disassembled with `llvm-objdump`: 14 places load 830H into ECX, and each runs MFENCE, LFENCE, WRMSR; they are the kernel's only MFENCEs, among its 65 WRMSRs. They are in `smp`'s wake (3), `drill_and_report` (3) and `park`; the shootdown (vector F0H); `stop_others` (the NMI); and `timer`'s self-interrupt, balancing interrupt, NMI to itself, kick and thermal vector.
+
+**The gate: `cargo xtask icr-gate`,** part of `cargo xtask check` (`developer-tools/xtask/src/icr.rs`). It reads every Rust file under `framekernel/`, test code included, with xtask's lexer, and holds:
+1. `X2APIC_ICR` is defined once, in `timer.rs`, as 830H;
+2. `X2Apic::send_ipi` holds one `asm!` block, whose templates are `"mfence"`, `"lfence"`, `"wrmsr"` and nothing more, with ECX the ICR's constant and neither `nomem` nor `readonly`;
+3. the constant is named nowhere else;
+4. no other integer literal in the kernel's crates is 830H, in any base or with any suffix;
+5. no string argument of an `asm!`, `global_asm!` or `naked_asm!` holds a number whose value is 830H, read as the assembler reads it (`0x830`, `$0x830`, `830h`, `2096`, binary or octal either way). Added after the review (its finding 1, below).
+Eight host tests (six before the review). What it cannot see: a register number made by arithmetic, in Rust or in assembly text, or read from memory.
+
+**The controls** (ADR-0013's table), at `f84feb21` in a scratch copy, 19:54 to 19:55 UTC; each plant compiled and passed Clippy, and the copy without a plant passed the gate (222 files) and xtask's six `icr` tests:
+- **C281-1,** `send_ipi`'s LFENCE removed: the gate failed at `timer.rs:191`, "it is ["mfence", "wrmsr"]".
+- **C281-2,** `park`'s INIT written by a bare `cpu::wrmsr(0x830, …)`: the gate failed at `smp.rs:1419`, "`0x830` is the ICR's MSR number (830H): only `X2Apic::send_ipi` may write the ICR".
+- **C281-3** (after the review): a `global_asm!` of its own at the end of `timer.rs`, never called, that runs `movl $0x830, %ecx` and WRMSR. At `6720adbd`, 22:08 to 22:09 UTC, in a fresh export, after the export without a plant passed the gate and its eight host tests: the gate failed at `timer.rs:378`, "the assembly `movl $0x830, %ecx` holds 830H, the ICR's MSR number". The plant compiled and passed Clippy on the frame, the kernel and xtask.
+
+**What was run before the gates,** on the development Mac (rustc 1.100.0), inside `cargo xtask exclusive` and under a time limit: `cargo fmt --check`; Clippy on `origin-frame`, the kernel and xtask, no warnings; xtask's `icr` tests, 6 of 6; the gate, passed; `origin-frame`'s host tests, 473 passed and 1 ignored.
+
+**The gates,** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), each step inside `cargo xtask exclusive` and under a time limit that stops its process group:
+- **At `36980950`** (the records' first form), in one turn of the lock from 19:58 to 20:49 UTC, the tree clean:
+  - the 29 quick gates: all passed but the cost gate, which refused CL70, whose "What the cost buys" named ADR-0008's note and no decision; xtask's host tests, 877 passed and 1 failed, the cost gate's own test of the checkout, for the same reason;
+  - `cargo xtask icr-gate`: passed, 222 files;
+  - `cargo xtask build`; the kernel's host tests, 729 passed and 1 ignored, and its doc tests, 3; `origin-frame`'s host tests, 473 passed and 1 ignored;
+  - `boot-matrix`, from 19:59 to 20:49: passed, every boot with every IPI path in it (start-ups, shootdowns, kicks, balancing, the stop's NMIs, the late processors' NMIs and machine checks). Its verdicts: 46 boots "degraded: 84 of 85 proofs passed; failed: speculation controls", the failure of every boot under QEMU's software processor, and the scenarios' own expected failures beside it. The 65-processor boot forgave scheduler fairness by name, as ADR-0013 allows on an oversubscribed machine (65 guest processors on 10 host threads).
+- **At `cea7d7df`** (CL70 names ADR-0008 C7 and §24), from 20:49 to 20:50 UTC: the 29 quick gates, all passed; `icr-gate`, passed; xtask's host tests, 878 passed and 2 ignored. No boot again: the change is in the ledger alone.
+- **At `31040f37`** (review 1's code at `6720adbd` and its records), from 22:11 to 22:13 UTC, the tree clean: `cargo xtask build`, the kernel's host tests (729 passed, 1 ignored) and its doc tests (3); the 29 quick gates, all passed; `icr-gate`, passed, 222 files; xtask's host tests, 880 passed and 2 ignored; `origin-frame`'s, 473 passed and 1 ignored. C281-3 failed the gate, as it must (above). No boot, by the coordinating session's ruling: the round changes the gate, comments and one constructor.
+- **`package-test`** was not run: no boot marker and nothing `check_kernel_log` reads changed.
+
+**Performance cost (ADR-0018 V3):** unmeasured, owed (cost ledger row CL70). Each IPI gains an MFENCE and an LFENCE, which wait for this processor's earlier stores; a path that sends no IPI runs nothing more. CI's shootdown and kick trends at the batch head will measure it; QEMU's software processor's figures do not count.
+
+**Limits.**
+- **No run can show the reordering** the fences prevent: no reordering is expected under QEMU's software processor, and none was observed; under KVM the write may be handled by the hypervisor, and what KVM does with it is not in these manuals, though both describe the hardware's APIC virtualization (SDM Vol. 3C, chapter 32; APM Vol. 2 r3.46 §15.29, AVIC, and §15.29.10, x2AVIC). No physical machine has run it.
+- **The gate reads source,** not the built kernel; the disassembly above was read once, by hand.
+- **AMD's manual names MFENCE as an example of a serializing instruction** for this; the sequence's MFENCE is taken to satisfy it, as the manual's own example.
+- **The VT-d driver's `flush`** (`iommu.rs`) orders its CLFLUSHes before later stores with `fence(SeqCst)`, a locked read-modify-write in the kernel. That holds on Intel's processors, where VT-d is, and on AMD's that have CLFLUSHOPT, as every AMD processor in scope does (the review's finding 2, below). If VT-d is ever claimed on another maker's processor, or code like it is used outside the VT-d driver, it needs an explicit MFENCE first.
+
+**Review 1.** One AI reviewer of the coordinating session's, independent of the author, read the branch at `d62aedfd` against `0b53ad25` on 2026-12-06 and found nothing blocking (`t281-review-1.md` in the coordinating session's notes, with its rulings). **No person has reviewed it.** Its findings, and the answers, at `6720adbd`:
+1. **The gate could not see 830H inside assembly text** (`movl $0x830, %ecx` then WRMSR in any `asm!` or `global_asm!`). It reads those strings now (point 5 above), with two host tests and control C281-3.
+2. **Three comments named an MFENCE that is a locked OR in the kernel:** `iommu.rs`'s `flush`, `origin-sync`'s `balance.rs` and `tlb.rs`'s fence before the answer. Corrected. For `iommu.rs` both manuals' CLFLUSH entries were read on the day, in memory (SDM 325383-093 Vol. 2A; APM Vol. 3, 24594 r3.39; the research ledger's I3 and A2, with their hashes). AMD's orders CLFLUSH with locked operations only on processors with CLFLUSHOPT, so lane A stopped and asked; the coordinating session ruled a comment only, which names that condition and the case outside the scope (the limit above).
+3. **`NmiSender::send` made an `X2Apic` by hand,** whose documented promise (`enable` has run) is more than `NmiSender::here` checks (the mode bit). The smaller fix: a private `unsafe fn in_x2apic_mode`, whose contract is the mode alone and the handle used only to send IPIs, called with a SAFETY comment.
+4. **The gate's documentation promised "nothing else of its own"** in `send_ipi`, which it did not check. It now says what it checks: no `wrmsr` outside the block.
+5. **Records:**
+   - the manuals do describe APIC virtualization, and what is unknown is KVM's own handling;
+   - "QEMU's software processor completes stores in order" is replaced by "no reordering is expected there, and none was observed";
+   - CL70's comparison is an expectation, not a measurement;
+   - the xAPIC's memory-mapped interface stays "serializing", because that is §13.12.3's own word, in its note on p. 13-42, read again on the day. The gate's documentation, ADR-0008's note and this entry now cite that note.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 281 |
+| Objective | No IPI is sent before the sender's earlier stores are globally visible, on Intel's and AMD's processors, and a gate keeps it so |
+| Source ownership | `framekernel/frame/src/timer.rs` (`X2Apic::send_ipi` and its callers), a comment in `framekernel/frame/src/smp.rs`; after the review, comments in `framekernel/frame/src/iommu.rs`, `framekernel/frame/src/tlb.rs` and `framekernel/frame/sync/src/balance.rs`; `developer-tools/xtask/src/icr.rs` and its place in `main.rs` |
+| Architecture contract | ADR-0008's note of 2026-12-06 and C7; `t281-contract.md` with additions A to C; TASKS item 224 (`shootdown.rs` unchanged) |
+| Relevant specifications | Intel SDM 325384-093 Vol. 3A §13.12.3; AMD APM Vol. 2 r3.46 §7.6.4, §16.11.2; after the review, SDM 325383-093 Vol. 2A's and APM Vol. 3 24594 r3.39's CLFLUSH entries |
+| Security invariants | Every IPI's request, word or page is visible to its destination before the IPI; one writer of the ICR |
+| Performance constraints | Nothing added on a path that sends no IPI; CL70 to measure the rest |
+| Required tests | The gate and its host tests; controls C281-1 to C281-3; the quick gates, the compile turn and `boot-matrix` |
+| Acceptance | `send_ipi` is the ICR's only writer and fences before it; the gate passes and each control fails it; the gates and boots pass |
 
 ### 272. VERW against the Transient Scheduler Attacks on AMD's processors (ADR-0017 Amendment 3; decision item 482; CLAUDE.md §24, §58, §72)
 
