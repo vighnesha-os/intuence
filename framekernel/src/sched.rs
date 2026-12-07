@@ -22,8 +22,9 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::bootproof::{Proof, Tally};
 use crate::runqueue::{
-    Class, PREEMPTION_ROUNDS, QueueError, ReadBack, RunQueue, TickWatch, WINDOW_PAUSE_SECONDS,
-    WINDOW_RUNS_SECONDS, WindowVerdict, judge_window, per_mille, share_near_weight, window_again,
+    Account, Class, Leave, Owed, PREEMPTION_ROUNDS, QueueError, ReadBack, RunQueue, TickWatch,
+    Times, WINDOW_PAUSE_SECONDS, WINDOW_RUNS_SECONDS, WindowVerdict, judge_window, per_mille,
+    share_near_weight, window_again,
 };
 
 use crate::console::Console;
@@ -352,7 +353,10 @@ fn raise_pin(record: &Record<threads::State>) {
 /// that lock and a victim's itself, in index order, and drops both before the step.
 pub(crate) fn on_tick(interrupted: u64, switch: &Switch) -> u64 {
     pull::periodic(switch);
-    with_queue(interrupted, switch, |q, here| {
+    with_queue(interrupted, switch, Leave::Involuntary, |q, here| {
+        // The capacity the stretches charged from this tick are scaled by (ADR-0020 S14): read
+        // here once a tick, so that a switch makes no call out of the queue for it.
+        q.note_capacity(crate::capacity::current(cpu::this_cpu(here).index().get()));
         // The preemption proof's watch (TASKS item 66): the TSC only while it is armed. The read
         // back takes the trap entry's witness by value, which is zero-sized, so the closure is as
         // the function item it replaces (review finding R93-9).
@@ -428,7 +432,7 @@ fn running(q: &RunQueue<Placed>, slot: usize) -> Running {
 /// framework's trap entry names the incoming context's own stack from its home in the processor's
 /// table of contexts, whatever this scheduler answered (TASKS item 77).
 #[inline]
-fn follow_thread(me: ThisCpu<'_>, new: Running, restore: bool, switch: &Switch) {
+fn follow_thread(me: ThisCpu<'_>, new: Running, restore: bool, owed: Owed, switch: &Switch) {
     let record = match new {
         Running::Flow => {
             if restore
@@ -448,10 +452,13 @@ fn follow_thread(me: ThisCpu<'_>, new: Running, restore: bool, switch: &Switch) 
             return crate::vm::activate_kernel_space(switch);
         }
     };
-    let state = record.state().lock();
+    let mut state = record.state().lock();
     if restore && let Some(area) = state.fpu.as_ref() {
         area.restore();
     }
+    // What it owed when it switched in (ADR-0020 S14): its waits and moves, settled under the
+    // lock its FPU area is restored under; nothing when it did not switch in.
+    state.account.settle(owed);
     if state.stack.is_none() {
         UNREADY_SWITCHES.fetch_add(1, Ordering::Relaxed);
     }
@@ -891,17 +898,30 @@ fn reap_zombies(pinned: Pinned<'_>) -> usize {
 }
 
 /// The running thread's queue request, made with interrupts disabled (the gate cleared IF).
+/// `leave` is how a switch it makes takes the processor from the running context (ADR-0020 S14).
+///
+/// CPU accounting (ADR-0020 S14; TASKS item 103): the event's one reading of this processor's TSC
+/// is the queue's clock ([`RunQueue::begin`]), so every time the queue keeps is a difference of
+/// this processor's own readings (N10). After a switch, the context switched out is charged the
+/// stretch the queue closed, under the queue's lock and the record lock its FPU save takes all
+/// the same, and its process sums the charge; the one switched in settles what it owed in
+/// [`follow_thread`]. An exiting thread is charged inside its exit's step ([`on_exit`]), where its
+/// record is still its own, under this processor's threads table lock as well.
 fn with_queue(
     interrupted: u64,
     switch: &Switch,
+    leave: Leave,
     f: impl FnOnce(&mut RunQueue<Placed>, origin_frame::trap::Here<'_>) -> Option<u64>,
 ) -> u64 {
     let me = cpu::this_cpu(switch.here());
     match (ACTIVE.this(me), QUEUES.this(me)) {
         (Some(active), Some(queue)) if active.load(Ordering::Acquire) => {
             let mut q = queue.lock();
+            q.begin(rdtsc());
             let old = q.current();
             let next = f(&mut q, switch.here()).unwrap_or(interrupted);
+            // What the event made ready waits from its clock.
+            q.finish();
             // The preemption proof's rounds clause stamps its 15th switch after the step that
             // made it (TASKS item 66, the addendum review's T66-R15).
             if q.watching() {
@@ -925,14 +945,25 @@ fn with_queue(
                         }
                     }
                     Running::Thread(record) => {
-                        if let Some(area) = record.state().lock().fpu.as_mut() {
+                        let mut state = record.state().lock();
+                        if let Some(area) = state.fpu.as_mut() {
                             area.save();
                         }
+                        let charge = state.account.charge(q.last_stretch(), q.capacity(), leave);
+                        if let Some(user) = state.user.as_ref() {
+                            user.process.charge_cpu(charge);
+                        }
                     }
+                    // Charged in its exit's step, before its record could go back.
                     Running::Exited => {}
                 }
             }
-            follow_thread(me, running(&q, new), switched, switch);
+            let owed = if switched {
+                q.take_owed(new)
+            } else {
+                Owed::default()
+            };
+            follow_thread(me, running(&q, new), switched, owed, switch);
             next
         }
         _ => interrupted,
@@ -941,12 +972,16 @@ fn with_queue(
 
 /// `YIELD_VECTOR`: the running context gives up the processor.
 pub(crate) fn on_yield(interrupted: u64, switch: &Switch) -> u64 {
-    with_queue(interrupted, switch, |q, _| Some(q.yield_now(interrupted)))
+    with_queue(interrupted, switch, Leave::Voluntary, |q, _| {
+        Some(q.yield_now(interrupted))
+    })
 }
 
 /// `SLEEP_VECTOR`: the running thread sleeps for `ticks` timer ticks.
 pub(crate) fn on_sleep(interrupted: u64, ticks: u64, switch: &Switch) -> u64 {
-    let next = with_queue(interrupted, switch, |q, _| q.sleep(interrupted, ticks).ok());
+    let next = with_queue(interrupted, switch, Leave::Voluntary, |q, _| {
+        q.sleep(interrupted, ticks).ok()
+    });
     // The kernel stacks proof holds one thread here, in its switch-out window (TASKS item 70).
     crate::stacks::hold_in_window(interrupted, next);
     next
@@ -956,18 +991,20 @@ pub(crate) fn on_sleep(interrupted: u64, ticks: u64, switch: &Switch) -> u64 {
 /// already pending).
 /// RDI holds the most ticks to wait (0: no limit).
 pub(crate) fn on_block(interrupted: u64, ticks: u64, switch: &Switch) -> u64 {
-    with_queue(interrupted, switch, |q, _| {
+    with_queue(interrupted, switch, Leave::Voluntary, |q, _| {
         q.block_for(interrupted, (ticks != 0).then_some(ticks)).ok()
     })
 }
 
 /// A device interrupt whose driver may have woken a waiter, or `RESCHEDULE_VECTOR` (another
-/// processor made a thread here ready). The interrupted context is charged nothing: this
+/// processor made a thread here ready). The interrupted context is charged no pass: this
 /// switches only if a thread that was woken should run now
-/// ([`RunQueue::preempt_for_wake`]), and otherwise resumes what the interrupt interrupted.
+/// ([`RunQueue::preempt_for_wake`]), and otherwise resumes what the interrupt interrupted. A
+/// switch it makes charges the interrupted context its stretch, as an involuntary one (ADR-0020
+/// S14).
 pub(crate) fn on_reschedule(interrupted: u64, switch: &Switch) -> u64 {
     // `preempt_for_wake`, and what balancing does at this upcall (TASKS item 98).
-    with_queue(interrupted, switch, |q, here| {
+    with_queue(interrupted, switch, Leave::Involuntary, |q, here| {
         Some(pull::rescheduled(q, interrupted, here))
     })
 }
@@ -1024,13 +1061,13 @@ mod waking {
     /// The run queues, lent for the life of the section [`within`] opens. Its field is private to
     /// this module, so only `within` makes one, and its `locked` always runs with interrupts off.
     pub(super) struct KernelQueues<'a> {
-        _section: Here<'a>,
+        section: Here<'a>,
     }
 
     /// Runs `f` in one interrupts-off section, with the run queues as `origin_sync::threads::wake`
     /// takes them and the section's witness.
     pub(super) fn within<T>(f: impl for<'a> FnOnce(&KernelQueues<'a>, Here<'a>) -> T) -> T {
-        without_interrupts_here(|here| f(&KernelQueues { _section: here }, here))
+        without_interrupts_here(|here| f(&KernelQueues { section: here }, here))
     }
 
     impl Queues for KernelQueues<'_> {
@@ -1043,7 +1080,14 @@ mod waking {
         fn locked<R>(&self, cpu: u32, f: impl FnOnce(&mut RunQueue<Placed>) -> R) -> Option<R> {
             let queue = QUEUES.get(usize::try_from(cpu).ok()?)?;
             // Interrupts are off: only `within`'s section makes `self`.
-            Some(f(&mut queue.lock()))
+            let mut queue = queue.lock();
+            let answer = f(&mut queue);
+            // A thread this look made ready waits from now if its queue is this processor's own
+            // (ADR-0020 S14; the coordinating session's ruling on TASKS item 103, Q2 (d1)).
+            if queue.has_unstamped() {
+                stamp_if_mine(&mut queue, cpu, self.section);
+            }
+            Some(answer)
         }
 
         #[inline(always)]
@@ -1083,6 +1127,17 @@ mod waking {
 
         fn count(&self) -> u32 {
             u32::try_from(QUEUES.indexes()).unwrap_or(u32::MAX)
+        }
+    }
+
+    /// The stamp of [`KernelQueues::locked`]: one reading of this processor's TSC, only when
+    /// `queue` is processor `cpu`'s and `cpu` is this one. Another processor's thread waits for its
+    /// owner's next scheduling event, which the wake-up's reschedule interrupt brings: no TSC
+    /// reading crosses processors (N10). Out of line, so the location loop keeps its size.
+    #[inline(never)]
+    fn stamp_if_mine(queue: &mut RunQueue<Placed>, cpu: u32, here: Here<'_>) {
+        if u32::try_from(crate::cpu::this_cpu(here).index().get()) == Ok(cpu) {
+            queue.stamp_here(crate::cpu::rdtsc());
         }
     }
 }
@@ -1684,6 +1739,48 @@ pub(crate) fn weight_on(thread: ThreadRef, cpu: CpuIndex) -> Option<u32> {
     })
 }
 
+/// The accounts of the threads `threads` names, all of them on processor `cpu`'s run queue, and
+/// that processor's times, read in one hold of that queue's lock (ADR-0020 S14; TASKS item 103):
+/// each its record's account and what it owes from its slot. Every switch on `cpu` is made under
+/// that lock, so the accounts and the times are of one moment: a stretch a switch closed is in the
+/// processor's busy time and in its thread's run, or in neither. `None` if the queue does not
+/// hold every one of them, or before `cpu`'s first scheduling event. For the CPU accounting
+/// proof; read only, no scheduler path calls it. The record lock is taken under the queue's, the
+/// order a switch takes them in.
+pub(crate) fn accounts_on<const N: usize>(
+    cpu: CpuIndex,
+    threads: [ThreadRef; N],
+) -> Option<([Account; N], Times)> {
+    let queue = QUEUES.get(cpu.get())?;
+    without_interrupts(|| {
+        let queue = queue.lock();
+        let times = queue.times()?;
+        let mut accounts = [Account::ZERO; N];
+        for (thread, account) in threads.iter().zip(accounts.iter_mut()) {
+            let record = threads::record(thread.record)?;
+            let at = record.location()?;
+            let slot = usize::from(at.slot());
+            let here = record.generation() == thread.generation
+                && usize::try_from(at.cpu()).ok() == Some(cpu.get())
+                && queue.record(slot).map(Placed::number) == Some(thread.record);
+            if !here {
+                return None;
+            }
+            *account = record.state().lock().account;
+            account.settle(queue.owed(slot));
+        }
+        Some((accounts, times))
+    })
+}
+
+/// Processor `cpu`'s times (ADR-0020 S14), read under its queue's lock: every figure its own TSC's,
+/// never compared with the reader's. `None` before its first scheduling event. For the CPU
+/// accounting proof.
+pub(crate) fn times_on(cpu: CpuIndex) -> Option<Times> {
+    let queue = QUEUES.get(cpu.get())?;
+    without_interrupts(|| queue.lock().times())
+}
+
 /// Whether the thread `thread` names is blocked on processor `cpu`: alive at its generation, its
 /// location naming `cpu`, and that slot blocked, read under the queue's lock in one interrupts-off
 /// section. For the affinity proof (TASKS item 100), which asks an affinity change of a blocked
@@ -1990,13 +2087,21 @@ fn moved_or_why(
 /// [`reap`] empties and gives back later on this processor.
 pub(crate) fn on_exit(interrupted: u64, switch: &Switch) -> u64 {
     let me = cpu::this_cpu(switch.here());
-    let next = with_queue(interrupted, switch, |q, _| {
+    let next = with_queue(interrupted, switch, Leave::Voluntary, |q, _| {
         let placed = q.record(q.current());
         let next = q.exit(interrupted).ok()?;
         if let (Some(table), Some(placed)) = (threads::table_here(me), placed) {
             let (number, record) = (placed.number(), placed.record());
             let mut t = table.lock();
             let mut state = record.state().lock();
+            // Its last stretch, which the exit's switch closed, charged while its record is still
+            // its own (ADR-0020 S14): after this step its slot names no record.
+            let charge = state
+                .account
+                .charge(q.last_stretch(), q.capacity(), Leave::Voluntary);
+            if let Some(user) = state.user.as_ref() {
+                user.process.charge_cpu(charge);
+            }
             // In the critical section that freed its slot: from here no wake-up finds it
             // (`origin_sync::threads`, "The location").
             record.clear_location();
@@ -2375,6 +2480,8 @@ fn spawn_with_parts(
             state.fpu = Some(fpu_area);
             state.user = user;
             state.ending = None;
+            // A record given back at an exit with no zombie kept its last thread's account.
+            state.account = Account::ZERO;
             drop(state);
             // After the push, under the same lock (`origin_sync::threads`, "The location").
             if let Ok(slot) = u16::try_from(slot) {
@@ -3757,6 +3864,19 @@ pub(crate) fn prove(
         Proof::Classes,
         crate::classes_proof::prove(com1, online, tsc_hz),
     );
+    // CPU accounting (ADR-0020 S14; TASKS item 103), after every proof that moves threads, so that
+    // its processor holds only its own threads. Not measured where a host took more of its
+    // threads' time than their own measure can be judged beside, in each of its windows (the
+    // review's R-F1; TASKS item 278): neither a pass nor a failure.
+    match crate::accounting_proof::prove(com1, online, tsc_hz) {
+        crate::accounting_proof::Outcome::NotMeasured => {
+            proofs.record_unmeasured(Proof::CpuAccounting);
+        }
+        outcome => proofs.record(
+            Proof::CpuAccounting,
+            outcome == crate::accounting_proof::Outcome::Passed,
+        ),
+    }
     // The display lent to programs in ring 3 (ADR-0021; TASKS item 239), after every proof above:
     // what the screen shows is gone when it is lent. Its processes are the kernel's own and its
     // mappings at fixed addresses, so it needs no generator.

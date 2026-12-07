@@ -1103,8 +1103,8 @@ mod tests {
     /// The pin count takes the room after the generation (TASKS item 93, ruling Q9): the record's
     /// first words, the generation, the pin count and the location, fit the 16 bytes the
     /// generation and the location took alone. So the record keeps its size: one 64-byte line for a
-    /// small state here, and 128 bytes in the kernel, which the kernel asserts at compile time
-    /// (`framekernel::threads`).
+    /// small state here, and in the kernel the two lines it had then (TASKS item 103's account
+    /// grew it to three since), which the kernel asserts at compile time (`framekernel::threads`).
     #[test]
     fn the_pin_count_does_not_grow_a_record() {
         use core::mem::size_of;
@@ -1115,8 +1115,9 @@ mod tests {
         assert_eq!(size_of::<Record<u32>>(), 64);
         assert_eq!(core::mem::align_of::<Record<u32>>(), 64);
         // The movable flag (TASKS item 96) is one byte after them: the same line here, and the
-        // kernel's assertion of 128 bytes holds it to its two lines. So are the balancing flag
-        // (TASKS item 98) and the hard affinity's four bytes (TASKS item 100).
+        // kernel's assertion of 128 bytes held it to its two lines. So were the balancing flag
+        // (TASKS item 98) and the hard affinity's four bytes (TASKS item 100). The kernel's
+        // record is 192 bytes since TASKS item 103, for the account alone.
         assert_eq!(size_of::<prim::AtomicBool>(), 1);
         assert_eq!(size_of::<prim::AtomicU32>(), 4);
     }

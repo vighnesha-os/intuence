@@ -45,8 +45,9 @@
 //! same critical section.
 //!
 //! An interrupt or IPI that may have woken a thread goes through
-//! [`RunQueue::preempt_for_wake`]: it charges nothing, and switches only if a thread woken
-//! since the last choice should run now.
+//! [`RunQueue::preempt_for_wake`]: it charges no pass, and switches only if a thread woken
+//! since the last choice should run now. A switch it makes is accounted as any other is (ADR-0020
+//! S14): the context it takes the processor from is charged its stretch.
 //!
 //! A thread moves between two processors' queues (ADR-0020 S6; TASKS item 96) by
 //! [`RunQueue::depart`] from its source and [`RunQueue::arrive`] at its destination, under both
@@ -69,6 +70,22 @@
 //!   reader on another;
 //! - whether this queue's processor has been asked, in its present tick, to publish a waiting
 //!   thread's frame ([`RunQueue::take_ask`]; ADR-0020 Amendment 1): at most one ask a tick.
+//!
+//! CPU accounting (ADR-0020 S14; TASKS item 103). The queue keeps a **clock**: its own
+//! processor's TSC, given at the start of each of its scheduling events ([`RunQueue::begin`]) and
+//! never lowered. Every time here is a difference of two of the clock's readings, so **two
+//! processors' TSC readings are never subtracted** (N10). At each switch the stretch since the
+//! running context switched in goes to the processor's busy or idle time and is kept for its
+//! thread's record ([`RunQueue::last_stretch`]); the kernel charges it to the record
+//! ([`Account::charge`]). A ready thread's wait starts at the clock when it becomes ready, or
+//! when a switch leaves it ready, and closes when it switches in. A thread made ready outside this
+//! processor's scheduling events (a wake-up, a spawn, an arrival) is left unstamped, and this
+//! processor stamps it at its next event. A wake-up made by this processor itself is stamped at
+//! once ([`RunQueue::stamp_here`]); a spawn or a move it makes onto its own queue is not, and waits
+//! for that next event as one made elsewhere does, so up to a tick of that wait is not counted. A
+//! move closes the source's part at
+//! the source's clock and carries it ([`Departed`]), and the destination opens its own part: the
+//! parts a thread owes its record wait in its slot until it switches in ([`RunQueue::take_owed`]).
 
 /// Contexts one queue holds, its boot context included.
 pub const CAPACITY: usize = 16;
@@ -581,6 +598,206 @@ enum State {
     Blocked(Option<u64>),
 }
 
+/// The capacity of a processor that runs at its full performance (ADR-0020 S9, S14): a scaled
+/// time is its run time times the capacity over this.
+pub const FULL_CAPACITY: u16 = 1024;
+
+/// How a switch took the processor from the context that ran (ADR-0020 S14).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Leave {
+    /// It gave the processor up: a yield, a sleep, a block or its exit.
+    Voluntary,
+    /// It was preempted: at a tick, or for a thread a wake-up made ready.
+    Involuntary,
+}
+
+/// What a thread has been charged (ADR-0020 S14; TASKS item 103): kept in its record by the
+/// kernel, charged at each of its switch-outs ([`Account::charge`]) and at each switch-in
+/// ([`Account::settle`]). Times are in TSC ticks, each part measured by the one processor it was
+/// spent on, so a sum may hold parts of several processors' clocks but no difference of two.
+///
+/// Every addition saturates: a counter at its largest stays there rather than wrap (one thread's
+/// `u64` TSC ticks last centuries at any clock rate the kernel meets), and a reader then sees the
+/// largest value, never a small one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Account {
+    /// Time it ran.
+    pub run: u64,
+    /// Time it ran, each stretch scaled by its processor's capacity over [`FULL_CAPACITY`], the
+    /// capacity that processor noted last before the stretch closed: work on a hybrid part.
+    pub scaled: u64,
+    /// Time it was ready and not running.
+    pub waited: u64,
+    /// Switches away from it by its own act ([`Leave::Voluntary`]).
+    pub voluntary: u64,
+    /// Switches away from it it did not ask for ([`Leave::Involuntary`]).
+    pub involuntary: u64,
+    /// Moves between processors' queues.
+    pub moves: u64,
+}
+
+/// What one switch-out added to a thread's account: the part its process adds to its sums
+/// (ADR-0020 S14; [`CpuSums`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Charge {
+    pub run: u64,
+    pub scaled: u64,
+}
+
+/// A process's sums of what its threads were charged (ADR-0020 S14; TASKS item 103): each
+/// [`Charge`] a switch-out of one of its threads returned, its exit's included. The kernel adds
+/// them on the switch's path (`Process::charge_cpu`), under the switching processor's queue lock
+/// and the thread's record lock, and at an exit under that processor's threads table lock as well;
+/// the host tests add through this same code. Nothing reads them yet: their reader is ADR-0011's
+/// accounting interface, under S14's rights.
+///
+/// **Relaxed:** each sum is a counter read alone, and nothing else is published through it, so no
+/// reader needs to see anything written before an addition. **Saturating:** a sum at its largest
+/// stays there rather than wrap. Summed over a machine's processors it is not centuries away: at
+/// 768 processors of 2.25 GHz, all running one process's threads, it reaches `u64`'s largest after
+/// about 124 days. Each addition is a compare-and-swap loop on a word that every processor running
+/// the process's threads writes, retried only while another adds at the same moment: two loops a
+/// switch-out, under the queue's lock, an unmeasured cost the cost ledger's row CL55 names (B25's
+/// loop times one compare-and-swap that nothing contends).
+#[derive(Debug, Default)]
+pub struct CpuSums {
+    run: core::sync::atomic::AtomicU64,
+    scaled: core::sync::atomic::AtomicU64,
+}
+
+impl CpuSums {
+    /// Nothing summed.
+    pub const fn new() -> Self {
+        Self {
+            run: core::sync::atomic::AtomicU64::new(0),
+            scaled: core::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    /// Adds what one switch-out charged a thread of the process.
+    pub fn add(&self, charge: Charge) {
+        use core::sync::atomic::Ordering::Relaxed;
+        for (sum, add) in [(&self.run, charge.run), (&self.scaled, charge.scaled)] {
+            let _ = sum.try_update(Relaxed, Relaxed, |was| Some(was.saturating_add(add)));
+        }
+    }
+
+    /// The sums, as they stand: read by the host tests only, until the accounting interface.
+    pub fn read(&self) -> Charge {
+        use core::sync::atomic::Ordering::Relaxed;
+        Charge {
+            run: self.run.load(Relaxed),
+            scaled: self.scaled.load(Relaxed),
+        }
+    }
+}
+
+/// A thread's waits and moves not yet in its account (ADR-0020 S14): parts closed while it was in
+/// queues, waiting in its slot, and carried by a move ([`Departed`]), until it switches in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Owed {
+    pub waited: u64,
+    pub moves: u64,
+}
+
+impl Account {
+    /// Nothing charged: a record's account before its thread's first switch.
+    pub const ZERO: Self = Self {
+        run: 0,
+        scaled: 0,
+        waited: 0,
+        voluntary: 0,
+        involuntary: 0,
+        moves: 0,
+    };
+
+    /// Charges a stretch of `ran` TSC ticks at a switch away from the thread made as `leave` says,
+    /// scaled by `capacity`: the capacity its processor noted last before the stretch closed, so a
+    /// stretch across a change of capacity is scaled wholly by the newer one. Returns what it
+    /// added, for the process's sums ([`CpuSums`]).
+    #[inline]
+    pub fn charge(&mut self, ran: u64, capacity: u16, leave: Leave) -> Charge {
+        let charge = Charge {
+            run: ran,
+            scaled: scaled_time(ran, capacity),
+        };
+        self.run = self.run.saturating_add(charge.run);
+        self.scaled = self.scaled.saturating_add(charge.scaled);
+        match leave {
+            Leave::Voluntary => self.voluntary = self.voluntary.saturating_add(1),
+            Leave::Involuntary => self.involuntary = self.involuntary.saturating_add(1),
+        }
+        charge
+    }
+
+    /// Adds what the thread owed when it switched in ([`RunQueue::take_owed`]).
+    #[inline]
+    pub fn settle(&mut self, owed: Owed) {
+        self.waited = self.waited.saturating_add(owed.waited);
+        self.moves = self.moves.saturating_add(owed.moves);
+    }
+}
+
+/// `ran` TSC ticks scaled by `capacity` over [`FULL_CAPACITY`], in 128 bits so that nothing is
+/// lost; a result past `u64` (a capacity above full on a stretch of centuries) saturates.
+pub fn scaled_time(ran: u64, capacity: u16) -> u64 {
+    let scaled = u128::from(ran) * u128::from(capacity) / u128::from(FULL_CAPACITY);
+    u64::try_from(scaled).unwrap_or(u64::MAX)
+}
+
+/// A processor's times, read from its queue (ADR-0020 S14): every one of them in its own TSC.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Times {
+    /// The clock at the queue's first scheduling event: where its times start.
+    pub start: u64,
+    /// The clock: its TSC at its last scheduling event or stamp.
+    pub clock: u64,
+    /// The clock when the running context switched in.
+    pub ran_since: u64,
+    /// Time a context that counts ran: a thread, or slot 0 as the boot flow.
+    pub busy: u64,
+    /// Time its idle flow ran.
+    pub idle: u64,
+}
+
+impl Times {
+    /// Whether every stretch since the start was charged once: busy and idle time and the running
+    /// context's open stretch come to the clock less the start. Checked: an overflow is a `false`.
+    pub fn whole(&self) -> bool {
+        let open = self.clock.checked_sub(self.ran_since);
+        let charged = open
+            .and_then(|open| open.checked_add(self.busy))
+            .and_then(|sum| sum.checked_add(self.idle));
+        charged.is_some() && charged == self.clock.checked_sub(self.start)
+    }
+}
+
+/// A run queue's accounting state ([`RunQueue::acct`]; ADR-0020 S14, TASKS item 103), all of it
+/// in this queue's processor's own TSC.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Accounting {
+    /// The clock ([`RunQueue::begin`]): never lowered.
+    clock: u64,
+    /// The clock at the first [`RunQueue::begin`]; `None` before it.
+    start: Option<u64>,
+    /// The clock when the running context switched in.
+    ran_since: u64,
+    /// The stretch the last switch closed, for the record of the context it switched out.
+    last_stretch: u64,
+    /// This processor's capacity as its last tick read it ([`RunQueue::note_capacity`]): a
+    /// switch scales by it without a call out of the queue.
+    capacity: u16,
+    busy: u64,
+    idle: u64,
+    /// Each slot's ready-wait start: meaningful for a ready slot that is not running and whose bit
+    /// in `unstamped` is clear.
+    ready_since: [u64; CAPACITY],
+    /// The ready slots not yet stamped: made ready outside this processor's scheduling events.
+    unstamped: u16,
+    /// What each slot's thread owes its record.
+    owed: [Owed; CAPACITY],
+}
+
 /// One CPU's run queue. `R` is what each slot holds of its thread's record (ADR-0020 S1, TASKS
 /// item 92): its number, in the tests and the Loom models; in the kernel, the number and the
 /// record itself, resolved once when the thread is placed in the queue, so that a switch reaches
@@ -592,6 +809,9 @@ pub struct RunQueue<R = u32> {
     /// first, so that the fields a switch reads keep their order at the end, next to the lock, as
     /// before this item (the coordinating session's ruling on B1, 2026-11-25).
     bal: Balancing,
+    /// CPU accounting (ADR-0020 S14; TASKS item 103), in a struct of its own after balancing's,
+    /// for the same reason: the fields the switch already read keep their order at the end.
+    acct: Accounting,
     saved: [u64; CAPACITY],
     state: [State; CAPACITY],
     /// Bumped each time a slot gets a new thread.
@@ -727,6 +947,9 @@ pub struct Departed<R> {
     lag: u64,
     record: Option<R>,
     balanced: bool,
+    /// Its waits and moves not yet in its record, the source's part of its wait closed
+    /// ([`RunQueue::depart`]; ADR-0020 S14).
+    owed: Owed,
 }
 
 impl<R> core::fmt::Debug for Departed<R> {
@@ -755,6 +978,12 @@ impl<R: Copy> Departed<R> {
     /// Whether balancing may take it ([`RunQueue::set_balanced`]).
     pub const fn balanced(&self) -> bool {
         self.balanced
+    }
+
+    /// What it owes its record: its waits, the source's part closed at the source's clock, and
+    /// its moves before this one ([`RunQueue::arrive`] counts this one).
+    pub const fn owed(&self) -> Owed {
+        self.owed
     }
 }
 
@@ -789,6 +1018,21 @@ impl<R: Copy> RunQueue<R> {
                 asks_counted_at: None,
                 asks_in_tick: 0,
                 asks_most: 0,
+            },
+            acct: Accounting {
+                clock: 0,
+                start: None,
+                ran_since: 0,
+                last_stretch: 0,
+                capacity: FULL_CAPACITY,
+                busy: 0,
+                idle: 0,
+                ready_since: [0; CAPACITY],
+                unstamped: 0,
+                owed: [Owed {
+                    waited: 0,
+                    moves: 0,
+                }; CAPACITY],
             },
             saved: [0; CAPACITY],
             state,
@@ -826,6 +1070,151 @@ impl<R: Copy> RunQueue<R> {
     /// Whether the ticks are being watched: the tick handler then reads the TSC.
     pub const fn watching(&self) -> bool {
         self.watch.armed
+    }
+
+    /// One of this queue's processor's scheduling events begins, at its own TSC `now` (ADR-0020
+    /// S14): the clock takes it (the clock is never lowered); the first event starts the
+    /// processor's times; and every thread made ready elsewhere since the last event or stamp
+    /// waits from the clock.
+    pub fn begin(&mut self, now: u64) {
+        self.acct.clock = self.acct.clock.max(now);
+        if self.acct.start.is_none() {
+            self.acct.start = Some(self.acct.clock);
+            self.acct.ran_since = self.acct.clock;
+        }
+        self.stamp_unstamped();
+    }
+
+    /// The end of the scheduling event [`RunQueue::begin`] began: what the event made ready waits
+    /// from its clock.
+    pub fn finish(&mut self) {
+        self.stamp_unstamped();
+    }
+
+    /// A stamp by this queue's own processor outside its scheduling events, at its own TSC `now`:
+    /// the clock takes it, and every thread made ready and not yet stamped waits from it. The
+    /// kernel's wake-up makes one when the woken thread's queue is the waker's own (the
+    /// coordinating session's ruling on TASKS item 103, Q2 (d1)); never another processor, whose
+    /// TSC is not this queue's (N10).
+    pub fn stamp_here(&mut self, now: u64) {
+        self.acct.clock = self.acct.clock.max(now);
+        self.stamp_unstamped();
+    }
+
+    /// Whether a thread here waits to be stamped: what the wake-up asks before it reads the TSC.
+    pub const fn has_unstamped(&self) -> bool {
+        self.acct.unstamped != 0
+    }
+
+    /// The unstamped ready slots wait from the clock.
+    fn stamp_unstamped(&mut self) {
+        let mut left = core::mem::take(&mut self.acct.unstamped);
+        while left != 0 {
+            let slot = usize::try_from(left.trailing_zeros()).unwrap_or(CAPACITY);
+            left &= left - 1;
+            if let Some(since) = self.acct.ready_since.get_mut(slot) {
+                *since = self.acct.clock;
+            }
+        }
+    }
+
+    /// `slot` became ready at a scheduling event of this queue's processor: it waits from the
+    /// clock.
+    fn ready_at_clock(&mut self, slot: usize) {
+        if let Some(since) = self.acct.ready_since.get_mut(slot) {
+            *since = self.acct.clock;
+        }
+        self.acct.unstamped &= !bit(slot);
+    }
+
+    /// The part of `slot`'s wait since its stamp, closed at the clock, and the slot unstamped: 0
+    /// for a slot made ready and not yet stamped.
+    fn close_wait(&mut self, slot: usize) -> u64 {
+        let stamped = self.acct.unstamped & bit(slot) == 0;
+        self.acct.unstamped &= !bit(slot);
+        let since = self.acct.ready_since.get(slot).copied();
+        match since {
+            // Two readings of this processor's clock, which is never lowered: never below 0, and
+            // saturating all the same, so that nothing here can wrap.
+            Some(since) if stamped => self.acct.clock.saturating_sub(since),
+            _ => 0,
+        }
+    }
+
+    /// The switch from the running context to `next`, at the clock (ADR-0020 S14): the stretch
+    /// since the running one switched in goes to this processor's busy or idle time and is kept
+    /// for its record ([`RunQueue::last_stretch`]); if it stays ready, its wait starts; `next`'s
+    /// wait closes into what it owes. Slot 0, the boot or idle flow, has no record and owes
+    /// nothing.
+    fn account_switch(&mut self, next: usize) {
+        let clock = self.acct.clock;
+        let current = self.current;
+        // Two readings of this processor's clock, which is never lowered, saturating all the same.
+        let ran = clock.saturating_sub(self.acct.ran_since);
+        self.acct.last_stretch = ran;
+        if self.idle && current == 0 {
+            self.acct.idle = self.acct.idle.saturating_add(ran);
+        } else {
+            self.acct.busy = self.acct.busy.saturating_add(ran);
+        }
+        if self.state.get(current) == Some(&State::Ready) {
+            self.ready_at_clock(current);
+        }
+        if next != 0 {
+            let waited = self.close_wait(next);
+            if let Some(owed) = self.acct.owed.get_mut(next) {
+                owed.waited = owed.waited.saturating_add(waited);
+            }
+        }
+        self.acct.ran_since = clock;
+    }
+
+    /// The stretch the last switch closed: what the context it switched out ran since it
+    /// switched in, in this processor's TSC ticks.
+    pub const fn last_stretch(&self) -> u64 {
+        self.acct.last_stretch
+    }
+
+    /// What the thread in `slot` owes its record, taken: the switch-in that settles it
+    /// ([`Account::settle`]) leaves the slot owing nothing.
+    pub fn take_owed(&mut self, slot: usize) -> Owed {
+        self.acct
+            .owed
+            .get_mut(slot)
+            .map(core::mem::take)
+            .unwrap_or_default()
+    }
+
+    /// What the thread in `slot` owes its record now, read only.
+    pub fn owed(&self, slot: usize) -> Owed {
+        self.acct.owed.get(slot).copied().unwrap_or_default()
+    }
+
+    /// This queue's clock: its processor's TSC at its last scheduling event or stamp.
+    pub const fn clock(&self) -> u64 {
+        self.acct.clock
+    }
+
+    /// Notes this processor's capacity, which its tick reads (ADR-0020 S9): a change reaches the
+    /// scaled time of the stretches charged after it, at most one tick late.
+    pub fn note_capacity(&mut self, capacity: u16) {
+        self.acct.capacity = capacity;
+    }
+
+    /// This processor's capacity as its last tick noted it ([`FULL_CAPACITY`] before the first).
+    pub const fn capacity(&self) -> u16 {
+        self.acct.capacity
+    }
+
+    /// This processor's times, from its first scheduling event; `None` before it.
+    pub fn times(&self) -> Option<Times> {
+        Some(Times {
+            start: self.acct.start?,
+            clock: self.acct.clock,
+            ran_since: self.acct.ran_since,
+            busy: self.acct.busy,
+            idle: self.acct.idle,
+        })
     }
 
     /// Notes a tick taken at TSC `now`, if the ticks are being watched; at the first, also its
@@ -907,6 +1296,12 @@ impl<R: Copy> RunQueue<R> {
         }
         if let Some(r) = self.record.get_mut(slot) {
             *r = record;
+        }
+        // It is ready from now, which only this queue's processor can stamp (ADR-0020 S14), and it
+        // owes its record nothing yet.
+        self.acct.unstamped |= bit(slot);
+        if let Some(owed) = self.acct.owed.get_mut(slot) {
+            *owed = Owed::default();
         }
         // The slot's new thread is as its spawner or its mover says, not as the last one was.
         self.bal.balanced &= !bit(slot);
@@ -1112,6 +1507,7 @@ impl<R: Copy> RunQueue<R> {
                     *s = State::Ready;
                 }
                 self.admit(i, floor);
+                self.ready_at_clock(i);
             }
         }
         let ready = |i: usize| self.state.get(i) == Some(&State::Ready);
@@ -1123,6 +1519,7 @@ impl<R: Copy> RunQueue<R> {
         self.woken = [false; CAPACITY];
         if next != self.current {
             self.switches += 1;
+            self.account_switch(next);
         }
         self.current = next;
         self.saved.get(next).copied().unwrap_or(interrupted)
@@ -1144,7 +1541,8 @@ impl<R: Copy> RunQueue<R> {
     }
 
     /// An interrupt or IPI that may have woken a thread arrived while the context whose
-    /// frame is at `interrupted` ran. That context is charged nothing. If a thread woken
+    /// frame is at `interrupted` ran. That context is charged no pass (its CPU time is charged at a
+    /// switch away from it, as at any other: ADR-0020 S14). If a thread woken
     /// since the last choice should run now, it runs: of the woken threads its class lets in,
     /// the one with the lowest pass. On the idle flow every woken thread is let in. Over a
     /// running thread (ADR-0020 S12): a Background one never, it waits for the tick; a Normal one
@@ -1153,8 +1551,8 @@ impl<R: Copy> RunQueue<R> {
     /// over a running Interactive thread. A ready context that was not woken is not considered:
     /// it waits for the next tick. Otherwise `interrupted` is returned and nothing here changes.
     pub fn preempt_for_wake(&mut self, interrupted: u64) -> u64 {
-        // The running context ran, and a switch away from it here charges it nothing
-        // ([`RunQueue::judge`]).
+        // The running context ran, and a switch away from it here charges it no pass
+        // ([`RunQueue::judge`]); its stretch is charged as at any switch (ADR-0020 S14).
         self.bal.ran |= bit(self.current);
         let woken = core::mem::replace(&mut self.woken, [false; CAPACITY]);
         let pass = |slot: usize| self.pass.get(slot).copied().unwrap_or(u64::MAX);
@@ -1180,6 +1578,7 @@ impl<R: Copy> RunQueue<R> {
             *slot = interrupted;
         }
         self.switches += 1;
+        self.account_switch(next);
         self.current = next;
         self.saved.get(next).copied().unwrap_or(interrupted)
     }
@@ -1253,6 +1652,8 @@ impl<R: Copy> RunQueue<R> {
                     *s = State::Ready;
                 }
                 self.admit(slot, floor);
+                // Ready from now: stamped by this queue's processor (ADR-0020 S14).
+                self.acct.unstamped |= bit(slot);
                 if let Some(w) = self.woken.get_mut(slot) {
                     *w = true;
                 }
@@ -1280,6 +1681,7 @@ impl<R: Copy> RunQueue<R> {
         if let Some(r) = self.record.get_mut(self.current) {
             *r = None;
         }
+        self.acct.unstamped &= !bit(self.current);
         self.bal.balanced &= !bit(self.current);
         if let Some(a) = self.bal.arrived.get_mut(self.current) {
             *a = NEVER_ARRIVED;
@@ -1356,6 +1758,10 @@ impl<R: Copy> RunQueue<R> {
         let floor = self.floor();
         // If it was the last ready context that counts, the floor keeps the value it has now.
         self.kept_floor = self.kept_floor.max(floor);
+        // The source's part of its wait closes at the source's clock (ADR-0020 S14, N10): its
+        // destination opens its own.
+        let carried = self.take_owed(slot);
+        let waited = self.close_wait(slot);
         let departed = Departed {
             frame,
             weight: self.weight(slot),
@@ -1363,6 +1769,10 @@ impl<R: Copy> RunQueue<R> {
             lag: self.pass.get(slot).copied()?.saturating_sub(floor),
             record: self.record(slot),
             balanced: self.is_balanced(slot),
+            owed: Owed {
+                waited: carried.waited.saturating_add(waited),
+                moves: carried.moves,
+            },
         };
         self.bal.balanced &= !bit(slot);
         self.bal.cold &= !bit(slot);
@@ -1403,8 +1813,17 @@ impl<R: Copy> RunQueue<R> {
             lag,
             record,
             balanced,
+            owed,
         } = departed;
         let slot = self.push_weighted(frame, weight, record)?;
+        // What it owes travels with it, and this move with it (ADR-0020 S14); its wait here is
+        // stamped by this queue's processor.
+        if let Some(here) = self.acct.owed.get_mut(slot) {
+            *here = Owed {
+                waited: owed.waited,
+                moves: owed.moves.saturating_add(1),
+            };
+        }
         if balanced {
             self.bal.balanced |= bit(slot);
         }
@@ -4274,6 +4693,440 @@ mod tests {
                 moves += run(0x9e37_79b9_7f4a_7c15u64.wrapping_mul(seed + 1), 3000);
             }
             assert!(moves > 1000, "the sequences made {moves} moves");
+        }
+    }
+
+    /// CPU accounting (ADR-0020 S14; TASKS item 103).
+    mod accounting {
+        use super::*;
+
+        /// Two processors' clocks far apart, the destination's below the source's, as two TSCs may
+        /// be: a subtraction across them would show as a saturated or a huge figure.
+        const SOURCE: u64 = 9_000_000_000_000;
+        const DESTINATION: u64 = 5_000;
+
+        /// The kernel's switch (`sched::with_queue`), on the host: an event of the queue's
+        /// processor at its TSC `now`, its step `step`, and the record charges: the context
+        /// switched out is charged the stretch the queue closed, as `leave` says, and its process
+        /// sums the charge, through the kernel's own [`CpuSums`]; the one switched in settles what
+        /// it owed.
+        struct Kernel {
+            accounts: [Account; CAPACITY],
+            sums: CpuSums,
+            capacity: u16,
+        }
+
+        impl Kernel {
+            fn new() -> Self {
+                Self {
+                    accounts: [Account::default(); CAPACITY],
+                    sums: CpuSums::new(),
+                    capacity: FULL_CAPACITY,
+                }
+            }
+
+            fn event(
+                &mut self,
+                q: &mut RunQueue,
+                now: u64,
+                leave: Leave,
+                step: impl FnOnce(&mut RunQueue),
+            ) {
+                q.begin(now);
+                let old = q.current();
+                step(q);
+                q.finish();
+                let new = q.current();
+                if new == old {
+                    return;
+                }
+                if old != 0 {
+                    let charge = self.accounts[old].charge(q.last_stretch(), self.capacity, leave);
+                    self.sums.add(charge);
+                }
+                if new != 0 {
+                    let owed = q.take_owed(new);
+                    self.accounts[new].settle(owed);
+                }
+            }
+
+            fn tick(&mut self, q: &mut RunQueue, now: u64) {
+                self.event(q, now, Leave::Involuntary, |q| {
+                    q.tick(0x1000);
+                });
+            }
+        }
+
+        /// A queue whose slot 0 is the idle flow, with `threads` threads pushed before its first
+        /// event at `start`.
+        fn idle_queue(threads: usize, start: u64) -> RunQueue {
+            let mut q = RunQueue::new();
+            q.set_idle(true);
+            for k in 0..threads {
+                let record = u32::try_from(k + 1).unwrap();
+                assert_eq!(
+                    q.push_weighted(
+                        0xA000 + 0x1000 * u64::from(record),
+                        DEFAULT_WEIGHT,
+                        Some(record)
+                    ),
+                    Ok(k + 1)
+                );
+            }
+            q.begin(start);
+            q
+        }
+
+        /// A move closes its source's part at the source's clock and opens its destination's at
+        /// the destination's: the wait it carries is the two parts, each the difference of one
+        /// processor's readings, and the move is counted.
+        #[test]
+        fn a_move_closes_the_source_s_part_and_opens_the_destination_s() {
+            let mut source = idle_queue(2, SOURCE);
+            let mut kernel = Kernel::new();
+            // Slot 1 runs; slot 2 waits from the source's first event.
+            kernel.tick(&mut source, SOURCE + 100);
+            assert_eq!(source.current(), 1);
+            source.begin(SOURCE + 400);
+            let departed = source.depart(2).unwrap();
+            assert_eq!(
+                departed.owed(),
+                Owed {
+                    waited: 400,
+                    moves: 0
+                }
+            );
+            let mut destination = idle_queue(0, DESTINATION);
+            let slot = destination.arrive(departed).unwrap();
+            // Stamped at the destination's next event, and run at the one after. Its records are
+            // the destination's processor's: the kernel's charges index its slots.
+            let mut there = Kernel::new();
+            destination.begin(DESTINATION + 50);
+            there.tick(&mut destination, DESTINATION + 250);
+            assert_eq!(destination.current(), slot);
+            let account = there.accounts[slot];
+            assert_eq!((account.waited, account.moves), (400 + 200, 1));
+            assert_eq!(
+                destination.owed(slot),
+                Owed::default(),
+                "settled at its switch-in"
+            );
+        }
+
+        /// A thread moved twice before it runs carries both moves and every part; one moved before
+        /// its source stamped it has no part there.
+        #[test]
+        fn moves_before_a_switch_in_add_up_part_by_part() {
+            let mut first = idle_queue(0, SOURCE);
+            assert_eq!(first.push_weighted(0xA000, DEFAULT_WEIGHT, Some(1)), Ok(1));
+            // Taken before its source's next event: unstamped there, so no part.
+            let departed = first.depart(1).unwrap();
+            assert_eq!(departed.owed(), Owed::default());
+            let mut second = idle_queue(0, DESTINATION);
+            let at = second.arrive(departed).unwrap();
+            second.begin(DESTINATION + 10);
+            second.begin(DESTINATION + 70);
+            let departed = second.depart(at).unwrap();
+            assert_eq!(
+                departed.owed(),
+                Owed {
+                    waited: 60,
+                    moves: 1
+                }
+            );
+            let mut third = idle_queue(0, 1_000);
+            let mut kernel = Kernel::new();
+            let at = third.arrive(departed).unwrap();
+            third.begin(1_005);
+            kernel.tick(&mut third, 1_045);
+            assert_eq!(third.current(), at);
+            let account = kernel.accounts[at];
+            assert_eq!((account.waited, account.moves), (60 + 40, 2));
+        }
+
+        /// Every instant of a thread that stays ready on one processor is run or wait: its run,
+        /// its wait and its open part come to the clock less its stamp, at every step, whatever
+        /// the stretches; and each one's wait is the other's run but the first stretch's.
+        #[test]
+        fn a_preempted_thread_waits_while_the_other_runs() {
+            let start = 1_000;
+            let mut q = idle_queue(2, start);
+            let mut kernel = Kernel::new();
+            let mut now = start;
+            for step in 1..=50u64 {
+                now += 7 + step * step % 13;
+                kernel.tick(&mut q, now);
+                for slot in [1, 2] {
+                    let account = kernel.accounts[slot];
+                    let open = now
+                        - if q.current() == slot {
+                            q.times().unwrap().ran_since
+                        } else {
+                            q.acct.ready_since[slot]
+                        };
+                    assert_eq!(
+                        account.run + account.waited + open,
+                        now - start,
+                        "slot {slot} at step {step}"
+                    );
+                }
+            }
+            let (a, b) = (kernel.accounts[1], kernel.accounts[2]);
+            assert!(a.run > 0 && b.run > 0);
+            assert_eq!(
+                a.involuntary + b.involuntary,
+                49,
+                "one switch away a tick but the first"
+            );
+            // The idle flow ran the first stretch, while both waited; then the two took turns, each
+            // closed wait of one the other's closed run, whichever runs now.
+            let first = q.times().unwrap().idle;
+            assert_eq!(a.waited, first + b.run);
+            assert_eq!(b.waited, first + a.run);
+        }
+
+        /// A thread made ready by another processor waits from its owner's next event or own
+        /// stamp, never from a reading of another processor; a reading below the clock never
+        /// lowers it.
+        #[test]
+        fn a_thread_made_ready_elsewhere_waits_from_its_owner_s_next_stamp() {
+            let mut q = idle_queue(1, 100);
+            let mut kernel = Kernel::new();
+            kernel.tick(&mut q, 200);
+            assert_eq!(q.current(), 1);
+            kernel.event(&mut q, 300, Leave::Voluntary, |q| {
+                q.block(0xB000).unwrap();
+            });
+            assert_eq!(q.current(), 0);
+            // A wake-up from another processor: no stamp yet.
+            assert!(q.wake(1, q.generation(1)));
+            assert!(q.has_unstamped());
+            // Its owner's own stamp, at 900; a later reading below its clock changes nothing.
+            q.stamp_here(900);
+            assert!(!q.has_unstamped());
+            q.begin(850);
+            assert_eq!(q.clock(), 900);
+            kernel.event(&mut q, 1000, Leave::Involuntary, |q| {
+                q.preempt_for_wake(0x2000);
+            });
+            assert_eq!(q.current(), 1);
+            assert_eq!(
+                kernel.accounts[1].waited,
+                100 + 100,
+                "from its push, then from 900"
+            );
+            assert_eq!(kernel.accounts[1].voluntary, 1);
+        }
+
+        /// Every stretch is charged once, to the processor's busy or idle time, through ticks,
+        /// yields, sleeps, blocks, wake-ups, preemptions, exits and moves; busy time is its
+        /// threads' run; and a process's sums are its threads' charges at their switch-outs, the
+        /// exit's included, at every capacity.
+        #[test]
+        fn every_stretch_is_charged_once_and_a_process_sums_its_threads() {
+            let mut q = idle_queue(3, 10);
+            let mut kernel = Kernel::new();
+            let mut other = idle_queue(0, DESTINATION);
+            let mut now = 10;
+            let mut exited = Account::default();
+            for step in 0..60u64 {
+                now += 3 + step % 7;
+                kernel.capacity = [FULL_CAPACITY, 512, 768][usize::try_from(step % 3).unwrap()];
+                let current = q.current();
+                match step % 6 {
+                    0 | 1 => kernel.tick(&mut q, now),
+                    2 => kernel.event(&mut q, now, Leave::Voluntary, |q| {
+                        q.yield_now(0x3000);
+                    }),
+                    3 if current != 0 => kernel.event(&mut q, now, Leave::Voluntary, |q| {
+                        q.sleep(0x3000, 2).unwrap();
+                    }),
+                    4 if current != 0 => kernel.event(&mut q, now, Leave::Voluntary, |q| {
+                        q.block(0x3000).unwrap();
+                    }),
+                    _ => {
+                        for slot in 1..CAPACITY {
+                            if q.is_blocked(slot) {
+                                q.wake(slot, q.generation(slot));
+                            }
+                        }
+                        kernel.event(&mut q, now, Leave::Involuntary, |q| {
+                            q.preempt_for_wake(0x3000);
+                        });
+                    }
+                }
+                assert!(q.times().unwrap().whole(), "step {step}");
+            }
+            // A move out and back of a thread pushed for it: the stretches stay whole on both.
+            let pushed = q.push_weighted(0xF000, DEFAULT_WEIGHT, Some(9)).unwrap();
+            now += 2;
+            q.begin(now);
+            let departed = q.depart(pushed).unwrap();
+            let back = other.arrive(departed).unwrap();
+            other.begin(DESTINATION + 9);
+            let departed = other.depart(back).unwrap();
+            let ready = q.arrive(departed).unwrap();
+            assert_eq!(q.owed(ready).moves, 2);
+            // The running thread exits, charged inside the exit's step as the kernel's is.
+            now += 5;
+            while q.current() == 0 {
+                now += 1;
+                kernel.tick(&mut q, now);
+            }
+            now += 4;
+            q.begin(now);
+            let leaving = q.current();
+            q.exit(0x3000).unwrap();
+            let charge =
+                kernel.accounts[leaving].charge(q.last_stretch(), FULL_CAPACITY, Leave::Voluntary);
+            kernel.sums.add(charge);
+            exited = core::mem::replace(&mut kernel.accounts[leaving], exited);
+            q.finish();
+            assert!(q.times().unwrap().whole());
+            assert!(other.times().unwrap().whole());
+            let threads = kernel.accounts.iter().chain([&exited]);
+            let (run, scaled) = threads.fold((0, 0), |(r, s), a| (r + a.run, s + a.scaled));
+            assert_eq!(kernel.sums.read(), Charge { run, scaled });
+            assert_eq!(q.times().unwrap().busy, run, "busy is its threads' run");
+            assert!(scaled < run, "below full capacity, work is less than time");
+        }
+
+        /// A times record is whole only if every stretch was charged once.
+        #[test]
+        fn times_are_whole_only_when_every_stretch_is_charged() {
+            let whole = Times {
+                start: 100,
+                clock: 1_000,
+                ran_since: 900,
+                busy: 500,
+                idle: 300,
+            };
+            assert!(whole.whole());
+            assert!(
+                !Times { busy: 499, ..whole }.whole(),
+                "a stretch not charged"
+            );
+            assert!(
+                !Times { idle: 301, ..whole }.whole(),
+                "a stretch charged twice"
+            );
+            assert!(
+                !Times {
+                    busy: u64::MAX,
+                    ..whole
+                }
+                .whole(),
+                "an overflow is false"
+            );
+            assert!(
+                !Times {
+                    ran_since: 1_001,
+                    ..whole
+                }
+                .whole()
+            );
+        }
+
+        /// A charge counts the switch as its leave says, and scales by the capacity in 128 bits,
+        /// saturating only past `u64`.
+        #[test]
+        fn a_charge_counts_its_leave_and_scales_without_loss() {
+            let mut account = Account::default();
+            assert_eq!(
+                account.charge(1_000, 512, Leave::Voluntary),
+                Charge {
+                    run: 1_000,
+                    scaled: 500
+                }
+            );
+            account.charge(1_000, FULL_CAPACITY, Leave::Involuntary);
+            assert_eq!(
+                account,
+                Account {
+                    run: 2_000,
+                    scaled: 1_500,
+                    voluntary: 1,
+                    involuntary: 1,
+                    ..Account::default()
+                }
+            );
+            assert_eq!(scaled_time(u64::MAX, FULL_CAPACITY), u64::MAX);
+            assert_eq!(scaled_time(u64::MAX, 512), u64::MAX / 2);
+            assert_eq!(scaled_time(u64::MAX, u16::MAX), u64::MAX, "saturates");
+            account.run = u64::MAX;
+            account.charge(5, 0, Leave::Voluntary);
+            assert_eq!((account.run, account.scaled), (u64::MAX, 1_500));
+        }
+
+        /// A process's sums (`Process::charge_cpu`, which is [`CpuSums::add`]) add each charge's
+        /// run and scaled time to their own sum, and stay at `u64`'s largest rather than wrap
+        /// (the review of TASKS item 103, R-F3 and R-F4 (a)).
+        #[test]
+        fn a_process_sums_each_charge_and_saturates() {
+            let sums = CpuSums::new();
+            assert_eq!(sums.read(), Charge::default());
+            sums.add(Charge {
+                run: 1_000,
+                scaled: 500,
+            });
+            sums.add(Charge { run: 7, scaled: 7 });
+            assert_eq!(
+                sums.read(),
+                Charge {
+                    run: 1_007,
+                    scaled: 507
+                }
+            );
+            sums.add(Charge {
+                run: u64::MAX - 1_007,
+                scaled: 0,
+            });
+            sums.add(Charge {
+                run: 3,
+                scaled: u64::MAX,
+            });
+            assert_eq!(
+                sums.read(),
+                Charge {
+                    run: u64::MAX,
+                    scaled: u64::MAX
+                },
+                "both saturate"
+            );
+            sums.add(Charge { run: 1, scaled: 1 });
+            assert_eq!(sums.read().run, u64::MAX, "and stay there");
+        }
+
+        /// Several processors' switch-outs add to one process's sums at once, and none is lost:
+        /// the compare-and-swap is retried while another adds (R-F3).
+        #[cfg(all(test, not(loom)))]
+        #[test]
+        fn a_process_sums_charges_added_on_several_processors_at_once() {
+            extern crate std;
+            const ADDERS: u64 = 4;
+            const EACH: u64 = 20_000;
+            let sums = CpuSums::new();
+            std::thread::scope(|scope| {
+                for adder in 1..=ADDERS {
+                    let sums = &sums;
+                    scope.spawn(move || {
+                        for _ in 0..EACH {
+                            sums.add(Charge {
+                                run: adder,
+                                scaled: 2 * adder,
+                            });
+                        }
+                    });
+                }
+            });
+            let run = EACH * (1..=ADDERS).sum::<u64>();
+            assert_eq!(
+                sums.read(),
+                Charge {
+                    run,
+                    scaled: 2 * run
+                }
+            );
         }
     }
 }
