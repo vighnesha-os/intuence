@@ -16,7 +16,7 @@ TASKS item 259, part 1, for item 255. 2026-12-03, by an AI session, against batc
 
 The leaf chooses words and nothing else. The verdict, the counts and the record stay as they are, and a machine that names itself wrongly gets a wrong sentence and no better result.
 
-*Accepted, not built yet (TASKS item 282, 2026-12-07):* one more failure, or a check not measured, will no longer take "expected" away from a failure that this machine expects. Case (c) then keeps that failure's mark, and still asks for a report. The words are under "Accepted, not built yet", after case (c).
+*Accepted, not built yet (TASKS item 282, 2026-12-07):* one more failure, or a check not measured, will no longer take "expected" away from a failure that this machine expects. Case (c) then keeps that failure's mark, and still asks for a report. A network that is not QEMU's own (TASKS item 288) is case (c), with no mark at all. The words are under "Accepted, not built yet", after case (c).
 
 ## Page 1: the limits, with the progress under them
 
@@ -172,6 +172,43 @@ Today one switch decides both the mark "(expected here)" on the rows and ", as e
 - **No new result ends with `expected here.`** The start files and `is_good` take a result that ends with `as expected here.` as one that needs no report. `was expected here.` ends with the same letters.
 - **The four new results are longer than their row:** up to 103 columns with `  RESULT: ` before them. So each goes on in the next row, and the page must still fit in its 24 rows.
 - **Not changed:** "did not run", and the words for a failed picture or a part that was not tested, stand without "expected", as above. So does AMD's family 1AH or 19H with no hypervisor: nothing is expected there, and the result asks for a report, since the project wants to hear of a start on a real computer.
+
+### Accepted, not built yet: a network that is not QEMU's own, and pages that fit their 24 rows (TASKS items 288, 269 and 282)
+
+*The HCI Architect's words, which the Founder session accepted under item 440 on 2026-12-07, the legend's change included. Lane B builds them with TASKS item 282, and counts every variant of both pages again. Until then the pages are as above.*
+
+TASKS item 288 holds the network card's check to QEMU's own network. On any other network the kernel stops after the first DHCP offer, sends nothing more, and does not count the check as passed. Two things follow for the pages: each must say so, and each is already full.
+
+**The first page.** It has 24 rows, after TASKS item 269 gave back the empty row above "The full record is in...". So the network's sentence takes the place of "How long it takes depends on your computer.", and its paragraph keeps three rows:
+
+```
+  It will start, check itself, show the result and stop. Nothing you type or
+  click does anything yet. Its network check runs only on QEMU's own network.
+  Before the result, a test program draws a picture for about 8 seconds.
+```
+
+- **The sentence that goes was the weakest one on the page.** The dots show how far the start has come, and START-HERE.txt gives the times. The row about the picture stays word for word.
+- **"QEMU's own network"** is the same phrase on both pages and in the kernel's line. START-HERE.txt says it as "no network but the one QEMU makes for it".
+- **The legend under "Running":** `  A ? means not measured or not checked: see the result.` A check that was not checked has the same mark as one not measured, since the page has no row for a new mark's legend.
+
+**A check not checked.** It has its own words, and not "not measured", whose text ("The computer had too much else to do...") is untrue of a network that is not QEMU's. It is counted as TASKS item 278 counts "not measured": never as passed, never as failed, and named.
+
+- **The result:** `84 of 85 checks passed. 1 not checked. Please report it.` It comes after "not measured" and before "did not run": `... 1 FAILED, 1 not measured, 1 not checked. Please report it.`
+- **The row Network:** `Not checked. Not QEMU's own network, so it sent nothing more.` "Nothing more" is true: the DISCOVER went out before the check, and nothing after it.
+- **The failure list:** `  NOT CHECKED: network card`, one row with no text under it, because the row Network above says why.
+- **No "(expected here)" beside it.** A network that is not QEMU's means that the package's whole machine was not there, which takes every mark away, as in case (c). The result asks for a report in any case.
+
+**When the last page would pass 24 rows.** About 7,000 of some 1.6 million variants reach 25 rows with TASKS item 269's row, and TASKS item 282's results in two rows add more. These give way, first to last, and only as far as the page needs:
+
+1. The empty row between the failure list and "The full record is in...". Without it, that row reads a little as part of the list, so it goes only where a row is needed.
+2. The two rows under NOT MEASURED. The terminal prints them anyway.
+3. The text under a failure marked "(expected here)". The mark, which stays, says what the text would.
+4. The text under a failure that is not expected.
+5. The names, which fold into "And N more FAILED".
+
+These never give way: the result, the six rows of what worked, the marks, the row about the record, the row that says how to report, the rows on leaving, and "NEVER use this version for real data." A page that fits today stays exactly as it is. The likeliest page that does not fit, on QEMU's software processor, has "speculation controls" expected and "wait timing" not measured. With TASKS item 282's result in two rows it has 26 rows, after step 1 it has 25, and after step 2 it has 23. So the person still reads why "speculation controls" was expected.
+
+**(A)** That a person who meets a full page misses nothing they need: what gave way is in the terminal or the record. **(A)** That "not checked" and "not measured" read as two different things that both ask for a report.
 
 ## What the kernel fills in. Every other word is fixed
 
