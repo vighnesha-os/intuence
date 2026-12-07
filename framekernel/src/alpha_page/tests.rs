@@ -333,16 +333,35 @@ fn a_failure_that_is_not_expected_is_to_be_reported() {
         };
         assert_eq!(rest(&page), rest(&shown(LAST)));
     }
-    // One failure more, and the one that would be expected is not called that either.
+    // One failure more: the one that is expected keeps its mark, the other has none, and the result asks for a report
+    // (TASKS item 282).
     for known in [SOFTWARE, KVM] {
         for &beside in Proof::ALL {
             if known.expects(beside) {
                 continue;
             }
             let tally = all_but(&[Proof::SpeculationControls, beside]);
+            let [shown, _] = results(tally, WORKED, known);
             let page = text(&last_on(tally, WORKED, known));
-            assert!(!page.contains("expected"), "{page}");
-            assert!(page.contains(". 2 FAILED. Please report it.\n"), "{page}");
+            if not_worked(tally, WORKED).next().is_some() {
+                // The disk or the network did not work, which takes every mark away (TASKS item 253).
+                assert!(!page.contains("expected"), "{page}");
+                assert!(shown.ends_with(". 2 FAILED. Please report it."), "{shown}");
+                continue;
+            }
+            assert!(
+                shown.ends_with(". 2 FAILED (1 of them expected here). Please report it."),
+                "{shown}"
+            );
+            let marked: Vec<&str> = page
+                .lines()
+                .filter(|row| row.starts_with("  FAILED: ") && row.contains("expected"))
+                .collect();
+            assert_eq!(
+                marked,
+                ["  FAILED: speculation controls (expected here)"],
+                "{page}"
+            );
         }
     }
 }
@@ -1123,17 +1142,19 @@ fn a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report() {
         .sum();
     assert_eq!(marks, 1, "{}", text(&first));
     assert!(progress(&first)[3].contains(UNMEASURED_MARK));
+    // The failure that QEMU's software processor expects keeps its mark beside it (TASKS item 282).
     let [shown, recorded] = results(tally, WORKED, SOFTWARE);
     assert_eq!(
         shown,
         format!(
-            "{} of {total} checks passed. 1 FAILED, 1 not measured. Please report it.",
+            "{} of {total} checks passed. 1 FAILED (expected here), 1 not measured. Please report it.",
             total - 2
         )
     );
     assert_eq!(shown, recorded);
     assert!(!is_good(&shown));
-    let page = text(&last_on(tally, WORKED, SOFTWARE));
+    // Where nothing is expected the result takes one row, and the rows under NOT MEASURED stand on the page.
+    let page = text(&last_on(tally, WORKED, Known::NOTHING));
     assert!(
         page.contains(&format!(
             "\n  NOT MEASURED: wait timing\n    {}\n",
@@ -1141,8 +1162,17 @@ fn a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report() {
         )),
         "{page}"
     );
-    // Nothing is called expected while a check could not be measured.
     assert!(!page.contains("expected"), "{page}");
+    // With the mark the result takes two, and those rows give way (TASKS item 269's step 2); the terminal has them.
+    let page = text(&last_on(tally, WORKED, SOFTWARE));
+    assert!(
+        page.contains("\n  FAILED: speculation controls (expected here)\n"),
+        "{page}"
+    );
+    assert!(
+        page.contains("\n  NOT MEASURED: wait timing\n  The full record is in "),
+        "{page}"
+    );
     let mut record = String::new();
     write_recorded(&mut record, tally, WORKED, SOFTWARE).unwrap();
     assert!(
@@ -1405,8 +1435,9 @@ fn then_the_rows_under_not_measured() {
     assert!(drawn.contains(&block), "{drawn}");
 }
 
-/// Steps 3 and 4, in fewer rows than a page has, since no boot's page reaches them in 24: the texts under failures
-/// marked "(expected here)" go before those under the others, and the marks stay.
+/// Steps 3 and 4: the texts under failures marked "(expected here)" go before those under the others, and the marks
+/// stay. Step 4 in fewer rows than a page has, since no boot's page reaches it in 24. Step 3 is reached in 24 since
+/// TASKS item 282, by KVM's filter expected beside "speculation controls" not expected.
 #[test]
 fn then_the_texts_of_the_expected_failures_and_then_of_the_others() {
     let both = all_but(&[Proof::SpeculationControls, Proof::IoApicRemapped]);
@@ -1423,6 +1454,20 @@ fn then_the_texts_of_the_expected_failures_and_then_of_the_others() {
     let drawn = text(&drawn);
     assert!(
         drawn.contains("  FAILED: remapped I/O APIC (expected here)\n  FAILED: speculation controls (expected here)\n  The full record is in "),
+        "{drawn}"
+    );
+    // KVM whose processors offer every control: the filter's failure is expected, and the result takes two rows.
+    let offers_all = Known {
+        controls: Controls::All,
+        ..KVM
+    };
+    let (whole, drawn, give) = as_drawn(both, WORKED, offers_all, LAST_ROWS);
+    assert_eq!(whole.rows(), 26, "{}", text(&whole));
+    assert_eq!(drawn.rows(), 23, "{}", text(&drawn));
+    assert_eq!(give, third);
+    let drawn = text(&drawn);
+    assert!(
+        drawn.contains("  FAILED: remapped I/O APIC (expected here)\n  FAILED: speculation controls\n    These guards"),
         "{drawn}"
     );
     let (whole, drawn, give) = as_drawn(both, WORKED, Known::NOTHING, 22);
@@ -1634,8 +1679,10 @@ fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
         "{pages} pages: {counts:?} fit as they are, gave way at steps 1 to 4, and folded names"
     );
     assert_eq!(pages, knowns.len() * founds.len() * tallies.len());
-    assert_eq!(pages, 0);
-    assert_eq!(counts, [0; 6]);
+    assert_eq!(pages, 3_247_992);
+    // Step 3's are the eight of KVM's filter expected beside "speculation controls" not expected: the boot's two
+    // failures, in four of the tallies, on KVM whose processors offer every control or a wrong mix of them.
+    assert_eq!(counts, [3_221_713, 21_501, 4_770, 8, 0, 0]);
 }
 
 /// The result follows each failure that this machine expects (TASKS item 282, in the HCI Architect's words): the four
