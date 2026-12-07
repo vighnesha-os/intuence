@@ -6,9 +6,11 @@
 //!   all of them are offered. VERW_CLEAR, against the Transient Scheduler Attacks on AMD's processors, is apart
 //!   (ADR-0017 Amendment 3, decision item 482, condition F): under any hypervisor, as CPUID leaf 1 ECX bit 31
 //!   says, a host that does not pass it on leaves its guest without it, and where it is all that is missing the
-//!   failure is expected there. With no hypervisor it never is: the processor's own firmware or microcode lacks
-//!   it, and the page's text names that remedy, or on AMD's family 19H says that it is never reported, even
-//!   after an update;
+//!   failure is expected there. With no hypervisor it never is. The page's text then has rows of its own: on AMD's
+//!   family 1AH or later, that it is not confirmed and that an update of the computer's firmware may add it; on
+//!   family 19H, that it can never be confirmed, since the family never reports it, even after an update (the
+//!   Founder session's words under owner item 472, 2026-12-07). Where anything else is missing as well, the text
+//!   is the one for every failure, with no remedy in it;
 //! - **"remapped I/O APIC",** under KVM, which lets the interrupts of one kind past the filter and records
 //!   nothing (ADR-0013's table).
 //!
@@ -81,7 +83,9 @@ pub enum Controls {
     Some,
     /// None is offered.
     None,
-    /// All of them but VERW_CLEAR, which an update of firmware or microcode may add (ADR-0017 Amendment 3).
+    /// All of them but VERW_CLEAR, on AMD's family 1AH or later: only AMD's family 19H and later are open to TSA
+    /// (`origin_frame::speculation::Tsa`), and family 19H is the next one. An update of the computer's firmware may
+    /// add it (ADR-0017 Amendment 3).
     AllButVerwClear,
     /// All of them but VERW_CLEAR, on AMD's family 19H, which never reports it whatever the update.
     AllButVerwClearNever,
@@ -662,5 +666,26 @@ mod tests {
             }
             assert!(!known(Host::Nobody).expects(Proof::SpeculationControls));
         }
+    }
+
+    /// Family 1AH with VERW_CLEAR, but with another control missing: not VERW_CLEAR alone, so not told apart, and the
+    /// page has the text of every failure (the Founder session's words under owner item 472, 2026-12-07).
+    #[test]
+    fn tsa_with_another_control_missing_is_not_told_apart() {
+        const AMD: &[u8; 12] = b"AuthenticAMD";
+        let without_ibpb = plan(AMD, |reported| {
+            tsa(true)(reported);
+            reported.ext8_ebx &= !(1 << 12);
+        });
+        assert!(without_ibpb.lacks(Lack::Ibpb), "{without_ibpb}");
+        assert!(!without_ibpb.lacks(Lack::VerwClear), "{without_ibpb}");
+        assert_eq!(Controls::of(Some((without_ibpb, true))), Controls::Some);
+        // And without VERW_CLEAR as well.
+        let without_both = plan(AMD, |reported| {
+            tsa(false)(reported);
+            reported.ext8_ebx &= !(1 << 12);
+        });
+        assert!(without_both.lacks(Lack::VerwClear), "{without_both}");
+        assert_eq!(Controls::of(Some((without_both, true))), Controls::Some);
     }
 }

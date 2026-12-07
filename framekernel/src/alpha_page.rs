@@ -410,17 +410,26 @@ const FAILURES: usize = 6;
 /// fail.
 const SPECULATION: &str = "\
 These guards keep one program from learning another's secrets by timing.
-At least one is missing here or unconfirmed, so programs are not fully
-protected. An update of the computer's firmware or microcode may add it.";
+At least one is missing here, or could not be confirmed, so programs are
+not fully protected from each other.";
 
-/// The same, on AMD's family 19H with every guard but VERW_CLEAR and no hypervisor: AMD says that family never
-/// reports it, even after an update, so whether its VERW clears anything cannot be confirmed, and the family is
-/// outside the declared scope (ADR-0017 Amendment 3, condition G; the review of TASKS item 272, its sixth
-/// finding).
+/// The same, on AMD's family 1AH or later with every guard but VERW_CLEAR and no hypervisor
+/// ([`Controls::AllButVerwClear`]): the processor does not report it, and an update of the computer's firmware may
+/// add it. The rows name firmware alone, since Arnava loads no microcode itself (ADR-0017 Amendment 3, condition F;
+/// the Founder session's words under owner item 472, 2026-12-07).
+const SPECULATION_1AH: &str = "\
+These guards keep one program from learning another's secrets by timing.
+One is not confirmed: the processor does not report it. An update of the
+computer's firmware may add it.";
+
+/// The same, on AMD's family 19H with every guard but VERW_CLEAR and no hypervisor
+/// ([`Controls::AllButVerwClearNever`]): AMD says that family never reports it, even after an update, so whether its
+/// VERW clears anything cannot be confirmed, and the family is outside the declared scope (ADR-0017 Amendment 3,
+/// condition G; the review of TASKS item 272, its sixth finding; the Founder session's words under owner item 472).
 const SPECULATION_19H: &str = "\
 These guards keep one program from learning another's secrets by timing.
-One cannot be confirmed: this family of processor never reports it, even
-after an update. This system is not made for this family.";
+One cannot be confirmed: this family of processors never reports it,
+even after an update. This system is not made for this family.";
 
 /// The same, and why it fails on QEMU's software processor.
 const SPECULATION_SOFTWARE: &str = "\
@@ -450,6 +459,9 @@ fn explanation(
     controls: Controls,
 ) -> Option<&'static str> {
     match (proof, expected_by) {
+        (Proof::SpeculationControls, None) if controls == Controls::AllButVerwClear => {
+            Some(SPECULATION_1AH)
+        }
         (Proof::SpeculationControls, None) if controls == Controls::AllButVerwClearNever => {
             Some(SPECULATION_19H)
         }

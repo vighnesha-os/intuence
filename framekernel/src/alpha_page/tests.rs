@@ -338,6 +338,47 @@ fn a_failure_that_is_not_expected_is_to_be_reported() {
     }
 }
 
+/// With no hypervisor, a lack of VERW_CLEAR alone has rows of its own: on AMD's family 1AH or later, the firmware that
+/// may add it; on family 19H, that it can never be confirmed. Anything else missing, and the text of every failure
+/// (the Founder session's words under owner item 472, 2026-12-07). The word "expected" stands nowhere.
+#[test]
+fn a_lack_of_verw_clear_alone_has_rows_of_its_own() {
+    let rows_1ah = [
+        "These guards keep one program from learning another's secrets by timing.",
+        "One is not confirmed: the processor does not report it. An update of the",
+        "computer's firmware may add it.",
+    ];
+    let rows_19h = [
+        "These guards keep one program from learning another's secrets by timing.",
+        "One cannot be confirmed: this family of processors never reports it,",
+        "even after an update. This system is not made for this family.",
+    ];
+    let generic = shown(LAST_REPORT);
+    let rows_generic: Vec<&str> = generic
+        .lines()
+        .filter_map(|row| row.strip_prefix("    "))
+        .collect();
+    assert_eq!(rows_generic.len(), 3, "{generic}");
+    let tally = all_but(&[Proof::SpeculationControls]);
+    for (controls, rows) in [
+        (Controls::AllButVerwClear, &rows_1ah[..]),
+        (Controls::AllButVerwClearNever, &rows_19h[..]),
+        (Controls::Some, &rows_generic[..]),
+    ] {
+        let known = Known {
+            controls,
+            ..Known::NOTHING
+        };
+        let page = text(&last_on(tally, WORKED, known));
+        let block: String = rows.iter().map(|row| format!("    {row}\n")).collect();
+        assert!(
+            page.contains(&format!("  FAILED: speculation controls\n{block}\n")),
+            "{controls:?}: {page}"
+        );
+        assert!(!page.contains("expected"), "{page}");
+    }
+}
+
 /// The picture comes after the verdict, and fails nowhere without a fault: no other failure is expected beside it,
 /// and it is to be reported where it is the only one.
 #[test]

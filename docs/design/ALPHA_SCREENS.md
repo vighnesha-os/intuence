@@ -127,15 +127,16 @@ The page is the same but for these rows, here with "speculation controls" as the
 
   FAILED: speculation controls
     These guards keep one program from learning another's secrets by timing.
-    At least one is missing here or unconfirmed, so programs are not fully
-    protected. An update of the computer's firmware or microcode may add it.
+    At least one is missing here, or could not be confirmed, so programs are
+    not fully protected from each other.
 
   The full record is in arnava-log.txt, in the folder you unpacked.
   It calls this result "degraded". START-HERE.txt says how to report it.
 ```
 
-- **The last row of that text names the remedy** (decision item 482, condition F, 2026-12-06): with no hypervisor, a processor of AMD's that does not report VERW_CLEAR fails "speculation controls" against the Transient Scheduler Attacks, and only its firmware or microcode can add it (ADR-0017 Amendment 3). Under any hypervisor, as CPUID leaf 1 says, whose host may not pass VERW_CLEAR on, the failure is expected where VERW_CLEAR is all that is missing: on QEMU's software processor the text is its own, and under KVM or any other hypervisor it is the KVM one above (the review of TASKS item 272, its seventh finding, 2026-12-06). With no hypervisor it is never expected.
-- **AMD's family 19H has its own text** (the same review, its sixth finding): AMD says that family never reports VERW_CLEAR, even after an update, so whether its VERW clears anything cannot be confirmed, and the family is outside the declared scope. With no hypervisor, and VERW_CLEAR all that is missing, the text's three rows are `These guards keep one program from learning another's secrets by timing.`, `One cannot be confirmed: this family of processor never reports it, even` and `after an update. This system is not made for this family.` These words are lane A's, and no person has read them.
+- **That text names no remedy:** a processor that lacks a control in hardware gets nothing from an update (the Founder session's words under owner item 472, 2026-12-07).
+- **With no hypervisor, VERW_CLEAR alone has a text of its own on AMD's family 1AH or later** (decision item 482, condition F; the same words under item 472). Such a processor that does not report VERW_CLEAR fails "speculation controls" against the Transient Scheduler Attacks (ADR-0017 Amendment 3). Where VERW_CLEAR is all that is missing, the text's three rows are `These guards keep one program from learning another's secrets by timing.`, `One is not confirmed: the processor does not report it. An update of the` and `computer's firmware may add it.` They name firmware alone, since Arnava loads no microcode itself. Where anything else is missing as well, the text is the one above. Under any hypervisor, as CPUID leaf 1 says, whose host may not pass VERW_CLEAR on, the failure is expected where VERW_CLEAR is all that is missing: on QEMU's software processor the text is its own, and under KVM or any other hypervisor it is the KVM one above (the review of TASKS item 272, its seventh finding, 2026-12-06). With no hypervisor it is never expected.
+- **AMD's family 19H has its own text** (the same review, its sixth finding; the same words under item 472): AMD says that family never reports VERW_CLEAR, even after an update, so whether its VERW clears anything cannot be confirmed, and the family is outside the declared scope. With no hypervisor, and VERW_CLEAR all that is missing, the text's three rows are `These guards keep one program from learning another's secrets by timing.`, `One cannot be confirmed: this family of processors never reports it,` and `even after an update. This system is not made for this family.` The Founder session accepted these words and the 1AH ones above for the owner; no person has read them.
 - **"remapped I/O APIC" has one row here:** `The filter for one kind of device signal did not show all that it must.`
 - **More than two failures:** no check has a text, and the list is as it is today, with six rows at most.
 - **Checks that did not run:** `RESULT: 70 of 84 checks passed. 2 FAILED, 12 did not run. Please report it.`
