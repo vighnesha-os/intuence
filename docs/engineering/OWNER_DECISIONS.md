@@ -3183,3 +3183,15 @@ The Founder session decided items 501 to 509 under item 440 (part 1: ABI decisio
 - **Performance cost** (ADR-0018 V3): ADR-0022's, owed: budget B27 (100 µs at p99 from the interrupt to the holder's read, a hypothesis) and ledger row CL73.
 - **Checked against:** `CLAUDE.md` 7.10 §1 (roles 14, 19, 61 and 65; "Deny by default"), §10, §42, §48, §52, §58; ADR-0005 and its Amendments 7, 12 and 13; ADR-0011 N14; ADR-0021; items 440 and 488 to 495. The coordinating session wrote this entry from the Founder session's messages of 2026-12-07, and item 510's answer from your own words in the Founder session's transcript. No person has reviewed it.
 - **Where it is written:** this sheet; ADR-0022; ADR-0005 Amendment 14; the rows A22-I1 to A22-I7 and A05-Am14; `docs/ROADMAP.md`'s M8; TASKS item 289 in `docs/engineering/TASKS.md`; `docs/engineering/PERFORMANCE_BUDGETS.md` (B27, CL73).
+
+### The router in "not checked"'s check (item 511): decided by the Founder session under item 440, 2026-12-07
+
+Under `restrict=on`, the setting the tester's start line uses, QEMU's network offers no router. TASKS item 288's check, as ADR-0013 Amendment 5 first wrote it, required the router 10.0.2.2. So every tester's boot would have read "not checked", and N1 would have failed `package-test`. Lane A found this with QEMU's own packet dump. The Chief Security Architect changed its condition R1, and the Founder session accepted the change.
+
+| # | Question | Answer |
+|---|---|---|
+| 511, answered | Does the check accept a router of 10.0.2.2 or none, with the ACK held to the OFFER the same way? | **Yes.** The router read from the OFFER and the ACK is 10.0.2.2 or none, as `dhcp::parse` reads it. Any other router ends the exchange. The address, mask and server identifier stay exact, and the ACK's must equal the OFFER's. R4 holds: the check is no boundary, and every unicast still goes only to 10.0.2.2. Amendment 5's sentence is corrected to match, and this correction lands before TASKS item 288's code |
+
+- **Performance cost** (ADR-0018 V3): none, by construction. It is one comparison more in CL72's check, once a boot.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Discover and report capabilities truthfully"), §58; ADR-0013 Amendment 5 (item 496) and its conditions N1 to N3; the Chief Security Architect's conditions R1 to R6; RFC 2132 §3.5, the router option. The coordinating session wrote this entry from the Chief Security Architect's ruling and the Founder session's message of 2026-12-07. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0013 Amendment 5; the row A13-Am5; TASKS item 288; `docs/engineering/SECURITY_FINDINGS.md` (SF-1).
