@@ -793,13 +793,21 @@ out="$WORK/qemu.txt"
 } > "$out" 2>&1
 record INFO "QEMU and x86-64 UEFI firmware (needed from M1; install separately)" "$out"
 
-# ---------------------------------------------------------------- OpenSSL (test cross-checks only)
+# ---------------------------------------------------------------- OpenSSL
+# Two uses. Optional: the cross-checks of the signer and verifier, which need 3.5 or later with
+# ML-DSA. Needed to fuzz: `cargo xtask fuzz` seals a finding's input with `openssl cms` before
+# anything is uploaded (TASKS item 290; FZ2), and takes the first of these places that runs
+# OpenSSL 3.0 or later, in the order `developer-tools/xtask/src/fuzz/seal.rs` lists them.
+# LibreSSL, which macOS ships as /usr/bin/openssl, cannot make AuthEnvelopedData and is passed
+# over. CI's runner (ubuntu-24.04) has the distribution's OpenSSL 3.0.13 at /usr/bin/openssl.
 out="$WORK/openssl.txt"
 {
-  if have openssl; then openssl version
-  else echo "openssl: not installed"; fi
+  for p in openssl /opt/homebrew/bin/openssl /usr/local/bin/openssl /usr/bin/openssl; do
+    if have "$p"; then echo "$p ($(command -v "$p")): $("$p" version 2>&1 | head -n 1)"
+    else echo "$p: not installed"; fi
+  done
 } > "$out" 2>&1
-record INFO "OpenSSL, 3.5 or later with ML-DSA (optional: cross-checks of the signer and verifier; install separately)" "$out"
+record INFO "OpenSSL: 3.0 or later to seal fuzz findings (TASKS item 290), 3.5 or later with ML-DSA for the optional cross-checks of the signer and verifier; install separately" "$out"
 
 # ---------------------------------------------------------------- cargo-fuzz on the pinned compiler (TASKS item 144)
 # Coverage-guided fuzzing must build and run with the pinned stable compiler (owner item 359;

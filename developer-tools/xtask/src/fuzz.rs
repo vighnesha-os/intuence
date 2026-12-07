@@ -18,12 +18,25 @@
 //! **What a run does:** it checks that the repository's workspace resolves no fuzzing crate
 //! (`libfuzzer-sys` and `arbitrary` are host-only and stay in `tests/fuzz/Cargo.lock`; CLAUDE.md
 //! §5), that the seeds are within their caps, and that cargo-fuzz is the recorded release; it
+//! finds OpenSSL and holds the recipient certificate to its pinned fingerprint (`seal`); it
 //! fetches the fuzz workspace's crates against its lock file, runs the harness's own tests
-//! (what each writer writes reaches acceptance), runs the control [`CONTROL`], which must be
-//! found, then the target's own control if it has one (`target_control`), and then the target
-//! for the time asked, from a scratch corpus seeded from `tests/fuzz/seeds/<target>`. A crash
-//! or a timeout is minimized, printed as hex, and fails the run: it is a finding, for the
-//! coordinating session.
+//! (what each writer writes reaches acceptance), builds the targets it will run, runs the control
+//! [`CONTROL`], which must be found, then the target's own control if it has one
+//! (`target_control`), and then the target for the time asked, from a scratch corpus seeded from
+//! `tests/fuzz/seeds/<target>`. A crash or a timeout is minimized and sealed, and fails the run:
+//! it is a finding, for the coordinating session.
+//!
+//! **A finding's input stays private** (TASKS item 290; the Chief Security Architect's FZ1 to FZ6
+//! and FS1 to FS8 of 2026-12-07). Everything that runs a fuzz target, and OpenSSL, writes to a
+//! hidden log ([`hidden_log`]) that is never printed, uploaded or cached: libFuzzer prints an
+//! input as hex and Base64 and names its file by the input's SHA-1, and a harness's assertion or
+//! panic can print its bytes, so filtering lines would not be enough. What xtask prints of a
+//! finding is its target, its kind, its length, the sealed file's name and SHA-256, and counts
+//! from libFuzzer's named statistics: never a byte of the input, its hash or libFuzzer's names
+//! for it. The input itself leaves the runner only sealed to the owner's key (`seal`), in
+//! `target/fuzz/<target>/sealed`, the one folder CI's job uploads. `cargo xtask fuzz audit`
+//! searches the job's output for every form of every input kept, the controls' among them
+//! (`audit`); that a finding exists stays public (FZ6).
 //!
 //! **The seeds** are written by the harness's own writers (`tests/fuzz/harness/examples/seeds.rs`,
 //! run by hand: `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness
@@ -35,9 +48,12 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use crate::{Result, cargo, repo_root, run_step, target_dir};
+
+mod audit;
+mod seal;
 
 /// The cargo-fuzz release recorded in `docs/toolchain/VERIFICATION.md` and the provenance file.
 const CARGO_FUZZ: &str = "cargo-fuzz 0.13.2";
@@ -67,8 +83,13 @@ const SEEDS_PER_TARGET: u64 = 1 << 20;
 const SEEDS_TOTAL: u64 = 4 << 20;
 /// The crates that may appear only in the fuzz workspace's lock file (CLAUDE.md §5).
 const HOST_ONLY: [&str; 2] = ["libfuzzer-sys", "arbitrary"];
-/// The names of what libFuzzer writes for a failing input.
+/// The names of what libFuzzer writes for a failing input, which are also the kinds of finding.
 const FINDINGS: [&str; 4] = ["crash-", "timeout-", "oom-", "leak-"];
+/// The folder under a target's work folder that holds its sealed inputs: the only one CI's job
+/// uploads (FS4).
+const SEALED: &str = "sealed";
+/// libFuzzer's final statistic that a run's count of executions is read from (FS3).
+const EXECUTIONS: &str = "stat::number_of_executed_units:";
 
 /// A fuzz target: its name, its largest input, its dictionary, if any, and its own control, if
 /// it has one: a bin of the target's harness with a planted failure, which must be found from
@@ -140,14 +161,17 @@ enum Request {
     List,
     /// One target for a fixed time.
     Run { target: Target, seconds: u64 },
-    /// One input, run once, to reproduce a finding.
+    /// One input, run once, to reproduce a finding: on the development machine only.
     Replay { target: Target, input: PathBuf },
+    /// A job's output searched for every input kept (`audit`).
+    Audit { output: PathBuf },
 }
 
-const USAGE: &str =
-    "usage: cargo xtask fuzz list | <target> [--seconds N] | replay <target> <file>";
+const USAGE: &str = "usage: cargo xtask fuzz list | <target> [--seconds N] | replay <target> \
+                     <file> | audit <job output>";
 
-/// Reads the command's arguments. `in_ci` lifts the local limit on a run's length.
+/// Reads the command's arguments. `in_ci` lifts the local limit on a run's length, and refuses a
+/// replay, which shows a target's own output.
 fn parse(args: &[&str], in_ci: bool) -> Result<Request> {
     let find = |name: &str| {
         TARGETS
@@ -158,6 +182,14 @@ fn parse(args: &[&str], in_ci: bool) -> Result<Request> {
     };
     match args {
         ["list"] => Ok(Request::List),
+        ["audit", output] => Ok(Request::Audit {
+            output: PathBuf::from(output),
+        }),
+        ["replay", ..] if in_ci => Err(
+            "fuzz: a replay shows the target's own output, which can print its input: it is \
+             for the development machine, not CI (TASKS item 290)"
+                .to_string(),
+        ),
         ["replay", name, input] => Ok(Request::Replay {
             target: find(name)?,
             input: PathBuf::from(input),
@@ -186,14 +218,26 @@ fn parse(args: &[&str], in_ci: bool) -> Result<Request> {
     }
 }
 
+/// Where a run's findings go: OpenSSL, the recipient certificate if one is committed, and the
+/// hidden log.
+struct Sealing {
+    openssl: seal::OpenSsl,
+    recipient: Option<PathBuf>,
+    hidden: PathBuf,
+}
+
 /// `cargo xtask fuzz …`, in a turn on the machine (the caller takes it).
 pub(crate) fn run(args: &[&str]) -> Result {
     let request = parse(args, std::env::var_os("CI").is_some())?;
-    if request == Request::List {
-        for t in TARGETS {
-            println!("{}", t.name);
+    match &request {
+        Request::List => {
+            for t in TARGETS {
+                println!("{}", t.name);
+            }
+            return Ok(());
         }
-        return Ok(());
+        Request::Audit { output } => return audit::audit(output, &target_dir().join("fuzz")),
+        _ => {}
     }
     let root = repo_root();
     check_isolation(
@@ -217,13 +261,40 @@ pub(crate) fn run(args: &[&str]) -> Result {
         "--nocapture",
     ]))?;
     match request {
-        Request::List => Ok(()),
         Request::Run { target, seconds } => {
-            control(&root)?;
-            if let Some(own) = target.control {
-                target_control(&root, target, own)?;
+            // The certificate is held to its pin before anything runs, so before any seal (FS4).
+            let sealing = Sealing {
+                openssl: seal::find_openssl()?,
+                recipient: seal::recipient(&root)?,
+                hidden: hidden_log(target.name)?,
+            };
+            match &sealing.recipient {
+                Some(_) => println!(
+                    "xtask: fuzz: a finding's input is sealed to {} with {}",
+                    seal::RECIPIENT,
+                    sealing.openssl.version
+                ),
+                None => println!(
+                    "xtask: fuzz: no recipient certificate is committed yet (owner item 512): a \
+                     finding is reported by its kind and length, and its input is uploaded \
+                     nowhere"
+                ),
             }
-            fuzz(&root, target, seconds)
+            println!(
+                "xtask: fuzz: libFuzzer's, tmin's, the targets' and OpenSSL's own output goes to \
+                 {}, which is never printed or uploaded",
+                sealing.hidden.display()
+            );
+            let mut built = vec![CONTROL, target.name];
+            built.extend(target.control);
+            for name in built {
+                build(&root, name)?;
+            }
+            control(&root, &sealing)?;
+            if let Some(own) = target.control {
+                target_control(&root, target, own, &sealing)?;
+            }
+            fuzz(&root, target, seconds, &sealing)
         }
         Request::Replay { target, input } => {
             let status = libfuzzer(&root, target.name)
@@ -245,6 +316,7 @@ pub(crate) fn run(args: &[&str]) -> Result {
                 ))
             }
         }
+        Request::List | Request::Audit { .. } => Ok(()),
     }
 }
 
@@ -274,6 +346,48 @@ pub(crate) fn type_check() -> Result {
 fn offline(mut c: Command) -> Command {
     c.env("CARGO_NET_OFFLINE", "true");
     c
+}
+
+/// The hidden log of a run of `target` (FZ1): under the runner's own temporary folder in CI,
+/// which no step uploads, or under the target directory; emptied at the start of each run.
+fn hidden_log(target: &str) -> Result<PathBuf> {
+    let dir = std::env::var_os("RUNNER_TEMP")
+        .map(PathBuf::from)
+        .unwrap_or_else(target_dir)
+        .join("fuzz-hidden");
+    fs::create_dir_all(&dir).map_err(|e| format!("fuzz: {}: {e}", dir.display()))?;
+    let log = dir.join(format!("{target}.log"));
+    fs::write(&log, b"").map_err(|e| format!("fuzz: {}: {e}", log.display()))?;
+    Ok(log)
+}
+
+/// Sends `command`'s standard output and error to the end of the hidden log `log`, and gives it
+/// no input (FZ1, FS3): what it prints is never shown.
+fn hidden<'a>(command: &'a mut Command, log: &Path) -> Result<&'a mut Command> {
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+        .map_err(|e| format!("fuzz: {}: {e}", log.display()))?;
+    let again = file
+        .try_clone()
+        .map_err(|e| format!("fuzz: {}: {e}", log.display()))?;
+    Ok(command
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(file))
+        .stderr(Stdio::from(again)))
+}
+
+/// `cargo fuzz build` for `name`, with its output shown: it compiles and runs nothing, so it
+/// carries no input, and a target that does not build says why in the job's log. The runs that
+/// follow find it built.
+fn build(root: &Path, name: &str) -> Result {
+    run_step(
+        offline(cargo())
+            .args(["fuzz", "build", "--fuzz-dir"])
+            .arg(root.join(FUZZ_DIR))
+            .args(["--sanitizer", "none", name]),
+    )
 }
 
 /// `cargo fuzz run` for `target` in the fuzz workspace, without a sanitizer, offline; what
@@ -323,31 +437,38 @@ fn findings(dir: &Path) -> Vec<PathBuf> {
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| FINDINGS.iter().any(|f| n.starts_with(f)))
-        })
+        .filter(|p| kind(p).is_some())
         .collect();
     found.sort();
     found
 }
 
+/// The kind of finding libFuzzer's name for a file says (`crash`, `timeout`, `oom`, `leak`).
+fn kind(path: &Path) -> Option<&'static str> {
+    let name = path.file_name()?.to_str()?;
+    FINDINGS
+        .iter()
+        .copied()
+        .find(|f| name.starts_with(f))
+        .map(|f| f.trim_end_matches('-'))
+}
+
 /// The control: [`CONTROL`] must find its planted crash within [`CONTROL_SECONDS`], or this
 /// build's coverage instrumentation is not working and no run of it can be trusted.
-fn control(root: &Path) -> Result {
+fn control(root: &Path, sealing: &Sealing) -> Result {
     let work = target_dir().join("fuzz").join(CONTROL);
     let corpus = work.join("corpus");
     let artifacts = work.join("artifacts");
     fresh(&corpus)?;
     fresh(&artifacts)?;
     println!("xtask: fuzz: the control {CONTROL} must find its planted crash");
-    let status = libfuzzer(root, CONTROL)
-        .arg(&corpus)
+    let mut run = libfuzzer(root, CONTROL);
+    run.arg(&corpus)
         .arg("--")
         .arg(format!("-max_total_time={CONTROL_SECONDS}"))
         .arg("-seed=1")
-        .arg(format!("-artifact_prefix={}/", artifacts.display()))
+        .arg(format!("-artifact_prefix={}/", artifacts.display()));
+    let status = hidden(&mut run, &sealing.hidden)?
         .status()
         .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
     let found = findings(&artifacts)
@@ -385,8 +506,8 @@ fn seed_corpus(root: &Path, target: Target, corpus: &Path) -> Result<usize> {
 /// reach the path the plant guards. Its crash must fail the control again with the plant's own
 /// message, `planted (<control>)`, and the target itself must pass it: so the failure was the
 /// plant's. A crash the target fails too is a finding of its own, kept with the target's
-/// findings and minimized.
-fn target_control(root: &Path, target: Target, control: &str) -> Result {
+/// findings, minimized and sealed.
+fn target_control(root: &Path, target: Target, control: &str, sealing: &Sealing) -> Result {
     let work = target_dir().join("fuzz").join(control);
     let corpus = work.join("corpus");
     let artifacts = work.join("artifacts");
@@ -394,15 +515,16 @@ fn target_control(root: &Path, target: Target, control: &str) -> Result {
     fresh(&artifacts)?;
     seed_corpus(root, target, &corpus)?;
     println!("xtask: fuzz: the control {control} must find its planted failure");
-    let status = libfuzzer(root, control)
-        .arg(&corpus)
+    let mut run = libfuzzer(root, control);
+    run.arg(&corpus)
         .arg("--")
         .arg(format!("-max_total_time={CONTROL_SECONDS}"))
         .arg(format!("-max_len={}", target.max_len))
         .arg(format!("-timeout={TIMEOUT_SECONDS}"))
         .arg(format!("-rss_limit_mb={RSS_LIMIT_MB}"))
         .arg("-seed=1")
-        .arg(format!("-artifact_prefix={}/", artifacts.display()))
+        .arg(format!("-artifact_prefix={}/", artifacts.display()));
+    let status = hidden(&mut run, &sealing.hidden)?
         .status()
         .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
     let found = findings(&artifacts);
@@ -410,10 +532,10 @@ fn target_control(root: &Path, target: Target, control: &str) -> Result {
         Ok(crash) => crash.to_path_buf(),
         Err(ControlMiss::NotACrash) => {
             return Err(format!(
-                "fuzz: the control {control} stopped (exit {status}) on {}, not on a crash, so \
-                 not on its plant: an input of {}'s harness that goes to the coordinating \
-                 session",
-                artifacts.display(),
+                "fuzz: the control {control} stopped (exit {status}) on a {}, not on a crash, so \
+                 not on its plant: an input of {}'s harness, kept on the runner and not uploaded, \
+                 that goes to the coordinating session",
+                found.first().and_then(|p| kind(p)).unwrap_or("finding"),
                 target.name
             ));
         }
@@ -426,8 +548,10 @@ fn target_control(root: &Path, target: Target, control: &str) -> Result {
             ));
         }
     };
-    let again = libfuzzer(root, control)
-        .arg(&crash)
+    // The plant's message is read from the replay's own output, which is kept, not shown.
+    let mut again = libfuzzer(root, control);
+    again.arg(&crash).stdin(Stdio::null());
+    let again = again
         .output()
         .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
     let shown = plant_shown(
@@ -435,8 +559,9 @@ fn target_control(root: &Path, target: Target, control: &str) -> Result {
         &String::from_utf8_lossy(&again.stderr),
         control,
     );
-    let replay = libfuzzer(root, target.name)
-        .arg(&crash)
+    let mut replay = libfuzzer(root, target.name);
+    replay.arg(&crash);
+    let replay = hidden(&mut replay, &sealing.hidden)?
         .status()
         .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
     match control_outcome(shown, replay.success()) {
@@ -449,13 +574,12 @@ fn target_control(root: &Path, target: Target, control: &str) -> Result {
             Ok(())
         }
         ControlOutcome::Unexplained => Err(format!(
-            "fuzz: the control {control}'s crash {} does not fail it again with its plant's \
+            "fuzz: the control {control}'s crash does not fail it again with its plant's \
              message, and {} passes it: the control is not the target with its plant",
-            crash.display(),
             target.name
         )),
         ControlOutcome::Finding => {
-            // Kept where the target's own findings are, so CI's job uploads it with them.
+            // Kept where the target's own findings are, and sealed with them.
             let kept_dir = target_dir()
                 .join("fuzz")
                 .join(target.name)
@@ -466,10 +590,9 @@ fn target_control(root: &Path, target: Target, control: &str) -> Result {
             Err(format!(
                 "fuzz: FINDING in {} (exit {replay}): the crash its control {control} found fails \
                  the target too, or the target did not build. It goes to the coordinating session \
-                 before any fix; a parser's is a security finding. Kept in {}:\n{}",
+                 before any fix; a parser's is a security finding.\n{}",
                 target.name,
-                kept_dir.display(),
-                minimize(root, target, &kept)
+                report(root, target, &[kept], sealing)
             ))
         }
     }
@@ -486,11 +609,7 @@ enum ControlMiss {
 
 /// The crash a target's control run kept, if the run failed on one.
 fn control_crash(run_failed: bool, found: &[PathBuf]) -> std::result::Result<&Path, ControlMiss> {
-    let crash = found.iter().find(|p| {
-        p.file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.starts_with("crash-"))
-    });
+    let crash = found.iter().find(|p| kind(p) == Some("crash"));
     match crash {
         Some(crash) if run_failed => Ok(crash),
         _ if run_failed && !found.is_empty() => Err(ControlMiss::NotACrash),
@@ -524,12 +643,13 @@ const fn control_outcome(plant_shown: bool, target_passed: bool) -> ControlOutco
 }
 
 /// One fixed-time run of `target`, from a scratch corpus seeded from its committed seeds.
-fn fuzz(root: &Path, target: Target, seconds: u64) -> Result {
+fn fuzz(root: &Path, target: Target, seconds: u64, sealing: &Sealing) -> Result {
     let work = target_dir().join("fuzz").join(target.name);
     let corpus = work.join("corpus");
     let artifacts = work.join("artifacts");
     fresh(&corpus)?;
     fresh(&artifacts)?;
+    fresh(&work.join(SEALED))?;
     let seeds = root.join(SEEDS_DIR).join(target.name);
     let seeded = seed_corpus(root, target, &corpus)?;
     println!(
@@ -537,45 +657,167 @@ fn fuzz(root: &Path, target: Target, seconds: u64) -> Result {
         target.name,
         seeds.display()
     );
-    let status = libfuzzer(root, target.name)
-        .arg(&corpus)
+    let mut run = libfuzzer(root, target.name);
+    run.arg(&corpus)
         .arg("--")
-        .args(options(target, root, seconds, &artifacts))
+        .args(options(target, root, seconds, &artifacts));
+    let status = hidden(&mut run, &sealing.hidden)?
         .status()
         .map_err(|e| format!("fuzz: cannot start cargo fuzz: {e}"))?;
+    let executions = executions(&fs::read_to_string(&sealing.hidden).unwrap_or_default());
+    let ran = executions.map_or_else(String::new, |n| format!(", {n} executions"));
     let found = findings(&artifacts);
     if status.success() && found.is_empty() {
         println!(
-            "xtask: fuzz: {} ran {seconds} s and found nothing",
+            "xtask: fuzz: {} ran {seconds} s and found nothing{ran}",
             target.name
         );
         return Ok(());
     }
-    let mut report = Vec::new();
-    for input in &found {
-        report.push(minimize(root, target, input));
-    }
     Err(format!(
-        "fuzz: FINDING in {} (exit {status}). It goes to the coordinating session before any \
-         fix; a parser's is a security finding. Inputs kept in {}:\n{}",
+        "fuzz: FINDING in {} (exit {status}{ran}). It goes to the coordinating session before \
+         any fix; a parser's is a security finding.\n{}",
         target.name,
-        artifacts.display(),
-        report.join("\n")
+        report(root, target, &found, sealing)
     ))
 }
 
-/// Minimizes a failing input with `cargo fuzz tmin` and describes the smallest form found, in
-/// hexadecimal, for the regression test it becomes (the ruling on Q8). `tmin` starts the fuzz
-/// target: the other place `host_tools::FUZZ_RUNS` lists (decision item 365).
-fn minimize(root: &Path, target: Target, input: &Path) -> String {
+/// The count of executions the last of libFuzzer's final statistics in `hidden` gives, read
+/// from that named field alone, digits only (FS3).
+fn executions(hidden: &str) -> Option<u64> {
+    hidden
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix(EXECUTIONS))
+        .filter_map(|n| {
+            let n = n.trim();
+            (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| n.parse().ok())
+                .flatten()
+        })
+        .next_back()
+}
+
+/// Minimizes each of `inputs`, seals the smallest form of each to the recipient, and describes
+/// them by kind, length and the sealed file's name and SHA-256: never a byte of the input, its
+/// hash or libFuzzer's name for it (FZ1, FS3). Without a recipient, or if a seal fails, the input
+/// is uploaded nowhere (FS4).
+fn report(root: &Path, target: Target, inputs: &[PathBuf], sealing: &Sealing) -> String {
+    let sealed_dir = target_dir().join("fuzz").join(target.name).join(SEALED);
+    let lines: Vec<String> = inputs
+        .iter()
+        .enumerate()
+        .map(|(n, input)| {
+            let smallest = minimize(root, target, input, &sealing.hidden);
+            sealed_line(
+                n + 1,
+                kind(input).unwrap_or("finding"),
+                &smallest,
+                &sealed_dir,
+                target.name,
+                sealing,
+            )
+        })
+        .collect();
+    format!(
+        "  {} input(s) in all; only what is named as sealed below leaves the runner, in {}\n{}",
+        inputs.len(),
+        sealed_dir.display(),
+        lines.join("\n")
+    )
+}
+
+/// Finding `n`'s line, of kind `what`, with its input `smallest` sealed into `sealed_dir` as
+/// `<target>-<n>.p7m` when a recipient is committed. The line holds the kind, the length and the
+/// sealed file's SHA-256, and no byte of the input (FZ1). Nothing else is ever written into
+/// `sealed_dir`: with no recipient, or a seal that fails, the input is uploaded nowhere (FS4,
+/// P6).
+fn sealed_line(
+    n: usize,
+    what: &str,
+    smallest: &Path,
+    sealed_dir: &Path,
+    target: &str,
+    sealing: &Sealing,
+) -> String {
+    let Ok(bytes) = fs::read(smallest) else {
+        return format!("  {n}: a {what} whose input could not be read; nothing is uploaded");
+    };
+    let len = bytes.len();
+    let Some(recipient) = &sealing.recipient else {
+        return format!(
+            "  {n}: a {what}, {len} bytes; not uploaded: no recipient certificate is committed"
+        );
+    };
+    let name = format!("{target}-{n}.p7m");
+    let sealed = sealed_dir.join(&name);
+    let done = fs::create_dir_all(sealed_dir)
+        .map_err(|e| format!("fuzz: {}: {e}", sealed_dir.display()))
+        .and_then(|()| {
+            seal::seal(
+                &sealing.openssl,
+                recipient,
+                smallest,
+                &sealed,
+                &sealing.hidden,
+            )
+        })
+        .and_then(|()| fs::read(&sealed).map_err(|e| format!("fuzz: {}: {e}", sealed.display())));
+    match done {
+        Ok(sealed_bytes) => format!(
+            "  {n}: a {what}, {len} bytes, sealed as {name}, SHA-256 {}",
+            crate::reproducible::hex(&origin_crypto::Sha256::digest(&sealed_bytes), "")
+        ),
+        Err(e) => {
+            let _ = fs::remove_file(&sealed);
+            format!("  {n}: a {what}, {len} bytes; not uploaded: {e}")
+        }
+    }
+}
+
+/// Minimizes a failing input with `cargo fuzz tmin`, its output hidden, and returns the smallest
+/// form found (the ruling on Q8), or the input itself. `tmin` starts the fuzz target: the other
+/// place `host_tools::FUZZ_RUNS` lists (decision item 365).
+///
+/// cargo-fuzz writes each smaller form into the fuzz folder's own `artifacts/<target>`, whatever
+/// folder the input is in. The forms this call made, and only those, are moved beside the input
+/// ([`smallest_made`]), where the audit searches for them.
+fn minimize(root: &Path, target: Target, input: &Path, hidden_log: &Path) -> PathBuf {
+    let made_in = root.join(FUZZ_DIR).join("artifacts").join(target.name);
+    let before = minimized_in(&made_in);
     let mut c = offline(cargo());
     c.args(["fuzz", "tmin", "--fuzz-dir"])
         .arg(root.join(FUZZ_DIR))
         .args(["--sanitizer", "none", "--runs", "2000", target.name])
         .arg(input);
-    let _ = c.status();
-    let dir = input.parent().unwrap_or(root);
-    let smallest = fs::read_dir(dir)
+    if let Ok(c) = hidden(&mut c, hidden_log) {
+        let _ = c.status();
+    }
+    smallest_made(&made_in, &before, input)
+}
+
+/// The smallest of `input` and the forms `tmin` made in `made_in` that `before` did not list,
+/// each of those moved beside `input` first. A form that was there before, or that another input
+/// left beside this one, is never taken for this input's.
+fn smallest_made(made_in: &Path, before: &[PathBuf], input: &Path) -> PathBuf {
+    let Some(dir) = input.parent() else {
+        return input.to_path_buf();
+    };
+    minimized_in(made_in)
+        .into_iter()
+        .filter(|p| !before.contains(p))
+        .filter_map(|p| {
+            let to = dir.join(p.file_name()?);
+            moved(&p, &to).then_some(to)
+        })
+        .chain(std::iter::once(input.to_path_buf()))
+        .filter_map(|p| fs::metadata(&p).ok().map(|m| (m.len(), p)))
+        .min_by_key(|(len, _)| *len)
+        .map_or_else(|| input.to_path_buf(), |(_, p)| p)
+}
+
+/// The files `tmin` names `minimized-from-…` in `dir`.
+fn minimized_in(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
@@ -585,26 +827,19 @@ fn minimize(root: &Path, target: Target, input: &Path) -> String {
                 .and_then(|n| n.to_str())
                 .is_some_and(|n| n.starts_with("minimized-from-"))
         })
-        .chain(std::iter::once(input.to_path_buf()))
-        .filter_map(|p| fs::read(&p).ok().map(|b| (b, p)))
-        .min_by_key(|(b, _)| b.len());
-    match smallest {
-        Some((bytes, path)) => format!(
-            "  {} ({} bytes): {}",
-            path.display(),
-            bytes.len(),
-            hex(&bytes[..bytes.len().min(4096)])
-        ),
-        None => format!("  {} (unreadable)", input.display()),
-    }
+        .collect()
 }
 
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut s, b| {
-        let _ = write!(s, "{b:02x}");
-        s
-    })
+/// Moves `from` to `to`, by a copy and a removal if a rename cannot; whether `to` now holds it.
+fn moved(from: &Path, to: &Path) -> bool {
+    if fs::rename(from, to).is_ok() {
+        return true;
+    }
+    let copied = fs::copy(from, to).is_ok();
+    if copied {
+        let _ = fs::remove_file(from);
+    }
+    copied
 }
 
 /// Fails if cargo-fuzz is missing or is not the recorded release.
@@ -969,5 +1204,299 @@ mod tests {
             .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
         assert_eq!(found, ["crash-1", "leak-4", "oom-3", "timeout-2"]);
+    }
+
+    #[test]
+    fn an_audit_is_asked_for_and_a_replay_is_refused_in_ci() {
+        assert_eq!(
+            parse(&["audit", "out.txt"], true),
+            Ok(Request::Audit {
+                output: PathBuf::from("out.txt")
+            })
+        );
+        assert!(parse(&["replay", "aml", "x/crash-1"], true).is_err());
+        assert!(parse(&["replay", "aml", "x/crash-1"], false).is_ok());
+    }
+
+    #[test]
+    fn a_finding_s_kind_and_count_come_from_names_and_named_numbers() {
+        assert_eq!(kind(Path::new("a/crash-1")), Some("crash"));
+        assert_eq!(kind(Path::new("a/timeout-2")), Some("timeout"));
+        assert_eq!(kind(Path::new("a/oom-3")), Some("oom"));
+        assert_eq!(kind(Path::new("a/leak-4")), Some("leak"));
+        assert_eq!(kind(Path::new("a/minimized-from-1")), None);
+        assert_eq!(
+            executions("#1 INITED\nstat::number_of_executed_units: 1234\nstat::peak_rss_mb: 50\n"),
+            Some(1234)
+        );
+        assert_eq!(
+            executions("stat::number_of_executed_units: 1\nstat::number_of_executed_units: 2\n"),
+            Some(2)
+        );
+        // Only digits, from that field alone (FS3).
+        assert_eq!(executions("stat::number_of_executed_units: 12ab\n"), None);
+        assert_eq!(executions("0x4f,0x52,\nBase64: T1JHTg==\n"), None);
+    }
+
+    #[test]
+    fn a_child_s_output_goes_to_the_hidden_log_and_nowhere_else() {
+        let dir = target_dir().join("xtask").join("fuzz-hidden-test");
+        fresh(&dir).unwrap();
+        let log = dir.join("hidden.log");
+        fs::write(&log, b"").unwrap();
+        let mut child = Command::new("/bin/sh");
+        child.args([
+            "-c",
+            "printf 'out:%s\\n' ORGN; printf 'err:%s\\n' ORGN >&2; cat",
+        ]);
+        let out = hidden(&mut child, &log).unwrap().output().unwrap();
+        assert!(out.status.success());
+        assert!(
+            out.stdout.is_empty() && out.stderr.is_empty(),
+            "the child's output reached its parent"
+        );
+        let kept = fs::read_to_string(&log).unwrap();
+        assert!(
+            kept.contains("out:ORGN") && kept.contains("err:ORGN"),
+            "{kept}"
+        );
+    }
+
+    #[test]
+    fn tmin_s_forms_are_moved_beside_their_input_and_no_other_is_taken() {
+        let work = crate::target_dir().join("xtask").join("fuzz-tmin-forms");
+        let _ = fs::remove_dir_all(&work);
+        let (beside, made_in) = (work.join("artifacts"), work.join("made"));
+        fs::create_dir_all(&beside).unwrap();
+        fs::create_dir_all(&made_in).unwrap();
+        let input = beside.join("crash-1111111111111111111111111111111111111111");
+        fs::write(&input, [7u8; 40]).unwrap();
+        // Another input's form, already beside this one, and an older form tmin left.
+        fs::write(beside.join("minimized-from-another"), [1u8; 2]).unwrap();
+        fs::write(made_in.join("minimized-from-older"), [2u8; 3]).unwrap();
+        let before = minimized_in(&made_in);
+        assert_eq!(
+            smallest_made(&made_in, &before, &input),
+            input,
+            "nothing new: the input"
+        );
+        // What this call's tmin made: two forms, and a file that is not one.
+        fs::write(made_in.join("minimized-from-first"), [3u8; 20]).unwrap();
+        fs::write(made_in.join("minimized-from-second"), [4u8; 10]).unwrap();
+        fs::write(made_in.join("crash-other"), [5u8; 1]).unwrap();
+        let smallest = smallest_made(&made_in, &before, &input);
+        assert_eq!(smallest, beside.join("minimized-from-second"));
+        assert_eq!(fs::read(&smallest).unwrap(), [4u8; 10]);
+        assert!(beside.join("minimized-from-first").is_file());
+        assert!(!made_in.join("minimized-from-first").exists());
+        assert!(!made_in.join("minimized-from-second").exists());
+        assert!(made_in.join("minimized-from-older").is_file());
+        assert!(made_in.join("crash-other").is_file());
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn only_a_sealed_file_is_left_to_upload_and_its_line_shows_no_input() {
+        let (key, cert) = seal::tests::small();
+        let dir = target_dir().join("xtask").join("fuzz-sealed-line-test");
+        fresh(&dir).unwrap();
+        let input = dir.join("crash-0123456789abcdef0123456789abcdef01234567");
+        let bytes = b"ORGN\x00\x01\x02\x03\xfe\xff smoke input".to_vec();
+        fs::write(&input, &bytes).unwrap();
+        let sealed_dir = dir.join(SEALED);
+        let sealing = |recipient: Option<PathBuf>| Sealing {
+            openssl: seal::find_openssl().unwrap(),
+            recipient,
+            hidden: dir.join("hidden.log"),
+        };
+        let shows_input = |line: &str| {
+            audit::forms("crash-0123456789abcdef0123456789abcdef01234567", &bytes)
+                .iter()
+                .any(|(_, text)| line.as_bytes().windows(text.len()).any(|w| w == text))
+        };
+        let left = || fs::read_dir(&sealed_dir).map_or(0, |d| d.count());
+        // No recipient: uploaded nowhere.
+        let line = sealed_line(1, "crash", &input, &sealed_dir, "aml", &sealing(None));
+        assert!(
+            line.contains("not uploaded") && !shows_input(&line),
+            "{line}"
+        );
+        assert_eq!(left(), 0);
+        // A seal that fails leaves nothing behind, and never the input in the clear (P6).
+        let line = sealed_line(
+            1,
+            "crash",
+            &input,
+            &sealed_dir,
+            "aml",
+            &sealing(Some(dir.join("no-such-recipient.pem"))),
+        );
+        assert!(
+            line.contains("not uploaded") && !shows_input(&line),
+            "{line}"
+        );
+        assert_eq!(left(), 0, "a failed seal left a file to upload");
+        // Sealed: one file, which opens to the input and is not it.
+        let line = sealed_line(
+            2,
+            "crash",
+            &input,
+            &sealed_dir,
+            "aml",
+            &sealing(Some(cert.clone())),
+        );
+        assert!(
+            line.contains("sealed as aml-2.p7m") && !shows_input(&line),
+            "{line}"
+        );
+        assert_eq!(left(), 1);
+        let sealed = fs::read(sealed_dir.join("aml-2.p7m")).unwrap();
+        assert!(!sealed.windows(bytes.len()).any(|w| w == bytes.as_slice()));
+        let opened = seal::tests::open(
+            &sealed_dir.join("aml-2.p7m"),
+            key,
+            cert,
+            &dir.join("opened"),
+        );
+        assert_eq!(opened.as_deref(), Ok(bytes.as_slice()));
+    }
+
+    /// The fuzz job of `ci`, up to the next job.
+    fn fuzz_job(ci: &str) -> &str {
+        let job = ci
+            .split("\n  fuzz:\n")
+            .nth(1)
+            .expect("ci.yml has a job `fuzz`");
+        let end = job
+            .match_indices("\n  ")
+            .find(|(i, _)| !job[i + 3..].starts_with(' '))
+            .map_or(job.len(), |(i, _)| i);
+        &job[..end]
+    }
+
+    /// What in `ci`'s fuzz job would let an input out in the clear (FZ3 (c), FS4, FS5 (c)).
+    fn fuzz_job_problems(ci: &str) -> Vec<String> {
+        let job = fuzz_job(ci);
+        let mut problems = Vec::new();
+        let uploads: Vec<&str> = job
+            .split("uses: actions/upload-artifact@")
+            .skip(1)
+            .collect();
+        if uploads.len() != 1 {
+            problems.push(format!("{} uploads, not one", uploads.len()));
+        }
+        for upload in &uploads {
+            let path = upload.lines().find_map(|l| l.trim().strip_prefix("path: "));
+            if path != Some("target/fuzz/${{ matrix.target }}/sealed") {
+                problems.push(format!("an upload of {path:?}, not the sealed folder"));
+            }
+        }
+        for refused in [
+            "actions/cache",
+            "cache:",
+            "/artifacts",
+            "/corpus",
+            "fuzz-hidden",
+        ] {
+            if job.contains(refused) {
+                problems.push(format!("`{refused}` in the job"));
+            }
+        }
+        for needed in [
+            "set -o pipefail\n",
+            "cargo --locked xtask fuzz \"$TARGET\" --seconds 180 2>&1 | tee \
+             \"$RUNNER_TEMP/fuzz-job-output.txt\"\n",
+            "if: always()\n        run: cargo --locked xtask fuzz audit \
+             \"$RUNNER_TEMP/fuzz-job-output.txt\"\n",
+        ] {
+            if !job.contains(needed) {
+                problems.push(format!("no `{}`", needed.trim()));
+            }
+        }
+        problems
+    }
+
+    /// What outside `ci.yml`'s fuzz job, in the workflow `name` with text `text`, runs a fuzzer
+    /// or reaches what one leaves (FZ4).
+    fn fuzzing_elsewhere(name: &str, text: &str) -> Vec<String> {
+        let rest = if name == "ci.yml" {
+            text.replace(fuzz_job(text), "")
+        } else {
+            text.to_string()
+        };
+        // What runs, not what the comments say about the fuzz job.
+        let rest: Vec<&str> = rest
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .collect();
+        let rest = rest.join(
+            "
+",
+        );
+        [
+            "xtask fuzz",
+            "cargo fuzz",
+            "cargo-fuzz",
+            "target/fuzz",
+            "fuzz-hidden",
+        ]
+        .iter()
+        .filter(|word| rest.contains(*word))
+        .map(|word| format!("{name}: `{word}` outside ci.yml's fuzz job"))
+        .collect()
+    }
+
+    #[test]
+    fn only_ci_s_fuzz_job_fuzzes() {
+        let dir = repo_root().join(".github/workflows");
+        let mut seen = Vec::new();
+        let mut names = Vec::new();
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let text = fs::read_to_string(&path).unwrap();
+            seen.extend(fuzzing_elsewhere(&name, &text));
+            names.push(name);
+        }
+        assert!(names.iter().any(|n| n == "ci.yml"), "{names:?}");
+        assert_eq!(seen, Vec::<String>::new());
+        // Planted: a fuzzer run in another workflow, and an upload of the work folder elsewhere.
+        assert!(!fuzzing_elsewhere("other.yml", "      - run: cargo xtask fuzz aml\n").is_empty());
+        let ci = fs::read_to_string(dir.join("ci.yml")).unwrap();
+        let elsewhere = ci.replace(
+            "path: target/xtask/deny",
+            "path: |\n            target/xtask/deny\n            target/fuzz",
+        );
+        assert_ne!(elsewhere, ci);
+        assert!(!fuzzing_elsewhere("ci.yml", &elsewhere).is_empty());
+    }
+
+    #[test]
+    fn ci_uploads_only_sealed_inputs_caches_nothing_and_audits_its_log() {
+        let ci = fs::read_to_string(repo_root().join(".github/workflows/ci.yml")).unwrap();
+        assert_eq!(fuzz_job_problems(&ci), Vec::<String>::new());
+        let sealed = "path: target/fuzz/${{ matrix.target }}/sealed";
+        // Planted: an upload in the clear, a second upload, a cache, and no audit or pipefail.
+        let clear = ci.replace(sealed, "path: target/fuzz/${{ matrix.target }}/artifacts");
+        assert!(!fuzz_job_problems(&clear).is_empty());
+        let second = ci.replace(
+            "      - name: Keep the sealed findings\n",
+            "      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        \
+             with:\n          path: target/fuzz\n      - name: Keep the sealed findings\n",
+        );
+        assert!(!fuzz_job_problems(&second).is_empty());
+        let cache = ci.replace(
+            "      - name: Keep the sealed findings\n",
+            "      - uses: actions/cache@v4\n        with:\n          path: target\n          \
+             key: fuzz\n      - name: Keep the sealed findings\n",
+        );
+        assert!(!fuzz_job_problems(&cache).is_empty());
+        let no_audit = ci.replace("xtask fuzz audit", "xtask fuzz list");
+        assert!(!fuzz_job_problems(&no_audit).is_empty());
+        let no_pipefail = ci.replace("          set -o pipefail\n", "");
+        assert!(!fuzz_job_problems(&no_pipefail).is_empty());
+        for planted in [&clear, &second, &cache] {
+            assert_ne!(planted, &ci, "a plant did not change the file");
+        }
     }
 }
