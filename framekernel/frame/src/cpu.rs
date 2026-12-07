@@ -81,9 +81,9 @@ struct BspStacks {
 
 /// The operand of `lgdt` and `lidt`: a 16-bit limit followed by a 64-bit base.
 #[repr(C, packed)]
-struct TablePointer {
-    limit: u16,
-    base: u64,
+pub(crate) struct TablePointer {
+    pub(crate) limit: u16,
+    pub(crate) base: u64,
 }
 
 /// One processor's GDT and TSS, on a page of their own. The IDT is shared, and the interrupt
@@ -693,7 +693,7 @@ pub fn fpu_formats_alike(cpus: &[CpuIndex]) -> usize {
 /// before its handshake has passed, so one refused for any reason never says alike.
 ///
 /// Not the whole answer to whether it takes part in moves: an AP whose answer came after the
-/// boot processor stopped waiting is parked with its record standing, and nothing writes it
+/// boot processor stopped waiting stays offline with its record standing, and nothing writes it
 /// again. So the question is asked through the processors online,
 /// `smp::Online::takes_part_in_moves` (the review of TASKS item 94, R94-3).
 pub(crate) fn fpu_alike(index: CpuIndex) -> bool {
@@ -1264,9 +1264,22 @@ pub fn bsp_debug_stack() -> (u64, u64) {
 /// Disables interrupts and halts this processor forever.
 pub fn halt() -> ! {
     loop {
-        // SAFETY: the kernel runs at CPL 0. `cli; hlt` touches no memory and needs no stack.
-        // An NMI or SMI can still resume the processor, so it halts again.
-        unsafe { asm!("cli", "hlt", options(nomem, nostack)) };
+        // SAFETY: the kernel runs at CPL 0. It reads two statics and needs no stack. An NMI or
+        // SMI can still resume the processor, so it halts again. ADR-0017 Amendment 3: VERW
+        // before the HLT where the word says so; it writes ZF, so no `preserves_flags`.
+        unsafe {
+            asm!(
+                "cli",
+                "cmp byte ptr [rip + {tsa}], 0",
+                "je 2f",
+                "verw word ptr [rip + {selector}]",
+                "2:",
+                "hlt",
+                tsa = sym TSA_VERW,
+                selector = sym VERW_SELECTOR,
+                options(nostack),
+            );
+        }
     }
 }
 
@@ -1303,8 +1316,24 @@ pub fn thread_block(ticks: u64) {
 /// The idle context of a processor.
 pub fn idle() {
     if tables_ready() {
-        // SAFETY: CPL 0; every vector that can arrive has a gate (`tables_ready`).
-        unsafe { asm!("sti", "hlt", options(nostack)) };
+        // SAFETY: CPL 0; every vector that can arrive has a gate (`tables_ready`). ADR-0017
+        // Amendment 3: VERW where the word says so, with interrupts off and before the STI,
+        // whose shadow covers the HLT alone: an interrupt between VERW and HLT would be taken
+        // before the HLT, and its wake-up lost (condition D).
+        unsafe {
+            asm!(
+                "cli",
+                "cmp byte ptr [rip + {tsa}], 0",
+                "je 2f",
+                "verw word ptr [rip + {selector}]",
+                "2:",
+                "sti",
+                "hlt",
+                tsa = sym TSA_VERW,
+                selector = sym VERW_SELECTOR,
+                options(nostack),
+            );
+        }
     }
 }
 
@@ -1312,7 +1341,21 @@ pub fn idle() {
 pub fn idle_disabling() {
     if tables_ready() {
         // SAFETY: as for `idle`; CLI after the halt.
-        unsafe { asm!("sti", "hlt", "cli", options(nostack)) };
+        unsafe {
+            asm!(
+                "cli",
+                "cmp byte ptr [rip + {tsa}], 0",
+                "je 2f",
+                "verw word ptr [rip + {selector}]",
+                "2:",
+                "sti",
+                "hlt",
+                "cli",
+                tsa = sym TSA_VERW,
+                selector = sym VERW_SELECTOR,
+                options(nostack),
+            );
+        }
     }
 }
 
@@ -1526,7 +1569,9 @@ extern "sysv64" fn dispatch(frame: &mut ExceptionFrame) -> u64 {
     } else {
         None
     };
-    // An exception in user mode ends that thread; the kernel carries on (crash isolation).
+    // An exception in user mode ends that thread; the kernel carries on (crash isolation). But the
+    // first touch of a page of a sealed image, which the layer above enters, is no fault of the
+    // program's: it goes on (ADR-0005 K6).
     // Neither #DF (its saved CS is architecturally undefined) nor #MC (taken above) says
     // anything about user mode. CR2 means something only for a page fault: read for any
     // other vector, it is the address of the last page fault on this processor, which may
@@ -1541,13 +1586,16 @@ extern "sysv64" fn dispatch(frame: &mut ExceptionFrame) -> u64 {
         let Some(hooks) = hooks else {
             halt();
         };
-        (hooks.user_fault)(frame.vector, frame.error_code, address, on_exception_stack);
-        return resume(
-            Switch::new().here(),
-            here,
-            (hooks.exit)(here, &Switch::new()),
-            true,
-        );
+        return match (hooks.user_fault)(frame.vector, frame.error_code, address, on_exception_stack)
+        {
+            crate::trap::UserFault::Resume => here,
+            crate::trap::UserFault::ThreadExit => resume(
+                Switch::new().here(),
+                here,
+                (hooks.exit)(here, &Switch::new()),
+                true,
+            ),
+        };
     }
     // A page fault at the user-copy instruction, on a user address: resume at
     // `probe_recover`, which returns "failed" to `copy_user`'s caller.
@@ -1939,9 +1987,21 @@ fn init_speculation(me: ThisCpu<'_>) {
         held &= unsafe { rdmsr(DE_CFG) } & DE_CFG_LFENCE != 0;
     }
     let cpu = me.index().get();
-    if cpu == CpuIndex::BOOT.get() {
+    let boot = cpu == CpuIndex::BOOT.get();
+    if boot {
         // The maker and family are the machine's: the boot processor chooses for all.
         crate::nospec::set_form(plan.form);
+    }
+    // Amendment 3: the boot processor stores the word before any other processor starts; any
+    // other only sets it to execute, with an atomic OR, so no update is lost (`Tsa::update`).
+    // Each processor reads its own update in program order before it reaches ring 3 or idles,
+    // so no ordering with the others is needed: a processor that needs VERW sees 1.
+    match plan.tsa.update(boot) {
+        speculation::Word::Store(value) => TSA_VERW.store(value, Ordering::Relaxed),
+        speculation::Word::SetExecute => {
+            TSA_VERW.fetch_or(1, Ordering::Relaxed);
+        }
+        speculation::Word::Leave => {}
     }
     speculation::record(cpu, plan, held);
 }
@@ -2455,6 +2515,18 @@ fn is_msr_probe(rip: u64) -> bool {
         || rip == (write_msr as *const ()).addr() as u64 + WRMSR_AT
 }
 
+/// Whether to execute VERW at each return to ring 3, at the end of each NMI and machine check, and
+/// before each HLT (ADR-0017 Amendment 3, decision item 482): 1 executes, 0 skips. One word for
+/// the whole machine, read RIP-relative, and never through GS: an NMI or a machine check can land
+/// between the exit's SWAPGS and its IRETQ, or before an entry's SWAPGS, and its own exit then
+/// runs with the program's GS base (condition E). It starts at 1. The boot processor's plan,
+/// made before any other processor starts and before anything reaches ring 3, may set it to 0;
+/// every other processor's plan only sets it to 1 ([`crate::speculation::Tsa::word`]).
+static TSA_VERW: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(1);
+/// The selector VERW reads: the kernel's data segment. Its memory form is what clears the
+/// structures TSA uses; which selector it checks makes no difference to that.
+static VERW_SELECTOR: u16 = KERNEL_DATA;
+
 /// Whether SMAP is enabled (so user accesses need `stac`/`clac`).
 static SMAP_ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 /// Whether UMIP is on (ring 3 cannot read the descriptor-table registers).
@@ -2559,18 +2631,20 @@ pub(crate) static PAT_READY: PerCpu<core::sync::atomic::AtomicBool> = PerCpu::ne
     || core::sync::atomic::AtomicBool::new(false),
 );
 
-/// Checks that this processor's PAT has entry 0 write-back (06h) and entry 3 uncached
-/// (00h), the memory types `paging::Cache` selects (Intel SDM Vol. 3A §11.12.2,
-/// Table 11-10), and marks this processor's CPU index if so. These are the architectural
-/// reset values; a firmware that changed them would make uncached mappings cacheable, so the
-/// kernel then refuses to map device registers rather than reprogramming caches it cannot
-/// see. Returns the PAT. `me` is the index its flow read (ADR-0020 S3; TASKS item 93).
+/// Checks that this processor's PAT holds the types `paging::Cache` selects, entry 0
+/// write-back (06h), entry 1 write-combining (01h) and entry 3 uncached (00h) (Intel SDM
+/// 325384-093 Vol. 3A §14.12.2, Table 14-10), and is the value the boot processor wrote
+/// ([`program_boot_pat`]), and marks this processor's CPU index if so. Entries 0 and 3 are the
+/// architectural reset values, which the kernel keeps: a firmware that changed them would make
+/// uncached mappings cacheable, so the kernel then refuses to map device registers rather than
+/// reprogramming caches it cannot see. Returns the PAT. `me` is the index its flow read
+/// (ADR-0020 S3; TASKS item 93).
 pub fn check_pat(me: ThisCpu<'_>) -> u64 {
     // SAFETY: CPL 0; IA32_PAT exists on every x86-64 processor (CPUID 1 EDX bit 16) and
     // reading it has no side effect.
     let pat = unsafe { rdmsr(IA32_PAT) };
-    if pat & 0xFF == 0x06
-        && (pat >> 24) & 0xFF == 0x00
+    if pat_holds_the_kernel_types(pat)
+        && pat == KERNEL_PAT.load(Ordering::Relaxed)
         && let Some(ready) = PAT_READY.this(me)
     {
         ready.store(true, Ordering::Relaxed);
@@ -2578,8 +2652,158 @@ pub fn check_pat(me: ThisCpu<'_>) -> u64 {
     pat
 }
 
+/// Whether `pat` has entry 0 write-back, entry 1 write-combining and entry 3 uncached
+/// (`memtype::KERNEL_ENTRIES`, where an AP's refusal line reads them too).
+#[must_use]
+pub const fn pat_holds_the_kernel_types(pat: u64) -> bool {
+    crate::memtype::holds_the_kernel_types(pat)
+}
+
+/// PAT entry 1's memory type, for `paging::Cache::WriteCombining`: write-combining, 01h (SDM
+/// §14.12.2, Table 14-10). At power-up it is write-through, 04h (§14.12.4, Table 14-12), and an
+/// INIT leaves it as it was.
+const PAT_WC: u64 = 0x01;
+
+/// The PAT every processor holds once the kernel has written it (ADR-0021 Amendment 1, the PAT
+/// rule): the boot processor's, with entry 1 write-combining. Zero until the boot processor writes
+/// it, which is before any AP starts (`early::Early::load_kernel_tables`).
+static KERNEL_PAT: AtomicU64 = AtomicU64::new(0);
+
+/// The PAT the kernel writes, or zero before the boot processor has.
+pub fn kernel_pat() -> u64 {
+    KERNEL_PAT.load(Ordering::Relaxed)
+}
+
+/// Writes the kernel's PAT on the boot processor: the PAT it holds, with entry 1 write-combining
+/// and the other seven as they are, so every mapping that selects another entry keeps its type.
+/// Records it for the APs, each of which writes it in its trampoline before it turns paging on
+/// (`smp`'s start-up slots).
+///
+/// # Safety
+///
+/// The boot processor, CPL 0, interrupts disabled, before any AP starts and before it loads
+/// tables that select PAT entry 1 (the loader's select entries 0 and 3 only).
+pub unsafe fn program_boot_pat() {
+    // SAFETY: CPL 0 (the caller's contract); IA32_PAT exists on every x86-64 processor.
+    let pat = unsafe { rdmsr(IA32_PAT) };
+    let kernel = (pat & !0xFF00) | (PAT_WC << 8);
+    // Relaxed: every AP starts after this, through the start-up handshake's fences.
+    KERNEL_PAT.store(kernel, Ordering::Relaxed);
+    let start = rdtsc();
+    // SAFETY: the caller's contract, which is `write_pat`'s.
+    unsafe { write_pat(kernel) };
+    PAT_TICKS_BOOT.store(rdtsc().wrapping_sub(start), Ordering::Relaxed);
+}
+
+/// The time-stamp counter's ticks the boot processor's PAT write took with its flushes (ADR-0018
+/// V3; ledger row CL65). Zero until it is written. An AP's write, in its trampoline, is not timed.
+static PAT_TICKS_BOOT: AtomicU64 = AtomicU64::new(0);
+
+/// What the boot processor's PAT write cost, in the time-stamp counter's ticks. Only for the boot
+/// log.
+pub fn pat_write_ticks() -> u64 {
+    PAT_TICKS_BOOT.load(Ordering::Relaxed)
+}
+
+/// Writes `pat` into this processor's IA32_PAT, then drops what was cached under the old one:
+/// every TLB entry of every PCID, global ones included, and the paging-structure caches (a change
+/// of CR4.PGE does that), then every cache line (WBINVD), after the TLB flush. That follows the
+/// example sequence of Intel SDM §14.12.4 and the cache flush of AMD APM §7.8.7, Table 7-12,
+/// note b, for entry 1's change from write-through, a cacheable type, to write-combining: a line
+/// filled through it, even speculatively, does not outlive the change. §14.12.4 makes the cache
+/// flush unnecessary on a processor that snoops its own caches; the kernel flushes in any case.
+///
+/// # Safety
+///
+/// CPL 0, interrupts disabled; `pat` holds defined encodings only (a reserved one raises #GP);
+/// no access through a mapping that selects an entry `pat` changes is in flight on this processor.
+unsafe fn write_pat(pat: u64) {
+    // SAFETY: CPL 0 (the caller's contract), and `pat` is the boot processor's PAT as it read it,
+    // with entry 1 changed to a defined type, so every entry holds a defined encoding.
+    unsafe { wrmsr(IA32_PAT, pat) };
+    if cpuid(1)[3] & (1 << 13) != 0 {
+        // SAFETY: CPL 0. CR4 is written twice, each time changing only PGE, and ends as it began;
+        // each change invalidates every TLB entry of every PCID and the paging-structure caches
+        // (SDM §5.10.4.1). Interrupts are off (the caller's contract). The flags are not
+        // preserved: `xor` writes them.
+        unsafe {
+            asm!(
+                "mov {cr4}, cr4",
+                "mov {tmp}, {cr4}",
+                "xor {tmp}, {pge}",
+                "mov cr4, {tmp}",
+                "mov cr4, {cr4}",
+                pge = in(reg) CR4_PGE,
+                cr4 = out(reg) _,
+                tmp = out(reg) _,
+                options(nostack),
+            );
+        }
+    } else {
+        // No global pages, so no global entries: a CR3 reload drops the rest.
+        flush_tlb_non_global();
+    }
+    // SAFETY: CPL 0. WBINVD writes back and drops every cached line; it changes no register
+    // and no memory's contents.
+    unsafe { asm!("wbinvd", options(nostack)) };
+}
+
+/// Makes this processor's earlier write-combining stores globally visible before any store
+/// after it (SFENCE; SDM §14.3.1, AMD APM §7.5.2). Every writer to the framebuffer calls it
+/// before it releases the console's lock, before a hand-over and before a halt (ADR-0021
+/// Amendment 1, the fence rule; `cargo xtask fence-gate` lists them).
+pub fn store_fence() {
+    // SAFETY: SFENCE only orders stores; every x86-64 processor has it (SSE). It changes no
+    // flag, but `preserves_flags` is left out: it promises nothing that is needed.
+    unsafe { asm!("sfence", options(nostack)) };
+}
+
+/// This processor's MTRRs (SDM §14.11.1 and §14.11.2; APM §7.7), or `None` if CPUID says it has
+/// none (leaf 1 EDX bit 12). Only for the boot log: under a hypervisor they are the hypervisor's.
+pub fn read_mtrrs() -> Option<crate::memtype::Mtrrs> {
+    use crate::memtype::{CAP_FIX, MAX_VARIABLE, Mtrrs};
+    if cpuid(1)[3] & (1 << 12) == 0 {
+        return None;
+    }
+    // SAFETY: CPL 0; CPUID says the MTRRs exist, so MTRRcap does; reading it has no side effect.
+    let cap = unsafe { rdmsr(0xFE) };
+    // SAFETY: as for MTRRcap.
+    let def_type = unsafe { rdmsr(0x2FF) };
+    let mut fixed = [0; 11];
+    if cap & CAP_FIX != 0 {
+        let msrs = [0x250, 0x258, 0x259].into_iter().chain(0x268..=0x26F);
+        for (slot, msr) in fixed.iter_mut().zip(msrs) {
+            // SAFETY: CPL 0; MTRRcap's FIX bit says the eleven fixed-range MSRs exist.
+            *slot = unsafe { rdmsr(msr) };
+        }
+    }
+    let count = ((cap & 0xFF) as usize).min(MAX_VARIABLE);
+    let mut variable = [(0, 0); MAX_VARIABLE];
+    for (n, pair) in (0u32..).zip(variable.iter_mut().take(count)) {
+        // SAFETY: CPL 0; `n` is below MTRRcap's VCNT, so IA32_MTRR_PHYSBASEn exists.
+        let base = unsafe { rdmsr(0x200 + 2 * n) };
+        // SAFETY: as for the base: IA32_MTRR_PHYSMASKn exists with it.
+        let mask = unsafe { rdmsr(0x201 + 2 * n) };
+        *pair = (base, mask);
+    }
+    let phys_bits = if cpuid(0x8000_0000)[0] >= 0x8000_0008 {
+        cpuid(0x8000_0008)[0] & 0xFF
+    } else {
+        36
+    };
+    Some(Mtrrs {
+        cap,
+        def_type,
+        fixed,
+        variable,
+        count,
+        phys_bits,
+        maker: crate::cpuident::Maker::of(cpuid(0)),
+    })
+}
+
 /// How many of `cpus` passed [`check_pat`]. Only the processors asked about count: an AP
-/// that checked its PAT but never came online (it was parked, `smp::park`) is not counted.
+/// that checked its PAT but never came online (it refused, or was given up on) is not counted.
 /// An AP marks its index before its start-up handshake, which orders the mark before the
 /// boot processor sees it online.
 pub fn pat_ready(cpus: &[CpuIndex]) -> usize {
@@ -3110,6 +3334,20 @@ extern "sysv64" fn exception_saved() {
         "mov rsp, rax",
         "pop r15", "pop r14", "pop r13", "pop r12", "pop r11", "pop r10", "pop r9", "pop r8",
         "pop rbp", "pop rdi", "pop rsi", "pop rdx", "pop rcx", "pop rbx", "pop rax",
+        // ADR-0017 Amendment 3 (decision item 482, condition E): VERW right before the IRETQ,
+        // with only SWAPGS between them, on a return to ring 3 and at the end of an NMI
+        // (vector 2) or a machine check (vector 18), where the word says so. Every test comes
+        // first, since VERW writes ZF, and reads the vector at RSP before `add rsp, 16`: nothing
+        // is read below RSP. The saved CS is 24 bytes up until then.
+        "cmp byte ptr [rip + {tsa}], 0",
+        "je 5f",
+        "test byte ptr [rsp + 24], 3",
+        "jnz 6f",
+        "cmp qword ptr [rsp], 2",
+        "je 7f",
+        "cmp qword ptr [rsp], 18",
+        "je 7f",
+        "5:",
         "add rsp, 16",
         "test byte ptr [rsp + 8], 3",
         "jz 4f",
@@ -3117,8 +3355,21 @@ extern "sysv64" fn exception_saved() {
         "4:",
         "iretq",
         "int3",
+        "6:",
+        "add rsp, 16",
+        "verw word ptr [rip + {selector}]",
+        "swapgs",
+        "iretq",
+        "int3",
+        "7:",
+        "add rsp, 16",
+        "verw word ptr [rip + {selector}]",
+        "iretq",
+        "int3",
         smap = sym SMAP_ON,
         dispatch = sym dispatch,
+        tsa = sym TSA_VERW,
+        selector = sym VERW_SELECTOR,
     );
 }
 

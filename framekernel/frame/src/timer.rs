@@ -7,9 +7,10 @@
 //! 1. mask both legacy 8259 PICs, so no firmware-programmed IRQ reaches a vector without a
 //!    gate;
 //! 2. switch the local APIC to x2APIC mode and software-enable it;
-//! 3. calibrate: a 10 ms PIT channel-2 one-shot, during which the APIC timer counts down
-//!    from 2^32 − 1 and the TSC counts up, repeated when a stall spoiled it
-//!    ([`apic::CalibrationWindow`]);
+//! 3. calibrate: a PIT channel-2 one-shot, during which the APIC timer counts down from 2^32 − 1
+//!    and the TSC counts up, repeated when a stall spoiled it ([`apic::CalibrationWindow`]), or when
+//!    reading the reference costs too much for its length: eight of 10 ms, then one of 50 ms, and so
+//!    on ([`apic::calibrate`]; TASKS item 267);
 //! 4. run the APIC timer periodically at [`HZ`], take [`PROOF_TICKS`] interrupts while
 //!    polling with interrupt windows (never halting, so a lost interrupt cannot hang the
 //!    check past its two-second deadline), and check the TSC-measured time ([`apic::judge_ticks`]);
@@ -22,15 +23,17 @@
 
 use core::fmt::Write;
 use core::marker::PhantomData;
-use core::sync::atomic::{AtomicU8, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use crate::acpi;
 use crate::apic::{
-    self, AfterRun, CalibrationWindow, IA32_APIC_BASE, LateLine, SPURIOUS_VECTOR, TIMER_VECTOR,
-    TickRun, TimerMode, X2APIC_ID, X2APIC_LVT_TIMER, X2APIC_SVR, X2APIC_TIMER_CURRENT,
-    X2APIC_TIMER_DIVIDE, X2APIC_TIMER_INITIAL, X2APIC_VERSION,
+    self, AfterRun, Calibration, CalibrationWindow, IA32_APIC_BASE, LateLine, Measured,
+    SPURIOUS_VECTOR, TIMER_VECTOR, TickRun, TimerMode, WindowLength, X2APIC_ID, X2APIC_LVT_TIMER,
+    X2APIC_SVR, X2APIC_TIMER_CURRENT, X2APIC_TIMER_DIVIDE, X2APIC_TIMER_INITIAL, X2APIC_VERSION,
 };
 use crate::clock;
+
+use core::arch::asm;
 
 use crate::cpu::{self, rdmsr, rdtsc, wrmsr};
 use crate::cpuident::Signature;
@@ -52,23 +55,12 @@ const PROOF_SECONDS: u64 = 2;
 // The count's figures line stays under 160 bytes only while a run's number has one digit
 // (`apic::CountFigures::line`).
 const _: () = assert!(PROOF_ATTEMPTS < 10);
-/// Calibration window.
-const CALIBRATION_MICROS: u64 = 10_000;
 /// APIC timer divisor during calibration and afterwards.
 const DIVISOR: u32 = 16;
 /// How long, in TSC ticks, one calibration window may take before its reference is given up
-/// on: about two seconds on any TSC, against a healthy window's 10 ms, so a counter that never
-/// reaches its end does not hold up a boot for long.
+/// on: about two seconds at 1 GHz and half a second at 4 GHz, against a healthy window's 10 or 50 ms,
+/// so a counter that never reaches its end does not hold up a boot for long.
 const WINDOW_BUDGET_TICKS: u64 = 1 << 31;
-/// Calibration windows to measure before taking the least disturbed one. A window is
-/// spoiled by a stall near its start or its end, and each spoiled one costs 10 ms, so the
-/// budget is spent only while windows are spoiled: on a real machine the first is clean.
-/// Under QEMU's software processor the 65- and 67-processor machines spoil about 98 % of
-/// them (TASKS item 66, 2026-11-19: in 7 of 14 idle boots none of 32 was clean, and the
-/// least disturbed one was up to 2.9 % off, which the RTC second then refuted). With 1024,
-/// a boot with no clean window is a chance of about 1 in 10^10 there; the budget is at
-/// most about 10 s of windows.
-const CALIBRATION_WINDOWS: u32 = 1024;
 
 /// Master and slave 8259 data (mask) ports.
 const PIC_MASTER_DATA: u16 = 0x21;
@@ -154,6 +146,20 @@ impl<'a> X2Apic<'a> {
         Self(PhantomData)
     }
 
+    /// The handle for a processor whose local APIC is in x2APIC mode, whether or not
+    /// [`X2Apic::enable`] ran here: for [`NmiSender`], which reads the mode from its register,
+    /// since its context cannot read the mode's ready flag (TASKS item 281, the review's third
+    /// finding).
+    ///
+    /// # Safety
+    ///
+    /// CPL 0, and this processor's local APIC is in x2APIC mode, so its register MSRs exist. The
+    /// handle is used only to send IPIs ([`X2Apic::send_ipi`]), which need the mode and nothing
+    /// that `enable` adds, and only while its holder cannot leave this processor.
+    unsafe fn in_x2apic_mode() -> Self {
+        Self(PhantomData)
+    }
+
     pub fn read(&self, reg: ApicRead) -> u64 {
         let msr = match reg {
             ApicRead::Id => X2APIC_ID,
@@ -184,6 +190,14 @@ impl<'a> X2Apic<'a> {
     /// Sends an interprocessor interrupt: writes `command` (delivery mode, level, vector:
     /// ICR bits 0–19) with `destination` (an x2APIC ID) to the ICR.
     ///
+    /// Every IPI the kernel sends is written here and nowhere else (TASKS item 281; `cargo xtask
+    /// icr-gate` holds the code to it). A WRMSR to an x2APIC register is not serializing: it may
+    /// complete before earlier stores are globally visible (Intel SDM Vol. 3A §13.12.3; AMD APM
+    /// Vol. 2 §16.11.2), so the destination could take the interrupt before it can see what this
+    /// processor wrote for it. MFENCE then LFENCE before the WRMSR keep it behind them: Intel names
+    /// that sequence, and AMD a serializing instruction such as MFENCE, which it begins with. One
+    /// sequence on both makers' processors.
+    ///
     /// # Safety
     ///
     /// The IPI's effect on the destination must be one the caller intends and has prepared
@@ -191,8 +205,20 @@ impl<'a> X2Apic<'a> {
     pub unsafe fn send_ipi(&self, destination: u32, command: u32) {
         let value = (u64::from(destination) << 32) | u64::from(command & 0xF_FFFF);
         // SAFETY: x2APIC mode is on (type invariant), so the ICR exists; the caller vouches
-        // for the IPI's effect.
-        unsafe { wrmsr(X2APIC_ICR, value) };
+        // for the IPI's effect. MFENCE and LFENCE only order this processor's memory accesses and
+        // instructions. The block does not say `nomem`, so the compiler keeps every memory access
+        // written before it in front of it as well.
+        unsafe {
+            asm!(
+                "mfence",
+                "lfence",
+                "wrmsr",
+                in("ecx") X2APIC_ICR,
+                in("eax") value as u32,
+                in("edx") (value >> 32) as u32,
+                options(nostack),
+            );
+        }
     }
 
     /// This processor's thermal LVT entry (x2APIC MSR 833H), if it has one. Read through the MSR
@@ -250,12 +276,13 @@ pub(crate) static X2APIC_READY: crate::percpu::PerCpu<core::sync::atomic::Atomic
 /// only reschedules).
 pub fn send_reschedule_ipi(me: crate::cpu::ThisCpu<'_>, apic_id: u32) {
     if let Some(lapic) = X2Apic::here(me) {
-        let value = (u64::from(apic_id) << 32)
-            | u64::from(ICR_ASSERT | u32::from(crate::cpu::RESCHEDULE_VECTOR));
-        // SAFETY: x2APIC mode is on (`here`), so the ICR exists; a fixed IPI with the
-        // reschedule vector only reschedules its destination.
-        unsafe { crate::cpu::wrmsr(X2APIC_ICR, value) };
-        let _ = lapic;
+        // SAFETY: a fixed IPI with the reschedule vector only reschedules its destination.
+        unsafe {
+            lapic.send_ipi(
+                apic_id,
+                ICR_ASSERT | u32::from(crate::cpu::RESCHEDULE_VECTOR),
+            )
+        };
     }
 }
 
@@ -322,16 +349,16 @@ pub fn balance_tick(me: crate::cpu::ThisCpu<'_>) {
 
 /// The ICR's low half for an NMI, to a destination and without a shorthand: Intel's table of
 /// valid ICR combinations marks the Self shorthand with NMI delivery invalid (ADR-0013 F1).
-const ICR_NMI: u64 = 0x4400;
+const ICR_NMI: u32 = 0x4400;
 
 /// Sends this processor an NMI (x2APIC ICR, NMI delivery, addressed to its own APIC ID).
 /// Nothing happens if its APIC is not in x2APIC mode. Safe: the NMI handler only records it.
 pub fn send_nmi_to_self(me: crate::cpu::ThisCpu<'_>) {
     if let Some(lapic) = X2Apic::here(me) {
-        let own = lapic.read(ApicRead::Id);
-        // SAFETY: x2APIC mode is on (`here`), so the ICR exists; an NMI to this
-        // processor runs the kernel's NMI handler, which only counts it.
-        unsafe { crate::cpu::wrmsr(X2APIC_ICR, (own << 32) | ICR_NMI) };
+        // The x2APIC ID register holds the whole 32-bit ID.
+        let own = lapic.read(ApicRead::Id) as u32;
+        // SAFETY: an NMI to this processor runs the kernel's NMI handler, which only counts it.
+        unsafe { lapic.send_ipi(own, ICR_NMI) };
     }
 }
 
@@ -368,10 +395,13 @@ impl<'a> NmiSender<'a> {
     /// Sends the processor with x2APIC ID `apic_id` an NMI. Safe: an online processor's NMI handler
     /// only counts it or, in a stop, halts there, and one in wait-for-SIPI takes none.
     pub(crate) fn send(&self, apic_id: u32) {
-        // SAFETY: x2APIC mode is on (`here`), so the ICR exists. An NMI may arrive at any
-        // instruction: its gate has a stack of its own, and its handler takes no lock and reads
-        // nothing the interrupted code may be in the middle of changing.
-        unsafe { crate::cpu::wrmsr(X2APIC_ICR, (u64::from(apic_id) << 32) | ICR_NMI) };
+        // SAFETY: `here` read IA32_APIC_BASE and found this processor's APIC in x2APIC mode, and
+        // the handle sends one IPI and is dropped, within this sender's witness, as the sender is.
+        let lapic = unsafe { X2Apic::<'a>::in_x2apic_mode() };
+        // SAFETY: an NMI may arrive at any instruction: its gate has a stack of its own, and its
+        // handler takes no lock and reads nothing the interrupted code may be in the middle of
+        // changing. `send_ipi` reads nothing of this processor's CPU-local area either.
+        unsafe { lapic.send_ipi(apic_id, ICR_NMI) };
     }
 }
 
@@ -567,6 +597,23 @@ const SOURCES: [&str; 3] = ["the PIT", "the ACPI PM timer", "CPUID 15h"];
 /// The index into [`SOURCES`] of what the calibration ran against.
 static CALIBRATED_AGAINST: AtomicU8 = AtomicU8::new(0);
 
+/// Whether this boot has shown, by a measure of its own, that its host was slow (TASKS item 278): a run of the
+/// APIC timer's proof measured again (disturbed, or [`apic::LATE_WORDS`]) or passed late, here, or a scheduler
+/// window that stalled and was run again (`sched::prove` in the kernel). Both come before the timed-wait proof,
+/// which may end "not measured" only after such a sign. The sign itself passes and fails nothing.
+static SLOW_HOST: AtomicBool = AtomicBool::new(false);
+
+/// Records a sign that the host was slow ([`SLOW_HOST`]).
+pub fn saw_slow_host() {
+    SLOW_HOST.store(true, Ordering::Release);
+}
+
+/// Whether this boot has recorded a sign that its host was slow ([`SLOW_HOST`]).
+#[must_use]
+pub fn slow_host_seen() -> bool {
+    SLOW_HOST.load(Ordering::Acquire)
+}
+
 /// What the APIC timer and the TSC were calibrated against, for the clock's report.
 pub fn calibration_source() -> &'static str {
     SOURCES
@@ -677,10 +724,16 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
         ((version >> 16) & 0xFF) + 1
     );
 
-    let Some(((apic_hz, tsc_hz, disturbed), source)) = calibrate(&lapic, &mut ports, rsdp) else {
+    let Some((calibration, source)) = calibrate(&lapic, &mut ports, rsdp) else {
         let _ = writeln!(com1, "origin-kernel: APIC timer calibration failed");
         return None;
     };
+    let Calibration {
+        apic_hz,
+        tsc_hz,
+        disturbed,
+        ..
+    } = calibration;
     CALIBRATED_AGAINST.store(source as u8, Ordering::Relaxed);
     let source = calibration_source();
     let _ = write!(
@@ -694,6 +747,7 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
         let _ = write!(com1, " ({disturbed} disturbed {noun} discarded)");
     }
     let _ = writeln!(com1);
+    let _ = writeln!(com1, "{}", calibration.line());
     let Some(count) = apic::initial_count(apic_hz, HZ) else {
         let _ = writeln!(
             com1,
@@ -747,6 +801,14 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
         // What the count reads showed, on every run and before its verdict's line: it judges
         // nothing, and says why a run's period was or was not decided (TASKS item 78).
         let _ = writeln!(com1, "{}", timed.figures.line(attempts, tsc_hz));
+        // A run measured again, or one that passed late, is a sign that the host was slow, which the
+        // timed-wait proof reads (TASKS item 278).
+        if matches!(
+            after,
+            AfterRun::Again | AfterRun::AgainLate | AfterRun::PassLate
+        ) {
+            saw_slow_host();
+        }
         if !matches!(after, AfterRun::Again | AfterRun::AgainLate) {
             // A short run lasted until its limit, not until its last interrupt.
             let lasted = if (timed.taken as u64) < PROOF_TICKS {
@@ -947,16 +1009,11 @@ fn sample_period(
     apic::sample_period(initial, nominal, || read_count(lapic, fence))
 }
 
-/// One PIT channel-2 one-shot of `pit` input clocks, with the APIC timer counting down and
-/// the TSC counting up: the APIC ticks that elapsed, the TSC readings around the window, and
-/// whether OUT2 was seen low before it rose. OUT2 high at the first poll means this window
-/// says nothing about the PIT's rate: a stall, or a bus with nothing on it that reads 0xFF.
-/// `None` if the PIT never reached terminal count.
-fn measure_window(
-    lapic: &X2Apic,
-    ports: &mut LegacyPorts,
-    pit: u16,
-) -> Option<(u64, CalibrationWindow, bool)> {
+/// One PIT channel-2 one-shot of `length`, with the APIC timer counting down and the TSC counting up.
+/// OUT2 high at the first poll is a window not [`Measured::seen`]. `None` if the PIT never reached
+/// terminal count within [`WINDOW_BUDGET_TICKS`].
+fn measure_pit(lapic: &X2Apic, ports: &mut LegacyPorts, length: WindowLength) -> Option<Measured> {
+    let pit = apic::pit_count(length.micros())?;
     lapic.stop_timer();
     // Gate low and speaker off while programming channel 2 for mode 0.
     let port61 = ports.read(apic::PIT_GATE_PORT) & !0b11;
@@ -972,7 +1029,7 @@ fn measure_window(
     lapic.write(ApicWrite::TimerInitial, u64::from(u32::MAX));
     let after_start = rdtsc();
     let mut before_end = after_start;
-    let mut seen_low = false;
+    let mut seen = false;
     // OUT2 (port 0x61 bit 5) rises at terminal count.
     loop {
         let before = rdtsc();
@@ -980,7 +1037,7 @@ fn measure_window(
             break;
         }
         before_end = before;
-        seen_low = true;
+        seen = true;
         if before.wrapping_sub(after_start) >= WINDOW_BUDGET_TICKS {
             lapic.stop_timer();
             return None;
@@ -991,28 +1048,24 @@ fn measure_window(
     let after_read = rdtsc();
     lapic.stop_timer();
     ports.write(apic::PIT_GATE_PORT, port61);
-    let apic_ticks = u64::from(u32::MAX).checked_sub(current)?;
-    Some((
-        apic_ticks,
-        CalibrationWindow {
+    Some(Measured {
+        window: CalibrationWindow {
             before_start,
             after_start,
             before_end,
             after_end,
             after_read,
         },
-        seen_low,
-    ))
+        apic_ticks: u64::from(u32::MAX).checked_sub(current)?,
+        nanos: apic::pit_nanos(pit),
+        seen,
+    })
 }
 
-/// One window of [`CALIBRATION_MICROS`] measured against `reference`: the APIC ticks that
-/// elapsed, the TSC readings around the window and how many reference ticks it really took.
+/// One window of `length` measured against `reference`, as long as the reference says it really was.
 /// `None` if the reference did not reach its target within [`WINDOW_BUDGET_TICKS`].
-fn measure_against(
-    lapic: &X2Apic,
-    reference: Reference,
-    target: u64,
-) -> Option<(u64, CalibrationWindow, u64)> {
+fn measure_against(lapic: &X2Apic, reference: Reference, length: WindowLength) -> Option<Measured> {
+    let target = apic::window_ticks(reference.hz(), length.micros())?;
     lapic.stop_timer();
     let before_start = rdtsc();
     let first = reference.read();
@@ -1035,56 +1088,28 @@ fn measure_against(
     let current = lapic.read(ApicRead::TimerCurrent);
     let after_read = rdtsc();
     lapic.stop_timer();
-    let apic_ticks = u64::from(u32::MAX).checked_sub(current)?;
-    Some((
-        apic_ticks,
-        CalibrationWindow {
+    let ticks = apic::counter_elapsed(first, last, reference.mask());
+    Some(Measured {
+        window: CalibrationWindow {
             before_start,
             after_start,
             before_end,
             after_end,
             after_read,
         },
-        apic::counter_elapsed(first, last, reference.mask()),
-    ))
-}
-
-/// Measures the APIC timer and the TSC against `reference`, by the same rules as
-/// [`calibrate_pit`]. The windows are as long as the reference says they really were.
-fn calibrate_against(lapic: &X2Apic, reference: Reference) -> Option<(u64, u64, u32)> {
-    let target = apic::window_ticks(reference.hz(), CALIBRATION_MICROS)?;
-    let mut best: Option<(u64, CalibrationWindow, u64)> = None;
-    let mut disturbed = 0;
-    for _ in 0..CALIBRATION_WINDOWS {
-        let (apic_ticks, window, ticks) = measure_against(lapic, reference, target)?;
-        if window.clean() {
-            best = Some((apic_ticks, window, ticks));
-            break;
-        }
-        disturbed += 1;
-        if best.is_none_or(|(_, kept, _)| window.skew() < kept.skew()) {
-            best = Some((apic_ticks, window, ticks));
-        }
-    }
-    let (apic_ticks, window, ticks) = best?;
-    let nanos = apic::ticks_nanos(ticks, reference.hz())?;
-    Some((
-        apic::rate(apic_ticks, nanos)?,
-        apic::rate(window.ticks(), nanos)?,
-        disturbed,
-    ))
+        apic_ticks: u64::from(u32::MAX).checked_sub(current)?,
+        nanos: apic::ticks_nanos(ticks, reference.hz())?,
+        seen: true,
+    })
 }
 
 /// Measures the APIC timer and the TSC against the first source that works: the PIT, then
-/// the ACPI PM timer, then CPUID's TSC rate. Returns their rates in Hz, the windows discarded
-/// and the index of the source ([`SOURCES`]), or `None` if none worked.
-fn calibrate(
-    lapic: &X2Apic,
-    ports: &mut LegacyPorts,
-    rsdp: u64,
-) -> Option<((u64, u64, u32), usize)> {
+/// the ACPI PM timer, then CPUID's TSC rate. Returns what it found and the index of the source
+/// ([`SOURCES`]), or `None` if none worked: no terminal count, OUT2 high from the first poll of
+/// every window, or a counter that does not count.
+fn calibrate(lapic: &X2Apic, ports: &mut LegacyPorts, rsdp: u64) -> Option<(Calibration, usize)> {
     lapic.write(ApicWrite::TimerDivide, apic::divide_config(DIVISOR)?);
-    if let Some(found) = calibrate_pit(lapic, ports) {
+    if let Some(found) = apic::calibrate(|length| measure_pit(lapic, ports, length)) {
         return Some((found, 0));
     }
     [
@@ -1094,38 +1119,7 @@ fn calibrate(
     .into_iter()
     .flatten()
     .find_map(|reference| {
-        calibrate_against(lapic, reference).map(|found| (found, reference.source()))
+        apic::calibrate(|length| measure_against(lapic, reference, length))
+            .map(|found| (found, reference.source()))
     })
-}
-
-/// Measures the APIC timer and the TSC against the PIT, repeating a window that a stall
-/// spoiled (see [`CalibrationWindow`]) and settling, after [`CALIBRATION_WINDOWS`], for the
-/// least disturbed one (the RTC proof then decides whether it is good enough). Returns
-/// their rates in Hz and the windows it discarded, or `None` if the PIT did not count: no
-/// terminal count, or OUT2 high from the first poll of every window.
-fn calibrate_pit(lapic: &X2Apic, ports: &mut LegacyPorts) -> Option<(u64, u64, u32)> {
-    let pit = apic::pit_count(CALIBRATION_MICROS)?;
-    let nanos = apic::pit_nanos(pit);
-    let mut best: Option<(u64, CalibrationWindow)> = None;
-    let mut disturbed = 0;
-    for _ in 0..CALIBRATION_WINDOWS {
-        let (apic_ticks, window, seen_low) = measure_window(lapic, ports, pit)?;
-        if !seen_low {
-            continue;
-        }
-        if window.clean() {
-            best = Some((apic_ticks, window));
-            break;
-        }
-        disturbed += 1;
-        if best.is_none_or(|(_, kept)| window.skew() < kept.skew()) {
-            best = Some((apic_ticks, window));
-        }
-    }
-    let (apic_ticks, window) = best?;
-    Some((
-        apic::rate(apic_ticks, nanos)?,
-        apic::rate(window.ticks(), nanos)?,
-        disturbed,
-    ))
 }

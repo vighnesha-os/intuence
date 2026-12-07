@@ -28,14 +28,18 @@
 use core::fmt::Write;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use crate::bootproof::{Proof, Tally};
-use crate::runqueue::{RoundTrips, TimedWait, judge_round_trips, judge_timed_waits, per_mille};
+use crate::bootproof::{NOT_MEASURED, Proof, Tally};
+use crate::runqueue::{
+    RoundTrips, TimedOutcome, TimedWait, judge_round_trips, judge_timed_waits, per_mille,
+    timed_outcome, timed_run_ends,
+};
 use origin_frame::sync::SpinLock;
 use origin_frame::sync::wait::{self, TimedOut};
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex, rdtsc};
 use crate::sched::{self, ThreadRef};
+use origin_frame::cpuident::Signature;
 
 /// Threads one queue can hold. A thread that finds it full polls by yielding instead.
 const WAITERS: usize = 16;
@@ -348,10 +352,15 @@ fn run_timed(far: CpuIndex, bsp: CpuIndex, tsc_hz: u64) -> Option<TimedRun> {
 /// at most [`TIMED_ATTEMPTS`] runs in all, each against the same bounds
 /// (`runqueue::judge_timed_waits`). A late run whose processor took its ticks fails at once,
 /// and so does an early one. Whether each wait timed out as it must is judged on every run.
+///
+/// A run still measured again when the budget runs out fails, unless a hypervisor runs this
+/// processor and the boot showed before this proof, by a measure that is not the waits' own,
+/// that its host was slow (`timer::slow_host_seen`): then the timing is not measured, which is
+/// never a pass (`runqueue::timed_outcome`, TASKS item 278).
 fn prove_timed(com1: &mut Console, far: CpuIndex, bsp: CpuIndex, tsc_hz: u64) -> Results {
     let hz = crate::timer::HZ;
     let mut attempts = 0;
-    let (run, correct, timely) = loop {
+    let (run, correct, verdict) = loop {
         attempts += 1;
         let Some(run) = run_timed(far, bsp, tsc_hz) else {
             let _ = writeln!(
@@ -376,10 +385,22 @@ fn prove_timed(com1: &mut Console, far: CpuIndex, bsp: CpuIndex, tsc_hz: u64) ->
         } else {
             RoundTrips::Fail
         };
-        if !correct || verdict != RoundTrips::Repeat || attempts == TIMED_ATTEMPTS {
-            break (run, correct, verdict == RoundTrips::Pass);
+        if timed_run_ends(verdict, correct, attempts, TIMED_ATTEMPTS) {
+            break (run, correct, verdict);
         }
     };
+    // A run measured again until the budget ran out is not measured, rather than failed, only under a
+    // hypervisor and after a sign of a slow host that is not the waits' own (TASKS item 278).
+    let leaf1 = cpu::cpuid(1);
+    let hosted = Signature::new(cpu::cpuid(0), leaf1[0], leaf1[2]).hosted;
+    let outcome = timed_outcome(
+        verdict,
+        attempts == TIMED_ATTEMPTS,
+        hosted,
+        crate::timer::slow_host_seen(),
+    );
+    let timely = outcome == TimedOutcome::Passed;
+    let not_measured = correct && outcome == TimedOutcome::NotMeasured;
     let ok = correct && timely;
     if run.short != 0 && run.long != 0 {
         let (s, l) = (run.short_wait, run.long_wait);
@@ -406,6 +427,9 @@ fn prove_timed(com1: &mut Console, far: CpuIndex, bsp: CpuIndex, tsc_hz: u64) ->
             },
             if ok {
                 ""
+            } else if not_measured {
+                // Neither a pass nor a failure (TASKS item 278): `xtask`'s gating boots fail on its words.
+                NOT_MEASURED_WAIT
             } else if correct {
                 // The Report row's own word (TASKS item 66, Q4): the waits were right but late.
                 ": wait timing failed"
@@ -430,23 +454,52 @@ fn prove_timed(com1: &mut Console, far: CpuIndex, bsp: CpuIndex, tsc_hz: u64) ->
             }
         );
     }
-    Results { correct, timely }
+    Results {
+        correct,
+        timely,
+        measured: !not_measured,
+    }
 }
 
 /// What a wait-queue proof found, kept apart because only one half can stop a boot: `correct`
 /// (it finished, and what came back was right) and `timely` (the measured times were in
-/// bounds, which a correct kernel can miss on a loaded machine).
+/// bounds, which a correct kernel can miss on a loaded machine). `measured` is false only where
+/// the times could not be measured (TASKS item 278): then `timely` is false too.
 #[derive(Clone, Copy)]
 struct Results {
     correct: bool,
     timely: bool,
+    measured: bool,
 }
 
 impl Results {
     const FAILED: Self = Self {
         correct: false,
         timely: false,
+        measured: true,
     };
+}
+
+/// How the timed waits' line ends where they could not be measured (TASKS item 278): with the verdict's
+/// own words, [`NOT_MEASURED`], which `cargo xtask` reads.
+const NOT_MEASURED_WAIT: &str = ": wait timing not measured";
+const _: () = assert!(ends_with(
+    NOT_MEASURED_WAIT.as_bytes(),
+    NOT_MEASURED.as_bytes()
+));
+
+/// Whether `text` ends with `end`.
+const fn ends_with(mut text: &[u8], mut end: &[u8]) -> bool {
+    while let [end_before @ .., last] = end {
+        let [text_before @ .., at] = text else {
+            return false;
+        };
+        if *at != *last {
+            return false;
+        }
+        (text, end) = (text_before, end_before);
+    }
+    true
 }
 
 /// One run of the ping-pong, as the boot flow measured it.
@@ -540,6 +593,7 @@ fn prove_ping_pong(com1: &mut Console, bsp: CpuIndex, far: CpuIndex, tsc_hz: u64
     Results {
         correct: run.done,
         timely: ok,
+        measured: true,
     }
 }
 
@@ -552,7 +606,9 @@ fn prove_ping_pong(com1: &mut Console, bsp: CpuIndex, far: CpuIndex, tsc_hz: u64
 /// - timed waits time out when nobody signals them and return early when somebody does.
 ///
 /// Runs from the boot flow with every scheduler active. Records two results in `proofs`:
-/// that the queues work, and that they work within their time bounds (ADR-0013).
+/// that the queues work, and that they work within their time bounds (ADR-0013). The second is
+/// not measured, neither passed nor failed, where the ping-pong was in bounds and the timed waits
+/// could not be measured (TASKS item 278).
 pub(crate) fn prove(
     com1: &mut Console,
     cpus: &[CpuIndex],
@@ -599,5 +655,9 @@ pub(crate) fn prove(
         Proof::WaitQueues,
         transfer_ok && ping.correct && timed.correct,
     );
-    proofs.record(Proof::WaitTiming, ping.timely && timed.timely);
+    if ping.timely && !timed.measured {
+        proofs.record_unmeasured(Proof::WaitTiming);
+    } else {
+        proofs.record(Proof::WaitTiming, ping.timely && timed.timely);
+    }
 }

@@ -59,7 +59,9 @@ From boot 1, also capture what goes beyond M1, because it costs nothing more:
 
 - the kernel's line naming the processor's generation and whether the machine is in the declared scope (CLAUDE.md §24);
 - the IOMMU's lines, and the speculation controls' line, which is what `THREAT_MODEL_SYSCALLS.md`'s I2 needs;
-- every boot proof's line, and the boot verdict with its counts.
+- every boot proof's line, and the boot verdict with its counts;
+- the line with the start-up slots' addresses, and any line that says a processor was "given up on" at its start-up. The boot then says near its end whether that processor came late and stopped by itself, or has not said so (TASKS item 250; ADR-0008 C7's as-built note). No test under QEMU can show the case of real system-management code.
+- the framebuffer's memory-type line, "framebuffer memory type: …" (ADR-0021 Amendment 1; added by TASKS item 274, 2026-12-06). If it says the pages are "mixed, of more than one type", that triggers TASKS item 279: Intel SDM §14.11.9 leaves a 2 MiB page over more than one MTRR type undefined, and the kernel's response is not decided.
 
 ## If the boot stops
 

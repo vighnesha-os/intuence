@@ -31,6 +31,11 @@
 //! then decides whether the frames taken out since are released or leaked, and the caller is
 //! told if they were leaked (S3-5b's review, finding A). A protect goes the same way.
 //!
+//! A map of a sealed image enters no page (ADR-0005 K6). Each is entered once the kernel has checked it,
+//! at its first touch ([`UserSpace::enter_sealed`]), and `sealedpage` has the rules of what that can race
+//! with. It holds `state` and not `editor`, since it changes one record that it finds as the caller saw it,
+//! and it needs no memory: the map made the tables and the records.
+//!
 //! A map adds a translation that was not present, which no TLB can hold: it needs no shootdown of its
 //! own. But if a flush of the space is owed, a map asks for that one first and waits for it, for as long as
 //! a shootdown waits for a processor at most (`edit_to_map`).
@@ -59,6 +64,8 @@ use crate::aliases::{Aliases, Mode};
 use crate::display::DisplayMemory;
 use crate::memory::{self, OwnedFrame};
 use crate::objref::ObjectRef;
+use crate::sealed::{ImageRef, SealedImage};
+use crate::sealedpage::{Enter, SealedPage};
 use crate::tablebound::{self, Refusal, RunRefusal};
 use crate::usercopy::{self, UserAccess, UserRange};
 
@@ -257,6 +264,10 @@ enum Frame {
     /// A page of the display's own memory ([`UserSpace::map_display`]): no frame of the
     /// allocator's, so nothing to free or to count when it is unmapped.
     Device(PhysAddr),
+    /// A page of a sealed image ([`UserSpace::map_sealed`]), in the tables or not yet. It is never
+    /// writable, so no other mapping of it has to be counted, and the allocator never hands its frame
+    /// out, so there is nothing to free either.
+    Sealed(SealedPage<ImageRef>),
 }
 
 impl Frame {
@@ -266,6 +277,15 @@ impl Frame {
             Self::Private(frame) => frame.phys(),
             Self::Shared { frame, .. } => frame.phys(),
             Self::Device(phys) => *phys,
+            Self::Sealed(page) => page.image.phys(page.page),
+        }
+    }
+
+    /// Whether the tables have an entry for it: only a sealed page can be recorded without one.
+    const fn is_entered(&self) -> bool {
+        match self {
+            Self::Private(_) | Self::Shared { .. } | Self::Device(_) => true,
+            Self::Sealed(page) => page.entered,
         }
     }
 
@@ -289,7 +309,7 @@ impl Frame {
                 frame.inner.aliases.give_back(mode);
                 drop(frame);
             }
-            Self::Device(_) => {}
+            Self::Device(_) | Self::Sealed(_) => {}
         }
     }
 }
@@ -382,6 +402,26 @@ impl From<Stalled> for ChangeError {
     }
 }
 
+/// The kind of a device object that a space maps, which decides its memory type
+/// ([`DeviceKind::cache`]). The display's memory is the only one there is (ADR-0021 G1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DeviceKind {
+    /// The firmware's framebuffer, lent ([`crate::display::DisplayMemory`]).
+    Display,
+}
+
+impl DeviceKind {
+    /// The memory type of its mapping: write-combining for the display's memory alone (ADR-0021
+    /// Amendment 1), and uncached, the type device memory has, for any kind added later unless
+    /// that kind's own decision says otherwise (ADR-0005 Amendment 12's note of 2026-12-06).
+    /// Write merging and speculative reads are not safe on registers.
+    const fn cache(self) -> Cache {
+        match self {
+            Self::Display => Cache::WriteCombining,
+        }
+    }
+}
+
 /// How far the display's memory has come on its way out of a space ([`UserSpace::take_display`]).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Taking {
@@ -389,6 +429,10 @@ pub struct Taking {
     next: u64,
     /// The processor that did not answer the last flush, and what it must answer past.
     stalled: Option<Stalled>,
+    /// The last flush was the fence on every processor ([`crate::tlb::fence_everywhere`]), which a
+    /// processor answers whatever space it has: one that did not answer it is asked again once it has
+    /// answered something since, whether or not it is in this space.
+    fencing: bool,
 }
 
 impl Taking {
@@ -413,12 +457,26 @@ pub enum Taken {
     Broken,
 }
 
+/// What entering a sealed page that was checked came to ([`UserSpace::enter_sealed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use]
+pub enum Entered {
+    /// The page is in the tables: this call entered it, or another was faster.
+    Here,
+    /// Something else is mapped there by now, or nothing.
+    Gone,
+    /// Nobody has found the page to be what its hash says.
+    Unchecked,
+    /// The tables do not hold what the space's records say.
+    Broken,
+}
+
 /// What `state` holds.
 struct State {
     space: AddressSpace,
     tables: Tables,
-    /// What this space maps, by ascending address: each entry is a present user leaf, and each
-    /// present user leaf has an entry.
+    /// What this space maps, by ascending address: each entry is a present user leaf, or a sealed
+    /// page that has not been entered yet, and each present user leaf has an entry.
     mapped: Vec<Mapping>,
     /// Empty, and with room for everything in `mapped`: what an unmap moves its records into,
     /// so that giving memory back never needs memory.
@@ -557,12 +615,14 @@ impl State {
     }
 
     /// As [`map_run`](Self::map_run), `count` pages of device memory from `phys`: user, read and
-    /// write, never executable, uncached.
+    /// write, never executable, and of the memory type `kind` gives: uncached unless it is the
+    /// display's (ADR-0021 Amendment 1; ADR-0005 Amendment 12's note of 2026-12-06).
     fn map_device_run(
         &mut self,
         virt: u64,
         phys: u64,
         count: u64,
+        kind: DeviceKind,
     ) -> Result<(), (usize, MapError)> {
         let at = self.position(virt);
         let before = self.mapped.len();
@@ -570,7 +630,7 @@ impl State {
             access: Access::ReadWrite,
             user: true,
             global: false,
-            cache: Cache::Uncached,
+            cache: kind.cache(),
         };
         let mut failed = None;
         for offset in (0..count).map(|k| k * PAGE) {
@@ -592,6 +652,49 @@ impl State {
         failed.map_or(Ok(()), |e| Err((mapped, e)))
     }
 
+    /// Records pages `first` to `first + count` of `image`, one each from `virt`, after
+    /// [`prepare_run`](Self::prepare_run) made ready for them. None is entered.
+    fn record_sealed(&mut self, virt: u64, image: ImageRef, first: u32, count: u32, execute: bool) {
+        let at = self.position(virt);
+        // No allocation: `prepare_run` made the room.
+        self.mapped.extend((0..count).map(|k| Mapping {
+            virt: virt + u64::from(k) * PAGE,
+            frame: Frame::Sealed(SealedPage::new(image, first + k, execute)),
+        }));
+        if let Some(above) = self.mapped.get_mut(at..) {
+            above.rotate_right(count as usize);
+        }
+    }
+
+    /// Enters the sealed page at `virt`, if it is still `seen`'s page of its image and is not in yet.
+    fn enter_sealed(&mut self, virt: u64, seen: &SealedPage<ImageRef>) -> Entered {
+        let at = self.position(virt);
+        let page = match self.mapped.get_mut(at) {
+            Some(Mapping {
+                virt: here,
+                frame: Frame::Sealed(page),
+            }) if *here == virt => page,
+            _ => return Entered::Gone,
+        };
+        match page.enter(seen.image, seen.page) {
+            Enter::Gone => Entered::Gone,
+            Enter::There => Entered::Here,
+            Enter::Now(access) => {
+                let phys = page.image.phys(page.page).raw();
+                // Needs no table: the map made them, and they go only with the space.
+                if self
+                    .space
+                    .map_user(&mut self.tables, virt, phys, access)
+                    .is_ok()
+                {
+                    return Entered::Here;
+                }
+                page.entered = false;
+                Entered::Broken
+            }
+        }
+    }
+
     /// Counts the mode `access` gives the shared frames among the next [`CHUNK`] mapped pages of
     /// `[start, end)`: where it is the end of the range, `Ok(None)`; where a frame would be
     /// writable through one mapping and executable through another, the page it stopped at.
@@ -605,6 +708,11 @@ impl State {
             next = Some(mapping.virt + PAGE);
             // Device memory is never executed, whoever asks (ADR-0021 G1 (c)).
             if matches!(mapping.frame, Frame::Device(_)) && new == Mode::Execute {
+                return Err(mapping.virt);
+            }
+            if let Frame::Sealed(page) = &mapping.frame
+                && !page.may_become(access)
+            {
                 return Err(mapping.virt);
             }
             let Frame::Shared { frame, mode, .. } = &mapping.frame else {
@@ -645,6 +753,13 @@ impl State {
         let (first, last) = (round.first()?.virt, round.last()?.virt);
         let mut changed = 0;
         for mapping in round {
+            // A sealed page has what its record says, also when it is entered later.
+            if let Frame::Sealed(page) = &mut mapping.frame {
+                page.execute = access == Access::ReadExecute;
+                if !page.entered {
+                    continue;
+                }
+            }
             if self.space.protect(&mut self.tables, mapping.virt, access) == Ok(true) {
                 changed += 1;
                 if let Frame::Shared {
@@ -714,7 +829,8 @@ impl State {
     /// records into `into`: the translations that can still lead to them, how many there were
     /// and where the next round starts, or `None` if there is nothing left to take. The frames
     /// stay allocated, and the caller gives them back only once no processor can reach them
-    /// (`Confirmation::change`).
+    /// (`Confirmation::change`). The record of a sealed page that was never entered just goes: no
+    /// processor could ever reach the page through it.
     fn retire(
         &mut self,
         start: u64,
@@ -732,22 +848,30 @@ impl State {
             .map_err(|_| MapError::OutOfMemory)?;
         let mut cleared = lo;
         let (mut first, mut last) = (u64::MAX, 0);
+        let mut next = start;
         for mapping in self.mapped.get(lo..hi).unwrap_or(&[]) {
-            if self.space.unmap(&mut self.tables, mapping.virt).is_err() {
-                break;
+            if mapping.frame.is_entered() {
+                if self.space.unmap(&mut self.tables, mapping.virt).is_err() {
+                    break;
+                }
+                first = first.min(mapping.virt);
+                last = last.max(mapping.virt);
             }
-            first = first.min(mapping.virt);
-            last = last.max(mapping.virt);
+            next = mapping.virt + PAGE;
             cleared += 1;
         }
         if cleared == lo {
             return Err(MapError::UnknownTable(start));
         }
-        into.extend(self.mapped.drain(lo..cleared));
+        into.extend(
+            self.mapped
+                .drain(lo..cleared)
+                .filter(|mapping| mapping.frame.is_entered()),
+        );
         Ok(Some(Retired {
             pages: (cleared - lo) as u64,
-            request: Request::covering(first, last),
-            next: last + PAGE,
+            request: (first <= last).then(|| Request::covering(first, last)),
+            next,
         }))
     }
 }
@@ -766,8 +890,8 @@ struct Reprotected {
 struct Retired {
     /// The pages it took out.
     pages: u64,
-    /// The translations that can still lead to them.
-    request: Request,
+    /// The translations that can still lead to them: none if no page of the round was ever entered.
+    request: Option<Request>,
     /// Where the next round starts.
     next: u64,
 }
@@ -802,13 +926,19 @@ impl Rounds for Unmapping<'_> {
     }
 
     fn round(&mut self) -> Result<Option<Request>, ChangeError> {
-        let (cursor, end, taken) = (self.cursor, self.end, &mut self.taken);
-        let Some(retired) = self.space.with_state(|s| s.retire(cursor, end, taken))? else {
-            return Ok(None);
-        };
-        self.cursor = retired.next;
-        self.pages += retired.pages;
-        Ok(Some(retired.request))
+        loop {
+            let (cursor, end, taken) = (self.cursor, self.end, &mut self.taken);
+            let Some(retired) = self.space.with_state(|s| s.retire(cursor, end, taken))? else {
+                return Ok(None);
+            };
+            self.cursor = retired.next;
+            self.pages += retired.pages;
+            // A round of sealed pages that were never entered needs no shootdown, and took nothing
+            // that has to wait for one.
+            if retired.request.is_some() {
+                return Ok(retired.request);
+            }
+        }
     }
 
     fn shot(&mut self) {
@@ -1160,7 +1290,8 @@ impl UserSpace {
     }
 
     /// Maps the whole of the display's memory at `base`, user, read and write, never executable
-    /// and uncached: every page of it, or none (ADR-0021 G1; ADR-0005 Amendment 12). It is the
+    /// and write-combining ([`DeviceKind::Display`]; ADR-0021 Amendment 1): every page of it, or
+    /// none (ADR-0021 G1; ADR-0005 Amendment 12). It is the
     /// one way a space gets device memory, and `memory` is the one value that names any: the
     /// framework makes it, once, from the framebuffer it checked ([`crate::display::take`]).
     /// [`unmap`](Self::unmap) takes it away as any run, and frees nothing. The kernel takes it away
@@ -1196,7 +1327,9 @@ impl UserSpace {
         while done < memory.pages() {
             let round = (memory.pages() - done).min(CHUNK as u64);
             let (virt, phys) = (base + done * PAGE, memory.phys().raw() + done * PAGE);
-            if let Err((mapped, e)) = self.with_state(|s| s.map_device_run(virt, phys, round)) {
+            let mapped =
+                self.with_state(|s| s.map_device_run(virt, phys, round, DeviceKind::Display));
+            if let Err((mapped, e)) = mapped {
                 // Only with corrupt tables, as in `map_shared_run`.
                 let _ = self.unmap_range(base, virt + mapped as u64 * PAGE);
                 return Err(e.into());
@@ -1204,6 +1337,85 @@ impl UserSpace {
             done += round;
         }
         Ok(())
+    }
+
+    /// Maps the `count` pages of `image` from its page `first` at `base`, user and read-only, and
+    /// executable if `execute`: every one of them, or none (ADR-0005 K5, K6). It is the one way a space
+    /// gets a page of an image of the boot loader's.
+    ///
+    /// No page is entered into the tables. The first touch of each is a page fault, and the kernel then
+    /// checks the page and enters it ([`sealed_at`](Self::sealed_at),
+    /// [`enter_sealed`](Self::enter_sealed)). Everything that can fail is done here, for the whole run,
+    /// so that a touch never needs memory.
+    ///
+    /// Whether the image may be executed, and which of its pages, is the caller's to know. No mapping of
+    /// it is ever writable, and none is made executable afterwards ([`protect`](Self::protect)).
+    ///
+    /// # Errors
+    ///
+    /// Each with nothing mapped: [`ChangeError::Map`] and [`ChangeError::Limit`], as
+    /// [`map_shared_run`](Self::map_shared_run), and [`MapError::Overflow`] for pages the image does not
+    /// have.
+    pub fn map_sealed(
+        &self,
+        base: u64,
+        image: &'static SealedImage,
+        first: u32,
+        count: u32,
+        execute: bool,
+    ) -> Result<(), ChangeError> {
+        let end = user_range_end(base, u64::from(count))?;
+        // As in `map_shared_run` (Z9).
+        let base = crate::nospec::user_address(base);
+        if first
+            .checked_add(count)
+            .is_none_or(|last| last > image.pages())
+        {
+            return Err(MapError::Overflow.into());
+        }
+        if count == 0 {
+            return Ok(());
+        }
+        let _turn = self.edit_to_map();
+        self.with_state(|s| s.prepare_run(base, end, count as usize))?;
+        let mut done = 0;
+        while done < count {
+            let round = (count - done).min(CHUNK as u32);
+            let virt = base + u64::from(done) * PAGE;
+            self.with_state(|s| {
+                s.record_sealed(virt, ImageRef(image), first + done, round, execute);
+            });
+            done += round;
+        }
+        Ok(())
+    }
+
+    /// The page of a sealed image that this space maps at `addr`, entered or not; `None` if it maps
+    /// something else there, or nothing. `addr` may be anything a program touched.
+    pub fn sealed_at(&self, addr: u64) -> Option<SealedPage<ImageRef>> {
+        // It is compared with the space's records, and indexes nothing. In the user half on a wrongly
+        // guessed path all the same, as every program's address here (Z9).
+        let page = crate::nospec::user_address(addr) & !(PAGE - 1);
+        self.with_state(|s| match &s.mapping(page)?.frame {
+            Frame::Sealed(page) => Some(*page),
+            _ => None,
+        })
+    }
+
+    /// Enters the page `seen` that [`sealed_at`](Self::sealed_at) found at `addr`, which the caller has
+    /// checked since. Needs no shootdown: the entry was not present, so no TLB holds it, and a page that
+    /// was unmapped here before was answered for by the map ([`edit_to_map`](Self::edit_to_map)). Needs
+    /// no memory.
+    ///
+    /// The caller held no lock meanwhile, so the space may have changed: what is entered is the page
+    /// that was checked, at an address where it still is, with what its record allows now
+    /// (`sealedpage`).
+    pub fn enter_sealed(&self, addr: u64, seen: &SealedPage<ImageRef>) -> Entered {
+        if !seen.image.is_right(seen.page) {
+            return Entered::Unchecked;
+        }
+        let virt = crate::nospec::user_address(addr) & !(PAGE - 1);
+        self.with_state(|s| s.enter_sealed(virt, seen))
     }
 
     /// Takes the display's memory out of this space, if it is mapped here, and nothing else: what is
@@ -1214,7 +1426,8 @@ impl UserSpace {
     /// This is one step of it, and `taking` says how far the steps before it came. Any flow can make the
     /// next one, once the step before has returned. After [`Taken::Gone`] no processor can reach the
     /// display through this space, whoever unmapped it: an earlier change of this space that a processor
-    /// did not answer is made good first.
+    /// did not answer is made good first. And every online processor has executed SFENCE since, so
+    /// none of the holder's write-combined stores is still on its way to the screen.
     ///
     /// A step never waits for the space's turn to change, and holds it in one section with interrupts
     /// off: it takes [`CHUNK`] pages out, or makes the one flush at the end, as long as a shootdown always
@@ -1224,7 +1437,7 @@ impl UserSpace {
     pub fn take_display(&self, memory: &DisplayMemory, taking: &mut Taking) -> Taken {
         if let Some(stalled) = taking.stalled
             && !crate::tlb::answered(stalled)
-            && crate::tlb::holds(stalled.cpu, self.root)
+            && (taking.fencing || crate::tlb::holds(stalled.cpu, self.root))
         {
             return Taken::NotNow;
         }
@@ -1242,10 +1455,19 @@ impl UserSpace {
                 taking.next = end;
                 return Taken::Some;
             }
-            match self.confirm() {
-                Ok(()) => Taken::Gone,
+            if let Err(stalled) = self.confirm() {
+                taking.stalled = Some(stalled);
+                taking.fencing = false;
+                return Taken::NotNow;
+            }
+            // The fence rule's take-back (ADR-0021 Amendment 1, G1 (b)): every online processor,
+            // not only those in this space now, executes SFENCE before it answers. One that ran the
+            // holder during the loan and has left the space since may hold its last pixels.
+            match crate::tlb::fence_everywhere() {
+                Ok(_) => Taken::Gone,
                 Err(stalled) => {
                     taking.stalled = Some(stalled);
+                    taking.fencing = true;
                     Taken::NotNow
                 }
             }
@@ -1356,7 +1578,8 @@ impl UserSpace {
     /// - [`ChangeError::Map`] for a range this space cannot have, before anything changes.
     /// - [`ChangeError::WriteAndExecute`], before anything changes, if a shared frame would then
     ///   be writable through one mapping and executable through another, in any space, or if it
-    ///   would go from writable to executable or back in one step (review finding 5).
+    ///   would go from writable to executable or back in one step (review finding 5); or if a sealed
+    ///   page would become writable, or executable when it is not (ADR-0005 K6).
     /// - [`ChangeError::Stalled`]: a processor did not answer, and every page of the range has
     ///   its new permissions all the same; the old ones stay counted until a later flush.
     pub fn protect(&self, virt: u64, pages: u64, access: Access) -> Result<Change, ChangeError> {
@@ -1403,7 +1626,8 @@ impl UserSpace {
     }
 
     /// Copies `bytes` into the frame `frame` of this space, at `offset`, with volatile
-    /// writes. `false` if `frame` is no longer mapped there or the range is not inside it.
+    /// writes. `false` if `frame` is no longer mapped there, if it is the display's or a sealed
+    /// image's, or if the range is not inside it.
     pub fn write_frame(&self, frame: UserFrame, offset: usize, bytes: &[u8]) -> bool {
         if offset
             .checked_add(bytes.len())
@@ -1418,8 +1642,8 @@ impl UserSpace {
             if mapping.frame.phys() != frame.phys {
                 return false;
             }
-            // Device memory is not in the direct map.
-            if matches!(mapping.frame, Frame::Device(_)) {
+            // Device memory is not in the direct map, and nothing writes a sealed page (K5).
+            if matches!(mapping.frame, Frame::Device(_) | Frame::Sealed(_)) {
                 return false;
             }
             let p = direct_map(frame.phys);
@@ -1459,6 +1683,12 @@ impl UserSpace {
     /// How this space's tables translate the user address `virt`.
     pub fn translate(&self, virt: u64) -> Option<Translation> {
         self.with_state(|s| s.space.translate(&s.tables, virt))
+    }
+
+    /// The PAT entry the leaf mapping the user address `virt` selects
+    /// (`origin_paging::AddressSpace::pat_entry`). For the boot proofs: entry 1 is write-combining.
+    pub fn pat_entry(&self, virt: u64) -> Option<u8> {
+        self.with_state(|s| s.space.pat_entry(&s.tables, virt))
     }
 
     /// Whether this space is the one loaded on the calling processor (its CR3 holds this root).

@@ -122,6 +122,8 @@ proofs! {
     Memory "memory objects" => Refuse;
     EventsPorts "events and ports" => Refuse;
     UserClock "the clock as ring 3 reads it" => Report;
+    // The image the boot loader verified, mapped page by page (ADR-0005 K5, K6; TASKS items 244, 245).
+    SealedImage "sealed image" => Withdraw("no image is executable");
     Stacks "kernel stacks" => Refuse;
     ThreadsReaped "thread reaping" => Report;
     MeasuredStackThread "measured stack in a thread" => Report;
@@ -176,18 +178,30 @@ proofs! {
 // A proof's bit in the tally's two words: 128 proofs at most.
 const _: () = assert!(Proof::ALL.len() <= u128::BITS as usize);
 
-/// Which proofs have run and which of them failed.
+/// The words that say a proof ran and could not be measured (TASKS item 278): the boot verdict's list of such
+/// proofs, the timed waits' line and the alpha's record have them. Only the timed-wait proof can come to it,
+/// under a hypervisor, in a boot that showed by another measure that its host was slow. It is never a pass.
+/// `cargo xtask`'s gating boots fail on these words; only its `package-test` lets them pass, and only where the
+/// record has such a sign as well.
+pub const NOT_MEASURED: &str = "not measured";
+
+/// Which proofs have run, which of them failed, and which could not be measured.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
     ran: u128,
     failed: u128,
+    unmeasured: u128,
 }
 
 impl Tally {
     /// A boot that has run no proof yet.
     #[must_use]
     pub const fn new() -> Self {
-        Self { ran: 0, failed: 0 }
+        Self {
+            ran: 0,
+            failed: 0,
+            unmeasured: 0,
+        }
     }
 
     /// Records that `proof` ran, and whether it passed. A failure stays recorded.
@@ -202,11 +216,37 @@ impl Tally {
         crate::alpha::recorded(*self);
     }
 
+    /// Records that `proof` ran and could not be measured ([`NOT_MEASURED`]): neither a pass nor a failure. A
+    /// failure recorded for it stays one.
+    pub fn record_unmeasured(&mut self, proof: Proof) {
+        let bit = 1u128 << (proof as u32);
+        self.ran |= bit;
+        self.unmeasured |= bit;
+        // The alpha's first page has a mark of its own for it (TASKS item 278).
+        #[cfg(origin_alpha)]
+        crate::alpha::recorded(*self);
+    }
+
     /// Whether `proof` ran, and passed.
     #[must_use]
     pub const fn passed(self, proof: Proof) -> bool {
         let bit = 1u128 << (proof as u32);
-        self.ran & bit != 0 && self.failed & bit == 0
+        self.ran & bit != 0 && (self.failed | self.unmeasured) & bit == 0
+    }
+
+    /// Whether `proof` ran and could not be measured, and did not fail.
+    #[must_use]
+    pub const fn unmeasured(self, proof: Proof) -> bool {
+        let bit = 1u128 << (proof as u32);
+        self.unmeasured & !self.failed & bit != 0
+    }
+
+    /// The proofs that could not be measured, in boot order.
+    pub(crate) fn unmeasured_ones(self) -> impl Iterator<Item = Proof> {
+        Proof::ALL
+            .iter()
+            .copied()
+            .filter(move |&p| self.unmeasured(p))
     }
 
     /// Whether `proof` ran, whatever it found.
@@ -255,17 +295,30 @@ impl Tally {
 
     /// Prints what the boot's proofs found, after the last of them. It claims only what the
     /// tally recorded.
+    ///
+    /// The proofs that could not be measured are listed before the failed ones, so that the failed are
+    /// still all that follows "failed: ".
     pub fn write_verdict<W: Write>(self, out: &mut W) -> fmt::Result {
         let ran = self.ran.count_ones();
         let failed = self.failed.count_ones();
+        let unmeasured = (self.unmeasured & !self.failed).count_ones();
         let skipped = Proof::ALL.len() as u32 - ran;
         write!(out, "{PREFIX}boot verdict: ")?;
-        if failed != 0 || skipped != 0 {
+        if failed != 0 || skipped != 0 || unmeasured != 0 {
             out.write_str("degraded: ")?;
         }
-        write!(out, "{} of {ran} proofs passed", ran - failed)?;
+        write!(out, "{} of {ran} proofs passed", ran - failed - unmeasured)?;
         if skipped != 0 {
             write!(out, "; {skipped} did not run")?;
+        }
+        if unmeasured != 0 {
+            write!(out, "; {NOT_MEASURED}: ")?;
+            for (i, proof) in self.unmeasured_ones().enumerate() {
+                if i != 0 {
+                    out.write_str(", ")?;
+                }
+                out.write_str(proof.name())?;
+            }
         }
         if failed != 0 {
             out.write_str("; failed: ")?;
@@ -323,12 +376,13 @@ mod tests {
     ];
 
     /// Every proof whose failure withholds a capability (ADR-0013 R2, Amendment 1).
-    const WITHDRAWING: [Proof; 11] = [
+    const WITHDRAWING: [Proof; 12] = [
         Proof::BusMasterQuiesce,
         Proof::Iommu,
         Proof::Processors,
         Proof::FpuFormat,
         Proof::Random,
+        Proof::SealedImage,
         Proof::MigrationDelivery,
         Proof::Display,
         Proof::FirstFrame,
@@ -359,7 +413,7 @@ mod tests {
 
     #[test]
     fn the_table_has_one_row_per_proof_in_order() {
-        assert_eq!(Proof::ALL.len(), 84);
+        assert_eq!(Proof::ALL.len(), 85);
         for (i, &proof) in Proof::ALL.iter().enumerate() {
             assert_eq!(proof as usize, i, "{proof:?} is out of order");
             assert!(!proof.name().is_empty(), "{proof:?} has no name");
@@ -411,6 +465,11 @@ mod tests {
                 Consequence::Withdraw("the display is never lent")
             );
         }
+        // ADR-0005 K5 and K6 (TASKS item 244): the table then lists nothing to a map, and the boot goes on.
+        assert_eq!(
+            Proof::SealedImage.consequence(),
+            Consequence::Withdraw("no image is executable")
+        );
         // ADR-0020 S6 (TASKS items 94 and 96): the mover withholds a processor whose FPU format
         // differs (`sched::Unmoved::FpuFormat`), so a failure withdraws moves to and from it, as
         // ADR-0013's row foresaw (the review of TASKS item 96, R96-14).
@@ -449,7 +508,7 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 74 of 75 proofs passed; 9 did not run; failed: random-number generator (no randomness)\n"
+            "origin-kernel: boot verdict: degraded: 75 of 76 proofs passed; 9 did not run; failed: random-number generator (no randomness)\n"
         );
     }
 
@@ -512,7 +571,7 @@ mod tests {
     fn the_verdict_of_a_clean_boot_is_exact() {
         assert_eq!(
             verdict(passed_all()),
-            "origin-kernel: boot verdict: 84 of 84 proofs passed\n"
+            "origin-kernel: boot verdict: 85 of 85 proofs passed\n"
         );
     }
 
@@ -524,7 +583,7 @@ mod tests {
         tally.record(Proof::Nvme, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 81 of 84 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
+            "origin-kernel: boot verdict: degraded: 82 of 85 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
         );
     }
 
@@ -535,7 +594,7 @@ mod tests {
         tally.record(Proof::PageTables, true);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 82 did not run\n"
+            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 83 did not run\n"
         );
     }
 
@@ -546,7 +605,42 @@ mod tests {
         tally.record(Proof::Raster, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 83 of 84 proofs passed; failed: rasterizer\n"
+            "origin-kernel: boot verdict: degraded: 84 of 85 proofs passed; failed: rasterizer\n"
+        );
+    }
+
+    #[test]
+    fn a_proof_not_measured_is_listed_apart_and_never_passed() {
+        // TASKS item 278: the verdict's three lists, the one not measured before the failed ones.
+        let mut tally = Tally::new();
+        for &proof in Proof::ALL {
+            if proof == Proof::WaitTiming {
+                tally.record_unmeasured(proof);
+            } else {
+                tally.record(proof, true);
+            }
+        }
+        assert!(tally.ran(Proof::WaitTiming));
+        assert!(!tally.passed(Proof::WaitTiming));
+        assert!(tally.unmeasured(Proof::WaitTiming));
+        assert_eq!(tally.failures().count(), 0);
+        assert!(!tally.must_stop());
+        assert_eq!(
+            verdict(tally),
+            "origin-kernel: boot verdict: degraded: 84 of 85 proofs passed; not measured: wait timing\n"
+        );
+        tally.record(Proof::SpeculationControls, false);
+        tally.record(Proof::IoApicRemapped, false);
+        assert_eq!(
+            verdict(tally),
+            "origin-kernel: boot verdict: degraded: 82 of 85 proofs passed; not measured: wait timing; failed: speculation controls, remapped I/O APIC\n"
+        );
+        // A failure recorded for it stays one, and it is counted once.
+        tally.record(Proof::WaitTiming, false);
+        assert!(!tally.unmeasured(Proof::WaitTiming));
+        assert_eq!(
+            verdict(tally),
+            "origin-kernel: boot verdict: degraded: 82 of 85 proofs passed; failed: speculation controls, wait timing, remapped I/O APIC\n"
         );
     }
 

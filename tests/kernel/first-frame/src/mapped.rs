@@ -50,7 +50,8 @@ pub(crate) fn canvas(own: Handle, pixels: usize) -> Result<&'static mut [u32], S
 }
 
 /// The display's memory, mapped. Every access is a volatile write: it is a device's memory, which the kernel
-/// maps uncached and may take away at any time, and then the next write ends the program.
+/// maps write-combining (ADR-0021 Amendment 1) and may take away at any time, and then the next write ends the
+/// program. Its writes may wait in the processor's write-combining buffers until [`Screen::fence`].
 pub(crate) struct Screen {
     first: *mut u32,
     words: usize,
@@ -74,6 +75,15 @@ impl Screen {
             // read and write. This value alone refers to that memory, and gives out no reference to it.
             unsafe { at.write_volatile(value) };
         }
+    }
+
+    /// Makes every write so far reach the display before any later store of this program's (SFENCE): before
+    /// it says that it drew, so whoever reads the display then sees the frame (ADR-0021 Amendment 1, the
+    /// fence rule).
+    pub(crate) fn fence(&self) {
+        // SAFETY: SFENCE needs SSE, which every x86-64 processor has and this program's target
+        // (`x86-64-v3`) includes. It only orders this program's own stores.
+        unsafe { core::arch::x86_64::_mm_sfence() };
     }
 }
 

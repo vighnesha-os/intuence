@@ -355,6 +355,9 @@ if finished; then
     [ -z "$result" ] || [ "$failed" = "$verdict" ] || say "  FAILED: $failed"
     parts=$(said_after '@PARTS@')
     [ -z "$parts" ] || say "  Did not work, or was not tested: $parts"
+    # The checks that could not be measured, which are not counted as passed (TASKS item 278).
+    unmeasured=$(said_after '@UNMEASURED@')
+    [ -z "$unmeasured" ] || say "  NOT MEASURED: $unmeasured" @UNMEASURED_SAY@
     # The kernel's timer came late, and it went on. That alone is no fault, and it is said only where the result says
     # that nothing else is one: not under a result that asks for a report, and not under one that is not whole.
     case $result in

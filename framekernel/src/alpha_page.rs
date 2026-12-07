@@ -14,7 +14,7 @@ use core::fmt::{self, Write};
 
 use origin_version::{BUILD, PUBLIC_NAME, VERSION};
 
-use crate::bootproof::{Consequence, Proof, Tally};
+use crate::bootproof::{Consequence, NOT_MEASURED, Proof, Tally};
 
 mod known;
 pub use known::{Controls, Filter, Host, Known, Stopped};
@@ -142,6 +142,60 @@ fn write_rows(page: &mut Page, first: &str, next: &str, text: &str) -> fmt::Resu
     Ok(())
 }
 
+/// A sentence, written whole before it goes on a page ([`write_wrapped`]): at most two rows of it.
+struct Sentence {
+    bytes: [u8; 2 * COLUMNS],
+    len: usize,
+    lost: bool,
+}
+
+impl Sentence {
+    const fn new() -> Self {
+        Self {
+            bytes: [0; 2 * COLUMNS],
+            len: 0,
+            lost: false,
+        }
+    }
+}
+
+impl Write for Sentence {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        for byte in s.bytes() {
+            match self.bytes.get_mut(self.len) {
+                Some(cell) => {
+                    *cell = byte;
+                    self.len += 1;
+                }
+                None => self.lost = true,
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Writes `sentence` after what the row already has, going on in a row that starts with `next` wherever its next
+/// word would pass the page's edge. A sentence that fits is written as it is.
+fn write_wrapped(page: &mut Page, next: &str, sentence: &Sentence) -> fmt::Result {
+    page.lost |= sentence.lost;
+    let text = sentence
+        .bytes
+        .get(..sentence.len)
+        .and_then(|bytes| core::str::from_utf8(bytes).ok())
+        .unwrap_or_default();
+    for (at, word) in text.split(' ').enumerate() {
+        if at != 0 {
+            if page.column + 1 + word.len() > COLUMNS {
+                write!(page, "\n{next}")?;
+            } else {
+                page.write_str(" ")?;
+            }
+        }
+        page.write_str(word)?;
+    }
+    Ok(())
+}
+
 /// The first row of both pages.
 fn title(page: &mut Page) -> fmt::Result {
     /// Where its second part ends.
@@ -176,6 +230,21 @@ fn part(proof: Proof) -> usize {
 const FULL_SCREEN: &str =
     "  In a Mac's full screen: press Command+Tab, then Control+C in the terminal.";
 
+/// The mark of `proof`, which ran: a dot if it passed, [`UNMEASURED_MARK`] if it could not be measured (TASKS item
+/// 278), and an X if it failed.
+fn mark(tally: Tally, proof: Proof) -> &'static str {
+    if tally.passed(proof) {
+        "."
+    } else if tally.unmeasured(proof) {
+        UNMEASURED_MARK
+    } else {
+        "X"
+    }
+}
+
+/// The first page's mark of a check that could not be measured: neither a dot nor an X.
+pub const UNMEASURED_MARK: &str = "?";
+
 /// Where a row's marks begin, and the column that the note beside them has.
 const MARKS: usize = 23;
 const NOTE: usize = 41;
@@ -204,7 +273,8 @@ pub fn write_first(page: &mut Page, tally: Tally, known: Known) -> fmt::Result {
   To leave at any time, close this window.
 {FULL_SCREEN}
 
-  Running {} checks. A dot means passed. An X means FAILED: see the result.",
+  Running {} checks. A dot means passed. An X means FAILED: see the result.
+  A {UNMEASURED_MARK} means not measured: see the result.",
         Proof::ALL.len()
     )?;
     for (at, &(_, name)) in PARTS.iter().enumerate() {
@@ -216,7 +286,7 @@ pub fn write_first(page: &mut Page, tally: Tally, known: Known) -> fmt::Result {
                 .filter(|&proof| part(proof) == at)
         };
         for proof in of_row().filter(|&proof| tally.ran(proof)) {
-            page.write_str(if tally.passed(proof) { "." } else { "X" })?;
+            page.write_str(mark(tally, proof))?;
         }
         if known.expects_in(of_row(), tally) {
             let gap = NOTE.saturating_sub(page.column);
@@ -350,13 +420,31 @@ These guards keep one program from learning another's secrets by timing.
 At least one is missing here, or could not be confirmed, so programs are
 not fully protected from each other.";
 
+/// The same, on AMD's family 1AH or later with every guard but VERW_CLEAR and no hypervisor
+/// ([`Controls::AllButVerwClear`]): the processor does not report it, and an update of the computer's firmware may
+/// add it. The rows name firmware alone, since Arnava loads no microcode itself (ADR-0017 Amendment 3, condition F;
+/// the Founder session's words under owner item 472, 2026-12-07).
+const SPECULATION_1AH: &str = "\
+These guards keep one program from learning another's secrets by timing.
+One is not confirmed: the processor does not report it. An update of the
+computer's firmware may add it.";
+
+/// The same, on AMD's family 19H with every guard but VERW_CLEAR and no hypervisor
+/// ([`Controls::AllButVerwClearNever`]): AMD says that family never reports it, even after an update, so whether its
+/// VERW clears anything cannot be confirmed, and the family is outside the declared scope (ADR-0017 Amendment 3,
+/// condition G; the review of TASKS item 272, its sixth finding; the Founder session's words under owner item 472).
+const SPECULATION_19H: &str = "\
+These guards keep one program from learning another's secrets by timing.
+One cannot be confirmed: this family of processors never reports it,
+even after an update. This system is not made for this family.";
+
 /// The same, and why it fails on QEMU's software processor.
 const SPECULATION_SOFTWARE: &str = "\
 QEMU's software processor has none of the guards that keep one program
 from learning another's secrets by timing. So this check always fails on
 it, and programs are not fully protected from each other.";
 
-/// The same, and why it fails under KVM.
+/// The same, and why it fails under KVM or another hypervisor.
 const SPECULATION_KVM: &str = "\
 At least one guard that keeps a program from learning another's secrets
 by timing is missing here, so programs are not fully protected.";
@@ -371,21 +459,38 @@ With KVM, QEMU's filter for one kind of device signal lets through what
 it should stop. So this check always fails with KVM.";
 
 /// The text under `proof`, which failed, for the two checks that have one. With `expected_by`, the failure is
-/// expected on the machine that it says this is.
-fn explanation(proof: Proof, expected_by: Option<Host>) -> Option<&'static str> {
+/// expected on the machine that it says this is; `controls` is what its processors have.
+fn explanation(
+    proof: Proof,
+    expected_by: Option<Host>,
+    controls: Controls,
+) -> Option<&'static str> {
     match (proof, expected_by) {
+        (Proof::SpeculationControls, None) if controls == Controls::AllButVerwClear => {
+            Some(SPECULATION_1AH)
+        }
+        (Proof::SpeculationControls, None) if controls == Controls::AllButVerwClearNever => {
+            Some(SPECULATION_19H)
+        }
         (Proof::SpeculationControls, None) => Some(SPECULATION),
-        (Proof::SpeculationControls, Some(Host::Kvm)) => Some(SPECULATION_KVM),
-        (Proof::SpeculationControls, Some(_)) => Some(SPECULATION_SOFTWARE),
+        (Proof::SpeculationControls, Some(Host::Software)) => Some(SPECULATION_SOFTWARE),
+        (Proof::SpeculationControls, Some(_)) => Some(SPECULATION_KVM),
         (Proof::IoApicRemapped, None) => Some(REMAPPED),
         (Proof::IoApicRemapped, Some(_)) => Some(REMAPPED_KVM),
         _ => None,
     }
 }
 
-/// The failed checks, in boot order with the speculation controls last, in [`FAILURES`] rows at most. Two of
-/// them have a text ([`explanation`]), which is left out when more than two checks failed.
-fn failures(page: &mut Page, tally: Tally, expected_by: Option<Host>) -> fmt::Result {
+/// The failed checks, in boot order with the speculation controls last, then those that could not be measured
+/// (TASKS item 278) in a row of their own, in [`FAILURES`] rows at most. Two failed checks have a text
+/// ([`explanation`]), and so does a check not measured ([`UNMEASURED_TEXT`]); each is left out when more than two
+/// checks failed or could not be measured.
+fn failures(
+    page: &mut Page,
+    tally: Tally,
+    expected_by: Option<Host>,
+    controls: Controls,
+) -> fmt::Result {
     let others = || {
         tally
             .failures()
@@ -395,9 +500,13 @@ fn failures(page: &mut Page, tally: Tally, expected_by: Option<Host>) -> fmt::Re
         .failures()
         .filter(|&p| p == Proof::SpeculationControls);
     let count = tally.failures().count();
-    // The last row names how many more there are, if they do not fit.
-    let named = if count > FAILURES {
-        FAILURES - 1
+    let unmeasured = tally.unmeasured_ones().count();
+    // The row of those not measured, if there are any.
+    let unmeasured_row = usize::from(unmeasured != 0);
+    let texts = count + unmeasured <= 2;
+    // The last row of the failed names how many more there are, if they do not fit.
+    let named = if count + unmeasured_row > FAILURES {
+        FAILURES - 1 - unmeasured_row
     } else {
         count
     };
@@ -410,9 +519,7 @@ fn failures(page: &mut Page, tally: Tally, expected_by: Option<Host>) -> fmt::Re
             page.write_str(" (expected here)")?;
         }
         page.write_str("\n")?;
-        if count <= 2
-            && let Some(text) = explanation(proof, expected_by)
-        {
+        if texts && let Some(text) = explanation(proof, expected_by, controls) {
             write_rows(page, "    ", "    ", text)?;
         }
     }
@@ -423,6 +530,19 @@ fn failures(page: &mut Page, tally: Tally, expected_by: Option<Host>) -> fmt::Re
             count - named
         )?;
     }
+    if unmeasured != 0 {
+        page.write_str("  NOT MEASURED: ")?;
+        for (at, proof) in tally.unmeasured_ones().enumerate() {
+            if at != 0 {
+                page.write_str(", ")?;
+            }
+            page.write_str(proof.name())?;
+        }
+        page.write_str("\n")?;
+        if texts {
+            write_rows(page, "    ", "    ", UNMEASURED_TEXT)?;
+        }
+    }
     Ok(())
 }
 
@@ -432,6 +552,17 @@ pub const RECORDED: &str = "origin-kernel: alpha: RESULT: ";
 /// How the record's line begins that names each part of the machine that did not work or was not tested: the disk, the
 /// network, the picture and [`Others`]. The record has it only if there is one ([`write_recorded`]).
 pub const RECORDED_PARTS: &str = "origin-kernel: alpha: did not work, or was not tested: ";
+
+/// How the record's line begins that names each check that could not be measured (TASKS item 278). The record has it
+/// only if there is one ([`write_recorded`]).
+pub const RECORDED_UNMEASURED: &str = "origin-kernel: alpha: not measured: ";
+
+/// What the last page and the start files say under the checks that could not be measured (TASKS item 278). Only
+/// what is true (the Founder session's amendment A, owner item 478): why it was not measured, that it is not
+/// counted as passed, and what may measure it.
+pub const UNMEASURED_TEXT: &str = "\
+The computer had too much else to do at the time to measure this check.
+It is not counted as passed. A start on an idle computer may measure it.";
 
 /// [`REPORT`] for the texts that end with it, which are whole ones: then every other build of the kernel keeps its
 /// bytes.
@@ -479,6 +610,14 @@ pub fn write_recorded(
     if before != RECORDED_PARTS {
         out.write_str("\n")?;
     }
+    let mut before = RECORDED_UNMEASURED;
+    for proof in tally.unmeasured_ones() {
+        write!(out, "{before}{}", proof.name())?;
+        before = ", ";
+    }
+    if before != RECORDED_UNMEASURED {
+        out.write_str("\n")?;
+    }
     Ok(())
 }
 
@@ -502,19 +641,24 @@ fn not_worked(tally: Tally, found: Found) -> impl Iterator<Item = &'static str> 
     .filter_map(|(name, worked)| (!worked).then_some(name))
 }
 
-/// The machine by which every failure there was is expected, if one explains them all and everything else worked.
+/// The machine by which every failure there was is expected, if one explains them all and everything else worked:
+/// a check that could not be measured did not (TASKS item 278).
 fn expected_by(tally: Tally, found: Found, known: Known) -> Option<Host> {
-    let worked = not_worked(tally, found).next().is_none();
+    let worked =
+        not_worked(tally, found).next().is_none() && tally.unmeasured_ones().next().is_none();
     (worked && known.explains(tally)).then_some(known.host)
 }
 
 /// The result in one sentence: how many checks passed, and what a person is to think of the others, or of the parts
 /// that did not work where every check passed.
+///
+/// A check that could not be measured is counted apart, never as passed, and asks for a report (TASKS item 278).
 fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt::Result {
     let total = Proof::ALL.len();
     let ran = Proof::ALL.iter().filter(|&&p| tally.ran(p)).count();
     let failed = tally.failures().count();
-    if failed == 0 && ran == total {
+    let unmeasured = tally.unmeasured_ones().count();
+    if failed == 0 && unmeasured == 0 && ran == total {
         write!(out, "all {total} checks ")?;
         return out.write_str(if found.picture == Picture::Failed {
             concat!("passed, but the picture FAILED. ", report!())
@@ -524,12 +668,21 @@ fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt
             "passed."
         });
     }
-    write!(out, "{} of {total} checks passed. ", ran - failed)?;
+    write!(
+        out,
+        "{} of {total} checks passed. ",
+        ran - failed - unmeasured
+    )?;
+    let mut comma = "";
     if failed != 0 {
         write!(out, "{failed} FAILED")?;
+        comma = ", ";
+    }
+    if unmeasured != 0 {
+        write!(out, "{comma}{unmeasured} {NOT_MEASURED}")?;
+        comma = ", ";
     }
     if ran != total {
-        let comma = if failed == 0 { "" } else { ", " };
         write!(out, "{comma}{} did not run", total - ran)?;
     }
     out.write_str(if expected_by(tally, found, known).is_some() {
@@ -549,7 +702,9 @@ pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> 
     let expected_by = expected_by(tally, found, known);
     title(page)?;
     page.write_str("  RESULT: ")?;
-    result(page, tally, found, known)?;
+    let mut sentence = Sentence::new();
+    result(&mut sentence, tally, found, known)?;
+    write_wrapped(page, "          ", &sentence)?;
     writeln!(
         page,
         "\n\n  {PUBLIC_NAME} has started, checked itself and finished. This page stays here."
@@ -600,9 +755,9 @@ pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> 
     ] {
         write_rows(page, name, "             ", text)?;
     }
-    if tally.failures().next().is_some() {
+    if tally.failures().next().is_some() || tally.unmeasured_ones().next().is_some() {
         page.write_str("\n")?;
-        failures(page, tally, expected_by)?;
+        failures(page, tally, expected_by, known.controls)?;
     }
     write!(
         page,

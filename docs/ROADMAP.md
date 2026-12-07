@@ -35,7 +35,7 @@ These are accepted rules, not new decisions (finding F10). Each hardware test be
 - **`THREAT_MODEL_SYSCALLS.md`:** E12 (the nested NMI) and I2 (ADR-0017's controls read back on a processor in scope) before any claim about real hardware.
 - **`THREAT_MODEL_ADDRESS_SPACES.md`:** T10, which only hardware shows.
 - **`THREAT_MODEL_SYSTEM.md`,** "Any claim about real hardware": the IOMMU model's list, and ADR-0017's proofs on a processor in scope.
-- **ADR-0008 C7's correction (2026-12-03):** TASKS item 250 is done before the kernel starts more than one processor on the machine. A processor that missed its handshake may not be parked by the INIT that follows.
+- **ADR-0008 C7's correction (2026-12-03):** TASKS item 250 is done before the kernel starts more than one processor on the machine. A processor that missed its handshake may not be parked by the INIT that follows. *(Built on 2026-12-05, under QEMU only: its entry in `docs/engineering/TASKS.md`. No SMI over a real INIT has been seen.)*
 
 ## M0. Toolchain and engineering foundation
 
@@ -446,6 +446,12 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 | Rows | Subject |
 |---|---|
 | A01-N7 | A shown name cannot hide its extension (ADR-0001 Amendment 1) |
+
+**One more row placed here (TASKS item 274, 2026-12-06).** ADR-0021 Amendment 1, the framebuffer mapped write-combining, accepted as item 476 on item 479's terms. Placed by lane A beside ADR-0021's rows, for the coordinating session to confirm; in no exit test, and it changes none.
+
+| Rows | Subject |
+|---|---|
+| A21-Am1 | The framebuffer mapped write-combining (ADR-0021 Amendment 1) |
 
 **An aim for the controls' tests (owner item 457, 2026-12-03).** WCAG 2.2 at level AA, read for software with W3C's WCAG2ICT. It changes no exit test, and no conformance is claimed before it is tested.
 

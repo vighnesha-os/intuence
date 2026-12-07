@@ -23,7 +23,7 @@ use origin_boot_info::{
     SEGMENT_WRITE,
 };
 
-use crate::{Access, AddressSpace, Attributes, LARGE_PAGE, MapError, PAGE, TableMemory};
+use crate::{Access, AddressSpace, Attributes, Cache, LARGE_PAGE, MapError, PAGE, TableMemory};
 
 /// First user address (page 0 stays unmapped).
 pub const USER_START: u64 = 0x1000;
@@ -457,13 +457,28 @@ pub fn map_framebuffer(
     mem: &mut impl TableMemory,
     framebuffer: &FramebufferMapping,
 ) -> bool {
+    map_framebuffer_as(space, mem, framebuffer, Cache::Uncached)
+}
+
+/// As [`map_framebuffer`], with the memory type `cache`: the kernel's own tables map it
+/// write-combining, and the loader's uncached, under the firmware's PAT (ADR-0021 Amendment 1).
+pub fn map_framebuffer_as(
+    space: &mut AddressSpace,
+    mem: &mut impl TableMemory,
+    framebuffer: &FramebufferMapping,
+    cache: Cache,
+) -> bool {
+    let attributes = Attributes {
+        cache,
+        ..Attributes::mmio()
+    };
     space
         .map_range(
             mem,
             framebuffer.virt,
             framebuffer.phys,
             framebuffer.bytes,
-            Attributes::mmio(),
+            attributes,
         )
         .is_ok()
 }
@@ -612,6 +627,19 @@ mod tests {
         let first = space.translate(&mem, mapping.first_pixel).unwrap();
         assert_eq!(first.phys, 0x8000_0000);
         assert!(first.writable && !first.executable && first.global && first.uncached);
+        assert_eq!(space.pat_entry(&mem, mapping.first_pixel), Some(3));
+        // The kernel's own tables: the same rights and pages, write-combining.
+        let (mut kernel, _) = build(&mut mem, &at(), &regions(), &segments()).unwrap();
+        assert!(map_framebuffer_as(
+            &mut kernel,
+            &mut mem,
+            &mapping,
+            Cache::WriteCombining
+        ));
+        let wc = kernel.translate(&mem, mapping.first_pixel).unwrap();
+        assert!(wc.writable && !wc.executable && wc.global && !wc.user);
+        assert!(!wc.uncached && wc.size == LARGE_PAGE);
+        assert_eq!(kernel.pat_entry(&mem, mapping.first_pixel), Some(1));
         assert_eq!(first.size, LARGE_PAGE);
         let last = space
             .translate(&mem, mapping.first_pixel + 800 * 5120 - 4)

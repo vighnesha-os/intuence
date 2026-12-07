@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| What | TASKS item 258, part 1: the test list, what VirtualBox needs, and where it can run. Documents only: when it was written, no package existed and no test had been run. **The runs have reports of their own,** one for each package tested: [`QA_REPORT_ALPHA_1.md`](QA_REPORT_ALPHA_1.md), [`QA_REPORT_ALPHA_2.md`](QA_REPORT_ALPHA_2.md) and [`QA_REPORT_ALPHA_3.md`](QA_REPORT_ALPHA_3.md) (all 2026-12-04, macOS alone) |
+| What | TASKS item 258, part 1: the test list, what VirtualBox needs, and where it can run. Documents only: when it was written, no package existed and no test had been run. **The runs have reports of their own,** one for each package tested: [`QA_REPORT_ALPHA_1.md`](QA_REPORT_ALPHA_1.md), [`QA_REPORT_ALPHA_2.md`](QA_REPORT_ALPHA_2.md) and [`QA_REPORT_ALPHA_3.md`](QA_REPORT_ALPHA_3.md) (2026-12-04) and [`QA_REPORT_ALPHA_4.md`](QA_REPORT_ALPHA_4.md) (2026-12-05), all on macOS alone |
 | Written | 2026-12-03, by lane D, an AI session. No person has reviewed it |
 | Held by | Lane D. The package and its screens are lane B's (TASKS items 253 and 255). The two example programs are lane D's own (item 256), so lane D is not independent on them: the Founder session's start covers them too |
 | The screens' words | [`docs/design/ALPHA_SCREENS.md`](../design/ALPHA_SCREENS.md) (item 259), "the screens' page" below. It is final, and the tests use its exact words. A word on the screen that differs from it is a failure of one of the two, and QA does not choose which |
@@ -10,6 +10,11 @@
 ## How a package passes
 
 1. **The pass names one file by its SHA-256.** A changed file is a new file, and the whole list is run again.
+   **One exception, and only on the coordinating session's word:** the file that `main` makes once a tested file is merged. For it:
+   1. It is built from `main`'s merge commit in a clean folder, and every file in it is compared with the one tested, byte for byte.
+   2. The only differences allowed are the ZIP's name, the folder's name, and `MANIFEST.txt`'s lines for the commit. Anything else that differs means the whole list again.
+   3. One start with its window, to the last page, and the last page read by QA's script.
+   4. The report gets a dated line with the new commit, the new SHA-256, and what was compared.
 2. **The result is written,** in `docs/engineering/`, one file for each package tested. It gives the file's SHA-256; each system with its version, its processor and its QEMU version; each test as **pass**, **fail** or **not run**, with what was seen; and who ran it.
 3. **"Not run" is never a pass.** The package passes only when every test of this list passes on macOS, Linux and Windows. A test that cannot run on one system says why, and the pass says so in its first lines. Whether that is enough is the Founder session's decision, not QA's.
 4. **A failure goes to the package's owner** with the file's SHA-256, the system, the steps, what was seen and the log. QA does not repair what it tests.
@@ -78,8 +83,8 @@ The faults below need no changed file. Each is made with the command's own optio
 
 | # | Done | Must be seen | A failure is |
 |---|---|---|---|
-| E1 | Take the test disk away. Then give it a blank disk without our mark | It goes on. Page 2 says "Not tested. No disk of a kind it knows was found." Then "Read only. It is not a prepared test disk, so nothing was written.", and the blank disk is still blank, byte for byte | Other words, "Worked", or a byte written |
-| E2 | Take the network card away | It goes on. Page 2 says "Not tested. No network card of a kind it knows was found.", and no check is counted as failed for it | Other words, or a failure of the system |
+| E1 | Take the test disk away. Then give it a blank disk without our mark | It goes on. Page 2 says "Not tested. No disk of a kind it knows was found." Then "Read only. It is not a prepared test disk, so nothing was written.", and the blank disk is still blank, byte for byte. Both times the result asks for a report, and the record and the terminal name "disk" (item 472) | Other words, "Worked", a byte written, or a result that calls the failure expected |
+| E2 | Take the network card away | It goes on. Page 2 says "Not tested. No network card of a kind it knows was found.", and no check is counted as failed for it. The result asks for a report, and the record and the terminal name "network" (item 472) | Other words, a check failed for it, or a failure of the system |
 | E3 | Give it a processor below what it needs | It stops before the kernel runs, and says what the processor lacks | A black screen, or a restart in a circle |
 | E4 | Give it a processor without SMAP | The kernel refuses to start and says so on the screen (ADR-0013) | The calm progress stays on the screen as if it went on |
 | E5 | Give it too little memory | It stops and says so | A black screen, or a hang |

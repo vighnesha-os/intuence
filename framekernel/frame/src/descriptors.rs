@@ -91,6 +91,44 @@ const fn gate(offset: u64, selector: u16, ist: u8, dpl: u8) -> [u64; 2] {
     [low, offset >> 32]
 }
 
+/// A code or data descriptor's accessed bit: bit 0 of its type, bit 40 of the descriptor.
+const ACCESSED: u64 = 1 << 40;
+
+/// The vector of NMI.
+pub const NMI_VECTOR: u8 = 2;
+/// The vector of #MC.
+pub const MACHINE_CHECK_VECTOR: u8 = 18;
+/// How many entries the held IDT has: every vector up to #MC's.
+pub const HELD_IDT_ENTRIES: usize = MACHINE_CHECK_VECTOR as usize + 1;
+
+/// The GDT a processor runs on from its trampoline's 64-bit stage until it has tables of its own,
+/// and again once it has stopped by itself (TASKS item 276): null, then the kernel's 64-bit code
+/// segment and its data segment, at their own selectors ([`KERNEL_CODE`], [`KERNEL_DATA`]). Each is
+/// marked accessed: a processor sets that bit when it loads a selector whose descriptor lacks it
+/// (Intel SDM Vol. 3A §3.4.5.1; AMD APM Vol. 2 §4.7.2 and §4.7.3), so with it set the processor never
+/// writes the table.
+///
+/// From the trampoline, CS still holds 0x18, the 64-bit code selector of the slot's own GDT, past this
+/// table's limit (0x17), until `cpu::init_ap` reloads it. That does no harm: a gate's delivery loads
+/// CS from the gate (0x08), and nothing on these tables returns with IRET or reloads CS.
+pub const fn held_gdt() -> [u64; 3] {
+    [
+        0,
+        kernel_code_segment() | ACCESSED,
+        kernel_data_segment() | ACCESSED,
+    ]
+}
+
+/// The IDT that goes with [`held_gdt`]: a gate for NMI to `nmi` and one for #MC to
+/// `machine_check`, both interrupt gates at DPL 0 in [`KERNEL_CODE`], on the stack the processor is
+/// on (IST 0, since such a processor has no TSS of its own). Every other entry is not present.
+pub const fn held_idt(nmi: u64, machine_check: u64) -> [[u64; 2]; HELD_IDT_ENTRIES] {
+    let mut idt = [[0; 2]; HELD_IDT_ENTRIES];
+    idt[NMI_VECTOR as usize] = interrupt_gate(nmi, KERNEL_CODE, 0);
+    idt[MACHINE_CHECK_VECTOR as usize] = interrupt_gate(machine_check, KERNEL_CODE, 0);
+    idt
+}
+
 /// The 104-byte 64-bit TSS as 26 little-endian `u32` words (SDM Vol. 3A Figure 8-11).
 ///
 /// Every field is zero except IST1–IST3 (the #DF, NMI and #MC stack tops, `ists`) from byte
@@ -193,6 +231,42 @@ mod tests {
         assert_eq!((low >> 40) & 0xFF, 0x8E, "present, DPL 0, interrupt gate");
         assert_eq!((low >> 48) & 0xFFFF, 0x89AB, "offset 31:16");
         assert_eq!(high, 0x0123_4567, "offset 63:32");
+    }
+
+    #[test]
+    fn the_held_gdt_is_the_kernels_marked_accessed() {
+        let [null, code, data] = held_gdt();
+        assert_eq!(null, 0);
+        assert_eq!(code, 0x00AF_9B00_0000_FFFF, "64-bit code, accessed");
+        assert_eq!(data, 0x00CF_9300_0000_FFFF, "data, accessed");
+        assert_eq!(code & !ACCESSED, kernel_code_segment());
+        assert_eq!(data & !ACCESSED, kernel_data_segment());
+        assert_eq!((KERNEL_CODE >> 3, KERNEL_DATA >> 3), (1, 2));
+    }
+
+    #[test]
+    fn the_held_idt_has_two_gates_and_nothing_else() {
+        let nmi = 0xFFFF_FFFF_8012_3456;
+        let machine_check = 0xFFFF_FFFF_8065_4321;
+        let idt = held_idt(nmi, machine_check);
+        assert_eq!(idt.len(), 19);
+        for (vector, [low, high]) in idt.iter().copied().enumerate() {
+            let target = match vector {
+                2 => nmi,
+                18 => machine_check,
+                _ => {
+                    assert_eq!([low, high], [0, 0], "vector {vector} is not present");
+                    continue;
+                }
+            };
+            assert_eq!((low >> 40) & 0xF, 0xE, "64-bit interrupt gate");
+            assert_eq!((low >> 45) & 3, 0, "DPL 0");
+            assert_eq!((low >> 47) & 1, 1, "present");
+            assert_eq!((low >> 16) & 0xFFFF, 0x08, "the kernel's code selector");
+            assert_eq!((low >> 32) & 0x7, 0, "IST 0");
+            let offset = (low & 0xFFFF) | ((low >> 48) << 16) | (high << 32);
+            assert_eq!(offset, target);
+        }
     }
 
     #[test]

@@ -10,12 +10,27 @@ const LAST: &str = include_str!("last.txt");
 const LAST_KVM: &str = include_str!("last-kvm.txt");
 const LAST_REPORT: &str = include_str!("last-report.txt");
 
-/// `page` as the document shows it, with the number that grows with the kernel.
+/// The count of checks that the documents and this file's texts were written at.
+const WRITTEN_AT: usize = 84;
+
+/// `page` as the document shows it, with the number that grows with the kernel. "83 of 84" keeps the 1 that did not
+/// pass, whatever the count, and is read first: "83 of 84 checks" holds "84 checks" too (TASKS item 253, a correction).
 fn shown(page: &str) -> String {
     let total = Proof::ALL.len();
-    page.replace("84 checks", &format!("{total} checks"))
-        .replace("83 of 84", &format!("{} of {total}", total - 1))
-        .replace("82 of 84", &format!("{} of {total}", total - 2))
+    let of = format!(" of {WRITTEN_AT}");
+    let mut shown = String::new();
+    let mut rest = page;
+    while let Some(at) = rest.find(&of) {
+        let before = rest[..at].trim_end_matches(|c: char| c.is_ascii_digit());
+        let passed: usize = rest[before.len()..at]
+            .parse()
+            .expect("a number before \"of\"");
+        shown += before;
+        shown += &format!("{} of {total}", total - (WRITTEN_AT - passed));
+        rest = &rest[at + of.len()..];
+    }
+    shown += rest;
+    shown.replace(&format!("{WRITTEN_AT} checks"), &format!("{total} checks"))
 }
 
 /// QEMU's software processor, as the kernel knows it at the end.
@@ -61,6 +76,14 @@ fn last_on(tally: Tally, found: Found, known: Known) -> Page {
 /// The last page where nothing is expected.
 fn last(tally: Tally, found: Found) -> Page {
     last_on(tally, found, Known::NOTHING)
+}
+
+/// `tally` with the timed waits not measured, as a boot records it, where they did not fail (TASKS item 278).
+fn unmeasured(mut tally: Tally) -> Tally {
+    if tally.passed(Proof::WaitTiming) {
+        tally.record_unmeasured(Proof::WaitTiming);
+    }
+    tally
 }
 
 /// A boot whose every check passed, but for `failed`.
@@ -315,6 +338,47 @@ fn a_failure_that_is_not_expected_is_to_be_reported() {
     }
 }
 
+/// With no hypervisor, a lack of VERW_CLEAR alone has rows of its own: on AMD's family 1AH or later, the firmware that
+/// may add it; on family 19H, that it can never be confirmed. Anything else missing, and the text of every failure
+/// (the Founder session's words under owner item 472, 2026-12-07). The word "expected" stands nowhere.
+#[test]
+fn a_lack_of_verw_clear_alone_has_rows_of_its_own() {
+    let rows_1ah = [
+        "These guards keep one program from learning another's secrets by timing.",
+        "One is not confirmed: the processor does not report it. An update of the",
+        "computer's firmware may add it.",
+    ];
+    let rows_19h = [
+        "These guards keep one program from learning another's secrets by timing.",
+        "One cannot be confirmed: this family of processors never reports it,",
+        "even after an update. This system is not made for this family.",
+    ];
+    let generic = shown(LAST_REPORT);
+    let rows_generic: Vec<&str> = generic
+        .lines()
+        .filter_map(|row| row.strip_prefix("    "))
+        .collect();
+    assert_eq!(rows_generic.len(), 3, "{generic}");
+    let tally = all_but(&[Proof::SpeculationControls]);
+    for (controls, rows) in [
+        (Controls::AllButVerwClear, &rows_1ah[..]),
+        (Controls::AllButVerwClearNever, &rows_19h[..]),
+        (Controls::Some, &rows_generic[..]),
+    ] {
+        let known = Known {
+            controls,
+            ..Known::NOTHING
+        };
+        let page = text(&last_on(tally, WORKED, known));
+        let block: String = rows.iter().map(|row| format!("    {row}\n")).collect();
+        assert!(
+            page.contains(&format!("  FAILED: speculation controls\n{block}\n")),
+            "{controls:?}: {page}"
+        );
+        assert!(!page.contains("expected"), "{page}");
+    }
+}
+
 /// The picture comes after the verdict, and fails nowhere without a fault: no other failure is expected beside it,
 /// and it is to be reported where it is the only one.
 #[test]
@@ -438,15 +502,28 @@ fn a_part_that_did_not_work_is_to_be_reported() {
 /// page has them: those whose row does not begin with that they did. After them it names those that have no row.
 fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
     let page = text(&last_on(tally, found, known));
-    let mut shown = page
-        .lines()
-        .filter_map(|row| row.strip_prefix("  RESULT: "));
+    let rows: Vec<&str> = page.lines().collect();
+    let at = rows
+        .iter()
+        .position(|row| row.starts_with("  RESULT: "))
+        .unwrap();
+    // A result too long for one row goes on in the rows under it, behind the same margin (TASKS item 278).
+    let mut shown = rows[at].strip_prefix("  RESULT: ").unwrap().to_string();
+    for row in &rows[at + 1..] {
+        match row.strip_prefix("          ") {
+            Some(more) if !more.is_empty() && !more.starts_with(' ') => {
+                shown.push(' ');
+                shown.push_str(more);
+            }
+            _ => break,
+        }
+    }
+    assert_eq!(page.matches("  RESULT: ").count(), 1);
     let mut record = String::new();
     write_recorded(&mut record, tally, found, known).unwrap();
-    let mut lines = record.strip_suffix('\n').unwrap().split('\n');
+    let mut lines = record.strip_suffix('\n').unwrap().split('\n').peekable();
     let recorded = lines.next().unwrap().strip_prefix(RECORDED).unwrap();
-    let results = [shown.next().unwrap(), recorded].map(String::from);
-    assert_eq!(shown.next(), None);
+    let results = [shown.as_str(), recorded].map(String::from);
     let parts = ["Disk", "Network", "Picture"].map(|name| {
         let mut rows = page.lines().filter(|row| {
             row.strip_prefix("  ")
@@ -463,10 +540,23 @@ fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
         .map(|(_, name)| name.to_string());
     let parts: Vec<String> = parts.into_iter().flatten().chain(others).collect();
     let said = lines
-        .next()
+        .next_if(|line| line.starts_with(RECORDED_PARTS))
         .map(|line| line.strip_prefix(RECORDED_PARTS).unwrap());
     assert_eq!(said.unwrap_or(""), parts.join(", "), "{page}");
     assert_eq!(said.is_some(), !parts.is_empty());
+    // The checks that could not be measured, named as the last page names them (TASKS item 278).
+    let unmeasured: Vec<&str> = tally.unmeasured_ones().map(Proof::name).collect();
+    let named = lines
+        .next()
+        .map(|line| line.strip_prefix(RECORDED_UNMEASURED).unwrap());
+    assert_eq!(named.unwrap_or(""), unmeasured.join(", "), "{record}");
+    assert_eq!(named.is_some(), !unmeasured.is_empty());
+    let row = format!("  NOT MEASURED: {}", unmeasured.join(", "));
+    assert_eq!(
+        page.lines().any(|line| line == row),
+        !unmeasured.is_empty(),
+        "{page}"
+    );
     assert_eq!(lines.next(), None, "{record}");
     results
 }
@@ -641,10 +731,7 @@ fn the_record_has_the_last_pages_result() {
             "81 of 84 checks passed. 1 FAILED, 2 did not run. Please report it.",
         ),
     ] {
-        let result = shown(result).replace(
-            "81 of 84",
-            &format!("{} of {}", Proof::ALL.len() - 3, Proof::ALL.len()),
-        );
+        let result = shown(result);
         assert_eq!(results(tally, found, known), [result.clone(), result]);
     }
 }
@@ -880,6 +967,7 @@ fn every_page_of_every_boot_fits() {
         for tally in [Tally::new(), worst, all_but(&[])] {
             let page = first_on(tally, known);
             assert!(!page.lost());
+            // 24 of 25 since TASKS item 278's row under the legend.
             assert_eq!(page.rows(), 24);
         }
     }
@@ -919,6 +1007,13 @@ fn every_page_of_every_boot_fits() {
             tallies.push(all_but(&[proof, Proof::SpeculationControls]));
             tallies.push(all_but(&[proof, Proof::IoApicRemapped]));
         }
+        // Each of them again with the timed waits not measured, where they ran (TASKS item 278).
+        let unmeasured: Vec<Tally> = tallies
+            .iter()
+            .filter(|tally| tally.ran(Proof::WaitTiming))
+            .map(|&tally| unmeasured(tally))
+            .collect();
+        tallies.extend(unmeasured);
         for tally in tallies {
             for known in every {
                 let page = last_on(tally, found, known);
@@ -989,4 +1084,61 @@ fn the_name_is_written_once() {
     // Not in this module's own text: the pages take it from the one constant.
     let source = include_str!("../alpha_page.rs");
     assert!(!source.contains(PUBLIC_NAME));
+}
+
+#[test]
+fn a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report() {
+    // TASKS item 278: the package's machine under QEMU's software processor, its timed waits not measured.
+    let tally = unmeasured(all_but(&[Proof::SpeculationControls]));
+    let total = Proof::ALL.len();
+    let first = first_on(tally, SOFTWARE);
+    let marks: usize = progress(&first)
+        .iter()
+        .map(|row| row.matches(UNMEASURED_MARK).count())
+        .sum();
+    assert_eq!(marks, 1, "{}", text(&first));
+    assert!(progress(&first)[3].contains(UNMEASURED_MARK));
+    let [shown, recorded] = results(tally, WORKED, SOFTWARE);
+    assert_eq!(
+        shown,
+        format!(
+            "{} of {total} checks passed. 1 FAILED, 1 not measured. Please report it.",
+            total - 2
+        )
+    );
+    assert_eq!(shown, recorded);
+    assert!(!is_good(&shown));
+    let page = text(&last_on(tally, WORKED, SOFTWARE));
+    assert!(
+        page.contains(&format!(
+            "\n  NOT MEASURED: wait timing\n    {}\n",
+            UNMEASURED_TEXT.replace('\n', "\n    ")
+        )),
+        "{page}"
+    );
+    // Nothing is called expected while a check could not be measured.
+    assert!(!page.contains("expected"), "{page}");
+    let mut record = String::new();
+    write_recorded(&mut record, tally, WORKED, SOFTWARE).unwrap();
+    assert!(
+        record.ends_with(&format!("\n{RECORDED_UNMEASURED}wait timing\n")),
+        "{record}"
+    );
+    // A result too long for its row goes on in the next, and the record has it whole.
+    let mut long = Tally::new();
+    for &proof in Proof::ALL.iter().take(Proof::WaitTiming as usize + 3) {
+        long.record(
+            proof,
+            proof != Proof::Tlb && proof != Proof::SpeculationControls,
+        );
+    }
+    let long = unmeasured(long);
+    let [shown, recorded] = results(long, WORKED, SOFTWARE);
+    assert_eq!(shown, recorded);
+    assert!(
+        shown.ends_with(" not measured, 44 did not run. Please report it."),
+        "{shown}"
+    );
+    let page = last_on(long, WORKED, SOFTWARE);
+    assert!(!page.lost(), "{}", text(&page));
 }
