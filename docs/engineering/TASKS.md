@@ -14472,3 +14472,108 @@ Numbered by the coordinating session on 2026-12-06, from lane A's note in TASKS 
 | Architecture contract | The coordinating session's contract of 2026-12-06: xtask makes the folder before it writes the signed image |
 | Required tests | A run in a fresh target folder inside `exclusive`, with a control at `main`; the 29 quick gates |
 | Acceptance | The control fails at the signed image and the fixed run passes; the gates pass |
+
+### 269. Three changes of words for the alpha's next file (QA's fourth report; the Founder session under owner item 440; CLAUDE.md §51, §72)
+
+Built by lane B on `claude/b18-lane-b-t269` on 2026-12-05, on `136db4c2` (`main` after pull request 138). Point 2, the first page's layout (A) and the last page's fit rule were built on 2026-12-07, after `main` at `2643bb5a` was merged in. The Founder session decided the three under item 440 on 2026-12-05 at 03:45 UTC, after QA's fourth report (`docs/engineering/QA_REPORT_ALPHA_4.md`, on lane D's branch, pull request 139), "What a stranger would stumble over", points 2, 5 and 7. Pull request 138's file is not to be published. The next file comes with TASKS item 267, and this lands with it in batch 18's second part. The HCI Architect's session read the words of points 1 and 2. **No person has reviewed it.** The other stumbling points (Control+C in the normal window's terminal, the loader's refusal prompt) stay in item 253's entry.
+
+**Point 1: the system's pages in a filled screen (QA's point 2).**
+- **What was wrong.** Both pages said only "close this window", and a Mac hides the window's buttons in full screen. The terminal names the way out before Enter, and then it is hidden.
+- **The kernel cannot know which it is.** The full-screen start differs from the normal one only in `-display cocoa,…,zoom-to-fit=on,full-screen=on`, which is the host's window. The machine has the same screen of 1280 by 800 and the same devices. The kernel reads nothing that a start file could set: at `136db4c2`, no fw_cfg, SMBIOS or command line in `framekernel` or `boot`. A new channel, such as QEMU's fw_cfg, would be new device code reading what the host gives. The coordinating session ruled it out, and ruled one text that is true in both.
+- **The row,** below the line for a window on both pages (`FULL_SCREEN` in `framekernel/src/alpha_page.rs`), 76 of 80 columns:
+
+  `  In a Mac's full screen: press Command+Tab, then Control+C in the terminal.`
+
+  In a window, and on Linux and Windows, it names a case that is not there. "Mac's" keeps it off GTK's full screen, where Command+Tab would be wrong. The keys are written as the terminal writes them before Enter. The words are the HCI Architect's: the first draft, "Command and Tab to the terminal, then Control and C", had no verb.
+- **Rows.** The first page has 24 now, at every count of checks. A last page has 24 at most, and the tests hold every page to that. The page's parts: the title, the result and the sentence after it take five rows with the empty ones between them; the six results take one row each, since the longest text is 66 characters behind a name of 13; the failures take six rows at most, as a list of six or as two failures with their texts; then come the empty rows, the record's line, at most one line on reporting, the line for a window, the new row and "NEVER". That is 24. The test of every page's rows now has the longest one: every check failed but the five of the results, with the read-only disk's text, no network card, no screen for the picture and none of the other parts. It has exactly 24. Before the row was added, a probe over the tests' own boots found 23 at most. That was at `136db4c2`: `main`'s TASKS item 278 changed it, as below.
+- **Each file:** `first.txt` 24 rows; `first-kvm.txt` holds only the three rows of progress that differ, and did not change; `last.txt` 22; `last-kvm.txt` 24; `last-report.txt` is the 9 rows of a failure that is not expected, without the lines on leaving, and did not change. There is no `remapped.txt` at `136db4c2`, though item 266's table names one: what "remapped I/O APIC" is about is in `last-kvm.txt` and in `alpha_page.rs`.
+- **The normal kernel is main's, byte for byte.** `cargo xtask build` gave `KERNEL.ONBF` of 2,548,440 bytes with SHA-256 `3204d0fad9263a3a58162e20e686d9292af0198baaebab7179ca769ad2e54b7c` from a `git archive` export of `136db4c2` and at `d7bcaad6`, the same number as at `24071ccd` (item 253's seventh part). Only the alpha's kernel draws these pages.
+- **Not shown.** Command+Tab pressed by a person, and the row on a real screen: it has not been drawn in a window here, since boots wait for the coordinating session's word. *A hypothesis, not shown:* after the green button in a normal start, the same keys may leave too, since Control+C in that terminal ends the machine (QA's point 4). Nobody has seen it, and no text or record claims the row as a way back from there. The normal start's request not to click the green button stays.
+
+**Point 3: the line for a folder (QA's point 7).**
+- **What was wrong.** It called a folder with an added file "the published folder". It compares `MANIFEST.txt` with its published number, and then the files that the list names, and no other.
+- **What it says now:** "The published files are all here and unchanged, so you can start it. Nothing else in the folder was checked." `START-HERE.txt` says that the line and the start file compare the files that `MANIFEST.txt` names, and that neither of them checks a file that was added to the folder.
+- **No refusal and no count** (lane B's ruling, which the coordinating session kept). Either would also say "Do NOT start it" of a good folder: one that was started once, with its record and `run/`, or one in which a Mac's Finder left a `.DS_Store`.
+- **The live test** runs the line in each shell against a folder with a file added: it says the same words, and names no added file.
+
+**After `main` at `2643bb5a` (2026-12-07).** Main was merged in (`d450f239`). TASKS item 278's row under the first page's legend had made that page 24 rows, so 269's row made it 25; and main's rows for a check not measured, with 269's row, made 7,128 of 1,639,440 variants of the last page 25 rows (a probe over the tests' boots, on all 72 machines that `Known` can name). The coordinating session ruled both on the HCI Architect's reading:
+- **Layout (A).** The first page loses the empty row between "Before the result, a test program draws…" and "The full record is in…", so the description, the record and both ways out stand together. It has 24 rows again, at every count of checks.
+- **The fit rule** (owner item 497, the Founder session under item 440, on the HCI Architect's reading). Below.
+
+**Point 2: "APIC timer is wrong" (QA's point 5).** Where the record holds the kernel's line that ends in ": APIC timer is wrong", `start.sh`'s `unfinished()` and `start.cmd`'s early end say these four rows in place of the three for any start that ended early, in a window, without one, and under "Stopped." after Control+C in a full screen:
+
+  `It ended before Arnava OS had finished. Its record, arnava-log.txt, says "APIC timer is wrong".`
+  `That can happen when your computer is slow or has too much else to do.`
+  `Close other programs and try again: each start is a new one.`
+  `If it happens again, please keep arnava-log.txt and report it. START-HERE.txt says how.`
+
+- **Why it stays after TASKS item 267.** The exact 20 ms cycle is not covered there, and a start stopped for 55 ms after its calibration still refuses its timer. So the rows were needed.
+- **The words are the HCI Architect's.** The first wording said "busy or slow". The Founder session's rule of 2026-12-04, held by xtask's `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong`, lets no start whose result is not good print a calming word. So row 2 took TASKS item 278's own phrase. "Probably" is out: only QEMU held back by a script has been seen to do this. `START-HERE.txt` is unchanged.
+- **The marker alone** triggers them: the kernel's words whole, in one line of the record. Both real lines are 147 bytes, under the console's split at 160: QA's held-back start, and GitHub's macOS runner (job 144864700068). A line cut before "wrong" and any other line keep the rows for a start that ended early.
+- **One source.** xtask's `TIMER_WRONG` is the text that `boot_failures()` and the package's `Texts` take. `the_refused_timer_s_words_are_the_kernel_s` ties it to `timer.rs`'s line.
+- **Owner item 499.** The calming-words test lists the refused timer's lines by their exact text, each one whole line with a one-line comment: in each file, its condition, which prints nothing, and the row that quotes the kernel's failure word. Each must be in its file once. Row 2 has no exception, and every other use of a CALMING word still fails (C269-11, C269-12).
+
+**The fit rule** (`GiveWay` in `framekernel/src/alpha_page.rs`). A last page that would pass 24 rows is drawn again with one more step given way, first to last, and only as far as it needs:
+1. the empty row between the failure list and "The full record is in…", where there is a list;
+2. the two rows under NOT MEASURED;
+3. the text under a failure marked "(expected here)", whose mark stays;
+4. the text under a failure that is not expected;
+5. the names, one at a time, folded into "And N more FAILED".
+
+The result, the six rows of what worked, the marks, the record's row, the report row, the rows on leaving and "NEVER use this version for real data." never give way. Where nothing more can give way, the page is drawn as it then is. The page clears itself in place (`Page::clear`), so a redraw puts no second page on the kernel's stack. Only the alpha's kernel draws the last page.
+- **What it takes today.** Over the variants that the tests draw, step 1 is enough for every page: the 7,128 that would have 25 rows lose the empty row above the record's line and nothing else. The likeliest of them is QEMU's software processor with "speculation controls" failed and "wait timing" not measured. Step 2 is reached by a result in two rows beside a failure and a check not measured, such as three checks that did not run: a test has that page, with 26 rows. Steps 3 to 5 are reached only in tests that give a page fewer rows. TASKS item 282's results in two rows will reach step 2 more often, and it counts every variant again.
+- **A page that fits is unchanged.** `a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way` draws each of the 1,639,440 variants as it would be with nothing given way and as the kernel draws it: where the first fits, the two are the same, and every other page took step 1 alone and fits. A one-off digest showed that "nothing given way" is the page that `write_last` drew at `2a974da3`: `28bc6d5ce63183a0` both ways, over the same variants in the same order, with the same count of pages at each number of rows.
+- **A test for each step**, with a page that reaches it: `a_full_last_page_gives_up_the_row_above_the_record_first`, `then_the_rows_under_not_measured`, `then_the_texts_of_the_expected_failures_and_then_of_the_others` and `then_the_names_and_nothing_else`. The last one also gives a page a single row, and finds every row that never gives way still there. `every_page_of_every_boot_fits` passes as it stood, with nothing weakened.
+
+**The comment in `start.sh`** on Control+C in a filled screen calls it "the way", and no longer "one of the ways": the texts name no other since item 473 (lane D's third point on 473). No word that is said changed.
+
+**What was run,** on the development Mac (rustc 1.100.0, AC power), in turns of `cargo xtask exclusive`:
+- 04:20 UTC, at `136db4c2` with a probe test added and taken out again: the last page's rows over the tests' boots, 23 at most.
+- 04:36 to 04:37 UTC: `cargo xtask build` in an export of `136db4c2`.
+- 04:37 to 04:39 UTC, at `d7bcaad6`, the tree clean: `framekernel`'s 32 tests of `alpha_page`, and `alpha-package`'s 32, 4 and 25 tests, none failed; `cargo xtask limits-gate`; Clippy on both crates with `-D warnings`; `cargo xtask build`, and the comparison above; the controls below, after which the tree was as before.
+- 2026-12-07, 03:47 UTC, at `d450f239` with a probe test added and taken out again: both pages' rows over the tests' boots on all 72 machines that `Known` can name. The first page had 25 rows in every one; the last page had 25 in 7,128 of 1,639,440, and 24 at most in the rest.
+- 04:03 UTC, at `2a974da3`, with layout (A) and point 2's first words: `every_page_of_every_boot_fits` failed on a last page of 25 rows, and the calming-words test on "busy" and "wrong", as they had to before the fit rule and the new words. `alpha-package`'s tests and Clippy on it and on xtask passed.
+- 04:28 to 04:36 UTC, at `ea54f5af`, the tree clean: `framekernel`'s 40 tests of `alpha_page` in 11 s, and the test over every variant alone in 13 s (1,632,312 pages fit as they are, 7,128 gave way); all 738 of `framekernel`'s library tests, one ignored as on `main`; `alpha-package`'s 27, 34 and 4 tests; Clippy with `-D warnings` on the kernel's library and tests, on `alpha-package` and on xtask; the digest; C269-7 and C269-13 to C269-19. Of xtask's tests of `package_test` and `package`, the calming-words test failed: `start.cmd`'s label `:timer_wrong` was a fourth line with "wrong", which item 499 does not allow. The label is `:refused_timer` now (`da3c8152`), and nothing printed changed.
+- 04:46 to 04:51 UTC, at `da3c8152`, the tree clean: `alpha-package`'s 27, 34 and 4 tests and xtask's 23 tests of `package_test` and `package`, none failed; Clippy with `-D warnings` on both; C269-8 to C269-12 again, since their runs of xtask's tests at `ea54f5af` met a test that already failed; `cargo xtask build` here and in a `git archive` export of `main` at `2643bb5a`: `KERNEL.ONBF` of 2,656,120 bytes with SHA-256 `29843a775b0eb0bfe60f2bcd02d1093542021c72e60c0de160583ae7b2285ed0` in both, byte for byte; `cargo xtask package-test`: passed in 87 s, with QEMU 11.1.3. The package's own start file started it, and it finished with the kernel's result in 34.8 s; without its disk, its IOMMU and its second processor it asked for a report; a kernel with one byte changed was refused by the start file and by the loader.
+
+**Controls**, C269-1 to C269-6 each planted on `d7bcaad6`'s tree and taken out again; C269-7 and on in a `git archive` copy of the commit named in their row, compiled, with the copy found as it was after them:
+
+| Control | Planted | Found by |
+|---|---|---|
+| C269-1 | The last page without the row | `both_pages_name_the_way_out_of_a_mac_s_full_screen`, `every_page_of_every_boot_fits` (the longest page has 23), the two documents' tests and `a_failure_that_is_not_expected_is_to_be_reported`: 5 failed |
+| C269-2 | The first page's row above the line for a window | `both_pages_name_the_way_out_of_a_mac_s_full_screen` and `the_first_page_is_the_documents`: 2 failed |
+| C269-3 | The first draft's words, before the HCI Architect's reading | `both_pages_name_the_way_out_of_a_mac_s_full_screen`, the three documents' tests and `a_failure_that_is_not_expected_is_to_be_reported`: 5 failed |
+| C269-4 | One more empty row on every last page | `every_page_of_every_boot_fits`, the two documents' tests and `a_failure_that_is_not_expected_is_to_be_reported`: 4 failed |
+| C269-5 | The folder line's words as they were | `download::tests::nothing_calls_an_added_file_checked`: 1 failed |
+| C269-6 | `START-HERE.txt`'s two sentences as they were | `download::tests::nothing_calls_an_added_file_checked`: 1 failed |
+| C269-7 | Layout (A) taken out: the empty row above the record's line back on the first page (`ea54f5af`) | `every_page_of_every_boot_fits` and `the_first_page_is_the_documents`: 2 failed |
+| C269-8 | `start.sh` no longer reads the refused timer's marker (`da3c8152`) | `launcher::tests::a_refused_timer_has_rows_of_its_own_in_both_files`, and the calming-words test, which no longer finds the condition line once: 2 failed |
+| C269-9 | `start.cmd` no longer reads it (`da3c8152`) | `a_refused_timer_has_rows_of_its_own_in_both_files`, `the_windows_file_is_whole` and the calming-words test: 3 failed |
+| C269-10 | xtask's words for it, ": APIC timer wrong", unlike the kernel's (`da3c8152`) | `the_refused_timer_s_words_are_the_kernel_s`: 1 failed |
+| C269-11 | Owner item 499's control: "wrong" on one other printed line of `start.sh`, "Close other programs and try again if something went wrong: …" (`da3c8152`) | `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong`: 1 failed. Clippy with `-D warnings` on xtask and on `alpha-package` passed with the plant |
+| C269-12 | The same on that line of `start.cmd` (`da3c8152`) | `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong`: 1 failed. Clippy with `-D warnings` on xtask passed with the plant |
+| C269-13 | Step 1 never taken (`ea54f5af`) | The four steps' tests, the test over every variant and `a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report`: 6 failed |
+| C269-14 | Step 1 taken on every page with a list, whether it fits or not (`ea54f5af`) | The test over every variant (no page gave way, and pages that fit changed), `every_page_of_every_boot_fits`, `the_last_page_is_the_documents`, the four steps' tests and four more of the last page's: 11 failed |
+| C269-15 | Steps 2 and 3 in the other order (`ea54f5af`) | `then_the_rows_under_not_measured` and `then_the_texts_of_the_expected_failures_and_then_of_the_others`: 2 failed |
+| C269-16 | The rows under NOT MEASURED never give way (`ea54f5af`) | `then_the_rows_under_not_measured`: 1 failed |
+| C269-17 | The texts under failures not expected give way with the expected ones, at step 3 (`ea54f5af`) | `then_the_texts_of_the_expected_failures_and_then_of_the_others`: 1 failed |
+| C269-18 | The names never fold: no step 5 (`ea54f5af`) | `then_the_names_and_nothing_else`: 1 failed |
+| C269-19 | A row that never gives way does: the record's row, once the names fold (`ea54f5af`) | `then_the_names_and_nothing_else`: 1 failed |
+
+**Not run, and not shown.**
+- No boot but `package-test`'s: not `boot-alpha`. The pages were compared as text, and not seen in a window.
+- The refused timer's rows ran in `start.sh` in each shell on the Mac. `start.cmd`'s are held as text: no Windows ran them.
+- Not on Linux or Windows, and not on GitHub.
+- No person has read the pages, the folder line or the refused timer's rows in use. No person has reviewed the change; lane D reads it at the end.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 269 |
+| Objective | The alpha's next file says the way out of a Mac's full screen on its pages, calls no added file checked, says what a refused timer means, and fits every last page in 24 rows |
+| Source ownership | `framekernel/src/alpha_page.rs`, `alpha_page/{first,last,last-kvm}.txt` and the page tests; `docs/design/ALPHA_SCREENS.md`; `developer-tools/alpha-package/src/{download.rs,launcher.rs,START-HERE.txt,start.sh,start.cmd}` and `tests/{download_lines.rs,start_script.rs}`; xtask's `TIMER_WRONG` in `main.rs`, `package.rs`, and `package_test.rs`'s two tests |
+| Architecture contract | The coordinating session's rulings of 2026-12-05 and 2026-12-07; the Founder session's decisions under owner item 440, among them owner items 497 (the fit rule) and 499 (the refused timer's exceptions); `docs/design/ALPHA_SCREENS.md` |
+| Relevant specifications | None new |
+| Security invariants | No new `unsafe`, no new channel from the host to the kernel, and the normal kernel's image unchanged |
+| Performance constraints | None |
+| Required tests | A planted fault for each change, found by its test; a host test for each step of the fit rule with a page that reaches it, and one over every variant; no test fills a screen |
+| Acceptance | Every line of the texts for the person stays true; a last page that fits is unchanged; the controls are found; the normal kernel is main's, byte for byte; the gates and `package-test` pass |
