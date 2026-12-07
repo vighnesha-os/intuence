@@ -6,15 +6,20 @@
 //! - **R1.** The exchange goes on only while every DHCP OFFER the client takes as its own is QEMU's plan
 //!   ([`is_plan`]): the address 10.0.2.15, the mask 255.255.255.0, the server 10.0.2.2, and the router 10.0.2.2 or
 //!   none, as `dhcp::parse` reads it. QEMU's `restrict=on` network sends no router. The ACK must then give the
-//!   OFFER's address, mask and server, with the router 10.0.2.2 or none ([`ack_matches`]). Until the first OFFER has
-//!   been checked, the card sends only the DISCOVER and its retransmissions, and the proof parses only Ethernet, IPv4,
-//!   UDP and DHCP. Every later unicast goes to 10.0.2.2 only.
+//!   OFFER's address, mask and server, with the router 10.0.2.2 or none ([`ack_matches`]). While the REQUEST is out,
+//!   every reply for its transaction is judged before the client sees it ([`while_requesting`]): a second OFFER that
+//!   is the first one again is passed over, as QEMU answers each retransmitted DISCOVER; any other OFFER, and an ACK
+//!   that does not match, end the exchange. Until the first OFFER has been checked, the card sends only the DISCOVER
+//!   and its retransmissions, and the proof parses only Ethernet, IPv4, UDP and DHCP. Every later unicast goes to
+//!   10.0.2.2 only.
 //! - **R2.** When a reply differs, or no OFFER comes in time, nothing more is sent and the card is stopped
 //!   ([`Stop`]). A reply that differs means that the receive path worked and the network is another, so the proof
 //!   was not checked: never passed, never failed. No OFFER at all cannot be told from a broken receive path, so it
-//!   stays a failure.
+//!   stays a failure, and so does a receive thread that does not finish in time, after which the card is stopped
+//!   too.
 //! - **R3.** Nothing unsolicited. A frame addressed neither to the card nor to broadcast is dropped once its
-//!   Ethernet header is read ([`addressed_to`]). Each step takes only the reply it waits for ([`echo_reply_in`],
+//!   Ethernet header is read, and so is one that does not carry IPv4 until the ACK has matched ([`read_past_header`]).
+//!   Each step takes only the reply it waits for ([`echo_reply_in`],
 //!   [`udp_in`], `dhcp::message_in_frame`, `Arp::answer_in`), and nothing in the proof answers a frame: it sends no
 //!   echo reply and no ARP reply, and nothing to a port it did not open.
 //! - **R4.** This is not a security boundary. A peer that answers as QEMU's network would passes R1, so R1 says only
@@ -23,7 +28,7 @@
 
 use core::fmt;
 
-use crate::dhcp::Lease;
+use crate::dhcp::{Lease, MessageType, Reply};
 use crate::net::{self, EthFrame, Ipv4, Mac, ethertype};
 
 /// The address QEMU's user network gives its first guest.
@@ -50,12 +55,43 @@ pub fn is_plan(lease: &Lease) -> bool {
 
 /// Whether the lease an ACK gives matches the `offer` the client took (R1): the ACK is itself QEMU's plan, and its
 /// address, mask and server are the OFFER's. The ACK's router, as `dhcp::parse` reads it, is [`GATEWAY`] or none,
-/// whatever the OFFER's was.
+/// whatever the OFFER's was. A second OFFER is held to the same test ([`while_requesting`]).
 pub fn ack_matches(offer: &Lease, ack: &Lease) -> bool {
     is_plan(ack)
         && ack.address == offer.address
         && ack.subnet_mask == offer.subnet_mask
         && ack.server == offer.server
+}
+
+/// What the exchange does with a DHCP reply that comes while its REQUEST is out (R1; TASKS item 288, the review's
+/// ruling 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WhileRequesting {
+    /// The client decides, as it does for any reply: a NAK starts it over, and anything else is passed over.
+    GoOn,
+    /// The ACK matches the OFFER the client took: the exchange binds.
+    Bind,
+    /// An OFFER or ACK that is not the one the client took: the network is another, and the exchange stops.
+    NotQemus,
+}
+
+/// Judges `reply`, parsed from a message that came while the REQUEST for `offer` (the lease of the OFFER the client
+/// took) is out under transaction `xid`. A reply for another transaction, a NAK, and one of any other type are the
+/// client's to decide ([`WhileRequesting::GoOn`]). An OFFER that is QEMU's plan with the taken OFFER's address, mask
+/// and server is passed over too: QEMU answers each retransmitted DISCOVER, so under a slow processor a second,
+/// equal OFFER can come after the REQUEST. Any other OFFER is the network showing that it is another, and so is an
+/// ACK that fails [`ack_matches`]. The matching ACK binds.
+pub fn while_requesting(offer: &Lease, xid: u32, reply: &Reply) -> WhileRequesting {
+    if reply.xid != xid {
+        return WhileRequesting::GoOn;
+    }
+    let matches = ack_matches(offer, &reply.lease);
+    match reply.message_type {
+        Some(MessageType::Offer) if matches => WhileRequesting::GoOn,
+        Some(MessageType::Ack) if matches => WhileRequesting::Bind,
+        Some(MessageType::Offer | MessageType::Ack) => WhileRequesting::NotQemus,
+        _ => WhileRequesting::GoOn,
+    }
 }
 
 /// Whether the Ethernet frame whose header starts `header` is addressed to the card's own `mac` or to broadcast
@@ -64,6 +100,14 @@ pub fn addressed_to(header: &[u8], mac: Mac) -> bool {
     header
         .get(..6)
         .is_some_and(|dst| dst == mac.0 || dst == Mac::BROADCAST.0)
+}
+
+/// Whether the receive path reads past the Ethernet header `header` (R3; the review's ruling 5): the frame is
+/// [`addressed_to`] the card's `mac` or to broadcast and, until the ACK has matched (`bound`), it carries IPv4, the
+/// only protocol the DHCP exchange reads. So ARP's replies are read only after the exchange has bound.
+pub fn read_past_header(header: &[u8], mac: Mac, bound: bool) -> bool {
+    addressed_to(header, mac)
+        && (bound || header.get(12..14) == Some(&ethertype::IPV4.to_be_bytes()[..]))
 }
 
 /// Whether `eth` is the echo reply from `from` to `to` that carries `identifier`, `sequence` and `data`, with valid
@@ -105,39 +149,84 @@ pub fn udp_in(eth: &[u8], (from, to, port): (Ipv4, Ipv4, u16)) -> Option<net::Ud
     (udp.dst_port == port).then_some(udp)
 }
 
-/// Why the DHCP exchange stopped before the proof went on (R2).
+/// Why the card was stopped before the proof's own line (R2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stopped {
-    /// An OFFER or ACK the client took as its own was not QEMU's plan: the network is another.
+    /// An OFFER or ACK the client took as its own, or one that came while its REQUEST was out, was not QEMU's plan
+    /// or not the taken OFFER's: the network is another.
     NotQemus,
     /// No OFFER came in time.
     NoOffer,
+    /// The receive thread did not finish in time, wherever it was (the review's ruling 4).
+    Unfinished,
 }
 
-/// What R2's stop found: what the card was given before it, and whether the card stopped. It holds no value the peer
-/// sent, so the line names none (owner item 496, N2).
+/// What became of the card's bus mastering at the stop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BusMastering {
+    /// Left on: the reset read back 0 and the device broke no ring's rules, and a reset card does no DMA (the
+    /// coordinating session's ruling on question 3).
+    LeftOn,
+    /// Cleared, after a reset that did not read back 0 or a device fault (the review's ruling 2).
+    Cleared,
+    /// Clearing it was needed and did not take.
+    StillOn,
+}
+
+/// What R2's stop found: what the card was given before it, the kernel's own counts of its interrupts, and whether
+/// the card stopped. It holds no value the peer sent, so the line names none (owner item 496, N2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stop {
     pub why: Stopped,
-    /// Frames the card was given, and how many of them were DISCOVERs and REQUESTs.
-    pub sent: u64,
+    /// Frames queued for the card, and how many of them were DISCOVERs and REQUESTs. A queued frame is the card's
+    /// from then on, kicked or not: a device may read its ring without a kick.
+    pub queued: u64,
     pub discovers: u64,
     pub requests: u64,
+    /// The NIC's receive interrupts, and how many of them woke the receive thread.
+    pub interrupts: u64,
+    pub wakes: u64,
+    /// The device broke a ring's rules.
+    pub faulted: bool,
     /// The device status read back 0 after the reset (virtio 1.1 §2.1.2).
     pub reset: bool,
     /// Both MSI-X entries read back masked.
     pub masked: bool,
+    pub bus_mastering: BusMastering,
 }
 
 impl Stop {
     /// Whether the card was given nothing but DHCP messages.
     pub fn only_dhcp(&self) -> bool {
-        self.discovers.checked_add(self.requests) == Some(self.sent)
+        self.discovers.checked_add(self.requests) == Some(self.queued)
     }
 
-    /// Whether the stop holds: nothing but DHCP was sent, and the card stopped with its interrupts masked.
+    /// Whether the stop holds: the device broke no ring's rules, it stopped with its interrupts masked and its bus
+    /// mastering where it must be, and, when the DHCP exchange stopped it, nothing but DHCP was queued. A receive
+    /// thread that did not finish may have gone on past a lease that was QEMU's plan, so what it sent is not held
+    /// to DHCP.
     pub fn holds(&self) -> bool {
-        self.only_dhcp() && self.reset && self.masked
+        self.shortfalls().next().is_none()
+    }
+
+    /// What the stop could not do, in the line's words.
+    fn shortfalls(&self) -> impl Iterator<Item = &'static str> {
+        let exchange = self.why != Stopped::Unfinished;
+        [
+            (self.faulted, "the device broke a ring's rules"),
+            (
+                exchange && !self.only_dhcp(),
+                "the card was given more than DHCP",
+            ),
+            (!self.reset, "status 0 did not read back"),
+            (!self.masked, "an MSI-X entry did not read back masked"),
+            (
+                self.bus_mastering == BusMastering::StillOn,
+                "bus mastering stayed on",
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(short, what)| short.then_some(what))
     }
 
     /// Whether the proof was not checked, rather than failed: the network was shown to be another, and the stop held.
@@ -146,13 +235,16 @@ impl Stop {
     }
 }
 
-/// The line, without the kernel's name in front.
+/// The line, without the kernel's name in front. One that ends "failed" says what the stop could not do, if
+/// anything, and never that the network was not checked (the review's ruling 6).
 impl fmt::Display for Stop {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
-            sent,
+            queued,
             discovers,
             requests,
+            interrupts,
+            wakes,
             reset,
             masked,
             ..
@@ -160,26 +252,47 @@ impl fmt::Display for Stop {
         let why = match self.why {
             Stopped::NotQemus => NOT_QEMUS,
             Stopped::NoOffer => NO_OFFER,
+            Stopped::Unfinished => UNFINISHED,
+        };
+        let fault = if self.faulted { FAULT_NOTE } else { "" };
+        let bus = match self.bus_mastering {
+            BusMastering::LeftOn => "left on",
+            BusMastering::Cleared => "cleared",
+            BusMastering::StillOn => "still on",
         };
         write!(
             f,
-            "virtio-net: {why}; {sent} frames sent, {discovers} DISCOVERs and {requests} REQUESTs, only DHCP {}; the card stopped: status 0 read back {reset}, both MSI-X entries masked {masked}: virtio-net {}",
+            "virtio-net: {why}; receive thread woken by the NIC's interrupt {wakes} (of {interrupts} MSI-X interrupts){fault}; {queued} frames queued, {discovers} DISCOVERs and {requests} REQUESTs, only DHCP {}; the card stopped: status 0 read back {reset}, both MSI-X entries masked {masked}, bus mastering {bus}",
             self.only_dhcp(),
-            if self.not_checked() {
+        )?;
+        if self.not_checked() {
+            return write!(
+                f,
+                "; so this network was not checked: virtio-net {}",
                 crate::bootproof::NOT_CHECKED
+            );
+        }
+        for (i, what) in self.shortfalls().enumerate() {
+            let lead = if i == 0 {
+                "; the stop did not hold, as "
             } else {
-                "failed"
-            }
-        )
+                ", "
+            };
+            write!(f, "{lead}{what}")?;
+        }
+        f.write_str(": virtio-net failed")
     }
 }
 
 /// What the line says when a reply showed that the network is another. "QEMU's own network" is the alpha pages'
 /// phrase too (TASKS item 282's words, owner item 497).
-pub const NOT_QEMUS: &str =
-    "a DHCP reply is not QEMU's own network's, so this network was not checked";
+pub const NOT_QEMUS: &str = "a DHCP reply is not QEMU's own network's";
 /// What the line says when no OFFER came in time.
 pub const NO_OFFER: &str = "no DHCP offer came in time";
+/// What the line says when the receive thread did not finish in time.
+pub const UNFINISHED: &str = "the receive thread did not finish in time";
+/// What the card's lines add after a device fault.
+pub const FAULT_NOTE: &str = "; device fault: a ring's used index ran past the ring";
 
 #[cfg(test)]
 mod tests {
@@ -572,13 +685,155 @@ mod tests {
         assert_eq!((udp.src_port, udp.payload), (4000, &[0, 3, 0, 1][..]));
     }
 
+    /// A DHCP reply from QEMU's server to the card, in a whole frame as the card receives it.
+    fn dhcp_frame(message: &[u8], to: Ipv4) -> Vec<u8> {
+        let mut datagram = alloc::vec![0u8; net::UDP_HEADER + message.len()];
+        let n = net::Udp::write(
+            GATEWAY,
+            to,
+            dhcp::SERVER_PORT,
+            dhcp::CLIENT_PORT,
+            message,
+            &mut datagram,
+        )
+        .unwrap();
+        let packet = ipv4(GATEWAY, to, net::protocol::UDP, &datagram[..n]);
+        frame(Mac::BROADCAST, SLIRP, ethertype::IPV4, &packet)
+    }
+
+    /// What the exchange does with `message`, sent as a whole frame, while the REQUEST for `offer` is out under
+    /// `xid`: the frame passes through `message_in_frame` and `parse`, as the receive thread passes it.
+    fn judged(offer: &Lease, xid: u32, message: &[u8]) -> WhileRequesting {
+        let eth = dhcp_frame(message, Ipv4([255; 4]));
+        let message = dhcp::message_in_frame(&eth, CARD.0).unwrap();
+        while_requesting(offer, xid, &dhcp::parse(message).unwrap())
+    }
+
+    /// The review's ruling 1: while the REQUEST is out, an OFFER equal to the one taken is passed over, any other
+    /// OFFER and any ACK that differs end the exchange, and the matching ACK binds.
+    #[test]
+    fn while_the_request_is_out_a_reply_that_differs_ends_the_exchange() {
+        let xid = 0x1234_5678;
+        let (mask, gateway) = (MASK.0, GATEWAY.0);
+        let taken = reply(2, xid, GUEST, &[(1, &mask), (54, &gateway)]);
+        let offer = dhcp::parse(&taken).unwrap().lease;
+        assert!(is_plan(&offer));
+        // The client takes it and sends its REQUEST.
+        let mut client = dhcp::Client::new(CARD.0);
+        client.start(xid);
+        assert!(matches!(client.on_receive(&taken), dhcp::Action::Send(_)));
+
+        // QEMU's answer to a retransmitted DISCOVER, with or without its router: passed over.
+        assert_eq!(judged(&offer, xid, &taken), WhileRequesting::GoOn);
+        let routed = reply(2, xid, GUEST, &[(1, &mask), (3, &gateway), (54, &gateway)]);
+        assert_eq!(judged(&offer, xid, &routed), WhileRequesting::GoOn);
+        // The matching ACK binds, and the client binds it too.
+        let ack = reply(5, xid, GUEST, &[(1, &mask), (54, &gateway)]);
+        assert_eq!(judged(&offer, xid, &ack), WhileRequesting::Bind);
+
+        // Each of the four, off in an OFFER and in an ACK.
+        let other = Ipv4([10, 0, 2, 3]).0;
+        let wide = [255, 255, 0, 0];
+        let differing = [
+            (
+                "address",
+                Ipv4([10, 0, 2, 16]),
+                alloc::vec![(1, &mask[..]), (54, &gateway[..])],
+            ),
+            (
+                "mask",
+                GUEST,
+                alloc::vec![(1, &wide[..]), (54, &gateway[..])],
+            ),
+            (
+                "server",
+                GUEST,
+                alloc::vec![(1, &mask[..]), (54, &other[..])],
+            ),
+            (
+                "router",
+                GUEST,
+                alloc::vec![(1, &mask[..]), (3, &other[..]), (54, &gateway[..])],
+            ),
+        ];
+        for (what, yiaddr, options) in &differing {
+            for kind in [2, 5] {
+                let message = reply(kind, xid, *yiaddr, options);
+                assert_eq!(
+                    judged(&offer, xid, &message),
+                    WhileRequesting::NotQemus,
+                    "{what}, type {kind}"
+                );
+            }
+        }
+        // An ACK the client would bind itself (same address and server) but with another router or mask: ended here,
+        // before the client sees it.
+        let wide_ack = reply(5, xid, GUEST, &[(1, &wide), (54, &gateway)]);
+        assert!(matches!(
+            client.clone().on_receive(&wide_ack),
+            dhcp::Action::Bound(_)
+        ));
+        assert_eq!(judged(&offer, xid, &wide_ack), WhileRequesting::NotQemus);
+
+        // A NAK is the client's: it starts over.
+        let nak = reply(6, xid, Ipv4([0; 4]), &[(54, &gateway)]);
+        assert_eq!(judged(&offer, xid, &nak), WhileRequesting::GoOn);
+        assert!(matches!(
+            client.clone().on_receive(&nak),
+            dhcp::Action::Restart
+        ));
+        // Another transaction's replies are the client's too, and it passes them over.
+        for kind in [2, 5] {
+            let stray = reply(
+                kind,
+                xid ^ 1,
+                Ipv4([10, 0, 2, 16]),
+                &[(1, &wide), (54, &other)],
+            );
+            assert_eq!(judged(&offer, xid, &stray), WhileRequesting::GoOn);
+            assert!(matches!(
+                client.clone().on_receive(&stray),
+                dhcp::Action::Ignore
+            ));
+        }
+        // Last, the matching ACK through the client.
+        assert!(matches!(client.on_receive(&ack), dhcp::Action::Bound(_)));
+    }
+
+    /// The review's ruling 5: before the ACK has matched, only IPv4 is read past the header; after it, ARP too.
+    #[test]
+    fn until_the_exchange_binds_only_ipv4_is_read_past_the_header() {
+        let payload = [0u8; 46];
+        let ipv4_frame = frame(CARD, SLIRP, ethertype::IPV4, &payload);
+        let arp_frame = frame(Mac::BROADCAST, SLIRP, ethertype::ARP, &payload);
+        let ipv6_frame = frame(CARD, SLIRP, 0x86DD, &payload);
+        for bound in [false, true] {
+            assert!(read_past_header(&ipv4_frame, CARD, bound));
+            assert!(!read_past_header(
+                &frame(SLIRP, CARD, ethertype::IPV4, &payload),
+                CARD,
+                bound
+            ));
+        }
+        assert!(!read_past_header(&arp_frame, CARD, false));
+        assert!(read_past_header(&arp_frame, CARD, true));
+        assert!(!read_past_header(&ipv6_frame, CARD, false));
+        assert!(read_past_header(&ipv6_frame, CARD, true));
+        // A header cut short before its type is never read past before the exchange binds.
+        assert!(!read_past_header(&ipv4_frame[..13], CARD, false));
+    }
+
     const HELD: Stop = Stop {
         why: Stopped::NotQemus,
-        sent: 2,
+        queued: 2,
         discovers: 2,
         requests: 0,
+        interrupts: 3,
+        wakes: 2,
+        faulted: false,
         reset: true,
         masked: true,
+        bus_mastering: BusMastering::LeftOn,
     };
 
     #[test]
@@ -586,67 +841,150 @@ mod tests {
         assert!(HELD.holds() && HELD.not_checked());
         assert_eq!(
             HELD.to_string(),
-            "virtio-net: a DHCP reply is not QEMU's own network's, so this network was not checked; 2 frames sent, 2 DISCOVERs and 0 REQUESTs, only DHCP true; the card stopped: status 0 read back true, both MSI-X entries masked true: virtio-net not checked"
+            "virtio-net: a DHCP reply is not QEMU's own network's; receive thread woken by the NIC's interrupt 2 (of 3 MSI-X interrupts); 2 frames queued, 2 DISCOVERs and 0 REQUESTs, only DHCP true; the card stopped: status 0 read back true, both MSI-X entries masked true, bus mastering left on; so this network was not checked: virtio-net not checked"
         );
         // An ACK that differs comes after the REQUEST: still only DHCP.
         let after_ack = Stop {
             requests: 1,
-            sent: 3,
+            queued: 3,
             ..HELD
         };
         assert!(after_ack.not_checked());
-        // A stop that did not hold is a failure: a frame that was not DHCP, a status that did not read back 0
-        // (C288-2's plant), or an entry that did not mask.
-        for broken in [
-            Stop { sent: 3, ..HELD },
-            Stop {
-                reset: false,
-                ..HELD
-            },
-            Stop {
-                masked: false,
-                ..HELD
-            },
-            Stop {
-                discovers: u64::MAX,
-                requests: 1,
-                ..HELD
-            },
+        // A stop that did not hold is a failure, and its line says what did not hold and not that the network was
+        // not checked: a frame that was not DHCP, a device fault, a status that did not read back 0 (C288-2's
+        // plant), an entry that did not mask, bus mastering that would not clear.
+        for (broken, what) in [
+            (
+                Stop { queued: 3, ..HELD },
+                "the card was given more than DHCP",
+            ),
+            (
+                Stop {
+                    discovers: u64::MAX,
+                    requests: 1,
+                    ..HELD
+                },
+                "the card was given more than DHCP",
+            ),
+            (
+                Stop {
+                    faulted: true,
+                    bus_mastering: BusMastering::Cleared,
+                    ..HELD
+                },
+                "the device broke a ring's rules",
+            ),
+            (
+                Stop {
+                    reset: false,
+                    bus_mastering: BusMastering::Cleared,
+                    ..HELD
+                },
+                "status 0 did not read back",
+            ),
+            (
+                Stop {
+                    masked: false,
+                    ..HELD
+                },
+                "an MSI-X entry did not read back masked",
+            ),
+            (
+                Stop {
+                    reset: false,
+                    bus_mastering: BusMastering::StillOn,
+                    ..HELD
+                },
+                "status 0 did not read back, bus mastering stayed on",
+            ),
         ] {
             assert!(!broken.not_checked(), "{broken:?}");
+            let line = broken.to_string();
             assert!(
-                broken.to_string().ends_with(": virtio-net failed"),
-                "{broken}"
+                line.ends_with(&format!(
+                    "; the stop did not hold, as {what}: virtio-net failed"
+                )),
+                "{line}"
             );
+            assert!(!line.contains("not checked"), "{line}");
         }
+        let faulted = Stop {
+            faulted: true,
+            bus_mastering: BusMastering::Cleared,
+            ..HELD
+        }
+        .to_string();
+        assert!(
+            faulted.contains(
+                "(of 3 MSI-X interrupts); device fault: a ring's used index ran past the ring; 2 frames queued"
+            ),
+            "{faulted}"
+        );
+        assert!(faulted.contains("bus mastering cleared;"), "{faulted}");
     }
 
     #[test]
     fn no_offer_is_a_failure_whatever_the_stop_found() {
         let none = Stop {
             why: Stopped::NoOffer,
-            sent: 4,
+            queued: 4,
             discovers: 4,
             ..HELD
         };
         assert!(none.holds() && !none.not_checked());
         assert_eq!(
             none.to_string(),
-            "virtio-net: no DHCP offer came in time; 4 frames sent, 4 DISCOVERs and 0 REQUESTs, only DHCP true; the card stopped: status 0 read back true, both MSI-X entries masked true: virtio-net failed"
+            "virtio-net: no DHCP offer came in time; receive thread woken by the NIC's interrupt 2 (of 3 MSI-X interrupts); 4 frames queued, 4 DISCOVERs and 0 REQUESTs, only DHCP true; the card stopped: status 0 read back true, both MSI-X entries masked true, bus mastering left on: virtio-net failed"
         );
+    }
+
+    /// The review's ruling 4: a receive thread that did not finish in time is a failure, and its stop is not held to
+    /// DHCP alone, as the thread may have gone on past a lease that was QEMU's plan.
+    #[test]
+    fn a_thread_that_did_not_finish_is_a_failure_after_the_stop() {
+        let late = Stop {
+            why: Stopped::Unfinished,
+            queued: 9,
+            discovers: 2,
+            requests: 1,
+            interrupts: 0,
+            wakes: 0,
+            ..HELD
+        };
+        assert!(late.holds() && !late.not_checked());
+        assert_eq!(
+            late.to_string(),
+            "virtio-net: the receive thread did not finish in time; receive thread woken by the NIC's interrupt 0 (of 0 MSI-X interrupts); 9 frames queued, 2 DISCOVERs and 1 REQUESTs, only DHCP false; the card stopped: status 0 read back true, both MSI-X entries masked true, bus mastering left on: virtio-net failed"
+        );
+        let unmasked = Stop {
+            masked: false,
+            ..late
+        };
+        assert!(unmasked.to_string().ends_with(
+            "; the stop did not hold, as an MSI-X entry did not read back masked: virtio-net failed"
+        ));
     }
 
     /// N2: the line names no address, mask, router or MAC: it has no field for one, and neither a dotted quad nor a
     /// colon-separated MAC can be written without a '.' or a hex pair after a ':'.
     #[test]
     fn the_line_names_nothing_the_peer_sent() {
-        for why in [Stopped::NotQemus, Stopped::NoOffer] {
-            let line = format!("{}", Stop { why, ..HELD });
-            assert!(!line.contains('.'), "{line}");
-            let after_colons = line.split(':').skip(1);
-            for part in after_colons {
-                let head: alloc::string::String = part.chars().take(2).collect();
-                assert!(!head.chars().all(|c| c.is_ascii_hexdigit()), "{line}");
+        for why in [Stopped::NotQemus, Stopped::NoOffer, Stopped::Unfinished] {
+            for faulted in [false, true] {
+                let line = format!(
+                    "{}",
+                    Stop {
+                        why,
+                        faulted,
+                        ..HELD
+                    }
+                );
+                assert!(!line.contains('.'), "{line}");
+                let after_colons = line.split(':').skip(1);
+                for part in after_colons {
+                    let head: alloc::string::String = part.chars().take(2).collect();
+                    assert!(!head.chars().all(|c| c.is_ascii_hexdigit()), "{line}");
+                }
             }
         }
     }

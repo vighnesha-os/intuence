@@ -2028,18 +2028,24 @@ const NETWORK_LAST: &str = "origin-kernel: virtio-net initramfs: ";
 /// The markers of `boot-other-network`'s machine (TASKS item 288, R5 (a)): QEMU's user network at 192.0.2.0/24. The
 /// card's proof prints R2's line in place of all its lines after the bring-up: the reply was not QEMU's plan, only
 /// DISCOVERs went out and no REQUEST, and the card stopped with its status read back 0 and both of its MSI-X entries
-/// masked. The verdict names the network card, and it alone, as not checked ([`other_network_verdict`]); what else it
-/// may name is the failure list's to judge, as on every machine. The markers come from the kernel's own line
-/// (`qemunet::Stop`), and only the count of DISCOVERs is left out, which a retransmission more changes.
+/// masked and its bus mastering left on. The verdict names the network card, and it alone, as not checked
+/// ([`other_network_verdict`]); what else it may name is the failure list's to judge, as on every machine. The markers
+/// come from the kernel's own line (`qemunet::Stop`), and only the counts before the DISCOVERs' are left out: the
+/// interrupts, the wake-ups and the frames queued, which a retransmission more or a later interrupt changes. A device
+/// fault, noted among them, makes the line end "failed", which the markers refuse.
 fn other_network_markers(scenario: &mut Scenario) {
-    use framekernel::qemunet::{NOT_QEMUS, Stop, Stopped};
+    use framekernel::qemunet::{BusMastering, NOT_QEMUS, Stop, Stopped};
     let line = Stop {
         why: Stopped::NotQemus,
-        sent: 2,
+        queued: 2,
         discovers: 2,
         requests: 0,
+        interrupts: 2,
+        wakes: 2,
+        faulted: false,
         reset: true,
         masked: true,
+        bus_mastering: BusMastering::LeftOn,
     }
     .to_string();
     let head = format!("origin-kernel: virtio-net: {NOT_QEMUS}; ");
@@ -11130,15 +11136,20 @@ mod pit_routed_tests {
         scenarios
     }
 
-    /// R2's line for a network that is not QEMU's own, as the kernel prints it.
-    fn not_qemus_line(discovers: u64) -> String {
+    /// R2's line for a network that is not QEMU's own, as the kernel prints it after `discovers` DISCOVERs and
+    /// `interrupts` interrupts, each of which woke the receive thread.
+    fn not_qemus_line(discovers: u64, interrupts: u64) -> String {
         let stop = framekernel::qemunet::Stop {
             why: framekernel::qemunet::Stopped::NotQemus,
-            sent: discovers,
+            queued: discovers,
             discovers,
             requests: 0,
+            interrupts,
+            wakes: interrupts,
+            faulted: false,
             reset: true,
             masked: true,
+            bus_mastering: framekernel::qemunet::BusMastering::LeftOn,
         };
         format!("origin-kernel: {stop}")
     }
@@ -11151,7 +11162,7 @@ mod pit_routed_tests {
         use super::{
             Accel, NOT_CHECKED, Settings, boot_failures, network_checked, qemu_boot_failures,
         };
-        let card = not_qemus_line(2);
+        let card = not_qemus_line(2, 2);
         assert!(card.ends_with(": virtio-net not checked"), "{card}");
         let verdict = "origin-kernel: boot verdict: degraded: 84 of 85 proofs passed; not checked: network card";
         let marker = "origin-kernel: boot verdict: ";
@@ -11198,7 +11209,7 @@ mod pit_routed_tests {
     #[test]
     fn every_scenario_of_ours_holds_a_network_not_checked_as_a_failure() {
         use super::{Accel, NOT_CHECKED, OTHER_NETWORK_UNCHECKED, Settings};
-        let card = not_qemus_line(2);
+        let card = not_qemus_line(2, 2);
         let kvm = Settings {
             accel: Accel::Kvm,
             ..Settings::default()
@@ -11230,13 +11241,14 @@ mod pit_routed_tests {
         }
     }
 
-    /// TASKS item 288, R5 (a): `boot-other-network`'s markers take R2's line as the kernel prints it, whatever count
-    /// of DISCOVERs, in place of every line of the card's after the bring-up, and refuse one that differs in anything
-    /// else: a REQUEST sent, a status not read back 0, an entry not masked, no offer in time.
+    /// TASKS item 288, R5 (a): `boot-other-network`'s markers take R2's line as the kernel prints it, whatever counts
+    /// of interrupts and DISCOVERs, in place of every line of the card's after the bring-up, and refuse one that
+    /// differs in anything else: a REQUEST sent, a device fault, a status not read back 0, an entry not masked, bus
+    /// mastering cleared or still on, no offer in time, a thread that did not finish.
     #[test]
     fn the_other_network_s_markers_take_r2_s_line_and_no_other() {
         use super::{NETWORK_FIRST, NETWORK_LAST, Settings, serial};
-        use framekernel::qemunet::{Stop, Stopped};
+        use framekernel::qemunet::{BusMastering, Stop, Stopped};
         let run = &super::other_network_runs(&Settings::default())[0];
         let scenario = super::boot_scenario(&run.settings);
         let markers: Vec<&str> = scenario.markers.iter().map(String::as_str).collect();
@@ -11255,27 +11267,44 @@ mod pit_routed_tests {
             .unwrap();
         let card = &markers[head..head + 2];
         for discovers in [1, 2, 4, 12] {
-            assert!(
-                serial::contains_in_order(&not_qemus_line(discovers), card),
-                "{discovers}"
-            );
+            for interrupts in [0, 1, 3, 40] {
+                assert!(
+                    serial::contains_in_order(&not_qemus_line(discovers, interrupts), card),
+                    "{discovers} {interrupts}"
+                );
+            }
         }
         let held = Stop {
             why: Stopped::NotQemus,
-            sent: 2,
+            queued: 2,
             discovers: 2,
             requests: 0,
+            interrupts: 2,
+            wakes: 2,
+            faulted: false,
             reset: true,
             masked: true,
+            bus_mastering: BusMastering::LeftOn,
         };
         for differs in [
             Stop {
-                sent: 3,
+                queued: 3,
                 requests: 1,
                 ..held
             },
             Stop {
+                faulted: true,
+                bus_mastering: BusMastering::Cleared,
+                ..held
+            },
+            Stop {
                 reset: false,
+                bus_mastering: BusMastering::Cleared,
+                ..held
+            },
+            Stop {
+                reset: false,
+                bus_mastering: BusMastering::StillOn,
                 ..held
             },
             Stop {
@@ -11286,7 +11315,11 @@ mod pit_routed_tests {
                 why: Stopped::NoOffer,
                 ..held
             },
-            Stop { sent: 3, ..held },
+            Stop {
+                why: Stopped::Unfinished,
+                ..held
+            },
+            Stop { queued: 3, ..held },
         ] {
             let line = format!("origin-kernel: {differs}");
             assert!(!serial::contains_in_order(&line, card), "{line}");
