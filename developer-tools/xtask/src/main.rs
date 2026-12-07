@@ -4302,7 +4302,7 @@ fn boot_failures() -> Vec<&'static str> {
         "RWX at",
         "origin-kernel: the processor has no x2APIC",
         "origin-kernel: APIC timer calibration failed",
-        ": APIC timer is wrong",
+        TIMER_WRONG,
         LATE_TIMER,
         NOT_MEASURED,
         // TASKS item 288 (owner item 496, N1): every boot of the default scenario must check its
@@ -4559,6 +4559,9 @@ fn screen_can_hold(markers: &[&str]) -> Result {
 /// again before too, and has other words. `package-test` is the one that may let them pass: its start runs
 /// on computers that are not ours.
 const LATE_TIMER: &str = framekernel::apic::LATE_WORDS;
+/// How the line ends in which the kernel refuses its APIC timer (`origin_frame::timer`), with the colon before it. The
+/// package's start files look for it too, to say what a busy or slow computer can do (TASKS item 269).
+const TIMER_WRONG: &str = ": APIC timer is wrong";
 
 /// The words of a proof that could not be measured (TASKS item 278): only the timed waits, under a hypervisor, after
 /// a sign of a slow host that is not their own ([`slow_host_shown`]). Our boots must measure it, under QEMU's

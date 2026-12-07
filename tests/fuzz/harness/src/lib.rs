@@ -21,12 +21,19 @@
 //!   through the kernel library's host build: [`nvme::exercise`], [`virtio::exercise`],
 //!   [`virtqueue::exercise`] and [`pci::exercise`], each over the target's own model of the
 //!   device's registers, rings or configuration space ([`devices`] holds what they share).
+//! - **The kernel's network parsers the boot's proof runs** (TASKS item 285), through the same
+//!   host build, on the frames QEMU's user network sends: [`network::echo`], [`network::udp`],
+//!   [`network::arp`], [`dhcp::frame`] and [`tftp::packet`] on one frame or packet each, and
+//!   [`dhcp::client`] and [`tftp::download`] on frames in the proof's own order. A mode byte
+//!   can have the harness write the right checksums first, so mutations reach past them.
 //!
 //! Written for Origin from `docs/spec/ONBF.md`, ACPI 6.6 chapter 20 and the crates' public
 //! interfaces. No other project's harnesses or grammars were read (CLAUDE.md §3). The device
 //! targets (TASKS item 153) were written from NVMe Base 2.4, the NVM Command Set 1.3 and NVMe over
 //! PCIe Transport 1.4, virtio 1.1, the PCI Local Bus 3.0 and PCI Express Base specifications, PCI
-//! Firmware 3.3, and the kernel modules' own documentation.
+//! Firmware 3.3, and the kernel modules' own documentation. The network targets (TASKS item 285)
+//! were written from RFC 768, 791, 792, 826, 1071, 1350, 2131 and 2132, and the kernel modules'
+//! own documentation.
 //!
 //! Fuzzing finds bugs and proves nothing: a run that finds nothing says only that the inputs
 //! it reached did not fail (requirements matrix row S73-12).
@@ -35,13 +42,16 @@
 pub mod acpi;
 pub mod aml;
 pub mod devices;
+pub mod dhcp;
 pub mod mldsa;
+pub mod network;
 pub mod nvme;
 pub mod ocbor;
 pub mod onbf;
 pub mod pci;
 pub mod signature;
 pub mod spcr;
+pub mod tftp;
 pub mod virtio;
 pub mod virtqueue;
 
