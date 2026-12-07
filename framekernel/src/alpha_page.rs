@@ -413,13 +413,31 @@ These guards keep one program from learning another's secrets by timing.
 At least one is missing here, or could not be confirmed, so programs are
 not fully protected from each other.";
 
+/// The same, on AMD's family 1AH or later with every guard but VERW_CLEAR and no hypervisor
+/// ([`Controls::AllButVerwClear`]): the processor does not report it, and an update of the computer's firmware may
+/// add it. The rows name firmware alone, since Arnava loads no microcode itself (ADR-0017 Amendment 3, condition F;
+/// the Founder session's words under owner item 472, 2026-12-07).
+const SPECULATION_1AH: &str = "\
+These guards keep one program from learning another's secrets by timing.
+One is not confirmed: the processor does not report it. An update of the
+computer's firmware may add it.";
+
+/// The same, on AMD's family 19H with every guard but VERW_CLEAR and no hypervisor
+/// ([`Controls::AllButVerwClearNever`]): AMD says that family never reports it, even after an update, so whether its
+/// VERW clears anything cannot be confirmed, and the family is outside the declared scope (ADR-0017 Amendment 3,
+/// condition G; the review of TASKS item 272, its sixth finding; the Founder session's words under owner item 472).
+const SPECULATION_19H: &str = "\
+These guards keep one program from learning another's secrets by timing.
+One cannot be confirmed: this family of processors never reports it,
+even after an update. This system is not made for this family.";
+
 /// The same, and why it fails on QEMU's software processor.
 const SPECULATION_SOFTWARE: &str = "\
 QEMU's software processor has none of the guards that keep one program
 from learning another's secrets by timing. So this check always fails on
 it, and programs are not fully protected from each other.";
 
-/// The same, and why it fails under KVM.
+/// The same, and why it fails under KVM or another hypervisor.
 const SPECULATION_KVM: &str = "\
 At least one guard that keeps a program from learning another's secrets
 by timing is missing here, so programs are not fully protected.";
@@ -434,12 +452,22 @@ With KVM, QEMU's filter for one kind of device signal lets through what
 it should stop. So this check always fails with KVM.";
 
 /// The text under `proof`, which failed, for the two checks that have one. With `expected_by`, the failure is
-/// expected on the machine that it says this is.
-fn explanation(proof: Proof, expected_by: Option<Host>) -> Option<&'static str> {
+/// expected on the machine that it says this is; `controls` is what its processors have.
+fn explanation(
+    proof: Proof,
+    expected_by: Option<Host>,
+    controls: Controls,
+) -> Option<&'static str> {
     match (proof, expected_by) {
+        (Proof::SpeculationControls, None) if controls == Controls::AllButVerwClear => {
+            Some(SPECULATION_1AH)
+        }
+        (Proof::SpeculationControls, None) if controls == Controls::AllButVerwClearNever => {
+            Some(SPECULATION_19H)
+        }
         (Proof::SpeculationControls, None) => Some(SPECULATION),
-        (Proof::SpeculationControls, Some(Host::Kvm)) => Some(SPECULATION_KVM),
-        (Proof::SpeculationControls, Some(_)) => Some(SPECULATION_SOFTWARE),
+        (Proof::SpeculationControls, Some(Host::Software)) => Some(SPECULATION_SOFTWARE),
+        (Proof::SpeculationControls, Some(_)) => Some(SPECULATION_KVM),
         (Proof::IoApicRemapped, None) => Some(REMAPPED),
         (Proof::IoApicRemapped, Some(_)) => Some(REMAPPED_KVM),
         _ => None,
@@ -450,7 +478,12 @@ fn explanation(proof: Proof, expected_by: Option<Host>) -> Option<&'static str> 
 /// (TASKS item 278) in a row of their own, in [`FAILURES`] rows at most. Two failed checks have a text
 /// ([`explanation`]), and so does a check not measured ([`UNMEASURED_TEXT`]); each is left out when more than two
 /// checks failed or could not be measured.
-fn failures(page: &mut Page, tally: Tally, expected_by: Option<Host>) -> fmt::Result {
+fn failures(
+    page: &mut Page,
+    tally: Tally,
+    expected_by: Option<Host>,
+    controls: Controls,
+) -> fmt::Result {
     let others = || {
         tally
             .failures()
@@ -479,7 +512,7 @@ fn failures(page: &mut Page, tally: Tally, expected_by: Option<Host>) -> fmt::Re
             page.write_str(" (expected here)")?;
         }
         page.write_str("\n")?;
-        if texts && let Some(text) = explanation(proof, expected_by) {
+        if texts && let Some(text) = explanation(proof, expected_by, controls) {
             write_rows(page, "    ", "    ", text)?;
         }
     }
@@ -717,7 +750,7 @@ pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> 
     }
     if tally.failures().next().is_some() || tally.unmeasured_ones().next().is_some() {
         page.write_str("\n")?;
-        failures(page, tally, expected_by)?;
+        failures(page, tally, expected_by, known.controls)?;
     }
     write!(
         page,
