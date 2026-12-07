@@ -14783,10 +14783,26 @@ The two sequence targets read frames as records: a two-byte length, then the fra
 | P285-3 | `net_arp` | `Arp::parse`, after its type and length checks: the sender's IPv4 address is the magic word | 13 s |
 | P285-4 | `dhcp_frame` | `dhcp::parse`, after the transaction ID is read: it is the magic word | 13 s |
 | P285-5 | `tftp_packet` | `tftp::parse`'s DATA branch, after its length checks: the data starts with the magic word | 11 s |
-| P285-6 | `dhcp_client` | `Client::on_receive`, an OFFER while selecting: the lease time is the magic word | 16 s (second form) |
-| P285-7 | `tftp_download` | `Download::on_packet`, block 2 taken: its data's bytes 4 to 8 are the magic word | 20 s |
+| P285-6 | `dhcp_client` | `Client::on_receive`, an OFFER while selecting: the lease time is the magic word (second form), or 86,401 (third form) | second form 16 s, but see below; third form 1, 17 and 30 s at `5e30755e` |
+| P285-7 | `tftp_download` | `Download::on_packet`, block 2 taken: its data's bytes 4 to 8 are the magic word | 20 s; 26 s at `5e30755e` |
 
 - **P285-6's first form was not found.** Written as `lease_secs == Some(MAGIC)`, it ran the whole 180 s, 7,153,201 executions, and was not found. The likely cause is that the compiler makes that comparison one 8-byte compare holding the `Option`'s tag, which the fuzzer's comparison tracing cannot find in the input. This was not checked in the assembly. The second form, `lease_secs.unwrap_or(0) == MAGIC`, compares the lease time itself, at the same place. It was found in 16 s. Both runs' logs are kept in the scratch folder.
+- **P285-6's second form is too weak a control for one CI run.** After the review, the coordinating session had the two plants whose path the fixes changed run again at `5e30755e`, in a fresh scratch copy (turn 7, 10:13 to 10:18 UTC). P285-6 was not found. Six more runs with fixed libFuzzer seeds, at both trees (turn 8, 10:34 to 10:47 UTC), showed that the miss is the form's own variance and not the fixes': it was found with one seed of three at `5e30755e` and two of three at `137c57a2`. The kernel is the same in both, and every run started from the same coverage (`INITED cov: 315 ft: 541`, the four seeds). The coordinating session then set the bar: a find with each of seeds 1, 2 and 3 within 90 s on this Mac, because CI's runners are slower per thread. The third form, `lease_secs.unwrap_or(0) == 86_401` at the same place, is one byte of the OFFER's option 51 from the seeds' 86,400 (`00 01 51 80`). The seeds alone do not meet it: each run's `INITED` line came after they ran. At `5e30755e` (turn 9, 11:12 to 11:14 UTC), after the kernel built and both Clippy runs passed, it was found with all three seeds. All runs were on AC power, each with CI's options. Turn 8's times are executions divided by the run's rate, because its seed-1 runs' wall time held the fuzz target's build; turn 9 built the target first.
+
+| Form | Tree | libFuzzer seed | Result | Executions |
+|---|---|---|---|---|
+| second | `5e30755e` | 2112966801 (turn 7) | not found in 180 s | 7,535,002 |
+| second | `5e30755e` | 1 | not found in 180 s | 8,039,307 |
+| second | `5e30755e` | 2 | found after about 69 s | 3,008,597 |
+| second | `5e30755e` | 3 | not found in 180 s | 7,197,597 |
+| second | `137c57a2` | 1 | found after about 116 s | 4,818,503 |
+| second | `137c57a2` | 2 | not found in 180 s | 6,922,605 |
+| second | `137c57a2` | 3 | found in under 1 s | 15,247 |
+| third | `5e30755e` | 1 | found in 1 s | 26,372 |
+| third | `5e30755e` | 2 | found in 17 s | 958,071 |
+| third | `5e30755e` | 3 | found in 30 s | 1,543,796 |
+
+The third form shows that `dhcp_client` reaches the OFFER's handling past the client's checks and changes the lease it reads there. Unlike the four-byte plants, it does not show that the fuzzer finds a whole four-byte value at that place.
 
 **The plants' diffs** (the review's R4), against the kernel at `137c57a2`, which this item does not change. Each was applied alone, in the scratch copy only:
 
@@ -14912,6 +14928,23 @@ The two sequence targets read frames as records: a two-byte length, then the fra
                  self.state = State::Requesting {
 ```
 
+**P285-6** (`dhcp_client`), the third form, found with seeds 1, 2 and 3 at `5e30755e`:
+
+```diff
+--- a/framekernel/src/dhcp.rs
++++ b/framekernel/src/dhcp.rs
+@@ -368,6 +368,9 @@
+                 {
+                     return Action::Ignore;
+                 }
++                if reply.lease.lease_secs.unwrap_or(0) == 86_401 {
++                    panic!("planted (P285-6)");
++                }
+                 let xid = *xid;
+                 let packet = request(xid, self.mac, offered, server);
+                 self.state = State::Requesting {
+```
+
 **P285-7** (`tftp_download`):
 
 ```diff
@@ -14962,7 +14995,7 @@ Each target then ran as CI runs it, `cargo xtask fuzz <target> --seconds 180`, a
 | `tftp_packet` | 13,485,631 | 87, 97 | 18 inputs |
 | `tftp_download` | 7,084,790 | 241, 1,203 | 310 inputs |
 
-The planted faults were not run again after the review. The coordinating session's gates for the fixes did not ask for them.
+After the review, the coordinating session had P285-6 and P285-7 run again at `5e30755e`, the two plants whose path the fixes changed; P285-1 to P285-5 were not run again. P285-7 was found in 26 s, 882,321 executions, by its own panic. P285-6's runs are with the plants, above: its third form meets S3.
 
 **Limits.**
 - Fuzzing finds bugs and proves nothing (S73-12). A target that found nothing says only that the inputs it reached did not fail.
