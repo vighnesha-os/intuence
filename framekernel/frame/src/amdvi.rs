@@ -1787,4 +1787,47 @@ mod tests {
             }
         }
     }
+
+    /// No event is printed under the specification's own name (owner item 474, TASKS item 273).
+    /// The test holds the 15 names that `event_name` printed before, as FNV-1a hashes of their
+    /// lower-case bytes and not as words: writing the words here would quote the specification
+    /// again, which item 474 does not allow. Every substring of every description is hashed, so an
+    /// old name is refused wherever it stands in one.
+    #[test]
+    fn no_event_is_printed_under_the_specification_s_name() {
+        const OLD: [u64; 15] = [
+            0x987a_3bfc_0fb2_3ca9,
+            0x39b6_f3b8_8a6c_c7e9,
+            0x1272_2a54_d1e2_d88f,
+            0x670d_a903_87e1_6f34,
+            0x9d57_0d84_4ee3_47b8,
+            0x65b3_8b9a_375e_43ce,
+            0x514e_6640_39a4_ce34,
+            0xc249_ec6e_fea5_8be3,
+            0x8924_0312_dae6_f05f,
+            0x6b01_ac88_5a38_554f,
+            0xbb26_9e06_22c3_ac8b,
+            0xb15f_e269_8e03_9b74,
+            0xfcbe_fb28_ca3d_78ab,
+            0xe362_1b91_bf37_5bc6,
+            0x837b_8a30_19e5_8ba5,
+        ];
+        let fnv = |bytes: &[u8]| {
+            bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+            })
+        };
+        for code in 0..=u8::MAX {
+            let words = event_name(code).to_ascii_lowercase();
+            let bytes = words.as_bytes();
+            for start in 0..bytes.len() {
+                for end in start + 1..=bytes.len() {
+                    assert!(
+                        !OLD.contains(&fnv(&bytes[start..end])),
+                        "event {code:#x}: {words:?} holds an old name at {start}..{end}"
+                    );
+                }
+            }
+        }
+    }
 }

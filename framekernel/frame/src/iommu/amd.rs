@@ -298,7 +298,7 @@ impl Unit {
         let why = if self.status.read64(0) == sequence {
             return Ok(());
         } else if stopped {
-            "the IOMMU stopped fetching commands (an illegal command)"
+            "the IOMMU stopped fetching commands (a command it could not run)"
         } else if !done {
             "a command did not complete"
         } else {
