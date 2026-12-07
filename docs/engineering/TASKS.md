@@ -1476,7 +1476,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 289. **Typed input from the keyboard: ADR-0022's K1 to K3 (owner items 501 to 509, and 510 for the Usage Tables' notice; ADR-0005 Amendment 14; CLAUDE.md §1 roles 14, 61 and 65, §52, §58). Numbered by the coordinating session on 2026-12-07, on the Founder session's word under item 440; cost row CL73, budget B27.**
     - **What.** K1: the PS/2 decoder gives HID usages, the controller keeps translation on so that set 1 arrives, and Pause is decoded whole (two faults on `main` at `2643bb5a`), with its fuzz target in CI's matrix. K2: the queue, the loan and the escape's mark, as host tests and properties, with controls. K3: the kernel object, `keyboard_read`, the keyboard's thread, ADR-0005 Amendment 14's values and one `user-abi` step, and a boot proof in which a carried program receives keys that xtask types through QEMU, with controls.
-    - **Starts when all three hold:** the owner's word on item 510; a kernel lane free after TASKS item 288 (lane A's TASKS item 103 keeps its place unless another lane frees first); weekly usage below 80% (item 484).
+    - **Starts when all three hold:** the owner's word on item 510, which holds since 2026-12-07 ("Yes, use them"); a kernel lane free after TASKS item 288 (lane A's TASKS item 103 keeps its place unless another lane frees first); weekly usage below 80% (item 484).
     - **Owed with K3, before any page mentions the chord (KB7):** how a person sends Control, Alt and Delete into QEMU's window on each host the launcher supports, a Mac keyboard included (Delete is Backspace there, and forward Delete needs fn). QA shows it on each host (TASKS item 258).
     - **Review.** A sensitive batch (a new system call and an interrupt handler): one independent AI review, commissioned by the coordinating session. No person.
 
@@ -1494,7 +1494,6 @@ Every design decision was finalised on 2026-11-07, under the owner's instruction
 | 121 | Name the person who signs off the first driver written from reference reading, when one exists | Publishing that driver (CLAUDE.md §3) |
 | 149, 151 | Nothing new to decide: you accepted both with ADR-0016. Their wording for CLAUDE.md §59 and §17 is in draft 7.4 on `docs/design-review-2026-11-10` (`44de977`), not on this branch, and reaches `main` on your word with that draft's pull request (item 106) | The directive naming the standards ADR-0016 is built on, and saying what its health tests are |
 | 493 | Whether to accept the agreement that opens Microsoft's "EFI FAT32 File System Specification" 1.03, which binds whoever downloads, copies or uses it: a legal act (item 440 part 4(b)), yours after an attorney has read it. Until then no session downloads, copies or reads past it, and none accepts the SD Association's terms | A system partition with long file names; until then FAT16 from ECMA-107, short names only (TASKS item 260) |
-| 510 | How the USB-IF *HID Usage Tables* 1.7's notice is read: ADR-0022 reads it as allowing the code to hold the usage numbers it needs ("use as reasonably necessary to implement"), with no copy of the Tables in the repository. Close to item 440 part 4(b), so the Founder session put it to you on 2026-12-07 | TASKS item 289 (K1), and so typed input |
 
 ## Closed items
 
