@@ -43,7 +43,7 @@ const MACROS: &[&str] = &["asm", "naked_asm", "global_asm"];
 /// The option this gate is about.
 const OPTION: &str = "preserves_flags";
 /// What an operand of an assembly macro starts with, after an optional `name =`.
-const OPERAND_HEADS: &[&str] = &[
+pub(crate) const OPERAND_HEADS: &[&str] = &[
     "in",
     "out",
     "inout",

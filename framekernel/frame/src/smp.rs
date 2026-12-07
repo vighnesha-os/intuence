@@ -238,10 +238,17 @@ global_asm!(
     "movq 0x1038(%rbx), %rax",
     "xorl %ebp, %ebp",
     "callq *%rax",
+    // ADR-0017 Amendment 3 (decision item 482, condition G): VERW before each HLT, whatever the
+    // kernel's word says, since this copied page cannot reach that word RIP-relative, and a
+    // processor parks here once. Its selector is the held GDT's data entry, from this page's own
+    // bytes; the kernel's GDT has the same entry there.
     "1:",
     "cli",
+    "verw origin_ap_trampoline_selector(%rip)",
     "hlt",
     "jmp 1b",
+    "origin_ap_trampoline_selector:",
+    ".word {kernel_data}",
     "origin_ap_trampoline_end:",
     ".popsection",
     page_opcode_0 = const PAGE_OPCODE[0],
@@ -250,6 +257,7 @@ global_asm!(
     held_opcode_1 = const HELD_OPCODE[1],
     idtr = const IDTR_AFTER_GDTR,
     mce = const CR4_MCE,
+    kernel_data = const crate::descriptors::KERNEL_DATA,
     options(att_syntax),
 );
 
@@ -1265,8 +1273,8 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
     }
     // The held tables (TASKS item 276), written here once a boot and never again, before any processor
     // that loads them is started. Each start-up's `hand_over` comes after this and before its first IPI,
-    // and its fence orders these stores before that IPI as it orders the data page's. Whether that
-    // fence is enough before a WRMSR to the x2APIC's ICR is TASKS item 281's question, for every IPI.
+    // and every IPI is sent by `X2Apic::send_ipi`, which runs MFENCE then LFENCE before its WRMSR to
+    // the ICR (TASKS item 281): these stores, like the data page's, are globally visible before it.
     let held = write_held();
     for &code in pages {
         for page in [code, code + PAGE] {

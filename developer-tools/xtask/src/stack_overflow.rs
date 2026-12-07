@@ -177,6 +177,13 @@ pub(crate) fn build_with(
 
 /// Builds the kernel with `config`'s flag into `target` and packs it. Fails unless the unsigned
 /// image holds `marker`, the text F2 looks for in every other image.
+///
+/// It also makes `xtask/` in the repository's target folder, where [`crate::sign_kernel`] writes
+/// the signed image. Every image this packs is signed next ([`build_with`], `alpha::build` and
+/// `package`), and it is packed under `target`, not there. So when `boot-late-ap`,
+/// `boot-stack-overflow`, `boot-panic`, `boot-alpha` or `package` is the first command in a fresh
+/// target folder, nothing else has made that folder before the signed image is written (TASKS
+/// item 280).
 pub(crate) fn build_unsigned_with(
     target: &Path,
     config: &[String],
@@ -191,6 +198,8 @@ pub(crate) fn build_unsigned_with(
             String::from_utf8_lossy(marker)
         ));
     }
+    let signed_into = crate::target_dir().join("xtask");
+    std::fs::create_dir_all(&signed_into).map_err(|e| format!("{}: {e}", signed_into.display()))?;
     Ok(unsigned)
 }
 

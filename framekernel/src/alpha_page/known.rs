@@ -3,7 +3,14 @@
 //!
 //! Two checks fail on machines that the alpha is made for, and always in the same way:
 //! - **"speculation controls",** on QEMU's software processor, which offers none of them, and under KVM where not
-//!   all of them are offered;
+//!   all of them are offered. VERW_CLEAR, against the Transient Scheduler Attacks on AMD's processors, is apart
+//!   (ADR-0017 Amendment 3, decision item 482, condition F): under any hypervisor, as CPUID leaf 1 ECX bit 31
+//!   says, a host that does not pass it on leaves its guest without it, and where it is all that is missing the
+//!   failure is expected there. With no hypervisor it never is. The page's text then has rows of its own: on AMD's
+//!   family 1AH or later, that it is not confirmed and that an update of the computer's firmware may add it; on
+//!   family 19H, that it can never be confirmed, since the family never reports it, even after an update (the
+//!   Founder session's words under owner item 472, 2026-12-07). Where anything else is missing as well, the text
+//!   is the one for every failure, with no remedy in it;
 //! - **"remapped I/O APIC",** under KVM, which lets the interrupts of one kind past the filter and records
 //!   nothing (ADR-0013's table).
 //!
@@ -20,7 +27,7 @@
 //! through, and nothing is recorded. Under KVM the pages would call that failure expected.
 #![forbid(unsafe_code)]
 
-use origin_frame::speculation::Plan;
+use origin_frame::speculation::{Lack, Plan};
 
 use crate::bootproof::{Proof, Tally};
 
@@ -76,6 +83,12 @@ pub enum Controls {
     Some,
     /// None is offered.
     None,
+    /// All of them but VERW_CLEAR, on AMD's family 1AH or later: only AMD's family 19H and later are open to TSA
+    /// (`origin_frame::speculation::Tsa`), and family 19H is the next one. An update of the computer's firmware may
+    /// add it (ADR-0017 Amendment 3).
+    AllButVerwClear,
+    /// All of them but VERW_CLEAR, on AMD's family 19H, which never reports it whatever the update.
+    AllButVerwClearNever,
     /// One that is offered did not take what the kernel set, a processor left no record, or two of them differ:
     /// never expected.
     Wrong,
@@ -88,6 +101,13 @@ impl Controls {
         match record {
             None | Some((_, false)) => Self::Wrong,
             Some((plan, true)) if plan.complete() => Self::All,
+            Some((plan, true)) if plan.lacks_only(Lack::VerwClear) => {
+                if plan.tsa.never() {
+                    Self::AllButVerwClearNever
+                } else {
+                    Self::AllButVerwClear
+                }
+            }
             // The plan names the register wherever a processor offers any bit of it.
             Some((plan, true))
                 if plan.spec_ctrl.is_none() && !plan.automatic_ibrs && !plan.ibpb =>
@@ -195,7 +215,12 @@ impl Known {
         match proof {
             Proof::SpeculationControls => matches!(
                 (self.host, self.controls),
-                (Host::Software | Host::Kvm, Controls::None) | (Host::Kvm, Controls::Some)
+                (Host::Software | Host::Kvm, Controls::None)
+                    | (Host::Kvm, Controls::Some)
+                    | (
+                        Host::Software | Host::Kvm | Host::Other,
+                        Controls::AllButVerwClear | Controls::AllButVerwClearNever
+                    )
             ),
             Proof::IoApicRemapped => {
                 matches!((self.host, self.filter), (Host::Kvm, Filter::AsUnderKvm))
@@ -250,10 +275,12 @@ mod tests {
     use super::*;
 
     const HOSTS: [Host; 4] = [Host::Nobody, Host::Kvm, Host::Software, Host::Other];
-    const CONTROLS: [Controls; 4] = [
+    const CONTROLS: [Controls; 6] = [
         Controls::All,
         Controls::Some,
         Controls::None,
+        Controls::AllButVerwClear,
+        Controls::AllButVerwClearNever,
         Controls::Wrong,
     ];
     const FILTERS: [Filter; 3] = [Filter::NotAsked, Filter::AsUnderKvm, Filter::Otherwise];
@@ -448,11 +475,17 @@ mod tests {
             }
         }
         let mut written = Vec::new();
-        for (host, controls) in [
+        let mut speculation = vec![
             (Host::Kvm, Controls::Some),
             (Host::Kvm, Controls::None),
             (Host::Software, Controls::None),
-        ] {
+        ];
+        for host in [Host::Software, Host::Kvm, Host::Other] {
+            for controls in [Controls::AllButVerwClear, Controls::AllButVerwClearNever] {
+                speculation.push((host, controls));
+            }
+        }
+        for (host, controls) in speculation {
             for filter in FILTERS {
                 written.push((host, controls, filter, Proof::SpeculationControls));
             }
@@ -586,5 +619,73 @@ mod tests {
             assert!(!notes(known(host, Filter::NotAsked), &[]));
             assert!(!notes(known(host, Filter::AsUnderKvm), &whole));
         }
+    }
+
+    /// AMD's family 1AH, open to every variant of TSA, with VERW_CLEAR or without, and the controls that a KVM
+    /// guest on such a host is given.
+    fn tsa(verw_clear: bool) -> impl FnOnce(&mut Reported) {
+        move |reported| {
+            reported.leaf1[0] = 0x00B4_0F00;
+            // IBPB, IBRS, STIBP, StibpAlwaysOn, IBPB_RET.
+            reported.ext8_ebx = bits(&[12, 14, 15, 17, 30]);
+            // LFenceAlwaysSerializing, AutomaticIBRS, and VERW_CLEAR if asked.
+            reported.ext21[0] = bits(&[2, 8]) | if verw_clear { 1 << 5 } else { 0 };
+        }
+    }
+
+    #[test]
+    fn tsa_without_verw_clear_is_expected_only_under_a_hypervisor() {
+        const AMD: &[u8; 12] = b"AuthenticAMD";
+        let with = plan(AMD, tsa(true));
+        assert!(with.complete(), "{with}");
+        assert_eq!(Controls::of(Some((with, true))), Controls::All);
+        let without = plan(AMD, tsa(false));
+        assert!(without.lacks_only(Lack::VerwClear), "{without}");
+        let controls = Controls::of(Some((without, true)));
+        assert_eq!(controls, Controls::AllButVerwClear);
+        // Family 19H, which never reports the bit, is told apart.
+        let zen3 = plan(AMD, |reported| {
+            tsa(false)(reported);
+            // Base family 0FH and extended family 0AH: family 19H.
+            reported.leaf1[0] = 0x00A0_0F00;
+        });
+        assert!(zen3.lacks_only(Lack::VerwClear), "{zen3}");
+        assert_eq!(
+            Controls::of(Some((zen3, true))),
+            Controls::AllButVerwClearNever
+        );
+        // Under any hypervisor, as the bit says, and never without one (condition F).
+        for controls in [Controls::AllButVerwClear, Controls::AllButVerwClearNever] {
+            let known = |host| Known {
+                host,
+                controls,
+                filter: Filter::NotAsked,
+            };
+            for host in [Host::Kvm, Host::Software, Host::Other] {
+                assert!(known(host).expects(Proof::SpeculationControls), "{host:?}");
+            }
+            assert!(!known(Host::Nobody).expects(Proof::SpeculationControls));
+        }
+    }
+
+    /// Family 1AH with VERW_CLEAR, but with another control missing: not VERW_CLEAR alone, so not told apart, and the
+    /// page has the text of every failure (the Founder session's words under owner item 472, 2026-12-07).
+    #[test]
+    fn tsa_with_another_control_missing_is_not_told_apart() {
+        const AMD: &[u8; 12] = b"AuthenticAMD";
+        let without_ibpb = plan(AMD, |reported| {
+            tsa(true)(reported);
+            reported.ext8_ebx &= !(1 << 12);
+        });
+        assert!(without_ibpb.lacks(Lack::Ibpb), "{without_ibpb}");
+        assert!(!without_ibpb.lacks(Lack::VerwClear), "{without_ibpb}");
+        assert_eq!(Controls::of(Some((without_ibpb, true))), Controls::Some);
+        // And without VERW_CLEAR as well.
+        let without_both = plan(AMD, |reported| {
+            tsa(false)(reported);
+            reported.ext8_ebx &= !(1 << 12);
+        });
+        assert!(without_both.lacks(Lack::VerwClear), "{without_both}");
+        assert_eq!(Controls::of(Some((without_both, true))), Controls::Some);
     }
 }

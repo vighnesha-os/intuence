@@ -178,8 +178,14 @@ fn flush(virt: u64, len: u64) {
         unsafe { asm!("clflush [{}]", in(reg) line, options(nostack)) };
         line += 64;
     }
-    // MFENCE orders the flushes before every later store (the register write that lets
-    // the hardware use the structure).
+    // The flushes must be ordered before every later store (the register write that lets the
+    // hardware use the structure). In the kernel this fence is a locked read-modify-write, not
+    // MFENCE (TASKS item 281), and that orders them wherever this runs on hardware: VT-d units
+    // exist only on Intel's platforms, and Intel's CLFLUSH entry orders CLFLUSH with locked
+    // read-modify-writes on every processor that has CLFLUSH (SDM 325383-093 Vol. 2A, CLFLUSH).
+    // AMD's entry orders it so only on a processor that has CLFLUSHOPT (APM Vol. 3, 24594 r3.39,
+    // CLFLUSH), as every AMD processor in the declared scope does. One without CLFLUSHOPT reaches
+    // this code only under emulation, outside that scope.
     fence(Ordering::SeqCst);
 }
 
