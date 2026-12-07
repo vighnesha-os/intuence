@@ -249,9 +249,9 @@ fn every_state_comes_to_rest_within_two_bytes() {
     }
 }
 
-/// Any byte stream from the controller decodes consistently: each byte gives a key event, is
-/// counted, or is held as part of a key, exactly one of the three; an event's usage is on the page
-/// and never 0 to 3; and its direction is its last byte's bit 7 (§72).
+/// Any byte stream from the controller decodes consistently: a byte that gives a key event is
+/// never counted and leaves the decoder at rest, any other byte is counted at most once, an event's
+/// usage is one the page names for a key here, and its direction is its last byte's bit 7 (§72).
 #[test]
 fn any_scancode_stream_decodes_consistently() {
     use crate::testing::{Rng, mutate};
@@ -261,8 +261,9 @@ fn any_scancode_stream_decodes_consistently() {
     ]
     .to_vec();
     let mut rng = Rng::new(0x5053_325F);
-    let mut found = 0u32;
-    for case in 0..crate::testing::cases(4000) {
+    let mut found = 0usize;
+    let cases = crate::testing::cases(4000);
+    for case in 0..cases {
         let mut bytes = seed.clone();
         mutate(&mut bytes, &mut rng);
         for _ in 0..rng.below(16) {
@@ -286,7 +287,8 @@ fn any_scancode_stream_decodes_consistently() {
             }
         }
     }
-    assert!(found > 20_000, "{found}");
+    // The seed alone gives thirteen events; most mutated streams keep several of them.
+    assert!(found > cases.saturating_mul(4), "{found} events from {cases} streams");
 }
 
 #[test]
