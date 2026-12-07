@@ -167,7 +167,10 @@ fn every_key_and_no_other_gives_its_usage() {
             if BY_USAGE.iter().any(|&(_, m)| m == make.as_slice()) {
                 continue;
             }
-            for bytes in [make.clone(), break_of(&make)] {
+            // 0x60 and 0x61 have no break code: bit 7 set makes them the prefixes `E0` and `E1`,
+            // which the tests below cover.
+            let breaks = (code != 0x60 && code != 0x61).then(|| break_of(&make));
+            for bytes in core::iter::once(make).chain(breaks) {
                 let mut d = Decoder::new();
                 assert_eq!(events(&mut d, &bytes), [], "{bytes:02x?} is no key");
                 assert_eq!(d.unknown(), 1, "{bytes:02x?} is counted once");
