@@ -14549,7 +14549,15 @@ Built by lane B on `claude/lane-b-t289-k1`, cut from `main` at `be35127b`, to `t
 
 **A deviation from Q16, for a ruling.** Q16 said the bytes some keyboards send around the grey keys (an `E0 2A` or `E0 AA` before an arrow under Num Lock, for example) are dropped uncounted. Neither document names them, so K1 has no source to name them from. They stay counted as unknown, as any other sequence no key here has; `a_broken_sequence_is_counted_and_the_next_prefix_starts_afresh` shows `E0 2A` counted once and giving nothing. Dropping them uncounted needs a source that names them.
 
-**What was run.** The figures follow in the next commit, from the turn that runs the gates and the controls.
+**What was run.** On the development Mac (rustc 1.100.0, QEMU 11.1.3's software processor, AC power), each turn inside `cargo xtask exclusive`, the tree clean.
+- **At `56d8b08b`** (10:24 to 10:34 UTC): `origin-keys`' 6 tests and its Clippy passed. `boot-test` passed, 19 of 19 scenarios, 113 s; the i8042 line is unchanged ("config 0x77; self-test 0x55 (want 0x55), keyboard port test 0x00 (want 0x00)"), and the verdict is TCG's usual one, failed: speculation controls. `package-test` passed, 87 s, a kernel with one byte changed refused. The 31 quick gates passed. One host test failed: `every_key_and_no_other_gives_its_usage` fed the break of every code that names no key, and the breaks of 0x60 and 0x61 are `E0` and `E1`, the prefixes. That failure stopped `check` part way. The test was wrong, not the decoder: `0732b936` leaves those two breaks out, as set 1 has none.
+- **At `0732b936`** (10:52 to 11:12 UTC): `ps2`'s 12 tests passed. `check` passed, 1134 s: 3786 tests passed and 34 ignored, the kernel library's 736 passed and 1 ignored among them; for `origin-keys`, Clippy on the host and on both freestanding targets, its tests, and the no-panic check ("references 0 external symbols"). `target/xtask/KERNEL.ONBF`, rebuilt by `check`, is the same as at `56d8b08b` (SHA-256 `977f01bae0687a91d7647b9ed1ed5e6f53699f2918242771d850cc13e4a225fb`, 2,656,120 bytes): the change after the boots was a test file only. The 31 quick gates passed.
+- **Controls,** in a fresh `git archive` of `0732b936` with a target folder of their own, after the unplanted copy passed `ps2`'s tests (12 of 12); each plant passed the kernel's host Clippy, and the copy matched the commit again afterwards:
+
+| Control | Plant | Result |
+|---|---|---|
+| C289-1 | `Key::A`'s usage 0x04 changed to 0x05 | **Failed,** 2 tests: `every_key_and_no_other_gives_its_usage` (`[1e]`), and `caps_lock_affects_letters_not_digits` through the layout |
+| C289-2 | The byte after `E1` decoded as a key of its own again, as on `main` | **Failed,** 3 tests: `pause_is_one_key_and_none_of_its_bytes_is_another`, `every_key_and_no_other_gives_its_usage` (`[e1, 1d, 45]`) and `a_broken_sequence_is_counted_and_the_next_prefix_starts_afresh` |
 
 **Limits.**
 - No keystroke from a real or emulated keyboard reaches the decoder yet: the interrupt stays off until K3. Translation is shown only by K3's boot proof, when QEMU's typed keys arrive as set 1.
