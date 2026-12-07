@@ -160,7 +160,7 @@ fn the_drop_rule_holds_for_every_sequence_at_capacity_4() {
             0..=5 => {
                 let i = symbol / 2;
                 let usage = *TYPED.get(i).expect("a key");
-                let make = symbol % 2 == 0;
+                let make = symbol.is_multiple_of(2);
                 let was_open = *node.open.get(i).expect("a key");
                 let write = node.k.write_key(usage, make, 0);
                 if !make && was_open {
@@ -329,7 +329,7 @@ fn an_ended_loans_handle_is_never_woken_by_the_next_holders_keys() {
     for round in 0..10u16 {
         for usage in [B, LEFT_SHIFT, B] {
             let was = k.readable(second);
-            k.write_key(usage, round % 2 == 0, 0);
+            k.write_key(usage, round.is_multiple_of(2), 0);
             assert!(
                 k.readable(first),
                 "the first loan's signal stays as its end left it"
