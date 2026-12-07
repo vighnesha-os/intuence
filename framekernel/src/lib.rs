@@ -169,6 +169,8 @@ pub use origin_frame::{
 };
 pub use origin_paging as paging;
 pub mod ps2;
+// TASKS item 288: QEMU's own network, which the network card's proof is held to; host-tested.
+pub mod qemunet;
 pub mod quota;
 pub mod sealed;
 pub use origin_rendering as raster;
