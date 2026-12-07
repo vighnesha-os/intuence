@@ -164,6 +164,7 @@ fn files() -> Vec<Entry> {
             verdict: "verdict: ".into(),
             last_line: "the end".into(),
             late: "came late".into(),
+            timer_wrong: ": the timer is wrong".into(),
             unmeasured: "not measured: ".into(),
             unmeasured_text: vec!["It was not measured.".into()],
         },

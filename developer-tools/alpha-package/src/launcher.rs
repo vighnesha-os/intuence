@@ -82,6 +82,10 @@ pub struct Texts {
     pub last_line: String,
     /// What the record says of a timer whose interrupts came late, which a slow or busy computer does.
     pub late: String,
+    /// How the record's line ends in which the system refused its timer, with the colon before it. A busy or slow
+    /// computer can make it do that, and the terminal says so in place of the rows for any start that ended early
+    /// (TASKS item 269).
+    pub timer_wrong: String,
     /// How the line of the record begins that names the checks that could not be measured, if there are any.
     pub unmeasured: String,
     /// What is said under them, a row each.
@@ -147,6 +151,11 @@ fn fill(template: &str, texts: &Texts) -> String {
         ("@VERDICT@", texts.verdict.clone()),
         ("@LAST_LINE@", texts.last_line.clone()),
         ("@LATE@", texts.late.clone()),
+        ("@TIMER_WRONG@", texts.timer_wrong.clone()),
+        (
+            "@TIMER_WORDS@",
+            texts.timer_wrong.trim_start_matches(": ").into(),
+        ),
         ("@UNMEASURED@", texts.unmeasured.clone()),
         ("@UNMEASURED_SAY@", unmeasured_say),
         ("@CMD_UNMEASURED@", batch_echo(&unmeasured_rows)),
@@ -328,6 +337,7 @@ mod tests {
             verdict: "kernel: result: ".into(),
             last_line: "kernel: the end".into(),
             late: "came late".into(),
+            timer_wrong: ": the timer is wrong".into(),
             unmeasured: "kernel: not measured: ".into(),
             unmeasured_text: vec!["It was not measured.".into(), "Try it's 100% again.".into()],
         }
@@ -597,6 +607,42 @@ goto stopped
             "say \"  Did not work, or was not tested: $parts\"\n",
             "    unmeasured=$(said_after 'kernel: not measured: ')\n    [ -z \"$unmeasured\" ] || say \"  NOT MEASURED: $unmeasured\" '    It was not measured.' '    Try it'\\''s 100% again.'\n",
             "    case $result in\n",
+        ];
+        let mut rest = script.as_str();
+        for part in order {
+            rest = rest.split_once(part).unwrap_or_else(|| panic!("{part}")).1;
+        }
+    }
+
+    /// A start that the system's refused timer ended, in both files: its own rows in place of those of any start that
+    /// ended early, read from the record only where it ended early (TASKS item 269).
+    #[test]
+    fn a_refused_timer_has_rows_of_its_own_in_both_files() {
+        let rows = "It ended before The System had finished. Its record, arnava-log.txt, says \"the timer is wrong\".\n\
+            That can happen when your computer is busy or slow. Close other programs and try again: each start\n\
+            is a new one. If it happens again, please keep arnava-log.txt and report it. START-HERE.txt says how.";
+        let windows = text("start.cmd").replace("\r\n", "\n");
+        let order = [
+            "\n:early\n\"%system%\\findstr.exe\" /l /c:\": the timer is wrong\" arnava-log.txt >nul 2>nul && goto timer_wrong\necho(\necho It ended before The System had finished.\necho Did it end by itself",
+            "\n:timer_wrong\necho(\n",
+        ];
+        let mut rest = windows.as_str();
+        for part in order {
+            rest = rest.split_once(part).unwrap_or_else(|| panic!("{part}")).1;
+        }
+        let echoed: String = rows.lines().map(|row| format!("echo {row}\n")).collect();
+        assert!(rest.starts_with(&echoed), "{rest}");
+        let script = text("start.sh");
+        let said = rows.replace('"', "\\\"");
+        let said: Vec<&str> = said.lines().collect();
+        let order = [
+            "unfinished() {\n    if recorded ': the timer is wrong'; then\n",
+            &format!(
+                "        say \"{}\" \\\n            \"{}\" \\\n            \"{}\"\n        return\n    fi\n",
+                said[0].replace("It ended before The System had finished.", "$ended"),
+                said[1],
+                said[2]
+            ),
         ];
         let mut rest = script.as_str();
         for part in order {

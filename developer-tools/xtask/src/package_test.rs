@@ -1229,6 +1229,21 @@ mod tests {
         assert_eq!(chosen(&own).unwrap().accel, Accel::Kvm);
     }
 
+    /// The start files look for the end of the kernel's own line that refuses its timer, and so does every boot that
+    /// `cargo xtask` judges (TASKS item 269).
+    #[test]
+    fn the_refused_timer_s_words_are_the_kernel_s() {
+        let timer = include_str!("../../../framekernel/frame/src/timer.rs");
+        assert_eq!(
+            timer
+                .matches(&format!("){}\",", crate::TIMER_WRONG))
+                .count(),
+            1
+        );
+        assert!(crate::boot_failures().contains(&crate::TIMER_WRONG));
+        assert_eq!(crate::package::texts().timer_wrong, crate::TIMER_WRONG);
+    }
+
     /// The words [`chosen`] reads are the start file's.
     #[test]
     fn the_start_file_says_what_is_read() {
@@ -1243,6 +1258,7 @@ mod tests {
             verdict: "v".into(),
             last_line: "l".into(),
             late: "t".into(),
+            timer_wrong: "x".into(),
             unmeasured: "u".into(),
             unmeasured_text: vec!["w".into()],
         };
@@ -1529,6 +1545,7 @@ mod tests {
             verdict: "v".into(),
             last_line: "l".into(),
             late: LATE_TIMER.into(),
+            timer_wrong: crate::TIMER_WRONG.into(),
             unmeasured: "u".into(),
             unmeasured_text: vec!["w".into()],
         };

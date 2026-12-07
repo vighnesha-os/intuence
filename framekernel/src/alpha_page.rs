@@ -268,7 +268,6 @@ pub fn write_first(page: &mut Page, tally: Tally, known: Known) -> fmt::Result {
   It will start, check itself, show the result and stop. Nothing you type
   or click does anything yet. How long it takes depends on your computer.
   Before the result, a test program draws a picture for about {PICTURE_SECONDS} seconds.
-
   The full record is in {LOG_FILE}, in the folder you unpacked.
   To leave at any time, close this window.
 {FULL_SCREEN}

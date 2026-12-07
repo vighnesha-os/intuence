@@ -258,6 +258,16 @@ recorded() { LC_ALL=C grep -q -F "$1" @LOG@ 2>/dev/null; }
 finished() { recorded '@LAST_LINE@'; }
 # For whoever left a start that had not finished: whether something went wrong, and what to keep then.
 unfinished() {
+    if recorded '@TIMER_WRONG@'; then
+        # The system refused its timer, which a busy or slow computer can make it do (TASKS item 269). These rows take
+        # the place of the three below, and the first of them begins as the start that ended early does.
+        ended="It ended before @NAME@ had finished."
+        if [ "$1" = "$ended" ]; then say ""; else say "" "$1"; fi
+        say "$ended Its record, @LOG@, says \"@TIMER_WORDS@\"." \
+            "That can happen when your computer is busy or slow. Close other programs and try again: each start" \
+            "is a new one. If it happens again, please keep @LOG@ and report it. START-HERE.txt says how."
+        return
+    fi
     say "" "$1" \
         "Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small" \
         "technical lines? Then please keep @LOG@, which says how far it came, and try" \

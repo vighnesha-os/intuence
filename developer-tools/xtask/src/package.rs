@@ -23,9 +23,9 @@ use alpha_package::zip::Entry;
 
 use crate::settings::Settings;
 use crate::{
-    BOOT_VERDICT, HALT_LINE, LATE_TIMER, Loader, Result, TEST_KEY_TRUSTED, alpha, disk, documents,
-    lay_out_boot_partition, read_file, repo_root, sign_kernel, system, target_dir, test_keys,
-    toolchain, write_atomically,
+    BOOT_VERDICT, HALT_LINE, LATE_TIMER, Loader, Result, TEST_KEY_TRUSTED, TIMER_WRONG, alpha,
+    disk, documents, lay_out_boot_partition, read_file, repo_root, sign_kernel, system, target_dir,
+    test_keys, toolchain, write_atomically,
 };
 
 /// The name of the system in the package's file name and manifest.
@@ -116,6 +116,7 @@ pub(crate) fn texts() -> Texts {
         verdict: BOOT_VERDICT.into(),
         last_line: HALT_LINE.into(),
         late: LATE_TIMER.into(),
+        timer_wrong: TIMER_WRONG.into(),
         unmeasured: framekernel::alpha_page::RECORDED_UNMEASURED.into(),
         unmeasured_text: framekernel::alpha_page::UNMEASURED_TEXT
             .lines()

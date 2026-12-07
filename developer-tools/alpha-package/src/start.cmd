@@ -222,11 +222,20 @@ echo The full record is in @LOG@, in this folder.
 set "status=0"
 exit /b
 :early
+"%system%\findstr.exe" /l /c:"@TIMER_WRONG@" @LOG@ >nul 2>nul && goto timer_wrong
 echo(
 echo It ended before @NAME@ had finished.
 echo Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small
 echo technical lines? Then please keep @LOG@, which says how far it came, and try
 echo again: each start is a new one.
+if "%window%"=="yes" set "status=0"
+exit /b
+rem The system refused its timer, which a busy or slow computer can make it do (TASKS item 269).
+:timer_wrong
+echo(
+echo It ended before @NAME@ had finished. Its record, @LOG@, says "@TIMER_WORDS@".
+echo That can happen when your computer is busy or slow. Close other programs and try again: each start
+echo is a new one. If it happens again, please keep @LOG@ and report it. START-HERE.txt says how.
 if "%window%"=="yes" set "status=0"
 exit /b
 
