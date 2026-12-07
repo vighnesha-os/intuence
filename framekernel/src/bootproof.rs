@@ -185,12 +185,21 @@ const _: () = assert!(Proof::ALL.len() <= u128::BITS as usize);
 /// record has such a sign as well.
 pub const NOT_MEASURED: &str = "not measured";
 
-/// Which proofs have run, which of them failed, and which could not be measured.
+/// The words that say a proof ran and could not check what it is for (TASKS item 288; ADR-0013 Amendment 5, owner
+/// item 496): the boot verdict's list of such proofs and the network card's line have them. Only the network card's
+/// proof can come to it, when a DHCP reply showed that the network is not QEMU's own. It is never a pass, and never
+/// a failure. `cargo xtask` fails every boot of its default scenario on these words; only the boot that puts the card
+/// on another network expects them.
+pub const NOT_CHECKED: &str = "not checked";
+
+/// Which proofs have run, which of them failed, which could not be measured, and which could not check what they are
+/// for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tally {
     ran: u128,
     failed: u128,
     unmeasured: u128,
+    unchecked: u128,
 }
 
 impl Tally {
@@ -201,6 +210,7 @@ impl Tally {
             ran: 0,
             failed: 0,
             unmeasured: 0,
+            unchecked: 0,
         }
     }
 
@@ -227,11 +237,21 @@ impl Tally {
         crate::alpha::recorded(*self);
     }
 
+    /// Records that `proof` ran and could not check what it is for ([`NOT_CHECKED`]): neither a pass nor a failure.
+    /// A failure recorded for it stays one.
+    pub fn record_unchecked(&mut self, proof: Proof) {
+        let bit = 1u128 << (proof as u32);
+        self.ran |= bit;
+        self.unchecked |= bit;
+        #[cfg(origin_alpha)]
+        crate::alpha::recorded(*self);
+    }
+
     /// Whether `proof` ran, and passed.
     #[must_use]
     pub const fn passed(self, proof: Proof) -> bool {
         let bit = 1u128 << (proof as u32);
-        self.ran & bit != 0 && (self.failed | self.unmeasured) & bit == 0
+        self.ran & bit != 0 && (self.failed | self.unmeasured | self.unchecked) & bit == 0
     }
 
     /// Whether `proof` ran and could not be measured, and did not fail.
@@ -247,6 +267,21 @@ impl Tally {
             .iter()
             .copied()
             .filter(move |&p| self.unmeasured(p))
+    }
+
+    /// Whether `proof` ran and could not check what it is for, and neither failed nor was left not measured.
+    #[must_use]
+    pub const fn unchecked(self, proof: Proof) -> bool {
+        let bit = 1u128 << (proof as u32);
+        self.unchecked & !self.unmeasured & !self.failed & bit != 0
+    }
+
+    /// The proofs that could not check what they are for, in boot order.
+    pub(crate) fn unchecked_ones(self) -> impl Iterator<Item = Proof> {
+        Proof::ALL
+            .iter()
+            .copied()
+            .filter(move |&p| self.unchecked(p))
     }
 
     /// Whether `proof` ran, whatever it found.
@@ -296,30 +331,29 @@ impl Tally {
     /// Prints what the boot's proofs found, after the last of them. It claims only what the
     /// tally recorded.
     ///
-    /// The proofs that could not be measured are listed before the failed ones, so that the failed are
-    /// still all that follows "failed: ".
+    /// The proofs that could not be measured are listed before the failed ones, and those that could not check what
+    /// they are for between the two, so that the failed are still all that follows "failed: ". A proof recorded as
+    /// both is counted once, as not measured.
     pub fn write_verdict<W: Write>(self, out: &mut W) -> fmt::Result {
         let ran = self.ran.count_ones();
         let failed = self.failed.count_ones();
         let unmeasured = (self.unmeasured & !self.failed).count_ones();
+        let unchecked = (self.unchecked & !self.unmeasured & !self.failed).count_ones();
         let skipped = Proof::ALL.len() as u32 - ran;
         write!(out, "{PREFIX}boot verdict: ")?;
-        if failed != 0 || skipped != 0 || unmeasured != 0 {
+        if failed != 0 || skipped != 0 || unmeasured != 0 || unchecked != 0 {
             out.write_str("degraded: ")?;
         }
-        write!(out, "{} of {ran} proofs passed", ran - failed - unmeasured)?;
+        write!(
+            out,
+            "{} of {ran} proofs passed",
+            ran - failed - unmeasured - unchecked
+        )?;
         if skipped != 0 {
             write!(out, "; {skipped} did not run")?;
         }
-        if unmeasured != 0 {
-            write!(out, "; {NOT_MEASURED}: ")?;
-            for (i, proof) in self.unmeasured_ones().enumerate() {
-                if i != 0 {
-                    out.write_str(", ")?;
-                }
-                out.write_str(proof.name())?;
-            }
-        }
+        write_list(out, NOT_MEASURED, self.unmeasured_ones())?;
+        write_list(out, NOT_CHECKED, self.unchecked_ones())?;
         if failed != 0 {
             out.write_str("; failed: ")?;
             for (i, proof) in self.failures().enumerate() {
@@ -334,6 +368,23 @@ impl Tally {
         }
         writeln!(out)
     }
+}
+
+/// "; `words`: " and the names of `proofs`, if there is any.
+fn write_list<W: Write>(
+    out: &mut W,
+    words: &str,
+    proofs: impl Iterator<Item = Proof>,
+) -> fmt::Result {
+    for (i, proof) in proofs.enumerate() {
+        if i == 0 {
+            write!(out, "; {words}: ")?;
+        } else {
+            out.write_str(", ")?;
+        }
+        out.write_str(proof.name())?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -641,6 +692,56 @@ mod tests {
         assert_eq!(
             verdict(tally),
             "origin-kernel: boot verdict: degraded: 82 of 85 proofs passed; failed: speculation controls, wait timing, remapped I/O APIC\n"
+        );
+    }
+
+    #[test]
+    fn a_proof_not_checked_is_listed_apart_and_never_passed() {
+        // TASKS item 288 (ADR-0013 Amendment 5): between "not measured" and "failed", never a pass or a failure.
+        let mut tally = Tally::new();
+        for &proof in Proof::ALL {
+            if proof == Proof::NetworkCard {
+                tally.record_unchecked(proof);
+            } else {
+                tally.record(proof, true);
+            }
+        }
+        assert!(tally.ran(Proof::NetworkCard));
+        assert!(!tally.passed(Proof::NetworkCard));
+        assert!(tally.unchecked(Proof::NetworkCard));
+        assert!(!tally.unmeasured(Proof::NetworkCard));
+        assert_eq!(
+            tally.unchecked_ones().collect::<Vec<_>>(),
+            [Proof::NetworkCard]
+        );
+        assert_eq!(tally.failures().count(), 0);
+        assert!(!tally.must_stop());
+        assert_eq!(
+            verdict(tally),
+            "origin-kernel: boot verdict: degraded: 84 of 85 proofs passed; not checked: network card\n"
+        );
+        tally.record_unmeasured(Proof::WaitTiming);
+        tally.record(Proof::SpeculationControls, false);
+        assert_eq!(
+            verdict(tally),
+            "origin-kernel: boot verdict: degraded: 82 of 85 proofs passed; not measured: wait timing; not checked: network card; failed: speculation controls\n"
+        );
+        // A failure recorded for it stays one, and it is counted once.
+        tally.record(Proof::NetworkCard, false);
+        assert!(!tally.unchecked(Proof::NetworkCard));
+        assert_eq!(tally.unchecked_ones().count(), 0);
+        assert_eq!(
+            verdict(tally),
+            "origin-kernel: boot verdict: degraded: 82 of 85 proofs passed; not measured: wait timing; failed: speculation controls, network card\n"
+        );
+        // A proof recorded as not measured and as not checked is counted once, as not measured.
+        let mut both = Tally::new();
+        both.record_unmeasured(Proof::WaitTiming);
+        both.record_unchecked(Proof::WaitTiming);
+        assert!(both.unmeasured(Proof::WaitTiming) && !both.unchecked(Proof::WaitTiming));
+        assert_eq!(
+            verdict(both),
+            "origin-kernel: boot verdict: degraded: 0 of 1 proofs passed; 84 did not run; not measured: wait timing\n"
         );
     }
 

@@ -38,9 +38,10 @@
 //! searches the job's output for every form of every input kept, the controls' among them
 //! (`audit`); that a finding exists stays public (FZ6).
 //!
-//! **The seeds** are written by the harness's own writers (`tests/fuzz/harness/examples/seeds.rs`,
-//! run by hand: `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness
-//! --example seeds -- tests/fuzz/seeds`), and committed.
+//! **The seeds** are written by the harness's own writers, its examples `seeds`, `seeds_acpi`,
+//! `seeds_devices` and `seeds_network` (`tests/fuzz/harness/examples/`), each run by hand:
+//! `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example <name>
+//! -- tests/fuzz/seeds`. They are committed.
 //!
 //! **What it cannot show:** fuzzing finds bugs and proves nothing (matrix row S73-12); a run
 //! that finds nothing says only that the inputs it reached did not fail. Without a sanitizer,
@@ -108,7 +109,7 @@ struct Target {
 }
 
 /// Every target but the smoke targets, in the order CI lists them.
-const TARGETS: [Target; 17] = [
+const TARGETS: [Target; 24] = [
     target("onbf_image", 128 * 1024),
     target("onbf_image_built", 64 * 1024),
     target("loader_place", 128 * 1024),
@@ -146,6 +147,16 @@ const TARGETS: [Target; 17] = [
     target("virtio", 4 * 1024),
     target("virtqueue", 8 * 1024),
     target("pci", 4 * 1024),
+    // The kernel's network parsers the boot's proof runs (TASKS item 285): a mode byte and one
+    // frame of at most 2036 bytes, what a receive buffer holds; a TFTP packet; and frames in the
+    // proof's order, enough for a DHCP exchange and a TFTP transfer past a small limit.
+    target("net_echo", 2 * 1024),
+    target("net_udp", 2 * 1024),
+    target("net_arp", 2 * 1024),
+    target("dhcp_frame", 2 * 1024),
+    target("dhcp_client", 16 * 1024),
+    target("tftp_packet", 1024),
+    target("tftp_download", 32 * 1024),
 ];
 
 const fn target(name: &'static str, max_len: usize) -> Target {

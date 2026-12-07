@@ -194,3 +194,56 @@ path = "targets/pci.rs"
 test = false
 doc = false
 bench = false
+
+# The kernel's network parsers the boot's proof runs on what QEMU's user network sends (TASKS
+# item 285), through the kernel library's host build: Ethernet, IPv4, ICMP echo, UDP and ARP;
+# the DHCP message in a frame and its parser; TFTP's parser; and the DHCP client and the TFTP
+# download fed frames in the proof's own order.
+[[bin]]
+name = "net_echo"
+path = "targets/net_echo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "net_udp"
+path = "targets/net_udp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "net_arp"
+path = "targets/net_arp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dhcp_frame"
+path = "targets/dhcp_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dhcp_client"
+path = "targets/dhcp_client.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tftp_packet"
+path = "targets/tftp_packet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tftp_download"
+path = "targets/tftp_download.rs"
+test = false
+doc = false
+bench = false

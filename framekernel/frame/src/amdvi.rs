@@ -954,24 +954,26 @@ impl Event {
     }
 }
 
-/// What an event code means.
+/// What an event code means, in the project's own words (owner item 474, TASKS item 273). The
+/// fault line prints the code before it, so a reader can find the event in the specification by
+/// its code; the specification's own names for the events are not printed.
 pub fn event_name(code: u8) -> &'static str {
     match code {
-        event::ILLEGAL_DEV_TABLE_ENTRY => "illegal device table entry",
-        event::IO_PAGE_FAULT => "I/O page fault",
-        event::DEV_TAB_HARDWARE_ERROR => "device table hardware error",
-        event::PAGE_TAB_HARDWARE_ERROR => "page table hardware error",
-        event::ILLEGAL_COMMAND_ERROR => "illegal command",
-        event::COMMAND_HARDWARE_ERROR => "command buffer hardware error",
-        event::IOTLB_INV_TIMEOUT => "IOTLB invalidation timeout",
-        event::INVALID_DEVICE_REQUEST => "invalid device request",
-        event::INVALID_PPR_REQUEST => "invalid PPR request",
-        event::EVENT_COUNTER_ZERO => "event counter zero",
-        event::GUEST_EVENT_FAULT => "guest event fault",
-        event::VIOMMU_HARDWARE_ERROR => "vIOMMU hardware error",
-        event::RMP_PAGE_FAULT => "RMP page fault",
-        event::RMP_HARDWARE_ERROR => "RMP hardware error",
-        _ => "reserved event",
+        event::ILLEGAL_DEV_TABLE_ENTRY => "a device table entry the IOMMU could not use",
+        event::IO_PAGE_FAULT => "a device's page fault",
+        event::DEV_TAB_HARDWARE_ERROR => "a hardware error at the device table",
+        event::PAGE_TAB_HARDWARE_ERROR => "a hardware error at a page table",
+        event::ILLEGAL_COMMAND_ERROR => "a command the IOMMU could not run",
+        event::COMMAND_HARDWARE_ERROR => "a hardware error at the command buffer",
+        event::IOTLB_INV_TIMEOUT => "a device that did not confirm an invalidation in time",
+        event::INVALID_DEVICE_REQUEST => "a request that the device's table entry does not allow",
+        event::INVALID_PPR_REQUEST => "a device's page request refused",
+        event::EVENT_COUNTER_ZERO => "a counter of events that reached zero",
+        event::GUEST_EVENT_FAULT => "a fault for a guest of a virtual IOMMU",
+        event::VIOMMU_HARDWARE_ERROR => "a hardware error in a virtual IOMMU",
+        event::RMP_PAGE_FAULT => "an access that the reverse map table refused",
+        event::RMP_HARDWARE_ERROR => "a hardware error at the reverse map table",
+        _ => "an event this kernel does not know",
     }
 }
 
@@ -1751,17 +1753,24 @@ mod tests {
         assert_eq!((ppr.write(), ppr.domain(), ppr.kind()), (None, None, None));
         assert_eq!(Event::decode(0, 0), None);
         assert_eq!(Event::decode(0x1234, 0x5678), None);
-        // Names: codes 9–14 as their own sections number them; 0 and 15 are reserved.
-        assert_eq!(event_name(9), "invalid PPR request");
-        assert_eq!(event_name(10), "event counter zero");
-        assert_eq!(event_name(14), "RMP hardware error");
+        // Names: codes 9–14 as their own sections number them; 0 and 15 have no meaning.
+        assert_eq!(event_name(9), "a device's page request refused");
+        assert_eq!(event_name(10), "a counter of events that reached zero");
+        assert_eq!(event_name(14), "a hardware error at the reverse map table");
         assert_eq!(
             (event_name(0), event_name(15)),
-            ("reserved event", "reserved event")
+            (
+                "an event this kernel does not know",
+                "an event this kernel does not know"
+            )
         );
         for code in 0..16 {
             assert!(!event_name(code).is_empty());
         }
+        // Every code from 1 to 14 has words of its own.
+        let named: std::collections::BTreeSet<_> = (1..15).map(event_name).collect();
+        assert_eq!(named.len(), 14);
+        assert!(!named.contains(event_name(0)));
         // Random entries never panic, and only an I/O page fault reports PR.
         let mut rng = crate::testing::Rng::new(0xE7);
         for _ in 0..crate::testing::cases(20_000) {
@@ -1775,6 +1784,49 @@ mod tests {
                     e.secure(),
                     event_name(e.code),
                 );
+            }
+        }
+    }
+
+    /// No event is printed under the specification's own name (owner item 474, TASKS item 273).
+    /// The test holds the 15 names that `event_name` printed before, as FNV-1a hashes of their
+    /// lower-case bytes and not as words: writing the words here would quote the specification
+    /// again, which item 474 does not allow. Every substring of every description is hashed, so an
+    /// old name is refused wherever it stands in one.
+    #[test]
+    fn no_event_is_printed_under_the_specification_s_name() {
+        const OLD: [u64; 15] = [
+            0x987a_3bfc_0fb2_3ca9,
+            0x39b6_f3b8_8a6c_c7e9,
+            0x1272_2a54_d1e2_d88f,
+            0x670d_a903_87e1_6f34,
+            0x9d57_0d84_4ee3_47b8,
+            0x65b3_8b9a_375e_43ce,
+            0x514e_6640_39a4_ce34,
+            0xc249_ec6e_fea5_8be3,
+            0x8924_0312_dae6_f05f,
+            0x6b01_ac88_5a38_554f,
+            0xbb26_9e06_22c3_ac8b,
+            0xb15f_e269_8e03_9b74,
+            0xfcbe_fb28_ca3d_78ab,
+            0xe362_1b91_bf37_5bc6,
+            0x837b_8a30_19e5_8ba5,
+        ];
+        let fnv = |bytes: &[u8]| {
+            bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+            })
+        };
+        for code in 0..=u8::MAX {
+            let words = event_name(code).to_ascii_lowercase();
+            let bytes = words.as_bytes();
+            for start in 0..bytes.len() {
+                for end in start + 1..=bytes.len() {
+                    assert!(
+                        !OLD.contains(&fnv(&bytes[start..end])),
+                        "event {code:#x}: {words:?} holds an old name at {start}..{end}"
+                    );
+                }
             }
         }
     }

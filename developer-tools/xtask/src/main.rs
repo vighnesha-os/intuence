@@ -111,11 +111,15 @@ commands:
               off must refuse an unsigned image, a wrong key, a tampered statement, a bad
               signature and tampered content, each with its own message
   boot-matrix boot-test with each IOMMU (Intel VT-d, AMD-Vi) and 1, 2 and 4 processors,
-              one after another, then boot-x2apic, boot-bridge, boot-disk, boot-legacy-free,
+              one after another, then boot-x2apic, boot-bridge, boot-other-network,
+              boot-disk, boot-legacy-free,
               boot-random, boot-identity, boot-console, boot-large, boot-rented,
               boot-bench, boot-stack-overflow, boot-panic, boot-late-ap and boot-alpha
   boot-bridge boot-test with the NIC behind a PCIe root port (both IOMMUs): bus mastering is
               cleared on the bridge too and opened again above the device its driver attached
+  boot-other-network  boot-test on QEMU's user network moved to 192.0.2.0/24 (TASKS item
+              288): the card sends nothing after the DISCOVER, is stopped, and its proof is
+              not checked, never passed or failed
   boot-reserved  the kernel boot with firmware-reserved memory (RMRRs, IVMDs) a TEST ONLY UEFI
               application plants in QEMU's tables (both IOMMUs): the NVMe controller's domain
               identity-maps what the kernel may trust, and the rest is refused by name
@@ -1842,6 +1846,9 @@ fn boot_scenario(settings: &Settings) -> Scenario {
     if settings.bridge {
         bridge_markers(&mut scenario, settings);
     }
+    if settings.other_network {
+        other_network_markers(&mut scenario);
+    }
     if settings.reserved {
         reserved_markers(&mut scenario, settings.iommu == Iommu::Amd);
     }
@@ -2012,6 +2019,111 @@ fn no_i8042_markers(scenario: &mut Scenario) {
 
 /// What the transmit ring's line ends with when a sender waited while the ring was full.
 const TX_WAIT_SHOWN: &str = " the wait for a full ring was shown; consistent true";
+
+/// The network card's lines from its first line after the bring-up to its last, which [`other_network_markers`]
+/// replaces.
+const NETWORK_FIRST: &str = "origin-kernel: virtio-net: 52:54:00:aa:bb:cc, features_ok true";
+const NETWORK_LAST: &str = "origin-kernel: virtio-net initramfs: ";
+
+/// The markers of `boot-other-network`'s machine (TASKS item 288, R5 (a)): QEMU's user network at 192.0.2.0/24. The
+/// card's proof prints R2's line in place of all its lines after the bring-up: the reply was not QEMU's plan, only
+/// DISCOVERs went out and no REQUEST, and the card stopped with its status read back 0 and both of its MSI-X entries
+/// masked and its bus mastering left on. The verdict names the network card, and it alone, as not checked
+/// ([`other_network_verdict`]); what else it may name is the failure list's to judge, as on every machine. The markers
+/// come from the kernel's own line (`qemunet::Stop`), and only the counts before the DISCOVERs' are left out: the
+/// interrupts, the wake-ups and the frames queued, which a retransmission more or a later interrupt changes. A device
+/// fault, noted among them, makes the line end "failed", which the markers refuse.
+fn other_network_markers(scenario: &mut Scenario) {
+    use framekernel::qemunet::{BusMastering, NOT_QEMUS, Stop, Stopped};
+    let line = Stop {
+        why: Stopped::NotQemus,
+        queued: 2,
+        discovers: 2,
+        requests: 0,
+        interrupts: 2,
+        wakes: 2,
+        faulted: false,
+        reset: true,
+        masked: true,
+        bus_mastering: BusMastering::LeftOn,
+    }
+    .to_string();
+    let head = format!("origin-kernel: virtio-net: {NOT_QEMUS}; ");
+    let tail = " DISCOVERs and 0 REQUESTs";
+    let stopped = match line.split_once(tail) {
+        Some((_, rest)) if line.starts_with(&head["origin-kernel: ".len()..]) => {
+            format!("{tail}{rest}")
+        }
+        _ => format!("xtask: the kernel's R2 line is not as this scenario reads it: {line:?}"),
+    };
+    let first = scenario
+        .markers
+        .iter()
+        .position(|m| m.starts_with(NETWORK_FIRST));
+    let last = scenario
+        .markers
+        .iter()
+        .position(|m| m.starts_with(NETWORK_LAST));
+    match (first, last) {
+        (Some(first), Some(last)) if first <= last => {
+            scenario.markers.splice(first..=last, [head, stopped]);
+        }
+        _ => scenario
+            .markers
+            .push("xtask: the network card's markers are missing".into()),
+    }
+    match scenario
+        .markers
+        .iter()
+        .position(|m| m.starts_with(" of ") && m.ends_with(" proofs passed"))
+    {
+        // The count stays as it is, and the list of checks not checked follows it.
+        Some(i) => {
+            scenario
+                .markers
+                .insert(i + 1, OTHER_NETWORK_UNCHECKED.into());
+        }
+        None => scenario
+            .markers
+            .push("xtask: the boot verdict's count marker is missing".into()),
+    }
+    scenario.failures.retain(|f| *f != NOT_CHECKED);
+    scenario.check = Some(check_other_network);
+}
+
+/// The verdict's list of checks not checked on `boot-other-network`'s machine: the network card's alone.
+const OTHER_NETWORK_UNCHECKED: &str = "; not checked: network card";
+
+/// [`check_kernel_boot`], and [`other_network_verdict`].
+fn check_other_network(done: &Completed, settings: &Settings) -> Result {
+    check_kernel_boot(done, settings)?;
+    other_network_verdict(&done.serial)
+}
+
+/// The verdict in `serial` names the network card as not checked, and no other check, and does not name it as failed or
+/// not measured: what `boot-other-network`'s machine must show (TASKS item 288, R5 (a)). Whatever else it names is the
+/// failure list's to judge, as on every machine: under QEMU's software processor, "speculation controls" failed.
+fn other_network_verdict(serial: &str) -> Result {
+    let verdict = serial
+        .lines()
+        .find(|line| line.starts_with(BOOT_VERDICT))
+        .ok_or("no verdict on QEMU's network at 192.0.2.0/24")?;
+    let list = |words: &str| {
+        verdict
+            .split_once(format!("; {words}: ").as_str())
+            .map(|(_, rest)| rest.split("; ").next().unwrap_or(rest))
+    };
+    let failed = verdict_failed_beyond(serial, &[])?;
+    let measured =
+        list(NOT_MEASURED).is_none_or(|names| !names.split(", ").any(|n| n == "network card"));
+    if list(NOT_CHECKED) != Some("network card") || failed.contains(&"network card") || !measured {
+        return Err(format!(
+            "the verdict on QEMU's network at 192.0.2.0/24 must name the network card, and it alone, as {NOT_CHECKED} \
+             ({OTHER_NETWORK_UNCHECKED:?}), and not as failed or {NOT_MEASURED}: {verdict:?}"
+        ));
+    }
+    Ok(())
+}
 
 /// The markers of a boot under KVM: what the VT-d pin proof can show there, and two things less. The
 /// kernel prints [`EVEN_SHARES_LINE`] only when every processor's workers got even shares
@@ -2620,7 +2732,7 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
         ),
         (
             "and the page kept its canary true; fault recorded: source ID 0x0010, write at 0x".into(),
-            vec!["unmapped (the translation cache invalidated page-selectively and the completion awaited), the same read completed with status type 0 code 0x0, and the page kept its canary true; fault recorded: DeviceID 0x0010, access at 0x0, domain 0, event 0x2 (I/O page fault: page not present); consistent true".into()],
+            vec!["unmapped (the translation cache invalidated page-selectively and the completion awaited), the same read completed with status type 0 code 0x0, and the page kept its canary true; fault recorded: DeviceID 0x0010, access at 0x0, domain 0, event 0x2 (a device's page fault: page not present); consistent true".into()],
         ),
         (
             "reason 0x5 (write to a page not mapped writable); consistent true".into(),
@@ -3555,8 +3667,21 @@ fn check_kernel_boot(done: &Completed, settings: &Settings) -> Result {
 
 /// [`check_kernel_boot`] without the screen.
 fn check_kernel_log(done: &Completed, settings: &Settings) -> Result {
+    network_checked(&done.serial, settings)?;
     check_kernel_lines(done, settings)?;
     first_program::check_listed(&done.serial, &done.serial)
+}
+
+/// TASKS item 288 (owner item 496, N1): the network was checked, on every machine but the one that moves QEMU's network
+/// elsewhere (`boot-other-network`), whose markers require the words instead.
+fn network_checked(serial: &str, settings: &Settings) -> Result {
+    if settings.other_network {
+        return Ok(());
+    }
+    match serial.lines().find(|line| line.contains(NOT_CHECKED)) {
+        Some(line) => Err(not_checked(line)),
+        None => Ok(()),
+    }
 }
 
 /// [`check_kernel_log`] but for what the loader and the kernel say of the first program, for a
@@ -4177,9 +4302,12 @@ fn boot_failures() -> Vec<&'static str> {
         "RWX at",
         "origin-kernel: the processor has no x2APIC",
         "origin-kernel: APIC timer calibration failed",
-        ": APIC timer is wrong",
+        TIMER_WRONG,
         LATE_TIMER,
         NOT_MEASURED,
+        // TASKS item 288 (owner item 496, N1): every boot of the default scenario must check its
+        // network. Only `boot-other-network` takes these words out of its list.
+        NOT_CHECKED,
         "is unusable",
         "(reserved) at rip",
         "origin-kernel: heap contents are wrong",
@@ -4368,6 +4496,8 @@ fn verdict_so_far(judged: &str, text: &str, failures: &[&str], markers: &[&str])
             late_timer(judged)
         } else if *m == NOT_MEASURED {
             not_measured(judged)
+        } else if *m == NOT_CHECKED {
+            not_checked(judged)
         } else {
             format!("the serial output contains {m:?}")
         }));
@@ -4397,6 +4527,17 @@ fn not_measured(judged: &str) -> String {
     )
 }
 
+/// What a boot with [`NOT_CHECKED`]'s words has failed on, with its line.
+fn not_checked(judged: &str) -> String {
+    let line = judged
+        .lines()
+        .find(|line| line.contains(NOT_CHECKED))
+        .unwrap_or("");
+    format!(
+        "a proof could not check what it is for. The kernel says so of a network that is not QEMU's own, and our boots must check theirs (TASKS item 288): {line:?}"
+    )
+}
+
 /// Whether a scenario read from the screen may hold `markers`: not one whose count is read from
 /// its line ([`PIT_ROUTED`]). [`pit_routed`] wants the kernel's whole line, and the screen gives
 /// rows, which wrap a line longer than the console is wide: a correct boot's line could be
@@ -4418,12 +4559,20 @@ fn screen_can_hold(markers: &[&str]) -> Result {
 /// again before too, and has other words. `package-test` is the one that may let them pass: its start runs
 /// on computers that are not ours.
 const LATE_TIMER: &str = framekernel::apic::LATE_WORDS;
+/// How the line ends in which the kernel refuses its APIC timer (`origin_frame::timer`), with the colon before it. The
+/// package's start files look for it too, to say what a busy or slow computer can do (TASKS item 269).
+const TIMER_WRONG: &str = ": APIC timer is wrong";
 
 /// The words of a proof that could not be measured (TASKS item 278): only the timed waits, under a hypervisor, after
 /// a sign of a slow host that is not their own ([`slow_host_shown`]). Our boots must measure it, under QEMU's
 /// software processor and KVM alike: it fails every one of them. `package-test` alone lets it pass, and only where its
 /// record has such a sign too.
 const NOT_MEASURED: &str = framekernel::bootproof::NOT_MEASURED;
+
+/// The words of a proof that could not check what it is for (TASKS item 288; ADR-0013 Amendment 5, owner item 496):
+/// only the network card's, when a DHCP reply shows a network that is not QEMU's own. Every boot of ours has QEMU's
+/// own network but `boot-other-network`'s, so these words fail every other one, `package-test`'s included (N1).
+const NOT_CHECKED: &str = framekernel::bootproof::NOT_CHECKED;
 
 /// How the APIC timer's proof begins and ends the line of a run it measures again, disturbed (`timer::init`).
 const APIC_DISTURBED: [&str; 3] = [
@@ -5552,6 +5701,7 @@ fn main() -> ExitCode {
         ["bench-gate"] => bench::gate(),
         ["stack-depth"] => in_turn_with_settings("stack-depth", stack_depth::run),
         ["boot-bridge"] => in_turn_with_settings("boot-bridge", boot_bridge),
+        ["boot-other-network"] => in_turn_with_settings("boot-other-network", boot_other_network),
         ["boot-reserved"] => in_turn_with_settings("boot-reserved", boot_reserved),
         ["boot-disk"] => in_turn_with_settings("boot-disk", boot_disk),
         ["boot-large"] => in_turn_with_settings("boot-large", boot_large),
@@ -5625,15 +5775,17 @@ fn entry_settings(command: &str, settings: Settings) -> Result<Settings> {
     Ok(settings)
 }
 
-/// `boot-matrix` and its seventeen scenario commands: each sets every machine's topology, bridge,
+/// `boot-matrix` and its eighteen scenario commands: each sets every machine's topology, bridge,
 /// reserved memory, ACPI tables, RAM and table shapes itself (the coordinating session's ruling R5
 /// of 2026-11-19; TASKS item 83). The list is of names, so a new scenario command of
 /// `boot-matrix`'s belongs here, by hand; the host test
-/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these eighteen.
-const SETS_ITS_MACHINES: [&str; 18] = [
+/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these nineteen.
+const SETS_ITS_MACHINES: [&str; 19] = [
     "boot-matrix",
     "boot-x2apic",
     "boot-bridge",
+    // TASKS item 288: QEMU's network moved to 192.0.2.0/24.
+    "boot-other-network",
     "boot-reserved",
     "boot-disk",
     "boot-legacy-free",
@@ -5727,6 +5879,8 @@ fn boot_matrix(base: &Settings) -> Result {
     }
     boot_x2apic(base)?;
     boot_bridge(base)?;
+    // TASKS item 288, R5 (a): a network that is not QEMU's own.
+    boot_other_network(base)?;
     boot_reserved(base)?;
     // TASKS item 171: ADR-0013's controls D1 and D2, disks other than the marked one.
     boot_disk(base)?;
@@ -5774,7 +5928,7 @@ fn boot_matrix(base: &Settings) -> Result {
         );
     }
     println!(
-        "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes, the two stack-overflow boots, the panic boots, the late processors' boot{})",
+        "xtask: boot-matrix passed (Intel VT-d and AMD-Vi, each with {} processors, the sparse machine, the bridge machine, the machine on another network, the reserved-memory machines, the legacy-free machine, the ACPI machine, the two machines without the random-number instructions, the two CPU identities, the console machines, the {} machines with and without rental B's board's shapes, the two stack-overflow boots, the panic boots, the late processors' boot{})",
         if any_count {
             "1, 2, 3, 4 and 65"
         } else {
@@ -6918,6 +7072,29 @@ fn boot_bridge(base: &Settings) -> Result {
     boot_machines(bridge_runs(base))?;
     println!("xtask: boot-bridge passed (both IOMMUs, the NIC behind a PCIe root port)");
     Ok(())
+}
+
+/// Runs `boot-test` in this process on QEMU's user network moved to 192.0.2.0/24 (TASKS item 288, R5 (a)): a network
+/// that is not QEMU's own as the network card's proof holds it. The first OFFER is not QEMU's plan, so nothing is sent
+/// after the DISCOVER, the card is stopped, and the proof is not checked: never passed, never failed.
+fn boot_other_network(base: &Settings) -> Result {
+    boot_machines(other_network_runs(base))?;
+    println!(
+        "xtask: boot-other-network passed (QEMU's network at 192.0.2.0/24: nothing sent after the DISCOVER, the card stopped, the network card not checked)"
+    );
+    Ok(())
+}
+
+/// [`boot_other_network`]'s machine: the plain one, with the person's IOMMU.
+fn other_network_runs(base: &Settings) -> Vec<MachineRun> {
+    vec![MachineRun {
+        said: "xtask: boot-other-network: QEMU's user network at 192.0.2.0/24".into(),
+        settings: Settings {
+            other_network: true,
+            ..base.clone()
+        },
+        failed: "boot-test with QEMU's network at 192.0.2.0/24".into(),
+    }]
 }
 
 /// [`boot_bridge`]'s machines.
@@ -10904,32 +11081,9 @@ mod pit_routed_tests {
             ..Settings::default()
         };
         for base in [&Settings::default(), &kvm] {
-            let runs = [
-                super::matrix_runs(base, &[1, 2, 3, 4, 65]),
-                super::sparse_runs(base),
-                super::many_runs(base),
-                super::x2apic_runs(base),
-                super::bridge_runs(base),
-                super::reserved_runs(base),
-                super::legacy_free_runs(base),
-                super::acpi_runs(base),
-                super::random_runs(base),
-                super::identity_runs(base),
-                super::listed_runs(base),
-                super::domain_runs(base),
-            ];
-            let mut scenarios: Vec<super::Scenario> = runs
-                .into_iter()
-                .flatten()
-                .map(|run| super::boot_scenario(&run.settings))
-                .collect();
-            // Developer mode's boot is not among them: its last marker is the kernel's first line, so it ends
-            // there, before any proof, and its failures are the loader's alone.
-            scenarios.extend(super::console_scenarios());
-            scenarios.push(super::unmarked_disk_scenario(base));
-            scenarios.push(super::small_partition_scenario(base));
+            let scenarios = scenarios_of_ours(base);
             assert!(scenarios.len() > 20, "{}", scenarios.len());
-            for scenario in &scenarios {
+            for (scenario, _) in &scenarios {
                 assert!(
                     scenario.failures.contains(&NOT_MEASURED),
                     "{}",
@@ -10945,6 +11099,267 @@ mod pit_routed_tests {
                 );
             }
         }
+    }
+
+    /// Every kernel boot that `boot-matrix` and the scenario commands make from `base`, on every machine, and the
+    /// console and disk boots; each with whether it moves QEMU's network elsewhere (`boot-other-network`).
+    fn scenarios_of_ours(base: &super::Settings) -> Vec<(super::Scenario, bool)> {
+        let runs = [
+            super::matrix_runs(base, &[1, 2, 3, 4, 65]),
+            super::sparse_runs(base),
+            super::many_runs(base),
+            super::x2apic_runs(base),
+            super::bridge_runs(base),
+            super::other_network_runs(base),
+            super::reserved_runs(base),
+            super::legacy_free_runs(base),
+            super::acpi_runs(base),
+            super::random_runs(base),
+            super::identity_runs(base),
+            super::listed_runs(base),
+            super::domain_runs(base),
+        ];
+        let mut scenarios: Vec<(super::Scenario, bool)> = runs
+            .into_iter()
+            .flatten()
+            .map(|run| {
+                (
+                    super::boot_scenario(&run.settings),
+                    run.settings.other_network,
+                )
+            })
+            .collect();
+        // Developer mode's boot is not among them: its last marker is the kernel's first line, so it ends
+        // there, before any proof, and its failures are the loader's alone.
+        let others = super::console_scenarios().into_iter().chain([
+            super::unmarked_disk_scenario(base),
+            super::small_partition_scenario(base),
+        ]);
+        scenarios.extend(others.map(|scenario| (scenario, false)));
+        scenarios
+    }
+
+    /// R2's line for a network that is not QEMU's own, as the kernel prints it after `discovers` DISCOVERs and
+    /// `interrupts` interrupts, each of which woke the receive thread.
+    fn not_qemus_line(discovers: u64, interrupts: u64) -> String {
+        let stop = framekernel::qemunet::Stop {
+            why: framekernel::qemunet::Stopped::NotQemus,
+            queued: discovers,
+            discovers,
+            requests: 0,
+            interrupts,
+            wakes: interrupts,
+            faulted: false,
+            reset: true,
+            masked: true,
+            bus_mastering: framekernel::qemunet::BusMastering::LeftOn,
+        };
+        format!("origin-kernel: {stop}")
+    }
+
+    /// TASKS item 288 (owner item 496, N1): a network that was not checked fails every boot of ours, under either
+    /// processor, on the card's line and on the verdict's, whether the boot is judged as it runs or its log read
+    /// after; on every machine but `boot-other-network`'s, whose markers require it.
+    #[test]
+    fn every_boot_of_ours_fails_where_the_network_was_not_checked() {
+        use super::{
+            Accel, NOT_CHECKED, Settings, boot_failures, network_checked, qemu_boot_failures,
+        };
+        let card = not_qemus_line(2, 2);
+        assert!(card.ends_with(": virtio-net not checked"), "{card}");
+        let verdict = "origin-kernel: boot verdict: degraded: 84 of 85 proofs passed; not checked: network card";
+        let marker = "origin-kernel: boot verdict: ";
+        let failures = boot_failures();
+        for accel in [Accel::Tcg, Accel::Kvm] {
+            for line in [card.as_str(), verdict] {
+                let text = format!("{line}\n{marker}\n");
+                let judged = verdict_so_far(&accel.judged(&text), &text, &failures, &[marker]);
+                assert!(
+                    matches!(&judged, Some(Err(e)) if e.contains("TASKS item 288") && e.contains(line)),
+                    "{judged:?}"
+                );
+            }
+            assert!(
+                accel
+                    .screen_failures(&failures)
+                    .iter()
+                    .any(|f| card.contains(f))
+            );
+        }
+        assert!(qemu_boot_failures().contains(&NOT_CHECKED));
+        let elsewhere = Settings {
+            other_network: true,
+            ..Settings::default()
+        };
+        for line in [card.as_str(), verdict] {
+            let log = format!("before\n{line}\nafter\n");
+            let e = network_checked(&log, &Settings::default()).unwrap_err();
+            assert!(e.contains("TASKS item 288") && e.contains(line), "{e}");
+            assert_eq!(network_checked(&log, &elsewhere), Ok(()));
+        }
+        assert_eq!(
+            network_checked(
+                "origin-kernel: boot verdict: 85 of 85 proofs passed\n",
+                &Settings::default()
+            ),
+            Ok(())
+        );
+    }
+
+    /// TASKS item 288 (N1): every boot of ours holds a network not checked as a failure, under either processor and
+    /// whether the log is read or the screen, but `boot-other-network`'s, which requires it: R2's line, then the
+    /// verdict that names it alone ([`super::check_other_network`]).
+    #[test]
+    fn every_scenario_of_ours_holds_a_network_not_checked_as_a_failure() {
+        use super::{Accel, NOT_CHECKED, OTHER_NETWORK_UNCHECKED, Settings};
+        let card = not_qemus_line(2, 2);
+        let kvm = Settings {
+            accel: Accel::Kvm,
+            ..Settings::default()
+        };
+        for base in [&Settings::default(), &kvm] {
+            let scenarios = scenarios_of_ours(base);
+            let elsewhere = scenarios.iter().filter(|(_, other)| *other).count();
+            assert_eq!(elsewhere, 1);
+            for (scenario, other) in &scenarios {
+                let held = scenario.failures.contains(&NOT_CHECKED);
+                let on_screen = base
+                    .accel
+                    .screen_failures(&scenario.failures)
+                    .iter()
+                    .any(|f| card.contains(f));
+                assert_eq!((held, on_screen), (!other, !other), "{}", scenario.label);
+                if *other {
+                    assert!(scenario.check.is_some(), "{}", scenario.label);
+                    assert!(
+                        scenario
+                            .markers
+                            .iter()
+                            .any(|m| m == OTHER_NETWORK_UNCHECKED),
+                        "{}",
+                        scenario.label
+                    );
+                }
+            }
+        }
+    }
+
+    /// TASKS item 288, R5 (a): `boot-other-network`'s markers take R2's line as the kernel prints it, whatever counts
+    /// of interrupts and DISCOVERs, in place of every line of the card's after the bring-up, and refuse one that
+    /// differs in anything else: a REQUEST sent, a device fault, a status not read back 0, an entry not masked, bus
+    /// mastering cleared or still on, no offer in time, a thread that did not finish.
+    #[test]
+    fn the_other_network_s_markers_take_r2_s_line_and_no_other() {
+        use super::{NETWORK_FIRST, NETWORK_LAST, Settings, serial};
+        use framekernel::qemunet::{BusMastering, Stop, Stopped};
+        let run = &super::other_network_runs(&Settings::default())[0];
+        let scenario = super::boot_scenario(&run.settings);
+        let markers: Vec<&str> = scenario.markers.iter().map(String::as_str).collect();
+        assert!(
+            !markers.iter().any(|m| m.contains("xtask: ")),
+            "{markers:?}"
+        );
+        assert!(
+            !markers
+                .iter()
+                .any(|m| m.starts_with(NETWORK_FIRST) || m.starts_with(NETWORK_LAST))
+        );
+        let head = markers
+            .iter()
+            .position(|m| m.starts_with("origin-kernel: virtio-net: a DHCP reply"))
+            .unwrap();
+        let card = &markers[head..head + 2];
+        for discovers in [1, 2, 4, 12] {
+            for interrupts in [0, 1, 3, 40] {
+                assert!(
+                    serial::contains_in_order(&not_qemus_line(discovers, interrupts), card),
+                    "{discovers} {interrupts}"
+                );
+            }
+        }
+        let held = Stop {
+            why: Stopped::NotQemus,
+            queued: 2,
+            discovers: 2,
+            requests: 0,
+            interrupts: 2,
+            wakes: 2,
+            faulted: false,
+            reset: true,
+            masked: true,
+            bus_mastering: BusMastering::LeftOn,
+        };
+        for differs in [
+            Stop {
+                queued: 3,
+                requests: 1,
+                ..held
+            },
+            Stop {
+                faulted: true,
+                bus_mastering: BusMastering::Cleared,
+                ..held
+            },
+            Stop {
+                reset: false,
+                bus_mastering: BusMastering::Cleared,
+                ..held
+            },
+            Stop {
+                reset: false,
+                bus_mastering: BusMastering::StillOn,
+                ..held
+            },
+            Stop {
+                masked: false,
+                ..held
+            },
+            Stop {
+                why: Stopped::NoOffer,
+                ..held
+            },
+            Stop {
+                why: Stopped::Unfinished,
+                ..held
+            },
+            Stop { queued: 3, ..held },
+        ] {
+            let line = format!("origin-kernel: {differs}");
+            assert!(!serial::contains_in_order(&line, card), "{line}");
+        }
+        // The bring-up's lines before it stay.
+        assert!(markers.iter().any(|m| m.starts_with(
+            "origin-kernel: virtio-net: bus mastering on after the device got its DMA path"
+        )));
+    }
+
+    /// TASKS item 288, R5 (a): `boot-other-network`'s verdict names the network card as not checked, and no other
+    /// check; what else it names is the failure list's, so the verdict under QEMU's software processor, with
+    /// "speculation controls" failed, passes here. A card failed, or not measured, or another check not checked, fails.
+    #[test]
+    fn the_other_network_s_verdict_names_the_card_alone_as_not_checked() {
+        use super::other_network_verdict;
+        let log =
+            |verdict: &str| format!("before\norigin-kernel: boot verdict: {verdict}\nafter\n");
+        for good in [
+            "degraded: 84 of 85 proofs passed; not checked: network card",
+            "degraded: 83 of 85 proofs passed; not checked: network card; failed: speculation controls",
+            "degraded: 82 of 85 proofs passed; not measured: wait timing; not checked: network card; failed: speculation controls",
+        ] {
+            assert_eq!(other_network_verdict(&log(good)), Ok(()), "{good}");
+        }
+        for bad in [
+            "85 of 85 proofs passed",
+            "degraded: 84 of 85 proofs passed; failed: network card",
+            "degraded: 83 of 85 proofs passed; not checked: network card; failed: network card",
+            "degraded: 84 of 85 proofs passed; not measured: network card",
+            "degraded: 83 of 85 proofs passed; not checked: network card, wait timing",
+            "degraded: 84 of 85 proofs passed; not checked: wait timing",
+        ] {
+            let e = other_network_verdict(&log(bad)).unwrap_err();
+            assert!(e.contains("192.0.2.0/24") && e.contains(bad), "{e}");
+        }
+        assert!(other_network_verdict("no verdict\n").is_err());
     }
 
     /// The review's R135-3: the count is read from a whole line, and the screen gives rows, so a

@@ -11,8 +11,9 @@ publish = false
 # procedural-macro crate is taken (the coordinating session's ruling Q3).
 arbitrary = { version = "=1.5.0", default-features = false }
 # The kernel library's host build, for its parsers of what a device hands it: `nvme`, `virtio`,
-# `virtqueue` and `pci` (TASKS item 153, the device parsers). It forbids `unsafe` at its root,
-# and depends on no ONBF crate.
+# `virtqueue` and `pci` (TASKS item 153, the device parsers), and `net`, `dhcp` and `tftp`
+# (TASKS item 285, the network proof's parsers). It forbids `unsafe` at its root, and depends
+# on no ONBF crate.
 framekernel = { path = "../../../framekernel" }
 onbf-format = { path = "../../../runtime/onbf/format" }
 onbf-merkle = { path = "../../../runtime/onbf/merkle" }
