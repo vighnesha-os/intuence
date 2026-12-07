@@ -2732,7 +2732,7 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
         ),
         (
             "and the page kept its canary true; fault recorded: source ID 0x0010, write at 0x".into(),
-            vec!["unmapped (the translation cache invalidated page-selectively and the completion awaited), the same read completed with status type 0 code 0x0, and the page kept its canary true; fault recorded: DeviceID 0x0010, access at 0x0, domain 0, event 0x2 (I/O page fault: page not present); consistent true".into()],
+            vec!["unmapped (the translation cache invalidated page-selectively and the completion awaited), the same read completed with status type 0 code 0x0, and the page kept its canary true; fault recorded: DeviceID 0x0010, access at 0x0, domain 0, event 0x2 (a device's page fault: page not present); consistent true".into()],
         ),
         (
             "reason 0x5 (write to a page not mapped writable); consistent true".into(),

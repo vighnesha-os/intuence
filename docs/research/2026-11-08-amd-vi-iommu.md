@@ -127,7 +127,7 @@ A second agent drove the device model directly (`-accel qtest`, `iommu-testdev` 
 | An interrupt from a device whose DTE blocks interrupts (INVALID_DEVICE_REQUEST, Type 101b) was recorded as a DMA "access" | Table 64 | Recorded as a blocked interrupt |
 | Interrupt faults were recognised only at `0xFEEx_xxxx` | Table 3; §2.2.5; §2.2.9 | The HyperTransport form and its sign-extended form count too. The specification does not say which form a fault records; a hardware run must show it |
 | The capability revision and the capability block's base were not checked | §3.2 (CapRev; Capability Offsets 04h, 08h) | A revision above 1 (QEMU reports 0), a capability base other than the IVHD's, or registers that read as all ones refuse the IOMMU; Enable is not required, because QEMU leaves it clear (§2.3) |
-| Codes 9–14 were named as "invalid PPR request or event counter zero" and "reserved" | §2.5.10–§2.5.15 | Named as their own sections number them (errata below) |
+| Codes 9–14 were named as "… or …" and "reserved" (the two names were the specification's own; owner item 474 lets the repository quote none of it, so they were left out on 2026-12-07, TASKS item 273) | §2.5.10–§2.5.15 | Named as their own sections number them (errata below) |
 | The page-table model translated through entries with reserved bits set; the walker accepted special addresses as IOVAs or as pages | Tables 17, 18, 44; §2.1.4.2; Table 3 | Both refused |
 | Comments and citations: GASup's role, the HATS test comment, the RW test case, a DTE test label, `msi_index`'s description, the interrupt range's citation, the module comment's claim about SMIs, the reason for invalidating at bring-up, the RemapEn fault's citation, the IVHD flag tables | as named | Corrected |
 

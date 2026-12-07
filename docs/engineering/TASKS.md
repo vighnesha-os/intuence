@@ -1417,6 +1417,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** `event_name` in `framekernel/frame/src/amdvi.rs` prints each event type of AMD's IOMMU under the specification's own name. Each becomes a plain description of what the code does with it, printed with the event's type code, for example "event 0x2: a device's page fault", so a reader can still find it in AMD's document by its code.
     - **How:** every proof, test, verdict, document or matcher that reads those words changes in the same commit. Field and table names written as identifiers stay. The new words are written from the code, not from AMD's document, which is quoted nowhere (owner item 474).
     - **Control:** one old name planted, caught by a test that refuses each old name. It is code, so its merge goes to the Founder session.
+    - **Built** by lane B on 2026-12-07, on `claude/b21-lane-b-t273`, with the coordinating session's rulings Q1 to Q3 of that day. Its section is under "Task contracts", as "273."
 
 275. **The first program in the tester's package (`docs/ALPHA_PLAN.md`; ONBF §7.1). Numbered by the coordinating session on 2026-12-05 and decided by the Founder session the same day (item 440); with TASKS item 248, never before.**
     - **What:** `\EFI\ORIGIN\FIRST.OSE` goes into the package that `cargo xtask package` makes, signed under the program role's test key with `package.rs`'s fixed hedge, so the package is the same bytes from every host. `package-test` expects the first program verified and listed again, which reverses the form without it that batch 18's second part gave the package. The tester's boot then runs the code-integrity and sealed-image proofs.
@@ -15160,3 +15161,74 @@ In that copy the two older tests failed without a plant too, for the reason abov
 | Performance constraints | None |
 | Required tests | Host tests of every result form and of a check not checked; every variant of the fit and calming tests again; a control for each, found by its test; no test fills a screen |
 | Acceptance | The ruled words; a check not checked never passed; every result that is not good asks for a report; the controls are found; the gates and `package-test` pass |
+
+### 273. The IOMMU's event names in the project's own words (owner item 474; CLAUDE.md §3)
+
+Built by lane B on `claude/b21-lane-b-t273` on 2026-12-07, cut from `main` at `be35127b`. It follows the coordinating session's contract of 2026-12-05 and the Founder session's two rulings of that day. It also follows the coordinating session's rulings of 2026-12-07 on lane B's three questions, Q1 to Q3, each as lane B recommended. **No person has reviewed it.** It is code, so its merge goes to the Founder session.
+
+**What changed.**
+- **`event_name`** (`framekernel/frame/src/amdvi.rs`) gives each event code words of the project's own. They are written from what the code knows of each event, not from AMD's document:
+
+| Code | Words |
+|---|---|
+| 0x1 | a device table entry the IOMMU could not use |
+| 0x2 | a device's page fault |
+| 0x3 | a hardware error at the device table |
+| 0x4 | a hardware error at a page table |
+| 0x5 | a command the IOMMU could not run |
+| 0x6 | a hardware error at the command buffer |
+| 0x7 | a device that did not confirm an invalidation in time |
+| 0x8 | a request that the device's table entry does not allow |
+| 0x9 | a device's page request refused |
+| 0xA | a counter of events that reached zero |
+| 0xB | a fault for a guest of a virtual IOMMU |
+| 0xC | a hardware error in a virtual IOMMU |
+| 0xD | an access that the reverse map table refused |
+| 0xE | a hardware error at the reverse map table |
+| 0x0, 0xF | an event this kernel does not know |
+
+- **The fault line keeps its form,** "event 0x2 (words: cause)". It already printed the code before the name, so a reader finds the event in AMD's document by its code, as the Founder session's second ruling asks, and the code is not printed twice. The AMD-Vi boot's blocked DMA line now ends "event 0x2 (a device's page fault: page not present); consistent true", and xtask's marker for that boot (`amd_iommu_markers`) with it.
+- **Q1.** `iommu/amd.rs`'s reason when the IOMMU stops fetching commands now ends "(a command it could not run)", the words of event 0x5, in place of the specification's name for it.
+- **Q2.** Three records quoted the old names. In each, the name is now "…", with a dated note:
+  - `SOURCE_PROVENANCE.md`, in the AMD-Vi boot proof;
+  - the handoff of 2026-11-07;
+  - the research ledger's table of the check against AMD's document.
+
+  Nothing else that was printed is rewritten. Where prose uses the general term for a device's page fault, it stays, as ruled: in ADR-0007, `STATUS.md` and the doc comments.
+- **Names written as identifiers stay,** such as `event::IO_PAGE_FAULT`.
+
+**The tests.**
+- `events_decode` checks the words of codes 0x9, 0xA, 0xE, 0x0 and 0xF. It also checks that every code has words, and that codes 0x1 to 0xE have 14 different ones, none of them the words for an unknown code.
+- **Q3.** `no_event_is_printed_under_the_specification_s_name` holds the 15 names that `event_name` printed before, as FNV-1a hashes of their lower-case bytes and not as words. Its doc comment says why: the words would quote the specification again. It hashes every substring of the words of every code from 0 to 255 and refuses any that matches.
+
+**What was run,** on the development Mac (rustc 1.100.0, AC power), inside `cargo xtask exclusive`:
+- **08:02 to 08:05 UTC, at `51253873`** (the words, the name tests and the marker, before Q1 to Q3):
+  - `origin-frame`'s host tests: 477 passed, 1 ignored.
+  - Clippy with `-D warnings` on `origin-frame`'s library and tests, and on xtask.
+  - xtask's tests: 889 passed, 2 ignored.
+  - `ORIGIN_QEMU_IOMMU=amd cargo xtask boot-test`: 19 of 19 scenarios passed in 123 s. Its serial log holds "fault recorded: DeviceID 0x0010, access at 0x0, domain 0, event 0x2 (a device's page fault: page not present)" once.
+- The runs at the commit handed over are in the hand-over.
+
+**Control,** planted in a `git archive` copy of the commit that brought the test, compiled, and Clippy-clean with `-D warnings`:
+
+| Control | Planted | Found by |
+|---|---|---|
+| C273-1 | Event 0x2 printed under its old name again | `no_event_is_printed_under_the_specification_s_name` |
+
+**Limits.**
+- The hash test shows only that no description holds one of the 15 old names. It cannot show that the words are the project's own: that rests on how they were written.
+- Only QEMU's AMD IOMMU has printed a fault here, and only event 0x2. The other codes' words are drawn by host tests only.
+- No test or boot draws `iommu/amd.rs`'s reason: no boot makes the IOMMU stop fetching commands.
+- **(A)** That a reader finds an event in AMD's document by the code printed before its words.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 273 |
+| Objective | The IOMMU's events printed in the project's own words with their codes, and no name of AMD's document printed or quoted |
+| Source ownership | `framekernel/frame/src/amdvi.rs` (`event_name` and its tests), `framekernel/frame/src/iommu/amd.rs` (one reason), xtask's `amd_iommu_markers`; the three records under Q2 |
+| Architecture contract | Owner item 474; the coordinating session's contract of 2026-12-05; the Founder session's rulings of 2026-12-05; the coordinating session's rulings Q1 to Q3 of 2026-12-07 |
+| Relevant specifications | None read for it. AMD's document was not opened |
+| Security invariants | None changed: only printed words |
+| Performance constraints | None |
+| Required tests | The name tests; the test that refuses each old name, with its control; the AMD IOMMU boot that checks the marker; `package-test`; the 31 quick gates |
+| Acceptance | No old name printed or quoted; the control found; the AMD IOMMU boot, `package-test` and the gates pass |
