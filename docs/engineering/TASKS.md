@@ -14517,3 +14517,52 @@ Numbered by the coordinating session on 2026-12-06, from lane A's note in TASKS 
 | Architecture contract | The coordinating session's contract of 2026-12-06: xtask makes the folder before it writes the signed image |
 | Required tests | A run in a fresh target folder inside `exclusive`, with a control at `main`; the 29 quick gates |
 | Acceptance | The control fails at the signed image and the fixed run passes; the gates pass |
+
+### 289, K1. Keys as usages, Pause decoded whole, and the US layout above the kernel (ADR-0022 I3, I5, KB9 to KB11; owner items 501 to 510; CLAUDE.md §56, §72)
+
+Built by lane B on `claude/lane-b-t289-k1`, cut from `main` at `be35127b`, to `t289-plan.md` and the coordinating session's rulings on its Q1 to Q17 (2026-12-07). **No person has reviewed it.**
+
+**The two faults on `main`.**
+- `i8042.rs` cleared the first port's translation bit, so the kernel would have received the keyboard's own scan code set (set 2 on most keyboards) while `ps2.rs` decodes set 1.
+- `ps2.rs` dropped `E1` and then decoded the bytes after it as keys of their own: Pause gave a press and a release of Left Control and two unknown keys.
+
+**The change.**
+- **`framekernel/src/ps2.rs`,** rewritten.
+  - Each key names its usage on page 0x07 (`Key::usage`). An event is a key and whether it went down; the modifiers, the layout and characters are above the kernel (ADR-0022 I3).
+  - Pause is one key: a press at the third byte of `E1 1D 45`, and a release at the sixth, `E1 9D C5` (Q3). The break follows set 1's rule that a break is its make with bit 7 set. Control and Pause, `E0 46`, is the same key.
+  - A byte or sequence that names no key gives no event and is counted (`Decoder::unknown`, saturating). A prefix where a key's byte was due ends the broken sequence, which is counted once, and starts its own. The decoder holds at most the byte after `E1` (I5, KB11).
+  - New keys, each from Microsoft's table: Num Lock, Scroll Lock, Print Screen (`E0 37`, and `54` under Alt), the keypad's digits, `.`, `*`, `-` and `+`, F11 and F12, the non-US backslash, both GUI keys and Application. The keypad's Enter (`E0 1C`, 0x58) and `/` (`E0 35`, 0x54) have usages of their own (Q16).
+  - Not supported, so counted as unknown: F13 to F24, the keypad's `=`, Power, the Brazilian and Japanese keys, and the bytes some keyboards send around the grey keys (see the deviation below). Microsoft's table lists two usages, 0x32 and Lang5, whose codes it also gives to another key, and those two are left out.
+  - No `Debug` on `Key` or `Event` outside `cfg(test)` (Q5, KB9); `Decoder`'s own `Debug` prints its count and nothing it holds.
+- **`framekernel/src/ps2/tests.rs`,** new, with every key written a second time by usage, independently of the tables.
+- **`runtime/keys` (`origin-keys`),** new (Q1): `no_std`, `forbid(unsafe_code)`, no dependency. `to_char(usage, modifiers, caps_lock)` is the US layout `ps2.rs` held before, now taking a usage and ADR-0022's modifiers byte. The kernel's tests type through it as a dev-dependency; the kernel's image does not link it.
+- **`framekernel/src/i8042.rs`:** the configuration turns translation on and keeps the first port's interrupt off until K3.
+- **`developer-tools/xtask/src/main.rs`:** `origin-keys` among `FREESTANDING_LIBS`. It is `no_std`, without `alloc` and free of panic paths, so `check` runs Clippy on the host and on both freestanding targets, its tests and the no-panic check, and the coverage gate, which places every workspace member, finds it placed. The plan had it host-only until a program linked it; the coverage gate needs a place for it now, and this is the strictest one.
+- **`framekernel/src/lib.rs`:** its list of modules no longer says `ps2` holds the US layout.
+- **`Cargo.toml`, `framekernel/Cargo.toml`, `Cargo.lock`:** the new crate.
+
+**Sources** (Q16, Q17), read on 2026-12-07 in memory, with no copy and no scratch extract kept:
+- **The USB HID Usage Tables 1.7** (USB-IF, dated 2026-01-27). USB-IF's document page was read as text in the built-in browser, and the document's PDF in memory by a Python process, never saved and never opened as an address in the browser: 441 pages, 4,528,416 bytes, SHA-256 `65e85bd8cb146a7ee5c905bf5ab0a12a6d6925d1c866bad609a772fbdfeb8df5`. Its notice, on its fifth page, allows reproduction for internal use and use as reasonably necessary to implement the tables, and forbids republishing them. §10, the keyboard and keypad page, is on its pages 90 to 95. Only usage numbers are in the code (item 510).
+- **Microsoft's "Keyboard Input Overview",** Win32 documentation on Microsoft Learn: the page is dated 2025-07-14, and its source, in the `MicrosoftDocs/win32` repository, was last changed in commit `3aee48ac3f48`. The repository licenses its documentation CC BY 4.0. Its scan code table gives each usage's set-1 make code; Pause's `E1 1D 45`, Control and Pause's `E0 46`, Print Screen's `E0 37` and Alt and Print Screen's `54` are in its notes. `ps2.rs`'s head and SOURCE_PROVENANCE attribute it.
+- **The source of the tables before K1:** 2026-11-08's entry says only "authored from the published set-1 assignments", and names no document, so none is recorded. Checked against Microsoft's table, every code they held names the key the table gives it, except that they read `E0 1C` and `E0 35` as the main block's Enter and `/`, where the table gives the keypad's.
+- No other operating system's input code was read, and no other source.
+
+**A deviation from Q16, for a ruling.** Q16 said the bytes some keyboards send around the grey keys (an `E0 2A` or `E0 AA` before an arrow under Num Lock, for example) are dropped uncounted. Neither document names them, so K1 has no source to name them from. They stay counted as unknown, as any other sequence no key here has; `a_broken_sequence_is_counted_and_the_next_prefix_starts_afresh` shows `E0 2A` counted once and giving nothing. Dropping them uncounted needs a source that names them.
+
+**What was run.** The figures follow in the next commit, from the turn that runs the gates and the controls.
+
+**Limits.**
+- No keystroke from a real or emulated keyboard reaches the decoder yet: the interrupt stays off until K3. Translation is shown only by K3's boot proof, when QEMU's typed keys arrive as set 1.
+- The fuzz target and control C289-3 wait for TASKS items 285 and 290 to reach `main` (Q8), as K1's second hand-over.
+- No image links `origin-keys` yet; K3's program is the first.
+- `i8042.rs` writes the configuration before the controller's self-test and does not read it back after it. K3's proof should read it back, so that a controller which changes it during the self-test is seen.
+- Its files reach `developer-tools/public-index/files.json` in the coordinating session's records pull request (Q1).
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 289, part K1 |
+| Objective | The PS/2 decoder gives HID usages and decodes Pause whole; the controller keeps translation on; the US layout lives above the kernel |
+| Source ownership | `framekernel/src/ps2.rs`, `framekernel/src/ps2/tests.rs`, `framekernel/src/i8042.rs`, `runtime/keys` |
+| Architecture contract | ADR-0022 I3, I5, KB9 to KB11; `t289-plan.md` and the coordinating session's rulings |
+| Required tests | Every key and no other gives its usage; Pause whole; every state at rest within two bytes; the soak; the layout's tests; controls C289-1 and C289-2 |
+| Acceptance | The tests and the 31 quick gates pass; each control fails the test named for it |
