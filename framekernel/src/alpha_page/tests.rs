@@ -1143,3 +1143,248 @@ fn a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report() {
     let page = last_on(long, WORKED, SOFTWARE);
     assert!(!page.lost(), "{}", text(&page));
 }
+
+/// A last page as it would be with nothing given way, and as [`write_last`] draws it: with what gave way.
+fn as_drawn(tally: Tally, found: Found, known: Known, rows: usize) -> (Page, Page, GiveWay) {
+    let mut whole = Page::new();
+    write_last_as(&mut whole, tally, found, known, GiveWay::NOTHING).unwrap();
+    let mut drawn = Page::new();
+    let give = write_last_within(&mut drawn, tally, found, known, rows).unwrap();
+    (whole, drawn, give)
+}
+
+/// Step 1 (TASKS item 269): the tester's likeliest page that would not fit, on QEMU's software processor with
+/// "speculation controls" failed and "wait timing" not measured, loses only the empty row above the record's.
+#[test]
+fn a_full_last_page_gives_up_the_row_above_the_record_first() {
+    let tally = unmeasured(all_but(&[Proof::SpeculationControls]));
+    let (whole, drawn, give) = as_drawn(tally, WORKED, SOFTWARE, LAST_ROWS);
+    assert_eq!(whole.rows(), 25, "{}", text(&whole));
+    assert_eq!(drawn.rows(), 24, "{}", text(&drawn));
+    assert_eq!(
+        give,
+        GiveWay {
+            gap: true,
+            ..GiveWay::NOTHING
+        }
+    );
+    let drawn = text(&drawn);
+    let rows: String = UNMEASURED_TEXT.lines().map(|row| format!("    {row}\n")).collect();
+    let block = format!("  NOT MEASURED: wait timing\n{rows}  The full record is in ");
+    assert!(drawn.contains(&block), "{drawn}");
+    assert!(drawn.contains("  FAILED: speculation controls\n    These guards"), "{drawn}");
+    assert_eq!(text(&whole).replace(&format!("{rows}\n"), &rows), drawn);
+}
+
+/// Step 2: with the result in two rows as well, the rows under NOT MEASURED go next, and the failure's text stays.
+#[test]
+fn then_the_rows_under_not_measured() {
+    let unrun: Vec<Proof> = Proof::ALL
+        .iter()
+        .rev()
+        .copied()
+        .filter(|&proof| proof != Proof::SpeculationControls && proof != Proof::WaitTiming)
+        .take(3)
+        .collect();
+    let mut tally = Tally::new();
+    for &proof in Proof::ALL.iter().filter(|proof| !unrun.contains(proof)) {
+        tally.record(proof, proof != Proof::SpeculationControls);
+    }
+    let (whole, drawn, give) = as_drawn(unmeasured(tally), WORKED, SOFTWARE, LAST_ROWS);
+    assert_eq!(whole.rows(), 26, "{}", text(&whole));
+    assert_eq!(drawn.rows(), 23, "{}", text(&drawn));
+    assert_eq!(
+        give,
+        GiveWay {
+            gap: true,
+            unmeasured_text: true,
+            ..GiveWay::NOTHING
+        }
+    );
+    let drawn = text(&drawn);
+    assert!(drawn.contains("not measured, 3 did not run.\n"), "{drawn}");
+    assert!(drawn.contains("  NOT MEASURED: wait timing\n  The full record is in "), "{drawn}");
+    assert!(drawn.contains("  FAILED: speculation controls\n    These guards"), "{drawn}");
+}
+
+/// Steps 3 and 4, in fewer rows than a page has, since no boot's page reaches them in 24: the texts under failures
+/// marked "(expected here)" go before those under the others, and the marks stay.
+#[test]
+fn then_the_texts_of_the_expected_failures_and_then_of_the_others() {
+    let both = all_but(&[Proof::SpeculationControls, Proof::IoApicRemapped]);
+    let (whole, drawn, give) = as_drawn(both, WORKED, KVM, 22);
+    assert_eq!(whole.rows(), 24, "{}", text(&whole));
+    assert_eq!(drawn.rows(), 19, "{}", text(&drawn));
+    let third = GiveWay {
+        gap: true,
+        unmeasured_text: true,
+        expected_texts: true,
+        ..GiveWay::NOTHING
+    };
+    assert_eq!(give, third);
+    let drawn = text(&drawn);
+    assert!(
+        drawn.contains("  FAILED: remapped I/O APIC (expected here)\n  FAILED: speculation controls (expected here)\n  The full record is in "),
+        "{drawn}"
+    );
+    let (whole, drawn, give) = as_drawn(both, WORKED, Known::NOTHING, 22);
+    assert_eq!(whole.rows(), 24, "{}", text(&whole));
+    assert_eq!(drawn.rows(), 19, "{}", text(&drawn));
+    assert_eq!(
+        give,
+        GiveWay {
+            other_texts: true,
+            ..third
+        }
+    );
+    let drawn = text(&drawn);
+    assert!(
+        drawn.contains("  FAILED: remapped I/O APIC\n  FAILED: speculation controls\n  The full record is in "),
+        "{drawn}"
+    );
+}
+
+/// Step 5, and what never gives way: the names fold into "And N more FAILED", one by one, and nothing else of the page
+/// goes, however few rows there are.
+#[test]
+fn then_the_names_and_nothing_else() {
+    let rows = [
+        Proof::RustProgram,
+        Proof::IsolationExample,
+        Proof::MessagesExample,
+        Proof::Nvme,
+        Proof::NetworkCard,
+    ];
+    let rest: Vec<Proof> = Proof::ALL
+        .iter()
+        .copied()
+        .filter(|proof| !rows.contains(proof))
+        .collect();
+    let tally = all_but(&rest);
+    let (whole, drawn, give) = as_drawn(tally, WORKED, Known::NOTHING, 21);
+    assert_eq!(whole.rows(), 24, "{}", text(&whole));
+    assert_eq!(drawn.rows(), 21, "{}", text(&drawn));
+    assert_eq!(give.names, 3);
+    let count = tally.failures().count();
+    let drawn = text(&drawn);
+    let more = format!("  And {} more FAILED. The end of the full record names them all.\n", count - 3);
+    assert!(drawn.contains(&more), "{drawn}");
+    assert_eq!(drawn.matches("  FAILED: ").count(), 3, "{drawn}");
+    // Nothing more can give way at last: what is left is the result, the six rows, the record's row, the row on
+    // reporting, the rows on leaving and "NEVER".
+    let (_, least, give) = as_drawn(tally, WORKED, Known::NOTHING, 1);
+    assert_eq!(give.names, 0);
+    let least = text(&least);
+    assert!(!least.contains("  FAILED: "), "{least}");
+    let all = format!("  And {count} more FAILED. The end of the full record names them all.\n  The full record is in ");
+    assert!(least.contains(&all), "{least}");
+    let whole = text(&whole);
+    for row in whole.lines().filter(|row| !row.starts_with("  FAILED: ") && !row.starts_with("  And ")) {
+        assert!(least.contains(row), "{row:?}: {least}");
+    }
+}
+
+/// Every last page of the boots that the fit test draws, on every machine that [`Known`] can name: one that fits as it
+/// is stays exactly as it is, and one that does not gives way and fits. Today only step 1 is ever needed (TASKS item
+/// 269).
+#[test]
+fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
+    let hosts = [Host::Nobody, Host::Kvm, Host::Software, Host::Other];
+    let controls = [
+        Controls::All,
+        Controls::Some,
+        Controls::None,
+        Controls::AllButVerwClear,
+        Controls::AllButVerwClearNever,
+        Controls::Wrong,
+    ];
+    let filters = [Filter::NotAsked, Filter::AsUnderKvm, Filter::Otherwise];
+    let mut knowns = Vec::new();
+    for host in hosts {
+        for controls in controls {
+            for filter in filters {
+                knowns.push(Known {
+                    host,
+                    controls,
+                    filter,
+                });
+            }
+        }
+    }
+    let rows = [
+        Proof::RustProgram,
+        Proof::IsolationExample,
+        Proof::MessagesExample,
+        Proof::Nvme,
+        Proof::NetworkCard,
+    ];
+    let rest: Vec<Proof> = Proof::ALL
+        .iter()
+        .copied()
+        .filter(|proof| !rows.contains(proof))
+        .collect();
+    let mut tallies = vec![all_but(Proof::ALL), all_but(&[]), Tally::new(), all_but(&rest)];
+    let mut half = Tally::new();
+    for &proof in &Proof::ALL[..Proof::ALL.len() / 2] {
+        half.record(proof, (proof as usize).is_multiple_of(2));
+    }
+    tallies.push(half);
+    for &proof in Proof::ALL {
+        tallies.push(all_but(&[proof]));
+        tallies.push(all_but(&[proof, Proof::SpeculationControls]));
+        tallies.push(all_but(&[proof, Proof::IoApicRemapped]));
+        tallies.push(all_but(&[proof, Proof::SpeculationControls, Proof::IoApicRemapped]));
+    }
+    let unmeasured_too: Vec<Tally> = tallies
+        .iter()
+        .filter(|tally| tally.ran(Proof::WaitTiming))
+        .map(|&tally| unmeasured(tally))
+        .collect();
+    tallies.extend(unmeasured_too);
+    tallies.push(unmeasured(all_but(&rest)));
+    let nothing = Found {
+        disk: Disk::ReadOnly,
+        network_card: false,
+        picture: Picture::NotTested,
+        others: NO_OTHERS,
+    };
+    let founds: Vec<Found> = not_whole().into_iter().chain([WORKED, nothing]).collect();
+    let step_1 = GiveWay {
+        gap: true,
+        ..GiveWay::NOTHING
+    };
+    // Each machine on a thread of its own: there are about 1.6 million pages, each drawn twice.
+    let counts: Vec<[usize; 2]> = std::thread::scope(|scope| {
+        let each: Vec<_> = knowns
+            .iter()
+            .map(|&known| {
+                let (tallies, founds) = (&tallies, &founds);
+                scope.spawn(move || {
+                    let mut counts = [0; 2];
+                    for &found in founds {
+                        for &tally in tallies {
+                            let (whole, drawn, give) = as_drawn(tally, found, known, LAST_ROWS);
+                            assert!(!drawn.lost() && drawn.rows() <= LAST_ROWS, "{}", text(&drawn));
+                            if !whole.lost() && whole.rows() <= LAST_ROWS {
+                                assert_eq!(give, GiveWay::NOTHING);
+                                assert_eq!(drawn, whole);
+                                counts[0] += 1;
+                            } else {
+                                assert_eq!(give, step_1, "{}", text(&whole));
+                                counts[1] += 1;
+                            }
+                        }
+                    }
+                    counts
+                })
+            })
+            .collect();
+        each.into_iter().map(|one| one.join().unwrap()).collect()
+    });
+    let [fit, gave] = counts
+        .iter()
+        .fold([0, 0], |[a, b], [c, d]| [a + c, b + d]);
+    println!("{fit} pages fit as they are, and {gave} gave way");
+    assert_eq!(fit + gave, 1_639_440);
+    assert_eq!(gave, 7_128);
+}

@@ -79,6 +79,16 @@ impl Page {
     pub const fn lost(&self) -> bool {
         self.lost
     }
+
+    /// Empty again, in place: a page drawn again ([`write_last`]) takes no second page on the kernel's stack.
+    fn clear(&mut self) {
+        for row in &mut self.cells {
+            row.fill(b' ');
+        }
+        self.row = 0;
+        self.column = 0;
+        self.lost = false;
+    }
 }
 
 impl Default for Page {
@@ -412,6 +422,69 @@ fn answer(tally: Tally, proof: Proof, worked: &'static str, failed: &'static str
 /// The most rows the failed checks take.
 const FAILURES: usize = 6;
 
+/// What gives way on a last page that would pass [`LAST_ROWS`], first to last, and only as far as the page needs
+/// (TASKS item 269; owner item 497; the HCI Architect's words in `docs/design/ALPHA_SCREENS.md`). The result, the six
+/// rows of what worked, the marks, the record's row, the row on reporting, the rows on leaving and "NEVER" never give
+/// way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct GiveWay {
+    /// 1. The empty row between the failure list and the record's row.
+    gap: bool,
+    /// 2. The rows under NOT MEASURED, which the start files print anyway.
+    unmeasured_text: bool,
+    /// 3. The text under a failure marked "(expected here)". The mark stays.
+    expected_texts: bool,
+    /// 4. The text under a failure that is not expected.
+    other_texts: bool,
+    /// 5. The most failures named, the others folded into "And N more FAILED".
+    names: usize,
+}
+
+impl GiveWay {
+    /// A page as it is where it fits.
+    const NOTHING: Self = Self {
+        gap: false,
+        unmeasured_text: false,
+        expected_texts: false,
+        other_texts: false,
+        names: usize::MAX,
+    };
+
+    /// One more step of giving way, on the last page of `tally`; `None` once nothing more can.
+    fn next(self, tally: Tally) -> Option<Self> {
+        let mut next = self;
+        if !self.gap {
+            next.gap = true;
+        } else if !self.unmeasured_text {
+            next.unmeasured_text = true;
+        } else if !self.expected_texts {
+            next.expected_texts = true;
+        } else if !self.other_texts {
+            next.other_texts = true;
+        } else {
+            next.names = named(tally, self).checked_sub(1)?;
+        }
+        Some(next)
+    }
+}
+
+/// The rows that a last page's text may take: all but the screen's last, as on the first page.
+const LAST_ROWS: usize = ROWS - 1;
+
+/// How many of `tally`'s failed checks the failure list names, with `give` as far as it goes.
+fn named(tally: Tally, give: GiveWay) -> usize {
+    let count = tally.failures().count();
+    // The row of those not measured, if there are any.
+    let unmeasured_row = usize::from(tally.unmeasured_ones().next().is_some());
+    // The last row of the failed names how many more there are, if they do not fit.
+    let named = if count + unmeasured_row > FAILURES {
+        FAILURES - 1 - unmeasured_row
+    } else {
+        count
+    };
+    named.min(give.names)
+}
+
 /// What "speculation controls" is about (ADR-0017), where its failure is not expected: true of every way it can
 /// fail.
 const SPECULATION: &str = "\
@@ -483,12 +556,13 @@ fn explanation(
 /// The failed checks, in boot order with the speculation controls last, then those that could not be measured
 /// (TASKS item 278) in a row of their own, in [`FAILURES`] rows at most. Two failed checks have a text
 /// ([`explanation`]), and so does a check not measured ([`UNMEASURED_TEXT`]); each is left out when more than two
-/// checks failed or could not be measured.
+/// checks failed or could not be measured, and where `give` says it gives way.
 fn failures(
     page: &mut Page,
     tally: Tally,
     expected_by: Option<Host>,
     controls: Controls,
+    give: GiveWay,
 ) -> fmt::Result {
     let others = || {
         tally
@@ -500,14 +574,13 @@ fn failures(
         .filter(|&p| p == Proof::SpeculationControls);
     let count = tally.failures().count();
     let unmeasured = tally.unmeasured_ones().count();
-    // The row of those not measured, if there are any.
-    let unmeasured_row = usize::from(unmeasured != 0);
     let texts = count + unmeasured <= 2;
-    // The last row of the failed names how many more there are, if they do not fit.
-    let named = if count + unmeasured_row > FAILURES {
-        FAILURES - 1 - unmeasured_row
+    let named = named(tally, give);
+    // Every failure is expected here, or none is.
+    let gives_way = if expected_by.is_some() {
+        give.expected_texts
     } else {
-        count
+        give.other_texts
     };
     for proof in others().chain(speculation).take(named) {
         write!(page, "  FAILED: {}", proof.name())?;
@@ -518,7 +591,10 @@ fn failures(
             page.write_str(" (expected here)")?;
         }
         page.write_str("\n")?;
-        if texts && let Some(text) = explanation(proof, expected_by, controls) {
+        if texts
+            && !gives_way
+            && let Some(text) = explanation(proof, expected_by, controls)
+        {
             write_rows(page, "    ", "    ", text)?;
         }
     }
@@ -538,7 +614,7 @@ fn failures(
             page.write_str(proof.name())?;
         }
         page.write_str("\n")?;
-        if texts {
+        if texts && !give.unmeasured_text {
             write_rows(page, "    ", "    ", UNMEASURED_TEXT)?;
         }
     }
@@ -694,10 +770,45 @@ fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt
 /// The last page: what the checks came to, what worked, what failed and whether that is expected on the machine
 /// that is `known`, and how to leave.
 ///
+/// Where it would pass [`LAST_ROWS`], it is drawn again with more given way ([`GiveWay`]), until it fits.
+///
 /// # Errors
 ///
 /// None, as for [`write_first`].
 pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> fmt::Result {
+    write_last_within(page, tally, found, known, LAST_ROWS).map(|_| ())
+}
+
+/// [`write_last`] in `rows` rows at most, as far as giving way can make it fit; with what gave way.
+fn write_last_within(
+    page: &mut Page,
+    tally: Tally,
+    found: Found,
+    known: Known,
+    rows: usize,
+) -> Result<GiveWay, fmt::Error> {
+    let mut give = GiveWay::NOTHING;
+    loop {
+        page.clear();
+        write_last_as(page, tally, found, known, give)?;
+        if page.rows() <= rows && !page.lost() {
+            return Ok(give);
+        }
+        match give.next(tally) {
+            Some(next) => give = next,
+            None => return Ok(give),
+        }
+    }
+}
+
+/// The last page with `give` as far as it goes.
+fn write_last_as(
+    page: &mut Page,
+    tally: Tally,
+    found: Found,
+    known: Known,
+    give: GiveWay,
+) -> fmt::Result {
     let expected_by = expected_by(tally, found, known);
     title(page)?;
     page.write_str("  RESULT: ")?;
@@ -754,13 +865,17 @@ pub fn write_last(page: &mut Page, tally: Tally, found: Found, known: Known) -> 
     ] {
         write_rows(page, name, "             ", text)?;
     }
-    if tally.failures().next().is_some() || tally.unmeasured_ones().next().is_some() {
+    let list = tally.failures().next().is_some() || tally.unmeasured_ones().next().is_some();
+    if list {
         page.write_str("\n")?;
-        failures(page, tally, expected_by, known.controls)?;
+        failures(page, tally, expected_by, known.controls, give)?;
     }
-    write!(
+    if !(list && give.gap) {
+        page.write_str("\n")?;
+    }
+    writeln!(
         page,
-        "\n  The full record is in {LOG_FILE}, in the folder you unpacked.\n"
+        "  The full record is in {LOG_FILE}, in the folder you unpacked."
     )?;
     if expected_by.is_some() {
         page.write_str("  It calls this result \"degraded\", because not every check passed.\n")?;
