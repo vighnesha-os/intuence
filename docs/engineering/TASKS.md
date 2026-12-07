@@ -14443,3 +14443,80 @@ Numbered by the coordinating session on 2026-12-06, from lane A's note in TASKS 
 | Architecture contract | The coordinating session's contract of 2026-12-06: xtask makes the folder before it writes the signed image |
 | Required tests | A run in a fresh target folder inside `exclusive`, with a control at `main`; the 29 quick gates |
 | Acceptance | The control fails at the signed image and the fixed run passes; the gates pass |
+
+### 288. The network card's proof goes on only on QEMU's own network (ADR-0013 R3 and Amendment 5; owner item 496; decision item 511; CLAUDE.md §31, §54, §72)
+
+Built by lane A on `claude/lane-a-t288` on 2026-12-07, cut from `main` at `2643bb5a`. Its commits: `124c9f07`, the tally's "not checked" set, first and alone, because lane B's TASKS item 282 builds on it; `1b85848a`, the code; `4e5740ee`, `boot-other-network`'s verdict check and the stop's comment for both DMA paths; `183e3d9d`, question 5; then these records. It is the Chief Security Architect's finding SF-1. The contract is `t288-contract.md` in the coordination notes (R1 to R6), with the order and the exception for `announce` ruled by the coordinating session, and ADR-0013 Amendment 5 accepted as owner item 496 (N1 to N3, C288-3). It comes before TASKS item 103. One independent AI review is commissioned by the coordinating session at the hand-over. **No person has reviewed it.**
+
+**Why.** The proof took a DHCP lease, resolved the gateway by ARP, pinged it and fetched a file by TFTP, whatever network the card was on. A machine started on another network (a bridge, a tester's own LAN) would have sent all of that to it, and answered nothing the proof needed to check.
+
+**What it does.**
+- **R1.** The exchange goes on only if the first OFFER the client takes is QEMU's plan: address 10.0.2.15, mask 255.255.255.0, server identifier (option 54) 10.0.2.2, and router (option 3) 10.0.2.2 or none; any other router is refused. The ACK must give the OFFER's address, mask and server, with the router 10.0.2.2 or none; an ACK with any other router ends the exchange under R2 (`qemunet::ack_matches`). The router is `Lease::router` as `dhcp::parse` leaves it (`dhcp.rs:212`): an option shorter than 4 bytes reads as none (it is skipped, so an earlier router option would stay); a list gives its first address; a repeated option replaces the earlier one. No parser change; R4 makes these cases harmless, as the proof sends to its constant 10.0.2.2 alone and never to the router read. This is question 5, ruled (a) by the coordinating session and approved with the ACK's condition by the Chief Security Architect (its ruling's §7, records at `49917806`; decision item 511): QEMU's `restrict=on` network, which `package-test`'s tester starts, sends its OFFER with no router, as QEMU's own packet dump showed. Every later unicast goes to 10.0.2.2 alone. R1 is not a security boundary: a network that answers as QEMU's would pass it, so it says only that the proof is on the network it was written for.
+- **The order as built.** The DISCOVER (dropped on purpose, as before) and its retransmissions; each OFFER checked against the plan (`is_plan`) before anything else is sent; the REQUEST, then the ACK, checked against the OFFER (`ack_matches`); the ARP request for 10.0.2.2 from the leased address; `announce`'s batch; the ping, then TFTP. Before the OFFER's check the card sends only DISCOVERs, and parses only Ethernet, IPv4, UDP and DHCP.
+- **The wake.** The boot flow no longer sends anything to wake the receive thread. Each DHCP message and the ARP request is queued without a kick, and the receive wait kicks the transmit queue inside its condition, with interrupts off and under the wait queue's lock, before the thread registers, as `tx_kick_then_pending` already does. The MSI-X entry targets the thread's processor, so the OFFER's interrupt finds the thread registered. One new lock order: `NET_WAIT`'s waiters, then `TX`; nothing takes them the other way.
+- **R2.** When a reply is not the plan, or no OFFER comes in 4 attempts, nothing more is sent; the card is reset (status 0, read back as `reset_completed` does); both MSI-X entries are masked and read back; the transmit ring and the setup leave their statics. The rings' DMA pages are kept, as all of this driver's are. Bus mastering stays on (question 3): the bus-mastering proof after the drivers holds it on for every attached function. What holds after the stop depends on the card's DMA path, and `stop_card`'s comment names both: translated, the card stays confined by its IOMMU domain, which reaches only the pages mapped for it, and the reset card does no DMA; `DeviceDma::Direct`, only on a platform with no IOMMU at all, nothing confines the card, and what holds is the reset and pages that are never freed (`DeviceDma::page` keeps each page for ever, `dma.rs:61-64`). That rests on QEMU being trusted (AC1); the system model names the missing domain (SF-9, T6). One line says what happened, and names nothing the peer sent (N2):
+  - `origin-kernel: virtio-net: a DHCP reply is not QEMU's own network's, so this network was not checked; N frames sent, N DISCOVERs and 0 REQUESTs, only DHCP true; the card stopped: status 0 read back true, both MSI-X entries masked true: virtio-net not checked`
+  - With no OFFER, the same line from `no DHCP offer came in time`, ending `virtio-net failed`: that case stays a failure.
+  - A stop whose reset or masks do not read back, or a count that is not only DHCP, ends `virtio-net failed`.
+- **R2 applies to those two cases alone.** Every other failure is as before: no random value, a refused NAK, no ACK after a matched OFFER, ARP, ping or TFTP.
+- **R3.** `RxRing::recv` copies the 14-byte Ethernet header first. A frame addressed neither to the card's MAC nor to broadcast is handed back empty, which every step skips, without its body being copied. The proof answers no echo request and no ARP request, and sends nothing to a port it did not open. **No ARP reply was needed or sent:** QEMU's network learns the card's MAC from its frames.
+- **The exception for `announce`** (ruled): its gratuitous broadcasts stay, transmits only, after the ACK matched, carrying only the leased 10.0.2.15 from the card's own MAC, at most one frame more than the ring. No reply to them is parsed.
+- **The verdict's fourth answer** (ADR-0013 Amendment 5). `Network::NotChecked` is recorded as `Tally::record_unchecked`: never passed, never failed, named apart, and the boot is degraded; on QEMU's software processor, which fails speculation controls on every boot: `degraded: 83 of 85 proofs passed; not checked: network card; failed: speculation controls`. A proof failed or not measured as well is listed only there.
+- **N1.** The words `not checked` are a failure in `cargo xtask`'s list, beside `not measured`, so every default-scenario boot (`boot-test`, `boot-matrix`, `package-test`'s starts and the rest) fails on them; `check_kernel_log` reads the log for them too. `package-test` keeps them among its failures.
+- **R5 (a).** `cargo xtask boot-other-network` is the boot-test machine with QEMU's user network at 192.0.2.0/24 (`-netdev user,…,net=192.0.2.0/24`), and `boot-matrix` runs it too (question 4). Its markers take R2's line in place of every line of the card's after the bring-up, with 0 REQUESTs and both reads true. Its check requires the verdict's "not checked" list to be the network card alone, and the card to be neither failed nor not measured; the rest of the verdict is the failure list's to judge, as on every machine. (It first wanted the verdict "84 of 85" exactly, which QEMU's software processor never gives; fixed in `4e5740ee`, with a host test.) It is the only boot that expects "not checked".
+- **N3.** The page's words for "not checked" are lane B's (TASKS item 282). This branch leaves `alpha_page.rs` alone (question 1): until 282's code lands, the page would count "not checked" as passed, so the two land in one batch.
+
+**How it is built.**
+- `framekernel/src/qemunet.rs`, new and host-compiled, forbids `unsafe`: QEMU's plan, `is_plan` and `ack_matches`; `addressed_to`, which reads only a header's destination; what the ping and TFTP steps take from a frame; `Stop` and its line.
+- `virtionet.rs`: the exchange's outcome (`Exchange`), the order, the kick from inside the wait, the header read first, R2's stop (`stop_card`, `mask_msix`), and `Network::NotChecked`. `arp_sent` leaves the line's `consistent`.
+- `bootproof.rs`: `NOT_CHECKED`, `record_unchecked`, `unchecked`, `unchecked_ones`, and the verdict's list.
+- `xtask`: `settings.rs` and `emulator.rs` (the machine, set by the command alone, with no variable), `main.rs` (the command, its markers and check, the failure list and its message, `check_kernel_log`), `alpha.rs` (the verdict's list read apart).
+
+**The gates,** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), each step inside `cargo xtask exclusive` and under a time limit that stops its process group, the tree clean:
+- **At `183e3d9d`** (question 5's code), in one turn of the lock from 06:32 to 07:50 UTC:
+  - the 31 quick gates: all passed;
+  - `cargo xtask build`; the kernel's host tests, 742 passed and 1 ignored, and its doc tests, 3; xtask's host tests, 894 passed and 2 ignored;
+  - `boot-test` (R5 (b)): passed, 19 of 19 scenarios; the kernel boot's verdict "degraded: 84 of 85 proofs passed; failed: speculation controls", the failure of every boot under QEMU's software processor;
+  - `cargo xtask check`: passed, 3791 tests passed and 34 ignored;
+  - `boot-other-network` (R5 (a)): passed in 52 s. R2's line ended "virtio-net not checked", with 2 frames sent, 2 DISCOVERs and 0 REQUESTs, only DHCP, the status read back 0 and both MSI-X entries masked; the verdict was "degraded: 83 of 85 proofs passed; not checked: network card; failed: speculation controls";
+  - `boot-matrix` (question 4): passed in 3019 s, 53 verdicts. 47 were "84 of 85 proofs passed; failed: speculation controls"; one was the machine on another network's, as above; the other five were the scenarios' own expected failures (no device drivers, fewer processors, no storage, no random-number instructions). **The I/O APIC failure seen once at `6744afb4`** (Intel's IOMMU with 3 processors: IRTE 6 not present, 1 interrupt in 100 ms, a fault from source ID 0xffff with reason 0x22) did not come back. It was not diagnosed, by the coordinating session's ruling;
+  - `package-test`: passed in 61 s. The tester's start line runs QEMU's network with `restrict=on`, whose OFFER has no router, and the network proof passed there: the lease 10.0.2.15, ARP for 10.0.2.2, 4 of 4 echo replies, and TFTP's file identical to the embedded one. No network port of this computer was open at any of 30 looks.
+- **At `6744afb4`** (the code's first form, whose tree is `1b85848a`'s), from 05:01 to 05:33 UTC: the 31 quick gates, all passed; the kernel's host tests, 740 passed and 1 ignored, and its doc tests, 3; xtask's, 893 passed and 2 ignored; `boot-test`, passed, 19 of 19; `check`, 3788 passed and 34 ignored. Three boots failed, and each led to a change:
+  - `boot-other-network` failed on its own check, which wanted "84 of 85" exactly (fixed in `4e5740ee`);
+  - `boot-matrix` stopped at its third boot on the I/O APIC failure above (rerun at `183e3d9d`);
+  - `package-test` failed on "not checked" under `restrict=on` (question 5, built in `183e3d9d`).
+- **At `124c9f07` alone** (the tally's set, for lane B), from 05:37 to 05:39 UTC: `cargo xtask build`; the kernel's host tests, 733 passed and 1 ignored, and its doc tests, 3; Clippy on the kernel's library and tests and on its target, no warnings.
+
+**The controls,** at `183e3d9d`, 07:46 to 07:50 UTC, each in a fresh export. Each plant compiled and passed Clippy on the kernel's target and on xtask, after the export without a plant passed the same Clippy; `boot-other-network` had passed without a plant at the same commit at 06:55. They are written here and not in ADR-0013's table, which this branch does not edit (the coordinating session's word); the records PR may copy them there.
+
+| # | Planted | Must fail at | Result |
+|---|---|---|---|
+| C288-1 | R1's check removed: `qemunet::is_plan` takes any address but 0.0.0.0 (`qemunet.rs`) | `boot-other-network` | **Failed:** the card took 192.0.2.15, sent the REQUEST and then the ARP request for 10.0.2.2, and timed out after 2000 ms waiting for its reply: "consistent false: virtio-net failed" |
+| C288-2 | R2's reset skipped: `stop_card` writes no 0 to the device status (`virtionet.rs`) | `boot-other-network`, whose markers want "status 0 read back true" | **Failed:** "…; the card stopped: status 0 read back false, both MSI-X entries masked true: virtio-net failed" |
+| C288-3 | The OFFER's check reads 10.0.2.16 as the offered address, in the default boot (`virtionet.rs`) | `boot-test`'s kernel boot: "not checked" is a failure (N1) | **Failed:** "a proof could not check what it is for. The kernel says so of a network that is not QEMU's own, and our boots must check theirs (TASKS item 288)", with R2's line ending "virtio-net not checked" |
+
+The three failed the same way at `6744afb4` (05:29 to 05:32 UTC), but `boot-other-network` without a plant had failed there too, on its check, so C288-1 and C288-2 were run again here.
+
+**What they do not show.** R3's drop of a frame addressed to another card, and the proof's silence towards an echo or ARP request, are host tests only: QEMU's network sends the card neither. The ACK's own check (`ack_matches`) has host tests and no boot control: QEMU's ACK always matches its OFFER, and since `is_plan` fixes the address, mask and server for both, its equalities add nothing a test can tell apart today; they hold the ACK to the OFFER if the plan ever widens. Nothing ran under KVM or on a physical machine.
+
+**Performance cost (ADR-0018 V3):** CL72, once a boot and in the proof alone.
+
+**Review.** One independent AI review is commissioned by the coordinating session at the hand-over. **No person has reviewed it.**
+
+**Limits.**
+- **R1 is not a security boundary.** A network that copies QEMU's plan passes it, and the proof then goes on as before.
+- **The check is QEMU's user network alone.** Any other machine, a physical one included, ends "not checked" or, with no DHCP server, "failed". Nothing was run on one.
+- **Nothing has run under KVM or on CI yet:** that is the batch head's CI.
+- **The page counts "not checked" as passed until TASKS item 282's code lands** (question 1).
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 288 |
+| Objective | The network card's proof sends nothing past the DHCP exchange on a network that is not QEMU's own, stops the card, and is never passed there |
+| Source ownership | `framekernel/src/{virtionet,qemunet,bootproof,kernel,lib}.rs`; `developer-tools/xtask/src/{main,alpha,settings,emulator,package_test}.rs`, `settings/tests.rs` |
+| Architecture contract | ADR-0013 R3 and Amendments 4 and 5 (owner item 496; decision item 511 for the router); ADR-0007's driver contract; ADR-0018 V3; `t288-contract.md` with questions 1 to 5 |
+| Relevant specifications | RFC 2131 and RFC 2132 through `dhcp.rs`; virtio 1.1 §2.1.2 through `reset_completed`. No QEMU source read; what `restrict=on` sends was read from QEMU's own packet dump, on a scratch copy |
+| Security invariants | No new `unsafe`. Before the check, DISCOVERs alone are sent. Nothing is sent in reply to the peer. A network not checked is never passed, and our boots fail on it |
+| Performance constraints | CL72: once a boot, in the proof alone |
+| Required tests | The host tests, R5 (a) and (b), C288-1 to C288-3, the gates |
+| Acceptance | Each rule has a control that fails without it; R5 (a) and (b) pass; the gates pass |

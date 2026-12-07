@@ -8062,6 +8062,6 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **`unsafe`:** none new. `qemunet.rs` forbids it.
 - **Dependencies:** none added.
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`). **Firmware and data:** none.
-- **Test evidence:** host tests of the check, of R3 and of the line; xtask's of the markers, the lists and the verdict; R5 (a) and (b); controls C288-1 to C288-3 (ADR-0013). Gates and boots: TASKS item 288's entry.
+- **Test evidence:** host tests of the check, of R3 and of the line; xtask's of the markers, the lists and the verdict; R5 (a) and (b); controls C288-1 to C288-3. Gates, boots and the controls' table: TASKS item 288's entry.
 - **Review:** in TASKS item 288's entry. **No person has reviewed it.**
 - **Known limits:** in TASKS item 288's entry. R1 is not a security boundary: a network that copies QEMU's plan passes it.
