@@ -1265,8 +1265,8 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
     }
     // The held tables (TASKS item 276), written here once a boot and never again, before any processor
     // that loads them is started. Each start-up's `hand_over` comes after this and before its first IPI,
-    // and its fence orders these stores before that IPI as it orders the data page's. Whether that
-    // fence is enough before a WRMSR to the x2APIC's ICR is TASKS item 281's question, for every IPI.
+    // and every IPI is sent by `X2Apic::send_ipi`, which runs MFENCE then LFENCE before its WRMSR to
+    // the ICR (TASKS item 281): these stores, like the data page's, are globally visible before it.
     let held = write_held();
     for &code in pages {
         for page in [code, code + PAGE] {

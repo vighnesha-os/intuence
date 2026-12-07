@@ -100,8 +100,9 @@ impl TlbHardware for Hardware {
         // online processor ([`fence_everywhere`]), so once each has answered, none of the holder's
         // pixels can land over the console's, from a processor in its space or from one that has
         // left it. The kernel relies on this SFENCE, not on the drains a processor that left the
-        // space went through on its way out (an interrupt, a locked instruction, the switch's
-        // MFENCE), though each of those empties the buffers too (SDM §14.3.1; APM §7.5.2).
+        // space went through on its way out (an interrupt, or a locked instruction such as the
+        // one the switch's fence compiles to in the kernel, TASKS item 281), though each of those
+        // empties the buffers too (SDM §14.3.1; APM §7.5.2).
         cpu::store_fence();
     }
 
