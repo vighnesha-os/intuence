@@ -4,10 +4,11 @@
 //! feature handshake to `DRIVER_OK`, programs MSI-X so the receive queue's used-buffer
 //! interrupts reach a chosen processor (`cpu::NET_VECTOR`), sets up the receive and transmit
 //! virtqueues with DMA rings (`virtqueue`), and reads the device MAC. A receive thread on that
-//! processor then drives a live datapath over the link — it posts receive buffers, resolves
-//! QEMU's gateway by ARP, and obtains a DHCP lease (transmit and receive of real
-//! Ethernet/IPv4/UDP frames) — and receive is interrupt-driven: for every frame the thread
-//! sleeps on a wait queue that only the NIC's interrupt handler wakes.
+//! processor then drives a live datapath over the link — it posts receive buffers, obtains a
+//! DHCP lease, and goes on only if the lease is QEMU's own network's plan (`qemunet`, TASKS item
+//! 288): then it resolves QEMU's gateway by ARP, pings it and fetches a file from it by TFTP
+//! (transmit and receive of real Ethernet/IPv4/UDP frames). Receive is interrupt-driven: for
+//! every frame the thread sleeps on a wait queue that only the NIC's interrupt handler wakes.
 //!
 //! The ring memory is zeroed DMA pages (`dma::DeviceDma`). When the device offers
 //! `VIRTIO_F_ACCESS_PLATFORM` its DMA goes through the IOMMU: the driver accepts the feature,
@@ -33,6 +34,7 @@ use origin_frame::sync::SpinLock;
 
 use crate::console::Console;
 use crate::dma::DeviceDma;
+use crate::qemunet::{self, Stop, Stopped};
 use crate::txproof::{self, Transmit};
 use crate::wait::WaitQueue;
 
@@ -234,6 +236,8 @@ struct TxRing {
     last_used: u16,
     /// The device broke the ring's rules: nothing more is sent or reclaimed.
     fault: bool,
+    /// Frames are queued that the device was not told of yet.
+    unkicked: bool,
     sent: u64,
     reclaimed: u64,
 }
@@ -271,8 +275,8 @@ fn on_tx_interrupt(_: origin_frame::trap::Here<'_>) -> origin_frame::irq::Action
     origin_frame::irq::Action::Reschedule
 }
 
-/// Set by the receive thread once its buffers are posted, just before it sleeps for the
-/// gateway's ARP reply; the boot flow sends the request only after this.
+/// Set by the receive thread once its buffers are posted, just before it sends the first
+/// DISCOVER.
 static RX_ARMED: AtomicU64 = AtomicU64::new(0);
 /// The receive thread's results. `RX_DONE` is stored last (Release), after the others.
 static RX_DONE: AtomicU64 = AtomicU64::new(0);
@@ -475,6 +479,7 @@ impl TxRing {
             in_flight: [false; N_TX],
             last_used: 0,
             fault: false,
+            unkicked: false,
             sent: 0,
             reclaimed: 0,
         })
@@ -515,8 +520,16 @@ impl TxRing {
     }
 
     /// Tells the device that frames are available (the TX queue's notify register).
-    fn kick(&self) {
+    fn kick(&mut self) {
+        self.unkicked = false;
         notify(self.notify_base, self.q.notify_off, self.mul, Q_TX);
+    }
+
+    /// Kicks the device if frames are queued that it was not told of.
+    fn kick_queued(&mut self) {
+        if self.unkicked {
+            self.kick();
+        }
     }
 
     /// Copies `frame` behind a virtio-net header into a free descriptor's buffer and makes
@@ -552,6 +565,8 @@ impl TxRing {
         self.sent += 1;
         if kick {
             self.kick();
+        } else {
+            self.unkicked = true;
         }
         true
     }
@@ -564,7 +579,7 @@ impl TxRing {
 /// sender's processor: so the completion's interrupt can arrive only after the sender is
 /// registered, and cannot be missed.
 fn tx_kick_then_pending() -> bool {
-    TX.lock().as_ref().is_some_and(|ring| {
+    TX.lock().as_mut().is_some_and(|ring| {
         if ring.completion_pending() {
             return true;
         }
@@ -698,18 +713,28 @@ struct RxRing {
     frame: [u8; RX_BUF],
     /// The device broke the ring's rules: nothing more is read from it.
     fault: bool,
+    /// The card's own MAC: a frame addressed neither to it nor to broadcast is dropped once its Ethernet header is
+    /// read (TASKS item 288, R3).
+    mac: Mac,
     received: u64,
     recycled: u64,
 }
 
 impl RxRing {
-    /// The ring over `q` whose buffers `post_rx` posted at `pages`.
-    fn new(q: Queue, pages: [DeviceMem; N_RX], notify_base: MmioRegion, mul: u32) -> Self {
+    /// The ring over `q` whose buffers `post_rx` posted at `pages`, for the card whose MAC is `mac`.
+    fn new(
+        q: Queue,
+        pages: [DeviceMem; N_RX],
+        notify_base: MmioRegion,
+        mul: u32,
+        mac: Mac,
+    ) -> Self {
         Self {
             q,
             pages,
             notify_base,
             mul,
+            mac,
             last_used: 0,
             posted: [true; N_RX],
             held: None,
@@ -725,14 +750,22 @@ impl RxRing {
     /// virtio-net header stripped), or `None` by `deadline` (monotonic nanoseconds), whether
     /// nothing came or the device keeps reporting frames, and from then on if the device
     /// breaks the ring's rules. The slice is valid until the next `recv` (the borrow of
-    /// `self` enforces it). An empty slice means a malformed completion the caller should
-    /// skip.
+    /// `self` enforces it). An empty slice means a frame the caller should skip: a malformed
+    /// completion, or a frame addressed neither to the card nor to broadcast, of which only the
+    /// Ethernet header was read (TASKS item 288, R3).
     ///
     /// The running kernel thread blocks on [`NET_WAIT`]; the NIC's used-buffer interrupt
     /// (`on_interrupt`) wakes it as a frame arrives, and the deadline is only a backstop for
     /// a frame that never comes (a timer wake-up, within one 10 ms tick of it). The condition
     /// reads the used ring itself, so a frame that arrived before the thread registered is
     /// seen at once and no wake-up is lost.
+    ///
+    /// A frame queued without a kick goes out from inside the condition: it runs with
+    /// interrupts disabled and under the wait queue's lock, before the thread registers, and
+    /// the receive interrupt is routed to this thread's processor. So the interrupt of the reply
+    /// to that frame comes only once the thread is registered, and wakes it: the first DHCP
+    /// OFFER's does on every boot, as the boot flow's ARP request's did before TASKS item 288.
+    /// The condition takes [`TX`]'s lock inside [`NET_WAIT`]'s; nothing takes them the other way.
     fn recv(&mut self, deadline: u64) -> Option<&[u8]> {
         if self.fault {
             return None;
@@ -752,8 +785,15 @@ impl RxRing {
             return None;
         }
         let (used, last) = (self.q.used, self.last_used);
+        let arrived_or_kick = || {
+            let arrived = virtqueue::used_idx(&used) != last;
+            if !arrived && let Some(ring) = TX.lock().as_mut() {
+                ring.kick_queued();
+            }
+            arrived
+        };
         let blocked = NET_WAIT
-            .wait_until_deadline(|| virtqueue::used_idx(&used) != last, deadline)
+            .wait_until_deadline(arrived_or_kick, deadline)
             .ok()?;
         RX_BLOCKED.fetch_add(blocked, Ordering::Relaxed);
         // The index moved, so a conforming device is now between 1 and a ring's worth ahead.
@@ -779,7 +819,15 @@ impl RxRing {
         }
         *posted = false;
         self.held = Some(id as u16);
-        if !(virtio::NET_HDR_LEN..=RX_BUF).contains(&len) {
+        // A frame too short for an Ethernet header is skipped like any malformed one.
+        if !(virtio::NET_HDR_LEN + net::ETH_HEADER..=RX_BUF).contains(&len) {
+            return Some(&[]);
+        }
+        // R3: the destination first, and nothing more of a frame that is not the card's.
+        let mut header = [0u8; net::ETH_HEADER];
+        if !(buffer.copy_out(virtio::NET_HDR_LEN, &mut header)
+            && qemunet::addressed_to(&header, self.mac))
+        {
             return Some(&[]);
         }
         let frame = self.frame.get_mut(..len - virtio::NET_HDR_LEN)?;
@@ -803,8 +851,9 @@ fn build_frame(
     Some(end)
 }
 
-/// Transmits a DHCP message (broadcast) by wrapping it in UDP (68 → 67), IPv4 and Ethernet.
-fn transmit_dhcp(our_mac: Mac, dhcp: &[u8], damage: bool) -> bool {
+/// Queues a DHCP message (broadcast), wrapped in UDP (68 → 67), IPv4 and Ethernet, without a kick:
+/// the wait for its reply sends it ([`RxRing::recv`]). Counts it in `sent` once it is queued.
+fn transmit_dhcp(our_mac: Mac, dhcp: &[u8], damage: bool, sent: &AtomicU64) -> bool {
     let any = Ipv4([0, 0, 0, 0]);
     let bcast = Ipv4([255, 255, 255, 255]);
     let mut udp = [0u8; 640];
@@ -838,14 +887,16 @@ fn transmit_dhcp(our_mac: Mac, dhcp: &[u8], damage: bool) -> bool {
     ) else {
         return false;
     };
-    transmit(&frame[..fl])
+    let queued = transmit_with(&frame[..fl], false);
+    if queued {
+        sent.fetch_add(1, Ordering::Relaxed);
+    }
+    queued
 }
 
-/// QEMU's user-networking gateway, the address the datapath resolves by ARP.
-const GATEWAY: Ipv4 = Ipv4([10, 0, 2, 2]);
-/// The address the boot's ARP request for [`GATEWAY`] names as its sender: QEMU's user
-/// networking gives its first guest this address, and the lease comes only later.
-const ARP_REQUEST_SENDER: Ipv4 = Ipv4([10, 0, 2, 15]);
+/// QEMU's user-networking gateway, the address the datapath resolves by ARP once the lease is
+/// QEMU's plan, and the only one it sends to by unicast (TASKS item 288, R1).
+const GATEWAY: Ipv4 = qemunet::GATEWAY;
 
 /// The ARP request (operation 1) from `sender_ip` for `target_ip`.
 fn arp_request(our_mac: Mac, sender_ip: Ipv4, target_ip: Ipv4) -> Arp {
@@ -956,18 +1007,7 @@ fn await_echo_reply(rx: &mut RxRing, from: Ipv4, to: Ipv4, sequence: u16) -> boo
             timed_out(waiting::ECHO, u64::from(sequence));
             return false;
         };
-        if let Some(frame) = EthFrame::parse(eth)
-            && frame.ethertype == ethertype::IPV4
-            && let Some(packet) = net::Ipv4Packet::parse(frame.payload)
-            && packet.protocol == net::protocol::ICMP
-            && packet.src == from
-            && packet.dst == to
-            && let Some(echo) = net::IcmpEcho::parse(packet.payload)
-            && echo.kind == net::icmp_type::ECHO_REPLY
-            && echo.identifier == PING_ID
-            && echo.sequence == sequence
-            && echo.data == data
-        {
+        if qemunet::echo_reply_in(eth, (from, to), (PING_ID, sequence), &data) {
             return true;
         }
     }
@@ -1061,6 +1101,11 @@ const DHCP_ATTEMPTS: u32 = 4;
 const DHCP_INJECT_LOST_DISCOVER: bool = true;
 /// DHCP messages retransmitted after a timeout.
 static DHCP_RETRANSMITS: AtomicU64 = AtomicU64::new(0);
+/// The DISCOVERs and REQUESTs the card was given, retransmissions included (TASKS item 288, R2).
+static DHCP_DISCOVERS: AtomicU64 = AtomicU64::new(0);
+static DHCP_REQUESTS: AtomicU64 = AtomicU64::new(0);
+/// How the DHCP exchange ended ([`Exchange::code`]), stored by the receive thread before `RX_DONE`.
+static RX_EXCHANGE: AtomicU64 = AtomicU64::new(0);
 
 /// The deadline for a reply awaited from now.
 fn reply_deadline() -> u64 {
@@ -1161,14 +1206,7 @@ fn await_udp(
 ) -> Option<(u16, usize)> {
     loop {
         let eth = rx.recv(deadline)?;
-        if let Some(frame) = EthFrame::parse(eth)
-            && frame.ethertype == ethertype::IPV4
-            && let Some(packet) = net::Ipv4Packet::parse(frame.payload)
-            && packet.protocol == net::protocol::UDP
-            && packet.src == from
-            && packet.dst == to
-            && let Some(udp) = net::Udp::parse(packet.payload, from, to)
-            && udp.dst_port == port
+        if let Some(udp) = qemunet::udp_in(eth, (from, to, port))
             && let Some(dst) = out.get_mut(..udp.payload.len())
         {
             dst.copy_from_slice(udp.payload);
@@ -1282,12 +1320,51 @@ fn fetch_tftp(rx: &mut RxRing, our_mac: Mac, server_mac: Mac, ours: Ipv4) {
     }
 }
 
+/// How the DHCP exchange ended (TASKS item 288).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Exchange {
+    /// Bound to QEMU's plan: the leased address, which is [`qemunet::GUEST`].
+    Bound(Ipv4),
+    /// It stopped before the proof went on (R2): nothing more is sent, and the boot flow stops
+    /// the card.
+    Stopped(Stopped),
+    /// Any other end, recorded in [`TIMED_OUT`]: no random value for a transaction ID, a server
+    /// that refused every restart, or no ACK in time after an OFFER that was QEMU's plan.
+    Failed,
+}
+
+impl Exchange {
+    /// The code [`RX_EXCHANGE`] holds: 0 until the exchange has ended.
+    fn code(self) -> u64 {
+        match self {
+            Self::Bound(_) => 1,
+            Self::Failed => 2,
+            Self::Stopped(Stopped::NotQemus) => 3,
+            Self::Stopped(Stopped::NoOffer) => 4,
+        }
+    }
+
+    /// Why the exchange that `code` records stopped before the proof went on, if it did.
+    fn stopped(code: u64) -> Option<Stopped> {
+        match code {
+            3 => Some(Stopped::NotQemus),
+            4 => Some(Stopped::NoOffer),
+            _ => None,
+        }
+    }
+}
+
 /// Obtains a DHCP lease over the NIC: DISCOVER → OFFER → REQUEST → ACK with QEMU's built-in
-/// server, returning the leased address. The transaction ID is random. A NAK starts over as a
-/// new transaction, a bounded number of times; every wait is bounded by its attempt deadline,
-/// and an attempt is renewed only by a retransmission or a step forward, whatever else
-/// arrives.
-fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Option<Ipv4> {
+/// server. The transaction ID is random. A NAK starts over as a new transaction, a bounded
+/// number of times; every wait is bounded by its attempt deadline, and an attempt is renewed
+/// only by a retransmission or a step forward, whatever else arrives.
+///
+/// Until an OFFER has been taken, the card sends only the DISCOVER and its retransmissions, and
+/// only DHCP is parsed (`dhcp::message_in_frame`). Every OFFER and ACK the client takes as its
+/// own must be QEMU's plan before anything else is sent (TASKS item 288, R1); one that is not
+/// stops the exchange, as does an OFFER that never comes (R2). R1 is not a security boundary: a
+/// peer that answers as QEMU's network would passes it (R4).
+fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Exchange {
     use crate::dhcp::{self, Action};
 
     /// A new transaction ID, or `None` (recorded) with no generator to ask for one.
@@ -1300,10 +1377,14 @@ fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Option<Ipv4> {
     }
 
     let mut client = dhcp::Client::new(our_mac.0);
-    // The message sent last (the DISCOVER, then the REQUEST): retransmitted when no reply
-    // comes within an attempt.
-    let mut last = client.start(new_xid()?);
-    transmit_dhcp(our_mac, &last, DHCP_INJECT_LOST_DISCOVER);
+    let Some(xid) = new_xid() else {
+        return Exchange::Failed;
+    };
+    // The message sent last (the DISCOVER, then the REQUEST), and the count it goes into:
+    // retransmitted when no reply comes within an attempt. `offered` while it is the REQUEST.
+    let mut last = client.start(xid);
+    let (mut counted, mut offered) = (&DHCP_DISCOVERS, false);
+    transmit_dhcp(our_mac, &last, DHCP_INJECT_LOST_DISCOVER, counted);
     let attempt = || crate::time::monotonic_nanos().saturating_add(DHCP_ATTEMPT_NS);
     let (mut deadline, mut misses) = (attempt(), 0);
     loop {
@@ -1311,10 +1392,15 @@ fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Option<Ipv4> {
             misses += 1;
             if misses >= DHCP_ATTEMPTS {
                 timed_out(waiting::DHCP, 0);
-                return None;
+                // Waiting for an OFFER is R2's case; waiting for the ACK is not.
+                return if offered {
+                    Exchange::Failed
+                } else {
+                    Exchange::Stopped(Stopped::NoOffer)
+                };
             }
             DHCP_RETRANSMITS.fetch_add(1, Ordering::Relaxed);
-            transmit_dhcp(our_mac, &last, false);
+            transmit_dhcp(our_mac, &last, false, counted);
             deadline = attempt();
             continue;
         };
@@ -1323,17 +1409,29 @@ fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Option<Ipv4> {
         };
         match client.on_receive(message) {
             Action::Send(request) => {
-                transmit_dhcp(our_mac, &request, false);
+                // The OFFER the client took: QEMU's plan, or nothing more is sent.
+                if !dhcp::parse(message).is_some_and(|offer| qemunet::is_plan(&offer.lease)) {
+                    return Exchange::Stopped(Stopped::NotQemus);
+                }
+                (counted, offered) = (&DHCP_REQUESTS, true);
+                transmit_dhcp(our_mac, &request, false, counted);
                 last = request;
                 (deadline, misses) = (attempt(), 0);
             }
-            Action::Bound(lease) => return Some(lease.address),
-            Action::Restart => {
-                let Some(discover) = client.restart(new_xid()?) else {
-                    timed_out(waiting::DHCP_REFUSED, 0);
-                    return None;
+            Action::Bound(lease) => {
+                return if qemunet::is_plan(&lease) {
+                    Exchange::Bound(lease.address)
+                } else {
+                    Exchange::Stopped(Stopped::NotQemus)
                 };
-                transmit_dhcp(our_mac, &discover, false);
+            }
+            Action::Restart => {
+                let Some(discover) = new_xid().and_then(|xid| client.restart(xid)) else {
+                    timed_out(waiting::DHCP_REFUSED, 0);
+                    return Exchange::Failed;
+                };
+                (counted, offered) = (&DHCP_DISCOVERS, false);
+                transmit_dhcp(our_mac, &discover, false, counted);
                 last = discover;
                 (deadline, misses) = (attempt(), 0);
             }
@@ -1342,47 +1440,108 @@ fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Option<Ipv4> {
     }
 }
 
+/// Resolves the gateway's MAC by ARP from the leased address `ours`: the request is queued
+/// without a kick, and the wait for its reply sends it.
+fn resolve_gateway(rx: &mut RxRing, our_mac: Mac, ours: Ipv4) -> Option<Mac> {
+    if !send_arp(our_mac, ours, GATEWAY, false) {
+        return None;
+    }
+    await_arp_reply(rx, &arp_request(our_mac, ours, GATEWAY))
+}
+
 /// The receive thread: runs the live datapath over the queues the bring-up handed over,
 /// sleeping on [`NET_WAIT`] for every frame until the NIC's used-buffer interrupt wakes it.
-/// It posts its receive buffers, says so (`RX_ARMED`), and falls asleep waiting for the
-/// gateway's ARP reply — the boot flow sends the request only then, so that reply's
-/// interrupt is what wakes it. Then it obtains a DHCP lease. Records what it found
-/// (`RX_DONE` last), then exits.
+/// It posts its receive buffers and says so (`RX_ARMED`), then takes a DHCP lease, sending each
+/// message from inside the wait for its reply, so that the first OFFER's interrupt is what wakes
+/// it ([`RxRing::recv`]). Only on a lease that is QEMU's plan does it go on (TASKS item 288):
+/// it resolves the gateway by ARP, announces the lease, pings the gateway and fetches a file by
+/// TFTP. Records what it found (`RX_DONE` last), then exits.
 extern "sysv64" fn net_thread(_: u64) -> ! {
     let setup = crate::cpu::without_interrupts(|| *SETUP.lock());
     if let Some(s) = setup
         && let Some(rx_pages) = post_rx(&s.rx, s.notify_base, s.mul, s.dma)
     {
-        let mut rx = RxRing::new(s.rx, rx_pages, s.notify_base, s.mul);
+        let mac = Mac(s.mac);
+        let mut rx = RxRing::new(s.rx, rx_pages, s.notify_base, s.mul, mac);
         RX_ARMED.store(1, Ordering::Release);
-        let gateway = await_arp_reply(
-            &mut rx,
-            &arp_request(Mac(s.mac), ARP_REQUEST_SENDER, GATEWAY),
-        );
-        if let Some(gateway) = gateway {
-            let packed = gateway.0.iter().fold(0u64, |a, &b| (a << 8) | u64::from(b));
-            RX_GATEWAY.store(packed, Ordering::Relaxed);
-        }
-        let lease = dhcp_lease(&mut rx, Mac(s.mac));
-        if let Some(lease) = lease {
-            let address = u64::from(u32::from_be_bytes(lease.0));
-            RX_LEASE.store((1 << 32) | address, Ordering::Relaxed);
-            announce(Mac(s.mac), Ipv4(lease.0));
-        }
-        // Kick whatever the batch left queued, and sleep until every frame (the boot flow's
-        // ARP request included) has completed and its descriptor is back in the pool.
-        tx_flush();
-        // Use the lease: ping the gateway from the leased address, unicast to the MAC the
-        // ARP exchange resolved, fetch a file from its TFTP server, then flush those frames.
-        if let (Some(gateway), Some(lease)) = (gateway, lease) {
-            ping_gateway(&mut rx, Mac(s.mac), gateway, lease);
-            fetch_tftp(&mut rx, Mac(s.mac), gateway, lease);
+        let exchange = dhcp_lease(&mut rx, mac);
+        RX_EXCHANGE.store(exchange.code(), Ordering::Relaxed);
+        // R2: an exchange that stopped sends nothing more, not even a flush's kick: the boot flow
+        // stops the card.
+        if !matches!(exchange, Exchange::Stopped(_)) {
+            let lease = match exchange {
+                Exchange::Bound(address) => Some(address),
+                _ => None,
+            };
+            let mut gateway = None;
+            if let Some(lease) = lease {
+                let address = u64::from(u32::from_be_bytes(lease.0));
+                RX_LEASE.store((1 << 32) | address, Ordering::Relaxed);
+                gateway = resolve_gateway(&mut rx, mac, lease);
+                if let Some(gateway) = gateway {
+                    let packed = gateway.0.iter().fold(0u64, |a, &b| (a << 8) | u64::from(b));
+                    RX_GATEWAY.store(packed, Ordering::Relaxed);
+                }
+                // `announce`'s gratuitous broadcasts, the one exception to "unicast only to
+                // 10.0.2.2": transmits only, after the ACK matched, of the leased address from the
+                // card's own MAC, at most one frame more than the ring a batch; nothing that
+                // answers them is read.
+                announce(mac, lease);
+            }
+            // Kick whatever the batch left queued, and sleep until every frame has completed and
+            // its descriptor is back in the pool.
             tx_flush();
+            // Use the lease: ping the gateway from the leased address, unicast to the MAC the
+            // ARP exchange resolved, fetch a file from its TFTP server, then flush those frames.
+            if let (Some(gateway), Some(lease)) = (gateway, lease) {
+                ping_gateway(&mut rx, mac, gateway, lease);
+                fetch_tftp(&mut rx, mac, gateway, lease);
+                tx_flush();
+            }
         }
         RX_FRAMES.store(rx.received, Ordering::Relaxed);
         RX_RECYCLED.store(rx.recycled, Ordering::Relaxed);
     }
     crate::sched::finish(|| RX_DONE.store(1, Ordering::Release))
+}
+
+/// R2's stop (TASKS item 288): resets the card and reads the reset back, then masks both of its
+/// MSI-X entries, before the rings it was given are taken out of [`TX`] and [`SETUP`], so that
+/// nothing can send through them again. Their DMA pages are kept, as every one of this driver's
+/// is. Bus mastering stays on, and the card in its IOMMU domain: the reset card does no DMA, and
+/// the bus-mastering proof after the drivers holds bus mastering on for every attached function.
+fn stop_card(common: MmioRegion, why: Stopped) -> Stop {
+    common.write8(reg::DEVICE_STATUS, 0);
+    let reset = reset_completed(common);
+    let masked = mask_msix();
+    let sent = crate::cpu::without_interrupts(|| {
+        let sent = TX.lock().take().map_or(0, |ring| ring.sent);
+        *SETUP.lock() = None;
+        sent
+    });
+    Stop {
+        why,
+        sent,
+        discovers: DHCP_DISCOVERS.load(Ordering::Relaxed),
+        requests: DHCP_REQUESTS.load(Ordering::Relaxed),
+        reset,
+        masked,
+    }
+}
+
+/// Masks the receive and transmit MSI-X entries; returns whether both read back masked.
+fn mask_msix() -> bool {
+    let Some((_, table, _)) = crate::cpu::without_interrupts(|| *NET_MSIX.lock()) else {
+        return false;
+    };
+    let mask = |entry: u16| {
+        let control = (u64::from(entry) * pci::MSIX_ENTRY + 12) as usize;
+        table.write32(control, pci::MSIX_MASKED);
+        table.read32(control) & pci::MSIX_MASKED != 0
+    };
+    let rx = mask(RX_MSIX_ENTRY);
+    let tx = mask(TX_MSIX_ENTRY);
+    rx && tx
 }
 
 /// Polls the status register for 0 after a reset, with a bound: a device may take a moment, and
@@ -1405,18 +1564,24 @@ pub(crate) enum Network {
     Failed,
     /// No network card, or one that is not virtio.
     NothingToTest,
+    /// A DHCP reply showed that the network is not QEMU's own, and the card was stopped after the
+    /// DHCP exchange, so nothing was checked (TASKS item 288; ADR-0013 Amendment 5, owner item
+    /// 496). Never passed and never failed: the verdict names it apart.
+    NotChecked,
 }
 
 impl Network {
-    /// Whether the verdict counts it as passed: no card to prove is no failure (ADR-0013 R6).
+    /// Whether the verdict counts it as passed: no card to prove is no failure (ADR-0013 R6). A
+    /// card on another network is not passed.
     pub(crate) fn passed(self) -> bool {
-        self != Self::Failed
+        matches!(self, Self::Worked | Self::NothingToTest)
     }
 }
 
 /// Brings up the virtio-net device, hands its queues to a receive thread on another
 /// processor (the boot one when there is no other), and reports the result (CLAUDE.md §54).
-/// Every line of it that ends in "virtio-net failed" goes with [`Network::Failed`].
+/// Every line of it that ends in "virtio-net failed" goes with [`Network::Failed`], and the one
+/// that ends "virtio-net not checked" with [`Network::NotChecked`].
 pub(crate) fn prove(
     flow: origin_frame::trap::Pinned<'_>,
     com1: &mut Console,
@@ -1604,12 +1769,11 @@ pub(crate) fn prove(
     let link_up = status_word & 1 != 0;
 
     // Live datapath over the NIC, interrupt-driven: hand the queues to a receive thread on
-    // `target`. Once it has posted its buffers (`RX_ARMED`), give it 10 ms to fall asleep on
-    // the NIC's interrupt (it needs microseconds), then send the gateway an ARP request from
-    // here, so the reply's interrupt is what wakes the sleeping thread. It then obtains a DHCP
-    // lease itself. The boot flow waits for it, bounded, so a NIC whose interrupt never wakes
-    // the thread fails here instead of hanging.
-    let (mut spawned, mut arp_sent) = (false, false);
+    // `target`, which takes a DHCP lease itself, each message sent from inside the wait for its
+    // reply, so that the first OFFER's interrupt is what wakes the sleeping thread. The boot flow
+    // sends nothing (TASKS item 288), and waits for the thread, bounded, so a NIC whose interrupt
+    // never wakes the thread fails here instead of hanging.
+    let mut spawned = false;
     if let (Some(rxq), Some(txq)) = (rx, tx)
         && let Some(ring) = TxRing::new(txq, notify_base, mul, dma)
     {
@@ -1625,22 +1789,21 @@ pub(crate) fn prove(
         });
         spawned = crate::sched::spawn(target, net_thread, 0).is_ok();
         if spawned {
-            let armed_or_done =
-                || RX_ARMED.load(Ordering::Acquire) != 0 || RX_DONE.load(Ordering::Acquire) != 0;
-            crate::sched::yield_until(armed_or_done, tsc_hz, 10);
-            let settle = crate::cpu::rdtsc();
-            crate::sched::yield_until(
-                || crate::cpu::rdtsc().wrapping_sub(settle) > tsc_hz / 100,
-                tsc_hz,
-                1,
-            );
-            if RX_ARMED.load(Ordering::Acquire) != 0 {
-                arp_sent = send_arp(Mac(mac), ARP_REQUEST_SENDER, GATEWAY, true);
-            }
             crate::sched::yield_until(|| RX_DONE.load(Ordering::Acquire) != 0, tsc_hz, 10);
         }
     }
     let finished = RX_DONE.load(Ordering::Acquire) != 0;
+    // R2 (TASKS item 288): an exchange that stopped before the proof went on stops the card, and
+    // its line is the proof's only line after the bring-up's. It names nothing the peer sent.
+    if finished && let Some(why) = Exchange::stopped(RX_EXCHANGE.load(Ordering::Relaxed)) {
+        let stop = stop_card(common, why);
+        let _ = writeln!(com1, "origin-kernel: {stop}");
+        return if stop.not_checked() {
+            Network::NotChecked
+        } else {
+            Network::Failed
+        };
+    }
     let gateway = RX_GATEWAY.load(Ordering::Relaxed);
     let lease = RX_LEASE.load(Ordering::Relaxed);
     let blocked = RX_BLOCKED.load(Ordering::Relaxed);
@@ -1672,7 +1835,6 @@ pub(crate) fn prove(
         && link_up
         && rx_vector_ok
         && spawned
-        && arp_sent
         && finished
         && gateway != 0
         && lease & (1 << 32) != 0
